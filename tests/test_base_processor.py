@@ -203,6 +203,20 @@ class TestTemplateMethodPattern:
         assert processor._execute_args["force"] is True
 
     @pytest.mark.asyncio
+    async def test_process_updates_status_on_success(self, mock_db_pool, mock_config):
+        """process() updates poster status using _get_final_status when successful."""
+        processor = MockProcessor(mock_db_pool, mock_config)
+
+        with patch.object(processor.poster_repo, "flush_cost_metrics", new_callable=AsyncMock):
+            await processor.process("test-poster-id")
+
+        assert processor.poster_repo.update_status.called
+        assert processor.poster_repo.update_status.call_args[0] == (
+            "test-poster-id",
+            "mock_completed",
+        )
+
+    @pytest.mark.asyncio
     async def test_process_returns_execute_result(self, mock_db_pool, mock_config):
         """process() returns the result from _execute()."""
         expected_result = MockResult(

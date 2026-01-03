@@ -5,6 +5,8 @@ Handles pgvector similarity search for poster deduplication.
 Uses shared database utilities for connection pooling.
 """
 
+from __future__ import annotations
+
 import logging
 
 import numpy as np
@@ -14,11 +16,18 @@ from apps.shared.database import DatabasePool, register_pgvector
 
 logger = logging.getLogger(__name__)
 
+DEFAULT_SIMILARITY_THRESHOLD = 0.90
+DEFAULT_TOP_N = 5
+DEFAULT_POOL_MIN_SIZE = 1
+DEFAULT_POOL_MAX_SIZE = 5
+DEFAULT_COMMAND_TIMEOUT = 30.0
+DEFAULT_APPLICATION_NAME = "local_pulse_model_service"
+
 
 class SimilarityRepository:
     """Repository for pgvector similarity search operations."""
 
-    def __init__(self, pool: Pool):
+    def __init__(self, pool: Pool) -> None:
         self._pool = pool
 
     def _validate_embedding(self, embedding: np.ndarray, expected_dim: int | None) -> None:
@@ -36,11 +45,11 @@ class SimilarityRepository:
     async def find_similar_posters(
         self,
         embedding: np.ndarray,
-        threshold: float = 0.90,
-        top_n: int = 5,
+        threshold: float = DEFAULT_SIMILARITY_THRESHOLD,
+        top_n: int = DEFAULT_TOP_N,
         *,
         expected_dim: int | None = None,
-    ) -> list[dict]:
+    ) -> list[dict[str, object]]:
         """
         Find similar posters using pgvector cosine similarity.
 
@@ -82,13 +91,13 @@ class SimilarityRepository:
 class DatabaseManager:
     """Database connection and query manager for model service."""
 
-    def __init__(self, database_url: str):
+    def __init__(self, database_url: str) -> None:
         self._db_pool = DatabasePool(
             database_url=database_url,
-            min_size=1,
-            max_size=5,
-            command_timeout=30.0,
-            application_name="local_pulse_model_service",
+            min_size=DEFAULT_POOL_MIN_SIZE,
+            max_size=DEFAULT_POOL_MAX_SIZE,
+            command_timeout=DEFAULT_COMMAND_TIMEOUT,
+            application_name=DEFAULT_APPLICATION_NAME,
         )
         self._repository: SimilarityRepository | None = None
 
@@ -105,11 +114,11 @@ class DatabaseManager:
     async def find_similar_posters(
         self,
         embedding: np.ndarray,
-        threshold: float = 0.90,
-        top_n: int = 5,
+        threshold: float = DEFAULT_SIMILARITY_THRESHOLD,
+        top_n: int = DEFAULT_TOP_N,
         *,
         expected_dim: int | None = None,
-    ) -> list[dict]:
+    ) -> list[dict[str, object]]:
         """Find similar posters using pgvector cosine similarity."""
         if self._repository is None:
             raise RuntimeError("Database not initialized. Call initialize() first.")

@@ -79,6 +79,7 @@ jobs:
       TWILIO_AUTH_TOKEN: test-twilio-token
       OPENROUTER_API_KEY: test-openrouter-key
       REPLICATE_API_KEY: test-replicate-key
+      SUPABASE_DATABASE_URL: postgresql://test:test@localhost:5432/test
 
     steps:
       - uses: actions/checkout@v4
@@ -109,7 +110,8 @@ jobs:
         run: |
           uv run python -m pytest tests/ \
             --tb=short --disable-warnings -q \
-            --ignore=tests/visual/
+            --ignore=tests/visual/ \
+            --ignore=tests/e2e/
 
   test-frontend:
     runs-on: ubuntu-latest

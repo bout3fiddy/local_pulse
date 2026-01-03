@@ -53,6 +53,12 @@ from apps.enrichment.utils.date_parser import (
 from apps.enrichment.utils.date_parser import (
     parse_multi_day_dates as shared_parse_multi_day_dates,
 )
+from apps.shared.locale_data import (
+    ALL_STREET_INDICATORS,
+    get_country_names_set,
+    get_weekday_number,
+    normalize_recurrence_keyword,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -104,15 +110,11 @@ class MarkdownFieldExtractor:
     }
     TAG_FIELDS = tuple(TAG_FIELD_MAP.values())
 
-    # Country names to filter from city extraction
-    COUNTRY_NAMES = frozenset(
-        {"netherlands", "nederland", "nl", "germany", "deutschland", "belgium"}
-    )
+    # Country names to filter from city extraction (internationalized)
+    COUNTRY_NAMES = get_country_names_set()
 
-    # Street indicators for city extraction
-    STREET_INDICATORS = frozenset(
-        {"straat", "weg", "laan", "plein", "kade", "gracht", "street", "road", "avenue"}
-    )
+    # Street indicators for city extraction (internationalized, all languages)
+    STREET_INDICATORS = ALL_STREET_INDICATORS
 
     ENTITY_SEPARATOR = "=== ENTITY:"
     TITLE_PATTERN = re.compile(r"^#\s+(.+)$", re.MULTILINE)
@@ -293,8 +295,14 @@ class MarkdownFieldExtractor:
 
 
 class RecurrenceDetector:
-    """Detects recurring event patterns in content."""
+    """
+    Detects recurring event patterns in content.
 
+    Supports multiple languages for weekday names and recurrence keywords
+    via the locale_data module.
+    """
+
+    # English pattern for quick matching (still useful for "every X" pattern)
     WEEKDAY_PATTERN = re.compile(
         r"\bevery\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b", re.IGNORECASE
     )
@@ -304,15 +312,45 @@ class RecurrenceDetector:
         """
         Detect if content describes a recurring event.
 
+        Supports multiple languages for weekday detection.
+
         @return: Tuple of (is_recurring, pattern_name)
         """
+        # First try English "every X" pattern
         match = self.WEEKDAY_PATTERN.search(content)
         if match:
             return True, f"every_{match.group(1).lower()}"
 
+        # Try frequency patterns
         match = self.FREQUENCY_PATTERN.search(content)
         if match:
             return True, match.group(1).lower()
+
+        # Check for multilingual weekday names with recurrence keywords
+        content_lower = content.lower()
+        words = content_lower.split()
+
+        # Look for recurrence keywords in any language
+        for word_index, word in enumerate(words):
+            normalized = normalize_recurrence_keyword(word)
+            if normalized == "every":
+                # Look for weekday name after "every" equivalent
+                for following_word in words[word_index + 1 : word_index + 3]:
+                    weekday_num = get_weekday_number(following_word)
+                    if weekday_num is not None:
+                        # Map number back to English weekday name for pattern storage
+                        weekday_names = [
+                            "monday",
+                            "tuesday",
+                            "wednesday",
+                            "thursday",
+                            "friday",
+                            "saturday",
+                            "sunday",
+                        ]
+                        return True, f"every_{weekday_names[weekday_num]}"
+            elif normalized in ("weekly", "bi-weekly", "monthly"):
+                return True, normalized
 
         return False, None
 
@@ -390,7 +428,7 @@ class SearchBlobBuilder:
         field_extractor: MarkdownFieldExtractor | None = None,
         date_parser: DateParser | None = None,
         recurrence_detector: RecurrenceDetector | None = None,
-    ):
+    ) -> None:
         """
         Initialize with optional dependency injection.
 

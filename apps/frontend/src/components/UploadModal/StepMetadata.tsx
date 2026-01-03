@@ -179,7 +179,7 @@ function StepMetadata(props: StepMetadataProps) {
             <span class="font-mono text-xs text-fg-tertiary animate-pulse">Saving...</span>
           </Show>
           <Show when={!saving() && dirty()}>
-            <span class="font-mono text-xs text-accent-yellow">Unsaved changes</span>
+            <span class="font-mono text-xs text-accent-gold">Unsaved changes</span>
           </Show>
           <Show when={!saving() && lastSaved()}>
             <span class="font-mono text-xs text-fg-tertiary">
@@ -304,7 +304,7 @@ function StepMetadata(props: StepMetadataProps) {
             markDirty();
             props.onUpdate({ locationHint: (e.target as HTMLInputElement).value });
           }}
-          placeholder="Amsterdam, NL"
+          placeholder="City, Country"
           hint="City or neighborhood to help find the venue"
         />
 
@@ -320,7 +320,7 @@ function StepMetadata(props: StepMetadataProps) {
               props.onUpdate({ extraContext: (e.target as HTMLTextAreaElement).value });
             }}
             placeholder="Any extra info about the event..."
-            class="w-full px-3 py-2 bg-bg-secondary border border-border font-mono text-sm text-fg-primary placeholder:text-fg-tertiary focus:border-accent-cyan focus:outline-none resize-none"
+            class="w-full px-3 py-2 bg-bg-secondary border border-border rounded font-mono text-sm text-fg-primary placeholder:text-fg-tertiary focus:border-accent-blue-green focus:outline-none resize-none"
             rows={3}
           />
           <p class="mt-1 font-mono text-xs text-fg-tertiary flex justify-between">

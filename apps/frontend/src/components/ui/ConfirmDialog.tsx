@@ -37,9 +37,9 @@ function ConfirmDialog(props: ConfirmDialogProps) {
       case 'danger':
         return 'text-accent-red';
       case 'warning':
-        return 'text-accent-yellow';
+        return 'text-accent-gold';
       default:
-        return 'text-accent-cyan';
+        return 'text-accent-blue-green';
     }
   };
 
@@ -48,20 +48,20 @@ function ConfirmDialog(props: ConfirmDialogProps) {
       case 'danger':
         return 'border-accent-red';
       case 'warning':
-        return 'border-accent-yellow';
+        return 'border-accent-gold';
       default:
-        return 'border-accent-cyan';
+        return 'border-border';
     }
   };
 
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay class="fixed inset-0 bg-black/70 backdrop-blur-sm" style={{ "z-index": "var(--z-modal-nested)" }} />
+        <Dialog.Overlay class="fixed inset-0 bg-bg-primary/60 backdrop-blur-sm" style={{ "z-index": "var(--z-modal-nested)" }} />
 
         <div class="fixed inset-0 flex items-center justify-center p-4" style={{ "z-index": "var(--z-modal-nested)" }}>
           <Dialog.Content
-            class={`w-full max-w-sm border-2 bg-bg-primary shadow-brutal p-6 ${borderColor()}`}
+            class={`w-full max-w-sm border bg-bg-primary shadow-soft-lg rounded p-6 ${borderColor()}`}
           >
             <div class="flex items-start gap-4">
               <Show when={variant() === 'danger'}>

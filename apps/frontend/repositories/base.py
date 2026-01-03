@@ -69,7 +69,7 @@ class PartialUpdateBuilder:
         >>> # params: ['New Title', '{"min": 10}', poster_id]
     """
 
-    def __init__(self, table_name: str):
+    def __init__(self, table_name: str) -> None:
         """
         Initialize the builder for a specific table.
 

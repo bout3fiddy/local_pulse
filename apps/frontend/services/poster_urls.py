@@ -10,13 +10,13 @@ import os
 from pathlib import Path
 
 from apps.shared.path_utils import normalize_storage_key
+from apps.shared.settings import settings
 
 LOCAL_POSTER_ROUTE_PREFIX = "/api/posters"
-DEFAULT_POSTER_STORAGE_DIR = "storage/posters"
 
 
 def _get_storage_base_dir() -> tuple[Path, Path]:
-    storage_dir = os.getenv("POSTER_STORAGE_DIR", DEFAULT_POSTER_STORAGE_DIR)
+    storage_dir = settings.poster_storage_dir
     raw_path = Path(storage_dir)
     return raw_path, raw_path.resolve()
 

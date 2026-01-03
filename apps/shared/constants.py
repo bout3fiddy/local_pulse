@@ -1,9 +1,26 @@
 """Shared constants for the application."""
 
-import os
+from apps.shared.settings import settings
 
 # Site Configuration
-SITE_URL = os.getenv("SITE_URL", "https://www.localpulse.nl")
+SITE_URL = settings.site_url
+INGESTION_API_URL = settings.ingestion_api_url
+# DEFAULT_REGION is intentionally optional - prefer inferring from location data
+# Set via DEFAULT_REGION env var if you need a fallback for your deployment
+DEFAULT_REGION: str | None = settings.default_region
+DEFAULT_GCP_TOPIC = settings.enrichment_topic
+DEFAULT_EMBEDDING_MODEL = settings.default_embedding_model
+
+# Timezone Configuration
+# Default timezone for date/time operations. UTC is the neutral international default.
+# Set via DEFAULT_TIMEZONE env var if you need a specific timezone for your deployment.
+DEFAULT_TZ = settings.default_timezone
+
+# External Service Base URLs
+SPOTIFY_WEB_BASE = settings.spotify_web_base_url
+SPOTIFY_EMBED_BASE = settings.spotify_embed_base_url
+GOOGLE_MAPS_BASE = settings.google_maps_base_url
+GOOGLE_MAPS_API_BASE = settings.google_maps_api_base_url
 
 # HTTP Status Codes
 HTTP_OK = 200
@@ -21,6 +38,14 @@ MAX_CITY_NAME_LENGTH = 50
 MAX_URL_LENGTH = 2000
 MAX_LOCATION_HINT_LENGTH = 255
 MAX_EXTRA_CONTEXT_LENGTH = 5000
+MAX_EVENT_TITLE_LENGTH = 200
+MAX_EVENT_DESCRIPTION_LENGTH = MAX_EXTRA_CONTEXT_LENGTH
+MAX_EVENT_TYPE_LENGTH = 100
+MAX_TAG_LENGTH = 50
+MAX_VENUE_NAME_LENGTH = 200
+MAX_VENUE_ADDRESS_LENGTH = MAX_LOCATION_HINT_LENGTH
+MAX_PERFORMER_NAME_LENGTH = 200
+MAX_PULSE_SCRIPT_LENGTH = 100_000
 
 
 # Spotify Thresholds
@@ -46,6 +71,8 @@ SLUG_MIN_PARTS = 2
 DISPLAY_NAME_TRUNCATE_40 = 40
 DISPLAY_NAME_TRUNCATE_35 = 35
 DISPLAY_NAME_TRUNCATE_25 = 25
+DISPLAY_NAME_MIN_LENGTH = 1
+DISPLAY_NAME_MAX_LENGTH = 40
 
 
 # File Size
@@ -96,6 +123,15 @@ BEARER_TOKEN_PARTS = 2
 # Entity Cache Configuration
 ENTITY_CACHE_TTL_DAYS = 30
 DRAFT_SIGNED_URL_TTL_SECONDS = 900
+AVATAR_SIGNED_URL_TTL_SECONDS = 3600
+AVATAR_BUCKET_NAME = settings.avatar_bucket_name
+AVATAR_STORAGE_PREFIX = settings.avatar_storage_prefix
+DRAFTS_BUCKET_NAME = settings.drafts_bucket_name
+DRAFTS_PAGE_LIMIT = 50
+DEFAULT_VENUE_CONFIDENCE = 0.95
+DEFAULT_ENTITY_CONFIDENCE = 0.9
+VENUE_ENTITY_TYPES = ("Venue", "venue", "VENUE")
+PERFORMER_ENTITY_TYPES = ("Performer", "Musician", "DJ", "Band")
 
 # Spotify API Configuration
 SPOTIFY_DEFAULT_SEARCH_LIMIT = 20  # Maximum results per search

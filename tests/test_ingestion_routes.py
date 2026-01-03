@@ -672,3 +672,44 @@ class TestUploadPoster:
             assert result.event_title == "Polled Title"
             assert result.venue_name == "Polled Venue"
             mock_poller.wait_for_completion.assert_called_once_with("test-id")
+
+    def test_upload_poster_returns_enrichment_result_in_local_mode(
+        self,
+        client_with_mocked_auth: TestClient,
+        mock_processor: MagicMock,
+        valid_image_bytes: bytes,
+    ) -> None:
+        """Upload endpoint returns enriched title/venue when LOCAL_MODE is enabled."""
+        mock_processor.process_image = AsyncMock(
+            return_value=MockProcessingResult(
+                accepted=True,
+                poster_id="poster-123",
+                event_title="Original Title",
+                venue_name="Original Venue",
+            )
+        )
+
+        mock_poller_result = MagicMock()
+        mock_poller_result.completed = True
+        mock_poller_result.wait_time = 1.0
+        mock_poller_result.event_title = "Enriched Title"
+        mock_poller_result.venue_name = "Enriched Venue"
+
+        mock_poller = MagicMock()
+        mock_poller.wait_for_completion = AsyncMock(return_value=mock_poller_result)
+
+        with (
+            patch.dict(os.environ, {"LOCAL_MODE": "true"}, clear=False),
+            patch("apps.ingestion.api.routes.get_database_pool", new_callable=AsyncMock),
+            patch("apps.ingestion.api.routes.EnrichmentPoller", return_value=mock_poller),
+        ):
+            response = client_with_mocked_auth.post(
+                "/api/v1/upload",
+                files={"file": ("test.jpg", valid_image_bytes, "image/jpeg")},
+                headers={"Authorization": "Bearer valid-token"},
+            )
+
+        assert response.status_code == HTTPStatus.OK
+        payload = response.json()
+        assert payload["event_title"] == "Enriched Title"
+        assert payload["venue_name"] == "Enriched Venue"

@@ -1,0 +1,87 @@
+---
+alwaysApply: true
+---
+
+# CRITICAL: No Geographic, Cultural, or Regional Hardcoding
+
+**NEVER hardcode locations, cities, countries, languages, cultures, regions, or any geography-specific data.**
+
+## Absolutely Forbidden
+
+- Hardcoded city lists (e.g., `['Amsterdam', 'Rotterdam', 'Utrecht']`)
+- Hardcoded country lists
+- Hardcoded language lists
+- Hardcoded timezone assumptions
+- Hardcoded currency assumptions
+- Hardcoded cultural assumptions (holidays, naming conventions, etc.)
+- Hardcoded regional data of any kind
+
+## Why This Matters
+
+This is **global infrastructure**. Not a neighborhood app. Not a Dutch app. Not a European app. A platform for the **entire world**.
+
+Any geographic hardcoding:
+1. Excludes users from other regions
+2. Creates maintenance nightmares when expanding
+3. Embeds bias into the product
+4. Is fundamentally lazy engineering
+
+## Required Approach
+
+### For location data:
+- Use geocoding APIs (Google Places, Mapbox, etc.)
+- Let users type freely with autocomplete from global data sources
+- Store coordinates, not city names when possible
+- Never assume a finite list of valid locations
+
+### For language/locale:
+- Use browser/device locale detection
+- Support any locale via i18n libraries
+- Never hardcode language lists
+
+### For currency:
+- Detect from user's locale or let them choose
+- Use ISO currency codes
+- Never assume a default currency
+
+## Example Violations
+
+```typescript
+// FORBIDDEN: Hardcoded city list
+const CITIES = ['Amsterdam', 'Rotterdam', 'Utrecht'];
+
+// FORBIDDEN: Hardcoded country dropdown
+const COUNTRIES = ['Netherlands', 'Belgium', 'Germany'];
+
+// FORBIDDEN: Hardcoded language options
+const LANGUAGES = ['Dutch', 'English', 'German'];
+
+// FORBIDDEN: Regional date format assumption
+const dateFormat = 'DD/MM/YYYY'; // Assumes European format
+```
+
+## Correct Approach
+
+```typescript
+// GOOD: Free-form input with global autocomplete API
+const handleCitySearch = async (query: string) => {
+  const results = await geocodingApi.autocomplete(query);
+  return results;
+};
+
+// GOOD: Use Intl API for locale-aware formatting
+const formatDate = (date: Date) => {
+  return new Intl.DateTimeFormat(navigator.language).format(date);
+};
+
+// GOOD: Let user type any location
+<input
+  type="text"
+  placeholder="Type your city..."
+  onChange={handleCitySearch}
+/>
+```
+
+## No Exceptions
+
+There is NO valid reason to hardcode geographic data. If you think you need to, you're solving the wrong problem.

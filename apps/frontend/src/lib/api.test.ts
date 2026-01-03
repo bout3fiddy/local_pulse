@@ -1,9 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { api } from './api';
+import { api, ApiError } from '@/lib/api';
 
 describe('api', () => {
-  const BASE_URL = 'http://localhost:3000';
-
   beforeEach(() => {
     vi.resetAllMocks();
   });
@@ -21,7 +19,7 @@ describe('api', () => {
       const result = await api.get('/events/1');
 
       expect(fetch).toHaveBeenCalledWith(
-        `${BASE_URL}/api/events/1`,
+        '/api/events/1',
         expect.objectContaining({
           method: 'GET',
           headers: expect.objectContaining({
@@ -33,25 +31,21 @@ describe('api', () => {
     });
 
     it('throws error with status on non-2xx response', async () => {
-      const errorBody = { detail: 'Not found' };
-
       vi.mocked(fetch).mockResolvedValueOnce({
         ok: false,
         status: 404,
         statusText: 'Not Found',
-        json: () => Promise.resolve(errorBody),
+        headers: new Headers({ 'content-type': 'application/json' }),
+        text: () => Promise.resolve(JSON.stringify({ detail: 'Not found' })),
       } as Response);
 
-      let caughtError: Error | undefined;
-      try {
-        await api.get('/events/999');
-      } catch (error) {
-        caughtError = error as Error;
-      }
+      const request = api.get('/events/999');
 
-      expect(caughtError).toBeDefined();
-      expect(caughtError?.message).toContain('Not found');
-      expect((caughtError as { status?: number })?.status).toBe(404);
+      await expect(request).rejects.toBeInstanceOf(ApiError);
+      await expect(request).rejects.toMatchObject({
+        status: 404,
+        body: { detail: 'Not found' },
+      });
     });
 
     it('appends query params to URL', async () => {
@@ -145,6 +139,33 @@ describe('api', () => {
     });
   });
 
+  describe('upload', () => {
+    it('uploads form data without overriding content-type', async () => {
+      const formData = new FormData();
+      formData.append('file', new Blob(['x'], { type: 'text/plain' }), 'test.txt');
+
+      vi.mocked(fetch).mockResolvedValueOnce({
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: () => Promise.resolve({ status: 'ok' }),
+      } as Response);
+
+      await api.upload('/upload', formData);
+
+      expect(fetch).toHaveBeenCalledWith(
+        '/api/upload',
+        expect.objectContaining({
+          method: 'POST',
+          body: formData,
+        })
+      );
+
+      const [, options] = vi.mocked(fetch).mock.calls[0];
+      const headers = (options as RequestInit).headers as Record<string, string>;
+      expect(headers?.['Content-Type']).toBeUndefined();
+    });
+  });
+
   describe('error handling', () => {
     it('handles network errors', async () => {
       vi.mocked(fetch).mockRejectedValueOnce(new Error('Network error'));
@@ -157,6 +178,7 @@ describe('api', () => {
         ok: true,
         headers: new Headers({}),
         json: () => Promise.resolve({}),
+        text: () => Promise.resolve(''),
       } as Response);
 
       const result = await api.get('/health');
@@ -168,6 +190,7 @@ describe('api', () => {
         ok: true,
         status: 204,
         headers: new Headers({}),
+        text: () => Promise.resolve(''),
       } as Response);
 
       const result = await api.delete('/events/1');

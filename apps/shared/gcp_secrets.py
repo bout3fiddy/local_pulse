@@ -15,9 +15,32 @@ Features:
 
 import logging
 import os
+import sys
 from functools import lru_cache
 
-from apps.shared.environment import get_gcp_project_id, is_cloud_run
+from dotenv import load_dotenv
+from google.cloud import secretmanager
+
+
+def _is_cloud_run() -> bool:
+    """Detect Cloud Run based on K_SERVICE (kept local to avoid import cycles)."""
+    return os.getenv("K_SERVICE") is not None
+
+
+def _get_gcp_project_id() -> str:
+    """Resolve GCP project ID from standard env vars (local fallback)."""
+    project_id = (
+        os.getenv("GCP_PROJECT")
+        or os.getenv("GCLOUD_PROJECT")
+        or os.getenv("GOOGLE_CLOUD_PROJECT")
+        or os.getenv("GCP_PROJECT_ID")
+    )
+    if project_id:
+        return project_id
+    if _is_cloud_run():
+        raise RuntimeError("GCP project ID must be set in Cloud Run")
+    return "local-dev-project"
+
 
 logger = logging.getLogger(__name__)
 
@@ -42,10 +65,8 @@ def _get_secret_from_gcp(secret_name: str, project_id: str | None = None) -> str
         return _secret_cache[cache_key]
 
     try:
-        from google.cloud import secretmanager
-
         client = secretmanager.SecretManagerServiceClient()
-        project = project_id or get_gcp_project_id()
+        project = project_id or _get_gcp_project_id()
         name = f"projects/{project}/secrets/{secret_name}/versions/latest"
 
         response = client.access_secret_version(request={"name": name})
@@ -58,26 +79,25 @@ def _get_secret_from_gcp(secret_name: str, project_id: str | None = None) -> str
         return secret_value
 
     except Exception as e:
-        logger.debug(f"Secret '{secret_name}' not in Secret Manager: {e}")
+        # Safe fallback: caller may try env/.env and raise if required.
+        logger.warning("Secret '%s' not in Secret Manager: %s", secret_name, e)
         return None
 
 
 def _load_dotenv_once() -> None:
     """Load .env file once (idempotent)."""
+    if "pytest" in sys.modules:
+        return
     if getattr(_load_dotenv_once, "_loaded", False):
         return
 
     try:
-        from dotenv import load_dotenv
-
         load_dotenv()
         _load_dotenv_once._loaded = True  # type: ignore[attr-defined]
         logger.debug("Loaded .env file")
-    except ImportError:
-        # dotenv not installed is fine - we're in Cloud Run
-        pass
     except Exception as e:
-        logger.debug(f"Failed to load .env file: {e}")
+        # Safe fallback: .env is optional in local dev; continue with env only.
+        logger.debug("Failed to load .env file: %s", e)
 
 
 def get_secret(
@@ -117,7 +137,7 @@ def get_secret(
         return value
 
     # Detect environment and fetch accordingly
-    if is_cloud_run():
+    if _is_cloud_run():
         value = _get_secret_from_gcp(secret_name)
     else:
         # Running locally - load from .env
@@ -143,7 +163,9 @@ def get_database_url() -> str:
     @raises ValueError: If database URL not found
     """
     url = get_secret("SUPABASE_DATABASE_URL", required=True)
-    return url  # type: ignore[return-value]
+    if url is None:
+        raise ValueError("SUPABASE_DATABASE_URL not found")
+    return url
 
 
 def clear_secret_cache() -> None:

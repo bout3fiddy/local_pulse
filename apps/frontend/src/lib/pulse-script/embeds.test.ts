@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildSpotifyEmbedUrl, detectEmbed, EMBED_PATTERNS } from './embeds';
+import { buildSpotifyEmbedUrl, detectEmbed, EMBED_PATTERNS, renderSpotifyEmbed, SPOTIFY_COMPACT_HEIGHT, SPOTIFY_FULL_HEIGHT } from './embeds';
 
 describe('buildSpotifyEmbedUrl', () => {
   it('returns embed URL for artist link', () => {
@@ -119,5 +119,45 @@ describe('EMBED_PATTERNS', () => {
   it('youtube pattern matches valid URLs', () => {
     expect(EMBED_PATTERNS.youtube.test('https://www.youtube.com/watch?v=abc123')).toBe(true);
     expect(EMBED_PATTERNS.youtube.test('https://youtu.be/abc123')).toBe(true);
+  });
+});
+
+describe('renderSpotifyEmbed', () => {
+  const testUrl = 'https://open.spotify.com/artist/0k17h0D3J5VfsdmQ1iZtE9';
+
+  it('renders full-height embed by default', () => {
+    const result = renderSpotifyEmbed(testUrl);
+
+    expect(result).toContain(`height="${SPOTIFY_FULL_HEIGHT}"`);
+    expect(result).toContain('expanded-spotify-embed');
+    expect(result).not.toContain('expanded-spotify-embed--compact');
+  });
+
+  it('renders full-height embed when compact is false', () => {
+    const result = renderSpotifyEmbed(testUrl, { compact: false });
+
+    expect(result).toContain(`height="${SPOTIFY_FULL_HEIGHT}"`);
+    expect(result).not.toContain('expanded-spotify-embed--compact');
+  });
+
+  it('renders compact embed when compact is true', () => {
+    const result = renderSpotifyEmbed(testUrl, { compact: true });
+
+    expect(result).toContain(`height="${SPOTIFY_COMPACT_HEIGHT}"`);
+    expect(result).toContain('expanded-spotify-embed--compact');
+  });
+
+  it('returns empty string for invalid URL', () => {
+    const result = renderSpotifyEmbed('https://invalid.com/not-spotify');
+
+    expect(result).toBe('');
+  });
+
+  it('compact embed has correct height of 80px', () => {
+    expect(SPOTIFY_COMPACT_HEIGHT).toBe(80);
+  });
+
+  it('full embed has correct height of 352px', () => {
+    expect(SPOTIFY_FULL_HEIGHT).toBe(352);
   });
 });

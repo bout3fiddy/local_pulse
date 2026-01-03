@@ -12,6 +12,7 @@ from datetime import datetime
 from dateutil import parser as dateutil_parser
 
 from apps.shared.constants import MIN_TEXT_LENGTH_FOR_DATE
+from apps.shared.locale_data import ALL_MONTH_NAMES, ALL_WEEKDAY_NAMES
 
 __all__ = ["contains_date_info", "contains_time_info", "separate_schedule_strings"]
 
@@ -53,108 +54,9 @@ def contains_date_info(text: str) -> bool:
 
         # Check for common date indicators (day names, month names, year patterns)
         # dateutil can parse these in multiple languages
-        has_day_name = any(
-            day in text_lower
-            for day in [
-                "monday",
-                "tuesday",
-                "wednesday",
-                "thursday",
-                "friday",
-                "saturday",
-                "sunday",
-                "maandag",
-                "dinsdag",
-                "woensdag",
-                "donderdag",
-                "vrijdag",
-                "zaterdag",
-                "zondag",
-                "lundi",
-                "mardi",
-                "mercredi",
-                "jeudi",
-                "vendredi",
-                "samedi",
-                "dimanche",
-                "montag",
-                "dienstag",
-                "mittwoch",
-                "donnerstag",
-                "freitag",
-                "samstag",
-                "sonntag",
-                "lunes",
-                "martes",
-                "miércoles",
-                "jueves",
-                "viernes",
-                "sábado",
-                "domingo",
-            ]
-        )
+        has_day_name = any(day in text_lower for day in ALL_WEEKDAY_NAMES)
 
-        has_month_name = any(
-            month in text_lower
-            for month in [
-                "january",
-                "february",
-                "march",
-                "april",
-                "may",
-                "june",
-                "july",
-                "august",
-                "september",
-                "october",
-                "november",
-                "december",
-                "januari",
-                "februari",
-                "maart",
-                "mei",
-                "juni",
-                "juli",
-                "augustus",
-                "oktober",
-                "janvier",
-                "février",
-                "mars",
-                "avril",
-                "mai",
-                "juin",
-                "juillet",
-                "août",
-                "septembre",
-                "octobre",
-                "novembre",
-                "décembre",
-                "januar",
-                "februar",
-                "märz",
-                "april",
-                "mai",
-                "juni",
-                "juli",
-                "august",
-                "september",
-                "oktober",
-                "november",
-                "dezember",
-                "enero",
-                "febrero",
-                "marzo",
-                "abril",
-                "mayo",
-                "junio",
-                "julio",
-                "agosto",
-                "septiembre",
-                "octubre",
-                "noviembre",
-                "diciembre",
-            ]
-        )
+        has_month_name = any(month in text_lower for month in ALL_MONTH_NAMES)
 
         # Check for date patterns (DD/MM/YYYY, DD-MM-YYYY, etc.)
         has_date_pattern = bool(re.search(r"\d{1,2}[/\-\.]\d{1,2}[/\-\.]\d{2,4}", text))

@@ -1,0 +1,405 @@
+"""Event detail serializers for frontend responses."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+from typing import Any
+from zoneinfo import ZoneInfo
+
+import asyncpg
+
+from apps.frontend.models import Entity, Event, EventDetail, Poster
+from apps.frontend.utils.json_utils import flatten_url_list, parse_json_field
+from apps.frontend.utils.search_blob import (
+    deduplicate_datetimes_by_date,
+    extract_atmosphere_tags,
+    parse_event_datetime,
+    parse_event_datetimes,
+    safe_int,
+)
+from apps.shared.constants import DEFAULT_TZ, SPOTIFY_MIN_FOLLOWERS, SPOTIFY_MIN_POPULARITY
+from apps.shared.entity_types import EntityType
+
+# Use configurable default timezone from constants
+LOCAL_TZ = ZoneInfo(DEFAULT_TZ)
+UTC_TZ = ZoneInfo("UTC")
+
+
+def build_mock_event_detail(poster_id: str) -> EventDetail:
+    """Return mock event detail for visual testing."""
+    now = datetime.now(LOCAL_TZ)
+
+    poster = Poster(
+        poster_id=poster_id,
+        file_path="/mock/poster.jpg",
+        status="compiled",
+        poster_text="Mock poster text",
+        overall_theme="Music",
+        visual_style="Modern",
+        atmosphere="Energetic",
+        atmosphere_tags=["electronic", "dance"],
+        target_audience="Young adults",
+        audience_tags=["18+"],
+        website_url=None,
+        website_source=None,
+        user_provided_urls=None,
+        ticketing_url=None,
+        enriched_at=now,
+        uploaded_by=None,
+        compiled_pulse_script=None,
+    )
+
+    event = Event(
+        event_id=poster_id,
+        title="Visual Test Event",
+        description="This is a mock event for visual testing.",
+        schedule=None,
+        event_datetime=now + timedelta(days=1),
+        event_datetimes=None,
+        location="Test Venue, Amsterdam",
+        performers=["Test Artist 1", "Test Artist 2"],
+        pricing={"details": "€10"},
+        event_page_url=None,
+        is_recurring=False,
+        recurrence_pattern=None,
+        is_multi_day=False,
+        is_series_instance=False,
+        series_name=None,
+        is_cancelled=False,
+        is_sold_out=False,
+        is_postponed=False,
+    )
+
+    return EventDetail(
+        poster=poster,
+        event=event,
+        performers=[],
+        venue=None,
+        poster_url="/api/posters/mock-poster.jpg",
+    )
+
+
+def build_event_detail_from_search_blob(
+    poster_row: asyncpg.Record,
+    entity_rows: list[asyncpg.Record],
+    *,
+    poster_url: str,
+) -> EventDetail | None:
+    """
+    Build EventDetail object from poster + search_blob + entities.
+
+    Uses search_blob JSONB for event data instead of JOINing with events table.
+    """
+    poster_id = str(poster_row["poster_id"])
+
+    search_blob = _normalize_search_blob(poster_row)
+    poster = _build_poster_from_row(poster_row, poster_id=poster_id, search_blob=search_blob)
+    event = _build_event_from_search_blob(search_blob, poster_id=poster_id)
+
+    return _build_event_detail(
+        poster=poster,
+        event=event,
+        entity_rows=entity_rows,
+        poster_url=poster_url,
+    )
+
+
+def build_event_detail_from_rows(
+    event_row: asyncpg.Record,
+    entity_rows: list[asyncpg.Record],
+    *,
+    poster_url: str,
+) -> EventDetail | None:
+    """Build EventDetail object from database rows."""
+    poster_id = str(event_row["poster_id"])
+
+    poster = _build_poster_from_row(event_row, poster_id=poster_id)
+    event = _build_event_from_rows(event_row)
+
+    return _build_event_detail(
+        poster=poster,
+        event=event,
+        entity_rows=entity_rows,
+        poster_url=poster_url,
+    )
+
+
+def _build_event_detail(
+    *,
+    poster: Poster,
+    event: Event,
+    entity_rows: list[asyncpg.Record],
+    poster_url: str,
+) -> EventDetail:
+    entities = _build_entities(entity_rows)
+    venues, performers = _split_venues_and_performers(entities)
+
+    return EventDetail(
+        poster=poster,
+        event=event,
+        performers=performers,
+        venue=venues[0] if venues else None,
+        poster_url=poster_url,
+    )
+
+
+def _normalize_datetime(value: Any | None) -> datetime | None:
+    if not value or not hasattr(value, "tzinfo"):
+        return value
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=UTC_TZ)
+    return value.astimezone(LOCAL_TZ)
+
+
+def _normalize_event_datetimes(value: Any | None) -> list[datetime] | None:
+    if not value:
+        return None
+
+    converted_datetimes = []
+    for dt_value in value:
+        if dt_value and hasattr(dt_value, "tzinfo"):
+            if dt_value.tzinfo is None:
+                dt_value = dt_value.replace(tzinfo=UTC_TZ)
+            converted_datetimes.append(dt_value.astimezone(LOCAL_TZ))
+        else:
+            converted_datetimes.append(dt_value)
+
+    deduped = deduplicate_datetimes_by_date(converted_datetimes) if converted_datetimes else None
+    return sorted(deduped) if deduped else None
+
+
+def _normalize_search_blob(row: asyncpg.Record) -> dict[str, Any]:
+    search_blob_raw = row.get("search_blob")
+    search_blob = parse_json_field(search_blob_raw)
+    if not isinstance(search_blob, dict):
+        return {}
+    return search_blob
+
+
+def _build_poster_from_row(
+    row: asyncpg.Record,
+    *,
+    poster_id: str,
+    search_blob: dict[str, Any] | None = None,
+) -> Poster:
+    user_provided_urls = flatten_url_list(row.get("user_provided_urls"))
+
+    atmosphere_tags = row.get("atmosphere_tags")
+    ticketing_url = row.get("ticketing_url")
+
+    if search_blob is not None:
+        atmosphere_tags = extract_atmosphere_tags(search_blob) or atmosphere_tags
+        ticketing_url = ticketing_url or search_blob.get("ticketing_url")
+
+    return Poster(
+        poster_id=poster_id,
+        file_path=row["file_path"],
+        status=row["status"],
+        poster_text=row.get("poster_text"),
+        overall_theme=row.get("overall_theme"),
+        visual_style=row.get("visual_style"),
+        atmosphere=row.get("atmosphere"),
+        atmosphere_tags=atmosphere_tags,
+        target_audience=row.get("target_audience"),
+        audience_tags=row.get("audience_tags"),
+        website_url=row.get("website_url"),
+        website_source=row.get("website_source"),
+        user_provided_urls=user_provided_urls,
+        ticketing_url=ticketing_url,
+        enriched_at=row.get("enriched_at"),
+        uploaded_by=row.get("uploaded_by"),
+        compiled_pulse_script=row.get("compiled_pulse_script"),
+    )
+
+
+def _build_event_from_search_blob(
+    search_blob: dict[str, Any],
+    *,
+    poster_id: str,
+) -> Event:
+    event_datetime = parse_event_datetime(search_blob)
+    event_datetimes = parse_event_datetimes(search_blob)
+
+    pricing_value = None
+    price_str = search_blob.get("price")
+    if isinstance(price_str, str) and price_str:
+        pricing_value = {"free": True} if "free" in price_str.lower() else {"details": price_str}
+
+    return Event(
+        event_id=poster_id,
+        title=search_blob.get("title") or "Event",
+        description=None,
+        schedule=None,
+        event_datetime=event_datetime,
+        event_datetimes=event_datetimes,
+        location=search_blob.get("venue_address"),
+        performers=search_blob.get("artists", []),
+        pricing=pricing_value,
+        event_page_url=None,
+        is_recurring=search_blob.get("is_recurring", False),
+        recurrence_pattern=search_blob.get("recurrence_pattern"),
+        is_multi_day=search_blob.get("is_multi_day", False),
+        is_series_instance=False,
+        series_name=None,
+        is_cancelled=False,
+        is_sold_out=False,
+        is_postponed=False,
+    )
+
+
+def _build_event_from_rows(event_row: asyncpg.Record) -> Event:
+    pricing_value = parse_json_field(event_row.get("pricing"))
+
+    if event_row.get("event_id") is not None and event_row.get("title") is not None:
+        event_datetime = _normalize_datetime(event_row.get("event_datetime"))
+        event_datetimes = _normalize_event_datetimes(
+            event_row.get("all_event_datetimes") or event_row.get("event_datetimes")
+        )
+
+        return Event(
+            event_id=str(event_row["event_id"]),
+            title=event_row["title"],
+            description=event_row.get("description"),
+            schedule=event_row.get("schedule"),
+            event_datetime=event_datetime,
+            event_datetimes=event_datetimes,
+            location=event_row.get("location"),
+            performers=event_row.get("performers"),
+            pricing=pricing_value,
+            event_page_url=event_row.get("event_page_url"),
+            is_recurring=event_row.get("is_recurring", False),
+            recurrence_pattern=event_row.get("recurrence_pattern"),
+            is_multi_day=event_row.get("is_multi_day", False),
+            is_series_instance=event_row.get("is_series_instance", False),
+            series_name=event_row.get("series_name"),
+            is_cancelled=event_row.get("is_cancelled", False),
+            is_sold_out=event_row.get("is_sold_out", False),
+            is_postponed=event_row.get("is_postponed", False),
+        )
+
+    return Event(
+        event_id="placeholder",
+        title="Event Information Pending",
+        description="Event details are being processed.",
+        schedule=None,
+        event_datetime=None,
+        event_datetimes=None,
+        location=None,
+        performers=None,
+        pricing=None,
+        event_page_url=None,
+    )
+
+
+def _build_entities(entity_rows: list[asyncpg.Record]) -> list[Entity]:
+    entities: list[Entity] = []
+    for row in entity_rows:
+        social_media = parse_json_field(row.get("social_media_text"))
+        google_places = parse_json_field(row.get("google_places_text"))
+        spotify = parse_json_field(row.get("spotify_text"))
+        google_kg = parse_json_field(row.get("google_kg_text"))
+
+        entity_type_normalized = row["entity_type"].lower()
+        is_venue_or_event = "venue" in entity_type_normalized or "event" in entity_type_normalized
+
+        if isinstance(spotify, dict):
+            spotify_url = spotify.get("url")
+            has_url = bool(spotify_url and isinstance(spotify_url, str) and spotify_url.strip())
+
+            top_tracks = spotify.get("top_tracks", [])
+            if isinstance(top_tracks, dict):
+                top_tracks = top_tracks.get("tracks", [])
+            albums = spotify.get("albums", [])
+            if isinstance(albums, dict):
+                albums = albums.get("items", [])
+            followers = spotify.get("followers", 0)
+            if isinstance(followers, dict):
+                followers = followers.get("total", 0)
+            popularity = spotify.get("popularity", 0)
+
+            tracks_count = len(top_tracks) if isinstance(top_tracks, list) else 0
+            albums_count = len(albums) if isinstance(albums, list) else 0
+            followers_int = safe_int(followers, default=0)
+            popularity_int = safe_int(popularity, default=0)
+
+            has_tracks = tracks_count > 0
+            has_albums = albums_count > 0
+            has_sufficient_followers = (
+                followers_int >= SPOTIFY_MIN_FOLLOWERS and popularity_int >= SPOTIFY_MIN_POPULARITY
+            )
+            has_valid_content = has_url or has_tracks or has_albums or has_sufficient_followers
+
+            if not has_valid_content or is_venue_or_event:
+                spotify = None
+
+        entities.append(
+            Entity(
+                entity_id=str(row["entity_id"]),
+                name=row["name"],
+                entity_type=row["entity_type"],
+                confidence=row.get("confidence"),
+                is_musical=row.get("is_musical", False),
+                description=row.get("description"),
+                event_role=row.get("event_role"),
+                social_media=social_media if isinstance(social_media, dict) else None,
+                google_places=google_places if isinstance(google_places, dict) else None,
+                spotify=spotify if isinstance(spotify, dict) else None,
+                google_kg=google_kg if isinstance(google_kg, dict) else None,
+                enriched_at=row.get("enriched_at"),
+            )
+        )
+
+    return entities
+
+
+def _split_venues_and_performers(
+    entities: list[Entity],
+) -> tuple[list[Entity], list[Entity]]:
+    venues = [entity for entity in entities if EntityType.normalize(entity.entity_type).is_venue]
+    performers_raw = [
+        entity
+        for entity in entities
+        if not EntityType.normalize(entity.entity_type).is_venue
+        and entity.entity_type.lower() != "event"
+    ]
+
+    seen_names: dict[str, Entity] = {}
+    performers: list[Entity] = []
+    for performer in performers_raw:
+        name_lower = performer.name.lower().strip()
+        if name_lower in seen_names:
+            existing = seen_names[name_lower]
+            existing_score = sum(
+                [
+                    1 if existing.description else 0,
+                    1 if existing.social_media else 0,
+                    1 if existing.spotify else 0,
+                    1 if existing.google_kg else 0,
+                    existing.confidence or 0,
+                ]
+            )
+            new_score = sum(
+                [
+                    1 if performer.description else 0,
+                    1 if performer.social_media else 0,
+                    1 if performer.spotify else 0,
+                    1 if performer.google_kg else 0,
+                    performer.confidence or 0,
+                ]
+            )
+            if new_score > existing_score:
+                idx = performers.index(existing)
+                performers[idx] = performer
+                seen_names[name_lower] = performer
+        else:
+            seen_names[name_lower] = performer
+            performers.append(performer)
+
+    return venues, performers
+
+
+__all__ = [
+    "build_mock_event_detail",
+    "build_event_detail_from_search_blob",
+    "build_event_detail_from_rows",
+]

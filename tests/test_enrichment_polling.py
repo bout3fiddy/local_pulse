@@ -150,6 +150,18 @@ class TestEnrichmentPoller:
         assert result.venue_name is None
 
     @pytest.mark.asyncio
+    async def test_wait_for_completion_handles_db_error(self, mock_db_pool):
+        """Test that database errors surface to the caller."""
+        pool, conn = mock_db_pool
+
+        conn.fetchrow.side_effect = RuntimeError("db unavailable")
+
+        poller = EnrichmentPoller(pool, poll_interval=0.1, timeout=0.2)
+
+        with pytest.raises(RuntimeError, match="db unavailable"):
+            await poller.wait_for_completion("test-poster-id")
+
+    @pytest.mark.asyncio
     async def test_wait_time_tracks_elapsed_time(self, mock_db_pool):
         """Test that wait_time correctly tracks elapsed polling time."""
         pool, conn = mock_db_pool

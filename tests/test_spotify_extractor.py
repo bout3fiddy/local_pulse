@@ -15,6 +15,8 @@ Design Principles:
     - Tests behavior, not internal state
 """
 
+from unittest.mock import MagicMock, patch
+
 import pytest
 
 from apps.enrichment.extractors.spotify_extractor import (
@@ -79,6 +81,22 @@ def minimal_artist_data() -> dict:
         "id": VALID_ARTIST_ID,
         "name": "Minimal Artist",
     }
+
+
+def _build_extractor_stub() -> SpotifyExtractor:
+    return object.__new__(SpotifyExtractor)
+
+
+@pytest.fixture
+def extractor_for_validation_tests() -> SpotifyExtractor:
+    """Create a mock-friendly instance for testing validation logic."""
+    return _build_extractor_stub()
+
+
+@pytest.fixture
+def extractor_for_processing_tests() -> SpotifyExtractor:
+    """Create a mock-friendly instance for testing data processing."""
+    return _build_extractor_stub()
 
 
 @pytest.fixture
@@ -226,12 +244,6 @@ class TestProfileValidation:
     - At least 10 followers AND popularity >= 5
     """
 
-    @pytest.fixture
-    def extractor_for_validation_tests(self):
-        """Create a mock-friendly instance for testing validation logic."""
-        instance = object.__new__(SpotifyExtractor)
-        return instance
-
     def test_profile_valid_with_top_tracks_list(self, extractor_for_validation_tests):
         """Profile with top_tracks as list is valid."""
         profile = {"top_tracks": [{"id": "track1"}, {"id": "track2"}]}
@@ -312,12 +324,6 @@ class TestArtistDataProcessing:
     - Handle missing optional fields gracefully
     """
 
-    @pytest.fixture
-    def extractor_for_processing_tests(self):
-        """Create a mock-friendly instance for testing data processing."""
-        instance = object.__new__(SpotifyExtractor)
-        return instance
-
     def test_process_artist_basic_fields(
         self, extractor_for_processing_tests, sample_artist_data
     ):
@@ -358,6 +364,54 @@ class TestArtistDataProcessing:
         )
 
         assert "external_urls" not in result
+
+
+class TestSpotifyExtractorArtistDetails:
+    """Tests for SpotifyExtractor.get_artist_details behavior."""
+
+    def _build_extractor(self, query_service: MagicMock) -> SpotifyExtractor:
+        with (
+            patch("apps.enrichment.extractors.spotify_extractor.SpotifyTokenManager") as mock_manager,
+            patch("apps.enrichment.extractors.spotify_extractor.SpotifyQueryService") as mock_query,
+        ):
+            mock_manager.return_value.get_client.return_value = MagicMock()
+            mock_query.return_value = query_service
+            return SpotifyExtractor(client_id="client", client_secret="secret")
+
+    def test_get_artist_details_handles_spotify_exception(self) -> None:
+        query_service = MagicMock()
+        query_service.get_artist_details.side_effect = SpotifyAPIError("boom")
+
+        extractor = self._build_extractor(query_service)
+
+        with pytest.raises(SpotifyAPIError):
+            extractor.get_artist_details(VALID_ARTIST_ID)
+
+    def test_get_artist_details_handles_missing_images(self) -> None:
+        query_service = MagicMock()
+        query_service.get_artist_details.return_value = ({"name": "Artist"}, 1)
+
+        extractor = self._build_extractor(query_service)
+        result = extractor.get_artist_details(VALID_ARTIST_ID)
+
+        assert result.get("images", []) == []
+
+    def test_get_artist_details_merges_top_tracks_and_albums(self) -> None:
+        query_service = MagicMock()
+        query_service.get_artist_details.return_value = (
+            {
+                "name": "Artist",
+                "albums": {"items": [{"id": "album1"}]},
+                "top_tracks": {"tracks": [{"id": "track1"}]},
+            },
+            2,
+        )
+
+        extractor = self._build_extractor(query_service)
+        result = extractor.get_artist_details(VALID_ARTIST_ID)
+
+        assert "albums" in result
+        assert "top_tracks" in result
         assert "embed_urls" not in result
         assert "metadata" not in result
 

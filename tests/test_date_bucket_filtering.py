@@ -11,10 +11,13 @@ Test Coverage:
     - Edge cases: Monday, Sunday, week boundaries
 """
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import pytest
+
+# Use UTC for testing - timezone-agnostic
+TEST_TZ = ZoneInfo("UTC")
 
 
 def compute_date_bucket_backend(event_date: datetime, today: datetime) -> str:
@@ -22,10 +25,10 @@ def compute_date_bucket_backend(event_date: datetime, today: datetime) -> str:
     Backend date bucket computation logic (simplified for testing).
 
     @type event_date: datetime
-    @param event_date: Event datetime in Europe/Amsterdam timezone
+    @param event_date: Event datetime in configured timezone
 
     @type today: datetime
-    @param today: Today's datetime in Europe/Amsterdam timezone
+    @param today: Today's datetime in configured timezone
 
     @rtype: str
     @return: Date bucket: 'today', 'this_week', 'next_week', or ''
@@ -64,8 +67,7 @@ class TestDateBucketFiltering:
 
     def test_today_matches_today(self):
         """Test that today's date returns 'today' bucket."""
-        amsterdam_tz = ZoneInfo("Europe/Amsterdam")
-        today = datetime.now(amsterdam_tz)
+        today = datetime.now(TEST_TZ)
         event = today.replace(hour=14, minute=30)
 
         result = compute_date_bucket_backend(event, today)
@@ -73,63 +75,59 @@ class TestDateBucketFiltering:
 
     def test_this_week_includes_full_week(self):
         """Test that this_week includes Monday through Sunday (excluding today)."""
-        amsterdam_tz = ZoneInfo("Europe/Amsterdam")
         # Monday, Dec 8, 2025
-        monday = datetime(2025, 12, 8, 12, 0, tzinfo=amsterdam_tz)
+        monday = datetime(2025, 12, 8, 12, 0, tzinfo=TEST_TZ)
 
         # Monday (same day as today) should return "today", not "this_week"
-        monday_event = datetime(2025, 12, 8, 20, 0, tzinfo=amsterdam_tz)
+        monday_event = datetime(2025, 12, 8, 20, 0, tzinfo=TEST_TZ)
         assert compute_date_bucket_backend(monday_event, monday) == "today"
 
         # Tuesday should be in this_week (not today)
-        tuesday_event = datetime(2025, 12, 9, 20, 0, tzinfo=amsterdam_tz)
+        tuesday_event = datetime(2025, 12, 9, 20, 0, tzinfo=TEST_TZ)
         assert compute_date_bucket_backend(tuesday_event, monday) == "this_week"
 
         # Sunday should also be in this_week
-        sunday_event = datetime(2025, 12, 14, 20, 0, tzinfo=amsterdam_tz)
+        sunday_event = datetime(2025, 12, 14, 20, 0, tzinfo=TEST_TZ)
         assert compute_date_bucket_backend(sunday_event, monday) == "this_week"
 
         # Saturday should also be in this_week
-        saturday_event = datetime(2025, 12, 13, 20, 0, tzinfo=amsterdam_tz)
+        saturday_event = datetime(2025, 12, 13, 20, 0, tzinfo=TEST_TZ)
         assert compute_date_bucket_backend(saturday_event, monday) == "this_week"
 
     def test_next_week_starts_after_this_week(self):
         """Test that next_week starts the Monday after this week's Sunday."""
-        amsterdam_tz = ZoneInfo("Europe/Amsterdam")
         # Monday, Dec 8, 2025
-        monday = datetime(2025, 12, 8, 12, 0, tzinfo=amsterdam_tz)
+        monday = datetime(2025, 12, 8, 12, 0, tzinfo=TEST_TZ)
 
         # Next Monday (Dec 15) should be in next_week
-        next_monday = datetime(2025, 12, 15, 20, 0, tzinfo=amsterdam_tz)
+        next_monday = datetime(2025, 12, 15, 20, 0, tzinfo=TEST_TZ)
         assert compute_date_bucket_backend(next_monday, monday) == "next_week"
 
         # Next Sunday (Dec 21) should also be in next_week
-        next_sunday = datetime(2025, 12, 21, 20, 0, tzinfo=amsterdam_tz)
+        next_sunday = datetime(2025, 12, 21, 20, 0, tzinfo=TEST_TZ)
         assert compute_date_bucket_backend(next_sunday, monday) == "next_week"
 
     def test_past_events_return_empty(self):
         """Test that past events don't match any bucket."""
-        amsterdam_tz = ZoneInfo("Europe/Amsterdam")
-        today = datetime(2025, 12, 8, 12, 0, tzinfo=amsterdam_tz)
-        past_event = datetime(2025, 12, 7, 20, 0, tzinfo=amsterdam_tz)
+        today = datetime(2025, 12, 8, 12, 0, tzinfo=TEST_TZ)
+        past_event = datetime(2025, 12, 7, 20, 0, tzinfo=TEST_TZ)
 
         result = compute_date_bucket_backend(past_event, today)
         assert result == ""
 
     def test_sunday_as_today(self):
         """Test edge case when today is Sunday."""
-        amsterdam_tz = ZoneInfo("Europe/Amsterdam")
         # Sunday, Dec 14, 2025
-        sunday = datetime(2025, 12, 14, 12, 0, tzinfo=amsterdam_tz)
+        sunday = datetime(2025, 12, 14, 12, 0, tzinfo=TEST_TZ)
 
         # Sunday should be in this_week
-        sunday_event = datetime(2025, 12, 14, 20, 0, tzinfo=amsterdam_tz)
+        sunday_event = datetime(2025, 12, 14, 20, 0, tzinfo=TEST_TZ)
         assert compute_date_bucket_backend(sunday_event, sunday) == "today"
 
         # Monday of same week should be in this_week
-        monday_same_week = datetime(2025, 12, 8, 20, 0, tzinfo=amsterdam_tz)
+        monday_same_week = datetime(2025, 12, 8, 20, 0, tzinfo=TEST_TZ)
         assert compute_date_bucket_backend(monday_same_week, sunday) == "this_week"
 
         # Next Monday should be in next_week
-        next_monday = datetime(2025, 12, 15, 20, 0, tzinfo=amsterdam_tz)
+        next_monday = datetime(2025, 12, 15, 20, 0, tzinfo=TEST_TZ)
         assert compute_date_bucket_backend(next_monday, sunday) == "next_week"

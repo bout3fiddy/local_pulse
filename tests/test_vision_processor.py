@@ -15,9 +15,11 @@ Design Decisions:
 These tests focus on pure business logic (no external API calls).
 """
 
+from unittest.mock import AsyncMock, MagicMock, patch
+
 import pytest
 
-from apps.enrichment.enrichment.response_parser import ResponseParser
+from apps.enrichment.enrichment.response_parser import ResponseParseError, ResponseParser
 from apps.enrichment.services.vision_processor import (
     GCS_PUBLIC_URL_PREFIX,
     GCS_URI_PREFIX,
@@ -98,6 +100,68 @@ class TestVisionAnalysisResult:
         assert result.vision_result == vision_data
         assert result.processing_time == 1.5
         assert result.error is None
+
+
+class TestVisionProcessorAnalyze:
+    """Tests for VisionProcessor.analyze behavior."""
+
+    @pytest.fixture
+    def processor(self):
+        mock_ingestor = MagicMock()
+        response_parser = MagicMock()
+        return VisionProcessor(mock_ingestor, response_parser)
+
+    @pytest.mark.asyncio
+    async def test_analyze_handles_empty_response(self, processor):
+        processor.response_parser.parse_vision_response.side_effect = ResponseParseError(
+            "Empty response"
+        )
+
+        with (
+            patch.object(processor, "_get_accessible_image_path", return_value="path.jpg"),
+            patch(
+                "apps.enrichment.services.vision_processor.asyncio.to_thread",
+                new_callable=AsyncMock,
+                return_value="",
+            ),
+        ):
+            with pytest.raises(ResponseParseError):
+                await processor.analyze("path.jpg", context_doc="")
+
+    @pytest.mark.asyncio
+    async def test_analyze_raises_on_invalid_json(self, processor):
+        processor.response_parser.parse_vision_response.side_effect = ResponseParseError(
+            "Invalid JSON"
+        )
+
+        with (
+            patch.object(processor, "_get_accessible_image_path", return_value="path.jpg"),
+            patch(
+                "apps.enrichment.services.vision_processor.asyncio.to_thread",
+                new_callable=AsyncMock,
+                return_value="not-json",
+            ),
+        ):
+            with pytest.raises(ResponseParseError):
+                await processor.analyze("path.jpg", context_doc="")
+
+    @pytest.mark.asyncio
+    async def test_analyze_returns_expected_entities(self, processor):
+        expected = {"entities": [{"name": "Artist"}], "events": []}
+        processor.response_parser.parse_vision_response.return_value = expected
+
+        with (
+            patch.object(processor, "_get_accessible_image_path", return_value="path.jpg"),
+            patch(
+                "apps.enrichment.services.vision_processor.asyncio.to_thread",
+                new_callable=AsyncMock,
+                return_value="{\"entities\": []}",
+            ),
+        ):
+            result = await processor.analyze("path.jpg", context_doc="")
+
+        assert result.success is True
+        assert result.vision_result == expected
 
     def test_error_result_construction(self):
         """Should construct error result."""

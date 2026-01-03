@@ -3,6 +3,15 @@ import type { UserPoster } from '@/lib/api/events';
 
 const UNTITLED_EVENT_TITLE = 'Untitled';
 const EMPTY_POSTER_URL = '';
+const DEFAULT_SLUG_MAX_LENGTH = 50;
+const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const HTML_ENTITY_PATTERN = /&[a-zA-Z0-9#]+;/;
+let htmlParser: DOMParser | null = null;
+const COMBINING_MARKS_REGEX = /\p{M}/gu;
+const NON_SLUG_CHARS_REGEX = /[^\p{L}\p{N}_-]+/gu;
+const SEPARATOR_REGEX = /[\s_\-–—]+/g;
+const MULTI_DASH_REGEX = /-+/g;
+const TRIM_DASH_REGEX = /^-+|-+$/g;
 
 const DEFAULT_EVENT_SUMMARY_FIELDS = {
   schedule: null,
@@ -58,29 +67,65 @@ export function createEventSummaryFromUserPoster(poster: UserPoster): EventSumma
 }
 
 export function getDisplayLocation(event: EventSummary): string | null {
-  if (event.venue_city) return event.venue_city.toUpperCase();
-  if (event.venue_name) return event.venue_name.toUpperCase();
+  if (event.venue_city) return decodeHtmlEntities(event.venue_city).toUpperCase();
+  if (event.venue_name) return decodeHtmlEntities(event.venue_name).toUpperCase();
   if (event.location) {
-    const parts = event.location.split(',');
+    const parts = decodeHtmlEntities(event.location).split(',');
     const city = parts.length > 1 ? parts[parts.length - 1].trim() : parts[0].trim();
     return city.toUpperCase();
   }
   return null;
 }
 
+export function getEventLocationLine(event: EventSummary): string | null {
+  if (event.venue_name && event.venue_city) {
+    return `${decodeHtmlEntities(event.venue_name)}, ${decodeHtmlEntities(event.venue_city)}`;
+  }
+  if (event.venue_name) return decodeHtmlEntities(event.venue_name);
+  if (event.venue_city) return decodeHtmlEntities(event.venue_city);
+  if (event.location) return decodeHtmlEntities(event.location);
+  return null;
+}
+
+function decodeHtmlEntities(value: string): string {
+  if (!HTML_ENTITY_PATTERN.test(value)) return value;
+  if (!htmlParser) {
+    htmlParser = new DOMParser();
+  }
+  const decoded = htmlParser.parseFromString(value, 'text/html').documentElement.textContent;
+  return decoded ?? value;
+}
+
 export function getEventType(event: EventSummary): string | null {
   return event.event_type || null;
 }
 
-export function createSlug(text: string, maxLength: number = 50): string {
+export function getEventAccentColor(event: EventSummary): string {
+  return getAccentColor(getEventType(event));
+}
+
+export function createSlug(text: string, maxLength: number = DEFAULT_SLUG_MAX_LENGTH): string {
   if (!text) return '';
-  return text
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, maxLength);
+
+  let normalized = text.normalize('NFC').toLowerCase();
+  const decomposed = normalized.normalize('NFKD');
+  const asciiAttempt = decomposed.replace(/[^\x00-\x7F]/g, '');
+
+  if (asciiAttempt.length >= normalized.length * 0.5) {
+    normalized = asciiAttempt;
+  } else {
+    normalized = decomposed.replace(COMBINING_MARKS_REGEX, '');
+  }
+
+  normalized = normalized.replace(SEPARATOR_REGEX, '-');
+  normalized = normalized.replace(NON_SLUG_CHARS_REGEX, '');
+  normalized = normalized.replace(MULTI_DASH_REGEX, '-').replace(TRIM_DASH_REGEX, '');
+
+  if (normalized.length > maxLength) {
+    normalized = normalized.slice(0, maxLength).replace(/-+$/g, '');
+  }
+
+  return normalized;
 }
 
 const ACCENT_PALETTE = [
@@ -110,6 +155,99 @@ export function getAccentColor(eventType: string | null): string {
   );
   const index = Math.abs(hash) % ACCENT_PALETTE.length;
   return ACCENT_PALETTE[index];
+}
+
+function parseLocalDate(value: string): Date | null {
+  if (!value) return null;
+
+  if (DATE_ONLY_PATTERN.test(value)) {
+    const [year, month, day] = value.split('-').map((part) => Number(part));
+    return new Date(year, month - 1, day);
+  }
+
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
+}
+
+export function isEventUpcoming(
+  event: EventSummary,
+  referenceDate: Date = new Date()
+): boolean {
+  const today = new Date(
+    referenceDate.getFullYear(),
+    referenceDate.getMonth(),
+    referenceDate.getDate()
+  );
+
+  const dates: Date[] = [];
+  if (event.event_datetime) {
+    const parsed = parseLocalDate(event.event_datetime);
+    if (parsed) dates.push(parsed);
+  }
+  if (event.event_datetimes) {
+    event.event_datetimes.forEach((date) => {
+      const parsed = parseLocalDate(date);
+      if (parsed) dates.push(parsed);
+    });
+  }
+
+  if (dates.length === 0) return false;
+  return dates.some((date) => date >= today);
+}
+
+export function filterUpcomingEvents(
+  events: EventSummary[],
+  referenceDate: Date = new Date()
+): EventSummary[] {
+  return events.filter((event) => isEventUpcoming(event, referenceDate));
+}
+
+export function pickRandomEvents(
+  events: EventSummary[],
+  count: number,
+  randomSource: () => number = Math.random
+): EventSummary[] {
+  if (count <= 0 || events.length === 0) return [];
+
+  const shuffled = [...events];
+  for (let i = shuffled.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(randomSource() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+
+  return shuffled.slice(0, count);
+}
+
+export function getEarliestEventDate(event: EventSummary): Date | null {
+  const dates: Date[] = [];
+
+  if (event.event_datetime) {
+    const parsed = parseLocalDate(event.event_datetime);
+    if (parsed) dates.push(parsed);
+  }
+  if (event.event_datetimes) {
+    event.event_datetimes.forEach((date) => {
+      const parsed = parseLocalDate(date);
+      if (parsed) dates.push(parsed);
+    });
+  }
+
+  if (dates.length === 0) return null;
+  return dates.reduce((earliest, date) => (date < earliest ? date : earliest));
+}
+
+export function sortEventsByDate(events: EventSummary[]): EventSummary[] {
+  return [...events].sort((a, b) => {
+    const dateA = getEarliestEventDate(a);
+    const dateB = getEarliestEventDate(b);
+
+    if (!dateA && !dateB) return 0;
+    if (!dateA) return 1;
+    if (!dateB) return -1;
+
+    return dateA.getTime() - dateB.getTime();
+  });
 }
 
 export function createEventSlug(event: EventSummary): string {

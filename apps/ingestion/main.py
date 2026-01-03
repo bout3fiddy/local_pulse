@@ -42,21 +42,21 @@ app.include_router(router, prefix="/api/v1")
 
 # Startup event
 @app.on_event("startup")
-async def startup():
+async def startup() -> None:
     """Initialize services on startup."""
     await init_app_state()
 
 
 # Shutdown event
 @app.on_event("shutdown")
-async def shutdown():
+async def shutdown() -> None:
     """Cleanup on shutdown."""
     await shutdown_app_state()
 
 
 # Root endpoint
 @app.get("/")
-async def root():
+async def root() -> dict[str, object]:
     """Root endpoint with API information."""
     return {
         "service": "Local Pulse Ingestion API",

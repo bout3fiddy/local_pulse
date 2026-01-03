@@ -1,0 +1,225 @@
+"""User profile routes for the frontend API."""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from apps.frontend.api.error_responses import raise_internal_error
+from apps.frontend.api.route_constants import (
+    AVATAR_FILE_EXTENSION,
+    AVATAR_PATH_MAX_LENGTH,
+    ONBOARDING_CITIES,
+    ONBOARDING_CITIES_MAX,
+)
+from apps.frontend.database import db
+from apps.frontend.services.avatar_service import process_avatar_upload
+from apps.shared.auth import get_current_user
+from apps.shared.constants import (
+    AVATAR_BUCKET_NAME,
+    AVATAR_SIGNED_URL_TTL_SECONDS,
+    AVATAR_STORAGE_PREFIX,
+    DISPLAY_NAME_MAX_LENGTH,
+    DISPLAY_NAME_MIN_LENGTH,
+)
+from apps.shared.supabase_client import (
+    create_signed_storage_url,
+    update_user_metadata,
+    upload_storage_object,
+)
+
+logger = logging.getLogger(__name__)
+router = APIRouter()
+
+
+class UpdateProfileRequest(BaseModel):
+    """Request body for updating user profile and onboarding metadata."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    display_name: str = Field(
+        ...,
+        min_length=DISPLAY_NAME_MIN_LENGTH,
+        max_length=DISPLAY_NAME_MAX_LENGTH,
+        description="User display name",
+    )
+    cities: list[str] = Field(
+        ...,
+        min_length=1,
+        max_length=ONBOARDING_CITIES_MAX,
+        description="Preferred cities",
+    )
+    avatar_path: str | None = Field(
+        None,
+        max_length=AVATAR_PATH_MAX_LENGTH,
+        description="Storage path for uploaded avatar",
+    )
+
+    @field_validator("cities")
+    @classmethod
+    def validate_cities(cls, cities: list[str]) -> list[str]:
+        allowed = set(ONBOARDING_CITIES)
+        normalized: list[str] = []
+        for city in cities:
+            if city not in allowed:
+                raise ValueError(f"Unsupported city selection: {city}")
+            if city not in normalized:
+                normalized.append(city)
+        return normalized
+
+
+def validate_avatar_path_ownership(avatar_path: str | None, user_id: str) -> str | None:
+    """
+    Validate that the avatar_path belongs to the authenticated user.
+
+    Security: Prevents IDOR attacks where a user could set avatar_path to another
+    user's avatar key and obtain signed URLs to unauthorized objects.
+    """
+    if avatar_path is None:
+        return None
+
+    # Avatar paths must follow the format: {AVATAR_STORAGE_PREFIX}/{user_id}/{filename}
+    expected_prefix = f"{AVATAR_STORAGE_PREFIX}/{user_id}/"
+
+    if not avatar_path.startswith(expected_prefix):
+        raise HTTPException(
+            status_code=403,
+            detail="Avatar path does not belong to the authenticated user",
+        )
+
+    return avatar_path
+
+
+class UploadAvatarResponse(BaseModel):
+    avatar_path: str
+    avatar_url: str
+
+
+@router.get("/api/users/me")
+async def get_current_user_profile(
+    user: dict = Depends(get_current_user),  # noqa: B008
+) -> dict[str, Any]:
+    """
+    Get current user's profile.
+    """
+    profile = await db.get_user_profile(user["id"])
+    likes = await db.get_user_likes(user["id"])
+    user_metadata = user.get("user_metadata") or {}
+
+    avatar_path = profile.get("avatar_url") if profile else None
+    avatar_url = None
+    if avatar_path:
+        try:
+            avatar_url = await create_signed_storage_url(
+                AVATAR_BUCKET_NAME,
+                avatar_path,
+                AVATAR_SIGNED_URL_TTL_SECONDS,
+            )
+        except Exception as exc:
+            # Avatar rendering is optional; failures should not block profile fetches.
+            logger.warning("Failed to create avatar signed URL: %s", exc)
+
+    return {
+        "id": user["id"],
+        "email": user["email"],
+        "display_name": profile.get("display_name") if profile else None,
+        "avatar_url": avatar_url,
+        "cities": user_metadata.get("cities") or [],
+        "likes_count": len(likes),
+        "likes": likes,
+    }
+
+
+@router.put("/api/users/profile")
+async def update_user_profile(
+    request: UpdateProfileRequest,
+    user: dict = Depends(get_current_user),  # noqa: B008
+) -> dict[str, Any]:
+    """Update the current user's profile and onboarding metadata."""
+    try:
+        # Check if avatar_path was explicitly provided in the request
+        # This distinguishes between "not provided" (keep existing) vs "explicitly null" (clear avatar)
+        avatar_explicitly_provided = "avatar_path" in request.model_fields_set
+
+        # Validate avatar_path belongs to authenticated user to prevent IDOR
+        validated_avatar_path = validate_avatar_path_ownership(request.avatar_path, user["id"])
+
+        # Determine if we should clear the avatar:
+        # - avatar_path was explicitly provided AND
+        # - avatar_path is None (user wants to remove avatar)
+        clear_avatar = avatar_explicitly_provided and validated_avatar_path is None
+
+        profile = await db.create_or_update_profile(
+            user_id=user["id"],
+            email=user["email"],
+            display_name=request.display_name,
+            avatar_url=validated_avatar_path,
+            clear_avatar=clear_avatar,
+        )
+
+        await update_user_metadata(user["id"], {"cities": request.cities})
+
+        avatar_url = None
+        if profile.get("avatar_url"):
+            avatar_url = await create_signed_storage_url(
+                AVATAR_BUCKET_NAME,
+                profile["avatar_url"],
+                AVATAR_SIGNED_URL_TTL_SECONDS,
+            )
+
+        return {
+            "display_name": profile.get("display_name"),
+            "avatar_url": avatar_url,
+            "cities": request.cities,
+        }
+
+    except HTTPException:
+        raise  # Re-raise HTTP exceptions (e.g., 403 from avatar validation)
+    except Exception as exc:
+        raise_internal_error(
+            logger=logger,
+            exc=exc,
+            log_message="Failed to update user profile",
+            detail="Failed to update profile",
+        )
+
+
+@router.post("/api/users/avatar")
+async def upload_user_avatar(
+    file: UploadFile = File(...),  # noqa: B008
+    user: dict = Depends(get_current_user),  # noqa: B008
+) -> UploadAvatarResponse:
+    """Upload and process a user avatar image."""
+    try:
+        file_bytes = await file.read()
+        processed = process_avatar_upload(file_bytes)
+        avatar_key = f"{AVATAR_STORAGE_PREFIX}/{user['id']}/{uuid4().hex}{AVATAR_FILE_EXTENSION}"
+
+        await upload_storage_object(
+            AVATAR_BUCKET_NAME,
+            avatar_key,
+            processed.content,
+            "image/jpeg",
+        )
+
+        avatar_url = await create_signed_storage_url(
+            AVATAR_BUCKET_NAME,
+            avatar_key,
+            AVATAR_SIGNED_URL_TTL_SECONDS,
+        )
+
+        return UploadAvatarResponse(avatar_path=avatar_key, avatar_url=avatar_url)
+
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Invalid avatar image") from exc
+    except Exception as exc:
+        raise_internal_error(
+            logger=logger,
+            exc=exc,
+            log_message="Failed to upload avatar",
+            detail="Failed to upload avatar",
+        )

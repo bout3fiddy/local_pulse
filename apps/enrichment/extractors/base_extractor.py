@@ -164,7 +164,7 @@ class BaseAPIExtractor(ABC):
         provider: APIProvider,
         timeout: float,
         cost_tracker: CostTracker | None = None,
-    ):
+    ) -> None:
         """
         Initialize base API extractor.
 

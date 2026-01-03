@@ -109,6 +109,9 @@ test_*.disabled
 playwright-report/
 playwright/.cache/
 
+# Vitest coverage
+apps/frontend/coverage/
+
 # =============================================================================
 # Logs
 # =============================================================================
@@ -130,6 +133,7 @@ logs/
 !package-lock.json
 !.eslintrc.json
 !**/tsconfig.json
+!scripts/devcontainer/*.json
 batch_results.json
 
 storage/
@@ -172,7 +176,6 @@ debug_*.py
 .railway/
 
 # Design & Documentation
-design_prototype/
 docs/
 
 # Task tracking
@@ -184,3 +187,6 @@ docs/
 scripts/codebase_maintenance
 scripts/sandbox
 *.png
+.uv_cache/
+.worktrees/
+session-*.md

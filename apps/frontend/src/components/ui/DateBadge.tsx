@@ -5,6 +5,7 @@ interface DateBadgeProps {
   datetime: string | null;
   datetimes: string[] | null;
   showTba?: boolean;
+  size?: 'default' | 'sm';
 }
 
 function DateBadge(props: DateBadgeProps) {
@@ -15,24 +16,28 @@ function DateBadge(props: DateBadgeProps) {
       when={!data().isTba}
       fallback={
         <Show when={props.showTba}>
-          <div class="date-badge date-badge-tba">
-            <span class="font-mono text-sm font-bold text-fg-tertiary">TBA</span>
+          <div class={`date-badge date-badge-tba ${props.size === 'sm' ? 'date-badge--sm' : ''}`}>
+            <div class="date-badge-inner">
+              <span class="font-mono text-sm font-bold" style={{ color: '#5A4A2A' }}>TBA</span>
+            </div>
           </div>
         </Show>
       }
     >
-      <div class={`date-badge ${data().isMultiDate ? 'has-multiple-dates' : ''}`}>
-        <div class="flex flex-col items-center">
-          <span class="date-badge-day">{data().dates[0].day}</span>
-          <span class="date-badge-month">{data().dates[0].month}</span>
-        </div>
-        <Show when={data().isMultiDate}>
-          <span class="date-badge-separator">–</span>
+      <div class={`date-badge ${props.size === 'sm' ? 'date-badge--sm' : ''} ${data().isMultiDate ? 'has-multiple-dates' : ''}`}>
+        <div class="date-badge-inner">
           <div class="flex flex-col items-center">
-            <span class="date-badge-day">{data().dates[1].day}</span>
-            <span class="date-badge-month">{data().dates[1].month}</span>
+            <span class="date-badge-month">{data().dates[0].month}</span>
+            <span class="date-badge-day">{data().dates[0].day}</span>
           </div>
-        </Show>
+          <Show when={data().isMultiDate}>
+            <span class="date-badge-separator">-</span>
+            <div class="flex flex-col items-center">
+              <span class="date-badge-month">{data().dates[1].month}</span>
+              <span class="date-badge-day">{data().dates[1].day}</span>
+            </div>
+          </Show>
+        </div>
       </div>
     </Show>
   );

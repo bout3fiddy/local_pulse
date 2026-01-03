@@ -71,12 +71,12 @@ function StepUpload(props: StepProps) {
 
       <label
         for="poster-upload"
-        class={`block cursor-pointer border-2 border-dashed p-8 text-center transition-all ${
+        class={`block cursor-pointer border-2 border-dashed rounded p-8 text-center transition-all ${
           isDragging()
-            ? 'border-accent-cyan bg-accent-cyan/10'
+            ? 'border-accent-gold bg-accent-gold/10'
             : props.state.previewUrl
             ? 'border-accent-green bg-accent-green/5'
-            : 'border-fg-tertiary hover:border-accent-cyan hover:bg-accent-cyan/5'
+            : 'border-fg-tertiary hover:border-accent-gold hover:bg-accent-gold/5'
         }`}
         onDrop={handleDrop}
         onDragOver={handleDragOver}

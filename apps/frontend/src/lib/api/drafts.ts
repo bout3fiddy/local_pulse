@@ -1,12 +1,12 @@
-import { StorageClient } from '@supabase/storage-js';
 import { api } from './client';
-import { requireSupabase, requireSupabaseConfig } from '@lib/supabase';
+import { buildAuthHeaders } from './auth';
+import { getAccessToken } from '@/stores/auth';
 
 export interface Draft {
   id: string;
   user_email: string;
   image_storage_path: string | null;
-  urls: string[];
+  urls: string[] | null;
   ticket_url: string | null;
   location_hint: string | null;
   extra_context: string | null;
@@ -27,137 +27,84 @@ interface DraftImageUrlResponse {
   expires_in: number;
 }
 
-async function getAuthedStorageClient(): Promise<StorageClient> {
-  const supabase = requireSupabase();
-  const config = requireSupabaseConfig();
-  const { data: { session } } = await supabase.auth.getSession();
+const SAFE_FILENAME_FALLBACK = 'upload';
+const FILENAME_SEPARATOR_PATTERN = /[\\/]/;
+const FILENAME_SANITIZE_PATTERN = /[^a-zA-Z0-9._-]/g;
+const DEFAULT_UPLOAD_CONTENT_TYPE = 'application/octet-stream';
 
-  if (!session?.access_token) {
+function requireAccessToken(): string {
+  const token = getAccessToken();
+  if (!token) {
     throw new Error('Not authenticated');
   }
+  return token;
+}
 
-  return new StorageClient(`${config.supabase_url}/storage/v1`, {
-    apikey: config.supabase_anon_key,
-    Authorization: `Bearer ${session.access_token}`,
-  });
+function sanitizeFilename(filename: string): string {
+  const base = filename.split(FILENAME_SEPARATOR_PATTERN).pop() ?? SAFE_FILENAME_FALLBACK;
+  const sanitized = base.replace(FILENAME_SANITIZE_PATTERN, '');
+  if (!sanitized || sanitized === '.' || sanitized === '..') {
+    return SAFE_FILENAME_FALLBACK;
+  }
+  return sanitized;
 }
 
 export async function fetchDrafts(): Promise<Draft[]> {
-  const supabase = requireSupabase();
-  const { data, error } = await supabase
-    .from('poster_drafts')
-    .select('*')
-    .order('updated_at', { ascending: false });
-
-  if (error) throw new Error(error.message);
-  return data ?? [];
-}
-
-export async function fetchDraft(id: string): Promise<Draft | null> {
-  const supabase = requireSupabase();
-  const { data, error } = await supabase
-    .from('poster_drafts')
-    .select('*')
-    .eq('id', id)
-    .single();
-
-  if (error) {
-    if (error.code === 'PGRST116') return null;
-    throw new Error(error.message);
-  }
-  return data;
+  const token = requireAccessToken();
+  return api.get<Draft[]>('/drafts', {
+    headers: buildAuthHeaders(token),
+  });
 }
 
 export async function createDraft(input: DraftInput): Promise<Draft> {
-  const supabase = requireSupabase();
-  const { data: { user } } = await supabase.auth.getUser();
-
-  if (!user?.email) throw new Error('Not authenticated');
-
-  const { data, error } = await supabase
-    .from('poster_drafts')
-    .insert({
-      user_email: user.email,
-      ...input,
-    })
-    .select()
-    .single();
-
-  if (error) throw new Error(error.message);
-  return data;
+  const token = requireAccessToken();
+  return api.post<Draft>('/drafts', input, {
+    headers: buildAuthHeaders(token),
+  });
 }
 
 export async function updateDraft(id: string, input: DraftInput): Promise<Draft> {
-  const supabase = requireSupabase();
-  const { data, error } = await supabase
-    .from('poster_drafts')
-    .update({
-      ...input,
-      updated_at: new Date().toISOString(),
-    })
-    .eq('id', id)
-    .select()
-    .single();
-
-  if (error) throw new Error(error.message);
-  return data;
+  const token = requireAccessToken();
+  return api.patch<Draft>(`/drafts/${id}`, input, {
+    headers: buildAuthHeaders(token),
+  });
 }
 
 export async function deleteDraft(id: string): Promise<void> {
-  const supabase = requireSupabase();
-  const storage = await getAuthedStorageClient();
-
-  const draft = await fetchDraft(id);
-  if (draft?.image_storage_path) {
-    const { error: storageError } = await storage
-      .from('drafts')
-      .remove([draft.image_storage_path]);
-    if (storageError) throw new Error(storageError.message);
-  }
-
-  const { error } = await supabase
-    .from('poster_drafts')
-    .delete()
-    .eq('id', id);
-
-  if (error) throw new Error(error.message);
+  const token = requireAccessToken();
+  await api.delete<void>(`/drafts/${id}`, {
+    headers: buildAuthHeaders(token),
+  });
 }
 
 export async function uploadDraftImage(file: Blob, filename: string): Promise<string> {
-  const supabase = requireSupabase();
-  const storage = await getAuthedStorageClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const token = requireAccessToken();
+  const safeFilename = sanitizeFilename(filename);
+  const contentType = file.type || DEFAULT_UPLOAD_CONTENT_TYPE;
+  const uploadFile =
+    file instanceof File && file.name === safeFilename
+      ? file
+      : new File([file], safeFilename, { type: contentType });
 
-  if (!user?.id) throw new Error('Not authenticated');
+  const formData = new FormData();
+  formData.append('file', uploadFile);
 
-  const path = `${user.id}/${Date.now()}-${filename}`;
-  const { error } = await storage
-    .from('drafts')
-    .upload(path, file, { upsert: true });
+  const response = await api.upload<{ image_storage_path: string }>(
+    '/drafts/image',
+    formData,
+    {
+      headers: buildAuthHeaders(token),
+    }
+  );
 
-  if (error) throw new Error(error.message);
-  return path;
+  return response.image_storage_path;
 }
 
 export async function getDraftImageUrl(draftId: string): Promise<string> {
-  const supabase = requireSupabase();
-  const { data: { session } } = await supabase.auth.getSession();
-
-  if (!session?.access_token) {
-    throw new Error('Not authenticated');
-  }
-
+  const token = requireAccessToken();
   const response = await api.get<DraftImageUrlResponse>(`/drafts/${draftId}/image-url`, {
-    headers: {
-      Authorization: `Bearer ${session.access_token}`,
-    },
+    headers: buildAuthHeaders(token),
   });
 
   return response.signed_url;
-}
-
-export async function deleteDraftImage(path: string): Promise<void> {
-  const storage = await getAuthedStorageClient();
-  const { error } = await storage.from('drafts').remove([path]);
-  if (error) throw new Error(error.message);
 }

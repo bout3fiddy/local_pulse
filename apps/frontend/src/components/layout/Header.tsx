@@ -1,13 +1,22 @@
 import { A } from '@solidjs/router';
 import { createSignal, Show } from 'solid-js';
-import { useAuth } from '@stores/auth';
-import LoginModal from '@components/LoginModal';
-import LogoutModal from '@components/LogoutModal';
+import { useAuth, signOut } from '@stores/auth';
+import AuthModal from '@/components/AuthModal';
+import AuthPopover from '@/components/AuthPopover';
+import OnboardingModal from '@/components/OnboardingModal';
+import ProfileMenu from '@/components/ProfileMenu';
+import { useMobile } from '@/hooks/useMobile';
 
-function Header() {
+interface HeaderProps {
+  searchActive?: boolean;
+  onPublish?: () => void;
+}
+
+function Header(props: HeaderProps) {
   const { user, profile, loading, initialized } = useAuth();
-  const [showLoginModal, setShowLoginModal] = createSignal(false);
-  const [showLogoutModal, setShowLogoutModal] = createSignal(false);
+  const [showAuthModal, setShowAuthModal] = createSignal(false);
+  const [showOnboardingModal, setShowOnboardingModal] = createSignal(false);
+  const isMobile = useMobile();
 
   const displayName = () => {
     const p = profile();
@@ -18,65 +27,81 @@ function Header() {
     return 'User';
   };
 
+  const avatarUrl = () => profile()?.avatar_url ?? null;
+
   return (
     <>
-      <header class="terminal-header">
-        <div class="header-statusbar">
-          <A href="/" class="status-block block-dark">
-            <span class="block-label">LOCAL</span>
-            <span class="block-value text-accent-cyan">PULSE</span>
-          </A>
+      <header
+        class={`site-header ${props.searchActive ? 'site-header--search-active' : ''}`}
+      >
+        <div class="header-inner">
+          <div class="header-brand">
+            <A href="/" class="header-logo">
+              <span class="header-logo-primary">local</span>
+              <span class="header-logo-accent">Pulse</span>
+            </A>
+          </div>
 
-          <A href="/" class="status-block block-nav">
-            <span class="block-value">EVENTS</span>
-          </A>
-          <A href="/timeline" class="status-block block-nav">
-            <span class="block-value">TIMELINE</span>
-          </A>
-          <A href="/about" class="status-block block-nav">
-            <span class="block-value">ABOUT</span>
-          </A>
-
-          <div class="status-block-spacer" />
-
-          <Show
-            when={initialized()}
-            fallback={
-              <div class="status-block block-auth opacity-50">
-                <span class="block-icon">...</span>
-              </div>
-            }
-          >
-            <Show
-              when={user()}
-              fallback={
-                <button
-                  type="button"
-                  class="status-block block-auth"
-                  onClick={() => setShowLoginModal(true)}
-                  disabled={loading()}
-                >
-                  <span class="block-icon">👤</span>
-                  <span class="block-value">LOGIN</span>
-                </button>
-              }
+          <div class="header-actions">
+            <button
+              type="button"
+              class="header-publish-btn"
+              onClick={() => props.onPublish?.()}
             >
-              <button
-                type="button"
-                class="status-block block-auth block-auth-active"
-                onClick={() => setShowLogoutModal(true)}
-                disabled={loading()}
+              Publish
+            </button>
+
+            <Show
+              when={initialized()}
+              fallback={(
+                <div class="header-cta opacity-50">
+                  <span>...</span>
+                </div>
+              )}
+            >
+              <Show
+                when={user()}
+                fallback={(
+                  <Show
+                    when={isMobile()}
+                    fallback={(
+                      <AuthPopover
+                        trigger={(
+                          <button type="button" class="header-cta" disabled={loading()}>
+                            Sign in
+                          </button>
+                        )}
+                      />
+                    )}
+                  >
+                    <button
+                      type="button"
+                      class="header-cta"
+                      onClick={() => setShowAuthModal(true)}
+                      disabled={loading()}
+                    >
+                      Sign in
+                    </button>
+                  </Show>
+                )}
               >
-                <span class="block-icon">✓</span>
-                <span class="block-value truncate max-w-[100px]">{displayName()}</span>
-              </button>
+                <ProfileMenu
+                  displayName={displayName()}
+                  avatarUrl={avatarUrl()}
+                  onProfile={() => setShowOnboardingModal(true)}
+                  onSignOut={() => void signOut()}
+                />
+              </Show>
             </Show>
-          </Show>
+          </div>
         </div>
       </header>
-
-      <LoginModal open={showLoginModal()} onOpenChange={setShowLoginModal} />
-      <LogoutModal open={showLogoutModal()} onOpenChange={setShowLogoutModal} />
+      <Show when={isMobile() && !user()}>
+        <AuthModal open={showAuthModal()} onOpenChange={setShowAuthModal} />
+      </Show>
+      <Show when={user()}>
+        <OnboardingModal open={showOnboardingModal()} onOpenChange={setShowOnboardingModal} />
+      </Show>
     </>
   );
 }

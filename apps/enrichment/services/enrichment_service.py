@@ -15,23 +15,16 @@ Design Principles:
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from enum import Enum
 from typing import TYPE_CHECKING, Any, Protocol
 
 import asyncpg
+
+from apps.enrichment.services.pipeline_stage import PipelineStage
 
 if TYPE_CHECKING:
     from apps.enrichment.core.base_processor import PosterRepositoryProtocol
 
 logger = logging.getLogger(__name__)
-
-
-class PipelineStage(Enum):
-    """Pipeline stage identifiers."""
-
-    VISION_ANALYSIS = "vision_analysis"
-    ENTITY_ENRICHMENT = "entity_enrichment"
-    COMPILATION = "compilation"
 
 
 @dataclass
@@ -126,7 +119,7 @@ class EnrichmentService:
         db_pool: asyncpg.Pool,
         config: Any,
         poster_repository: "PosterRepositoryProtocol | None" = None,
-    ):
+    ) -> None:
         """
         Initialize the enrichment service.
 

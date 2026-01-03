@@ -12,11 +12,12 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from apps.frontend.models import EventSummary
+from apps.shared.constants import DEFAULT_TZ as DEFAULT_TZ_NAME
 
 logger = logging.getLogger(__name__)
 
-# Amsterdam timezone - used throughout the application
-AMSTERDAM_TZ = ZoneInfo("Europe/Amsterdam")
+# Use configured default timezone from shared constants
+DEFAULT_TZ = ZoneInfo(DEFAULT_TZ_NAME)
 
 __all__ = [
     "sort_events_by_recency",
@@ -82,12 +83,12 @@ def classify_event_timing(
     @return: Classification result with sort key
     """
     if reference_time is None:
-        reference_time = datetime.now(AMSTERDAM_TZ)
+        reference_time = datetime.now(DEFAULT_TZ)
 
     today_start = reference_time.replace(hour=0, minute=0, second=0, microsecond=0)
 
     # Default sort key for events without dates (sort to end of upcoming)
-    max_datetime = datetime.max.replace(tzinfo=AMSTERDAM_TZ)
+    max_datetime = datetime.max.replace(tzinfo=DEFAULT_TZ)
 
     if event.event_datetime:
         event_date = event.event_datetime.date()
@@ -130,7 +131,7 @@ def sort_events_by_recency(
         return []
 
     if reference_time is None:
-        reference_time = datetime.now(AMSTERDAM_TZ)
+        reference_time = datetime.now(DEFAULT_TZ)
 
     upcoming_events: list[tuple[datetime, EventSummary]] = []
     past_events: list[tuple[datetime, EventSummary]] = []
@@ -256,7 +257,7 @@ def matches_date_bucket(
     @return: True if event matches the date bucket
     """
     if reference_time is None:
-        reference_time = datetime.now(AMSTERDAM_TZ)
+        reference_time = datetime.now(DEFAULT_TZ)
 
     today_start = reference_time.replace(hour=0, minute=0, second=0, microsecond=0)
 

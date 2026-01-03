@@ -9,7 +9,10 @@ import json
 import logging
 from typing import Any
 
+import asyncpg
+
 from apps.frontend.repositories.base import PartialUpdateBuilder
+from apps.shared.constants import DEFAULT_ENTITY_CONFIDENCE, PERFORMER_ENTITY_TYPES
 
 logger = logging.getLogger(__name__)
 
@@ -61,7 +64,20 @@ class PerformerRepository:
         return None
 
     @staticmethod
-    async def get_existing_entity(conn, entity_id: Any, poster_id: str) -> dict[str, Any] | None:
+    def _normalize_entity_id(entity_id: Any) -> Any:
+        try:
+            if isinstance(entity_id, str) and entity_id.isdigit():
+                return int(entity_id)
+        except (ValueError, TypeError):
+            return entity_id
+        return entity_id
+
+    @staticmethod
+    async def get_existing_entity(
+        conn: asyncpg.Connection,
+        entity_id: Any,
+        poster_id: str,
+    ) -> dict[str, Any] | None:
         """
         Fetch existing entity data for partial updates.
 
@@ -78,11 +94,7 @@ class PerformerRepository:
         @return: Existing entity data or None if not found
         """
         # Try to convert to int if it looks like an integer ID
-        try:
-            if isinstance(entity_id, str) and entity_id.isdigit():
-                entity_id = int(entity_id)
-        except (ValueError, TypeError):
-            pass
+        entity_id = PerformerRepository._normalize_entity_id(entity_id)
 
         row = await conn.fetchrow(
             """
@@ -99,7 +111,7 @@ class PerformerRepository:
 
     @staticmethod
     async def update_performer(
-        conn,
+        conn: asyncpg.Connection,
         entity_id: str,
         poster_id: str,
         performer_data: dict[str, Any],
@@ -146,6 +158,12 @@ class PerformerRepository:
                 {'name': 'New Name', 'description': 'New bio'}
             )
         """
+        # Name is required for updates (always provided)
+        name = performer_data.get("name", "").strip()
+        if not name:
+            logger.warning(f"Cannot update performer {entity_id} without name")
+            return False
+
         # Fetch existing entity if preserving missing fields
         existing = None
         if preserve_missing:
@@ -159,11 +177,6 @@ class PerformerRepository:
         # Build the update
         builder = PartialUpdateBuilder("entities")
 
-        # Name is required for updates (always provided)
-        name = performer_data.get("name", "").strip()
-        if not name:
-            logger.warning(f"Cannot update performer {entity_id} without name")
-            return False
         builder.add_field("name", name)
 
         # Entity type - use provided or preserve existing
@@ -214,15 +227,11 @@ class PerformerRepository:
             builder.add_field("spotify", existing_sp, cast_type="::jsonb")
 
         # Always update confidence for edited entities
-        builder.add_field("confidence", 0.9)
+        builder.add_field("confidence", DEFAULT_ENTITY_CONFIDENCE)
 
         # WHERE clause
         # Try to convert to int if it looks like an integer ID
-        try:
-            if isinstance(entity_id, str) and entity_id.isdigit():
-                entity_id = int(entity_id)
-        except (ValueError, TypeError):
-            pass
+        entity_id = PerformerRepository._normalize_entity_id(entity_id)
 
         builder.add_where("entity_id", entity_id)
         builder.add_where("poster_id", poster_id)
@@ -237,7 +246,11 @@ class PerformerRepository:
         return False
 
     @staticmethod
-    async def upsert_performer(conn, poster_id: str, performer_data: dict[str, Any]) -> str:
+    async def upsert_performer(
+        conn: asyncpg.Connection,
+        poster_id: str,
+        performer_data: dict[str, Any],
+    ) -> str:
         """
         Insert a new performer or update if exists (by name conflict).
 
@@ -276,16 +289,17 @@ class PerformerRepository:
             INSERT INTO entities (
                 poster_id, name, entity_type, confidence,
                 description, social_media, spotify
-            ) VALUES ($1, $2, $3, 0.9, $4, $5::jsonb, $6::jsonb)
+            ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb)
             ON CONFLICT (poster_id, name, entity_type) DO UPDATE
-            SET description = COALESCE($4, entities.description),
-                social_media = COALESCE($5::jsonb, entities.social_media),
-                spotify = COALESCE($6::jsonb, entities.spotify),
-                confidence = 0.9
+            SET description = COALESCE($5, entities.description),
+                social_media = COALESCE($6::jsonb, entities.social_media),
+                spotify = COALESCE($7::jsonb, entities.spotify),
+                confidence = $4
         """,
             poster_id,
             name,
             entity_type,
+            DEFAULT_ENTITY_CONFIDENCE,
             description,
             json.dumps(social_media) if social_media else None,
             json.dumps(spotify) if spotify else None,
@@ -295,7 +309,11 @@ class PerformerRepository:
         return name
 
     @staticmethod
-    async def insert_simple_performer(conn, poster_id: str, name: str) -> str:
+    async def insert_simple_performer(
+        conn: asyncpg.Connection,
+        poster_id: str,
+        name: str,
+    ) -> str:
         """
         Insert a simple performer by name only (no additional data).
 
@@ -321,18 +339,23 @@ class PerformerRepository:
             """
             INSERT INTO entities (
                 poster_id, name, entity_type, confidence
-            ) VALUES ($1, $2, 'Performer', 0.9)
+            ) VALUES ($1, $2, 'Performer', $3)
             ON CONFLICT (poster_id, name, entity_type) DO NOTHING
         """,
             poster_id,
             name,
+            DEFAULT_ENTITY_CONFIDENCE,
         )
 
         logger.debug(f"Inserted simple performer '{name}' for poster {poster_id}")
         return name
 
     @staticmethod
-    async def delete_performers(conn, poster_id: str, names: list[str]) -> int:
+    async def delete_performers(
+        conn: asyncpg.Connection,
+        poster_id: str,
+        names: list[str],
+    ) -> int:
         """
         Delete performers by name.
 
@@ -356,10 +379,11 @@ class PerformerRepository:
             DELETE FROM entities
             WHERE poster_id = $1
             AND name = ANY($2)
-            AND entity_type IN ('Performer', 'Musician', 'DJ', 'Band')
+            AND entity_type = ANY($3)
         """,
             poster_id,
             names,
+            list(PERFORMER_ENTITY_TYPES),
         )
 
         # Parse result like "DELETE 3" to get count

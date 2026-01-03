@@ -33,24 +33,26 @@ Usage:
     )
 """
 
+from collections.abc import Callable
 from typing import Any
 
+from apps.shared.constants import (
+    GOOGLE_MAPS_API_BASE,
+    GOOGLE_MAPS_BASE,
+    SPOTIFY_EMBED_BASE,
+    SPOTIFY_WEB_BASE,
+)
 from apps.shared.url_validator import extract_spotify_id_and_type_from_url
 
 # =============================================================================
 # Constants
 # =============================================================================
 
-SPOTIFY_WEB_BASE = "https://open.spotify.com"
-SPOTIFY_EMBED_BASE = "https://open.spotify.com/embed"
 SPOTIFY_URL_TOKENS: dict[str, str] = {
     "artist": "/artist/",
     "track": "/track/",
     "album": "/album/",
 }
-
-GOOGLE_MAPS_BASE = "https://maps.google.com/maps"
-GOOGLE_MAPS_API_BASE = "https://maps.googleapis.com/maps/api"
 
 
 # =============================================================================
@@ -149,7 +151,7 @@ class SpotifyEmbedGenerator:
 
 
 # Registry mapping entity types to their generator methods
-_SPOTIFY_ENTITY_GENERATORS: dict[str, Any] = {
+_SPOTIFY_ENTITY_GENERATORS: dict[str, Callable[[str], dict[str, str]]] = {
     "artist": SpotifyEmbedGenerator._generate_artist_embeds,
     "track": SpotifyEmbedGenerator._generate_track_embeds,
     "album": SpotifyEmbedGenerator._generate_album_embeds,

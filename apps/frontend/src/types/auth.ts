@@ -20,6 +20,8 @@ export interface UserProfile {
   id: string;
   email: string;
   display_name: string | null;
+  avatar_url: string | null;
+  cities: string[];
   likes_count: number;
   likes: string[];
 }
@@ -39,4 +41,4 @@ export interface AuthState {
 /**
  * Supported OAuth providers.
  */
-export type OAuthProvider = 'google';
+export type OAuthProvider = 'google' | 'spotify' | 'apple';

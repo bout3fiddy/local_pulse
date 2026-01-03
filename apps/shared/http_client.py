@@ -71,7 +71,7 @@ async def upload_file_with_auth(
 class HttpRequestError(Exception):
     """Raised when an HTTP request fails due to network/connection issues."""
 
-    def __init__(self, message: str, original_error: Exception | None = None):
+    def __init__(self, message: str, original_error: Exception | None = None) -> None:
         super().__init__(message)
         self.original_error = original_error
 
@@ -79,7 +79,7 @@ class HttpRequestError(Exception):
 class HttpStatusError(Exception):
     """Raised when an HTTP request returns a non-2xx status code."""
 
-    def __init__(self, message: str, status_code: int):
+    def __init__(self, message: str, status_code: int) -> None:
         super().__init__(message)
         self.status_code = status_code
 

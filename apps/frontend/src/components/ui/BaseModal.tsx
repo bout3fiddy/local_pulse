@@ -35,9 +35,9 @@ function BaseModal(props: BaseModalProps) {
   };
 
   const contentClasses = () => {
-    const base = `w-full border-2 border-accent-cyan bg-bg-primary shadow-brutal ${sizeClasses[size()]}`;
+    const base = `w-full border border-border bg-bg-primary shadow-soft-lg rounded-lg ${sizeClasses[size()]}`;
     if (scrollable()) {
-      return `${base} max-h-[90vh] flex flex-col`;
+      return `${base} max-h-[90vh] flex flex-col overflow-hidden`;
     }
     return `${base} p-6`;
   };
@@ -45,32 +45,32 @@ function BaseModal(props: BaseModalProps) {
   const headerClasses = () => {
     const base = 'flex items-center justify-between';
     if (scrollable()) {
-      return `${base} border-b border-border p-4`;
+      return `${base} px-5 py-4`;
     }
-    return `${base} mb-6`;
+    return `${base} mb-4`;
   };
 
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay class="fixed inset-0 bg-black/70 backdrop-blur-sm" style={{ "z-index": "var(--z-modal)" }} />
+        <Dialog.Overlay class="fixed inset-0 bg-bg-primary/60 backdrop-blur-sm" style={{ "z-index": "var(--z-modal)" }} />
 
         <div class="fixed inset-0 flex items-center justify-center p-4" style={{ "z-index": "var(--z-modal)" }}>
           <Dialog.Content class={contentClasses()}>
             <div class={headerClasses()}>
-              <Dialog.Title class="font-mono text-lg font-bold uppercase tracking-wider text-accent-cyan">
+              <Dialog.Title class="font-mono text-sm font-bold uppercase tracking-wider text-accent-gold">
                 {props.title}
               </Dialog.Title>
               <Dialog.CloseButton
                 onClick={handleClose}
-                class="text-fg-secondary transition-colors hover:text-accent-magenta"
+                class="text-fg-secondary transition-colors hover:text-accent-red"
               >
                 <CloseIcon class="h-5 w-5" />
               </Dialog.CloseButton>
             </div>
 
             <Show when={props.description}>
-              <Dialog.Description class="mb-6 font-mono text-sm text-fg-secondary">
+              <Dialog.Description class="px-5 pb-2 font-mono text-xs text-fg-tertiary">
                 {props.description}
               </Dialog.Description>
             </Show>
@@ -82,7 +82,7 @@ function BaseModal(props: BaseModalProps) {
             </Show>
 
             <Show when={props.footer}>
-              <div class="mt-6">{props.footer}</div>
+              <div class="flex-shrink-0">{props.footer}</div>
             </Show>
           </Dialog.Content>
         </div>

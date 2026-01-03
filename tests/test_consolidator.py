@@ -5,6 +5,7 @@ Tests the strategy-driven LLM consolidation of multi-provider enrichment results
 """
 
 import json
+import re
 from collections.abc import Awaitable
 from typing import Any, cast
 from unittest.mock import AsyncMock, Mock
@@ -12,6 +13,10 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from apps.enrichment.enrichment.consolidator import EnrichmentConsolidator
+from apps.enrichment.enrichment.consolidation_prompt_template import (
+    BATCH_PROMPT_TEMPLATE,
+    SINGLE_ENTITY_PROMPT_TEMPLATE,
+)
 from apps.enrichment.enrichment.response_parser import ResponseParseError
 
 EXPECTED_CONFIDENCE_RELEVANT = 0.92
@@ -625,3 +630,180 @@ async def test_consolidate_enrichment_with_minimal_vision_context(
     # Assert
     assert result["is_relevant"] is True
     mock_openrouter_client.generate_text_async.assert_called_once()
+
+
+# =============================================================================
+# Prompt Template Parity Tests
+# =============================================================================
+
+
+def _extract_json_example_from_template(template: str) -> dict[str, Any] | list[Any]:
+    """Extract the JSON example from a prompt template.
+
+    Finds the last JSON block in the template (the example response format).
+    """
+    # Find all JSON-like blocks (starting with { or [)
+    # Look for the filtered_data example specifically
+    json_pattern = r'(\{[^{}]*"filtered_data"[^{}]*\{[\s\S]*?\}\s*\})'
+    matches = re.findall(json_pattern, template, re.MULTILINE)
+
+    if not matches:
+        # Try to find array format for batch template
+        array_pattern = r'\[\s*\{[\s\S]*?"filtered_data"[\s\S]*?\}\s*\]'
+        matches = re.findall(array_pattern, template, re.MULTILINE)
+
+    if not matches:
+        raise ValueError("Could not find JSON example in template")
+
+    # Get the last match (the example response)
+    json_str = matches[-1]
+
+    # Clean up for parsing - replace true/false with Python booleans
+    json_str = json_str.replace("true/false", "true")
+    json_str = json_str.replace("0.0-1.0", "0.5")
+
+    return json.loads(json_str)
+
+
+def _get_filtered_data_fields(template: str) -> dict[str, set[str]]:
+    """Extract the fields from filtered_data in a template's JSON example.
+
+    Returns a dict mapping section name to set of field names.
+    e.g., {"spotify": {"url", "genres", "followers"}, "social_media": {"website"}}
+    """
+    # Use regex to extract the filtered_data section more reliably
+    # This handles the JSON-like structure in the prompt
+
+    fields: dict[str, set[str]] = {}
+
+    # Extract spotify fields
+    spotify_pattern = r'"spotify":\s*\{([^}]+)\}'
+    spotify_match = re.search(spotify_pattern, template)
+    if spotify_match:
+        spotify_content = spotify_match.group(1)
+        # Extract field names (keys before colons)
+        field_names = re.findall(r'"(\w+)":', spotify_content)
+        fields["spotify"] = set(field_names)
+
+    # Extract social_media fields
+    social_pattern = r'"social_media":\s*\{([^}]+)\}'
+    social_match = re.search(social_pattern, template)
+    if social_match:
+        social_content = social_match.group(1)
+        field_names = re.findall(r'"(\w+)":', social_content)
+        fields["social_media"] = set(field_names)
+
+    # Extract google_places fields
+    places_pattern = r'"google_places":\s*\{([^}]+)\}'
+    places_match = re.search(places_pattern, template)
+    if places_match:
+        places_content = places_match.group(1)
+        field_names = re.findall(r'"(\w+)":', places_content)
+        fields["google_places"] = set(field_names)
+
+    return fields
+
+
+class TestPromptTemplateParity:
+    """Tests to ensure SINGLE and BATCH prompt templates have consistent field examples.
+
+    This test class verifies the fix for the bug where BATCH_PROMPT_TEMPLATE
+    had a minimal filtered_data example that caused LLMs to return incomplete
+    enrichment data compared to SINGLE_ENTITY_PROMPT_TEMPLATE.
+    """
+
+    def test_batch_template_has_spotify_genres(self) -> None:
+        """Batch template example includes spotify.genres field."""
+        fields = _get_filtered_data_fields(BATCH_PROMPT_TEMPLATE)
+        assert "spotify" in fields, "Batch template missing spotify section"
+        assert "genres" in fields["spotify"], (
+            "Batch template missing spotify.genres - LLM may not return genre data"
+        )
+
+    def test_batch_template_has_spotify_followers(self) -> None:
+        """Batch template example includes spotify.followers field."""
+        fields = _get_filtered_data_fields(BATCH_PROMPT_TEMPLATE)
+        assert "followers" in fields["spotify"], (
+            "Batch template missing spotify.followers - LLM may not return follower count"
+        )
+
+    def test_batch_template_has_spotify_top_tracks(self) -> None:
+        """Batch template example includes spotify.top_tracks field."""
+        fields = _get_filtered_data_fields(BATCH_PROMPT_TEMPLATE)
+        assert "top_tracks" in fields["spotify"], (
+            "Batch template missing spotify.top_tracks - LLM may not return track data"
+        )
+
+    def test_batch_template_has_social_media_instagram(self) -> None:
+        """Batch template example includes social_media.instagram field."""
+        fields = _get_filtered_data_fields(BATCH_PROMPT_TEMPLATE)
+        assert "social_media" in fields, "Batch template missing social_media section"
+        assert "instagram" in fields["social_media"], (
+            "Batch template missing social_media.instagram - LLM may not return Instagram URL"
+        )
+
+    def test_batch_template_has_social_media_facebook(self) -> None:
+        """Batch template example includes social_media.facebook field."""
+        fields = _get_filtered_data_fields(BATCH_PROMPT_TEMPLATE)
+        assert "facebook" in fields["social_media"], (
+            "Batch template missing social_media.facebook - LLM may not return Facebook URL"
+        )
+
+    def test_batch_template_has_google_places_section(self) -> None:
+        """Batch template example includes google_places section."""
+        fields = _get_filtered_data_fields(BATCH_PROMPT_TEMPLATE)
+        assert "google_places" in fields, (
+            "Batch template missing google_places section - LLM may not return venue data"
+        )
+
+    def test_batch_template_has_google_places_core_fields(self) -> None:
+        """Batch template example includes core google_places fields."""
+        fields = _get_filtered_data_fields(BATCH_PROMPT_TEMPLATE)
+        expected_fields = {"name", "address", "website", "rating"}
+        missing = expected_fields - fields.get("google_places", set())
+        assert not missing, f"Batch template missing google_places fields: {missing}"
+
+    def test_templates_have_matching_spotify_fields(self) -> None:
+        """Single and Batch templates have the same spotify fields in examples.
+
+        This is the key parity test - ensures batch processing returns the same
+        enrichment data structure as single-entity processing.
+        """
+        single_fields = _get_filtered_data_fields(SINGLE_ENTITY_PROMPT_TEMPLATE)
+        batch_fields = _get_filtered_data_fields(BATCH_PROMPT_TEMPLATE)
+
+        single_spotify = single_fields.get("spotify", set())
+        batch_spotify = batch_fields.get("spotify", set())
+
+        # Batch should have at least the fields that single has
+        missing_in_batch = single_spotify - batch_spotify
+        assert not missing_in_batch, (
+            f"Batch template missing spotify fields that single template has: {missing_in_batch}. "
+            "This causes incomplete enrichment data in batch processing."
+        )
+
+    def test_templates_have_matching_social_media_fields(self) -> None:
+        """Single and Batch templates have the same social_media fields in examples."""
+        single_fields = _get_filtered_data_fields(SINGLE_ENTITY_PROMPT_TEMPLATE)
+        batch_fields = _get_filtered_data_fields(BATCH_PROMPT_TEMPLATE)
+
+        single_social = single_fields.get("social_media", set())
+        batch_social = batch_fields.get("social_media", set())
+
+        missing_in_batch = single_social - batch_social
+        assert not missing_in_batch, (
+            f"Batch template missing social_media fields: {missing_in_batch}"
+        )
+
+    def test_templates_have_matching_google_places_fields(self) -> None:
+        """Single and Batch templates have the same google_places fields in examples."""
+        single_fields = _get_filtered_data_fields(SINGLE_ENTITY_PROMPT_TEMPLATE)
+        batch_fields = _get_filtered_data_fields(BATCH_PROMPT_TEMPLATE)
+
+        single_places = single_fields.get("google_places", set())
+        batch_places = batch_fields.get("google_places", set())
+
+        missing_in_batch = single_places - batch_places
+        assert not missing_in_batch, (
+            f"Batch template missing google_places fields: {missing_in_batch}"
+        )

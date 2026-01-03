@@ -3,13 +3,17 @@ import solidPlugin from 'vite-plugin-solid';
 import { resolve } from 'path';
 
 export default defineConfig({
-  plugins: [solidPlugin()],
+  mode: 'development',
+  plugins: [solidPlugin({ ssr: false })],
 
   test: {
     environment: 'jsdom',
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
+    transformMode: {
+      web: [/\.[jt]sx?$/],
+    },
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],
@@ -23,6 +27,7 @@ export default defineConfig({
   },
 
   resolve: {
+    conditions: ['development', 'browser'],
     alias: {
       '@': resolve(__dirname, 'src'),
       '@components': resolve(__dirname, 'src/components'),

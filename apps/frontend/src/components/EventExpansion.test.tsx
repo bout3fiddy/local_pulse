@@ -1,0 +1,180 @@
+import { render, screen, waitFor } from '@solidjs/testing-library';
+import type { JSX } from 'solid-js';
+import { createSignal } from 'solid-js';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { EventDetail, EventSummary } from '@/types/event';
+import EventExpansion from './EventExpansion';
+
+const checkCanEditMock = vi.fn();
+
+vi.mock('@/lib/api', () => ({
+  checkCanEdit: (...args: unknown[]) => checkCanEditMock(...args),
+}));
+
+vi.mock('@/stores/auth', () => ({
+  useAuth: () => ({
+    isAuthenticated: () => true,
+  }),
+  getAccessToken: () => 'token-123',
+}));
+
+vi.mock('@/components/LikeButton', () => ({
+  default: () => <div data-testid="like-button" />,
+}));
+
+vi.mock('@/components/PulseScriptRenderer', () => ({
+  default: (props: { markdown: string }) => (
+    <div data-testid="pulse-script">{props.markdown}</div>
+  ),
+}));
+
+vi.mock('@/components/PulseEditor', () => ({
+  default: () => <div data-testid="pulse-editor" />,
+}));
+
+vi.mock('@/components/ShareModal', () => ({
+  default: () => <div data-testid="share-modal" />,
+}));
+
+vi.mock('@/components/ui', () => ({
+  DateBadge: () => <div data-testid="date-badge" />,
+  Spinner: () => <div data-testid="spinner" />,
+  Button: (props: { children?: JSX.Element; onClick?: () => void }) => (
+    <button type="button" onClick={props.onClick}>
+      {props.children}
+    </button>
+  ),
+}));
+
+const BASE_EVENT: EventSummary = {
+  poster_id: 'poster-1',
+  title: 'Event One',
+  schedule: null,
+  event_datetime: null,
+  event_datetimes: null,
+  location: null,
+  venue_name: null,
+  venue_city: null,
+  performers: null,
+  overall_theme: null,
+  atmosphere: null,
+  atmosphere_tags: null,
+  event_type: null,
+  poster_url: '/poster.jpg',
+  is_recurring: false,
+  recurrence_pattern: null,
+  is_multi_day: false,
+  is_series_instance: false,
+  series_name: null,
+  is_rejected: false,
+  rejection_reason: null,
+  rejection_details: null,
+};
+
+const buildEventSummary = (posterId: string, title: string): EventSummary => ({
+  ...BASE_EVENT,
+  poster_id: posterId,
+  title,
+});
+
+const buildDetail = (event: EventSummary): EventDetail => ({
+  poster: {
+    poster_id: event.poster_id,
+    file_path: '/poster.jpg',
+    status: 'compiled',
+    poster_text: null,
+    overall_theme: null,
+    visual_style: null,
+    atmosphere: null,
+    atmosphere_tags: null,
+    target_audience: null,
+    audience_tags: null,
+    website_url: null,
+    website_source: null,
+    user_provided_urls: null,
+    ticketing_url: null,
+    vision_status: null,
+    vision_completed_at: null,
+    enriched_at: null,
+    compiled_pulse_script: 'Pulse content',
+  },
+  event: {
+    event_id: event.poster_id,
+    title: event.title,
+    description: null,
+    schedule: null,
+    event_datetime: null,
+    event_datetimes: null,
+    location: null,
+    performers: null,
+    pricing: null,
+    event_page_url: null,
+    is_recurring: false,
+    recurrence_pattern: null,
+    is_cancelled: false,
+    is_sold_out: false,
+    is_postponed: false,
+    is_multi_day: false,
+    is_series_instance: false,
+    series_name: null,
+  },
+  performers: [],
+  venue: null,
+  poster_url: event.poster_url,
+});
+
+const createDeferred = <T,>() => {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((promiseResolve, promiseReject) => {
+    resolve = promiseResolve;
+    reject = promiseReject;
+  });
+  return { promise, resolve, reject };
+};
+
+describe('EventExpansion', () => {
+  beforeEach(() => {
+    checkCanEditMock.mockReset();
+  });
+
+  it('ignores stale can-edit results after event changes', async () => {
+    const first = createDeferred<{ can_edit: boolean; reason: string }>();
+    const second = createDeferred<{ can_edit: boolean; reason: string }>();
+
+    checkCanEditMock.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+
+    const initialEvent = buildEventSummary('poster-1', 'Event One');
+    const nextEvent = buildEventSummary('poster-2', 'Event Two');
+
+    const [event, setEvent] = createSignal<EventSummary>(initialEvent);
+    const [detail, setDetail] = createSignal<EventDetail>(buildDetail(initialEvent));
+
+    render(() => (
+      <EventExpansion event={event()} detail={detail()} onClose={() => {}} />
+    ));
+
+    await waitFor(() => {
+      expect(checkCanEditMock).toHaveBeenCalledTimes(1);
+    });
+
+    setEvent(nextEvent);
+    setDetail(buildDetail(nextEvent));
+
+    await waitFor(() => {
+      expect(checkCanEditMock).toHaveBeenCalledTimes(2);
+    });
+
+    second.resolve({ can_edit: false, reason: '' });
+
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: /edit/i })).not.toBeInTheDocument();
+    });
+
+    first.resolve({ can_edit: true, reason: '' });
+
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: /edit/i })).not.toBeInTheDocument();
+    });
+  });
+});

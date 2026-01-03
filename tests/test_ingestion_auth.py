@@ -303,3 +303,35 @@ def test_authorize_upload_multiple_emails_in_whitelist() -> None:
     authorize_upload("first@example.com", whitelist_service=mock_service)
     authorize_upload("second@example.com", whitelist_service=mock_service)
     authorize_upload("third@example.com", whitelist_service=mock_service)
+
+
+# =============================================================================
+# Shared auth helpers (apps.shared.auth)
+# =============================================================================
+
+
+@pytest.mark.asyncio
+async def test_get_current_user_rejects_invalid_token() -> None:
+    mock_response = Mock()
+    mock_response.user = None
+
+    mock_client = Mock()
+    mock_client.auth.get_user.return_value = mock_response
+
+    with patch("apps.shared.supabase_client.get_supabase_client", return_value=mock_client):
+        from apps.shared.auth import get_current_user
+
+        with pytest.raises(HTTPException) as exc_info:
+            await get_current_user("Bearer invalid-token")
+
+    assert exc_info.value.status_code == 401
+    assert "Invalid or expired token" in str(exc_info.value.detail)
+
+
+@pytest.mark.asyncio
+async def test_get_optional_user_returns_none_on_missing_token() -> None:
+    from apps.shared.auth import get_optional_user
+
+    result = await get_optional_user(None)
+
+    assert result is None
