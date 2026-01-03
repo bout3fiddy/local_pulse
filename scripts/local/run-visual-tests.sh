@@ -2,9 +2,9 @@
 set -e
 
 if curl -s http://localhost:8000/health > /dev/null 2>&1; then
-    npx playwright test tests/visual/ --project=desktop-1920
+    bunx playwright test tests/visual/ --project=desktop-1920
 else
     echo "Server not running. Start with ./scripts/local/start.sh"
-    echo "Then run: npx playwright test tests/visual/"
+    echo "Then run: bunx playwright test tests/visual/"
     exit 1
 fi

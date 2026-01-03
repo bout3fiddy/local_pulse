@@ -52,6 +52,14 @@ check_supabase_cli() {
     fi
 }
 
+check_bun() {
+    if ! command -v bun &> /dev/null; then
+        echo -e "${RED}❌ Bun not found. Install it:${NC}"
+        echo "   curl -fsSL https://bun.sh/install | bash"
+        exit 1
+    fi
+}
+
 check_docker() {
     if ! docker info &> /dev/null; then
         echo -e "${RED}❌ Docker is not running. Please start Docker Desktop.${NC}"
@@ -118,6 +126,7 @@ if [ -f ".env" ]; then
 fi
 
 check_supabase_cli
+check_bun
 check_docker
 start_local_supabase
 ensure_storage_buckets
@@ -170,6 +179,10 @@ if ! kill -0 $API_PID 2>/dev/null; then
 fi
 
 echo -e "${MAGENTA}🎨 Starting frontend dev server...${NC}"
+if [ ! -d "apps/frontend/node_modules" ]; then
+    echo -e "${CYAN}📦 Installing frontend dependencies (bun)...${NC}"
+    (cd apps/frontend && bun install)
+fi
 cd apps/frontend && bun run dev 2>&1 | prefix_logs "FRONT" "$MAGENTA" &
 SPA_PID=$!
 cd - > /dev/null
