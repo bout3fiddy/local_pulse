@@ -120,4 +120,31 @@ describe('submitSearchTelemetry', () => {
       anon_id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890',
     });
   });
+
+  it('deletes analytics data using provided anon id override', async () => {
+    const overrideId = 'override-1234-5678-90ab-cdef12345678';
+
+    await deleteAnalyticsData(overrideId);
+
+    expect(mockDeleteTelemetry).toHaveBeenCalledWith({
+      anon_id: overrideId,
+    });
+  });
+
+  it('prefers anon id override over stored id', async () => {
+    localStorage.setItem(
+      'localpulse.anon-id',
+      JSON.stringify({
+        id: 'stored-id-should-not-be-used',
+        created_at: new Date().toISOString(),
+      })
+    );
+    const overrideId = 'override-id-should-be-used';
+
+    await deleteAnalyticsData(overrideId);
+
+    expect(mockDeleteTelemetry).toHaveBeenCalledWith({
+      anon_id: overrideId,
+    });
+  });
 });

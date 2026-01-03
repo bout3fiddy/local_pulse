@@ -1,11 +1,11 @@
 import { createMemo, createSignal, onMount } from 'solid-js';
 import {
   buildConsentPreferences,
+  clearAnonId,
   readConsentPreferences,
   writeConsentPreferences,
   type AnalyticsLevel,
   type ConsentPreferences,
-  clearAnonId,
 } from '@/lib/consent';
 import { deleteAnalyticsData } from '@/lib/telemetry';
 import { showError, showSuccess } from '@/stores/toast';
@@ -36,9 +36,20 @@ export function useConsentState(): ConsentState {
     () => consentPreferences() ?? buildConsentPreferences('minimal', false)
   );
 
-  const applyConsent = (preferences: ConsentPreferences) => {
+  const applyConsent = async (preferences: ConsentPreferences) => {
     setConsentPreferences(preferences);
-    writeConsentPreferences(preferences);
+    const clearedAnonId = writeConsentPreferences(preferences);
+
+    // If downgrading from full analytics, delete server-side telemetry data
+    // using the anon_id that was just cleared from localStorage
+    if (clearedAnonId) {
+      try {
+        await deleteAnalyticsData(clearedAnonId);
+      } catch {
+        // Telemetry deletion failures should not block consent changes
+      }
+    }
+
     setShowConsentModal(false);
     setShowConsentBanner(false);
   };

@@ -250,8 +250,8 @@ export async function submitAuthCompletedTelemetry(
   });
 }
 
-export async function deleteAnalyticsData(): Promise<void> {
-  const anonId = getStoredAnonId();
+export async function deleteAnalyticsData(anonIdOverride?: string): Promise<void> {
+  const anonId = anonIdOverride ?? getStoredAnonId();
   if (!anonId) return;
 
   await deleteTelemetry({ anon_id: anonId });

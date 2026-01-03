@@ -106,12 +106,18 @@ export function readConsentPreferences(): ConsentPreferences | null {
   }
 }
 
-export function writeConsentPreferences(preferences: ConsentPreferences): void {
-  if (!storageAvailable()) return;
-  localStorage.setItem(CONSENT_STORAGE_KEY, JSON.stringify(preferences));
+export function writeConsentPreferences(preferences: ConsentPreferences): string | null {
+  if (!storageAvailable()) return null;
+
+  // Capture anon_id BEFORE clearing it, so callers can use it to delete server-side data
+  let clearedAnonId: string | null = null;
   if (preferences.analytics !== ANALYTICS_LEVEL_FULL) {
+    clearedAnonId = getStoredAnonId();
     localStorage.removeItem(ANON_ID_STORAGE_KEY);
   }
+
+  localStorage.setItem(CONSENT_STORAGE_KEY, JSON.stringify(preferences));
+  return clearedAnonId;
 }
 
 export function clearConsentPreferences(): void {
