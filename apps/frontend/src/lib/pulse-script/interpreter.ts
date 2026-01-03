@@ -1,5 +1,5 @@
 import { marked } from 'marked';
-import { createRenderer, createRenderContext, type RenderOptions } from './renderer';
+import { createRenderer, createRenderContext, type RenderOptions, type RenderContext } from './renderer';
 import { parseDocument, isVenueEntity, extractOrigin, injectInlineGenreTags } from './parser';
 import { escapeHtml } from './utils';
 
@@ -28,10 +28,13 @@ function groupConsecutiveSocialLinks(html: string): string {
   );
 }
 
-export function render(markdown: string, options: RenderOptions = {}): string {
+/**
+ * Internal render function that accepts an existing context for state sharing.
+ * Used by renderDocument to share Spotify deduplication state across main + entities.
+ */
+function renderWithContext(markdown: string, context: RenderContext): string {
   if (!markdown) return '<p class="expanded-event-description">No content available</p>';
 
-  const context = createRenderContext(options);
   const renderer = createRenderer(context);
 
   marked.use({
@@ -43,10 +46,19 @@ export function render(markdown: string, options: RenderOptions = {}): string {
   return marked.parse(markdown) as string;
 }
 
+export function render(markdown: string, options: RenderOptions = {}): string {
+  const context = createRenderContext(options);
+  return renderWithContext(markdown, context);
+}
+
 export function renderDocument(markdown: string, options: RenderOptions = {}): string {
   const { main, entities } = parseDocument(markdown);
 
-  let html = render(main, options);
+  // Create a SINGLE shared context for the entire document.
+  // This enables Spotify embed deduplication across main content and all entity cards.
+  const sharedContext = createRenderContext(options);
+
+  let html = renderWithContext(main, sharedContext);
 
   // In compact mode, skip entity cards entirely (they're for full expansion)
   if (options.compact) {
@@ -75,7 +87,8 @@ export function renderDocument(markdown: string, options: RenderOptions = {}): s
     html += `</div>`;
 
     const contentWithoutTitle = enhancedContent.replace(/^#\s*.+$/m, '');
-    const entityContent = groupConsecutiveSocialLinks(render(contentWithoutTitle));
+    // Use sharedContext so Spotify IDs rendered in main are skipped in entities
+    const entityContent = groupConsecutiveSocialLinks(renderWithContext(contentWithoutTitle, sharedContext));
     html += entityContent;
     html += '</div>';
   });

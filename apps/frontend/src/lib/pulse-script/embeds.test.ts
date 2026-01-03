@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildSpotifyEmbedUrl, detectEmbed, EMBED_PATTERNS, renderSpotifyEmbed, SPOTIFY_COMPACT_HEIGHT, SPOTIFY_FULL_HEIGHT } from './embeds';
+import { buildSpotifyEmbedUrl, detectEmbed, EMBED_PATTERNS, renderSpotifyEmbed, SPOTIFY_COMPACT_HEIGHT, SPOTIFY_FULL_HEIGHT, extractSpotifyId } from './embeds';
 
 describe('buildSpotifyEmbedUrl', () => {
   it('returns embed URL for artist link', () => {
@@ -159,5 +159,76 @@ describe('renderSpotifyEmbed', () => {
 
   it('full embed has correct height of 352px', () => {
     expect(SPOTIFY_FULL_HEIGHT).toBe(352);
+  });
+});
+
+describe('extractSpotifyId', () => {
+  it('extracts type:id from artist URL', () => {
+    const result = extractSpotifyId('https://open.spotify.com/artist/0k17h0D3J5VfsdmQ1iZtE9');
+
+    expect(result).toBe('artist:0k17h0D3J5VfsdmQ1iZtE9');
+  });
+
+  it('extracts type:id from track URL', () => {
+    const result = extractSpotifyId('https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT');
+
+    expect(result).toBe('track:4cOdK2wGLETKBW3PvgPWqT');
+  });
+
+  it('extracts type:id from album URL', () => {
+    const result = extractSpotifyId('https://open.spotify.com/album/5Z9iiGl2FcIfa3BMiv6OIw');
+
+    expect(result).toBe('album:5Z9iiGl2FcIfa3BMiv6OIw');
+  });
+
+  it('extracts type:id from playlist URL', () => {
+    const result = extractSpotifyId('https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M');
+
+    expect(result).toBe('playlist:37i9dQZF1DXcBWIGoYBM5M');
+  });
+
+  it('handles URLs without https://', () => {
+    const result = extractSpotifyId('open.spotify.com/artist/0k17h0D3J5VfsdmQ1iZtE9');
+
+    expect(result).toBe('artist:0k17h0D3J5VfsdmQ1iZtE9');
+  });
+
+  it('returns null for non-Spotify URL', () => {
+    const result = extractSpotifyId('https://youtube.com/watch?v=abc123');
+
+    expect(result).toBeNull();
+  });
+
+  it('returns null for invalid Spotify URL', () => {
+    const result = extractSpotifyId('https://open.spotify.com/invalid/123');
+
+    expect(result).toBeNull();
+  });
+
+  it('returns null for empty string', () => {
+    const result = extractSpotifyId('');
+
+    expect(result).toBeNull();
+  });
+
+  it('same URL produces same ID (idempotent)', () => {
+    const url = 'https://open.spotify.com/artist/0ikiOZC4SDG6OrgHLESydg';
+    const result1 = extractSpotifyId(url);
+    const result2 = extractSpotifyId(url);
+
+    expect(result1).toBe(result2);
+    expect(result1).toBe('artist:0ikiOZC4SDG6OrgHLESydg');
+  });
+
+  it('different types with same ID produce different results', () => {
+    const artistUrl = 'https://open.spotify.com/artist/abc123';
+    const trackUrl = 'https://open.spotify.com/track/abc123';
+
+    const artistId = extractSpotifyId(artistUrl);
+    const trackId = extractSpotifyId(trackUrl);
+
+    expect(artistId).toBe('artist:abc123');
+    expect(trackId).toBe('track:abc123');
+    expect(artistId).not.toBe(trackId);
   });
 });

@@ -395,6 +395,54 @@ Replace adjectives with FACTS:
 
 ---
 
+## EMBED DEDUPLICATION RULES
+
+**Embeds (Spotify/YouTube) must NOT be duplicated across the output.**
+
+1. **Event description**: May include ONE embed maximum (typically the main/headlining performer)
+2. **No duplicate embeds**: If a performer's Spotify embed appears in the event description, do NOT include any Spotify URL in their entity document
+3. **Supporting performers**: May have embeds in their entity documents (if not already in event description)
+4. **One format per URL**: Use EITHER bare URL OR `[Label](url)` syntax, never both for the same URL
+5. **Entity cards**: Do NOT include both `[Spotify](url)` and a bare Spotify URL - pick one format only
+
+**Example - CORRECT:**
+```
+# Event Title
+
+[Main Artist](@artist) performs...
+
+https://open.spotify.com/artist/abc123
+
+=== ENTITY: Main Artist ===
+
+# Main Artist
+
+[Bandcamp](https://mainartist.bandcamp.com)
+
+Bio paragraphs... (NO Spotify embed - already in event description)
+
+=== ENTITY: Support Act ===
+
+# Support Act
+
+https://open.spotify.com/artist/xyz789
+
+Bio paragraphs...
+```
+
+**Example - WRONG:**
+```
+=== ENTITY: Main Artist ===
+
+# Main Artist
+
+[Spotify](https://open.spotify.com/artist/abc123)
+
+https://open.spotify.com/artist/abc123   ← WRONG: duplicate format AND already in event description
+```
+
+---
+
 ## INFORMATION TO EXTRACT
 
 For the EVENT document:

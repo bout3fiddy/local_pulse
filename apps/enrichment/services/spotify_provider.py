@@ -13,6 +13,7 @@ Design Principles:
     - ISP: Minimal interface focused on enrichment
 """
 
+import asyncio
 import logging
 from typing import Any
 
@@ -25,6 +26,7 @@ logger = logging.getLogger(__name__)
 
 # Spotify enrichment configuration
 SPOTIFY_ENRICHMENT_LIMIT = 5  # Number of artists to search when enriching entities
+SEARCH_CONTEXT_MAX_TOKENS = 75
 
 
 class SpotifyEnrichmentProvider:
@@ -93,6 +95,9 @@ class SpotifyEnrichmentProvider:
         poster_id: str | None = None,
         run_id: str | None = None,
         stage: str | None = None,
+        location_hint: str | None = None,
+        search_context: str = "",
+        user_provided_urls: list[str] | None = None,
     ) -> EnrichmentData | None:
         """
         Enrich entity with Spotify data.
@@ -135,13 +140,17 @@ class SpotifyEnrichmentProvider:
                 )
 
         # Search Spotify API
+        query = self._build_search_query(
+            entity_name, search_context=search_context, location_hint=location_hint
+        )
+
         try:
-            artists = self._extractor.search_artists(
-                entity_name,
-                limit=SPOTIFY_ENRICHMENT_LIMIT,
-                poster_id=poster_id,
-                run_id=run_id,
-                stage=stage,
+            artists = await asyncio.to_thread(
+                self._search_artists_sync,
+                query,
+                poster_id,
+                run_id,
+                stage,
             )
             if not artists:
                 return None
@@ -156,13 +165,14 @@ class SpotifyEnrichmentProvider:
                 return None
 
             # Fetch full artist details
-            spotify_data = await self._fetch_artist_details(
+            spotify_data = await asyncio.to_thread(
+                self._fetch_artist_details_sync,
                 artist_id,
                 best_artist,
                 entity_name,
-                poster_id=poster_id,
-                run_id=run_id,
-                stage=stage,
+                poster_id,
+                run_id,
+                stage,
             )
 
             if not spotify_data:
@@ -214,6 +224,79 @@ class SpotifyEnrichmentProvider:
                 return artist
 
         return artists[0]
+
+    def _build_search_query(
+        self,
+        entity_name: str,
+        *,
+        search_context: str,
+        location_hint: str | None,
+    ) -> str:
+        query_parts = [entity_name.strip()]
+        if search_context:
+            query_parts.append(search_context.strip())
+        if location_hint:
+            query_parts.append(location_hint.strip())
+        query = " ".join(part for part in query_parts if part).strip()
+        return query[:SEARCH_CONTEXT_MAX_TOKENS] if len(query) > SEARCH_CONTEXT_MAX_TOKENS else query
+
+    def _search_artists_sync(
+        self,
+        query: str,
+        poster_id: str | None,
+        run_id: str | None,
+        stage: str | None,
+    ) -> list[dict[str, Any]]:
+        return self._extractor.search_artists(
+            query,
+            limit=SPOTIFY_ENRICHMENT_LIMIT,
+            poster_id=poster_id,
+            run_id=run_id,
+            stage=stage,
+        )
+
+    def _fetch_artist_details_sync(
+        self,
+        artist_id: str,
+        basic_artist: dict[str, Any],
+        entity_name: str,
+        poster_id: str | None,
+        run_id: str | None,
+        stage: str | None,
+    ) -> dict[str, Any] | None:
+        spotify_url = f"https://open.spotify.com/artist/{artist_id}"
+
+        try:
+            artist_details = self._extractor.get_artist_details(
+                artist_id=artist_id,
+                include_top_tracks=True,
+                max_tracks=3,
+                poster_id=poster_id,
+                run_id=run_id,
+                stage=stage,
+            )
+
+            return {
+                "url": spotify_url,
+                "uri": basic_artist.get("uri", ""),
+                "genres": basic_artist.get("genres", []),
+                "followers": artist_details.get("followers", {}).get("total", 0),
+                "popularity": artist_details.get("popularity", 0),
+                "name": basic_artist.get("name", entity_name),
+                "top_tracks": artist_details.get("top_tracks", {}).get("tracks", []),
+                "albums": artist_details.get("albums", {}).get("items", []),
+            }
+
+        except Exception as e:
+            logger.warning(f"     ⚠️  Failed to fetch Spotify details: {e}")
+            return {
+                "url": spotify_url,
+                "uri": basic_artist.get("uri", ""),
+                "genres": basic_artist.get("genres", []),
+                "followers": basic_artist.get("followers", {}).get("total", 0),
+                "popularity": basic_artist.get("popularity", 0),
+                "name": basic_artist.get("name", entity_name),
+            }
 
     async def _fetch_artist_details(
         self,

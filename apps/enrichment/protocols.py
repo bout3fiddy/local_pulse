@@ -242,6 +242,9 @@ class EnrichmentProviderProtocol(Protocol):
         poster_id: str | None = None,
         run_id: str | None = None,
         stage: str | None = None,
+        location_hint: str | None = None,
+        search_context: str = "",
+        user_provided_urls: list[str] | None = None,
     ) -> EnrichmentData | None:
         """
         Enrich an entity with data from this provider.

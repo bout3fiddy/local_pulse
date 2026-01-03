@@ -10,6 +10,7 @@ Handles all validation logic for enriched entities:
 from typing import Any
 
 from apps.shared.constants import (
+    MIN_DESCRIPTION_LENGTH,
     MIN_NAME_LENGTH_FOR_SUBSTRING,
     NAME_OVERLAP_THRESHOLD,
     SPOTIFY_ID_MAX_LENGTH,
@@ -32,13 +33,42 @@ class EntityValidator:
         """
         Check if enriched content is useful based on having concrete data.
 
-        Entities with valid Spotify profiles are considered useful.
-        Entities without Spotify data are filtered out.
+        Entities with a valid Spotify profile, a rich description, or companion data
+        (social media, Google Places) are considered useful. This keeps Stage 3
+        alive for local culture even when Spotify is absent.
 
         @param enriched_data: Enriched entity data dictionary
         @return: True if content has useful Spotify data
         """
-        return bool(enriched_data.get("spotify", {}).get("url"))
+        if enriched_data.get("spotify", {}).get("url"):
+            return True
+
+        description = enriched_data.get("description", "")
+        if isinstance(description, str) and len(description.strip()) >= MIN_DESCRIPTION_LENGTH:
+            return True
+
+        if self._has_social_media(enriched_data.get("social_media", {})):
+            return True
+
+        return self._has_google_places(enriched_data.get("google_places", {}))
+
+    @staticmethod
+    def _has_social_media(social_media: dict[str, Any]) -> bool:
+        if not isinstance(social_media, dict):
+            return False
+        keys = ("website", "instagram", "facebook", "bandcamp", "soundcloud")
+        return any(bool(social_media.get(key)) for key in keys)
+
+    @staticmethod
+    def _has_google_places(places: dict[str, Any]) -> bool:
+        if not isinstance(places, dict):
+            return False
+        return bool(
+            places.get("google_maps_uri")
+            or places.get("website")
+            or places.get("name")
+            or places.get("formattedAddress")
+        )
 
     def is_title_match(self, entity_name: str, event_title: str) -> bool:
         """

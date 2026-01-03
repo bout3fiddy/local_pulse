@@ -26,6 +26,19 @@ export function buildSpotifyEmbedUrl(url: string, theme: '0' | '1' = '0'): strin
   return `https://open.spotify.com/embed/${type}/${id}?utm_source=generator&theme=${theme}`;
 }
 
+/**
+ * Extracts a unique Spotify identifier from a URL.
+ * Returns format: "type:id" (e.g., "artist:0ikiOZC4SDG6OrgHLESydg")
+ * Used for deduplication across the document.
+ */
+export function extractSpotifyId(url: string): string | null {
+  const match = url.match(EMBED_PATTERNS.spotify);
+  if (!match) return null;
+
+  const [, type, id] = match;
+  return `${type}:${id}`;
+}
+
 export interface SpotifyEmbedOptions {
   /** Compact mode: native compact player (152px) with prev/next controls vs full tracklist (352px) */
   compact?: boolean;

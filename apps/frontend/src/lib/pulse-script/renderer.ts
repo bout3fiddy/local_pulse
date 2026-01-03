@@ -1,6 +1,6 @@
 import type { Tokens, Renderer } from 'marked';
 import { escapeHtml, highlightNumbers, isCTA, isTagKey, KEY_VALUE_PATTERN, sanitizeUrl, EXTERNAL_LINK_REL } from './utils';
-import { detectEmbed, renderSpotifyEmbed, renderYouTubeEmbed, EMBED_PATTERNS, SOCIAL_PATTERNS, SOCIAL_ICONS } from './embeds';
+import { detectEmbed, renderSpotifyEmbed, renderYouTubeEmbed, EMBED_PATTERNS, SOCIAL_PATTERNS, SOCIAL_ICONS, extractSpotifyId } from './embeds';
 import { renderTags, renderInlineVenueCard } from './entities';
 
 export interface RenderOptions {
@@ -14,14 +14,18 @@ export interface RenderOptions {
 
 export interface RenderContext {
   options: RenderOptions;
-  /** Track whether a Spotify embed has been rendered (for compact mode) */
-  spotifyRendered: boolean;
+  /**
+   * Track rendered Spotify embed IDs to prevent duplicates.
+   * Format: "type:id" (e.g., "artist:0ikiOZC4SDG6OrgHLESydg")
+   * Used for deduplication across the entire document (main + entities).
+   */
+  renderedSpotifyIds: Set<string>;
 }
 
 export function createRenderContext(options: RenderOptions = {}): RenderContext {
   return {
     options,
-    spotifyRendered: false,
+    renderedSpotifyIds: new Set(),
   };
 }
 
@@ -54,11 +58,18 @@ export function createRenderer(context?: RenderContext): Partial<Renderer> {
         const embed = detectEmbed(trimmed);
         if (embed) {
           if (embed.type === 'spotify') {
-            // In compact mode, only render the first Spotify embed
-            if (ctx.options.compact && ctx.spotifyRendered) {
-              return ''; // Skip subsequent Spotify embeds
+            const spotifyId = extractSpotifyId(trimmed);
+            // Skip if this Spotify ID was already rendered (deduplication)
+            if (spotifyId && ctx.renderedSpotifyIds.has(spotifyId)) {
+              return '';
             }
-            ctx.spotifyRendered = true;
+            // In compact mode, only render the first Spotify embed
+            if (ctx.options.compact && ctx.renderedSpotifyIds.size > 0) {
+              return '';
+            }
+            if (spotifyId) {
+              ctx.renderedSpotifyIds.add(spotifyId);
+            }
             return renderSpotifyEmbed(trimmed, { compact: ctx.options.compact });
           }
           if (embed.type === 'youtube') return renderYouTubeEmbed(trimmed);
@@ -277,11 +288,18 @@ export function createRenderer(context?: RenderContext): Partial<Renderer> {
 
       const spotifyMatch = href.match(EMBED_PATTERNS.spotify);
       if (spotifyMatch && token.text.toLowerCase() === 'spotify') {
-        // In compact mode, only render the first Spotify embed
-        if (ctx.options.compact && ctx.spotifyRendered) {
-          return ''; // Skip subsequent Spotify embeds
+        const spotifyId = extractSpotifyId(href);
+        // Skip if this Spotify ID was already rendered (deduplication)
+        if (spotifyId && ctx.renderedSpotifyIds.has(spotifyId)) {
+          return '';
         }
-        ctx.spotifyRendered = true;
+        // In compact mode, only render the first Spotify embed
+        if (ctx.options.compact && ctx.renderedSpotifyIds.size > 0) {
+          return '';
+        }
+        if (spotifyId) {
+          ctx.renderedSpotifyIds.add(spotifyId);
+        }
         return renderSpotifyEmbed(href, { compact: ctx.options.compact });
       }
 
