@@ -12,9 +12,10 @@ vi.mock('@/lib/api', () => ({
 }));
 
 vi.mock('@/lib/consent', () => ({
-  buildConsentPreferences: (analytics: boolean, location: boolean) => ({ analytics, location }),
+  buildConsentPreferences: (analytics: string, location: boolean) => ({ analytics, location }),
   readConsentPreferences: () => null,
   writeConsentPreferences: vi.fn(),
+  clearAnonId: vi.fn(),
 }));
 
 vi.mock('@/lib/location', () => ({
@@ -95,6 +96,12 @@ vi.mock('@/components/ConsentModal', () => ({
   ),
 }));
 
+vi.mock('@/components/ConsentBanner', () => ({
+  default: (props: { open: boolean }) => (
+    <div data-testid="consent-banner" data-open={props.open} />
+  ),
+}));
+
 vi.mock('@/components/OnboardingModal', () => ({
   default: () => <div data-testid="onboarding-modal" />,
 }));
@@ -171,14 +178,14 @@ describe('Landing behavior', () => {
     (window as { requestIdleCallback?: (cb: () => void) => void }).requestIdleCallback = (cb) => cb();
   });
 
-  it('opens consent modal when no stored preferences', async () => {
+  it('shows consent banner when no stored preferences', async () => {
     const response: EventsResponse = { events: [], count: 0, has_more: false };
     fetchEventsMock.mockResolvedValueOnce(response);
 
     render(() => <Landing />);
 
-    const consentModal = await screen.findByTestId('consent-modal');
-    expect(consentModal.getAttribute('data-open')).toBe('true');
+    const consentBanner = await screen.findByTestId('consent-banner');
+    expect(consentBanner.getAttribute('data-open')).toBe('true');
   });
 
   it('opens event expansion when hash matches an event', async () => {

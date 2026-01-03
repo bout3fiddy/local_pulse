@@ -14,12 +14,15 @@ from fastapi import HTTPException
 
 from apps.frontend.api.event_routes import (
     BatchEventsRequest,
+    DeleteTelemetryRequest,
     SearchEventsRequest,
-    SearchTelemetryRequest,
+    ProductTelemetryRequest,
+    TelemetryEventName,
+    delete_product_telemetry,
     get_events_batch,
     get_spa_event_detail,
     get_spa_events,
-    record_search_telemetry,
+    record_product_telemetry,
     search_spa_events,
 )
 from apps.frontend.api.like_routes import check_like, remove_like, toggle_like
@@ -47,7 +50,7 @@ def _build_request(headers: dict[str, str]) -> Request:
     scope = {
         "type": "http",
         "method": "POST",
-        "path": "/api/events/search/telemetry",
+        "path": "/api/events/telemetry",
         "headers": [(key.lower().encode(), value.encode()) for key, value in headers.items()],
         "client": ("127.0.0.1", 12345),
         "server": ("testserver", 80),
@@ -109,12 +112,14 @@ async def test_get_spa_events_returns_generic_error_on_failure() -> None:
 
 
 @pytest.mark.asyncio
-async def test_record_search_telemetry_persists_payload() -> None:
-    telemetry = SearchTelemetryRequest(
+async def test_record_product_telemetry_persists_payload() -> None:
+    telemetry = ProductTelemetryRequest(
+        event_name=TelemetryEventName.SEARCH_SUBMITTED,
+        route="/",
         query="live jazz",
         results_count=2,
         status="success",
-        anon_id="anon-123",
+        anon_id="7b6c1b45-0c99-4e3f-9e3c-58b0c1b0aa12",
         timezone="UTC",
         device_type="desktop",
         browser="chrome",
@@ -125,17 +130,42 @@ async def test_record_search_telemetry_persists_payload() -> None:
     request = _build_request({"X-Geo-Country": "NL"})
 
     with patch(
-        "apps.frontend.api.event_routes.db.record_search_telemetry",
+        "apps.frontend.api.event_routes.db.record_product_telemetry",
         new=AsyncMock(return_value=None),
     ) as mock_record:
-        response = await record_search_telemetry(telemetry, request, user=None)
+        response = await record_product_telemetry(telemetry, request, _user=None)
 
     assert response.status_code == 204
     assert mock_record.await_args is not None
     payload = mock_record.await_args.args[0]
-    assert payload["anon_id"] == "anon-123"
+    assert payload["anon_id"] == "7b6c1b45-0c99-4e3f-9e3c-58b0c1b0aa12"
     assert payload["query"] == "live jazz"
+    assert payload["event_name"] == "search_submitted"
     assert payload["ip_region"] == "NL"
+
+
+def test_product_telemetry_requires_anon_id_for_non_baseline() -> None:
+    with pytest.raises(ValidationError, match="anon_id is required"):
+        ProductTelemetryRequest(
+            event_name=TelemetryEventName.EVENT_LIKED,
+            route="/",
+            anon_id=None,
+        )
+
+
+@pytest.mark.asyncio
+async def test_delete_product_telemetry_calls_repository() -> None:
+    request = DeleteTelemetryRequest(anon_id="7b6c1b45-0c99-4e3f-9e3c-58b0c1b0aa12")
+
+    with patch(
+        "apps.frontend.api.event_routes.db.delete_telemetry_by_anon_id",
+        new=AsyncMock(return_value=None),
+    ) as mock_delete:
+        response = await delete_product_telemetry(request)
+
+    assert response.status_code == 204
+    assert mock_delete.await_args is not None
+    assert mock_delete.await_args.args[0] == "7b6c1b45-0c99-4e3f-9e3c-58b0c1b0aa12"
 
 
 @pytest.mark.asyncio

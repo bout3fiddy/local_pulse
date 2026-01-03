@@ -95,6 +95,52 @@
     outline-offset: 2px;
   }
 
+  .consent-row input[type='radio'] {
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    margin-top: 2px;
+    accent-color: var(--color-accent-blue-green);
+    cursor: pointer;
+  }
+
+  .consent-row input[type='radio']:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .consent-options {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 12px;
+  }
+
+  .consent-option {
+    display: grid;
+    grid-template-columns: 20px 1fr;
+    gap: 12px;
+    align-items: start;
+    cursor: pointer;
+  }
+
+  .consent-option-label {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--color-fg-primary);
+  }
+
+  .consent-option-help {
+    display: block;
+    font-size: 0.8rem;
+    color: var(--color-fg-tertiary);
+    margin-top: 4px;
+  }
+
+  .consent-row--actions {
+    align-items: center;
+  }
+
   /* ==========================================
      RESPONSIVE: TABLET (< 768px)
      ========================================== */
@@ -151,6 +197,10 @@
 
     .consent-description {
       font-size: 0.8rem;
+    }
+
+    .consent-option {
+      grid-template-columns: 20px 1fr;
     }
   }
 

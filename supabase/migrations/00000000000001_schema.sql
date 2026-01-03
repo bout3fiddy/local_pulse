@@ -354,13 +354,15 @@ CREATE TABLE IF NOT EXISTS poster_costs (
 COMMENT ON TABLE poster_costs IS 'Aggregated costs per poster for cost tracking';
 
 -- ----------------------------------------------------------------------------
--- SEARCH_TELEMETRY: Anonymized search analytics
+-- SEARCH_TELEMETRY: Anonymized product analytics
 -- Written by: frontend (via backend)
 -- Read by: (admin only)
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS search_telemetry (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     created_at TIMESTAMPTZ DEFAULT now(),
+    event_name TEXT NOT NULL DEFAULT 'search_submitted',
+    route TEXT,
     user_id UUID,
     anon_id TEXT,
     query TEXT NOT NULL,
@@ -372,10 +374,17 @@ CREATE TABLE IF NOT EXISTS search_telemetry (
     browser TEXT,
     language TEXT,
     location JSONB,
-    ip_region TEXT
+    ip_region TEXT,
+    referrer TEXT,
+    utm_source TEXT,
+    utm_medium TEXT,
+    utm_campaign TEXT,
+    utm_term TEXT,
+    utm_content TEXT,
+    event_properties JSONB
 );
 
-COMMENT ON TABLE search_telemetry IS 'Anonymized search telemetry for analytics and audit (admin-only)';
+COMMENT ON TABLE search_telemetry IS 'Anonymized product telemetry for analytics and audit (admin-only)';
 
 -- ----------------------------------------------------------------------------
 -- ENTITY_CACHE: Cache enrichment lookups
@@ -447,6 +456,7 @@ CREATE INDEX IF NOT EXISTS idx_api_call_metrics_provider ON api_call_metrics(pro
 CREATE INDEX IF NOT EXISTS idx_search_telemetry_created_at ON search_telemetry(created_at);
 CREATE INDEX IF NOT EXISTS idx_search_telemetry_user_id ON search_telemetry(user_id);
 CREATE INDEX IF NOT EXISTS idx_search_telemetry_anon_id ON search_telemetry(anon_id);
+CREATE INDEX IF NOT EXISTS idx_search_telemetry_event_name ON search_telemetry(event_name);
 CREATE INDEX IF NOT EXISTS idx_api_call_metrics_stage ON api_call_metrics(stage, created_at DESC);
 
 -- Poster costs

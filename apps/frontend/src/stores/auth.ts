@@ -10,6 +10,7 @@ import type { User, Session, AuthChangeEvent } from '@supabase/auth-js';
 import { initSupabase, getSupabase } from '@lib/supabase';
 import { api } from '@lib/api';
 import type { UserProfile, OAuthProvider } from '@/types/auth';
+import { submitAuthCompletedTelemetry, submitAuthStartedTelemetry } from '@/lib/telemetry';
 
 const [user, setUser] = createSignal<User | null>(null);
 const [session, setSession] = createSignal<Session | null>(null);
@@ -17,6 +18,23 @@ const [profile, setProfile] = createSignal<UserProfile | null>(null);
 const [loading, setLoading] = createSignal(true);
 const [initialized, setInitialized] = createSignal(false);
 const [error, setError] = createSignal<string | null>(null);
+const AUTH_PROVIDER_EMAIL = 'email';
+let pendingAuthProvider: string | null = null;
+
+function markAuthStarted(provider: string): void {
+  pendingAuthProvider = provider;
+  void submitAuthStartedTelemetry(provider);
+}
+
+function clearPendingAuthProvider(): void {
+  pendingAuthProvider = null;
+}
+
+function consumePendingAuthProvider(): string | null {
+  const provider = pendingAuthProvider;
+  pendingAuthProvider = null;
+  return provider;
+}
 
 /**
  * Fetch user profile from the backend.
@@ -52,6 +70,13 @@ function handleAuthChange(event: AuthChangeEvent, newSession: Session | null): v
 
   if (event === 'SIGNED_OUT') {
     setError(null);
+  }
+
+  if (event === 'SIGNED_IN') {
+    const provider = consumePendingAuthProvider();
+    if (provider) {
+      void submitAuthCompletedTelemetry(provider);
+    }
   }
 }
 
@@ -117,6 +142,7 @@ export async function signInWithOAuth(provider: OAuthProvider): Promise<void> {
 
   setLoading(true);
   setError(null);
+  markAuthStarted(provider);
 
   try {
     const { error: authError } = await supabase.auth.signInWithOAuth({
@@ -130,6 +156,7 @@ export async function signInWithOAuth(provider: OAuthProvider): Promise<void> {
       throw authError;
     }
   } catch (err) {
+    clearPendingAuthProvider();
     const message = err instanceof Error ? err.message : 'Sign in failed';
     setError(message);
   } finally {
@@ -146,6 +173,7 @@ export async function signInWithMagicLink(email: string): Promise<void> {
 
   setLoading(true);
   setError(null);
+  markAuthStarted(AUTH_PROVIDER_EMAIL);
 
   try {
     const { error: authError } = await supabase.auth.signInWithOtp({
@@ -159,6 +187,7 @@ export async function signInWithMagicLink(email: string): Promise<void> {
       throw authError;
     }
   } catch (err) {
+    clearPendingAuthProvider();
     const message = err instanceof Error ? err.message : 'Magic link sign in failed';
     setError(message);
   } finally {

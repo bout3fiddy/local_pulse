@@ -5,6 +5,7 @@ import { Button } from '@/components/ui';
 import EnrichmentProgress from './EnrichmentProgress';
 import { deleteDraft } from '@lib/api/drafts';
 import { dispatchPosterPublished } from '@/utils/posterEvents';
+import { submitUploadCompletedTelemetry, submitUploadStartedTelemetry } from '@/lib/telemetry';
 
 interface StepProgressProps extends StepProps {
   draftId: string | null;
@@ -28,6 +29,7 @@ const ERROR_MESSAGES: Record<string, string> = {
 
 const POLL_INTERVAL_MS = 2000;
 const MAX_POLL_TIME_MS = 120000; // 2 minutes max
+const UPLOAD_SOURCE_MODAL = 'upload_modal';
 
 function getFriendlyError(error: string): string {
   if (ERROR_MESSAGES[error]) {
@@ -112,6 +114,7 @@ function StepProgress(props: StepProgressProps) {
           setPhase('complete');
           props.onUpdate({ progress: 100, uploading: false });
           dispatchPosterPublished(status.poster_id);
+          void submitUploadCompletedTelemetry(status.poster_id);
 
           // Delete draft on successful upload
           if (props.draftId) {
@@ -160,6 +163,7 @@ function StepProgress(props: StepProgressProps) {
 
     props.onUpdate({ uploading: true, progress: 0, error: null });
     setPhase('uploading');
+    void submitUploadStartedTelemetry(UPLOAD_SOURCE_MODAL);
 
     try {
       const formData = new FormData();

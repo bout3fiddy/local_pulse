@@ -2,6 +2,7 @@ import { createEffect, createMemo, createResource, createSignal } from 'solid-js
 import { Button } from '@/components/ui';
 import { fetchLikeStatus, toggleLike } from '@/lib/api/likes';
 import { getAccessToken, useAuth } from '@/stores/auth';
+import { submitLikeTelemetry } from '@/lib/telemetry';
 
 interface LikeButtonProps {
   eventId: string;
@@ -69,6 +70,9 @@ function LikeButton(props: LikeButtonProps) {
       const response = await toggleLike(props.eventId, token);
       setIsLiked(response.liked);
       setLikeCount(response.count);
+      if (!previousLiked && response.liked) {
+        void submitLikeTelemetry(props.eventId);
+      }
     } catch {
       setIsLiked(previousLiked);
       setLikeCount(previousCount);

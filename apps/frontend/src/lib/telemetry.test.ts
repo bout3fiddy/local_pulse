@@ -1,28 +1,27 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { submitSearchTelemetry } from './telemetry';
+import { deleteAnalyticsData, submitAuthCompletedTelemetry, submitSearchTelemetry } from './telemetry';
 import type { ConsentPreferences } from './consent';
 
-const mockTrackSearchTelemetry = vi.fn().mockResolvedValue(undefined);
+const mockTrackProductTelemetry = vi.fn().mockResolvedValue(undefined);
+const mockDeleteTelemetry = vi.fn().mockResolvedValue(undefined);
 
 vi.mock('@/lib/api', () => ({
-  trackSearchTelemetry: (...args: unknown[]) => mockTrackSearchTelemetry(...args),
-}));
-
-vi.mock('@/stores/auth', () => ({
-  getAccessToken: () => null,
+  trackProductTelemetry: (...args: unknown[]) => mockTrackProductTelemetry(...args),
+  deleteTelemetry: (...args: unknown[]) => mockDeleteTelemetry(...args),
 }));
 
 describe('submitSearchTelemetry', () => {
   const baseConsent: ConsentPreferences = {
-    version: 1,
+    version: 2,
     timestamp: new Date().toISOString(),
     essential: true,
-    analytics: true,
+    analytics: 'full',
     location: false,
   };
 
   beforeEach(() => {
-    mockTrackSearchTelemetry.mockReset();
+    mockTrackProductTelemetry.mockReset();
+    mockDeleteTelemetry.mockReset();
     localStorage.clear();
 
     const mockUUID = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
@@ -47,10 +46,29 @@ describe('submitSearchTelemetry', () => {
         resultsCount: 2,
         status: 'success',
       },
+      { ...baseConsent, analytics: 'none' }
+    );
+
+    expect(mockTrackProductTelemetry).not.toHaveBeenCalled();
+  });
+
+  it('submits baseline telemetry when no consent is stored', async () => {
+    await submitSearchTelemetry(
+      {
+        query: 'design',
+        resultsCount: 3,
+        status: 'success',
+      },
       null
     );
 
-    expect(mockTrackSearchTelemetry).not.toHaveBeenCalled();
+    expect(mockTrackProductTelemetry).toHaveBeenCalledTimes(1);
+    expect(mockTrackProductTelemetry).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event_name: 'search_submitted',
+        route: '/',
+      })
+    );
   });
 
   it('submits telemetry when analytics is allowed', async () => {
@@ -63,15 +81,43 @@ describe('submitSearchTelemetry', () => {
       baseConsent
     );
 
-    expect(mockTrackSearchTelemetry).toHaveBeenCalledTimes(1);
-    expect(mockTrackSearchTelemetry).toHaveBeenCalledWith(
+    expect(mockTrackProductTelemetry).toHaveBeenCalledTimes(1);
+    expect(mockTrackProductTelemetry).toHaveBeenCalledWith(
       expect.objectContaining({
+        event_name: 'search_submitted',
+        anon_id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890',
         query: 'design',
         results_count: 3,
         status: 'success',
-        anon_id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890',
       }),
-      undefined
     );
+  });
+
+  it('submits auth completed telemetry when analytics is allowed', async () => {
+    await submitAuthCompletedTelemetry('google', baseConsent);
+
+    expect(mockTrackProductTelemetry).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event_name: 'auth_completed',
+        anon_id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890',
+        event_properties: { provider: 'google' },
+      })
+    );
+  });
+
+  it('deletes analytics data using the stored anon id', async () => {
+    localStorage.setItem(
+      'localpulse.anon-id',
+      JSON.stringify({
+        id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890',
+        created_at: new Date().toISOString(),
+      })
+    );
+
+    await deleteAnalyticsData();
+
+    expect(mockDeleteTelemetry).toHaveBeenCalledWith({
+      anon_id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890',
+    });
   });
 });
