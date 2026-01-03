@@ -8,6 +8,7 @@ import pytest
 from apps.enrichment.extractors import spotify_services
 from apps.enrichment.extractors.spotify_errors import SpotifyAPIError
 from apps.enrichment.extractors.spotify_services import (
+    SpotifyClient,
     SpotifyProfileScorer,
     SpotifyQueryService,
     SpotifyVenueSuggestions,
@@ -72,6 +73,46 @@ def test_profile_scorer_delegates_to_parser(parser: MagicMock) -> None:
     scorer = SpotifyProfileScorer(parser=parser)
     assert scorer.is_valid({"id": ARTIST_ID}) is True
     parser.is_profile_valid.assert_called_once()
+
+
+def test_spotify_client_wraps_spotipy_client_calls() -> None:
+    spotipy_client = MagicMock()
+    client = SpotifyClient(client=spotipy_client)
+
+    client.search_artists(query="query", limit=1, market=MARKET)
+    client.get_artist(ARTIST_ID)
+    client.get_artist_albums(
+        artist_id=ARTIST_ID,
+        album_type="album",
+        market=MARKET,
+        limit=1,
+        offset=0,
+    )
+    client.get_artist_top_tracks(artist_id=ARTIST_ID, market=MARKET)
+    client.get_recommendations(artist_id=ARTIST_ID, limit=1)
+
+    spotipy_client.search.assert_called_once_with(
+        q="query",
+        type="artist",
+        limit=1,
+        market=MARKET,
+    )
+    spotipy_client.artist.assert_called_once_with(ARTIST_ID)
+    spotipy_client.artist_albums.assert_called_once_with(
+        artist_id=ARTIST_ID,
+        album_type="album",
+        country=MARKET,
+        limit=1,
+        offset=0,
+    )
+    spotipy_client.artist_top_tracks.assert_called_once_with(
+        artist_id=ARTIST_ID,
+        country=MARKET,
+    )
+    spotipy_client.recommendations.assert_called_once_with(
+        seed_artists=[ARTIST_ID],
+        limit=1,
+    )
 
 
 def test_search_artists_processes_results(
