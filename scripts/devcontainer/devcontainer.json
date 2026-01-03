@@ -27,7 +27,7 @@
   "containerEnv": {
     "PLAYWRIGHT_BROWSERS_PATH": "/ms-playwright"
   },
-  "postCreateCommand": "npx playwright install chromium && cd .opencode/skill/chrome-devtools/scripts && npm install",
+  "postCreateCommand": "if ! command -v bun >/dev/null 2>&1; then curl -fsSL https://bun.sh/install | bash; fi && export PATH=\"$HOME/.bun/bin:$PATH\" && bunx playwright install chromium && cd .opencode/skill/chrome-devtools/scripts && bun install",
   "postStartCommand": "if [ -f /mnt/opencode-auth.json ] && ! [ /mnt/opencode-auth.json -ef /root/.local/share/opencode/auth.json ]; then mkdir -p /root/.local/share/opencode && cp -f /mnt/opencode-auth.json /root/.local/share/opencode/auth.json && chmod 600 /root/.local/share/opencode/auth.json; fi",
   "forwardPorts": [3000, 6001, 8000, 8001, 8082, 9222],
   "appPort": [3000, 6001, 8000, 8001, 8082, 9222]

@@ -1,7 +1,10 @@
-import { createEffect, createMemo, createResource, createSignal } from 'solid-js';
+import { createEffect, createMemo, createResource, createSignal, onMount } from 'solid-js';
 import { Button } from '@/components/ui';
 import { fetchLikeStatus, toggleLike } from '@/lib/api/likes';
 import { getAccessToken, useAuth } from '@/stores/auth';
+import { submitLikeTelemetry } from '@/lib/telemetry';
+import { setLikeIntent, consumeLikeIntent, clearLikeIntent } from '@/utils/authIntent';
+import AuthModal from '@/components/AuthModal';
 
 interface LikeButtonProps {
   eventId: string;
@@ -27,10 +30,11 @@ function HeartIcon(props: { filled?: boolean }) {
 }
 
 function LikeButton(props: LikeButtonProps) {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const [isLiked, setIsLiked] = createSignal(false);
   const [likeCount, setLikeCount] = createSignal(0);
   const [isSaving, setIsSaving] = createSignal(false);
+  const [showAuthModal, setShowAuthModal] = createSignal(false);
 
   const likeFetchKey = createMemo(() => {
     const token = getAccessToken();
@@ -52,10 +56,9 @@ function LikeButton(props: LikeButtonProps) {
     setLikeCount(state.count);
   });
 
-  const handleClick = async () => {
-    if (!isAuthenticated() || isSaving()) return;
+  const performLike = async () => {
     const token = getAccessToken();
-    if (!token) return;
+    if (!token || isSaving()) return;
 
     const previousLiked = isLiked();
     const previousCount = likeCount();
@@ -69,6 +72,9 @@ function LikeButton(props: LikeButtonProps) {
       const response = await toggleLike(props.eventId, token);
       setIsLiked(response.liked);
       setLikeCount(response.count);
+      if (!previousLiked && response.liked) {
+        void submitLikeTelemetry(props.eventId);
+      }
     } catch {
       setIsLiked(previousLiked);
       setLikeCount(previousCount);
@@ -77,18 +83,54 @@ function LikeButton(props: LikeButtonProps) {
     }
   };
 
+  // Check for pending like intent after auth completes
+  createEffect(() => {
+    if (!user()) return;
+    const pendingEventId = consumeLikeIntent();
+    if (pendingEventId === props.eventId && !isLiked()) {
+      void performLike();
+    }
+  });
+
+  const handleClick = async () => {
+    if (isSaving()) return;
+
+    if (!isAuthenticated()) {
+      setLikeIntent(props.eventId);
+      setShowAuthModal(true);
+      return;
+    }
+
+    await performLike();
+  };
+
+  const handleAuthModalChange = (open: boolean) => {
+    setShowAuthModal(open);
+    if (!open && !isAuthenticated()) {
+      clearLikeIntent();
+    }
+  };
+
   return (
-    <Button
-      variant="ghost"
-      size="sm"
-      onClick={handleClick}
-      aria-label={isLiked() ? 'Unlike event' : 'Like event'}
-      aria-pressed={isLiked()}
-      disabled={!isAuthenticated() || isSaving()}
-    >
-      <HeartIcon filled={isLiked()} />
-      <span>LIKE</span>
-    </Button>
+    <>
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={handleClick}
+        aria-label={isLiked() ? 'Unlike event' : 'Like event'}
+        aria-pressed={isLiked()}
+        disabled={isSaving()}
+      >
+        <HeartIcon filled={isLiked()} />
+        <span>LIKE</span>
+      </Button>
+
+      <AuthModal
+        open={showAuthModal()}
+        onOpenChange={handleAuthModalChange}
+        variant="full"
+      />
+    </>
   );
 }
 

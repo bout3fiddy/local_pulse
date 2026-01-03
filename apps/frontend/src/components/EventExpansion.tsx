@@ -9,6 +9,7 @@ import ShareModal from './ShareModal';
 import { DateBadge, Button, Spinner } from '@/components/ui';
 import { fetchEventDetailCached, getCachedEventDetail } from '@/lib/cache/eventDetails';
 import LikeButton from '@/components/LikeButton';
+import { submitEventViewTelemetry } from '@/lib/telemetry';
 
 interface EventExpansionProps {
   event: EventSummary;
@@ -71,6 +72,7 @@ function EventExpansion(props: EventExpansionProps) {
   onMount(() => {
     document.addEventListener('keydown', handleKeyDown);
     document.body.classList.add('modal-open');
+    void submitEventViewTelemetry(props.event.poster_id);
   });
 
   onCleanup(() => {
@@ -161,6 +163,7 @@ function EventExpansion(props: EventExpansionProps) {
                     <span>EDIT</span>
                   </Button>
                 </Show>
+
               </div>
 
               <div class="flex-1">

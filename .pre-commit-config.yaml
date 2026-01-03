@@ -90,17 +90,17 @@ repos:
         pass_filenames: false
         stages: [pre-push]  # Only on push (slow)
 
-      - id: npm-audit-root
-        name: "npm-audit - Root Node dependency scan"
-        entry: npm audit --audit-level=high
+      - id: bun-audit-root
+        name: "bun-audit - Root Node dependency scan"
+        entry: bun audit --audit-level=high
         language: system
         files: ^package\.json$
         pass_filenames: false
         stages: [pre-push]  # Only on push (slow)
 
-      - id: npm-audit-frontend
-        name: "npm-audit - Frontend Node dependency scan"
-        entry: bash -c 'cd apps/frontend && npm audit --audit-level=high'
+      - id: bun-audit-frontend
+        name: "bun-audit - Frontend Node dependency scan"
+        entry: bash -c 'cd apps/frontend && bun audit --audit-level=high'
         language: system
         files: ^apps/frontend/package\.json$
         pass_filenames: false
@@ -115,5 +115,5 @@ ci:
   autoupdate_schedule: weekly
   skip:
     - pip-audit
-    - npm-audit-root
-    - npm-audit-frontend
+    - bun-audit-root
+    - bun-audit-frontend

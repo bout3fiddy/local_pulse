@@ -447,7 +447,7 @@ In development, Vite proxies `/api/*` requests to FastAPI. In production, both a
 
 **Prerequisites:**
 
-- Node.js 18+ and npm
+- Bun 1.3+
 - Python 3.11+
 - Google Cloud SDK authenticated (`gcloud auth application-default login`)
 - Supabase environment variables configured in `.env`
@@ -465,8 +465,8 @@ This launches the FastAPI API server on port 8000.
 
 ```bash
 cd apps/frontend
-npm install
-npm run dev
+bun install
+bun run dev
 ```
 
 This launches Vite dev server on port 3000 with hot module replacement.
@@ -580,7 +580,7 @@ local_pulse/
 │   │   ├── public/             # Static assets (fonts)
 │   │   ├── index.html          # SPA HTML shell
 │   │   ├── vite.config.ts      # Vite build configuration
-│   │   ├── package.json        # Node.js dependencies
+│   │   ├── package.json        # JavaScript dependencies
 │   │   └── tailwind.config.js  # Tailwind CSS configuration
 │   │
 │   └── shared/                 # Shared utilities across services

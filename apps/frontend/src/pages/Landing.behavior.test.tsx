@@ -11,21 +11,35 @@ vi.mock('@/lib/api', () => ({
   fetchEvents: (args: { limit?: number }) => fetchEventsMock(args),
 }));
 
-vi.mock('@/lib/consent', () => ({
-  buildConsentPreferences: (analytics: boolean, location: boolean) => ({ analytics, location }),
-  readConsentPreferences: () => null,
-  writeConsentPreferences: vi.fn(),
-}));
+vi.mock('@/lib/consent', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/consent')>();
+  return {
+    ...actual,
+    buildConsentPreferences: (analytics: string, location: boolean) => ({ analytics, location }),
+    readConsentPreferences: () => null,
+    writeConsentPreferences: vi.fn(),
+    clearAnonId: vi.fn(),
+  };
+});
 
 vi.mock('@/lib/location', () => ({
   requestLocationSnapshot: vi.fn(),
 }));
 
-vi.mock('@/lib/cache/eventDetails', () => ({
-  prefetchEventDetailsBatch: (...args: unknown[]) => prefetchEventDetailsBatchMock(...args),
-  fetchEventDetailCached: vi.fn().mockResolvedValue(null),
-  getCachedEventDetail: vi.fn(() => null),
-}));
+vi.mock('@/lib/cache/eventDetails', () => {
+  const mockEventDetail = {
+    poster: { poster_id: '1', compiled_pulse_script: '# Test Event' },
+    event: { poster_id: '1', title: 'Event One', event_datetime: null },
+    performers: [],
+    venue: null,
+    poster_url: '/api/posters/1.jpg',
+  };
+  return {
+    prefetchEventDetailsBatch: (...args: unknown[]) => prefetchEventDetailsBatchMock(...args),
+    fetchEventDetailCached: vi.fn().mockResolvedValue(mockEventDetail),
+    getCachedEventDetail: vi.fn(() => mockEventDetail),
+  };
+});
 
 vi.mock('@/lib/cache/eventList', () => ({
   readEventListCache: () => null,
@@ -92,6 +106,12 @@ vi.mock('@/components/FeaturedCarousel', () => ({
 vi.mock('@/components/ConsentModal', () => ({
   default: (props: { open: boolean }) => (
     <div data-testid="consent-modal" data-open={props.open} />
+  ),
+}));
+
+vi.mock('@/components/ConsentBanner', () => ({
+  default: (props: { open: boolean }) => (
+    <div data-testid="consent-banner" data-open={props.open} />
   ),
 }));
 
@@ -171,14 +191,14 @@ describe('Landing behavior', () => {
     (window as { requestIdleCallback?: (cb: () => void) => void }).requestIdleCallback = (cb) => cb();
   });
 
-  it('opens consent modal when no stored preferences', async () => {
+  it('shows consent banner when no stored preferences', async () => {
     const response: EventsResponse = { events: [], count: 0, has_more: false };
     fetchEventsMock.mockResolvedValueOnce(response);
 
     render(() => <Landing />);
 
-    const consentModal = await screen.findByTestId('consent-modal');
-    expect(consentModal.getAttribute('data-open')).toBe('true');
+    const consentBanner = await screen.findByTestId('consent-banner');
+    expect(consentBanner.getAttribute('data-open')).toBe('true');
   });
 
   it('opens event expansion when hash matches an event', async () => {
