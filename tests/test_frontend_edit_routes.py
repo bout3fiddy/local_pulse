@@ -111,7 +111,7 @@ async def test_require_poster_owner_allows_owner() -> None:
 @pytest.mark.asyncio
 async def test_search_spotify_artists_requires_query() -> None:
     with pytest.raises(HTTPException) as exc_info:
-        await search_spotify_artists(query="", limit=10)
+        await search_spotify_artists(query="", limit=10, user_email="user@example.com")
 
     assert exc_info.value.status_code == 400
 
@@ -122,7 +122,7 @@ async def test_search_spotify_artists_clamps_limit() -> None:
     extractor.search_artists.return_value = []
 
     with patch("apps.frontend.api.edit_routes.SpotifyExtractor", return_value=extractor):
-        await search_spotify_artists(query="test", limit=200)
+        await search_spotify_artists(query="test", limit=200, user_email="user@example.com")
 
     extractor.search_artists.assert_called()
     _, kwargs = extractor.search_artists.call_args
@@ -135,7 +135,7 @@ async def test_search_spotify_artists_handles_empty_results() -> None:
     extractor.search_artists.return_value = []
 
     with patch("apps.frontend.api.edit_routes.SpotifyExtractor", return_value=extractor):
-        response = await search_spotify_artists(query="test", limit=5)
+        response = await search_spotify_artists(query="test", limit=5, user_email="user@example.com")
 
     assert response.body is not None
     assert b"artists" in response.body
@@ -286,7 +286,7 @@ async def test_search_spotify_artists_returns_generic_error_on_failure() -> None
 
     with patch("apps.frontend.api.edit_routes.SpotifyExtractor", return_value=extractor):
         with pytest.raises(HTTPException) as exc_info:
-            await search_spotify_artists(query="test", limit=5)
+            await search_spotify_artists(query="test", limit=5, user_email="user@example.com")
 
     assert exc_info.value.status_code == 500
     assert exc_info.value.detail == "Failed to search Spotify"
@@ -301,3 +301,19 @@ def test_update_poster_rejects_overlong_title() -> None:
     long_title = "x" * 300
     with pytest.raises(ValidationError):
         UpdatePosterRequest(title=long_title)
+
+
+class TestSpotifySearchAuthentication:
+    """Tests for authentication on /api/spotify/search endpoint (CWE-306, CWE-862)."""
+
+    def test_spotify_search_returns_401_without_auth(self) -> None:
+        """Unauthenticated requests to /api/spotify/search should return 401."""
+        from fastapi.testclient import TestClient
+
+        from apps.frontend.main import app
+
+        client = TestClient(app, raise_server_exceptions=False)
+        response = client.get("/api/spotify/search", params={"query": "test"})
+
+        assert response.status_code == 401
+        assert "Missing Authorization header" in response.json().get("detail", "")
