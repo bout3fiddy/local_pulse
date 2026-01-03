@@ -59,7 +59,6 @@ def test_flatten_url_list_returns_flat_list_for_simple_list() -> None:
 
 
 def test_flatten_url_list_parses_json_list_string() -> None:
-    assert flatten_url_list(FLAT_URL_LIST) == FLAT_URL_LIST
     assert flatten_url_list('["https://example.com/a"]') == ["https://example.com/a"]
 
 
