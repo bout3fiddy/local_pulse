@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import ipaddress
 import logging
-import os
 import socket
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -15,6 +14,7 @@ import requests
 
 from apps.shared.environment import is_cloud_run
 from apps.shared.http_client import async_http_client
+from apps.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 
@@ -52,15 +52,14 @@ class URLValidationError(Exception):
 
 
 def _is_local_urls_allowed() -> bool:
-    env_allows_local = os.environ.get("ALLOW_LOCAL_URLS", "").lower() in ("true", "1", "yes")
     if is_cloud_run():
-        if env_allows_local:
+        if settings.allow_local_urls:
             logger.warning(
                 "SECURITY: ALLOW_LOCAL_URLS is set but ignored in Cloud Run. "
                 "Localhost URLs are ALWAYS blocked in production."
             )
         return False
-    return env_allows_local
+    return settings.allow_local_urls
 
 
 ALLOW_LOCAL_URLS = _is_local_urls_allowed()

@@ -27,19 +27,17 @@ Example Usage:
 
 import json
 import logging
-import os
 from dataclasses import dataclass
 from typing import Any, Protocol
 
 import httpx
 import requests
-from dotenv import load_dotenv
 
 from apps.enrichment.config import OPENROUTER_API_URL
 from apps.shared.constants import HTTP_OK
+from apps.shared.settings import settings
 
 # Load environment variables
-load_dotenv()
 
 logger = logging.getLogger(__name__)
 
@@ -300,8 +298,8 @@ class OpenRouterClient:
         @param response_parser: Optional response parser for testing
         @raises OpenRouterConfigurationError: If API key or model is not provided
         """
-        resolved_api_key = api_key or os.getenv("OPENROUTER_API_KEY")
-        resolved_model = model or os.getenv("TEXT_MODEL")
+        resolved_api_key = settings.openrouter_api_key if api_key is None else api_key
+        resolved_model = settings.text_model if model is None else model
 
         if not resolved_api_key:
             raise OpenRouterConfigurationError(

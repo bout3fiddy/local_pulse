@@ -3,10 +3,7 @@
 from __future__ import annotations
 
 import logging
-import os
 from typing import Any
-
-from dotenv import load_dotenv
 
 from apps.enrichment.extractors.base_extractor import BaseAPIExtractor
 from apps.enrichment.extractors.spotify_errors import (
@@ -30,8 +27,7 @@ from apps.shared.constants import (
     SPOTIFY_MAX_RETRIES,
     SPOTIFY_MAX_SEARCH_LIMIT,
 )
-
-load_dotenv()
+from apps.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 
@@ -50,8 +46,8 @@ class SpotifyExtractor(BaseAPIExtractor):
     ) -> None:
         super().__init__(provider=APIProvider.SPOTIFY, timeout=timeout)
 
-        self.client_id = client_id or os.getenv("SPOTIFY_CLIENT_ID")
-        self.client_secret = client_secret or os.getenv("SPOTIFY_CLIENT_SECRET")
+        self.client_id = client_id or settings.spotify_client_id
+        self.client_secret = client_secret or settings.spotify_client_secret
         self._validate_config()
 
         token_manager = SpotifyTokenManager(

@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createSignal } from 'solid-js';
 import { fetchEventDetailsBatch } from '@/lib/api/events';
 import type { EventDetail, EventSummary } from '@/types/event';
-import { filterUpcomingEvents, pickRandomEvents } from '@/utils/event';
+import { filterUpcomingEvents, pickRandomEvents, sortEventsByDate } from '@/utils/event';
 
 export interface FeaturedDetailsState {
   featuredEvents: () => EventSummary[];
@@ -15,7 +15,7 @@ export function useFeaturedDetails(
   const [featuredDetails, setFeaturedDetails] = createSignal<Record<string, EventDetail> | null>(null);
 
   const featuredEvents = createMemo(() =>
-    pickRandomEvents(filterUpcomingEvents(events()), count)
+    sortEventsByDate(pickRandomEvents(filterUpcomingEvents(events()), count))
   );
 
   const featuredPosterIds = createMemo(() => featuredEvents().map((event) => event.poster_id));

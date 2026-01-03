@@ -47,11 +47,9 @@ Performance Notes:
 """
 
 import logging
-import os
 from typing import Any
 
 import httpx
-from dotenv import load_dotenv
 
 from apps.enrichment.config import GOOGLE_PLACES_API_URL
 from apps.enrichment.extractors.base_extractor import (
@@ -67,9 +65,7 @@ from apps.shared.constants import (
     MIN_ARGS_WITH_OPTION,
 )
 from apps.shared.http_client import async_http_client
-
-# Load environment variables
-load_dotenv()
+from apps.shared.settings import settings
 
 # Configure logging
 logger = logging.getLogger(__name__)
@@ -148,7 +144,7 @@ class GooglePlacesExtractor(BaseAPIExtractor):
             timeout=timeout,
         )
 
-        self.api_key = api_key or os.getenv("GOOGLE_PLACES_API_KEY")
+        self.api_key = api_key or settings.google_places_api_key
 
         # Validate configuration
         self._validate_config()

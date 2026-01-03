@@ -2,28 +2,12 @@
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
 
-from apps.shared.environment import is_cloud_run
+from apps.shared.settings import settings
 
-LOCAL_DEFAULT_MODEL_NAME = "mobilenet_v3_large"
-LOCAL_DEFAULT_EMBEDDING_DIM = 960
-LOCAL_DEFAULT_SIMILARITY_THRESHOLD = 0.90
-LOCAL_DEFAULT_TOP_N_SIMILAR = 5
 LOCAL_DEFAULT_HOST = "0.0.0.0"  # nosec B104
 LOCAL_DEFAULT_PORT = 8080
-
-
-def _env_or_default(name: str, default: str | None) -> str:
-    value = os.getenv(name)
-    if value:
-        return value
-    if is_cloud_run() and default is None:
-        raise ValueError(f"{name} environment variable is required in Cloud Run")
-    if is_cloud_run() and default is not None:
-        raise ValueError(f"{name} environment variable is required in Cloud Run")
-    return default or ""
 
 
 @dataclass(frozen=True)
@@ -40,15 +24,15 @@ class ModelServiceConfig:
 
     @classmethod
     def from_env(cls) -> ModelServiceConfig:
-        model_name = _env_or_default("MODEL_NAME", LOCAL_DEFAULT_MODEL_NAME)
-        embedding_dim = int(_env_or_default("EMBEDDING_DIM", str(LOCAL_DEFAULT_EMBEDDING_DIM)))
-        similarity_threshold = float(
-            _env_or_default("SIMILARITY_THRESHOLD", str(LOCAL_DEFAULT_SIMILARITY_THRESHOLD))
-        )
-        top_n_similar = int(_env_or_default("TOP_N_SIMILAR", str(LOCAL_DEFAULT_TOP_N_SIMILAR)))
-        database_url = _env_or_default("SUPABASE_DATABASE_URL", None)
-        host = _env_or_default("HOST", LOCAL_DEFAULT_HOST)
-        port = int(_env_or_default("PORT", str(LOCAL_DEFAULT_PORT)))
+        model_name = settings.model_name
+        embedding_dim = settings.embedding_dim
+        similarity_threshold = settings.similarity_threshold
+        top_n_similar = settings.top_n_similar
+        database_url = settings.supabase_database_url or ""
+        if settings.is_cloud_run and not database_url:
+            raise ValueError("SUPABASE_DATABASE_URL environment variable is required in Cloud Run")
+        host = settings.resolve_host(LOCAL_DEFAULT_HOST)
+        port = settings.resolve_port(LOCAL_DEFAULT_PORT)
 
         return cls(
             model_name=model_name,

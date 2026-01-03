@@ -1,4 +1,5 @@
 import { render, screen, waitFor } from '@solidjs/testing-library';
+import type { JSX } from 'solid-js';
 import { createSignal } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EventDetail, EventSummary } from '@/types/event';
@@ -38,7 +39,7 @@ vi.mock('@/components/ShareModal', () => ({
 vi.mock('@/components/ui', () => ({
   DateBadge: () => <div data-testid="date-badge" />,
   Spinner: () => <div data-testid="spinner" />,
-  Button: (props: { children?: unknown; onClick?: () => void }) => (
+  Button: (props: { children?: JSX.Element; onClick?: () => void }) => (
     <button type="button" onClick={props.onClick}>
       {props.children}
     </button>

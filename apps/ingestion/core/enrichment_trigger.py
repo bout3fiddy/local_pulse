@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import os
 from dataclasses import dataclass
 from typing import Any
 
@@ -11,6 +10,7 @@ import asyncpg
 
 from apps.ingestion.core.cost_formatter import CostSummaryFormatter
 from apps.ingestion.core.pubsub_publisher import publish_to_pubsub
+from apps.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 
@@ -31,7 +31,9 @@ class EnrichmentTrigger:
         return await self._run_sync_enrichment(poster_id)
 
     def _use_pubsub(self) -> bool:
-        return bool(os.getenv("ENRICHMENT_TOPIC") and os.getenv("GCP_PROJECT_ID"))
+        if not settings.gcp_project_id_raw:
+            return False
+        return bool(settings.enrichment_topic)
 
     def _publish_to_pubsub(self, poster_id: str) -> bool:
         message_id = publish_to_pubsub(poster_id, timeout_seconds=self.pubsub_timeout)

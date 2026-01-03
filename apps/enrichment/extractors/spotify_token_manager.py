@@ -12,18 +12,14 @@ Design Principles:
 """
 
 import logging
-import os
 from dataclasses import dataclass
 
 import spotipy
-from dotenv import load_dotenv
 from spotipy.oauth2 import SpotifyClientCredentials
 
 from apps.enrichment.config import WorkerConfig
 from apps.enrichment.extractors.spotify_errors import SpotifyConfigurationError
-
-# Load environment variables
-load_dotenv()
+from apps.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 
@@ -60,7 +56,7 @@ def _get_default_config() -> SpotifyConfig:
     global _DEFAULT_CONFIG
     if _DEFAULT_CONFIG is None:
         _DEFAULT_CONFIG = SpotifyConfig(
-            spotify_timeout_seconds=int(os.getenv("SPOTIFY_TIMEOUT_SECONDS", "30")),
+            spotify_timeout_seconds=settings.spotify_timeout_seconds,
         )
     return _DEFAULT_CONFIG
 
@@ -97,8 +93,8 @@ class SpotifyTokenManager:
         @raises SpotifyConfigurationError: If credentials are invalid or connection fails
         """
         self._config = config or _get_default_config()
-        self.client_id = client_id or os.getenv("SPOTIFY_CLIENT_ID")
-        self.client_secret = client_secret or os.getenv("SPOTIFY_CLIENT_SECRET")
+        self.client_id = client_id or settings.spotify_client_id
+        self.client_secret = client_secret or settings.spotify_client_secret
         self.timeout = timeout if timeout is not None else self._config.spotify_timeout_seconds
 
         self._validate_credentials()

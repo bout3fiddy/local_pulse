@@ -15,12 +15,32 @@ Features:
 
 import logging
 import os
+import sys
 from functools import lru_cache
 
 from dotenv import load_dotenv
 from google.cloud import secretmanager
 
-from apps.shared.environment import get_gcp_project_id, is_cloud_run
+
+def _is_cloud_run() -> bool:
+    """Detect Cloud Run based on K_SERVICE (kept local to avoid import cycles)."""
+    return os.getenv("K_SERVICE") is not None
+
+
+def _get_gcp_project_id() -> str:
+    """Resolve GCP project ID from standard env vars (local fallback)."""
+    project_id = (
+        os.getenv("GCP_PROJECT")
+        or os.getenv("GCLOUD_PROJECT")
+        or os.getenv("GOOGLE_CLOUD_PROJECT")
+        or os.getenv("GCP_PROJECT_ID")
+    )
+    if project_id:
+        return project_id
+    if _is_cloud_run():
+        raise RuntimeError("GCP project ID must be set in Cloud Run")
+    return "local-dev-project"
+
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +66,7 @@ def _get_secret_from_gcp(secret_name: str, project_id: str | None = None) -> str
 
     try:
         client = secretmanager.SecretManagerServiceClient()
-        project = project_id or get_gcp_project_id()
+        project = project_id or _get_gcp_project_id()
         name = f"projects/{project}/secrets/{secret_name}/versions/latest"
 
         response = client.access_secret_version(request={"name": name})
@@ -66,6 +86,8 @@ def _get_secret_from_gcp(secret_name: str, project_id: str | None = None) -> str
 
 def _load_dotenv_once() -> None:
     """Load .env file once (idempotent)."""
+    if "pytest" in sys.modules:
+        return
     if getattr(_load_dotenv_once, "_loaded", False):
         return
 
@@ -115,7 +137,7 @@ def get_secret(
         return value
 
     # Detect environment and fetch accordingly
-    if is_cloud_run():
+    if _is_cloud_run():
         value = _get_secret_from_gcp(secret_name)
     else:
         # Running locally - load from .env

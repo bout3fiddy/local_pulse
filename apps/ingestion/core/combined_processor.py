@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import logging
-import os
 import time
 from pathlib import Path
 from typing import Any
@@ -21,11 +20,9 @@ from apps.ingestion.core.storage_writer import StorageWriter
 from apps.ingestion.core.types import IngestionMetadata, ProcessingResult
 from apps.ingestion.extractors.qr_decoder import decode_qr_code
 from apps.shared.constants import SITE_URL
+from apps.shared.settings import settings
 
 logger = logging.getLogger(__name__)
-
-MODEL_SERVICE_TIMEOUT = float(os.getenv("MODEL_SERVICE_TIMEOUT", "60.0"))
-PUBSUB_TIMEOUT = float(os.getenv("PUBSUB_TIMEOUT", "2.0"))
 
 
 class QRCodeDecoder:
@@ -67,11 +64,11 @@ class CombinedProcessor:
         self.storage_writer = storage_writer or StorageWriter(backend)
         self.poster_repository = poster_repository or PosterRepository(db_pool, backend)
 
-        self.model_service_url = os.getenv("MODEL_SERVICE_URL", "")
+        self.model_service_url = settings.model_service_url
         self.embedding_service = embedding_service or EmbeddingService(
             EmbeddingServiceConfig(
                 base_url=self.model_service_url,
-                timeout_seconds=MODEL_SERVICE_TIMEOUT,
+                timeout_seconds=settings.model_service_timeout_seconds,
             )
         )
         self.duplicate_checker = duplicate_checker or DuplicateChecker()
@@ -79,7 +76,7 @@ class CombinedProcessor:
         self.enrichment_trigger = enrichment_trigger or EnrichmentTrigger(
             db_pool=db_pool,
             cost_formatter=cost_formatter or CostSummaryFormatter(),
-            pubsub_timeout=PUBSUB_TIMEOUT,
+            pubsub_timeout=settings.pubsub_timeout_seconds,
         )
 
         self.stats = {

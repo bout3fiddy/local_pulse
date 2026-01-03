@@ -5,13 +5,14 @@ Handles polling for enrichment completion in LOCAL_MODE.
 """
 
 import asyncio
-import os
 from dataclasses import dataclass
 
 from asyncpg import Pool
 
-ENRICHMENT_POLL_INTERVAL_SECONDS = float(os.getenv("ENRICHMENT_POLL_INTERVAL", "0.5"))
-ENRICHMENT_TIMEOUT_SECONDS = float(os.getenv("ENRICHMENT_TIMEOUT", "60.0"))
+from apps.shared.settings import settings
+
+ENRICHMENT_POLL_INTERVAL_SECONDS = settings.enrichment_poll_interval_seconds
+ENRICHMENT_TIMEOUT_SECONDS = settings.enrichment_timeout_seconds
 
 
 @dataclass
@@ -35,12 +36,12 @@ class EnrichmentPoller:
     def __init__(
         self,
         db_pool: Pool,
-        poll_interval: float = ENRICHMENT_POLL_INTERVAL_SECONDS,
-        timeout: float = ENRICHMENT_TIMEOUT_SECONDS,
+        poll_interval: float | None = None,
+        timeout: float | None = None,
     ) -> None:
         self.db_pool = db_pool
-        self.poll_interval = poll_interval
-        self.timeout = timeout
+        self.poll_interval = poll_interval or settings.enrichment_poll_interval_seconds
+        self.timeout = timeout or settings.enrichment_timeout_seconds
 
     async def wait_for_completion(self, poster_id: str) -> EnrichmentResult:
         """

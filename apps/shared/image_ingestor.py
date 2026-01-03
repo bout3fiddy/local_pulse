@@ -27,6 +27,7 @@ from apps.shared.image_transformer import (
     DEFAULT_RESIZE_MAX_DIMENSION,
     ImageTransformer,
 )
+from apps.shared.settings import settings
 
 # Load environment variables
 load_dotenv()
@@ -66,7 +67,7 @@ class ImageIngestor:
         image_transformer: ImageTransformer | None = None,
         image_extractor: ImageExtractor | None = None,
     ) -> None:
-        effective_model = model or os.getenv("MULTIMODAL_MODEL")
+        effective_model = model or settings.multimodal_model
         openrouter_client = OpenRouterClient(
             api_key=api_key,
             model=effective_model,

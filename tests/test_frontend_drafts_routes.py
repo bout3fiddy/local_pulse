@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from fastapi import UploadFile
 
-from apps.frontend.main import (
+from apps.frontend.api.draft_routes import (
     DraftRequest,
     create_draft,
     delete_draft,
@@ -47,7 +47,7 @@ async def test_list_drafts_scopes_to_user() -> None:
         }
     ]
 
-    with patch("apps.frontend.main.db.pool", _build_pool(conn)):
+    with patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)):
         result = await list_drafts(user={"email": "user@example.com", "id": "user-1"})
 
     assert isinstance(result, list)
@@ -72,7 +72,7 @@ async def test_create_draft_inserts_user_email() -> None:
         "updated_at": "2025-01-01",
     }
 
-    with patch("apps.frontend.main.db.pool", _build_pool(conn)):
+    with patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)):
         result = await create_draft(
             request=DraftRequest(urls=["https://example.com"]),
             user={"email": "user@example.com", "id": "user-1"},
@@ -89,8 +89,8 @@ async def test_delete_draft_removes_storage_object() -> None:
     draft_id = uuid4()
 
     with (
-        patch("apps.frontend.main.db.pool", _build_pool(conn)),
-        patch("apps.frontend.main.delete_storage_object", new=AsyncMock()) as mock_delete,
+        patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)),
+        patch("apps.frontend.api.draft_routes.delete_storage_object", new=AsyncMock()) as mock_delete,
     ):
         result = await delete_draft(
             draft_id=draft_id,
@@ -106,8 +106,11 @@ async def test_upload_draft_image_uploads_and_returns_path() -> None:
     file = UploadFile(filename="../evil.png", file=io.BytesIO(b"fake"))
 
     with (
-        patch("apps.frontend.main.validate_image_upload", new=AsyncMock(return_value=(".png", b"data"))),
-        patch("apps.frontend.main.upload_storage_object", new=AsyncMock()) as mock_upload,
+        patch(
+            "apps.frontend.api.draft_routes.validate_image_upload",
+            new=AsyncMock(return_value=(".png", b"data")),
+        ),
+        patch("apps.frontend.api.draft_routes.upload_storage_object", new=AsyncMock()) as mock_upload,
     ):
         result = await upload_draft_image(
             file=file,
@@ -136,7 +139,7 @@ async def test_update_draft_updates_fields() -> None:
         "updated_at": "2025-01-01",
     }
 
-    with patch("apps.frontend.main.db.pool", _build_pool(conn)):
+    with patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)):
         result = await update_draft(
             draft_id=draft_id,
             request=DraftRequest(location_hint="Paris"),

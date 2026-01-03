@@ -219,6 +219,37 @@ export function pickRandomEvents(
   return shuffled.slice(0, count);
 }
 
+export function getEarliestEventDate(event: EventSummary): Date | null {
+  const dates: Date[] = [];
+
+  if (event.event_datetime) {
+    const parsed = parseLocalDate(event.event_datetime);
+    if (parsed) dates.push(parsed);
+  }
+  if (event.event_datetimes) {
+    event.event_datetimes.forEach((date) => {
+      const parsed = parseLocalDate(date);
+      if (parsed) dates.push(parsed);
+    });
+  }
+
+  if (dates.length === 0) return null;
+  return dates.reduce((earliest, date) => (date < earliest ? date : earliest));
+}
+
+export function sortEventsByDate(events: EventSummary[]): EventSummary[] {
+  return [...events].sort((a, b) => {
+    const dateA = getEarliestEventDate(a);
+    const dateB = getEarliestEventDate(b);
+
+    if (!dateA && !dateB) return 0;
+    if (!dateA) return 1;
+    if (!dateB) return -1;
+
+    return dateA.getTime() - dateB.getTime();
+  });
+}
+
 export function createEventSlug(event: EventSummary): string {
   const titleSlug = createSlug(event.title);
   if (!titleSlug) return event.poster_id;

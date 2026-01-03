@@ -5,7 +5,6 @@ import { buildFeaturedSummary } from '@/utils/pulseScript';
 import { isActivationKey, isInteractiveElement } from '@/utils/keyboard';
 import PosterImage from '@/components/PosterImage';
 import PulseScriptRenderer from '@/components/PulseScriptRenderer';
-import { Button } from '@/components/ui';
 
 interface FeaturedCarouselProps {
   events: EventSummary[];
@@ -13,20 +12,7 @@ interface FeaturedCarouselProps {
   onEventClick: (event: EventSummary) => void;
 }
 
-const SCROLL_RATIO = 0.9;
-const FOCUS_THRESHOLD_PX = 48;
-
 function FeaturedCarousel(props: FeaturedCarouselProps) {
-  let trackRef: HTMLDivElement | undefined;
-
-  const handleScroll = (direction: number) => {
-    if (!trackRef) return;
-    trackRef.scrollBy({
-      left: trackRef.clientWidth * SCROLL_RATIO * direction,
-      behavior: 'smooth',
-    });
-  };
-
   return (
     <section class="featured-carousel">
       <div class="featured-carousel-header">
@@ -34,24 +20,7 @@ function FeaturedCarousel(props: FeaturedCarouselProps) {
       </div>
 
       <div class="featured-carousel-viewport">
-        <button
-          type="button"
-          class="featured-carousel-nav featured-carousel-nav--prev"
-          onClick={() => handleScroll(-1)}
-          aria-label="Previous featured event"
-        >
-          ‹
-        </button>
-        <button
-          type="button"
-          class="featured-carousel-nav featured-carousel-nav--next"
-          onClick={() => handleScroll(1)}
-          aria-label="Next featured event"
-        >
-          ›
-        </button>
-
-        <div class="featured-carousel-track" ref={trackRef}>
+        <div class="featured-carousel-track">
           <For each={props.events}>
             {(event) => (
               <FeaturedCarouselCard
@@ -72,6 +41,8 @@ interface FeaturedCarouselCardProps {
   detail?: EventDetail;
   onEventClick: (event: EventSummary) => void;
 }
+
+const FOCUS_THRESHOLD_PX = 48;
 
 function FeaturedCarouselCard(props: FeaturedCarouselCardProps) {
   let cardRef: HTMLElement | undefined;
@@ -96,11 +67,15 @@ function FeaturedCarouselCard(props: FeaturedCarouselCardProps) {
       return;
     }
 
-    const trackRect = track.getBoundingClientRect();
     const cardRect = cardRef.getBoundingClientRect();
-    const offset = Math.abs(cardRect.left - trackRect.left);
+    const trackVisibleLeft = track.getBoundingClientRect().left;
+    const trackVisibleRight = trackVisibleLeft + track.clientWidth;
 
-    if (offset > FOCUS_THRESHOLD_PX) {
+    const cardFullyVisible =
+      cardRect.left >= trackVisibleLeft - FOCUS_THRESHOLD_PX &&
+      cardRect.right <= trackVisibleRight + FOCUS_THRESHOLD_PX;
+
+    if (!cardFullyVisible) {
       cardRef.scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' });
       return;
     }

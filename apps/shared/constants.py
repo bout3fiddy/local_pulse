@@ -1,38 +1,26 @@
 """Shared constants for the application."""
 
-import os
-
-from apps.shared.environment import is_cloud_run
-
-
-def _env_or_local_default(name: str, default: str) -> str:
-    value = os.getenv(name)
-    if value:
-        return value
-    if is_cloud_run():
-        raise RuntimeError(f"{name} must be set in Cloud Run")
-    return default
-
+from apps.shared.settings import settings
 
 # Site Configuration
-SITE_URL = _env_or_local_default("SITE_URL", "http://localhost:8000")
-INGESTION_API_URL = _env_or_local_default("INGESTION_API_URL", "http://localhost:8001")
+SITE_URL = settings.site_url
+INGESTION_API_URL = settings.ingestion_api_url
 # DEFAULT_REGION is intentionally optional - prefer inferring from location data
 # Set via DEFAULT_REGION env var if you need a fallback for your deployment
-DEFAULT_REGION: str | None = os.getenv("DEFAULT_REGION")
-DEFAULT_GCP_TOPIC = "poster-enrichment"
-DEFAULT_EMBEDDING_MODEL = _env_or_local_default("DEFAULT_EMBEDDING_MODEL", "mobilenet_v3_large")
+DEFAULT_REGION: str | None = settings.default_region
+DEFAULT_GCP_TOPIC = settings.enrichment_topic
+DEFAULT_EMBEDDING_MODEL = settings.default_embedding_model
 
 # Timezone Configuration
 # Default timezone for date/time operations. UTC is the neutral international default.
 # Set via DEFAULT_TIMEZONE env var if you need a specific timezone for your deployment.
-DEFAULT_TZ = os.getenv("DEFAULT_TIMEZONE", "UTC")
+DEFAULT_TZ = settings.default_timezone
 
 # External Service Base URLs
-SPOTIFY_WEB_BASE = os.getenv("SPOTIFY_WEB_BASE_URL", "https://open.spotify.com")
-SPOTIFY_EMBED_BASE = os.getenv("SPOTIFY_EMBED_BASE_URL", "https://open.spotify.com/embed")
-GOOGLE_MAPS_BASE = os.getenv("GOOGLE_MAPS_BASE_URL", "https://maps.google.com/maps")
-GOOGLE_MAPS_API_BASE = os.getenv("GOOGLE_MAPS_API_BASE_URL", "https://maps.googleapis.com/maps/api")
+SPOTIFY_WEB_BASE = settings.spotify_web_base_url
+SPOTIFY_EMBED_BASE = settings.spotify_embed_base_url
+GOOGLE_MAPS_BASE = settings.google_maps_base_url
+GOOGLE_MAPS_API_BASE = settings.google_maps_api_base_url
 
 # HTTP Status Codes
 HTTP_OK = 200
@@ -136,9 +124,9 @@ BEARER_TOKEN_PARTS = 2
 ENTITY_CACHE_TTL_DAYS = 30
 DRAFT_SIGNED_URL_TTL_SECONDS = 900
 AVATAR_SIGNED_URL_TTL_SECONDS = 3600
-AVATAR_BUCKET_NAME = os.getenv("AVATAR_BUCKET_NAME", "user-avatars")
-AVATAR_STORAGE_PREFIX = os.getenv("AVATAR_STORAGE_PREFIX", "avatars")
-DRAFTS_BUCKET_NAME = os.getenv("DRAFTS_BUCKET_NAME", "drafts")
+AVATAR_BUCKET_NAME = settings.avatar_bucket_name
+AVATAR_STORAGE_PREFIX = settings.avatar_storage_prefix
+DRAFTS_BUCKET_NAME = settings.drafts_bucket_name
 DRAFTS_PAGE_LIMIT = 50
 DEFAULT_VENUE_CONFIDENCE = 0.95
 DEFAULT_ENTITY_CONFIDENCE = 0.9

@@ -7,8 +7,9 @@ Eliminates duplicated _is_cloud_run() functions across the codebase.
 @summary: Environment detection utilities for Cloud Run and local development
 """
 
-import os
 from functools import lru_cache
+
+from apps.shared.settings import settings
 
 
 @lru_cache(maxsize=1)
@@ -22,7 +23,7 @@ def is_cloud_run() -> bool:
     @return: True if running in Cloud Run, False otherwise
     @rtype: bool
     """
-    return os.getenv("K_SERVICE") is not None
+    return settings.is_cloud_run
 
 
 @lru_cache(maxsize=1)
@@ -33,7 +34,7 @@ def get_environment() -> str:
     @return: Environment name (development, staging, production)
     @rtype: str
     """
-    return os.getenv("ENVIRONMENT", "development")
+    return settings.environment
 
 
 @lru_cache(maxsize=1)
@@ -46,11 +47,4 @@ def get_gcp_project_id() -> str:
     @return: GCP project ID
     @rtype: str
     """
-    project_id = (
-        os.getenv("GCP_PROJECT") or os.getenv("GCLOUD_PROJECT") or os.getenv("GOOGLE_CLOUD_PROJECT")
-    )
-    if project_id:
-        return project_id
-    if is_cloud_run():
-        raise RuntimeError("GCP project ID must be set in Cloud Run")
-    return "local-dev-project"
+    return settings.gcp_project_id

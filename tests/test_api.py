@@ -10,6 +10,7 @@ Example Usage:
     uv run pytest tests/test_api.py -v
 """
 
+import os
 from http import HTTPStatus
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -165,14 +166,9 @@ class TestValidateAuthBypassSafety:
         from apps.enrichment.api import _validate_auth_bypass_safety
 
         with (
-            patch("os.getenv") as mock_getenv,
+            patch.dict(os.environ, {"SKIP_PUBSUB_AUTH": "true"}, clear=True),
             pytest.raises(RuntimeError) as exc_info,
         ):
-            mock_getenv.side_effect = lambda key, default=None: {
-                "SKIP_PUBSUB_AUTH": "true",
-                "PUBSUB_EMULATOR_HOST": None,
-            }.get(key, default)
-
             _validate_auth_bypass_safety()
 
         assert "SECURITY ERROR" in str(exc_info.value)
@@ -183,18 +179,15 @@ class TestValidateAuthBypassSafety:
         from apps.enrichment.api import _validate_auth_bypass_safety
 
         with (
-            patch("os.getenv") as mock_getenv,
+            patch.dict(
+                os.environ,
+                {"SKIP_PUBSUB_AUTH": "true", "PUBSUB_EMULATOR_HOST": "localhost:8085"},
+                clear=True,
+            ),
             patch("apps.enrichment.api.logger") as mock_logger,
         ):
-            mock_getenv.side_effect = lambda key, default=None: {
-                "SKIP_PUBSUB_AUTH": "true",
-                "PUBSUB_EMULATOR_HOST": "localhost:8085",
-            }.get(key, default)
-
-            # Should not raise - valid local dev config
             _validate_auth_bypass_safety()
 
-            # Should log a warning
             mock_logger.warning.assert_called_once()
             warning_message = mock_logger.warning.call_args[0][0]
             assert "SECURITY WARNING" in warning_message
@@ -205,18 +198,11 @@ class TestValidateAuthBypassSafety:
         from apps.enrichment.api import _validate_auth_bypass_safety
 
         with (
-            patch("os.getenv") as mock_getenv,
+            patch.dict(os.environ, {"SKIP_PUBSUB_AUTH": "false"}, clear=True),
             patch("apps.enrichment.api.logger") as mock_logger,
         ):
-            mock_getenv.side_effect = lambda key, default=None: {
-                "SKIP_PUBSUB_AUTH": "false",
-                "PUBSUB_EMULATOR_HOST": None,
-            }.get(key, default)
-
-            # Should not raise
             _validate_auth_bypass_safety()
 
-            # Should not log any warning
             mock_logger.warning.assert_not_called()
 
 
@@ -234,7 +220,11 @@ class TestGetPubsubServiceAccount:
 
         expected_email = "pubsub@my-project.iam.gserviceaccount.com"
 
-        with patch("os.getenv", return_value=expected_email):
+        with patch.dict(
+            os.environ,
+            {"PUBSUB_SERVICE_ACCOUNT_EMAIL": expected_email},
+            clear=True,
+        ):
             result = _get_pubsub_service_account()
 
         assert result == expected_email
@@ -244,7 +234,7 @@ class TestGetPubsubServiceAccount:
         from apps.enrichment.api import _get_pubsub_service_account
 
         with (
-            patch("os.getenv", return_value=None),
+            patch.dict(os.environ, {}, clear=True),
             pytest.raises(HTTPException) as exc_info,
         ):
             _get_pubsub_service_account()

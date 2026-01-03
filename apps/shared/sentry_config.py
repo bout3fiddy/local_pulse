@@ -6,7 +6,6 @@ Provides consistent error tracking and performance monitoring.
 """
 
 import logging
-import os
 
 import sentry_sdk
 from sentry_sdk.integrations.fastapi import FastApiIntegration
@@ -15,6 +14,7 @@ from sentry_sdk.integrations.starlette import StarletteIntegration
 
 from apps.shared.environment import get_environment
 from apps.shared.gcp_secrets import get_secret
+from apps.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 
@@ -74,7 +74,7 @@ def init_sentry(service_name: str, dsn: str | None = None) -> None:
         profiles_sample_rate=0.1,
         send_default_pii=False,
         server_name=service_name,
-        release=os.getenv("SENTRY_RELEASE"),
+        release=settings.sentry_release,
         before_send_transaction=lambda event, _hint: None
         if event.get("transaction") == "/health"
         else event,

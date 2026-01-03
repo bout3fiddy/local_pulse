@@ -10,9 +10,8 @@ Purpose:
 
 import json
 import logging
-import os
 
-from apps.shared.gcp_secrets import get_secret
+from apps.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 
@@ -43,29 +42,13 @@ class EmailWhitelistService:
 
     def _load_emails(self) -> list[str]:
         """Load emails from environment or Secret Manager."""
-        emails_json = os.getenv("UPLOAD_ALLOWED_EMAILS")
-
-        if not emails_json:
-            emails_json = self._load_from_secret_manager()
+        emails_json = settings.upload_allowed_emails_raw
 
         if not emails_json:
             logger.warning("⚠️  UPLOAD_ALLOWED_EMAILS not configured - uploads disabled")
             return []
 
         return self._parse_emails(emails_json)
-
-    def _load_from_secret_manager(self) -> str | None:
-        """Attempt to load emails from GCP Secret Manager."""
-        try:
-            # Use shared secret utility which handles caching and error logging
-            secret_value = get_secret("UPLOAD_ALLOWED_EMAILS", required=False)
-            if secret_value:
-                logger.info("✅ Loaded allowed emails from Secret Manager")
-            return secret_value
-        except Exception as e:
-            # Fail-secure: log warning and return None
-            logger.warning(f"⚠️  Could not load UPLOAD_ALLOWED_EMAILS from Secret Manager: {e}")
-            return None
 
     def _parse_emails(self, emails_json: str) -> list[str]:
         """Parse emails from JSON array or comma-separated string."""

@@ -225,10 +225,10 @@ class TestOpenRouterClientInitialization:
                 OpenRouterClient(api_key=None, model="test-model")
 
     def test_init_missing_model_raises(self) -> None:
-        """Missing model should raise configuration error."""
+        """Empty model should raise configuration error."""
         with patch.dict("os.environ", {}, clear=True):
             with pytest.raises(OpenRouterConfigurationError, match="Model name is required"):
-                OpenRouterClient(api_key="test-key", model=None)
+                OpenRouterClient(api_key="test-key", model="")
 
     def test_init_uses_env_defaults(self) -> None:
         """Environment variables should be used as defaults."""
@@ -240,6 +240,15 @@ class TestOpenRouterClientInitialization:
 
             assert client.api_key == "env-key"
             assert client.model == "env-model"
+
+    def test_init_uses_settings_default_model(self) -> None:
+        """Defaults should come from shared settings when env is empty."""
+        from apps.shared.settings import DEFAULT_TEXT_MODEL
+
+        with patch.dict("os.environ", {}, clear=True):
+            client = OpenRouterClient(api_key="test-key")
+
+        assert client.model == DEFAULT_TEXT_MODEL
 
     def test_init_explicit_overrides_env(self) -> None:
         """Explicit params should override environment variables."""

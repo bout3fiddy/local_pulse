@@ -10,11 +10,11 @@ Functions:
     - normalize_pricing: Removes null values and normalizes pricing objects
 """
 
-import os
 import re
 from typing import Any
 
 from apps.shared.locale_data import CURRENCY_DATA
+from apps.shared.settings import settings
 
 # Build comprehensive symbol-to-currency map from locale_data
 CURRENCY_SYMBOL_MAP: dict[str, str] = {}
@@ -23,9 +23,9 @@ for code, data in CURRENCY_DATA.items():
     if symbol not in CURRENCY_SYMBOL_MAP:
         CURRENCY_SYMBOL_MAP[symbol] = code
 
-# Default currency is configurable via environment variable
-# Falls back to USD as a neutral international default (not EUR which is region-specific)
-DEFAULT_CURRENCY = os.getenv("DEFAULT_CURRENCY", "USD")
+# Default currency is configurable via shared settings.
+# Falls back to USD as a neutral international default (not EUR which is region-specific).
+DEFAULT_CURRENCY = settings.default_currency
 DEFAULT_CURRENCY_SYMBOL = CURRENCY_DATA.get(DEFAULT_CURRENCY, {}).get("symbol", "$")
 
 # Extended price pattern to match more currency symbols

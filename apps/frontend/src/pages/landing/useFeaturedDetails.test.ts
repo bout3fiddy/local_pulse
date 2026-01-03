@@ -1,0 +1,161 @@
+import { createRoot, createSignal } from 'solid-js';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { EventSummary } from '@/types/event';
+import { useFeaturedDetails } from './useFeaturedDetails';
+
+const mockFetchEventDetailsBatch = vi.fn();
+
+vi.mock('@/lib/api/events', () => ({
+  fetchEventDetailsBatch: (...args: unknown[]) => mockFetchEventDetailsBatch(...args),
+}));
+
+const BASE_EVENT: EventSummary = {
+  poster_id: 'poster-1',
+  title: 'Test Event',
+  schedule: null,
+  event_datetime: null,
+  event_datetimes: null,
+  location: null,
+  venue_name: null,
+  venue_city: null,
+  performers: null,
+  overall_theme: null,
+  atmosphere: null,
+  atmosphere_tags: null,
+  event_type: null,
+  poster_url: '/poster.jpg',
+  is_recurring: false,
+  recurrence_pattern: null,
+  is_multi_day: false,
+  is_series_instance: false,
+  series_name: null,
+  is_rejected: false,
+  rejection_reason: null,
+  rejection_details: null,
+};
+
+const flushPromises = async () => {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+};
+
+describe('useFeaturedDetails', () => {
+  beforeEach(() => {
+    mockFetchEventDetailsBatch.mockReset();
+    mockFetchEventDetailsBatch.mockResolvedValue({});
+  });
+
+  it('returns featured events sorted by date', () => {
+    const futureDate = new Date();
+    futureDate.setDate(futureDate.getDate() + 10);
+    const laterDate = new Date();
+    laterDate.setDate(laterDate.getDate() + 20);
+    const earlierDate = new Date();
+    earlierDate.setDate(earlierDate.getDate() + 5);
+
+    const events = [
+      { ...BASE_EVENT, poster_id: 'late', event_datetime: laterDate.toISOString().split('T')[0] },
+      { ...BASE_EVENT, poster_id: 'early', event_datetime: earlierDate.toISOString().split('T')[0] },
+      { ...BASE_EVENT, poster_id: 'middle', event_datetime: futureDate.toISOString().split('T')[0] },
+    ];
+
+    let result!: ReturnType<typeof useFeaturedDetails>;
+    let dispose: () => void = () => {};
+
+    createRoot((cleanup) => {
+      dispose = cleanup;
+      const [eventsSignal] = createSignal(events);
+      result = useFeaturedDetails(eventsSignal, 3);
+    });
+
+    const featured = result.featuredEvents();
+    expect(featured.length).toBe(3);
+    expect(featured[0].poster_id).toBe('early');
+    expect(featured[1].poster_id).toBe('middle');
+    expect(featured[2].poster_id).toBe('late');
+
+    dispose();
+  });
+
+  it('filters out past events', () => {
+    const futureDate = new Date();
+    futureDate.setDate(futureDate.getDate() + 5);
+    const pastDate = new Date();
+    pastDate.setDate(pastDate.getDate() - 5);
+
+    const events = [
+      { ...BASE_EVENT, poster_id: 'future', event_datetime: futureDate.toISOString().split('T')[0] },
+      { ...BASE_EVENT, poster_id: 'past', event_datetime: pastDate.toISOString().split('T')[0] },
+    ];
+
+    let result!: ReturnType<typeof useFeaturedDetails>;
+    let dispose: () => void = () => {};
+
+    createRoot((cleanup) => {
+      dispose = cleanup;
+      const [eventsSignal] = createSignal(events);
+      result = useFeaturedDetails(eventsSignal, 10);
+    });
+
+    const featured = result.featuredEvents();
+    expect(featured.length).toBe(1);
+    expect(featured[0].poster_id).toBe('future');
+
+    dispose();
+  });
+
+  it('limits number of featured events', () => {
+    const futureDate = new Date();
+    futureDate.setDate(futureDate.getDate() + 5);
+
+    const events = Array.from({ length: 20 }, (_, i) => ({
+      ...BASE_EVENT,
+      poster_id: `event-${i}`,
+      event_datetime: futureDate.toISOString().split('T')[0],
+    }));
+
+    let result!: ReturnType<typeof useFeaturedDetails>;
+    let dispose: () => void = () => {};
+
+    createRoot((cleanup) => {
+      dispose = cleanup;
+      const [eventsSignal] = createSignal(events);
+      result = useFeaturedDetails(eventsSignal, 5);
+    });
+
+    expect(result.featuredEvents().length).toBe(5);
+
+    dispose();
+  });
+
+  it('fetches details for featured events', async () => {
+    const futureDate = new Date();
+    futureDate.setDate(futureDate.getDate() + 5);
+
+    const events = [
+      { ...BASE_EVENT, poster_id: 'poster-1', event_datetime: futureDate.toISOString().split('T')[0] },
+      { ...BASE_EVENT, poster_id: 'poster-2', event_datetime: futureDate.toISOString().split('T')[0] },
+    ];
+
+    mockFetchEventDetailsBatch.mockResolvedValue({
+      'poster-1': { event: {}, poster: {} },
+      'poster-2': { event: {}, poster: {} },
+    });
+
+    let result!: ReturnType<typeof useFeaturedDetails>;
+    let dispose: () => void = () => {};
+
+    createRoot((cleanup) => {
+      dispose = cleanup;
+      const [eventsSignal] = createSignal(events);
+      result = useFeaturedDetails(eventsSignal, 10);
+    });
+
+    await flushPromises();
+
+    expect(mockFetchEventDetailsBatch).toHaveBeenCalledTimes(1);
+    const calledWith = mockFetchEventDetailsBatch.mock.calls[0][0] as string[];
+    expect(calledWith.sort()).toEqual(['poster-1', 'poster-2']);
+
+    dispose();
+  });
+});
