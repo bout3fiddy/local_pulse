@@ -104,3 +104,86 @@ def test_build_event_detail_from_rows_fields() -> None:
     assert detail.event.location == "Utrecht"
     assert detail.event.event_datetimes is not None
     assert len(detail.event.event_datetimes) == 2
+
+
+def test_build_event_detail_assigns_venue_and_performers() -> None:
+    event_row = {
+        "poster_id": "poster-3",
+        "file_path": "posters/three.jpg",
+        "status": "compiled",
+        "event_id": "event-3",
+        "title": "Event Three",
+        "description": None,
+        "schedule": None,
+        "event_datetime": None,
+        "event_datetimes": None,
+        "location": None,
+        "performers": None,
+        "pricing": None,
+        "event_page_url": None,
+        "is_recurring": False,
+        "recurrence_pattern": None,
+        "is_multi_day": False,
+        "is_series_instance": False,
+        "series_name": None,
+        "is_cancelled": False,
+        "is_sold_out": False,
+        "is_postponed": False,
+        "poster_text": None,
+        "overall_theme": None,
+        "visual_style": None,
+        "atmosphere": None,
+        "atmosphere_tags": None,
+        "target_audience": None,
+        "audience_tags": None,
+        "website_url": None,
+        "website_source": None,
+        "user_provided_urls": None,
+        "ticketing_url": None,
+        "enriched_at": None,
+        "uploaded_by": None,
+        "compiled_pulse_script": None,
+    }
+
+    entity_rows = [
+        {
+            "entity_id": "venue-1",
+            "name": "Main Hall",
+            "entity_type": "Venue",
+            "confidence": 0.9,
+            "is_musical": False,
+            "description": None,
+            "event_role": None,
+            "social_media_text": None,
+            "google_places_text": None,
+            "spotify_text": None,
+            "google_kg_text": None,
+            "enriched_at": None,
+        },
+        {
+            "entity_id": "artist-1",
+            "name": "The Band",
+            "entity_type": "Performer",
+            "confidence": 0.95,
+            "is_musical": True,
+            "description": None,
+            "event_role": None,
+            "social_media_text": None,
+            "google_places_text": None,
+            "spotify_text": None,
+            "google_kg_text": None,
+            "enriched_at": None,
+        },
+    ]
+
+    detail = build_event_detail_from_rows(
+        event_row,
+        entity_rows,
+        poster_url="https://cdn.test/poster-3.jpg",
+    )
+
+    assert detail is not None
+    assert detail.venue is not None
+    assert detail.venue.name == "Main Hall"
+    assert len(detail.performers) == 1
+    assert detail.performers[0].name == "The Band"

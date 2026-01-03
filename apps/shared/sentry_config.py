@@ -44,7 +44,7 @@ def init_sentry(service_name: str, dsn: str | None = None) -> None:
         event_level=logging.ERROR,
     )
 
-    def _filter_spotify_404_errors(event: dict, hint: dict) -> dict | None:  # noqa: ARG001
+    def _filter_spotify_404_errors(event: dict, _hint: dict) -> dict | None:
         """Filter out expected Spotify 404 errors from Sentry."""
         logger_name = event.get("logger")
         message = event.get("message", "")

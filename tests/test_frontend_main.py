@@ -96,6 +96,19 @@ async def test_get_spa_events_returns_has_more_false_when_under_limit() -> None:
 
 
 @pytest.mark.asyncio
+async def test_get_spa_events_returns_generic_error_on_failure() -> None:
+    with patch(
+        "apps.frontend.main.db.get_all_events",
+        new=AsyncMock(side_effect=RuntimeError("boom")),
+    ):
+        with pytest.raises(HTTPException) as exc_info:
+            await get_spa_events(limit=2, offset=0)
+
+    assert exc_info.value.status_code == 500
+    assert exc_info.value.detail == "Failed to load events"
+
+
+@pytest.mark.asyncio
 async def test_record_search_telemetry_persists_payload() -> None:
     telemetry = SearchTelemetryRequest(
         query="live jazz",
@@ -215,6 +228,32 @@ async def test_event_detail_serializer_used_by_batch_and_single() -> None:
     assert mock_serialize.call_count == 2
 
 
+@pytest.mark.asyncio
+async def test_get_spa_event_detail_returns_generic_error_on_failure() -> None:
+    with patch(
+        "apps.frontend.main.db.get_event_detail",
+        new=AsyncMock(side_effect=RuntimeError("boom")),
+    ):
+        with pytest.raises(HTTPException) as exc_info:
+            await get_spa_event_detail("poster-1")
+
+    assert exc_info.value.status_code == 500
+    assert exc_info.value.detail == "Failed to load event"
+
+
+@pytest.mark.asyncio
+async def test_get_events_batch_returns_generic_error_on_failure() -> None:
+    with patch(
+        "apps.frontend.main.db.get_events_batch",
+        new=AsyncMock(side_effect=RuntimeError("db blew up")),
+    ):
+        with pytest.raises(HTTPException) as exc_info:
+            await get_events_batch(BatchEventsRequest(poster_ids=["poster-1"]))
+
+    assert exc_info.value.status_code == 500
+    assert exc_info.value.detail == "Failed to fetch events"
+
+
 def test_update_profile_rejects_unknown_city() -> None:
     with pytest.raises(ValidationError, match="Unsupported city selection"):
         UpdateProfileRequest(
@@ -272,6 +311,26 @@ async def test_upload_user_avatar_stores_processed_image() -> None:
     uploaded_args = mock_upload.await_args.args
     assert uploaded_args[1].startswith(f"{AVATAR_STORAGE_PREFIX}/{user['id']}/")
     assert uploaded_args[2] == processed.content
+
+
+@pytest.mark.asyncio
+async def test_upload_user_avatar_returns_safe_error_message() -> None:
+    file = UploadFile(
+        BytesIO(b"raw-avatar"),
+        filename="avatar.png",
+        headers=Headers({"content-type": "image/png"}),
+    )
+    user = {"id": "user-123"}
+
+    with patch(
+        "apps.frontend.main.process_avatar_upload",
+        side_effect=ValueError("bad image"),
+    ):
+        with pytest.raises(HTTPException) as exc_info:
+            await upload_user_avatar(file, user)
+
+    assert exc_info.value.status_code == 400
+    assert exc_info.value.detail == "Invalid avatar image"
 
 
 # =============================================================================

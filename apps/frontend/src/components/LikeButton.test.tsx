@@ -5,24 +5,23 @@ import LikeButton from './LikeButton';
 
 const mockFetch = vi.mocked(fetch);
 
-let authValue = true;
-let tokenValue: string | null = 'token-123';
+const [authSignal, setAuthSignal] = createSignal(true);
+const [tokenSignal, setTokenSignal] = createSignal<string | null>('token-123');
 
 vi.mock('@/stores/auth', () => {
-  const [isAuthenticated] = createSignal(true);
   return {
     useAuth: () => ({
-      isAuthenticated: () => authValue,
+      isAuthenticated: () => authSignal(),
     }),
-    getAccessToken: () => tokenValue,
+    getAccessToken: () => tokenSignal(),
   };
 });
 
 describe('LikeButton', () => {
   beforeEach(() => {
     mockFetch.mockReset();
-    authValue = true;
-    tokenValue = 'token-123';
+    setAuthSignal(true);
+    setTokenSignal('token-123');
   });
 
   it('fetches initial like state on mount', async () => {
@@ -74,8 +73,8 @@ describe('LikeButton', () => {
   });
 
   it('disables for guests and does not post likes', async () => {
-    authValue = false;
-    tokenValue = null;
+    setAuthSignal(false);
+    setTokenSignal(null);
 
     mockFetch.mockResolvedValueOnce({
       ok: true,
@@ -93,5 +92,48 @@ describe('LikeButton', () => {
     await waitFor(() => {
       expect(mockFetch).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('refetches like state when auth token becomes available', async () => {
+    setAuthSignal(false);
+    setTokenSignal(null);
+
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: () => Promise.resolve({ liked: false, count: 3 }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: () => Promise.resolve({ liked: true, count: 3 }),
+      } as Response);
+
+    render(() => <LikeButton eventId="poster-4" />);
+
+    await waitFor(() => {
+      expect(mockFetch).toHaveBeenCalledWith(
+        '/api/events/poster-4/like',
+        expect.objectContaining({ method: 'GET' })
+      );
+    });
+
+    setTokenSignal('token-456');
+    setAuthSignal(true);
+
+    await waitFor(() => {
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+    });
+
+    expect(mockFetch).toHaveBeenLastCalledWith(
+      '/api/events/poster-4/like',
+      expect.objectContaining({
+        method: 'GET',
+        headers: expect.objectContaining({
+          Authorization: 'Bearer token-456',
+        }),
+      })
+    );
   });
 });

@@ -3,7 +3,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import AuthPanel from './AuthPanel';
 
 vi.mock('@solidjs/router', () => ({
-  A: (props: { href: string; class?: string; children: unknown }) => (
+  A: (props: { href: string; class?: string; children: Element }) => (
     <a href={props.href} class={props.class}>{props.children}</a>
   ),
 }));

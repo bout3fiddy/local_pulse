@@ -188,10 +188,8 @@ async def can_edit_poster(
                 content={"can_edit": False, "reason": "User does not own this poster"}
             )
     except Exception as e:
-        logger.error(f"Error checking edit permission: {e}", exc_info=True)
-        raise HTTPException(
-            status_code=500, detail=f"Failed to check edit permission: {str(e)}"
-        ) from e
+        logger.error("Error checking edit permission: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to check edit permission") from e
 
 
 @router.get("/api/my-posters")
@@ -270,8 +268,8 @@ async def get_my_posters(user_email: str = Depends(verify_auth_token)) -> JSONRe
 
             return JSONResponse(content=posters)
     except Exception as e:
-        logger.error(f"Error fetching user posters: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Failed to fetch posters: {str(e)}") from e
+        logger.error("Error fetching user posters: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to fetch posters") from e
 
 
 @router.get("/api/poster/{poster_id}/status")
@@ -338,10 +336,8 @@ async def get_poster_status(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"Error fetching poster status: {e}", exc_info=True)
-        raise HTTPException(
-            status_code=500, detail=f"Failed to fetch poster status: {str(e)}"
-        ) from e
+        logger.error("Error fetching poster status: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to fetch poster status") from e
 
 
 @router.delete("/api/poster/{poster_id}")
@@ -389,8 +385,8 @@ async def delete_poster(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"Error deleting poster {poster_id_str}: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Failed to delete poster: {str(e)}") from e
+        logger.error("Error deleting poster %s: %s", poster_id_str, e, exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to delete poster") from e
 
 
 @router.patch("/api/poster/{poster_id}")
@@ -433,8 +429,8 @@ async def update_poster(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"Error updating poster: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Failed to update poster: {str(e)}") from e
+        logger.error("Error updating poster: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to update poster") from e
 
 
 @router.post("/api/poster/{poster_id}/replace-image")
@@ -527,8 +523,8 @@ async def replace_poster_image(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"Error replacing image: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Failed to replace image: {str(e)}") from e
+        logger.error("Error replacing image: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to replace image") from e
 
 
 @router.put("/api/events/{poster_id}/pulse-script")
@@ -617,10 +613,8 @@ async def update_pulse_script(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"Error updating Pulse Script: {e}", exc_info=True)
-        raise HTTPException(
-            status_code=500, detail=f"Failed to update Pulse Script: {str(e)}"
-        ) from e
+        logger.error("Error updating Pulse Script: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to update Pulse Script") from e
 
 
 @router.get("/api/spotify/search")
@@ -689,5 +683,5 @@ async def search_spotify_artists(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"Error searching Spotify: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Failed to search Spotify: {str(e)}") from e
+        logger.error("Error searching Spotify: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to search Spotify") from e

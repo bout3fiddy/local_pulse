@@ -6,6 +6,8 @@ export {
   fetchEventDetail,
   checkCanEdit,
   savePulseScript,
+  trackSearchTelemetry,
   type CanEditResponse,
   type SavePulseScriptResponse,
+  type SearchTelemetryRequest,
 } from './events';
