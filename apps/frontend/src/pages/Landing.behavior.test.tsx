@@ -26,11 +26,20 @@ vi.mock('@/lib/location', () => ({
   requestLocationSnapshot: vi.fn(),
 }));
 
-vi.mock('@/lib/cache/eventDetails', () => ({
-  prefetchEventDetailsBatch: (...args: unknown[]) => prefetchEventDetailsBatchMock(...args),
-  fetchEventDetailCached: vi.fn().mockResolvedValue(null),
-  getCachedEventDetail: vi.fn(() => null),
-}));
+vi.mock('@/lib/cache/eventDetails', () => {
+  const mockEventDetail = {
+    poster: { poster_id: '1', compiled_pulse_script: '# Test Event' },
+    event: { poster_id: '1', title: 'Event One', event_datetime: null },
+    performers: [],
+    venue: null,
+    poster_url: '/api/posters/1.jpg',
+  };
+  return {
+    prefetchEventDetailsBatch: (...args: unknown[]) => prefetchEventDetailsBatchMock(...args),
+    fetchEventDetailCached: vi.fn().mockResolvedValue(mockEventDetail),
+    getCachedEventDetail: vi.fn(() => mockEventDetail),
+  };
+});
 
 vi.mock('@/lib/cache/eventList', () => ({
   readEventListCache: () => null,
