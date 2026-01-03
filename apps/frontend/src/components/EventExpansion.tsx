@@ -33,20 +33,33 @@ function EventExpansion(props: EventExpansionProps) {
   const detailLoading = createMemo(() => !props.detail && eventDetail.loading);
 
   createEffect(() => {
-    if (isAuthenticated() && props.event.poster_id) {
+    let cancelled = false;
+    const posterId = props.event.poster_id;
+
+    if (isAuthenticated() && posterId) {
       const token = getAccessToken();
-      if (token) {
-        checkCanEdit(props.event.poster_id, token)
+      if (!token) {
+        setCanEdit(false);
+      } else {
+        checkCanEdit(posterId, token)
           .then(result => {
-            setCanEdit(result.can_edit);
+            if (!cancelled) {
+              setCanEdit(result.can_edit);
+            }
           })
           .catch(() => {
-            setCanEdit(false);
+            if (!cancelled) {
+              setCanEdit(false);
+            }
           });
       }
     } else {
       setCanEdit(false);
     }
+
+    onCleanup(() => {
+      cancelled = true;
+    });
   });
 
   const handleKeyDown = (e: KeyboardEvent) => {

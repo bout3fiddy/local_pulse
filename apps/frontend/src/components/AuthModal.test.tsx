@@ -12,7 +12,7 @@ vi.mock('@/components/AuthPanel', () => ({
 }));
 
 vi.mock('@/components/ui', () => ({
-  BaseModal: (props: { children: unknown }) => <div>{props.children}</div>,
+  BaseModal: (props: { children: Element }) => <div>{props.children}</div>,
 }));
 
 describe('AuthModal', () => {

@@ -1,4 +1,4 @@
-import { createEffect, createResource, createSignal } from 'solid-js';
+import { createEffect, createMemo, createResource, createSignal } from 'solid-js';
 import { Button } from '@/components/ui';
 import { fetchLikeStatus, toggleLike } from '@/lib/api/likes';
 import { getAccessToken, useAuth } from '@/stores/auth';
@@ -32,9 +32,17 @@ function LikeButton(props: LikeButtonProps) {
   const [likeCount, setLikeCount] = createSignal(0);
   const [isSaving, setIsSaving] = createSignal(false);
 
+  const likeFetchKey = createMemo(() => {
+    const token = getAccessToken();
+    return {
+      posterId: props.eventId,
+      token,
+    };
+  });
+
   const [likeState] = createResource(
-    () => props.eventId,
-    async (posterId) => fetchLikeStatus(posterId, getAccessToken())
+    likeFetchKey,
+    async ({ posterId, token }) => fetchLikeStatus(posterId, token)
   );
 
   createEffect(() => {

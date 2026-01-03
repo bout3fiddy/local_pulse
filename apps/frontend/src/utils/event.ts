@@ -122,7 +122,7 @@ export function createSlug(text: string, maxLength: number = DEFAULT_SLUG_MAX_LE
   normalized = normalized.replace(MULTI_DASH_REGEX, '-').replace(TRIM_DASH_REGEX, '');
 
   if (normalized.length > maxLength) {
-    normalized = normalized.slice(0, maxLength).replace(TRIM_DASH_REGEX, '');
+    normalized = normalized.slice(0, maxLength).replace(/-+$/g, '');
   }
 
   return normalized;

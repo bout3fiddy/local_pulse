@@ -102,4 +102,13 @@ describe('createSlug', () => {
   it('preserves non-latin characters when transliteration fails', () => {
     expect(createSlug('東京 ナイト')).toBe('東京-ナイト');
   });
+
+  it('removes punctuation and collapses separators', () => {
+    expect(createSlug('Hello, world!!!')).toBe('hello-world');
+    expect(createSlug('Rock__and--Roll')).toBe('rock-and-roll');
+  });
+
+  it('trims trailing hyphens after truncation', () => {
+    expect(createSlug('Hello world', 6)).toBe('hello');
+  });
 });

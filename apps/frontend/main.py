@@ -301,8 +301,8 @@ async def get_events_batch(request: BatchEventsRequest) -> JSONResponse:
         )
 
     except Exception as e:
-        logger.error(f"Error in batch fetch: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e)) from e
+        logger.error("Error in batch fetch: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to fetch events") from e
 
 
 # Note: /about route removed - SPA handles this page
@@ -603,7 +603,7 @@ async def upload_user_avatar(
         return UploadAvatarResponse(avatar_path=avatar_key, avatar_url=avatar_url)
 
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
+        raise HTTPException(status_code=400, detail="Invalid avatar image") from e
     except Exception as e:
         logger.error("Failed to upload avatar: %s", e, exc_info=True)
         raise HTTPException(status_code=500, detail="Failed to upload avatar") from e
@@ -1110,8 +1110,8 @@ async def get_spa_events(
         )
 
     except Exception as e:
-        logger.error(f"Error in SPA events endpoint: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Failed to load events: {str(e)}") from e
+        logger.error("Error in SPA events endpoint: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to load events") from e
 
 
 @app.post("/api/events/search")
@@ -1218,8 +1218,8 @@ async def get_spa_event_detail(poster_id: str) -> JSONResponse:
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"Error in SPA event detail endpoint: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Failed to load event: {str(e)}") from e
+        logger.error("Error in SPA event detail endpoint: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to load event") from e
 
 
 # -----------------------------------------------------------------------------

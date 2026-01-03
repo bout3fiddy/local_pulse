@@ -96,14 +96,10 @@ def build_event_detail_from_search_blob(
     poster = _build_poster_from_row(poster_row, poster_id=poster_id, search_blob=search_blob)
     event = _build_event_from_search_blob(search_blob, poster_id=poster_id)
 
-    entities = _build_entities(entity_rows)
-    venues, performers = _split_venues_and_performers(entities)
-
-    return EventDetail(
+    return _build_event_detail(
         poster=poster,
         event=event,
-        performers=performers,
-        venue=venues[0] if venues else None,
+        entity_rows=entity_rows,
         poster_url=poster_url,
     )
 
@@ -120,6 +116,21 @@ def build_event_detail_from_rows(
     poster = _build_poster_from_row(event_row, poster_id=poster_id)
     event = _build_event_from_rows(event_row)
 
+    return _build_event_detail(
+        poster=poster,
+        event=event,
+        entity_rows=entity_rows,
+        poster_url=poster_url,
+    )
+
+
+def _build_event_detail(
+    *,
+    poster: Poster,
+    event: Event,
+    entity_rows: list[asyncpg.Record],
+    poster_url: str,
+) -> EventDetail:
     entities = _build_entities(entity_rows)
     venues, performers = _split_venues_and_performers(entities)
 
