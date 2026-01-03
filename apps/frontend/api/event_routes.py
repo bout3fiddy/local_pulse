@@ -386,6 +386,7 @@ async def record_product_telemetry(
                 "browser": None,
                 "language": None,
                 "location": None,
+                "ip_region": None,
                 "referrer": None,
                 "utm_source": None,
                 "utm_medium": None,
