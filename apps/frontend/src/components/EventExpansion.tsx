@@ -1,12 +1,14 @@
 import { Show, createResource, onMount, onCleanup, createMemo, createSignal, createEffect } from 'solid-js';
 import type { EventDetail, EventSummary } from '@/types/event';
 import { checkCanEdit } from '@/lib/api';
-import { createEventSlug, getDisplayLocation } from '@/utils/event';
+import { getDisplayLocation } from '@/utils/event';
 import { useAuth, getAccessToken } from '@/stores/auth';
 import PulseScriptRenderer from './PulseScriptRenderer';
 import PulseEditor from './PulseEditor';
+import ShareModal from './ShareModal';
 import { DateBadge, Button, Spinner } from '@/components/ui';
 import { fetchEventDetailCached, getCachedEventDetail } from '@/lib/cache/eventDetails';
+import LikeButton from '@/components/LikeButton';
 
 interface EventExpansionProps {
   event: EventSummary;
@@ -17,6 +19,7 @@ interface EventExpansionProps {
 function EventExpansion(props: EventExpansionProps) {
   const { isAuthenticated } = useAuth();
   const [showEditor, setShowEditor] = createSignal(false);
+  const [showShareModal, setShowShareModal] = createSignal(false);
   const [canEdit, setCanEdit] = createSignal(false);
 
   const [eventDetail] = createResource(
@@ -30,16 +33,33 @@ function EventExpansion(props: EventExpansionProps) {
   const detailLoading = createMemo(() => !props.detail && eventDetail.loading);
 
   createEffect(() => {
-    if (isAuthenticated() && props.event.poster_id) {
+    let cancelled = false;
+    const posterId = props.event.poster_id;
+
+    if (isAuthenticated() && posterId) {
       const token = getAccessToken();
-      if (token) {
-        checkCanEdit(props.event.poster_id, token)
-          .then(result => setCanEdit(result.can_edit))
-          .catch(() => setCanEdit(false));
+      if (!token) {
+        setCanEdit(false);
+      } else {
+        checkCanEdit(posterId, token)
+          .then(result => {
+            if (!cancelled) {
+              setCanEdit(result.can_edit);
+            }
+          })
+          .catch(() => {
+            if (!cancelled) {
+              setCanEdit(false);
+            }
+          });
       }
     } else {
       setCanEdit(false);
     }
+
+    onCleanup(() => {
+      cancelled = true;
+    });
   });
 
   const handleKeyDown = (e: KeyboardEvent) => {
@@ -59,17 +79,7 @@ function EventExpansion(props: EventExpansionProps) {
   });
 
   const handleShare = (): void => {
-    const slug = createEventSlug(props.event);
-    const url = `${window.location.origin}/#${slug}`;
-
-    if (navigator.share) {
-      navigator.share({
-        title: props.event.title,
-        url: url,
-      });
-    } else {
-      navigator.clipboard.writeText(url);
-    }
+    setShowShareModal(true);
   };
 
   const handleBackdropClick = (e: MouseEvent) => {
@@ -96,7 +106,7 @@ function EventExpansion(props: EventExpansionProps) {
       <div class="relative w-full h-full bg-bg-primary overflow-hidden">
         <button
           type="button"
-          class="close-btn absolute top-4 right-4 z-(--z-dropdown)"
+          class="close-btn"
           onClick={props.onClose}
           aria-label="Close"
         />
@@ -116,7 +126,7 @@ function EventExpansion(props: EventExpansionProps) {
               />
 
               <Show when={displayLocation()}>
-                <div class="absolute bottom-4 left-4 z-[2] px-4 py-2 font-mono text-sm font-bold uppercase tracking-wide bg-accent-cyan text-bg-primary shadow-brutal-sm">
+                <div class="absolute bottom-4 left-4 z-[2] px-4 py-2 font-mono text-sm font-bold uppercase tracking-wide bg-accent-gold text-bg-primary rounded shadow-soft-sm">
                   <span>{displayLocation()}</span>
                 </div>
               </Show>
@@ -134,14 +144,20 @@ function EventExpansion(props: EventExpansionProps) {
               }
             >
               <div class="flex items-center gap-3 mb-4">
-                <Button variant="ghost" size="sm" onClick={handleShare} class="bg-bg-tertiary">
-                  <span>📤</span>
+                <LikeButton eventId={props.event.poster_id} />
+
+                <Button variant="ghost" size="sm" onClick={handleShare}>
+                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width={1.5} stroke="currentColor" class="size-5">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M7.217 10.907a2.25 2.25 0 1 0 0 2.186m0-2.186c.18.324.283.696.283 1.093s-.103.77-.283 1.093m0-2.186 9.566-5.314m-9.566 7.5 9.566 5.314m0 0a2.25 2.25 0 1 0 3.935 2.186 2.25 2.25 0 0 0-3.935-2.186Zm0-12.814a2.25 2.25 0 1 0 3.933-2.185 2.25 2.25 0 0 0-3.933 2.185Z" />
+                  </svg>
                   <span>SHARE</span>
                 </Button>
 
                 <Show when={canEdit()}>
                   <Button variant="warning" size="sm" onClick={() => setShowEditor(true)}>
-                    <span>✏️</span>
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width={1.5} stroke="currentColor" class="size-5">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0 1 15.75 21H5.25A2.25 2.25 0 0 1 3 18.75V8.25A2.25 2.25 0 0 1 5.25 6H10" />
+                    </svg>
                     <span>EDIT</span>
                   </Button>
                 </Show>
@@ -175,6 +191,12 @@ function EventExpansion(props: EventExpansionProps) {
           onClose={() => setShowEditor(false)}
         />
       </Show>
+
+      <ShareModal
+        open={showShareModal()}
+        onOpenChange={setShowShareModal}
+        event={props.event}
+      />
     </div>
   );
 }

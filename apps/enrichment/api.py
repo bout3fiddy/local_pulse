@@ -35,10 +35,11 @@ Design Principles:
 """
 
 import logging
-import os
 import secrets
 
+import google.auth.transport.requests
 from fastapi import Depends, Header, HTTPException, Request
+from google.oauth2 import id_token
 
 from apps.enrichment.config import load_config
 from apps.enrichment.main import EnrichmentWorker
@@ -48,6 +49,7 @@ from apps.enrichment.services.enrichment_service import (
     PipelineStage,
 )
 from apps.shared.fastapi_app import configure_logging, create_app
+from apps.shared.settings import settings
 
 # Configure logging with standardized format
 configure_logging()
@@ -74,8 +76,8 @@ def _is_local_development_mode() -> bool:
 
     @return: True if in local development mode with emulator
     """
-    skip_auth = os.getenv("SKIP_PUBSUB_AUTH") == "true"
-    emulator_host = os.getenv("PUBSUB_EMULATOR_HOST")
+    skip_auth = settings.skip_pubsub_auth
+    emulator_host = settings.pubsub_emulator_host
     return skip_auth and emulator_host is not None
 
 
@@ -87,8 +89,8 @@ def _validate_auth_bypass_safety() -> None:
 
     @raises RuntimeError: If SKIP_PUBSUB_AUTH=true without PUBSUB_EMULATOR_HOST
     """
-    skip_auth = os.getenv("SKIP_PUBSUB_AUTH") == "true"
-    emulator_host = os.getenv("PUBSUB_EMULATOR_HOST")
+    skip_auth = settings.skip_pubsub_auth
+    emulator_host = settings.pubsub_emulator_host
 
     if skip_auth and not emulator_host:
         raise RuntimeError(
@@ -117,7 +119,7 @@ def _get_pubsub_service_account() -> str:
     @return: Service account email that Pub/Sub uses for OIDC tokens
     @raises HTTPException: 503 if service account is not configured
     """
-    service_account = os.getenv("PUBSUB_SERVICE_ACCOUNT_EMAIL")
+    service_account = settings.pubsub_service_account_email
     if not service_account:
         raise HTTPException(
             status_code=503,
@@ -136,7 +138,7 @@ def _get_pubsub_audience() -> str:
     @return: Expected audience (Cloud Run service URL)
     @raises HTTPException: 503 if audience is not configured
     """
-    audience = os.getenv("PUBSUB_AUDIENCE")
+    audience = settings.pubsub_audience
     if not audience:
         raise HTTPException(
             status_code=503,
@@ -162,7 +164,7 @@ async def verify_pubsub_token(
     if _is_local_development_mode():
         logger.debug(
             "Skipping Pub/Sub auth (local development mode with emulator at %s)",
-            os.getenv("PUBSUB_EMULATOR_HOST"),
+            settings.pubsub_emulator_host,
         )
         return True
 
@@ -177,9 +179,6 @@ async def verify_pubsub_token(
     token = authorization[7:]  # Remove "Bearer " prefix
 
     try:
-        import google.auth.transport.requests
-        from google.oauth2 import id_token
-
         expected_audience = _get_pubsub_audience()
 
         request = google.auth.transport.requests.Request()

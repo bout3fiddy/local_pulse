@@ -1,25 +1,20 @@
 import { GoTrueClient } from '@supabase/auth-js';
-import { PostgrestClient } from '@supabase/postgrest-js';
-import { StorageClient } from '@supabase/storage-js';
 import type { AuthConfig } from '@/types/auth';
-import { api } from './api';
+import { api } from '@/lib/api';
 import { addPreconnect } from '@/utils/resourceHints';
 
-export interface SupabaseLiteClient {
+export interface SupabaseAuthClient {
   auth: GoTrueClient;
-  from: PostgrestClient['from'];
-  storage: StorageClient;
 }
 
-let client: SupabaseLiteClient | null = null;
-let initPromise: Promise<SupabaseLiteClient> | null = null;
-let clientConfig: AuthConfig | null = null;
+let client: SupabaseAuthClient | null = null;
+let initPromise: Promise<SupabaseAuthClient> | null = null;
 
 async function fetchAuthConfig(): Promise<AuthConfig> {
   return api.get<AuthConfig>('/auth/config');
 }
 
-export async function initSupabase(): Promise<SupabaseLiteClient> {
+export async function initSupabase(): Promise<SupabaseAuthClient> {
   if (client) {
     return client;
   }
@@ -35,13 +30,7 @@ export async function initSupabase(): Promise<SupabaseLiteClient> {
       throw new Error('Invalid auth configuration: missing Supabase credentials');
     }
 
-    clientConfig = config;
     addPreconnect(config.supabase_url);
-
-    const headers = {
-      apikey: config.supabase_anon_key,
-      Authorization: `Bearer ${config.supabase_anon_key}`,
-    };
 
     const auth = new GoTrueClient({
       url: `${config.supabase_url}/auth/v1`,
@@ -51,16 +40,8 @@ export async function initSupabase(): Promise<SupabaseLiteClient> {
       detectSessionInUrl: true,
     });
 
-    const postgrest = new PostgrestClient(`${config.supabase_url}/rest/v1`, {
-      headers,
-    });
-
-    const storage = new StorageClient(`${config.supabase_url}/storage/v1`, headers);
-
     client = {
       auth,
-      from: postgrest.from.bind(postgrest),
-      storage,
     };
 
     return client;
@@ -69,22 +50,11 @@ export async function initSupabase(): Promise<SupabaseLiteClient> {
   return initPromise;
 }
 
-export function getSupabase(): SupabaseLiteClient | null {
+export function getSupabase(): SupabaseAuthClient | null {
   return client;
 }
 
-export function getSupabaseConfig(): AuthConfig | null {
-  return clientConfig;
-}
-
-export function requireSupabaseConfig(): AuthConfig {
-  if (!clientConfig) {
-    throw new Error('Supabase config not initialized. Call initSupabase() first.');
-  }
-  return clientConfig;
-}
-
-export function requireSupabase(): SupabaseLiteClient {
+export function requireSupabase(): SupabaseAuthClient {
   if (!client) {
     throw new Error('Supabase client not initialized. Call initSupabase() first.');
   }

@@ -1,15 +1,38 @@
 import { marked } from 'marked';
-import { createRenderer } from './renderer';
+import { createRenderer, createRenderContext, type RenderOptions } from './renderer';
 import { parseDocument, isVenueEntity, extractOrigin, injectInlineGenreTags } from './parser';
 import { escapeHtml } from './utils';
 
 export { parseDocument } from './parser';
 export type { ParsedDocument } from './types';
+export type { RenderOptions } from './renderer';
 
-export function render(markdown: string): string {
+/**
+ * Groups consecutive social icon links into a flex container for horizontal display.
+ * This handles the case where multiple social links on separate lines would otherwise
+ * render as stacked block elements.
+ */
+function groupConsecutiveSocialLinks(html: string): string {
+  // Match sequences of consecutive social icon links (with optional whitespace between them)
+  // and wrap them in a container div
+  return html.replace(
+    /(<a[^>]*class="[^"]*expanded-social-icon-link[^"]*"[^>]*>.*?<\/a>\s*)+/g,
+    (match) => {
+      const trimmed = match.trim();
+      // Only wrap if there are multiple links
+      if ((trimmed.match(/<a[^>]*expanded-social-icon-link/g) || []).length > 1) {
+        return `<div class="expanded-social-links-row">${trimmed}</div>`;
+      }
+      return trimmed;
+    }
+  );
+}
+
+export function render(markdown: string, options: RenderOptions = {}): string {
   if (!markdown) return '<p class="expanded-event-description">No content available</p>';
 
-  const renderer = createRenderer();
+  const context = createRenderContext(options);
+  const renderer = createRenderer(context);
 
   marked.use({
     renderer,
@@ -20,10 +43,15 @@ export function render(markdown: string): string {
   return marked.parse(markdown) as string;
 }
 
-export function renderDocument(markdown: string): string {
+export function renderDocument(markdown: string, options: RenderOptions = {}): string {
   const { main, entities } = parseDocument(markdown);
 
-  let html = render(main);
+  let html = render(main, options);
+
+  // In compact mode, skip entity cards entirely (they're for full expansion)
+  if (options.compact) {
+    return html;
+  }
 
   entities.forEach(entity => {
     if (isVenueEntity(entity.content)) {
@@ -47,7 +75,8 @@ export function renderDocument(markdown: string): string {
     html += `</div>`;
 
     const contentWithoutTitle = enhancedContent.replace(/^#\s*.+$/m, '');
-    html += render(contentWithoutTitle);
+    const entityContent = groupConsecutiveSocialLinks(render(contentWithoutTitle));
+    html += entityContent;
     html += '</div>';
   });
 

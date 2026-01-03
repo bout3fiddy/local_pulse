@@ -13,14 +13,14 @@ const typeStyles: Record<ToastType, { border: string; icon: string; bg: string }
     bg: 'bg-accent-red/10',
   },
   warning: {
-    border: 'border-accent-yellow',
-    icon: 'text-accent-yellow',
-    bg: 'bg-accent-yellow/10',
+    border: 'border-accent-gold',
+    icon: 'text-accent-gold',
+    bg: 'bg-accent-gold/10',
   },
   info: {
-    border: 'border-accent-cyan',
-    icon: 'text-accent-cyan',
-    bg: 'bg-accent-cyan/10',
+    border: 'border-accent-blue-green',
+    icon: 'text-accent-blue-green',
+    bg: 'bg-accent-blue-green/10',
   },
 };
 
@@ -61,7 +61,7 @@ function ToastContainer() {
           const styles = typeStyles[toast.type];
           return (
             <div
-              class={`pointer-events-auto border-2 ${styles.border} ${styles.bg} bg-bg-primary p-4 shadow-brutal animate-slide-in-right`}
+              class={`pointer-events-auto border ${styles.border} ${styles.bg} bg-bg-primary p-4 rounded shadow-soft-md animate-slide-in-right`}
             >
               <div class="flex items-start gap-3">
                 <div class={`flex-shrink-0 ${styles.icon}`}>

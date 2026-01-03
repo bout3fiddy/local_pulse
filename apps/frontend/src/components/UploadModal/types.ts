@@ -2,6 +2,13 @@ export type UploadStep = 'upload' | 'crop' | 'metadata' | 'progress' | 'success'
 
 export type FlowStep = 'crop' | 'metadata' | 'progress' | 'success';
 
+export type ViewMode = 'empty' | 'new' | 'draft';
+
+export interface UploadModalProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}
+
 export interface UploadState {
   file: File | null;
   croppedBlob: Blob | null;

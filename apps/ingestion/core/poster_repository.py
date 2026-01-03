@@ -1,0 +1,110 @@
+"""Database repository for poster ingestion."""
+
+from __future__ import annotations
+
+import hashlib
+import logging
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+
+import asyncpg
+import numpy as np
+
+from apps.ingestion.core.storage_protocols import StorageBackendProtocol
+from apps.ingestion.core.types import IngestionMetadata
+from apps.shared.constants import DEFAULT_EMBEDDING_MODEL
+from apps.shared.database import register_pgvector
+
+logger = logging.getLogger(__name__)
+
+STATUS_PENDING = "pending"
+STATUS_PENDING_PRE_ENRICHMENT = "pending_pre_enrichment"
+
+
+@dataclass(frozen=True)
+class PosterRepository:
+    """Database operations for poster ingestion."""
+
+    db_pool: asyncpg.Pool
+    storage_backend: StorageBackendProtocol
+
+    async def get_public_url(self, poster_id: str) -> str | None:
+        async with self.db_pool.acquire() as conn:
+            file_path = await conn.fetchval(
+                "SELECT file_path FROM posters WHERE poster_id = $1 LIMIT 1",
+                poster_id,
+            )
+
+        if not file_path:
+            return None
+
+        if str(file_path).startswith("http"):
+            return str(file_path)
+
+        return self.storage_backend.get_public_url(str(file_path))
+
+    async def insert_poster(
+        self,
+        *,
+        stored_path: str,
+        embedding: np.ndarray,
+        qr_url: str | None,
+        metadata: IngestionMetadata,
+        processing_time: float,
+    ) -> str:
+        time_interval = timedelta(seconds=processing_time)
+        embedding_list = embedding.tolist()
+        embedding_bytes = embedding.tobytes()
+        text_hash = hashlib.md5(embedding_bytes, usedforsecurity=False).hexdigest()
+
+        async with self.db_pool.acquire() as conn:
+            await register_pgvector(conn)
+
+            poster_id = await conn.fetchval(
+                """
+                INSERT INTO posters (
+                    text_hash, file_path, processing_date, total_processing_time,
+                    vision_model, enrichment_providers, status,
+                    embedding_mobilenet, embedding_model, embedding_extracted_at,
+                    user_provided_urls, location_hint, extra_context, ticketing_url,
+                    website_url, uploaded_by
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+                ON CONFLICT (text_hash) DO UPDATE SET
+                    file_path = EXCLUDED.file_path,
+                    embedding_mobilenet = EXCLUDED.embedding_mobilenet,
+                    embedding_model = EXCLUDED.embedding_model,
+                    embedding_extracted_at = EXCLUDED.embedding_extracted_at,
+                    user_provided_urls = EXCLUDED.user_provided_urls,
+                    location_hint = EXCLUDED.location_hint,
+                    extra_context = EXCLUDED.extra_context,
+                    ticketing_url = EXCLUDED.ticketing_url,
+                    status = EXCLUDED.status,
+                    uploaded_by = COALESCE(EXCLUDED.uploaded_by, posters.uploaded_by),
+                    updated_at = NOW()
+                RETURNING poster_id
+                """,
+                text_hash,
+                stored_path,
+                datetime.now(),
+                time_interval,
+                STATUS_PENDING,
+                [],
+                STATUS_PENDING_PRE_ENRICHMENT,
+                embedding_list,
+                DEFAULT_EMBEDDING_MODEL,
+                datetime.now(),
+                metadata.user_provided_urls,
+                metadata.location_hint,
+                metadata.extra_context,
+                metadata.ticketing_url,
+                qr_url,
+                metadata.uploaded_by,
+            )
+
+        logger.info("Created/updated poster_id=%s", poster_id)
+        return str(poster_id)
+
+    async def delete_poster(self, poster_id: str) -> None:
+        async with self.db_pool.acquire() as conn:
+            await conn.execute("DELETE FROM posters WHERE poster_id = $1", poster_id)
+        logger.info("Deleted stuck poster: %s", poster_id)

@@ -123,7 +123,7 @@ export interface Poster {
   vision_status: string | null;
   vision_completed_at: string | null;
   enriched_at: string | null;
-  uploaded_by: string | null;
+  uploaded_by?: string | null;
   compiled_pulse_script: string | null;
 }
 

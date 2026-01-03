@@ -227,6 +227,39 @@ class TestSearchPlaces:
         assert "Bad Request: Invalid query" in str(exc_info.value)
 
     @pytest.mark.asyncio
+    async def test_search_places_handles_quota_error(self, extractor_with_mock_key):
+        """Test that quota errors raise APIRequestError."""
+        mock_response = Mock()
+        mock_response.status_code = 429
+        mock_response.text = "Quota exceeded"
+
+        with patch("httpx.AsyncClient") as mock_client_class:
+            mock_client = AsyncMock()
+            mock_client.post.return_value = mock_response
+            mock_client_class.return_value.__aenter__.return_value = mock_client
+
+            with pytest.raises(APIRequestError) as exc_info:
+                await extractor_with_mock_key.search_places("coffee shops")
+
+        assert "Quota exceeded" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    async def test_search_places_returns_empty_on_no_results(self, extractor_with_mock_key):
+        """Test that empty results return an empty list."""
+        mock_response = Mock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {"places": []}
+
+        with patch("httpx.AsyncClient") as mock_client_class:
+            mock_client = AsyncMock()
+            mock_client.post.return_value = mock_response
+            mock_client_class.return_value.__aenter__.return_value = mock_client
+
+            result = await extractor_with_mock_key.search_places("empty query")
+
+        assert result == []
+
+    @pytest.mark.asyncio
     async def test_search_places_timeout_raises_exception(self, extractor_with_mock_key):
         """Test that request timeout raises APIRequestError."""
         with patch("httpx.AsyncClient") as mock_client_class:

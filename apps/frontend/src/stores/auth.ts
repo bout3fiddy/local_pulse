@@ -32,6 +32,7 @@ async function fetchProfile(): Promise<UserProfile | null> {
       },
     });
   } catch {
+    // Safe fallback: profile data is optional for core navigation.
     return null;
   }
 }
@@ -97,10 +98,15 @@ export async function initAuth(): Promise<() => void> {
   }
 }
 
+export async function refreshProfile(): Promise<void> {
+  const userProfile = await fetchProfile();
+  setProfile(userProfile);
+}
+
 /**
  * Sign in with an OAuth provider.
  *
- * @param provider - OAuth provider (currently only 'google')
+ * @param provider - OAuth provider
  */
 export async function signInWithOAuth(provider: OAuthProvider): Promise<void> {
   const supabase = getSupabase();
@@ -126,6 +132,36 @@ export async function signInWithOAuth(provider: OAuthProvider): Promise<void> {
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Sign in failed';
     setError(message);
+  } finally {
+    setLoading(false);
+  }
+}
+
+export async function signInWithMagicLink(email: string): Promise<void> {
+  const supabase = getSupabase();
+  if (!supabase) {
+    setError('Auth not initialized');
+    return;
+  }
+
+  setLoading(true);
+  setError(null);
+
+  try {
+    const { error: authError } = await supabase.auth.signInWithOtp({
+      email,
+      options: {
+        emailRedirectTo: window.location.origin,
+      },
+    });
+
+    if (authError) {
+      throw authError;
+    }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Magic link sign in failed';
+    setError(message);
+  } finally {
     setLoading(false);
   }
 }
@@ -165,6 +201,7 @@ export function useAuth(): {
   loading: typeof loading;
   initialized: typeof initialized;
   error: typeof error;
+  refreshProfile: () => Promise<void>;
   isAuthenticated: () => boolean;
 } {
   return {
@@ -174,6 +211,7 @@ export function useAuth(): {
     loading,
     initialized,
     error,
+    refreshProfile,
     isAuthenticated: () => !!user(),
   };
 }

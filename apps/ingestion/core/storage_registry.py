@@ -7,13 +7,13 @@ Purpose:
 """
 
 import logging
-import os
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from apps.ingestion.core.gcs_storage import GCSStorageBackend
 from apps.ingestion.core.local_storage import LocalStorageBackend
 from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
+from apps.shared.settings import settings
 
 if TYPE_CHECKING:
     from apps.ingestion.core.storage_protocols import StorageBackendProtocol
@@ -27,7 +27,7 @@ class StorageBackendRegistry:
 
     Usage:
         registry = StorageBackendRegistry()
-        registry.register("s3", lambda: S3StorageBackend(os.getenv("S3_BUCKET")))
+        registry.register("s3", lambda: S3StorageBackend(settings.s3_bucket_name))
         backend = registry.get_backend()
     """
 
@@ -76,28 +76,28 @@ def _create_default_registry() -> StorageBackendRegistry:
 
     registry.register(
         "local_mode",
-        lambda: LocalStorageBackend(os.getenv("POSTER_STORAGE_DIR", "storage/posters")),
-        lambda: os.getenv("LOCAL_MODE") == "true",
+        lambda: LocalStorageBackend(settings.poster_storage_dir),
+        lambda: settings.local_mode,
         priority=0,
     )
 
     registry.register(
         "supabase",
-        lambda: SupabaseStorageBackend(os.getenv("SUPABASE_STORAGE_BUCKET", "")),
-        lambda: bool(os.getenv("SUPABASE_STORAGE_BUCKET")),
+        lambda: SupabaseStorageBackend(settings.supabase_storage_bucket or ""),
+        lambda: bool(settings.supabase_storage_bucket),
         priority=1,
     )
 
     registry.register(
         "gcs",
-        lambda: GCSStorageBackend(os.getenv("GCS_BUCKET_NAME", "")),
-        lambda: bool(os.getenv("GCS_BUCKET_NAME")),
+        lambda: GCSStorageBackend(settings.gcs_bucket_name or ""),
+        lambda: bool(settings.gcs_bucket_name),
         priority=2,
     )
 
     registry.register(
         "local_default",
-        lambda: LocalStorageBackend(os.getenv("POSTER_STORAGE_DIR", "storage/posters")),
+        lambda: LocalStorageBackend(settings.poster_storage_dir),
         lambda: True,
         priority=3,
     )

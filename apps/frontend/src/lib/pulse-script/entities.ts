@@ -1,5 +1,5 @@
 import { escapeHtml, isCTA, sanitizeUrl, EXTERNAL_LINK_REL } from './utils';
-import { SOCIAL_PATTERNS, SOCIAL_EMOJIS } from './embeds';
+import { SOCIAL_PATTERNS, SOCIAL_ICONS } from './embeds';
 
 const ENTITY_PATTERN = /\[([^\]]+)\]\(@(\w+)\)/g;
 const LINK_PATTERN = /\[([^\]]+)\]\(([^)]+)\)/g;
@@ -23,9 +23,15 @@ export function processEntities(text: string): string {
     }
 
     for (const [platform, pattern] of Object.entries(SOCIAL_PATTERNS)) {
-      if (pattern.test(url)) {
-        return `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="${EXTERNAL_LINK_REL}" class="expanded-social-icon-link" title="${platform}"><span class="social-icon">${SOCIAL_EMOJIS[platform]}</span></a>`;
+      if (pattern.test(url) && SOCIAL_ICONS[platform]) {
+        return `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="${EXTERNAL_LINK_REL}" class="expanded-social-icon-link" title="${platform}"><img src="${SOCIAL_ICONS[platform]}" alt="${platform}" class="social-icon" /></a>`;
       }
+    }
+
+    // Check if this is a website/official site link (use globe icon)
+    const websiteLinkPattern = /^(official\s*site|website|site|homepage|home\s*page|official)$/i;
+    if (websiteLinkPattern.test(linkText.trim()) && SOCIAL_ICONS.website) {
+      return `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="${EXTERNAL_LINK_REL}" class="expanded-social-icon-link" title="website"><img src="${SOCIAL_ICONS.website}" alt="website" class="social-icon" /></a>`;
     }
 
     return `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="${EXTERNAL_LINK_REL}" class="expanded-btn">${escapedText}</a>`;

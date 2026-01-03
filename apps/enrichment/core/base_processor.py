@@ -150,7 +150,7 @@ class BaseEnrichmentProcessor(ABC, Generic[TResult]):
         *,
         poster_repo: PosterRepositoryProtocol,
         event_repo: EventRepositoryProtocol,
-    ):
+    ) -> None:
         """
         Initialize base processor with database pool and config.
 
@@ -285,6 +285,7 @@ class BaseEnrichmentProcessor(ABC, Generic[TResult]):
                 await self.poster_repo.flush_cost_metrics(
                     poster_id, run_id, self.stage_name, cost_tracker
                 )
+                await self._update_status(poster_id, self._get_final_status())
 
             # Update result with final processing time
             processing_time = time.time() - start_time
@@ -332,6 +333,7 @@ class BaseEnrichmentProcessor(ABC, Generic[TResult]):
                 region
             FROM posters
             WHERE poster_id = $1
+            LIMIT 1
         """
 
         async with self.db_pool.acquire() as conn:

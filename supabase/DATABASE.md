@@ -1,7 +1,7 @@
 # Local Pulse Database Documentation
 
 > **Data Dictionary** for the Local Pulse event poster platform.
-> Last updated: 2025-12-31
+> Last updated: 2026-01-02
 
 ## Table of Contents
 
@@ -123,6 +123,7 @@ USER UPLOADS POSTER IMAGE
 | `poster_costs` | Cost per poster | enrichment | - |
 | `entity_cache` | Cached entity lookups | enrichment | enrichment |
 | `event_types_registry` | Event type definitions | enrichment | enrichment |
+| `search_telemetry` | Search analytics (admin-only) | frontend | admin |
 
 ### Foreign Key Relationships
 
@@ -402,6 +403,37 @@ user_profiles (id)
 
 ---
 
+### `search_telemetry`
+
+> **Search analytics (admin-only).** Anonymized search metadata for audit/compliance.
+
+**Written by:**
+- `apps/frontend/main.py`
+
+**Read by:**
+- Admin tooling only (service role)
+
+**Columns:**
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | UUID (PK) | Telemetry record ID |
+| `created_at` | TIMESTAMPTZ | When the search occurred |
+| `user_id` | UUID | Supabase auth user ID (nullable) |
+| `anon_id` | TEXT | Anonymous client id (nullable) |
+| `query` | TEXT | Search query text |
+| `results_count` | INTEGER | Number of results returned |
+| `status` | TEXT | `success` or `error` |
+| `error_message` | TEXT | Error details if failed |
+| `timezone` | TEXT | Client timezone |
+| `device_type` | TEXT | Client device type |
+| `browser` | TEXT | Client browser label |
+| `language` | TEXT | Client language |
+| `location` | JSONB | Optional precise location |
+| `ip_region` | TEXT | IP-derived region (coarse) |
+
+---
+
 ### `entity_cache`
 
 > **Entity lookup cache.** Avoids re-fetching known entities.
@@ -473,6 +505,16 @@ Defined in `supabase/config.toml`:
 - **Path format:** `{user_id}/{timestamp}-{filename}`
 - **Cleanup:** Deleted when draft is submitted or deleted
 
+### `user-avatars`
+
+> **User profile avatars.** Private avatar uploads served via signed URLs.
+
+- **Public:** No (signed URLs only)
+- **Max size:** 5 MB
+- **Allowed types:** PNG, JPEG, WebP
+- **Written by:** Frontend (via backend upload)
+- **Path format:** `avatars/{user_id}/{uuid}.jpg`
+
 ### Storage Policies
 
 Storage uses RLS on `storage.objects`. Backend services use service_role which bypasses RLS.
@@ -484,6 +526,10 @@ Storage uses RLS on `storage.objects`. Backend services use service_role which b
 | `Users can upload own draft files` | INSERT | drafts | Authenticated users (own folder) |
 | `Users can update own draft files` | UPDATE | drafts | Authenticated users (own folder) |
 | `Users can delete own draft files` | DELETE | drafts | Authenticated users (own folder) |
+| `Users can view own avatar files` | SELECT | user-avatars | Authenticated users (own folder) |
+| `Users can upload own avatar files` | INSERT | user-avatars | Authenticated users (own folder) |
+| `Users can update own avatar files` | UPDATE | user-avatars | Authenticated users (own folder) |
+| `Users can delete own avatar files` | DELETE | user-avatars | Authenticated users (own folder) |
 
 **Write access:** Posters are written by backend services (service_role). Draft uploads/deletes require authenticated users and owner-scoped storage policies.
 
@@ -519,6 +565,11 @@ Users can only access their own data:
 | `event_likes` | Own likes only (matched by user_id) |
 | `user_profiles` | Own profile only (matched by id) |
 
+### Admin-Only Access
+
+These tables have RLS enabled but no public policies; service_role access only:
+- `search_telemetry`
+
 **Example Policy:**
 ```sql
 CREATE POLICY "Users can view own drafts" ON poster_drafts
@@ -539,7 +590,9 @@ CREATE POLICY "Users can view own drafts" ON poster_drafts
 | `vision_analysis` | Forever | Cascade deleted with poster |
 | `poster_drafts` | Until submitted/deleted | User action or 30-day cleanup |
 | `event_likes` | Forever | User can unlike |
+| `user_profiles` | Forever | User-managed profile updates |
 | `api_call_metrics` | Forever | Could add archival |
+| `search_telemetry` | Forever | Manual deletion only |
 | `entity_cache` | Refreshed periodically | Based on `last_enriched_at` |
 
 ### Cascade Deletes
@@ -624,6 +677,9 @@ Key indexes for query performance:
 | `idx_events_poster_id` | events | poster_id | Join with posters |
 | `idx_entities_poster_id` | entities | poster_id | Join with posters |
 | `idx_entity_cache_lookup` | entity_cache | normalized_name, entity_type, region | Cache lookups |
+| `idx_search_telemetry_created_at` | search_telemetry | created_at | Admin queries by time |
+| `idx_search_telemetry_user_id` | search_telemetry | user_id | User-linked telemetry |
+| `idx_search_telemetry_anon_id` | search_telemetry | anon_id | Anonymous telemetry |
 
 ---
 

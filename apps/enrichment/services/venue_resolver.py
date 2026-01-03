@@ -26,6 +26,7 @@ import asyncpg
 
 from apps.enrichment.services.venue_finder import VenueFinder
 from apps.enrichment.services.venue_name_normalizer import VenueNameNormalizer
+from apps.shared.locale_data import ALL_ARTICLES
 
 logger = logging.getLogger(__name__)
 
@@ -33,9 +34,10 @@ logger = logging.getLogger(__name__)
 # Constants for venue resolution
 DEFAULT_VENUE_CONFIDENCE = 0.9
 
-# Generic venue words that shouldn't be used for cache lookups
+# Generic venue words that shouldn't be used for cache lookups (internationalized)
 GENERIC_VENUE_WORDS = frozenset(
     {
+        # English
         "cafe",
         "café",
         "bar",
@@ -50,11 +52,44 @@ GENERIC_VENUE_WORDS = frozenset(
         "tavern",
         "lounge",
         "bistro",
+        # Dutch
+        "kroeg",
+        "schouwburg",
+        "podium",
+        "zaal",
+        # German
+        "kneipe",
+        "gasthaus",
+        "wirtshaus",
+        "bühne",
+        "halle",
+        # French
+        "salle",
+        "théâtre",
+        "cabaret",
+        "boîte",
+        # Spanish
+        "sala",
+        "taberna",
+        "local",
+        "discoteca",
+        # Italian
+        "locale",
+        "osteria",
+        "trattoria",
+        # Japanese
+        "ライブハウス",
+        "クラブ",
+        "バー",
+        # Korean
+        "클럽",
+        "바",
+        "라이브홀",
     }
 )
 
-# Dutch articles to skip when extracting main venue word
-DUTCH_ARTICLES = frozenset({"de", "het", "'t", "een"})
+# Use all articles from all supported languages (imported at top of file)
+VENUE_ARTICLES = ALL_ARTICLES
 
 
 @dataclass
@@ -85,7 +120,7 @@ class VenueResolver:
         places_extractor: Any | None = None,
         finder: VenueFinder | None = None,
         normalizer: VenueNameNormalizer | None = None,
-    ):
+    ) -> None:
         """
         Initialize venue resolver.
 
@@ -398,6 +433,7 @@ class VenueResolver:
             """
             SELECT entity_id, google_places FROM entities
             WHERE poster_id = $1 AND entity_type = $2 AND name = $3
+            LIMIT 1
             """,
             poster_id,
             "venue",
@@ -482,8 +518,8 @@ class VenueResolver:
         venue_words = venue_name.lower().split()
         first_word = venue_words[0] if venue_words else venue_name.lower()
 
-        # Skip common articles to get the actual venue name
-        if first_word in DUTCH_ARTICLES:
+        # Skip common articles (all languages) to get the actual venue name
+        if first_word in VENUE_ARTICLES:
             first_word = venue_words[1] if len(venue_words) > 1 else first_word
 
         # Skip cache lookup for generic venue terms

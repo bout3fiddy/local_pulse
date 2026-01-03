@@ -12,45 +12,53 @@ Design Principles:
 """
 
 import logging
-import os
+from dataclasses import dataclass
 
 import spotipy
-from dotenv import load_dotenv
 from spotipy.oauth2 import SpotifyClientCredentials
 
 from apps.enrichment.config import WorkerConfig
-
-# Load environment variables
-load_dotenv()
+from apps.enrichment.extractors.spotify_errors import SpotifyConfigurationError
+from apps.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 
 # Test configuration
 SPOTIFY_TEST_SEARCH_LIMIT = 1  # Limit for connection test search
 
-# Default configuration values (used when no config is provided)
-_DEFAULT_CONFIG: WorkerConfig | None = None
 
-
-def _get_default_config() -> WorkerConfig:
+@dataclass
+class SpotifyConfig:
     """
-    Get or create the default configuration singleton.
+    Minimal configuration for Spotify API access.
 
-    @return: Default WorkerConfig instance with Spotify settings
+    This allows SpotifyTokenManager to work standalone without requiring
+    the full WorkerConfig (which needs DATABASE_URL).
+    """
+
+    spotify_max_retries: int = 3
+    spotify_timeout_seconds: int = 30
+
+
+# Default configuration values (used when no config is provided)
+_DEFAULT_CONFIG: SpotifyConfig | None = None
+
+
+def _get_default_config() -> SpotifyConfig:
+    """
+    Get or create the default Spotify configuration singleton.
+
+    Uses SpotifyConfig instead of WorkerConfig to avoid requiring DATABASE_URL
+    for standalone Spotify usage (e.g., frontend search endpoint).
+
+    @return: Default SpotifyConfig instance with Spotify settings
     """
     global _DEFAULT_CONFIG
     if _DEFAULT_CONFIG is None:
-        # Create a minimal config with defaults for standalone usage
-        _DEFAULT_CONFIG = WorkerConfig(
-            database_url=os.getenv("DATABASE_URL", ""),
+        _DEFAULT_CONFIG = SpotifyConfig(
+            spotify_timeout_seconds=settings.spotify_timeout_seconds,
         )
     return _DEFAULT_CONFIG
-
-
-class SpotifyConfigurationError(Exception):
-    """Raised when Spotify API configuration is invalid."""
-
-    pass
 
 
 class SpotifyTokenManager:
@@ -68,8 +76,8 @@ class SpotifyTokenManager:
         client_id: str | None = None,
         client_secret: str | None = None,
         timeout: int | None = None,
-        config: WorkerConfig | None = None,
-    ):
+        config: WorkerConfig | SpotifyConfig | None = None,
+    ) -> None:
         """
         Initialize token manager with credentials.
 
@@ -79,13 +87,14 @@ class SpotifyTokenManager:
         @type client_secret: Optional[str]
         @param timeout: Request timeout in seconds (defaults to config.spotify_timeout_seconds)
         @type timeout: Optional[int]
-        @param config: WorkerConfig for retry/timeout settings (uses defaults if not provided)
-        @type config: Optional[WorkerConfig]
+        @param config: Config for retry/timeout settings. Accepts WorkerConfig (full enrichment)
+            or SpotifyConfig (standalone). Uses SpotifyConfig defaults if not provided.
+        @type config: Optional[WorkerConfig | SpotifyConfig]
         @raises SpotifyConfigurationError: If credentials are invalid or connection fails
         """
         self._config = config or _get_default_config()
-        self.client_id = client_id or os.getenv("SPOTIFY_CLIENT_ID")
-        self.client_secret = client_secret or os.getenv("SPOTIFY_CLIENT_SECRET")
+        self.client_id = client_id or settings.spotify_client_id
+        self.client_secret = client_secret or settings.spotify_client_secret
         self.timeout = timeout if timeout is not None else self._config.spotify_timeout_seconds
 
         self._validate_credentials()

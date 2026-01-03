@@ -12,6 +12,8 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from apps.frontend.api import route_constants
+
 TEST_DATABASE_URL = "postgresql://user:pass@localhost:5432/localpulse"
 STATIC_ASSET_PATH = "/static/images/poster-wall.jpg"
 LOCAL_IMG_SRC_TOKEN = "http://127.0.0.1:*"
@@ -47,7 +49,7 @@ def test_static_asset_cache_control(monkeypatch: pytest.MonkeyPatch) -> None:
     client = TestClient(frontend_main.app)
     response = client.get(STATIC_ASSET_PATH)
 
-    assert response.headers.get("Cache-Control") == frontend_main.STATIC_CACHE_CONTROL
+    assert response.headers.get("Cache-Control") == route_constants.STATIC_CACHE_CONTROL
 
 
 def test_csp_allows_local_images_in_local_mode(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -1,38 +1,50 @@
-import { createResource, Show, createMemo, createSignal, onMount, onCleanup, createEffect, lazy, Suspense } from 'solid-js';
+import { createResource, Show, createMemo, onMount, onCleanup, createEffect, lazy, Suspense } from 'solid-js';
 import { fetchEvents } from '@/lib/api';
-import type { EventsResponse, EventSummary } from '@/types/event';
-import PosterGrid, { EmptyState, ErrorState } from '@/components/PosterGrid';
+import type { EventsResponse } from '@/types/event';
 import LoginModal from '@/components/LoginModal';
 import UploadModal from '@/components/UploadModal';
+import FeaturedCarousel from '@/components/FeaturedCarousel';
+import ConsentModal from '@/components/ConsentModal';
+import OnboardingModal from '@/components/OnboardingModal';
+import SearchModal from '@/components/SearchModal';
+import { Footer, Header } from '@/components/layout';
 import { useAuth } from '@/stores/auth';
-import { createEventSlug, updateUrlHash, getUrlHash, findEventBySlug } from '@/utils/event';
-import { consumeAuthIntent, setAuthIntent, clearAuthIntent } from '@/utils/authIntent';
 import { onPosterPublished } from '@/utils/posterEvents';
-import { prefetchEventDetailsBatch } from '@/lib/cache/eventDetails';
-import { getNavigatorConnection, shouldPrefetch } from '@/lib/prefetch/network';
 import { readEventListCache, writeEventListCache } from '@/lib/cache/eventList';
 import { Spinner } from '@/components/ui';
+import LandingEventsSection from './landing/LandingEventsSection';
+import LandingHero from './landing/LandingHero';
+import { useFeaturedDetails } from './landing/useFeaturedDetails';
+import { useLandingSearch } from './landing/useLandingSearch';
+import { SEARCH_EMPTY_MESSAGE } from './landing/searchConstants';
+import { useConsentState } from './landing/useConsentState';
+import { useOnboardingGate } from './landing/useOnboardingGate';
+import { useEventExpansion } from './landing/useEventExpansion';
+import { useEventPrefetch } from './landing/useEventPrefetch';
+import { usePublishFlow } from './landing/usePublishFlow';
 
 const INITIAL_PREFETCH_COUNT = 8;
+const EVENTS_PAGE_LIMIT = 50;
+const GRID_SKELETON_COUNT = 12;
 const EVENT_EXPANSION_PREFETCH_IDLE_TIMEOUT_MS = 2000;
 const EVENT_EXPANSION_PREFETCH_FALLBACK_DELAY_MS = 0;
+const FEATURED_EVENTS_COUNT = 10;
 
 const loadEventExpansion = () => import('@/components/EventExpansion');
 const EventExpansion = lazy(loadEventExpansion);
 
 function Landing() {
-  const { user } = useAuth();
-  const [expandedEvent, setExpandedEvent] = createSignal<EventSummary | null>(null);
-  const [showLoginModal, setShowLoginModal] = createSignal(false);
-  const [showUploadModal, setShowUploadModal] = createSignal(false);
-  const [prefetchedInitialDetails, setPrefetchedInitialDetails] = createSignal(false);
-  const [prefetchedExpansionChunk, setPrefetchedExpansionChunk] = createSignal(false);
+  const { user, profile, initialized } = useAuth();
+  const consent = useConsentState();
+  const onboarding = useOnboardingGate({ user, profile, initialized });
+  const publishFlow = usePublishFlow(user);
 
-  const cachedEvents = readEventListCache();
+  const isBrowser = typeof window !== 'undefined';
+  const cachedEvents = isBrowser ? readEventListCache() : null;
 
   const [eventsData, { refetch }] = createResource(
     async (): Promise<EventsResponse> => {
-      return await fetchEvents({ limit: 50 });
+      return await fetchEvents({ limit: EVENTS_PAGE_LIMIT });
     },
     {
       initialValue: cachedEvents ?? undefined,
@@ -43,23 +55,24 @@ function Landing() {
   const isLoading = createMemo(() => eventsData.loading);
   const error = createMemo(() => eventsData.error);
 
-  const openEventFromHash = (): void => {
-    const hash = getUrlHash();
-    if (!hash) return;
+  const { featuredEvents, featuredDetails } = useFeaturedDetails(
+    events,
+    FEATURED_EVENTS_COUNT
+  );
 
-    const eventsList = events();
-    if (eventsList.length === 0) return;
+  const search = useLandingSearch({
+    consent: consent.consentPreferences,
+  });
 
-    const event = findEventBySlug(eventsList, hash);
-    if (event) {
-      setExpandedEvent(event);
-    }
-  };
+  const { expandedEvent, handleEventClick, handleCloseExpansion } = useEventExpansion(events);
 
-  createEffect(() => {
-    if (!eventsData.loading && events().length > 0) {
-      openEventFromHash();
-    }
+  useEventPrefetch({
+    events,
+    isLoading,
+    initialPrefetchCount: INITIAL_PREFETCH_COUNT,
+    expansionPrefetchIdleTimeoutMs: EVENT_EXPANSION_PREFETCH_IDLE_TIMEOUT_MS,
+    expansionPrefetchFallbackDelayMs: EVENT_EXPANSION_PREFETCH_FALLBACK_DELAY_MS,
+    loadExpansionChunk: loadEventExpansion,
   });
 
   createEffect(() => {
@@ -68,179 +81,98 @@ function Landing() {
       writeEventListCache(data);
     }
   });
-
-  createEffect(() => {
-    if (prefetchedInitialDetails()) {
-      return;
-    }
-
-    if (eventsData.loading || events().length === 0) {
-      return;
-    }
-
-    if (!shouldPrefetch(getNavigatorConnection())) {
-      return;
-    }
-
-    const posterIds = events()
-      .slice(0, INITIAL_PREFETCH_COUNT)
-      .map((event) => event.poster_id);
-
-    const schedulePrefetch = () => {
-      void prefetchEventDetailsBatch(posterIds);
-      setPrefetchedInitialDetails(true);
-    };
-
-    if ('requestIdleCallback' in window) {
-      window.requestIdleCallback(() => schedulePrefetch());
-    } else {
-      setTimeout(() => schedulePrefetch(), 0);
-    }
-  });
-
-  createEffect(() => {
-    if (prefetchedExpansionChunk()) {
-      return;
-    }
-
-    if (eventsData.loading || events().length === 0) {
-      return;
-    }
-
-    if (!shouldPrefetch(getNavigatorConnection())) {
-      return;
-    }
-
-    const prefetchChunk = () => {
-      void loadEventExpansion().catch(() => {
-        // Chunk prefetch failures are non-critical and should not block the UI.
-      });
-      setPrefetchedExpansionChunk(true);
-    };
-
-    if ('requestIdleCallback' in window) {
-      window.requestIdleCallback(prefetchChunk, { timeout: EVENT_EXPANSION_PREFETCH_IDLE_TIMEOUT_MS });
-    } else {
-      setTimeout(prefetchChunk, EVENT_EXPANSION_PREFETCH_FALLBACK_DELAY_MS);
-    }
-  });
-
-  const handleHashChange = (): void => {
-    const hash = getUrlHash();
-    if (!hash) {
-      setExpandedEvent(null);
-    } else {
-      openEventFromHash();
-    }
-  };
-
   onMount(() => {
-    window.addEventListener('hashchange', handleHashChange);
     const cleanupPosterListener = onPosterPublished(() => {
       refetch();
     });
 
     onCleanup(() => {
-      window.removeEventListener('hashchange', handleHashChange);
       cleanupPosterListener();
     });
   });
 
-  const handleEventClick = (event: EventSummary): void => {
-    setExpandedEvent(event);
-    updateUrlHash(createEventSlug(event));
-  };
-
-  const handleCloseExpansion = (): void => {
-    setExpandedEvent(null);
-    updateUrlHash(null);
-  };
-
-  const scrollToEvents = () => {
+  const scrollToEvents = (): void => {
     document.getElementById('events')?.scrollIntoView({ behavior: 'smooth' });
   };
 
-  const handlePublishClick = () => {
-    if (user()) {
-      setShowUploadModal(true);
+  const handleHeroExplore = (query: string): void => {
+    if (query.trim()) {
+      search.handleSearchInput(query);
+      search.handleSearchSubmit();
     } else {
-      setAuthIntent('upload');
-      setShowLoginModal(true);
+      scrollToEvents();
     }
   };
+  const handlePublishClick = publishFlow.handlePublishClick;
+  const handleLoginModalChange = publishFlow.handleLoginModalChange;
 
-  const handleLoginModalChange = (open: boolean) => {
-    setShowLoginModal(open);
-    if (!open && !user()) {
-      clearAuthIntent();
-    }
-  };
+  const visibleEvents = createMemo(() =>
+    search.searchActive() ? search.searchResults() : events()
+  );
 
-  createEffect(() => {
-    if (!user()) return;
-    const intent = consumeAuthIntent();
-    if (intent === 'upload') {
-      setShowUploadModal(true);
-    }
+  const gridLoading = createMemo(() =>
+    search.searchActive() ? search.searchLoading() : isLoading()
+  );
+  const gridErrorMessage = createMemo(() =>
+    search.searchActive() ? search.searchError() : error()?.message ?? null
+  );
+  const showEmptyState = createMemo(() => {
+    if (gridLoading() || gridErrorMessage()) return false;
+    return visibleEvents().length === 0;
   });
 
-  return (
-    <div class="relative min-h-screen">
-      <section class="relative w-full h-screen flex items-center justify-center overflow-hidden">
-        <div class="hero-bg" />
-        <div class="relative z-10 flex flex-col items-center text-center px-6 max-w-[800px]">
-          <h1 class="hero-title">LOCAL PULSE</h1>
-          <p class="font-mono text-fg-secondary mb-10 leading-relaxed text-base sm:text-lg max-w-[600px]">
-            Discover underground events, hidden venues, and the pulse of your city's creative scene.
-          </p>
-          <div class="flex flex-col sm:flex-row gap-4">
-            <button
-              type="button"
-              onClick={scrollToEvents}
-              class="inline-flex items-center justify-center px-8 py-4 font-mono font-bold uppercase tracking-widest cursor-pointer transition-all duration-300 text-accent-cyan border-2 border-accent-cyan bg-transparent shadow-brutal glow-cyan hover:bg-accent-cyan hover:text-bg-primary hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-brutal-sm"
-            >
-              Explore Events
-            </button>
-            <button
-              type="button"
-              onClick={handlePublishClick}
-              class="inline-flex items-center justify-center px-8 py-4 font-mono font-bold uppercase tracking-widest cursor-pointer transition-all duration-300 text-accent-yellow border-2 border-accent-yellow bg-transparent shadow-brutal hover:bg-accent-yellow hover:text-bg-primary hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-brutal-sm"
-            >
-              Publish Your Event
-            </button>
-          </div>
-        </div>
-      </section>
+  const trimmedQuery = createMemo(() => search.searchQuery().trim());
+  const showHero = createMemo(() => !search.searchActive());
 
-      <section id="events">
-        <Show
-          when={!error()}
-          fallback={
-            <div class="max-w-7xl mx-auto px-4 py-8">
-              <ErrorState
-                error={error()?.message ?? 'Failed to load events'}
-                onRetry={refetch}
-              />
-            </div>
-          }
-        >
-          <Show
-            when={!isLoading() && events().length === 0}
-            fallback={
-              <PosterGrid
-                events={events()}
-                loading={isLoading()}
-                skeletonCount={12}
-                onEventClick={handleEventClick}
-              />
-            }
-          >
-            <div class="max-w-7xl mx-auto px-4 py-8">
-              <EmptyState />
-            </div>
+  return (
+    <div
+      class={`landing-page ${search.searchActive() ? 'landing-page--search' : ''}`}
+    >
+      <Header
+        searchActive={search.searchActive()}
+        onPublish={handlePublishClick}
+      />
+
+      <SearchModal
+        open={search.searchFocus()}
+        query={search.searchQuery()}
+        onOpenChange={search.setSearchFocus}
+        onInput={search.handleSearchInput}
+        onClear={search.handleSearchClear}
+        onSubmit={search.handleSearchSubmit}
+        submitDisabled={!search.searchReady()}
+      />
+
+      <main class={`landing-main ${search.searchActive() ? 'landing-main--search' : ''}`}>
+        <Show when={showHero()}>
+          <LandingHero onExplore={handleHeroExplore} onPublish={handlePublishClick} />
+
+          <Show when={featuredEvents().length > 0}>
+            <FeaturedCarousel
+              events={featuredEvents()}
+              details={featuredDetails()}
+              onEventClick={handleEventClick}
+            />
           </Show>
         </Show>
-      </section>
+
+        <LandingEventsSection
+          events={visibleEvents()}
+          gridLoading={gridLoading()}
+          gridErrorMessage={gridErrorMessage()}
+          showEmptyState={showEmptyState()}
+          searchActive={search.searchActive()}
+          searchQuery={trimmedQuery()}
+          searchCount={visibleEvents().length}
+          onClearSearch={search.handleSearchClear}
+          emptyMessage={search.searchActive() ? SEARCH_EMPTY_MESSAGE : undefined}
+          skeletonCount={GRID_SKELETON_COUNT}
+          onEventClick={handleEventClick}
+          onRetry={search.searchActive() ? search.handleSearchRetry : refetch}
+        />
+      </main>
+
+      <Footer onPrivacySettings={consent.openConsentModal} />
 
       <Show when={expandedEvent()}>
         <Suspense
@@ -259,8 +191,20 @@ function Landing() {
         </Suspense>
       </Show>
 
-      <LoginModal open={showLoginModal()} onOpenChange={handleLoginModalChange} />
-      <UploadModal open={showUploadModal()} onOpenChange={setShowUploadModal} />
+      <ConsentModal
+        open={consent.showConsentModal()}
+        preferences={consent.consentForModal()}
+        onOpenChange={consent.handleConsentOpenChange}
+        onSave={consent.handleConsentSave}
+        onAcceptAll={consent.acceptAll}
+        onReject={consent.rejectAll}
+      />
+      <OnboardingModal
+        open={onboarding.showOnboardingModal()}
+        onOpenChange={onboarding.handleOnboardingOpenChange}
+      />
+      <LoginModal open={publishFlow.showLoginModal()} onOpenChange={handleLoginModalChange} />
+      <UploadModal open={publishFlow.showUploadModal()} onOpenChange={publishFlow.setShowUploadModal} />
     </div>
   );
 }

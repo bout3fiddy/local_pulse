@@ -11,6 +11,7 @@ from apps.enrichment.context.context_document import (
     append_spotify_section,
     build_context_document,
 )
+from apps.enrichment.context.formatters import format_pricing
 
 
 class TestContextDocumentBuilder:
@@ -49,7 +50,7 @@ class TestContextDocumentBuilder:
         assert "## EVENT SUMMARY" in result
         assert "## POSTER TEXT" in result
         assert "## USER-PROVIDED CONTEXT" in result
-        assert "## EXTERNAL CONTEXT" in result
+        assert "## EXTERNAL CONTEXT (from websites)" in result
         assert "## ENTITIES" in result
         assert "## NOTABLE CLUES" in result
 
@@ -131,20 +132,16 @@ class TestContextDocumentBuilder:
 
     def test_format_pricing_free_event(self) -> None:
         """Formats 'Free' correctly for free events."""
-        builder = ContextDocumentBuilder()
-
         pricing = {"free": True}
-        result = builder._format_pricing(pricing)
+        result = format_pricing(pricing)
 
         assert result == "Free"
 
     def test_format_pricing_range(self) -> None:
         """Formats price range correctly."""
-        builder = ContextDocumentBuilder()
-
         # EUR currency
         pricing = {"min": 10, "max": 25, "currency": "EUR"}
-        result = builder._format_pricing(pricing)
+        result = format_pricing(pricing)
 
         assert result == "€10 - €25"
 
@@ -155,47 +152,41 @@ class TestContextDocumentBuilder:
             "currency": "EUR",
             "details": "VIP tickets available",
         }
-        result_with_details = builder._format_pricing(pricing_with_details)
+        result_with_details = format_pricing(pricing_with_details)
 
         assert "€15 - €30" in result_with_details
         assert "VIP tickets available" in result_with_details
 
     def test_format_pricing_single_amount(self) -> None:
         """Formats single amount correctly."""
-        builder = ContextDocumentBuilder()
-
         pricing = {"amount": 20, "currency": "EUR"}
-        result = builder._format_pricing(pricing)
+        result = format_pricing(pricing)
 
         assert result == "€20"
 
         # Test with only min price
         pricing_min_only = {"min": 15, "currency": "EUR"}
-        result_min = builder._format_pricing(pricing_min_only)
+        result_min = format_pricing(pricing_min_only)
 
         assert result_min == "From €15"
 
         # Test with only max price
         pricing_max_only = {"max": 50, "currency": "EUR"}
-        result_max = builder._format_pricing(pricing_max_only)
+        result_max = format_pricing(pricing_max_only)
 
         assert result_max == "Up to €50"
 
     def test_format_pricing_with_non_eur_currency(self) -> None:
         """Formats pricing with non-EUR currency correctly."""
-        builder = ContextDocumentBuilder()
-
         pricing = {"amount": 30, "currency": "USD"}
-        result = builder._format_pricing(pricing)
+        result = format_pricing(pricing)
 
         assert result == "USD30"
 
     def test_format_pricing_empty_returns_empty(self) -> None:
         """Returns empty string for pricing with no price info."""
-        builder = ContextDocumentBuilder()
-
         pricing: dict[str, str] = {"currency": "EUR"}
-        result = builder._format_pricing(pricing)
+        result = format_pricing(pricing)
 
         assert result == ""
 
@@ -369,6 +360,32 @@ class TestContextDocumentBuilder:
 
         assert "## ADDITIONAL CONTEXT (from event page)" in updated_doc
         assert "More details from the event page." in updated_doc
+
+    def test_update_with_enrichment_preserves_header_when_entities_first(self) -> None:
+        """Header prefix is preserved when ENTITIES is the first section."""
+        builder = ContextDocumentBuilder()
+
+        # Create a document where ENTITIES is the first section
+        initial_doc = "## ENTITIES\n- name: Old Artist\n  entity_type: performer"
+
+        enriched_entities = [
+            {
+                "name": "New Artist",
+                "entity_type": "musical_performer",
+                "confidence": 0.95,
+            }
+        ]
+
+        updated_doc = builder.update_with_enrichment(
+            existing_context_doc=initial_doc,
+            enriched_entities=enriched_entities,
+        )
+
+        # Document should start with "## " prefix, not just "ENTITIES"
+        assert updated_doc.startswith("## ENTITIES"), (
+            f"Document should start with '## ENTITIES' but got: {updated_doc[:50]!r}"
+        )
+        assert "New Artist" in updated_doc
 
 
 class TestAppendSpotifySection:

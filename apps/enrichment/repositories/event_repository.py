@@ -39,7 +39,7 @@ class EventRepository:
     Uses composition (HAS-A db_pool) rather than inheritance for database access.
     """
 
-    def __init__(self, db_pool: asyncpg.Pool):
+    def __init__(self, db_pool: asyncpg.Pool) -> None:
         """
         Initialize repository with database pool.
 

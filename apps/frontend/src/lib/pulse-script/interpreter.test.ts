@@ -166,4 +166,137 @@ Content`;
       expect(entities[0].name).toBe('Only One');
     });
   });
+
+  describe('compact mode', () => {
+    it('renders only the first Spotify embed in compact mode', () => {
+      const markdown = `# Event
+
+https://open.spotify.com/artist/first123
+
+Some text.
+
+https://open.spotify.com/artist/second456`;
+
+      const result = render(markdown, { compact: true });
+
+      // Should contain first embed
+      expect(result).toContain('first123');
+      // Should NOT contain second embed
+      expect(result).not.toContain('second456');
+    });
+
+    it('renders compact embed with smaller height in compact mode', () => {
+      const markdown = 'https://open.spotify.com/artist/abc123';
+
+      const result = render(markdown, { compact: true });
+
+      expect(result).toContain('height="80"');
+      expect(result).toContain('expanded-spotify-embed--compact');
+    });
+
+    it('renders full embed height in normal mode', () => {
+      const markdown = 'https://open.spotify.com/artist/abc123';
+
+      const result = render(markdown, { compact: false });
+
+      expect(result).toContain('height="352"');
+      expect(result).not.toContain('expanded-spotify-embed--compact');
+    });
+
+    it('renders all Spotify embeds in normal mode', () => {
+      const markdown = `# Event
+
+https://open.spotify.com/artist/first123
+
+Some text.
+
+https://open.spotify.com/artist/second456`;
+
+      const result = render(markdown, { compact: false });
+
+      // Both embeds should be present
+      expect(result).toContain('first123');
+      expect(result).toContain('second456');
+    });
+
+    it('skips Spotify link embeds after first in compact mode', () => {
+      const markdown = `# Event
+
+[Spotify](https://open.spotify.com/artist/first123)
+
+Some text.
+
+[Spotify](https://open.spotify.com/artist/second456)`;
+
+      const result = render(markdown, { compact: true });
+
+      // Should contain first embed
+      expect(result).toContain('first123');
+      // Should NOT contain second embed
+      expect(result).not.toContain('second456');
+    });
+
+    it('skips entity cards in compact mode', () => {
+      const markdown = `# Event Title
+
+Main content.
+
+=== ENTITY: Artist Name ===
+
+# Artist Name
+
+Artist bio.`;
+
+      const result = renderDocument(markdown, { compact: true });
+
+      expect(result).toContain('Event Title');
+      expect(result).toContain('Main content');
+      // Entity card should be skipped
+      expect(result).not.toContain('entity-artist-name');
+      expect(result).not.toContain('Artist bio');
+    });
+
+    it('includes entity cards in normal mode', () => {
+      const markdown = `# Event Title
+
+Main content.
+
+=== ENTITY: Artist Name ===
+
+# Artist Name
+
+- **Type:** Musician
+
+Artist bio.`;
+
+      const result = renderDocument(markdown, { compact: false });
+
+      expect(result).toContain('Event Title');
+      expect(result).toContain('entity-artist-name');
+      expect(result).toContain('ARTIST NAME');
+    });
+
+    it('still renders YouTube embeds in compact mode', () => {
+      const markdown = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+
+      const result = render(markdown, { compact: true });
+
+      expect(result).toContain('iframe');
+      expect(result).toContain('youtube.com/embed');
+    });
+
+    it('handles mixed Spotify URL and link in compact mode', () => {
+      const markdown = `# Event
+
+https://open.spotify.com/artist/bareUrl123
+
+[Spotify](https://open.spotify.com/artist/linkUrl456)`;
+
+      const result = render(markdown, { compact: true });
+
+      // Only bare URL (first) should be rendered
+      expect(result).toContain('bareUrl123');
+      expect(result).not.toContain('linkUrl456');
+    });
+  });
 });

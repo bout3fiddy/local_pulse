@@ -9,6 +9,8 @@ import json
 import logging
 from typing import Any
 
+import asyncpg
+
 from apps.frontend.repositories.base import NOT_PROVIDED, PartialUpdateBuilder
 
 logger = logging.getLogger(__name__)
@@ -24,7 +26,7 @@ class EventRepository:
 
     @staticmethod
     async def update_event(
-        conn,
+        conn: asyncpg.Connection,
         poster_id: str,
         user_email: str,
         event_id: Any = NOT_PROVIDED,  # Optional event_id for multi-day events
@@ -140,7 +142,7 @@ class EventRepository:
 
     @staticmethod
     async def update_poster(
-        conn,
+        conn: asyncpg.Connection,
         poster_id: str,
         user_email: str,
         ticketing_url: Any = NOT_PROVIDED,
@@ -185,9 +187,9 @@ class EventRepository:
 
     @staticmethod
     async def update_performers_array(
-        conn,
+        conn: asyncpg.Connection,
         poster_id: str,
-        performer_names: list,
+        performer_names: list[str],
         action: str = "add",
         event_id: Any = NOT_PROVIDED,
     ) -> None:
@@ -212,13 +214,8 @@ class EventRepository:
         if not performer_names:
             return
 
-        has_event_id = event_id is not NOT_PROVIDED and event_id is not None
-        if has_event_id:
-            try:
-                if isinstance(event_id, str) and event_id.isdigit():
-                    event_id = int(event_id)
-            except (ValueError, TypeError):
-                pass
+        normalized_event_id = EventRepository._normalize_event_id(event_id)
+        has_event_id = normalized_event_id is not NOT_PROVIDED and normalized_event_id is not None
 
         if action == "add":
             if has_event_id:
@@ -232,7 +229,7 @@ class EventRepository:
                     """,
                     performer_names,
                     poster_id,
-                    event_id,
+                    normalized_event_id,
                 )
             else:
                 await conn.execute(
@@ -249,26 +246,30 @@ class EventRepository:
             logger.debug(f"Added {len(performer_names)} performers to event {poster_id}")
 
         elif action == "remove":
-            for name in performer_names:
-                if has_event_id:
-                    await conn.execute(
-                        """
-                        UPDATE events
-                        SET performers = array_remove(performers, $1)
-                        WHERE poster_id = $2 AND event_id = $3
-                        """,
-                        name,
-                        poster_id,
-                        event_id,
-                    )
-                else:
-                    await conn.execute(
-                        """
-                        UPDATE events
-                        SET performers = array_remove(performers, $1)
-                        WHERE poster_id = $2
-                        """,
-                        name,
-                        poster_id,
-                    )
+            remove_sql = """
+                UPDATE events
+                SET performers = (
+                    SELECT array_agg(DISTINCT performer)
+                    FROM unnest(COALESCE(performers, ARRAY[]::text[])) AS performer
+                    WHERE NOT (performer = ANY($1))
+                )
+                WHERE poster_id = $2
+            """
+            params: list[Any] = [performer_names, poster_id]
+            if has_event_id:
+                remove_sql += " AND event_id = $3"
+                params.append(normalized_event_id)
+
+            await conn.execute(remove_sql, *params)
             logger.debug(f"Removed {len(performer_names)} performers from event {poster_id}")
+
+    @staticmethod
+    def _normalize_event_id(event_id: Any) -> Any:
+        if event_id is NOT_PROVIDED or event_id is None:
+            return event_id
+        try:
+            if isinstance(event_id, str) and event_id.isdigit():
+                return int(event_id)
+        except (ValueError, TypeError):
+            return event_id
+        return event_id

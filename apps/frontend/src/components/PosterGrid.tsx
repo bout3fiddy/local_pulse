@@ -1,8 +1,15 @@
-import { For, Show, type JSX } from 'solid-js';
+import { For, Show, onCleanup, onMount, type JSX } from 'solid-js';
 import type { EventSummary } from '@/types/event';
 import PosterCard from './PosterCard';
 import PosterCardSkeleton from './PosterCardSkeleton';
 import { Button } from '@/components/ui';
+
+const MASONRY_ROW_HEIGHT_VAR = '--masonry-row-height';
+const MASONRY_GAP_VAR = '--masonry-gap';
+const MASONRY_SPAN_VAR = '--masonry-span';
+const MASONRY_FALLBACK_ROW_HEIGHT = 8;
+const MASONRY_FALLBACK_GAP = 16;
+const MASONRY_MIN_SPAN = 1;
 
 interface PosterGridProps {
   events: EventSummary[];
@@ -14,28 +21,109 @@ interface PosterGridProps {
 /**
  * Responsive grid layout for poster cards.
  *
- * Uses CSS Grid with auto-fill and minmax for responsive columns.
+ * Uses CSS columns for a masonry-style layout with variable heights.
  * Shows skeleton cards while loading.
  */
 function PosterGrid(props: PosterGridProps) {
   const skeletonCount = () => props.skeletonCount ?? 8;
 
   return (
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-0 w-full">
+    <div class="poster-masonry">
       <Show
         when={!props.loading}
         fallback={
           <For each={Array.from({ length: skeletonCount() })}>
-            {() => <PosterCardSkeleton />}
+            {() => (
+              <MasonryItem>
+                <PosterCardSkeleton />
+              </MasonryItem>
+            )}
           </For>
         }
       >
         <For each={props.events}>
-          {(event) => <PosterCard event={event} onClick={props.onEventClick} />}
+          {(event) => (
+            <MasonryItem>
+              <PosterCard event={event} onClick={props.onEventClick} />
+            </MasonryItem>
+          )}
         </For>
       </Show>
     </div>
   );
+}
+
+interface MasonryItemProps {
+  children: JSX.Element;
+}
+
+function MasonryItem(props: MasonryItemProps) {
+  let itemRef: HTMLDivElement | undefined;
+  let resizeObserver: ResizeObserver | null = null;
+
+  const updateSpan = () => {
+    if (!itemRef) return;
+    const container = itemRef.parentElement;
+    if (!container) return;
+
+    const { rowHeight, rowGap } = getMasonryMetrics(container);
+    const height = itemRef.getBoundingClientRect().height;
+    const span = Math.max(
+      MASONRY_MIN_SPAN,
+      Math.ceil((height + rowGap) / (rowHeight + rowGap))
+    );
+
+    itemRef.style.setProperty(MASONRY_SPAN_VAR, span.toString());
+  };
+
+  onMount(() => {
+    updateSpan();
+
+    if ('ResizeObserver' in window && itemRef) {
+      resizeObserver = new ResizeObserver(() => {
+        updateSpan();
+      });
+
+      resizeObserver.observe(itemRef);
+      const container = itemRef.parentElement;
+      if (container) {
+        resizeObserver.observe(container);
+      }
+    } else if (typeof window !== 'undefined') {
+      window.addEventListener('resize', updateSpan);
+    }
+  });
+
+  onCleanup(() => {
+    if (resizeObserver) {
+      resizeObserver.disconnect();
+    } else {
+      window.removeEventListener('resize', updateSpan);
+    }
+  });
+
+  return (
+    <div ref={itemRef} class="poster-card-wrapper">
+      {props.children}
+    </div>
+  );
+}
+
+function getMasonryMetrics(container: Element): { rowHeight: number; rowGap: number } {
+  const styles = getComputedStyle(container);
+  const rowHeight = parseCssNumber(styles.getPropertyValue(MASONRY_ROW_HEIGHT_VAR));
+  const rowGap = parseCssNumber(styles.getPropertyValue(MASONRY_GAP_VAR));
+
+  return {
+    rowHeight: rowHeight ?? MASONRY_FALLBACK_ROW_HEIGHT,
+    rowGap: rowGap ?? MASONRY_FALLBACK_GAP,
+  };
+}
+
+function parseCssNumber(value: string | null): number | null {
+  if (!value) return null;
+  const parsed = Number.parseFloat(value);
+  return Number.isNaN(parsed) ? null : parsed;
 }
 
 interface EmptyStateProps {

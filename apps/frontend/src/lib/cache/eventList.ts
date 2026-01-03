@@ -20,6 +20,10 @@ function storageAvailable(): boolean {
     return false;
   }
 
+  if (typeof localStorage.setItem !== 'function') {
+    return false;
+  }
+
   try {
     localStorage.setItem(STORAGE_TEST_KEY, STORAGE_TEST_KEY);
     localStorage.removeItem(STORAGE_TEST_KEY);

@@ -137,7 +137,8 @@ clear_port 8082
 
 echo ""
 echo -e "${CYAN}🧠 Starting model service...${NC}"
-uv run python -m uvicorn apps.model_service.main:app --reload --host 0.0.0.0 --port 8082 2>&1 | prefix_logs "MODEL" "$CYAN" &
+# Add Homebrew lib path for zbar on Apple Silicon Macs
+DYLD_LIBRARY_PATH="/opt/homebrew/lib:${DYLD_LIBRARY_PATH:-}" uv run python -m uvicorn apps.model_service.main:app --reload --host 0.0.0.0 --port 8082 2>&1 | prefix_logs "MODEL" "$CYAN" &
 MODEL_PID=$!
 sleep 3
 

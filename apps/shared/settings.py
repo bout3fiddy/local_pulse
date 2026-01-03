@@ -1,0 +1,504 @@
+"""
+Shared settings for all Local Pulse Python services.
+
+Centralizes environment variables, defaults, and limits in one place so callers
+can import a single settings object instead of scattered os.getenv() calls.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+
+from pydantic import AliasChoices, Field, computed_field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from apps.shared.gcp_secrets import get_secret
+
+ENV_FILE = None if "pytest" in sys.modules else ".env"
+
+# ---------------------------------------------------------------------------
+# Default values (centralized)
+# ---------------------------------------------------------------------------
+
+# App identity defaults (non-sensitive).
+DEFAULT_APP_NAME = "Local Pulse"
+DEFAULT_ENVIRONMENT = "development"
+
+# Local dev URL defaults.
+DEFAULT_SITE_URL = "http://localhost:8000"
+DEFAULT_INGESTION_API_URL = "http://localhost:8001"
+
+# External API base URLs.
+DEFAULT_GOOGLE_PLACES_API_URL = "https://places.googleapis.com/v1/places:searchText"
+DEFAULT_OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions"
+DEFAULT_SPOTIFY_WEB_BASE_URL = "https://open.spotify.com"
+DEFAULT_SPOTIFY_EMBED_BASE_URL = "https://open.spotify.com/embed"
+DEFAULT_GOOGLE_MAPS_BASE_URL = "https://maps.google.com/maps"
+DEFAULT_GOOGLE_MAPS_API_BASE_URL = "https://maps.googleapis.com/maps/api"
+
+# Storage defaults.
+DEFAULT_POSTER_STORAGE_DIR_LOCAL = "storage/posters"
+DEFAULT_POSTER_STORAGE_DIR_CLOUD = "/app/storage/posters"
+DEFAULT_GCS_BUCKET_NAME = "localpulse-posters"
+DEFAULT_AVATAR_BUCKET_NAME = "user-avatars"
+DEFAULT_AVATAR_STORAGE_PREFIX = "avatars"
+DEFAULT_DRAFTS_BUCKET_NAME = "drafts"
+
+# Model service defaults.
+DEFAULT_MODEL_NAME = "mobilenet_v3_large"
+DEFAULT_EMBEDDING_DIM = 960
+DEFAULT_SIMILARITY_THRESHOLD = 0.90
+DEFAULT_TOP_N_SIMILAR = 5
+
+# Enrichment defaults.
+DEFAULT_TEXT_MODEL = "google/gemini-2.5-flash-preview-05-20"
+DEFAULT_MULTIMODAL_MODEL = "google/gemini-2.5-flash-lite-preview-09-2025"
+DEFAULT_BATCH_SIZE = 40
+DEFAULT_POLLING_INTERVAL_SECONDS = 60
+DEFAULT_SPOTIFY_TIMEOUT_SECONDS = 30
+
+# Pub/Sub defaults.
+DEFAULT_GCP_TOPIC = "poster-enrichment"
+DEFAULT_PUBSUB_TIMEOUT_SECONDS = 2.0
+DEFAULT_ENRICHMENT_POLL_INTERVAL_SECONDS = 0.5
+DEFAULT_ENRICHMENT_TIMEOUT_SECONDS = 60.0
+
+# Other defaults.
+DEFAULT_TIMEZONE = "UTC"
+DEFAULT_CURRENCY = "USD"
+DEFAULT_GCP_PROJECT_ID = "local-dev-project"
+
+
+def _default_poster_storage_dir() -> str:
+    """Pick storage dir default based on runtime environment."""
+    return (
+        DEFAULT_POSTER_STORAGE_DIR_CLOUD
+        if os.getenv("K_SERVICE")
+        else DEFAULT_POSTER_STORAGE_DIR_LOCAL
+    )
+
+
+def _poster_storage_dir_default() -> str:
+    """Resolve poster storage dir with STORAGE_DIR fallback."""
+    return (
+        os.getenv("POSTER_STORAGE_DIR") or os.getenv("STORAGE_DIR") or _default_poster_storage_dir()
+    )
+
+
+class Settings(BaseSettings):
+    """Canonical settings model for all Python services."""
+
+    model_config = SettingsConfigDict(env_file=ENV_FILE, case_sensitive=False, extra="ignore")
+
+    # ---------------------------------------------------------------------
+    # Runtime mode
+    # ---------------------------------------------------------------------
+
+    app_name: str = Field(
+        DEFAULT_APP_NAME,
+        description="Human-readable service name (1-64 chars).",
+        min_length=1,
+        max_length=64,
+    )
+    environment: str = Field(
+        DEFAULT_ENVIRONMENT,
+        description="Environment label (development/staging/production).",
+        min_length=1,
+    )
+    cloud_run_service: str | None = Field(
+        default=None,
+        validation_alias="K_SERVICE",
+        description="Cloud Run service name (set automatically in Cloud Run).",
+    )
+    local_mode: bool = Field(
+        default=False,
+        description="Enable local-mode shortcuts (bypass auth, use local URLs).",
+    )
+    debug: bool = Field(
+        default=False,
+        description="Enable debug logging (avoid in production).",
+    )
+    visual_test_mode: bool = Field(
+        default=False,
+        description="Allow running without a database for visual tests only.",
+    )
+    allow_local_urls: bool = Field(
+        default=False,
+        description="Allow localhost/LAN URLs in user input (unsafe for prod).",
+    )
+    sentry_release: str | None = Field(
+        default=None,
+        description="Optional release tag for Sentry grouping.",
+    )
+
+    # ---------------------------------------------------------------------
+    # Server binding overrides
+    # ---------------------------------------------------------------------
+
+    host_override: str | None = Field(
+        default=None,
+        validation_alias="HOST",
+        description="Optional host override for service bind address.",
+    )
+    port_override: int | None = Field(
+        default=None,
+        validation_alias="PORT",
+        description="Optional port override for service bind (1-65535).",
+        ge=1,
+        le=65535,
+    )
+
+    # ---------------------------------------------------------------------
+    # Core service URLs
+    # ---------------------------------------------------------------------
+
+    site_url: str = Field(
+        DEFAULT_SITE_URL,
+        description="Public site base URL (absolute HTTP/HTTPS URL).",
+    )
+    ingestion_api_url: str = Field(
+        DEFAULT_INGESTION_API_URL,
+        description="Ingestion API base URL used by frontend services.",
+    )
+    model_service_url: str = Field(
+        "",
+        description="Model service base URL (empty disables model calls).",
+    )
+
+    # ---------------------------------------------------------------------
+    # External API endpoints
+    # ---------------------------------------------------------------------
+
+    google_places_api_url: str = Field(
+        DEFAULT_GOOGLE_PLACES_API_URL,
+        description="Google Places searchText API endpoint.",
+    )
+    openrouter_api_url: str = Field(
+        DEFAULT_OPENROUTER_API_URL,
+        description="OpenRouter chat completions endpoint.",
+    )
+    spotify_web_base_url: str = Field(
+        DEFAULT_SPOTIFY_WEB_BASE_URL,
+        description="Spotify web base URL used for link generation.",
+    )
+    spotify_embed_base_url: str = Field(
+        DEFAULT_SPOTIFY_EMBED_BASE_URL,
+        description="Spotify embed base URL used for iframe embeds.",
+    )
+    google_maps_base_url: str = Field(
+        DEFAULT_GOOGLE_MAPS_BASE_URL,
+        description="Google Maps base URL used for link generation.",
+    )
+    google_maps_api_base_url: str = Field(
+        DEFAULT_GOOGLE_MAPS_API_BASE_URL,
+        description="Google Maps API base URL for static maps/requests.",
+    )
+
+    # ---------------------------------------------------------------------
+    # Storage configuration
+    # ---------------------------------------------------------------------
+
+    poster_storage_dir: str = Field(
+        default_factory=_poster_storage_dir_default,
+        description="Local poster storage directory (absolute or relative path).",
+    )
+    storage_dir: str = Field(
+        default_factory=_default_poster_storage_dir,
+        description="Generic storage directory for enrichment worker (path).",
+    )
+    gcs_bucket_name: str | None = Field(
+        default=None,
+        description="GCS bucket name for poster storage (3-63 chars).",
+        min_length=3,
+        max_length=63,
+    )
+    s3_bucket_name: str | None = Field(
+        default=None,
+        validation_alias="S3_BUCKET",
+        description="Optional S3 bucket name for storage backend.",
+    )
+
+    # ---------------------------------------------------------------------
+    # Supabase configuration
+    # ---------------------------------------------------------------------
+
+    supabase_url: str | None = Field(
+        default_factory=lambda: get_secret("SUPABASE_URL"),
+        description="Supabase project URL (required for Supabase client).",
+    )
+    supabase_browser_url: str | None = Field(
+        default=None,
+        description="Browser-safe Supabase URL (falls back to SUPABASE_URL).",
+    )
+    supabase_database_url: str | None = Field(
+        default_factory=lambda: get_secret("SUPABASE_DATABASE_URL"),
+        description="Supabase Postgres connection string.",
+    )
+    supabase_publishable_key: str | None = Field(
+        default_factory=lambda: get_secret("SUPABASE_PUBLISHABLE_KEY"),
+        description="Supabase anon/public key used by frontend.",
+    )
+    supabase_secret_key: str | None = Field(
+        default_factory=lambda: get_secret("SUPABASE_SECRET_KEY"),
+        description="Supabase service role key used by backend.",
+    )
+    supabase_storage_bucket: str | None = Field(
+        default=None,
+        description="Supabase Storage bucket name for posters/avatars.",
+    )
+
+    # ---------------------------------------------------------------------
+    # GCP / PubSub configuration
+    # ---------------------------------------------------------------------
+
+    gcp_project_id_raw: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices(
+            "GCP_PROJECT_ID",
+            "GCP_PROJECT",
+            "GCLOUD_PROJECT",
+            "GOOGLE_CLOUD_PROJECT",
+        ),
+        description="GCP project ID (required in Cloud Run).",
+    )
+    enrichment_topic: str = Field(
+        DEFAULT_GCP_TOPIC,
+        description="Pub/Sub topic name for enrichment triggers.",
+    )
+    pubsub_emulator_host: str | None = Field(
+        default=None,
+        description="Pub/Sub emulator host (set only for local emulation).",
+    )
+    pubsub_service_account_email: str | None = Field(
+        default=None,
+        description="Service account email for Pub/Sub auth (Cloud Run).",
+    )
+    pubsub_audience: str | None = Field(
+        default=None,
+        description="OIDC audience for Pub/Sub auth tokens.",
+    )
+    skip_pubsub_auth: bool = Field(
+        default=False,
+        description="Skip Pub/Sub auth (local emulator only).",
+    )
+    pubsub_timeout_seconds: float = Field(
+        DEFAULT_PUBSUB_TIMEOUT_SECONDS,
+        description="Pub/Sub request timeout in seconds (>0).",
+        gt=0,
+        validation_alias="PUBSUB_TIMEOUT",
+    )
+    enrichment_poll_interval_seconds: float = Field(
+        DEFAULT_ENRICHMENT_POLL_INTERVAL_SECONDS,
+        description="Enrichment poll interval in seconds (>0).",
+        gt=0,
+        validation_alias="ENRICHMENT_POLL_INTERVAL",
+    )
+    enrichment_timeout_seconds: float = Field(
+        DEFAULT_ENRICHMENT_TIMEOUT_SECONDS,
+        description="Enrichment poll timeout in seconds (>0).",
+        gt=0,
+        validation_alias="ENRICHMENT_TIMEOUT",
+    )
+
+    # ---------------------------------------------------------------------
+    # Models / enrichment configuration
+    # ---------------------------------------------------------------------
+
+    openrouter_api_key: str | None = Field(
+        default_factory=lambda: get_secret("OPENROUTER_API_KEY"),
+        description="OpenRouter API key for LLM calls.",
+    )
+    text_model: str | None = Field(
+        default_factory=lambda: get_secret("TEXT_MODEL") or DEFAULT_TEXT_MODEL,
+        description="Text model for synthesis/compilation.",
+    )
+    multimodal_model: str | None = Field(
+        default_factory=lambda: get_secret("MULTIMODAL_MODEL") or DEFAULT_MULTIMODAL_MODEL,
+        description="Vision model for poster analysis.",
+        validation_alias=AliasChoices("MULTIMODAL_MODEL", "VISION_MODEL"),
+    )
+    google_places_api_key: str | None = Field(
+        default_factory=lambda: get_secret("GOOGLE_PLACES_API_KEY"),
+        description="Google Places API key for venue enrichment.",
+    )
+    spotify_client_id: str | None = Field(
+        default_factory=lambda: get_secret("SPOTIFY_CLIENT_ID"),
+        description="Spotify API client ID for artist enrichment.",
+    )
+    spotify_client_secret: str | None = Field(
+        default_factory=lambda: get_secret("SPOTIFY_CLIENT_SECRET"),
+        description="Spotify API client secret for artist enrichment.",
+    )
+    spotify_timeout_seconds: int = Field(
+        DEFAULT_SPOTIFY_TIMEOUT_SECONDS,
+        description="Spotify API timeout in seconds (>0).",
+        gt=0,
+    )
+    batch_size: int = Field(
+        DEFAULT_BATCH_SIZE,
+        description="Batch size for enrichment pipelines (>=1).",
+        ge=1,
+    )
+    polling_interval_seconds: int = Field(
+        DEFAULT_POLLING_INTERVAL_SECONDS,
+        description="Polling interval for enrichment workers in seconds (>0).",
+        gt=0,
+        validation_alias="POLLING_INTERVAL",
+    )
+
+    # ---------------------------------------------------------------------
+    # Model service parameters
+    # ---------------------------------------------------------------------
+
+    model_name: str = Field(
+        DEFAULT_MODEL_NAME,
+        description="Embedding model name for model service.",
+        min_length=1,
+    )
+    default_embedding_model: str = Field(
+        DEFAULT_MODEL_NAME,
+        description="Default embedding model used when none is specified.",
+        min_length=1,
+        validation_alias="DEFAULT_EMBEDDING_MODEL",
+    )
+    embedding_dim: int = Field(
+        DEFAULT_EMBEDDING_DIM,
+        description="Embedding dimensionality (>=1).",
+        ge=1,
+    )
+    similarity_threshold: float = Field(
+        DEFAULT_SIMILARITY_THRESHOLD,
+        description="Similarity threshold for duplicate detection (0.0-1.0).",
+        ge=0.0,
+        le=1.0,
+    )
+    sscd_threshold: float = Field(
+        DEFAULT_SIMILARITY_THRESHOLD,
+        description="SSCD similarity threshold (0.0-1.0).",
+        ge=0.0,
+        le=1.0,
+        validation_alias="SSCD_THRESHOLD",
+    )
+    top_n_similar: int = Field(
+        DEFAULT_TOP_N_SIMILAR,
+        description="Number of similar posters to return (>=1).",
+        ge=1,
+    )
+    model_service_timeout_seconds: float = Field(
+        60.0,
+        description="Model service request timeout in seconds (>0).",
+        gt=0,
+        validation_alias="MODEL_SERVICE_TIMEOUT",
+    )
+    qr_decode_timeout_seconds: float = Field(
+        30.0,
+        description="QR decode timeout in seconds (>0).",
+        gt=0,
+        validation_alias="QR_DECODE_TIMEOUT",
+    )
+
+    # ---------------------------------------------------------------------
+    # Locale and misc defaults
+    # ---------------------------------------------------------------------
+
+    default_timezone: str = Field(
+        DEFAULT_TIMEZONE,
+        description="Default timezone for date/time operations.",
+    )
+    default_region: str | None = Field(
+        default=None,
+        description="Optional fallback region code when location inference fails.",
+    )
+    default_currency: str = Field(
+        DEFAULT_CURRENCY,
+        description="Default currency code for pricing (ISO 4217, 3 letters).",
+        min_length=3,
+        max_length=3,
+    )
+
+    # ---------------------------------------------------------------------
+    # Upload/auth configuration
+    # ---------------------------------------------------------------------
+
+    upload_allowed_emails_raw: str | None = Field(
+        default_factory=lambda: get_secret("UPLOAD_ALLOWED_EMAILS"),
+        description="Allowed upload emails (JSON array or comma-separated string).",
+    )
+
+    # ---------------------------------------------------------------------
+    # Media buckets
+    # ---------------------------------------------------------------------
+
+    avatar_bucket_name: str = Field(
+        DEFAULT_AVATAR_BUCKET_NAME,
+        description="Supabase bucket name for user avatars.",
+    )
+    avatar_storage_prefix: str = Field(
+        DEFAULT_AVATAR_STORAGE_PREFIX,
+        description="Storage prefix for avatar objects.",
+    )
+    drafts_bucket_name: str = Field(
+        DEFAULT_DRAFTS_BUCKET_NAME,
+        description="Supabase bucket name for draft posters.",
+    )
+
+    @property
+    def is_cloud_run(self) -> bool:
+        """True when running inside Cloud Run."""
+        return self.cloud_run_service is not None
+
+    @computed_field
+    @property
+    def database_url(self) -> str | None:
+        """Alias for supabase_database_url (backward-compatible)."""
+        return self.supabase_database_url
+
+    @property
+    def gcp_project_id(self) -> str:
+        """Resolve the GCP project ID, enforcing presence in Cloud Run."""
+        if self.gcp_project_id_raw:
+            return self.gcp_project_id_raw
+        if self.is_cloud_run:
+            raise RuntimeError("GCP project ID must be set in Cloud Run")
+        return DEFAULT_GCP_PROJECT_ID
+
+    def resolve_host(self, default: str) -> str:
+        """Return HOST override when set, otherwise the provided default."""
+        return self.host_override or default
+
+    def resolve_port(self, default: int) -> int:
+        """Return PORT override when set, otherwise the provided default."""
+        return self.port_override if self.port_override is not None else default
+
+
+def get_settings() -> Settings:
+    """Load shared settings (new instance per call to reflect env changes)."""
+    return Settings()
+
+
+class SettingsProxy:
+    """Proxy that resolves settings values on access."""
+
+    def __init__(self) -> None:
+        self._cached: Settings | None = None
+
+    def _resolve(self) -> Settings:
+        if "pytest" in sys.modules:
+            return get_settings()
+        if self._cached is None:
+            self._cached = get_settings()
+        return self._cached
+
+    def refresh(self) -> None:
+        """Clear the cached settings (useful for local reloads)."""
+        self._cached = None
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(self._resolve(), name)
+
+    def __repr__(self) -> str:
+        return repr(self._resolve())
+
+
+settings = SettingsProxy()

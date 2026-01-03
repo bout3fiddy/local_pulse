@@ -39,8 +39,8 @@ function Input(props: InputProps): JSX.Element {
   const hasError = () => !!local.error;
 
   const inputClasses = () => {
-    const base = 'w-full px-4 py-3 font-mono text-sm bg-bg-secondary border-2 text-fg-primary placeholder:text-fg-tertiary focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-bg-primary transition-colors';
-    const borderClass = hasError() ? 'border-accent-red focus:border-accent-red focus-visible:ring-accent-red/30' : 'border-border focus:border-accent-cyan focus-visible:ring-accent-cyan/30';
+    const base = 'w-full px-4 py-3 font-mono text-sm bg-bg-secondary border rounded text-fg-primary placeholder:text-fg-tertiary focus:outline-none transition-colors';
+    const borderClass = hasError() ? 'border-accent-red focus:border-accent-red' : 'border-border focus:border-accent-gold';
     const custom = local.class ?? '';
     return `${base} ${borderClass} ${custom}`.trim();
   };
@@ -75,7 +75,7 @@ function Input(props: InputProps): JSX.Element {
       />
 
       <Show when={local.hint && !hasError()}>
-        <p class="mt-1 font-mono text-xs text-fg-tertiary">{local.hint}</p>
+        <p class="mt-3 font-mono text-xs text-fg-tertiary">{local.hint}</p>
       </Show>
 
       <Show when={hasError()}>

@@ -613,7 +613,7 @@ class CostTracker:
         self,
         max_history: int = 1000,
         repository: CostRepository | None = None,
-    ):
+    ) -> None:
         """
         Initialize cost tracker.
 

@@ -15,6 +15,8 @@ from apps.ingestion.core.storage_utils import (
 )
 from supabase import Client, create_client
 
+from apps.shared.settings import settings
+
 logger = logging.getLogger(__name__)
 
 # OCP-compliant content type mapping - add new formats without modifying code
@@ -35,7 +37,7 @@ DEFAULT_CONTENT_TYPE = "image/jpeg"
 class SupabaseStorageBackend:
     """Supabase Storage backend for poster files."""
 
-    def __init__(self, bucket_name: str | None = None):
+    def __init__(self, bucket_name: str | None = None) -> None:
         """
         Initialize Supabase Storage backend.
 
@@ -45,7 +47,7 @@ class SupabaseStorageBackend:
         if bucket_name is not None:
             self.bucket_name = bucket_name
         else:
-            env_bucket = os.getenv("SUPABASE_STORAGE_BUCKET")
+            env_bucket = settings.supabase_storage_bucket
             if not env_bucket:
                 raise ValueError(
                     "SUPABASE_STORAGE_BUCKET environment variable is required when bucket_name not provided"
@@ -54,8 +56,8 @@ class SupabaseStorageBackend:
         self._client: Client | None = None
 
         # Get Supabase credentials from environment
-        self.supabase_url = os.getenv("SUPABASE_URL", "")
-        self.supabase_key = os.getenv("SUPABASE_SECRET_KEY", "")
+        self.supabase_url = settings.supabase_url or ""
+        self.supabase_key = settings.supabase_secret_key or ""
 
         if not self.supabase_url or not self.supabase_key:
             raise ValueError(
@@ -150,5 +152,7 @@ class SupabaseStorageBackend:
 
             files = self.client.storage.from_(self.bucket_name).list(directory)
             return any(f["name"] == filename for f in files)
-        except Exception:
+        except Exception as e:
+            # Safe fallback: treat unknown errors as non-existent to avoid blocking uploads.
+            logger.error(f"Supabase Storage list failed: {e}")
             return False
