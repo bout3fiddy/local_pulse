@@ -27,6 +27,7 @@ SearchBlob Structure:
         "venue_address": "Vredenburgkade 11, 3511 WC Utrecht",
         "venue_city": "Utrecht",
         "artists": ["Artist 1", "Artist 2"],
+        "participants": ["Artist 1", "Artist 2"],
         "tags": ["jazz", "fusion", "intimate"],
         "genre_tags": ["jazz", "fusion"],
         "vibe_tags": ["intimate"],
@@ -120,12 +121,16 @@ class MarkdownFieldExtractor:
     TITLE_PATTERN = re.compile(r"^#\s+(.+)$", re.MULTILINE)
     VENUE_PATTERN = re.compile(r"-\s+\*\*Venue:\*\*\s*(.+)$", re.MULTILINE | re.IGNORECASE)
     VENUE_LINK_PATTERN = re.compile(r"\[([^\]]+)\]\(@venue\)")
-    ARTIST_PATTERN = re.compile(r"\[([^\]]+)\]\(@artist\)")
+    ENTITY_PATTERN = re.compile(r"\[([^\]]+)\]\(@([a-zA-Z_]+)\)")
     URL_PATTERN = re.compile(
         r"-\s+\*\*Ticketing:\*\*\s*(https?://\S+)", re.MULTILINE | re.IGNORECASE
     )
     POSTAL_PATTERN_NL = re.compile(r"^\d{4}\s*[A-Z]{2}\s+(.+)$")
     POSTAL_PATTERN_GENERIC = re.compile(r"^\d{4,5}\s+(.+)$")
+    SECTION_HEADER_PATTERN = re.compile(r"^##\s+(.+)$", re.MULTILINE)
+    LINEUP_SECTION_NAMES = ("lineup", "program", "participants")
+    NAME_SPLIT_PATTERN = re.compile(r"\s+(?:and|&)\s+|,")
+    MIN_ENTITY_NAME_LENGTH = 2
 
     def extract_main_content(self, pulse_script: str) -> str:
         """Extract main content, excluding entity sections."""
@@ -218,17 +223,27 @@ class MarkdownFieldExtractor:
         return part
 
     def extract_artists(self, content: str) -> list[str]:
-        """Extract unique artist names from @artist links."""
+        """Extract unique participant names from entity links (excluding venues)."""
         artists = []
         seen: set[str] = set()
 
-        for match in self.ARTIST_PATTERN.finditer(content):
+        for match in self.ENTITY_PATTERN.finditer(content):
             artist_name = match.group(1).strip()
+            entity_type = match.group(2).strip().lower()
+            if entity_type == "venue":
+                continue
             if artist_name.lower() not in seen:
                 artists.append(artist_name)
                 seen.add(artist_name.lower())
 
         return artists
+
+    def extract_participants(self, content: str) -> list[str]:
+        """Extract participants from lineup/program sections with fallbacks."""
+        participants = self.extract_artists(content)
+        section_content = self._extract_section_content(content)
+        extra_names = self._extract_plain_names(section_content)
+        return self._dedupe_names(participants + extra_names)
 
     def _split_tags(self, value: str | None) -> list[str]:
         """Split comma-separated tags into normalized, deduplicated list."""
@@ -244,6 +259,57 @@ class MarkdownFieldExtractor:
                 seen.add(tag)
 
         return tags
+
+    def _extract_section_content(self, content: str) -> str:
+        """Extract content from lineup/program/participants section."""
+        for section_name in self.LINEUP_SECTION_NAMES:
+            pattern = re.compile(
+                rf"^##\s+{re.escape(section_name)}\s*$",
+                re.IGNORECASE | re.MULTILINE,
+            )
+            match = pattern.search(content)
+            if not match:
+                continue
+            start = match.end()
+            end = len(content)
+            next_section = self.SECTION_HEADER_PATTERN.search(content[start:])
+            if next_section:
+                end = start + next_section.start()
+            entity_idx = content.find(self.ENTITY_SEPARATOR, start)
+            if entity_idx != -1 and entity_idx < end:
+                end = entity_idx
+            return content[start:end].strip()
+        return ""
+
+    def _extract_plain_names(self, section_content: str) -> list[str]:
+        """Extract plain participant names from section text."""
+        if not section_content:
+            return []
+
+        cleaned = re.sub(self.ENTITY_PATTERN, r"\1", section_content)
+        cleaned = re.sub(r"^[\s>*-]+", "", cleaned, flags=re.MULTILINE)
+        cleaned = re.sub(r"(?i)\bfeaturing\b[:\s]*", "", cleaned)
+        cleaned = cleaned.replace("\n", ", ")
+
+        names: list[str] = []
+        for token in self.NAME_SPLIT_PATTERN.split(cleaned):
+            name = token.strip()
+            if len(name) < self.MIN_ENTITY_NAME_LENGTH:
+                continue
+            names.append(name)
+        return names
+
+    def _dedupe_names(self, names: list[str]) -> list[str]:
+        """Deduplicate names while preserving order."""
+        seen: set[str] = set()
+        deduped: list[str] = []
+        for name in names:
+            key = name.lower()
+            if key in seen:
+                continue
+            seen.add(key)
+            deduped.append(name)
+        return deduped
 
     def extract_tag_groups(self, content: str) -> dict[str, list[str]]:
         """Extract tag groups keyed by field name (Genre/Vibe/Style/Mood/Type)."""
@@ -374,6 +440,7 @@ class SearchBlob:
     venue_address: str | None = None
     venue_city: str | None = None
     artists: list[str] = field(default_factory=list)
+    participants: list[str] = field(default_factory=list)
     tags: list[str] = field(default_factory=list)
     genre_tags: list[str] = field(default_factory=list)
     vibe_tags: list[str] = field(default_factory=list)
@@ -400,6 +467,7 @@ class SearchBlob:
             "venue_address": self.venue_address,
             "venue_city": self.venue_city,
             "artists": self.artists,
+            "participants": self.participants,
             "tags": self.tags,
             "genre_tags": self.genre_tags,
             "vibe_tags": self.vibe_tags,
@@ -465,6 +533,9 @@ class SearchBlobBuilder:
 
         # Extract collections
         artists = self.field_extractor.extract_artists(main_content)
+        participants = self.field_extractor.extract_participants(main_content)
+        if not artists and participants:
+            artists = participants
         tag_groups = self.field_extractor.extract_tag_groups(main_content)
         tags = self.field_extractor.flatten_tag_groups(tag_groups)
         type_tags = tag_groups.get("type_tags", [])
@@ -491,6 +562,7 @@ class SearchBlobBuilder:
             venue_address=venue_info.address,
             venue_city=venue_city,
             artists=artists,
+            participants=participants or artists,
             tags=tags,
             genre_tags=tag_groups.get("genre_tags", []),
             vibe_tags=tag_groups.get("vibe_tags", []),

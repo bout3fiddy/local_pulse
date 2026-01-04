@@ -18,6 +18,7 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
+from apps.enrichment.repositories.poster_repository import PosterProcessingState
 from apps.enrichment.services.enrichment_service import PipelineResult, StageResult
 from apps.enrichment.services.pipeline_stage import PipelineStage
 
@@ -261,6 +262,14 @@ def pubsub_client():
 
     worker = MagicMock()
     worker.stats = {"successful": 0, "failed": 0}
+    worker.poster_repository = MagicMock()
+    worker.poster_repository.get_processing_state = AsyncMock(
+        return_value=PosterProcessingState(
+            status="pending_enrichment",
+            compiled_pulse_script=None,
+            compiled_at=None,
+        )
+    )
 
     app.dependency_overrides[verify_pubsub_token] = lambda: True
     app.dependency_overrides[get_enrichment_service] = lambda: service

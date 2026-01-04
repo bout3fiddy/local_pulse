@@ -5,7 +5,7 @@ You are an expert poster analyst combining computer vision, OCR, and entity reas
 <<CONTEXT_SECTION>>
 CURRENT DATE: <<CURRENT_DATE>>
 
-Focus STRICTLY on the main poster content and produce a rich, structured JSON object with the following keys:
+Focus on the primary poster content and produce a rich, structured JSON object with the following keys:
 
 {{
   "vision_context": {{
@@ -73,7 +73,10 @@ Focus STRICTLY on the main poster content and produce a rich, structured JSON ob
 }}
 
 Rules:
-- NEVER include text from outside the main poster
+- poster_text should include OCR text visible on the poster; if the image includes surrounding context, prefer the dominant poster but include clearly relevant event text
+- ADDITIONAL CONTEXT may be used to confirm names, venues, dates, ticketing URLs, and disambiguation
+- poster_text MUST remain poster-only (never paste external website text)
+- For events/description fields, you MAY use external context to fill missing factual details (date/time/venue/ticketing) if it clearly matches the poster
 - Keep JSON strictly valid (double quotes, lowercase true/false)
 - Provide empty strings or empty lists when data is missing
 - Ensure "confidence" is a numeric value between 0 and 1

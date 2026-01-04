@@ -46,6 +46,12 @@ from apps.enrichment.services.entity_cache import EntityCache
 from apps.enrichment.services.entity_enrichment_runner import EntityEnrichmentRunner
 from apps.enrichment.services.entity_ranker import EntityRanker
 from apps.enrichment.services.entity_validator import EntityValidator
+from apps.enrichment.services.non_music_providers import (
+    EventPlatformEnrichmentProvider,
+    InstagramEnrichmentProvider,
+    WebsiteMetadataEnrichmentProvider,
+    WikipediaEnrichmentProvider,
+)
 from apps.enrichment.services.spotify_provider import (
     SpotifyEnrichmentProvider,  # Used in _create_default_registry
 )
@@ -191,9 +197,14 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
             except Exception as e:
                 logger.warning(f"   Spotify not available: {e}")
 
-        # OCP: Future providers can be added here:
-        # if config.bandcamp_api_key:
-        #     registry.register(BandcampEnrichmentProvider(...))
+        # Lightweight non-music providers (URL-based, low-cost)
+        registry.register(InstagramEnrichmentProvider())
+        registry.register(EventPlatformEnrichmentProvider())
+        registry.register(WebsiteMetadataEnrichmentProvider())
+        registry.register(WikipediaEnrichmentProvider())
+
+        # OCP: Future providers can be added here
+        # registry.register(BandcampEnrichmentProvider(...))
 
         return registry
 

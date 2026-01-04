@@ -331,7 +331,7 @@ curl -X POST https://ingestion-api-940133235587.europe-west1.run.app/api/v1/inge
 3. **Step 1**: Extracts SSCD embedding for deduplication
 4. **Step 2**: Checks for visual duplicates in database (95%+ similarity)
 5. **Step 3**: Stores poster in Cloud Storage
-6. **Step 4**: Saves metadata + embedding to database (status: pending_pre_enrichment)
+6. **Step 4**: Saves metadata + embedding to database (status: pending_enrichment)
 7. **Step 5**: **Triggers enrichment worker**
    - **Production**: Publishes to Pub/Sub topic `poster-enrichment`
    - **Local Mode**: Calls enrichment worker directly via HTTP POST

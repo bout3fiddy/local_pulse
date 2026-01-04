@@ -10,7 +10,10 @@ from apps.shared.constants import DEFAULT_VENUE_CONFIDENCE, VENUE_ENTITY_TYPES
 
 @pytest.mark.asyncio
 async def test_lookup_and_update_venue_skips_without_api_key() -> None:
-    with patch("apps.frontend.services.venue_service.get_google_places_api_key", return_value=None):
+    with (
+        patch("apps.frontend.services.venue_service.get_venue_provider", return_value="google_places"),
+        patch("apps.frontend.services.venue_service.get_google_places_api_key", return_value=None),
+    ):
         result = await lookup_and_update_venue(
             conn=MagicMock(),
             poster_id="poster-1",
@@ -36,11 +39,14 @@ async def test_lookup_and_update_venue_updates_entity() -> None:
     }
 
     extractor = MagicMock()
+    extractor.provider = MagicMock()
+    extractor.provider.value = "google_places"
     extractor.search_places = AsyncMock(return_value=[fake_place])
 
     with (
+        patch("apps.frontend.services.venue_service.get_venue_provider", return_value="google_places"),
         patch("apps.frontend.services.venue_service.get_google_places_api_key", return_value="key"),
-        patch("apps.frontend.services.venue_service.GooglePlacesExtractor", return_value=extractor),
+        patch("apps.frontend.services.venue_service.create_places_extractor", return_value=extractor),
     ):
         result = await lookup_and_update_venue(
             conn=mock_conn,

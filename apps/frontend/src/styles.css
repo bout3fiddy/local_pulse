@@ -13,10 +13,10 @@
      ============================================ */
 
   /* Background colors */
-  --color-bg-primary: #FFF8F0;
-  --color-bg-secondary: #F4EDE4;
-  --color-bg-tertiary: #ECE2D7;
-  --color-bg-disabled: #E8E2DA;
+  --color-bg-primary: #FAFFFD;
+  --color-bg-secondary: #F5FAF8;
+  --color-bg-tertiary: #EBF0EE;
+  --color-bg-disabled: #E5EAEA;
 
   /* Foreground colors */
   --color-fg-primary: #2B2A28;

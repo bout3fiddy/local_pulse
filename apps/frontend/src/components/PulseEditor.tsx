@@ -134,16 +134,16 @@ function PulseEditor(props: PulseEditorProps) {
       </div>
 
       {/* Editor Split View */}
-      <div class="flex-1 flex flex-col md:flex-row overflow-hidden">
+      <div class="pulse-editor-split">
         {/* Textarea Panel */}
-        <div class="flex-1 flex flex-col border-b md:border-b-0 md:border-r border-border min-h-[40vh] md:min-h-0">
-          <div class="px-4 py-2 bg-bg-tertiary border-b border-border">
-            <span class="font-mono text-xs font-bold text-fg-tertiary uppercase tracking-wider">
+        <div class="pulse-editor-panel pulse-editor-panel--markdown">
+          <div class="pulse-editor-panel-header">
+            <span class="pulse-editor-panel-label">
               MARKDOWN
             </span>
           </div>
           <textarea
-            class="flex-1 w-full p-4 bg-bg-primary text-fg-primary font-mono text-sm leading-relaxed resize-none focus:outline-none placeholder:text-fg-tertiary"
+            class="pulse-editor-textarea"
             value={content()}
             onInput={handleInput}
             placeholder="Write your pulse script here..."
@@ -152,13 +152,13 @@ function PulseEditor(props: PulseEditorProps) {
         </div>
 
         {/* Preview Panel */}
-        <div class="flex-1 flex flex-col overflow-hidden min-h-[40vh] md:min-h-0">
-          <div class="px-4 py-2 bg-bg-tertiary border-b border-border">
-            <span class="font-mono text-xs font-bold text-fg-tertiary uppercase tracking-wider">
+        <div class="pulse-editor-panel pulse-editor-panel--preview">
+          <div class="pulse-editor-panel-header">
+            <span class="pulse-editor-panel-label">
               PREVIEW
             </span>
           </div>
-          <div class="flex-1 overflow-y-auto p-4 bg-bg-secondary">
+          <div class="pulse-editor-preview-content">
             <PulseScriptRenderer
               markdown={content()}
               class="max-w-none"

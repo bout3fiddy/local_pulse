@@ -38,6 +38,24 @@ class TestHasUsefulContent:
 
         assert validator.has_useful_content(enriched) is False
 
+    def test_social_media_url_is_useful(self, validator):
+        """Entity with social media URL is useful."""
+        enriched = {"social_media": {"website": "https://example.com"}}
+
+        assert validator.has_useful_content(enriched) is True
+
+    def test_google_places_address_is_useful(self, validator):
+        """Entity with venue address is useful."""
+        enriched = {"google_places": {"address": "Main St 1"}}
+
+        assert validator.has_useful_content(enriched) is True
+
+    def test_known_urls_is_useful(self, validator):
+        """Entity with known URLs is useful."""
+        enriched = {"known_urls": {"instagram": "https://instagram.com/test"}}
+
+        assert validator.has_useful_content(enriched) is True
+
     def test_empty_data_is_not_useful(self, validator):
         """Empty enrichment data is not useful."""
         assert validator.has_useful_content({}) is False

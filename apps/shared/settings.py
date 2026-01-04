@@ -36,6 +36,9 @@ DEFAULT_SPOTIFY_WEB_BASE_URL = "https://open.spotify.com"
 DEFAULT_SPOTIFY_EMBED_BASE_URL = "https://open.spotify.com/embed"
 DEFAULT_GOOGLE_MAPS_BASE_URL = "https://maps.google.com/maps"
 DEFAULT_GOOGLE_MAPS_API_BASE_URL = "https://maps.googleapis.com/maps/api"
+DEFAULT_OPENSTREETMAP_BASE_URL = "https://www.openstreetmap.org"
+DEFAULT_PHOTON_API_URL = "http://localhost:2322"
+DEFAULT_WIKIPEDIA_API_URL = "https://en.wikipedia.org/api/rest_v1/page/summary"
 
 # Storage defaults.
 DEFAULT_POSTER_STORAGE_DIR_LOCAL = "storage/posters"
@@ -54,9 +57,24 @@ DEFAULT_TOP_N_SIMILAR = 5
 # Enrichment defaults.
 DEFAULT_TEXT_MODEL = "google/gemini-2.5-flash-preview-05-20"
 DEFAULT_MULTIMODAL_MODEL = "google/gemini-2.5-flash-lite-preview-09-2025"
+DEFAULT_SCRAPER_MODEL = "google/gemini-2.5-flash-lite-preview-09-2025"
 DEFAULT_BATCH_SIZE = 40
 DEFAULT_POLLING_INTERVAL_SECONDS = 60
 DEFAULT_SPOTIFY_TIMEOUT_SECONDS = 30
+DEFAULT_COMPILER_MAX_TOKENS = 3000
+DEFAULT_CONSOLIDATION_MAX_TOKENS = 1400
+DEFAULT_SCRAPER_MAX_TOKENS = 1200
+DEFAULT_VISION_MAX_TOKENS = 2500
+DEFAULT_VENUE_PROVIDER = "google_places"
+DEFAULT_PHOTON_TIMEOUT_SECONDS = 10.0
+DEFAULT_PHOTON_LANGUAGE = "en"
+DEFAULT_WIKIPEDIA_TIMEOUT_SECONDS = 6.0
+DEFAULT_WEBSITE_METADATA_TIMEOUT_SECONDS = 6.0
+
+# OpenRouter retry defaults.
+DEFAULT_OPENROUTER_MAX_RETRIES = 2
+DEFAULT_OPENROUTER_RETRY_BACKOFF_BASE_SECONDS = 0.5
+DEFAULT_OPENROUTER_RETRY_BACKOFF_MAX_SECONDS = 4.0
 
 # Pub/Sub defaults.
 DEFAULT_GCP_TOPIC = "poster-enrichment"
@@ -174,6 +192,10 @@ class Settings(BaseSettings):
         DEFAULT_GOOGLE_PLACES_API_URL,
         description="Google Places searchText API endpoint.",
     )
+    photon_api_url: str = Field(
+        DEFAULT_PHOTON_API_URL,
+        description="Photon geocoder API base URL (OpenStreetMap).",
+    )
     openrouter_api_url: str = Field(
         DEFAULT_OPENROUTER_API_URL,
         description="OpenRouter chat completions endpoint.",
@@ -193,6 +215,15 @@ class Settings(BaseSettings):
     google_maps_api_base_url: str = Field(
         DEFAULT_GOOGLE_MAPS_API_BASE_URL,
         description="Google Maps API base URL for static maps/requests.",
+    )
+    openstreetmap_base_url: str = Field(
+        DEFAULT_OPENSTREETMAP_BASE_URL,
+        description="OpenStreetMap base URL used for link generation.",
+    )
+    wikipedia_api_url: str = Field(
+        DEFAULT_WIKIPEDIA_API_URL,
+        description="Wikipedia REST summary API base URL.",
+        validation_alias="WIKIPEDIA_API_URL",
     )
 
     # ---------------------------------------------------------------------
@@ -313,10 +344,73 @@ class Settings(BaseSettings):
         default_factory=lambda: get_secret("TEXT_MODEL") or DEFAULT_TEXT_MODEL,
         description="Text model for synthesis/compilation.",
     )
+    scraper_model: str | None = Field(
+        default_factory=lambda: get_secret("SCRAPER_MODEL") or DEFAULT_SCRAPER_MODEL,
+        description="Cheap model for scraper consolidation.",
+    )
     multimodal_model: str | None = Field(
         default_factory=lambda: get_secret("MULTIMODAL_MODEL") or DEFAULT_MULTIMODAL_MODEL,
         description="Vision model for poster analysis.",
         validation_alias=AliasChoices("MULTIMODAL_MODEL", "VISION_MODEL"),
+    )
+    compiler_max_tokens: int = Field(
+        DEFAULT_COMPILER_MAX_TOKENS,
+        description="Max output tokens for compiler LLM calls (>=1).",
+        ge=1,
+        validation_alias=AliasChoices("COMPILER_MAX_TOKENS", "MAX_COMPILER_TOKENS"),
+    )
+    consolidation_max_tokens: int = Field(
+        DEFAULT_CONSOLIDATION_MAX_TOKENS,
+        description="Max output tokens for consolidation LLM calls (>=1).",
+        ge=1,
+        validation_alias=AliasChoices("CONSOLIDATION_MAX_TOKENS", "MAX_CONSOLIDATION_TOKENS"),
+    )
+    scraper_max_tokens: int = Field(
+        DEFAULT_SCRAPER_MAX_TOKENS,
+        description="Max output tokens for scraper consolidation LLM calls (>=1).",
+        ge=1,
+        validation_alias=AliasChoices("SCRAPER_MAX_TOKENS", "MAX_SCRAPER_TOKENS"),
+    )
+    vision_max_tokens: int = Field(
+        DEFAULT_VISION_MAX_TOKENS,
+        description="Max output tokens for vision LLM calls (>=1).",
+        ge=1,
+        validation_alias=AliasChoices("VISION_MAX_TOKENS", "MAX_VISION_TOKENS"),
+    )
+    openrouter_max_retries: int = Field(
+        DEFAULT_OPENROUTER_MAX_RETRIES,
+        description="Max retries for OpenRouter API calls (>=0).",
+        ge=0,
+        validation_alias=AliasChoices("OPENROUTER_MAX_RETRIES", "MAX_OPENROUTER_RETRIES"),
+    )
+    openrouter_retry_backoff_base_seconds: float = Field(
+        DEFAULT_OPENROUTER_RETRY_BACKOFF_BASE_SECONDS,
+        description="Base backoff seconds for OpenRouter retries (>=0).",
+        ge=0,
+        validation_alias=AliasChoices(
+            "OPENROUTER_RETRY_BACKOFF_BASE_SECONDS", "OPENROUTER_RETRY_BACKOFF_BASE"
+        ),
+    )
+    openrouter_retry_backoff_max_seconds: float = Field(
+        DEFAULT_OPENROUTER_RETRY_BACKOFF_MAX_SECONDS,
+        description="Max backoff seconds for OpenRouter retries (>=0).",
+        ge=0,
+        validation_alias=AliasChoices(
+            "OPENROUTER_RETRY_BACKOFF_MAX_SECONDS", "OPENROUTER_RETRY_BACKOFF_MAX"
+        ),
+    )
+    venue_provider: str = Field(
+        DEFAULT_VENUE_PROVIDER,
+        description="Venue lookup provider identifier (google_places or photon).",
+    )
+    photon_timeout_seconds: float = Field(
+        DEFAULT_PHOTON_TIMEOUT_SECONDS,
+        description="Photon geocoder request timeout in seconds (>0).",
+        gt=0,
+    )
+    photon_language: str | None = Field(
+        DEFAULT_PHOTON_LANGUAGE,
+        description="Photon geocoder language hint (e.g., en, nl, de).",
     )
     google_places_api_key: str | None = Field(
         default_factory=lambda: get_secret("GOOGLE_PLACES_API_KEY"),
@@ -334,6 +428,18 @@ class Settings(BaseSettings):
         DEFAULT_SPOTIFY_TIMEOUT_SECONDS,
         description="Spotify API timeout in seconds (>0).",
         gt=0,
+    )
+    website_metadata_timeout_seconds: float = Field(
+        DEFAULT_WEBSITE_METADATA_TIMEOUT_SECONDS,
+        description="Website metadata request timeout in seconds (>0).",
+        gt=0,
+        validation_alias="WEBSITE_METADATA_TIMEOUT_SECONDS",
+    )
+    wikipedia_timeout_seconds: float = Field(
+        DEFAULT_WIKIPEDIA_TIMEOUT_SECONDS,
+        description="Wikipedia summary request timeout in seconds (>0).",
+        gt=0,
+        validation_alias="WIKIPEDIA_TIMEOUT_SECONDS",
     )
     batch_size: int = Field(
         DEFAULT_BATCH_SIZE,

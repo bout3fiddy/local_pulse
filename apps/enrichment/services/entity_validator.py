@@ -32,13 +32,40 @@ class EntityValidator:
         """
         Check if enriched content is useful based on having concrete data.
 
-        Entities with valid Spotify profiles are considered useful.
-        Entities without Spotify data are filtered out.
+        Entities with reliable URLs (Spotify, website, social media, venue data)
+        are considered useful. This keeps non-music entities in the pipeline.
 
         @param enriched_data: Enriched entity data dictionary
         @return: True if content has useful Spotify data
         """
-        return bool(enriched_data.get("spotify", {}).get("url"))
+        if enriched_data.get("spotify", {}).get("url"):
+            return True
+
+        social_media = enriched_data.get("social_media", {})
+        if isinstance(social_media, dict):
+            for value in social_media.values():
+                if isinstance(value, dict) and value.get("url"):
+                    return True
+                if isinstance(value, str) and value.startswith("http"):
+                    return True
+
+        google_places = enriched_data.get("google_places", {})
+        if isinstance(google_places, dict) and (
+            google_places.get("website")
+            or google_places.get("websiteUri")
+            or google_places.get("google_maps_uri")
+            or google_places.get("formattedAddress")
+            or google_places.get("address")
+        ):
+            return True
+
+        known_urls = enriched_data.get("known_urls", {})
+        if isinstance(known_urls, dict):
+            for url in known_urls.values():
+                if isinstance(url, str) and url.startswith("http"):
+                    return True
+
+        return False
 
     def is_title_match(self, entity_name: str, event_title: str) -> bool:
         """

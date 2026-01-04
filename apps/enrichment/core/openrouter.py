@@ -25,8 +25,11 @@ Example Usage:
     print(response)
 """
 
+import asyncio
 import json
 import logging
+import random
+import time
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -43,6 +46,9 @@ logger = logging.getLogger(__name__)
 
 # Constants
 DEFAULT_TIMEOUT_SECONDS = 30.0
+JITTER_MAX_FRACTION = 0.25
+RETRYABLE_STATUS_CODES = {408, 429, 500, 502, 503, 504}
+_SYSTEM_RANDOM = random.SystemRandom()
 
 
 # =============================================================================
@@ -285,6 +291,9 @@ class OpenRouterClient:
         api_key: str | None = None,
         model: str | None = None,
         timeout: float = DEFAULT_TIMEOUT_SECONDS,
+        max_retries: int | None = None,
+        retry_backoff_base_seconds: float | None = None,
+        retry_backoff_max_seconds: float | None = None,
         cost_tracker: CostTrackerProtocol | None = None,
         response_parser: ResponseParser | None = None,
     ) -> None:
@@ -316,6 +325,17 @@ class OpenRouterClient:
         self.api_key = resolved_api_key
         self.model = resolved_model
         self.timeout = timeout
+        self.max_retries = settings.openrouter_max_retries if max_retries is None else max_retries
+        self.retry_backoff_base_seconds = (
+            settings.openrouter_retry_backoff_base_seconds
+            if retry_backoff_base_seconds is None
+            else retry_backoff_base_seconds
+        )
+        self.retry_backoff_max_seconds = (
+            settings.openrouter_retry_backoff_max_seconds
+            if retry_backoff_max_seconds is None
+            else retry_backoff_max_seconds
+        )
 
         # Dependencies (DIP: injected or lazy-loaded)
         self._cost_tracker = cost_tracker
@@ -333,6 +353,40 @@ class OpenRouterClient:
 
             self._cost_tracker = get_global_cost_tracker()
         return self._cost_tracker
+
+    def _should_retry_status(self, status_code: int) -> bool:
+        """Return True when an HTTP status should be retried."""
+        return status_code in RETRYABLE_STATUS_CODES
+
+    def _compute_backoff_seconds(self, attempt: int) -> float:
+        """
+        Compute exponential backoff with jitter.
+
+        @param attempt: Zero-based attempt counter
+        @return: Backoff duration in seconds
+        """
+        base = max(self.retry_backoff_base_seconds, 0.0)
+        backoff = min(base * (2**attempt), self.retry_backoff_max_seconds)
+        jitter = (
+            _SYSTEM_RANDOM.uniform(0.0, min(JITTER_MAX_FRACTION, backoff)) if backoff > 0 else 0.0
+        )
+        return backoff + jitter
+
+    def _sleep_with_backoff(self, attempt: int, reason: str) -> None:
+        """Sleep for computed backoff time with logging."""
+        delay = self._compute_backoff_seconds(attempt)
+        if delay <= 0:
+            return
+        logger.warning(f"Retrying OpenRouter request ({reason}) in {delay:.2f}s...")
+        time.sleep(delay)
+
+    async def _sleep_with_backoff_async(self, attempt: int, reason: str) -> None:
+        """Async sleep for computed backoff time with logging."""
+        delay = self._compute_backoff_seconds(attempt)
+        if delay <= 0:
+            return
+        logger.warning(f"Retrying OpenRouter request ({reason}) in {delay:.2f}s...")
+        await asyncio.sleep(delay)
 
     def generate_text(
         self,
@@ -485,35 +539,58 @@ class OpenRouterClient:
             prompt, base64_image, self.model, max_tokens, temperature
         )
 
-        try:
-            response = self._session.post(
-                OPENROUTER_API_URL,
-                headers=headers,
-                json=payload,
-                timeout=self.timeout,
-            )
+        last_error: str | None = None
+        attempts = max(self.max_retries, 0) + 1
 
-            if response.status_code != HTTP_OK:
-                error_msg = f"Multimodal API request failed with status {response.status_code}: {response.text}"
-                logger.error(error_msg)
-                raise OpenRouterAPIError(error_msg)
+        for attempt in range(attempts):
+            try:
+                response = self._session.post(
+                    OPENROUTER_API_URL,
+                    headers=headers,
+                    json=payload,
+                    timeout=self.timeout,
+                )
 
-            return response.json()
+                if response.status_code != HTTP_OK:
+                    error_msg = (
+                        "Multimodal API request failed with status "
+                        f"{response.status_code}: {response.text}"
+                    )
+                    last_error = error_msg
+                    logger.error(error_msg)
+                    if attempt < attempts - 1 and self._should_retry_status(response.status_code):
+                        self._sleep_with_backoff(attempt, f"HTTP {response.status_code}")
+                        continue
+                    raise OpenRouterAPIError(error_msg)
 
-        except requests.exceptions.Timeout:
-            error_msg = f"Multimodal API request timeout ({self.timeout}s)"
-            logger.error(error_msg)
-            raise OpenRouterAPIError(error_msg) from None
+                try:
+                    return response.json()
+                except json.JSONDecodeError as e:
+                    error_msg = f"Invalid JSON response from multimodal API: {e}"
+                    last_error = error_msg
+                    logger.error(error_msg)
+                    if attempt < attempts - 1:
+                        self._sleep_with_backoff(attempt, "invalid_json")
+                        continue
+                    raise OpenRouterAPIError(error_msg) from e
 
-        except requests.exceptions.RequestException as e:
-            error_msg = f"Multimodal API request failed: {e}"
-            logger.error(error_msg)
-            raise OpenRouterAPIError(error_msg) from e
+            except requests.exceptions.Timeout:
+                last_error = f"Multimodal API request timeout ({self.timeout}s)"
+                logger.error(last_error)
+                if attempt < attempts - 1:
+                    self._sleep_with_backoff(attempt, "timeout")
+                    continue
+                raise OpenRouterAPIError(last_error) from None
 
-        except json.JSONDecodeError as e:
-            error_msg = f"Invalid JSON response from multimodal API: {e}"
-            logger.error(error_msg)
-            raise OpenRouterAPIError(error_msg) from e
+            except requests.exceptions.RequestException as e:
+                last_error = f"Multimodal API request failed: {e}"
+                logger.error(last_error)
+                if attempt < attempts - 1:
+                    self._sleep_with_backoff(attempt, "request_exception")
+                    continue
+                raise OpenRouterAPIError(last_error) from e
+
+        raise OpenRouterAPIError(last_error or "Multimodal API request failed")
 
     def _track_multimodal_cost(
         self,
@@ -593,37 +670,57 @@ class OpenRouterClient:
         headers = self._request_builder.build_headers()
         payload = self._request_builder.build_payload(query, self.model, max_tokens, temperature)
 
-        try:
-            response = self._session.post(
-                OPENROUTER_API_URL,
-                headers=headers,
-                json=payload,
-                timeout=self.timeout,
-            )
+        last_error: str | None = None
+        attempts = max(self.max_retries, 0) + 1
 
-            if response.status_code != HTTP_OK:
-                error_msg = (
-                    f"API request failed with status {response.status_code}: {response.text}"
+        for attempt in range(attempts):
+            try:
+                response = self._session.post(
+                    OPENROUTER_API_URL,
+                    headers=headers,
+                    json=payload,
+                    timeout=self.timeout,
                 )
-                logger.error(error_msg)
-                raise OpenRouterAPIError(error_msg)
 
-            return response.json()
+                if response.status_code != HTTP_OK:
+                    error_msg = (
+                        f"API request failed with status {response.status_code}: {response.text}"
+                    )
+                    last_error = error_msg
+                    logger.error(error_msg)
+                    if attempt < attempts - 1 and self._should_retry_status(response.status_code):
+                        self._sleep_with_backoff(attempt, f"HTTP {response.status_code}")
+                        continue
+                    raise OpenRouterAPIError(error_msg)
 
-        except requests.exceptions.Timeout:
-            error_msg = f"API request timeout ({self.timeout}s)"
-            logger.error(error_msg)
-            raise OpenRouterAPIError(error_msg) from None
+                try:
+                    return response.json()
+                except json.JSONDecodeError as e:
+                    error_msg = f"Invalid JSON response from API: {e}"
+                    last_error = error_msg
+                    logger.error(error_msg)
+                    if attempt < attempts - 1:
+                        self._sleep_with_backoff(attempt, "invalid_json")
+                        continue
+                    raise OpenRouterAPIError(error_msg) from e
 
-        except requests.exceptions.RequestException as e:
-            error_msg = f"API request failed: {e}"
-            logger.error(error_msg)
-            raise OpenRouterAPIError(error_msg) from e
+            except requests.exceptions.Timeout:
+                last_error = f"API request timeout ({self.timeout}s)"
+                logger.error(last_error)
+                if attempt < attempts - 1:
+                    self._sleep_with_backoff(attempt, "timeout")
+                    continue
+                raise OpenRouterAPIError(last_error) from None
 
-        except json.JSONDecodeError as e:
-            error_msg = f"Invalid JSON response from API: {e}"
-            logger.error(error_msg)
-            raise OpenRouterAPIError(error_msg) from e
+            except requests.exceptions.RequestException as e:
+                last_error = f"API request failed: {e}"
+                logger.error(last_error)
+                if attempt < attempts - 1:
+                    self._sleep_with_backoff(attempt, "request_exception")
+                    continue
+                raise OpenRouterAPIError(last_error) from e
+
+        raise OpenRouterAPIError(last_error or "API request failed")
 
     async def _make_request_async(
         self,
@@ -643,37 +740,59 @@ class OpenRouterClient:
         headers = self._request_builder.build_headers()
         payload = self._request_builder.build_payload(query, self.model, max_tokens, temperature)
 
-        try:
-            async with httpx.AsyncClient(timeout=self.timeout) as client:
-                response = await client.post(
-                    OPENROUTER_API_URL,
-                    headers=headers,
-                    json=payload,
-                )
+        last_error: str | None = None
+        attempts = max(self.max_retries, 0) + 1
 
-            if response.status_code != HTTP_OK:
-                error_msg = (
-                    f"API request failed with status {response.status_code}: {response.text}"
-                )
-                logger.error(error_msg)
-                raise OpenRouterAPIError(error_msg)
+        async with httpx.AsyncClient(timeout=self.timeout) as client:
+            for attempt in range(attempts):
+                try:
+                    response = await client.post(
+                        OPENROUTER_API_URL,
+                        headers=headers,
+                        json=payload,
+                    )
 
-            return response.json()
+                    if response.status_code != HTTP_OK:
+                        error_msg = f"API request failed with status {response.status_code}: {response.text}"
+                        last_error = error_msg
+                        logger.error(error_msg)
+                        if attempt < attempts - 1 and self._should_retry_status(
+                            response.status_code
+                        ):
+                            await self._sleep_with_backoff_async(
+                                attempt, f"HTTP {response.status_code}"
+                            )
+                            continue
+                        raise OpenRouterAPIError(error_msg)
 
-        except httpx.TimeoutException:
-            error_msg = f"API request timeout ({self.timeout}s)"
-            logger.error(error_msg)
-            raise OpenRouterAPIError(error_msg) from None
+                    try:
+                        return response.json()
+                    except ValueError as e:
+                        error_msg = f"Invalid JSON response from API: {e}"
+                        last_error = error_msg
+                        logger.error(error_msg)
+                        if attempt < attempts - 1:
+                            await self._sleep_with_backoff_async(attempt, "invalid_json")
+                            continue
+                        raise OpenRouterAPIError(error_msg) from e
 
-        except httpx.RequestError as e:
-            error_msg = f"API request failed: {e}"
-            logger.error(error_msg)
-            raise OpenRouterAPIError(error_msg) from e
+                except httpx.TimeoutException:
+                    last_error = f"API request timeout ({self.timeout}s)"
+                    logger.error(last_error)
+                    if attempt < attempts - 1:
+                        await self._sleep_with_backoff_async(attempt, "timeout")
+                        continue
+                    raise OpenRouterAPIError(last_error) from None
 
-        except ValueError as e:
-            error_msg = f"Invalid JSON response from API: {e}"
-            logger.error(error_msg)
-            raise OpenRouterAPIError(error_msg) from e
+                except httpx.RequestError as e:
+                    last_error = f"API request failed: {e}"
+                    logger.error(last_error)
+                    if attempt < attempts - 1:
+                        await self._sleep_with_backoff_async(attempt, "request_exception")
+                        continue
+                    raise OpenRouterAPIError(last_error) from e
+
+        raise OpenRouterAPIError(last_error or "API request failed")
 
     def _track_cost(
         self,

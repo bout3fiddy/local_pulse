@@ -64,3 +64,41 @@ async def test_append_spotify_sections_skips_persist_when_no_urls() -> None:
     assert updated_doc == BASE_DOC
     assert count == 0
     conn.execute.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_append_spotify_sections_adds_headliner_section(monkeypatch: pytest.MonkeyPatch) -> None:
+    conn = AsyncMock()
+    updater = ContextDocumentUpdater(DummyPool(conn))
+
+    monkeypatch.setattr(
+        updater_module,
+        "append_spotify_section",
+        lambda doc, name, data: doc + f"\n=== SPOTIFY: {name} ===",
+    )
+
+    enriched_entities = [
+        {
+            "name": "Headliner",
+            "entity_type": "musical_performer",
+            "importance_score": 0.9,
+            "spotify": {"url": SPOTIFY_URL},
+        },
+        {
+            "name": "Support",
+            "entity_type": "musical_performer",
+            "importance_score": 0.2,
+            "spotify": {"url": "https://open.spotify.com/artist/xyz"},
+        },
+    ]
+
+    updated_doc, count = await updater.append_spotify_sections(
+        poster_id=POSTER_ID,
+        context_document=BASE_DOC,
+        enriched_entities=enriched_entities,
+    )
+
+    assert count == 2
+    assert "=== HEADLINER ===" in updated_doc
+    assert "Name: Headliner" in updated_doc
+    assert f"Spotify URL: {SPOTIFY_URL}" in updated_doc

@@ -282,7 +282,7 @@ async def get_poster_status(
     Used by upload modal to poll until enrichment completes.
     Returns status and whether poster is ready to view.
 
-    Status flow: pending_pre_enrichment → pending_enrichment → enriched → compiled
+    Status flow: pending_enrichment → enriched → compiled
     """
     # Validate UUID format before database query
     try:
@@ -319,7 +319,7 @@ async def get_poster_status(
 
             status = row["status"]
             is_ready = status in ("enriched", "compiled")
-            is_processing = status in ("pending_pre_enrichment", "pending_enrichment")
+            is_processing = status == "pending_enrichment"
             is_rejected = row["is_safe"] is False
 
             return JSONResponse(

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildSpotifyEmbedUrl, detectEmbed, EMBED_PATTERNS, renderSpotifyEmbed, SPOTIFY_COMPACT_HEIGHT, SPOTIFY_FULL_HEIGHT } from './embeds';
+import { buildSpotifyEmbedUrl, detectEmbed, EMBED_PATTERNS, normalizeSpotifyUrl, renderSpotifyEmbed, SPOTIFY_COMPACT_HEIGHT, SPOTIFY_FULL_HEIGHT } from './embeds';
 
 describe('buildSpotifyEmbedUrl', () => {
   it('returns embed URL for artist link', () => {
@@ -114,11 +114,23 @@ describe('EMBED_PATTERNS', () => {
     expect(EMBED_PATTERNS.spotify.test('https://open.spotify.com/track/abc123')).toBe(true);
     expect(EMBED_PATTERNS.spotify.test('https://open.spotify.com/album/abc123')).toBe(true);
     expect(EMBED_PATTERNS.spotify.test('https://open.spotify.com/playlist/abc123')).toBe(true);
+    expect(EMBED_PATTERNS.spotify.test('https://open.spotify.com/embed/artist/abc123')).toBe(true);
   });
 
   it('youtube pattern matches valid URLs', () => {
     expect(EMBED_PATTERNS.youtube.test('https://www.youtube.com/watch?v=abc123')).toBe(true);
     expect(EMBED_PATTERNS.youtube.test('https://youtu.be/abc123')).toBe(true);
+  });
+});
+
+describe('normalizeSpotifyUrl', () => {
+  it('normalizes embed URLs to canonical artist URLs', () => {
+    const url = 'https://open.spotify.com/embed/artist/abc123?utm_source=generator';
+    expect(normalizeSpotifyUrl(url)).toBe('https://open.spotify.com/artist/abc123');
+  });
+
+  it('returns null for non-spotify URLs', () => {
+    expect(normalizeSpotifyUrl('https://example.com')).toBeNull();
   });
 });
 

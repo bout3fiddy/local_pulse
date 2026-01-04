@@ -48,6 +48,7 @@ from apps.enrichment.services.enrichment_service import (
     PipelineResult,
     PipelineStage,
 )
+from apps.enrichment.utils.metrics import get_metrics_snapshot, increment_metric
 from apps.shared.fastapi_app import configure_logging, create_app
 from apps.shared.settings import settings
 
@@ -282,6 +283,7 @@ async def health() -> dict[str, object]:
         "status": "healthy",
         "worker_initialized": _worker is not None,
         "service_initialized": _enrichment_service is not None,
+        "metrics": get_metrics_snapshot(),
     }
 
 
@@ -320,6 +322,12 @@ async def pubsub_push_handler(
             return {"status": "ignored", "reason": "missing_poster_id"}
 
         logger.info(f"📨 Received Pub/Sub message for poster_id={poster_id}")
+
+        state = await worker.poster_repository.get_processing_state(poster_id)
+        if state.is_compiled():
+            increment_metric("duplicate_pubsub")
+            logger.info("Skipping duplicate Pub/Sub run for compiled poster_id=%s", poster_id)
+            return {"status": "ignored", "reason": "already_compiled"}
 
         # Run the pipeline (SRP: business logic is in service, not here)
         result = await service.run_pipeline(poster_id)
