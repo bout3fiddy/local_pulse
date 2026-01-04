@@ -52,26 +52,6 @@ def get_google_places_api_key(*, warn_if_missing: bool = True) -> str | None:
     return key
 
 
-def get_venue_provider() -> str:
-    """Get venue lookup provider identifier."""
-    return settings.venue_provider
-
-
-def get_photon_api_url() -> str:
-    """Get Photon API base URL."""
-    return settings.photon_api_url
-
-
-def get_photon_timeout_seconds() -> float:
-    """Get Photon request timeout in seconds."""
-    return settings.photon_timeout_seconds
-
-
-def get_photon_language() -> str | None:
-    """Get Photon language hint."""
-    return settings.photon_language
-
-
 def get_settings() -> Settings:
     """Get shared settings with frontend-specific validation/logging."""
     resolved = get_shared_settings()

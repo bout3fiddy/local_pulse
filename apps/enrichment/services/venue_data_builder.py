@@ -2,42 +2,13 @@
 Venue data normalization helpers.
 
 Purpose:
-    Normalize provider-specific place data (Google Places, Photon)
+    Normalize provider-specific place data (Google Places)
     into a shared venue data shape for storage and rendering.
 """
 
 from __future__ import annotations
 
 from typing import Any
-
-from apps.shared.constants import OPENSTREETMAP_BASE
-
-OSM_TYPE_MAP: dict[str, str] = {
-    "N": "node",
-    "W": "way",
-    "R": "relation",
-    "node": "node",
-    "way": "way",
-    "relation": "relation",
-}
-
-
-def _normalize_osm_type(osm_type: str | None) -> str | None:
-    if not osm_type:
-        return None
-    normalized = OSM_TYPE_MAP.get(osm_type)
-    if normalized:
-        return normalized
-    return osm_type.lower()
-
-
-def _build_osm_url(osm_type: str | None, osm_id: str | int | None) -> str | None:
-    if not osm_type or not osm_id:
-        return None
-    normalized_type = _normalize_osm_type(str(osm_type))
-    if not normalized_type:
-        return None
-    return f"{OPENSTREETMAP_BASE}/{normalized_type}/{osm_id}"
 
 
 def _select_display_name(place: dict[str, Any], fallback_name: str | None) -> str:
@@ -88,12 +59,6 @@ def build_venue_data(
     elif editorial_summary is None:
         editorial_summary = place.get("editorial_summary", "")
 
-    osm_id = place.get("osm_id")
-    osm_type = place.get("osm_type")
-    osm_url = place.get("osm_url") or place.get("openstreetmap_url")
-    if not osm_url:
-        osm_url = _build_osm_url(osm_type, osm_id)
-
     provider_value = place.get("provider") or provider
 
     result: dict[str, Any] = {
@@ -136,13 +101,6 @@ def build_venue_data(
     )
     if city:
         result["city"] = city
-
-    if osm_id is not None:
-        result["osm_id"] = osm_id
-    if osm_type:
-        result["osm_type"] = osm_type
-    if osm_url:
-        result["osm_url"] = osm_url
 
     if provider_value:
         result["provider"] = provider_value

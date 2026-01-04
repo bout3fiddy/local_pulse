@@ -73,7 +73,7 @@ class VenueNameNormalizer:
         return self._parse_city_from_address(venue_result)
 
     def _extract_city_from_direct_fields(self, venue_result: dict[str, Any]) -> str | None:
-        """Extract city from direct fields (OSM/Photon style)."""
+        """Extract city from direct fields when present in venue payloads."""
         for key in ("city", "town", "village", "municipality", "locality"):
             value = venue_result.get(key)
             if isinstance(value, str) and value.strip():

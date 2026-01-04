@@ -85,10 +85,6 @@ def format_venue_data(google_places: dict[str, Any]) -> str:
     if rating and user_count:
         lines.append(f"\n  Rating: {rating}/5 ({user_count} reviews)")
 
-    osm_url = google_places.get("osm_url") or google_places.get("openstreetmap_url")
-    if osm_url:
-        lines.append(f"\n  OpenStreetMap: {osm_url}")
-
     return "".join(lines)
 
 

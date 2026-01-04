@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "../static/css/design-system/components/_auth.css";
+@import "../static/css/design-system/components/_autocomplete.css";
 @import "../static/css/design-system/components/_search-modal.css";
 @import "../static/css/design-system/components/_profile-menu.css";
 @import "../static/css/design-system/components/_consent-modal.css";

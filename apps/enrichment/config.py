@@ -49,10 +49,6 @@ class WorkerConfig:
     @param google_places_api_key: Google Places API key
     @param spotify_client_id: Spotify API client ID
     @param spotify_client_secret: Spotify API client secret
-    @param venue_provider: Venue lookup provider identifier
-    @param photon_api_url: Photon geocoder API base URL
-    @param photon_timeout_seconds: Photon geocoder timeout in seconds
-    @param photon_language: Photon geocoder language hint
     @param scraper_model: Cheap model for scraper consolidation
     @param compiler_max_tokens: Max tokens for compiler output
     @param consolidation_max_tokens: Max tokens for consolidation output
@@ -78,10 +74,6 @@ class WorkerConfig:
     google_places_api_key: str | None = None
     spotify_client_id: str | None = None
     spotify_client_secret: str | None = None
-    venue_provider: str = settings.venue_provider
-    photon_api_url: str = settings.photon_api_url
-    photon_timeout_seconds: float = settings.photon_timeout_seconds
-    photon_language: str | None = settings.photon_language
 
     # LLM output limits
     compiler_max_tokens: int = settings.compiler_max_tokens
@@ -125,10 +117,8 @@ class WorkerConfig:
         providers = []
         if self.spotify_client_id and self.spotify_client_secret:
             providers.append("spotify")
-        if self.venue_provider == "google_places" and self.google_places_api_key:
+        if self.google_places_api_key:
             providers.append("google_places")
-        if self.venue_provider == "photon":
-            providers.append("photon")
         return providers
 
 
@@ -157,10 +147,6 @@ def load_config() -> WorkerConfig:
         google_places_api_key=settings.google_places_api_key,
         spotify_client_id=settings.spotify_client_id,
         spotify_client_secret=settings.spotify_client_secret,
-        venue_provider=settings.venue_provider,
-        photon_api_url=settings.photon_api_url,
-        photon_timeout_seconds=settings.photon_timeout_seconds,
-        photon_language=settings.photon_language,
         # Spotify API timeouts (configurable via environment)
         spotify_timeout_seconds=settings.spotify_timeout_seconds,
         # LLM output limits

@@ -1,9 +1,11 @@
 import { createSignal, createMemo, createEffect, onCleanup, For, Show } from 'solid-js';
 import type { StepProps } from './types';
 import { Button, Input } from '@/components/ui';
+import AutocompleteInput, { type AutocompleteSuggestion } from '@/components/ui/AutocompleteInput';
 import StepNavigation from './StepNavigation';
 import { updateDraft, createDraft, uploadDraftImage } from '@lib/api/drafts';
 import { showError } from '@stores/toast';
+import { fetchVenueSuggestions, type VenueSuggestion } from '@/lib/api';
 
 interface StepMetadataProps extends StepProps {
   draftId: string | null;
@@ -158,6 +160,34 @@ function StepMetadata(props: StepMetadataProps) {
     }
   };
 
+  const buildAutocompleteSuggestion = (
+    suggestion: VenueSuggestion,
+  ): AutocompleteSuggestion => {
+    const name = suggestion.name?.trim() ?? '';
+    const address = suggestion.address?.trim() ?? '';
+    const title = name || address || suggestion.label;
+    const subtitle = name && address ? address : undefined;
+    const value = address || title;
+
+    return {
+      value,
+      title,
+      subtitle,
+    };
+  };
+
+  const fetchVenueAutocomplete = async (
+    query: string,
+  ): Promise<AutocompleteSuggestion[]> => {
+    try {
+      const results = await fetchVenueSuggestions(query);
+      return results.map(buildAutocompleteSuggestion);
+    } catch {
+      // Autocomplete is optional; allow manual entry if lookup fails.
+      return [];
+    }
+  };
+
   const canProceed = () => {
     return !ticketUrlError() && !urlInputError();
   };
@@ -295,17 +325,17 @@ function StepMetadata(props: StepMetadataProps) {
           </Show>
         </div>
 
-        <Input
-          id="location-hint"
-          type="text"
-          label="Location Hint"
+        <AutocompleteInput
+          id="venue-address"
+          label="Venue Address"
           value={props.state.locationHint}
-          onInput={(e) => {
+          onValueChange={(value) => {
             markDirty();
-            props.onUpdate({ locationHint: (e.target as HTMLInputElement).value });
+            props.onUpdate({ locationHint: value });
           }}
-          placeholder="City, Country"
-          hint="City or neighborhood to help find the venue"
+          fetchSuggestions={fetchVenueAutocomplete}
+          placeholder="Start typing an address..."
+          hint="Autocomplete from venue data (or type manually if unsure)"
         />
 
         <div>

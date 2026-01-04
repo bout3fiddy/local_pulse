@@ -21,7 +21,6 @@ SPOTIFY_WEB_BASE = settings.spotify_web_base_url
 SPOTIFY_EMBED_BASE = settings.spotify_embed_base_url
 GOOGLE_MAPS_BASE = settings.google_maps_base_url
 GOOGLE_MAPS_API_BASE = settings.google_maps_api_base_url
-OPENSTREETMAP_BASE = settings.openstreetmap_base_url
 
 # HTTP Status Codes
 HTTP_OK = 200
@@ -147,8 +146,8 @@ SPOTIFY_CLI_QUICK_SEARCH_LIMIT = 5  # CLI default artist search limit
 GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS = 15.0  # Request timeout in seconds
 GOOGLE_PLACES_DEFAULT_MAX_RESULTS = 20  # Maximum results per search
 GOOGLE_PLACES_API_MAX_RESULTS = 20  # Maximum allowed by Google Places API
-PHOTON_DEFAULT_TIMEOUT_SECONDS = 10.0  # Request timeout in seconds
-PHOTON_DEFAULT_MAX_RESULTS = 10  # Maximum results per search
+VENUE_AUTOCOMPLETE_MIN_QUERY_LENGTH = 3  # Minimum chars before querying providers
+VENUE_AUTOCOMPLETE_MAX_RESULTS = 6  # Max suggestions returned for autocomplete
 
 # Website scraper configuration
 WEBSITE_SCRAPER_TIMEOUT_SECONDS = 10  # Request timeout in seconds

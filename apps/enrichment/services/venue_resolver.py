@@ -7,7 +7,7 @@ Purpose:
 
 Responsibilities:
     - Orchestrate venue finding via VenueFinder
-    - Resolve venues via provider APIs (Google Places, Photon)
+    - Resolve venues via Google Places
     - Store venue entities to database
     - Handle caching of venue lookup data
 

@@ -107,7 +107,6 @@ def append_google_places_section(
     rating = places_data.get("rating", 0)
     review_count = places_data.get("user_rating_count", 0) or places_data.get("userRatingCount", 0)
     google_maps_uri = places_data.get("google_maps_uri", "") or places_data.get("googleMapsUri", "")
-    osm_url = places_data.get("osm_url", "") or places_data.get("openstreetmap_url", "")
     editorial_summary = places_data.get("editorial_summary", "")
     venue_types = places_data.get("types", [])
 
@@ -127,8 +126,6 @@ def append_google_places_section(
             section_parts.append(f"Rating: {rating}/5")
     if google_maps_uri:
         section_parts.append(f"Google Maps: {google_maps_uri}")
-    if osm_url:
-        section_parts.append(f"OpenStreetMap: {osm_url}")
     if editorial_summary:
         section_parts.append(f"Description: {editorial_summary}")
     if venue_types:

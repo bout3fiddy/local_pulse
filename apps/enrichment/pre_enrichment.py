@@ -43,7 +43,7 @@ import asyncpg
 from apps.enrichment.config import WorkerConfig
 from apps.enrichment.core.base_processor import BaseEnrichmentProcessor
 from apps.enrichment.core.openrouter import OpenRouterClient
-from apps.enrichment.extractors.places_factory import PlacesProviderError, create_places_extractor
+from apps.enrichment.extractors.google_places_extractor import GooglePlacesExtractor
 from apps.enrichment.protocols import (
     ContentModeratorProtocol,
     VenueResolverProtocol,
@@ -156,16 +156,10 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
 
             # Initialize venue lookup extractor (optional)
             places_extractor = None
-            try:
-                places_extractor = create_places_extractor(
-                    config.venue_provider,
-                    google_places_api_key=config.google_places_api_key,
-                    photon_api_url=config.photon_api_url,
-                    photon_timeout_seconds=config.photon_timeout_seconds,
-                    photon_language=config.photon_language,
-                )
-            except PlacesProviderError as e:
-                logger.warning(f"Venue provider not available: {e}")
+            if config.google_places_api_key:
+                places_extractor = GooglePlacesExtractor(api_key=config.google_places_api_key)
+            else:
+                logger.warning("Google Places API key not configured; skipping venue lookup")
             self.venue_resolver = VenueResolver(db_pool, places_extractor)
 
         if vision_storage is not None:

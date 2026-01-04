@@ -8,7 +8,6 @@ Purpose:
 Components:
     - BaseAPIExtractor: Abstract base class with shared functionality
     - GooglePlacesExtractor: Google Places API for venue information
-    - PhotonExtractor: Photon (OpenStreetMap) for venue lookup
     - SpotifyExtractor: Spotify API for music and artist data (facade)
     - SpotifyResultParser: Transforms Spotify API responses (SRP compliance)
     - SpotifyTokenManager: Manages Spotify credentials (SRP compliance)
@@ -20,7 +19,7 @@ Design Principles:
     - Cost-optimized: Only essential enrichment sources
 
 NOTE: Web search (Exa) has been removed for cost optimization.
-      Enrichment now uses Spotify + venue lookup providers (Google Places, Photon).
+      Enrichment now uses Spotify + Google Places for venue lookup.
 """
 
 import logging
@@ -32,7 +31,6 @@ from .base_extractor import (
     ExtractorError,
 )
 from .google_places_extractor import GooglePlacesExtractor
-from .photon_extractor import PhotonExtractor
 from .spotify_extractor import SpotifyExtractor
 from .spotify_result_parser import SpotifyResultParser
 from .spotify_token_manager import SpotifyConfigurationError, SpotifyTokenManager
@@ -48,7 +46,6 @@ __all__ = [
     "APIRequestError",
     # Extractors
     "GooglePlacesExtractor",
-    "PhotonExtractor",
     "SpotifyExtractor",
     # Spotify components (SRP compliance)
     "SpotifyResultParser",

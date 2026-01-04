@@ -24,6 +24,7 @@ from apps.frontend.api import (
     poster_routes,
     static_routes,
     user_routes,
+    venue_routes,
 )
 from apps.frontend.api.route_constants import STATIC_CACHE_CONTROL, STATIC_PATH_PREFIXES
 from apps.frontend.config import get_settings
@@ -128,6 +129,7 @@ app.include_router(like_routes.router)
 app.include_router(event_routes.router)
 app.include_router(filter_routes.router)
 app.include_router(edit_routes.router)
+app.include_router(venue_routes.router)
 app.include_router(health_routes.router)
 
 

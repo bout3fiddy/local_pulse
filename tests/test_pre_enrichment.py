@@ -39,7 +39,7 @@ class MockVisionAnalysisResult:
 def mock_db_pool() -> MagicMock:
     """Mock database connection pool."""
     pool = MagicMock()
-    conn = AsyncMock()
+    conn = MagicMock()
     conn.execute = AsyncMock()
     conn.fetch = AsyncMock(return_value=[])
     conn.fetchrow = AsyncMock(return_value=None)
@@ -51,7 +51,7 @@ def mock_db_pool() -> MagicMock:
         async def __aexit__(self, *args: Any) -> None:
             return None
 
-    conn.transaction.return_value = TransactionContextManager()
+    conn.transaction = MagicMock(return_value=TransactionContextManager())
 
     class AcquireContextManager:
         async def __aenter__(self) -> AsyncMock:

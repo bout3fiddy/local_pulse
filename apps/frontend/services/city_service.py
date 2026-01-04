@@ -112,7 +112,7 @@ def extract_city_from_google_places(google_places: dict[str, Any]) -> str | None
     1. addressComponents (New Google Places format)
     2. address_components (old format)
     3. Parse from formatted address
-    4. Direct city/town/village fields (OSM/Photon)
+    4. Direct city/town/village fields (fallback)
 
     @type google_places: Dict[str, Any]
     @param google_places: Venue lookup data dict
