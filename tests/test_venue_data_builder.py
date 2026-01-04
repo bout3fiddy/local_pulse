@@ -23,23 +23,3 @@ def test_build_venue_data_from_google_places() -> None:
     assert result["website"] == "https://paradiso.nl"
     assert result["user_rating_count"] == 5000
     assert result["provider"] == "google_places"
-
-
-def test_build_venue_data_from_photon() -> None:
-    place = {
-        "name": "TivoliVredenburg",
-        "address": "Vredenburgkade 11, 3511 WC Utrecht",
-        "city": "Utrecht",
-        "osm_id": 123456,
-        "osm_type": "relation",
-        "provider": "photon",
-    }
-
-    result = build_venue_data(place, {"name": "TivoliVredenburg"}, provider="photon")
-
-    assert result["name"] == "TivoliVredenburg"
-    assert result["city"] == "Utrecht"
-    assert result["osm_id"] == 123456
-    assert result["osm_type"] == "relation"
-    assert result["osm_url"].endswith("/relation/123456")
-    assert result["provider"] == "photon"

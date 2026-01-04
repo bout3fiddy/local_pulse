@@ -1,0 +1,78 @@
+"""Tests for venue autocomplete service."""
+
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+from apps.frontend.services.venue_autocomplete_service import (
+    build_venue_suggestions,
+    fetch_venue_suggestions,
+)
+
+
+def test_build_venue_suggestions_builds_label_and_dedupes() -> None:
+    places = [
+        {"name": "Venue One", "address": "Main Street 1"},
+        {"name": "venue one", "address": "Main Street 1"},
+        {"displayName": {"text": "Second Place"}, "formattedAddress": "Side Rd 2"},
+    ]
+
+    suggestions = build_venue_suggestions(places, provider="google_places")
+
+    assert len(suggestions) == 2
+    assert suggestions[0]["label"] == "Venue One - Main Street 1"
+    assert suggestions[0]["provider"] == "google_places"
+    assert suggestions[1]["label"] == "Second Place - Side Rd 2"
+
+
+@pytest.mark.asyncio
+async def test_fetch_venue_suggestions_returns_normalized_results() -> None:
+    extractor = MagicMock()
+    extractor.search_places = AsyncMock(return_value=[{"name": "Venue", "address": "Street 9"}])
+
+    with patch(
+        "apps.frontend.services.venue_autocomplete_service.get_google_places_api_key",
+        return_value="key",
+    ), patch(
+        "apps.frontend.services.venue_autocomplete_service.GooglePlacesExtractor",
+        return_value=extractor,
+    ):
+        suggestions = await fetch_venue_suggestions(query="Venue", max_results=3)
+
+    extractor.search_places.assert_awaited_once_with(query="Venue", max_results=3)
+    assert suggestions == [
+        {
+            "name": "Venue",
+            "address": "Street 9",
+            "label": "Venue - Street 9",
+            "place_id": None,
+            "provider": "google_places",
+        }
+    ]
+
+
+@pytest.mark.asyncio
+async def test_fetch_venue_suggestions_returns_empty_on_search_error() -> None:
+    extractor = MagicMock()
+    extractor.search_places = AsyncMock(side_effect=RuntimeError("boom"))
+
+    with patch(
+        "apps.frontend.services.venue_autocomplete_service.get_google_places_api_key",
+        return_value="key",
+    ), patch(
+        "apps.frontend.services.venue_autocomplete_service.GooglePlacesExtractor",
+        return_value=extractor,
+    ):
+        suggestions = await fetch_venue_suggestions(query="Venue", max_results=3)
+
+    assert suggestions == []
+
+
+@pytest.mark.asyncio
+async def test_fetch_venue_suggestions_returns_empty_on_missing_api_key() -> None:
+    with patch(
+        "apps.frontend.services.venue_autocomplete_service.get_google_places_api_key",
+        return_value=None,
+    ):
+        suggestions = await fetch_venue_suggestions(query="Venue", max_results=3)
+
+    assert suggestions == []

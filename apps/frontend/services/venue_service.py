@@ -8,15 +8,9 @@ from typing import Any
 
 import asyncpg
 
-from apps.enrichment.extractors.places_factory import PlacesProviderError, create_places_extractor
+from apps.enrichment.extractors.google_places_extractor import GooglePlacesExtractor
 from apps.enrichment.services.venue_data_builder import build_venue_data
-from apps.frontend.config import (
-    get_google_places_api_key,
-    get_photon_api_url,
-    get_photon_language,
-    get_photon_timeout_seconds,
-    get_venue_provider,
-)
+from apps.frontend.config import get_google_places_api_key
 from apps.shared.constants import DEFAULT_VENUE_CONFIDENCE, VENUE_ENTITY_TYPES
 
 logger = logging.getLogger(__name__)
@@ -37,7 +31,7 @@ async def lookup_and_update_venue(
     place_id: str | None = None,
 ) -> dict[str, Any] | None:
     """
-    Lookup venue using configured provider and update entities table.
+    Lookup venue using Google Places and update entities table.
 
     @param conn: Database connection
     @param poster_id: UUID of the poster
@@ -46,29 +40,18 @@ async def lookup_and_update_venue(
     @param place_id: Optional Google Places place_id
     @return: Venue data if found, None otherwise
     """
-    provider = get_venue_provider()
-    api_key = get_google_places_api_key(warn_if_missing=provider == "google_places")
+    api_key = get_google_places_api_key(warn_if_missing=True)
 
     query = _build_places_query(venue_name.strip(), venue_address.strip())
     if not query:
         logger.warning("No venue query provided")
         return None
 
-    try:
-        extractor = create_places_extractor(
-            provider,
-            google_places_api_key=api_key,
-            photon_api_url=get_photon_api_url(),
-            photon_timeout_seconds=get_photon_timeout_seconds(),
-            photon_language=get_photon_language(),
-        )
-    except PlacesProviderError as e:
-        logger.warning("Venue lookup not configured: %s", e)
+    if not api_key:
+        logger.warning("Google Places API key missing; venue lookup disabled")
         return None
 
-    if not extractor:
-        logger.warning("No venue lookup provider available")
-        return None
+    extractor = GooglePlacesExtractor(api_key=api_key)
 
     places = await extractor.search_places(query=query, max_results=1)
 
@@ -81,8 +64,7 @@ async def lookup_and_update_venue(
     if place_id:
         place["place_id"] = place_id
 
-    provider_value = getattr(getattr(extractor, "provider", None), "value", None)
-    venue_data = build_venue_data(place, {"name": venue_name}, provider=provider_value)
+    venue_data = build_venue_data(place, {"name": venue_name}, provider="google_places")
 
     entity_name = venue_data.get("name") or venue_name
     await conn.execute(

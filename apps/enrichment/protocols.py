@@ -67,7 +67,7 @@ class ContentModeratorProtocol(Protocol):
 
 
 class PlacesExtractorProtocol(Protocol):
-    """Protocol for venue lookup extractors (Google Places, Photon)."""
+    """Protocol for venue lookup extractors (Google Places)."""
 
     provider: APIProvider
 

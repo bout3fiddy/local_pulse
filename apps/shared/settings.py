@@ -36,8 +36,6 @@ DEFAULT_SPOTIFY_WEB_BASE_URL = "https://open.spotify.com"
 DEFAULT_SPOTIFY_EMBED_BASE_URL = "https://open.spotify.com/embed"
 DEFAULT_GOOGLE_MAPS_BASE_URL = "https://maps.google.com/maps"
 DEFAULT_GOOGLE_MAPS_API_BASE_URL = "https://maps.googleapis.com/maps/api"
-DEFAULT_OPENSTREETMAP_BASE_URL = "https://www.openstreetmap.org"
-DEFAULT_PHOTON_API_URL = "http://localhost:2322"
 DEFAULT_WIKIPEDIA_API_URL = "https://en.wikipedia.org/api/rest_v1/page/summary"
 
 # Storage defaults.
@@ -65,9 +63,6 @@ DEFAULT_COMPILER_MAX_TOKENS = 3000
 DEFAULT_CONSOLIDATION_MAX_TOKENS = 1400
 DEFAULT_SCRAPER_MAX_TOKENS = 1200
 DEFAULT_VISION_MAX_TOKENS = 2500
-DEFAULT_VENUE_PROVIDER = "google_places"
-DEFAULT_PHOTON_TIMEOUT_SECONDS = 10.0
-DEFAULT_PHOTON_LANGUAGE = "en"
 DEFAULT_WIKIPEDIA_TIMEOUT_SECONDS = 6.0
 DEFAULT_WEBSITE_METADATA_TIMEOUT_SECONDS = 6.0
 
@@ -192,10 +187,6 @@ class Settings(BaseSettings):
         DEFAULT_GOOGLE_PLACES_API_URL,
         description="Google Places searchText API endpoint.",
     )
-    photon_api_url: str = Field(
-        DEFAULT_PHOTON_API_URL,
-        description="Photon geocoder API base URL (OpenStreetMap).",
-    )
     openrouter_api_url: str = Field(
         DEFAULT_OPENROUTER_API_URL,
         description="OpenRouter chat completions endpoint.",
@@ -215,10 +206,6 @@ class Settings(BaseSettings):
     google_maps_api_base_url: str = Field(
         DEFAULT_GOOGLE_MAPS_API_BASE_URL,
         description="Google Maps API base URL for static maps/requests.",
-    )
-    openstreetmap_base_url: str = Field(
-        DEFAULT_OPENSTREETMAP_BASE_URL,
-        description="OpenStreetMap base URL used for link generation.",
     )
     wikipedia_api_url: str = Field(
         DEFAULT_WIKIPEDIA_API_URL,
@@ -398,19 +385,6 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices(
             "OPENROUTER_RETRY_BACKOFF_MAX_SECONDS", "OPENROUTER_RETRY_BACKOFF_MAX"
         ),
-    )
-    venue_provider: str = Field(
-        DEFAULT_VENUE_PROVIDER,
-        description="Venue lookup provider identifier (google_places or photon).",
-    )
-    photon_timeout_seconds: float = Field(
-        DEFAULT_PHOTON_TIMEOUT_SECONDS,
-        description="Photon geocoder request timeout in seconds (>0).",
-        gt=0,
-    )
-    photon_language: str | None = Field(
-        DEFAULT_PHOTON_LANGUAGE,
-        description="Photon geocoder language hint (e.g., en, nl, de).",
     )
     google_places_api_key: str | None = Field(
         default_factory=lambda: get_secret("GOOGLE_PLACES_API_KEY"),

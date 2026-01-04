@@ -4,6 +4,7 @@ import json
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+import asyncpg
 
 from apps.frontend.repositories.search_telemetry_repository import (
     SearchTelemetryRepository,
@@ -154,6 +155,48 @@ class TestSearchTelemetryRepository:
         event_properties_arg = call_args[20]
         assert isinstance(event_properties_arg, str)
         assert json.loads(event_properties_arg) == event_properties
+
+    @pytest.mark.asyncio
+    async def test_insert_telemetry_falls_back_when_event_name_missing(
+        self, repository: SearchTelemetryRepository, mock_pool: MagicMock
+    ) -> None:
+        """UndefinedColumnError should trigger legacy insert without event_name."""
+        payload = {
+            "event_name": "event_viewed",
+            "route": "/",
+            "anon_id": "anon-456",
+            "query": "test",
+            "results_count": 0,
+            "status": "success",
+            "error_message": None,
+            "timezone": None,
+            "device_type": None,
+            "browser": None,
+            "language": None,
+            "location": None,
+            "ip_region": None,
+            "referrer": None,
+            "utm_source": None,
+            "utm_medium": None,
+            "utm_campaign": None,
+            "utm_term": None,
+            "utm_content": None,
+            "event_properties": None,
+        }
+        conn = mock_pool.acquire.return_value.__aenter__.return_value
+        conn.execute.side_effect = [
+            asyncpg.exceptions.UndefinedColumnError(
+                'column "event_name" of relation "search_telemetry" does not exist'
+            ),
+            None,
+        ]
+
+        await repository.insert_telemetry(payload)
+
+        assert conn.execute.call_count == 2
+        fallback_query = conn.execute.call_args_list[1][0][0]
+        assert "event_name" not in fallback_query
+        assert repository._supports_extended_schema is False
 
     @pytest.mark.asyncio
     async def test_delete_by_anon_id_executes_delete(
