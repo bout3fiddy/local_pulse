@@ -76,7 +76,7 @@ async function checkPosterStatus(posterId: string, token: string): Promise<Poste
 function StepProgress(props: StepProgressProps) {
   const [phase, setPhase] = createSignal<'uploading' | 'processing' | 'complete' | 'rejected'>('uploading');
   const [statusMessage, setStatusMessage] = createSignal('');
-  let pollInterval: number | null = null;
+  let pollInterval: ReturnType<typeof setInterval> | null = null;
   let pollStartTime: number | null = null;
 
   onMount(async () => {
