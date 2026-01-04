@@ -35,4 +35,5 @@ export interface StepProps {
 
 export interface FlowStepProps extends StepProps {
   onChangeImage: () => void;
+  onEditImage: () => void;
 }

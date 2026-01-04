@@ -2,7 +2,6 @@ import { createSignal, createMemo, createEffect, onCleanup, For, Show } from 'so
 import type { StepProps } from './types';
 import { Button, Input } from '@/components/ui';
 import AutocompleteInput, { type AutocompleteSuggestion } from '@/components/ui/AutocompleteInput';
-import StepNavigation from './StepNavigation';
 import { updateDraft, createDraft, uploadDraftImage } from '@lib/api/drafts';
 import { showError } from '@stores/toast';
 import { fetchVenueSuggestions, type VenueSuggestion } from '@/lib/api';
@@ -11,6 +10,7 @@ interface StepMetadataProps extends StepProps {
   draftId: string | null;
   onDraftSaved: () => void;
   onChangeImage?: () => void;
+  onEditImage?: () => void;
 }
 
 const URL_PATTERN = /^https?:\/\/[^\s/$.?#].[^\s]*$/i;
@@ -183,7 +183,6 @@ function StepMetadata(props: StepMetadataProps) {
       const results = await fetchVenueSuggestions(query);
       return results.map(buildAutocompleteSuggestion);
     } catch {
-      // Autocomplete is optional; allow manual entry if lookup fails.
       return [];
     }
   };
@@ -199,145 +198,29 @@ function StepMetadata(props: StepMetadataProps) {
   };
 
   return (
-    <div class="p-6">
-      <div class="flex items-center justify-between mb-6">
-        <p class="font-mono text-sm text-fg-secondary">
-          Add details to help us extract event information. All fields are optional.
-        </p>
-        <div class="flex items-center gap-2">
-          <Show when={saving()}>
-            <span class="font-mono text-xs text-fg-tertiary animate-pulse">Saving...</span>
-          </Show>
-          <Show when={!saving() && dirty()}>
-            <span class="font-mono text-xs text-accent-gold">Unsaved changes</span>
-          </Show>
-          <Show when={!saving() && lastSaved()}>
-            <span class="font-mono text-xs text-fg-tertiary">
-              Saved at {formatLastSaved()}
-            </span>
-          </Show>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={saveDraft}
-            disabled={!canSave()}
-          >
-            Save Draft
-          </Button>
-        </div>
-      </div>
-
-      <Show when={props.state.previewUrl}>
-        <div class="mb-6 flex items-start gap-4">
-          <div class="w-20 h-28 bg-bg-secondary border border-border flex-shrink-0 overflow-hidden">
-            <img
-              src={props.state.previewUrl!}
-              alt="Preview"
-              class="w-full h-full object-cover"
-            />
-          </div>
-          <div class="flex-1">
-            <p class="font-mono text-sm text-fg-primary truncate mb-2">
-              {props.state.file?.name ?? 'poster.jpg'}
-            </p>
-            <Show when={props.onChangeImage}>
-              <Button variant="ghost" size="sm" onClick={props.onChangeImage}>
-                <svg class="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                </svg>
-                Change Image
-              </Button>
-            </Show>
-          </div>
-        </div>
-      </Show>
-
-      <div class="space-y-4">
+    <div class="px-6 pt-6 flex flex-col h-full">
+      {/* Form Fields */}
+      <div class="flex-1 overflow-y-auto space-y-6 pb-2">
+        {/* Venue Address */}
         <div>
-          <label class="block font-mono text-sm font-medium text-fg-primary mb-1">
-            Event URLs
+          <label class="block font-mono text-sm font-medium text-fg-primary mb-1" for="venue-address">
+            Venue Address <span class="text-accent-red">*</span>
           </label>
-          <p class="font-mono text-xs text-fg-tertiary mb-2">
-            Facebook events, venue websites, or any pages with event details
-          </p>
-          <div class="flex gap-2">
-            <Input
-              id="url-input"
-              type="url"
-              value={urlInput()}
-              onInput={(e) => {
-                setUrlInput((e.target as HTMLInputElement).value);
-                if (!urlTouched()) setUrlTouched(true);
-              }}
-              onBlur={() => setUrlTouched(true)}
-              onKeyDown={handleUrlInputKeyDown}
-              placeholder="https://facebook.com/events/..."
-              class="flex-1"
-              error={urlInputError() ?? undefined}
-            />
-            <Button
-              variant="secondary"
-              onClick={addUrl}
-              disabled={!urlInput().trim() || !!urlInputError()}
-            >
-              Add
-            </Button>
-          </div>
-          <Show when={urlInputError()}>
-            <p class="mt-1 font-mono text-xs text-accent-red">{urlInputError()}</p>
-          </Show>
-          <div class="mt-2 space-y-1">
-            <For each={props.state.urls}>
-              {(url, index) => (
-                <div class="flex items-center gap-2 px-2 py-1 bg-bg-secondary border border-border text-sm font-mono">
-                  <span class="flex-1 truncate text-fg-secondary">{url}</span>
-                  <button
-                    type="button"
-                    onClick={() => removeUrl(index())}
-                    class="text-fg-tertiary hover:text-accent-red"
-                  >
-                    <svg class="size-4" viewBox="0 0 20 20" fill="currentColor">
-                      <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd" />
-                    </svg>
-                  </button>
-                </div>
-              )}
-            </For>
-          </div>
-        </div>
-
-        <div>
-          <Input
-            id="ticket-url"
-            type="url"
-            label="Ticket URL"
-            value={props.state.ticketUrl}
-            onInput={(e) => {
+          <AutocompleteInput
+            id="venue-address"
+            value={props.state.locationHint}
+            onValueChange={(value) => {
               markDirty();
-              props.onUpdate({ ticketUrl: (e.target as HTMLInputElement).value });
+              props.onUpdate({ locationHint: value });
             }}
-            placeholder="https://eventbrite.com/..."
-            hint={ticketUrlError() ? undefined : "Eventbrite, Ticketmaster, or direct ticket purchase link"}
-            error={ticketUrlError() ?? undefined}
+            fetchSuggestions={fetchVenueAutocomplete}
+            placeholder="Start typing an address..."
+            hint="Autocomplete from venue data (or type manually if unsure)"
+            class="!py-2"
           />
-          <Show when={ticketUrlError()}>
-            <p class="mt-1 font-mono text-xs text-accent-red">{ticketUrlError()}</p>
-          </Show>
         </div>
 
-        <AutocompleteInput
-          id="venue-address"
-          label="Venue Address"
-          value={props.state.locationHint}
-          onValueChange={(value) => {
-            markDirty();
-            props.onUpdate({ locationHint: value });
-          }}
-          fetchSuggestions={fetchVenueAutocomplete}
-          placeholder="Start typing an address..."
-          hint="Autocomplete from venue data (or type manually if unsure)"
-        />
-
+        {/* Additional Context */}
         <div>
           <label class="block font-mono text-sm font-medium text-fg-primary mb-1" for="extra-context">
             Additional Context
@@ -349,25 +232,140 @@ function StepMetadata(props: StepMetadataProps) {
               markDirty();
               props.onUpdate({ extraContext: (e.target as HTMLTextAreaElement).value });
             }}
-            placeholder="Any extra info about the event..."
+            placeholder="Artist names, genres, special notes..."
             class="w-full px-3 py-2 bg-bg-secondary border border-border rounded font-mono text-sm text-fg-primary placeholder:text-fg-tertiary focus:border-accent-blue-green focus:outline-none resize-none"
-            rows={3}
+            rows={5}
           />
           <p class="mt-1 font-mono text-xs text-fg-tertiary flex justify-between">
-            <span>Artist names, genres, special notes, etc. (max 5000 chars)</span>
+            <span>Any extra info that helps identify the event</span>
             <span class={props.state.extraContext.length > 5000 ? 'text-accent-red' : ''}>
               {props.state.extraContext.length}/5000
             </span>
           </p>
         </div>
+
+        {/* URLs */}
+        <div class="space-y-3">
+          <div>
+            <label class="block font-mono text-sm font-medium text-fg-primary mb-1">
+              URLs
+            </label>
+            <p class="font-mono text-xs text-fg-tertiary mb-2">
+              Facebook events, venue websites, or any pages with event details
+            </p>
+            <div class="flex gap-2">
+              <Input
+                id="url-input"
+                type="url"
+                value={urlInput()}
+                onInput={(e) => {
+                  setUrlInput((e.target as HTMLInputElement).value);
+                  if (!urlTouched()) setUrlTouched(true);
+                }}
+                onBlur={() => setUrlTouched(true)}
+                onKeyDown={handleUrlInputKeyDown}
+                placeholder="https://facebook.com/events/..."
+                class="flex-1 !py-1.5"
+                error={urlInputError() ?? undefined}
+              />
+              <Button
+                variant="secondary"
+                onClick={addUrl}
+                disabled={!urlInput().trim() || !!urlInputError()}
+              >
+                Add
+              </Button>
+            </div>
+            <Show when={urlInputError()}>
+              <p class="mt-1 font-mono text-xs text-accent-red">{urlInputError()}</p>
+            </Show>
+            <div class="mt-2 space-y-1">
+              <For each={props.state.urls}>
+                {(url, index) => (
+                  <div class="flex items-center gap-2 px-2 py-1 bg-bg-secondary border border-border text-sm font-mono">
+                    <span class="flex-1 truncate text-fg-secondary">{url}</span>
+                    <button
+                      type="button"
+                      onClick={() => removeUrl(index())}
+                      class="text-fg-tertiary hover:text-accent-red"
+                    >
+                      <svg class="size-4" viewBox="0 0 20 20" fill="currentColor">
+                        <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd" />
+                      </svg>
+                    </button>
+                  </div>
+                )}
+              </For>
+            </div>
+          </div>
+
+          {/* Ticket URL */}
+          <div>
+            <label class="block font-mono text-xs text-fg-tertiary mb-1" for="ticket-url">
+              Eventbrite, Ticketmaster, or direct ticket purchase link
+            </label>
+            <Input
+              id="ticket-url"
+              type="url"
+              value={props.state.ticketUrl}
+              onInput={(e) => {
+                markDirty();
+                props.onUpdate({ ticketUrl: (e.target as HTMLInputElement).value });
+              }}
+              placeholder="https://eventbrite.com/..."
+              class="!py-1.5"
+              error={ticketUrlError() ?? undefined}
+            />
+            <Show when={ticketUrlError()}>
+              <p class="mt-1 font-mono text-xs text-accent-red">{ticketUrlError()}</p>
+            </Show>
+          </div>
+        </div>
       </div>
 
-      <StepNavigation
-        onBack={props.onBack}
-        onNext={props.onNext}
-        nextLabel="Upload"
-        nextDisabled={!canProceed()}
-      />
+      {/* Footer with status and actions */}
+      <div class="mt-4 py-4 flex items-center justify-between">
+        {/* Left side: Cancel, Change Image, Save Draft */}
+        <div class="flex items-center gap-3">
+          <Button variant="ghost" size="sm" onClick={props.onClose}>
+            Cancel
+          </Button>
+          <Show when={props.onEditImage}>
+            <Button variant="ghost" size="sm" onClick={props.onEditImage}>
+              Change Image
+            </Button>
+          </Show>
+          <Show when={saving()}>
+            <span class="font-mono text-xs text-fg-tertiary animate-pulse">Saving...</span>
+          </Show>
+          <Show when={!saving() && dirty()}>
+            <span class="font-mono text-xs text-accent-gold">Unsaved</span>
+          </Show>
+          <Show when={!saving() && !dirty() && lastSaved()}>
+            <span class="font-mono text-xs text-fg-tertiary">
+              Saved {formatLastSaved()}
+            </span>
+          </Show>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={saveDraft}
+            disabled={!canSave()}
+          >
+            Save Draft
+          </Button>
+        </div>
+
+        {/* Right side: Upload */}
+        <Button
+          variant="primary"
+          size="sm"
+          onClick={props.onNext}
+          disabled={!canProceed()}
+        >
+          Upload
+        </Button>
+      </div>
     </div>
   );
 }

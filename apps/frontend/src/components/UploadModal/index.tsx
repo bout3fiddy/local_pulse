@@ -41,7 +41,7 @@ function UploadModal(props: UploadModalProps) {
                   when={modal.isAuthenticated()}
                   fallback={<UploadModalAuthFallback onClose={modal.handleClose} />}
                 >
-                  <div class="flex-1 flex overflow-hidden">
+                  <div class="flex-1 flex overflow-hidden relative">
                     <Show
                       when={
                         modal.isMobile() &&
@@ -90,8 +90,10 @@ function UploadModal(props: UploadModalProps) {
                           onDeletePublished={modal.handleDeletePublished}
                           onNewUpload={modal.handleNewUpload}
                           isNewUpload={modal.viewMode() === 'new'}
-                          expandedSection={modal.sidebarExpandedSection}
-                          onExpandedSectionChange={modal.setSidebarExpandedSection}
+                          draftsExpanded={modal.draftsExpanded}
+                          publishedExpanded={modal.publishedExpanded}
+                          onDraftsExpandedChange={modal.setDraftsExpanded}
+                          onPublishedExpandedChange={modal.setPublishedExpanded}
                         />
                       </div>
                     </Show>
@@ -107,6 +109,7 @@ function UploadModal(props: UploadModalProps) {
                           onClose={modal.handleClose}
                           onSkipCrop={modal.handleSkipCrop}
                           onChangeImage={modal.handleChangeImage}
+                          onEditImage={modal.handleEditImage}
                           onDraftSaved={modal.handleDraftSaved}
                           onDraftRemoved={modal.handleDraftRemoved}
                           onViewPoster={modal.handleViewPoster}
@@ -118,6 +121,9 @@ function UploadModal(props: UploadModalProps) {
                     <Show when={!modal.showContent() && !modal.isMobile()}>
                       <UploadModalEmptyState onNewUpload={modal.handleNewUpload} />
                     </Show>
+
+                    {/* Full-width footer border line */}
+                    <div class="absolute bottom-[58px] left-0 right-0 border-t border-border pointer-events-none" />
                   </div>
                 </Show>
               </Dialog.Content>

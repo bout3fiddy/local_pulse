@@ -29,6 +29,7 @@ interface AutocompleteInputProps {
   disabled?: boolean;
   minQueryLength?: number;
   debounceMs?: number;
+  class?: string;
   fetchSuggestions: (query: string) => Promise<AutocompleteSuggestion[]>;
   onValueChange: (value: string) => void;
   onSelectSuggestion?: (suggestion: AutocompleteSuggestion) => void;
@@ -147,6 +148,7 @@ function AutocompleteInput(props: AutocompleteInputProps): JSX.Element {
         value={props.value}
         placeholder={props.placeholder}
         disabled={props.disabled}
+        class={props.class}
         onInput={handleInput}
         onKeyDown={handleKeyDown}
         onFocus={() => {
