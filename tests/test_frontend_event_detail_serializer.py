@@ -50,6 +50,42 @@ def test_build_event_detail_from_search_blob_fields() -> None:
     assert detail.event.pricing == {"free": True}
 
 
+def test_build_event_detail_from_search_blob_participants_fallback() -> None:
+    poster_row = {
+        "poster_id": "poster-3",
+        "file_path": "posters/three.jpg",
+        "status": "compiled",
+        "poster_text": None,
+        "overall_theme": None,
+        "visual_style": None,
+        "atmosphere": None,
+        "target_audience": None,
+        "audience_tags": None,
+        "website_url": None,
+        "website_source": None,
+        "user_provided_urls": None,
+        "ticketing_url": None,
+        "enriched_at": None,
+        "uploaded_by": None,
+        "compiled_pulse_script": None,
+        "search_blob": {
+            "title": "Talk Night",
+            "venue_address": "Main Street 2",
+            "participants": ["Speaker A", "Host B"],
+            "is_recurring": False,
+        },
+    }
+
+    detail = build_event_detail_from_search_blob(
+        poster_row,
+        [],
+        poster_url="https://cdn.test/poster.jpg",
+    )
+
+    assert detail is not None
+    assert detail.event.performers == ["Speaker A", "Host B"]
+
+
 def test_build_event_detail_from_rows_fields() -> None:
     event_row = {
         "poster_id": "poster-2",

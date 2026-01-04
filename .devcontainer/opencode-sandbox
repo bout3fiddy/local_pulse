@@ -22,8 +22,38 @@ if command -v python3 >/dev/null 2>&1; then
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "$SCRIPT_PATH")" && pwd)"
-CONFIG_PATH="${OPENCODE_SANDBOX_CONFIG:-$SCRIPT_DIR/devcontainer.json}"
-WORKSPACE="${OPENCODE_SANDBOX_WORKSPACE:-$PWD}"
+
+resolve_repo_root() {
+  if [[ -n "${LOCAL_PULSE_ROOT:-}" ]]; then
+    echo "$LOCAL_PULSE_ROOT"
+    return
+  fi
+
+  if [[ -f "$SCRIPT_DIR/devcontainer.json" ]]; then
+    echo "$(cd "$SCRIPT_DIR/.." && pwd)"
+    return
+  fi
+
+  local search_dir="$PWD"
+  while [[ "$search_dir" != "/" ]]; do
+    if [[ -f "$search_dir/.devcontainer/devcontainer.json" ]]; then
+      echo "$search_dir"
+      return
+    fi
+    search_dir="$(cd "$search_dir/.." && pwd)"
+  done
+
+  return 1
+}
+
+REPO_ROOT="$(resolve_repo_root)" || {
+  echo "Unable to locate .devcontainer/devcontainer.json."
+  echo "Set LOCAL_PULSE_ROOT or run from within the repo."
+  exit 1
+}
+
+CONFIG_PATH="${OPENCODE_SANDBOX_CONFIG:-$REPO_ROOT/.devcontainer/devcontainer.json}"
+WORKSPACE="${OPENCODE_SANDBOX_WORKSPACE:-$REPO_ROOT}"
 RESET_CONTAINER="${OPENCODE_SANDBOX_RESET:-0}"
 
 if [[ ! -f "$CONFIG_PATH" ]]; then
@@ -37,18 +67,6 @@ if [[ ! -f "$AUTH_FILE" ]]; then
   exit 1
 fi
 
-mkdir -p \
-  "$HOME/.opencode" \
-  "$HOME/.config/opencode" \
-  "$HOME/.config/gh" \
-  "$HOME/.claude" \
-  "$HOME/.cursor" \
-  "$HOME/.codex" \
-  "$HOME/.local/share/opencode" \
-  "$HOME/.local/state"
-
-touch "$HOME/.gitconfig" 2>/dev/null || true
-
 up_args=(--workspace-folder "$WORKSPACE" --config "$CONFIG_PATH")
 if [[ "$RESET_CONTAINER" == "1" ]]; then
   up_args+=(--remove-existing-container)
@@ -56,8 +74,9 @@ fi
 
 "${DEVCONTAINER_CMD[@]}" up "${up_args[@]}"
 
-if [[ $# -eq 0 ]]; then
-  "${DEVCONTAINER_CMD[@]}" exec --workspace-folder "$WORKSPACE" --config "$CONFIG_PATH" opencode
-else
-  "${DEVCONTAINER_CMD[@]}" exec --workspace-folder "$WORKSPACE" --config "$CONFIG_PATH" "$@"
+exec_args=(--workspace-folder "$WORKSPACE" --config "$CONFIG_PATH" opencode-sandbox)
+if [[ $# -gt 0 ]]; then
+  exec_args+=("$@")
 fi
+
+"${DEVCONTAINER_CMD[@]}" exec "${exec_args[@]}"

@@ -268,7 +268,12 @@ class TestOpenRouterClientGenerateText:
     @pytest.fixture
     def client(self) -> OpenRouterClient:
         """Create client with test credentials."""
-        return OpenRouterClient(api_key="test-key", model="test-model")
+        return OpenRouterClient(
+            api_key="test-key",
+            model="test-model",
+            max_retries=0,
+            retry_backoff_base_seconds=0,
+        )
 
     def test_generate_text_success(self, client: OpenRouterClient) -> None:
         """Successful API call should return content."""
@@ -356,6 +361,33 @@ class TestOpenRouterClientGenerateText:
         assert payload["max_tokens"] == 500
         assert payload["temperature"] == 0.5
 
+    def test_generate_text_retries_on_server_error(self) -> None:
+        """Retryable HTTP errors should trigger a retry and succeed if next attempt works."""
+        client = OpenRouterClient(
+            api_key="test-key",
+            model="test-model",
+            max_retries=1,
+            retry_backoff_base_seconds=0,
+        )
+        mock_response_fail = MagicMock()
+        mock_response_fail.status_code = 500
+        mock_response_fail.text = "Internal Server Error"
+        mock_response_ok = MagicMock()
+        mock_response_ok.status_code = 200
+        mock_response_ok.json.return_value = {
+            "choices": [{"message": {"content": "Recovered"}}],
+            "usage": {},
+        }
+
+        with patch.object(
+            client._session, "post", side_effect=[mock_response_fail, mock_response_ok]
+        ) as mock_post:
+            with patch.object(client, "_track_cost"):
+                result = client.generate_text("Test prompt")
+
+        assert result == "Recovered"
+        assert mock_post.call_count == 2
+
 
 class TestOpenRouterClientCostTracking:
     """Tests for cost tracking integration."""
@@ -369,6 +401,8 @@ class TestOpenRouterClientCostTracking:
             api_key="test-key",
             model="test-model",
             cost_tracker=mock_tracker,
+            max_retries=0,
+            retry_backoff_base_seconds=0,
         )
 
     def test_cost_tracker_called_on_success(self, client: OpenRouterClient) -> None:
@@ -462,6 +496,8 @@ class TestOpenRouterClientMultimodal:
             api_key="test-key",
             model="test-model",
             cost_tracker=mock_tracker,
+            max_retries=0,
+            retry_backoff_base_seconds=0,
         )
 
     def test_generate_multimodal_success(self, client: OpenRouterClient) -> None:

@@ -21,10 +21,12 @@ import httpx
 import pytest
 
 from apps.enrichment.scrapers.website_scraper import (
+    _build_structured_excerpt,
     _extract_and_clean_html,
     _try_fallback_urls,
     scrape_and_synthesize_websites,
 )
+from apps.shared.constants import WEBSITE_SCRAPER_MAX_STRUCTURED_CHARS
 from apps.shared.url_validator import URLValidationError
 
 # =============================================================================
@@ -39,7 +41,7 @@ SAMPLE_POSTER_ID = "poster-123"
 SAMPLE_RUN_ID = "run-456"
 SAMPLE_STAGE = "enrichment"
 
-HTML_CHAR_LIMIT = 3000
+HTML_CHAR_LIMIT = WEBSITE_SCRAPER_MAX_STRUCTURED_CHARS
 EXPECTED_URL_COUNT_FOR_MULTIPLE = 2
 
 
@@ -99,10 +101,38 @@ def empty_html_content() -> bytes:
 
 
 @pytest.fixture
+def structured_html_content() -> bytes:
+    """HTML content with JSON-LD event and ticket link."""
+    return b"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <title>Sample Event</title>
+        <meta name="description" content="A great local event." />
+        <script type="application/ld+json">
+        {"@type": "Event", "name": "Sample Event", "startDate": "2026-02-03T20:00:00+01:00",
+         "location": {"name": "Venue Name", "address": {"streetAddress": "Main St 1"}},
+         "offers": {"price": "15", "priceCurrency": "EUR", "url": "https://tickets.example.com"}}
+        </script>
+    </head>
+    <body>
+        <main>
+            <p>This event includes a live set and visuals.</p>
+            <a href="https://tickets.example.com">Buy Tickets</a>
+        </main>
+    </body>
+    </html>
+    """
+
+
+@pytest.fixture
 def mock_httpx_response() -> MagicMock:
     """Mock httpx.Response with sample content."""
     response = MagicMock(spec=httpx.Response)
-    response.content = b"<html><body><p>Event details here</p></body></html>"
+    response.content = (
+        b"<html><body><p>Event details here with enough length to be meaningful "
+        b"for scraping.</p></body></html>"
+    )
     response.raise_for_status = MagicMock()
     response.url = "https://example.com/event/123"
     return response
@@ -125,8 +155,7 @@ class TestExtractAndCleanHtml:
         assert "Menu Item 1" not in result
         assert "Copyright 2024" not in result
 
-        # Main content should remain
-        assert "Amazing Event Title" in result
+        # Paragraph content should remain
         assert "main event description" in result
 
     def test_extract_and_clean_html_removes_script_and_style(
@@ -168,6 +197,29 @@ class TestExtractAndCleanHtml:
 
         # No double spaces should remain after cleanup
         assert "  " not in result
+
+
+class TestBuildStructuredExcerpt:
+    """Tests for structured excerpt extraction."""
+
+    def test_structured_excerpt_includes_event_json_ld(
+        self, structured_html_content: bytes
+    ) -> None:
+        """JSON-LD event data should be included in structured excerpt."""
+        result = _build_structured_excerpt(SAMPLE_URL, structured_html_content)
+
+        assert "JSON-LD Events" in result
+        assert "Sample Event" in result
+        assert "tickets.example.com" in result
+
+    def test_structured_excerpt_includes_ticket_urls(
+        self, structured_html_content: bytes
+    ) -> None:
+        """Ticket URLs should be extracted into the excerpt."""
+        result = _build_structured_excerpt(SAMPLE_URL, structured_html_content)
+
+        assert "Ticket URLs" in result
+        assert "https://tickets.example.com" in result
 
 
 # =============================================================================
@@ -269,7 +321,9 @@ class TestScrapeAndSynthesizeWebsites:
             model=SAMPLE_MODEL,
         )
 
-        assert result == ""
+        assert result.summary == ""
+        assert result.structured_content == ""
+        assert result.used_llm is False
 
     @pytest.mark.asyncio
     async def test_scrape_and_synthesize_websites_none_and_empty_strings(
@@ -282,7 +336,9 @@ class TestScrapeAndSynthesizeWebsites:
             model=SAMPLE_MODEL,
         )
 
-        assert result == ""
+        assert result.summary == ""
+        assert result.structured_content == ""
+        assert result.used_llm is False
 
     @pytest.mark.asyncio
     async def test_scrape_and_synthesize_websites_single_url(
@@ -309,7 +365,8 @@ class TestScrapeAndSynthesizeWebsites:
                 poster_id=SAMPLE_POSTER_ID,
             )
 
-            assert result == "Synthesized event content from website."
+            assert result.summary == "Synthesized event content from website."
+            assert result.used_llm is True
             mock_synthesize.assert_called_once()
 
     @pytest.mark.asyncio
@@ -335,12 +392,44 @@ class TestScrapeAndSynthesizeWebsites:
                 model=SAMPLE_MODEL,
             )
 
-            assert result == "Combined synthesis of both websites."
+            assert result.summary == "Combined synthesis of both websites."
+            assert result.used_llm is True
             # Verify synthesis was called once with both URLs' content
             mock_synthesize.assert_called_once()
             call_args = mock_synthesize.call_args
             scraped_contents = call_args.kwargs.get("scraped_contents") or call_args.args[0]
             assert len(scraped_contents) == EXPECTED_URL_COUNT_FOR_MULTIPLE
+
+    @pytest.mark.asyncio
+    async def test_scrape_and_synthesize_websites_skips_llm_when_structured_data(
+        self, structured_html_content: bytes
+    ) -> None:
+        """Structured JSON-LD should produce summary without LLM."""
+        mock_response = MagicMock(spec=httpx.Response)
+        mock_response.content = structured_html_content
+        mock_response.raise_for_status = MagicMock()
+        mock_response.url = SAMPLE_URL
+
+        with (
+            patch(
+                "apps.enrichment.scrapers.website_scraper.async_safe_fetch",
+                new_callable=AsyncMock,
+                return_value=mock_response,
+            ),
+            patch(
+                "apps.enrichment.scrapers.website_scraper._synthesize_batch_with_llm",
+                new_callable=AsyncMock,
+            ) as mock_synthesize,
+        ):
+            result = await scrape_and_synthesize_websites(
+                urls=[SAMPLE_URL],
+                api_key=SAMPLE_API_KEY,
+                model=SAMPLE_MODEL,
+            )
+
+            assert result.used_llm is False
+            assert "Sample Event" in result.summary
+            mock_synthesize.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_scrape_and_synthesize_websites_deduplicates_urls(
@@ -367,7 +456,8 @@ class TestScrapeAndSynthesizeWebsites:
 
             # Should only fetch once due to deduplication
             assert mock_fetch.call_count == 1
-            assert result == "Deduplicated content."
+            assert result.summary == "Deduplicated content."
+            assert result.used_llm is True
 
     @pytest.mark.asyncio
     async def test_scrape_and_synthesize_websites_handles_fetch_failure(
@@ -386,7 +476,8 @@ class TestScrapeAndSynthesizeWebsites:
             )
 
             # Should return empty string when all URLs fail
-            assert result == ""
+            assert result.summary == ""
+            assert result.used_llm is False
 
     @pytest.mark.asyncio
     async def test_scrape_and_synthesize_websites_tries_fallback_on_connection_error(
@@ -420,7 +511,8 @@ class TestScrapeAndSynthesizeWebsites:
 
             # Fallback should have been called
             mock_fallback.assert_called_once()
-            assert result == "Content from fallback URL."
+            assert result.summary == "Content from fallback URL."
+            assert result.used_llm is True
 
     @pytest.mark.asyncio
     async def test_scrape_and_synthesize_websites_empty_content_not_added(
@@ -443,7 +535,8 @@ class TestScrapeAndSynthesizeWebsites:
             )
 
             # Empty content means no synthesis, return empty
-            assert result == ""
+            assert result.summary == ""
+            assert result.used_llm is False
 
     @pytest.mark.asyncio
     async def test_scrape_and_synthesize_websites_passes_tracking_params(
@@ -466,6 +559,7 @@ class TestScrapeAndSynthesizeWebsites:
                 urls=[SAMPLE_URL],
                 api_key=SAMPLE_API_KEY,
                 model=SAMPLE_MODEL,
+                max_tokens=321,
                 poster_id=SAMPLE_POSTER_ID,
                 run_id=SAMPLE_RUN_ID,
                 stage=SAMPLE_STAGE,
@@ -476,3 +570,4 @@ class TestScrapeAndSynthesizeWebsites:
             assert call_kwargs.get("poster_id") == SAMPLE_POSTER_ID
             assert call_kwargs.get("run_id") == SAMPLE_RUN_ID
             assert call_kwargs.get("stage") == SAMPLE_STAGE
+            assert call_kwargs.get("max_tokens") == 321

@@ -1,7 +1,7 @@
 """
 City Service - City extraction and color generation utilities.
 
-Pure functions for extracting city names from Google Places data
+Pure functions for extracting city names from venue lookup data
 and generating consistent colors for cities.
 """
 
@@ -96,6 +96,9 @@ def _extract_from_formatted_address(address: str) -> str | None:
 def _extract_from_direct_fields(google_places: dict[str, Any]) -> str | None:
     return (
         google_places.get("city")
+        or google_places.get("town")
+        or google_places.get("village")
+        or google_places.get("municipality")
         or google_places.get("locality")
         or google_places.get("administrative_area_level_2")
     )
@@ -103,15 +106,16 @@ def _extract_from_direct_fields(google_places: dict[str, Any]) -> str | None:
 
 def extract_city_from_google_places(google_places: dict[str, Any]) -> str | None:
     """
-    Extract city name from Google Places data.
+    Extract city name from venue lookup data.
 
     Tries multiple strategies to extract the city:
-    1. addressComponents (New API format)
+    1. addressComponents (New Google Places format)
     2. address_components (old format)
     3. Parse from formatted address
+    4. Direct city/town/village fields (OSM/Photon)
 
     @type google_places: Dict[str, Any]
-    @param google_places: Google Places data dict
+    @param google_places: Venue lookup data dict
 
     @rtype: Optional[str]
     @return: City name or None if not found

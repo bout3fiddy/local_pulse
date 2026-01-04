@@ -90,23 +90,30 @@ def append_google_places_section(
     venue_name: str,
     places_data: dict[str, Any],
 ) -> str:
-    """Append Google Places enrichment data as a structured section."""
+    """Append venue lookup data as a structured section."""
     if not places_data:
-        logger.debug("No Google Places data to append for venue: %s", venue_name)
+        logger.debug("No venue lookup data to append for venue: %s", venue_name)
         return context_doc
 
+    provider = places_data.get("provider")
+    header = "GOOGLE_PLACES" if not provider or provider == "google_places" else "VENUE_LOOKUP"
     address = places_data.get("address", "") or places_data.get("formattedAddress", "")
     website = places_data.get("website", "") or places_data.get("websiteUri", "")
-    phone = places_data.get("phone_international", "") or places_data.get(
-        "internationalPhoneNumber", ""
+    phone = (
+        places_data.get("phone", "")
+        or places_data.get("phone_international", "")
+        or places_data.get("internationalPhoneNumber", "")
     )
     rating = places_data.get("rating", 0)
     review_count = places_data.get("user_rating_count", 0) or places_data.get("userRatingCount", 0)
     google_maps_uri = places_data.get("google_maps_uri", "") or places_data.get("googleMapsUri", "")
+    osm_url = places_data.get("osm_url", "") or places_data.get("openstreetmap_url", "")
     editorial_summary = places_data.get("editorial_summary", "")
     venue_types = places_data.get("types", [])
 
-    section_parts = [f"\n\n=== GOOGLE_PLACES: {venue_name} ==="]
+    section_parts = [f"\n\n=== {header}: {venue_name} ==="]
+    if provider and provider != "google_places":
+        section_parts.append(f"Provider: {provider}")
     if address:
         section_parts.append(f"Address: {address}")
     if website:
@@ -120,6 +127,8 @@ def append_google_places_section(
             section_parts.append(f"Rating: {rating}/5")
     if google_maps_uri:
         section_parts.append(f"Google Maps: {google_maps_uri}")
+    if osm_url:
+        section_parts.append(f"OpenStreetMap: {osm_url}")
     if editorial_summary:
         section_parts.append(f"Description: {editorial_summary}")
     if venue_types:

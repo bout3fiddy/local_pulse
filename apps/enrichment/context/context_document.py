@@ -33,6 +33,7 @@ class ContextDocumentBuilder:
         extra_context: str | None = None,
         enriched_entities: list[dict[str, Any]] | None = None,
         website_url: str | None = None,
+        ticketing_url: str | None = None,
         event_page_content: str = "",
     ) -> str:
         """Build a comprehensive Context Document."""
@@ -48,6 +49,7 @@ class ContextDocumentBuilder:
             extra_context=extra_context,
             enriched_entities=enriched_entities,
             website_url=website_url,
+            ticketing_url=ticketing_url,
             event_page_content=event_page_content,
         )
 
@@ -91,6 +93,7 @@ def build_context_document(
     extra_context: str | None = None,
     enriched_entities: list[dict[str, Any]] | None = None,
     website_url: str | None = None,
+    ticketing_url: str | None = None,
     event_page_content: str = "",
 ) -> str:
     """Convenience wrapper for building context documents."""
@@ -107,6 +110,7 @@ def build_context_document(
         extra_context=extra_context,
         enriched_entities=enriched_entities,
         website_url=website_url,
+        ticketing_url=ticketing_url,
         event_page_content=event_page_content,
     )
 

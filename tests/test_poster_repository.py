@@ -180,6 +180,36 @@ class TestPosterRepositoryLoadMetadata:
         assert result["location_hint"] is None
 
 
+class TestPosterRepositoryProcessingState:
+    """Test processing state retrieval."""
+
+    @pytest.mark.asyncio
+    async def test_get_processing_state_found(self, mock_db_pool):
+        repo = PosterRepository(mock_db_pool)
+
+        mock_db_pool._mock_conn.fetchrow.return_value = {
+            "status": "compiled",
+            "compiled_pulse_script": "# Event",
+            "compiled_at": None,
+        }
+
+        result = await repo.get_processing_state("poster-1")
+
+        assert result.status == "compiled"
+        assert result.is_compiled() is True
+
+    @pytest.mark.asyncio
+    async def test_get_processing_state_missing(self, mock_db_pool):
+        repo = PosterRepository(mock_db_pool)
+
+        mock_db_pool._mock_conn.fetchrow.return_value = None
+
+        result = await repo.get_processing_state("poster-1")
+
+        assert result.status is None
+        assert result.is_compiled() is False
+
+
 class TestPosterRepositoryFlushCostMetrics:
     """Test cost metrics flushing functionality."""
 

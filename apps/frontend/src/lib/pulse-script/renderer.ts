@@ -1,6 +1,6 @@
 import type { Tokens, Renderer } from 'marked';
 import { escapeHtml, highlightNumbers, isCTA, isTagKey, KEY_VALUE_PATTERN, sanitizeUrl, EXTERNAL_LINK_REL } from './utils';
-import { detectEmbed, renderSpotifyEmbed, renderYouTubeEmbed, EMBED_PATTERNS, SOCIAL_PATTERNS, SOCIAL_ICONS } from './embeds';
+import { detectEmbed, normalizeSpotifyUrl, renderSpotifyEmbed, renderYouTubeEmbed, EMBED_PATTERNS, SOCIAL_PATTERNS, SOCIAL_ICONS } from './embeds';
 import { renderTags, renderInlineVenueCard } from './entities';
 
 export interface RenderOptions {
@@ -16,12 +16,15 @@ export interface RenderContext {
   options: RenderOptions;
   /** Track whether a Spotify embed has been rendered (for compact mode) */
   spotifyRendered: boolean;
+  /** Track Spotify URLs rendered in the current document to avoid duplicates */
+  spotifyUrlsRendered: Set<string>;
 }
 
 export function createRenderContext(options: RenderOptions = {}): RenderContext {
   return {
     options,
     spotifyRendered: false,
+    spotifyUrlsRendered: new Set<string>(),
   };
 }
 
@@ -54,10 +57,15 @@ export function createRenderer(context?: RenderContext): Partial<Renderer> {
         const embed = detectEmbed(trimmed);
         if (embed) {
           if (embed.type === 'spotify') {
+            const normalized = normalizeSpotifyUrl(trimmed) ?? trimmed;
+            if (ctx.spotifyUrlsRendered.has(normalized)) {
+              return '';
+            }
             // In compact mode, only render the first Spotify embed
             if (ctx.options.compact && ctx.spotifyRendered) {
               return ''; // Skip subsequent Spotify embeds
             }
+            ctx.spotifyUrlsRendered.add(normalized);
             ctx.spotifyRendered = true;
             return renderSpotifyEmbed(trimmed, { compact: ctx.options.compact });
           }
@@ -277,10 +285,15 @@ export function createRenderer(context?: RenderContext): Partial<Renderer> {
 
       const spotifyMatch = href.match(EMBED_PATTERNS.spotify);
       if (spotifyMatch && token.text.toLowerCase() === 'spotify') {
+        const normalized = normalizeSpotifyUrl(href) ?? href;
+        if (ctx.spotifyUrlsRendered.has(normalized)) {
+          return '';
+        }
         // In compact mode, only render the first Spotify embed
         if (ctx.options.compact && ctx.spotifyRendered) {
           return ''; // Skip subsequent Spotify embeds
         }
+        ctx.spotifyUrlsRendered.add(normalized);
         ctx.spotifyRendered = true;
         return renderSpotifyEmbed(href, { compact: ctx.options.compact });
       }

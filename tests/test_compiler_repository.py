@@ -13,7 +13,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from apps.enrichment.repositories.compiler_repository import CompilerRepository
+from apps.enrichment.repositories.compiler_repository import CompilationState, CompilerRepository
 
 
 class TestCompilerRepository:
@@ -121,6 +121,46 @@ class TestCompilerRepository:
         # Assert
         assert result is None
         conn.fetchrow.assert_awaited_once()
+
+    # --- Tests for get_compilation_state ---
+
+    @pytest.mark.asyncio
+    async def test_get_compilation_state_returns_values(
+        self, repository: CompilerRepository, mock_pool: MagicMock
+    ) -> None:
+        """Returns CompilationState with compiled and context timestamps."""
+        poster_id = "test-poster-id"
+        compiled_at = object()
+        context_updated_at = object()
+        conn = mock_pool.acquire.return_value.__aenter__.return_value
+        conn.fetchrow.return_value = {
+            "compiled_pulse_script": "# Script",
+            "compiled_at": compiled_at,
+            "context_updated_at": context_updated_at,
+        }
+
+        result = await repository.get_compilation_state(poster_id)
+
+        assert isinstance(result, CompilationState)
+        assert result.compiled_pulse_script == "# Script"
+        assert result.compiled_at is compiled_at
+        assert result.context_updated_at is context_updated_at
+
+    @pytest.mark.asyncio
+    async def test_get_compilation_state_missing_row(
+        self, repository: CompilerRepository, mock_pool: MagicMock
+    ) -> None:
+        """Returns empty CompilationState when poster not found."""
+        poster_id = "missing-id"
+        conn = mock_pool.acquire.return_value.__aenter__.return_value
+        conn.fetchrow.return_value = None
+
+        result = await repository.get_compilation_state(poster_id)
+
+        assert isinstance(result, CompilationState)
+        assert result.compiled_pulse_script is None
+        assert result.compiled_at is None
+        assert result.context_updated_at is None
 
     @pytest.mark.asyncio
     async def test_load_context_document_empty_field(

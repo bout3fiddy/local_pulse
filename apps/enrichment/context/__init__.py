@@ -6,7 +6,7 @@ the single source of truth for poster/event information.
 
 Enrichment Section Formatters:
     - append_spotify_section: Append Spotify artist data to context document
-    - append_google_places_section: Append Google Places venue data to context document
+    - append_google_places_section: Append venue lookup data to context document
     - append_enrichment_sections: Batch append multiple enrichment sources
 """
 

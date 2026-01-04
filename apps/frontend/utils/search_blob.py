@@ -75,6 +75,13 @@ def get_search_blob_list(search_blob: dict[str, Any], key: str) -> list[str]:
     return []
 
 
+def extract_participants(search_blob: dict[str, Any]) -> list[str]:
+    participants = get_search_blob_list(search_blob, "artists")
+    if participants:
+        return participants
+    return get_search_blob_list(search_blob, "participants")
+
+
 def extract_event_type(search_blob: dict[str, Any]) -> str | None:
     event_type = search_blob.get("event_type")
     if isinstance(event_type, str) and event_type:
@@ -106,7 +113,7 @@ class SearchBlobFields(TypedDict):
 
 
 def extract_search_blob_fields(search_blob: dict[str, Any]) -> SearchBlobFields:
-    performers = search_blob.get("artists", [])
+    performers = extract_participants(search_blob)
     return {
         "title": search_blob.get("title"),
         "venue_name": search_blob.get("venue_name"),
@@ -210,6 +217,7 @@ _safe_int = safe_int
 _get_search_blob_list = get_search_blob_list
 _extract_event_type = extract_event_type
 _extract_atmosphere_tags = extract_atmosphere_tags
+_extract_participants = extract_participants
 _extract_search_blob_fields = extract_search_blob_fields
 _parse_event_datetime = parse_event_datetime
 _parse_event_datetimes = parse_event_datetimes
@@ -220,6 +228,7 @@ __all__ = [
     "deduplicate_datetimes_by_date",
     "safe_int",
     "get_search_blob_list",
+    "extract_participants",
     "extract_event_type",
     "extract_atmosphere_tags",
     "extract_search_blob_fields",

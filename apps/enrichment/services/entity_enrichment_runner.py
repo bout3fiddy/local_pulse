@@ -160,7 +160,16 @@ class EntityEnrichmentRunner:
             "spotify": {},
             "social_media": {},
             "google_places": {},
+            "known_urls": {},
         }
+
+        known_urls = entity.get("known_urls", {})
+        if isinstance(known_urls, dict):
+            enriched["known_urls"] = known_urls
+            for platform, url in known_urls.items():
+                if not url:
+                    continue
+                enriched["social_media"][platform] = url
 
         providers = self._provider_registry.get_providers_for(entity_type)
 
@@ -182,8 +191,26 @@ class EntityEnrichmentRunner:
                     enriched["social_media"]["bandcamp"] = result.provider_data
                 elif result.provider_name == "soundcloud":
                     enriched["social_media"]["soundcloud"] = result.provider_data
+                elif result.provider_name == "instagram":
+                    url = result.provider_data.get("url")
+                    if url:
+                        enriched["social_media"]["instagram"] = url
+                elif result.provider_name == "event_platform":
+                    url = result.provider_data.get("url")
+                    platform = result.provider_data.get("platform") or "event_platform"
+                    if url:
+                        enriched["social_media"][platform] = url
+                elif result.provider_name == "website_metadata":
+                    url = result.provider_data.get("url")
+                    if url:
+                        enriched["social_media"]["website"] = url
+                        enriched["known_urls"]["website"] = url
+                elif result.provider_name == "wikipedia":
+                    url = result.provider_data.get("url")
+                    if url:
+                        enriched["social_media"]["wikipedia"] = url
 
-                if result.description:
+                if result.description and not enriched["description"]:
                     enriched["description"] = result.description
 
             except Exception as exc:

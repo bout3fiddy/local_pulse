@@ -68,6 +68,29 @@ class TestWorkerConfigEnabledProviders:
         )
         assert "google_places" not in config.enabled_providers
 
+    def test_photon_enabled_with_provider(self) -> None:
+        """Photon is enabled when venue_provider is set to photon."""
+        config = WorkerConfig(
+            database_url="postgresql://localhost/test",
+            openrouter_api_key="test-key",
+            venue_provider="photon",
+            photon_api_url="http://localhost:2322",
+        )
+        assert "photon" in config.enabled_providers
+        assert "google_places" not in config.enabled_providers
+
+    def test_google_places_disabled_when_provider_photon(self) -> None:
+        """Google Places is disabled when provider is photon even with API key."""
+        config = WorkerConfig(
+            database_url="postgresql://localhost/test",
+            openrouter_api_key="test-key",
+            venue_provider="photon",
+            google_places_api_key="places-key",
+            photon_api_url="http://localhost:2322",
+        )
+        assert "photon" in config.enabled_providers
+        assert "google_places" not in config.enabled_providers
+
     def test_all_providers_enabled(self) -> None:
         """All providers enabled when all API keys are configured."""
         config = WorkerConfig(

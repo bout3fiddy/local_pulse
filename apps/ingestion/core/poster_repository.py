@@ -18,7 +18,7 @@ from apps.shared.database import register_pgvector
 logger = logging.getLogger(__name__)
 
 STATUS_PENDING = "pending"
-STATUS_PENDING_PRE_ENRICHMENT = "pending_pre_enrichment"
+STATUS_PENDING_ENRICHMENT = "pending_enrichment"
 
 
 @dataclass(frozen=True)
@@ -89,7 +89,7 @@ class PosterRepository:
                 time_interval,
                 STATUS_PENDING,
                 [],
-                STATUS_PENDING_PRE_ENRICHMENT,
+                STATUS_PENDING_ENRICHMENT,
                 embedding_list,
                 DEFAULT_EMBEDDING_MODEL,
                 datetime.now(),

@@ -8,6 +8,8 @@ across pre_enrichment.py and deep_enrichment.py.
 import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 import asyncpg
@@ -15,6 +17,16 @@ import asyncpg
 from apps.enrichment.repositories.base_repository import StatusUpdater
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class PosterProcessingState:
+    status: str | None
+    compiled_pulse_script: str | None
+    compiled_at: datetime | None
+
+    def is_compiled(self) -> bool:
+        return bool(self.compiled_pulse_script)
 
 
 class PosterRepository:
@@ -128,6 +140,32 @@ class PosterRepository:
             return None
 
         return dict(row)
+
+    async def get_processing_state(self, poster_id: str) -> PosterProcessingState:
+        """
+        Fetch processing state for a poster.
+
+        @param poster_id: Poster UUID
+        @type poster_id: str
+        @return: PosterProcessingState snapshot
+        @rtype: PosterProcessingState
+        """
+        query = """
+            SELECT status, compiled_pulse_script, compiled_at
+            FROM posters
+            WHERE poster_id = $1
+            LIMIT 1
+        """
+
+        row = await self._fetch_one(query, poster_id)
+        if not row:
+            return PosterProcessingState(status=None, compiled_pulse_script=None, compiled_at=None)
+
+        return PosterProcessingState(
+            status=row.get("status"),
+            compiled_pulse_script=row.get("compiled_pulse_script"),
+            compiled_at=row.get("compiled_at"),
+        )
 
     async def flush_cost_metrics(
         self,

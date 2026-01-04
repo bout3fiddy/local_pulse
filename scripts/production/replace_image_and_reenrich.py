@@ -152,7 +152,7 @@ async def replace_image_and_reenrich(poster_id: str, local_image_path: str):
             """
             UPDATE posters
             SET file_path = $1,
-                status = 'pending_pre_enrichment',
+                status = 'pending_enrichment',
                 compiled_pulse_script = NULL,
                 compiled_at = NULL,
                 enriched_at = NULL

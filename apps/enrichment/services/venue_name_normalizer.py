@@ -7,7 +7,7 @@ Purpose:
 
 Responsibilities:
     - Normalize venue names for comparison (punctuation, diacritics, whitespace)
-    - Extract city from Google Places address components
+    - Extract city from provider address components
     - Parse city from formatted address strings
 
 Design Principles:
@@ -55,11 +55,15 @@ class VenueNameNormalizer:
 
     def extract_city_from_place(self, venue_result: dict[str, Any]) -> str | None:
         """
-        Extract city name from venue result (Google Places).
+        Extract city name from venue result (provider-specific).
 
-        @param venue_result: Venue result dict from Google Places
+        @param venue_result: Venue result dict from provider
         @return: City name or None
         """
+        direct_city = self._extract_city_from_direct_fields(venue_result)
+        if direct_city:
+            return direct_city
+
         # Try address components first (preferred)
         city = self._extract_city_from_components(venue_result)
         if city:
@@ -67,6 +71,14 @@ class VenueNameNormalizer:
 
         # Fallback to parsing formatted address
         return self._parse_city_from_address(venue_result)
+
+    def _extract_city_from_direct_fields(self, venue_result: dict[str, Any]) -> str | None:
+        """Extract city from direct fields (OSM/Photon style)."""
+        for key in ("city", "town", "village", "municipality", "locality"):
+            value = venue_result.get(key)
+            if isinstance(value, str) and value.strip():
+                return value.strip()
+        return None
 
     def _extract_city_from_components(self, venue_result: dict[str, Any]) -> str | None:
         """Extract city from addressComponents or address_components."""

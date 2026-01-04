@@ -34,6 +34,7 @@ from apps.enrichment.utils.prompt_builder import (
     TruncatedContent,
     VisionContext,
 )
+from apps.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +57,7 @@ class EnrichmentConsolidator:
         openrouter_client: OpenRouterClient | None = None,
         response_parser: ResponseParser | None = None,
         prompt_builder: ConsolidationPromptBuilder | None = None,
+        max_tokens: int | None = None,
     ) -> None:
         """
         Initialize enrichment consolidator.
@@ -70,6 +72,9 @@ class EnrichmentConsolidator:
         self.llm: OpenRouterClient = openrouter_client or OpenRouterClient()
         self.response_parser: ResponseParser = response_parser or ResponseParser()
         self._prompt_builder = prompt_builder or ConsolidationPromptBuilder()
+        self._max_tokens = (
+            max_tokens if max_tokens is not None else settings.consolidation_max_tokens
+        )
         logger.info("Enrichment consolidator initialized")
 
     async def consolidate_enrichment(
@@ -189,6 +194,7 @@ class EnrichmentConsolidator:
 
         response = await self.llm.generate_text_async(
             prompt,
+            max_tokens=self._max_tokens,
             temperature=CONSOLIDATION_TEMPERATURE,
         )
 
@@ -324,6 +330,7 @@ class EnrichmentConsolidator:
 
         response = await self.llm.generate_text_async(
             prompt,
+            max_tokens=self._max_tokens,
             temperature=CONSOLIDATION_TEMPERATURE,
         )
 

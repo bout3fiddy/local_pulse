@@ -177,6 +177,7 @@ class APIProvider(Enum):
     OPENROUTER = "openrouter"
     TAVILY = "tavily"
     GOOGLE_PLACES = "google_places"
+    PHOTON = "photon"
     WIKIPEDIA = "wikipedia"
     SPOTIFY = "spotify"
     FIRECRAWL = "firecrawl"
@@ -366,6 +367,24 @@ class CostCalculator:
             raise CostCalculationError(f"Failed to calculate Spotify cost: {e}") from e
 
     @staticmethod
+    def calculate_photon_cost(
+        operation: str = "search",  # noqa: ARG004
+        requests: int = 1,
+    ) -> float:
+        """
+        Calculate cost for Photon geocoder calls.
+
+        Photon is self-hosted; cost is treated as $0.00 per request.
+
+        @param operation: Operation type (unused)
+        @param requests: Number of requests made
+        @return: Cost in USD (always 0.0)
+        """
+        if requests <= 0:
+            return 0.0
+        return 0.0
+
+    @staticmethod
     def calculate_firecrawl_cost(
         operation_type: str = "scrape",
         pages: int = 1,
@@ -455,6 +474,7 @@ class CostRepository:
     PROVIDER_MAP = {
         APIProvider.OPENROUTER: "openrouter",
         APIProvider.GOOGLE_PLACES: "google_places",
+        APIProvider.PHOTON: "photon",
         APIProvider.FIRECRAWL: "firecrawl",
         APIProvider.SPOTIFY: "spotify",
         APIProvider.TAVILY: "tavily",
@@ -663,6 +683,14 @@ class CostTracker:
         return CostCalculator.calculate_spotify_cost(
             operation, requests, hourly_usage, use_extended_quota=use_extended_quota
         )
+
+    def calculate_photon_cost(
+        self,
+        operation: str = "search",
+        requests: int = 1,
+    ) -> float:
+        """Calculate Photon cost (delegates to CostCalculator)."""
+        return CostCalculator.calculate_photon_cost(operation, requests)
 
     def calculate_firecrawl_cost(
         self,

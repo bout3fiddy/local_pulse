@@ -74,7 +74,7 @@ Examples:
     parser.add_argument(
         "--status",
         type=str,
-        help='Filter by poster status (e.g., "enriched", "pending_pre_enrichment")',
+        help='Filter by poster status (e.g., "enriched", "pending_enrichment")',
     )
 
     parser.add_argument("--limit", type=int, help="Limit number of posters to process")
@@ -132,7 +132,7 @@ async def clear_enrichment_data(poster_id: str, db_pool: Any) -> None:
 
         # Reset poster status to rerun
         await conn.execute(
-            "UPDATE posters SET status = 'pending_pre_enrichment', enriched_at = NULL WHERE poster_id = $1",
+            "UPDATE posters SET status = 'pending_enrichment', enriched_at = NULL WHERE poster_id = $1",
             poster_id,
         )
 
@@ -145,7 +145,7 @@ async def get_all_poster_ids(
 
     @param db_pool: Database connection pool
     @type db_pool: asyncpg.Pool
-    @param status_filter: Optional status filter (e.g., 'enriched', 'pending_pre_enrichment')
+    @param status_filter: Optional status filter (e.g., 'enriched', 'pending_enrichment')
     @type status_filter: Optional[str]
     @param limit: Optional limit on number of posters
     @type limit: Optional[int]

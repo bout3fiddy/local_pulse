@@ -236,7 +236,7 @@ class BaseEnrichmentProcessor(ABC, Generic[TResult]):
         Return the status to set on successful completion.
 
         Different stages may set different statuses:
-        - pre_enrichment: "enriched" (ready for deep enrichment)
+        - pre_enrichment: "pending_enrichment" (ready for deep enrichment)
         - deep_enrichment: "enriched" (fully enriched)
 
         @return: Status string for poster

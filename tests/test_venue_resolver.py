@@ -503,21 +503,21 @@ class TestVenueResolverStorage:
     """Tests for venue storage and caching behavior."""
 
     @pytest.mark.asyncio
-    async def test_get_cached_google_places_skips_generic_terms(self) -> None:
+    async def test_get_cached_venue_data_skips_generic_terms(self) -> None:
         resolver = VenueResolver(db_pool=MagicMock(), places_extractor=None)
         resolver._fetch_one = AsyncMock()
 
-        result = await resolver._get_cached_google_places("The Venue", '{"name": "Provided"}')
+        result = await resolver._get_cached_venue_data("The Venue", '{"name": "Provided"}')
 
         assert result == '{"name": "Provided"}'
         resolver._fetch_one.assert_not_awaited()
 
     @pytest.mark.asyncio
-    async def test_get_cached_google_places_uses_cached_dict(self) -> None:
+    async def test_get_cached_venue_data_uses_cached_dict(self) -> None:
         resolver = VenueResolver(db_pool=MagicMock(), places_extractor=None)
         resolver._fetch_one = AsyncMock(return_value={"google_places": {"name": "Cached"}})
 
-        result = await resolver._get_cached_google_places("The Paradise", None)
+        result = await resolver._get_cached_venue_data("The Paradise", None)
 
         assert result == json.dumps({"name": "Cached"})
 
@@ -546,10 +546,10 @@ class TestVenueResolverStorage:
         assert "google_places" not in resolver._execute.await_args.args[0]
 
     @pytest.mark.asyncio
-    async def test_insert_new_venue_entity_uses_cached_google_places(self) -> None:
+    async def test_insert_new_venue_entity_uses_cached_venue_data(self) -> None:
         resolver = VenueResolver(db_pool=MagicMock(), places_extractor=None)
         resolver._execute = AsyncMock()
-        resolver._get_cached_google_places = AsyncMock(return_value="cached-json")
+        resolver._get_cached_venue_data = AsyncMock(return_value="cached-json")
 
         await resolver._insert_new_venue_entity(
             "poster-1",

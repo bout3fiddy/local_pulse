@@ -99,12 +99,9 @@ function StepProgress(props: StepProgressProps) {
         const status = await checkPosterStatus(posterId, token);
 
         // Update progress based on status
-        if (status.status === 'pending_pre_enrichment') {
-          props.onUpdate({ progress: 55 });
-          setStatusMessage('analyzing image...');
-        } else if (status.status === 'pending_enrichment') {
+        if (status.status === 'pending_enrichment') {
           props.onUpdate({ progress: 70 });
-          setStatusMessage('enriching event data...');
+          setStatusMessage('analyzing and enriching event data...');
         } else if (status.status === 'enriched') {
           props.onUpdate({ progress: 90 });
           setStatusMessage('finalizing poster card...');

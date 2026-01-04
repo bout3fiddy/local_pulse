@@ -75,7 +75,7 @@ class TestContextDocumentBuilder:
             events=[
                 {
                     "title": "Summer Rock Fest",
-                    "event_datetime": "2024-07-20 18:00",
+                    "datetime": "2024-07-20 18:00",
                     "location": "Central Park",
                     "schedule": ["18:00 - Opener", "20:00 - Main Act"],
                     "time_info": ["Doors 17:00", "End 23:00"],
@@ -84,6 +84,7 @@ class TestContextDocumentBuilder:
                 }
             ],
             website_url="https://rockfest.com",
+            ticketing_url="https://tickets.rockfest.com",
         )
 
         assert "## EVENT SUMMARY" in result
@@ -97,7 +98,33 @@ class TestContextDocumentBuilder:
         assert "Schedule: 18:00 - Opener, 20:00 - Main Act" in result
         assert "Time Details: Doors 17:00, End 23:00" in result
         assert "Website: https://rockfest.com" in result
+        assert "Ticketing: https://tickets.rockfest.com" in result
         assert "Description: The biggest rock event of the summer!" in result
+
+    def test_build_includes_headliner_marker(self) -> None:
+        """Headliner should be tagged in event summary and entity list."""
+        builder = ContextDocumentBuilder()
+
+        result = builder.build(
+            events=[{"title": "Showcase"}],
+            entities=[
+                {
+                    "name": "Main Artist",
+                    "entity_type": "musical_performer",
+                    "importance_score": 0.9,
+                    "confidence": 0.95,
+                },
+                {
+                    "name": "Support Act",
+                    "entity_type": "musical_performer",
+                    "importance_score": 0.2,
+                    "confidence": 0.8,
+                },
+            ],
+        )
+
+        assert "Headliner: Main Artist" in result
+        assert "- Main Artist [HEADLINER]" in result
 
     def test_build_with_empty_inputs(self) -> None:
         """Handles empty/None inputs gracefully."""
@@ -231,6 +258,24 @@ class TestContextDocumentBuilder:
         assert "Address: Weteringschans 6-8, Amsterdam" in result
         assert "Rating: 4.6/5 (1200 reviews)" in result
 
+    def test_build_entity_section_includes_known_urls(self) -> None:
+        """Known URLs from vision entities should appear as social links."""
+        builder = ContextDocumentBuilder()
+
+        result = builder.build(
+            entities=[
+                {
+                    "name": "Local Org",
+                    "entity_type": "organization",
+                    "confidence": 0.9,
+                    "known_urls": {"website": "https://local.org"},
+                }
+            ]
+        )
+
+        assert "Social Media:" in result
+        assert "website: https://local.org" in result
+
     def test_build_entity_section_prefers_enriched_over_raw(self) -> None:
         """Enriched entities take precedence over raw entities."""
         builder = ContextDocumentBuilder()
@@ -254,12 +299,14 @@ class TestContextDocumentBuilder:
             user_provided_urls=["https://example.com/event"],
             location_hint="Berlin",
             extra_context="Bring ID",
+            website_url="https://example.com/site",
         )
 
         assert "## USER-PROVIDED CONTEXT" in result
         assert "URL: https://example.com/event" in result
         assert "Location hint: Berlin" in result
         assert "Additional context: Bring ID" in result
+        assert "Website URL: https://example.com/site" in result
 
     def test_build_user_context_multiple_urls(self) -> None:
         """User context formats multiple URLs correctly."""
