@@ -179,3 +179,36 @@ class TestExtractCityFromPlace:
         city = normalizer.extract_city_from_place(venue_result)
 
         assert city == "München"
+
+    def test_extracts_city_from_direct_field(
+        self, normalizer: VenueNameNormalizer
+    ) -> None:
+        """Direct city fields should take precedence over components."""
+        venue_result = {
+            "city": "Boston",
+            "addressComponents": [
+                {"types": ["locality"], "longText": "Chicago"},
+            ],
+        }
+
+        city = normalizer.extract_city_from_place(venue_result)
+
+        assert city == "Boston"
+
+    def test_parse_city_skips_parts_with_digits(
+        self, normalizer: VenueNameNormalizer
+    ) -> None:
+        """Parts containing digits should be ignored when parsing address."""
+        venue_result = {"address": "123 Main St, 94110, USA"}
+
+        city = normalizer.extract_city_from_place(venue_result)
+
+        assert city is None
+
+    def test_parse_city_skips_short_parts(self, normalizer: VenueNameNormalizer) -> None:
+        """Very short address parts should not be treated as city names."""
+        venue_result = {"address": "NY, USA"}
+
+        city = normalizer.extract_city_from_place(venue_result)
+
+        assert city is None

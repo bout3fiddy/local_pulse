@@ -4,7 +4,11 @@ from dataclasses import dataclass
 
 import pytest
 
-from apps.frontend.services.slug_service import compute_resolved_slugs, create_slug
+from apps.frontend.services.slug_service import (
+    compute_resolved_slugs,
+    create_slug,
+    parse_event_slug,
+)
 
 
 class TestCreateSlug:
@@ -138,3 +142,37 @@ class TestComputeResolvedSlugs:
 
         assert slugs["abc12345"] == "festival"
         assert "def67890" in slugs["def67890"]
+
+
+class TestParseEventSlug:
+    """Tests for parse_event_slug function."""
+
+    def test_no_suffix_returns_base(self) -> None:
+        base, suffix = parse_event_slug("summer-fest")
+
+        assert base == "summer-fest"
+        assert suffix is None
+
+    def test_hex_suffix_parsed(self) -> None:
+        base, suffix = parse_event_slug("summer-fest-deadbeef")
+
+        assert base == "summer-fest"
+        assert suffix == "deadbeef"
+
+    def test_hex_suffix_with_counter_parsed(self) -> None:
+        base, suffix = parse_event_slug("summer-fest-deadbeef-2")
+
+        assert base == "summer-fest"
+        assert suffix == "deadbeef"
+
+    def test_non_hex_suffix_ignored(self) -> None:
+        base, suffix = parse_event_slug("summer-fest-zzzzzzzz")
+
+        assert base == "summer-fest-zzzzzzzz"
+        assert suffix is None
+
+    def test_short_suffix_ignored(self) -> None:
+        base, suffix = parse_event_slug("summer-fest-deadbee")
+
+        assert base == "summer-fest-deadbee"
+        assert suffix is None

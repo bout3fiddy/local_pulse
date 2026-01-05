@@ -31,10 +31,10 @@ const DOMPURIFY_CONFIG = {
     'src', 'alt', 'width', 'height', 'loading',
     'data-origin', 'data-field',
     'colspan', 'rowspan',
-    'allow', 'allowfullscreen', 'frameborder',
+    'allow', 'frameborder',
   ],
   ADD_TAGS: ['iframe'],
-  ADD_ATTR: ['target', 'allow', 'allowfullscreen', 'frameborder'],
+  ADD_ATTR: ['target', 'allow', 'frameborder'],
 };
 
 const ALLOWED_IFRAME_SOURCES = [
