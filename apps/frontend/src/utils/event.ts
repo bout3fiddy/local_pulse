@@ -172,6 +172,21 @@ function parseLocalDate(value: string): Date | null {
   return new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
 }
 
+function collectEventDates(event: EventSummary): Date[] {
+  const dates: Date[] = [];
+  if (event.event_datetime) {
+    const parsed = parseLocalDate(event.event_datetime);
+    if (parsed) dates.push(parsed);
+  }
+  if (event.event_datetimes) {
+    event.event_datetimes.forEach((date) => {
+      const parsed = parseLocalDate(date);
+      if (parsed) dates.push(parsed);
+    });
+  }
+  return dates;
+}
+
 export function isEventUpcoming(
   event: EventSummary,
   referenceDate: Date = new Date()
@@ -182,10 +197,9 @@ export function isEventUpcoming(
     referenceDate.getDate()
   );
 
-  if (!event.event_datetime) return false;
-  const parsed = parseLocalDate(event.event_datetime);
-  if (!parsed) return false;
-  return parsed >= today;
+  const dates = collectEventDates(event);
+  if (dates.length === 0) return false;
+  return dates.some((date) => date >= today);
 }
 
 export function filterUpcomingEvents(
@@ -212,8 +226,9 @@ export function pickRandomEvents(
 }
 
 export function getEarliestEventDate(event: EventSummary): Date | null {
-  if (!event.event_datetime) return null;
-  return parseLocalDate(event.event_datetime);
+  const dates = collectEventDates(event);
+  if (dates.length === 0) return null;
+  return dates.reduce((earliest, date) => (date < earliest ? date : earliest));
 }
 
 export function sortEventsByDate(events: EventSummary[]): EventSummary[] {

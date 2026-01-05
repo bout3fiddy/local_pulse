@@ -11,6 +11,7 @@ Example Usage:
 """
 
 import os
+from types import SimpleNamespace
 from http import HTTPStatus
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -21,6 +22,12 @@ from fastapi.testclient import TestClient
 from apps.enrichment.repositories.poster_repository import PosterProcessingState
 from apps.enrichment.services.enrichment_service import PipelineResult, StageResult
 from apps.enrichment.services.pipeline_stage import PipelineStage
+
+SERVICE_URL = "https://service.run.app"
+SERVICE_ACCOUNT = "pubsub@project.iam.gserviceaccount.com"
+EMULATOR_HOST = "localhost:8085"
+SKIP_AUTH = True
+POSTER_ID = "00000000-0000-0000-0000-000000000001"
 
 # =============================================================================
 # Test: verify_pubsub_token
@@ -37,7 +44,7 @@ class TestVerifyPubsubToken:
 
         mock_claims = {
             "iss": "accounts.google.com",
-            "email": "pubsub@project.iam.gserviceaccount.com",
+            "email": SERVICE_ACCOUNT,
             "email_verified": True,
         }
 
@@ -45,11 +52,11 @@ class TestVerifyPubsubToken:
             patch("apps.enrichment.api._is_local_development_mode", return_value=False),
             patch(
                 "apps.enrichment.api._get_pubsub_audience",
-                return_value="https://service.run.app",
+                return_value=SERVICE_URL,
             ),
             patch(
                 "apps.enrichment.api._get_pubsub_service_account",
-                return_value="pubsub@project.iam.gserviceaccount.com",
+                return_value=SERVICE_ACCOUNT,
             ),
             patch("google.oauth2.id_token.verify_oauth2_token", return_value=mock_claims),
             patch("google.auth.transport.requests.Request"),
@@ -93,7 +100,7 @@ class TestVerifyPubsubToken:
 
         mock_claims = {
             "iss": "https://evil-issuer.com",
-            "email": "pubsub@project.iam.gserviceaccount.com",
+            "email": SERVICE_ACCOUNT,
             "email_verified": True,
         }
 
@@ -101,7 +108,7 @@ class TestVerifyPubsubToken:
             patch("apps.enrichment.api._is_local_development_mode", return_value=False),
             patch(
                 "apps.enrichment.api._get_pubsub_audience",
-                return_value="https://service.run.app",
+                return_value=SERVICE_URL,
             ),
             patch("google.oauth2.id_token.verify_oauth2_token", return_value=mock_claims),
             patch("google.auth.transport.requests.Request"),
@@ -127,11 +134,11 @@ class TestVerifyPubsubToken:
             patch("apps.enrichment.api._is_local_development_mode", return_value=False),
             patch(
                 "apps.enrichment.api._get_pubsub_audience",
-                return_value="https://service.run.app",
+                return_value=SERVICE_URL,
             ),
             patch(
                 "apps.enrichment.api._get_pubsub_service_account",
-                return_value="pubsub@project.iam.gserviceaccount.com",
+                return_value=SERVICE_ACCOUNT,
             ),
             patch("google.oauth2.id_token.verify_oauth2_token", return_value=mock_claims),
             patch("google.auth.transport.requests.Request"),
@@ -142,6 +149,55 @@ class TestVerifyPubsubToken:
         assert exc_info.value.status_code == HTTPStatus.FORBIDDEN
         assert "Unauthorized service account" in exc_info.value.detail
 
+    @pytest.mark.asyncio
+    async def test_verify_pubsub_token_unverified_email(self) -> None:
+        """Raises 403 when email_verified claim is false."""
+        from apps.enrichment.api import verify_pubsub_token
+
+        mock_claims = {
+            "iss": "accounts.google.com",
+            "email": SERVICE_ACCOUNT,
+            "email_verified": False,
+        }
+
+        with (
+            patch("apps.enrichment.api._is_local_development_mode", return_value=False),
+            patch(
+                "apps.enrichment.api._get_pubsub_audience",
+                return_value=SERVICE_URL,
+            ),
+            patch(
+                "apps.enrichment.api._get_pubsub_service_account",
+                return_value=SERVICE_ACCOUNT,
+            ),
+            patch("google.oauth2.id_token.verify_oauth2_token", return_value=mock_claims),
+            patch("google.auth.transport.requests.Request"),
+            pytest.raises(HTTPException) as exc_info,
+        ):
+            await verify_pubsub_token(authorization="Bearer valid-token")
+
+        assert exc_info.value.status_code == HTTPStatus.FORBIDDEN
+        assert "Email not verified" in exc_info.value.detail
+
+    @pytest.mark.asyncio
+    async def test_verify_pubsub_token_handles_verification_failure(self) -> None:
+        """Raises 401 when verification throws unexpected error."""
+        from apps.enrichment.api import verify_pubsub_token
+
+        with (
+            patch("apps.enrichment.api._is_local_development_mode", return_value=False),
+            patch(
+                "apps.enrichment.api._get_pubsub_audience",
+                return_value=SERVICE_URL,
+            ),
+            patch("google.oauth2.id_token.verify_oauth2_token", side_effect=RuntimeError("bad")),
+            patch("google.auth.transport.requests.Request"),
+            pytest.raises(HTTPException) as exc_info,
+        ):
+            await verify_pubsub_token(authorization="Bearer valid-token")
+
+        assert exc_info.value.status_code == HTTPStatus.UNAUTHORIZED
+        assert "Invalid Pub/Sub token" in exc_info.value.detail
     @pytest.mark.asyncio
     async def test_verify_pubsub_token_local_dev_bypass(self) -> None:
         """Skips verification in local development mode with emulator."""
@@ -245,6 +301,29 @@ class TestGetPubsubServiceAccount:
             "PUBSUB_SERVICE_ACCOUNT_EMAIL environment variable not configured"
             in exc_info.value.detail
         )
+
+
+class TestGetPubsubAudience:
+    """Tests for _get_pubsub_audience function."""
+
+    def test_get_pubsub_audience_returns_value(self) -> None:
+        from apps.enrichment.api import _get_pubsub_audience
+
+        with patch("apps.enrichment.api.settings.pubsub_audience", SERVICE_URL):
+            result = _get_pubsub_audience()
+
+        assert result == SERVICE_URL
+
+    def test_get_pubsub_audience_missing_raises(self) -> None:
+        from apps.enrichment.api import _get_pubsub_audience
+
+        with (
+            patch("apps.enrichment.api.settings.pubsub_audience", None),
+            pytest.raises(HTTPException) as exc_info,
+        ):
+            _get_pubsub_audience()
+
+        assert exc_info.value.status_code == HTTPStatus.SERVICE_UNAVAILABLE
 
 
 # =============================================================================
@@ -355,3 +434,144 @@ class TestPubsubPushHandler:
         payload = response.json()
         assert payload["status"] == "partial"
         assert worker.stats["failed"] == 1
+
+    def test_pubsub_push_handler_success_returns_success(self, pubsub_client) -> None:
+        client, service, worker = pubsub_client
+
+        poster_id = "33333333-3333-3333-3333-333333333333"
+        service.run_pipeline.return_value = PipelineResult(
+            poster_id=poster_id,
+            success=True,
+            stages_completed=[PipelineStage.COMPILATION],
+            stage_results={},
+            final_error=None,
+        )
+
+        response = client.post(
+            "/pubsub-push",
+            json={"message": {"attributes": {"poster_id": poster_id}}},
+        )
+
+        assert response.status_code == HTTPStatus.OK
+        payload = response.json()
+        assert payload["status"] == "success"
+        assert worker.stats["successful"] == 1
+
+    def test_pubsub_push_handler_skips_compiled(self, pubsub_client) -> None:
+        client, service, worker = pubsub_client
+
+        worker.poster_repository.get_processing_state = AsyncMock(
+            return_value=PosterProcessingState(
+                status="compiled",
+                compiled_pulse_script="script",
+                compiled_at=None,
+            )
+        )
+
+        poster_id = "44444444-4444-4444-4444-444444444444"
+        response = client.post(
+            "/pubsub-push",
+            json={"message": {"attributes": {"poster_id": poster_id}}},
+        )
+
+        assert response.status_code == HTTPStatus.OK
+        payload = response.json()
+        assert payload["status"] == "ignored"
+
+
+def test_is_local_development_mode_requires_emulator() -> None:
+    from apps.enrichment import api as enrichment_api
+
+    settings_with_emulator = SimpleNamespace(
+        skip_pubsub_auth=SKIP_AUTH,
+        pubsub_emulator_host=EMULATOR_HOST,
+    )
+    settings_without_emulator = SimpleNamespace(
+        skip_pubsub_auth=SKIP_AUTH,
+        pubsub_emulator_host=None,
+    )
+
+    with patch.object(enrichment_api, "settings", settings_with_emulator):
+        assert enrichment_api._is_local_development_mode() is True
+
+    with patch.object(enrichment_api, "settings", settings_without_emulator):
+        assert enrichment_api._is_local_development_mode() is False
+
+
+def test_get_pubsub_service_account_raises_when_missing() -> None:
+    from apps.enrichment import api as enrichment_api
+
+    with patch.object(
+        enrichment_api,
+        "settings",
+        SimpleNamespace(pubsub_service_account_email=None),
+    ):
+        with pytest.raises(HTTPException) as exc_info:
+            enrichment_api._get_pubsub_service_account()
+
+    assert exc_info.value.status_code == HTTPStatus.SERVICE_UNAVAILABLE
+
+
+def test_get_pubsub_audience_raises_when_missing() -> None:
+    from apps.enrichment import api as enrichment_api
+
+    with patch.object(
+        enrichment_api,
+        "settings",
+        SimpleNamespace(pubsub_audience=None),
+    ):
+        with pytest.raises(HTTPException) as exc_info:
+            enrichment_api._get_pubsub_audience()
+
+    assert exc_info.value.status_code == HTTPStatus.SERVICE_UNAVAILABLE
+
+
+@pytest.mark.asyncio
+async def test_startup_initializes_worker_and_service() -> None:
+    from apps.enrichment import api as enrichment_api
+
+    dummy_worker = MagicMock()
+    dummy_worker.initialize = AsyncMock()
+    dummy_worker.db_pool = MagicMock()
+    dummy_worker.config = MagicMock()
+
+    service_instance = MagicMock()
+
+    with (
+        patch("apps.enrichment.api._validate_auth_bypass_safety"),
+        patch("apps.enrichment.api.load_config", return_value=MagicMock()),
+        patch("apps.enrichment.api.EnrichmentWorker", return_value=dummy_worker),
+        patch("apps.enrichment.api.EnrichmentService", return_value=service_instance),
+    ):
+        enrichment_api._worker = None
+        enrichment_api._enrichment_service = None
+        await enrichment_api.startup()
+
+    assert enrichment_api._worker is dummy_worker
+    assert enrichment_api._enrichment_service is service_instance
+
+
+@pytest.mark.asyncio
+async def test_shutdown_calls_worker_shutdown() -> None:
+    from apps.enrichment import api as enrichment_api
+
+    dummy_worker = MagicMock()
+    dummy_worker.shutdown = AsyncMock()
+
+    enrichment_api._worker = dummy_worker
+    await enrichment_api.shutdown()
+
+    dummy_worker.shutdown.assert_awaited_once()
+
+
+def test_get_worker_and_service_raise_when_uninitialized() -> None:
+    from apps.enrichment import api as enrichment_api
+
+    enrichment_api._worker = None
+    enrichment_api._enrichment_service = None
+
+    with pytest.raises(HTTPException):
+        enrichment_api.get_worker()
+
+    with pytest.raises(HTTPException):
+        enrichment_api.get_enrichment_service()

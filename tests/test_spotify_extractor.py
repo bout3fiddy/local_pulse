@@ -15,12 +15,14 @@ Design Principles:
     - Tests behavior, not internal state
 """
 
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from apps.enrichment.extractors.spotify_extractor import (
     SpotifyAPIError,
+    SpotifyConfigurationError,
     SpotifyExtractor,
 )
 from apps.enrichment.extractors.spotify_result_parser import SpotifyResultParser
@@ -48,6 +50,41 @@ MINIMUM_FOLLOWERS_THRESHOLD = 10
 MINIMUM_POPULARITY_THRESHOLD = 5
 HIGH_FOLLOWERS = 1000
 HIGH_POPULARITY = 50
+CLIENT_ID = "client-id"
+CLIENT_SECRET = "client-secret"
+SEARCH_QUERY = "Band"
+ARTIST_ID = "artist-id"
+MARKET = "US"
+SEARCH_LIMIT = 5
+API_CALLS = 2
+DETAILS_NAME = "Test Artist"
+ALBUMS_PAYLOAD = {"items": []}
+TRACKS_PAYLOAD = {"tracks": []}
+RELATED_PAYLOAD = {"artists": []}
+TIMESTAMP_VALUE = "2025-01-01T00:00:00Z"
+VENUE_NAME = "Venue"
+VENUE_RESULT = {"venue": VENUE_NAME}
+
+
+def _build_extractor_with_query_service(query_service: MagicMock) -> SpotifyExtractor:
+    mock_token_manager = MagicMock()
+    mock_token_manager.get_client.return_value = MagicMock()
+
+    with (
+        patch(
+            "apps.enrichment.extractors.spotify_extractor.SpotifyTokenManager",
+            return_value=mock_token_manager,
+        ),
+        patch(
+            "apps.enrichment.extractors.spotify_extractor.SpotifyQueryService",
+            return_value=query_service,
+        ),
+        patch(
+            "apps.enrichment.extractors.spotify_extractor.SpotifyClient",
+            return_value=MagicMock(),
+        ),
+    ):
+        return SpotifyExtractor(client_id=CLIENT_ID, client_secret=CLIENT_SECRET)
 
 
 # =============================================================================
@@ -640,6 +677,140 @@ class TestSpotifyResultParserTrackProcessing:
 
         assert result["id"] == VALID_TRACK_ID
         assert result["album"] == {}
+
+
+class TestSpotifyExtractorValidation:
+    def test_missing_client_id_raises(self) -> None:
+        with (
+            patch("apps.enrichment.extractors.spotify_extractor.settings.spotify_client_id", None),
+            pytest.raises(SpotifyConfigurationError, match="Client ID"),
+        ):
+            SpotifyExtractor(client_id=None, client_secret=CLIENT_SECRET)
+
+    def test_missing_client_secret_raises(self) -> None:
+        with (
+            patch("apps.enrichment.extractors.spotify_extractor.settings.spotify_client_secret", None),
+            pytest.raises(SpotifyConfigurationError, match="Client Secret"),
+        ):
+            SpotifyExtractor(client_id=CLIENT_ID, client_secret=None)
+
+
+class TestSpotifyExtractorQueries:
+    def test_search_artists_rejects_empty_query(self) -> None:
+        extractor = _build_extractor_with_query_service(MagicMock())
+
+        with pytest.raises(SpotifyAPIError, match="Search query cannot be empty"):
+            extractor.search_artists("   ")
+
+    def test_search_artists_rejects_invalid_limit(self) -> None:
+        extractor = _build_extractor_with_query_service(MagicMock())
+
+        with pytest.raises(SpotifyAPIError, match="Search limit must be between"):
+            extractor.search_artists(SEARCH_QUERY, limit=SPOTIFY_MAX_SEARCH_LIMIT + 1)
+
+    def test_search_artists_delegates_to_query_service(self) -> None:
+        query_service = MagicMock()
+        query_service.search_artists.return_value = [{"id": ARTIST_ID}]
+        extractor = _build_extractor_with_query_service(query_service)
+
+        result = extractor.search_artists(
+            SEARCH_QUERY,
+            limit=SEARCH_LIMIT,
+            market=MARKET,
+            include_external=True,
+        )
+
+        assert result == [{"id": ARTIST_ID}]
+        query_service.search_artists.assert_called_once_with(
+            query=SEARCH_QUERY,
+            limit=SEARCH_LIMIT,
+            market=MARKET,
+            include_external=True,
+        )
+
+    def test_get_artist_details_rejects_empty_id(self) -> None:
+        extractor = _build_extractor_with_query_service(MagicMock())
+
+        with pytest.raises(SpotifyAPIError, match="Artist ID cannot be empty"):
+            extractor.get_artist_details(" ")
+
+    def test_get_artist_details_returns_result(self) -> None:
+        query_service = MagicMock()
+        details = {"name": DETAILS_NAME}
+        query_service.get_artist_details.return_value = (details, API_CALLS)
+        extractor = _build_extractor_with_query_service(query_service)
+
+        result = extractor.get_artist_details(ARTIST_ID)
+
+        assert result == details
+
+    def test_get_artist_albums_delegates(self) -> None:
+        query_service = MagicMock()
+        query_service.get_artist_albums.return_value = {"items": []}
+        extractor = _build_extractor_with_query_service(query_service)
+
+        result = extractor.get_artist_albums(ARTIST_ID)
+
+        assert result == {"items": []}
+        query_service.get_artist_albums.assert_called_once()
+
+    def test_get_artist_top_tracks_delegates(self) -> None:
+        query_service = MagicMock()
+        query_service.get_artist_top_tracks.return_value = {"tracks": []}
+        extractor = _build_extractor_with_query_service(query_service)
+
+        result = extractor.get_artist_top_tracks(ARTIST_ID)
+
+        assert result == {"tracks": []}
+        query_service.get_artist_top_tracks.assert_called_once()
+
+    def test_get_related_artists_delegates(self) -> None:
+        query_service = MagicMock()
+        query_service.get_related_artists.return_value = {"artists": []}
+        extractor = _build_extractor_with_query_service(query_service)
+
+        result = extractor.get_related_artists(ARTIST_ID)
+
+        assert result == {"artists": []}
+        query_service.get_related_artists.assert_called_once_with(ARTIST_ID)
+
+
+def test_extractor_requires_client_id() -> None:
+    settings_override = SimpleNamespace(
+        spotify_client_id=None,
+        spotify_client_secret=CLIENT_SECRET,
+    )
+
+    with patch("apps.enrichment.extractors.spotify_extractor.settings", settings_override):
+        with pytest.raises(SpotifyConfigurationError, match="Client ID"):
+            SpotifyExtractor(client_id=None, client_secret=CLIENT_SECRET)
+
+
+def test_extractor_requires_client_secret() -> None:
+    settings_override = SimpleNamespace(
+        spotify_client_id=CLIENT_ID,
+        spotify_client_secret=None,
+    )
+
+    with patch("apps.enrichment.extractors.spotify_extractor.settings", settings_override):
+        with pytest.raises(SpotifyConfigurationError, match="Client Secret"):
+            SpotifyExtractor(client_id=CLIENT_ID, client_secret=None)
+
+
+def test_get_current_timestamp_delegates_to_parser() -> None:
+    with patch.object(SpotifyResultParser, "get_current_timestamp", return_value=TIMESTAMP_VALUE):
+        assert SpotifyExtractor._get_current_timestamp() == TIMESTAMP_VALUE
+
+
+def test_search_venues_by_artist_delegates_to_builder() -> None:
+    extractor = _build_extractor_with_query_service(MagicMock())
+    extractor._venue_suggestions = MagicMock()
+    extractor._venue_suggestions.build.return_value = VENUE_RESULT
+
+    result = extractor.search_venues_by_artist(ARTIST_ID, location=VENUE_NAME)
+
+    assert result == VENUE_RESULT
+    extractor._venue_suggestions.build.assert_called_once_with(ARTIST_ID, VENUE_NAME)
 
 
 if __name__ == "__main__":

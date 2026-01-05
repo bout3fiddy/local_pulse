@@ -5,7 +5,20 @@ from unittest.mock import MagicMock
 import numpy as np
 import pytest
 
-from apps.model_service.extractors.mobilenet_extractor import MobileNetExtractor
+from apps.model_service.extractors.mobilenet_extractor import (
+    EmbeddingExtractor,
+    ImagePreprocessor,
+    MobileNetExtractor,
+    ModelLoader,
+)
+
+MODEL_NAME = "mobilenet_v3_large"
+INVALID_MODEL = "unsupported"
+IMAGE_PATH = " "
+IMAGE_BYTES = b""
+SIMILARITY_INPUT = np.array([1.0, 0.0], dtype=np.float32)
+SIMILARITY_OTHER = np.array([0.5, 0.5], dtype=np.float32)
+EXPECTED_SIMILARITY = 0.5
 
 
 def test_extract_embedding_returns_expected_dim() -> None:
@@ -31,3 +44,34 @@ def test_extract_embedding_rejects_invalid_bytes() -> None:
 
     with pytest.raises(ValueError, match="Image bytes cannot be empty"):
         extractor.extract_embedding(b"")
+
+
+def test_model_loader_rejects_invalid_model() -> None:
+    loader = ModelLoader(model_name=INVALID_MODEL)
+
+    with pytest.raises(ValueError, match="Unsupported model"):
+        loader.load()
+
+
+def test_embedding_extractor_rejects_empty_sources() -> None:
+    extractor = EmbeddingExtractor(ModelLoader(model_name=MODEL_NAME), ImagePreprocessor())
+
+    with pytest.raises(ValueError, match="Image path cannot be empty"):
+        extractor._load_image(IMAGE_PATH)
+
+    with pytest.raises(ValueError, match="Image bytes cannot be empty"):
+        extractor._load_image(IMAGE_BYTES)
+
+
+def test_mobile_net_extractor_stats_when_empty() -> None:
+    extractor = MobileNetExtractor()
+
+    stats = extractor.get_extraction_stats()
+
+    assert stats["message"] == "No extractions performed yet"
+
+
+def test_compute_similarity_returns_float() -> None:
+    result = MobileNetExtractor.compute_similarity(SIMILARITY_INPUT, SIMILARITY_OTHER)
+
+    assert result == EXPECTED_SIMILARITY
