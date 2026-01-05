@@ -20,7 +20,7 @@ vi.mock('@/lib/telemetry', () => ({
 }));
 
 vi.mock('@/components/ui', () => ({
-  Button: (props: { onClick?: () => void; children: unknown }) => (
+  Button: (props: { onClick?: () => void; children: string }) => (
     <button type="button" onClick={props.onClick}>
       {props.children}
     </button>
