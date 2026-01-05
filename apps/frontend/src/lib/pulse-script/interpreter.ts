@@ -68,9 +68,9 @@ export function renderDocument(markdown: string, options: RenderOptions = {}): s
     html += `<div class="expanded-entity-card" id="entity-${escapeHtml(anchorId)}">`;
 
     html += `<div class="expanded-entity-title-row">`;
-    html += `<h2 class="expanded-event-title">◆ ${escapeHtml(displayName.toUpperCase())}</h2>`;
+    html += `<h2 class="expanded-event-title">${escapeHtml(displayName.toUpperCase())}</h2>`;
     if (origin) {
-      html += `<span class="expanded-entity-location">• ${escapeHtml(origin)}</span>`;
+      html += `<span class="expanded-entity-location">${escapeHtml(origin)}</span>`;
     }
     html += `</div>`;
 

@@ -1,7 +1,7 @@
 # Local Pulse Database Documentation
 
 > **Data Dictionary** for the Local Pulse event poster platform.
-> Last updated: 2026-01-03
+> Last updated: 2026-01-05
 
 ## Table of Contents
 
@@ -178,6 +178,9 @@ user_profiles (id)
 | `created_at` | TIMESTAMPTZ | Upload time |
 | `enriched_at` | TIMESTAMPTZ | When enrichment completed |
 | `compiled_at` | TIMESTAMP | When compilation completed |
+
+**Notes:**
+- Summary HTML is not stored in the database; the UI derives summaries from `compiled_pulse_script`.
 
 **Status Values:**
 - `pending_enrichment` - Just uploaded, waiting for processing
