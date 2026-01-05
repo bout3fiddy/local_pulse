@@ -5,15 +5,12 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-import pytest
-
 from apps.frontend.models import EventSummary
 from apps.frontend.services.event_service import (
     build_active_filters,
     classify_event_timing,
     count_events_by_timing,
     filter_events_by_timing,
-    matches_date_bucket,
     sort_events_by_recency,
 )
 from tests.constants import (
@@ -32,18 +29,10 @@ REFERENCE_TIME = datetime(
     TEST_HOUR_14,
     tzinfo=ZoneInfo("UTC"),
 )
-TEST_DAY_6 = 6
 DAY_OFFSET_ONE = 1
-DAY_OFFSET_TWO = 2
 DAY_OFFSET_THREE = 3
-DAY_OFFSET_EIGHT = 8
 DAY_OFFSET_NEGATIVE_ONE = -1
 DAY_OFFSET_NEGATIVE_TWO = -2
-BUCKET_TODAY = "today"
-BUCKET_THIS_WEEK = "this_week"
-BUCKET_NEXT_WEEK = "next_week"
-BUCKET_PAST = "past"
-BUCKET_UNKNOWN = "whenever"
 FILTER_CITY = "amsterdam"
 FILTER_EVENT_TYPE = "music"
 FILTER_GENRE = "techno"
@@ -75,53 +64,6 @@ def _build_event(**overrides) -> EventSummary:
     }
     base.update(overrides)
     return EventSummary(**base)
-
-
-@pytest.mark.parametrize(
-    "bucket, date_offset_days, expected",
-    [
-        (BUCKET_TODAY, 0, True),
-        (BUCKET_THIS_WEEK, DAY_OFFSET_TWO, True),
-        (BUCKET_NEXT_WEEK, DAY_OFFSET_EIGHT, True),
-        (BUCKET_PAST, DAY_OFFSET_NEGATIVE_ONE, True),
-    ],
-)
-def test_matches_date_bucket(bucket: str, date_offset_days: int, expected: bool) -> None:
-    reference = datetime(TEST_YEAR_2025, TEST_MONTH_JANUARY, TEST_DAY_6, tzinfo=ZoneInfo("UTC"))
-    event_datetime = reference + timedelta(days=date_offset_days)
-
-    event = _build_event(event_datetime=event_datetime)
-
-    assert matches_date_bucket(event, bucket, reference) is expected
-
-
-def test_matches_date_bucket_returns_false_for_unknown_bucket() -> None:
-    event_datetime = REFERENCE_TIME + timedelta(days=DAY_OFFSET_ONE)
-    event = _build_event(event_datetime=event_datetime)
-
-    assert matches_date_bucket(event, BUCKET_UNKNOWN, REFERENCE_TIME) is False
-
-
-def test_matches_date_bucket_uses_event_datetimes() -> None:
-    reference = datetime(TEST_YEAR_2025, TEST_MONTH_JANUARY, TEST_DAY_6, tzinfo=ZoneInfo("UTC"))
-    event_datetimes = [
-        reference + timedelta(days=DAY_OFFSET_ONE),
-        reference + timedelta(days=DAY_OFFSET_TWO),
-    ]
-    event = _build_event(event_datetimes=event_datetimes)
-
-    assert matches_date_bucket(event, BUCKET_THIS_WEEK, reference) is True
-
-
-def test_matches_date_bucket_past_requires_all_dates_past() -> None:
-    reference = datetime(TEST_YEAR_2025, TEST_MONTH_JANUARY, TEST_DAY_6, tzinfo=ZoneInfo("UTC"))
-    event_datetimes = [
-        reference + timedelta(days=DAY_OFFSET_NEGATIVE_ONE),
-        reference + timedelta(days=DAY_OFFSET_ONE),
-    ]
-    event = _build_event(event_datetimes=event_datetimes)
-
-    assert matches_date_bucket(event, BUCKET_PAST, reference) is False
 
 
 def test_classify_event_timing_handles_upcoming_and_past() -> None:
@@ -219,12 +161,10 @@ def test_build_active_filters_sets_has_active() -> None:
         event_type=FILTER_EVENT_TYPE,
         genre=FILTER_GENRE,
         venue=FILTER_VENUE,
-        date_bucket=BUCKET_TODAY,
     )
 
     assert active.has_active is True
     assert active.filters["city"] == FILTER_CITY
-    assert active.filters["date_bucket"] == BUCKET_TODAY
 
 
 def test_build_active_filters_handles_empty() -> None:

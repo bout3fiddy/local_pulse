@@ -42,10 +42,10 @@ URL_LIST = ["https://example.com/path"]
 
 def _build_pool(conn: Any) -> MagicMock:
     pool = MagicMock()
-    pool.acquire.return_value = AsyncMock(
-        __aenter__=AsyncMock(return_value=conn),
-        __aexit__=AsyncMock(),
-    )
+    acquire_context = AsyncMock()
+    acquire_context.__aenter__.return_value = conn
+    acquire_context.__aexit__.return_value = None
+    pool.acquire.return_value = acquire_context
     return pool
 
 
@@ -110,7 +110,7 @@ async def test_create_draft_inserts_user_email() -> None:
     conn = AsyncMock()
     conn.fetchrow.return_value = {
         "id": str(uuid4()),
-            "user_email": USER_EMAIL,
+        "user_email": USER_EMAIL,
         "image_storage_path": None,
         "urls": [],
         "ticket_url": None,

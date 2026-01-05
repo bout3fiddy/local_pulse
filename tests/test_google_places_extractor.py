@@ -134,16 +134,23 @@ class TestGooglePlacesExtractorInit:
         extractor = GooglePlacesExtractor(api_key=mock_api_key, timeout=custom_timeout)
         assert extractor.timeout == custom_timeout
 
-    @patch.dict(os.environ, {"GOOGLE_PLACES_API_KEY": "env_api_key_123"})
+    @patch.dict(os.environ, {"GOOGLE_PLACES_API_KEY": "env_api_key_123"}, clear=True)
     def test_init_with_env_var_api_key(self):
         """Test initialization using environment variable API key."""
-        extractor = GooglePlacesExtractor()
+        with patch(
+            "apps.experimental.google_places_extractor.settings.google_places_api_key",
+            "env_api_key_123",
+        ):
+            extractor = GooglePlacesExtractor()
         assert extractor.api_key == "env_api_key_123"
 
     @patch.dict(os.environ, {}, clear=True)
     def test_init_missing_api_key_raises_error(self):
         """Test that missing API key raises APIKeyMissingError."""
-        with pytest.raises(APIKeyMissingError) as exc_info:
+        with (
+            patch("apps.experimental.google_places_extractor.settings.google_places_api_key", None),
+            pytest.raises(APIKeyMissingError) as exc_info,
+        ):
             GooglePlacesExtractor()
 
         assert "Google Places API key required" in str(exc_info.value)

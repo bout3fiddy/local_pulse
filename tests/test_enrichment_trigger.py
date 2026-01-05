@@ -113,7 +113,7 @@ async def test_trigger_uses_pubsub_branch() -> None:
         result = await trigger.trigger(POSTER_ID)
 
     assert result is True
-    mock_publish.assert_called_once_with(trigger, POSTER_ID)
+    mock_publish.assert_called_once_with(POSTER_ID)
 
 
 @pytest.mark.asyncio
@@ -128,7 +128,7 @@ async def test_trigger_runs_sync_branch() -> None:
         result = await trigger.trigger(POSTER_ID)
 
     assert result is True
-    mock_sync.assert_awaited_once_with(trigger, POSTER_ID)
+    mock_sync.assert_awaited_once_with(POSTER_ID)
 
 
 @pytest.mark.asyncio
@@ -208,7 +208,7 @@ async def test_run_deep_enrichment_calls_cost_summary() -> None:
         result = await trigger._run_deep_enrichment(POSTER_ID, MagicMock(), MagicMock())
 
     assert result is True
-    mock_log.assert_awaited_once_with(trigger, POSTER_ID)
+    mock_log.assert_awaited_once_with(POSTER_ID)
 
 
 @pytest.mark.asyncio

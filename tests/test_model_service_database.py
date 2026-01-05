@@ -27,10 +27,10 @@ async def test_find_similar_posters_respects_threshold() -> None:
             {"poster_id": "2", "file_path": "/path/2", "similarity": 0.80},
         ]
     )
-    pool.acquire.return_value = AsyncMock(
-        __aenter__=AsyncMock(return_value=conn),
-        __aexit__=AsyncMock(),
-    )
+    acquire_context = AsyncMock()
+    acquire_context.__aenter__.return_value = conn
+    acquire_context.__aexit__.return_value = None
+    pool.acquire.return_value = acquire_context
 
     repository = SimilarityRepository(pool)
     embedding = EMBEDDING_VALUES
@@ -89,10 +89,10 @@ def test_validate_embedding_rejects_non_finite() -> None:
 @pytest.mark.asyncio
 async def test_validate_similarity_operator_skips_zero_norm() -> None:
     pool = MagicMock()
-    pool.acquire.return_value = AsyncMock(
-        __aenter__=AsyncMock(return_value=MagicMock()),
-        __aexit__=AsyncMock(),
-    )
+    acquire_context = AsyncMock()
+    acquire_context.__aenter__.return_value = MagicMock()
+    acquire_context.__aexit__.return_value = None
+    pool.acquire.return_value = acquire_context
     repository = SimilarityRepository(pool)
 
     await repository.validate_similarity_operator(ZERO_DIM)
@@ -103,10 +103,26 @@ async def test_validate_similarity_operator_warns_on_low_similarity() -> None:
     conn = MagicMock()
     conn.fetchval = AsyncMock(return_value=LOW_SIMILARITY)
     pool = MagicMock()
-    pool.acquire.return_value = AsyncMock(
-        __aenter__=AsyncMock(return_value=conn),
-        __aexit__=AsyncMock(),
-    )
+    acquire_context = AsyncMock()
+    acquire_context.__aenter__.return_value = conn
+    acquire_context.__aexit__.return_value = None
+    pool.acquire.return_value = acquire_context
+
+    repository = SimilarityRepository(pool)
+
+    with patch("apps.model_service.database.register_pgvector", new=AsyncMock()):
+        await repository.validate_similarity_operator(EXPECTED_DIM)
+
+
+@pytest.mark.asyncio
+async def test_validate_similarity_operator_handles_none_result() -> None:
+    conn = MagicMock()
+    conn.fetchval = AsyncMock(return_value=None)
+    pool = MagicMock()
+    acquire_context = AsyncMock()
+    acquire_context.__aenter__.return_value = conn
+    acquire_context.__aexit__.return_value = None
+    pool.acquire.return_value = acquire_context
 
     repository = SimilarityRepository(pool)
 
@@ -124,6 +140,20 @@ async def test_database_manager_initialize_sets_repository() -> None:
         await manager.initialize(expected_dim=EXPECTED_DIM)
 
     assert manager._repository is not None
+
+
+@pytest.mark.asyncio
+async def test_database_manager_initialize_logs_validation_warning() -> None:
+    manager = DatabaseManager(DATABASE_URL)
+    manager._db_pool.initialize = AsyncMock()
+    manager._db_pool._pool = MagicMock()
+
+    with patch.object(
+        SimilarityRepository,
+        "validate_similarity_operator",
+        new=AsyncMock(side_effect=RuntimeError("boom")),
+    ):
+        await manager.initialize(expected_dim=EXPECTED_DIM)
 
 
 @pytest.mark.asyncio

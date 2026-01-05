@@ -23,8 +23,10 @@ NOTE: Web search (Exa) has been removed for cost optimization.
 """
 
 import logging
+from typing import TYPE_CHECKING, Any
 
-from apps.experimental.google_places_extractor import GooglePlacesExtractor
+if TYPE_CHECKING:
+    from apps.experimental.google_places_extractor import GooglePlacesExtractor
 
 from .base_extractor import (
     APIRequestError,
@@ -36,6 +38,15 @@ from .google_places_autocomplete_extractor import GooglePlacesAutocompleteExtrac
 from .spotify_extractor import SpotifyExtractor
 from .spotify_result_parser import SpotifyResultParser
 from .spotify_token_manager import SpotifyConfigurationError, SpotifyTokenManager
+
+
+def __getattr__(name: str) -> Any:
+    if name == "GooglePlacesExtractor":
+        from apps.experimental.google_places_extractor import GooglePlacesExtractor
+
+        return GooglePlacesExtractor
+    raise AttributeError(f"module '{__name__}' has no attribute '{name}'")
+
 
 logger = logging.getLogger(__name__)
 
