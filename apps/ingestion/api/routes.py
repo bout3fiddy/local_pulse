@@ -130,6 +130,7 @@ async def _poll_enrichment_if_local_mode(
 def _parse_upload_metadata(
     user_provided_urls: str | None,
     location_hint: str | None,
+    venue_place_id: str | None,
     extra_context: str | None,
     ticketing_url: str | None,
 ) -> UploadRequest:
@@ -160,6 +161,7 @@ def _parse_upload_metadata(
         return UploadRequest(
             user_provided_urls=urls_list,
             location_hint=location_hint,
+            venue_place_id=venue_place_id,
             extra_context=extra_context,
             ticketing_url=ticketing_url,
         )
@@ -206,6 +208,7 @@ async def upload_poster(
     file: UploadFile = File(...),  # noqa: B008
     user_provided_urls: str = Form(None),
     location_hint: str = Form(None),
+    venue_place_id: str = Form(None),
     extra_context: str = Form(None),
     ticketing_url: str = Form(None),
     processor: CombinedProcessor = Depends(get_combined_processor),  # noqa: B008
@@ -222,6 +225,7 @@ async def upload_poster(
     - **file**: Image file (JPEG, PNG) max 20MB
     - **user_provided_urls**: Optional JSON array of website URLs (HTTP/HTTPS, max 2000 chars each)
     - **location_hint**: Optional location hint for venue resolution (max 255 chars)
+    - **venue_place_id**: Optional Google Places place ID from autocomplete (max 255 chars)
     - **extra_context**: Optional additional context (max 5000 chars)
     - **ticketing_url**: Optional ticketing URL (HTTP/HTTPS, max 2000 chars)
     - **Returns**: UploadResponse with acceptance status and existing_event_url if duplicate
@@ -237,7 +241,11 @@ async def upload_poster(
     # Parse and validate metadata
     try:
         metadata = _parse_upload_metadata(
-            user_provided_urls, location_hint, extra_context, ticketing_url
+            user_provided_urls,
+            location_hint,
+            venue_place_id,
+            extra_context,
+            ticketing_url,
         )
     except HTTPException as e:
         logger.error(f"Metadata validation failed: {e.detail}")
@@ -253,6 +261,7 @@ async def upload_poster(
                 metadata={
                     "user_provided_urls": metadata.user_provided_urls,
                     "location_hint": metadata.location_hint,
+                    "venue_place_id": metadata.venue_place_id,
                     "extra_context": metadata.extra_context,
                     "ticketing_url": metadata.ticketing_url,
                     "uploaded_by": user_email,

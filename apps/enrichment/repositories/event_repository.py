@@ -11,7 +11,7 @@ Uses composition (HAS-A db_pool) rather than inheritance for database access.
 
 import json
 import logging
-import uuid
+import uuid as uuid_module
 from datetime import datetime
 from typing import Any
 
@@ -357,7 +357,7 @@ class EventRepository:
                 series_id = existing_series["series_id"]
                 logger.info(f"Linking to existing series: {series_name}")
             else:
-                series_id = uuid.uuid4()
+                series_id = uuid_module.uuid4()
                 logger.info(f"Creating new series: {series_name}")
 
             # Update events with series_id

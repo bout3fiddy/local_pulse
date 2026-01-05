@@ -11,6 +11,7 @@ class IngestionMetadata:
 
     user_provided_urls: list[str] | None = None
     location_hint: str | None = None
+    venue_place_id: str | None = None
     extra_context: str | None = None
     ticketing_url: str | None = None
     uploaded_by: str | None = None

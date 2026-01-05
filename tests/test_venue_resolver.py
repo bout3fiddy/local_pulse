@@ -595,6 +595,23 @@ class TestVenueResolverStorage:
         resolver._insert_new_venue_entity.assert_awaited_once()
         resolver._update_existing_venue_entity.assert_not_awaited()
 
+    @pytest.mark.asyncio
+    async def test_store_venue_entity_parses_string_venue_data(self) -> None:
+        resolver = VenueResolver(db_pool=MagicMock(), places_extractor=None)
+        resolver._delete_existing_venue_entities = AsyncMock()
+        resolver._fetch_existing_venue_entity = AsyncMock(return_value=None)
+        resolver._update_existing_venue_entity = AsyncMock()
+        resolver._insert_new_venue_entity = AsyncMock()
+
+        await resolver.store_venue_entity(
+            "poster-3",
+            {"name": "Venue", "confidence": 0.8},
+            '{"name": "Parsed"}',
+        )
+
+        assert resolver._insert_new_venue_entity.await_args is not None
+        assert resolver._insert_new_venue_entity.await_args.kwargs["venue_data"] == {"name": "Parsed"}
+
 
 class TestVenueResolverHelpers:
     def test_get_place_name_prefers_display_name_dict(self) -> None:
@@ -616,3 +633,9 @@ class TestVenueResolverHelpers:
         )
 
         assert venue_name == "Resolved"
+
+    def test_normalize_venue_data_parses_json_string(self) -> None:
+        resolver = VenueResolver(db_pool=MagicMock(), places_extractor=None)
+        parsed = resolver._normalize_venue_data('{"name": "Parsed"}')
+
+        assert parsed == {"name": "Parsed"}

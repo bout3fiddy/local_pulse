@@ -138,6 +138,7 @@ class TestParseUploadMetadata:
             result = _parse_upload_metadata(
                 user_provided_urls='["https://example.com", "https://test.org"]',
                 location_hint="New York",
+                venue_place_id=None,
                 extra_context="Some context",
                 ticketing_url="https://tickets.com/event",
             )
@@ -155,6 +156,7 @@ class TestParseUploadMetadata:
             _parse_upload_metadata(
                 user_provided_urls="not valid json",
                 location_hint=None,
+                venue_place_id=None,
                 extra_context=None,
                 ticketing_url=None,
             )
@@ -170,6 +172,7 @@ class TestParseUploadMetadata:
             _parse_upload_metadata(
                 user_provided_urls='{"url": "https://example.com"}',
                 location_hint=None,
+                venue_place_id=None,
                 extra_context=None,
                 ticketing_url=None,
             )
@@ -188,6 +191,7 @@ class TestParseUploadMetadata:
             _parse_upload_metadata(
                 user_provided_urls=None,
                 location_hint=long_location,
+                venue_place_id=None,
                 extra_context=None,
                 ticketing_url=None,
             )
@@ -201,6 +205,7 @@ class TestParseUploadMetadata:
         result = _parse_upload_metadata(
             user_provided_urls=None,
             location_hint=None,
+            venue_place_id=None,
             extra_context=None,
             ticketing_url=None,
         )

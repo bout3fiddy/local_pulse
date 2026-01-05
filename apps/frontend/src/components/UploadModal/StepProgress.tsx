@@ -56,6 +56,8 @@ interface PosterStatus {
   is_processing: boolean;
   is_rejected: boolean;
   rejection_reason: string | null;
+  is_failed: boolean;
+  failed_reason: string | null;
   title: string | null;
 }
 
@@ -135,6 +137,13 @@ function StepProgress(props: StepProgressProps) {
             uploading: false,
           });
           return;
+        } else if (status.is_failed || status.status === 'failed') {
+          if (pollInterval) clearInterval(pollInterval);
+          props.onUpdate({
+            error: status.failed_reason || 'Upload failed during enrichment.',
+            uploading: false,
+          });
+          return;
         }
 
         // Check for timeout
@@ -195,6 +204,9 @@ function StepProgress(props: StepProgressProps) {
       }
       if (props.state.locationHint) {
         formData.append('location_hint', props.state.locationHint);
+      }
+      if (props.state.venuePlaceId) {
+        formData.append('venue_place_id', props.state.venuePlaceId);
       }
       if (props.state.extraContext) {
         formData.append('extra_context', props.state.extraContext);

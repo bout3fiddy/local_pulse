@@ -1,0 +1,110 @@
+import { render, waitFor } from '@solidjs/testing-library';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import StepProgress from './StepProgress';
+
+vi.mock('@stores/auth', () => ({
+  getAccessToken: () => 'token-123',
+}));
+
+vi.mock('@lib/api/drafts', () => ({
+  deleteDraft: vi.fn(),
+}));
+
+vi.mock('@/utils/posterEvents', () => ({
+  dispatchPosterPublished: vi.fn(),
+}));
+
+vi.mock('@/lib/telemetry', () => ({
+  submitUploadCompletedTelemetry: vi.fn(),
+  submitUploadStartedTelemetry: vi.fn(),
+}));
+
+vi.mock('@/components/ui', () => ({
+  Button: (props: { onClick?: () => void; children: unknown }) => (
+    <button type="button" onClick={props.onClick}>
+      {props.children}
+    </button>
+  ),
+}));
+
+vi.mock('./EnrichmentProgress', () => ({
+  default: () => <div data-testid="enrichment-progress" />,
+}));
+
+describe('StepProgress', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn();
+    global.fetch = fetchMock as typeof fetch;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('surfaces failed enrichment status and stops polling', async () => {
+    const onUpdate = vi.fn();
+
+    const fetchMock = global.fetch as unknown as ReturnType<typeof vi.fn>;
+    fetchMock
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ poster_id: 'poster-1' }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          poster_id: 'poster-1',
+          status: 'failed',
+          is_ready: false,
+          is_processing: false,
+          is_rejected: false,
+          rejection_reason: null,
+          is_failed: true,
+          failed_reason: 'Pre-enrichment failed',
+          title: null,
+        }),
+      });
+
+    const file = new File(['image'], 'poster.png', { type: 'image/png' });
+
+    render(() => (
+      <StepProgress
+        state={{
+          file,
+          croppedBlob: null,
+          previewUrl: null,
+          urls: [],
+          ticketUrl: '',
+          locationHint: '',
+          venuePlaceId: null,
+          extraContext: '',
+          uploading: true,
+          progress: 0,
+          error: null,
+          posterId: null,
+          draftId: null,
+          imageStoragePath: null,
+        }}
+        onUpdate={onUpdate}
+        onNext={vi.fn()}
+        onBack={vi.fn()}
+        onClose={vi.fn()}
+        draftId={null}
+        onDraftRemoved={vi.fn()}
+      />
+    ));
+
+    await vi.advanceTimersByTimeAsync(2000);
+
+    await waitFor(() => {
+      expect(onUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          error: 'Pre-enrichment failed',
+          uploading: false,
+        }),
+      );
+    });
+  });
+});

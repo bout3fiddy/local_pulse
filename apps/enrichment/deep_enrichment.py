@@ -299,7 +299,8 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
         search_context = vision_context.get("search_context", "")
 
         # Pull event context once for region/title/performers
-        events = vision_data.get("events", [])
+        events_raw = vision_data.get("events", [])
+        events = events_raw if isinstance(events_raw, list) else []
         event_location = events[0].get("location") if events else None
         event_title = events[0].get("title", "") if events else ""
         performers = events[0].get("performers", []) if events else []

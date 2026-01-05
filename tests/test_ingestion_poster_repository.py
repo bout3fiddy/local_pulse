@@ -1,5 +1,6 @@
 """Tests for ingestion poster repository behaviors."""
 
+import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import numpy as np
@@ -116,6 +117,7 @@ async def test_merge_metadata_if_missing_prefers_existing_values(
     assert args[0].strip().startswith("UPDATE posters")
     assert args[2] == ["https://old.example.com", "https://new.example.com"]
     assert args[3] == "Existing City"
-    assert args[4] == "Extra"
-    assert args[5] == "https://tickets.example.com"
-    assert args[6] == "original@example.com"
+    assert json.loads(args[4])["address"] == "Existing City"
+    assert args[5] == "Extra"
+    assert args[6] == "https://tickets.example.com"
+    assert args[7] == "original@example.com"

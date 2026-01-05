@@ -298,6 +298,7 @@ async def get_poster_status(
                     p.poster_id,
                     p.status,
                     p.uploaded_by,
+                    p.failed_reason,
                     e.title,
                     va.is_safe,
                     va.rejection_reason
@@ -321,6 +322,7 @@ async def get_poster_status(
             is_ready = status in ("enriched", "compiled")
             is_processing = status == "pending_enrichment"
             is_rejected = row["is_safe"] is False
+            is_failed = status == "failed"
 
             return JSONResponse(
                 content={
@@ -330,6 +332,8 @@ async def get_poster_status(
                     "is_processing": is_processing,
                     "is_rejected": is_rejected,
                     "rejection_reason": row["rejection_reason"] if is_rejected else None,
+                    "is_failed": is_failed,
+                    "failed_reason": row["failed_reason"] if is_failed else None,
                     "title": row["title"],
                 }
             )

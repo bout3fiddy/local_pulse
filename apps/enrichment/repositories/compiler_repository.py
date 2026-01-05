@@ -20,6 +20,7 @@ from typing import Any
 import asyncpg
 
 from apps.enrichment.repositories.base_repository import StatusUpdater
+from apps.shared.maps_url_builder import build_google_maps_url
 
 logger = logging.getLogger(__name__)
 
@@ -191,6 +192,10 @@ class CompilerRepository:
             logger.warning(f"Could not store search_blob for poster_id={poster_id} - missing title")
             return
 
+        venue_data = await self._load_venue_data(poster_id)
+        if venue_data:
+            search_blob = self._merge_venue_data(search_blob, venue_data)
+
         query = """
             UPDATE posters
             SET search_blob = $1::jsonb, updated_at = NOW()
@@ -202,6 +207,58 @@ class CompilerRepository:
             f"   Stored search_blob: title='{search_blob.get('title')}', "
             f"city='{search_blob.get('venue_city')}'"
         )
+
+    async def _load_venue_data(self, poster_id: str) -> dict[str, Any] | None:
+        row = await self._fetch_one(
+            """
+            SELECT venue_data
+            FROM posters
+            WHERE poster_id = $1
+            LIMIT 1
+            """,
+            poster_id,
+        )
+        if not row:
+            return None
+
+        venue_data = row.get("venue_data")
+        if isinstance(venue_data, dict):
+            return venue_data
+        if isinstance(venue_data, str):
+            try:
+                parsed = json.loads(venue_data)
+                return parsed if isinstance(parsed, dict) else None
+            except json.JSONDecodeError:
+                # Malformed venue_data should not block compilation.
+                return None
+        return None
+
+    def _merge_venue_data(
+        self,
+        search_blob: dict[str, Any],
+        venue_data: dict[str, Any],
+    ) -> dict[str, Any]:
+        updated = dict(search_blob)
+        venue_name = venue_data.get("name")
+        venue_address = venue_data.get("address")
+        place_id = venue_data.get("place_id") or venue_data.get("id")
+
+        if venue_name and not updated.get("venue_name"):
+            updated["venue_name"] = venue_name
+        if venue_address and not updated.get("venue_address"):
+            updated["venue_address"] = venue_address
+
+        maps_url = venue_data.get("google_maps_uri") or build_google_maps_url(
+            venue_name if isinstance(venue_name, str) else None,
+            venue_address if isinstance(venue_address, str) else None,
+            place_id if isinstance(place_id, str) else None,
+        )
+        if maps_url:
+            updated["venue_maps_url"] = maps_url
+        if place_id:
+            updated["venue_place_id"] = place_id
+
+        return updated
 
     async def update_poster_status(self, poster_id: str, status: str) -> None:
         """Update poster status (delegates to status updater)."""

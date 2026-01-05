@@ -17,6 +17,8 @@ export interface AutocompleteSuggestion {
   value: string;
   title: string;
   subtitle?: string;
+  placeId?: string;
+  mapsUrl?: string;
 }
 
 interface AutocompleteInputProps {

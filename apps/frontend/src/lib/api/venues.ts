@@ -7,6 +7,7 @@ export interface VenueSuggestion {
   address: string;
   label: string;
   place_id: string | null;
+  google_maps_uri: string | null;
   provider: string | null;
 }
 

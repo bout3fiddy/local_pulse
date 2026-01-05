@@ -80,6 +80,13 @@ class TestGetPlacesOperationPricing:
         assert pricing["cost_per_1000"]["0_to_100k"] == 17.00
         assert pricing["cost_per_1000"]["100k_to_500k"] == 13.60
 
+    def test_autocomplete_returns_correct_tier(self) -> None:
+        """autocomplete operation returns autocomplete_requests_essentials pricing."""
+        pricing = get_places_operation_pricing("autocomplete")
+
+        assert pricing["free_cap"] == 10_000
+        assert pricing["cost_per_1000"]["0_to_100k"] == 2.83
+
     def test_find_place_maps_to_text_search(self) -> None:
         """find_place operation maps to text_search_pro pricing."""
         pricing = get_places_operation_pricing("find_place")

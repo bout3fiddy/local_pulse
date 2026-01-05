@@ -8,7 +8,7 @@ Purpose:
     Key outputs:
     - Context Doc (from website scraping)
     - Vision analysis (with Context Doc enhancement)
-    - Venue resolution (via provider lookup)
+    - Venue entity storage (no external resolution; relies on user-selected autocomplete)
     - Preview Card data (NO entity descriptions - that's Stage 3)
 
 Architecture:
@@ -16,7 +16,7 @@ Architecture:
     2. Build Context Doc from websites (user URL + QR URL)
     3. Run vision analysis with Context Doc in prompt
     4. Infer location dynamically (NO hardcoded city lists)
-    5. Resolve venue via provider lookup
+    5. Store venue entity without external provider lookup
     6. Store events to events table
     7. Store results to vision_analysis table
     8. Update status to 'pending_enrichment'
@@ -26,7 +26,7 @@ Design Decisions:
     - NO hardcoded location lists (dynamic inference only)
     - Reuses proven vision prompt from git commit a41e6bb
     - Context Doc enhances vision accuracy
-    - Venue resolution uses dynamic location hints
+    - Venue resolution is intentionally disabled in favor of user-selected autocomplete
     - Extends BaseEnrichmentProcessor for DRY compliance
     - Uses VenueResolver service for all venue operations (SRP)
     - Uses VisionResultStorage service for persistence (SRP)
@@ -43,8 +43,6 @@ import asyncpg
 
 from apps.enrichment.config import WorkerConfig
 from apps.enrichment.core.base_processor import BaseEnrichmentProcessor
-from apps.enrichment.core.openrouter import OpenRouterClient
-from apps.enrichment.extractors.google_places_extractor import GooglePlacesExtractor
 from apps.enrichment.protocols import (
     ContentModeratorProtocol,
     VenueResolverProtocol,
@@ -128,10 +126,6 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
             event_repo=EventRepository(db_pool),
         )
 
-        self.openrouter_client = OpenRouterClient(
-            api_key=config.openrouter_api_key, model=config.multimodal_model
-        )
-
         # DIP: Accept injected services or create defaults
         if vision_processor is not None:
             self.vision_processor: VisionProcessorProtocol = vision_processor
@@ -155,12 +149,12 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         else:
             from apps.enrichment.services.venue_resolver import VenueResolver
 
-            # Initialize venue lookup extractor (optional)
+            # Venue resolution is intentionally disabled (autocomplete-only workflow).
             places_extractor = None
             if config.google_places_api_key:
-                places_extractor = GooglePlacesExtractor(api_key=config.google_places_api_key)
+                logger.info("Google Places key configured; venue resolution is disabled by design")
             else:
-                logger.warning("Google Places API key not configured; skipping venue lookup")
+                logger.info("Google Places key not configured; venue resolution disabled")
             self.venue_resolver = VenueResolver(db_pool, places_extractor)
 
         if vision_storage is not None:
@@ -296,16 +290,14 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
             metadata=metadata,
         )
 
-        # Step 6: Resolve venue
+        # Step 6: Identify venue entity (no external resolution)
         venue_entity, venue_data = await self._resolve_venue_pipeline(
             entities=vision_result.get("entities", []),
             location_hint=metadata.get("location_hint"),
             poster_text=vision_result.get("poster_text", ""),
             user_urls=user_urls,
             website_url=metadata.get("website_url"),
-            poster_id=poster_id,
-            run_id=run_id,
-            stage=stage,
+            venue_data=metadata.get("venue_data"),
         )
 
         vision_result["vision_processing_time"] = vision_processing_time
@@ -574,12 +566,10 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         poster_text: str,
         user_urls: list[str] | None,
         website_url: str | None,
-        poster_id: str,
-        run_id: str,
-        stage: str,
+        venue_data: dict[str, Any] | None,
     ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
         """
-        Full venue resolution pipeline using VenueResolver service.
+        Venue entity extraction pipeline (no external resolution).
 
         Returns (venue_entity, venue_data) tuple.
         """
@@ -602,24 +592,9 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
                 logger.info(f"🔄 Fallback venue extraction: {venue_entity['name']}")
                 all_venue_entities.append(venue_entity)
 
-        # Resolve venue via configured lookup provider
-        venue_data = None
-        if venue_entity and self.venue_resolver.places_extractor:
-            logger.info(f"🏢 Resolving venue: {venue_entity['name']}")
-            venue_data = await self.venue_resolver.resolve_venue_with_fallback(
-                all_venue_entities,
-                location_hint,
-                poster_text,
-                poster_id=poster_id,
-                run_id=run_id,
-                stage=stage,
-            )
-            if venue_data:
-                logger.info(f"✅ Venue resolved: {venue_data.get('name', 'Unknown')}")
-            else:
-                logger.warning("⚠️  Venue resolution failed")
-        elif venue_entity and not self.venue_resolver.places_extractor:
-            logger.warning("⚠️  Venue lookup not configured - skipping venue resolution")
+        # External venue resolution is disabled; rely on user-selected autocomplete data.
+        if venue_entity:
+            logger.info("🏢 Venue resolution skipped (autocomplete-only workflow)")
 
         return venue_entity, venue_data
 

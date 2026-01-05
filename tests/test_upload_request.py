@@ -206,3 +206,16 @@ class TestUploadRequestFieldLengthLimits:
         request = UploadRequest(user_provided_urls=[url_at_limit])
         assert request.user_provided_urls is not None
         assert request.user_provided_urls[0] == url_at_limit
+
+    def test_upload_request_venue_place_id_too_long(self) -> None:
+        """Venue place ID > 255 characters should be rejected."""
+        long_place_id = "p" * 256
+        with pytest.raises(ValidationError) as exc_info:
+            UploadRequest(venue_place_id=long_place_id)
+        assert "255 characters or less" in str(exc_info.value)
+
+    def test_upload_request_venue_place_id_at_limit(self) -> None:
+        """Venue place ID exactly at 255 characters should be valid."""
+        place_id_at_limit = "p" * 255
+        request = UploadRequest(venue_place_id=place_id_at_limit)
+        assert request.venue_place_id == place_id_at_limit

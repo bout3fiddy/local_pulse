@@ -1,10 +1,12 @@
-import { createMemo, onCleanup, onMount } from 'solid-js';
+import { createEffect, createMemo, onCleanup, onMount } from 'solid-js';
 import DOMPurify from 'dompurify';
 import { renderDocument, type RenderOptions } from '@/lib/pulse-script/interpreter';
+import { sanitizeUrl } from '@/lib/pulse-script/utils';
 
 interface PulseScriptRendererProps {
   markdown: string;
   class?: string;
+  venueMapsUrl?: string;
   /**
    * Compact mode for featured cards:
    * - Only renders the first Spotify embed
@@ -82,6 +84,19 @@ function PulseScriptRenderer(props: PulseScriptRendererProps) {
       const cleanup = setupEntityHandlers(containerRef);
       onCleanup(cleanup);
     }
+  });
+
+  createEffect(() => {
+    const mapsUrl = props.venueMapsUrl;
+    if (!containerRef || !mapsUrl) return;
+    const safeUrl = sanitizeUrl(mapsUrl);
+    if (!safeUrl) return;
+    const links = containerRef.querySelectorAll<HTMLAnchorElement>('.expanded-venue-address-link');
+    links.forEach((link) => {
+      if (link.getAttribute('href') !== safeUrl) {
+        link.setAttribute('href', safeUrl);
+      }
+    });
   });
 
   return (

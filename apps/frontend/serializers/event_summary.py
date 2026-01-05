@@ -32,6 +32,7 @@ def build_event_summary(
         location=location,
         venue_name=fields["venue_name"],
         venue_city=fields["venue_city"],
+        venue_maps_url=fields["venue_maps_url"],
         performers=fields["performers"],
         overall_theme=overall_theme,
         atmosphere=atmosphere,

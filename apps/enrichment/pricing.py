@@ -105,6 +105,16 @@ OPENROUTER_PRICING: dict[str, OpenRouterModelPricing] = {
 # =============================================================================
 
 GOOGLE_PLACES_PRICING: dict[str, Any] = {
+    "autocomplete_requests_essentials": {
+        "free_cap": 10_000,
+        "cost_per_1000": {
+            "0_to_100k": 2.83,
+            "100k_to_500k": 2.27,
+            "500k_to_1m": 1.70,
+            "1m_to_5m": 0.85,
+            "5m_plus": 0.21,
+        },
+    },
     "text_search_pro": {
         "free_cap": 5000,
         "cost_per_1000": {
@@ -209,6 +219,7 @@ def get_places_operation_pricing(operation: str) -> dict[str, Any]:
     @return: Pricing dict with tiered costs
     """
     operation_map = {
+        "autocomplete": "autocomplete_requests_essentials",
         "text_search": "text_search_pro",
         "nearby_search": "nearby_search_pro",
         "place_details": "place_details_pro",
