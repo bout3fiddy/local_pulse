@@ -102,6 +102,28 @@ def test_matches_date_bucket_returns_false_for_unknown_bucket() -> None:
     assert matches_date_bucket(event, BUCKET_UNKNOWN, REFERENCE_TIME) is False
 
 
+def test_matches_date_bucket_uses_event_datetimes() -> None:
+    reference = datetime(TEST_YEAR_2025, TEST_MONTH_JANUARY, TEST_DAY_6, tzinfo=ZoneInfo("UTC"))
+    event_datetimes = [
+        reference + timedelta(days=DAY_OFFSET_ONE),
+        reference + timedelta(days=DAY_OFFSET_TWO),
+    ]
+    event = _build_event(event_datetimes=event_datetimes)
+
+    assert matches_date_bucket(event, BUCKET_THIS_WEEK, reference) is True
+
+
+def test_matches_date_bucket_past_requires_all_dates_past() -> None:
+    reference = datetime(TEST_YEAR_2025, TEST_MONTH_JANUARY, TEST_DAY_6, tzinfo=ZoneInfo("UTC"))
+    event_datetimes = [
+        reference + timedelta(days=DAY_OFFSET_NEGATIVE_ONE),
+        reference + timedelta(days=DAY_OFFSET_ONE),
+    ]
+    event = _build_event(event_datetimes=event_datetimes)
+
+    assert matches_date_bucket(event, BUCKET_PAST, reference) is False
+
+
 def test_classify_event_timing_handles_upcoming_and_past() -> None:
     upcoming_event = _build_event(
         poster_id="upcoming",
@@ -119,6 +141,20 @@ def test_classify_event_timing_handles_upcoming_and_past() -> None:
     assert upcoming_timing.is_past is False
     assert past_timing.is_upcoming is False
     assert past_timing.is_past is True
+
+
+def test_classify_event_timing_uses_next_upcoming_date() -> None:
+    event = _build_event(
+        event_datetimes=[
+            REFERENCE_TIME + timedelta(days=DAY_OFFSET_NEGATIVE_ONE),
+            REFERENCE_TIME + timedelta(days=DAY_OFFSET_ONE),
+        ]
+    )
+
+    timing = classify_event_timing(event, REFERENCE_TIME)
+
+    assert timing.is_upcoming is True
+    assert timing.sort_key.date() == (REFERENCE_TIME + timedelta(days=DAY_OFFSET_ONE)).date()
 
 
 def test_classify_event_timing_defaults_to_upcoming_without_date() -> None:

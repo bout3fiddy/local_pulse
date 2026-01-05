@@ -3,22 +3,41 @@
 from __future__ import annotations
 
 import io
+import os
+from http import HTTPStatus
 from uuid import uuid4
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from fastapi import UploadFile
+from fastapi import HTTPException, UploadFile
+
+TEST_SUPABASE_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
+os.environ.setdefault("SUPABASE_DATABASE_URL", TEST_SUPABASE_DATABASE_URL)
 
 from apps.frontend.api.draft_routes import (
     DraftRequest,
+    _build_draft_update_fields,
+    _normalize_draft_urls,
+    _validate_draft_image_path,
     create_draft,
     delete_draft,
+    get_draft_image_url,
     list_drafts,
     update_draft,
     upload_draft_image,
 )
-from apps.shared.constants import DRAFTS_BUCKET_NAME, DRAFTS_PAGE_LIMIT
+from apps.shared.constants import DRAFT_SIGNED_URL_TTL_SECONDS, DRAFTS_BUCKET_NAME, DRAFTS_PAGE_LIMIT
+from apps.shared.image_validator import ImageValidationError
+
+USER_EMAIL = "user@example.com"
+USER_ID = "user-1"
+INVALID_IMAGE_PATH = "../evil.png"
+FOREIGN_IMAGE_PATH = "other-user/evil.png"
+IMAGE_PATH = f"{USER_ID}/draft.jpg"
+SIGNED_URL = "https://signed.example/draft.jpg"
+ERROR_MESSAGE = "boom"
+URL_LIST = ["https://example.com/path"]
 
 
 def _build_pool(conn: Any) -> MagicMock:
@@ -48,13 +67,42 @@ async def test_list_drafts_scopes_to_user() -> None:
     ]
 
     with patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)):
-        result = await list_drafts(user={"email": "user@example.com", "id": "user-1"})
+        result = await list_drafts(user={"email": USER_EMAIL, "id": USER_ID})
 
     assert isinstance(result, list)
-    assert result[0]["user_email"] == "user@example.com"
+    assert result[0]["user_email"] == USER_EMAIL
     args = conn.fetch.await_args.args
-    assert "user@example.com" in args
+    assert USER_EMAIL in args
     assert DRAFTS_PAGE_LIMIT in args
+
+
+@pytest.mark.asyncio
+async def test_list_drafts_raises_when_db_unavailable() -> None:
+    with (
+        patch("apps.frontend.api.draft_routes.db.pool", None),
+        pytest.raises(HTTPException) as exc_info,
+    ):
+        await list_drafts(user={"email": USER_EMAIL, "id": USER_ID})
+
+    assert exc_info.value.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
+
+
+def test_normalize_draft_urls_returns_strings() -> None:
+    assert _normalize_draft_urls(URL_LIST) == URL_LIST
+
+
+def test_validate_draft_image_path_accepts_user_prefix() -> None:
+    assert _validate_draft_image_path(IMAGE_PATH, USER_ID) == IMAGE_PATH
+
+
+def test_build_draft_update_fields_normalizes_payload() -> None:
+    request = DraftRequest(urls=URL_LIST, ticket_url=URL_LIST[0], image_storage_path=IMAGE_PATH)
+
+    fields = _build_draft_update_fields(request, USER_ID)
+
+    assert fields["urls"] == URL_LIST
+    assert fields["ticket_url"] == URL_LIST[0]
+    assert fields["image_storage_path"] == IMAGE_PATH
 
 
 @pytest.mark.asyncio
@@ -62,7 +110,7 @@ async def test_create_draft_inserts_user_email() -> None:
     conn = AsyncMock()
     conn.fetchrow.return_value = {
         "id": str(uuid4()),
-        "user_email": "user@example.com",
+            "user_email": USER_EMAIL,
         "image_storage_path": None,
         "urls": [],
         "ticket_url": None,
@@ -75,17 +123,17 @@ async def test_create_draft_inserts_user_email() -> None:
     with patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)):
         result = await create_draft(
             request=DraftRequest(urls=["https://example.com"]),
-            user={"email": "user@example.com", "id": "user-1"},
+            user={"email": USER_EMAIL, "id": USER_ID},
         )
 
-    assert result["user_email"] == "user@example.com"
+    assert result["user_email"] == USER_EMAIL
     assert conn.fetchrow.await_args is not None
 
 
 @pytest.mark.asyncio
 async def test_delete_draft_removes_storage_object() -> None:
     conn = AsyncMock()
-    conn.fetchrow.return_value = {"image_storage_path": "user-1/abc.jpg"}
+    conn.fetchrow.return_value = {"image_storage_path": IMAGE_PATH}
     draft_id = uuid4()
 
     with (
@@ -94,11 +142,11 @@ async def test_delete_draft_removes_storage_object() -> None:
     ):
         result = await delete_draft(
             draft_id=draft_id,
-            user={"email": "user@example.com", "id": "user-1"},
+            user={"email": USER_EMAIL, "id": USER_ID},
         )
 
     assert result["status"] == "success"
-    mock_delete.assert_awaited_once_with(DRAFTS_BUCKET_NAME, "user-1/abc.jpg")
+    mock_delete.assert_awaited_once_with(DRAFTS_BUCKET_NAME, IMAGE_PATH)
 
 
 @pytest.mark.asyncio
@@ -114,11 +162,11 @@ async def test_upload_draft_image_uploads_and_returns_path() -> None:
     ):
         result = await upload_draft_image(
             file=file,
-            user={"email": "user@example.com", "id": "user-1"},
+            user={"email": USER_EMAIL, "id": USER_ID},
         )
 
     image_path = result["image_storage_path"]
-    assert image_path.startswith("user-1/")
+    assert image_path.startswith(f"{USER_ID}/")
     assert image_path.endswith(".png")
     mock_upload.assert_awaited()
 
@@ -143,8 +191,297 @@ async def test_update_draft_updates_fields() -> None:
         result = await update_draft(
             draft_id=draft_id,
             request=DraftRequest(location_hint="Paris"),
-            user={"email": "user@example.com", "id": "user-1"},
+            user={"email": USER_EMAIL, "id": USER_ID},
         )
 
     assert result["location_hint"] == "Paris"
     assert conn.fetchrow.await_args is not None
+
+
+def test_draft_request_strips_optional_strings() -> None:
+    request = DraftRequest(
+        image_storage_path="  ",
+        ticket_url=None,
+        location_hint=" ",
+        extra_context="",
+    )
+
+    assert request.image_storage_path is None
+    assert request.location_hint is None
+    assert request.extra_context is None
+
+
+@pytest.mark.asyncio
+async def test_create_draft_requires_email() -> None:
+    with pytest.raises(HTTPException) as exc_info:
+        await create_draft(request=DraftRequest(), user={"id": USER_ID})
+
+    assert exc_info.value.status_code == HTTPStatus.UNAUTHORIZED
+
+
+@pytest.mark.asyncio
+async def test_create_draft_requires_user_id() -> None:
+    with pytest.raises(HTTPException) as exc_info:
+        await create_draft(request=DraftRequest(), user={"email": USER_EMAIL})
+
+    assert exc_info.value.status_code == HTTPStatus.UNAUTHORIZED
+
+
+@pytest.mark.asyncio
+async def test_create_draft_raises_when_db_unavailable() -> None:
+    with (
+        patch("apps.frontend.api.draft_routes.db.pool", None),
+        pytest.raises(HTTPException) as exc_info,
+    ):
+        await create_draft(request=DraftRequest(), user={"email": USER_EMAIL, "id": USER_ID})
+
+    assert exc_info.value.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
+
+
+@pytest.mark.asyncio
+async def test_create_draft_raises_when_row_missing() -> None:
+    conn = AsyncMock()
+    conn.fetchrow.return_value = None
+
+    with (
+        patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)),
+        pytest.raises(HTTPException) as exc_info,
+    ):
+        await create_draft(request=DraftRequest(), user={"email": USER_EMAIL, "id": USER_ID})
+
+    assert exc_info.value.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
+
+
+@pytest.mark.asyncio
+async def test_update_draft_requires_fields() -> None:
+    draft_id = uuid4()
+
+    with pytest.raises(HTTPException) as exc_info:
+        await update_draft(
+            draft_id=draft_id,
+            request=DraftRequest(),
+            user={"email": USER_EMAIL, "id": USER_ID},
+        )
+
+    assert exc_info.value.status_code == HTTPStatus.BAD_REQUEST
+
+
+@pytest.mark.asyncio
+async def test_update_draft_rejects_invalid_image_path() -> None:
+    draft_id = uuid4()
+
+    with pytest.raises(HTTPException) as exc_info:
+        await update_draft(
+            draft_id=draft_id,
+            request=DraftRequest(image_storage_path=INVALID_IMAGE_PATH),
+            user={"email": USER_EMAIL, "id": USER_ID},
+        )
+
+    assert exc_info.value.status_code == HTTPStatus.BAD_REQUEST
+
+
+@pytest.mark.asyncio
+async def test_update_draft_rejects_foreign_image_path() -> None:
+    draft_id = uuid4()
+
+    with pytest.raises(HTTPException) as exc_info:
+        await update_draft(
+            draft_id=draft_id,
+            request=DraftRequest(image_storage_path=FOREIGN_IMAGE_PATH),
+            user={"email": USER_EMAIL, "id": USER_ID},
+        )
+
+    assert exc_info.value.status_code == HTTPStatus.FORBIDDEN
+
+
+@pytest.mark.asyncio
+async def test_update_draft_returns_not_found() -> None:
+    conn = AsyncMock()
+    conn.fetchrow.return_value = None
+    draft_id = uuid4()
+
+    with (
+        patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)),
+        pytest.raises(HTTPException) as exc_info,
+    ):
+        await update_draft(
+            draft_id=draft_id,
+            request=DraftRequest(location_hint="Paris"),
+            user={"email": USER_EMAIL, "id": USER_ID},
+        )
+
+    assert exc_info.value.status_code == HTTPStatus.NOT_FOUND
+
+
+@pytest.mark.asyncio
+async def test_update_draft_raises_when_builder_returns_empty_sql() -> None:
+    draft_id = uuid4()
+
+    with (
+        patch("apps.frontend.api.draft_routes.PartialUpdateBuilder.build", return_value=("", [])),
+        pytest.raises(HTTPException) as exc_info,
+    ):
+        await update_draft(
+            draft_id=draft_id,
+            request=DraftRequest(location_hint="Paris"),
+            user={"email": USER_EMAIL, "id": USER_ID},
+        )
+
+    assert exc_info.value.status_code == HTTPStatus.BAD_REQUEST
+
+
+@pytest.mark.asyncio
+async def test_delete_draft_returns_not_found() -> None:
+    conn = AsyncMock()
+    conn.fetchrow.return_value = None
+    draft_id = uuid4()
+
+    with (
+        patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)),
+        pytest.raises(HTTPException) as exc_info,
+    ):
+        await delete_draft(draft_id=draft_id, user={"email": USER_EMAIL, "id": USER_ID})
+
+    assert exc_info.value.status_code == HTTPStatus.NOT_FOUND
+
+
+@pytest.mark.asyncio
+async def test_delete_draft_skips_storage_delete_when_no_path() -> None:
+    conn = AsyncMock()
+    conn.fetchrow.return_value = {"image_storage_path": None}
+    draft_id = uuid4()
+
+    with (
+        patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)),
+        patch(
+            "apps.frontend.api.draft_routes.delete_storage_object",
+            new=AsyncMock(),
+        ) as mock_delete,
+    ):
+        payload = await delete_draft(draft_id=draft_id, user={"email": USER_EMAIL, "id": USER_ID})
+
+    assert payload["status"] == "success"
+    mock_delete.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_delete_draft_handles_storage_delete_error() -> None:
+    conn = AsyncMock()
+    conn.fetchrow.return_value = {"image_storage_path": IMAGE_PATH}
+    draft_id = uuid4()
+
+    with (
+        patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)),
+        patch(
+            "apps.frontend.api.draft_routes.delete_storage_object",
+            new=AsyncMock(side_effect=RuntimeError(ERROR_MESSAGE)),
+        ),
+        pytest.raises(HTTPException) as exc_info,
+    ):
+        await delete_draft(draft_id=draft_id, user={"email": USER_EMAIL, "id": USER_ID})
+
+    assert exc_info.value.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
+
+
+@pytest.mark.asyncio
+async def test_upload_draft_image_handles_validation_error() -> None:
+    file = UploadFile(filename="draft.jpg", file=io.BytesIO(b"fake"))
+
+    with (
+        patch(
+            "apps.frontend.api.draft_routes.validate_image_upload",
+            new=AsyncMock(side_effect=ImageValidationError(ERROR_MESSAGE)),
+        ),
+        pytest.raises(HTTPException) as exc_info,
+    ):
+        await upload_draft_image(file=file, user={"email": USER_EMAIL, "id": USER_ID})
+
+    assert exc_info.value.status_code == HTTPStatus.BAD_REQUEST
+
+
+@pytest.mark.asyncio
+async def test_upload_draft_image_handles_upload_error() -> None:
+    file = UploadFile(filename="draft.jpg", file=io.BytesIO(b"fake"))
+
+    with (
+        patch(
+            "apps.frontend.api.draft_routes.validate_image_upload",
+            new=AsyncMock(return_value=(".png", b"data")),
+        ),
+        patch(
+            "apps.frontend.api.draft_routes.upload_storage_object",
+            new=AsyncMock(side_effect=RuntimeError(ERROR_MESSAGE)),
+        ),
+        pytest.raises(HTTPException) as exc_info,
+    ):
+        await upload_draft_image(file=file, user={"email": USER_EMAIL, "id": USER_ID})
+
+    assert exc_info.value.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
+
+
+@pytest.mark.asyncio
+async def test_get_draft_image_url_requires_database() -> None:
+    draft_id = uuid4()
+
+    with (
+        patch("apps.frontend.api.draft_routes.db.pool", None),
+        pytest.raises(HTTPException) as exc_info,
+    ):
+        await get_draft_image_url(draft_id=draft_id, user={"email": USER_EMAIL, "id": USER_ID})
+
+    assert exc_info.value.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
+
+
+@pytest.mark.asyncio
+async def test_get_draft_image_url_not_found() -> None:
+    conn = AsyncMock()
+    conn.fetchrow.return_value = None
+    draft_id = uuid4()
+
+    with (
+        patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)),
+        pytest.raises(HTTPException) as exc_info,
+    ):
+        await get_draft_image_url(draft_id=draft_id, user={"email": USER_EMAIL, "id": USER_ID})
+
+    assert exc_info.value.status_code == HTTPStatus.NOT_FOUND
+
+
+@pytest.mark.asyncio
+async def test_get_draft_image_url_returns_signed_url() -> None:
+    conn = AsyncMock()
+    conn.fetchrow.return_value = {"image_storage_path": IMAGE_PATH}
+    draft_id = uuid4()
+
+    with (
+        patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)),
+        patch(
+            "apps.frontend.api.draft_routes.create_signed_storage_url",
+            new=AsyncMock(return_value=SIGNED_URL),
+        ),
+    ):
+        payload = await get_draft_image_url(
+            draft_id=draft_id, user={"email": USER_EMAIL, "id": USER_ID}
+        )
+
+    assert payload["signed_url"] == SIGNED_URL
+    assert payload["expires_in"] == DRAFT_SIGNED_URL_TTL_SECONDS
+
+
+@pytest.mark.asyncio
+async def test_get_draft_image_url_handles_signing_error() -> None:
+    conn = AsyncMock()
+    conn.fetchrow.return_value = {"image_storage_path": IMAGE_PATH}
+    draft_id = uuid4()
+
+    with (
+        patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)),
+        patch(
+            "apps.frontend.api.draft_routes.create_signed_storage_url",
+            new=AsyncMock(side_effect=RuntimeError(ERROR_MESSAGE)),
+        ),
+        pytest.raises(HTTPException) as exc_info,
+    ):
+        await get_draft_image_url(draft_id=draft_id, user={"email": USER_EMAIL, "id": USER_ID})
+
+    assert exc_info.value.status_code == HTTPStatus.INTERNAL_SERVER_ERROR

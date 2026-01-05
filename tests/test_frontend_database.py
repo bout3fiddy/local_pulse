@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from types import SimpleNamespace
 from typing import Any, Callable
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -12,6 +13,8 @@ TEST_SUPABASE_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/te
 os.environ.setdefault("SUPABASE_DATABASE_URL", TEST_SUPABASE_DATABASE_URL)
 
 from apps.frontend.database import Database
+
+MOCK_FILE_PATH = "file.jpg"
 
 
 @pytest.fixture
@@ -177,3 +180,56 @@ async def test_toggle_like_deletes_when_liked(db: Database) -> None:
 
     assert liked is False
     assert record is None
+
+
+@pytest.mark.asyncio
+async def test_connect_skips_when_visual_mode() -> None:
+    database = Database()
+    database._visual_test_mode = True
+
+    with patch("apps.frontend.database.asyncpg.create_pool", new=AsyncMock()) as mock_pool:
+        await database.connect()
+
+    mock_pool.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_connect_requires_database_url() -> None:
+    database = Database()
+    database._visual_test_mode = False
+
+    missing_settings = SimpleNamespace(database_url=None)
+
+    with patch("apps.frontend.database.settings", missing_settings):
+        with pytest.raises(ValueError, match="SUPABASE_DATABASE_URL"):
+            await database.connect()
+
+
+def test_get_poster_url_returns_empty_on_error(db: Database) -> None:
+    with patch(
+        "apps.frontend.database.build_poster_url",
+        side_effect=RuntimeError("bad"),
+    ):
+        result = db.get_poster_url(MOCK_FILE_PATH)
+
+    assert result == ""
+
+
+@pytest.mark.asyncio
+async def test_get_filter_options_returns_mock_in_visual_mode() -> None:
+    database = Database()
+    database._visual_test_mode = True
+
+    options = await database.get_filter_options()
+
+    assert "Tokyo" in options.cities
+
+
+@pytest.mark.asyncio
+async def test_get_all_events_returns_mock_in_visual_mode() -> None:
+    database = Database()
+    database._visual_test_mode = True
+
+    events = await database.get_all_events()
+
+    assert events

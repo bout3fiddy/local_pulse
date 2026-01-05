@@ -89,13 +89,25 @@ def classify_event_timing(
     # Default sort key for events without dates (sort to end of upcoming)
     max_datetime = datetime.max.replace(tzinfo=DEFAULT_TZ)
 
+    event_dates: list[datetime] = []
     if event.event_datetime:
-        event_date = event.event_datetime.date()
-        is_past = event_date < today_start.date()
+        event_dates.append(event.event_datetime)
+    if event.event_datetimes:
+        event_dates.extend([dt for dt in event.event_datetimes if dt])
+
+    if event_dates:
+        upcoming_dates = [dt for dt in event_dates if dt.date() >= today_start.date()]
+        if upcoming_dates:
+            return EventTiming(
+                is_upcoming=True,
+                is_past=False,
+                sort_key=min(upcoming_dates),
+            )
+
         return EventTiming(
-            is_upcoming=not is_past,
-            is_past=is_past,
-            sort_key=event.event_datetime,
+            is_upcoming=False,
+            is_past=True,
+            sort_key=max(event_dates),
         )
 
     # Events without dates are treated as upcoming
@@ -258,25 +270,29 @@ def matches_date_bucket(
 
     today_start = reference_time.replace(hour=0, minute=0, second=0, microsecond=0)
 
-    if not event.event_datetime:
-        return False
+    event_dates: list[datetime] = []
+    if event.event_datetime:
+        event_dates.append(event.event_datetime)
+    if event.event_datetimes:
+        event_dates.extend([dt for dt in event.event_datetimes if dt])
 
-    event_date = event.event_datetime.date()
+    if not event_dates:
+        return False
 
     # Check bucket
     if date_bucket == "today":
-        return event_date == today_start.date()
+        return any(dt.date() == today_start.date() for dt in event_dates)
 
     if date_bucket == "this_week":
         week_start, week_end = get_week_bounds(today_start, week_offset=0)
-        return week_start.date() <= event_date <= week_end.date()
+        return any(week_start.date() <= dt.date() <= week_end.date() for dt in event_dates)
 
     if date_bucket == "next_week":
         week_start, week_end = get_week_bounds(today_start, week_offset=1)
-        return week_start.date() <= event_date <= week_end.date()
+        return any(week_start.date() <= dt.date() <= week_end.date() for dt in event_dates)
 
     if date_bucket == "past":
-        return event_date < today_start.date()
+        return all(dt.date() < today_start.date() for dt in event_dates)
 
     return False
 

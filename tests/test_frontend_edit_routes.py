@@ -1,12 +1,16 @@
 """Tests for frontend edit routes."""
 
 import json
+import os
 from datetime import datetime
 from uuid import UUID
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from fastapi import HTTPException
+
+TEST_SUPABASE_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
+os.environ.setdefault("SUPABASE_DATABASE_URL", TEST_SUPABASE_DATABASE_URL)
 
 from apps.frontend.api.edit_routes import (
     UpdatePulseScriptRequest,
@@ -17,6 +21,16 @@ from apps.frontend.api.edit_routes import (
     require_poster_owner,
     update_pulse_script,
 )
+
+USER_EMAIL = "user@example.com"
+POSTER_ID = "00000000-0000-0000-0000-000000000001"
+OTHER_EMAIL = "other@example.com"
+VALID_TITLE = "Event"
+PULSE_SCRIPT = "## Title\nEvent"
+CREATED_AT = datetime(2026, 1, 1, 0, 0)
+FILE_PATH = "posters/1.jpg"
+STATUS_COMPILED = "compiled"
+STATUS_PENDING = "pending_enrichment"
 
 
 def _build_db_pool() -> MagicMock:
@@ -33,7 +47,7 @@ def _build_db_pool() -> MagicMock:
     return pool
 
 
-def _build_db_pool_with_row(row: dict[str, object]) -> MagicMock:
+def _build_db_pool_with_row(row: dict[str, object] | None) -> MagicMock:
     conn = MagicMock()
     conn.fetchrow = AsyncMock(return_value=row)
     pool = MagicMock()
@@ -87,6 +101,30 @@ async def test_can_edit_poster_returns_generic_error_on_failure() -> None:
 
     assert exc_info.value.status_code == 500
     assert exc_info.value.detail == "Failed to check edit permission"
+
+
+@pytest.mark.asyncio
+async def test_can_edit_poster_returns_true_for_owner() -> None:
+    with patch(
+        "apps.frontend.api.edit_routes.db.verify_poster_ownership",
+        new=AsyncMock(return_value=True),
+    ):
+        response = await can_edit_poster(POSTER_ID, user_email=USER_EMAIL)
+
+    payload = json.loads(response.body)
+    assert payload["can_edit"] is True
+
+
+@pytest.mark.asyncio
+async def test_can_edit_poster_returns_false_for_non_owner() -> None:
+    with patch(
+        "apps.frontend.api.edit_routes.db.verify_poster_ownership",
+        new=AsyncMock(return_value=False),
+    ):
+        response = await can_edit_poster(POSTER_ID, user_email=USER_EMAIL)
+
+    payload = json.loads(response.body)
+    assert payload["can_edit"] is False
 
 
 @pytest.mark.asyncio
@@ -206,3 +244,266 @@ async def test_update_pulse_script_returns_generic_error_on_failure() -> None:
 
     assert exc_info.value.status_code == 500
     assert exc_info.value.detail == "Failed to update Pulse Script"
+
+
+@pytest.mark.asyncio
+async def test_can_edit_poster_returns_true_payload() -> None:
+    with patch(
+        "apps.frontend.api.edit_routes.db.verify_poster_ownership",
+        new=AsyncMock(return_value=True),
+    ):
+        response = await can_edit_poster(POSTER_ID, user_email=USER_EMAIL)
+
+    payload = json.loads(response.body)
+    assert payload["can_edit"] is True
+
+
+@pytest.mark.asyncio
+async def test_can_edit_poster_returns_false_payload() -> None:
+    with patch(
+        "apps.frontend.api.edit_routes.db.verify_poster_ownership",
+        new=AsyncMock(return_value=False),
+    ):
+        response = await can_edit_poster(POSTER_ID, user_email=USER_EMAIL)
+
+    payload = json.loads(response.body)
+    assert payload["can_edit"] is False
+
+
+@pytest.mark.asyncio
+async def test_get_my_posters_handles_invalid_search_blob_json() -> None:
+    row = {
+        "poster_id": UUID(POSTER_ID),
+        "file_path": "posters/1.jpg",
+        "status": "compiled",
+        "created_at": CREATED_AT,
+        "search_blob": "{invalid",
+    }
+    pool = _build_db_pool_with_rows([row])
+
+    with (
+        patch("apps.frontend.api.edit_routes.db.pool", pool),
+        patch("apps.frontend.api.edit_routes.db.get_poster_url", return_value="/poster.jpg"),
+    ):
+        response = await get_my_posters(user_email=USER_EMAIL)
+
+    payload = json.loads(response.body)
+    assert payload[0]["title"] is None
+
+
+@pytest.mark.asyncio
+async def test_get_poster_status_rejects_invalid_uuid() -> None:
+    with pytest.raises(HTTPException) as exc_info:
+        await get_poster_status("invalid-id", user_email=USER_EMAIL)
+
+    assert exc_info.value.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_get_poster_status_not_found() -> None:
+    pool = _build_db_pool_with_row(None)
+
+    with patch("apps.frontend.api.edit_routes.db.pool", pool):
+        with pytest.raises(HTTPException) as exc_info:
+            await get_poster_status(POSTER_ID, user_email=USER_EMAIL)
+
+    assert exc_info.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_get_poster_status_blocks_non_owner() -> None:
+    row = {
+        "poster_id": POSTER_ID,
+        "status": "compiled",
+        "uploaded_by": OTHER_EMAIL,
+        "failed_reason": None,
+        "title": None,
+        "is_safe": True,
+        "rejection_reason": None,
+    }
+    pool = _build_db_pool_with_row(row)
+
+    with patch("apps.frontend.api.edit_routes.db.pool", pool):
+        with pytest.raises(HTTPException) as exc_info:
+            await get_poster_status(POSTER_ID, user_email=USER_EMAIL)
+
+    assert exc_info.value.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_delete_poster_returns_not_found() -> None:
+    poster_uuid = UUID(POSTER_ID)
+
+    with patch(
+        "apps.frontend.api.edit_routes.db.get_poster_metadata",
+        new=AsyncMock(return_value=None),
+    ):
+        with pytest.raises(HTTPException) as exc_info:
+            await delete_poster(poster_uuid, user_email=USER_EMAIL)
+
+    assert exc_info.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_delete_poster_blocks_non_owner() -> None:
+    poster_uuid = UUID(POSTER_ID)
+    metadata = {
+        "uploaded_by": OTHER_EMAIL,
+        "status": STATUS_COMPILED,
+        "file_path": None,
+    }
+
+    with patch(
+        "apps.frontend.api.edit_routes.db.get_poster_metadata",
+        new=AsyncMock(return_value=metadata),
+    ):
+        with pytest.raises(HTTPException) as exc_info:
+            await delete_poster(poster_uuid, user_email=USER_EMAIL)
+
+    assert exc_info.value.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_delete_poster_rejects_unpublished_status() -> None:
+    poster_uuid = UUID(POSTER_ID)
+    metadata = {
+        "uploaded_by": USER_EMAIL,
+        "status": STATUS_PENDING,
+        "file_path": None,
+    }
+
+    with patch(
+        "apps.frontend.api.edit_routes.db.get_poster_metadata",
+        new=AsyncMock(return_value=metadata),
+    ):
+        with pytest.raises(HTTPException) as exc_info:
+            await delete_poster(poster_uuid, user_email=USER_EMAIL)
+
+    assert exc_info.value.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_delete_poster_deletes_file_and_record() -> None:
+    poster_uuid = UUID(POSTER_ID)
+    metadata = {
+        "uploaded_by": USER_EMAIL,
+        "status": STATUS_COMPILED,
+        "file_path": FILE_PATH,
+    }
+    storage_backend = MagicMock()
+    storage_backend.delete_file.return_value = True
+
+    with (
+        patch(
+            "apps.frontend.api.edit_routes.db.get_poster_metadata",
+            new=AsyncMock(return_value=metadata),
+        ),
+        patch(
+            "apps.frontend.api.edit_routes.db.delete_poster",
+            new=AsyncMock(return_value=True),
+        ),
+        patch("apps.frontend.api.edit_routes.get_storage_backend", return_value=storage_backend),
+    ):
+        response = await delete_poster(poster_uuid, user_email=USER_EMAIL)
+
+    payload = json.loads(response.body)
+    assert payload["status"] == "success"
+    storage_backend.delete_file.assert_called_once_with(FILE_PATH)
+
+
+@pytest.mark.asyncio
+async def test_delete_poster_raises_when_delete_fails() -> None:
+    poster_uuid = UUID(POSTER_ID)
+    metadata = {
+        "uploaded_by": USER_EMAIL,
+        "status": STATUS_COMPILED,
+        "file_path": None,
+    }
+
+    with (
+        patch(
+            "apps.frontend.api.edit_routes.db.get_poster_metadata",
+            new=AsyncMock(return_value=metadata),
+        ),
+        patch(
+            "apps.frontend.api.edit_routes.db.delete_poster",
+            new=AsyncMock(return_value=False),
+        ),
+    ):
+        with pytest.raises(HTTPException) as exc_info:
+            await delete_poster(poster_uuid, user_email=USER_EMAIL)
+
+    assert exc_info.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_update_pulse_script_updates_search_blob_when_valid() -> None:
+    request = UpdatePulseScriptRequest(compiled_pulse_script=PULSE_SCRIPT)
+
+    conn = MagicMock()
+    conn.execute = AsyncMock()
+    pool = MagicMock()
+    pool.acquire.return_value = AsyncMock(
+        __aenter__=AsyncMock(return_value=conn),
+        __aexit__=AsyncMock(),
+    )
+
+    with (
+        patch("apps.frontend.api.edit_routes.require_poster_owner", new=AsyncMock()),
+        patch(
+            "apps.frontend.api.edit_routes.sanitize_pulse_script",
+            return_value=PULSE_SCRIPT,
+        ),
+        patch(
+            "apps.frontend.api.edit_routes.extract_search_blob",
+            return_value={"title": VALID_TITLE},
+        ),
+        patch("apps.frontend.api.edit_routes.db.pool", pool),
+    ):
+        response = await update_pulse_script(POSTER_ID, request, user_email=USER_EMAIL)
+
+    payload = json.loads(response.body)
+    assert payload["status"] == "success"
+
+
+@pytest.mark.asyncio
+async def test_update_pulse_script_preserves_search_blob_when_invalid() -> None:
+    request = UpdatePulseScriptRequest(compiled_pulse_script=PULSE_SCRIPT)
+
+    conn = MagicMock()
+    conn.execute = AsyncMock()
+    pool = MagicMock()
+    pool.acquire.return_value = AsyncMock(
+        __aenter__=AsyncMock(return_value=conn),
+        __aexit__=AsyncMock(),
+    )
+
+    with (
+        patch("apps.frontend.api.edit_routes.require_poster_owner", new=AsyncMock()),
+        patch(
+            "apps.frontend.api.edit_routes.sanitize_pulse_script",
+            return_value=PULSE_SCRIPT,
+        ),
+        patch("apps.frontend.api.edit_routes.extract_search_blob", return_value={}),
+        patch("apps.frontend.api.edit_routes.db.pool", pool),
+    ):
+        response = await update_pulse_script(POSTER_ID, request, user_email=USER_EMAIL)
+
+    payload = json.loads(response.body)
+    assert payload["status"] == "success"
+
+
+@pytest.mark.asyncio
+async def test_update_pulse_script_propagates_http_exception() -> None:
+    request = UpdatePulseScriptRequest(compiled_pulse_script=PULSE_SCRIPT)
+
+    with (
+        patch(
+            "apps.frontend.api.edit_routes.require_poster_owner",
+            new=AsyncMock(side_effect=HTTPException(status_code=403, detail="forbidden")),
+        ),
+        pytest.raises(HTTPException) as exc_info,
+    ):
+        await update_pulse_script(POSTER_ID, request, user_email=USER_EMAIL)
+
+    assert exc_info.value.status_code == 403

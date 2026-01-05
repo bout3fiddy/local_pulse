@@ -57,6 +57,7 @@ function PosterImage(props: PosterImageProps) {
 
         <DateBadge
           datetime={props.event.event_datetime}
+          datetimes={props.event.event_datetimes}
           showTba
           size={props.dateBadgeSize}
         />

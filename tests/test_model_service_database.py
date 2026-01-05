@@ -5,7 +5,16 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import numpy as np
 import pytest
 
-from apps.model_service.database import SimilarityRepository
+from apps.model_service.database import DatabaseManager, SimilarityRepository
+
+EMBEDDING_VALUES = np.array([0.1, 0.2], dtype=np.float32)
+INVALID_EMBEDDING = np.array([[0.1, 0.2]], dtype=np.float32)
+INT_EMBEDDING = np.array([1, 2], dtype=np.int32)
+NAN_EMBEDDING = np.array([np.nan], dtype=np.float32)
+EXPECTED_DIM = 2
+ZERO_DIM = 0
+LOW_SIMILARITY = 0.5
+DATABASE_URL = "postgresql://user:pass@host/db"
 
 
 @pytest.mark.asyncio
@@ -24,7 +33,7 @@ async def test_find_similar_posters_respects_threshold() -> None:
     )
 
     repository = SimilarityRepository(pool)
-    embedding = np.array([0.1, 0.2], dtype=np.float32)
+    embedding = EMBEDDING_VALUES
 
     with patch("apps.model_service.database.register_pgvector", new=AsyncMock()):
         results = await repository.find_similar_posters(
@@ -50,7 +59,95 @@ async def test_find_similar_posters_respects_threshold() -> None:
 @pytest.mark.asyncio
 async def test_find_similar_posters_raises_on_dim_mismatch() -> None:
     repository = SimilarityRepository(MagicMock())
-    embedding = np.array([0.1, 0.2], dtype=np.float32)
+    embedding = EMBEDDING_VALUES
 
     with pytest.raises(ValueError, match="dimension mismatch"):
         await repository.find_similar_posters(embedding, expected_dim=3)
+
+
+def test_validate_embedding_rejects_non_1d() -> None:
+    repository = SimilarityRepository(MagicMock())
+
+    with pytest.raises(ValueError, match="1-dimensional"):
+        repository._validate_embedding(INVALID_EMBEDDING, expected_dim=None)
+
+
+def test_validate_embedding_rejects_non_float() -> None:
+    repository = SimilarityRepository(MagicMock())
+
+    with pytest.raises(ValueError, match="floating"):
+        repository._validate_embedding(INT_EMBEDDING, expected_dim=None)
+
+
+def test_validate_embedding_rejects_non_finite() -> None:
+    repository = SimilarityRepository(MagicMock())
+
+    with pytest.raises(ValueError, match="non-finite"):
+        repository._validate_embedding(NAN_EMBEDDING, expected_dim=None)
+
+
+@pytest.mark.asyncio
+async def test_validate_similarity_operator_skips_zero_norm() -> None:
+    pool = MagicMock()
+    pool.acquire.return_value = AsyncMock(
+        __aenter__=AsyncMock(return_value=MagicMock()),
+        __aexit__=AsyncMock(),
+    )
+    repository = SimilarityRepository(pool)
+
+    await repository.validate_similarity_operator(ZERO_DIM)
+
+
+@pytest.mark.asyncio
+async def test_validate_similarity_operator_warns_on_low_similarity() -> None:
+    conn = MagicMock()
+    conn.fetchval = AsyncMock(return_value=LOW_SIMILARITY)
+    pool = MagicMock()
+    pool.acquire.return_value = AsyncMock(
+        __aenter__=AsyncMock(return_value=conn),
+        __aexit__=AsyncMock(),
+    )
+
+    repository = SimilarityRepository(pool)
+
+    with patch("apps.model_service.database.register_pgvector", new=AsyncMock()):
+        await repository.validate_similarity_operator(EXPECTED_DIM)
+
+
+@pytest.mark.asyncio
+async def test_database_manager_initialize_sets_repository() -> None:
+    manager = DatabaseManager(DATABASE_URL)
+    manager._db_pool.initialize = AsyncMock()
+    manager._db_pool._pool = MagicMock()
+
+    with patch.object(SimilarityRepository, "validate_similarity_operator", new=AsyncMock()):
+        await manager.initialize(expected_dim=EXPECTED_DIM)
+
+    assert manager._repository is not None
+
+
+@pytest.mark.asyncio
+async def test_database_manager_find_similar_requires_init() -> None:
+    manager = DatabaseManager(DATABASE_URL)
+
+    with pytest.raises(RuntimeError, match="not initialized"):
+        await manager.find_similar_posters(EMBEDDING_VALUES)
+
+
+@pytest.mark.asyncio
+async def test_database_manager_close_clears_repository() -> None:
+    manager = DatabaseManager(DATABASE_URL)
+    manager._db_pool.close = AsyncMock()
+    manager._repository = MagicMock()
+
+    await manager.close()
+
+    assert manager._repository is None
+
+
+@pytest.mark.asyncio
+async def test_database_manager_health_check_delegates() -> None:
+    manager = DatabaseManager(DATABASE_URL)
+    manager._db_pool.health_check = AsyncMock(return_value=True)
+
+    assert await manager.health_check() is True

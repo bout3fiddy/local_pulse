@@ -12,7 +12,7 @@ Example Usage:
 
 import json
 from typing import Any
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 import requests
@@ -25,6 +25,9 @@ from apps.enrichment.core.openrouter import (
     RequestBuilder,
     ResponseParser,
 )
+
+ASYNC_CONTENT = "Async response"
+ASYNC_QUERY = "Async prompt"
 
 
 class TestResponseParser:
@@ -688,3 +691,37 @@ class TestOpenRouterClientBackoff:
 
         for sample in samples:
             assert max_backoff <= sample <= max_backoff + max_jitter
+
+
+class TestOpenRouterClientGenerateTextAsync:
+    """Tests for OpenRouterClient.generate_text_async method."""
+
+    @pytest.fixture
+    def client(self) -> OpenRouterClient:
+        return OpenRouterClient(
+            api_key="test-key",
+            model="test-model",
+            max_retries=0,
+            retry_backoff_base_seconds=0,
+        )
+
+    @pytest.mark.asyncio
+    async def test_generate_text_async_empty_query(self, client: OpenRouterClient) -> None:
+        result = await client.generate_text_async("")
+
+        assert result == ""
+
+    @pytest.mark.asyncio
+    async def test_generate_text_async_success(self, client: OpenRouterClient) -> None:
+        response_data = {
+            "choices": [{"message": {"content": ASYNC_CONTENT}}],
+            "usage": {},
+        }
+
+        with (
+            patch.object(client, "_make_request_async", new=AsyncMock(return_value=response_data)),
+            patch.object(client, "_track_cost"),
+        ):
+            result = await client.generate_text_async(ASYNC_QUERY)
+
+        assert result == ASYNC_CONTENT

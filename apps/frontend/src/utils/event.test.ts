@@ -77,10 +77,18 @@ describe('isEventUpcoming', () => {
     expect(isEventUpcoming(event, referenceDate)).toBe(false);
   });
 
-  it('ignores event_datetimes when event_datetime is missing', () => {
+  it('uses event_datetimes when event_datetime is missing', () => {
     const event = {
       ...BASE_EVENT,
       event_datetimes: ['2025-12-31', '2026-01-02'],
+    };
+    expect(isEventUpcoming(event, referenceDate)).toBe(true);
+  });
+
+  it('returns false when all event_datetimes are in the past', () => {
+    const event = {
+      ...BASE_EVENT,
+      event_datetimes: ['2025-12-30', '2025-12-31'],
     };
     expect(isEventUpcoming(event, referenceDate)).toBe(false);
   });
@@ -129,13 +137,13 @@ describe('getEarliestEventDate', () => {
     expect(result).toEqual(new Date(2026, 1, 15));
   });
 
-  it('ignores event_datetimes when event_datetime is missing', () => {
+  it('uses event_datetimes when event_datetime is missing', () => {
     const event = {
       ...BASE_EVENT,
       event_datetimes: ['2026-02-20', '2026-02-15', '2026-02-25'],
     };
     const result = getEarliestEventDate(event);
-    expect(result).toBeNull();
+    expect(result).toEqual(new Date(2026, 1, 15));
   });
 });
 
@@ -181,7 +189,7 @@ describe('sortEventsByDate', () => {
     expect(events[0].poster_id).toBe('b');
   });
 
-  it('treats event_datetimes-only events as undated for sorting', () => {
+  it('uses event_datetimes for sorting when event_datetime is missing', () => {
     const events = [
       {
         ...BASE_EVENT,
@@ -196,7 +204,7 @@ describe('sortEventsByDate', () => {
     ];
 
     const sorted = sortEventsByDate(events);
-    expect(sorted.map((e) => e.poster_id)).toEqual(['dated', 'undated']);
+    expect(sorted.map((e) => e.poster_id)).toEqual(['undated', 'dated']);
   });
 });
 

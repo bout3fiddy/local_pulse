@@ -181,6 +181,12 @@ class TestParseMultiDayDates:
         assert "2025-01-15" in result
         assert "2025-01-17" in result
 
+    def test_list_pattern_plus_with_repeated_month(self) -> None:
+        """List pattern '7 Jan + 9 Jan 2026' should parse correctly."""
+        result = parse_multi_day_dates("WOE 7 JAN + VR 9 JAN 2026")
+
+        assert result == ["2026-01-07", "2026-01-09"]
+
     def test_single_date_fallback(self) -> None:
         """Single date should return list with one element."""
         result = parse_multi_day_dates("15 January 2025")

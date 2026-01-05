@@ -98,6 +98,9 @@ function EventExpansion(props: EventExpansionProps) {
   const resolvedEventDatetime = createMemo(
     () => resolvedDetail()?.event.event_datetime ?? props.event.event_datetime
   );
+  const resolvedEventDatetimes = createMemo(
+    () => resolvedDetail()?.event.event_datetimes ?? props.event.event_datetimes
+  );
   const resolvedVenueMapsUrl = createMemo(
     () => resolvedDetail()?.venue?.google_places?.google_maps_uri ?? props.event.venue_maps_url
   );
@@ -155,6 +158,7 @@ function EventExpansion(props: EventExpansionProps) {
 
               <DateBadge
                 datetime={resolvedEventDatetime()}
+                datetimes={resolvedEventDatetimes()}
               />
 
               <Show when={displayLocation()}>

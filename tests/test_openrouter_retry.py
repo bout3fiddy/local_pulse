@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -20,6 +20,7 @@ ATTEMPT_ZERO = 0
 FIXED_JITTER = 0.0
 SLEEP_SECONDS = 2.5
 RETRY_REASON = "server error"
+TRACKER_SENTINEL = object()
 
 
 def _make_client(*, base_seconds: float, max_seconds: float) -> OpenRouterClient:
@@ -72,3 +73,43 @@ def test_sleep_with_backoff_calls_sleep(monkeypatch: pytest.MonkeyPatch) -> None
     client._sleep_with_backoff(ATTEMPT_ZERO, RETRY_REASON)
 
     sleep_mock.assert_called_once_with(SLEEP_SECONDS)
+
+
+def test_cost_tracker_property_lazy_loads(monkeypatch: pytest.MonkeyPatch) -> None:
+    client = _make_client(base_seconds=BACKOFF_BASE_SECONDS, max_seconds=BACKOFF_MAX_SECONDS)
+    client._cost_tracker = None
+
+    monkeypatch.setattr(
+        "apps.enrichment.utils.cost_calculator.get_global_cost_tracker",
+        lambda: TRACKER_SENTINEL,
+    )
+
+    assert client.cost_tracker == TRACKER_SENTINEL
+
+
+@pytest.mark.asyncio
+async def test_sleep_with_backoff_async_skips_when_delay_zero(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = _make_client(base_seconds=BACKOFF_BASE_SECONDS, max_seconds=BACKOFF_MAX_SECONDS)
+
+    monkeypatch.setattr(client, "_compute_backoff_seconds", lambda _attempt: ZERO_SECONDS)
+    sleep_mock = AsyncMock()
+    monkeypatch.setattr(openrouter_module.asyncio, "sleep", sleep_mock)
+
+    await client._sleep_with_backoff_async(ATTEMPT_ZERO, RETRY_REASON)
+
+    sleep_mock.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_sleep_with_backoff_async_calls_sleep(monkeypatch: pytest.MonkeyPatch) -> None:
+    client = _make_client(base_seconds=BACKOFF_BASE_SECONDS, max_seconds=BACKOFF_MAX_SECONDS)
+
+    monkeypatch.setattr(client, "_compute_backoff_seconds", lambda _attempt: SLEEP_SECONDS)
+    sleep_mock = AsyncMock()
+    monkeypatch.setattr(openrouter_module.asyncio, "sleep", sleep_mock)
+
+    await client._sleep_with_backoff_async(ATTEMPT_ZERO, RETRY_REASON)
+
+    sleep_mock.assert_awaited_once_with(SLEEP_SECONDS)
