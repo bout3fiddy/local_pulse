@@ -35,7 +35,7 @@ describe('StepProgress', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     const fetchMock = vi.fn();
-    global.fetch = fetchMock as typeof fetch;
+    globalThis.fetch = fetchMock as typeof fetch;
   });
 
   afterEach(() => {
@@ -46,7 +46,7 @@ describe('StepProgress', () => {
   it('surfaces failed enrichment status and stops polling', async () => {
     const onUpdate = vi.fn();
 
-    const fetchMock = global.fetch as unknown as ReturnType<typeof vi.fn>;
+    const fetchMock = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
     fetchMock
       .mockResolvedValueOnce({
         ok: true,
