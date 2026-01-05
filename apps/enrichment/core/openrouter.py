@@ -35,6 +35,7 @@ from typing import Any, Protocol
 
 import httpx
 import requests
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from apps.enrichment.config import OPENROUTER_API_URL
 from apps.shared.constants import HTTP_OK
@@ -90,6 +91,30 @@ class ParsedResponse:
     generation_id: str
 
 
+class OpenRouterMessage(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    content: str | None = None
+
+
+class OpenRouterChoice(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    message: OpenRouterMessage
+
+
+class OpenRouterUsage(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    total_cost: float = 0.0
+
+
+class OpenRouterResponsePayload(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    id: str | None = None
+    choices: list[OpenRouterChoice]
+    usage: OpenRouterUsage = Field(default_factory=OpenRouterUsage)
+
+
 class ResponseParser:
     """
     Parses OpenRouter API responses.
@@ -106,34 +131,28 @@ class ResponseParser:
         @raises OpenRouterAPIError: If response format is invalid
         """
         try:
-            # Extract content
-            choices = response_data.get("choices", [])
-            if not choices:
-                raise OpenRouterAPIError("No choices found in API response")
+            parsed = OpenRouterResponsePayload.model_validate(response_data)
+        except ValidationError as exc:
+            error_msg = "Invalid response format from OpenRouter API"
+            logger.error("%s: %s", error_msg, exc)
+            raise OpenRouterAPIError(error_msg) from exc
 
-            message = choices[0].get("message", {})
-            content = message.get("content", "")
+        if not parsed.choices:
+            raise OpenRouterAPIError("No choices found in API response")
 
-            if not content:
-                logger.warning("Empty content received from OpenRouter API")
+        content = parsed.choices[0].message.content or ""
+        if not content:
+            logger.warning("Empty content received from OpenRouter API")
 
-            # Extract usage data
-            usage = response_data.get("usage", {})
+        usage = parsed.usage
 
-            return ParsedResponse(
-                content=content.strip() if content else "",
-                input_tokens=usage.get("prompt_tokens", 0),
-                output_tokens=usage.get("completion_tokens", 0),
-                actual_cost=usage.get("total_cost", 0.0),
-                generation_id=response_data.get("id", "unknown"),
-            )
-
-        except OpenRouterAPIError:
-            raise
-        except (KeyError, IndexError, TypeError) as e:
-            error_msg = f"Invalid response format from OpenRouter API: {e}"
-            logger.error(f"{error_msg}. Response data: {response_data}")
-            raise OpenRouterAPIError(error_msg) from e
+        return ParsedResponse(
+            content=content.strip(),
+            input_tokens=usage.prompt_tokens,
+            output_tokens=usage.completion_tokens,
+            actual_cost=usage.total_cost,
+            generation_id=parsed.id or "unknown",
+        )
 
 
 # =============================================================================

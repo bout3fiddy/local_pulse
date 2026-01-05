@@ -26,6 +26,9 @@ TELEMETRY_REGION_HEADERS = (
     "X-Region",
 )
 
+# Consent
+CONSENT_VERSION = 2
+
 # Static assets
 STATIC_CACHE_MAX_AGE_SECONDS = 31_536_000
 STATIC_CACHE_CONTROL = f"public, max-age={STATIC_CACHE_MAX_AGE_SECONDS}, immutable"

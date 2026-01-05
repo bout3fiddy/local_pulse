@@ -246,7 +246,6 @@ class TestBuildVisionPrompt:
         # Assert - check for important rule sections
         assert "CRITICAL DATE/TIME EXTRACTION RULES" in result
         assert "RECURRING EVENT DETECTION" in result
-        assert "SERIES EVENT DETECTION" in result
         assert "CRITICAL PRICING EXTRACTION RULES" in result
         assert "IMPORTANCE SCORING" in result
         assert "CRITICAL TITLE GENERATION RULES" in result

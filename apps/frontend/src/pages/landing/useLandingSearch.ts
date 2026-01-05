@@ -11,6 +11,7 @@ import {
 } from './searchConstants';
 import { submitSearchTelemetry } from '@/lib/telemetry';
 import type { ConsentPreferences } from '@/lib/consent';
+import { requestLocationSnapshot, type LocationSnapshot } from '@/lib/location';
 
 interface UseLandingSearchOptions {
   consent: Accessor<ConsentPreferences | null>;
@@ -43,6 +44,7 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
   const [searchRetryNonce, setSearchRetryNonce] = createSignal(0);
 
   let searchRequestId = 0;
+  let lastLocation: LocationSnapshot | null = null;
 
   const focusSearchInput = () => {
     if (typeof document === 'undefined') {
@@ -101,9 +103,10 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
     setTimeout(() => focusSearchInput(), 0);
   };
 
-  const performSearch = async (query: string) => {
+  const performSearch = async (query: string, location: LocationSnapshot | null) => {
     searchRequestId += 1;
     const requestId = searchRequestId;
+    const hasLocation = location !== null;
     setSearchLoading(true);
     setSearchError(null);
     setSearchResults([]);
@@ -115,27 +118,29 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
       if (requestId !== searchRequestId) return;
       const results = response.events ?? [];
       setSearchResults(results);
-      await submitSearchTelemetry(
+      void submitSearchTelemetry(
         {
           query,
           resultsCount: results.length,
           status: 'success',
         },
-        options.consent()
+        options.consent(),
+        hasLocation
       );
     } catch (err) {
       if (requestId !== searchRequestId) return;
 
       const message = err instanceof Error ? err.message : SEARCH_ERROR_MESSAGE;
       setSearchError(SEARCH_ERROR_MESSAGE);
-      await submitSearchTelemetry(
+      void submitSearchTelemetry(
         {
           query,
           resultsCount: 0,
           status: 'error',
           errorMessage: message,
         },
-        options.consent()
+        options.consent(),
+        hasLocation
       );
     } finally {
       if (requestId === searchRequestId) {
@@ -144,18 +149,22 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
     }
   };
 
-  const handleSearchSubmit = () => {
+  const handleSearchSubmit = async () => {
     if (!searchReady()) return;
     const query = normalizedSearchQuery();
     setSearchActive(true);
     setSearchFocus(false);
-    void performSearch(query);
+
+    // Request location (shows browser prompt), then search
+    const location = await requestLocationSnapshot();
+    lastLocation = location;
+    void performSearch(query, location);
   };
 
   const handleSearchRetryInternal = () => {
     const query = normalizedSearchQuery();
     if (!searchReady()) return;
-    void performSearch(query);
+    void performSearch(query, lastLocation);
   };
 
   createEffect(() => {

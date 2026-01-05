@@ -1,94 +1,49 @@
 @layer components {
   .consent-banner {
     position: fixed;
-    left: 16px;
-    right: 16px;
-    bottom: 16px;
-    z-index: var(--z-sticky);
-    margin: 0 auto;
-    max-width: 960px;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: var(--z-modal);
     background: var(--color-bg-secondary);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-soft-md);
-    padding: 16px 20px;
+    border-top: 1px solid var(--color-border);
+    box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.08);
+    padding: 14px 24px;
   }
 
   .consent-banner__content {
     display: flex;
-    gap: 16px;
-    align-items: flex-start;
+    gap: 20px;
+    align-items: center;
     justify-content: space-between;
+    max-width: 1200px;
+    margin: 0 auto;
   }
 
   .consent-banner__copy {
-    max-width: 520px;
-  }
-
-  .consent-banner__title {
-    font-family: var(--font-mono);
-    font-size: 0.75rem;
-    font-weight: 700;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--color-fg-primary);
-    margin-bottom: 6px;
-  }
-
-  .consent-banner__description {
-    font-size: 0.9rem;
+    font-size: 0.875rem;
     line-height: 1.5;
-    color: var(--color-fg-tertiary);
+    color: var(--color-fg-secondary);
   }
 
   .consent-banner__actions {
     display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    justify-content: flex-end;
-  }
-
-  .consent-banner__dismiss {
-    position: absolute;
-    top: 10px;
-    right: 12px;
-    border: none;
-    background: transparent;
-    color: var(--color-fg-tertiary);
-    font-size: 0.9rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    cursor: pointer;
-  }
-
-  .consent-banner__dismiss:focus-visible {
-    outline: 2px solid var(--color-focus-ring);
-    outline-offset: 2px;
-    border-radius: var(--radius-default);
-  }
-
-  @media (max-width: 900px) {
-    .consent-banner__content {
-      flex-direction: column;
-      align-items: stretch;
-    }
-
-    .consent-banner__actions {
-      justify-content: flex-start;
-    }
+    gap: 10px;
+    flex-shrink: 0;
   }
 
   @media (max-width: 640px) {
     .consent-banner {
-      padding: 14px 16px;
+      padding: 12px 16px;
+    }
+
+    .consent-banner__content {
+      flex-direction: column;
+      gap: 12px;
+      text-align: center;
     }
 
     .consent-banner__actions {
-      flex-direction: column;
-      align-items: stretch;
-    }
-
-    .consent-banner__actions > button {
       width: 100%;
       justify-content: center;
     }

@@ -28,8 +28,6 @@ def _build_event(**overrides) -> EventSummary:
         "is_recurring": False,
         "recurrence_pattern": None,
         "is_multi_day": False,
-        "is_series_instance": False,
-        "series_name": None,
         "is_rejected": False,
         "rejection_reason": None,
         "rejection_details": None,
@@ -54,14 +52,3 @@ def test_matches_date_bucket(bucket: str, date_offset_days: int, expected: bool)
     event = _build_event(event_datetime=event_datetime)
 
     assert matches_date_bucket(event, bucket, reference) is expected
-
-
-def test_recurring_matches_bucket_today() -> None:
-    reference = datetime(2025, 1, 7, tzinfo=ZoneInfo("UTC"))  # Tuesday
-
-    event = _build_event(
-        is_recurring=True,
-        recurrence_pattern="every tuesday",
-    )
-
-    assert matches_date_bucket(event, "today", reference) is True

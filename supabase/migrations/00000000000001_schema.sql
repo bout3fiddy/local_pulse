@@ -65,7 +65,7 @@ CREATE TABLE IF NOT EXISTS posters (
     location_hint TEXT,
     extra_context TEXT,
     ticketing_url TEXT,
-    region VARCHAR(10) DEFAULT 'NL',
+    region VARCHAR(10) DEFAULT 'unknown',
 
     -- Enrichment results
     enrichment_providers TEXT[],
@@ -138,11 +138,6 @@ CREATE TABLE IF NOT EXISTS events (
     recurrence_pattern TEXT,
     is_multi_day BOOLEAN DEFAULT false,
     multi_day_type TEXT CHECK (multi_day_type IN ('festival', 'exhibition', 'conference', 'workshop_series', 'residency', 'other')),
-
-    -- Series grouping
-    series_id UUID,
-    series_name TEXT,
-    is_series_instance BOOLEAN DEFAULT false,
 
     -- Status
     status TEXT DEFAULT 'scheduled',
@@ -387,6 +382,26 @@ CREATE TABLE IF NOT EXISTS search_telemetry (
 COMMENT ON TABLE search_telemetry IS 'Anonymized product telemetry for analytics and audit (admin-only)';
 
 -- ----------------------------------------------------------------------------
+-- CONSENT_RECORDS: Consent audit trail
+-- Written by: frontend (via backend)
+-- Read by: (admin only)
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS consent_records (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    created_at TIMESTAMPTZ DEFAULT now(),
+    token_hash TEXT NOT NULL UNIQUE,
+    consent_version INTEGER NOT NULL,
+    essential BOOLEAN NOT NULL DEFAULT true,
+    analytics_level TEXT NOT NULL CHECK (analytics_level IN ('minimal', 'full', 'none')),
+    location_enabled BOOLEAN NOT NULL DEFAULT false,
+    user_id UUID,
+    ip_region TEXT,
+    user_agent TEXT
+);
+
+COMMENT ON TABLE consent_records IS 'Consent audit trail for compliance (admin-only)';
+
+-- ----------------------------------------------------------------------------
 -- ENTITY_CACHE: Cache enrichment lookups
 -- Written by: enrichment
 -- Read by: enrichment
@@ -438,7 +453,6 @@ CREATE INDEX IF NOT EXISTS idx_events_poster_id ON events(poster_id);
 CREATE INDEX IF NOT EXISTS idx_events_is_recurring ON events(is_recurring) WHERE is_recurring = true;
 CREATE INDEX IF NOT EXISTS idx_events_is_multi_day ON events(is_multi_day);
 CREATE INDEX IF NOT EXISTS idx_events_recurrence_pattern ON events(recurrence_pattern) WHERE recurrence_pattern IS NOT NULL;
-CREATE INDEX IF NOT EXISTS idx_events_series_id ON events(series_id) WHERE series_id IS NOT NULL;
 
 -- Entities
 CREATE INDEX IF NOT EXISTS idx_entities_poster_id ON entities(poster_id);
@@ -458,6 +472,10 @@ CREATE INDEX IF NOT EXISTS idx_search_telemetry_user_id ON search_telemetry(user
 CREATE INDEX IF NOT EXISTS idx_search_telemetry_anon_id ON search_telemetry(anon_id);
 CREATE INDEX IF NOT EXISTS idx_search_telemetry_event_name ON search_telemetry(event_name);
 CREATE INDEX IF NOT EXISTS idx_api_call_metrics_stage ON api_call_metrics(stage, created_at DESC);
+
+-- Consent records
+CREATE INDEX IF NOT EXISTS idx_consent_records_created_at ON consent_records(created_at);
+CREATE INDEX IF NOT EXISTS idx_consent_records_user_id ON consent_records(user_id);
 
 -- Poster costs
 CREATE INDEX IF NOT EXISTS idx_poster_costs_last_updated ON poster_costs(last_updated DESC);
@@ -487,6 +505,7 @@ ALTER TABLE event_likes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE api_call_metrics ENABLE ROW LEVEL SECURITY;
 ALTER TABLE poster_costs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE search_telemetry ENABLE ROW LEVEL SECURITY;
+ALTER TABLE consent_records ENABLE ROW LEVEL SECURITY;
 ALTER TABLE entity_cache ENABLE ROW LEVEL SECURITY;
 ALTER TABLE event_types_registry ENABLE ROW LEVEL SECURITY;
 
@@ -586,6 +605,7 @@ CREATE POLICY "Users can delete own likes" ON event_likes
     FOR DELETE USING (auth.uid() = user_id);
 
 -- Search telemetry: admin-only (no public policies; service_role bypasses RLS)
+-- Consent records: admin-only (no public policies; service_role bypasses RLS)
 
 -- ============================================================================
 -- STORAGE BUCKETS

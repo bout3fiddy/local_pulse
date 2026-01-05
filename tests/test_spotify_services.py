@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from apps.enrichment.extractors import spotify_services
-from apps.enrichment.extractors.spotify_errors import SpotifyAPIError
+from apps.enrichment.extractors.spotify_errors import SpotifyAPIError, SpotifyResponseError
 from apps.enrichment.extractors.spotify_services import (
     SpotifyClient,
     SpotifyProfileScorer,
@@ -130,7 +130,9 @@ def test_search_artists_processes_results(
     )
 
     assert len(results) == 2
-    parser.process_artist_data.assert_any_call({"id": ARTIST_ID}, include_external=False)
+    assert parser.process_artist_data.call_count == 2
+    first_call_artist = parser.process_artist_data.call_args_list[0][0][0]
+    assert first_call_artist["id"] == ARTIST_ID
 
 
 def test_search_artists_wraps_spotify_exception(
@@ -154,6 +156,20 @@ def test_search_artists_wraps_generic_exception(
     spotify_client.search_artists.side_effect = RuntimeError("boom")
 
     with pytest.raises(SpotifyAPIError):
+        query_service.search_artists(
+            query="query",
+            limit=1,
+            market=MARKET,
+            include_external=True,
+        )
+
+
+def test_search_artists_raises_on_invalid_schema(
+    query_service: SpotifyQueryService, spotify_client: MagicMock
+) -> None:
+    spotify_client.search_artists.return_value = {"artists": None}
+
+    with pytest.raises(SpotifyResponseError):
         query_service.search_artists(
             query="query",
             limit=1,

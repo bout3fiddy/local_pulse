@@ -16,6 +16,7 @@ from apps.frontend.constants import (
     EVENT_SLUG_LOOKUP_LIMIT,
 )
 from apps.frontend.models import EventDetail, EventSummary, FilterOptions
+from apps.frontend.repositories.consent_repository import ConsentRepository
 from apps.frontend.repositories.event_query_repository import EventQueryRepository
 from apps.frontend.repositories.like_repository import LikeRepository
 from apps.frontend.repositories.poster_repository import PosterRepository
@@ -57,6 +58,7 @@ class Database:
         self._poster_repo: PosterRepository | None = None
         self._like_repo: LikeRepository | None = None
         self._profile_repo: ProfileRepository | None = None
+        self._consent_repo: ConsentRepository | None = None
         self._search_telemetry_repo: SearchTelemetryRepository | None = None
 
     def _initialize_repositories(self) -> None:
@@ -66,6 +68,7 @@ class Database:
         self._poster_repo = PosterRepository(self.pool)
         self._like_repo = LikeRepository(self.pool)
         self._profile_repo = ProfileRepository(self.pool)
+        self._consent_repo = ConsentRepository(self.pool)
         self._search_telemetry_repo = SearchTelemetryRepository(self.pool)
 
     def _ensure_repositories(self) -> None:
@@ -76,6 +79,7 @@ class Database:
             or self._poster_repo is None
             or self._like_repo is None
             or self._profile_repo is None
+            or self._consent_repo is None
             or self._search_telemetry_repo is None
         ):
             self._initialize_repositories()
@@ -126,6 +130,7 @@ class Database:
             self._poster_repo = None
             self._like_repo = None
             self._profile_repo = None
+            self._consent_repo = None
             self._search_telemetry_repo = None
             logger.info("Database connection pool closed")
 
@@ -707,6 +712,20 @@ class Database:
             email,
             display_name,
             avatar_param,
+        )
+
+    async def record_consent(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Persist a consent record for audit purposes."""
+        self._ensure_repositories()
+        return await self._consent_repo.insert_consent_record(  # type: ignore[union-attr]
+            payload
+        )
+
+    async def fetch_consent_by_token_hash(self, token_hash: str) -> dict[str, Any] | None:
+        """Fetch the latest consent record for a token hash."""
+        self._ensure_repositories()
+        return await self._consent_repo.fetch_by_token_hash(  # type: ignore[union-attr]
+            token_hash
         )
 
     async def record_product_telemetry(self, payload: dict[str, Any]) -> None:

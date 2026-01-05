@@ -21,7 +21,6 @@ logger = logging.getLogger(__name__)
 
 # LLM temperature constants
 VISION_TEMPERATURE = 0.1
-CONSOLIDATION_TEMPERATURE = 0.2
 COMPILER_TEMPERATURE = 0.3
 SCRAPER_TEMPERATURE = 0.3
 
@@ -51,7 +50,6 @@ class WorkerConfig:
     @param spotify_client_secret: Spotify API client secret
     @param scraper_model: Cheap model for scraper consolidation
     @param compiler_max_tokens: Max tokens for compiler output
-    @param consolidation_max_tokens: Max tokens for consolidation output
     @param scraper_max_tokens: Max tokens for scraper consolidation output
     @param vision_max_tokens: Max tokens for vision output
     @param openrouter_max_retries: Max retries for OpenRouter API calls
@@ -77,7 +75,6 @@ class WorkerConfig:
 
     # LLM output limits
     compiler_max_tokens: int = settings.compiler_max_tokens
-    consolidation_max_tokens: int = settings.consolidation_max_tokens
     scraper_max_tokens: int = settings.scraper_max_tokens
     vision_max_tokens: int = settings.vision_max_tokens
 
@@ -151,7 +148,6 @@ def load_config() -> WorkerConfig:
         spotify_timeout_seconds=settings.spotify_timeout_seconds,
         # LLM output limits
         compiler_max_tokens=settings.compiler_max_tokens,
-        consolidation_max_tokens=settings.consolidation_max_tokens,
         scraper_max_tokens=settings.scraper_max_tokens,
         vision_max_tokens=settings.vision_max_tokens,
         # OpenRouter retry configuration

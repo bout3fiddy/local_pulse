@@ -22,57 +22,17 @@ describe('date utils', () => {
 
   describe('getDateBadgeData', () => {
     it('returns TBA when no dates provided', () => {
-      const result = getDateBadgeData(null, null);
+      const result = getDateBadgeData(null);
 
       expect(result.isTba).toBe(true);
-      expect(result.isMultiDate).toBe(false);
-      expect(result.dates).toHaveLength(0);
+      expect(result.date).toBeNull();
     });
 
     it('returns single date when datetime provided', () => {
-      const result = getDateBadgeData('2025-03-15T20:00:00Z', null);
+      const result = getDateBadgeData('2025-03-15T20:00:00Z');
 
       expect(result.isTba).toBe(false);
-      expect(result.isMultiDate).toBe(false);
-      expect(result.dates).toHaveLength(1);
-      expect(result.dates[0].day).toBe(15);
-    });
-
-    it('returns date range for multiple datetimes', () => {
-      const datetimes = [
-        '2025-03-15T20:00:00Z',
-        '2025-03-16T20:00:00Z',
-        '2025-03-17T20:00:00Z',
-      ];
-      const result = getDateBadgeData(null, datetimes);
-
-      expect(result.isTba).toBe(false);
-      expect(result.isMultiDate).toBe(true);
-      expect(result.dates).toHaveLength(2);
-      expect(result.dates[0].day).toBe(15);
-      expect(result.dates[1].day).toBe(17);
-    });
-
-    it('prioritizes datetimes array over single datetime', () => {
-      const result = getDateBadgeData('2025-01-01', ['2025-03-15', '2025-03-16']);
-
-      expect(result.isMultiDate).toBe(true);
-      expect(result.dates[0].day).toBe(15);
-    });
-
-    it('returns TBA for single-item datetimes without datetime', () => {
-      const result = getDateBadgeData(null, ['2025-03-15']);
-
-      expect(result.isTba).toBe(true);
-      expect(result.isMultiDate).toBe(false);
-    });
-
-    it('uses datetime over single-item datetimes array', () => {
-      const result = getDateBadgeData('2025-03-15', ['2025-03-15']);
-
-      expect(result.isTba).toBe(false);
-      expect(result.isMultiDate).toBe(false);
-      expect(result.dates).toHaveLength(1);
+      expect(result.date?.day).toBe(15);
     });
   });
 

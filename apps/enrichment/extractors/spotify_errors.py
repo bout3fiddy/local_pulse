@@ -11,3 +11,7 @@ class SpotifyConfigurationError(SpotifyAPIError):
 
 class SpotifyRequestError(SpotifyAPIError):
     """Raised when Spotify API request fails."""
+
+
+class SpotifyResponseError(SpotifyAPIError):
+    """Raised when Spotify API response schema is invalid."""

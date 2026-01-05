@@ -28,6 +28,8 @@ def test_frontend_route_registry_contains_core_paths(monkeypatch: pytest.MonkeyP
 
     expected = {
         ("/api/auth/config", "GET"),
+        ("/api/consent", "GET"),
+        ("/api/consent", "POST"),
         ("/api/users/me", "GET"),
         ("/api/users/profile", "PUT"),
         ("/api/users/avatar", "POST"),

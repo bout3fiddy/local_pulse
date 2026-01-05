@@ -16,6 +16,7 @@ Design Principles:
 import logging
 from typing import Any
 
+from apps.enrichment.extractors.spotify_errors import SpotifyResponseError
 from apps.enrichment.extractors.spotify_extractor import SpotifyExtractor
 from apps.enrichment.protocols import EnrichmentData, EnrichmentProviderProtocol
 from apps.enrichment.services.entity_validator import EntityValidator
@@ -189,6 +190,9 @@ class SpotifyEnrichmentProvider:
                 provider_name=self.provider_name,
             )
 
+        except SpotifyResponseError as exc:
+            logger.error("     ❌ Spotify response validation failed: %s", exc)
+            raise
         except Exception as e:
             # Spotify enrichment is optional; fail gracefully so other providers can proceed.
             logger.warning(f"     ⚠️  Spotify enrichment failed: {e}")

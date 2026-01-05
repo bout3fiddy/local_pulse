@@ -5,8 +5,7 @@ export interface FormattedDate {
 
 export interface DateBadgeData {
   isTba: boolean;
-  isMultiDate: boolean;
-  dates: FormattedDate[];
+  date: FormattedDate | null;
 }
 
 export function formatSingleDate(isoString: string): FormattedDate {
@@ -16,33 +15,18 @@ export function formatSingleDate(isoString: string): FormattedDate {
   return { month, day };
 }
 
-export function getDateBadgeData(
-  datetime: string | null,
-  datetimes: string[] | null
-): DateBadgeData {
-  if (datetimes && datetimes.length > 1) {
-    const first = formatSingleDate(datetimes[0]);
-    const last = formatSingleDate(datetimes[datetimes.length - 1]);
-    return {
-      isTba: false,
-      isMultiDate: true,
-      dates: [first, last],
-    };
-  }
-
+export function getDateBadgeData(datetime: string | null): DateBadgeData {
   if (datetime) {
-    const { month, day } = formatSingleDate(datetime);
+    const date = formatSingleDate(datetime);
     return {
       isTba: false,
-      isMultiDate: false,
-      dates: [{ day, month }],
+      date,
     };
   }
 
   return {
     isTba: true,
-    isMultiDate: false,
-    dates: [],
+    date: null,
   };
 }
 

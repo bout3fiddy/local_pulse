@@ -2,7 +2,7 @@ import { createMemo, createSignal, onMount } from 'solid-js';
 import {
   buildConsentPreferences,
   clearAnonId,
-  readConsentPreferences,
+  loadConsentPreferences,
   writeConsentPreferences,
   type AnalyticsLevel,
   type ConsentPreferences,
@@ -20,10 +20,8 @@ interface ConsentState {
   handleConsentSave: (preferences: ConsentPreferences) => void;
   acceptAll: () => void;
   rejectAll: () => void;
-  keepMinimal: () => void;
   enableRicher: () => void;
   optOut: () => void;
-  dismissBanner: () => void;
   deleteAnalytics: () => Promise<void>;
 }
 
@@ -37,39 +35,42 @@ export function useConsentState(): ConsentState {
   );
 
   const applyConsent = async (preferences: ConsentPreferences) => {
-    setConsentPreferences(preferences);
-    const clearedAnonId = writeConsentPreferences(preferences);
+    try {
+      const clearedAnonId = await writeConsentPreferences(preferences);
+      setConsentPreferences(preferences);
 
-    // If downgrading from full analytics, delete server-side telemetry data
-    // using the anon_id that was just cleared from localStorage
-    if (clearedAnonId) {
-      try {
-        await deleteAnalyticsData(clearedAnonId);
-      } catch {
-        // Telemetry deletion failures should not block consent changes
+      // If downgrading from full analytics, delete server-side telemetry data
+      // using the anon_id that was just cleared from localStorage
+      if (clearedAnonId) {
+        try {
+          await deleteAnalyticsData(clearedAnonId);
+        } catch {
+          // Telemetry deletion failures should not block consent changes
+        }
       }
-    }
 
-    setShowConsentModal(false);
-    setShowConsentBanner(false);
+      setShowConsentModal(false);
+      setShowConsentBanner(false);
+    } catch (err) {
+      // Consent writes can fail due to network errors; keep UI open so users can retry.
+      const message = err instanceof Error ? err.message : 'Failed to save consent preferences';
+      showError(message);
+    }
   };
 
   const handleConsentSave = (preferences: ConsentPreferences) => {
-    applyConsent(buildConsentPreferences(preferences.analytics, preferences.location));
+    void applyConsent(buildConsentPreferences(preferences.analytics, preferences.location));
   };
-
   const handleConsentOpenChange = (open: boolean) => {
     setShowConsentModal(open);
   };
 
   const setAnalyticsLevel = (level: AnalyticsLevel, location: boolean) => {
-    applyConsent(buildConsentPreferences(level, location));
+    void applyConsent(buildConsentPreferences(level, location));
   };
 
-  const keepMinimal = () => setAnalyticsLevel('minimal', false);
   const enableRicher = () => setAnalyticsLevel('full', false);
   const optOut = () => setAnalyticsLevel('none', false);
-  const dismissBanner = () => keepMinimal();
 
   const deleteAnalytics = async () => {
     try {
@@ -83,12 +84,24 @@ export function useConsentState(): ConsentState {
   };
 
   onMount(() => {
-    const stored = readConsentPreferences();
-    if (stored) {
-      setConsentPreferences(stored);
-    } else {
-      setShowConsentBanner(true);
-    }
+    const hydrateConsent = async () => {
+      try {
+        const stored = await loadConsentPreferences();
+        if (stored) {
+          setConsentPreferences(stored);
+        } else {
+          setShowConsentBanner(true);
+        }
+      } catch (err) {
+        // Consent fetch failures should not block access; default to showing banner.
+        const message =
+          err instanceof Error ? err.message : 'Failed to load consent preferences';
+        showError(message);
+        setShowConsentBanner(true);
+      }
+    };
+
+    void hydrateConsent();
   });
 
   return {
@@ -101,10 +114,8 @@ export function useConsentState(): ConsentState {
     handleConsentSave,
     acceptAll: () => setAnalyticsLevel('full', true),
     rejectAll: () => setAnalyticsLevel('none', false),
-    keepMinimal,
     enableRicher,
     optOut,
-    dismissBanner,
     deleteAnalytics,
   };
 }

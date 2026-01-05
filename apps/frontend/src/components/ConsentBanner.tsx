@@ -3,43 +3,24 @@ import { Button } from '@/components/ui';
 
 interface ConsentBannerProps {
   open: boolean;
-  onKeepMinimal: () => void;
   onEnableRicher: () => void;
   onOptOut: () => void;
-  onDismiss: () => void;
 }
 
 function ConsentBanner(props: ConsentBannerProps) {
   return (
     <Show when={props.open}>
-      <div class="consent-banner" role="region" aria-label="Privacy-first analytics">
-        <button
-          type="button"
-          class="consent-banner__dismiss"
-          aria-label="Dismiss analytics banner"
-          onClick={props.onDismiss}
-        >
-          x
-        </button>
-
+      <div class="consent-banner" role="region" aria-label="Analytics consent">
         <div class="consent-banner__content">
-          <div class="consent-banner__copy">
-            <p class="consent-banner__title">Privacy-first analytics</p>
-            <p class="consent-banner__description">
-              We collect minimal anonymous usage to improve your experience. You can opt out
-              or enable richer analytics at any time.
-            </p>
-          </div>
-
+          <p class="consent-banner__copy">
+            We use anonymous analytics to improve your experience.
+          </p>
           <div class="consent-banner__actions">
-            <Button size="sm" onClick={props.onKeepMinimal}>
-              Keep minimal analytics
+            <Button size="sm" variant="secondary" onClick={props.onOptOut}>
+              Decline
             </Button>
-            <Button size="sm" variant="ghost" onClick={props.onEnableRicher}>
-              Enable richer analytics
-            </Button>
-            <Button size="sm" variant="text" onClick={props.onOptOut}>
-              Opt out
+            <Button size="sm" onClick={props.onEnableRicher}>
+              Accept
             </Button>
           </div>
         </div>

@@ -56,7 +56,7 @@ class EntityType(str, Enum):
     @ivar ORGANIZATION: Organizations, collectives, NGOs, sponsors
 
     @type EVENT: str
-    @ivar EVENT: Event series, festivals, promoter brands
+    @ivar EVENT: Festivals and promoter brands
 
     @type UNKNOWN: str
     @ivar UNKNOWN: Fallback for unrecognized types
@@ -74,7 +74,7 @@ class EntityType(str, Enum):
     # Organizations (consolidates organization, collective, sponsor)
     ORGANIZATION = "organization"
 
-    # Events and series
+    # Events and brands
     EVENT = "event"
 
     # Fallback

@@ -8,6 +8,7 @@ import pytest
 
 from apps.enrichment.config import WorkerConfig
 from apps.enrichment.deep_enrichment import DeepEnrichmentProcessor
+from apps.enrichment.extractors.spotify_errors import SpotifyResponseError
 from apps.enrichment.protocols import EnrichmentData, EnrichmentProviderRegistry
 from apps.enrichment.services.entity_cache import CachedEntity
 from apps.enrichment.services.entity_enrichment_runner import EntityEnrichmentRunner
@@ -202,6 +203,36 @@ class TestEntityEnrichmentRunner:
         assert misses == 1
         assert enriched[0]["from_cache"] is False
         assert enriched[0]["description"] == ""
+
+    @pytest.mark.asyncio
+    async def test_enrich_entities_raises_on_spotify_schema_error(self) -> None:
+        entity_cache = MagicMock()
+        entity_cache.get = AsyncMock(return_value=None)
+        entity_cache.is_fresh.return_value = False
+        entity_cache.increment_hit_count = AsyncMock()
+        entity_cache.parse_cached_data.return_value = {}
+        entity_cache.store = AsyncMock()
+
+        validator = MagicMock(spec=EntityValidator)
+        validator.has_useful_content.return_value = True
+
+        provider = MagicMock()
+        provider.provider_name = "spotify"
+        provider.enrich = AsyncMock(side_effect=SpotifyResponseError("schema invalid"))
+
+        provider_registry = MagicMock(spec=EnrichmentProviderRegistry)
+        provider_registry.get_providers_for.return_value = [provider]
+
+        runner = EntityEnrichmentRunner(
+            entity_cache=entity_cache,
+            entity_validator=validator,
+            provider_registry=provider_registry,
+        )
+
+        entities = [{"name": "Artist", "entity_type": "musical_performer"}]
+
+        with pytest.raises(SpotifyResponseError):
+            await runner.enrich_entities(entities, region="NL")
 
     @pytest.mark.asyncio
     async def test_enrich_entities_merges_known_urls(self) -> None:

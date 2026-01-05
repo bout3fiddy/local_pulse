@@ -124,6 +124,7 @@ USER UPLOADS POSTER IMAGE
 | `entity_cache` | Cached entity lookups | enrichment | enrichment |
 | `event_types_registry` | Event type definitions | enrichment | enrichment |
 | `search_telemetry` | Product analytics (admin-only) | frontend | admin |
+| `consent_records` | Consent audit trail (admin-only) | frontend | admin |
 
 ### Foreign Key Relationships
 
@@ -168,6 +169,7 @@ user_profiles (id)
 | `poster_id` | UUID (PK) | Unique identifier |
 | `text_hash` | VARCHAR(64) | Hash of extracted text (deduplication) |
 | `file_path` | TEXT | Path in storage bucket |
+| `region` | TEXT | Derived region code (e.g., `US`) or `unknown` |
 | `status` | TEXT | `pending_enrichment` → `enriched` → `compiled` |
 | `vision_status` | TEXT | `pending_vision` → `completed` |
 | `extracted_text` | TEXT | OCR text from poster |
@@ -217,7 +219,6 @@ user_profiles (id)
 | `pricing` | JSONB | Ticket prices |
 | `is_recurring` | BOOLEAN | Has multiple dates? |
 | `is_multi_day` | BOOLEAN | Festival/multi-day event? |
-| `series_id` | UUID | Links recurring events |
 
 ---
 
@@ -446,6 +447,33 @@ user_profiles (id)
 
 ---
 
+### `consent_records`
+
+> **Consent audit trail (admin-only).** Stores consent decisions for compliance.
+
+**Written by:**
+- `apps/frontend/api/consent_routes.py`
+
+**Read by:**
+- Admin tooling only (service role)
+
+**Columns:**
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | UUID (PK) | Consent record ID |
+| `created_at` | TIMESTAMPTZ | When consent was recorded |
+| `token_hash` | TEXT | Hash of consent cookie token |
+| `consent_version` | INTEGER | Consent schema version |
+| `essential` | BOOLEAN | Essential storage flag (always true) |
+| `analytics_level` | TEXT | `minimal`, `full`, or `none` |
+| `location_enabled` | BOOLEAN | Precise location consent |
+| `user_id` | UUID | Optional user id (if authenticated) |
+| `ip_region` | TEXT | IP-derived region (coarse) |
+| `user_agent` | TEXT | Client user-agent string |
+
+---
+
 ### `entity_cache`
 
 > **Entity lookup cache.** Avoids re-fetching known entities.
@@ -581,6 +609,7 @@ Users can only access their own data:
 
 These tables have RLS enabled but no public policies; service_role access only:
 - `search_telemetry`
+- `consent_records`
 
 **Example Policy:**
 ```sql
@@ -605,6 +634,7 @@ CREATE POLICY "Users can view own drafts" ON poster_drafts
 | `user_profiles` | Forever | User-managed profile updates |
 | `api_call_metrics` | Forever | Could add archival |
 | `search_telemetry` | 12 months (raw) | Scheduled purge + manual deletion |
+| `consent_records` | Forever (audit) | Manual deletion only |
 | `entity_cache` | Refreshed periodically | Based on `last_enriched_at` |
 
 ### Cascade Deletes
@@ -693,6 +723,8 @@ Key indexes for query performance:
 | `idx_search_telemetry_user_id` | search_telemetry | user_id | Legacy (unused) |
 | `idx_search_telemetry_anon_id` | search_telemetry | anon_id | Anonymous telemetry |
 | `idx_search_telemetry_event_name` | search_telemetry | event_name | Rollups by event type |
+| `idx_consent_records_created_at` | consent_records | created_at | Audit timeline queries |
+| `idx_consent_records_user_id` | consent_records | user_id | Lookup by user |
 
 ---
 

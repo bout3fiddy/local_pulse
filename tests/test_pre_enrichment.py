@@ -104,7 +104,6 @@ def mock_event_repo() -> MagicMock:
     """Mock event repository."""
     repo = MagicMock()
     repo.store_events = AsyncMock(return_value=1)
-    repo.link_events_to_series = AsyncMock()
     return repo
 
 
