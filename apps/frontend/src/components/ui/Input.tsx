@@ -13,7 +13,9 @@ interface InputProps {
   onInput?: (e: InputEvent) => void;
   onChange?: (e: Event) => void;
   onBlur?: (e: FocusEvent) => void;
+  onFocus?: (e: FocusEvent) => void;
   onKeyDown?: (e: KeyboardEvent) => void;
+  onClick?: (e: MouseEvent) => void;
   class?: string;
 }
 
@@ -31,7 +33,9 @@ function Input(props: InputProps): JSX.Element {
     'onInput',
     'onChange',
     'onBlur',
+    'onFocus',
     'onKeyDown',
+    'onClick',
     'class',
   ]);
 
@@ -69,7 +73,9 @@ function Input(props: InputProps): JSX.Element {
         onInput={local.onInput}
         onChange={local.onChange}
         onBlur={local.onBlur}
+        onFocus={local.onFocus}
         onKeyDown={local.onKeyDown}
+        onClick={local.onClick}
         class={inputClasses()}
         {...rest}
       />

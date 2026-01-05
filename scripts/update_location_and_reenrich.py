@@ -137,7 +137,7 @@ async def update_location_and_reenrich(poster_id: str, location_info: str):
             await conn.execute(
                 """
                 UPDATE posters
-                SET status = 'pending_pre_enrichment',
+                SET status = 'pending_enrichment',
                     enriched_at = NULL,
                     vision_status = 'pending_vision',
                     vision_completed_at = NULL
@@ -147,7 +147,7 @@ async def update_location_and_reenrich(poster_id: str, location_info: str):
             )
 
             print("✅ Cleared vision_analysis, entities, and events")
-            print("✅ Reset poster status to 'pending_pre_enrichment'")
+            print("✅ Reset poster status to 'pending_enrichment'")
 
         # Step 3: Run Stage 2 Pre-enrichment
         print("\n" + "=" * 80)

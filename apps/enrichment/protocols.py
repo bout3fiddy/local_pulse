@@ -11,12 +11,15 @@ Design Principles:
     - OCP: New implementations can be added without modifying existing code
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from typing import Any, Protocol
 
 from apps.enrichment.services.content_moderator import ModerationResult
 from apps.enrichment.services.vision_processor import VisionAnalysisResult
 from apps.enrichment.services.vision_storage import VisionStorageInput
+from apps.enrichment.utils.cost_calculator import APIProvider
 
 
 class VisionProcessorProtocol(Protocol):
@@ -29,6 +32,7 @@ class VisionProcessorProtocol(Protocol):
         location_hint: str | None = None,
         extra_context: str | None = None,
         existing_event_types: list[str] | None = None,
+        max_tokens: int | None = None,
         poster_id: str | None = None,
         run_id: str | None = None,
         stage: str | None = None,
@@ -62,10 +66,38 @@ class ContentModeratorProtocol(Protocol):
         ...
 
 
+class PlacesExtractorProtocol(Protocol):
+    """Protocol for venue lookup extractors (Google Places)."""
+
+    provider: APIProvider
+
+    async def search_places(
+        self,
+        query: str,
+        max_results: int = 1,
+        *,
+        poster_id: str | None = None,
+        run_id: str | None = None,
+        stage: str | None = None,
+        **kwargs: Any,
+    ) -> list[dict[str, Any]]:
+        """
+        Search for places using a provider-specific API.
+
+        @param query: Text search query (venue name + optional location)
+        @param max_results: Max results to return
+        @param poster_id: Poster UUID for cost tracking
+        @param run_id: Run UUID for cost tracking
+        @param stage: Pipeline stage name
+        @return: List of normalized venue result dicts
+        """
+        ...
+
+
 class VenueResolverProtocol(Protocol):
     """Protocol for venue resolution operations."""
 
-    places_extractor: Any  # Optional Google Places extractor
+    places_extractor: PlacesExtractorProtocol | None
 
     def find_venue_entity(
         self,

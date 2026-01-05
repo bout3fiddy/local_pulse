@@ -56,6 +56,8 @@ interface PosterStatus {
   is_processing: boolean;
   is_rejected: boolean;
   rejection_reason: string | null;
+  is_failed: boolean;
+  failed_reason: string | null;
   title: string | null;
 }
 
@@ -76,7 +78,7 @@ async function checkPosterStatus(posterId: string, token: string): Promise<Poste
 function StepProgress(props: StepProgressProps) {
   const [phase, setPhase] = createSignal<'uploading' | 'processing' | 'complete' | 'rejected'>('uploading');
   const [statusMessage, setStatusMessage] = createSignal('');
-  let pollInterval: number | null = null;
+  let pollInterval: ReturnType<typeof setInterval> | null = null;
   let pollStartTime: number | null = null;
 
   onMount(async () => {
@@ -99,12 +101,9 @@ function StepProgress(props: StepProgressProps) {
         const status = await checkPosterStatus(posterId, token);
 
         // Update progress based on status
-        if (status.status === 'pending_pre_enrichment') {
-          props.onUpdate({ progress: 55 });
-          setStatusMessage('analyzing image...');
-        } else if (status.status === 'pending_enrichment') {
+        if (status.status === 'pending_enrichment') {
           props.onUpdate({ progress: 70 });
-          setStatusMessage('enriching event data...');
+          setStatusMessage('analyzing and enriching event data...');
         } else if (status.status === 'enriched') {
           props.onUpdate({ progress: 90 });
           setStatusMessage('finalizing poster card...');
@@ -135,6 +134,13 @@ function StepProgress(props: StepProgressProps) {
           setPhase('rejected');
           props.onUpdate({
             error: status.rejection_reason || 'Poster was rejected',
+            uploading: false,
+          });
+          return;
+        } else if (status.is_failed || status.status === 'failed') {
+          if (pollInterval) clearInterval(pollInterval);
+          props.onUpdate({
+            error: status.failed_reason || 'Upload failed during enrichment.',
             uploading: false,
           });
           return;
@@ -198,6 +204,9 @@ function StepProgress(props: StepProgressProps) {
       }
       if (props.state.locationHint) {
         formData.append('location_hint', props.state.locationHint);
+      }
+      if (props.state.venuePlaceId) {
+        formData.append('venue_place_id', props.state.venuePlaceId);
       }
       if (props.state.extraContext) {
         formData.append('extra_context', props.state.extraContext);

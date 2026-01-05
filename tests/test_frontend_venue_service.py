@@ -1,56 +1,48 @@
 """Tests for venue lookup service."""
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock
 
 import pytest
 
 from apps.frontend.services.venue_service import lookup_and_update_venue
 from apps.shared.constants import DEFAULT_VENUE_CONFIDENCE, VENUE_ENTITY_TYPES
+from apps.shared.maps_url_builder import build_google_maps_url
 
 
 @pytest.mark.asyncio
-async def test_lookup_and_update_venue_skips_without_api_key() -> None:
-    with patch("apps.frontend.services.venue_service.get_google_places_api_key", return_value=None):
-        result = await lookup_and_update_venue(
-            conn=MagicMock(),
-            poster_id="poster-1",
-            venue_name="Venue",
-            venue_address="Address",
-        )
+async def test_lookup_and_update_venue_builds_minimal_data() -> None:
+    mock_conn = AsyncMock()
 
-    assert result is None
+    result = await lookup_and_update_venue(
+        conn=mock_conn,
+        poster_id="poster-1",
+        venue_name="Venue",
+        venue_address="Address",
+    )
+
+    assert result is not None
+    assert result["name"] == "Venue"
+    assert result["address"] == "Address"
+    assert result["google_maps_uri"] == build_google_maps_url("Venue", "Address", None)
+    assert mock_conn.execute.await_args is not None
 
 
 @pytest.mark.asyncio
 async def test_lookup_and_update_venue_updates_entity() -> None:
     mock_conn = AsyncMock()
-    fake_place = {
-        "displayName": {"text": "Venue Name"},
-        "formattedAddress": "Venue Address",
-        "rating": 4.5,
-        "websiteUri": "https://venue.example",
-        "internationalPhoneNumber": "+1 555 555",
-        "googleMapsUri": "https://maps.example",
-        "id": "place-123",
-        "addressComponents": [],
-    }
 
-    extractor = MagicMock()
-    extractor.search_places = AsyncMock(return_value=[fake_place])
-
-    with (
-        patch("apps.frontend.services.venue_service.get_google_places_api_key", return_value="key"),
-        patch("apps.frontend.services.venue_service.GooglePlacesExtractor", return_value=extractor),
-    ):
-        result = await lookup_and_update_venue(
-            conn=mock_conn,
-            poster_id="poster-1",
-            venue_name="Venue",
-            venue_address="Address",
-        )
+    result = await lookup_and_update_venue(
+        conn=mock_conn,
+        poster_id="poster-1",
+        venue_name="Venue",
+        venue_address="Address",
+        place_id="place-123",
+    )
 
     assert result is not None
-    assert result["name"] == "Venue Name"
+    assert result["name"] == "Venue"
+    assert result["place_id"] == "place-123"
+    assert result["google_maps_uri"] == build_google_maps_url("Venue", "Address", "place-123")
     assert mock_conn.execute.await_args is not None
     args = mock_conn.execute.await_args.args
     assert DEFAULT_VENUE_CONFIDENCE in args

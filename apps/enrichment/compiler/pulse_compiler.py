@@ -19,6 +19,7 @@ Design Decisions:
 """
 
 import logging
+import re
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -29,12 +30,19 @@ from apps.enrichment.compiler.search_blob_extractor import extract_search_blob
 from apps.enrichment.config import COMPILER_TEMPERATURE, WorkerConfig
 from apps.enrichment.core.openrouter import OpenRouterClient
 from apps.enrichment.repositories.compiler_repository import CompilerRepository
+from apps.enrichment.utils.metrics import increment_metric
 from apps.shared.entity_types import PosterResultBase
 
 logger = logging.getLogger(__name__)
 
 # Default prompt path
 PROMPT_PATH = Path(__file__).parent / "prompts" / "compiler_agent_prompt.md"
+HEADLINER_SECTION_PATTERN = re.compile(r"=== HEADLINER ===(.*?)(?=\n===|\Z)", re.DOTALL)
+SPOTIFY_URL_PATTERN = re.compile(r"Spotify URL:\s*(\S+)", re.IGNORECASE)
+SPOTIFY_CANONICAL_PATTERN = re.compile(
+    r"https?://(?:open\.)?spotify\.com/(?:embed/)?(artist|track|album|playlist)/([a-zA-Z0-9]+)",
+    re.IGNORECASE,
+)
 
 
 class PromptLoader:
@@ -103,6 +111,95 @@ class OutputCleaner:
             output = output[first_newline + 1 : -3] if first_newline > 0 else ""
 
         return output.strip()
+
+
+def _collect_spotify_variants(url: str) -> set[str]:
+    """Collect canonical and embed URL variants for a Spotify URL."""
+    variants = {url}
+    match = SPOTIFY_CANONICAL_PATTERN.search(url)
+    if not match:
+        return variants
+
+    kind, identifier = match.groups()
+    variants.add(f"https://open.spotify.com/{kind}/{identifier}")
+    variants.add(f"https://open.spotify.com/embed/{kind}/{identifier}")
+    return variants
+
+
+def _dedupe_url_lines(content: str, target_urls: set[str], *, keep_first: bool) -> str:
+    """Remove duplicate lines containing any target URL variants."""
+    if not content or not target_urls:
+        return content
+
+    if not any(url in content for url in target_urls):
+        return content
+
+    lines = content.splitlines()
+    deduped: list[str] = []
+    seen = False
+    for line in lines:
+        if any(url in line for url in target_urls):
+            if keep_first and not seen:
+                deduped.append(line)
+                seen = True
+            elif not keep_first:
+                continue
+            else:
+                continue
+        else:
+            deduped.append(line)
+
+    trailing_newline = "\n" if content.endswith("\n") else ""
+    return "\n".join(deduped) + trailing_newline
+
+
+def _strip_non_headliner_spotify(content: str, headliner_variants: set[str]) -> str:
+    """Remove Spotify URL lines that are not the headliner URL."""
+    if not content:
+        return content
+
+    if not SPOTIFY_CANONICAL_PATTERN.search(content):
+        return content
+
+    cleaned_lines: list[str] = []
+    for line in content.splitlines():
+        if SPOTIFY_CANONICAL_PATTERN.search(line):
+            if any(url in line for url in headliner_variants):
+                cleaned_lines.append(line)
+            else:
+                continue
+        else:
+            cleaned_lines.append(line)
+
+    trailing_newline = "\n" if content.endswith("\n") else ""
+    return "\n".join(cleaned_lines) + trailing_newline
+
+
+def _insert_headliner_url(main_content: str, headliner_url: str) -> str:
+    """Insert headliner URL before the first section heading if missing."""
+    if not main_content or headliner_url in main_content:
+        return main_content
+
+    lines = main_content.splitlines()
+    insert_idx = None
+    for idx, line in enumerate(lines):
+        if line.strip().startswith("## "):
+            insert_idx = idx
+            break
+
+    if insert_idx is None:
+        insert_idx = len(lines)
+
+    if insert_idx > 0 and lines[insert_idx - 1].strip():
+        lines.insert(insert_idx, "")
+        insert_idx += 1
+
+    lines.insert(insert_idx, headliner_url)
+
+    if insert_idx + 1 < len(lines) and lines[insert_idx + 1].strip():
+        lines.insert(insert_idx + 1, "")
+
+    return "\n".join(lines)
 
 
 @dataclass
@@ -219,6 +316,48 @@ class PulseScriptCompiler:
         logger.info(f"   Model: {config.text_model}")
         logger.info(f"   Prompt: {len(self.system_prompt)} chars")
 
+    def _extract_headliner_spotify_url(self, context_doc: str) -> str | None:
+        """Extract headliner Spotify URL from context document."""
+        if not context_doc:
+            return None
+        match = HEADLINER_SECTION_PATTERN.search(context_doc)
+        if not match:
+            return None
+        section = match.group(1)
+        url_match = SPOTIFY_URL_PATTERN.search(section or "")
+        if not url_match:
+            return None
+        return url_match.group(1).strip()
+
+    def _dedupe_headliner_spotify(self, pulse_script: str, headliner_url: str | None) -> str:
+        """Remove duplicate headliner Spotify URLs, preserving main event usage."""
+        if not pulse_script or not headliner_url:
+            return pulse_script
+
+        variants = _collect_spotify_variants(headliner_url)
+        occurrence_count = sum(pulse_script.count(url) for url in variants)
+        if occurrence_count > 1:
+            increment_metric("duplicate_spotify_embed", occurrence_count - 1)
+
+        if "=== ENTITY:" not in pulse_script:
+            main_content = _insert_headliner_url(pulse_script, headliner_url)
+            main_content = _strip_non_headliner_spotify(main_content, variants)
+            return _dedupe_url_lines(main_content, variants, keep_first=True)
+
+        main_content, entity_block = pulse_script.split("=== ENTITY:", 1)
+        if not any(url in main_content for url in variants):
+            main_content = _insert_headliner_url(main_content, headliner_url)
+
+        main_content = _strip_non_headliner_spotify(main_content, variants)
+        main_deduped = _dedupe_url_lines(main_content, variants, keep_first=True)
+        entity_deduped = _dedupe_url_lines(
+            "=== ENTITY:" + entity_block,
+            variants,
+            keep_first=False,
+        )
+
+        return main_deduped + entity_deduped
+
     async def compile(
         self,
         poster_id: str,
@@ -247,14 +386,14 @@ class PulseScriptCompiler:
         logger.info(f"🎨 Starting Pulse Script compilation for poster_id={poster_id}")
 
         try:
-            # Check if already compiled (unless force)
+            # Check if already compiled and context unchanged (unless force)
             if not force:
-                existing = await self.repository.get_existing_pulse_script(poster_id)
-                if existing:
-                    logger.info("   Already compiled, skipping (use force=True to recompile)")
+                state = await self.repository.get_compilation_state(poster_id)
+                if state.is_current():
+                    logger.info("   Compilation is current, skipping (use force=True to recompile)")
                     return CompilationResult.create_success(
                         poster_id=poster_id,
-                        pulse_script=existing,
+                        pulse_script=state.compiled_pulse_script or "",
                         processing_time=time.time() - start_time,
                     )
 
@@ -271,11 +410,13 @@ class PulseScriptCompiler:
 
             # Build the full prompt
             full_prompt = f"{self.system_prompt}\n\n---\n\n## CONTEXT DOCUMENT\n\n{context_doc}"
+            headliner_spotify_url = self._extract_headliner_spotify_url(context_doc)
 
             # Call LLM
             logger.info("   Calling LLM compiler...")
             pulse_script = await self.openrouter_client.generate_text_async(
                 query=full_prompt,
+                max_tokens=self.config.compiler_max_tokens,
                 temperature=COMPILER_TEMPERATURE,
                 poster_id=tracking_poster_id,
                 run_id=run_id,
@@ -285,6 +426,7 @@ class PulseScriptCompiler:
             # Clean up output (remove any code fences if present)
             # Must clean BEFORE checking for empty - LLM may return only code fences
             pulse_script = self._output_cleaner.clean(pulse_script) if pulse_script else ""
+            pulse_script = self._dedupe_headliner_spotify(pulse_script, headliner_spotify_url)
 
             if not pulse_script or not pulse_script.strip():
                 return CompilationResult.create_failure(

@@ -121,9 +121,9 @@ async def clear_enrichment_data(poster_id: str, db_pool):
         await conn.execute("DELETE FROM vision_analysis WHERE poster_id = $1", poster_id)
 
         # Reset poster status to rerun
-        logger.info("🔄 Resetting poster status to pending_pre_enrichment...")
+        logger.info("🔄 Resetting poster status to pending_enrichment...")
         await conn.execute(
-            "UPDATE posters SET status = 'pending_pre_enrichment', enriched_at = NULL WHERE poster_id = $1",
+            "UPDATE posters SET status = 'pending_enrichment', enriched_at = NULL WHERE poster_id = $1",
             poster_id,
         )
 

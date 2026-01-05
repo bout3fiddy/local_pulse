@@ -264,6 +264,9 @@ class EventSummary(BaseModel):
     @type venue_city: Optional[str]
     @ivar venue_city: City extracted from venue Google Places data
 
+    @type venue_maps_url: Optional[str]
+    @ivar venue_maps_url: Google Maps link for the venue (place_id based)
+
     @type performers: Optional[List[str]]
     @ivar performers: Performer names
 
@@ -312,6 +315,7 @@ class EventSummary(BaseModel):
     location: str | None = None
     venue_name: str | None = None
     venue_city: str | None = None
+    venue_maps_url: str | None = None
     performers: list[str] | None = None
     overall_theme: str | None = None
     atmosphere: str | None = None

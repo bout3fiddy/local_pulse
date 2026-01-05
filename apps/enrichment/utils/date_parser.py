@@ -23,6 +23,9 @@ from typing import Any
 from dateutil import parser as dateutil_parser
 from dateutil.parser import ParserError
 
+from apps.shared.constants import MONTHFIRST_REGIONS
+from apps.shared.settings import settings
+
 logger = logging.getLogger(__name__)
 
 
@@ -176,7 +179,9 @@ def parse_date_to_iso(
     if not date_str:
         return None
 
-    dt = safe_date_parse(date_str, fuzzy=True, dayfirst=True)
+    region = settings.default_region or ""
+    dayfirst = region.upper() not in MONTHFIRST_REGIONS if region else True
+    dt = safe_date_parse(date_str, fuzzy=True, dayfirst=dayfirst)
     if dt is None:
         logger.debug(f"Could not parse date '{date_str}'")
         return None
@@ -210,13 +215,16 @@ def parse_multi_day_dates(date_str: str) -> list[str]:
 
     dates: list[str] = []
 
+    region = settings.default_region or ""
+    dayfirst = region.upper() not in MONTHFIRST_REGIONS if region else True
+
     # Range pattern: "15-17 January 2025"
     range_match = re.match(r"(\d{1,2})\s*[-–]\s*(\d{1,2})\s+(\w+)\s+(\d{4})", date_str)
     if range_match:
         start_day, end_day = int(range_match.group(1)), int(range_match.group(2))
         month, year = range_match.group(3), range_match.group(4)
         for day in range(start_day, end_day + 1):
-            dt = safe_date_parse(f"{day} {month} {year}", dayfirst=True)
+            dt = safe_date_parse(f"{day} {month} {year}", dayfirst=dayfirst)
             if dt:
                 dates.append(dt.date().isoformat())
         if dates:
@@ -228,7 +236,7 @@ def parse_multi_day_dates(date_str: str) -> list[str]:
         days = re.findall(r"\d+", list_match.group(1))
         month, year = list_match.group(2), list_match.group(3)
         for day in days:
-            dt = safe_date_parse(f"{day} {month} {year}", dayfirst=True)
+            dt = safe_date_parse(f"{day} {month} {year}", dayfirst=dayfirst)
             if dt:
                 dates.append(dt.date().isoformat())
         if dates:
@@ -251,7 +259,7 @@ def parse_event_datetime(event: dict[str, Any]) -> datetime | None:
     Parse event_datetime from event dict.
 
     Handles both 'datetime' (from vision prompt) and 'event_datetime' (from DB).
-    Automatically normalizes past dates to next occurrence.
+    Only normalizes to next occurrence when the event is marked as recurring.
 
     @param event: Event dict with 'datetime' or 'event_datetime' key
     @type event: dict[str, Any]
@@ -274,7 +282,10 @@ def parse_event_datetime(event: dict[str, Any]) -> datetime | None:
         logger.warning(f"event_datetime is unexpected type: {type(event_datetime)}")
         return None
 
-    return normalize_to_next_occurrence(parsed)
+    if event.get("is_recurring") or event.get("recurrence_pattern"):
+        return normalize_to_next_occurrence(parsed)
+
+    return parsed
 
 
 def parse_event_datetimes(
@@ -284,7 +295,8 @@ def parse_event_datetimes(
     """
     Parse event_datetimes array from event dict.
 
-    Normalizes each datetime to next occurrence and sorts chronologically.
+    Normalizes to next occurrence only when recurrence flags are present,
+    then sorts chronologically.
 
     @param event: Event dict with 'datetimes' or 'event_datetimes' key
     @type event: dict[str, Any]
@@ -296,6 +308,8 @@ def parse_event_datetimes(
     event_datetimes = event.get("datetimes", []) or event.get("event_datetimes", [])
     parsed_datetimes: list[datetime] = []
 
+    normalize = bool(event.get("is_recurring") or event.get("recurrence_pattern"))
+
     if event_datetimes:
         for dt_str in event_datetimes:
             if isinstance(dt_str, str):
@@ -305,7 +319,8 @@ def parse_event_datetimes(
                     continue
             else:
                 dt = dt_str
-            dt = normalize_to_next_occurrence(dt)
+            if normalize:
+                dt = normalize_to_next_occurrence(dt)
             parsed_datetimes.append(dt)
 
     # Add primary datetime if no datetimes parsed

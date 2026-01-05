@@ -185,6 +185,15 @@ class TestParseConsolidationResponse:
         result = parser.parse_consolidation_response(response, "Test Entity")
         assert result["is_relevant"] is False
 
+    def test_auto_repairs_consolidation_fields(self, parser: ResponseParser) -> None:
+        """Should coerce common field types and fill defaults."""
+        response = '{"is_relevant": "true", "confidence": "0.7", "key_facts": "Fact"}'
+        result = parser.parse_consolidation_response(response, "Test Entity")
+        assert result["is_relevant"] is True
+        assert result["confidence"] == 0.7
+        assert result["key_facts"] == ["Fact"]
+        assert isinstance(result["filtered_data"], dict)
+
 
 class TestParseBatchConsolidationResponse:
     """Tests for batch consolidation response parsing."""
@@ -239,6 +248,16 @@ class TestParseBatchConsolidationResponse:
         # Entity without valid index is skipped
         assert len(result) == 0
 
+    def test_batch_response_maps_by_name_when_index_missing(self, parser: ResponseParser) -> None:
+        """Should map consolidation items to originals by name when index is missing."""
+        response = '[{"name": "Entity A", "is_relevant": true}]'
+        original_entities = [{"name": "Entity A", "entity_type": "performer"}]
+        result = parser.parse_batch_consolidation_response(response, original_entities)
+
+        assert len(result) == 1
+        assert result[0]["name"] == "Entity A"
+        assert result[0]["is_relevant"] is True
+
 
 class TestParseVisionResponse:
     """Tests for vision analysis response parsing."""
@@ -273,6 +292,15 @@ class TestParseVisionResponse:
         response = '{"entities": [], "events": [], "poster_text": "Test"}'
         result = parser.parse_vision_response(response)
         assert result["poster_text"] == "Test"
+
+    def test_vision_response_auto_repairs_shapes(self, parser: ResponseParser) -> None:
+        """Should normalize vision payload to expected shapes."""
+        response = '{"poster_text": 123, "events": {"title": "Show"}}'
+        result = parser.parse_vision_response(response)
+        assert result["poster_text"] == "123"
+        assert isinstance(result["events"], list)
+        assert result["events"][0]["title"] == "Show"
+        assert isinstance(result["vision_context"], dict)
 
     def test_parses_json_with_preamble_text(self, parser: ResponseParser) -> None:
         """Should extract JSON from response with LLM preamble text."""
@@ -394,11 +422,12 @@ I hope this helps with your enrichment process!"""
         result = parser.extract_json_object(text)
         assert result is None
 
-    def test_extract_json_malformed_trailing_comma(self, parser: ResponseParser) -> None:
-        """Should return None for JSON with trailing comma (invalid syntax)."""
+    def test_extract_json_repairs_trailing_comma(self, parser: ResponseParser) -> None:
+        """Trailing commas should be repaired via safe parsing."""
         text = '{"key": "value", "items": [1, 2, 3,],}'
         result = parser.extract_json_object(text)
-        assert result is None
+        assert result is not None
+        assert result["key"] == "value"
 
     def test_extract_json_malformed_unquoted_key(self, parser: ResponseParser) -> None:
         """Should return None for JSON with unquoted keys."""

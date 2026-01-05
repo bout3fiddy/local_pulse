@@ -49,6 +49,14 @@ class WorkerConfig:
     @param google_places_api_key: Google Places API key
     @param spotify_client_id: Spotify API client ID
     @param spotify_client_secret: Spotify API client secret
+    @param scraper_model: Cheap model for scraper consolidation
+    @param compiler_max_tokens: Max tokens for compiler output
+    @param consolidation_max_tokens: Max tokens for consolidation output
+    @param scraper_max_tokens: Max tokens for scraper consolidation output
+    @param vision_max_tokens: Max tokens for vision output
+    @param openrouter_max_retries: Max retries for OpenRouter API calls
+    @param openrouter_retry_backoff_base_seconds: Base backoff seconds for OpenRouter retries
+    @param openrouter_retry_backoff_max_seconds: Max backoff seconds for OpenRouter retries
     """
 
     database_url: str
@@ -59,12 +67,24 @@ class WorkerConfig:
     # Required API keys and models (must be set via environment variables)
     openrouter_api_key: str | None = None
     text_model: str | None = None
+    scraper_model: str | None = None
     multimodal_model: str | None = None
 
     # Optional enrichment API keys
     google_places_api_key: str | None = None
     spotify_client_id: str | None = None
     spotify_client_secret: str | None = None
+
+    # LLM output limits
+    compiler_max_tokens: int = settings.compiler_max_tokens
+    consolidation_max_tokens: int = settings.consolidation_max_tokens
+    scraper_max_tokens: int = settings.scraper_max_tokens
+    vision_max_tokens: int = settings.vision_max_tokens
+
+    # OpenRouter retry configuration
+    openrouter_max_retries: int = settings.openrouter_max_retries
+    openrouter_retry_backoff_base_seconds: float = settings.openrouter_retry_backoff_base_seconds
+    openrouter_retry_backoff_max_seconds: float = settings.openrouter_retry_backoff_max_seconds
 
     # Cache configuration
     entity_cache_ttl_days: int = ENTITY_CACHE_TTL_DAYS
@@ -92,7 +112,7 @@ class WorkerConfig:
         """
         Derive list of enabled enrichment providers based on available API keys.
 
-        Only Spotify and Google Places are currently supported.
+        Spotify and venue lookup providers are supported.
         """
         providers = []
         if self.spotify_client_id and self.spotify_client_secret:
@@ -122,12 +142,22 @@ def load_config() -> WorkerConfig:
         # API keys and models from Secret Manager or .env (no hardcoded defaults)
         openrouter_api_key=settings.openrouter_api_key,
         text_model=settings.text_model,
+        scraper_model=settings.scraper_model,
         multimodal_model=settings.multimodal_model,
         google_places_api_key=settings.google_places_api_key,
         spotify_client_id=settings.spotify_client_id,
         spotify_client_secret=settings.spotify_client_secret,
         # Spotify API timeouts (configurable via environment)
         spotify_timeout_seconds=settings.spotify_timeout_seconds,
+        # LLM output limits
+        compiler_max_tokens=settings.compiler_max_tokens,
+        consolidation_max_tokens=settings.consolidation_max_tokens,
+        scraper_max_tokens=settings.scraper_max_tokens,
+        vision_max_tokens=settings.vision_max_tokens,
+        # OpenRouter retry configuration
+        openrouter_max_retries=settings.openrouter_max_retries,
+        openrouter_retry_backoff_base_seconds=settings.openrouter_retry_backoff_base_seconds,
+        openrouter_retry_backoff_max_seconds=settings.openrouter_retry_backoff_max_seconds,
     )
 
     enabled_providers = config.enabled_providers

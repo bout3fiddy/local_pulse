@@ -19,7 +19,7 @@ Design Principles:
     - Cost-optimized: Only essential enrichment sources
 
 NOTE: Web search (Exa) has been removed for cost optimization.
-      Enrichment now uses only Spotify + Google Places.
+      Places Autocomplete is used for user-driven venue selection; Stage 2 skips Places lookups.
 """
 
 import logging
@@ -30,6 +30,7 @@ from .base_extractor import (
     ConfigurationError,
     ExtractorError,
 )
+from .google_places_autocomplete_extractor import GooglePlacesAutocompleteExtractor
 from .google_places_extractor import GooglePlacesExtractor
 from .spotify_extractor import SpotifyExtractor
 from .spotify_result_parser import SpotifyResultParser
@@ -45,6 +46,7 @@ __all__ = [
     "ConfigurationError",
     "APIRequestError",
     # Extractors
+    "GooglePlacesAutocompleteExtractor",
     "GooglePlacesExtractor",
     "SpotifyExtractor",
     # Spotify components (SRP compliance)

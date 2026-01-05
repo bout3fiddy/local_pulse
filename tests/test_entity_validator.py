@@ -38,6 +38,24 @@ class TestHasUsefulContent:
 
         assert validator.has_useful_content(enriched) is False
 
+    def test_social_media_url_is_useful(self, validator):
+        """Entity with social media URL is useful."""
+        enriched = {"social_media": {"website": "https://example.com"}}
+
+        assert validator.has_useful_content(enriched) is True
+
+    def test_google_places_address_is_useful(self, validator):
+        """Entity with venue address is useful."""
+        enriched = {"google_places": {"address": "Main St 1"}}
+
+        assert validator.has_useful_content(enriched) is True
+
+    def test_known_urls_is_useful(self, validator):
+        """Entity with known URLs is useful."""
+        enriched = {"known_urls": {"instagram": "https://instagram.com/test"}}
+
+        assert validator.has_useful_content(enriched) is True
+
     def test_empty_data_is_not_useful(self, validator):
         """Empty enrichment data is not useful."""
         assert validator.has_useful_content({}) is False
@@ -137,3 +155,23 @@ class TestIsValidSpotifyArtistUrl:
         url = "https://open.spotify.com/artist/abc123"
 
         assert validator.is_valid_spotify_artist_url(url) is False
+
+
+class TestSpotifyArtistNameMatch:
+    """Test Spotify artist name matching logic."""
+
+    def test_accepts_exact_match(self, validator: EntityValidator) -> None:
+        """Exact names should match."""
+        assert validator.is_spotify_artist_name_match("DJ Shadow", "DJ Shadow") is True
+
+    def test_rejects_near_miss(self, validator: EntityValidator) -> None:
+        """Close-but-wrong names should be rejected."""
+        assert validator.is_spotify_artist_name_match("DJ Batshit", "DJ Basit") is False
+
+    def test_accepts_noise_token_variation(self, validator: EntityValidator) -> None:
+        """Noise tokens like 'The' should not prevent a match."""
+        assert validator.is_spotify_artist_name_match("The XX", "XX") is True
+
+    def test_accepts_spacing_variation(self, validator: EntityValidator) -> None:
+        """Spacing differences should not prevent a match."""
+        assert validator.is_spotify_artist_name_match("M83", "M 83") is True

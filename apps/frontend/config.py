@@ -44,10 +44,10 @@ def is_visual_test_mode() -> bool:
     return settings.visual_test_mode
 
 
-def get_google_places_api_key() -> str | None:
+def get_google_places_api_key(*, warn_if_missing: bool = True) -> str | None:
     """Get Google Places API key (env or Secret Manager)."""
     key = settings.google_places_api_key
-    if not key:
+    if warn_if_missing and not key:
         logger.warning("Google Places API key not found")
     return key
 

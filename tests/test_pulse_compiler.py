@@ -16,6 +16,7 @@ Example Usage:
     uv run pytest tests/test_pulse_compiler.py -v
 """
 
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -28,7 +29,7 @@ from apps.enrichment.compiler.pulse_compiler import (
     PromptLoader,
     PulseScriptCompiler,
 )
-from apps.enrichment.repositories.compiler_repository import CompilerRepository
+from apps.enrichment.repositories.compiler_repository import CompilationState, CompilerRepository
 
 # --- Fixtures ---
 
@@ -59,6 +60,7 @@ def mock_config() -> MagicMock:
     config = MagicMock()
     config.openrouter_api_key = "test-api-key"
     config.text_model = "test-model"
+    config.compiler_max_tokens = 1234
     return config
 
 
@@ -67,6 +69,7 @@ def mock_repository() -> MagicMock:
     """Mock compiler repository with default successful responses."""
     repo = MagicMock(spec=CompilerRepository)
     repo.get_existing_pulse_script = AsyncMock(return_value=None)
+    repo.get_compilation_state = AsyncMock(return_value=CompilationState(None, None, None))
     repo.load_context_document = AsyncMock(
         return_value="# Test Context Document\n\nEvent details here."
     )
@@ -329,7 +332,11 @@ class TestPulseScriptCompilerCompile:
     ) -> None:
         """Compile should skip if already compiled and force=False."""
         existing_script = "# Already Compiled Script"
-        mock_repository.get_existing_pulse_script.return_value = existing_script
+        mock_repository.get_compilation_state.return_value = CompilationState(
+            compiled_pulse_script=existing_script,
+            compiled_at=datetime.now(),
+            context_updated_at=datetime.now() - timedelta(minutes=5),
+        )
 
         result = await compiler.compile("test-poster-123", force=False)
 
@@ -349,7 +356,11 @@ class TestPulseScriptCompilerCompile:
     ) -> None:
         """Compile should recompile when force=True even if already compiled."""
         existing_script = "# Already Compiled Script"
-        mock_repository.get_existing_pulse_script.return_value = existing_script
+        mock_repository.get_compilation_state.return_value = CompilationState(
+            compiled_pulse_script=existing_script,
+            compiled_at=datetime.now(),
+            context_updated_at=datetime.now() - timedelta(minutes=5),
+        )
         mock_llm_client.generate_text_async.return_value = "# Newly Compiled Script"
 
         result = await compiler.compile("test-poster-123", force=True)
@@ -445,6 +456,7 @@ class TestPulseScriptCompilerCompile:
         assert call_kwargs["poster_id"] == "tracking-id"
         assert call_kwargs["run_id"] == "run-456"
         assert call_kwargs["stage"] == "compile"
+        assert call_kwargs["max_tokens"] == compiler.config.compiler_max_tokens
 
     @pytest.mark.asyncio
     async def test_compile_uses_output_cleaner(
@@ -476,3 +488,106 @@ class TestPulseScriptCompilerCompile:
         result = await compiler.compile("test-poster-123")
 
         assert result.success is False
+
+
+class TestPulseScriptCompilerHeadlinerDedupe:
+    """Tests for headliner Spotify deduplication helpers."""
+
+    def test_extract_headliner_spotify_url(self, compiler: PulseScriptCompiler) -> None:
+        context_doc = """
+        ## ENTITIES
+        - Artist (musical_performer)
+
+        === HEADLINER ===
+        Name: Artist
+        Spotify URL: https://open.spotify.com/artist/abc123
+        """
+
+        result = compiler._extract_headliner_spotify_url(context_doc)
+
+        assert result == "https://open.spotify.com/artist/abc123"
+
+    def test_dedupe_removes_headliner_url_from_entities(self, compiler: PulseScriptCompiler) -> None:
+        url = "https://open.spotify.com/artist/abc123"
+        pulse_script = (
+            "# Event Title\n\n"
+            f"{url}\n\n"
+            "=== ENTITY: Artist ===\n\n"
+            f"{url}\n"
+        )
+
+        result = compiler._dedupe_headliner_spotify(pulse_script, url)
+
+        assert result.count(url) == 1
+
+    def test_dedupe_keeps_first_when_only_in_entities(self, compiler: PulseScriptCompiler) -> None:
+        url = "https://open.spotify.com/artist/abc123"
+        pulse_script = (
+            "# Event Title\n\n"
+            "=== ENTITY: Artist ===\n\n"
+            f"{url}\n"
+            f"{url}\n"
+        )
+
+        result = compiler._dedupe_headliner_spotify(pulse_script, url)
+
+        assert result.count(url) == 1
+        assert result.split("=== ENTITY:")[0].count(url) == 1
+        assert "=== ENTITY:" in result
+
+    def test_dedupe_removes_embed_variant_from_entities(self, compiler: PulseScriptCompiler) -> None:
+        url = "https://open.spotify.com/artist/abc123"
+        embed_url = "https://open.spotify.com/embed/artist/abc123?utm_source=generator"
+        pulse_script = (
+            "# Event Title\n\n"
+            f"{url}\n\n"
+            "=== ENTITY: Artist ===\n\n"
+            f"{embed_url}\n"
+        )
+
+        result = compiler._dedupe_headliner_spotify(pulse_script, url)
+
+        assert url in result
+        assert embed_url not in result
+
+    def test_dedupe_tracks_duplicate_spotify_embeds(
+        self,
+        compiler: PulseScriptCompiler,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        url = "https://open.spotify.com/artist/abc123"
+        pulse_script = (
+            "# Event Title\n\n"
+            f"{url}\n"
+            f"{url}\n"
+        )
+
+        calls: list[tuple[str, int]] = []
+
+        def _fake_increment(name: str, value: int = 1) -> None:
+            calls.append((name, value))
+
+        monkeypatch.setattr(
+            "apps.enrichment.compiler.pulse_compiler.increment_metric",
+            _fake_increment,
+        )
+
+        compiler._dedupe_headliner_spotify(pulse_script, url)
+
+        assert ("duplicate_spotify_embed", 1) in calls
+
+    def test_dedupe_strips_non_headliner_spotify_in_main(self, compiler: PulseScriptCompiler) -> None:
+        headliner_url = "https://open.spotify.com/artist/abc123"
+        other_url = "https://open.spotify.com/artist/xyz999"
+        pulse_script = (
+            "# Event Title\n\n"
+            f"{other_url}\n\n"
+            "=== ENTITY: Artist ===\n\n"
+            f"{headliner_url}\n"
+        )
+
+        result = compiler._dedupe_headliner_spotify(pulse_script, headliner_url)
+
+        main_content = result.split("=== ENTITY:")[0]
+        assert other_url not in main_content
+        assert headliner_url in result

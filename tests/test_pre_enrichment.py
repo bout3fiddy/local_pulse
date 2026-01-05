@@ -39,10 +39,19 @@ class MockVisionAnalysisResult:
 def mock_db_pool() -> MagicMock:
     """Mock database connection pool."""
     pool = MagicMock()
-    conn = AsyncMock()
+    conn = MagicMock()
     conn.execute = AsyncMock()
     conn.fetch = AsyncMock(return_value=[])
     conn.fetchrow = AsyncMock(return_value=None)
+
+    class TransactionContextManager:
+        async def __aenter__(self) -> None:
+            return None
+
+        async def __aexit__(self, *args: Any) -> None:
+            return None
+
+    conn.transaction = MagicMock(return_value=TransactionContextManager())
 
     class AcquireContextManager:
         async def __aenter__(self) -> AsyncMock:
@@ -63,6 +72,9 @@ def mock_config() -> MagicMock:
     config.openrouter_api_key = "test-api-key"
     config.multimodal_model = "test-model"
     config.text_model = "test-text-model"
+    config.vision_max_tokens = 3210
+    config.scraper_model = "test-scraper-model"
+    config.scraper_max_tokens = 800
     config.google_places_api_key = None  # Disable by default
     return config
 
@@ -80,6 +92,7 @@ def mock_poster_repo() -> MagicMock:
             "user_provided_urls": None,
             "location_hint": "Utrecht",
             "extra_context": None,
+            "ticketing_url": "https://tickets.example.com/event",
         }
     )
     repo.flush_cost_metrics = AsyncMock()
@@ -91,6 +104,7 @@ def mock_event_repo() -> MagicMock:
     """Mock event repository."""
     repo = MagicMock()
     repo.store_events = AsyncMock(return_value=1)
+    repo.link_events_to_series = AsyncMock()
     return repo
 
 
@@ -383,6 +397,7 @@ class TestPreEnrichmentServiceDelegation:
         mock_vision_processor.analyze.assert_called_once()
         call_kwargs = mock_vision_processor.analyze.call_args.kwargs
         assert call_kwargs["image_path"] == "/path/to/image.jpg"
+        assert call_kwargs["max_tokens"] == mock_config.vision_max_tokens
 
     @pytest.mark.asyncio
     async def test_calls_content_moderator_check(
@@ -416,6 +431,7 @@ class TestPreEnrichmentServiceDelegation:
         mock_db_pool: MagicMock,
         mock_config: MagicMock,
         mock_poster_repo: MagicMock,
+        mock_event_repo: MagicMock,
         mock_vision_processor: MagicMock,
         mock_content_moderator: MagicMock,
         mock_venue_resolver: MagicMock,
@@ -431,6 +447,7 @@ class TestPreEnrichmentServiceDelegation:
             vision_storage=mock_vision_storage,
         )
         processor.poster_repo = mock_poster_repo
+        processor.event_repo = mock_event_repo
 
         await processor.process("test-poster-123")
 
@@ -442,6 +459,7 @@ class TestPreEnrichmentServiceDelegation:
         mock_db_pool: MagicMock,
         mock_config: MagicMock,
         mock_poster_repo: MagicMock,
+        mock_event_repo: MagicMock,
         mock_vision_processor: MagicMock,
         mock_content_moderator: MagicMock,
         mock_venue_resolver: MagicMock,
@@ -457,10 +475,45 @@ class TestPreEnrichmentServiceDelegation:
             vision_storage=mock_vision_storage,
         )
         processor.poster_repo = mock_poster_repo
+        processor.event_repo = mock_event_repo
 
         await processor.process("test-poster-123")
 
         mock_vision_storage.store.assert_called_once()
+        mock_event_repo.store_events.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_stores_processing_time_from_vision_result(
+        self,
+        mock_db_pool: MagicMock,
+        mock_config: MagicMock,
+        mock_poster_repo: MagicMock,
+        mock_event_repo: MagicMock,
+        mock_vision_processor: MagicMock,
+        mock_content_moderator: MagicMock,
+        mock_venue_resolver: MagicMock,
+        mock_vision_storage: MagicMock,
+    ) -> None:
+        """Vision storage should persist the vision processing time."""
+        processor = PreEnrichmentProcessor(
+            db_pool=mock_db_pool,
+            config=mock_config,
+            vision_processor=mock_vision_processor,
+            content_moderator=mock_content_moderator,
+            venue_resolver=mock_venue_resolver,
+            vision_storage=mock_vision_storage,
+        )
+        processor.poster_repo = mock_poster_repo
+        processor.event_repo = mock_event_repo
+
+        await processor.process("test-poster-123")
+
+        storage_call = mock_vision_storage.store.call_args[0][0]
+        assert storage_call.processing_time >= 0
+        assert (
+            storage_call.vision_result.get("vision_processing_time")
+            == mock_vision_processor.analyze.return_value.processing_time
+        )
 
 
 # =============================================================================
@@ -550,7 +603,7 @@ class TestPreEnrichmentStageProperties:
         mock_venue_resolver: MagicMock,
         mock_vision_storage: MagicMock,
     ) -> None:
-        """Final status should be 'enriched'."""
+        """Final status should be 'pending_enrichment'."""
         processor = PreEnrichmentProcessor(
             db_pool=mock_db_pool,
             config=mock_config,
@@ -560,4 +613,4 @@ class TestPreEnrichmentStageProperties:
             vision_storage=mock_vision_storage,
         )
 
-        assert processor._get_final_status() == "enriched"
+        assert processor._get_final_status() == "pending_enrichment"

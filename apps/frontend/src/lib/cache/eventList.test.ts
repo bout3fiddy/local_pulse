@@ -18,6 +18,7 @@ const EVENT_RESPONSE: EventsResponse = {
       location: null,
       venue_name: null,
       venue_city: null,
+      venue_maps_url: null,
       performers: null,
       overall_theme: null,
       atmosphere: null,

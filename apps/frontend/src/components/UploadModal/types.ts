@@ -16,6 +16,7 @@ export interface UploadState {
   urls: string[];
   ticketUrl: string;
   locationHint: string;
+  venuePlaceId: string | null;
   extraContext: string;
   uploading: boolean;
   progress: number;
@@ -35,4 +36,5 @@ export interface StepProps {
 
 export interface FlowStepProps extends StepProps {
   onChangeImage: () => void;
+  onEditImage: () => void;
 }

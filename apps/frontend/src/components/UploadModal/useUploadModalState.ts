@@ -30,6 +30,39 @@ import type { FlowStep, UploadModalProps, UploadState, ViewMode } from './types'
 
 const FILE_PICKER_DELAY_MS = 100;
 
+/**
+ * Parse URLs from unknown input, handling edge cases where backend returns
+ * a JSON string instead of an array.
+ */
+export function parseUrlsFromBackend(urls: unknown): string[] {
+  if (!urls) return [];
+
+  if (Array.isArray(urls)) {
+    return urls.filter((url): url is string => typeof url === 'string' && url.trim().length > 0);
+  }
+
+  if (typeof urls === 'string') {
+    const trimmed = urls.trim();
+    if (!trimmed || trimmed === '[]') return [];
+
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        return parsed.filter(
+          (url): url is string => typeof url === 'string' && url.trim().length > 0
+        );
+      }
+    } catch {
+      // Not valid JSON - could be a single URL
+      if (!trimmed.startsWith('[') && trimmed.length > 0) {
+        return [trimmed];
+      }
+    }
+  }
+
+  return [];
+}
+
 const INITIAL_STATE: UploadState = {
   file: null,
   croppedBlob: null,
@@ -37,6 +70,7 @@ const INITIAL_STATE: UploadState = {
   urls: [],
   ticketUrl: '',
   locationHint: '',
+  venuePlaceId: null,
   extraContext: '',
   uploading: false,
   progress: 0,
@@ -69,7 +103,8 @@ interface UploadModalState {
   state: () => UploadState;
   selectedDraftId: () => string | null;
   sidebarCollapsed: () => boolean;
-  sidebarExpandedSection: () => 'drafts' | 'published' | null;
+  draftsExpanded: () => boolean;
+  publishedExpanded: () => boolean;
   previewEvent: () => EventSummary | null;
   drafts: Resource<Draft[]>;
   publishedPosters: Resource<UserPoster[]>;
@@ -90,12 +125,14 @@ interface UploadModalState {
   handleBack: () => void;
   handleSkipCrop: () => void;
   handleChangeImage: () => void;
+  handleEditImage: () => void;
   handleDraftSaved: () => void;
   handleDraftRemoved: (draftId: string) => void;
   handleViewPoster: () => void;
   handlePreviewClose: () => void;
   setSidebarCollapsed: (collapsed: boolean) => void;
-  setSidebarExpandedSection: (section: 'drafts' | 'published' | null) => void;
+  setDraftsExpanded: (expanded: boolean) => void;
+  setPublishedExpanded: (expanded: boolean) => void;
 }
 
 function useFilePicker(onFileSelected: (file: File) => void): FilePickerControls {
@@ -163,9 +200,10 @@ function buildDraftState(draft: Draft, previewUrl: string | null): UploadState {
   return {
     ...INITIAL_STATE,
     previewUrl,
-    urls: draft.urls ?? [],
+    urls: parseUrlsFromBackend(draft.urls),
     ticketUrl: draft.ticket_url ?? '',
     locationHint: draft.location_hint ?? '',
+    venuePlaceId: null,
     extraContext: draft.extra_context ?? '',
     draftId: draft.id,
     imageStoragePath: draft.image_storage_path,
@@ -183,9 +221,8 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
   const [lastPublishedPosterId, setLastPublishedPosterId] = createSignal<string | null>(null);
   const [optimisticDeletedPosters, setOptimisticDeletedPosters] = createSignal<string[]>([]);
   const [previewEvent, setPreviewEvent] = createSignal<EventSummary | null>(null);
-  const [sidebarExpandedSection, setSidebarExpandedSection] = createSignal<
-    'drafts' | 'published' | null
-  >('drafts');
+  const [draftsExpanded, setDraftsExpanded] = createSignal(true);
+  const [publishedExpanded, setPublishedExpanded] = createSignal(false);
 
   const {
     drafts,
@@ -272,6 +309,12 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
 
   const handleChangeImage = () => {
     triggerFilePicker();
+  };
+
+  const handleEditImage = () => {
+    if (state().previewUrl) {
+      setStep('crop');
+    }
   };
 
   const handleNewUpload = () => {
@@ -447,7 +490,8 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
     state,
     selectedDraftId,
     sidebarCollapsed,
-    sidebarExpandedSection,
+    draftsExpanded,
+    publishedExpanded,
     previewEvent,
     drafts,
     publishedPosters,
@@ -468,11 +512,13 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
     handleBack,
     handleSkipCrop,
     handleChangeImage,
+    handleEditImage,
     handleDraftSaved,
     handleDraftRemoved,
     handleViewPoster,
     handlePreviewClose,
     setSidebarCollapsed,
-    setSidebarExpandedSection,
+    setDraftsExpanded,
+    setPublishedExpanded,
   };
 }

@@ -172,6 +172,20 @@ class TestSafeJsonLoads:
         result = safe_json_loads("This is not JSON")
         assert result is None
 
+    def test_safe_json_loads_repairs_single_quotes(self) -> None:
+        """Python-style dicts with single quotes should be repaired."""
+        repaired = "{'name': 'Test', 'value': 123}"
+        result = safe_json_loads(repaired)
+
+        assert result == {"name": "Test", "value": 123}
+
+    def test_safe_json_loads_repairs_python_bools(self) -> None:
+        """Python-style booleans should be repaired via literal eval."""
+        repaired = "{'flag': True, 'missing': None}"
+        result = safe_json_loads(repaired)
+
+        assert result == {"flag": True, "missing": None}
+
     def test_safe_json_loads_nested_structure(self) -> None:
         """Parse complex nested JSON successfully."""
         json_str = '{"event": {"name": "Test", "dates": ["2025-01-15", "2025-01-16"]}}'

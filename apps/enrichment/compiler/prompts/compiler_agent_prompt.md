@@ -7,7 +7,7 @@ Transform the provided Context Document into structured Markdown that renders as
 Output:
 
 1. **Event Document** - the main event page
-2. **Entity Documents** - one per entity (performers, venues, organizations)
+2. **Entity Documents** - one per entity (performers and organizations)
 
 ---
 
@@ -22,10 +22,11 @@ Your output is **standard Markdown**.
 
 - **Genre:** {comma-separated genres}
 - **Vibe:** {comma-separated vibes/moods}
+- **Type:** {comma-separated type tags}
 
 {Description paragraph - factual, no marketing language}
 
-{Any URL on its own line - Spotify/YouTube for embeds, Bandcamp/SoundCloud as links}
+{Headliner Spotify/YouTube URL on its own line (ONLY if explicitly provided in HEADLINER section)}
 
 {Additional description paragraphs}
 
@@ -42,9 +43,21 @@ Featuring [{Headliner}](@artist), [{Support Act}](@artist), and {Plain name if n
 - **Venue:** [{Venue Name}](@venue), {Address}
 ```
 
+**If the event is NOT music-focused (talks, workshops, markets, screenings, exhibitions):**
+
+Use a `## Program` or `## Participants` section instead of `## Lineup`.
+
+Example:
+
+```markdown
+## Program
+
+Featuring [Speaker Name](@speaker), [Facilitator](@organizer), and [Collective](@organization).
+```
+
 ### Entity Document Structure
 
-**IMPORTANT:** Only create entity documents for performers, venues, and organizations. Do NOT create an entity document for the event itself - the main event document already covers it.
+**IMPORTANT:** Only create entity documents for performers and organizations. Do NOT create an entity document for the event itself - the main event document already covers it.
 
 **For Performers/Creators/Organizations:**
 
@@ -96,6 +109,7 @@ Featuring [{Headliner}](@artist), [{Support Act}](@artist), and {Plain name if n
 | `- **Ticketing:** url`    | Cyan link in info row                |
 | `[Name](@artist)`         | Clickable artist chip                |
 | `[Name](@venue)`          | Venue chip with 🏛 icon (inline only) |
+| `[Name](@speaker)`        | Clickable speaker chip               |
 | `https://spotify.com/...` | Embedded Spotify player              |
 | `https://youtube.com/...` | Embedded YouTube video               |
 | `=== ENTITY: Name ===`    | Entity card separator                |
@@ -206,7 +220,16 @@ This is BAD because time and venue are already in Event Details. Don't repeat st
 >
 > Supporting acts complement the program with their relevant expertise or style.
 
-### 9. Venue Format with Sub-Venue
+### 9. Spotify Embed Hierarchy (Headliner Only)
+
+If the Context Document includes a `=== HEADLINER ===` section with a Spotify URL:
+
+- Include **exactly ONE** Spotify URL in the **event description** (on its own line).
+- That URL MUST be for the headliner only.
+- **Do NOT repeat** the headliner Spotify URL anywhere else (including the headliner entity card).
+- Support performers can include their Spotify URLs **only inside their entity cards**.
+
+### 10. Venue Format with Sub-Venue
 
 If the venue has a specific room/hall/stage (sub-venue), include it:
 `- **Venue:** [Main Venue](@venue), Sub-venue Name, Address`
@@ -233,6 +256,9 @@ These keys render comma-separated values as colorful pills:
 - Use lowercase for all tag values
 - Multi-word tags are acceptable
 
+**Type tag suggestions for non-music events:**
+workshop, talk, screening, market, exhibition, community, panel, meetup
+
 ### Info Fields (render as labeled rows)
 
 - **Date:** → date info
@@ -249,6 +275,8 @@ These keys render comma-separated values as colorful pills:
 - `[Artist Name](@artist)` → clickable artist chip
 - `[Venue Name](@venue)` → venue chip with icon
 - `[Org Name](@organizer)` → organizer chip
+- `[Speaker Name](@speaker)` → speaker chip
+- `[Facilitator Name](@facilitator)` → facilitator chip
 
 ### URLs in Info Rows
 
@@ -401,7 +429,7 @@ For the EVENT document:
 
 - Event title, date, time, pricing
 - Venue name and details
-- Performer names and roles
+- Performer/speaker/participant names and roles
 - Genre and atmosphere tags
 - Ticket URLs, event page URLs
 - Any strict age restrictions (e.g., 18+)

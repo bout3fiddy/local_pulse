@@ -6,8 +6,6 @@ import { signOut } from '@stores/auth';
 import DraftListItem from './DraftListItem';
 import PublishedListItem from './PublishedListItem';
 
-type ExpandedSection = 'drafts' | 'published' | null;
-
 interface DraftsSidebarProps {
   drafts: Draft[];
   draftsLoading: boolean;
@@ -20,14 +18,13 @@ interface DraftsSidebarProps {
   onDeletePublished: (posterId: string) => Promise<void>;
   onNewUpload: () => void;
   isNewUpload: boolean;
-  expandedSection: () => ExpandedSection;
-  onExpandedSectionChange: (section: ExpandedSection) => void;
+  draftsExpanded: () => boolean;
+  publishedExpanded: () => boolean;
+  onDraftsExpandedChange: (expanded: boolean) => void;
+  onPublishedExpandedChange: (expanded: boolean) => void;
 }
 
 function DraftsSidebar(props: DraftsSidebarProps) {
-  const toggleSection = (section: 'drafts' | 'published') => {
-    props.onExpandedSectionChange(props.expandedSection() === section ? null : section);
-  };
 
   return (
     <div class="flex flex-col h-full border-r border-border bg-bg-secondary">
@@ -46,11 +43,11 @@ function DraftsSidebar(props: DraftsSidebarProps) {
       </div>
 
       <div class="flex-1 overflow-y-auto">
-        <div class="border-b border-border">
+        <div>
           <button
             type="button"
-            onClick={() => toggleSection('drafts')}
-            class="w-full flex items-center justify-between p-3 font-mono text-xs font-bold uppercase tracking-wider text-fg-secondary hover:text-fg-primary transition-colors"
+            onClick={() => props.onDraftsExpandedChange(!props.draftsExpanded())}
+            class="w-full flex items-center justify-between px-4 py-3 font-mono text-xs font-bold uppercase tracking-wider text-fg-secondary hover:text-fg-primary transition-colors"
           >
             <span class="flex items-center gap-2">
               <svg class="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -65,7 +62,7 @@ function DraftsSidebar(props: DraftsSidebarProps) {
             </span>
             <svg
               class="size-4 transition-transform"
-              classList={{ 'rotate-180': props.expandedSection() === 'drafts' }}
+              classList={{ 'rotate-180': props.draftsExpanded() }}
               fill="none"
               stroke="currentColor"
               viewBox="0 0 24 24"
@@ -74,7 +71,7 @@ function DraftsSidebar(props: DraftsSidebarProps) {
             </svg>
           </button>
 
-          <Show when={props.expandedSection() === 'drafts'}>
+          <Show when={props.draftsExpanded()}>
             <div class="pb-2">
               <Show
                 when={!props.draftsLoading}
@@ -111,8 +108,8 @@ function DraftsSidebar(props: DraftsSidebarProps) {
         <div>
           <button
             type="button"
-            onClick={() => toggleSection('published')}
-            class="w-full flex items-center justify-between p-3 font-mono text-xs font-bold uppercase tracking-wider text-fg-secondary hover:text-fg-primary transition-colors"
+            onClick={() => props.onPublishedExpandedChange(!props.publishedExpanded())}
+            class="w-full flex items-center justify-between px-4 py-3 font-mono text-xs font-bold uppercase tracking-wider text-fg-secondary hover:text-fg-primary transition-colors"
           >
             <span class="flex items-center gap-2">
               <svg class="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -127,7 +124,7 @@ function DraftsSidebar(props: DraftsSidebarProps) {
             </span>
             <svg
               class="size-4 transition-transform"
-              classList={{ 'rotate-180': props.expandedSection() === 'published' }}
+              classList={{ 'rotate-180': props.publishedExpanded() }}
               fill="none"
               stroke="currentColor"
               viewBox="0 0 24 24"
@@ -136,7 +133,7 @@ function DraftsSidebar(props: DraftsSidebarProps) {
             </svg>
           </button>
 
-          <Show when={props.expandedSection() === 'published'}>
+          <Show when={props.publishedExpanded()}>
             <div class="pb-2">
               <Show
                 when={!props.publishedLoading}
@@ -170,7 +167,7 @@ function DraftsSidebar(props: DraftsSidebarProps) {
         </div>
       </div>
 
-      <div class="p-4 border-t border-border">
+      <div class="px-4 py-4">
         <button
           type="button"
           onClick={() => signOut()}

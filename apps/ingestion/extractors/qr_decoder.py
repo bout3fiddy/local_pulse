@@ -23,6 +23,8 @@ QR_DECODE_CONTENT_TYPE = "image/jpeg"
 async def decode_qr_code(
     image_path: str,
     model_service_url: str | None = None,
+    *,
+    image_bytes: bytes | None = None,
 ) -> str | None:
     """
     Decode QR code by calling model service.
@@ -45,8 +47,11 @@ async def decode_qr_code(
 
     try:
         async with async_http_client(timeout=settings.qr_decode_timeout_seconds) as client:
-            async with aiofiles.open(image_path, "rb") as f:
-                content = await f.read()
+            if image_bytes is None:
+                async with aiofiles.open(image_path, "rb") as f:
+                    content = await f.read()
+            else:
+                content = image_bytes
             response = await upload_file_with_auth(
                 client,
                 decode_url,

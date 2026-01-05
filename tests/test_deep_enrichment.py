@@ -31,10 +31,9 @@ class TestEntityRanker:
             {"name": "Medium", "entity_type": "musical_performer", "importance_score": 0.6},
         ]
 
-        top, event_entities = ranker.get_top_entities(entities, max_count=2)
+        top = ranker.get_top_entities(entities, max_count=2)
 
         assert [e["name"] for e in top] == ["High", "Medium"]
-        assert event_entities == []
 
     def test_get_top_entities_excludes_venues(self) -> None:
         validator = MagicMock(spec=EntityValidator)
@@ -46,7 +45,7 @@ class TestEntityRanker:
             {"name": "Performer", "entity_type": "musical_performer", "importance_score": 0.8},
         ]
 
-        top, _ = ranker.get_top_entities(entities, max_count=5)
+        top = ranker.get_top_entities(entities, max_count=5)
 
         assert len(top) == 1
         assert top[0]["name"] == "Performer"
@@ -131,6 +130,46 @@ class TestEntityEnrichmentRunner:
         entity_cache.store.assert_awaited_once()
 
     @pytest.mark.asyncio
+    async def test_enrich_entities_maps_website_metadata(self) -> None:
+        entity_cache = MagicMock()
+        entity_cache.get = AsyncMock(return_value=None)
+        entity_cache.is_fresh.return_value = False
+        entity_cache.increment_hit_count = AsyncMock()
+        entity_cache.parse_cached_data.return_value = {}
+        entity_cache.store = AsyncMock()
+
+        validator = MagicMock(spec=EntityValidator)
+        validator.has_useful_content.return_value = True
+
+        provider = MagicMock()
+        provider.provider_name = "website_metadata"
+        provider.enrich = AsyncMock(
+            return_value=EnrichmentData(
+                description="About the collective",
+                provider_data={"url": "https://example.com"},
+                provider_name="website_metadata",
+            )
+        )
+
+        provider_registry = MagicMock(spec=EnrichmentProviderRegistry)
+        provider_registry.get_providers_for.return_value = [provider]
+
+        runner = EntityEnrichmentRunner(
+            entity_cache=entity_cache,
+            entity_validator=validator,
+            provider_registry=provider_registry,
+        )
+
+        entities = [{"name": "Collective", "entity_type": "organization"}]
+
+        enriched, hits, misses = await runner.enrich_entities(entities, region="NL")
+
+        assert hits == 0
+        assert misses == 1
+        assert enriched[0]["social_media"]["website"] == "https://example.com"
+        assert enriched[0]["description"] == "About the collective"
+
+    @pytest.mark.asyncio
     async def test_enrich_entities_handles_provider_exception(self) -> None:
         entity_cache = MagicMock()
         entity_cache.get = AsyncMock(return_value=None)
@@ -163,6 +202,41 @@ class TestEntityEnrichmentRunner:
         assert misses == 1
         assert enriched[0]["from_cache"] is False
         assert enriched[0]["description"] == ""
+
+    @pytest.mark.asyncio
+    async def test_enrich_entities_merges_known_urls(self) -> None:
+        entity_cache = MagicMock()
+        entity_cache.get = AsyncMock(return_value=None)
+        entity_cache.is_fresh.return_value = False
+        entity_cache.increment_hit_count = AsyncMock()
+        entity_cache.parse_cached_data.return_value = {}
+        entity_cache.store = AsyncMock()
+
+        validator = MagicMock(spec=EntityValidator)
+        validator.has_useful_content.return_value = True
+
+        provider_registry = MagicMock(spec=EnrichmentProviderRegistry)
+        provider_registry.get_providers_for.return_value = []
+
+        runner = EntityEnrichmentRunner(
+            entity_cache=entity_cache,
+            entity_validator=validator,
+            provider_registry=provider_registry,
+        )
+
+        entities = [
+            {
+                "name": "Speaker",
+                "entity_type": "organization",
+                "known_urls": {"website": "https://example.com"},
+            }
+        ]
+
+        enriched, hits, misses = await runner.enrich_entities(entities, region="NL")
+
+        assert hits == 0
+        assert misses == 1
+        assert enriched[0]["social_media"]["website"] == "https://example.com"
 
 
 class DummyProviderRegistry:
@@ -238,8 +312,17 @@ class TestDeepEnrichmentProcessorRegistry:
         registry = processor._create_default_registry(config)
 
         providers = registry.get_all_providers()
-        assert len(providers) == 1
-        assert providers[0].get_extractor() is created_extractor
+        provider_names = {provider.provider_name for provider in providers}
+        assert "spotify" in provider_names
+        assert {
+            "instagram",
+            "event_platform",
+            "website_metadata",
+            "wikipedia",
+        }.issubset(provider_names)
+
+        spotify_provider = next(p for p in providers if p.provider_name == "spotify")
+        assert spotify_provider.get_extractor() is created_extractor
 
     def test_create_default_registry_handles_spotify_failure(
         self, monkeypatch: pytest.MonkeyPatch
@@ -260,7 +343,14 @@ class TestDeepEnrichmentProcessorRegistry:
 
         registry = processor._create_default_registry(config)
 
-        assert len(registry.get_all_providers()) == 0
+        provider_names = {provider.provider_name for provider in registry.get_all_providers()}
+        assert "spotify" not in provider_names
+        assert {
+            "instagram",
+            "event_platform",
+            "website_metadata",
+            "wikipedia",
+        }.issubset(provider_names)
 
     def test_get_spotify_extractor_from_registry(self) -> None:
         extractor = object()
@@ -391,7 +481,7 @@ class TestDeepEnrichmentProcessorExecute:
         )
         processor._load_poster_metadata = AsyncMock(return_value={"location_hint": None})
         processor._entity_ranker = MagicMock()
-        processor._entity_ranker.get_top_entities.return_value = ([], [])
+        processor._entity_ranker.get_top_entities.return_value = []
 
         result = await processor._execute(POSTER_ID, RUN_ID)
 
@@ -416,10 +506,9 @@ class TestDeepEnrichmentProcessorExecute:
             return_value={"location_hint": "Utrecht", "user_provided_urls": None}
         )
         processor._entity_ranker = MagicMock()
-        processor._entity_ranker.get_top_entities.return_value = (
-            [{"name": "Artist", "entity_type": "musical_performer"}],
-            [],
-        )
+        processor._entity_ranker.get_top_entities.return_value = [
+            {"name": "Artist", "entity_type": "musical_performer"}
+        ]
         processor._enrichment_runner = MagicMock()
         processor._enrichment_runner.enrich_entities = AsyncMock(
             return_value=(
@@ -457,10 +546,9 @@ class TestDeepEnrichmentProcessorExecute:
         )
         processor._load_poster_metadata = AsyncMock(return_value={"location_hint": None})
         processor._entity_ranker = MagicMock()
-        processor._entity_ranker.get_top_entities.return_value = (
-            [{"name": "Artist", "entity_type": "musical_performer"}],
-            [],
-        )
+        processor._entity_ranker.get_top_entities.return_value = [
+            {"name": "Artist", "entity_type": "musical_performer"}
+        ]
         processor._enrichment_runner = MagicMock()
         processor._enrichment_runner.enrich_entities = AsyncMock(
             return_value=(

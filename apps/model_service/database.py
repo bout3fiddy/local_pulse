@@ -22,6 +22,7 @@ DEFAULT_POOL_MIN_SIZE = 1
 DEFAULT_POOL_MAX_SIZE = 5
 DEFAULT_COMMAND_TIMEOUT = 30.0
 DEFAULT_APPLICATION_NAME = "local_pulse_model_service"
+SELF_SIMILARITY_MIN = 0.99
 
 
 class SimilarityRepository:
@@ -49,6 +50,7 @@ class SimilarityRepository:
         top_n: int = DEFAULT_TOP_N,
         *,
         expected_dim: int | None = None,
+        embedding_model: str | None = None,
     ) -> list[dict[str, object]]:
         """
         Find similar posters using pgvector cosine similarity.
@@ -70,12 +72,19 @@ class SimilarityRepository:
                     1 - (embedding_mobilenet <=> $1::vector) as similarity
                 FROM posters
                 WHERE embedding_mobilenet IS NOT NULL
+                    AND status != 'rejected'
+                    AND status != 'failed'
+                    AND ($2::text IS NULL OR embedding_model = $2)
                 ORDER BY embedding_mobilenet <=> $1::vector
-                LIMIT $2
+                LIMIT $3
             """
 
-            embedding_list = embedding.tolist()
-            rows = await conn.fetch(query, embedding_list, top_n)
+            rows = await conn.fetch(
+                query,
+                embedding.tolist(),
+                embedding_model,
+                top_n,
+            )
 
         return [
             {
@@ -86,6 +95,28 @@ class SimilarityRepository:
             for row in rows
             if float(row["similarity"]) >= threshold
         ]
+
+    async def validate_similarity_operator(self, expected_dim: int) -> None:
+        test_vector = np.ones(expected_dim, dtype=np.float32)
+        norm = np.linalg.norm(test_vector)
+        if norm == 0:
+            logger.warning("Similarity check skipped: zero-norm test vector")
+            return
+        normalized = test_vector / norm
+
+        async with self._pool.acquire() as conn:
+            await register_pgvector(conn)
+            similarity = await conn.fetchval(
+                "SELECT 1 - ($1::vector <=> $1::vector)",
+                normalized.tolist(),
+            )
+
+        if similarity is None:
+            logger.warning("Similarity check failed: no result from pgvector operator")
+            return
+
+        if float(similarity) < SELF_SIMILARITY_MIN:
+            logger.warning("Similarity operator check below expected threshold: %.3f", similarity)
 
 
 class DatabaseManager:
@@ -101,10 +132,15 @@ class DatabaseManager:
         )
         self._repository: SimilarityRepository | None = None
 
-    async def initialize(self) -> None:
+    async def initialize(self, *, expected_dim: int | None = None) -> None:
         """Initialize database connection pool."""
         await self._db_pool.initialize()
         self._repository = SimilarityRepository(self._db_pool.pool)
+        if expected_dim:
+            try:
+                await self._repository.validate_similarity_operator(expected_dim)
+            except Exception as exc:
+                logger.warning("Similarity operator validation failed: %s", exc)
 
     async def close(self) -> None:
         """Close database connection pool."""
@@ -118,6 +154,7 @@ class DatabaseManager:
         top_n: int = DEFAULT_TOP_N,
         *,
         expected_dim: int | None = None,
+        embedding_model: str | None = None,
     ) -> list[dict[str, object]]:
         """Find similar posters using pgvector cosine similarity."""
         if self._repository is None:
@@ -127,6 +164,7 @@ class DatabaseManager:
             threshold,
             top_n,
             expected_dim=expected_dim,
+            embedding_model=embedding_model,
         )
 
     async def health_check(self) -> bool:

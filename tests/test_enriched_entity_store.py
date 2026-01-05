@@ -2,14 +2,12 @@
 
 from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock
+import json
 
 import pytest
 
-from apps.enrichment.services.enriched_entity_store import (
-    DEFAULT_CONFIDENCE,
-    ENRICHMENT_VERSION,
-    EnrichedEntityStore,
-)
+from apps.enrichment.services.enriched_entity_store import EnrichedEntityStore
+from apps.shared.constants import DEFAULT_ENTITY_CONFIDENCE, ENRICHMENT_VERSION
 
 POSTER_ID = "poster-789"
 
@@ -62,6 +60,26 @@ async def test_store_entities_persists_with_defaults() -> None:
     assert args[1] == POSTER_ID
     assert args[2] == "Artist"
     assert args[3] == "musical_performer"
-    assert args[4] == DEFAULT_CONFIDENCE
+    assert args[4] == DEFAULT_ENTITY_CONFIDENCE
     assert args[5] == "Bio"
     assert args[11] == ENRICHMENT_VERSION
+
+
+@pytest.mark.asyncio
+async def test_store_entities_merges_known_urls() -> None:
+    conn = DummyConn()
+    store = EnrichedEntityStore(DummyPool(conn))
+
+    entity = {
+        "name": "Artist",
+        "entity_type": "musical_performer",
+        "social_media": {"instagram": "https://instagram.com/artist"},
+        "known_urls": {"website": "https://artist.example.com"},
+    }
+
+    await store.store_entities(POSTER_ID, [entity])
+
+    args = conn.execute.await_args.args
+    social_media_payload = json.loads(args[8])
+    assert social_media_payload["website"] == "https://artist.example.com"
+    assert social_media_payload["instagram"] == "https://instagram.com/artist"

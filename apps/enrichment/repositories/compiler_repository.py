@@ -13,13 +13,35 @@ Design Principles:
 
 import json
 import logging
+from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 import asyncpg
 
 from apps.enrichment.repositories.base_repository import StatusUpdater
+from apps.shared.maps_url_builder import build_google_maps_url
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class CompilationState:
+    """State of compilation vs. context freshness."""
+
+    compiled_pulse_script: str | None
+    compiled_at: datetime | None
+    context_updated_at: datetime | None
+
+    def is_current(self) -> bool:
+        """Return True when compiled script exists and is at least as fresh as context."""
+        if not self.compiled_pulse_script:
+            return False
+        if self.context_updated_at is None:
+            return True
+        if self.compiled_at is None:
+            return False
+        return self.compiled_at >= self.context_updated_at
 
 
 class CompilerRepository:
@@ -83,6 +105,36 @@ class CompilerRepository:
 
         return row["compiled_pulse_script"] if row else None
 
+    async def get_compilation_state(self, poster_id: str) -> CompilationState:
+        """
+        Fetch compilation metadata for deciding whether to recompile.
+
+        @param poster_id: UUID of poster
+        @type poster_id: str
+        @return: CompilationState with compiled script and timestamps
+        @rtype: CompilationState
+        """
+        query = """
+            SELECT
+                p.compiled_pulse_script,
+                p.compiled_at,
+                v.updated_at AS context_updated_at
+            FROM posters p
+            LEFT JOIN vision_analysis v ON v.poster_id = p.poster_id
+            WHERE p.poster_id = $1
+            LIMIT 1
+        """
+
+        row = await self._fetch_one(query, poster_id)
+        if not row:
+            return CompilationState(None, None, None)
+
+        return CompilationState(
+            compiled_pulse_script=row.get("compiled_pulse_script"),
+            compiled_at=row.get("compiled_at"),
+            context_updated_at=row.get("context_updated_at"),
+        )
+
     async def load_context_document(self, poster_id: str) -> str | None:
         """
         Load context document from vision_analysis.
@@ -140,6 +192,25 @@ class CompilerRepository:
             logger.warning(f"Could not store search_blob for poster_id={poster_id} - missing title")
             return
 
+        venue_data = await self._load_venue_data(poster_id)
+        if venue_data:
+            search_blob = self._merge_venue_data(search_blob, venue_data)
+        elif not search_blob.get("venue_maps_url"):
+            maps_url = build_google_maps_url(
+                search_blob.get("venue_name")
+                if isinstance(search_blob.get("venue_name"), str)
+                else None,
+                search_blob.get("venue_address")
+                if isinstance(search_blob.get("venue_address"), str)
+                else None,
+                search_blob.get("venue_place_id")
+                if isinstance(search_blob.get("venue_place_id"), str)
+                else None,
+            )
+            if maps_url:
+                search_blob = dict(search_blob)
+                search_blob["venue_maps_url"] = maps_url
+
         query = """
             UPDATE posters
             SET search_blob = $1::jsonb, updated_at = NOW()
@@ -151,6 +222,60 @@ class CompilerRepository:
             f"   Stored search_blob: title='{search_blob.get('title')}', "
             f"city='{search_blob.get('venue_city')}'"
         )
+
+    async def _load_venue_data(self, poster_id: str) -> dict[str, Any] | None:
+        row = await self._fetch_one(
+            """
+            SELECT venue_data
+            FROM posters
+            WHERE poster_id = $1
+            LIMIT 1
+            """,
+            poster_id,
+        )
+        if not row:
+            return None
+
+        venue_data = row.get("venue_data")
+        if isinstance(venue_data, dict):
+            return venue_data
+        if isinstance(venue_data, str):
+            try:
+                parsed = json.loads(venue_data)
+                return parsed if isinstance(parsed, dict) else None
+            except json.JSONDecodeError:
+                # Malformed venue_data should not block compilation.
+                return None
+        return None
+
+    def _merge_venue_data(
+        self,
+        search_blob: dict[str, Any],
+        venue_data: dict[str, Any],
+    ) -> dict[str, Any]:
+        updated = dict(search_blob)
+        venue_name = venue_data.get("name") or updated.get("venue_name")
+        venue_address = venue_data.get("address") or updated.get("venue_address")
+        place_id = (
+            venue_data.get("place_id") or venue_data.get("id") or updated.get("venue_place_id")
+        )
+
+        if venue_name and not updated.get("venue_name"):
+            updated["venue_name"] = venue_name
+        if venue_address and not updated.get("venue_address"):
+            updated["venue_address"] = venue_address
+
+        maps_url = venue_data.get("google_maps_uri") or build_google_maps_url(
+            venue_name if isinstance(venue_name, str) else None,
+            venue_address if isinstance(venue_address, str) else None,
+            place_id if isinstance(place_id, str) else None,
+        )
+        if maps_url and not updated.get("venue_maps_url"):
+            updated["venue_maps_url"] = maps_url
+        if place_id and not updated.get("venue_place_id"):
+            updated["venue_place_id"] = place_id
+
+        return updated
 
     async def update_poster_status(self, poster_id: str, status: str) -> None:
         """Update poster status (delegates to status updater)."""

@@ -33,6 +33,8 @@ class EmbeddingServiceConfig:
 
     base_url: str
     timeout_seconds: float
+    min_similarity: float
+    top_n: int
 
 
 class EmbeddingService:
@@ -41,7 +43,12 @@ class EmbeddingService:
     def __init__(self, config: EmbeddingServiceConfig) -> None:
         self._config = config
 
-    async def fetch_embedding(self, image_path: str) -> ModelServiceResult | None:
+    async def fetch_embedding(
+        self,
+        image_path: str | None = None,
+        *,
+        image_bytes: bytes | None = None,
+    ) -> ModelServiceResult | None:
         """Return embeddings and similar posters from the model service."""
         if not self._config.base_url:
             logger.error(
@@ -51,8 +58,14 @@ class EmbeddingService:
             return None
 
         try:
-            async with aiofiles.open(image_path, "rb") as file_handle:
-                content = await file_handle.read()
+            if image_bytes is None:
+                if not image_path:
+                    logger.error("Image path is required when image_bytes is not provided")
+                    return None
+                async with aiofiles.open(image_path, "rb") as file_handle:
+                    content = await file_handle.read()
+            else:
+                content = image_bytes
 
             async with async_http_client(timeout=self._config.timeout_seconds) as client:
                 response = await upload_file_with_auth(
@@ -62,6 +75,10 @@ class EmbeddingService:
                     filename=MODEL_SERVICE_UPLOAD_FILENAME,
                     content_type=MODEL_SERVICE_CONTENT_TYPE,
                     target_url=self._config.base_url,
+                    params={
+                        "min_similarity": self._config.min_similarity,
+                        "top_n": self._config.top_n,
+                    },
                 )
                 response.raise_for_status()
                 payload = response.json()

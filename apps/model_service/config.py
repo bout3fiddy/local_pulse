@@ -26,7 +26,7 @@ class ModelServiceConfig:
     def from_env(cls) -> ModelServiceConfig:
         model_name = settings.model_name
         embedding_dim = settings.embedding_dim
-        similarity_threshold = settings.similarity_threshold
+        similarity_threshold = settings.sscd_threshold
         top_n_similar = settings.top_n_similar
         database_url = settings.supabase_database_url or ""
         if settings.is_cloud_run and not database_url:

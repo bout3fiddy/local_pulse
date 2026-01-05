@@ -268,7 +268,12 @@ class TestOpenRouterClientGenerateText:
     @pytest.fixture
     def client(self) -> OpenRouterClient:
         """Create client with test credentials."""
-        return OpenRouterClient(api_key="test-key", model="test-model")
+        return OpenRouterClient(
+            api_key="test-key",
+            model="test-model",
+            max_retries=0,
+            retry_backoff_base_seconds=0,
+        )
 
     def test_generate_text_success(self, client: OpenRouterClient) -> None:
         """Successful API call should return content."""
@@ -356,6 +361,33 @@ class TestOpenRouterClientGenerateText:
         assert payload["max_tokens"] == 500
         assert payload["temperature"] == 0.5
 
+    def test_generate_text_retries_on_server_error(self) -> None:
+        """Retryable HTTP errors should trigger a retry and succeed if next attempt works."""
+        client = OpenRouterClient(
+            api_key="test-key",
+            model="test-model",
+            max_retries=1,
+            retry_backoff_base_seconds=0,
+        )
+        mock_response_fail = MagicMock()
+        mock_response_fail.status_code = 500
+        mock_response_fail.text = "Internal Server Error"
+        mock_response_ok = MagicMock()
+        mock_response_ok.status_code = 200
+        mock_response_ok.json.return_value = {
+            "choices": [{"message": {"content": "Recovered"}}],
+            "usage": {},
+        }
+
+        with patch.object(
+            client._session, "post", side_effect=[mock_response_fail, mock_response_ok]
+        ) as mock_post:
+            with patch.object(client, "_track_cost"):
+                result = client.generate_text("Test prompt")
+
+        assert result == "Recovered"
+        assert mock_post.call_count == 2
+
 
 class TestOpenRouterClientCostTracking:
     """Tests for cost tracking integration."""
@@ -369,6 +401,8 @@ class TestOpenRouterClientCostTracking:
             api_key="test-key",
             model="test-model",
             cost_tracker=mock_tracker,
+            max_retries=0,
+            retry_backoff_base_seconds=0,
         )
 
     def test_cost_tracker_called_on_success(self, client: OpenRouterClient) -> None:
@@ -462,6 +496,8 @@ class TestOpenRouterClientMultimodal:
             api_key="test-key",
             model="test-model",
             cost_tracker=mock_tracker,
+            max_retries=0,
+            retry_backoff_base_seconds=0,
         )
 
     def test_generate_multimodal_success(self, client: OpenRouterClient) -> None:
@@ -564,3 +600,91 @@ class TestOpenRouterClientMultimodal:
         content = payload["messages"][0]["content"]
         assert content[0]["text"] == "Describe this"
         assert "dGVzdGltYWdl" in content[1]["image_url"]["url"]
+
+
+class TestOpenRouterClientBackoff:
+    """Tests for exponential backoff with jitter calculation."""
+
+    def test_backoff_jitter_is_proportional_to_backoff(self) -> None:
+        """Jitter should be proportional to backoff, not capped at a fixed value.
+
+        This test verifies the fix for a bug where jitter was incorrectly capped
+        at JITTER_MAX_FRACTION (0.25s) regardless of backoff duration. The correct
+        behavior is jitter = backoff * JITTER_MAX_FRACTION (25% of backoff).
+        """
+        from apps.enrichment.core.openrouter import JITTER_MAX_FRACTION
+
+        client = OpenRouterClient(
+            api_key="test-key",
+            model="test-model",
+            retry_backoff_base_seconds=1.0,
+            retry_backoff_max_seconds=16.0,
+        )
+
+        # Test attempt 3: backoff = min(1.0 * 2^3, 16.0) = 8.0 seconds
+        # With the fix: jitter should be up to 8.0 * 0.25 = 2.0 seconds
+        # Bug behavior: jitter was capped at min(0.25, 8.0) = 0.25 seconds
+        samples = [client._compute_backoff_seconds(3) for _ in range(100)]
+
+        base_backoff = 8.0  # 1.0 * 2^3
+        max_jitter = base_backoff * JITTER_MAX_FRACTION  # 2.0 seconds
+
+        # All samples should be between base_backoff and base_backoff + max_jitter
+        for sample in samples:
+            assert base_backoff <= sample <= base_backoff + max_jitter
+
+        # At least one sample should exceed base_backoff + 0.25 (old buggy cap)
+        # This verifies jitter can be larger than the previous fixed cap
+        assert any(s > base_backoff + 0.25 for s in samples)
+
+    def test_backoff_zero_attempt_has_proportional_jitter(self) -> None:
+        """Even small backoffs should have proportional jitter."""
+        from apps.enrichment.core.openrouter import JITTER_MAX_FRACTION
+
+        client = OpenRouterClient(
+            api_key="test-key",
+            model="test-model",
+            retry_backoff_base_seconds=0.5,
+            retry_backoff_max_seconds=4.0,
+        )
+
+        # Attempt 0: backoff = 0.5 seconds, jitter up to 0.125 seconds
+        samples = [client._compute_backoff_seconds(0) for _ in range(50)]
+
+        base_backoff = 0.5
+        max_jitter = base_backoff * JITTER_MAX_FRACTION  # 0.125 seconds
+
+        for sample in samples:
+            assert base_backoff <= sample <= base_backoff + max_jitter
+
+    def test_backoff_zero_base_returns_zero(self) -> None:
+        """Zero base backoff should return zero (no jitter added)."""
+        client = OpenRouterClient(
+            api_key="test-key",
+            model="test-model",
+            retry_backoff_base_seconds=0.0,
+            retry_backoff_max_seconds=4.0,
+        )
+
+        result = client._compute_backoff_seconds(0)
+        assert result == 0.0
+
+    def test_backoff_respects_max_seconds(self) -> None:
+        """Backoff should not exceed max_seconds plus proportional jitter."""
+        from apps.enrichment.core.openrouter import JITTER_MAX_FRACTION
+
+        client = OpenRouterClient(
+            api_key="test-key",
+            model="test-model",
+            retry_backoff_base_seconds=1.0,
+            retry_backoff_max_seconds=4.0,
+        )
+
+        # Attempt 10: exponential would be 1024s, but capped at 4s
+        samples = [client._compute_backoff_seconds(10) for _ in range(50)]
+
+        max_backoff = 4.0
+        max_jitter = max_backoff * JITTER_MAX_FRACTION  # 1.0 second
+
+        for sample in samples:
+            assert max_backoff <= sample <= max_backoff + max_jitter

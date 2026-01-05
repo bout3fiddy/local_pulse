@@ -12,6 +12,7 @@ import pytest
 from apps.ingestion.core.combined_processor import CombinedProcessor
 from apps.ingestion.core.duplicate_checker import DuplicateMatch
 from apps.ingestion.core.embedding_service import ModelServiceResult
+from apps.ingestion.core.poster_repository import InsertPosterResult
 from apps.shared.constants import SITE_URL
 
 
@@ -44,6 +45,8 @@ def processor(mock_config: MagicMock, mock_storage_backend: MagicMock) -> Combin
     poster_repository.insert_poster = AsyncMock()
     poster_repository.get_public_url = AsyncMock()
     poster_repository.delete_poster = AsyncMock()
+    poster_repository.mark_failed = AsyncMock()
+    poster_repository.merge_metadata_if_missing = AsyncMock()
 
     enrichment_trigger = MagicMock()
     enrichment_trigger.trigger = AsyncMock()
@@ -82,7 +85,12 @@ async def test_process_image_success(processor: CombinedProcessor, sample_model_
     processor.duplicate_checker.find_best_match.return_value = None
     processor.storage_writer.store.return_value = "https://storage.example.com/poster.jpg"
     processor.qr_decoder.decode.return_value = "https://qr.example.com"
-    processor.poster_repository.insert_poster.return_value = "poster-123"
+    processor.poster_repository.insert_poster.return_value = InsertPosterResult(
+        poster_id="poster-123",
+        status="pending",
+        is_new=True,
+        should_skip_enrichment=False,
+    )
     processor.enrichment_trigger.trigger.return_value = True
 
     result = await processor.process_image(str(image_path))
@@ -158,14 +166,47 @@ async def test_process_image_enrichment_failure_deletes_poster(
     processor.duplicate_checker.find_best_match.return_value = None
     processor.storage_writer.store.return_value = "https://storage.example.com/poster.jpg"
     processor.qr_decoder.decode.return_value = None
-    processor.poster_repository.insert_poster.return_value = "poster-123"
+    processor.poster_repository.insert_poster.return_value = InsertPosterResult(
+        poster_id="poster-123",
+        status="pending",
+        is_new=True,
+        should_skip_enrichment=False,
+    )
     processor.enrichment_trigger.trigger.return_value = False
 
     result = await processor.process_image(str(image_path))
 
     assert result.accepted is False
     assert "enrichment failed" in result.message.lower()
-    assert processor.poster_repository.delete_poster.called
+    assert processor.poster_repository.mark_failed.called
+    assert processor.storage_backend.delete_file.called
+
+
+@pytest.mark.asyncio
+async def test_process_image_skips_enrichment_on_hash_duplicate(
+    processor: CombinedProcessor, sample_model_result: ModelServiceResult, tmp_path
+) -> None:
+    image_path = tmp_path / "poster.jpg"
+    image_path.write_bytes(b"fake")
+
+    processor.embedding_service.fetch_embedding.return_value = sample_model_result
+    processor.duplicate_checker.find_best_match.return_value = None
+    processor.storage_writer.store.return_value = "https://storage.example.com/poster.jpg"
+    processor.qr_decoder.decode.return_value = None
+    processor.poster_repository.insert_poster.return_value = InsertPosterResult(
+        poster_id="poster-123",
+        status="compiled",
+        is_new=False,
+        should_skip_enrichment=True,
+    )
+
+    result = await processor.process_image(str(image_path))
+
+    assert result.accepted is True
+    assert result.is_duplicate is True
+    assert result.poster_id == "poster-123"
+    processor.enrichment_trigger.trigger.assert_not_called()
+    processor.poster_repository.merge_metadata_if_missing.assert_awaited_once()
 
 
 def test_get_stats_returns_copy(processor: CombinedProcessor) -> None:

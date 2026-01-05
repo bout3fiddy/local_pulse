@@ -19,4 +19,23 @@ describe('pulse-script renderer', () => {
     expect(html).toContain('JAZZ');
     expect(html).toContain('FUNK');
   });
+
+  it('dedupes repeated spotify embeds in the same document', () => {
+    const url = 'https://open.spotify.com/artist/abc123';
+    const markdown = `${url}\n\n${url}`;
+    const html = render(markdown);
+
+    const occurrences = html.split('expanded-spotify-embed').length - 1;
+    expect(occurrences).toBe(1);
+  });
+
+  it('dedupes spotify embed URLs against canonical URLs', () => {
+    const url = 'https://open.spotify.com/artist/abc123';
+    const embedUrl = 'https://open.spotify.com/embed/artist/abc123?utm_source=generator';
+    const markdown = `${url}\n\n${embedUrl}`;
+    const html = render(markdown);
+
+    const occurrences = html.split('expanded-spotify-embed').length - 1;
+    expect(occurrences).toBe(1);
+  });
 });

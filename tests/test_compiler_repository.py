@@ -13,7 +13,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from apps.enrichment.repositories.compiler_repository import CompilerRepository
+from apps.enrichment.repositories.compiler_repository import CompilationState, CompilerRepository
+from apps.shared.maps_url_builder import build_google_maps_url
 
 
 class TestCompilerRepository:
@@ -30,6 +31,7 @@ class TestCompilerRepository:
         acquire_cm.__aenter__.return_value = conn
         acquire_cm.__aexit__.return_value = None
         pool.acquire.return_value = acquire_cm
+        conn.fetchrow = AsyncMock(return_value=None)
 
         return pool
 
@@ -122,6 +124,46 @@ class TestCompilerRepository:
         assert result is None
         conn.fetchrow.assert_awaited_once()
 
+    # --- Tests for get_compilation_state ---
+
+    @pytest.mark.asyncio
+    async def test_get_compilation_state_returns_values(
+        self, repository: CompilerRepository, mock_pool: MagicMock
+    ) -> None:
+        """Returns CompilationState with compiled and context timestamps."""
+        poster_id = "test-poster-id"
+        compiled_at = object()
+        context_updated_at = object()
+        conn = mock_pool.acquire.return_value.__aenter__.return_value
+        conn.fetchrow.return_value = {
+            "compiled_pulse_script": "# Script",
+            "compiled_at": compiled_at,
+            "context_updated_at": context_updated_at,
+        }
+
+        result = await repository.get_compilation_state(poster_id)
+
+        assert isinstance(result, CompilationState)
+        assert result.compiled_pulse_script == "# Script"
+        assert result.compiled_at is compiled_at
+        assert result.context_updated_at is context_updated_at
+
+    @pytest.mark.asyncio
+    async def test_get_compilation_state_missing_row(
+        self, repository: CompilerRepository, mock_pool: MagicMock
+    ) -> None:
+        """Returns empty CompilationState when poster not found."""
+        poster_id = "missing-id"
+        conn = mock_pool.acquire.return_value.__aenter__.return_value
+        conn.fetchrow.return_value = None
+
+        result = await repository.get_compilation_state(poster_id)
+
+        assert isinstance(result, CompilationState)
+        assert result.compiled_pulse_script is None
+        assert result.compiled_at is None
+        assert result.context_updated_at is None
+
     @pytest.mark.asyncio
     async def test_load_context_document_empty_field(
         self, repository: CompilerRepository, mock_pool: MagicMock
@@ -213,6 +255,54 @@ class TestCompilerRepository:
         stored_json = conn.execute.call_args[0][1]
         assert json.loads(stored_json) == search_blob
         assert conn.execute.call_args[0][2] == poster_id
+
+    @pytest.mark.asyncio
+    async def test_store_search_blob_merges_venue_data(
+        self, repository: CompilerRepository, mock_pool: MagicMock
+    ) -> None:
+        """Merges venue_data into search_blob when available."""
+        poster_id = "test-poster-id"
+        search_blob = {"title": "Concert"}
+        conn = mock_pool.acquire.return_value.__aenter__.return_value
+        conn.fetchrow.return_value = {
+            "venue_data": {"address": "Street 9", "place_id": "place123"}
+        }
+        conn.execute.return_value = "UPDATE 1"
+
+        await repository.store_search_blob(poster_id, search_blob)
+
+        stored_json = conn.execute.call_args[0][1]
+        stored = json.loads(stored_json)
+        assert stored["venue_address"] == "Street 9"
+        assert stored["venue_place_id"] == "place123"
+        assert stored["venue_maps_url"] == build_google_maps_url(
+            None,
+            "Street 9",
+            "place123",
+        )
+
+    @pytest.mark.asyncio
+    async def test_store_search_blob_uses_existing_venue_name_for_maps_url(
+        self, repository: CompilerRepository, mock_pool: MagicMock
+    ) -> None:
+        """Uses search_blob venue_name when venue_data lacks it."""
+        poster_id = "test-poster-id"
+        search_blob = {"title": "Concert", "venue_name": "Wanakam"}
+        conn = mock_pool.acquire.return_value.__aenter__.return_value
+        conn.fetchrow.return_value = {
+            "venue_data": {"address": "Street 9", "place_id": "place123"}
+        }
+        conn.execute.return_value = "UPDATE 1"
+
+        await repository.store_search_blob(poster_id, search_blob)
+
+        stored_json = conn.execute.call_args[0][1]
+        stored = json.loads(stored_json)
+        assert stored["venue_maps_url"] == build_google_maps_url(
+            "Wanakam",
+            "Street 9",
+            "place123",
+        )
 
     @pytest.mark.asyncio
     async def test_store_search_blob_missing_title_logs_warning(

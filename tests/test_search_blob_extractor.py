@@ -193,6 +193,24 @@ class TestMarkdownFieldExtractor:
         assert venue.name is None
         assert venue.address is None
 
+    def test_extract_ticketing_url_accepts_tickets_label(self) -> None:
+        """Ticketing extraction should accept alternate labels."""
+        extractor = MarkdownFieldExtractor()
+        content = "- **Tickets:** https://tickets.example.com/event/123"
+
+        result = extractor.extract_ticketing_url(content)
+
+        assert result == "https://tickets.example.com/event/123"
+
+    def test_extract_ticketing_url_accepts_buy_tickets_label(self) -> None:
+        """Ticketing extraction should accept Buy Tickets label."""
+        extractor = MarkdownFieldExtractor()
+        content = "- **Buy Tickets:** https://tickets.example.com/event/456"
+
+        result = extractor.extract_ticketing_url(content)
+
+        assert result == "https://tickets.example.com/event/456"
+
     def test_extract_city_from_address_nl_format(self) -> None:
         """Dutch postal format should extract city correctly."""
         extractor = MarkdownFieldExtractor()
@@ -226,6 +244,31 @@ class TestMarkdownFieldExtractor:
         assert len(artists) == 2
         assert "Chet Baker Tribute Band" in artists
         assert "Amsterdam Jazz Quartet" in artists
+
+    def test_extract_participants_from_other_entity_types(self) -> None:
+        """Entity links beyond @artist should be extracted."""
+        extractor = MarkdownFieldExtractor()
+        content = "# Event\nFeaturing [Alice](@speaker) and [Bob](@organizer)"
+
+        artists = extractor.extract_artists(content)
+
+        assert "Alice" in artists
+        assert "Bob" in artists
+
+    def test_extract_participants_from_program_section_plain_names(self) -> None:
+        """Program section should yield participant names even without links."""
+        extractor = MarkdownFieldExtractor()
+        content = """# Community Workshop
+
+## Program
+Featuring Alice Johnson, Bob Smith and The Local Collective
+"""
+
+        participants = extractor.extract_participants(content)
+
+        assert "Alice Johnson" in participants
+        assert "Bob Smith" in participants
+        assert "The Local Collective" in participants
 
     def test_extract_artists_deduplicates(self) -> None:
         """Duplicate artists should be removed (case-insensitive)."""
@@ -360,6 +403,7 @@ class TestSearchBlobBuilder:
         assert blob.venue_name == "TivoliVredenburg"
         assert blob.venue_city == "Utrecht"
         assert len(blob.artists) == 2
+        assert len(blob.participants) == 2
         assert len(blob.tags) >= 4
         assert "jazz" in blob.genre_tags
         assert "fusion" in blob.genre_tags
@@ -369,6 +413,38 @@ class TestSearchBlobBuilder:
         assert blob.event_type is None
         assert blob.ticketing_url is not None
         assert blob.full_text != ""
+
+    def test_build_extracts_event_type_field(self) -> None:
+        """Event Type field should populate event_type and type_tags."""
+        builder = SearchBlobBuilder()
+
+        script = """# Art Workshop
+
+- **Date:** 12 March 2026
+- **Event Type:** Workshop
+"""
+
+        blob = builder.build(script)
+
+        assert blob.event_type == "Workshop"
+        assert "workshop" in blob.type_tags
+
+    def test_build_program_participants_fallback(self) -> None:
+        """Program participants should populate artists when no links exist."""
+        builder = SearchBlobBuilder()
+
+        script = """# Community Workshop
+
+## Program
+Featuring Alice Johnson, Bob Smith and The Local Collective
+"""
+
+        blob = builder.build(script)
+
+        assert "Alice Johnson" in blob.participants
+        assert "Bob Smith" in blob.participants
+        assert "The Local Collective" in blob.participants
+        assert "Alice Johnson" in blob.artists
 
     def test_build_empty_input(self) -> None:
         """Empty input should return empty SearchBlob."""
@@ -418,9 +494,11 @@ class TestSearchBlobBuilder:
         assert isinstance(result, dict)
         assert "title" in result
         assert "artists" in result
+        assert "participants" in result
         assert "tags" in result
         assert result["title"] == "Jazz Night at TivoliVredenburg"
         assert isinstance(result["artists"], list)
+        assert isinstance(result["participants"], list)
         assert isinstance(result["tags"], list)
 
     def test_build_with_minimal_content(self) -> None:
@@ -473,6 +551,27 @@ class TestExtractSearchBlobFunction:
         assert isinstance(result, dict)
         assert result["title"] is None
         assert result["artists"] == []
+
+    def test_extract_search_blob_matches_sample_event(self) -> None:
+        pulse_script = """
+# Sample Event
+
+## Program
+
+Featuring [Speaker A](@speaker), [Host B](@organization).
+
+## Event Details
+
+- **Date:** Tuesday, 3 February 2026
+- **Time:** 19:00
+- **Venue:** [Community Hall](@venue), Main Street 1, Utrecht
+"""
+
+        search_blob = extract_search_blob(pulse_script)
+
+        assert search_blob.get("title") == "Sample Event"
+        assert search_blob.get("venue_name") == "Community Hall"
+        assert search_blob.get("event_datetime", "").startswith("2026-02-03")
 
 
 # =============================================================================

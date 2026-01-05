@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+import time
+from dataclasses import dataclass
 
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
@@ -14,9 +16,47 @@ from apps.frontend.api.route_constants import (
     build_cache_control,
 )
 from apps.frontend.database import db
+from apps.frontend.models import FilterOptions
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+FILTER_CACHE_TTL_SECONDS = 300  # 5 minutes
+
+
+@dataclass
+class FilterCacheEntry:
+    """Cache entry for filter options."""
+
+    value: FilterOptions
+    expires_at: float
+
+
+_filter_cache: FilterCacheEntry | None = None
+
+
+async def _get_filter_options_cached(*, bust: bool) -> FilterOptions:
+    """Get filter options with in-memory caching.
+
+    Args:
+        bust: If True, bypass cache and fetch fresh data.
+
+    Returns:
+        Cached or freshly fetched filter options.
+    """
+    global _filter_cache
+
+    now = time.time()
+
+    if not bust and _filter_cache is not None and _filter_cache.expires_at > now:
+        return _filter_cache.value
+
+    filter_options = await db.get_filter_options()
+    _filter_cache = FilterCacheEntry(
+        value=filter_options,
+        expires_at=now + FILTER_CACHE_TTL_SECONDS,
+    )
+    return filter_options
 
 
 @router.get("/api/filters")
@@ -25,7 +65,7 @@ async def get_spa_filter_options() -> JSONResponse:
     Get available filter options for the SPA.
     """
     try:
-        filter_options = await db.get_filter_options()
+        filter_options = await _get_filter_options_cached(bust=False)
 
         return JSONResponse(
             content={

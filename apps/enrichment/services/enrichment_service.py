@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 import asyncpg
 
 from apps.enrichment.services.pipeline_stage import PipelineStage
+from apps.enrichment.utils.metrics import increment_metric
 
 if TYPE_CHECKING:
     from apps.enrichment.core.base_processor import PosterRepositoryProtocol
@@ -206,7 +207,7 @@ class EnrichmentService:
             ),
             (
                 PipelineStage.COMPILATION,
-                lambda: self._get_compiler().compile(poster_id, force=True),
+                lambda: self._get_compiler().compile(poster_id, force=False),
                 None,
             ),
         ]
@@ -255,13 +256,16 @@ class EnrichmentService:
 
             metadata = metadata_extractor(result) if metadata_extractor else {}
 
-            return StageResult(
+            stage_result = StageResult(
                 stage=stage,
                 success=result.success,
                 processing_time=result.processing_time,
                 error=result.error if not result.success else None,
                 metadata=metadata,
             )
+            if not stage_result.success and stage == PipelineStage.COMPILATION:
+                increment_metric("compile_failures")
+            return stage_result
         except Exception as e:
             logger.error(f"❌ Stage {stage.value} failed for {poster_id}: {e}", exc_info=True)
             return StageResult(

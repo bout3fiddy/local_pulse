@@ -60,15 +60,24 @@ class VisionResultStorage:
         """
         self.db_pool = db_pool
 
-    async def _execute(self, query: str, *args: Any) -> None:
+    async def _execute(
+        self,
+        query: str,
+        *args: Any,
+        conn: asyncpg.Connection | None = None,
+    ) -> None:
         """
         Execute a database query that doesn't return data.
 
         @param query: SQL query string with positional parameters
         @param args: Query arguments
         """
-        async with self.db_pool.acquire() as conn:
-            await conn.execute(query, *args)
+        if conn is None:
+            async with self.db_pool.acquire() as conn_ctx:
+                await conn_ctx.execute(query, *args)
+            return
+
+        await conn.execute(query, *args)
 
     async def _fetch_all(self, query: str, *args: Any) -> list[asyncpg.Record]:
         """
@@ -81,7 +90,12 @@ class VisionResultStorage:
         async with self.db_pool.acquire() as conn:
             return await conn.fetch(query, *args)
 
-    async def store(self, input_data: VisionStorageInput) -> None:
+    async def store(
+        self,
+        input_data: VisionStorageInput,
+        *,
+        conn: asyncpg.Connection | None = None,
+    ) -> None:
         """
         Store vision analysis result to database.
 
@@ -149,6 +163,7 @@ class VisionResultStorage:
             input_data.is_safe,
             input_data.rejection_reason,
             input_data.rejection_details,
+            conn=conn,
         )
 
         if input_data.is_safe:
