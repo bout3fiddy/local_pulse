@@ -249,7 +249,6 @@ async def get_spa_events(
     event_type: str | None = Query(None),
     genre: str | None = Query(None),
     venue: str | None = Query(None),
-    date_bucket: str | None = Query(None),
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
 ) -> JSONResponse:
@@ -265,7 +264,6 @@ async def get_spa_events(
             event_type=event_type,
             genre=genre,
             venue=venue,
-            date_bucket=date_bucket,
         )
 
         has_more = len(events) > limit

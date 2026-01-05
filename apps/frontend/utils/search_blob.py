@@ -8,7 +8,6 @@ from typing import Any, TypedDict
 from zoneinfo import ZoneInfo
 
 from apps.shared.constants import DEFAULT_TZ as DEFAULT_TZ_NAME
-from apps.shared.locale_data import get_weekday_number
 
 logger = logging.getLogger(__name__)
 
@@ -176,45 +175,6 @@ def parse_event_datetimes(search_blob: dict[str, Any]) -> list[datetime] | None:
     return sorted(deduped_datetimes) if deduped_datetimes else None
 
 
-def recurring_matches_bucket(
-    recurrence_pattern: str | None,
-    date_bucket: str,
-    reference_time: datetime | None = None,
-) -> bool:
-    """
-    Check if a recurring event pattern matches a date bucket.
-
-    Supports weekday names in multiple languages via locale_data.
-    """
-    if not recurrence_pattern:
-        return False
-
-    if reference_time is None:
-        reference_time = datetime.now(DEFAULT_TZ)
-    today_weekday = reference_time.weekday()
-
-    pattern_lower = recurrence_pattern.lower()
-
-    if date_bucket == "today":
-        # Check each word in the pattern for weekday names (multilingual)
-        for word in pattern_lower.split():
-            weekday_num = get_weekday_number(word)
-            if weekday_num is not None and weekday_num == today_weekday:
-                return True
-        if "weekly" in pattern_lower:
-            return True
-    elif date_bucket in {"this_week", "next_week"}:
-        # Any weekday mention or "weekly" matches week buckets
-        if "weekly" in pattern_lower:
-            return True
-        # Check for any weekday name in the pattern
-        for word in pattern_lower.split():
-            if get_weekday_number(word) is not None:
-                return True
-
-    return False
-
-
 # Backward-compatible aliases (legacy internal names)
 _deduplicate_datetimes_by_date = deduplicate_datetimes_by_date
 _safe_int = safe_int
@@ -225,7 +185,6 @@ _extract_participants = extract_participants
 _extract_search_blob_fields = extract_search_blob_fields
 _parse_event_datetime = parse_event_datetime
 _parse_event_datetimes = parse_event_datetimes
-_recurring_matches_bucket = recurring_matches_bucket
 
 __all__ = [
     "SearchBlobFields",
@@ -238,5 +197,4 @@ __all__ = [
     "extract_search_blob_fields",
     "parse_event_datetime",
     "parse_event_datetimes",
-    "recurring_matches_bucket",
 ]

@@ -18,8 +18,6 @@ from apps.frontend.services.event_service import (
     classify_event_timing,
     count_events_by_timing,
     filter_events_by_timing,
-    get_week_bounds,
-    matches_date_bucket,
     sort_events_by_recency,
 )
 from apps.frontend.services.serialization_service import (
@@ -52,8 +50,6 @@ __all__ = [
     "classify_event_timing",
     "filter_events_by_timing",
     "count_events_by_timing",
-    "matches_date_bucket",
-    "get_week_bounds",
     "EventTiming",
     "ActiveFilters",
     # Serialization service

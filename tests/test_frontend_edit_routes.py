@@ -35,15 +35,15 @@ STATUS_PENDING = "pending_enrichment"
 
 def _build_db_pool() -> MagicMock:
     conn = MagicMock()
-    conn.transaction.return_value = AsyncMock(
-        __aenter__=AsyncMock(),
-        __aexit__=AsyncMock(),
-    )
+    transaction_context = AsyncMock()
+    transaction_context.__aenter__.return_value = None
+    transaction_context.__aexit__.return_value = None
+    conn.transaction.return_value = transaction_context
     pool = MagicMock()
-    pool.acquire.return_value = AsyncMock(
-        __aenter__=AsyncMock(return_value=conn),
-        __aexit__=AsyncMock(),
-    )
+    acquire_context = AsyncMock()
+    acquire_context.__aenter__.return_value = conn
+    acquire_context.__aexit__.return_value = None
+    pool.acquire.return_value = acquire_context
     return pool
 
 
@@ -51,10 +51,10 @@ def _build_db_pool_with_row(row: dict[str, object] | None) -> MagicMock:
     conn = MagicMock()
     conn.fetchrow = AsyncMock(return_value=row)
     pool = MagicMock()
-    pool.acquire.return_value = AsyncMock(
-        __aenter__=AsyncMock(return_value=conn),
-        __aexit__=AsyncMock(),
-    )
+    acquire_context = AsyncMock()
+    acquire_context.__aenter__.return_value = conn
+    acquire_context.__aexit__.return_value = None
+    pool.acquire.return_value = acquire_context
     return pool
 
 
@@ -62,10 +62,10 @@ def _build_db_pool_with_rows(rows: list[dict[str, object]]) -> MagicMock:
     conn = MagicMock()
     conn.fetch = AsyncMock(return_value=rows)
     pool = MagicMock()
-    pool.acquire.return_value = AsyncMock(
-        __aenter__=AsyncMock(return_value=conn),
-        __aexit__=AsyncMock(),
-    )
+    acquire_context = AsyncMock()
+    acquire_context.__aenter__.return_value = conn
+    acquire_context.__aexit__.return_value = None
+    pool.acquire.return_value = acquire_context
     return pool
 
 
@@ -402,7 +402,7 @@ async def test_delete_poster_deletes_file_and_record() -> None:
             "apps.frontend.api.edit_routes.db.delete_poster",
             new=AsyncMock(return_value=True),
         ),
-        patch("apps.frontend.api.edit_routes.get_storage_backend", return_value=storage_backend),
+        patch("apps.ingestion.core.storage.get_storage_backend", return_value=storage_backend),
     ):
         response = await delete_poster(poster_uuid, user_email=USER_EMAIL)
 
@@ -443,10 +443,10 @@ async def test_update_pulse_script_updates_search_blob_when_valid() -> None:
     conn = MagicMock()
     conn.execute = AsyncMock()
     pool = MagicMock()
-    pool.acquire.return_value = AsyncMock(
-        __aenter__=AsyncMock(return_value=conn),
-        __aexit__=AsyncMock(),
-    )
+    acquire_context = AsyncMock()
+    acquire_context.__aenter__.return_value = conn
+    acquire_context.__aexit__.return_value = None
+    pool.acquire.return_value = acquire_context
 
     with (
         patch("apps.frontend.api.edit_routes.require_poster_owner", new=AsyncMock()),
@@ -473,10 +473,10 @@ async def test_update_pulse_script_preserves_search_blob_when_invalid() -> None:
     conn = MagicMock()
     conn.execute = AsyncMock()
     pool = MagicMock()
-    pool.acquire.return_value = AsyncMock(
-        __aenter__=AsyncMock(return_value=conn),
-        __aexit__=AsyncMock(),
-    )
+    acquire_context = AsyncMock()
+    acquire_context.__aenter__.return_value = conn
+    acquire_context.__aexit__.return_value = None
+    pool.acquire.return_value = acquire_context
 
     with (
         patch("apps.frontend.api.edit_routes.require_poster_owner", new=AsyncMock()),

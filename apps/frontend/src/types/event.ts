@@ -192,7 +192,6 @@ export interface EventsQuery {
   event_type?: string;
   genre?: string;
   venue?: string;
-  date_bucket?: string;
   limit?: number;
   offset?: number;
 }

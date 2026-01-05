@@ -21,10 +21,10 @@ DB_STATUS_NO_POOL = "no_pool"
 
 def _build_pool(conn: Any) -> MagicMock:
     pool = MagicMock()
-    pool.acquire.return_value = AsyncMock(
-        __aenter__=AsyncMock(return_value=conn),
-        __aexit__=AsyncMock(),
-    )
+    acquire_context = AsyncMock()
+    acquire_context.__aenter__.return_value = conn
+    acquire_context.__aexit__.return_value = None
+    pool.acquire.return_value = acquire_context
     return pool
 
 

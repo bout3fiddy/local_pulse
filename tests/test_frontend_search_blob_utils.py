@@ -114,31 +114,3 @@ def test_parse_event_datetimes_deduplicates_and_sorts(monkeypatch: pytest.Monkey
 
 def test_parse_event_datetimes_returns_none_when_empty() -> None:
     assert search_blob_utils.parse_event_datetimes({"event_datetimes": []}) is None
-
-
-def test_recurring_matches_bucket_weekly() -> None:
-    reference_time = datetime(2024, 1, 1, tzinfo=UTC)
-
-    assert (
-        search_blob_utils.recurring_matches_bucket("weekly", "today", reference_time)
-        is True
-    )
-
-
-def test_recurring_matches_bucket_weekday_name() -> None:
-    reference_time = datetime(2024, 1, 1, tzinfo=timezone.utc)
-
-    assert (
-        search_blob_utils.recurring_matches_bucket("Every Monday", "today", reference_time)
-        is True
-    )
-    assert (
-        search_blob_utils.recurring_matches_bucket(
-            "Every Monday", "next_week", reference_time
-        )
-        is True
-    )
-
-
-def test_recurring_matches_bucket_returns_false_for_none() -> None:
-    assert search_blob_utils.recurring_matches_bucket(None, "today") is False

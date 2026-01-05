@@ -11,8 +11,6 @@ import asyncpg
 
 from apps.frontend.config import get_settings
 from apps.frontend.constants import (
-    EVENT_LIST_BATCH_SIZE,
-    EVENT_LIST_MAX_SCAN_BATCHES,
     EVENT_SLUG_LOOKUP_LIMIT,
 )
 from apps.frontend.models import EventDetail, EventSummary, FilterOptions
@@ -27,7 +25,6 @@ from apps.frontend.serializers.event_detail import (
     build_mock_event_detail,
 )
 from apps.frontend.serializers.event_summary import build_event_summary
-from apps.frontend.services.event_service import matches_date_bucket
 from apps.frontend.services.poster_urls import build_poster_url
 from apps.frontend.services.slug_service import create_slug, parse_event_slug
 from apps.frontend.utils.json_utils import parse_json_field
@@ -298,9 +295,6 @@ class Database:
             rejection_details=row.get("rejection_details"),
         )
 
-    def _matches_date_bucket(self, event: EventSummary, date_bucket: str) -> bool:
-        return matches_date_bucket(event, date_bucket)
-
     async def get_all_events(
         self,
         *,
@@ -309,7 +303,6 @@ class Database:
         event_type: str | None = None,
         genre: str | None = None,
         venue: str | None = None,
-        date_bucket: str | None = None,
         offset: int = 0,
     ) -> list[EventSummary]:
         """
@@ -333,53 +326,18 @@ class Database:
 
         events: list[EventSummary] = []
 
-        if not date_bucket:
-            rows = await self._event_queries.fetch_event_rows(  # type: ignore[union-attr]
-                limit=limit,
-                offset=offset,
-                city=normalized_city,
-                event_type=normalized_event_type,
-                venue=normalized_venue,
-                genre_tags=genre_tags,
-            )
-            for row in rows:
-                event = self._build_event_summary_from_row(row)
-                if event:
-                    events.append(event)
-
-            return events
-
-        current_offset = 0
-        skip_remaining = offset
-        for _ in range(EVENT_LIST_MAX_SCAN_BATCHES):
-            rows = await self._event_queries.fetch_event_rows(  # type: ignore[union-attr]
-                limit=EVENT_LIST_BATCH_SIZE,
-                offset=current_offset,
-                city=normalized_city,
-                event_type=normalized_event_type,
-                venue=normalized_venue,
-                genre_tags=genre_tags,
-            )
-            if not rows:
-                break
-            is_last_batch = len(rows) < EVENT_LIST_BATCH_SIZE
-
-            for row in rows:
-                event = self._build_event_summary_from_row(row)
-                if not event:
-                    continue
-                if date_bucket and not self._matches_date_bucket(event, date_bucket):
-                    continue
-                if skip_remaining:
-                    skip_remaining -= 1
-                    continue
+        rows = await self._event_queries.fetch_event_rows(  # type: ignore[union-attr]
+            limit=limit,
+            offset=offset,
+            city=normalized_city,
+            event_type=normalized_event_type,
+            venue=normalized_venue,
+            genre_tags=genre_tags,
+        )
+        for row in rows:
+            event = self._build_event_summary_from_row(row)
+            if event:
                 events.append(event)
-                if len(events) >= limit:
-                    return events
-
-            current_offset += EVENT_LIST_BATCH_SIZE
-            if is_last_batch:
-                break
 
         return events
 

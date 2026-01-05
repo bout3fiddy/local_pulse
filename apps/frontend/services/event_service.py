@@ -7,7 +7,7 @@ of the web framework. Extracts business logic from route handlers.
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from apps.frontend.models import EventSummary
@@ -175,7 +175,6 @@ def build_active_filters(
     event_type: str | None = None,
     genre: str | None = None,
     venue: str | None = None,
-    date_bucket: str | None = None,
 ) -> ActiveFilters:
     """
     Build active filters dictionary from query parameters.
@@ -194,9 +193,6 @@ def build_active_filters(
     @type venue: Optional[str]
     @param venue: Venue filter value
 
-    @type date_bucket: Optional[str]
-    @param date_bucket: Date bucket filter value
-
     @rtype: ActiveFilters
     @return: Active filters with has_active flag
     """
@@ -205,96 +201,11 @@ def build_active_filters(
         "event_type": event_type,
         "genre": genre,
         "venue": venue,
-        "date_bucket": date_bucket,
     }
 
     has_active = any(v for v in filters.values())
 
     return ActiveFilters(filters=filters, has_active=has_active)
-
-
-def get_week_bounds(
-    reference_date: datetime,
-    week_offset: int = 0,
-) -> tuple[datetime, datetime]:
-    """
-    Get the start (Monday) and end (Sunday) of a week.
-
-    @type reference_date: datetime
-    @param reference_date: Reference date to calculate week from
-
-    @type week_offset: int
-    @param week_offset: Number of weeks to offset (0 = current week, 1 = next week)
-
-    @rtype: tuple[datetime, datetime]
-    @return: Tuple of (week_start, week_end) as datetime objects
-    """
-    # Get Monday of reference week
-    days_since_monday = reference_date.weekday()
-    monday = reference_date - timedelta(days=days_since_monday)
-    monday = monday.replace(hour=0, minute=0, second=0, microsecond=0)
-
-    # Apply week offset
-    if week_offset != 0:
-        monday = monday + timedelta(weeks=week_offset)
-
-    # Sunday is 6 days after Monday
-    sunday = monday + timedelta(days=6)
-    sunday = sunday.replace(hour=23, minute=59, second=59, microsecond=999999)
-
-    return monday, sunday
-
-
-def matches_date_bucket(
-    event: EventSummary,
-    date_bucket: str,
-    reference_time: datetime | None = None,
-) -> bool:
-    """
-    Check if an event matches a date bucket filter.
-
-    @type event: EventSummary
-    @param event: Event to check
-
-    @type date_bucket: str
-    @param date_bucket: One of 'today', 'this_week', 'next_week', 'past'
-
-    @type reference_time: Optional[datetime]
-    @param reference_time: Reference time for comparison (defaults to now)
-
-    @rtype: bool
-    @return: True if event matches the date bucket
-    """
-    if reference_time is None:
-        reference_time = datetime.now(DEFAULT_TZ)
-
-    today_start = reference_time.replace(hour=0, minute=0, second=0, microsecond=0)
-
-    event_dates: list[datetime] = []
-    if event.event_datetime:
-        event_dates.append(event.event_datetime)
-    if event.event_datetimes:
-        event_dates.extend([dt for dt in event.event_datetimes if dt])
-
-    if not event_dates:
-        return False
-
-    # Check bucket
-    if date_bucket == "today":
-        return any(dt.date() == today_start.date() for dt in event_dates)
-
-    if date_bucket == "this_week":
-        week_start, week_end = get_week_bounds(today_start, week_offset=0)
-        return any(week_start.date() <= dt.date() <= week_end.date() for dt in event_dates)
-
-    if date_bucket == "next_week":
-        week_start, week_end = get_week_bounds(today_start, week_offset=1)
-        return any(week_start.date() <= dt.date() <= week_end.date() for dt in event_dates)
-
-    if date_bucket == "past":
-        return all(dt.date() < today_start.date() for dt in event_dates)
-
-    return False
 
 
 def filter_events_by_timing(

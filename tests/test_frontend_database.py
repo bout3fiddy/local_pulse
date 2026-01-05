@@ -15,6 +15,12 @@ os.environ.setdefault("SUPABASE_DATABASE_URL", TEST_SUPABASE_DATABASE_URL)
 from apps.frontend.database import Database
 
 MOCK_FILE_PATH = "file.jpg"
+SEARCH_QUERY = "techno"
+POSTER_ID = "poster-123"
+VENUE_CITY = "Amsterdam"
+CITY_FROM_GPLACES = "Rotterdam"
+EVENT_TITLE_VALUE = "Event Title"
+USER_EMAIL = "user@example.com"
 
 
 @pytest.fixture
@@ -135,30 +141,6 @@ async def test_get_event_by_slug_returns_none_when_not_found(db: Database) -> No
 
 
 @pytest.mark.asyncio
-async def test_get_all_events_filters_using_matches_date_bucket(
-    db: Database, make_row: Callable[[str, str, str | None], dict[str, Any]]
-) -> None:
-    rows = [
-        make_row("1", "Event One", "Amsterdam"),
-        make_row("2", "Event Two", "Amsterdam"),
-    ]
-
-    event_queries = db._event_queries
-    event_queries.fetch_event_rows = AsyncMock(return_value=rows)
-
-    def _fake_match(
-        event: Any, _bucket: str, reference_time: Any | None = None
-    ) -> bool:
-        return event.poster_id == "1"
-
-    with patch("apps.frontend.database.matches_date_bucket", side_effect=_fake_match) as mock_match:
-        events = await db.get_all_events(limit=10, date_bucket="today")
-
-    assert [event.poster_id for event in events] == ["1"]
-    assert mock_match.call_count == 2
-
-
-@pytest.mark.asyncio
 async def test_toggle_like_inserts_when_not_liked(db: Database) -> None:
     like_repo = MagicMock()
     like_repo.toggle_like = AsyncMock(return_value=(True, {"poster_id": "p1"}))
@@ -213,6 +195,99 @@ def test_get_poster_url_returns_empty_on_error(db: Database) -> None:
         result = db.get_poster_url(MOCK_FILE_PATH)
 
     assert result == ""
+
+
+def test_build_event_summary_from_row_skips_invalid_search_blob(db: Database) -> None:
+    row = {"poster_id": POSTER_ID, "file_path": MOCK_FILE_PATH, "search_blob": ["invalid"]}
+
+    assert db._build_event_summary_from_row(row) is None
+
+
+def test_build_event_summary_from_row_skips_missing_title(db: Database) -> None:
+    row = {"poster_id": POSTER_ID, "file_path": MOCK_FILE_PATH, "search_blob": {}}
+
+    assert db._build_event_summary_from_row(row) is None
+
+
+@pytest.mark.asyncio
+async def test_search_events_returns_empty_in_visual_mode() -> None:
+    database = Database()
+    database._visual_test_mode = True
+
+    results = await database.search_events(SEARCH_QUERY, limit=1)
+
+    assert results == []
+
+
+@pytest.mark.asyncio
+async def test_search_events_builds_event_summaries(db: Database) -> None:
+    row = {
+        "poster_id": POSTER_ID,
+        "file_path": MOCK_FILE_PATH,
+        "search_blob": {"title": EVENT_TITLE_VALUE},
+        "is_safe": True,
+    }
+    event_queries = db._event_queries
+    event_queries.fetch_search_rows = AsyncMock(return_value=[row])
+
+    results = await db.search_events(SEARCH_QUERY, limit=1)
+
+    assert len(results) == 1
+    assert results[0].poster_id == POSTER_ID
+
+
+@pytest.mark.asyncio
+async def test_get_event_detail_returns_none_when_missing(db: Database) -> None:
+    event_queries = db._event_queries
+    event_queries.fetch_poster_row = AsyncMock(return_value=None)
+
+    result = await db.get_event_detail(POSTER_ID)
+
+    assert result is None
+
+
+@pytest.mark.asyncio
+async def test_get_events_batch_returns_empty_for_no_ids(db: Database) -> None:
+    result = await db.get_events_batch([])
+
+    assert result == {}
+
+
+@pytest.mark.asyncio
+async def test_verify_poster_ownership_handles_missing_owner(db: Database) -> None:
+    db._poster_repo.fetch_metadata = AsyncMock(return_value={"uploaded_by": None})
+
+    result = await db.verify_poster_ownership(POSTER_ID, USER_EMAIL)
+
+    assert result is False
+
+
+@pytest.mark.asyncio
+async def test_verify_poster_ownership_matches_case_insensitive(db: Database) -> None:
+    db._poster_repo.fetch_metadata = AsyncMock(return_value={"uploaded_by": USER_EMAIL.upper()})
+
+    result = await db.verify_poster_ownership(POSTER_ID, USER_EMAIL)
+
+    assert result is True
+
+
+def test_extract_city_from_row_uses_search_blob(db: Database) -> None:
+    row = {"venue_google_places_text": None}
+    search_blob = {"venue_city": VENUE_CITY}
+
+    assert db._extract_city_from_row(row, search_blob) == VENUE_CITY
+
+
+def test_extract_city_from_row_uses_google_places_components(db: Database) -> None:
+    row = {
+        "venue_google_places_text": {
+            "addressComponents": [
+                {"types": ["locality"], "longText": CITY_FROM_GPLACES},
+            ]
+        }
+    }
+
+    assert db._extract_city_from_row(row, None) == CITY_FROM_GPLACES
 
 
 @pytest.mark.asyncio
