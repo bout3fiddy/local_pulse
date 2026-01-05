@@ -16,8 +16,8 @@ from bs4 import BeautifulSoup
 
 from apps.enrichment.protocols import EnrichmentData
 from apps.shared.entity_types import EntityType
-from apps.shared.http_client import async_http_client
 from apps.shared.settings import settings
+from apps.shared.url_validator import URLValidationError, async_safe_fetch
 
 logger = logging.getLogger(__name__)
 
@@ -77,10 +77,9 @@ class WebsiteMetadataEnrichmentProvider:
             return None
 
         try:
-            async with async_http_client(timeout=self._timeout) as client:
-                response = await client.get(website_url)
-                response.raise_for_status()
-        except (httpx.RequestError, httpx.HTTPStatusError) as exc:
+            response = await async_safe_fetch(website_url, timeout=int(self._timeout))
+            response.raise_for_status()
+        except (URLValidationError, httpx.RequestError, httpx.HTTPStatusError) as exc:
             logger.warning("Website metadata fetch failed for %s: %s", website_url, exc)
             return None
 
@@ -174,11 +173,10 @@ class WikipediaEnrichmentProvider:
         url = f"{self._api_url}/{quote(name.strip())}"
 
         try:
-            async with async_http_client(timeout=self._timeout) as client:
-                response = await client.get(url)
-                response.raise_for_status()
-                data = response.json()
-        except (httpx.RequestError, httpx.HTTPStatusError) as exc:
+            response = await async_safe_fetch(url, timeout=int(self._timeout))
+            response.raise_for_status()
+            data = response.json()
+        except (URLValidationError, httpx.RequestError, httpx.HTTPStatusError) as exc:
             logger.warning("Wikipedia fetch failed for %s: %s", name, exc)
             return None
 

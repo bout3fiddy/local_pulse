@@ -65,3 +65,22 @@ async def test_get_filter_options_cached_refreshes_expired_entry(
     assert mock_fetch.await_count == 1
 
     filter_routes._filter_cache = None
+
+
+@pytest.mark.asyncio
+async def test_get_spa_filter_options_uses_cache(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify that the endpoint uses the caching function instead of direct db call."""
+    filter_routes._filter_cache = None
+    mock_fetch = AsyncMock(return_value=_build_filters())
+    monkeypatch.setattr(filter_routes.db, "get_filter_options", mock_fetch)
+
+    # Call the endpoint twice
+    response1 = await filter_routes.get_spa_filter_options()
+    response2 = await filter_routes.get_spa_filter_options()
+
+    # Should only fetch from DB once due to caching
+    assert mock_fetch.await_count == 1
+    assert response1.status_code == 200
+    assert response2.status_code == 200
+
+    filter_routes._filter_cache = None

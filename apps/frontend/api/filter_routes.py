@@ -65,7 +65,7 @@ async def get_spa_filter_options() -> JSONResponse:
     Get available filter options for the SPA.
     """
     try:
-        filter_options = await db.get_filter_options()
+        filter_options = await _get_filter_options_cached(bust=False)
 
         return JSONResponse(
             content={
