@@ -21,6 +21,7 @@ from unittest.mock import Mock
 import pytest
 
 from apps.enrichment.protocols import EnrichmentData
+from apps.enrichment.services.entity_validator import EntityValidator
 from apps.enrichment.services.spotify_provider import (
     SPOTIFY_ENRICHMENT_LIMIT,
     SpotifyEnrichmentProvider,
@@ -51,21 +52,11 @@ def mock_spotify_extractor() -> Mock:
 
 
 @pytest.fixture
-def mock_entity_validator() -> Mock:
-    """Create a mock EntityValidator for testing URL validation."""
-    validator = Mock()
-    validator.is_valid_spotify_artist_url = Mock(return_value=True)
-    return validator
-
-
-@pytest.fixture
-def provider(
-    mock_spotify_extractor: Mock, mock_entity_validator: Mock
-) -> SpotifyEnrichmentProvider:
+def provider(mock_spotify_extractor: Mock) -> SpotifyEnrichmentProvider:
     """Create a SpotifyEnrichmentProvider with mocked dependencies."""
     return SpotifyEnrichmentProvider(
         spotify_extractor=mock_spotify_extractor,
-        entity_validator=mock_entity_validator,
+        entity_validator=EntityValidator(),
     )
 
 
@@ -208,11 +199,8 @@ class TestEnrichWithUserProvidedUrl:
         self,
         provider: SpotifyEnrichmentProvider,
         mock_spotify_extractor: Mock,
-        mock_entity_validator: Mock,
     ):
         """Invalid user-provided URL should fall back to API search."""
-        # Configure validator to reject the URL
-        mock_entity_validator.is_valid_spotify_artist_url.return_value = False
         mock_spotify_extractor.search_artists.return_value = []  # No results
 
         entity = {
@@ -368,7 +356,7 @@ class TestBestMatchSelection:
         mock_spotify_extractor: Mock,
         sample_artist_details: dict,
     ):
-        """Should use first result when no exact name match found."""
+        """Should return None when no strong name match is found."""
         # Search results with no exact match
         search_results = [
             {
@@ -383,11 +371,35 @@ class TestBestMatchSelection:
         mock_spotify_extractor.is_spotify_profile_valid.return_value = True
 
         entity = {"name": "Test Artist", "entity_type": "musical_performer"}
-        await provider.enrich(entity)
+        result = await provider.enrich(entity)
 
-        # Should fall back to first result
-        call_args = mock_spotify_extractor.get_artist_details.call_args
-        assert call_args[1]["artist_id"] == "first_result"
+        assert result is None
+        mock_spotify_extractor.get_artist_details.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_enrich_rejects_near_name_miss(
+        self,
+        provider: SpotifyEnrichmentProvider,
+        mock_spotify_extractor: Mock,
+        sample_artist_details: dict,
+    ):
+        """Should reject close-but-wrong Spotify name matches."""
+        search_results = [
+            {
+                "id": "wrong_match",
+                "name": "DJ Basit",
+                "uri": "spotify:artist:wrong_match",
+            }
+        ]
+        mock_spotify_extractor.search_artists.return_value = search_results
+        mock_spotify_extractor.get_artist_details.return_value = sample_artist_details
+        mock_spotify_extractor.is_spotify_profile_valid.return_value = True
+
+        entity = {"name": "DJ Batshit", "entity_type": "musical_performer"}
+        result = await provider.enrich(entity)
+
+        assert result is None
+        mock_spotify_extractor.get_artist_details.assert_not_called()
 
 
 class TestEdgeCases:
@@ -412,10 +424,7 @@ class TestEdgeCases:
         """Should return None for entities with whitespace-only names."""
         entity = {"name": "   ", "entity_type": "musical_performer"}
         result = await provider.enrich(entity)
-        # The implementation checks if not entity_name, which catches empty string
-        # but whitespace string is truthy - depends on implementation
-        # This test documents the actual behavior
-        assert result is None or result is not None  # Accept either behavior
+        assert result is None
 
     @pytest.mark.asyncio
     async def test_enrich_handles_api_exception_gracefully(

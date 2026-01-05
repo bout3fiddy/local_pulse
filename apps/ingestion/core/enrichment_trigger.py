@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import logging
+import uuid
 from dataclasses import dataclass
 from typing import Any
 
 import asyncpg
 
+from apps.enrichment.utils.cost_calculator import get_global_cost_tracker
 from apps.ingestion.core.cost_formatter import CostSummaryFormatter
 from apps.ingestion.core.pubsub_publisher import publish_to_pubsub
 from apps.shared.settings import settings
@@ -106,15 +108,26 @@ class EnrichmentTrigger:
     ) -> bool:
         try:
             compiler = pulse_compiler_class(self.db_pool, enrichment_config)
-            compile_result = await compiler.compile(poster_id)
+            compile_run_id = str(uuid.uuid4())
+            compile_result = await compiler.compile(poster_id, run_id=compile_run_id)
             if compile_result.success:
                 logger.info("Pulse compilation completed (%.2fs)", compile_result.processing_time)
+                await self._flush_compile_costs(poster_id, compile_run_id)
                 return True
             logger.error("Pulse compilation failed: %s", compile_result.error)
             return False
         except Exception as exc:
             logger.error("Pulse compilation error: %s", exc, exc_info=True)
             return False
+
+    async def _flush_compile_costs(self, poster_id: str, run_id: str) -> None:
+        try:
+            cost_tracker = get_global_cost_tracker()
+            async with self.db_pool.acquire() as conn:
+                await cost_tracker.flush_to_db(poster_id, run_id, "compile", conn)
+        except Exception as exc:
+            # Cost metrics are non-critical; pipeline should continue even if metrics fail.
+            logger.warning("Failed to flush compile cost metrics: %s", exc)
 
     async def _log_cost_summary(self, poster_id: str) -> None:
         try:

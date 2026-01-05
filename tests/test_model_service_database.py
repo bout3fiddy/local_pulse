@@ -27,11 +27,24 @@ async def test_find_similar_posters_respects_threshold() -> None:
     embedding = np.array([0.1, 0.2], dtype=np.float32)
 
     with patch("apps.model_service.database.register_pgvector", new=AsyncMock()):
-        results = await repository.find_similar_posters(embedding, threshold=0.9, top_n=5)
+        results = await repository.find_similar_posters(
+            embedding,
+            threshold=0.9,
+            top_n=5,
+            embedding_model="mobilenet_v1",
+        )
 
     assert len(results) == 1
     assert results[0]["poster_id"] == "1"
     assert results[0]["similarity"] >= 0.9
+    assert conn.fetch.call_args is not None
+    query = conn.fetch.call_args.args[0]
+    assert "status != 'rejected'" in query
+    assert "status != 'failed'" in query
+    assert "embedding_model" in query
+    args = conn.fetch.call_args.args[1:]
+    assert args[1] == "mobilenet_v1"
+    assert args[2] == 5
 
 
 @pytest.mark.asyncio

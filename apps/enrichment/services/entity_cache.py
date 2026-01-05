@@ -16,6 +16,8 @@ from typing import Any
 
 import asyncpg
 
+from apps.shared.constants import ENRICHMENT_VERSION
+
 logger = logging.getLogger(__name__)
 
 SECONDS_PER_DAY = 86400.0
@@ -75,6 +77,8 @@ class EntityCache:
         normalized_name: str,
         entity_type: str,
         region: str,
+        *,
+        version: str = ENRICHMENT_VERSION,
     ) -> CachedEntity | None:
         """
         Check entity cache for existing enrichment data.
@@ -87,11 +91,14 @@ class EntityCache:
         query = """
             SELECT id, data, last_enriched_at, hit_count
             FROM entity_cache
-            WHERE normalized_name = $1 AND entity_type = $2 AND region = $3
+            WHERE normalized_name = $1
+              AND entity_type = $2
+              AND region = $3
+              AND enrichment_version = $4
             LIMIT 1
         """
 
-        row = await self._fetch_one(query, normalized_name, entity_type, region)
+        row = await self._fetch_one(query, normalized_name, entity_type, region, version)
 
         if not row:
             return None
@@ -109,7 +116,7 @@ class EntityCache:
         entity_type: str,
         region: str,
         data: dict[str, Any],
-        version: str = "v3_deep_enrichment",
+        version: str = ENRICHMENT_VERSION,
     ) -> None:
         """
         Store enriched entity data to cache (upsert).

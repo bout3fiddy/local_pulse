@@ -125,6 +125,10 @@ class MarkdownFieldExtractor:
     URL_PATTERN = re.compile(
         r"-\s+\*\*Ticketing:\*\*\s*(https?://\S+)", re.MULTILINE | re.IGNORECASE
     )
+    TICKETING_PATTERN = re.compile(
+        r"-\s+\*\*(Ticketing|Tickets|Buy Tickets|Ticket):?\*\*:?[\t ]*(https?://\S+)",
+        re.MULTILINE | re.IGNORECASE,
+    )
     POSTAL_PATTERN_NL = re.compile(r"^\d{4}\s*[A-Z]{2}\s+(.+)$")
     POSTAL_PATTERN_GENERIC = re.compile(r"^\d{4,5}\s+(.+)$")
     SECTION_HEADER_PATTERN = re.compile(r"^##\s+(.+)$", re.MULTILINE)
@@ -341,6 +345,9 @@ class MarkdownFieldExtractor:
 
     def extract_ticketing_url(self, content: str) -> str | None:
         """Extract ticketing URL."""
+        match = self.TICKETING_PATTERN.search(content)
+        if match:
+            return match.group(2).strip()
         match = self.URL_PATTERN.search(content)
         return match.group(1).strip() if match else None
 
@@ -539,7 +546,10 @@ class SearchBlobBuilder:
         tag_groups = self.field_extractor.extract_tag_groups(main_content)
         tags = self.field_extractor.flatten_tag_groups(tag_groups)
         type_tags = tag_groups.get("type_tags", [])
-        event_type = type_tags[0] if type_tags else None
+        event_type_field = self.field_extractor.extract_field(main_content, "Event Type")
+        if event_type_field and event_type_field.lower() not in [t.lower() for t in type_tags]:
+            type_tags = [event_type_field.lower(), *type_tags]
+        event_type = event_type_field or (type_tags[0] if type_tags else None)
         ticketing_url = self.field_extractor.extract_ticketing_url(main_content)
         full_text = self.field_extractor.build_full_text(main_content)
 

@@ -58,7 +58,11 @@ class EnrichmentPoller:
                     "SELECT status FROM posters WHERE poster_id = $1 LIMIT 1", poster_id
                 )
 
-                if status_row and status_row["status"] in ("enriched", "compiled"):
+                if status_row and status_row["status"] in (
+                    "pending_enrichment",
+                    "enriched",
+                    "compiled",
+                ):
                     event_row = await conn.fetchrow(
                         """
                         SELECT e.title, ven.name as venue_name

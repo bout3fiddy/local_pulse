@@ -31,6 +31,7 @@ Design Decisions:
 
 import json
 import logging
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -55,6 +56,7 @@ from apps.enrichment.services.non_music_providers import (
 from apps.enrichment.services.spotify_provider import (
     SpotifyEnrichmentProvider,  # Used in _create_default_registry
 )
+from apps.shared.constants import MIN_CITY_NAME_LENGTH
 from apps.shared.entity_types import EntityType, PosterResultBase
 
 logger = logging.getLogger(__name__)
@@ -296,21 +298,26 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
         vision_context = vision_data.get("vision_context", {})
         search_context = vision_context.get("search_context", "")
 
+        # Pull event context once for region/title/performers
+        events = vision_data.get("events", [])
+        event_location = events[0].get("location") if events else None
+        event_title = events[0].get("title", "") if events else ""
+        performers = events[0].get("performers", []) if events else []
+
         # Extract region from location_hint for cache partitioning
-        region = self._extract_region(poster_metadata.get("location_hint"))
         location_hint = poster_metadata.get("location_hint")
+        region = self._extract_region(location_hint or event_location)
         user_provided_urls = poster_metadata.get("user_provided_urls")
 
-        # Step 2: Get top 5 entities (excluding venues)
+        # Step 2: Get top entities (excluding venues)
         # Per architecture: LLM should rank entities, but we use vision's importance_score
         # which is already a ranking based on visual prominence
         entities = vision_data["entities"]
-        # Get event title from vision data for filtering
-        events = vision_data.get("events", [])
-        event_title = events[0].get("title", "") if events else ""
         # SRP: Delegate entity ranking to EntityRanker service
-        top_entities, _ = self._entity_ranker.get_top_entities(
-            entities, max_count=5, event_title=event_title
+        top_entities = self._entity_ranker.get_top_entities(
+            entities,
+            event_title=event_title,
+            performers=performers if isinstance(performers, list) else [],
         )
 
         if len(top_entities) < len(
@@ -451,6 +458,11 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
         if not location_hint:
             return "global"
 
-        # Use location_hint directly as region (normalized to lowercase)
-        # This properly partitions cache by city/region
-        return location_hint.strip().lower()
+        region_hint = location_hint.strip()
+        region_hint = region_hint.split(",")[0].strip()
+        region_hint = re.sub(r"\d+", "", region_hint).strip()
+
+        if len(region_hint) < MIN_CITY_NAME_LENGTH:
+            return "global"
+
+        return region_hint.lower()

@@ -140,7 +140,12 @@ class VenueResolver:
     # Database Helper Methods - DRY pattern for DB operations
     # =========================================================================
 
-    async def _execute(self, query: str, *args: Any) -> str:
+    async def _execute(
+        self,
+        query: str,
+        *args: Any,
+        conn: asyncpg.Connection | None = None,
+    ) -> str:
         """
         Execute a query and return status.
 
@@ -148,10 +153,17 @@ class VenueResolver:
         @param args: Query parameters
         @return: Status string from execute
         """
-        async with self._db_pool.acquire() as conn:
-            return await conn.execute(query, *args)
+        if conn is None:
+            async with self._db_pool.acquire() as conn_ctx:
+                return await conn_ctx.execute(query, *args)
+        return await conn.execute(query, *args)
 
-    async def _fetch_one(self, query: str, *args: Any) -> asyncpg.Record | None:
+    async def _fetch_one(
+        self,
+        query: str,
+        *args: Any,
+        conn: asyncpg.Connection | None = None,
+    ) -> asyncpg.Record | None:
         """
         Fetch a single row from the database.
 
@@ -159,8 +171,10 @@ class VenueResolver:
         @param args: Query parameters
         @return: Single record or None
         """
-        async with self._db_pool.acquire() as conn:
-            return await conn.fetchrow(query, *args)
+        if conn is None:
+            async with self._db_pool.acquire() as conn_ctx:
+                return await conn_ctx.fetchrow(query, *args)
+        return await conn.fetchrow(query, *args)
 
     # =========================================================================
     # Delegated Methods - Forward to VenueFinder
@@ -362,6 +376,9 @@ class VenueResolver:
         poster_id: str,
         venue_entity: dict[str, Any],
         venue_data: dict[str, Any] | None,
+        *,
+        location_hint: str | None = None,
+        conn: asyncpg.Connection | None = None,
     ) -> None:
         """
         Store venue as entity for frontend queries.
@@ -374,16 +391,33 @@ class VenueResolver:
         venue_data_json = json.dumps(venue_data) if venue_data else None
 
         # Clean up existing venue entities before inserting
-        await self._delete_existing_venue_entities(poster_id, venue_name, venue_entity, venue_data)
+        await self._delete_existing_venue_entities(
+            poster_id,
+            venue_name,
+            venue_entity,
+            venue_data,
+            conn=conn,
+        )
 
         # Check for existing entity and update or insert
-        existing = await self._fetch_existing_venue_entity(poster_id, venue_name)
+        existing = await self._fetch_existing_venue_entity(poster_id, venue_name, conn=conn)
 
         if existing:
-            await self._update_existing_venue_entity(existing, venue_entity, venue_data_json)
+            await self._update_existing_venue_entity(
+                existing,
+                venue_entity,
+                venue_data_json,
+                conn=conn,
+            )
         else:
             await self._insert_new_venue_entity(
-                poster_id, venue_name, venue_entity, venue_data_json
+                poster_id,
+                venue_name,
+                venue_entity,
+                venue_data_json,
+                venue_data=venue_data,
+                location_hint=location_hint,
+                conn=conn,
             )
 
         self._log_venue_storage(venue_name, venue_data)
@@ -402,6 +436,8 @@ class VenueResolver:
         venue_name: str,
         venue_entity: dict[str, Any],
         venue_data: dict[str, Any] | None,
+        *,
+        conn: asyncpg.Connection | None = None,
     ) -> None:
         """Delete existing venue entities for this poster to avoid duplicates."""
         await self._execute(
@@ -412,6 +448,7 @@ class VenueResolver:
             poster_id,
             "venue",
             venue_name,
+            conn=conn,
         )
 
         # Also delete by vision name if different from resolved name
@@ -424,12 +461,15 @@ class VenueResolver:
                 poster_id,
                 "venue",
                 venue_entity["name"],
+                conn=conn,
             )
 
     async def _fetch_existing_venue_entity(
         self,
         poster_id: str,
         venue_name: str,
+        *,
+        conn: asyncpg.Connection | None = None,
     ) -> asyncpg.Record | None:
         """Fetch existing venue entity for this poster if it exists."""
         return await self._fetch_one(
@@ -441,6 +481,7 @@ class VenueResolver:
             poster_id,
             "venue",
             venue_name,
+            conn=conn,
         )
 
     def _log_venue_storage(self, venue_name: str, venue_data: dict[str, Any] | None) -> None:
@@ -456,6 +497,8 @@ class VenueResolver:
         existing: asyncpg.Record,
         venue_entity: dict[str, Any],
         venue_data_json: str | None,
+        *,
+        conn: asyncpg.Connection | None = None,
     ) -> None:
         """Update existing venue entity."""
         if venue_data_json or existing["google_places"] is None:
@@ -471,6 +514,7 @@ class VenueResolver:
                 venue_entity.get("confidence", DEFAULT_VENUE_CONFIDENCE),
                 venue_data_json,
                 existing["entity_id"],
+                conn=conn,
             )
         else:
             await self._execute(
@@ -482,6 +526,7 @@ class VenueResolver:
                 """,
                 venue_entity.get("confidence", DEFAULT_VENUE_CONFIDENCE),
                 existing["entity_id"],
+                conn=conn,
             )
 
     async def _insert_new_venue_entity(
@@ -490,10 +535,20 @@ class VenueResolver:
         venue_name: str,
         venue_entity: dict[str, Any],
         venue_data_json: str | None,
+        *,
+        venue_data: dict[str, Any] | None = None,
+        location_hint: str | None = None,
+        conn: asyncpg.Connection | None = None,
     ) -> None:
         """Insert new venue entity with optional cache reuse."""
         # Check for cached venue data from other posters
-        final_google_places = await self._get_cached_venue_data(venue_name, venue_data_json)
+        final_google_places = await self._get_cached_venue_data(
+            venue_name,
+            venue_data_json,
+            location_hint=location_hint,
+            venue_data=venue_data,
+            conn=conn,
+        )
 
         await self._execute(
             """
@@ -507,12 +562,17 @@ class VenueResolver:
             "venue",
             venue_entity.get("confidence", DEFAULT_VENUE_CONFIDENCE),
             final_google_places,
+            conn=conn,
         )
 
     async def _get_cached_venue_data(
         self,
         venue_name: str,
         venue_data_json: str | None,
+        *,
+        location_hint: str | None = None,
+        venue_data: dict[str, Any] | str | None = None,
+        conn: asyncpg.Connection | None = None,
     ) -> str | None:
         """
         Get cached venue data from other posters if available.
@@ -534,6 +594,12 @@ class VenueResolver:
             return venue_data_json
 
         # Look for cached venue where name starts with same first word
+        city_hint = None
+        if isinstance(venue_data, dict):
+            city_hint = venue_data.get("city")
+        if not city_hint and location_hint:
+            city_hint = location_hint.split(",")[0].strip()
+
         cached_venue = await self._fetch_one(
             """
             SELECT google_places FROM entities
@@ -543,11 +609,14 @@ class VenueResolver:
                   LOWER(name) LIKE $2 || ' %'
                   OR LOWER(name) = $2
               )
+              AND ($3::text IS NULL OR LOWER(google_places->>'city') = LOWER($3))
             ORDER BY enriched_at DESC
             LIMIT 1
             """,
             "venue",
             first_word,
+            city_hint,
+            conn=conn,
         )
 
         if cached_venue and cached_venue["google_places"]:

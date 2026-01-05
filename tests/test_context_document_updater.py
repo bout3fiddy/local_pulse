@@ -51,6 +51,44 @@ async def test_append_spotify_sections_updates_and_persists(monkeypatch: pytest.
 
 
 @pytest.mark.asyncio
+async def test_append_spotify_sections_prunes_existing_sections(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    conn = AsyncMock()
+    updater = ContextDocumentUpdater(DummyPool(conn))
+
+    original_doc = (
+        "## BASE\n\n=== SPOTIFY: Old ===\nName: Old\nSpotify URL: https://old\n"
+        "\n\n=== HEADLINER ===\nName: Old\nSpotify URL: https://old"
+    )
+
+    monkeypatch.setattr(
+        updater_module,
+        "append_spotify_section",
+        lambda doc, name, data: doc + f"\n=== SPOTIFY: {name} ===",
+    )
+
+    enriched_entities = [
+        {
+            "name": "New Artist",
+            "entity_type": "musical_performer",
+            "importance_score": 0.9,
+            "spotify": {"url": SPOTIFY_URL},
+        }
+    ]
+
+    updated_doc, count = await updater.append_spotify_sections(
+        poster_id=POSTER_ID,
+        context_document=original_doc,
+        enriched_entities=enriched_entities,
+    )
+
+    assert count == 1
+    assert "SPOTIFY: Old" not in updated_doc
+    assert "HEADLINER ===" in updated_doc
+
+
+@pytest.mark.asyncio
 async def test_append_spotify_sections_skips_persist_when_no_urls() -> None:
     conn = AsyncMock()
     updater = ContextDocumentUpdater(DummyPool(conn))

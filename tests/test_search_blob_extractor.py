@@ -193,6 +193,24 @@ class TestMarkdownFieldExtractor:
         assert venue.name is None
         assert venue.address is None
 
+    def test_extract_ticketing_url_accepts_tickets_label(self) -> None:
+        """Ticketing extraction should accept alternate labels."""
+        extractor = MarkdownFieldExtractor()
+        content = "- **Tickets:** https://tickets.example.com/event/123"
+
+        result = extractor.extract_ticketing_url(content)
+
+        assert result == "https://tickets.example.com/event/123"
+
+    def test_extract_ticketing_url_accepts_buy_tickets_label(self) -> None:
+        """Ticketing extraction should accept Buy Tickets label."""
+        extractor = MarkdownFieldExtractor()
+        content = "- **Buy Tickets:** https://tickets.example.com/event/456"
+
+        result = extractor.extract_ticketing_url(content)
+
+        assert result == "https://tickets.example.com/event/456"
+
     def test_extract_city_from_address_nl_format(self) -> None:
         """Dutch postal format should extract city correctly."""
         extractor = MarkdownFieldExtractor()
@@ -395,6 +413,21 @@ class TestSearchBlobBuilder:
         assert blob.event_type is None
         assert blob.ticketing_url is not None
         assert blob.full_text != ""
+
+    def test_build_extracts_event_type_field(self) -> None:
+        """Event Type field should populate event_type and type_tags."""
+        builder = SearchBlobBuilder()
+
+        script = """# Art Workshop
+
+- **Date:** 12 March 2026
+- **Event Type:** Workshop
+"""
+
+        blob = builder.build(script)
+
+        assert blob.event_type == "Workshop"
+        assert "workshop" in blob.type_tags
 
     def test_build_program_participants_fallback(self) -> None:
         """Program participants should populate artists when no links exist."""

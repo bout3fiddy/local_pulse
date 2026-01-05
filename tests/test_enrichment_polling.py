@@ -67,13 +67,12 @@ class TestEnrichmentPoller:
 
     @pytest.mark.asyncio
     async def test_polls_until_enriched(self, mock_db_pool):
-        """Test that polling continues until status becomes enriched."""
+        """Test that polling continues until status becomes ready."""
         pool, conn = mock_db_pool
 
         conn.fetchrow.side_effect = [
+            {"status": "pending"},
             {"status": "pending_enrichment"},
-            {"status": "pending_enrichment"},
-            {"status": "enriched"},
             {"title": "Festival", "venue_name": "Stadium"},
         ]
 
@@ -89,7 +88,7 @@ class TestEnrichmentPoller:
         """Test that polling returns incomplete after timeout."""
         pool, conn = mock_db_pool
 
-        conn.fetchrow.return_value = {"status": "pending_enrichment"}
+        conn.fetchrow.return_value = {"status": "pending"}
 
         with patch("apps.ingestion.api.enrichment_poller.asyncio.sleep", new_callable=AsyncMock):
             poller = EnrichmentPoller(pool, poll_interval=0.05, timeout=0.1)
@@ -166,11 +165,11 @@ class TestEnrichmentPoller:
         """Test that wait_time correctly tracks elapsed polling time."""
         pool, conn = mock_db_pool
 
-        # Return pending twice, then enriched
+        # Return pending twice, then pending_enrichment
         conn.fetchrow.side_effect = [
+            {"status": "pending"},
+            {"status": "pending"},
             {"status": "pending_enrichment"},
-            {"status": "pending_enrichment"},
-            {"status": "enriched"},
             {"title": "Test Event", "venue_name": "Test Venue"},
         ]
 

@@ -50,6 +50,7 @@ async def upload_file_with_auth(
     filename: str = "file",
     content_type: str = "application/octet-stream",
     target_url: str | None = None,
+    params: dict[str, Any] | None = None,
 ) -> httpx.Response:
     """
     Upload a file to a URL with GCP authentication headers.
@@ -65,7 +66,7 @@ async def upload_file_with_auth(
     auth_url = target_url or url.rsplit("/", 1)[0]  # Use base URL for auth
     headers = get_gcp_auth_headers(auth_url)
     files = {"file": (filename, file_content, content_type)}
-    return await client.post(url, files=files, headers=headers)
+    return await client.post(url, files=files, headers=headers, params=params)
 
 
 class HttpRequestError(Exception):

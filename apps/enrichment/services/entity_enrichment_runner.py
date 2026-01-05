@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any
 
@@ -13,6 +14,15 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_IMPORTANCE_SCORE = 0.5
 DEFAULT_CONFIDENCE = 0.9
+DESCRIPTION_PROVIDER_PRIORITY = (
+    "wikipedia",
+    "spotify",
+    "website_metadata",
+    "event_platform",
+    "instagram",
+    "bandcamp",
+    "soundcloud",
+)
 
 
 class EntityEnrichmentRunner:
@@ -91,6 +101,7 @@ class EntityEnrichmentRunner:
                     "spotify": enriched_data.get("spotify", {}),
                     "social_media": enriched_data.get("social_media", {}),
                     "google_places": enriched_data.get("google_places", {}),
+                    "known_urls": enriched_data.get("known_urls", {}),
                     "search_query": entity.get("search_query", entity_name),
                     "from_cache": enriched_data["from_cache"],
                 }
@@ -153,7 +164,6 @@ class EntityEnrichmentRunner:
         stage: str | None = None,
         search_context: str = "",
     ) -> dict[str, Any]:
-        _ = region, location_hint, user_provided_urls, search_context
         entity_type = entity.get("entity_type", "")
         enriched: dict[str, Any] = {
             "description": "",
@@ -162,6 +172,7 @@ class EntityEnrichmentRunner:
             "google_places": {},
             "known_urls": {},
         }
+        description_candidates: dict[str, str] = {}
 
         known_urls = entity.get("known_urls", {})
         if isinstance(known_urls, dict):
@@ -173,14 +184,31 @@ class EntityEnrichmentRunner:
 
         providers = self._provider_registry.get_providers_for(entity_type)
 
-        for provider in providers:
+        entity_payload = dict(entity)
+        if location_hint:
+            entity_payload["location_hint"] = location_hint
+        if user_provided_urls:
+            entity_payload["user_provided_urls"] = user_provided_urls
+        if search_context:
+            entity_payload["search_context"] = search_context
+        entity_payload["region"] = region
+
+        tasks = [
+            provider.enrich(
+                entity_payload,
+                poster_id=poster_id,
+                run_id=run_id,
+                stage=stage,
+            )
+            for provider in providers
+        ]
+
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+
+        for provider, result in zip(providers, results, strict=False):
             try:
-                result = await provider.enrich(
-                    entity,
-                    poster_id=poster_id,
-                    run_id=run_id,
-                    stage=stage,
-                )
+                if isinstance(result, Exception):
+                    raise result
 
                 if result is None:
                     continue
@@ -210,10 +238,18 @@ class EntityEnrichmentRunner:
                     if url:
                         enriched["social_media"]["wikipedia"] = url
 
-                if result.description and not enriched["description"]:
-                    enriched["description"] = result.description
+                if result.description:
+                    description_candidates[result.provider_name] = result.description
 
             except Exception as exc:
                 logger.warning("Provider %s failed: %s", provider.provider_name, exc)
+
+        if description_candidates:
+            for provider_name in DESCRIPTION_PROVIDER_PRIORITY:
+                if provider_name in description_candidates:
+                    enriched["description"] = description_candidates[provider_name]
+                    break
+            if not enriched["description"]:
+                enriched["description"] = next(iter(description_candidates.values()))
 
         return enriched
