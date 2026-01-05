@@ -14,7 +14,7 @@ TUESDAY 7 APRIL
 CIVIC LAB
 
 ## ENTITIES
-- Dr. Hana Vermeer (visual_artist, 85% confidence)
+- Dr. Hana Vermeer (speaker, 85% confidence)
   Climate researcher and public speaker.
   website: https://hanavermeer.example.com
 - Utrecht Green Collective (organization, 70% confidence)

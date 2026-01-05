@@ -366,7 +366,6 @@ class CostCalculator:
             raise CostCalculationError(f"Failed to calculate Spotify cost: {e}") from e
 
     @staticmethod
-    @staticmethod
     def calculate_firecrawl_cost(
         operation_type: str = "scrape",
         pages: int = 1,

@@ -413,7 +413,7 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         scraped_content: str,
         event_page_content: str,
         metadata: dict[str, Any],
-    ) -> ScrapeBatchResult:
+    ) -> str:
         """Build comprehensive context document from vision results and metadata."""
         logger.info("📋 Building comprehensive Context Document...")
         from apps.enrichment.context.context_document import build_context_document

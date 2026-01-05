@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 import httpx
 import pytest
 
@@ -14,30 +12,7 @@ from apps.enrichment.services.non_music_providers import (
     WebsiteMetadataEnrichmentProvider,
     WikipediaEnrichmentProvider,
 )
-
-
-class DummyAsyncClient:
-    def __init__(self, response: httpx.Response) -> None:
-        self._response = response
-
-    async def get(self, url: str) -> httpx.Response:
-        return self._response
-
-
-class DummyAsyncContext:
-    def __init__(self, response: httpx.Response) -> None:
-        self._response = response
-
-    async def __aenter__(self) -> DummyAsyncClient:
-        return DummyAsyncClient(self._response)
-
-    async def __aexit__(
-        self,
-        exc_type: type[BaseException] | None,
-        exc: BaseException | None,
-        tb: Any | None,
-    ) -> bool:
-        return False
+from apps.shared.url_validator import URLValidationError
 
 
 @pytest.mark.asyncio
@@ -57,10 +32,13 @@ async def test_website_metadata_provider_extracts_meta(monkeypatch: pytest.Monke
         request=httpx.Request("GET", "https://example.com"),
     )
 
+    async def mock_safe_fetch(url: str, **kwargs: object) -> httpx.Response:
+        return response
+
     monkeypatch.setattr(
         non_music_providers,
-        "async_http_client",
-        lambda timeout: DummyAsyncContext(response),
+        "async_safe_fetch",
+        mock_safe_fetch,
     )
 
     provider = WebsiteMetadataEnrichmentProvider(timeout=1.0)
@@ -75,6 +53,34 @@ async def test_website_metadata_provider_extracts_meta(monkeypatch: pytest.Monke
     assert result is not None
     assert result.provider_data["title"] == "Local Collective"
     assert "community organizers" in result.provider_data["description"].lower()
+
+
+@pytest.mark.asyncio
+async def test_website_metadata_provider_handles_ssrf_validation_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify that URLValidationError (SSRF protection) is handled gracefully."""
+
+    async def mock_safe_fetch_raises(url: str, **kwargs: object) -> httpx.Response:
+        raise URLValidationError("URL points to a restricted IP address")
+
+    monkeypatch.setattr(
+        non_music_providers,
+        "async_safe_fetch",
+        mock_safe_fetch_raises,
+    )
+
+    provider = WebsiteMetadataEnrichmentProvider(timeout=1.0)
+    entity = {
+        "name": "Malicious Entity",
+        "entity_type": "organization",
+        "known_urls": {"website": "http://169.254.169.254/latest/meta-data/"},
+    }
+
+    result = await provider.enrich(entity)
+
+    # Should return None gracefully, not raise an exception
+    assert result is None
 
 
 @pytest.mark.asyncio
@@ -118,13 +124,18 @@ async def test_wikipedia_provider_returns_summary(monkeypatch: pytest.MonkeyPatc
         request=httpx.Request("GET", "https://en.wikipedia.org/api/rest_v1/page/summary/Test"),
     )
 
+    async def mock_safe_fetch(url: str, **kwargs: object) -> httpx.Response:
+        return response
+
     monkeypatch.setattr(
         non_music_providers,
-        "async_http_client",
-        lambda timeout: DummyAsyncContext(response),
+        "async_safe_fetch",
+        mock_safe_fetch,
     )
 
-    provider = WikipediaEnrichmentProvider(api_url="https://en.wikipedia.org/api/rest_v1/page/summary")
+    provider = WikipediaEnrichmentProvider(
+        api_url="https://en.wikipedia.org/api/rest_v1/page/summary"
+    )
     entity = {"name": "Test", "entity_type": "organization"}
 
     result = await provider.enrich(entity)
@@ -133,7 +144,35 @@ async def test_wikipedia_provider_returns_summary(monkeypatch: pytest.MonkeyPatc
     assert "Sample summary" in result.description
 
 
+@pytest.mark.asyncio
+async def test_wikipedia_provider_handles_ssrf_validation_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify that URLValidationError (SSRF protection) is handled gracefully for Wikipedia."""
+
+    async def mock_safe_fetch_raises(url: str, **kwargs: object) -> httpx.Response:
+        raise URLValidationError("URL points to a restricted IP address")
+
+    monkeypatch.setattr(
+        non_music_providers,
+        "async_safe_fetch",
+        mock_safe_fetch_raises,
+    )
+
+    provider = WikipediaEnrichmentProvider(
+        api_url="https://en.wikipedia.org/api/rest_v1/page/summary"
+    )
+    entity = {"name": "Test Entity", "entity_type": "organization"}
+
+    result = await provider.enrich(entity)
+
+    # Should return None gracefully, not raise an exception
+    assert result is None
+
+
 def test_wikipedia_provider_skips_musical_entities() -> None:
-    provider = WikipediaEnrichmentProvider(api_url="https://en.wikipedia.org/api/rest_v1/page/summary")
+    provider = WikipediaEnrichmentProvider(
+        api_url="https://en.wikipedia.org/api/rest_v1/page/summary"
+    )
 
     assert provider.can_enrich("musical_performer") is False
