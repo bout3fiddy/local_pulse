@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import sys
+from typing import Literal
 
 from pydantic import AliasChoices, Field, computed_field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -62,7 +63,6 @@ DEFAULT_BATCH_SIZE = 40
 DEFAULT_POLLING_INTERVAL_SECONDS = 60
 DEFAULT_SPOTIFY_TIMEOUT_SECONDS = 30
 DEFAULT_COMPILER_MAX_TOKENS = 3000
-DEFAULT_CONSOLIDATION_MAX_TOKENS = 1400
 DEFAULT_SCRAPER_MAX_TOKENS = 1200
 DEFAULT_VISION_MAX_TOKENS = 2500
 DEFAULT_WIKIPEDIA_TIMEOUT_SECONDS = 6.0
@@ -83,6 +83,17 @@ DEFAULT_ENRICHMENT_TIMEOUT_SECONDS = 60.0
 DEFAULT_TIMEZONE = "UTC"
 DEFAULT_CURRENCY = "USD"
 DEFAULT_GCP_PROJECT_ID = "local-dev-project"
+DEFAULT_CONSENT_COOKIE_NAME = "localpulse_consent"
+DEFAULT_CONSENT_COOKIE_SAMESITE: Literal["lax", "strict", "none"] = "lax"
+DEFAULT_CONSENT_COOKIE_SECURE = True
+DEFAULT_CONSENT_COOKIE_PATH = "/"
+SECONDS_PER_MINUTE = 60
+MINUTES_PER_HOUR = 60
+HOURS_PER_DAY = 24
+CONSENT_COOKIE_MAX_AGE_DAYS = 180
+DEFAULT_CONSENT_COOKIE_MAX_AGE_SECONDS = (
+    SECONDS_PER_MINUTE * MINUTES_PER_HOUR * HOURS_PER_DAY * CONSENT_COOKIE_MAX_AGE_DAYS
+)
 
 
 def _default_poster_storage_dir() -> str:
@@ -179,6 +190,45 @@ class Settings(BaseSettings):
     model_service_url: str = Field(
         "",
         description="Model service base URL (empty disables model calls).",
+    )
+
+    # ---------------------------------------------------------------------
+    # Consent cookie configuration
+    # ---------------------------------------------------------------------
+
+    consent_cookie_name: str = Field(
+        DEFAULT_CONSENT_COOKIE_NAME,
+        description="Cookie name used to store consent token.",
+        min_length=1,
+        max_length=128,
+        validation_alias=AliasChoices("CONSENT_COOKIE_NAME", "CONSENT_COOKIE"),
+    )
+    consent_cookie_max_age_seconds: int = Field(
+        DEFAULT_CONSENT_COOKIE_MAX_AGE_SECONDS,
+        description="Consent cookie max-age in seconds.",
+        gt=0,
+        validation_alias="CONSENT_COOKIE_MAX_AGE_SECONDS",
+    )
+    consent_cookie_samesite: Literal["lax", "strict", "none"] = Field(
+        DEFAULT_CONSENT_COOKIE_SAMESITE,
+        description="SameSite policy for consent cookie.",
+        validation_alias="CONSENT_COOKIE_SAMESITE",
+    )
+    consent_cookie_secure: bool = Field(
+        DEFAULT_CONSENT_COOKIE_SECURE,
+        description="Whether the consent cookie is marked Secure.",
+        validation_alias="CONSENT_COOKIE_SECURE",
+    )
+    consent_cookie_domain: str | None = Field(
+        default=None,
+        description="Optional domain for consent cookie (defaults to host-only).",
+        validation_alias="CONSENT_COOKIE_DOMAIN",
+    )
+    consent_cookie_path: str = Field(
+        DEFAULT_CONSENT_COOKIE_PATH,
+        description="Path scope for consent cookie.",
+        min_length=1,
+        validation_alias="CONSENT_COOKIE_PATH",
     )
 
     # ---------------------------------------------------------------------
@@ -355,12 +405,6 @@ class Settings(BaseSettings):
         description="Max output tokens for compiler LLM calls (>=1).",
         ge=1,
         validation_alias=AliasChoices("COMPILER_MAX_TOKENS", "MAX_COMPILER_TOKENS"),
-    )
-    consolidation_max_tokens: int = Field(
-        DEFAULT_CONSOLIDATION_MAX_TOKENS,
-        description="Max output tokens for consolidation LLM calls (>=1).",
-        ge=1,
-        validation_alias=AliasChoices("CONSOLIDATION_MAX_TOKENS", "MAX_CONSOLIDATION_TOKENS"),
     )
     scraper_max_tokens: int = Field(
         DEFAULT_SCRAPER_MAX_TOKENS,

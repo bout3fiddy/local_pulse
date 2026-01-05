@@ -408,6 +408,9 @@ class PulseScriptCompiler:
 
             logger.info(f"   Context document: {len(context_doc)} chars")
 
+            # Load region for date parsing
+            region = await self.repository.load_poster_region(poster_id)
+
             # Build the full prompt
             full_prompt = f"{self.system_prompt}\n\n---\n\n## CONTEXT DOCUMENT\n\n{context_doc}"
             headliner_spotify_url = self._extract_headliner_spotify_url(context_doc)
@@ -437,13 +440,14 @@ class PulseScriptCompiler:
 
             logger.info(f"   Generated Pulse Script: {len(pulse_script)} chars")
 
-            await self.repository.store_pulse_script(poster_id, pulse_script)
-
-            # Extract and store search blob for event discovery
-            search_blob = extract_search_blob(pulse_script)
-            await self.repository.store_search_blob(poster_id, search_blob)
-
-            await self.repository.update_poster_status(poster_id, "compiled")
+            # Extract and store search blob + compilation metadata atomically
+            search_blob = extract_search_blob(pulse_script, region=region)
+            await self.repository.store_compilation_result(
+                poster_id,
+                pulse_script,
+                search_blob,
+                status="compiled",
+            )
 
             processing_time = time.time() - start_time
             logger.info(f"✅ Compilation complete ({processing_time:.2f}s)")

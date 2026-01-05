@@ -78,86 +78,107 @@ async function checkPosterStatus(posterId: string, token: string): Promise<Poste
 function StepProgress(props: StepProgressProps) {
   const [phase, setPhase] = createSignal<'uploading' | 'processing' | 'complete' | 'rejected'>('uploading');
   const [statusMessage, setStatusMessage] = createSignal('');
-  let pollInterval: ReturnType<typeof setInterval> | null = null;
+  let pollTimeout: ReturnType<typeof setTimeout> | null = null;
   let pollStartTime: number | null = null;
+  let pollingActive = true;
 
   onMount(async () => {
     await uploadPoster();
   });
 
   onCleanup(() => {
-    if (pollInterval) {
-      clearInterval(pollInterval);
+    pollingActive = false;
+    if (pollTimeout) {
+      clearTimeout(pollTimeout);
     }
   });
+
+  const scheduleNextPoll = (posterId: string, token: string) => {
+    if (!pollingActive) return;
+    if (pollTimeout) {
+      clearTimeout(pollTimeout);
+    }
+    pollTimeout = setTimeout(() => {
+      void pollOnce(posterId, token);
+    }, POLL_INTERVAL_MS);
+  };
+
+  const pollOnce = async (posterId: string, token: string) => {
+    if (!pollingActive) return;
+
+    try {
+      const status = await checkPosterStatus(posterId, token);
+
+      if (!pollingActive) return;
+
+      if (status.status === 'pending_enrichment') {
+        props.onUpdate({ progress: 70 });
+        setStatusMessage('analyzing and enriching event data...');
+      } else if (status.status === 'enriched') {
+        props.onUpdate({ progress: 90 });
+        setStatusMessage('finalizing poster card...');
+      } else if (status.status === 'compiled') {
+        // Success!
+        setPhase('complete');
+        props.onUpdate({ progress: 100, uploading: false });
+        dispatchPosterPublished(status.poster_id);
+        void submitUploadCompletedTelemetry(status.poster_id);
+
+        // Delete draft on successful upload
+        if (props.draftId) {
+          try {
+            await deleteDraft(props.draftId);
+          } catch {
+            // Draft deletion failed - not critical
+          }
+          props.onDraftRemoved(props.draftId);
+        }
+
+        props.onUpdate({ draftId: null });
+        props.onNext();
+        return;
+      } else if (status.is_rejected) {
+        // Poster was rejected
+        setPhase('rejected');
+        props.onUpdate({
+          error: status.rejection_reason || 'Poster was rejected',
+          uploading: false,
+        });
+        return;
+      } else if (status.is_failed || status.status === 'failed') {
+        props.onUpdate({
+          error: status.failed_reason || 'Upload failed during enrichment.',
+          uploading: false,
+        });
+        return;
+      }
+
+      if (pollStartTime && Date.now() - pollStartTime > MAX_POLL_TIME_MS) {
+        props.onUpdate({
+          error: 'Processing is taking longer than expected. Your poster will be processed in the background.',
+          uploading: false,
+        });
+        return;
+      }
+    } catch {
+      // Status check failed - retrying is safe because uploads can be transiently unavailable.
+      if (pollStartTime && Date.now() - pollStartTime > MAX_POLL_TIME_MS) {
+        props.onUpdate({
+          error: 'Processing is taking longer than expected. Your poster will be processed in the background.',
+          uploading: false,
+        });
+        return;
+      }
+    }
+
+    scheduleNextPoll(posterId, token);
+  };
 
   const startPolling = (posterId: string, token: string) => {
     pollStartTime = Date.now();
     setPhase('processing');
     props.onUpdate({ progress: 50 });
-
-    pollInterval = setInterval(async () => {
-      try {
-        const status = await checkPosterStatus(posterId, token);
-
-        // Update progress based on status
-        if (status.status === 'pending_enrichment') {
-          props.onUpdate({ progress: 70 });
-          setStatusMessage('analyzing and enriching event data...');
-        } else if (status.status === 'enriched') {
-          props.onUpdate({ progress: 90 });
-          setStatusMessage('finalizing poster card...');
-        } else if (status.status === 'compiled') {
-          // Success!
-          if (pollInterval) clearInterval(pollInterval);
-          setPhase('complete');
-          props.onUpdate({ progress: 100, uploading: false });
-          dispatchPosterPublished(status.poster_id);
-          void submitUploadCompletedTelemetry(status.poster_id);
-
-          // Delete draft on successful upload
-          if (props.draftId) {
-            try {
-              await deleteDraft(props.draftId);
-            } catch {
-              // Draft deletion failed - not critical
-            }
-            props.onDraftRemoved(props.draftId);
-          }
-
-          props.onUpdate({ draftId: null });
-          props.onNext();
-          return;
-        } else if (status.is_rejected) {
-          // Poster was rejected
-          if (pollInterval) clearInterval(pollInterval);
-          setPhase('rejected');
-          props.onUpdate({
-            error: status.rejection_reason || 'Poster was rejected',
-            uploading: false,
-          });
-          return;
-        } else if (status.is_failed || status.status === 'failed') {
-          if (pollInterval) clearInterval(pollInterval);
-          props.onUpdate({
-            error: status.failed_reason || 'Upload failed during enrichment.',
-            uploading: false,
-          });
-          return;
-        }
-
-        // Check for timeout
-        if (pollStartTime && Date.now() - pollStartTime > MAX_POLL_TIME_MS) {
-          if (pollInterval) clearInterval(pollInterval);
-          props.onUpdate({
-            error: 'Processing is taking longer than expected. Your poster will be processed in the background.',
-            uploading: false,
-          });
-        }
-      } catch {
-        // Status check failed - continue polling, might be temporary
-      }
-    }, POLL_INTERVAL_MS);
+    scheduleNextPoll(posterId, token);
   };
 
   const uploadPoster = async () => {

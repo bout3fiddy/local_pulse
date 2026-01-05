@@ -57,7 +57,6 @@ function PosterImage(props: PosterImageProps) {
 
         <DateBadge
           datetime={props.event.event_datetime}
-          datetimes={props.event.event_datetimes}
           showTba
           size={props.dateBadgeSize}
         />
@@ -68,17 +67,9 @@ function PosterImage(props: PosterImageProps) {
           </div>
         </Show>
 
-        <Show when={eventType() || props.event.is_multi_day || props.event.is_recurring}>
+        <Show when={eventType()}>
           <div class="type-badge">
-            <Show when={props.event.is_recurring}>
-              <span class="tag tag-recurring">RECURRING</span>
-            </Show>
-            <Show when={props.event.is_multi_day && !props.event.is_recurring}>
-              <span class="tag tag-multi-day">MULTI-DAY</span>
-            </Show>
-            <Show when={eventType()}>
-              <span class="tag">{eventType()!.toUpperCase()}</span>
-            </Show>
+            <span class="tag">{eventType()!.toUpperCase()}</span>
           </div>
         </Show>
       </div>

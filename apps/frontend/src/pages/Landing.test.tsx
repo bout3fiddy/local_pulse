@@ -89,8 +89,10 @@ vi.mock('@/components/SearchModal', () => ({
   default: (props: {
     open: boolean;
     query: string;
+    useLocation?: boolean;
     onInput: (value: string) => void;
     onSubmit: () => void;
+    onUseLocationChange?: (enabled: boolean) => void;
   }) =>
     props.open ? (
       <div>

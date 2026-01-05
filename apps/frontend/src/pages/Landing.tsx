@@ -177,10 +177,8 @@ function Landing() {
 
       <ConsentBanner
         open={consent.showConsentBanner()}
-        onKeepMinimal={consent.keepMinimal}
         onEnableRicher={consent.enableRicher}
         onOptOut={consent.optOut}
-        onDismiss={consent.dismissBanner}
       />
 
       <Show when={expandedEvent()}>

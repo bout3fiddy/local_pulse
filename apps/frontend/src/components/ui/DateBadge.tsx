@@ -3,13 +3,12 @@ import { getDateBadgeData } from '@/utils/date';
 
 interface DateBadgeProps {
   datetime: string | null;
-  datetimes: string[] | null;
   showTba?: boolean;
   size?: 'default' | 'sm';
 }
 
 function DateBadge(props: DateBadgeProps) {
-  const data = createMemo(() => getDateBadgeData(props.datetime, props.datetimes));
+  const data = createMemo(() => getDateBadgeData(props.datetime));
 
   return (
     <Show
@@ -24,19 +23,12 @@ function DateBadge(props: DateBadgeProps) {
         </Show>
       }
     >
-      <div class={`date-badge ${props.size === 'sm' ? 'date-badge--sm' : ''} ${data().isMultiDate ? 'has-multiple-dates' : ''}`}>
+      <div class={`date-badge ${props.size === 'sm' ? 'date-badge--sm' : ''}`}>
         <div class="date-badge-inner">
           <div class="flex flex-col items-center">
-            <span class="date-badge-month">{data().dates[0].month}</span>
-            <span class="date-badge-day">{data().dates[0].day}</span>
+            <span class="date-badge-month">{data().date?.month}</span>
+            <span class="date-badge-day">{data().date?.day}</span>
           </div>
-          <Show when={data().isMultiDate}>
-            <span class="date-badge-separator">-</span>
-            <div class="flex flex-col items-center">
-              <span class="date-badge-month">{data().dates[1].month}</span>
-              <span class="date-badge-day">{data().dates[1].day}</span>
-            </div>
-          </Show>
         </div>
       </div>
     </Show>

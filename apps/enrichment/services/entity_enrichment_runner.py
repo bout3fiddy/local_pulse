@@ -6,6 +6,7 @@ import asyncio
 import logging
 from typing import Any
 
+from apps.enrichment.extractors.spotify_errors import SpotifyResponseError
 from apps.enrichment.protocols import EnrichmentProviderRegistry
 from apps.enrichment.services.entity_cache import EntityCache
 from apps.enrichment.services.entity_validator import EntityValidator
@@ -207,6 +208,8 @@ class EntityEnrichmentRunner:
 
         for provider, result in zip(providers, results, strict=False):
             try:
+                if isinstance(result, SpotifyResponseError):
+                    raise result
                 if isinstance(result, Exception):
                     raise result
 
@@ -241,6 +244,13 @@ class EntityEnrichmentRunner:
                 if result.description:
                     description_candidates[result.provider_name] = result.description
 
+            except SpotifyResponseError as exc:
+                logger.error(
+                    "Provider %s response schema invalid: %s",
+                    provider.provider_name,
+                    exc,
+                )
+                raise
             except Exception as exc:
                 logger.warning("Provider %s failed: %s", provider.provider_name, exc)
 

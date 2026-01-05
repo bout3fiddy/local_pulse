@@ -73,9 +73,8 @@ def mock_repository() -> MagicMock:
     repo.load_context_document = AsyncMock(
         return_value="# Test Context Document\n\nEvent details here."
     )
-    repo.store_pulse_script = AsyncMock()
-    repo.store_search_blob = AsyncMock()
-    repo.update_poster_status = AsyncMock()
+    repo.load_poster_region = AsyncMock(return_value=None)
+    repo.store_compilation_result = AsyncMock()
     return repo
 
 
@@ -320,8 +319,7 @@ class TestPulseScriptCompilerCompile:
         assert result.poster_id == "test-poster-123"
         assert result.pulse_script is not None
         assert result.error is None
-        mock_repository.store_pulse_script.assert_called_once()
-        mock_repository.update_poster_status.assert_called_once_with("test-poster-123", "compiled")
+        mock_repository.store_compilation_result.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_compile_skips_already_compiled(
@@ -345,7 +343,7 @@ class TestPulseScriptCompilerCompile:
         # LLM should not be called
         mock_llm_client.generate_text_async.assert_not_called()
         # Storage should not be called again
-        mock_repository.store_pulse_script.assert_not_called()
+        mock_repository.store_compilation_result.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_compile_with_force_recompiles(
@@ -369,7 +367,7 @@ class TestPulseScriptCompilerCompile:
         # LLM should be called for recompilation
         mock_llm_client.generate_text_async.assert_called_once()
         # Storage should be called with new script
-        mock_repository.store_pulse_script.assert_called_once()
+        mock_repository.store_compilation_result.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_compile_no_context_doc_returns_failure(
@@ -426,7 +424,7 @@ class TestPulseScriptCompilerCompile:
         mock_repository: MagicMock,
         mock_llm_client: MagicMock,
     ) -> None:
-        """Compile should store search blob after successful compilation."""
+        """Compile should store compilation output after successful compilation."""
         mock_llm_client.generate_text_async.return_value = "# Test Event\n\nEvent content."
 
         with patch(
@@ -436,7 +434,7 @@ class TestPulseScriptCompilerCompile:
             result = await compiler.compile("test-poster-123")
 
         assert result.success is True
-        mock_repository.store_search_blob.assert_called_once()
+        mock_repository.store_compilation_result.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_compile_passes_tracking_params(

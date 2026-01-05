@@ -3,14 +3,12 @@ Comprehensive Test Suite for EventRepository.
 
 Purpose:
     Tests the EventRepository class that handles event database operations
-    including storing events, date normalization, pricing normalization,
-    and series linking.
+    including storing events, date normalization, and pricing normalization.
 
 Test Coverage:
     - Store events (single and multi-day)
     - Date normalization to next occurrence
     - Pricing normalization (string, list, dict)
-    - Series linking
     - Event datetimes parsing
 """
 
@@ -152,7 +150,6 @@ class TestEventRepositoryStoreEvents:
         """Storing a single event should work correctly."""
         repo = EventRepository(mock_db_pool)
 
-        # Mock no existing series
         mock_db_pool._mock_conn.fetchrow.return_value = None
         # Mock count after insert
         mock_db_pool._mock_conn.fetchval.return_value = 1
@@ -203,36 +200,6 @@ class TestEventRepositoryStoreEvents:
         result = await repo.store_events("test-poster-id", events)
 
         assert result == 3
-
-    @pytest.mark.asyncio
-    async def test_preserve_existing_series(self, mock_db_pool):
-        """Existing series data should be preserved when requested."""
-        repo = EventRepository(mock_db_pool)
-
-        # Mock existing series
-        class MockRecord:
-            def __getitem__(self, key):
-                data = {
-                    "series_id": "existing-series-uuid",
-                    "series_name": "Weekly Jazz",
-                    "is_series_instance": True,
-                }
-                return data.get(key)
-
-        mock_db_pool._mock_conn.fetchrow.return_value = MockRecord()
-        mock_db_pool._mock_conn.fetchval.return_value = 1
-
-        events = [
-            {
-                "title": "Jazz Night",
-                "datetime": "2025-06-15T20:00:00Z",
-            }
-        ]
-
-        await repo.store_events("test-poster-id", events, preserve_series=True)
-
-        # Verify execute was called (INSERT statement)
-        assert mock_db_pool._mock_conn.execute.call_count >= 2
 
 
 class TestEventRepositoryPricingNormalization:
@@ -360,64 +327,3 @@ class TestEventRepositoryDatetimeParsing:
 
         assert len(result) == 1
         assert result[0] == primary
-
-
-class TestEventRepositorySeriesLinking:
-    """Test series linking functionality."""
-
-    @pytest.mark.asyncio
-    async def test_link_events_to_existing_series(self, mock_db_pool):
-        """Should link events to existing series."""
-        repo = EventRepository(mock_db_pool)
-
-        # Mock existing series found
-        class MockRecord:
-            def __getitem__(self, key):
-                return "existing-series-uuid" if key == "series_id" else None
-
-        mock_db_pool._mock_conn.fetchrow.return_value = MockRecord()
-
-        events = [{"is_series": True, "series_name": "Weekly Jazz"}]
-        venue = {"name": "Jazz Club"}
-
-        await repo.link_events_to_series("test-poster-id", events, venue)
-
-        # Should have called execute to update events
-        mock_db_pool._mock_conn.execute.assert_called()
-
-    @pytest.mark.asyncio
-    async def test_link_events_creates_new_series(self, mock_db_pool):
-        """Should create new series when none exists."""
-        repo = EventRepository(mock_db_pool)
-
-        # Mock no existing series
-        mock_db_pool._mock_conn.fetchrow.return_value = None
-
-        events = [{"is_series": True, "series_name": "New Series"}]
-
-        await repo.link_events_to_series("test-poster-id", events, None)
-
-        # Should have called execute to update events with new UUID
-        mock_db_pool._mock_conn.execute.assert_called()
-
-    @pytest.mark.asyncio
-    async def test_link_events_skips_non_series(self, mock_db_pool):
-        """Should skip events that aren't series."""
-        repo = EventRepository(mock_db_pool)
-
-        events = [{"is_series": False, "series_name": None}]
-
-        await repo.link_events_to_series("test-poster-id", events, None)
-
-        # Should not have called fetchrow to find series
-        mock_db_pool._mock_conn.fetchrow.assert_not_called()
-
-    @pytest.mark.asyncio
-    async def test_link_events_empty_list(self, mock_db_pool):
-        """Should handle empty events list gracefully."""
-        repo = EventRepository(mock_db_pool)
-
-        await repo.link_events_to_series("test-poster-id", [], None)
-
-        mock_db_pool._mock_conn.fetchrow.assert_not_called()
-        mock_db_pool._mock_conn.execute.assert_not_called()

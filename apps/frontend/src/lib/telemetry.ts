@@ -107,6 +107,7 @@ export interface TelemetryEventInput {
   route?: string | null;
   search?: SearchTelemetryInput;
   eventProperties?: Record<string, unknown> | null;
+  allowLocation?: boolean;
 }
 
 export async function submitTelemetryEvent(input: TelemetryEventInput): Promise<void> {
@@ -117,6 +118,7 @@ export async function submitTelemetryEvent(input: TelemetryEventInput): Promise<
   const eventName = input.eventName;
   const isBaselineEvent = BASELINE_EVENT_NAMES.has(eventName);
   const route = input.route ?? getRoute();
+  const allowLocation = input.allowLocation ?? false;
 
   if (!route) return;
   if (analyticsLevel === 'minimal' && !isBaselineEvent) return;
@@ -153,7 +155,7 @@ export async function submitTelemetryEvent(input: TelemetryEventInput): Promise<
         payload.error_message = input.search.errorMessage ?? null;
       }
 
-      if (shouldCollectLocation(consent) && LOCATION_EVENT_NAMES.has(eventName)) {
+      if (allowLocation && shouldCollectLocation(consent) && LOCATION_EVENT_NAMES.has(eventName)) {
         const location = await requestLocationSnapshot();
         payload.location = location
           ? {
@@ -175,12 +177,14 @@ export async function submitTelemetryEvent(input: TelemetryEventInput): Promise<
 
 export async function submitSearchTelemetry(
   input: SearchTelemetryInput,
-  consent: ConsentPreferences | null
+  consent: ConsentPreferences | null,
+  allowLocation: boolean = false
 ): Promise<void> {
   await submitTelemetryEvent({
     eventName: TELEMETRY_EVENT_NAMES.SEARCH_SUBMITTED,
     consent,
     search: input,
+    allowLocation,
   });
 }
 

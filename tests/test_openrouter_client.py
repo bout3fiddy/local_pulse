@@ -76,7 +76,7 @@ class TestResponseParser:
         parser = ResponseParser()
         response_data = {"usage": {}}
 
-        with pytest.raises(OpenRouterAPIError, match="No choices found"):
+        with pytest.raises(OpenRouterAPIError, match="Invalid response format"):
             parser.parse(response_data)
 
     def test_parse_handles_empty_content(self) -> None:
@@ -121,7 +121,7 @@ class TestResponseParser:
         parser = ResponseParser()
         response_data = {"invalid": "structure"}
 
-        with pytest.raises(OpenRouterAPIError, match="No choices found"):
+        with pytest.raises(OpenRouterAPIError, match="Invalid response format"):
             parser.parse(response_data)
 
 

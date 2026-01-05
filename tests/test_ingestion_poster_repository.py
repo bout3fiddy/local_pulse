@@ -8,6 +8,7 @@ import pytest
 
 from apps.ingestion.core.poster_repository import PosterRepository, STATUS_COMPILED
 from apps.ingestion.core.types import IngestionMetadata
+from apps.shared.constants import UNKNOWN_REGION
 
 
 @pytest.fixture
@@ -90,6 +91,39 @@ async def test_insert_poster_inserts_when_no_hash_conflict(
 
 
 @pytest.mark.asyncio
+async def test_insert_poster_derives_region_from_location_hint(
+    mock_db_pool: MagicMock,
+) -> None:
+    """Insert should persist derived region from location_hint."""
+    repository = PosterRepository(mock_db_pool, MagicMock())
+    mock_db_pool._mock_conn.fetchrow.side_effect = [
+        None,
+        {"poster_id": "poster-789", "status": "pending", "inserted": True},
+    ]
+
+    embedding = np.array([0.1, 0.2], dtype=np.float32)
+    metadata = IngestionMetadata(location_hint="Austin, United States")
+
+    with (
+        patch("apps.ingestion.core.poster_repository.register_pgvector", new=AsyncMock()),
+        patch("apps.ingestion.core.poster_repository.get_country_code", return_value="US"),
+    ):
+        await repository.insert_poster(
+            stored_path="gs://bucket/poster.jpg",
+            embedding=embedding,
+            qr_url=None,
+            metadata=metadata,
+            processing_time=1.0,
+            vision_model=None,
+            embedding_model="mobilenet",
+        )
+
+    insert_call = mock_db_pool._mock_conn.fetchrow.call_args_list[1]
+    args = insert_call.args
+    assert args[18] == "US"
+
+
+@pytest.mark.asyncio
 async def test_merge_metadata_if_missing_prefers_existing_values(
     mock_db_pool: MagicMock,
 ) -> None:
@@ -121,3 +155,4 @@ async def test_merge_metadata_if_missing_prefers_existing_values(
     assert args[5] == "Extra"
     assert args[6] == "https://tickets.example.com"
     assert args[7] == "original@example.com"
+    assert args[8] == UNKNOWN_REGION

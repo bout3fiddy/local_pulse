@@ -16,8 +16,8 @@ vi.mock('@/lib/consent', async (importOriginal) => {
   return {
     ...actual,
     buildConsentPreferences: (analytics: string, location: boolean) => ({ analytics, location }),
-    readConsentPreferences: () => null,
-    writeConsentPreferences: vi.fn(),
+    loadConsentPreferences: vi.fn().mockResolvedValue(null),
+    writeConsentPreferences: vi.fn().mockResolvedValue(null),
     clearAnonId: vi.fn(),
   };
 });
@@ -86,11 +86,13 @@ vi.mock('./landing/useLandingSearch', () => ({
     searchQuery: () => '',
     searchReady: () => false,
     searchFocus: () => false,
+    useLocation: () => false,
     setSearchFocus: vi.fn(),
     handleSearchInput: vi.fn(),
     handleSearchSubmit: vi.fn(),
     handleSearchClear: vi.fn(),
     handleSearchRetry: vi.fn(),
+    handleUseLocationChange: vi.fn(),
   }),
 }));
 

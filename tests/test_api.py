@@ -287,16 +287,17 @@ class TestPubsubPushHandler:
 
         response = client.post("/pubsub-push", json={"message": {"attributes": {}}})
 
-        assert response.status_code == HTTPStatus.OK
-        assert response.json() == {"status": "ignored", "reason": "missing_poster_id"}
+        assert response.status_code == HTTPStatus.BAD_REQUEST
+        assert response.json() == {"detail": "Invalid Pub/Sub payload"}
         assert worker.stats["failed"] == 0
         assert worker.stats["successful"] == 0
 
     def test_pubsub_push_handler_pipeline_failure_marks_failed(self, pubsub_client) -> None:
         client, service, worker = pubsub_client
 
+        poster_id = "11111111-1111-1111-1111-111111111111"
         service.run_pipeline.return_value = PipelineResult(
-            poster_id="poster-1",
+            poster_id=poster_id,
             success=False,
             stages_completed=[],
             stage_results={
@@ -312,7 +313,7 @@ class TestPubsubPushHandler:
 
         response = client.post(
             "/pubsub-push",
-            json={"message": {"attributes": {"poster_id": "poster-1"}}},
+            json={"message": {"attributes": {"poster_id": poster_id}}},
         )
 
         assert response.status_code == HTTPStatus.OK
@@ -324,8 +325,9 @@ class TestPubsubPushHandler:
     def test_pubsub_push_handler_partial_success_returns_partial(self, pubsub_client) -> None:
         client, service, worker = pubsub_client
 
+        poster_id = "22222222-2222-2222-2222-222222222222"
         service.run_pipeline.return_value = PipelineResult(
-            poster_id="poster-2",
+            poster_id=poster_id,
             success=False,
             stages_completed=[PipelineStage.VISION_ANALYSIS],
             stage_results={
@@ -346,7 +348,7 @@ class TestPubsubPushHandler:
 
         response = client.post(
             "/pubsub-push",
-            json={"message": {"attributes": {"poster_id": "poster-2"}}},
+            json={"message": {"attributes": {"poster_id": poster_id}}},
         )
 
         assert response.status_code == HTTPStatus.OK

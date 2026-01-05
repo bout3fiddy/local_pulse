@@ -55,7 +55,7 @@ from apps.enrichment.scrapers.website_scraper import (
 )
 from apps.enrichment.services.vision_storage import VisionStorageInput
 from apps.shared.constants import MIN_LIST_DISPLAY_LIMIT
-from apps.shared.entity_types import EntityType, PosterResultBase
+from apps.shared.entity_types import PosterResultBase
 from apps.shared.image_ingestor import ImageIngestor
 
 logger = logging.getLogger(__name__)
@@ -469,12 +469,6 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
                     location_hint=location_hint,
                     conn=conn,
                 )
-                await self.event_repo.link_events_to_series(
-                    poster_id,
-                    vision_result.get("events", []),
-                    venue_entity,
-                    conn=conn,
-                )
 
             storage_input = VisionStorageInput(
                 poster_id=poster_id,
@@ -573,11 +567,6 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
 
         Returns (venue_entity, venue_data) tuple.
         """
-        # Find venue entity from vision extraction
-        all_venue_entities = [
-            e for e in entities if EntityType.normalize(e.get("entity_type", "")).is_venue
-        ]
-
         venue_entity = self.venue_resolver.find_venue_entity(entities, location_hint, poster_text)
 
         # Fallback: Try extracting from Instagram handles or URLs
@@ -590,7 +579,6 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
             )
             if venue_entity:
                 logger.info(f"🔄 Fallback venue extraction: {venue_entity['name']}")
-                all_venue_entities.append(venue_entity)
 
         # External venue resolution is disabled; rely on user-selected autocomplete data.
         if venue_entity:

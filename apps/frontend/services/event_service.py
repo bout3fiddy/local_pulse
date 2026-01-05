@@ -8,7 +8,6 @@ of the web framework. Extracts business logic from route handlers.
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any
 from zoneinfo import ZoneInfo
 
 from apps.frontend.models import EventSummary
@@ -242,8 +241,6 @@ def matches_date_bucket(
     """
     Check if an event matches a date bucket filter.
 
-    Handles both regular events and recurring events.
-
     @type event: EventSummary
     @param event: Event to check
 
@@ -261,93 +258,25 @@ def matches_date_bucket(
 
     today_start = reference_time.replace(hour=0, minute=0, second=0, microsecond=0)
 
-    # Handle recurring events
-    if event.is_recurring and date_bucket in ("today", "this_week"):
-        return _recurring_matches_bucket(event.recurrence_pattern, date_bucket, reference_time)
-
-    # Collect all dates to check
-    dates_to_check: list[Any] = []
-
-    if event.event_datetime:
-        dates_to_check.append(event.event_datetime.date())
-
-    if event.event_datetimes:
-        for dt in event.event_datetimes:
-            if dt and hasattr(dt, "date"):
-                dates_to_check.append(dt.date())
-
-    if not dates_to_check:
+    if not event.event_datetime:
         return False
+
+    event_date = event.event_datetime.date()
 
     # Check bucket
     if date_bucket == "today":
-        return any(d == today_start.date() for d in dates_to_check)
+        return event_date == today_start.date()
 
     if date_bucket == "this_week":
         week_start, week_end = get_week_bounds(today_start, week_offset=0)
-        return any(week_start.date() <= d <= week_end.date() for d in dates_to_check)
+        return week_start.date() <= event_date <= week_end.date()
 
     if date_bucket == "next_week":
         week_start, week_end = get_week_bounds(today_start, week_offset=1)
-        return any(week_start.date() <= d <= week_end.date() for d in dates_to_check)
+        return week_start.date() <= event_date <= week_end.date()
 
     if date_bucket == "past":
-        return all(d < today_start.date() for d in dates_to_check)
-
-    return False
-
-
-def _recurring_matches_bucket(
-    recurrence_pattern: str | None,
-    date_bucket: str,
-    reference_time: datetime,
-) -> bool:
-    """
-    Check if a recurring event pattern matches a date bucket.
-
-    @type recurrence_pattern: Optional[str]
-    @param recurrence_pattern: Recurrence pattern (e.g., "every_tuesday", "weekly")
-
-    @type date_bucket: str
-    @param date_bucket: Date bucket ("today", "this_week", "next_week")
-
-    @type reference_time: datetime
-    @param reference_time: Reference time for comparison
-
-    @rtype: bool
-    @return: True if recurring event matches the bucket
-    """
-    if not recurrence_pattern:
-        return False
-
-    pattern_lower = recurrence_pattern.lower()
-    today_weekday = reference_time.weekday()  # 0=Monday, 6=Sunday
-
-    weekday_names = {
-        "monday": 0,
-        "tuesday": 1,
-        "wednesday": 2,
-        "thursday": 3,
-        "friday": 4,
-        "saturday": 5,
-        "sunday": 6,
-    }
-
-    if date_bucket == "today":
-        # Check if pattern matches today's weekday
-        for day_name, day_num in weekday_names.items():
-            if day_name in pattern_lower and today_weekday == day_num:
-                return True
-        # Weekly events match any day
-        if "weekly" in pattern_lower:
-            return True
-
-    elif date_bucket in ("this_week", "next_week"):
-        # Recurring events match week buckets if they occur on any weekday
-        if "weekly" in pattern_lower:
-            return True
-        if any(day in pattern_lower for day in weekday_names):
-            return True
+        return event_date < today_start.date()
 
     return False
 

@@ -24,6 +24,8 @@ NOTE: Web search (Exa) has been removed for cost optimization.
 
 import logging
 
+from apps.experimental.google_places_extractor import GooglePlacesExtractor
+
 from .base_extractor import (
     APIRequestError,
     BaseAPIExtractor,
@@ -31,7 +33,6 @@ from .base_extractor import (
     ExtractorError,
 )
 from .google_places_autocomplete_extractor import GooglePlacesAutocompleteExtractor
-from .google_places_extractor import GooglePlacesExtractor
 from .spotify_extractor import SpotifyExtractor
 from .spotify_result_parser import SpotifyResultParser
 from .spotify_token_manager import SpotifyConfigurationError, SpotifyTokenManager

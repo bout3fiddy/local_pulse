@@ -36,10 +36,12 @@ Design Principles:
 
 import logging
 import secrets
+from uuid import UUID
 
 import google.auth.transport.requests
 from fastapi import Depends, Header, HTTPException, Request
 from google.oauth2 import id_token
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from apps.enrichment.config import load_config
 from apps.enrichment.main import EnrichmentWorker
@@ -56,6 +58,26 @@ from apps.shared.settings import settings
 configure_logging()
 
 logger = logging.getLogger(__name__)
+
+
+class PubSubAttributes(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="ignore")
+    poster_id: UUID = Field(..., description="Poster UUID")
+
+
+class PubSubMessage(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid", populate_by_name=True)
+    attributes: PubSubAttributes
+    data: str | None = None
+    message_id: str | None = Field(default=None, alias="messageId")
+    publish_time: str | None = Field(default=None, alias="publishTime")
+
+
+class PubSubPushRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid", populate_by_name=True)
+    message: PubSubMessage
+    subscription: str | None = None
+    delivery_attempt: int | None = Field(default=None, alias="deliveryAttempt")
 
 
 # =============================================================================
@@ -313,13 +335,13 @@ async def pubsub_push_handler(
     """
     try:
         body = await request.json()
+        try:
+            payload = PubSubPushRequest.model_validate(body)
+        except ValidationError as exc:
+            logger.warning("⚠️  Invalid Pub/Sub payload: %s", exc)
+            raise HTTPException(status_code=400, detail="Invalid Pub/Sub payload") from exc
 
-        # Extract poster_id from Pub/Sub message attributes
-        poster_id = body.get("message", {}).get("attributes", {}).get("poster_id")
-
-        if not poster_id:
-            logger.warning("⚠️  Pub/Sub message missing poster_id attribute")
-            return {"status": "ignored", "reason": "missing_poster_id"}
+        poster_id = str(payload.message.attributes.poster_id)
 
         logger.info(f"📨 Received Pub/Sub message for poster_id={poster_id}")
 
@@ -347,6 +369,8 @@ async def pubsub_push_handler(
 
         return {"status": "partial", **result.to_dict()}
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"❌ Pub/Sub handler error: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e)) from e

@@ -23,7 +23,7 @@ from typing import Any
 from dateutil import parser as dateutil_parser
 from dateutil.parser import ParserError
 
-from apps.shared.constants import MONTHFIRST_REGIONS
+from apps.shared.constants import MONTHFIRST_REGIONS, UNKNOWN_REGION
 from apps.shared.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -162,9 +162,18 @@ def normalize_to_next_occurrence(
     return corrected_datetime
 
 
+def _resolve_dayfirst(region: str | None) -> bool:
+    region_value = (region or settings.default_region or "").strip().upper()
+    if not region_value or region_value == UNKNOWN_REGION.upper():
+        return False
+    return region_value not in MONTHFIRST_REGIONS
+
+
 def parse_date_to_iso(
     date_str: str,
     time_str: str | None = None,
+    *,
+    region: str | None = None,
 ) -> str | None:
     """
     Parse a date string to ISO format, optionally with time.
@@ -173,14 +182,14 @@ def parse_date_to_iso(
     @type date_str: str
     @param time_str: Optional time string (e.g., "20:00")
     @type time_str: Optional[str]
+    @param region: Optional region code for day-first/month-first parsing
     @return: ISO format datetime string or None if parsing fails
     @rtype: Optional[str]
     """
     if not date_str:
         return None
 
-    region = settings.default_region or ""
-    dayfirst = region.upper() not in MONTHFIRST_REGIONS if region else True
+    dayfirst = _resolve_dayfirst(region)
     dt = safe_date_parse(date_str, fuzzy=True, dayfirst=dayfirst)
     if dt is None:
         logger.debug(f"Could not parse date '{date_str}'")
@@ -196,7 +205,7 @@ def parse_date_to_iso(
     return dt.isoformat()
 
 
-def parse_multi_day_dates(date_str: str) -> list[str]:
+def parse_multi_day_dates(date_str: str, *, region: str | None = None) -> list[str]:
     """
     Parse multi-day date strings into a list of ISO date strings.
 
@@ -207,6 +216,7 @@ def parse_multi_day_dates(date_str: str) -> list[str]:
 
     @param date_str: Date string to parse
     @type date_str: str
+    @param region: Optional region code for day-first/month-first parsing
     @return: List of ISO date strings (YYYY-MM-DD format)
     @rtype: list[str]
     """
@@ -215,8 +225,7 @@ def parse_multi_day_dates(date_str: str) -> list[str]:
 
     dates: list[str] = []
 
-    region = settings.default_region or ""
-    dayfirst = region.upper() not in MONTHFIRST_REGIONS if region else True
+    dayfirst = _resolve_dayfirst(region)
 
     # Range pattern: "15-17 January 2025"
     range_match = re.match(r"(\d{1,2})\s*[-–]\s*(\d{1,2})\s+(\w+)\s+(\d{4})", date_str)
@@ -243,7 +252,7 @@ def parse_multi_day_dates(date_str: str) -> list[str]:
             return dates
 
     # Single date fallback
-    parsed = parse_date_to_iso(date_str)
+    parsed = parse_date_to_iso(date_str, region=region)
     if parsed:
         try:
             dt = datetime.fromisoformat(parsed.replace("Z", "+00:00"))
