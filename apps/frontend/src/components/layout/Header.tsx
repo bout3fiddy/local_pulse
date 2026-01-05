@@ -10,6 +10,7 @@ import { useMobile } from '@/hooks/useMobile';
 interface HeaderProps {
   searchActive?: boolean;
   onPublish?: () => void;
+  onPrivacySettings?: () => void;
 }
 
 function Header(props: HeaderProps) {
@@ -89,6 +90,7 @@ function Header(props: HeaderProps) {
                   displayName={displayName()}
                   avatarUrl={avatarUrl()}
                   onProfile={() => setShowOnboardingModal(true)}
+                  onPrivacySettings={() => props.onPrivacySettings?.()}
                   onSignOut={() => void signOut()}
                 />
               </Show>

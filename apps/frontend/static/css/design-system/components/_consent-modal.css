@@ -6,12 +6,40 @@
      ========================================== */
   .consent-actions {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    justify-content: flex-end;
+    justify-content: space-between;
     gap: 12px;
     padding: 16px 20px;
     border-top: 1px solid var(--color-border);
+  }
+
+  .consent-actions-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .consent-delete-btn {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-error, #dc2626);
+    background: none;
+    border: none;
+    padding: 8px 0;
+    cursor: pointer;
+    transition: opacity 0.15s ease;
+  }
+
+  .consent-delete-btn:hover {
+    opacity: 0.7;
+  }
+
+  .consent-delete-btn:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
   }
 
   /* ==========================================
@@ -131,15 +159,13 @@
   }
 
   .consent-option-help {
-    display: block;
+    grid-column: 2;
     font-size: 0.8rem;
+    line-height: 1.4;
     color: var(--color-fg-tertiary);
-    margin-top: 4px;
+    margin-top: 2px;
   }
 
-  .consent-row--actions {
-    align-items: center;
-  }
 
   /* ==========================================
      RESPONSIVE: TABLET (< 768px)

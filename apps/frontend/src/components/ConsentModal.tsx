@@ -1,9 +1,9 @@
 import { createEffect, createSignal } from 'solid-js';
 import { BaseModal, Button } from '@/components/ui';
-import type { AnalyticsLevel, ConsentPreferences } from '@/lib/consent';
+import type { ConsentPreferences } from '@/lib/consent';
 
 const CONSENT_COPY =
-  'Choose the level of anonymous analytics you are comfortable with. Minimal analytics are on by default, and richer analytics are opt-in. Location is only requested when you use location-dependent features.';
+  'We never share your data with third parties. Your data stays anonymous and you can delete it anytime.';
 
 interface ConsentModalProps {
   open: boolean;
@@ -16,14 +16,14 @@ interface ConsentModalProps {
 }
 
 function ConsentModal(props: ConsentModalProps) {
-  const [analyticsLevel, setAnalyticsLevel] = createSignal<AnalyticsLevel>(
-    props.preferences.analytics
+  const [analyticsEnabled, setAnalyticsEnabled] = createSignal(
+    props.preferences.analytics === 'full'
   );
   const [locationEnabled, setLocationEnabled] = createSignal(props.preferences.location);
 
   createEffect(() => {
     if (props.open) {
-      setAnalyticsLevel(props.preferences.analytics);
+      setAnalyticsEnabled(props.preferences.analytics === 'full');
       setLocationEnabled(props.preferences.location);
     }
   });
@@ -31,7 +31,7 @@ function ConsentModal(props: ConsentModalProps) {
   const handleSave = () => {
     props.onSave({
       ...props.preferences,
-      analytics: analyticsLevel(),
+      analytics: analyticsEnabled() ? 'full' : 'none',
       location: locationEnabled(),
     });
   };
@@ -40,95 +40,50 @@ function ConsentModal(props: ConsentModalProps) {
     <BaseModal
       open={props.open}
       onOpenChange={props.onOpenChange}
-      title="Privacy preferences"
+      title="Privacy settings"
       description={CONSENT_COPY}
       size="md"
-      scrollable
       footer={(
         <div class="consent-actions">
-          <Button variant="text" onClick={props.onReject}>Reject non-essential</Button>
-          <Button variant="ghost" onClick={handleSave}>Save choices</Button>
-          <Button onClick={props.onAcceptAll}>Accept all</Button>
+          <button
+            type="button"
+            class="consent-delete-btn"
+            onClick={props.onDeleteAnalytics}
+          >
+            Delete my data
+          </button>
+          <div class="consent-actions-right">
+            <Button variant="ghost" onClick={() => props.onOpenChange(false)}>Cancel</Button>
+            <Button onClick={handleSave}>Save</Button>
+          </div>
         </div>
       )}
     >
       <div class="consent-body">
         <div class="consent-row">
           <div class="consent-row-content">
-            <p class="consent-title">Essential cookies</p>
-            <p class="consent-description">Required for core site functionality.</p>
+            <p class="consent-title">Analytics</p>
+            <p class="consent-description">Help us improve with anonymous usage data.</p>
           </div>
-          <input type="checkbox" checked disabled aria-label="Essential cookies" />
+          <input
+            type="checkbox"
+            checked={analyticsEnabled()}
+            onInput={(event) => setAnalyticsEnabled(event.currentTarget.checked)}
+            aria-label="Analytics"
+          />
         </div>
 
         <div class="consent-row">
           <div class="consent-row-content">
-            <p class="consent-title">Analytics level</p>
-            <p class="consent-description">
-              Minimal analytics keep counts without a stable ID. Richer analytics add an
-              anonymous ID so we can measure retention and funnels.
-            </p>
-            <div class="consent-options" role="radiogroup" aria-label="Analytics level">
-              <label class="consent-option">
-                <input
-                  type="radio"
-                  name="analytics-level"
-                  value="minimal"
-                  checked={analyticsLevel() === 'minimal'}
-                  onInput={() => setAnalyticsLevel('minimal')}
-                />
-                <span class="consent-option-label">Keep minimal analytics</span>
-                <span class="consent-option-help">Anonymous counts only, no stable ID.</span>
-              </label>
-              <label class="consent-option">
-                <input
-                  type="radio"
-                  name="analytics-level"
-                  value="full"
-                  checked={analyticsLevel() === 'full'}
-                  onInput={() => setAnalyticsLevel('full')}
-                />
-                <span class="consent-option-label">Enable richer analytics</span>
-                <span class="consent-option-help">Adds an anonymous ID for DAU/MAU.</span>
-              </label>
-              <label class="consent-option">
-                <input
-                  type="radio"
-                  name="analytics-level"
-                  value="none"
-                  checked={analyticsLevel() === 'none'}
-                  onInput={() => setAnalyticsLevel('none')}
-                />
-                <span class="consent-option-label">Opt out of analytics</span>
-                <span class="consent-option-help">No analytics events are stored.</span>
-              </label>
-            </div>
-          </div>
-        </div>
-
-        <div class="consent-row">
-          <div class="consent-row-content">
-            <p class="consent-title">Use precise location</p>
-            <p class="consent-description">Shows events near you and enriches search results.</p>
+            <p class="consent-title">Precise location</p>
+            <p class="consent-description">Shows events near you.</p>
           </div>
           <input
             type="checkbox"
             checked={locationEnabled()}
             onInput={(event) => setLocationEnabled(event.currentTarget.checked)}
-            aria-label="Use precise location"
+            aria-label="Precise location"
           />
-        </div>
-
-        <div class="consent-row consent-row--actions">
-          <div class="consent-row-content">
-            <p class="consent-title">Delete analytics data</p>
-            <p class="consent-description">
-              Removes events tied to your current anonymous ID and resets analytics storage.
-            </p>
-          </div>
-          <Button variant="text" onClick={props.onDeleteAnalytics}>
-            Delete my analytics data
-          </Button>
         </div>
       </div>
     </BaseModal>
