@@ -1,13 +1,24 @@
 """Tests for SSRF-safe URL validation."""
 
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
 import pytest
 
-from apps.shared.url_validator import URLValidationError, validate_url_safe
+from apps.shared import url_validator
+from apps.shared.url_validator import URLValidationError, safe_fetch, validate_url_safe
+
+
+@dataclass
+class DummyResponse:
+    is_redirect: bool = False
+    is_permanent_redirect: bool = False
+    headers: dict[str, str] = field(default_factory=dict)
+    content: bytes = b""
 
 
 def test_validate_url_safe_blocks_encoded_private_ip(monkeypatch: pytest.MonkeyPatch) -> None:
-    from apps.shared import url_validator
-
     monkeypatch.setattr(url_validator, "ALLOW_LOCAL_URLS", False)
     monkeypatch.setattr(url_validator, "_resolve_hostname", lambda _hostname: ["127.0.0.1"])
 
@@ -21,8 +32,89 @@ def test_validate_url_safe_blocks_metadata_hostname() -> None:
 
 
 def test_validate_url_safe_allows_public_https(monkeypatch: pytest.MonkeyPatch) -> None:
-    from apps.shared import url_validator
-
     monkeypatch.setattr(url_validator, "_resolve_hostname", lambda _hostname: ["93.184.216.34"])
 
     assert validate_url_safe("https://example.com") == "https://example.com"
+
+
+def test_validate_url_safe_rejects_invalid_scheme() -> None:
+    with pytest.raises(URLValidationError, match="scheme"):
+        validate_url_safe("ftp://example.com")
+
+
+def test_validate_url_safe_requires_hostname() -> None:
+    with pytest.raises(URLValidationError, match="hostname"):
+        validate_url_safe("http:///path")
+
+
+def test_validate_url_safe_allows_public_ip(monkeypatch: pytest.MonkeyPatch) -> None:
+    def _fail_resolution(_hostname: str) -> list[str]:
+        raise AssertionError("Should not resolve hostname for literal IP")
+
+    monkeypatch.setattr(url_validator, "_resolve_hostname", _fail_resolution)
+
+    assert validate_url_safe("http://8.8.8.8") == "http://8.8.8.8"
+
+
+def test_validate_url_safe_blocks_private_resolution(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(url_validator, "_resolve_hostname", lambda _hostname: ["10.0.0.1"])
+
+    with pytest.raises(URLValidationError, match="restricted IP"):
+        validate_url_safe("http://example.com")
+
+
+def test_validate_url_safe_allows_localhost_when_enabled(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(url_validator, "ALLOW_LOCAL_URLS", True)
+    monkeypatch.setattr(url_validator, "_resolve_hostname", lambda _hostname: ["127.0.0.1"])
+
+    assert validate_url_safe("http://localhost") == "http://localhost"
+
+
+def test_safe_fetch_follows_relative_redirect(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[str] = []
+
+    def _fake_get(url: str, *args: object, **kwargs: object) -> DummyResponse:
+        calls.append(url)
+        if len(calls) == 1:
+            return DummyResponse(is_redirect=True, headers={"Location": "/next"})
+        return DummyResponse(content=b"ok")
+
+    monkeypatch.setattr(url_validator.requests, "get", _fake_get)
+
+    response = safe_fetch(
+        "https://example.com/start",
+        validator=lambda url: url,
+    )
+
+    assert response.content == b"ok"
+    assert calls == ["https://example.com/start", "https://example.com/next"]
+
+
+def test_safe_fetch_raises_on_missing_location(monkeypatch: pytest.MonkeyPatch) -> None:
+    def _fake_get(url: str, *args: object, **kwargs: object) -> DummyResponse:
+        return DummyResponse(is_redirect=True, headers={})
+
+    monkeypatch.setattr(url_validator.requests, "get", _fake_get)
+
+    with pytest.raises(URLValidationError, match="Location"):
+        safe_fetch(
+            "https://example.com/start",
+            validator=lambda url: url,
+            max_redirects=1,
+        )
+
+
+def test_safe_fetch_raises_on_too_many_redirects(monkeypatch: pytest.MonkeyPatch) -> None:
+    def _fake_get(url: str, *args: object, **kwargs: object) -> DummyResponse:
+        return DummyResponse(is_redirect=True, headers={"Location": "https://example.com/next"})
+
+    monkeypatch.setattr(url_validator.requests, "get", _fake_get)
+
+    with pytest.raises(URLValidationError, match="Too many redirects"):
+        safe_fetch(
+            "https://example.com/start",
+            validator=lambda url: url,
+            max_redirects=0,
+        )

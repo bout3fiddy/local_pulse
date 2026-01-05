@@ -13,7 +13,7 @@ function ConsentBanner(props: ConsentBannerProps) {
       <div class="consent-banner" role="region" aria-label="Analytics consent">
         <div class="consent-banner__content">
           <p class="consent-banner__copy">
-            We use anonymous analytics to improve your experience.
+            No third-party tracking. We collect minimal, non-identifying analytics to improve your experience.
           </p>
           <div class="consent-banner__actions">
             <Button size="sm" variant="secondary" onClick={props.onOptOut}>

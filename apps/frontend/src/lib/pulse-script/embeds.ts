@@ -59,7 +59,6 @@ export function renderSpotifyEmbed(url: string, options: SpotifyEmbedOptions = {
         width="100%"
         height="${height}"
         frameborder="0"
-        allowfullscreen=""
         allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
         loading="lazy"
       ></iframe>
@@ -77,8 +76,7 @@ export function renderYouTubeEmbed(url: string): string {
       <iframe
         src="https://www.youtube.com/embed/${escapeHtml(videoId)}"
         frameborder="0"
-        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-        allowfullscreen
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
         loading="lazy"
       ></iframe>
     </div>

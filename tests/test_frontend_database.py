@@ -11,6 +11,7 @@ from apps.frontend.database import Database
 async def test_get_all_events_filters_city_and_genre() -> None:
     db = Database()
     db.pool = MagicMock()
+    db._visual_test_mode = False
 
     event_queries = MagicMock()
     event_queries.fetch_event_rows = AsyncMock(return_value=[])
@@ -18,6 +19,7 @@ async def test_get_all_events_filters_city_and_genre() -> None:
     db._poster_repo = MagicMock()
     db._like_repo = MagicMock()
     db._profile_repo = MagicMock()
+    db._consent_repo = MagicMock()
     db._search_telemetry_repo = MagicMock()
 
     await db.get_all_events(
@@ -42,6 +44,7 @@ async def test_get_all_events_filters_city_and_genre() -> None:
 async def test_get_all_events_skips_missing_titles() -> None:
     db = Database()
     db.pool = MagicMock()
+    db._visual_test_mode = False
 
     rows = [
         {"poster_id": "1", "file_path": "storage/posters/one.jpg", "search_blob": {}},
@@ -58,6 +61,7 @@ async def test_get_all_events_skips_missing_titles() -> None:
     db._poster_repo = MagicMock()
     db._like_repo = MagicMock()
     db._profile_repo = MagicMock()
+    db._consent_repo = MagicMock()
     db._search_telemetry_repo = MagicMock()
 
     events = await db.get_all_events()
@@ -70,6 +74,7 @@ async def test_get_all_events_skips_missing_titles() -> None:
 async def test_get_event_by_slug_matches_exact_slug() -> None:
     db = Database()
     db.pool = MagicMock()
+    db._visual_test_mode = False
 
     row = {
         "poster_id": "poster-1",
@@ -84,6 +89,7 @@ async def test_get_event_by_slug_matches_exact_slug() -> None:
     db._poster_repo = MagicMock()
     db._like_repo = MagicMock()
     db._profile_repo = MagicMock()
+    db._consent_repo = MagicMock()
     db._search_telemetry_repo = MagicMock()
 
     detail = MagicMock()
@@ -98,6 +104,7 @@ async def test_get_event_by_slug_matches_exact_slug() -> None:
 async def test_get_event_by_slug_handles_collision_suffix() -> None:
     db = Database()
     db.pool = MagicMock()
+    db._visual_test_mode = False
 
     row = {
         "poster_id": "poster-2",
@@ -112,6 +119,7 @@ async def test_get_event_by_slug_handles_collision_suffix() -> None:
     db._poster_repo = MagicMock()
     db._like_repo = MagicMock()
     db._profile_repo = MagicMock()
+    db._consent_repo = MagicMock()
     db._search_telemetry_repo = MagicMock()
 
     detail = MagicMock()
@@ -126,6 +134,7 @@ async def test_get_event_by_slug_handles_collision_suffix() -> None:
 async def test_get_event_by_slug_returns_none_when_not_found() -> None:
     db = Database()
     db.pool = MagicMock()
+    db._visual_test_mode = False
 
     event_queries = MagicMock()
     event_queries.fetch_by_poster_prefix = AsyncMock(return_value=None)
@@ -134,6 +143,7 @@ async def test_get_event_by_slug_returns_none_when_not_found() -> None:
     db._poster_repo = MagicMock()
     db._like_repo = MagicMock()
     db._profile_repo = MagicMock()
+    db._consent_repo = MagicMock()
     db._search_telemetry_repo = MagicMock()
 
     result = await db.get_event_by_slug("utrecht", "missing-event")
@@ -145,6 +155,7 @@ async def test_get_event_by_slug_returns_none_when_not_found() -> None:
 async def test_get_all_events_filters_using_matches_date_bucket() -> None:
     db = Database()
     db.pool = MagicMock()
+    db._visual_test_mode = False
 
     rows = [
         {
@@ -165,6 +176,7 @@ async def test_get_all_events_filters_using_matches_date_bucket() -> None:
     db._poster_repo = MagicMock()
     db._like_repo = MagicMock()
     db._profile_repo = MagicMock()
+    db._consent_repo = MagicMock()
     db._search_telemetry_repo = MagicMock()
 
     def _fake_match(event, _bucket, reference_time=None):  # noqa: ANN001
@@ -181,9 +193,11 @@ async def test_get_all_events_filters_using_matches_date_bucket() -> None:
 async def test_toggle_like_inserts_when_not_liked() -> None:
     db = Database()
     db.pool = MagicMock()
+    db._visual_test_mode = False
     db._event_queries = MagicMock()
     db._poster_repo = MagicMock()
     db._profile_repo = MagicMock()
+    db._consent_repo = MagicMock()
     db._search_telemetry_repo = MagicMock()
 
     like_repo = MagicMock()
@@ -200,9 +214,11 @@ async def test_toggle_like_inserts_when_not_liked() -> None:
 async def test_toggle_like_deletes_when_liked() -> None:
     db = Database()
     db.pool = MagicMock()
+    db._visual_test_mode = False
     db._event_queries = MagicMock()
     db._poster_repo = MagicMock()
     db._profile_repo = MagicMock()
+    db._consent_repo = MagicMock()
     db._search_telemetry_repo = MagicMock()
 
     like_repo = MagicMock()
