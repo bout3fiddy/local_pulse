@@ -207,7 +207,7 @@ class EnrichmentService:
             ),
             (
                 PipelineStage.COMPILATION,
-                lambda: self._get_compiler().compile(poster_id, force=True),
+                lambda: self._get_compiler().compile(poster_id, force=False),
                 None,
             ),
         ]

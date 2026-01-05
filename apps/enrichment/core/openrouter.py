@@ -367,9 +367,7 @@ class OpenRouterClient:
         """
         base = max(self.retry_backoff_base_seconds, 0.0)
         backoff = min(base * (2**attempt), self.retry_backoff_max_seconds)
-        jitter = (
-            _SYSTEM_RANDOM.uniform(0.0, min(JITTER_MAX_FRACTION, backoff)) if backoff > 0 else 0.0
-        )
+        jitter = _SYSTEM_RANDOM.uniform(0.0, backoff * JITTER_MAX_FRACTION) if backoff > 0 else 0.0
         return backoff + jitter
 
     def _sleep_with_backoff(self, attempt: int, reason: str) -> None:

@@ -19,6 +19,7 @@ from typing import Any
 from apps.enrichment.extractors.spotify_extractor import SpotifyExtractor
 from apps.enrichment.protocols import EnrichmentData, EnrichmentProviderProtocol
 from apps.enrichment.services.entity_validator import EntityValidator
+from apps.shared.constants import SPOTIFY_WEB_BASE
 from apps.shared.entity_types import EntityType
 
 logger = logging.getLogger(__name__)
@@ -112,7 +113,11 @@ class SpotifyEnrichmentProvider:
         @return: EnrichmentData with Spotify results, or None if no match
         @rtype: Optional[EnrichmentData]
         """
-        entity_name = entity.get("name", "")
+        name_value = entity.get("name", "")
+        if not isinstance(name_value, str):
+            return None
+
+        entity_name = name_value.strip()
         if not entity_name:
             return None
 
@@ -146,7 +151,7 @@ class SpotifyEnrichmentProvider:
             if not artists:
                 return None
 
-            # Find best match (exact match preferred)
+            # Find best match (exact match preferred, otherwise validated fuzzy match)
             best_artist = self._find_best_match(artists, entity_name)
             if not best_artist:
                 return None
@@ -185,6 +190,7 @@ class SpotifyEnrichmentProvider:
             )
 
         except Exception as e:
+            # Spotify enrichment is optional; fail gracefully so other providers can proceed.
             logger.warning(f"     ⚠️  Spotify enrichment failed: {e}")
             return None
 
@@ -194,7 +200,8 @@ class SpotifyEnrichmentProvider:
         """
         Find best matching artist from search results.
 
-        Prefers exact name match, falls back to first result.
+        Prefers exact name match, then validated fuzzy match. Returns None when
+        no acceptable name match is found.
 
         @param artists: List of artists from search
         @type artists: list[dict[str, Any]]
@@ -206,14 +213,21 @@ class SpotifyEnrichmentProvider:
         if not artists:
             return None
 
-        entity_name_lower = entity_name.lower().strip()
-
         for artist in artists:
-            artist_name = artist.get("name", "").lower().strip()
-            if artist_name == entity_name_lower:
+            artist_name = artist.get("name")
+            if isinstance(artist_name, str) and self._validator.is_spotify_artist_name_exact_match(
+                entity_name, artist_name
+            ):
                 return artist
 
-        return artists[0]
+        for artist in artists:
+            artist_name = artist.get("name")
+            if isinstance(artist_name, str) and self._validator.is_spotify_artist_name_match(
+                entity_name, artist_name
+            ):
+                return artist
+
+        return None
 
     async def _fetch_artist_details(
         self,
@@ -240,7 +254,7 @@ class SpotifyEnrichmentProvider:
         @return: Full Spotify data dict or None on failure
         @rtype: Optional[dict[str, Any]]
         """
-        spotify_url = f"https://open.spotify.com/artist/{artist_id}"
+        spotify_url = f"{SPOTIFY_WEB_BASE}/artist/{artist_id}"
 
         try:
             artist_details = self._extractor.get_artist_details(

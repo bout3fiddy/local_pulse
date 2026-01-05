@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from apps.enrichment.services.entity_cache import CachedEntity, EntityCache
+from apps.shared.constants import ENRICHMENT_VERSION
 
 
 @pytest.fixture
@@ -82,6 +83,8 @@ class TestEntityCacheGet:
         assert result.id == "cache-123"
         assert result.data["spotify"]["url"] == "https://spotify.com/artist/123"
         assert result.hit_count == 5
+        call_args = mock_db_pool._mock_conn.fetchrow.await_args.args
+        assert call_args[-1] == ENRICHMENT_VERSION
 
     @pytest.mark.asyncio
     async def test_get_returns_none_when_not_found(self, mock_db_pool):
@@ -109,6 +112,7 @@ class TestEntityCacheStore:
         call_args = mock_db_pool._mock_conn.execute.call_args
         assert "INSERT INTO entity_cache" in call_args[0][0]
         assert "ON CONFLICT" in call_args[0][0]
+        assert call_args[0][-1] == ENRICHMENT_VERSION
 
 
 class TestEntityCacheHitTracking:

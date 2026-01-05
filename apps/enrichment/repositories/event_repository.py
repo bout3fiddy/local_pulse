@@ -11,6 +11,7 @@ Uses composition (HAS-A db_pool) rather than inheritance for database access.
 
 import json
 import logging
+import uuid
 from datetime import datetime
 from typing import Any
 
@@ -60,6 +61,7 @@ class EventRepository:
         poster_id: str,
         events: list[dict[str, Any]],
         *,
+        conn: asyncpg.Connection | None = None,
         preserve_series: bool = True,
     ) -> int:
         """
@@ -78,37 +80,65 @@ class EventRepository:
             logger.warning(f"No events to store for poster_id={poster_id}")
             return 0
 
-        async with self.db_pool.acquire() as conn, conn.transaction():
-            # Preserve existing series data if requested
-            existing_series = None
-            if preserve_series:
-                existing_series = await conn.fetchrow(
-                    """
-                    SELECT series_id, series_name, is_series_instance
-                    FROM events
-                    WHERE poster_id = $1
-                    LIMIT 1
-                    """,
+        if conn is None:
+            async with self.db_pool.acquire() as conn_ctx, conn_ctx.transaction():
+                count = await self._store_events_with_conn(
+                    conn_ctx,
                     poster_id,
+                    events,
+                    preserve_series=preserve_series,
                 )
-
-            # Delete existing events (idempotency)
-            await conn.execute("DELETE FROM events WHERE poster_id = $1", poster_id)
-
-            # Insert new events
-            for event in events:
-                await self._insert_event(conn, poster_id, event, existing_series)
-
-        # Count total records created
-        count = await self._fetch_value(
-            "SELECT COUNT(*) FROM events WHERE poster_id = $1", poster_id
-        )
+        else:
+            count = await self._store_events_with_conn(
+                conn,
+                poster_id,
+                events,
+                preserve_series=preserve_series,
+            )
 
         logger.info(
-            f"Stored {count} event record(s) for poster_id={poster_id} "
-            f"(from {len(events)} extracted event(s))"
+            "Stored %s event record(s) for poster_id=%s (from %s extracted event(s))",
+            count,
+            poster_id,
+            len(events),
         )
         return count
+
+    async def _store_events_with_conn(
+        self,
+        conn: asyncpg.Connection,
+        poster_id: str,
+        events: list[dict[str, Any]],
+        *,
+        preserve_series: bool = True,
+    ) -> int:
+        # Preserve existing series data if requested
+        existing_series = None
+        if preserve_series:
+            existing_series = await conn.fetchrow(
+                """
+                SELECT series_id, series_name, is_series_instance
+                FROM events
+                WHERE poster_id = $1
+                LIMIT 1
+                """,
+                poster_id,
+            )
+
+        # Delete existing events (idempotency)
+        await conn.execute("DELETE FROM events WHERE poster_id = $1", poster_id)
+
+        # Insert new events
+        for event in events:
+            await self._insert_event(conn, poster_id, event, existing_series)
+
+        # Count total records created
+        count = await conn.fetchval(
+            "SELECT COUNT(*) FROM events WHERE poster_id = $1",
+            poster_id,
+        )
+
+        return int(count or 0)
 
     async def _insert_event(
         self,
@@ -277,6 +307,8 @@ class EventRepository:
         poster_id: str,
         events: list[dict[str, Any]],
         venue_entity: dict[str, Any] | None,
+        *,
+        conn: asyncpg.Connection | None = None,
     ) -> None:
         """
         Link events to existing series or create new series_id.
@@ -285,44 +317,60 @@ class EventRepository:
         @param events: List of event dicts
         @param venue_entity: Venue entity dict (if available)
         """
-        import uuid as uuid_module
-
         if not events:
             return
 
-        async with self.db_pool.acquire() as conn:
-            for event in events:
-                is_series = event.get("is_series", False)
-                series_name = event.get("series_name")
-
-                if not is_series or not series_name:
-                    continue
-
-                venue_name = venue_entity.get("name") if venue_entity else None
-
-                # Check if series exists
-                existing_series = await self._find_existing_series(
-                    conn, series_name, venue_name, poster_id
-                )
-
-                if existing_series:
-                    series_id = existing_series["series_id"]
-                    logger.info(f"Linking to existing series: {series_name}")
-                else:
-                    series_id = uuid_module.uuid4()
-                    logger.info(f"Creating new series: {series_name}")
-
-                # Update events with series_id
-                await conn.execute(
-                    """
-                    UPDATE events
-                    SET series_id = $1, is_series_instance = TRUE
-                    WHERE poster_id = $2 AND series_name = $3
-                    """,
-                    series_id,
+        if conn is None:
+            async with self.db_pool.acquire() as conn_ctx:
+                await self._link_events_with_conn(
+                    conn_ctx,
                     poster_id,
-                    series_name,
+                    events,
+                    venue_entity,
                 )
+            return
+
+        await self._link_events_with_conn(conn, poster_id, events, venue_entity)
+
+    async def _link_events_with_conn(
+        self,
+        conn: asyncpg.Connection,
+        poster_id: str,
+        events: list[dict[str, Any]],
+        venue_entity: dict[str, Any] | None,
+    ) -> None:
+        for event in events:
+            is_series = event.get("is_series", False)
+            series_name = event.get("series_name")
+
+            if not is_series or not series_name:
+                continue
+
+            venue_name = venue_entity.get("name") if venue_entity else None
+
+            # Check if series exists
+            existing_series = await self._find_existing_series(
+                conn, series_name, venue_name, poster_id
+            )
+
+            if existing_series:
+                series_id = existing_series["series_id"]
+                logger.info(f"Linking to existing series: {series_name}")
+            else:
+                series_id = uuid.uuid4()
+                logger.info(f"Creating new series: {series_name}")
+
+            # Update events with series_id
+            await conn.execute(
+                """
+                UPDATE events
+                SET series_id = $1, is_series_instance = TRUE
+                WHERE poster_id = $2 AND series_name = $3
+                """,
+                series_id,
+                poster_id,
+                series_name,
+            )
 
     async def _find_existing_series(
         self,

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import logging
 import time
@@ -31,8 +32,12 @@ class QRCodeDecoder:
     def __init__(self, model_service_url: str | None) -> None:
         self._model_service_url = model_service_url
 
-    async def decode(self, image_path: str) -> str | None:
-        return await decode_qr_code(image_path, self._model_service_url)
+    async def decode(self, image_path: str, image_bytes: bytes | None = None) -> str | None:
+        return await decode_qr_code(
+            image_path,
+            self._model_service_url,
+            image_bytes=image_bytes,
+        )
 
 
 class CombinedProcessor:
@@ -69,6 +74,8 @@ class CombinedProcessor:
             EmbeddingServiceConfig(
                 base_url=self.model_service_url,
                 timeout_seconds=settings.model_service_timeout_seconds,
+                min_similarity=settings.sscd_threshold,
+                top_n=settings.top_n_similar,
             )
         )
         self.duplicate_checker = duplicate_checker or DuplicateChecker()
@@ -94,6 +101,8 @@ class CombinedProcessor:
         self,
         image_path: str,
         metadata: dict[str, Any] | None = None,
+        *,
+        image_bytes: bytes | None = None,
     ) -> ProcessingResult:
         start_time = time.time()
         ingestion_metadata = self._build_metadata(metadata)
@@ -105,33 +114,53 @@ class CombinedProcessor:
             )
 
         try:
-            model_result = await self.embedding_service.fetch_embedding(image_path)
+            content_bytes = image_bytes or await self._read_image_bytes(image_path)
+            model_result = await self.embedding_service.fetch_embedding(
+                image_path,
+                image_bytes=content_bytes,
+            )
             if model_result is None:
                 return self._failure_result("Model service unavailable", start_time)
 
             duplicate = self._resolve_duplicate(model_result.similar_posters)
             if duplicate:
-                return await self._handle_duplicate(duplicate, start_time)
+                return await self._handle_duplicate(duplicate, start_time, ingestion_metadata)
 
-            embedding_hash = self._hash_embedding(model_result.embedding)
-            stored_path = await self.storage_writer.store(image_path, embedding_hash)
-            qr_url = await self.qr_decoder.decode(image_path)
+            content_hash = self._hash_content(content_bytes)
+            stored_path = await self.storage_writer.store(image_path, content_hash)
+            qr_url = await self.qr_decoder.decode(image_path, content_bytes)
             if qr_url:
                 self.stats["qr_detected"] += 1
 
-            poster_id = await self.poster_repository.insert_poster(
+            insert_result = await self.poster_repository.insert_poster(
                 stored_path=stored_path,
                 embedding=model_result.embedding,
                 qr_url=qr_url,
                 metadata=ingestion_metadata,
                 processing_time=time.time() - start_time,
+                vision_model=self.config.vision_model,
+                embedding_model=settings.model_name,
             )
+
+            poster_id = insert_result.poster_id
+            if insert_result.should_skip_enrichment:
+                await self.poster_repository.merge_metadata_if_missing(
+                    poster_id, ingestion_metadata
+                )
+                return await self._handle_hash_duplicate(
+                    poster_id,
+                    insert_result.status,
+                    start_time,
+                )
 
             self.stats["accepted"] += 1
             self.stats["total_processed"] += 1
 
             if not await self.enrichment_trigger.trigger(poster_id):
-                await self.poster_repository.delete_poster(poster_id)
+                await self.poster_repository.mark_failed(
+                    poster_id, "Enrichment failed - poster not processed"
+                )
+                await self._cleanup_failed_upload(stored_path)
                 return self._failure_result("Enrichment failed - poster not saved", start_time)
 
             return ProcessingResult(
@@ -162,9 +191,8 @@ class CombinedProcessor:
     def _validate_image_path(self, image_path: str) -> bool:
         return Path(image_path).exists()
 
-    def _hash_embedding(self, embedding: Any) -> str:
-        embedding_bytes = embedding.tobytes()
-        return hashlib.md5(embedding_bytes, usedforsecurity=False).hexdigest()[:8]
+    def _hash_content(self, content_bytes: bytes) -> str:
+        return hashlib.sha256(content_bytes).hexdigest()
 
     def _resolve_duplicate(self, similar_posters: list[dict[str, Any]]) -> DuplicateMatch | None:
         return self.duplicate_checker.find_best_match(
@@ -173,10 +201,14 @@ class CombinedProcessor:
         )
 
     async def _handle_duplicate(
-        self, duplicate: DuplicateMatch, start_time: float
+        self,
+        duplicate: DuplicateMatch,
+        start_time: float,
+        metadata: IngestionMetadata,
     ) -> ProcessingResult:
         poster_url = await self.poster_repository.get_public_url(duplicate.poster_id)
         existing_event_url = f"{SITE_URL}/event/{duplicate.poster_id}/"
+        await self.poster_repository.merge_metadata_if_missing(duplicate.poster_id, metadata)
 
         self.stats["duplicates_found"] += 1
         self.stats["total_processed"] += 1
@@ -192,6 +224,28 @@ class CombinedProcessor:
             message=f"Duplicate detected (similarity: {duplicate.similarity:.1%})",
         )
 
+    async def _handle_hash_duplicate(
+        self,
+        poster_id: str,
+        status: str | None,
+        start_time: float,
+    ) -> ProcessingResult:
+        poster_url = await self.poster_repository.get_public_url(poster_id)
+        existing_event_url = f"{SITE_URL}/event/{poster_id}/"
+
+        self.stats["duplicates_found"] += 1
+        self.stats["total_processed"] += 1
+
+        return ProcessingResult(
+            accepted=True,
+            poster_id=poster_id,
+            poster_url=poster_url,
+            is_duplicate=True,
+            existing_event_url=existing_event_url,
+            processing_time=time.time() - start_time,
+            message=f"Duplicate detected (hash match, status: {status})",
+        )
+
     def _failure_result(self, message: str, start_time: float) -> ProcessingResult:
         return ProcessingResult(
             accepted=False,
@@ -201,3 +255,15 @@ class CombinedProcessor:
 
     def get_stats(self) -> dict[str, int]:
         return self.stats.copy()
+
+    async def _read_image_bytes(self, image_path: str) -> bytes:
+        import aiofiles
+
+        async with aiofiles.open(image_path, "rb") as file_handle:
+            return await file_handle.read()
+
+    async def _cleanup_failed_upload(self, stored_path: str) -> None:
+        try:
+            await asyncio.to_thread(self.storage_backend.delete_file, stored_path)
+        except Exception as exc:
+            logger.warning("Failed to delete stored file %s: %s", stored_path, exc)

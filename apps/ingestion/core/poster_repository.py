@@ -18,7 +18,18 @@ from apps.shared.database import register_pgvector
 logger = logging.getLogger(__name__)
 
 STATUS_PENDING = "pending"
-STATUS_PENDING_ENRICHMENT = "pending_enrichment"
+STATUS_ENRICHED = "enriched"
+STATUS_COMPILED = "compiled"
+
+
+@dataclass(frozen=True)
+class InsertPosterResult:
+    """Result metadata for poster insertion/upsert."""
+
+    poster_id: str
+    status: str | None
+    is_new: bool
+    should_skip_enrichment: bool
 
 
 @dataclass(frozen=True)
@@ -51,7 +62,9 @@ class PosterRepository:
         qr_url: str | None,
         metadata: IngestionMetadata,
         processing_time: float,
-    ) -> str:
+        vision_model: str | None = None,
+        embedding_model: str | None = None,
+    ) -> InsertPosterResult:
         time_interval = timedelta(seconds=processing_time)
         embedding_list = embedding.tolist()
         embedding_bytes = embedding.tobytes()
@@ -60,7 +73,33 @@ class PosterRepository:
         async with self.db_pool.acquire() as conn:
             await register_pgvector(conn)
 
-            poster_id = await conn.fetchval(
+            existing = await conn.fetchrow(
+                """
+                SELECT poster_id, status
+                FROM posters
+                WHERE text_hash = $1
+                LIMIT 1
+                """,
+                text_hash,
+            )
+
+            if existing:
+                existing_status = existing.get("status")
+                if existing_status in (STATUS_ENRICHED, STATUS_COMPILED):
+                    poster_id = str(existing["poster_id"])
+                    logger.info(
+                        "Hash match for poster_id=%s with status=%s - skipping upsert",
+                        poster_id,
+                        existing_status,
+                    )
+                    return InsertPosterResult(
+                        poster_id=poster_id,
+                        status=existing_status,
+                        is_new=False,
+                        should_skip_enrichment=True,
+                    )
+
+            row = await conn.fetchrow(
                 """
                 INSERT INTO posters (
                     text_hash, file_path, processing_date, total_processing_time,
@@ -81,17 +120,18 @@ class PosterRepository:
                     status = EXCLUDED.status,
                     uploaded_by = COALESCE(EXCLUDED.uploaded_by, posters.uploaded_by),
                     updated_at = NOW()
-                RETURNING poster_id
+                WHERE posters.status NOT IN ($17, $18)
+                RETURNING poster_id, status, (xmax = 0) AS inserted
                 """,
                 text_hash,
                 stored_path,
                 datetime.now(),
                 time_interval,
-                STATUS_PENDING,
+                vision_model,
                 [],
-                STATUS_PENDING_ENRICHMENT,
+                STATUS_PENDING,
                 embedding_list,
-                DEFAULT_EMBEDDING_MODEL,
+                embedding_model or DEFAULT_EMBEDDING_MODEL,
                 datetime.now(),
                 metadata.user_provided_urls,
                 metadata.location_hint,
@@ -99,12 +139,105 @@ class PosterRepository:
                 metadata.ticketing_url,
                 qr_url,
                 metadata.uploaded_by,
+                STATUS_ENRICHED,
+                STATUS_COMPILED,
             )
 
+            if not row:
+                fallback = await conn.fetchrow(
+                    """
+                    SELECT poster_id, status
+                    FROM posters
+                    WHERE text_hash = $1
+                    LIMIT 1
+                    """,
+                    text_hash,
+                )
+                poster_id = str(fallback["poster_id"]) if fallback else ""
+                status = fallback.get("status") if fallback else None
+                return InsertPosterResult(
+                    poster_id=poster_id,
+                    status=status,
+                    is_new=False,
+                    should_skip_enrichment=status in (STATUS_ENRICHED, STATUS_COMPILED),
+                )
+
+        poster_id = str(row["poster_id"])
+        status = row.get("status")
+        is_new = bool(row.get("inserted"))
         logger.info("Created/updated poster_id=%s", poster_id)
-        return str(poster_id)
+        return InsertPosterResult(
+            poster_id=poster_id,
+            status=status,
+            is_new=is_new,
+            should_skip_enrichment=False,
+        )
 
     async def delete_poster(self, poster_id: str) -> None:
         async with self.db_pool.acquire() as conn:
             await conn.execute("DELETE FROM posters WHERE poster_id = $1", poster_id)
         logger.info("Deleted stuck poster: %s", poster_id)
+
+    async def mark_failed(self, poster_id: str, reason: str) -> None:
+        async with self.db_pool.acquire() as conn:
+            await conn.execute(
+                """
+                UPDATE posters
+                SET status = $2, failed_reason = $3, updated_at = NOW()
+                WHERE poster_id = $1
+                """,
+                poster_id,
+                "failed",
+                reason,
+            )
+        logger.info("Marked poster_id=%s as failed", poster_id)
+
+    async def merge_metadata_if_missing(
+        self,
+        poster_id: str,
+        metadata: IngestionMetadata,
+    ) -> None:
+        if not metadata:
+            return
+
+        async with self.db_pool.acquire() as conn:
+            row = await conn.fetchrow(
+                """
+                SELECT user_provided_urls, location_hint, extra_context, ticketing_url, uploaded_by
+                FROM posters
+                WHERE poster_id = $1
+                LIMIT 1
+                """,
+                poster_id,
+            )
+
+            if not row:
+                return
+
+            existing_urls = row.get("user_provided_urls") or []
+            incoming_urls = metadata.user_provided_urls or []
+            merged_urls = list(dict.fromkeys([*existing_urls, *incoming_urls]))
+
+            location_hint = row.get("location_hint") or metadata.location_hint
+            extra_context = row.get("extra_context") or metadata.extra_context
+            ticketing_url = row.get("ticketing_url") or metadata.ticketing_url
+            uploaded_by = row.get("uploaded_by") or metadata.uploaded_by
+
+            await conn.execute(
+                """
+                UPDATE posters
+                SET user_provided_urls = $2,
+                    location_hint = $3,
+                    extra_context = $4,
+                    ticketing_url = $5,
+                    uploaded_by = $6,
+                    updated_at = NOW()
+                WHERE poster_id = $1
+                """,
+                poster_id,
+                merged_urls or None,
+                location_hint,
+                extra_context,
+                ticketing_url,
+                uploaded_by,
+            )

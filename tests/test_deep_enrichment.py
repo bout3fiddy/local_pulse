@@ -31,10 +31,9 @@ class TestEntityRanker:
             {"name": "Medium", "entity_type": "musical_performer", "importance_score": 0.6},
         ]
 
-        top, event_entities = ranker.get_top_entities(entities, max_count=2)
+        top = ranker.get_top_entities(entities, max_count=2)
 
         assert [e["name"] for e in top] == ["High", "Medium"]
-        assert event_entities == []
 
     def test_get_top_entities_excludes_venues(self) -> None:
         validator = MagicMock(spec=EntityValidator)
@@ -46,7 +45,7 @@ class TestEntityRanker:
             {"name": "Performer", "entity_type": "musical_performer", "importance_score": 0.8},
         ]
 
-        top, _ = ranker.get_top_entities(entities, max_count=5)
+        top = ranker.get_top_entities(entities, max_count=5)
 
         assert len(top) == 1
         assert top[0]["name"] == "Performer"
@@ -482,7 +481,7 @@ class TestDeepEnrichmentProcessorExecute:
         )
         processor._load_poster_metadata = AsyncMock(return_value={"location_hint": None})
         processor._entity_ranker = MagicMock()
-        processor._entity_ranker.get_top_entities.return_value = ([], [])
+        processor._entity_ranker.get_top_entities.return_value = []
 
         result = await processor._execute(POSTER_ID, RUN_ID)
 
@@ -507,10 +506,9 @@ class TestDeepEnrichmentProcessorExecute:
             return_value={"location_hint": "Utrecht", "user_provided_urls": None}
         )
         processor._entity_ranker = MagicMock()
-        processor._entity_ranker.get_top_entities.return_value = (
-            [{"name": "Artist", "entity_type": "musical_performer"}],
-            [],
-        )
+        processor._entity_ranker.get_top_entities.return_value = [
+            {"name": "Artist", "entity_type": "musical_performer"}
+        ]
         processor._enrichment_runner = MagicMock()
         processor._enrichment_runner.enrich_entities = AsyncMock(
             return_value=(
@@ -548,10 +546,9 @@ class TestDeepEnrichmentProcessorExecute:
         )
         processor._load_poster_metadata = AsyncMock(return_value={"location_hint": None})
         processor._entity_ranker = MagicMock()
-        processor._entity_ranker.get_top_entities.return_value = (
-            [{"name": "Artist", "entity_type": "musical_performer"}],
-            [],
-        )
+        processor._entity_ranker.get_top_entities.return_value = [
+            {"name": "Artist", "entity_type": "musical_performer"}
+        ]
         processor._enrichment_runner = MagicMock()
         processor._enrichment_runner.enrich_entities = AsyncMock(
             return_value=(

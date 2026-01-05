@@ -104,6 +104,7 @@ def mock_event_repo() -> MagicMock:
     """Mock event repository."""
     repo = MagicMock()
     repo.store_events = AsyncMock(return_value=1)
+    repo.link_events_to_series = AsyncMock()
     return repo
 
 
@@ -508,8 +509,9 @@ class TestPreEnrichmentServiceDelegation:
         await processor.process("test-poster-123")
 
         storage_call = mock_vision_storage.store.call_args[0][0]
+        assert storage_call.processing_time >= 0
         assert (
-            storage_call.processing_time
+            storage_call.vision_result.get("vision_processing_time")
             == mock_vision_processor.analyze.return_value.processing_time
         )
 

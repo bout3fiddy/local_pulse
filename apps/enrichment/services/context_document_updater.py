@@ -14,6 +14,7 @@ from apps.shared.entity_types import EntityType
 logger = logging.getLogger(__name__)
 
 HEADLINER_SECTION_PATTERN = re.compile(r"\n\n=== HEADLINER ===.*?(?=\n\n===|\Z)", re.DOTALL)
+SPOTIFY_SECTION_PATTERN = re.compile(r"\n\n=== SPOTIFY: .*?(?=\n\n===|\Z)", re.DOTALL)
 
 
 class ContextDocumentUpdater:
@@ -29,7 +30,8 @@ class ContextDocumentUpdater:
         context_document: str,
         enriched_entities: list[dict[str, Any]],
     ) -> tuple[str, int]:
-        updated_context_doc = HEADLINER_SECTION_PATTERN.sub("", context_document).strip()
+        updated_context_doc = HEADLINER_SECTION_PATTERN.sub("", context_document)
+        updated_context_doc = SPOTIFY_SECTION_PATTERN.sub("", updated_context_doc).strip()
         enrichments_added = 0
 
         headliner = self._select_headliner_entity(enriched_entities)

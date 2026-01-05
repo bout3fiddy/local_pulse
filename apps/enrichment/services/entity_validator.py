@@ -5,8 +5,12 @@ Handles all validation logic for enriched entities:
 - Content usefulness validation
 - Title matching detection
 - Spotify URL validation
+- Spotify artist name matching
 """
 
+import re
+import unicodedata
+from difflib import SequenceMatcher
 from typing import Any
 
 from apps.shared.constants import (
@@ -27,6 +31,20 @@ class EntityValidator:
     """
 
     SPOTIFY_ARTIST_URL_PREFIX = "https://open.spotify.com/artist/"
+
+    SPOTIFY_NAME_MATCH_THRESHOLD = 0.9
+    SPOTIFY_NAME_NOISE_TOKENS = frozenset(
+        {
+            "dj",
+            "mc",
+            "the",
+            "and",
+            "&",
+            "feat",
+            "ft",
+            "featuring",
+        }
+    )
 
     def has_useful_content(self, enriched_data: dict[str, Any]) -> bool:
         """
@@ -98,7 +116,64 @@ class EntityValidator:
 
         return False
 
-    def is_valid_spotify_artist_url(self, url: str) -> bool:
+    def is_spotify_artist_name_exact_match(self, entity_name: str, spotify_name: str) -> bool:
+        """
+        Check if Spotify artist name exactly matches entity name after normalization.
+
+        @param entity_name: Entity name from vision
+        @param spotify_name: Spotify artist name
+        @return: True if normalized names match exactly
+        """
+        normalized_entity = self._normalize_artist_name(entity_name)
+        normalized_spotify = self._normalize_artist_name(spotify_name)
+        if not normalized_entity or not normalized_spotify:
+            return False
+
+        if normalized_entity == normalized_spotify:
+            return True
+
+        return self._collapse_name(normalized_entity) == self._collapse_name(normalized_spotify)
+
+    def is_spotify_artist_name_match(self, entity_name: str, spotify_name: str) -> bool:
+        """
+        Check if Spotify artist name is a strong match to the entity name.
+
+        Uses normalized equality, token overlap, and similarity thresholds to avoid
+        false positives from near-matches.
+
+        @param entity_name: Entity name from vision
+        @param spotify_name: Spotify artist name
+        @return: True if names match closely enough to accept
+        """
+        normalized_entity = self._normalize_artist_name(entity_name)
+        normalized_spotify = self._normalize_artist_name(spotify_name)
+
+        if not normalized_entity or not normalized_spotify:
+            return False
+
+        if normalized_entity == normalized_spotify:
+            return True
+
+        collapsed_entity = self._collapse_name(normalized_entity)
+        collapsed_spotify = self._collapse_name(normalized_spotify)
+        if collapsed_entity == collapsed_spotify:
+            return True
+
+        entity_tokens = self._tokenize_artist_name(normalized_entity)
+        spotify_tokens = self._tokenize_artist_name(normalized_spotify)
+        if entity_tokens and spotify_tokens and self._tokens_match(entity_tokens, spotify_tokens):
+            return True
+
+        similarity = self._name_similarity(collapsed_entity, collapsed_spotify)
+        if similarity < self.SPOTIFY_NAME_MATCH_THRESHOLD:
+            return False
+
+        if entity_tokens and spotify_tokens:
+            return bool(set(entity_tokens) & set(spotify_tokens))
+
+        return True
+
+    def is_valid_spotify_artist_url(self, url: str | None) -> bool:
         """
         Validate that a URL is a properly formatted Spotify artist URL.
 
@@ -129,3 +204,50 @@ class EntityValidator:
             return False
 
         return artist_id.isalnum()
+
+    def _normalize_artist_name(self, name: str) -> str:
+        """Normalize artist names for comparison (lowercase, strip diacritics, trim)."""
+        normalized = name.lower().strip()
+        normalized = "".join(
+            c for c in unicodedata.normalize("NFD", normalized) if unicodedata.category(c) != "Mn"
+        )
+        normalized = re.sub(r"[^a-z0-9]+", " ", normalized)
+        normalized = re.sub(r"\s+", " ", normalized)
+        return normalized.strip()
+
+    @staticmethod
+    def _collapse_name(normalized: str) -> str:
+        """Collapse whitespace for exact/near-exact comparisons."""
+        return normalized.replace(" ", "")
+
+    def _tokenize_artist_name(self, normalized: str) -> list[str]:
+        """Split normalized artist name into tokens, removing noise tokens when possible."""
+        if not normalized:
+            return []
+
+        tokens = normalized.split()
+        if len(tokens) <= 1:
+            return tokens
+
+        filtered = [token for token in tokens if token not in self.SPOTIFY_NAME_NOISE_TOKENS]
+        return filtered or tokens
+
+    def _tokens_match(self, entity_tokens: list[str], spotify_tokens: list[str]) -> bool:
+        """Check if token overlap is strong enough to count as a match."""
+        entity_set = set(entity_tokens)
+        spotify_set = set(spotify_tokens)
+        if not entity_set or not spotify_set:
+            return False
+
+        if entity_set.issubset(spotify_set) or spotify_set.issubset(entity_set):
+            return True
+
+        overlap_ratio = len(entity_set & spotify_set) / max(len(entity_set), len(spotify_set))
+        return overlap_ratio >= NAME_OVERLAP_THRESHOLD
+
+    @staticmethod
+    def _name_similarity(entity: str, spotify: str) -> float:
+        """Return similarity ratio between two normalized names."""
+        if not entity or not spotify:
+            return 0.0
+        return SequenceMatcher(None, entity, spotify).ratio()

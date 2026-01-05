@@ -257,6 +257,7 @@ async def upload_poster(
                     "ticketing_url": metadata.ticketing_url,
                     "uploaded_by": user_email,
                 },
+                image_bytes=file_content,
             )
             processing_time = time.time() - start_time
 

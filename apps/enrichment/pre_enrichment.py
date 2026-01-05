@@ -35,6 +35,7 @@ Design Decisions:
 """
 
 import logging
+import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -225,6 +226,7 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         @return: PreEnrichmentResult with processing status
         """
         stage = self.stage_name
+        stage_start = time.time()
 
         # Step 1: Load poster metadata
         metadata = await self._load_metadata(poster_id)
@@ -260,6 +262,23 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         if error:
             return PreEnrichmentResult(success=False, poster_id=poster_id, error=error)
 
+        if (
+            not scraped_content
+            and not event_page_content
+            and (user_urls or metadata.get("website_url"))
+        ):
+            logger.info("🔁 Retrying scrape with vision-derived poster text")
+            retry_scrape = await self._scrape_website_content(
+                user_urls=user_urls,
+                qr_url=metadata.get("website_url"),
+                poster_id=poster_id,
+                run_id=run_id,
+                stage=stage,
+                poster_text=vision_result.get("poster_text"),
+            )
+            scraped_content = retry_scrape.summary or scraped_content
+            event_page_content = retry_scrape.structured_content or event_page_content
+
         # Step 4: Check content moderation
         moderation_error = await self._check_content_moderation(
             poster_id=poster_id,
@@ -277,13 +296,7 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
             metadata=metadata,
         )
 
-        # Step 6: Store events from vision analysis
-        await self.event_repo.store_events(
-            poster_id,
-            vision_result.get("events", []),
-        )
-
-        # Step 7: Resolve venue
+        # Step 6: Resolve venue
         venue_entity, venue_data = await self._resolve_venue_pipeline(
             entities=vision_result.get("entities", []),
             location_hint=metadata.get("location_hint"),
@@ -295,15 +308,17 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
             stage=stage,
         )
 
-        if venue_entity:
-            await self.venue_resolver.store_venue_entity(poster_id, venue_entity, venue_data)
+        vision_result["vision_processing_time"] = vision_processing_time
 
-        # Step 8: Store results and update status
-        await self._store_results(
+        # Step 7: Store results in a single transaction
+        await self._store_stage2_results(
             poster_id=poster_id,
             vision_result=vision_result,
             context_doc=context_doc,
-            processing_time=vision_processing_time,
+            processing_time=time.time() - stage_start,
+            venue_entity=venue_entity,
+            venue_data=venue_data,
+            location_hint=metadata.get("location_hint"),
         )
 
         return PreEnrichmentResult(
@@ -435,26 +450,50 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         logger.info(f"✅ Context Document built: {len(context_doc)} characters")
         return context_doc
 
-    async def _store_results(
+    async def _store_stage2_results(
         self,
+        *,
         poster_id: str,
         vision_result: dict[str, Any],
         context_doc: str,
         processing_time: float,
+        venue_entity: dict[str, Any] | None,
+        venue_data: dict[str, Any] | None,
+        location_hint: str | None,
     ) -> None:
-        """Store vision results and update poster status."""
-        logger.info("💾 Storing results...")
-        storage_input = VisionStorageInput(
-            poster_id=poster_id,
-            vision_model=self.config.multimodal_model,
-            vision_result=vision_result,
-            context_doc=context_doc,
-            processing_time=processing_time,
-            is_safe=True,
-        )
-        await self.vision_storage.store(storage_input)
+        logger.info("💾 Storing stage 2 results...")
+        async with self.db_pool.acquire() as conn, conn.transaction():
+            await self.event_repo.store_events(
+                poster_id,
+                vision_result.get("events", []),
+                conn=conn,
+            )
 
-        # Register new event type if created
+            if venue_entity:
+                await self.venue_resolver.store_venue_entity(
+                    poster_id,
+                    venue_entity,
+                    venue_data,
+                    location_hint=location_hint,
+                    conn=conn,
+                )
+                await self.event_repo.link_events_to_series(
+                    poster_id,
+                    vision_result.get("events", []),
+                    venue_entity,
+                    conn=conn,
+                )
+
+            storage_input = VisionStorageInput(
+                poster_id=poster_id,
+                vision_model=self.config.multimodal_model,
+                vision_result=vision_result,
+                context_doc=context_doc,
+                processing_time=processing_time,
+                is_safe=True,
+            )
+            await self.vision_storage.store(storage_input, conn=conn)
+
         vision_context = vision_result.get("vision_context", {})
         event_type = vision_context.get("event_type")
         if event_type:
