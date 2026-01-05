@@ -1,5 +1,8 @@
 """Tests for storage module - validation and registry."""
 
+from __future__ import annotations
+
+from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
@@ -13,6 +16,12 @@ from apps.ingestion.core.storage_utils import (
     normalize_gcs_storage_path,
     normalize_supabase_storage_path,
 )
+
+BASE_DIR_NAME = "storage"
+SOURCE_FILENAME = "source.jpg"
+DEST_KEY = "accepted/poster.jpg"
+RELATIVE_KEY = "accepted/relative.jpg"
+PUBLIC_URL_FILE = "public.jpg"
 
 
 class TestValidateDestinationKey:
@@ -208,3 +217,32 @@ class TestLocalStorageBackend:
         result = backend.delete_file("../../escape.jpg")
 
         assert result is False
+
+    def test_store_file_copies_to_destination(self, tmp_path: Path) -> None:
+        backend = LocalStorageBackend(str(tmp_path))
+
+        source_file = tmp_path / SOURCE_FILENAME
+        source_file.write_text("data")
+
+        stored_path = backend.store_file(str(source_file), DEST_KEY)
+
+        assert Path(stored_path).exists()
+
+    def test_get_public_url_returns_existing_path(self, tmp_path: Path) -> None:
+        backend = LocalStorageBackend(str(tmp_path))
+
+        existing_path = str(tmp_path / PUBLIC_URL_FILE)
+        result = backend.get_public_url(existing_path)
+
+        assert result == existing_path
+
+    def test_delete_file_accepts_relative_key(self, tmp_path: Path) -> None:
+        backend = LocalStorageBackend(str(tmp_path))
+        target = tmp_path / RELATIVE_KEY
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("data")
+
+        result = backend.delete_file(RELATIVE_KEY)
+
+        assert result is True
+        assert not target.exists()
