@@ -25,7 +25,7 @@ const DOMPURIFY_CONFIG = {
   ],
   ALLOWED_ATTR: [
     'class', 'id', 'title', 'href', 'target', 'rel',
-    'data-entity-type', 'data-entity-name',
+    'data-entity-type', 'data-entity-name', 'data-event-type',
     'src', 'alt', 'width', 'height', 'loading',
     'data-origin', 'data-field',
     'colspan', 'rowspan',

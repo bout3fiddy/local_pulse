@@ -100,8 +100,10 @@ export function createRenderer(context?: RenderContext): Partial<Renderer> {
           return m ? m[1].toLowerCase().trim() : '';
         }).filter(Boolean);
 
-        const isEntityMeta = keys.includes('type') ||
-          (keys.includes('origin') && keys.includes('genre'));
+        // Entity metadata requires 'origin' (e.g., "Origin: Amsterdam, Netherlands")
+        // Event-level tags (Genre/Vibe/Type) don't have origin, so they render as marquee
+        const isEntityMeta = keys.includes('origin') &&
+          (keys.includes('type') || keys.includes('genre'));
 
         if (isEntityMeta) {
           let origin = '';
@@ -125,64 +127,62 @@ export function createRenderer(context?: RenderContext): Partial<Renderer> {
         const isTagOnlyList = keys.every(k => isTagKey(k));
 
         if (isTagOnlyList) {
-          // In compact mode, interleave all tags into a single marquee row
-          if (ctx.options.compact) {
-            // Collect all tags from all categories
-            const allTags: Array<{ value: string; category: string }> = [];
-            items.forEach(item => {
-              const text = (item.text || '').trim();
-              const match = text.match(KEY_VALUE_PATTERN);
-              if (match) {
-                const [, key, value] = match;
-                const keyLower = key.toLowerCase().trim();
-                const values = value.split(',').map(v => v.trim()).filter(Boolean);
-                values.forEach(v => {
-                  allTags.push({ value: v, category: keyLower });
-                });
-              }
-            });
+          // Collect all tags from all categories
+          const allTags: Array<{ value: string; category: string }> = [];
+          let eventType = '';
 
-            // Interleave tags from different categories for visual variety
-            const genreTags = allTags.filter(t => t.category === 'genre');
-            const vibeTags = allTags.filter(t => t.category === 'vibe');
-            const otherTags = allTags.filter(t => t.category !== 'genre' && t.category !== 'vibe');
-
-            const interleavedTags: typeof allTags = [];
-            const maxLen = Math.max(genreTags.length, vibeTags.length);
-            for (let i = 0; i < maxLen; i++) {
-              if (i < genreTags.length) interleavedTags.push(genreTags[i]);
-              if (i < vibeTags.length) interleavedTags.push(vibeTags[i]);
-            }
-            interleavedTags.push(...otherTags);
-
-            // Build marquee with duplicated content for seamless loop
-            let tagsHtml = '';
-            interleavedTags.forEach(tag => {
-              const categoryClass = `expanded-tag--${tag.category}`;
-              tagsHtml += `<span class="expanded-tag ${categoryClass}">${escapeHtml(tag.value.toUpperCase())}</span>`;
-            });
-
-            return `<div class="expanded-tags-marquee"><div class="expanded-tags-marquee-inner">${tagsHtml}${tagsHtml}</div></div>`;
-          }
-
-          // Normal mode: separate tag headers per category
-          let html = '';
           items.forEach(item => {
             const text = (item.text || '').trim();
             const match = text.match(KEY_VALUE_PATTERN);
             if (match) {
               const [, key, value] = match;
               const keyLower = key.toLowerCase().trim();
-              html += `<div class="expanded-tag-header">`;
-              html += `<span class="expanded-tag-header-label">${escapeHtml(key.toUpperCase())}</span>`;
+
+              // Extract event type separately (goes on poster overlay, not in marquee)
+              if (keyLower === 'type') {
+                eventType = value.trim();
+                return;
+              }
+
               const values = value.split(',').map(v => v.trim()).filter(Boolean);
               values.forEach(v => {
-                const categoryClass = `expanded-tag--${keyLower}`;
-                html += `<span class="expanded-tag ${categoryClass}">${escapeHtml(v.toUpperCase())}</span>`;
+                allTags.push({ value: v, category: keyLower });
               });
-              html += `</div>`;
             }
           });
+
+          // Interleave tags from different categories for visual variety
+          const genreTags = allTags.filter(t => t.category === 'genre');
+          const vibeTags = allTags.filter(t => t.category === 'vibe');
+          const otherTags = allTags.filter(t => t.category !== 'genre' && t.category !== 'vibe');
+
+          const interleavedTags: typeof allTags = [];
+          const maxLen = Math.max(genreTags.length, vibeTags.length);
+          for (let i = 0; i < maxLen; i++) {
+            if (i < genreTags.length) interleavedTags.push(genreTags[i]);
+            if (i < vibeTags.length) interleavedTags.push(vibeTags[i]);
+          }
+          interleavedTags.push(...otherTags);
+
+          // Build marquee with duplicated content for seamless loop
+          let tagsHtml = '';
+          interleavedTags.forEach(tag => {
+            const categoryClass = `expanded-tag--${tag.category}`;
+            tagsHtml += `<span class="expanded-tag ${categoryClass}">${escapeHtml(tag.value.toUpperCase())}</span>`;
+          });
+
+          let html = '';
+
+          // Output event type as hidden data for poster overlay positioning
+          if (eventType) {
+            html += `<div class="expanded-event-type-data" data-event-type="${escapeHtml(eventType)}" style="display:none;"></div>`;
+          }
+
+          // Always use marquee for genre/vibe tags (both compact and normal mode)
+          if (tagsHtml) {
+            html += `<div class="expanded-tags-marquee"><div class="expanded-tags-marquee-inner">${tagsHtml}${tagsHtml}</div></div>`;
+          }
+
           return html;
         }
 

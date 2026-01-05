@@ -1003,6 +1003,7 @@
     transition: transform 0.2s ease, opacity 0.2s ease;
     vertical-align: middle;
     margin-right: 0.5rem;
+    margin-bottom: 0.75rem;
   }
 
   .pulse-script-rendered .expanded-social-icon-link:hover {
@@ -1027,6 +1028,7 @@
 
   .pulse-script-rendered .expanded-social-links-row .expanded-social-icon-link {
     margin-right: 0;
+    margin-bottom: 0;
   }
 
   /* === EMBEDS === */
@@ -2195,8 +2197,9 @@
     display: none;
   }
 
-  /* Interleaved tags marquee for featured cards (compact mode) */
-  .featured-card-script .expanded-tags-marquee {
+  /* Interleaved tags marquee for featured cards and expanded view */
+  .featured-card-script .expanded-tags-marquee,
+  .pulse-script-rendered .expanded-tags-marquee {
     @apply overflow-hidden;
     white-space: nowrap;
     margin: 0 0 0.5rem 0;
@@ -2204,17 +2207,20 @@
     -webkit-mask-image: linear-gradient(to right, transparent 0%, black 3%, black 97%, transparent 100%);
   }
 
-  .featured-card-script .expanded-tags-marquee-inner {
+  .featured-card-script .expanded-tags-marquee-inner,
+  .pulse-script-rendered .expanded-tags-marquee-inner {
     @apply inline-flex gap-2;
     animation: marquee-tags 20s linear infinite;
   }
 
-  .featured-card-script .expanded-tags-marquee:hover .expanded-tags-marquee-inner {
+  .featured-card-script .expanded-tags-marquee:hover .expanded-tags-marquee-inner,
+  .pulse-script-rendered .expanded-tags-marquee:hover .expanded-tags-marquee-inner {
     animation-play-state: paused;
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .featured-card-script .expanded-tags-marquee-inner {
+    .featured-card-script .expanded-tags-marquee-inner,
+    .pulse-script-rendered .expanded-tags-marquee-inner {
       animation: none;
       flex-wrap: wrap;
     }

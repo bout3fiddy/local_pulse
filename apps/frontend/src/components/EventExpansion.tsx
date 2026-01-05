@@ -100,6 +100,14 @@ function EventExpansion(props: EventExpansionProps) {
     () => resolvedDetail()?.event.event_datetimes ?? props.event.event_datetimes
   );
 
+  // Extract event type (e.g., "music", "comedy") from pulse script for poster badge
+  const eventType = createMemo(() => {
+    const script = resolvedDetail()?.poster?.compiled_pulse_script;
+    if (!script) return null;
+    const match = script.match(/\*\*Type:\*\*\s*([^\n]+)/i);
+    return match ? match[1].trim() : null;
+  });
+
   return (
     <div
       class="modal-backdrop"
@@ -123,6 +131,12 @@ function EventExpansion(props: EventExpansionProps) {
               <Show when={displayLocation()}>
                 <div class="absolute bottom-4 left-4 z-[2] px-4 py-2 font-mono text-sm font-bold uppercase tracking-wide bg-accent-gold text-bg-primary rounded shadow-soft-sm">
                   <span>{displayLocation()}</span>
+                </div>
+              </Show>
+
+              <Show when={eventType()}>
+                <div class="absolute bottom-4 right-4 z-[2] px-4 py-2 font-mono text-sm font-bold uppercase tracking-wide bg-accent-blue-green text-bg-primary rounded shadow-soft-sm">
+                  <span>{eventType()}</span>
                 </div>
               </Show>
             </div>
