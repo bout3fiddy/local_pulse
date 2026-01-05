@@ -2,7 +2,7 @@ import type { EmbedMatch } from './types';
 import { escapeHtml } from './utils';
 
 export const EMBED_PATTERNS = {
-  spotify: /(?:https?:\/\/)?(?:open\.)?spotify\.com\/(artist|track|album|playlist)\/([a-zA-Z0-9]+)/,
+  spotify: /(?:https?:\/\/)?(?:open\.)?spotify\.com\/(?:embed\/)?(artist|track|album|playlist)\/([a-zA-Z0-9]+)/,
   youtube: /(?:https?:\/\/)?(?:www\.)?(?:youtube\.com\/watch\?v=|youtu\.be\/)([a-zA-Z0-9_-]+)/,
   soundcloud: /(?:https?:\/\/)?soundcloud\.com\/([a-zA-Z0-9_-]+\/[a-zA-Z0-9_-]+)/,
   bandcamp: /(?:https?:\/\/)?([a-zA-Z0-9_-]+)\.bandcamp\.com/,
@@ -24,6 +24,14 @@ export function buildSpotifyEmbedUrl(url: string, theme: '0' | '1' = '0'): strin
 
   const [, type, id] = match;
   return `https://open.spotify.com/embed/${type}/${id}?utm_source=generator&theme=${theme}`;
+}
+
+export function normalizeSpotifyUrl(url: string): string | null {
+  const match = url.match(EMBED_PATTERNS.spotify);
+  if (!match) return null;
+
+  const [, type, id] = match;
+  return `https://open.spotify.com/${type}/${id}`;
 }
 
 export interface SpotifyEmbedOptions {

@@ -8,10 +8,9 @@ from typing import Any
 
 import asyncpg
 
-logger = logging.getLogger(__name__)
+from apps.shared.constants import DEFAULT_ENTITY_CONFIDENCE, ENRICHMENT_VERSION
 
-ENRICHMENT_VERSION = "v3_deep_enrichment"
-DEFAULT_CONFIDENCE = 0.9
+logger = logging.getLogger(__name__)
 
 
 class EnrichedEntityStore:
@@ -26,6 +25,11 @@ class EnrichedEntityStore:
 
         async with self._db_pool.acquire() as conn, conn.transaction():
             for entity in enriched_entities:
+                social_media = entity.get("social_media", {})
+                known_urls = entity.get("known_urls", {})
+                if isinstance(known_urls, dict) and known_urls:
+                    social_media = {**known_urls, **social_media}
+
                 await conn.execute(
                     """
                         INSERT INTO entities (
@@ -49,11 +53,11 @@ class EnrichedEntityStore:
                     poster_id,
                     entity["name"],
                     entity["entity_type"],
-                    entity.get("confidence", DEFAULT_CONFIDENCE),
+                    entity.get("confidence", DEFAULT_ENTITY_CONFIDENCE),
                     entity.get("description", ""),
                     entity.get("event_role"),
                     entity.get("search_query", ""),
-                    json.dumps(entity.get("social_media", {})),
+                    json.dumps(social_media),
                     json.dumps(entity.get("spotify", {})),
                     json.dumps(entity.get("google_places", {})),
                     ENRICHMENT_VERSION,

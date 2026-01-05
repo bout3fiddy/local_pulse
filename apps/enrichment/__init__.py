@@ -12,7 +12,7 @@ Structure:
     - secrets.py: Secret management (Cloud/local)
     - core/: OpenRouter LLM client
     - enrichment/: Smart search, consolidation, description enhancement
-    - extractors/: Spotify, Google Places, Google CSE
+    - extractors/: Spotify, Google Places
     - scrapers/: Website scraping and synthesis
     - utils/: Cost tracking, Rich UI utilities
 """

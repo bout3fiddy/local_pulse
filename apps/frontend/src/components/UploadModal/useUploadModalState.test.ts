@@ -1,6 +1,6 @@
 import { createRoot } from 'solid-js';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { useUploadModalState } from './useUploadModalState';
+import { useUploadModalState, parseUrlsFromBackend } from './useUploadModalState';
 
 const fetchDraftsMock = vi.fn();
 const fetchUserPostersMock = vi.fn();
@@ -67,6 +67,7 @@ vi.mock('@/utils/event', () => ({
     location: null,
     venue_name: null,
     venue_city: null,
+    venue_maps_url: null,
     performers: null,
     overall_theme: null,
     atmosphere: null,
@@ -91,6 +92,7 @@ vi.mock('@/utils/event', () => ({
     location: null,
     venue_name: null,
     venue_city: null,
+    venue_maps_url: null,
     performers: null,
     overall_theme: null,
     atmosphere: null,
@@ -179,5 +181,51 @@ describe('useUploadModalState', () => {
 
       dispose();
     });
+  });
+});
+
+describe('parseUrlsFromBackend', () => {
+  it('returns empty array for null/undefined', () => {
+    expect(parseUrlsFromBackend(null)).toEqual([]);
+    expect(parseUrlsFromBackend(undefined)).toEqual([]);
+  });
+
+  it('returns empty array for empty string', () => {
+    expect(parseUrlsFromBackend('')).toEqual([]);
+    expect(parseUrlsFromBackend('  ')).toEqual([]);
+  });
+
+  it('returns empty array for "[]" string (fixes character iteration bug)', () => {
+    expect(parseUrlsFromBackend('[]')).toEqual([]);
+    expect(parseUrlsFromBackend(' [] ')).toEqual([]);
+  });
+
+  it('parses valid JSON array string', () => {
+    expect(parseUrlsFromBackend('["https://example.com"]')).toEqual(['https://example.com']);
+    expect(parseUrlsFromBackend('["url1", "url2"]')).toEqual(['url1', 'url2']);
+  });
+
+  it('filters empty strings from JSON array', () => {
+    expect(parseUrlsFromBackend('["url1", "", "url2"]')).toEqual(['url1', 'url2']);
+    expect(parseUrlsFromBackend('["", "  "]')).toEqual([]);
+  });
+
+  it('handles actual array input', () => {
+    expect(parseUrlsFromBackend(['url1', 'url2'])).toEqual(['url1', 'url2']);
+    expect(parseUrlsFromBackend([])).toEqual([]);
+  });
+
+  it('filters non-string and empty values from array', () => {
+    expect(parseUrlsFromBackend(['url1', null, '', 'url2'])).toEqual(['url1', 'url2']);
+    expect(parseUrlsFromBackend(['  ', ''])).toEqual([]);
+  });
+
+  it('treats single URL string as array with one element', () => {
+    expect(parseUrlsFromBackend('https://example.com')).toEqual(['https://example.com']);
+  });
+
+  it('returns empty array for malformed JSON starting with [', () => {
+    expect(parseUrlsFromBackend('[invalid')).toEqual([]);
+    expect(parseUrlsFromBackend('[url1, url2]')).toEqual([]);
   });
 });

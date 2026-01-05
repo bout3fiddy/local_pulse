@@ -17,7 +17,7 @@ from contextlib import asynccontextmanager
 from typing import NoReturn
 
 import cv2
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
@@ -36,6 +36,8 @@ config = load_config()
 extractor: MobileNetExtractor | None = None
 db_manager: DatabaseManager | None = None
 
+MAX_SIMILAR_RESULTS = 50
+
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -53,7 +55,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     # Initialize database
     if config.database_url:
         db_manager = DatabaseManager(config.database_url)
-        await db_manager.initialize()
+        await db_manager.initialize(expected_dim=config.embedding_dim)
         logger.info("Database initialized")
     else:
         logger.warning("No database URL configured - similarity search disabled")
@@ -185,7 +187,11 @@ async def read_image_upload(file: UploadFile) -> bytes:
 
 
 @app.post("/embed", response_model=EmbedResponse)
-async def extract_embedding(file: UploadFile = File(...)) -> EmbedResponse:  # noqa: B008
+async def extract_embedding(
+    file: UploadFile = File(...),  # noqa: B008
+    min_similarity: float | None = Query(None, ge=0.0, le=1.0),
+    top_n: int | None = Query(None, ge=1, le=MAX_SIMILAR_RESULTS),
+) -> EmbedResponse:
     """
     Extract embedding from uploaded image and find similar posters.
 
@@ -206,11 +212,16 @@ async def extract_embedding(file: UploadFile = File(...)) -> EmbedResponse:  # n
         # Find similar posters
         similar_posters = []
         if db_manager:
+            similarity_threshold = (
+                min_similarity if min_similarity is not None else config.similarity_threshold
+            )
+            top_n_similar = top_n if top_n is not None else config.top_n_similar
             similar = await db_manager.find_similar_posters(
                 result.embedding,
-                threshold=config.similarity_threshold,
-                top_n=config.top_n_similar,
+                threshold=similarity_threshold,
+                top_n=top_n_similar,
                 expected_dim=config.embedding_dim,
+                embedding_model=config.model_name,
             )
             similar_posters = [
                 SimilarPoster(

@@ -73,7 +73,7 @@ def mock_config():
     config.spotify_client_secret = None
     config.google_cse_api_key = "test_cse_key"
     config.google_cse_id = "test_cse_id"
-    config.google_places_api_key = "test_places_key"
+    config.google_places_api_key = None
     config.batch_size = 10
     return config
 
@@ -83,9 +83,7 @@ class TestPreEnrichmentProcessorIntegration:
 
     def test_extends_base_processor(self, mock_db_pool, mock_config):
         """Verify PreEnrichmentProcessor properly extends BaseEnrichmentProcessor."""
-        # Patch Google Places to avoid initialization errors
-        with patch("apps.enrichment.pre_enrichment.GooglePlacesExtractor"):
-            processor = PreEnrichmentProcessor(mock_db_pool, mock_config)
+        processor = PreEnrichmentProcessor(mock_db_pool, mock_config)
 
         assert isinstance(processor, BaseEnrichmentProcessor)
         assert hasattr(processor, "db_pool")
@@ -95,22 +93,19 @@ class TestPreEnrichmentProcessorIntegration:
 
     def test_stage_name_property(self, mock_db_pool, mock_config):
         """Verify stage_name property returns correct value."""
-        with patch("apps.enrichment.pre_enrichment.GooglePlacesExtractor"):
-            processor = PreEnrichmentProcessor(mock_db_pool, mock_config)
+        processor = PreEnrichmentProcessor(mock_db_pool, mock_config)
 
         assert processor.stage_name == "pre_enrichment"
 
     def test_final_status_property(self, mock_db_pool, mock_config):
         """Verify _get_final_status returns correct value."""
-        with patch("apps.enrichment.pre_enrichment.GooglePlacesExtractor"):
-            processor = PreEnrichmentProcessor(mock_db_pool, mock_config)
+        processor = PreEnrichmentProcessor(mock_db_pool, mock_config)
 
-        assert processor._get_final_status() == "enriched"
+        assert processor._get_final_status() == "pending_enrichment"
 
     def test_create_error_result(self, mock_db_pool, mock_config):
         """Verify _create_error_result creates proper error result."""
-        with patch("apps.enrichment.pre_enrichment.GooglePlacesExtractor"):
-            processor = PreEnrichmentProcessor(mock_db_pool, mock_config)
+        processor = PreEnrichmentProcessor(mock_db_pool, mock_config)
 
         result = processor._create_error_result(
             poster_id="test-id",
@@ -126,8 +121,7 @@ class TestPreEnrichmentProcessorIntegration:
     @pytest.mark.asyncio
     async def test_process_calls_execute(self, mock_db_pool, mock_config):
         """Verify process() delegates to _execute() via template method."""
-        with patch("apps.enrichment.pre_enrichment.GooglePlacesExtractor"):
-            processor = PreEnrichmentProcessor(mock_db_pool, mock_config)
+        processor = PreEnrichmentProcessor(mock_db_pool, mock_config)
 
         # Mock _execute to track if it's called
         from apps.enrichment.pre_enrichment import PreEnrichmentResult
@@ -156,8 +150,7 @@ class TestPreEnrichmentProcessorIntegration:
     @pytest.mark.asyncio
     async def test_process_tracks_processing_time(self, mock_db_pool, mock_config):
         """Verify process() sets processing_time on result."""
-        with patch("apps.enrichment.pre_enrichment.GooglePlacesExtractor"):
-            processor = PreEnrichmentProcessor(mock_db_pool, mock_config)
+        processor = PreEnrichmentProcessor(mock_db_pool, mock_config)
 
         from apps.enrichment.pre_enrichment import PreEnrichmentResult
 
@@ -178,8 +171,7 @@ class TestPreEnrichmentProcessorIntegration:
     @pytest.mark.asyncio
     async def test_process_handles_exception(self, mock_db_pool, mock_config):
         """Verify process() catches exceptions and returns error result."""
-        with patch("apps.enrichment.pre_enrichment.GooglePlacesExtractor"):
-            processor = PreEnrichmentProcessor(mock_db_pool, mock_config)
+        processor = PreEnrichmentProcessor(mock_db_pool, mock_config)
 
         with patch.object(processor, "_execute", new_callable=AsyncMock) as mock_execute:
             mock_execute.side_effect = ValueError("Test exception")
@@ -423,8 +415,7 @@ class TestRepositoryInitialization:
 
     def test_pre_enrichment_has_repositories(self, mock_db_pool, mock_config):
         """Verify PreEnrichmentProcessor has initialized repositories."""
-        with patch("apps.enrichment.pre_enrichment.GooglePlacesExtractor"):
-            processor = PreEnrichmentProcessor(mock_db_pool, mock_config)
+        processor = PreEnrichmentProcessor(mock_db_pool, mock_config)
 
         assert processor.poster_repo is not None
         assert processor.event_repo is not None

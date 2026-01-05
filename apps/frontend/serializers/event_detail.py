@@ -13,6 +13,7 @@ from apps.frontend.utils.json_utils import flatten_url_list, parse_json_field
 from apps.frontend.utils.search_blob import (
     deduplicate_datetimes_by_date,
     extract_atmosphere_tags,
+    extract_participants,
     parse_event_datetime,
     parse_event_datetimes,
     safe_int,
@@ -233,7 +234,7 @@ def _build_event_from_search_blob(
         event_datetime=event_datetime,
         event_datetimes=event_datetimes,
         location=search_blob.get("venue_address"),
-        performers=search_blob.get("artists", []),
+        performers=extract_participants(search_blob),
         pricing=pricing_value,
         event_page_url=None,
         is_recurring=search_blob.get("is_recurring", False),

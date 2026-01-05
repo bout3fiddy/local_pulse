@@ -8,7 +8,7 @@ Purpose:
     Key outputs:
     - Context Doc (from website scraping)
     - Vision analysis (with Context Doc enhancement)
-    - Venue resolution (via Google Places)
+    - Venue entity storage (no external resolution; relies on user-selected autocomplete)
     - Preview Card data (NO entity descriptions - that's Stage 3)
 
 Architecture:
@@ -16,16 +16,17 @@ Architecture:
     2. Build Context Doc from websites (user URL + QR URL)
     3. Run vision analysis with Context Doc in prompt
     4. Infer location dynamically (NO hardcoded city lists)
-    5. Resolve venue via Google Places
-    6. Store results to vision_analysis table
-    7. Update status to 'pending_deep_enrichment'
+    5. Store venue entity without external provider lookup
+    6. Store events to events table
+    7. Store results to vision_analysis table
+    8. Update status to 'pending_enrichment'
 
 Design Decisions:
     - NO entity descriptions (Stage 3 responsibility)
     - NO hardcoded location lists (dynamic inference only)
     - Reuses proven vision prompt from git commit a41e6bb
     - Context Doc enhances vision accuracy
-    - Venue resolution uses dynamic location hints
+    - Venue resolution is intentionally disabled in favor of user-selected autocomplete
     - Extends BaseEnrichmentProcessor for DRY compliance
     - Uses VenueResolver service for all venue operations (SRP)
     - Uses VisionResultStorage service for persistence (SRP)
@@ -34,6 +35,7 @@ Design Decisions:
 """
 
 import logging
+import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -41,15 +43,16 @@ import asyncpg
 
 from apps.enrichment.config import WorkerConfig
 from apps.enrichment.core.base_processor import BaseEnrichmentProcessor
-from apps.enrichment.core.openrouter import OpenRouterClient
-from apps.enrichment.extractors.google_places_extractor import GooglePlacesExtractor
 from apps.enrichment.protocols import (
     ContentModeratorProtocol,
     VenueResolverProtocol,
     VisionProcessorProtocol,
     VisionStorageProtocol,
 )
-from apps.enrichment.scrapers.website_scraper import scrape_and_synthesize_websites
+from apps.enrichment.scrapers.website_scraper import (
+    ScrapeBatchResult,
+    scrape_and_synthesize_websites,
+)
 from apps.enrichment.services.vision_storage import VisionStorageInput
 from apps.shared.constants import MIN_LIST_DISPLAY_LIMIT
 from apps.shared.entity_types import EntityType, PosterResultBase
@@ -66,7 +69,7 @@ class PreEnrichmentResult(PosterResultBase):
     @param success: Whether processing succeeded
     @param poster_id: UUID of processed poster
     @param vision_result: Extracted vision data
-    @param venue_data: Resolved venue data from Google Places
+    @param venue_data: Resolved venue data from provider
     @param context_doc: Synthesized context document
     @param processing_time: Total processing time in seconds
     """
@@ -123,10 +126,6 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
             event_repo=EventRepository(db_pool),
         )
 
-        self.openrouter_client = OpenRouterClient(
-            api_key=config.openrouter_api_key, model=config.multimodal_model
-        )
-
         # DIP: Accept injected services or create defaults
         if vision_processor is not None:
             self.vision_processor: VisionProcessorProtocol = vision_processor
@@ -150,13 +149,12 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         else:
             from apps.enrichment.services.venue_resolver import VenueResolver
 
-            # Initialize Google Places extractor (optional)
+            # Venue resolution is intentionally disabled (autocomplete-only workflow).
             places_extractor = None
             if config.google_places_api_key:
-                try:
-                    places_extractor = GooglePlacesExtractor(api_key=config.google_places_api_key)
-                except Exception as e:
-                    logger.warning(f"Google Places not available: {e}")
+                logger.info("Google Places key configured; venue resolution is disabled by design")
+            else:
+                logger.info("Google Places key not configured; venue resolution disabled")
             self.venue_resolver = VenueResolver(db_pool, places_extractor)
 
         if vision_storage is not None:
@@ -168,11 +166,20 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
 
         logger.info("🚀 Pre-Enrichment Processor initialized")
         logger.info(f"   Vision model: {config.multimodal_model}")
-        has_places = (
+        has_places = bool(
             hasattr(self.venue_resolver, "places_extractor")
             and self.venue_resolver.places_extractor
         )
-        logger.info(f"   Google Places: {'✅' if has_places else '❌'}")
+        provider_label = (
+            self.venue_resolver.places_extractor.provider.value
+            if has_places and hasattr(self.venue_resolver.places_extractor, "provider")
+            else "none"
+        )
+        logger.info(
+            "   Venue lookup: %s %s",
+            provider_label,
+            "✅" if has_places else "❌",
+        )
 
     @property
     def stage_name(self) -> str:
@@ -181,7 +188,7 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
 
     def _get_final_status(self) -> str:
         """Return status to set on successful completion."""
-        return "enriched"
+        return "pending_enrichment"
 
     def _create_error_result(
         self,
@@ -213,6 +220,7 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         @return: PreEnrichmentResult with processing status
         """
         stage = self.stage_name
+        stage_start = time.time()
 
         # Step 1: Load poster metadata
         metadata = await self._load_metadata(poster_id)
@@ -226,7 +234,7 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         user_urls = self._flatten_urls(metadata.get("user_provided_urls"))
 
         # Step 2: Scrape website content from URLs
-        scraped_content = await self._scrape_website_content(
+        scrape_result = await self._scrape_website_content(
             user_urls=user_urls,
             qr_url=metadata.get("website_url"),
             poster_id=poster_id,
@@ -234,9 +242,11 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
             stage=stage,
             poster_text=metadata.get("extra_context"),
         )
+        scraped_content = scrape_result.summary
+        event_page_content = scrape_result.structured_content
 
         # Step 3: Run vision analysis and content moderation
-        vision_result, error = await self._run_vision_analysis(
+        vision_result, error, vision_processing_time = await self._run_vision_analysis(
             metadata=metadata,
             scraped_content=scraped_content,
             poster_id=poster_id,
@@ -246,10 +256,28 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         if error:
             return PreEnrichmentResult(success=False, poster_id=poster_id, error=error)
 
+        if (
+            not scraped_content
+            and not event_page_content
+            and (user_urls or metadata.get("website_url"))
+        ):
+            logger.info("🔁 Retrying scrape with vision-derived poster text")
+            retry_scrape = await self._scrape_website_content(
+                user_urls=user_urls,
+                qr_url=metadata.get("website_url"),
+                poster_id=poster_id,
+                run_id=run_id,
+                stage=stage,
+                poster_text=vision_result.get("poster_text"),
+            )
+            scraped_content = retry_scrape.summary or scraped_content
+            event_page_content = retry_scrape.structured_content or event_page_content
+
         # Step 4: Check content moderation
         moderation_error = await self._check_content_moderation(
             poster_id=poster_id,
             vision_result=vision_result,
+            processing_time=vision_processing_time,
         )
         if moderation_error:
             return PreEnrichmentResult(success=False, poster_id=poster_id, error=moderation_error)
@@ -258,29 +286,31 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         context_doc = self._build_context_doc(
             vision_result=vision_result,
             scraped_content=scraped_content,
+            event_page_content=event_page_content,
             metadata=metadata,
         )
 
-        # Step 6: Resolve venue
+        # Step 6: Identify venue entity (no external resolution)
         venue_entity, venue_data = await self._resolve_venue_pipeline(
             entities=vision_result.get("entities", []),
             location_hint=metadata.get("location_hint"),
             poster_text=vision_result.get("poster_text", ""),
             user_urls=user_urls,
             website_url=metadata.get("website_url"),
-            poster_id=poster_id,
-            run_id=run_id,
-            stage=stage,
+            venue_data=metadata.get("venue_data"),
         )
 
-        if venue_entity:
-            await self.venue_resolver.store_venue_entity(poster_id, venue_entity, venue_data)
+        vision_result["vision_processing_time"] = vision_processing_time
 
-        # Step 7: Store results and update status
-        await self._store_results(
+        # Step 7: Store results in a single transaction
+        await self._store_stage2_results(
             poster_id=poster_id,
             vision_result=vision_result,
             context_doc=context_doc,
+            processing_time=time.time() - stage_start,
+            venue_entity=venue_entity,
+            venue_data=venue_data,
+            location_hint=metadata.get("location_hint"),
         )
 
         return PreEnrichmentResult(
@@ -315,7 +345,7 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         poster_id: str,
         run_id: str,
         stage: str,
-    ) -> tuple[dict[str, Any], str | None]:
+    ) -> tuple[dict[str, Any], str | None, float]:
         """
         Run vision analysis on poster image.
 
@@ -338,13 +368,14 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
             location_hint=metadata.get("location_hint"),
             extra_context=metadata.get("extra_context"),
             existing_event_types=existing_event_types,
+            max_tokens=self.config.vision_max_tokens,
             poster_id=poster_id,
             run_id=run_id,
             stage=stage,
         )
 
         if not vision_analysis.success or not vision_analysis.vision_result:
-            return {}, vision_analysis.error or "Vision analysis failed"
+            return {}, vision_analysis.error or "Vision analysis failed", 0.0
 
         logger.info(
             f"✅ Vision analysis complete: "
@@ -352,12 +383,13 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
             f"{len(vision_analysis.vision_result.get('events', []))} events"
         )
 
-        return vision_analysis.vision_result, None
+        return vision_analysis.vision_result, None, vision_analysis.processing_time
 
     async def _check_content_moderation(
         self,
         poster_id: str,
         vision_result: dict[str, Any],
+        processing_time: float,
     ) -> str | None:
         """
         Check content moderation. Returns error message if rejected, None if safe.
@@ -375,6 +407,7 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
                 vision_result=vision_result,
                 rejection_reason=moderation_result.rejection_reason or "",
                 rejection_details=moderation_result.rejection_details or "",
+                processing_time=processing_time,
             )
             return f"Poster rejected: {moderation_result.rejection_reason}"
 
@@ -385,6 +418,7 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         self,
         vision_result: dict[str, Any],
         scraped_content: str,
+        event_page_content: str,
         metadata: dict[str, Any],
     ) -> str:
         """Build comprehensive context document from vision results and metadata."""
@@ -398,32 +432,60 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
             events=vision_result.get("events", []),
             entities=vision_result.get("entities", []),
             scraped_content=scraped_content,
+            event_page_content=event_page_content,
             user_provided_urls=metadata.get("user_provided_urls"),
             location_hint=metadata.get("location_hint"),
             extra_context=metadata.get("extra_context"),
+            website_url=metadata.get("website_url"),
+            ticketing_url=metadata.get("ticketing_url"),
         )
         logger.info(f"✅ Context Document built: {len(context_doc)} characters")
         return context_doc
 
-    async def _store_results(
+    async def _store_stage2_results(
         self,
+        *,
         poster_id: str,
         vision_result: dict[str, Any],
         context_doc: str,
+        processing_time: float,
+        venue_entity: dict[str, Any] | None,
+        venue_data: dict[str, Any] | None,
+        location_hint: str | None,
     ) -> None:
-        """Store vision results and update poster status."""
-        logger.info("💾 Storing results...")
-        storage_input = VisionStorageInput(
-            poster_id=poster_id,
-            vision_model=self.config.multimodal_model,
-            vision_result=vision_result,
-            context_doc=context_doc,
-            processing_time=0.0,  # Will be overwritten by actual time
-            is_safe=True,
-        )
-        await self.vision_storage.store(storage_input)
+        logger.info("💾 Storing stage 2 results...")
+        async with self.db_pool.acquire() as conn, conn.transaction():
+            await self.event_repo.store_events(
+                poster_id,
+                vision_result.get("events", []),
+                conn=conn,
+            )
 
-        # Register new event type if created
+            if venue_entity:
+                await self.venue_resolver.store_venue_entity(
+                    poster_id,
+                    venue_entity,
+                    venue_data,
+                    location_hint=location_hint,
+                    conn=conn,
+                )
+                await self.event_repo.link_events_to_series(
+                    poster_id,
+                    vision_result.get("events", []),
+                    venue_entity,
+                    conn=conn,
+                )
+
+            storage_input = VisionStorageInput(
+                poster_id=poster_id,
+                vision_model=self.config.multimodal_model,
+                vision_result=vision_result,
+                context_doc=context_doc,
+                processing_time=processing_time,
+                is_safe=True,
+            )
+            await self.vision_storage.store(storage_input, conn=conn)
+
         vision_context = vision_result.get("vision_context", {})
         event_type = vision_context.get("event_type")
         if event_type:
@@ -450,7 +512,7 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         run_id: str | None = None,
         stage: str | None = None,
         poster_text: str | None = None,
-    ) -> str:
+    ) -> ScrapeBatchResult:
         """
         Scrape and synthesize website content from available URLs.
 
@@ -468,29 +530,34 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
             all_urls.append(qr_url.strip())
 
         if not all_urls:
-            return ""
+            return ScrapeBatchResult(summary="", structured_content="", urls=[], used_llm=False)
 
         logger.info(f"🔄 Batch scraping {len(all_urls)} URL(s)")
 
         try:
-            content = await scrape_and_synthesize_websites(
+            result = await scrape_and_synthesize_websites(
                 urls=all_urls,
                 api_key=self.config.openrouter_api_key,
-                model=self.config.text_model,
+                model=self.config.scraper_model or self.config.text_model,
+                max_tokens=self.config.scraper_max_tokens,
                 poster_id=poster_id,
                 run_id=run_id,
                 stage=stage,
                 poster_text=poster_text,
             )
 
-            if content:
-                logger.info(f"   ✅ Scraped {len(content)} characters from {len(all_urls)} URL(s)")
-            return content
+            if result.summary:
+                logger.info(
+                    "   ✅ Scraped %s chars from %s URL(s)",
+                    len(result.summary),
+                    len(result.urls),
+                )
+            return result
 
         except Exception as e:
             # Scraping is best-effort; proceed without context if it fails.
             logger.warning(f"   ⚠️  Batch scraping failed: {e}")
-            return ""
+            return ScrapeBatchResult(summary="", structured_content="", urls=[], used_llm=False)
 
     async def _resolve_venue_pipeline(
         self,
@@ -499,12 +566,10 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         poster_text: str,
         user_urls: list[str] | None,
         website_url: str | None,
-        poster_id: str,
-        run_id: str,
-        stage: str,
+        venue_data: dict[str, Any] | None,
     ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
         """
-        Full venue resolution pipeline using VenueResolver service.
+        Venue entity extraction pipeline (no external resolution).
 
         Returns (venue_entity, venue_data) tuple.
         """
@@ -527,24 +592,9 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
                 logger.info(f"🔄 Fallback venue extraction: {venue_entity['name']}")
                 all_venue_entities.append(venue_entity)
 
-        # Resolve venue via Google Places
-        venue_data = None
-        if venue_entity and self.venue_resolver.places_extractor:
-            logger.info(f"🏢 Resolving venue: {venue_entity['name']}")
-            venue_data = await self.venue_resolver.resolve_venue_with_fallback(
-                all_venue_entities,
-                location_hint,
-                poster_text,
-                poster_id=poster_id,
-                run_id=run_id,
-                stage=stage,
-            )
-            if venue_data:
-                logger.info(f"✅ Venue resolved: {venue_data.get('name', 'Unknown')}")
-            else:
-                logger.warning("⚠️  Venue resolution failed")
-        elif venue_entity and not self.venue_resolver.places_extractor:
-            logger.warning("⚠️  Google Places not configured - skipping venue resolution")
+        # External venue resolution is disabled; rely on user-selected autocomplete data.
+        if venue_entity:
+            logger.info("🏢 Venue resolution skipped (autocomplete-only workflow)")
 
         return venue_entity, venue_data
 
@@ -554,6 +604,7 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         vision_result: dict[str, Any],
         rejection_reason: str,
         rejection_details: str,
+        processing_time: float,
     ) -> None:
         """Handle rejected poster by storing moderation info and updating status."""
         storage_input = VisionStorageInput(
@@ -561,7 +612,7 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
             vision_model=self.config.multimodal_model,
             vision_result=vision_result,
             context_doc="",  # No context doc for rejected posters
-            processing_time=0.0,
+            processing_time=processing_time,
             is_safe=False,
             rejection_reason=rejection_reason,
             rejection_details=rejection_details,

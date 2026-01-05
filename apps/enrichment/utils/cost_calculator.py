@@ -489,11 +489,12 @@ class CostRepository:
 
         for call in calls:
             provider_str = self.PROVIDER_MAP.get(call.provider, call.provider.value)
+            stage_value = call.stage or stage
             await conn.execute(
                 insert_query,
                 poster_id,
                 run_id,
-                stage,
+                stage_value,
                 provider_str,
                 call.metadata.get("model"),
                 call.metadata.get("operation"),
@@ -798,7 +799,7 @@ class CostTracker:
         @param stage: Stage name
         @param conn: Database connection
         """
-        calls, totals = self.snapshot_by_context(poster_id=poster_id, run_id=run_id, stage=stage)
+        calls, totals = self.snapshot_by_context(poster_id=poster_id, run_id=run_id)
 
         if not calls:
             logger.debug(

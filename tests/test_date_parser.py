@@ -2,6 +2,8 @@
 
 from datetime import date, datetime, timezone
 
+import pytest
+
 from apps.enrichment.utils.date_parser import (
     normalize_to_next_occurrence,
     parse_date_to_iso,
@@ -9,6 +11,8 @@ from apps.enrichment.utils.date_parser import (
     parse_event_datetimes,
     parse_multi_day_dates,
 )
+from apps.shared.settings import settings
+import apps.enrichment.utils.date_parser as date_parser
 
 
 class TestNormalizeToNextOccurrence:
@@ -122,6 +126,26 @@ class TestParseDateToIso:
         """Invalid date string should return None."""
         assert parse_date_to_iso("not a date") is None
 
+    def test_parse_date_to_iso_respects_monthfirst_region(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """US region should parse month-first for ambiguous numeric dates."""
+        monkeypatch.setattr(settings, "default_region", "US")
+        result = parse_date_to_iso("03/04/2026")
+
+        assert result is not None
+        assert result.startswith("2026-03-04")
+
+    def test_parse_date_to_iso_respects_dayfirst_region(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Non-month-first region should parse day-first for ambiguous numeric dates."""
+        monkeypatch.setattr(settings, "default_region", "NL")
+        result = parse_date_to_iso("03/04/2026")
+
+        assert result is not None
+        assert result.startswith("2026-04-03")
+
 
 class TestParseMultiDayDates:
     """Tests for parse_multi_day_dates function."""
@@ -214,6 +238,42 @@ class TestParseEventDatetime:
         event = {"datetime": "not a date"}
 
         assert parse_event_datetime(event) is None
+
+    def test_parse_event_datetime_skips_normalize_for_non_recurring(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Non-recurring events should not normalize past dates."""
+        def _fail_normalize(_dt: datetime) -> datetime:
+            raise AssertionError("normalize_to_next_occurrence should not be called")
+
+        monkeypatch.setattr(date_parser, "normalize_to_next_occurrence", _fail_normalize)
+        event = {"datetime": "2020-01-01T00:00:00+00:00"}
+
+        result = parse_event_datetime(event)
+
+        assert result is not None
+        assert result.year == 2020
+
+    def test_parse_event_datetime_normalizes_for_recurring(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Recurring events should normalize past dates to next occurrence."""
+        target = datetime(2030, 1, 1, tzinfo=timezone.utc)
+
+        monkeypatch.setattr(
+            date_parser,
+            "normalize_to_next_occurrence",
+            lambda _dt: target,
+        )
+
+        event = {
+            "datetime": "2020-01-01T00:00:00+00:00",
+            "is_recurring": True,
+        }
+
+        result = parse_event_datetime(event)
+
+        assert result == target
 
 
 class TestParseEventDatetimes:

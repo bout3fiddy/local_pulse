@@ -1,4 +1,4 @@
-import { Switch, Match } from 'solid-js';
+import { Switch, Match, Show } from 'solid-js';
 import type { FlowStep, UploadState } from './types';
 import StepUpload from './StepUpload';
 import StepCrop from './StepCrop';
@@ -15,6 +15,7 @@ interface UploadFlowProps {
   onClose: () => void;
   onSkipCrop: () => void;
   onChangeImage: () => void;
+  onEditImage: () => void;
   onDraftSaved: () => void;
   onDraftRemoved: (draftId: string) => void;
   onViewPoster: () => void;
@@ -24,7 +25,7 @@ interface UploadFlowProps {
 const STEP_TITLES: Record<FlowStep | 'upload', string> = {
   upload: 'Select Image',
   crop: 'Crop Image',
-  metadata: 'Event Details',
+  metadata: '',
   progress: 'Uploading...',
   success: 'Success!',
 };
@@ -40,11 +41,13 @@ function UploadFlow(props: UploadFlowProps) {
 
   return (
     <div class="flex flex-col h-full">
-      <div class="px-6 py-4 border-b border-border bg-bg-secondary/50">
-        <h3 class="font-mono text-sm font-bold uppercase tracking-wider text-accent-gold">
-          {STEP_TITLES[props.step]}
-        </h3>
-      </div>
+      <Show when={STEP_TITLES[props.step]}>
+        <div class="px-6 py-4 border-b border-border bg-bg-secondary/50">
+          <h3 class="font-mono text-sm font-bold uppercase tracking-wider text-accent-gold">
+            {STEP_TITLES[props.step]}
+          </h3>
+        </div>
+      </Show>
 
       <div class="flex-1 overflow-y-auto">
         <Switch>
@@ -64,6 +67,7 @@ function UploadFlow(props: UploadFlowProps) {
               draftId={props.draftId}
               onDraftSaved={props.onDraftSaved}
               onChangeImage={props.onChangeImage}
+              onEditImage={props.onEditImage}
             />
           </Match>
           <Match when={props.step === 'progress'}>

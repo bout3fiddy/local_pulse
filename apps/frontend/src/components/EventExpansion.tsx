@@ -1,13 +1,14 @@
 import { Show, createResource, onMount, onCleanup, createMemo, createSignal, createEffect } from 'solid-js';
 import type { EventDetail, EventSummary } from '@/types/event';
 import { checkCanEdit } from '@/lib/api';
+import { fetchEventDetail } from '@/lib/api/events';
 import { getDisplayLocation } from '@/utils/event';
 import { useAuth, getAccessToken } from '@/stores/auth';
 import PulseScriptRenderer from './PulseScriptRenderer';
 import PulseEditor from './PulseEditor';
 import ShareModal from './ShareModal';
 import { DateBadge, Button, Spinner } from '@/components/ui';
-import { fetchEventDetailCached, getCachedEventDetail } from '@/lib/cache/eventDetails';
+import { fetchEventDetailCached, getCachedEventDetail, setCachedEventDetail } from '@/lib/cache/eventDetails';
 import LikeButton from '@/components/LikeButton';
 import { submitEventViewTelemetry } from '@/lib/telemetry';
 
@@ -22,6 +23,7 @@ function EventExpansion(props: EventExpansionProps) {
   const [showEditor, setShowEditor] = createSignal(false);
   const [showShareModal, setShowShareModal] = createSignal(false);
   const [canEdit, setCanEdit] = createSignal(false);
+  const [overrideDetail, setOverrideDetail] = createSignal<EventDetail | null>(null);
 
   const [eventDetail] = createResource(
     () => (props.detail ? null : props.event.poster_id),
@@ -29,7 +31,7 @@ function EventExpansion(props: EventExpansionProps) {
   );
   const resolvedDetail = createMemo(() => {
     const cached = getCachedEventDetail(props.event.poster_id);
-    return props.detail ?? cached ?? eventDetail();
+    return overrideDetail() ?? props.detail ?? cached ?? eventDetail();
   });
   const detailLoading = createMemo(() => !props.detail && eventDetail.loading);
 
@@ -99,6 +101,45 @@ function EventExpansion(props: EventExpansionProps) {
   const resolvedEventDatetimes = createMemo(
     () => resolvedDetail()?.event.event_datetimes ?? props.event.event_datetimes
   );
+  const resolvedVenueMapsUrl = createMemo(
+    () => resolvedDetail()?.venue?.google_places?.google_maps_uri ?? props.event.venue_maps_url
+  );
+  const resolvedPulseScript = createMemo(
+    () => resolvedDetail()?.poster?.compiled_pulse_script
+  );
+
+  const refreshDetail = async (content: string) => {
+    const current = resolvedDetail();
+    if (current?.poster) {
+      const optimistic: EventDetail = {
+        ...current,
+        poster: {
+          ...current.poster,
+          compiled_pulse_script: content,
+        },
+      };
+      setCachedEventDetail(props.event.poster_id, optimistic);
+      setOverrideDetail(optimistic);
+    }
+
+    try {
+      const latest = await fetchEventDetail(props.event.poster_id);
+      if (latest) {
+        setCachedEventDetail(props.event.poster_id, latest);
+        setOverrideDetail(latest);
+      }
+    } catch {
+      // Best-effort refresh; keep optimistic detail if fetch fails.
+    }
+  };
+
+  // Extract event type (e.g., "music", "comedy") from pulse script for poster badge
+  const eventType = createMemo(() => {
+    const script = resolvedPulseScript();
+    if (!script) return null;
+    const match = script.match(/\*\*Type:\*\*\s*([^\n]+)/i);
+    return match ? match[1].trim() : null;
+  });
 
   return (
     <div
@@ -106,13 +147,6 @@ function EventExpansion(props: EventExpansionProps) {
       onClick={handleBackdropClick}
     >
       <div class="relative w-full h-full bg-bg-primary overflow-hidden">
-        <button
-          type="button"
-          class="close-btn"
-          onClick={props.onClose}
-          aria-label="Close"
-        />
-
         <div class="expansion-grid">
           <div class="relative overflow-hidden bg-bg-secondary">
             <div class="relative w-full h-full">
@@ -132,6 +166,12 @@ function EventExpansion(props: EventExpansionProps) {
                   <span>{displayLocation()}</span>
                 </div>
               </Show>
+
+              <Show when={eventType()}>
+                <div class="absolute bottom-4 right-4 z-[2] px-4 py-2 font-mono text-sm font-bold uppercase tracking-wide bg-accent-blue-green text-bg-primary rounded shadow-soft-sm">
+                  <span>{eventType()}</span>
+                </div>
+              </Show>
             </div>
           </div>
 
@@ -145,30 +185,38 @@ function EventExpansion(props: EventExpansionProps) {
                 </div>
               }
             >
-              <div class="flex items-center gap-3 mb-4">
-                <LikeButton eventId={props.event.poster_id} />
+              <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center gap-2">
+                  <LikeButton eventId={props.event.poster_id} />
 
-                <Button variant="ghost" size="sm" onClick={handleShare}>
-                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width={1.5} stroke="currentColor" class="size-5">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M7.217 10.907a2.25 2.25 0 1 0 0 2.186m0-2.186c.18.324.283.696.283 1.093s-.103.77-.283 1.093m0-2.186 9.566-5.314m-9.566 7.5 9.566 5.314m0 0a2.25 2.25 0 1 0 3.935 2.186 2.25 2.25 0 0 0-3.935-2.186Zm0-12.814a2.25 2.25 0 1 0 3.933-2.185 2.25 2.25 0 0 0-3.933 2.185Z" />
-                  </svg>
-                  <span>SHARE</span>
-                </Button>
-
-                <Show when={canEdit()}>
-                  <Button variant="warning" size="sm" onClick={() => setShowEditor(true)}>
+                  <Button variant="ghost" size="sm" onClick={handleShare}>
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width={1.5} stroke="currentColor" class="size-5">
-                      <path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0 1 15.75 21H5.25A2.25 2.25 0 0 1 3 18.75V8.25A2.25 2.25 0 0 1 5.25 6H10" />
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M7.217 10.907a2.25 2.25 0 1 0 0 2.186m0-2.186c.18.324.283.696.283 1.093s-.103.77-.283 1.093m0-2.186 9.566-5.314m-9.566 7.5 9.566 5.314m0 0a2.25 2.25 0 1 0 3.935 2.186 2.25 2.25 0 0 0-3.935-2.186Zm0-12.814a2.25 2.25 0 1 0 3.933-2.185 2.25 2.25 0 0 0-3.933 2.185Z" />
                     </svg>
-                    <span>EDIT</span>
+                    <span>SHARE</span>
                   </Button>
-                </Show>
 
+                  <Show when={canEdit()}>
+                    <Button variant="warning" size="sm" onClick={() => setShowEditor(true)}>
+                      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width={1.5} stroke="currentColor" class="size-5">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0 1 15.75 21H5.25A2.25 2.25 0 0 1 3 18.75V8.25A2.25 2.25 0 0 1 5.25 6H10" />
+                      </svg>
+                      <span>EDIT</span>
+                    </Button>
+                  </Show>
+                </div>
+
+                <button
+                  type="button"
+                  class="close-btn"
+                  onClick={props.onClose}
+                  aria-label="Close"
+                />
               </div>
 
               <div class="flex-1">
                 <Show
-                  when={resolvedDetail()?.poster?.compiled_pulse_script}
+                  when={resolvedPulseScript()}
                   fallback={
                     <div class="flex items-center justify-center py-12">
                       <span class="font-mono text-sm text-fg-tertiary tracking-widest uppercase">
@@ -178,7 +226,8 @@ function EventExpansion(props: EventExpansionProps) {
                   }
                 >
                   <PulseScriptRenderer
-                    markdown={resolvedDetail()!.poster!.compiled_pulse_script!}
+                    markdown={resolvedPulseScript()!}
+                    venueMapsUrl={resolvedVenueMapsUrl() ?? undefined}
                   />
                 </Show>
               </div>
@@ -187,11 +236,12 @@ function EventExpansion(props: EventExpansionProps) {
         </div>
       </div>
 
-      <Show when={showEditor() && resolvedDetail()?.poster?.compiled_pulse_script}>
+      <Show when={showEditor() && resolvedPulseScript()}>
         <PulseEditor
           posterId={props.event.poster_id}
-          initialContent={resolvedDetail()!.poster!.compiled_pulse_script!}
+          initialContent={resolvedPulseScript()!}
           onClose={() => setShowEditor(false)}
+          onSaveSuccess={refreshDetail}
         />
       </Show>
 

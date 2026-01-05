@@ -30,6 +30,7 @@ def update_with_enrichment(
             extra_context=None,
             enriched_entities=enriched_entities,
             website_url=None,
+            ticketing_url=None,
             event_page_content="",
         )
     )

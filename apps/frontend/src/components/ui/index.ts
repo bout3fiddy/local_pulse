@@ -1,4 +1,5 @@
 export { default as Badge } from './Badge';
+export { default as AutocompleteInput } from './AutocompleteInput';
 export { default as BaseModal } from './BaseModal';
 export { default as Button } from './Button';
 export { default as ConfirmDialog } from './ConfirmDialog';

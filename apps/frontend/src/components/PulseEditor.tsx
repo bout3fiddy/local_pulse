@@ -1,4 +1,4 @@
-import { createSignal, createEffect, onCleanup, Show } from 'solid-js';
+import { createSignal, Show } from 'solid-js';
 import { savePulseScript } from '@/lib/api';
 import { getAccessToken } from '@/stores/auth';
 import PulseScriptRenderer from './PulseScriptRenderer';
@@ -9,17 +9,14 @@ interface PulseEditorProps {
   posterId: string;
   initialContent: string;
   onClose: () => void;
+  onSaveSuccess?: (content: string) => void;
 }
-
-const DEBOUNCE_DELAY_MS = 1500;
 
 function PulseEditor(props: PulseEditorProps) {
   const [content, setContent] = createSignal(props.initialContent);
   const [saveStatus, setSaveStatus] = createSignal<SaveStatus>('idle');
   const [errorMessage, setErrorMessage] = createSignal<string | null>(null);
   const [hasChanges, setHasChanges] = createSignal(false);
-
-  let saveTimeout: number | undefined;
 
   const handleSave = async (value: string) => {
     const token = getAccessToken();
@@ -36,6 +33,7 @@ function PulseEditor(props: PulseEditorProps) {
       await savePulseScript(props.posterId, value, token);
       setSaveStatus('saved');
       setHasChanges(false);
+      props.onSaveSuccess?.(value);
 
       setTimeout(() => {
         if (saveStatus() === 'saved') {
@@ -48,18 +46,10 @@ function PulseEditor(props: PulseEditorProps) {
     }
   };
 
-  const debouncedSave = (value: string) => {
-    if (saveTimeout) {
-      clearTimeout(saveTimeout);
-    }
-    saveTimeout = window.setTimeout(() => handleSave(value), DEBOUNCE_DELAY_MS);
-  };
-
   const handleInput = (e: InputEvent) => {
     const value = (e.target as HTMLTextAreaElement).value;
     setContent(value);
     setHasChanges(true);
-    debouncedSave(value);
   };
 
   const handleKeyDown = (e: KeyboardEvent) => {
@@ -68,14 +58,9 @@ function PulseEditor(props: PulseEditorProps) {
     }
     if ((e.metaKey || e.ctrlKey) && e.key === 's') {
       e.preventDefault();
-      if (saveTimeout) clearTimeout(saveTimeout);
       handleSave(content());
     }
   };
-
-  onCleanup(() => {
-    if (saveTimeout) clearTimeout(saveTimeout);
-  });
 
   const statusDisplay = () => {
     switch (saveStatus()) {
@@ -116,10 +101,7 @@ function PulseEditor(props: PulseEditorProps) {
           <button
             type="button"
             class="px-4 py-2 bg-accent-gold text-bg-primary rounded font-mono text-sm font-semibold hover:bg-accent-gold/80 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            onClick={() => {
-              if (saveTimeout) clearTimeout(saveTimeout);
-              handleSave(content());
-            }}
+            onClick={() => handleSave(content())}
             disabled={saveStatus() === 'saving'}
           >
             {saveStatus() === 'saving' ? 'SAVING...' : 'SAVE'}

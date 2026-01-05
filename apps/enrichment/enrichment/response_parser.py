@@ -16,6 +16,13 @@ import re
 from typing import Any
 
 from apps.enrichment.utils.json_utils import safe_json_loads
+from apps.enrichment.utils.llm_schema import (
+    log_vision_anomalies,
+    normalize_batch_consolidation_response,
+    normalize_consolidation_response,
+    normalize_vision_response,
+)
+from apps.enrichment.utils.metrics import increment_metric
 from apps.shared.constants import CODE_BLOCK_MIN_LINES
 
 logger = logging.getLogger(__name__)
@@ -108,9 +115,10 @@ class ResponseParser:
 
         if result is None:
             logger.warning(f"No JSON found in consolidation response for {entity_name}")
+            increment_metric("invalid_json")
             raise ResponseParseError(f"No JSON found in response for {entity_name}")
 
-        return result
+        return normalize_consolidation_response(result)
 
     def parse_batch_consolidation_response(
         self,
@@ -133,21 +141,10 @@ class ResponseParser:
 
         if consolidated_list is None:
             logger.warning("No JSON array found in batch consolidation response")
+            increment_metric("invalid_json")
             raise ResponseParseError("No JSON array found in batch response")
 
-        # Map back to original entities by index
-        result = []
-        for consolidated in consolidated_list:
-            index = consolidated.get("index")
-            if index is not None and 0 <= index < len(original_entities):
-                # Merge consolidated data with original entity
-                original = original_entities[index]
-                merged = {**original, **consolidated}
-                result.append(merged)
-            else:
-                logger.warning(f"Invalid index {index} in batch consolidation response")
-
-        return result
+        return normalize_batch_consolidation_response(consolidated_list, original_entities)
 
     def parse_vision_response(self, response: str) -> dict[str, Any]:
         """
@@ -173,11 +170,15 @@ class ResponseParser:
                 json_str = json_match.group(0)
             else:
                 logger.warning("No JSON found in vision response")
+                increment_metric("invalid_json")
                 raise ResponseParseError("No JSON found in vision response")
 
         result = safe_json_loads(json_str)
         if result is None:
             logger.error("Failed to parse vision JSON")
             logger.debug(f"Response: {response[:500]}")
+            increment_metric("invalid_json")
             raise ResponseParseError("Invalid JSON in vision response")
-        return result
+        normalized = normalize_vision_response(result)
+        log_vision_anomalies(normalized)
+        return normalized

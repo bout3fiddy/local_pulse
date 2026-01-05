@@ -73,6 +73,13 @@ def test_extract_search_blob_fields_normalizes_artists() -> None:
     assert fields["genre_tags"] == ["rock"]
 
 
+def test_extract_search_blob_fields_falls_back_to_participants() -> None:
+    blob = {"title": "Talk", "participants": ["Speaker A", "Host B"]}
+    fields = search_blob_utils.extract_search_blob_fields(blob)
+
+    assert fields["performers"] == ["Speaker A", "Host B"]
+
+
 def test_parse_event_datetime_handles_zulu(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(search_blob_utils, "DEFAULT_TZ", UTC)
 

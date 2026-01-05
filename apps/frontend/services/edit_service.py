@@ -11,13 +11,16 @@ from typing import Any, Protocol
 import asyncpg
 from pydantic import BaseModel
 
+from apps.enrichment.compiler.search_blob_extractor import MarkdownFieldExtractor
 from apps.frontend.repositories import EventRepository, PerformerRepository
 from apps.frontend.repositories.base import NOT_PROVIDED
 from apps.frontend.services.venue_service import lookup_and_update_venue
 from apps.frontend.utils.json_utils import parse_json_field
 from apps.frontend.validators import validate_datetime, validate_door_time
+from apps.shared.maps_url_builder import build_google_maps_url
 
 logger = logging.getLogger(__name__)
+MAX_EVENTS_PER_POSTER = 50
 
 
 class PosterUpdatePayload(Protocol):
@@ -260,6 +263,12 @@ async def apply_update_request(
         poster_id=poster_id,
         payload=payload,
     )
+    await _sync_search_blob(
+        conn=conn,
+        poster_id=poster_id,
+        payload=payload,
+        event_datetime_val=event_datetime_val,
+    )
 
 
 def _normalize_event_id(event_id: str | None) -> int | str | None:
@@ -398,6 +407,225 @@ async def _update_vision_context(
     )
 
     logger.info("✅ Updated vision_context for poster %s", poster_id)
+
+
+async def _sync_search_blob(
+    *,
+    conn: asyncpg.Connection,
+    poster_id: str,
+    payload: PosterUpdatePayload,
+    event_datetime_val: datetime | object,
+) -> None:
+    row = await conn.fetchrow(
+        "SELECT search_blob FROM posters WHERE poster_id = $1 LIMIT 1",
+        poster_id,
+    )
+    if not row:
+        return
+
+    search_blob = parse_json_field(row.get("search_blob"))
+    if not isinstance(search_blob, dict):
+        return
+
+    updated_blob = dict(search_blob)
+    updated = _apply_search_blob_basic_updates(
+        updated_blob=updated_blob,
+        payload=payload,
+        event_datetime_val=event_datetime_val,
+    )
+    performers_updated = await _apply_search_blob_performer_updates(
+        conn=conn,
+        poster_id=poster_id,
+        payload=payload,
+        updated_blob=updated_blob,
+    )
+    updated = updated or performers_updated
+
+    if updated:
+        updated_blob["full_text"] = _rebuild_full_text(updated_blob)
+        await conn.execute(
+            """
+            UPDATE posters
+            SET search_blob = $2::jsonb,
+                updated_at = NOW()
+            WHERE poster_id = $1
+            """,
+            poster_id,
+            json.dumps(updated_blob),
+        )
+        logger.info("✅ Updated search_blob for poster %s", poster_id)
+
+
+def _apply_search_blob_basic_updates(
+    *,
+    updated_blob: dict[str, Any],
+    payload: PosterUpdatePayload,
+    event_datetime_val: datetime | object,
+) -> bool:
+    updated = _apply_search_blob_title_and_datetime(
+        updated_blob=updated_blob,
+        payload=payload,
+        event_datetime_val=event_datetime_val,
+    )
+    updated = (
+        _apply_search_blob_venue(
+            updated_blob=updated_blob,
+            payload=payload,
+        )
+        or updated
+    )
+    updated = (
+        _apply_search_blob_taxonomy(
+            updated_blob=updated_blob,
+            payload=payload,
+        )
+        or updated
+    )
+    return updated
+
+
+def _apply_search_blob_title_and_datetime(
+    *,
+    updated_blob: dict[str, Any],
+    payload: PosterUpdatePayload,
+    event_datetime_val: datetime | object,
+) -> bool:
+    updated = False
+
+    if payload.title is not None:
+        updated_blob["title"] = payload.title
+        updated = True
+
+    if event_datetime_val is not NOT_PROVIDED and isinstance(event_datetime_val, datetime):
+        updated_blob["event_datetime"] = event_datetime_val.isoformat()
+        updated_blob["event_datetimes"] = [event_datetime_val.date().isoformat()]
+        updated = True
+
+    return updated
+
+
+def _apply_search_blob_venue(
+    *,
+    updated_blob: dict[str, Any],
+    payload: PosterUpdatePayload,
+) -> bool:
+    updated = False
+    venue_address = None
+    if payload.venue_address is not None:
+        venue_address = payload.venue_address
+    elif payload.location is not None:
+        venue_address = payload.location
+
+    if venue_address is not None:
+        updated_blob["venue_address"] = venue_address
+        extractor = MarkdownFieldExtractor()
+        venue_city = extractor.extract_city_from_address(venue_address)
+        if venue_city:
+            updated_blob["venue_city"] = venue_city
+        updated = True
+
+    if payload.venue_name is not None:
+        updated_blob["venue_name"] = payload.venue_name
+        updated = True
+
+    if payload.venue_place_id is not None:
+        updated_blob["venue_place_id"] = payload.venue_place_id
+        updated = True
+    elif payload.venue_address is not None or payload.location is not None:
+        # Address changed without a new place_id; clear stale linkage.
+        if "venue_place_id" in updated_blob:
+            updated_blob.pop("venue_place_id", None)
+            updated = True
+        if "venue_maps_url" in updated_blob:
+            updated_blob.pop("venue_maps_url", None)
+            updated = True
+
+    if updated:
+        maps_url = build_google_maps_url(
+            _coerce_optional_str(updated_blob.get("venue_name")),
+            _coerce_optional_str(updated_blob.get("venue_address")),
+            _coerce_optional_str(updated_blob.get("venue_place_id")),
+        )
+        if maps_url:
+            updated_blob["venue_maps_url"] = maps_url
+        elif payload.venue_place_id is not None and "venue_maps_url" in updated_blob:
+            updated_blob.pop("venue_maps_url", None)
+
+    return updated
+
+
+def _apply_search_blob_taxonomy(
+    *,
+    updated_blob: dict[str, Any],
+    payload: PosterUpdatePayload,
+) -> bool:
+    updated = False
+
+    if payload.ticketing_url is not None:
+        updated_blob["ticketing_url"] = payload.ticketing_url
+        updated = True
+
+    if payload.event_type is not None:
+        updated_blob["event_type"] = payload.event_type
+        type_tags = updated_blob.get("type_tags") or []
+        if isinstance(type_tags, list):
+            lower = payload.event_type.lower() if payload.event_type else ""
+            if lower and lower not in [t.lower() for t in type_tags]:
+                updated_blob["type_tags"] = [lower, *type_tags]
+        updated = True
+
+    if payload.genres is not None:
+        genre_tags = [g.lower() for g in payload.genres if isinstance(g, str)]
+        updated_blob["genre_tags"] = genre_tags
+        updated = True
+
+    if payload.art_styles is not None:
+        style_tags = [s.lower() for s in payload.art_styles if isinstance(s, str)]
+        updated_blob["style_tags"] = style_tags
+        updated = True
+
+    return updated
+
+
+async def _apply_search_blob_performer_updates(
+    *,
+    conn: asyncpg.Connection,
+    poster_id: str,
+    payload: PosterUpdatePayload,
+    updated_blob: dict[str, Any],
+) -> bool:
+    if not payload.performers_add and not payload.performers_remove:
+        return False
+
+    rows = await conn.fetch(
+        "SELECT performers FROM events WHERE poster_id = $1 LIMIT $2",
+        poster_id,
+        MAX_EVENTS_PER_POSTER,
+    )
+    performers: list[str] = []
+    for row_item in rows:
+        items = row_item.get("performers") or []
+        if isinstance(items, list):
+            performers.extend([str(item) for item in items if item])
+    deduped = list(dict.fromkeys([p.strip() for p in performers if p.strip()]))
+    updated_blob["participants"] = deduped
+    updated_blob["artists"] = deduped
+    return True
+
+
+def _rebuild_full_text(search_blob: dict[str, Any]) -> str:
+    parts: list[str] = []
+    for key in ("title", "venue_name", "venue_address"):
+        value = search_blob.get(key)
+        if isinstance(value, str) and value.strip():
+            parts.append(value.strip())
+
+    for key in ("participants", "tags", "genre_tags", "style_tags", "type_tags"):
+        value = search_blob.get(key)
+        if isinstance(value, list):
+            parts.extend([str(item).strip() for item in value if str(item).strip()])
+
+    return " ".join(parts)
 
 
 __all__ = ["apply_update_request", "validate_update_fields", "PosterUpdatePayload"]

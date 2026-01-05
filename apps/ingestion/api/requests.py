@@ -10,6 +10,7 @@ from pydantic import BaseModel, field_validator
 from apps.shared.constants import (
     MAX_EXTRA_CONTEXT_LENGTH,
     MAX_LOCATION_HINT_LENGTH,
+    MAX_PLACE_ID_LENGTH,
     MAX_URL_LENGTH,
 )
 from apps.shared.url_validator import URLValidationError, validate_url_safe
@@ -29,6 +30,7 @@ class UploadRequest(BaseModel):
 
     user_provided_urls: list[str] | None = None
     location_hint: str | None = None
+    venue_place_id: str | None = None
     extra_context: str | None = None
     ticketing_url: str | None = None
 
@@ -86,6 +88,16 @@ class UploadRequest(BaseModel):
             return v
         if len(v) > MAX_LOCATION_HINT_LENGTH:
             raise ValueError("Location hint must be 255 characters or less")
+        return v
+
+    @field_validator("venue_place_id")
+    @classmethod
+    def validate_venue_place_id(cls, v: str | None) -> str | None:
+        """Validate venue_place_id length."""
+        if v is None:
+            return v
+        if len(v) > MAX_PLACE_ID_LENGTH:
+            raise ValueError("Venue place ID must be 255 characters or less")
         return v
 
     @field_validator("extra_context")

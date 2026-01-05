@@ -9,6 +9,7 @@ Design Principles:
     - SRP: Pure utility functions with no side effects
 """
 
+import ast
 import json
 from typing import Any
 
@@ -50,22 +51,36 @@ def truncate_text(text: str | None, max_chars: int) -> str:
     return text[:max_chars]
 
 
-def safe_json_loads(text: str) -> dict | list | None:
+def _normalize_literal_value(value: Any) -> Any | None:
+    if isinstance(value, tuple):
+        return list(value)
+    if isinstance(value, (dict, list, str, int, float, bool)) or value is None:
+        return value
+    return None
+
+
+def safe_json_loads(text: str) -> Any | None:
     """
     Safely parse JSON text, returning None on failure.
 
     Use this for optional JSON parsing where failure is acceptable
     (e.g., extracting JSON from mixed text content).
+    Falls back to Python literal parsing for common LLM formatting quirks
+    like single quotes or trailing commas.
 
     @param text: JSON string to parse
     @type text: str
-    @return: Parsed JSON (dict or list), or None if parsing fails
-    @rtype: dict | list | None
+    @return: Parsed JSON (dict/list/primitive), or None if parsing fails
+    @rtype: Any | None
     """
     try:
         return json.loads(text)
     except json.JSONDecodeError:
-        return None
+        try:
+            repaired = ast.literal_eval(text)
+        except (SyntaxError, ValueError):
+            return None
+        return _normalize_literal_value(repaired)
 
 
 # Default truncation limits for enrichment prompts
