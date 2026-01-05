@@ -282,6 +282,29 @@ class TestCompilerRepository:
         )
 
     @pytest.mark.asyncio
+    async def test_store_search_blob_uses_existing_venue_name_for_maps_url(
+        self, repository: CompilerRepository, mock_pool: MagicMock
+    ) -> None:
+        """Uses search_blob venue_name when venue_data lacks it."""
+        poster_id = "test-poster-id"
+        search_blob = {"title": "Concert", "venue_name": "Wanakam"}
+        conn = mock_pool.acquire.return_value.__aenter__.return_value
+        conn.fetchrow.return_value = {
+            "venue_data": {"address": "Street 9", "place_id": "place123"}
+        }
+        conn.execute.return_value = "UPDATE 1"
+
+        await repository.store_search_blob(poster_id, search_blob)
+
+        stored_json = conn.execute.call_args[0][1]
+        stored = json.loads(stored_json)
+        assert stored["venue_maps_url"] == build_google_maps_url(
+            "Wanakam",
+            "Street 9",
+            "place123",
+        )
+
+    @pytest.mark.asyncio
     async def test_store_search_blob_missing_title_logs_warning(
         self, repository: CompilerRepository, mock_pool: MagicMock, caplog
     ) -> None:

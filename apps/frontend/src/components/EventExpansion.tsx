@@ -1,13 +1,14 @@
 import { Show, createResource, onMount, onCleanup, createMemo, createSignal, createEffect } from 'solid-js';
 import type { EventDetail, EventSummary } from '@/types/event';
 import { checkCanEdit } from '@/lib/api';
+import { fetchEventDetail } from '@/lib/api/events';
 import { getDisplayLocation } from '@/utils/event';
 import { useAuth, getAccessToken } from '@/stores/auth';
 import PulseScriptRenderer from './PulseScriptRenderer';
 import PulseEditor from './PulseEditor';
 import ShareModal from './ShareModal';
 import { DateBadge, Button, Spinner } from '@/components/ui';
-import { fetchEventDetailCached, getCachedEventDetail } from '@/lib/cache/eventDetails';
+import { fetchEventDetailCached, getCachedEventDetail, setCachedEventDetail } from '@/lib/cache/eventDetails';
 import LikeButton from '@/components/LikeButton';
 import { submitEventViewTelemetry } from '@/lib/telemetry';
 
@@ -22,6 +23,7 @@ function EventExpansion(props: EventExpansionProps) {
   const [showEditor, setShowEditor] = createSignal(false);
   const [showShareModal, setShowShareModal] = createSignal(false);
   const [canEdit, setCanEdit] = createSignal(false);
+  const [overrideDetail, setOverrideDetail] = createSignal<EventDetail | null>(null);
 
   const [eventDetail] = createResource(
     () => (props.detail ? null : props.event.poster_id),
@@ -29,7 +31,7 @@ function EventExpansion(props: EventExpansionProps) {
   );
   const resolvedDetail = createMemo(() => {
     const cached = getCachedEventDetail(props.event.poster_id);
-    return props.detail ?? cached ?? eventDetail();
+    return overrideDetail() ?? props.detail ?? cached ?? eventDetail();
   });
   const detailLoading = createMemo(() => !props.detail && eventDetail.loading);
 
@@ -102,10 +104,38 @@ function EventExpansion(props: EventExpansionProps) {
   const resolvedVenueMapsUrl = createMemo(
     () => resolvedDetail()?.venue?.google_places?.google_maps_uri ?? props.event.venue_maps_url
   );
+  const resolvedPulseScript = createMemo(
+    () => resolvedDetail()?.poster?.compiled_pulse_script
+  );
+
+  const refreshDetail = async (content: string) => {
+    const current = resolvedDetail();
+    if (current?.poster) {
+      const optimistic: EventDetail = {
+        ...current,
+        poster: {
+          ...current.poster,
+          compiled_pulse_script: content,
+        },
+      };
+      setCachedEventDetail(props.event.poster_id, optimistic);
+      setOverrideDetail(optimistic);
+    }
+
+    try {
+      const latest = await fetchEventDetail(props.event.poster_id);
+      if (latest) {
+        setCachedEventDetail(props.event.poster_id, latest);
+        setOverrideDetail(latest);
+      }
+    } catch {
+      // Best-effort refresh; keep optimistic detail if fetch fails.
+    }
+  };
 
   // Extract event type (e.g., "music", "comedy") from pulse script for poster badge
   const eventType = createMemo(() => {
-    const script = resolvedDetail()?.poster?.compiled_pulse_script;
+    const script = resolvedPulseScript();
     if (!script) return null;
     const match = script.match(/\*\*Type:\*\*\s*([^\n]+)/i);
     return match ? match[1].trim() : null;
@@ -186,7 +216,7 @@ function EventExpansion(props: EventExpansionProps) {
 
               <div class="flex-1">
                 <Show
-                  when={resolvedDetail()?.poster?.compiled_pulse_script}
+                  when={resolvedPulseScript()}
                   fallback={
                     <div class="flex items-center justify-center py-12">
                       <span class="font-mono text-sm text-fg-tertiary tracking-widest uppercase">
@@ -196,7 +226,7 @@ function EventExpansion(props: EventExpansionProps) {
                   }
                 >
                   <PulseScriptRenderer
-                    markdown={resolvedDetail()!.poster!.compiled_pulse_script!}
+                    markdown={resolvedPulseScript()!}
                     venueMapsUrl={resolvedVenueMapsUrl() ?? undefined}
                   />
                 </Show>
@@ -206,11 +236,12 @@ function EventExpansion(props: EventExpansionProps) {
         </div>
       </div>
 
-      <Show when={showEditor() && resolvedDetail()?.poster?.compiled_pulse_script}>
+      <Show when={showEditor() && resolvedPulseScript()}>
         <PulseEditor
           posterId={props.event.poster_id}
-          initialContent={resolvedDetail()!.poster!.compiled_pulse_script!}
+          initialContent={resolvedPulseScript()!}
           onClose={() => setShowEditor(false)}
+          onSaveSuccess={refreshDetail}
         />
       </Show>
 

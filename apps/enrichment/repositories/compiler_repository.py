@@ -195,6 +195,21 @@ class CompilerRepository:
         venue_data = await self._load_venue_data(poster_id)
         if venue_data:
             search_blob = self._merge_venue_data(search_blob, venue_data)
+        elif not search_blob.get("venue_maps_url"):
+            maps_url = build_google_maps_url(
+                search_blob.get("venue_name")
+                if isinstance(search_blob.get("venue_name"), str)
+                else None,
+                search_blob.get("venue_address")
+                if isinstance(search_blob.get("venue_address"), str)
+                else None,
+                search_blob.get("venue_place_id")
+                if isinstance(search_blob.get("venue_place_id"), str)
+                else None,
+            )
+            if maps_url:
+                search_blob = dict(search_blob)
+                search_blob["venue_maps_url"] = maps_url
 
         query = """
             UPDATE posters
@@ -239,9 +254,11 @@ class CompilerRepository:
         venue_data: dict[str, Any],
     ) -> dict[str, Any]:
         updated = dict(search_blob)
-        venue_name = venue_data.get("name")
-        venue_address = venue_data.get("address")
-        place_id = venue_data.get("place_id") or venue_data.get("id")
+        venue_name = venue_data.get("name") or updated.get("venue_name")
+        venue_address = venue_data.get("address") or updated.get("venue_address")
+        place_id = (
+            venue_data.get("place_id") or venue_data.get("id") or updated.get("venue_place_id")
+        )
 
         if venue_name and not updated.get("venue_name"):
             updated["venue_name"] = venue_name
@@ -253,9 +270,9 @@ class CompilerRepository:
             venue_address if isinstance(venue_address, str) else None,
             place_id if isinstance(place_id, str) else None,
         )
-        if maps_url:
+        if maps_url and not updated.get("venue_maps_url"):
             updated["venue_maps_url"] = maps_url
-        if place_id:
+        if place_id and not updated.get("venue_place_id"):
             updated["venue_place_id"] = place_id
 
         return updated
