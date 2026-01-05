@@ -43,6 +43,7 @@ function ConsentModal(props: ConsentModalProps) {
       title="Privacy settings"
       description={CONSENT_COPY}
       size="md"
+      scrollable
       footer={(
         <div class="consent-actions">
           <button
