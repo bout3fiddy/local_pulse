@@ -132,6 +132,7 @@ function Landing() {
       <Header
         searchActive={search.searchActive()}
         onPublish={handlePublishClick}
+        onPrivacySettings={consent.openConsentModal}
       />
 
       <SearchModal

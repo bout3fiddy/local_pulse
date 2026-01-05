@@ -31,7 +31,7 @@ export function useConsentState(): ConsentState {
   const [consentPreferences, setConsentPreferences] = createSignal<ConsentPreferences | null>(null);
 
   const consentForModal = createMemo(
-    () => consentPreferences() ?? buildConsentPreferences('minimal', false)
+    () => consentPreferences() ?? buildConsentPreferences('none', false)
   );
 
   const applyConsent = async (preferences: ConsentPreferences) => {

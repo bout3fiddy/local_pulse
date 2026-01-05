@@ -1,26 +1,52 @@
 """Tests for frontend database accessors."""
 
+from __future__ import annotations
+
+import os
+from typing import Any, Callable
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+TEST_SUPABASE_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
+os.environ.setdefault("SUPABASE_DATABASE_URL", TEST_SUPABASE_DATABASE_URL)
+
 from apps.frontend.database import Database
 
 
-@pytest.mark.asyncio
-async def test_get_all_events_filters_city_and_genre() -> None:
-    db = Database()
-    db.pool = MagicMock()
-    db._visual_test_mode = False
+@pytest.fixture
+def db() -> Database:
+    database = Database()
+    database.pool = MagicMock()
+    database._visual_test_mode = False
+    database._event_queries = MagicMock()
+    database._poster_repo = MagicMock()
+    database._like_repo = MagicMock()
+    database._profile_repo = MagicMock()
+    database._consent_repo = MagicMock()
+    database._search_telemetry_repo = MagicMock()
+    return database
 
-    event_queries = MagicMock()
+
+@pytest.fixture
+def make_row() -> Callable[[str, str, str | None], dict[str, Any]]:
+    def _make_row(poster_id: str, title: str, venue_city: str | None = None) -> dict[str, Any]:
+        search_blob: dict[str, Any] = {"title": title}
+        if venue_city is not None:
+            search_blob["venue_city"] = venue_city
+        return {
+            "poster_id": poster_id,
+            "file_path": f"storage/posters/{poster_id}.jpg",
+            "search_blob": search_blob,
+        }
+
+    return _make_row
+
+
+@pytest.mark.asyncio
+async def test_get_all_events_filters_city_and_genre(db: Database) -> None:
+    event_queries = db._event_queries
     event_queries.fetch_event_rows = AsyncMock(return_value=[])
-    db._event_queries = event_queries
-    db._poster_repo = MagicMock()
-    db._like_repo = MagicMock()
-    db._profile_repo = MagicMock()
-    db._consent_repo = MagicMock()
-    db._search_telemetry_repo = MagicMock()
 
     await db.get_all_events(
         limit=3,
@@ -41,28 +67,16 @@ async def test_get_all_events_filters_city_and_genre() -> None:
 
 
 @pytest.mark.asyncio
-async def test_get_all_events_skips_missing_titles() -> None:
-    db = Database()
-    db.pool = MagicMock()
-    db._visual_test_mode = False
-
+async def test_get_all_events_skips_missing_titles(
+    db: Database, make_row: Callable[[str, str, str | None], dict[str, Any]]
+) -> None:
     rows = [
         {"poster_id": "1", "file_path": "storage/posters/one.jpg", "search_blob": {}},
-        {
-            "poster_id": "2",
-            "file_path": "storage/posters/two.jpg",
-            "search_blob": {"title": "Valid Event", "venue_city": "Amsterdam"},
-        },
+        make_row("2", "Valid Event", "Amsterdam"),
     ]
 
-    event_queries = MagicMock()
+    event_queries = db._event_queries
     event_queries.fetch_event_rows = AsyncMock(return_value=rows)
-    db._event_queries = event_queries
-    db._poster_repo = MagicMock()
-    db._like_repo = MagicMock()
-    db._profile_repo = MagicMock()
-    db._consent_repo = MagicMock()
-    db._search_telemetry_repo = MagicMock()
 
     events = await db.get_all_events()
 
@@ -71,26 +85,14 @@ async def test_get_all_events_skips_missing_titles() -> None:
 
 
 @pytest.mark.asyncio
-async def test_get_event_by_slug_matches_exact_slug() -> None:
-    db = Database()
-    db.pool = MagicMock()
-    db._visual_test_mode = False
+async def test_get_event_by_slug_matches_exact_slug(
+    db: Database, make_row: Callable[[str, str, str | None], dict[str, Any]]
+) -> None:
+    row = make_row("poster-1", "Cool Show", "Amsterdam")
 
-    row = {
-        "poster_id": "poster-1",
-        "file_path": "storage/posters/one.jpg",
-        "search_blob": {"title": "Cool Show", "venue_city": "Amsterdam"},
-    }
-
-    event_queries = MagicMock()
+    event_queries = db._event_queries
     event_queries.fetch_by_poster_prefix = AsyncMock(return_value=None)
     event_queries.fetch_slug_candidates = AsyncMock(return_value=[row])
-    db._event_queries = event_queries
-    db._poster_repo = MagicMock()
-    db._like_repo = MagicMock()
-    db._profile_repo = MagicMock()
-    db._consent_repo = MagicMock()
-    db._search_telemetry_repo = MagicMock()
 
     detail = MagicMock()
     db.get_event_detail = AsyncMock(return_value=detail)
@@ -101,26 +103,14 @@ async def test_get_event_by_slug_matches_exact_slug() -> None:
 
 
 @pytest.mark.asyncio
-async def test_get_event_by_slug_handles_collision_suffix() -> None:
-    db = Database()
-    db.pool = MagicMock()
-    db._visual_test_mode = False
+async def test_get_event_by_slug_handles_collision_suffix(
+    db: Database, make_row: Callable[[str, str, str | None], dict[str, Any]]
+) -> None:
+    row = make_row("poster-2", "Cool Show", "Amsterdam")
 
-    row = {
-        "poster_id": "poster-2",
-        "file_path": "storage/posters/two.jpg",
-        "search_blob": {"title": "Cool Show", "venue_city": "Amsterdam"},
-    }
-
-    event_queries = MagicMock()
+    event_queries = db._event_queries
     event_queries.fetch_by_poster_prefix = AsyncMock(return_value=row)
     event_queries.fetch_slug_candidates = AsyncMock(return_value=[])
-    db._event_queries = event_queries
-    db._poster_repo = MagicMock()
-    db._like_repo = MagicMock()
-    db._profile_repo = MagicMock()
-    db._consent_repo = MagicMock()
-    db._search_telemetry_repo = MagicMock()
 
     detail = MagicMock()
     db.get_event_detail = AsyncMock(return_value=detail)
@@ -131,20 +121,10 @@ async def test_get_event_by_slug_handles_collision_suffix() -> None:
 
 
 @pytest.mark.asyncio
-async def test_get_event_by_slug_returns_none_when_not_found() -> None:
-    db = Database()
-    db.pool = MagicMock()
-    db._visual_test_mode = False
-
-    event_queries = MagicMock()
+async def test_get_event_by_slug_returns_none_when_not_found(db: Database) -> None:
+    event_queries = db._event_queries
     event_queries.fetch_by_poster_prefix = AsyncMock(return_value=None)
     event_queries.fetch_slug_candidates = AsyncMock(return_value=[])
-    db._event_queries = event_queries
-    db._poster_repo = MagicMock()
-    db._like_repo = MagicMock()
-    db._profile_repo = MagicMock()
-    db._consent_repo = MagicMock()
-    db._search_telemetry_repo = MagicMock()
 
     result = await db.get_event_by_slug("utrecht", "missing-event")
 
@@ -152,34 +132,20 @@ async def test_get_event_by_slug_returns_none_when_not_found() -> None:
 
 
 @pytest.mark.asyncio
-async def test_get_all_events_filters_using_matches_date_bucket() -> None:
-    db = Database()
-    db.pool = MagicMock()
-    db._visual_test_mode = False
-
+async def test_get_all_events_filters_using_matches_date_bucket(
+    db: Database, make_row: Callable[[str, str, str | None], dict[str, Any]]
+) -> None:
     rows = [
-        {
-            "poster_id": "1",
-            "file_path": "storage/posters/one.jpg",
-            "search_blob": {"title": "Event One", "venue_city": "Amsterdam"},
-        },
-        {
-            "poster_id": "2",
-            "file_path": "storage/posters/two.jpg",
-            "search_blob": {"title": "Event Two", "venue_city": "Amsterdam"},
-        },
+        make_row("1", "Event One", "Amsterdam"),
+        make_row("2", "Event Two", "Amsterdam"),
     ]
 
-    event_queries = MagicMock()
+    event_queries = db._event_queries
     event_queries.fetch_event_rows = AsyncMock(return_value=rows)
-    db._event_queries = event_queries
-    db._poster_repo = MagicMock()
-    db._like_repo = MagicMock()
-    db._profile_repo = MagicMock()
-    db._consent_repo = MagicMock()
-    db._search_telemetry_repo = MagicMock()
 
-    def _fake_match(event, _bucket, reference_time=None):  # noqa: ANN001
+    def _fake_match(
+        event: Any, _bucket: str, reference_time: Any | None = None
+    ) -> bool:
         return event.poster_id == "1"
 
     with patch("apps.frontend.database.matches_date_bucket", side_effect=_fake_match) as mock_match:
@@ -190,16 +156,7 @@ async def test_get_all_events_filters_using_matches_date_bucket() -> None:
 
 
 @pytest.mark.asyncio
-async def test_toggle_like_inserts_when_not_liked() -> None:
-    db = Database()
-    db.pool = MagicMock()
-    db._visual_test_mode = False
-    db._event_queries = MagicMock()
-    db._poster_repo = MagicMock()
-    db._profile_repo = MagicMock()
-    db._consent_repo = MagicMock()
-    db._search_telemetry_repo = MagicMock()
-
+async def test_toggle_like_inserts_when_not_liked(db: Database) -> None:
     like_repo = MagicMock()
     like_repo.toggle_like = AsyncMock(return_value=(True, {"poster_id": "p1"}))
     db._like_repo = like_repo
@@ -211,16 +168,7 @@ async def test_toggle_like_inserts_when_not_liked() -> None:
 
 
 @pytest.mark.asyncio
-async def test_toggle_like_deletes_when_liked() -> None:
-    db = Database()
-    db.pool = MagicMock()
-    db._visual_test_mode = False
-    db._event_queries = MagicMock()
-    db._poster_repo = MagicMock()
-    db._profile_repo = MagicMock()
-    db._consent_repo = MagicMock()
-    db._search_telemetry_repo = MagicMock()
-
+async def test_toggle_like_deletes_when_liked(db: Database) -> None:
     like_repo = MagicMock()
     like_repo.toggle_like = AsyncMock(return_value=(False, None))
     db._like_repo = like_repo
