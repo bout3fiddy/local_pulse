@@ -126,6 +126,7 @@ class PosterRepository:
                 status,
                 user_provided_urls,
                 location_hint,
+                venue_data,
                 extra_context,
                 ticketing_url,
                 region

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -14,6 +15,7 @@ from apps.ingestion.core.storage_protocols import StorageBackendProtocol
 from apps.ingestion.core.types import IngestionMetadata
 from apps.shared.constants import DEFAULT_EMBEDDING_MODEL
 from apps.shared.database import register_pgvector
+from apps.shared.maps_url_builder import build_google_maps_url
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +40,42 @@ class PosterRepository:
 
     db_pool: asyncpg.Pool
     storage_backend: StorageBackendProtocol
+
+    def _merge_venue_data(
+        self,
+        existing: dict[str, str] | None,
+        incoming: dict[str, str] | None,
+    ) -> dict[str, str] | None:
+        if not incoming:
+            return existing
+        if not existing:
+            return incoming
+
+        merged = dict(existing)
+        for key, value in incoming.items():
+            if not value:
+                continue
+            if not merged.get(key):
+                merged[key] = value
+        return merged
+
+    def _build_venue_data(self, metadata: IngestionMetadata) -> dict[str, str] | None:
+        if not metadata.location_hint and not metadata.venue_place_id:
+            return None
+
+        maps_url = build_google_maps_url(
+            None,
+            metadata.location_hint,
+            metadata.venue_place_id,
+        )
+
+        venue_data = {
+            "address": metadata.location_hint or "",
+            "place_id": metadata.venue_place_id or "",
+            "google_maps_uri": maps_url or "",
+            "provider": "google_places_autocomplete",
+        }
+        return venue_data
 
     async def get_public_url(self, poster_id: str) -> str | None:
         async with self.db_pool.acquire() as conn:
@@ -69,6 +107,8 @@ class PosterRepository:
         embedding_list = embedding.tolist()
         embedding_bytes = embedding.tobytes()
         text_hash = hashlib.md5(embedding_bytes, usedforsecurity=False).hexdigest()
+        venue_data = self._build_venue_data(metadata)
+        venue_data_json = json.dumps(venue_data) if venue_data else None
 
         async with self.db_pool.acquire() as conn:
             await register_pgvector(conn)
@@ -105,9 +145,9 @@ class PosterRepository:
                     text_hash, file_path, processing_date, total_processing_time,
                     vision_model, enrichment_providers, status,
                     embedding_mobilenet, embedding_model, embedding_extracted_at,
-                    user_provided_urls, location_hint, extra_context, ticketing_url,
+                    user_provided_urls, location_hint, venue_data, extra_context, ticketing_url,
                     website_url, uploaded_by
-                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
                 ON CONFLICT (text_hash) DO UPDATE SET
                     file_path = EXCLUDED.file_path,
                     embedding_mobilenet = EXCLUDED.embedding_mobilenet,
@@ -115,12 +155,13 @@ class PosterRepository:
                     embedding_extracted_at = EXCLUDED.embedding_extracted_at,
                     user_provided_urls = EXCLUDED.user_provided_urls,
                     location_hint = EXCLUDED.location_hint,
+                    venue_data = COALESCE(EXCLUDED.venue_data, posters.venue_data),
                     extra_context = EXCLUDED.extra_context,
                     ticketing_url = EXCLUDED.ticketing_url,
                     status = EXCLUDED.status,
                     uploaded_by = COALESCE(EXCLUDED.uploaded_by, posters.uploaded_by),
                     updated_at = NOW()
-                WHERE posters.status NOT IN ($17, $18)
+                WHERE posters.status NOT IN ($18, $19)
                 RETURNING poster_id, status, (xmax = 0) AS inserted
                 """,
                 text_hash,
@@ -135,6 +176,7 @@ class PosterRepository:
                 datetime.now(),
                 metadata.user_provided_urls,
                 metadata.location_hint,
+                venue_data_json,
                 metadata.extra_context,
                 metadata.ticketing_url,
                 qr_url,
@@ -203,7 +245,7 @@ class PosterRepository:
         async with self.db_pool.acquire() as conn:
             row = await conn.fetchrow(
                 """
-                SELECT user_provided_urls, location_hint, extra_context, ticketing_url, uploaded_by
+                SELECT user_provided_urls, location_hint, venue_data, extra_context, ticketing_url, uploaded_by
                 FROM posters
                 WHERE poster_id = $1
                 LIMIT 1
@@ -219,6 +261,13 @@ class PosterRepository:
             merged_urls = list(dict.fromkeys([*existing_urls, *incoming_urls]))
 
             location_hint = row.get("location_hint") or metadata.location_hint
+            existing_venue_data = row.get("venue_data")
+            venue_metadata = IngestionMetadata(
+                location_hint=location_hint,
+                venue_place_id=metadata.venue_place_id,
+            )
+            incoming_venue_data = self._build_venue_data(venue_metadata)
+            venue_data = self._merge_venue_data(existing_venue_data, incoming_venue_data)
             extra_context = row.get("extra_context") or metadata.extra_context
             ticketing_url = row.get("ticketing_url") or metadata.ticketing_url
             uploaded_by = row.get("uploaded_by") or metadata.uploaded_by
@@ -228,15 +277,17 @@ class PosterRepository:
                 UPDATE posters
                 SET user_provided_urls = $2,
                     location_hint = $3,
-                    extra_context = $4,
-                    ticketing_url = $5,
-                    uploaded_by = $6,
+                    venue_data = $4,
+                    extra_context = $5,
+                    ticketing_url = $6,
+                    uploaded_by = $7,
                     updated_at = NOW()
                 WHERE poster_id = $1
                 """,
                 poster_id,
                 merged_urls or None,
                 location_hint,
+                json.dumps(venue_data) if venue_data else None,
                 extra_context,
                 ticketing_url,
                 uploaded_by,

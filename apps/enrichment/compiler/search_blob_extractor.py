@@ -126,7 +126,7 @@ class MarkdownFieldExtractor:
         r"-\s+\*\*Ticketing:\*\*\s*(https?://\S+)", re.MULTILINE | re.IGNORECASE
     )
     TICKETING_PATTERN = re.compile(
-        r"-\s+\*\*(Ticketing|Tickets|Buy Tickets|Ticket):?\*\*:?[\t ]*(https?://\S+)",
+        r"-\s+\*\*(Ticketing|Tickets|Buy\s+Tickets|Ticket)\s*:?\*\*:?[\t ]*(https?://\S+)",
         re.MULTILINE | re.IGNORECASE,
     )
     POSTAL_PATTERN_NL = re.compile(r"^\d{4}\s*[A-Z]{2}\s+(.+)$")

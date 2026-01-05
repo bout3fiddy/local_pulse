@@ -5,10 +5,13 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from apps.enrichment.extractors.google_places_extractor import GooglePlacesExtractor
+from apps.enrichment.extractors.google_places_autocomplete_extractor import (
+    GooglePlacesAutocompleteExtractor,
+)
 from apps.enrichment.services.venue_data_builder import build_venue_data
 from apps.frontend.config import get_google_places_api_key
 from apps.shared.constants import VENUE_AUTOCOMPLETE_MAX_RESULTS
+from apps.shared.maps_url_builder import build_google_maps_url
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +37,8 @@ def build_venue_suggestions(
         venue_data = build_venue_data(place, {"name": place.get("name", "")}, provider=provider)
         name = (venue_data.get("name") or "").strip()
         address = (venue_data.get("address") or "").strip()
+        place_id = venue_data.get("place_id")
+        maps_url = build_google_maps_url(name or None, address or None, place_id)
         label = _build_suggestion_label(name, address)
         if not label:
             continue
@@ -48,7 +53,8 @@ def build_venue_suggestions(
                 "name": name or None,
                 "address": address,
                 "label": label,
-                "place_id": venue_data.get("place_id"),
+                "place_id": place_id,
+                "google_maps_uri": maps_url,
                 "provider": venue_data.get("provider") or provider,
             }
         )
@@ -73,11 +79,12 @@ async def fetch_venue_suggestions(
         logger.warning("Google Places API key missing; venue autocomplete disabled")
         return []
 
-    extractor = GooglePlacesExtractor(api_key=api_key)
+    extractor = GooglePlacesAutocompleteExtractor(api_key=api_key)
 
     try:
-        places = await extractor.search_places(query=query, max_results=max_results)
+        places = await extractor.autocomplete(query=query, max_results=max_results)
     except Exception as exc:
+        # Autocomplete is best-effort; return empty suggestions on failures.
         logger.warning(
             "Venue autocomplete search failed for query '%s': %s",
             query,

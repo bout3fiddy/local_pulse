@@ -31,10 +31,12 @@ DEFAULT_INGESTION_API_URL = "http://localhost:8001"
 
 # External API base URLs.
 DEFAULT_GOOGLE_PLACES_API_URL = "https://places.googleapis.com/v1/places:searchText"
+DEFAULT_GOOGLE_PLACES_AUTOCOMPLETE_API_URL = "https://places.googleapis.com/v1/places:autocomplete"
 DEFAULT_OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions"
 DEFAULT_SPOTIFY_WEB_BASE_URL = "https://open.spotify.com"
 DEFAULT_SPOTIFY_EMBED_BASE_URL = "https://open.spotify.com/embed"
 DEFAULT_GOOGLE_MAPS_BASE_URL = "https://maps.google.com/maps"
+DEFAULT_GOOGLE_MAPS_SEARCH_BASE_URL = "https://www.google.com/maps/search"
 DEFAULT_GOOGLE_MAPS_API_BASE_URL = "https://maps.googleapis.com/maps/api"
 DEFAULT_WIKIPEDIA_API_URL = "https://en.wikipedia.org/api/rest_v1/page/summary"
 
@@ -187,6 +189,10 @@ class Settings(BaseSettings):
         DEFAULT_GOOGLE_PLACES_API_URL,
         description="Google Places searchText API endpoint.",
     )
+    google_places_autocomplete_api_url: str = Field(
+        DEFAULT_GOOGLE_PLACES_AUTOCOMPLETE_API_URL,
+        description="Google Places autocomplete API endpoint.",
+    )
     openrouter_api_url: str = Field(
         DEFAULT_OPENROUTER_API_URL,
         description="OpenRouter chat completions endpoint.",
@@ -202,6 +208,10 @@ class Settings(BaseSettings):
     google_maps_base_url: str = Field(
         DEFAULT_GOOGLE_MAPS_BASE_URL,
         description="Google Maps base URL used for link generation.",
+    )
+    google_maps_search_base_url: str = Field(
+        DEFAULT_GOOGLE_MAPS_SEARCH_BASE_URL,
+        description="Google Maps search base URL used for place links.",
     )
     google_maps_api_base_url: str = Field(
         DEFAULT_GOOGLE_MAPS_API_BASE_URL,

@@ -173,6 +173,8 @@ function StepMetadata(props: StepMetadataProps) {
       value,
       title,
       subtitle,
+      placeId: suggestion.place_id ?? undefined,
+      mapsUrl: suggestion.google_maps_uri ?? undefined,
     };
   };
 
@@ -211,7 +213,11 @@ function StepMetadata(props: StepMetadataProps) {
             value={props.state.locationHint}
             onValueChange={(value) => {
               markDirty();
-              props.onUpdate({ locationHint: value });
+              props.onUpdate({ locationHint: value, venuePlaceId: null });
+            }}
+            onSelectSuggestion={(suggestion) => {
+              markDirty();
+              props.onUpdate({ venuePlaceId: suggestion.placeId ?? null });
             }}
             fetchSuggestions={fetchVenueAutocomplete}
             placeholder="Start typing an address..."

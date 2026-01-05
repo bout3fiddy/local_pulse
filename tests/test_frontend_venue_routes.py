@@ -32,6 +32,7 @@ async def test_venue_autocomplete_returns_suggestions() -> None:
             "address": "Street 1",
             "label": "Venue - Street 1",
             "place_id": None,
+            "google_maps_uri": None,
             "provider": "google_places",
         }
     ]

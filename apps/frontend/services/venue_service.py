@@ -8,10 +8,9 @@ from typing import Any
 
 import asyncpg
 
-from apps.enrichment.extractors.google_places_extractor import GooglePlacesExtractor
 from apps.enrichment.services.venue_data_builder import build_venue_data
-from apps.frontend.config import get_google_places_api_key
 from apps.shared.constants import DEFAULT_VENUE_CONFIDENCE, VENUE_ENTITY_TYPES
+from apps.shared.maps_url_builder import build_google_maps_url
 
 logger = logging.getLogger(__name__)
 
@@ -31,7 +30,7 @@ async def lookup_and_update_venue(
     place_id: str | None = None,
 ) -> dict[str, Any] | None:
     """
-    Lookup venue using Google Places and update entities table.
+    Build venue data from user input and update entities table.
 
     @param conn: Database connection
     @param poster_id: UUID of the poster
@@ -40,31 +39,23 @@ async def lookup_and_update_venue(
     @param place_id: Optional Google Places place_id
     @return: Venue data if found, None otherwise
     """
-    api_key = get_google_places_api_key(warn_if_missing=True)
-
     query = _build_places_query(venue_name.strip(), venue_address.strip())
-    if not query:
-        logger.warning("No venue query provided")
+    if not query and not place_id:
+        logger.warning("No venue data provided")
         return None
 
-    if not api_key:
-        logger.warning("Google Places API key missing; venue lookup disabled")
-        return None
+    maps_url = build_google_maps_url(venue_name or None, venue_address or None, place_id)
+    place = {
+        "displayName": {"text": venue_name},
+        "formattedAddress": venue_address,
+        "id": place_id,
+        "google_maps_uri": maps_url,
+        "provider": "google_places_autocomplete",
+    }
 
-    extractor = GooglePlacesExtractor(api_key=api_key)
-
-    places = await extractor.search_places(query=query, max_results=1)
-
-    if not places:
-        logger.warning("No venue lookup results for: %s", query)
-        return None
-
-    place = places[0]
-
-    if place_id:
-        place["place_id"] = place_id
-
-    venue_data = build_venue_data(place, {"name": venue_name}, provider="google_places")
+    venue_data = build_venue_data(
+        place, {"name": venue_name}, provider="google_places_autocomplete"
+    )
 
     entity_name = venue_data.get("name") or venue_name
     await conn.execute(

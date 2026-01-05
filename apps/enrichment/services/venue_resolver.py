@@ -375,7 +375,7 @@ class VenueResolver:
         self,
         poster_id: str,
         venue_entity: dict[str, Any],
-        venue_data: dict[str, Any] | None,
+        venue_data: dict[str, Any] | str | None,
         *,
         location_hint: str | None = None,
         conn: asyncpg.Connection | None = None,
@@ -387,15 +387,16 @@ class VenueResolver:
         @param venue_entity: Venue entity from vision extraction
         @param venue_data: Resolved venue data from provider (can be None)
         """
-        venue_name = self._determine_venue_name(venue_entity, venue_data)
-        venue_data_json = json.dumps(venue_data) if venue_data else None
+        normalized_venue_data = self._normalize_venue_data(venue_data)
+        venue_name = self._determine_venue_name(venue_entity, normalized_venue_data)
+        venue_data_json = json.dumps(normalized_venue_data) if normalized_venue_data else None
 
         # Clean up existing venue entities before inserting
         await self._delete_existing_venue_entities(
             poster_id,
             venue_name,
             venue_entity,
-            venue_data,
+            normalized_venue_data,
             conn=conn,
         )
 
@@ -415,20 +416,38 @@ class VenueResolver:
                 venue_name,
                 venue_entity,
                 venue_data_json,
-                venue_data=venue_data,
+                venue_data=normalized_venue_data,
                 location_hint=location_hint,
                 conn=conn,
             )
 
-        self._log_venue_storage(venue_name, venue_data)
+        self._log_venue_storage(venue_name, normalized_venue_data)
 
     def _determine_venue_name(
         self, venue_entity: dict[str, Any], venue_data: dict[str, Any] | None
     ) -> str:
         """Determine the canonical venue name from entity or resolved data."""
-        if venue_data:
+        if isinstance(venue_data, dict):
             return venue_data.get("name", venue_entity["name"])
         return venue_entity["name"]
+
+    def _normalize_venue_data(
+        self, venue_data: dict[str, Any] | str | None
+    ) -> dict[str, Any] | None:
+        if isinstance(venue_data, dict):
+            return venue_data
+        if isinstance(venue_data, str):
+            try:
+                parsed = json.loads(venue_data)
+            except json.JSONDecodeError as exc:
+                logger.warning(
+                    "Invalid venue_data JSON; ignoring venue_data: %s",
+                    exc,
+                    exc_info=True,
+                )
+                return None
+            return parsed if isinstance(parsed, dict) else None
+        return None
 
     async def _delete_existing_venue_entities(
         self,
@@ -536,7 +555,7 @@ class VenueResolver:
         venue_entity: dict[str, Any],
         venue_data_json: str | None,
         *,
-        venue_data: dict[str, Any] | None = None,
+        venue_data: dict[str, Any] | str | None = None,
         location_hint: str | None = None,
         conn: asyncpg.Connection | None = None,
     ) -> None:

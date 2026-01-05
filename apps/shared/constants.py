@@ -21,6 +21,7 @@ SPOTIFY_WEB_BASE = settings.spotify_web_base_url
 SPOTIFY_EMBED_BASE = settings.spotify_embed_base_url
 GOOGLE_MAPS_BASE = settings.google_maps_base_url
 GOOGLE_MAPS_API_BASE = settings.google_maps_api_base_url
+GOOGLE_MAPS_SEARCH_BASE = settings.google_maps_search_base_url
 
 # HTTP Status Codes
 HTTP_OK = 200
@@ -44,6 +45,7 @@ MAX_EVENT_TYPE_LENGTH = 100
 MAX_TAG_LENGTH = 50
 MAX_VENUE_NAME_LENGTH = 200
 MAX_VENUE_ADDRESS_LENGTH = MAX_LOCATION_HINT_LENGTH
+MAX_PLACE_ID_LENGTH = 255
 MAX_PERFORMER_NAME_LENGTH = 200
 MAX_PULSE_SCRIPT_LENGTH = 100_000
 

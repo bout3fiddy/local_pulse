@@ -17,6 +17,7 @@ from apps.frontend.repositories.base import NOT_PROVIDED
 from apps.frontend.services.venue_service import lookup_and_update_venue
 from apps.frontend.utils.json_utils import parse_json_field
 from apps.frontend.validators import validate_datetime, validate_door_time
+from apps.shared.maps_url_builder import build_google_maps_url
 
 logger = logging.getLogger(__name__)
 MAX_EVENTS_PER_POSTER = 50
@@ -526,6 +527,29 @@ def _apply_search_blob_venue(
     if payload.venue_name is not None:
         updated_blob["venue_name"] = payload.venue_name
         updated = True
+
+    if payload.venue_place_id is not None:
+        updated_blob["venue_place_id"] = payload.venue_place_id
+        updated = True
+    elif payload.venue_address is not None or payload.location is not None:
+        # Address changed without a new place_id; clear stale linkage.
+        if "venue_place_id" in updated_blob:
+            updated_blob.pop("venue_place_id", None)
+            updated = True
+        if "venue_maps_url" in updated_blob:
+            updated_blob.pop("venue_maps_url", None)
+            updated = True
+
+    if updated:
+        maps_url = build_google_maps_url(
+            _coerce_optional_str(updated_blob.get("venue_name")),
+            _coerce_optional_str(updated_blob.get("venue_address")),
+            _coerce_optional_str(updated_blob.get("venue_place_id")),
+        )
+        if maps_url:
+            updated_blob["venue_maps_url"] = maps_url
+        elif payload.venue_place_id is not None and "venue_maps_url" in updated_blob:
+            updated_blob.pop("venue_maps_url", None)
 
     return updated
 

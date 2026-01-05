@@ -14,6 +14,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from apps.enrichment.repositories.compiler_repository import CompilationState, CompilerRepository
+from apps.shared.maps_url_builder import build_google_maps_url
 
 
 class TestCompilerRepository:
@@ -30,6 +31,7 @@ class TestCompilerRepository:
         acquire_cm.__aenter__.return_value = conn
         acquire_cm.__aexit__.return_value = None
         pool.acquire.return_value = acquire_cm
+        conn.fetchrow = AsyncMock(return_value=None)
 
         return pool
 
@@ -253,6 +255,31 @@ class TestCompilerRepository:
         stored_json = conn.execute.call_args[0][1]
         assert json.loads(stored_json) == search_blob
         assert conn.execute.call_args[0][2] == poster_id
+
+    @pytest.mark.asyncio
+    async def test_store_search_blob_merges_venue_data(
+        self, repository: CompilerRepository, mock_pool: MagicMock
+    ) -> None:
+        """Merges venue_data into search_blob when available."""
+        poster_id = "test-poster-id"
+        search_blob = {"title": "Concert"}
+        conn = mock_pool.acquire.return_value.__aenter__.return_value
+        conn.fetchrow.return_value = {
+            "venue_data": {"address": "Street 9", "place_id": "place123"}
+        }
+        conn.execute.return_value = "UPDATE 1"
+
+        await repository.store_search_blob(poster_id, search_blob)
+
+        stored_json = conn.execute.call_args[0][1]
+        stored = json.loads(stored_json)
+        assert stored["venue_address"] == "Street 9"
+        assert stored["venue_place_id"] == "place123"
+        assert stored["venue_maps_url"] == build_google_maps_url(
+            None,
+            "Street 9",
+            "place123",
+        )
 
     @pytest.mark.asyncio
     async def test_store_search_blob_missing_title_logs_warning(

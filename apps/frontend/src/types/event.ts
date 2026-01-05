@@ -30,6 +30,7 @@ export interface GooglePlacesData {
   place_id?: string;
   name?: string;
   formatted_address?: string;
+  google_maps_uri?: string;
   city?: string;
   country?: string;
   website?: string;
@@ -144,6 +145,7 @@ export interface EventSummary {
   location: string | null;
   venue_name: string | null;
   venue_city: string | null;
+  venue_maps_url: string | null;
   performers: string[] | null;
   overall_theme: string | null;
   atmosphere: string | null;

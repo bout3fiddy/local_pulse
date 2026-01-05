@@ -99,6 +99,9 @@ function EventExpansion(props: EventExpansionProps) {
   const resolvedEventDatetimes = createMemo(
     () => resolvedDetail()?.event.event_datetimes ?? props.event.event_datetimes
   );
+  const resolvedVenueMapsUrl = createMemo(
+    () => resolvedDetail()?.venue?.google_places?.google_maps_uri ?? props.event.venue_maps_url
+  );
 
   // Extract event type (e.g., "music", "comedy") from pulse script for poster badge
   const eventType = createMemo(() => {
@@ -194,6 +197,7 @@ function EventExpansion(props: EventExpansionProps) {
                 >
                   <PulseScriptRenderer
                     markdown={resolvedDetail()!.poster!.compiled_pulse_script!}
+                    venueMapsUrl={resolvedVenueMapsUrl() ?? undefined}
                   />
                 </Show>
               </div>

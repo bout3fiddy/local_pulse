@@ -173,6 +173,7 @@ async def test_sync_search_blob_limits_event_rows() -> None:
         venue_address=None,
         location=None,
         venue_name=None,
+        venue_place_id=None,
         ticketing_url=None,
         event_type=None,
         genres=None,

@@ -183,6 +183,7 @@ class CombinedProcessor:
         return IngestionMetadata(
             user_provided_urls=metadata.get("user_provided_urls"),
             location_hint=metadata.get("location_hint"),
+            venue_place_id=metadata.get("venue_place_id"),
             extra_context=metadata.get("extra_context"),
             ticketing_url=metadata.get("ticketing_url"),
             uploaded_by=metadata.get("uploaded_by"),

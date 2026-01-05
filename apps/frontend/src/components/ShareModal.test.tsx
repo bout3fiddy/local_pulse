@@ -77,6 +77,7 @@ const mockEvent: EventSummary = {
   location: 'Test Venue',
   venue_name: 'Test Venue',
   venue_city: 'Amsterdam',
+  venue_maps_url: null,
   performers: ['Artist 1'],
   overall_theme: null,
   atmosphere: null,

@@ -30,6 +30,7 @@ class VenueSuggestion(BaseModel):
     address: str = Field(default="")
     label: str
     place_id: str | None = None
+    google_maps_uri: str | None = None
     provider: str | None = None
 
 

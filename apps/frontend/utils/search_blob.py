@@ -103,6 +103,8 @@ class SearchBlobFields(TypedDict):
     title: str | None
     venue_name: str | None
     venue_city: str | None
+    venue_maps_url: str | None
+    venue_place_id: str | None
     performers: list[str] | None
     genre_tags: list[str]
     event_type: str | None
@@ -118,6 +120,8 @@ def extract_search_blob_fields(search_blob: dict[str, Any]) -> SearchBlobFields:
         "title": search_blob.get("title"),
         "venue_name": search_blob.get("venue_name"),
         "venue_city": search_blob.get("venue_city"),
+        "venue_maps_url": search_blob.get("venue_maps_url"),
+        "venue_place_id": search_blob.get("venue_place_id"),
         "performers": performers if performers else None,
         "genre_tags": get_search_blob_list(search_blob, "genre_tags"),
         "event_type": extract_event_type(search_blob),
