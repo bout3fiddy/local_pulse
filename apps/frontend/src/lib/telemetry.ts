@@ -4,12 +4,10 @@ import {
   getStoredAnonId,
   readConsentPreferences,
   resolveAnalyticsLevel,
-  shouldCollectLocation,
   shouldTrackBaselineAnalytics,
   shouldTrackFullAnalytics,
   type ConsentPreferences,
 } from '@/lib/consent';
-import { requestLocationSnapshot } from '@/lib/location';
 import { MOBILE_BREAKPOINT } from '@/hooks/useMobile';
 
 const BROWSER_MATCHERS: Array<{ label: string; matcher: RegExp }> = [
@@ -31,9 +29,6 @@ const TELEMETRY_EVENT_NAMES = {
 const BASELINE_EVENT_NAMES = new Set<TelemetryEventName>([
   TELEMETRY_EVENT_NAMES.SEARCH_SUBMITTED,
   TELEMETRY_EVENT_NAMES.EVENT_VIEWED,
-]);
-const LOCATION_EVENT_NAMES = new Set<TelemetryEventName>([
-  TELEMETRY_EVENT_NAMES.SEARCH_SUBMITTED,
 ]);
 const UTM_KEYS = [
   'utm_source',
@@ -107,7 +102,6 @@ export interface TelemetryEventInput {
   route?: string | null;
   search?: SearchTelemetryInput;
   eventProperties?: Record<string, unknown> | null;
-  allowLocation?: boolean;
 }
 
 export async function submitTelemetryEvent(input: TelemetryEventInput): Promise<void> {
@@ -118,7 +112,6 @@ export async function submitTelemetryEvent(input: TelemetryEventInput): Promise<
   const eventName = input.eventName;
   const isBaselineEvent = BASELINE_EVENT_NAMES.has(eventName);
   const route = input.route ?? getRoute();
-  const allowLocation = input.allowLocation ?? false;
 
   if (!route) return;
   if (analyticsLevel === 'minimal' && !isBaselineEvent) return;
@@ -154,17 +147,6 @@ export async function submitTelemetryEvent(input: TelemetryEventInput): Promise<
         payload.status = input.search.status;
         payload.error_message = input.search.errorMessage ?? null;
       }
-
-      if (allowLocation && shouldCollectLocation(consent) && LOCATION_EVENT_NAMES.has(eventName)) {
-        const location = await requestLocationSnapshot();
-        payload.location = location
-          ? {
-            latitude: location.latitude,
-            longitude: location.longitude,
-            accuracy: location.accuracy,
-          }
-          : null;
-      }
     }
   }
 
@@ -177,14 +159,12 @@ export async function submitTelemetryEvent(input: TelemetryEventInput): Promise<
 
 export async function submitSearchTelemetry(
   input: SearchTelemetryInput,
-  consent: ConsentPreferences | null,
-  allowLocation: boolean = false
+  consent: ConsentPreferences | null
 ): Promise<void> {
   await submitTelemetryEvent({
     eventName: TELEMETRY_EVENT_NAMES.SEARCH_SUBMITTED,
     consent,
     search: input,
-    allowLocation,
   });
 }
 

@@ -26,7 +26,7 @@ describe('consent compliance', () => {
   it('ignores localStorage consent values and relies on the consent API', async () => {
     localStorage.setItem(
       'localpulse.consent.v1',
-      JSON.stringify({ analytics: 'full', location: true })
+      JSON.stringify({ analytics: 'full' })
     );
     mockFetchConsentStatus.mockResolvedValue({ preferences: null });
 
@@ -37,14 +37,13 @@ describe('consent compliance', () => {
 
   it('stores consent through the API without writing consent to localStorage', async () => {
     const setItemSpy = vi.spyOn(Storage.prototype, 'setItem');
-    const preferences = buildConsentPreferences('minimal', false);
+    const preferences = buildConsentPreferences('minimal');
     mockUpdateConsentPreferences.mockResolvedValue({ preferences });
 
     await writeConsentPreferences(preferences);
 
     expect(mockUpdateConsentPreferences).toHaveBeenCalledWith({
       analytics: 'minimal',
-      location: false,
     });
     expect(setItemSpy).not.toHaveBeenCalledWith(
       'localpulse.consent.v1',

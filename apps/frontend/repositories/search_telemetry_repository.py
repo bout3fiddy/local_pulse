@@ -23,7 +23,6 @@ EXTENDED_TELEMETRY_QUERY = """
         device_type,
         browser,
         language,
-        location,
         ip_region,
         referrer,
         utm_source,
@@ -50,11 +49,10 @@ LEGACY_TELEMETRY_QUERY = """
         device_type,
         browser,
         language,
-        location,
         ip_region
     )
     VALUES (
-        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11
+        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10
     )
 """
 
@@ -71,8 +69,6 @@ class SearchTelemetryRepository:
         payload: dict[str, Any],
     ) -> None:
         # asyncpg requires JSON string for jsonb cast, not a dict
-        location = payload.get("location")
-        location_json = json.dumps(location) if location else None
         event_properties = payload.get("event_properties")
         event_properties_json = json.dumps(event_properties) if event_properties else None
 
@@ -89,7 +85,6 @@ class SearchTelemetryRepository:
                     payload.get("device_type"),
                     payload.get("browser"),
                     payload.get("language"),
-                    location_json,
                     payload.get("ip_region"),
                 )
                 return
@@ -108,7 +103,6 @@ class SearchTelemetryRepository:
                     payload.get("device_type"),
                     payload.get("browser"),
                     payload.get("language"),
-                    location_json,
                     payload.get("ip_region"),
                     payload.get("referrer"),
                     payload.get("utm_source"),
@@ -137,7 +131,6 @@ class SearchTelemetryRepository:
                     payload.get("device_type"),
                     payload.get("browser"),
                     payload.get("language"),
-                    location_json,
                     payload.get("ip_region"),
                 )
 

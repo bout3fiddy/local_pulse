@@ -31,7 +31,7 @@ export function useConsentState(): ConsentState {
   const [consentPreferences, setConsentPreferences] = createSignal<ConsentPreferences | null>(null);
 
   const consentForModal = createMemo(
-    () => consentPreferences() ?? buildConsentPreferences('none', false)
+    () => consentPreferences() ?? buildConsentPreferences('none')
   );
 
   const applyConsent = async (preferences: ConsentPreferences) => {
@@ -59,18 +59,18 @@ export function useConsentState(): ConsentState {
   };
 
   const handleConsentSave = (preferences: ConsentPreferences) => {
-    void applyConsent(buildConsentPreferences(preferences.analytics, preferences.location));
+    void applyConsent(buildConsentPreferences(preferences.analytics));
   };
   const handleConsentOpenChange = (open: boolean) => {
     setShowConsentModal(open);
   };
 
-  const setAnalyticsLevel = (level: AnalyticsLevel, location: boolean) => {
-    void applyConsent(buildConsentPreferences(level, location));
+  const setAnalyticsLevel = (level: AnalyticsLevel) => {
+    void applyConsent(buildConsentPreferences(level));
   };
 
-  const enableRicher = () => setAnalyticsLevel('full', false);
-  const optOut = () => setAnalyticsLevel('none', false);
+  const enableRicher = () => setAnalyticsLevel('full');
+  const optOut = () => setAnalyticsLevel('none');
 
   const deleteAnalytics = async () => {
     try {
@@ -112,8 +112,8 @@ export function useConsentState(): ConsentState {
     openConsentModal: () => setShowConsentModal(true),
     handleConsentOpenChange,
     handleConsentSave,
-    acceptAll: () => setAnalyticsLevel('full', true),
-    rejectAll: () => setAnalyticsLevel('none', false),
+    acceptAll: () => setAnalyticsLevel('full'),
+    rejectAll: () => setAnalyticsLevel('none'),
     enableRicher,
     optOut,
     deleteAnalytics,

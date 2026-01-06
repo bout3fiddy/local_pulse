@@ -19,12 +19,10 @@ function ConsentModal(props: ConsentModalProps) {
   const [analyticsEnabled, setAnalyticsEnabled] = createSignal(
     props.preferences.analytics === 'full'
   );
-  const [locationEnabled, setLocationEnabled] = createSignal(props.preferences.location);
 
   createEffect(() => {
     if (props.open) {
       setAnalyticsEnabled(props.preferences.analytics === 'full');
-      setLocationEnabled(props.preferences.location);
     }
   });
 
@@ -32,7 +30,6 @@ function ConsentModal(props: ConsentModalProps) {
     props.onSave({
       ...props.preferences,
       analytics: analyticsEnabled() ? 'full' : 'none',
-      location: locationEnabled(),
     });
   };
 
@@ -71,19 +68,6 @@ function ConsentModal(props: ConsentModalProps) {
             checked={analyticsEnabled()}
             onInput={(event) => setAnalyticsEnabled(event.currentTarget.checked)}
             aria-label="Analytics"
-          />
-        </div>
-
-        <div class="consent-row">
-          <div class="consent-row-content">
-            <p class="consent-title">Precise location</p>
-            <p class="consent-description">Shows events near you.</p>
-          </div>
-          <input
-            type="checkbox"
-            checked={locationEnabled()}
-            onInput={(event) => setLocationEnabled(event.currentTarget.checked)}
-            aria-label="Precise location"
           />
         </div>
       </div>

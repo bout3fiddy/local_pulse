@@ -6,6 +6,7 @@ import AuthPopover from '@/components/AuthPopover';
 import OnboardingModal from '@/components/OnboardingModal';
 import ProfileMenu from '@/components/ProfileMenu';
 import { useMobile } from '@/hooks/useMobile';
+import { setAuthIntent, clearAuthIntent } from '@/utils/authIntent';
 
 interface HeaderProps {
   searchActive?: boolean;
@@ -16,8 +17,33 @@ interface HeaderProps {
 function Header(props: HeaderProps) {
   const { user, profile, loading, initialized } = useAuth();
   const [showAuthModal, setShowAuthModal] = createSignal(false);
+  const [showPublishAuthModal, setShowPublishAuthModal] = createSignal(false);
   const [showOnboardingModal, setShowOnboardingModal] = createSignal(false);
   const isMobile = useMobile();
+
+  const handlePublishAuthPopoverChange = (open: boolean) => {
+    if (open) {
+      setAuthIntent('upload');
+    } else if (!user()) {
+      clearAuthIntent();
+    }
+  };
+
+  const handlePublishAuthModalChange = (open: boolean) => {
+    setShowPublishAuthModal(open);
+    if (!open && !user()) {
+      clearAuthIntent();
+    }
+  };
+
+  const handlePublishClick = () => {
+    if (user()) {
+      props.onPublish?.();
+    } else if (isMobile()) {
+      setAuthIntent('upload');
+      setShowPublishAuthModal(true);
+    }
+  };
 
   const displayName = () => {
     const p = profile();
@@ -44,13 +70,27 @@ function Header(props: HeaderProps) {
           </div>
 
           <div class="header-actions">
-            <button
-              type="button"
-              class="header-publish-btn"
-              onClick={() => props.onPublish?.()}
+            <Show
+              when={user() || isMobile()}
+              fallback={(
+                <AuthPopover
+                  trigger={(
+                    <button type="button" class="header-publish-btn">
+                      Publish
+                    </button>
+                  )}
+                  onOpenChange={handlePublishAuthPopoverChange}
+                />
+              )}
             >
-              Publish
-            </button>
+              <button
+                type="button"
+                class="header-publish-btn"
+                onClick={handlePublishClick}
+              >
+                Publish
+              </button>
+            </Show>
 
             <Show
               when={initialized()}
@@ -100,6 +140,11 @@ function Header(props: HeaderProps) {
       </header>
       <Show when={isMobile() && !user()}>
         <AuthModal open={showAuthModal()} onOpenChange={setShowAuthModal} />
+        <AuthModal
+          open={showPublishAuthModal()}
+          onOpenChange={handlePublishAuthModalChange}
+          titleSuffix="to publish your event"
+        />
       </Show>
       <Show when={user()}>
         <OnboardingModal open={showOnboardingModal()} onOpenChange={setShowOnboardingModal} />

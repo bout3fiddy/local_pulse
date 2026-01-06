@@ -69,12 +69,6 @@ function Privacy() {
                 </li>
               </ul>
 
-              <h3 class="legal-subheading">Location Information</h3>
-              <p class="legal-text">
-                With your explicit consent, we may collect precise location data to show
-                events near you. You can enable or disable location access at any time
-                through your browser settings or our Privacy Settings.
-              </p>
             </section>
 
             <section class="legal-section">

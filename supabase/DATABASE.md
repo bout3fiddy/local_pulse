@@ -175,6 +175,7 @@ user_profiles (id)
 | `extracted_text` | TEXT | OCR text from poster |
 | `compiled_pulse_script` | TEXT | Final markdown summary |
 | `search_blob` | JSONB | Searchable metadata for landing page |
+| `search_tsv` | TSVECTOR | Generated full-text search vector for `search_blob.full_text` |
 | `embedding_mobilenet` | VECTOR(960) | Image embedding for similarity |
 | `uploaded_by` | VARCHAR(255) | User email who uploaded |
 | `created_at` | TIMESTAMPTZ | Upload time |
@@ -716,6 +717,10 @@ Key indexes for query performance:
 |-------|-------|---------|---------|
 | `idx_posters_status` | posters | status | Filter by processing status |
 | `idx_posters_search_blob` | posters | search_blob (GIN) | Full-text search |
+| `idx_posters_search_tsv` | posters | search_tsv (GIN) | Fast full-text search on generated TSVECTOR |
+| `idx_posters_search_blob_venue_city_lower` | posters | LOWER(search_blob->>'venue_city') | Case-insensitive city filter |
+| `idx_posters_search_blob_event_type_lower` | posters | LOWER(search_blob->>'event_type') | Case-insensitive event type filter |
+| `idx_posters_search_blob_venue_name_lower` | posters | LOWER(search_blob->>'venue_name') | Case-insensitive venue filter |
 | `idx_events_poster_id` | events | poster_id | Join with posters |
 | `idx_entities_poster_id` | entities | poster_id | Join with posters |
 | `idx_entity_cache_lookup` | entity_cache | normalized_name, entity_type, region | Cache lookups |

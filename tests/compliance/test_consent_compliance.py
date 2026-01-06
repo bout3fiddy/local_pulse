@@ -54,7 +54,6 @@ def test_consent_cookie_is_http_only_and_secure(monkeypatch: pytest.MonkeyPatch)
             "created_at": datetime(2026, 1, 5, tzinfo=timezone.utc),
             "consent_version": consent_routes.CONSENT_VERSION,
             "analytics_level": "minimal",
-            "location_enabled": True,
         }
     )
     monkeypatch.setattr(consent_routes.db, "record_consent", mock_record)
@@ -62,7 +61,7 @@ def test_consent_cookie_is_http_only_and_secure(monkeypatch: pytest.MonkeyPatch)
 
     response = client.post(
         "/api/consent",
-        json={"analytics": "minimal", "location": True},
+        json={"analytics": "minimal"},
     )
 
     assert response.status_code == 200
@@ -77,7 +76,6 @@ def test_consent_cookie_is_http_only_and_secure(monkeypatch: pytest.MonkeyPatch)
     record_payload = mock_record.await_args.args[0]
     assert record_payload["token_hash"] == expected_hash
     assert record_payload["analytics_level"] == "minimal"
-    assert record_payload["location_enabled"] is True
 
 
 def test_consent_status_reads_cookie(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -89,7 +87,6 @@ def test_consent_status_reads_cookie(monkeypatch: pytest.MonkeyPatch) -> None:
             "created_at": datetime(2026, 1, 5, tzinfo=timezone.utc),
             "consent_version": consent_routes.CONSENT_VERSION,
             "analytics_level": "full",
-            "location_enabled": False,
         }
     )
     monkeypatch.setattr(consent_routes.db, "fetch_consent_by_token_hash", mock_fetch)
@@ -102,7 +99,6 @@ def test_consent_status_reads_cookie(monkeypatch: pytest.MonkeyPatch) -> None:
     assert response.status_code == 200
     data = response.json()
     assert data["preferences"]["analytics"] == "full"
-    assert data["preferences"]["location"] is False
 
     expected_hash = hashlib.sha256(TEST_TOKEN.encode("utf-8")).hexdigest()
     mock_fetch.assert_awaited_once_with(expected_hash)

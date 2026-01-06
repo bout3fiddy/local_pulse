@@ -134,7 +134,7 @@ class EventQueryRepository:
                 v.rejection_reason,
                 v.rejection_details,
                 ts_rank_cd(
-                    to_tsvector($1::regconfig, p.search_blob->>'full_text'),
+                    p.search_tsv,
                     websearch_to_tsquery($1::regconfig, $2)
                 ) AS rank
             FROM posters p
@@ -143,8 +143,7 @@ class EventQueryRepository:
                 AND p.search_blob IS NOT NULL
                 AND p.search_blob->>'full_text' IS NOT NULL
                 AND (v.is_safe IS NULL OR v.is_safe = true)
-                AND to_tsvector($1::regconfig, p.search_blob->>'full_text')
-                    @@ websearch_to_tsquery($1::regconfig, $2)
+                AND p.search_tsv @@ websearch_to_tsquery($1::regconfig, $2)
             ORDER BY rank DESC, p.enriched_at DESC NULLS LAST
             LIMIT $3
         """

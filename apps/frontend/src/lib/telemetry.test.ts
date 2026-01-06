@@ -4,20 +4,10 @@ import type { ConsentPreferences } from './consent';
 
 const mockTrackProductTelemetry = vi.fn().mockResolvedValue(undefined);
 const mockDeleteTelemetry = vi.fn().mockResolvedValue(undefined);
-const mockRequestLocationSnapshot = vi.fn().mockResolvedValue({
-  latitude: 40.7128,
-  longitude: -74.006,
-  accuracy: 25,
-  timestamp: new Date().toISOString(),
-});
 
 vi.mock('@/lib/api', () => ({
   trackProductTelemetry: (...args: unknown[]) => mockTrackProductTelemetry(...args),
   deleteTelemetry: (...args: unknown[]) => mockDeleteTelemetry(...args),
-}));
-
-vi.mock('@/lib/location', () => ({
-  requestLocationSnapshot: () => mockRequestLocationSnapshot(),
 }));
 
 describe('submitSearchTelemetry', () => {
@@ -26,13 +16,11 @@ describe('submitSearchTelemetry', () => {
     timestamp: new Date().toISOString(),
     essential: true,
     analytics: 'full',
-    location: false,
   };
 
   beforeEach(() => {
     mockTrackProductTelemetry.mockReset();
     mockDeleteTelemetry.mockReset();
-    mockRequestLocationSnapshot.mockClear();
     localStorage.clear();
 
     const mockUUID = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
@@ -96,36 +84,6 @@ describe('submitSearchTelemetry', () => {
         status: 'success',
       }),
     );
-  });
-
-  it('skips location collection when allowLocation is false', async () => {
-    await submitSearchTelemetry(
-      {
-        query: 'near me',
-        resultsCount: 1,
-        status: 'success',
-      },
-      { ...baseConsent, location: true }
-    );
-
-    expect(mockRequestLocationSnapshot).not.toHaveBeenCalled();
-  });
-
-  it('collects location when allowLocation is true and consent allows', async () => {
-    await submitSearchTelemetry(
-      {
-        query: 'near me',
-        resultsCount: 1,
-        status: 'success',
-      },
-      { ...baseConsent, location: true },
-      true
-    );
-
-    expect(mockRequestLocationSnapshot).toHaveBeenCalledTimes(1);
-    const payload = mockTrackProductTelemetry.mock.calls[0]?.[0];
-    expect(payload).toBeTruthy();
-    expect(payload).toHaveProperty('location');
   });
 
   it('submits auth completed telemetry when analytics is allowed', async () => {

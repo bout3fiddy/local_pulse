@@ -9,8 +9,8 @@ const mockSearchEvents = vi.fn();
 
 vi.mock('@/lib/api', () => ({
   fetchEvents: (args: { limit?: number }) => mockFetchEvents(args),
-  searchEvents: (args: { query: string; limit: number }, token?: string) =>
-    mockSearchEvents(args, token),
+  searchEvents: (args: { query: string; limit: number }) =>
+    mockSearchEvents(args),
 }));
 
 vi.mock('@/lib/telemetry', () => ({
@@ -54,10 +54,6 @@ vi.mock('@/components/FeaturedCarousel', () => ({
   default: () => <div data-testid="featured-carousel" />,
 }));
 
-vi.mock('@/components/LoginModal', () => ({
-  default: () => <div data-testid="login-modal" />,
-}));
-
 vi.mock('@/components/UploadModal', () => ({
   default: () => <div data-testid="upload-modal" />,
 }));
@@ -89,10 +85,8 @@ vi.mock('@/components/SearchModal', () => ({
   default: (props: {
     open: boolean;
     query: string;
-    useLocation?: boolean;
     onInput: (value: string) => void;
     onSubmit: () => void;
-    onUseLocationChange?: (enabled: boolean) => void;
   }) =>
     props.open ? (
       <div>
@@ -223,8 +217,7 @@ describe.skip('Landing', () => {
 
     await waitFor(() => {
       expect(mockSearchEvents).toHaveBeenCalledWith(
-        { query: 'art', limit: 30 },
-        'token-123'
+        { query: 'art', limit: 30 }
       );
     });
 

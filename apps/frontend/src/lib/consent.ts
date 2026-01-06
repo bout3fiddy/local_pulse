@@ -42,15 +42,13 @@ function storageAvailable(): boolean {
 }
 
 export function buildConsentPreferences(
-  analytics: AnalyticsLevel,
-  location: boolean
+  analytics: AnalyticsLevel
 ): ConsentPreferences {
   return {
     version: CONSENT_VERSION,
     timestamp: new Date().toISOString(),
     essential: true,
     analytics,
-    location,
   };
 }
 
@@ -72,7 +70,6 @@ export async function writeConsentPreferences(
 
   const response: ConsentStatusResponse = await updateConsentPreferences({
     analytics: preferences.analytics,
-    location: preferences.location,
   });
 
   cachedConsent = response.preferences;
@@ -99,10 +96,6 @@ export function shouldTrackBaselineAnalytics(preferences: ConsentPreferences | n
 
 export function shouldTrackFullAnalytics(preferences: ConsentPreferences | null): boolean {
   return resolveAnalyticsLevel(preferences) === ANALYTICS_LEVEL_FULL;
-}
-
-export function shouldCollectLocation(preferences: ConsentPreferences | null): boolean {
-  return Boolean(preferences?.location);
 }
 
 function parseAnonIdRecord(raw: string): AnonIdRecord | null {

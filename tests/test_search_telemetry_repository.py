@@ -33,91 +33,6 @@ class TestSearchTelemetryRepository:
         return SearchTelemetryRepository(mock_pool)
 
     @pytest.mark.asyncio
-    async def test_insert_telemetry_serializes_location_dict_to_json(
-        self, repository: SearchTelemetryRepository, mock_pool: MagicMock
-    ) -> None:
-        """Location dict must be serialized to JSON string for asyncpg jsonb cast."""
-        # Arrange
-        location_dict = {"latitude": 52.09020113292906, "longitude": 5.1214201}
-        payload = {
-            "event_name": "search_submitted",
-            "route": "/",
-            "anon_id": "anon-456",
-            "query": "utrecht",
-            "results_count": 3,
-            "status": "success",
-            "error_message": None,
-            "timezone": "Europe/Amsterdam",
-            "device_type": "desktop",
-            "browser": "Chrome",
-            "language": "en",
-            "location": location_dict,
-            "ip_region": "NL",
-            "referrer": None,
-            "utm_source": None,
-            "utm_medium": None,
-            "utm_campaign": None,
-            "utm_term": None,
-            "utm_content": None,
-            "event_properties": None,
-        }
-        conn = mock_pool.acquire.return_value.__aenter__.return_value
-
-        # Act
-        await repository.insert_telemetry(payload)
-
-        # Assert
-        conn.execute.assert_called_once()
-        call_args = conn.execute.call_args[0]
-
-        # The 12th positional argument (index 12) should be the serialized location
-        location_arg = call_args[12]
-        assert isinstance(location_arg, str), (
-            f"Location should be a JSON string, got {type(location_arg)}"
-        )
-        assert json.loads(location_arg) == location_dict
-
-    @pytest.mark.asyncio
-    async def test_insert_telemetry_handles_none_location(
-        self, repository: SearchTelemetryRepository, mock_pool: MagicMock
-    ) -> None:
-        """None location should remain None, not be serialized."""
-        # Arrange
-        payload = {
-            "event_name": "event_viewed",
-            "route": "/",
-            "anon_id": "anon-456",
-            "query": "test",
-            "results_count": 0,
-            "status": "success",
-            "error_message": None,
-            "timezone": None,
-            "device_type": None,
-            "browser": None,
-            "language": None,
-            "location": None,
-            "ip_region": None,
-            "referrer": None,
-            "utm_source": None,
-            "utm_medium": None,
-            "utm_campaign": None,
-            "utm_term": None,
-            "utm_content": None,
-            "event_properties": None,
-        }
-        conn = mock_pool.acquire.return_value.__aenter__.return_value
-
-        # Act
-        await repository.insert_telemetry(payload)
-
-        # Assert
-        conn.execute.assert_called_once()
-        call_args = conn.execute.call_args[0]
-
-        # The 12th positional argument should be None
-        location_arg = call_args[12]
-        assert location_arg is None
-
     @pytest.mark.asyncio
     async def test_insert_telemetry_serializes_event_properties(
         self, repository: SearchTelemetryRepository, mock_pool: MagicMock
@@ -136,7 +51,6 @@ class TestSearchTelemetryRepository:
             "device_type": None,
             "browser": None,
             "language": None,
-            "location": None,
             "ip_region": None,
             "referrer": None,
             "utm_source": None,
@@ -152,7 +66,7 @@ class TestSearchTelemetryRepository:
 
         conn.execute.assert_called_once()
         call_args = conn.execute.call_args[0]
-        event_properties_arg = call_args[20]
+        event_properties_arg = call_args[-1]
         assert isinstance(event_properties_arg, str)
         assert json.loads(event_properties_arg) == event_properties
 
@@ -173,7 +87,6 @@ class TestSearchTelemetryRepository:
             "device_type": None,
             "browser": None,
             "language": None,
-            "location": None,
             "ip_region": None,
             "referrer": None,
             "utm_source": None,

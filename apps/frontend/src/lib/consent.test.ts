@@ -44,17 +44,16 @@ describe('consent utilities', () => {
   });
 
   it('builds consent preferences with required fields', () => {
-    const preferences = buildConsentPreferences('full', false);
+    const preferences = buildConsentPreferences('full');
 
     expect(preferences.essential).toBe(true);
     expect(preferences.analytics).toBe('full');
-    expect(preferences.location).toBe(false);
     expect(preferences.version).toBe(2);
     expect(preferences.timestamp).toMatch(/\d{4}-\d{2}-\d{2}T/);
   });
 
   it('loads consent preferences from the API and caches them', async () => {
-    const preferences = buildConsentPreferences('minimal', true);
+    const preferences = buildConsentPreferences('minimal');
     mockFetchConsentStatus.mockResolvedValue({ preferences });
 
     const stored = await loadConsentPreferences();
@@ -73,7 +72,7 @@ describe('consent utilities', () => {
   });
 
   it('writes consent preferences via the API', async () => {
-    const preferences = buildConsentPreferences('minimal', true);
+    const preferences = buildConsentPreferences('minimal');
     mockUpdateConsentPreferences.mockResolvedValue({ preferences });
 
     const cleared = await writeConsentPreferences(preferences);
@@ -82,16 +81,15 @@ describe('consent utilities', () => {
     expect(readConsentPreferences()).toEqual(preferences);
     expect(mockUpdateConsentPreferences).toHaveBeenCalledWith({
       analytics: 'minimal',
-      location: true,
     });
   });
 
   it('creates anon id only when analytics consent is granted', () => {
-    const withoutAnalytics = buildConsentPreferences('none', false);
+    const withoutAnalytics = buildConsentPreferences('none');
 
     expect(getOrCreateAnonId(withoutAnalytics)).toBeNull();
 
-    const withAnalytics = buildConsentPreferences('full', false);
+    const withAnalytics = buildConsentPreferences('full');
 
     const first = getOrCreateAnonId(withAnalytics);
     const second = getOrCreateAnonId(withAnalytics);
@@ -113,7 +111,7 @@ describe('consent utilities', () => {
       JSON.stringify({ id: storedAnonId, created_at: new Date().toISOString() })
     );
 
-    const minimalConsent = buildConsentPreferences('minimal', false);
+    const minimalConsent = buildConsentPreferences('minimal');
     mockUpdateConsentPreferences.mockResolvedValue({ preferences: minimalConsent });
 
     const clearedId = await writeConsentPreferences(minimalConsent);
@@ -129,7 +127,7 @@ describe('consent utilities', () => {
       JSON.stringify({ id: storedAnonId, created_at: new Date().toISOString() })
     );
 
-    const fullConsent = buildConsentPreferences('full', false);
+    const fullConsent = buildConsentPreferences('full');
     mockUpdateConsentPreferences.mockResolvedValue({ preferences: fullConsent });
 
     const clearedId = await writeConsentPreferences(fullConsent);
@@ -139,7 +137,7 @@ describe('consent utilities', () => {
   });
 
   it('returns null when no anon id was stored before downgrading', async () => {
-    const minimalConsent = buildConsentPreferences('none', false);
+    const minimalConsent = buildConsentPreferences('none');
     mockUpdateConsentPreferences.mockResolvedValue({ preferences: minimalConsent });
 
     const clearedId = await writeConsentPreferences(minimalConsent);
@@ -148,12 +146,12 @@ describe('consent utilities', () => {
   });
 
   it('keeps cached consent up to date after writes', async () => {
-    const initial: ConsentPreferences = buildConsentPreferences('full', true);
+    const initial: ConsentPreferences = buildConsentPreferences('full');
     mockUpdateConsentPreferences.mockResolvedValue({ preferences: initial });
 
     await writeConsentPreferences(initial);
 
-    const updated = buildConsentPreferences('none', false);
+    const updated = buildConsentPreferences('none');
     mockUpdateConsentPreferences.mockResolvedValue({ preferences: updated });
 
     await writeConsentPreferences(updated);
