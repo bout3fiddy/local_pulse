@@ -4,6 +4,10 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/config.sh"
 
+if [ -z "${SKIP_PREFLIGHT:-}" ]; then
+  "${SCRIPT_DIR}/preflight.sh" --enrichment
+fi
+
 SERVICE_NAME="${ENRICHMENT_SERVICE}"
 IMAGE_NAME="${REGISTRY}/${SERVICE_NAME}:latest"
 

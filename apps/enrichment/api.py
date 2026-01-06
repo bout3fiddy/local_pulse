@@ -66,7 +66,7 @@ class PubSubAttributes(BaseModel):
 
 
 class PubSubMessage(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid", populate_by_name=True)
+    model_config = ConfigDict(str_strip_whitespace=True, extra="ignore", populate_by_name=True)
     attributes: PubSubAttributes
     data: str | None = None
     message_id: str | None = Field(default=None, alias="messageId")
@@ -74,7 +74,7 @@ class PubSubMessage(BaseModel):
 
 
 class PubSubPushRequest(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid", populate_by_name=True)
+    model_config = ConfigDict(str_strip_whitespace=True, extra="ignore", populate_by_name=True)
     message: PubSubMessage
     subscription: str | None = None
     delivery_attempt: int | None = Field(default=None, alias="deliveryAttempt")

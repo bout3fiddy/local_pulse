@@ -4,6 +4,65 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/config.sh"
 
+usage() {
+    cat <<EOF
+Usage: ./deploy/preflight.sh [options]
+
+Options:
+  --frontend        Check frontend secrets and service account
+  --ingestion       Check ingestion secrets and service account
+  --enrichment      Check enrichment secrets and service account
+  --model-service   Check model service secrets and service account
+  --all             Check all services (default)
+  -h, --help        Show this help message
+EOF
+}
+
+add_service() {
+    local service="$1"
+    for existing in "${selected_services[@]}"; do
+        if [ "$existing" = "$service" ]; then
+            return 0
+        fi
+    done
+    selected_services+=("$service")
+}
+
+selected_services=()
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --frontend)
+            add_service "frontend"
+            ;;
+        --ingestion)
+            add_service "ingestion"
+            ;;
+        --enrichment)
+            add_service "enrichment"
+            ;;
+        --model-service)
+            add_service "model-service"
+            ;;
+        --all)
+            selected_services=("frontend" "ingestion" "enrichment" "model-service")
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            echo "Unknown option: $1"
+            usage
+            exit 1
+            ;;
+    esac
+    shift
+done
+
+if [ ${#selected_services[@]} -eq 0 ]; then
+    selected_services=("frontend" "ingestion" "enrichment" "model-service")
+fi
+
 require_command() {
     local cmd="$1"
     if ! command -v "$cmd" >/dev/null 2>&1; then
@@ -55,6 +114,16 @@ missing_secrets=()
 missing_optional_secrets=()
 missing_service_accounts=()
 
+has_service() {
+    local target="$1"
+    for service in "${selected_services[@]}"; do
+        if [ "$service" = "$target" ]; then
+            return 0
+        fi
+    done
+    return 1
+}
+
 check_secrets_for_service() {
     local service="$1"
     shift
@@ -80,28 +149,45 @@ check_optional_secrets() {
 }
 
 # Required secrets per service
-check_secrets_for_service "frontend" \
-    SUPABASE_DATABASE_URL SUPABASE_URL SUPABASE_PUBLISHABLE_KEY SUPABASE_SECRET_KEY
+if has_service "frontend"; then
+    check_secrets_for_service "frontend" \
+        SUPABASE_DATABASE_URL SUPABASE_URL SUPABASE_PUBLISHABLE_KEY SUPABASE_SECRET_KEY
+fi
 
-check_secrets_for_service "ingestion" \
-    SUPABASE_DATABASE_URL SUPABASE_URL SUPABASE_SECRET_KEY OPENROUTER_API_KEY UPLOAD_ALLOWED_EMAILS MODEL_SERVICE_URL
+if has_service "ingestion"; then
+    check_secrets_for_service "ingestion" \
+        SUPABASE_DATABASE_URL SUPABASE_URL SUPABASE_SECRET_KEY OPENROUTER_API_KEY UPLOAD_ALLOWED_EMAILS MODEL_SERVICE_URL
+fi
 
-check_secrets_for_service "enrichment" \
-    SUPABASE_DATABASE_URL BATCH_SIZE OPENROUTER_API_KEY GOOGLE_PLACES_API_KEY
+if has_service "enrichment"; then
+    check_secrets_for_service "enrichment" \
+        SUPABASE_DATABASE_URL BATCH_SIZE OPENROUTER_API_KEY GOOGLE_PLACES_API_KEY
+fi
 
-check_secrets_for_service "model-service" \
-    SUPABASE_DATABASE_URL
+if has_service "model-service"; then
+    check_secrets_for_service "model-service" \
+        SUPABASE_DATABASE_URL
+fi
 
 # Optional feature secrets
-check_optional_secrets "enrichment" \
-    SPOTIFY_CLIENT_ID SPOTIFY_CLIENT_SECRET TEXT_MODEL SCRAPER_MODEL MULTIMODAL_MODEL
+if has_service "enrichment"; then
+    check_optional_secrets "enrichment" \
+        SPOTIFY_CLIENT_ID SPOTIFY_CLIENT_SECRET TEXT_MODEL SCRAPER_MODEL MULTIMODAL_MODEL
+fi
 
 # Service account checks (warn-only: deploy scripts can fall back)
-for sa in "$FRONTEND_SA" "$INGESTION_SA" "$ENRICHMENT_SA" "$MODEL_SA"; do
-    if ! check_service_account_exists "$sa"; then
-        missing_service_accounts+=("$sa")
-    fi
-done
+if has_service "frontend" && ! check_service_account_exists "$FRONTEND_SA"; then
+    missing_service_accounts+=("$FRONTEND_SA")
+fi
+if has_service "ingestion" && ! check_service_account_exists "$INGESTION_SA"; then
+    missing_service_accounts+=("$INGESTION_SA")
+fi
+if has_service "enrichment" && ! check_service_account_exists "$ENRICHMENT_SA"; then
+    missing_service_accounts+=("$ENRICHMENT_SA")
+fi
+if has_service "model-service" && ! check_service_account_exists "$MODEL_SA"; then
+    missing_service_accounts+=("$MODEL_SA")
+fi
 
 print_header "Preflight Results"
 

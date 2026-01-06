@@ -188,7 +188,7 @@ describe('useLandingSearch', () => {
     expect(search.searchLoading()).toBe(true);
     expect(search.searchResults()).toEqual([firstResult]);
 
-    resolveNext?.({ events: [nextResult], count: 1, has_more: false });
+    resolveNext!({ events: [nextResult], count: 1, has_more: false });
     await flushPromises();
 
     expect(search.searchResults()).toEqual([nextResult]);

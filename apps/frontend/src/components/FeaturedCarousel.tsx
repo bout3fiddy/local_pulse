@@ -107,7 +107,7 @@ function FeaturedCarouselCard(props: FeaturedCarouselCardProps) {
       onFocus={handlePrefetch}
       tabIndex={0}
       role="button"
-      aria-label={`${props.event.title} details`}
+      aria-label={`${props.detail?.event?.title ?? props.event.title} details`}
       aria-haspopup="dialog"
       ref={cardRef}
     >
@@ -118,8 +118,8 @@ function FeaturedCarouselCard(props: FeaturedCarouselCardProps) {
       <div class="featured-card-body">
         <div class="featured-card-title-marquee">
           <div class="featured-card-title-marquee-inner">
-            <h3 class="featured-card-title-item event-title-display">{props.event.title}</h3>
-            <h3 class="featured-card-title-item event-title-display" aria-hidden="true">{props.event.title}</h3>
+            <h3 class="featured-card-title-item event-title-display">{props.detail?.event?.title ?? props.event.title}</h3>
+            <h3 class="featured-card-title-item event-title-display" aria-hidden="true">{props.detail?.event?.title ?? props.event.title}</h3>
           </div>
         </div>
 

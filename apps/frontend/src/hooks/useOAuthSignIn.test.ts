@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // Mock the auth store
 const mockSignInWithOAuth = vi.fn();
 const mockLoading = vi.fn(() => false);
-const mockError = vi.fn(() => null);
+const mockError = vi.fn((): string | null => null);
 
 vi.mock('@/stores/auth', () => ({
   signInWithOAuth: (...args: unknown[]) => mockSignInWithOAuth(...args),

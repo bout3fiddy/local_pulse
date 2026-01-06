@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createEventHoverPrefetcher } from './eventExpansion';
 import type { EventSummary } from '@/types/event';
+import type { PrefetchConnectionInfo } from './network';
 
 const buildEvent = (posterId: string): EventSummary => ({
   poster_id: posterId,
@@ -32,7 +33,7 @@ describe('createEventHoverPrefetcher', () => {
   it('prefetches expansion chunk and details on hover', () => {
     const prefetchDetail = vi.fn().mockResolvedValue(undefined);
     const loadExpansionChunk = vi.fn().mockResolvedValue(undefined);
-    const getConnection = vi.fn(() => ({ effectiveType: '4g' }) as NetworkInformation);
+    const getConnection = vi.fn(() => ({ effectiveType: '4g' }) as PrefetchConnectionInfo);
     const shouldPrefetchFn = vi.fn(() => true);
 
     const handler = createEventHoverPrefetcher({
@@ -58,7 +59,7 @@ describe('createEventHoverPrefetcher', () => {
       isBrowser: true,
       prefetchDetail,
       loadExpansionChunk,
-      getConnection: () => ({ effectiveType: '4g' }) as NetworkInformation,
+      getConnection: () => ({ effectiveType: '4g' }) as PrefetchConnectionInfo,
       shouldPrefetch: () => true,
     });
 
@@ -96,7 +97,7 @@ describe('createEventHoverPrefetcher', () => {
       isBrowser: false,
       prefetchDetail,
       loadExpansionChunk,
-      getConnection: () => ({ effectiveType: '4g' }) as NetworkInformation,
+      getConnection: () => ({ effectiveType: '4g' }) as PrefetchConnectionInfo,
       shouldPrefetch: () => true,
     });
 
