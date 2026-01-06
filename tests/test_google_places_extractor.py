@@ -19,7 +19,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from apps.enrichment.extractors.google_places_extractor import (
+from apps.experimental.google_places_extractor import (
     APIKeyMissingError,
     APIRequestError,
     GooglePlacesExtractor,
@@ -134,16 +134,23 @@ class TestGooglePlacesExtractorInit:
         extractor = GooglePlacesExtractor(api_key=mock_api_key, timeout=custom_timeout)
         assert extractor.timeout == custom_timeout
 
-    @patch.dict(os.environ, {"GOOGLE_PLACES_API_KEY": "env_api_key_123"})
+    @patch.dict(os.environ, {"GOOGLE_PLACES_API_KEY": "env_api_key_123"}, clear=True)
     def test_init_with_env_var_api_key(self):
         """Test initialization using environment variable API key."""
-        extractor = GooglePlacesExtractor()
+        with patch(
+            "apps.experimental.google_places_extractor.settings.google_places_api_key",
+            "env_api_key_123",
+        ):
+            extractor = GooglePlacesExtractor()
         assert extractor.api_key == "env_api_key_123"
 
     @patch.dict(os.environ, {}, clear=True)
     def test_init_missing_api_key_raises_error(self):
         """Test that missing API key raises APIKeyMissingError."""
-        with pytest.raises(APIKeyMissingError) as exc_info:
+        with (
+            patch("apps.experimental.google_places_extractor.settings.google_places_api_key", None),
+            pytest.raises(APIKeyMissingError) as exc_info,
+        ):
             GooglePlacesExtractor()
 
         assert "Google Places API key required" in str(exc_info.value)
@@ -402,7 +409,7 @@ class TestResponseParsing:
             ]
         }
 
-        with patch("apps.enrichment.extractors.google_places_extractor.logger"):
+        with patch("apps.experimental.google_places_extractor.logger"):
             result = extractor_with_mock_key._parse_response(response_data)
 
         # Should process all entries, with empty name for malformed data
@@ -582,12 +589,12 @@ class TestPerformanceAndEdgeCases:
 @pytest.mark.asyncio
 async def test_main_function_with_valid_query():
     """Test main function CLI interface with valid query."""
-    test_args = ["apps/enrichment/extractors/google_places_extractor.py", "test coffee shop"]
+    test_args = ["apps/experimental/google_places_extractor.py", "test coffee shop"]
 
     with (
         patch.object(sys, "argv", test_args),
         patch(
-            "apps.enrichment.extractors.google_places_extractor.GooglePlacesExtractor"
+            "apps.experimental.google_places_extractor.GooglePlacesExtractor"
         ) as mock_extractor_class,
     ):
         mock_extractor = Mock()
@@ -613,7 +620,7 @@ async def test_main_function_with_valid_query():
             mock_console = Mock()
             mock_get_console.return_value = mock_console
 
-            from apps.enrichment.extractors.google_places_extractor import async_main
+            from apps.experimental.google_places_extractor import async_main
 
             await async_main()
 
@@ -625,12 +632,12 @@ async def test_main_function_with_valid_query():
 def test_main_function_with_invalid_args():
     """Test main function with invalid arguments."""
     test_args = [
-        "apps/enrichment/extractors/google_places_extractor.py"
+        "apps/experimental/google_places_extractor.py"
     ]  # Missing query argument
 
     with patch.object(sys, "argv", test_args):
         with pytest.raises(SystemExit) as exc_info:
-            from apps.enrichment.extractors.google_places_extractor import main
+            from apps.experimental.google_places_extractor import main
 
             main()
 
@@ -639,18 +646,18 @@ def test_main_function_with_invalid_args():
 
 def test_main_function_with_api_error():
     """Test main function handling API errors."""
-    test_args = ["apps/enrichment/extractors/google_places_extractor.py", "test query"]
+    test_args = ["apps/experimental/google_places_extractor.py", "test query"]
 
     with (
         patch.object(sys, "argv", test_args),
         patch(
-            "apps.enrichment.extractors.google_places_extractor.GooglePlacesExtractor"
+            "apps.experimental.google_places_extractor.GooglePlacesExtractor"
         ) as mock_extractor_class,
     ):
         mock_extractor_class.side_effect = APIKeyMissingError("API key missing")
 
         with pytest.raises(SystemExit) as exc_info, patch("builtins.print"):
-            from apps.enrichment.extractors.google_places_extractor import main
+            from apps.experimental.google_places_extractor import main
 
             main()
 

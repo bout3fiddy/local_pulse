@@ -16,7 +16,6 @@ describe('submitSearchTelemetry', () => {
     timestamp: new Date().toISOString(),
     essential: true,
     analytics: 'full',
-    location: false,
   };
 
   beforeEach(() => {
@@ -52,7 +51,7 @@ describe('submitSearchTelemetry', () => {
     expect(mockTrackProductTelemetry).not.toHaveBeenCalled();
   });
 
-  it('submits baseline telemetry when no consent is stored', async () => {
+  it('skips telemetry when consent is missing', async () => {
     await submitSearchTelemetry(
       {
         query: 'design',
@@ -62,13 +61,7 @@ describe('submitSearchTelemetry', () => {
       null
     );
 
-    expect(mockTrackProductTelemetry).toHaveBeenCalledTimes(1);
-    expect(mockTrackProductTelemetry).toHaveBeenCalledWith(
-      expect.objectContaining({
-        event_name: 'search_submitted',
-        route: '/',
-      })
-    );
+    expect(mockTrackProductTelemetry).not.toHaveBeenCalled();
   });
 
   it('submits telemetry when analytics is allowed', async () => {

@@ -12,6 +12,8 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, ValidationError
+
 from apps.enrichment.extractors.base_extractor import APIRequestError, BaseAPIExtractor
 from apps.enrichment.utils.cost_calculator import APIProvider
 from apps.shared.constants import GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS
@@ -25,6 +27,42 @@ DEFAULT_FIELD_MASK = (
     "suggestions.placePrediction.structuredFormat,"
     "suggestions.placePrediction.text"
 )
+
+
+class AutocompleteText(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    text: str | None = None
+
+
+class AutocompleteStructuredFormat(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    main_text: AutocompleteText | None = Field(
+        default=None, validation_alias=AliasChoices("mainText", "main_text")
+    )
+    secondary_text: AutocompleteText | None = Field(
+        default=None, validation_alias=AliasChoices("secondaryText", "secondary_text")
+    )
+
+
+class AutocompletePlacePrediction(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    place_id: str | None = Field(default=None, validation_alias=AliasChoices("placeId", "place_id"))
+    structured_format: AutocompleteStructuredFormat | None = Field(
+        default=None, validation_alias=AliasChoices("structuredFormat", "structured_format")
+    )
+    text: AutocompleteText | None = None
+
+
+class AutocompleteSuggestion(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    place_prediction: AutocompletePlacePrediction = Field(
+        ..., validation_alias=AliasChoices("placePrediction", "place_prediction")
+    )
+
+
+class AutocompleteResponsePayload(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    suggestions: list[AutocompleteSuggestion] = Field(default_factory=list)
 
 
 class GooglePlacesAutocompleteExtractor(BaseAPIExtractor):
@@ -139,10 +177,20 @@ class GooglePlacesAutocompleteExtractor(BaseAPIExtractor):
                     response.raise_for_status()
                     data = response.json()
 
-            places = self._parse_predictions(data)
+            try:
+                validated = AutocompleteResponsePayload.model_validate(data)
+            except ValidationError as exc:
+                logger.error("Autocomplete response validation failed: %s", exc)
+                raise APIRequestError(
+                    "Google Places autocomplete response schema is invalid"
+                ) from exc
+
+            places = self._parse_predictions(validated.model_dump(by_alias=True))
             if max_results is not None:
                 return places[:max_results]
             return places
+        except APIRequestError:
+            raise
         except Exception as exc:
             # Autocomplete is best-effort; return no suggestions on failure.
             logger.warning("Autocomplete request failed: %s", exc, exc_info=True)

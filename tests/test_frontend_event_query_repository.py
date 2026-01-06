@@ -60,6 +60,7 @@ async def test_fetch_event_rows_passes_filters(repo: EventQueryRepository, conn:
     )
 
     args = conn.fetch.await_args.args
+    assert "NULLIF(value, '')::timestamptz" in args[0]
     assert args[1:] == (
         "amsterdam",
         "paradiso",
@@ -77,6 +78,7 @@ async def test_fetch_search_rows_passes_query(repo: EventQueryRepository, conn: 
     await repo.fetch_search_rows("jazz", 3)
 
     args = conn.fetch.await_args.args
+    assert "search_tsv" in args[0]
     assert args[1:] == (TEXT_SEARCH_CONFIG, "jazz", 3)
 
 

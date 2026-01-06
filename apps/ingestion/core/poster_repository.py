@@ -13,8 +13,9 @@ import numpy as np
 
 from apps.ingestion.core.storage_protocols import StorageBackendProtocol
 from apps.ingestion.core.types import IngestionMetadata
-from apps.shared.constants import DEFAULT_EMBEDDING_MODEL
+from apps.shared.constants import DEFAULT_EMBEDDING_MODEL, UNKNOWN_REGION
 from apps.shared.database import register_pgvector
+from apps.shared.locale_data import get_country_code
 from apps.shared.maps_url_builder import build_google_maps_url
 
 logger = logging.getLogger(__name__)
@@ -77,6 +78,36 @@ class PosterRepository:
         }
         return venue_data
 
+    def _derive_region(
+        self,
+        location_hint: str | None,
+        venue_data: dict[str, str] | None,
+    ) -> str:
+        candidates = []
+        if location_hint:
+            candidates.append(location_hint)
+        if venue_data and venue_data.get("address"):
+            candidates.append(venue_data["address"])
+
+        for candidate in candidates:
+            region = self._extract_region_from_hint(candidate)
+            if region:
+                return region
+
+        return UNKNOWN_REGION
+
+    def _extract_region_from_hint(self, location_hint: str | None) -> str | None:
+        if not location_hint:
+            return None
+
+        parts = [part.strip() for part in location_hint.split(",") if part.strip()]
+        for part in reversed(parts):
+            region = get_country_code(part)
+            if region:
+                return region
+
+        return get_country_code(location_hint)
+
     async def get_public_url(self, poster_id: str) -> str | None:
         async with self.db_pool.acquire() as conn:
             file_path = await conn.fetchval(
@@ -108,6 +139,7 @@ class PosterRepository:
         embedding_bytes = embedding.tobytes()
         text_hash = hashlib.md5(embedding_bytes, usedforsecurity=False).hexdigest()
         venue_data = self._build_venue_data(metadata)
+        region = self._derive_region(metadata.location_hint, venue_data)
         venue_data_json = json.dumps(venue_data) if venue_data else None
 
         async with self.db_pool.acquire() as conn:
@@ -146,8 +178,8 @@ class PosterRepository:
                     vision_model, enrichment_providers, status,
                     embedding_mobilenet, embedding_model, embedding_extracted_at,
                     user_provided_urls, location_hint, venue_data, extra_context, ticketing_url,
-                    website_url, uploaded_by
-                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+                    website_url, uploaded_by, region
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
                 ON CONFLICT (text_hash) DO UPDATE SET
                     file_path = EXCLUDED.file_path,
                     embedding_mobilenet = EXCLUDED.embedding_mobilenet,
@@ -160,8 +192,13 @@ class PosterRepository:
                     ticketing_url = EXCLUDED.ticketing_url,
                     status = EXCLUDED.status,
                     uploaded_by = COALESCE(EXCLUDED.uploaded_by, posters.uploaded_by),
+                    region = COALESCE(
+                        NULLIF(posters.region, $19),
+                        EXCLUDED.region,
+                        posters.region
+                    ),
                     updated_at = NOW()
-                WHERE posters.status NOT IN ($18, $19)
+                WHERE posters.status NOT IN ($20, $21)
                 RETURNING poster_id, status, (xmax = 0) AS inserted
                 """,
                 text_hash,
@@ -181,6 +218,8 @@ class PosterRepository:
                 metadata.ticketing_url,
                 qr_url,
                 metadata.uploaded_by,
+                region,
+                UNKNOWN_REGION,
                 STATUS_ENRICHED,
                 STATUS_COMPILED,
             )
@@ -245,7 +284,7 @@ class PosterRepository:
         async with self.db_pool.acquire() as conn:
             row = await conn.fetchrow(
                 """
-                SELECT user_provided_urls, location_hint, venue_data, extra_context, ticketing_url, uploaded_by
+                SELECT user_provided_urls, location_hint, venue_data, extra_context, ticketing_url, uploaded_by, region
                 FROM posters
                 WHERE poster_id = $1
                 LIMIT 1
@@ -271,6 +310,13 @@ class PosterRepository:
             extra_context = row.get("extra_context") or metadata.extra_context
             ticketing_url = row.get("ticketing_url") or metadata.ticketing_url
             uploaded_by = row.get("uploaded_by") or metadata.uploaded_by
+            existing_region = row.get("region")
+            derived_region = self._derive_region(location_hint, venue_data)
+            region = (
+                existing_region
+                if existing_region and existing_region != UNKNOWN_REGION
+                else derived_region
+            )
 
             await conn.execute(
                 """
@@ -281,6 +327,7 @@ class PosterRepository:
                     extra_context = $5,
                     ticketing_url = $6,
                     uploaded_by = $7,
+                    region = $8,
                     updated_at = NOW()
                 WHERE poster_id = $1
                 """,
@@ -291,4 +338,5 @@ class PosterRepository:
                 extra_context,
                 ticketing_url,
                 uploaded_by,
+                region,
             )

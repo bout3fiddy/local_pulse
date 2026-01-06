@@ -36,9 +36,10 @@ def mock_db_pool() -> MagicMock:
     pool = MagicMock()
     conn = MagicMock()
     conn.fetchval = AsyncMock(return_value=1)
-    pool.acquire = MagicMock(
-        return_value=AsyncMock(__aenter__=AsyncMock(return_value=conn), __aexit__=AsyncMock())
-    )
+    acquire_context = AsyncMock()
+    acquire_context.__aenter__.return_value = conn
+    acquire_context.__aexit__.return_value = None
+    pool.acquire = MagicMock(return_value=acquire_context)
     return pool
 
 

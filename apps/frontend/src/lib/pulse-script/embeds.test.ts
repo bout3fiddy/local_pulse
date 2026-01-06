@@ -1,5 +1,16 @@
 import { describe, it, expect } from 'vitest';
-import { buildSpotifyEmbedUrl, detectEmbed, EMBED_PATTERNS, normalizeSpotifyUrl, renderSpotifyEmbed, SPOTIFY_COMPACT_HEIGHT, SPOTIFY_FULL_HEIGHT } from './embeds';
+import {
+  buildSpotifyEmbedUrl,
+  detectEmbed,
+  EMBED_PATTERNS,
+  normalizeSpotifyUrl,
+  renderSpotifyEmbed,
+  renderYouTubeEmbed,
+  SPOTIFY_COMPACT_HEIGHT,
+  SPOTIFY_EMBED_PLACEHOLDER_LABEL,
+  SPOTIFY_ENTITY_HEIGHT,
+  SPOTIFY_FULL_HEIGHT,
+} from './embeds';
 
 describe('buildSpotifyEmbedUrl', () => {
   it('returns embed URL for artist link', () => {
@@ -137,25 +148,24 @@ describe('normalizeSpotifyUrl', () => {
 describe('renderSpotifyEmbed', () => {
   const testUrl = 'https://open.spotify.com/artist/0k17h0D3J5VfsdmQ1iZtE9';
 
-  it('renders full-height embed by default', () => {
+  it('renders a deferred embed placeholder by default', () => {
     const result = renderSpotifyEmbed(testUrl);
 
-    expect(result).toContain(`height="${SPOTIFY_FULL_HEIGHT}"`);
     expect(result).toContain('expanded-spotify-embed');
-    expect(result).not.toContain('expanded-spotify-embed--compact');
+    expect(result).toContain('expanded-spotify-embed--deferred');
+    expect(result).toContain('data-embed-url=');
+    expect(result).toContain(SPOTIFY_EMBED_PLACEHOLDER_LABEL);
   });
 
-  it('renders full-height embed when compact is false', () => {
+  it('renders deferred embed when compact is false', () => {
     const result = renderSpotifyEmbed(testUrl, { compact: false });
 
-    expect(result).toContain(`height="${SPOTIFY_FULL_HEIGHT}"`);
     expect(result).not.toContain('expanded-spotify-embed--compact');
   });
 
-  it('renders compact embed when compact is true', () => {
+  it('renders compact deferred embed when compact is true', () => {
     const result = renderSpotifyEmbed(testUrl, { compact: true });
 
-    expect(result).toContain(`height="${SPOTIFY_COMPACT_HEIGHT}"`);
     expect(result).toContain('expanded-spotify-embed--compact');
   });
 
@@ -171,5 +181,20 @@ describe('renderSpotifyEmbed', () => {
 
   it('full embed has correct height of 352px', () => {
     expect(SPOTIFY_FULL_HEIGHT).toBe(352);
+  });
+
+  it('entity embed has correct height of 152px', () => {
+    expect(SPOTIFY_ENTITY_HEIGHT).toBe(152);
+  });
+});
+
+describe('renderYouTubeEmbed', () => {
+  it('renders embeds without allowfullscreen attribute', () => {
+    const result = renderYouTubeEmbed('https://www.youtube.com/watch?v=abc123');
+
+    expect(result).toContain('youtube.com/embed/abc123');
+    expect(result).toContain('allow=');
+    expect(result).toContain('fullscreen');
+    expect(result).not.toContain('allowfullscreen');
   });
 });

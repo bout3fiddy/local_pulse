@@ -30,6 +30,29 @@ describe('api', () => {
       expect(result).toEqual(mockData);
     });
 
+    it('dedupes concurrent GET requests', async () => {
+      let resolveFetch: (value: Response) => void = () => undefined;
+      const pending = new Promise<Response>((resolve) => {
+        resolveFetch = resolve;
+      });
+
+      vi.mocked(fetch).mockReturnValueOnce(pending);
+
+      const firstRequest = api.get('/events');
+      const secondRequest = api.get('/events');
+
+      expect(fetch).toHaveBeenCalledTimes(1);
+
+      resolveFetch({
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: () => Promise.resolve([]),
+      } as Response);
+
+      await expect(firstRequest).resolves.toEqual([]);
+      await expect(secondRequest).resolves.toEqual([]);
+    });
+
     it('throws error with status on non-2xx response', async () => {
       vi.mocked(fetch).mockResolvedValueOnce({
         ok: false,

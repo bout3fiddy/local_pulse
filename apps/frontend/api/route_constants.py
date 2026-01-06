@@ -5,8 +5,6 @@ from __future__ import annotations
 # Cache controls
 EVENTS_CACHE_MAX_AGE_SECONDS = 60
 EVENTS_CACHE_SWR_SECONDS = 300
-FILTERS_CACHE_MAX_AGE_SECONDS = 600
-FILTERS_CACHE_SWR_SECONDS = 3600
 SEARCH_CACHE_CONTROL = "no-store"
 
 # Search limits
@@ -25,6 +23,13 @@ TELEMETRY_REGION_HEADERS = (
     "X-Appengine-Country",
     "X-Region",
 )
+
+# Consent
+CONSENT_VERSION = 2
+
+# Performance instrumentation
+PERF_LOG_ALWAYS_MS = 0.0
+PERF_LOG_SLOW_MS = 200.0
 
 # Static assets
 STATIC_CACHE_MAX_AGE_SECONDS = 31_536_000

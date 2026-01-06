@@ -56,7 +56,7 @@ from apps.enrichment.services.non_music_providers import (
 from apps.enrichment.services.spotify_provider import (
     SpotifyEnrichmentProvider,  # Used in _create_default_registry
 )
-from apps.shared.constants import MIN_CITY_NAME_LENGTH
+from apps.shared.constants import MIN_CITY_NAME_LENGTH, UNKNOWN_REGION
 from apps.shared.entity_types import EntityType, PosterResultBase
 
 logger = logging.getLogger(__name__)
@@ -307,7 +307,8 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
 
         # Extract region from location_hint for cache partitioning
         location_hint = poster_metadata.get("location_hint")
-        region = self._extract_region(location_hint or event_location)
+        region_code = poster_metadata.get("region")
+        region = self._extract_region(location_hint or event_location, region_code=region_code)
         user_provided_urls = poster_metadata.get("user_provided_urls")
 
         # Step 2: Get top entities (excluding venues)
@@ -443,7 +444,7 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
 
         return dict(row)
 
-    def _extract_region(self, location_hint: str | None) -> str:
+    def _extract_region(self, location_hint: str | None, *, region_code: str | None = None) -> str:
         """
         Extract region identifier from location_hint for cache partitioning.
 
@@ -457,6 +458,8 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
         @rtype: str
         """
         if not location_hint:
+            if region_code and region_code.strip().lower() != UNKNOWN_REGION:
+                return region_code.strip().lower()
             return "global"
 
         region_hint = location_hint.strip()

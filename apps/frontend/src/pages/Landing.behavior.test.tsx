@@ -15,16 +15,12 @@ vi.mock('@/lib/consent', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/consent')>();
   return {
     ...actual,
-    buildConsentPreferences: (analytics: string, location: boolean) => ({ analytics, location }),
-    readConsentPreferences: () => null,
-    writeConsentPreferences: vi.fn(),
+    buildConsentPreferences: (analytics: string) => ({ analytics }),
+    loadConsentPreferences: vi.fn().mockResolvedValue(null),
+    writeConsentPreferences: vi.fn().mockResolvedValue(null),
     clearAnonId: vi.fn(),
   };
 });
-
-vi.mock('@/lib/location', () => ({
-  requestLocationSnapshot: vi.fn(),
-}));
 
 vi.mock('@/lib/cache/eventDetails', () => {
   const mockEventDetail = {
@@ -36,6 +32,7 @@ vi.mock('@/lib/cache/eventDetails', () => {
   };
   return {
     prefetchEventDetailsBatch: (...args: unknown[]) => prefetchEventDetailsBatchMock(...args),
+    prefetchEventDetail: vi.fn(),
     fetchEventDetailCached: vi.fn().mockResolvedValue(mockEventDetail),
     getCachedEventDetail: vi.fn(() => mockEventDetail),
   };
@@ -82,6 +79,7 @@ vi.mock('./landing/useLandingSearch', () => ({
     searchActive: () => false,
     searchResults: () => [],
     searchLoading: () => false,
+    searchAnimating: () => false,
     searchError: () => null,
     searchQuery: () => '',
     searchReady: () => false,
@@ -123,8 +121,8 @@ vi.mock('@/components/SearchModal', () => ({
   default: () => <div data-testid="search-modal" />,
 }));
 
-vi.mock('@/components/LoginModal', () => ({
-  default: () => <div data-testid="login-modal" />,
+vi.mock('@/components/EventExpansion', () => ({
+  default: () => <button type="button" aria-label="Close">Close</button>,
 }));
 
 vi.mock('@/components/UploadModal', () => ({

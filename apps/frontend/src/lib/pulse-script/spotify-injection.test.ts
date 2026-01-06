@@ -176,12 +176,19 @@ describe('spotify-injection', () => {
         'Test Artist'
       );
       expect(element).not.toBeNull();
-      expect(element?.className).toBe('expanded-spotify-embed');
+      expect(element?.classList.contains('expanded-spotify-embed')).toBe(true);
+      expect(element?.classList.contains('expanded-spotify-embed--deferred')).toBe(true);
+      expect(element?.classList.contains('expanded-spotify-embed--entity')).toBe(true);
 
       const iframe = element?.querySelector('iframe');
-      expect(iframe).not.toBeNull();
-      expect(iframe?.getAttribute('src')).toBe('https://open.spotify.com/embed/artist/abc123?utm_source=generator&theme=0');
-      expect(iframe?.getAttribute('title')).toBe('Spotify - Test Artist');
+      expect(iframe).toBeNull();
+
+      const placeholder = element?.querySelector('.spotify-embed-placeholder');
+      expect(placeholder).not.toBeNull();
+      expect(placeholder?.textContent).toContain('Test Artist');
+      expect(element?.getAttribute('data-embed-url')).toBe(
+        'https://open.spotify.com/embed/artist/abc123?utm_source=generator&theme=0'
+      );
     });
 
     it('returns null for invalid spotify URL', () => {
@@ -195,8 +202,7 @@ describe('spotify-injection', () => {
         'Test Track'
       );
       expect(element).not.toBeNull();
-      const iframe = element?.querySelector('iframe');
-      expect(iframe?.getAttribute('src')).toContain('/embed/track/xyz789');
+      expect(element?.getAttribute('data-embed-url')).toContain('/embed/track/xyz789');
     });
 
     it('handles album URLs', () => {
@@ -205,8 +211,7 @@ describe('spotify-injection', () => {
         'Test Album'
       );
       expect(element).not.toBeNull();
-      const iframe = element?.querySelector('iframe');
-      expect(iframe?.getAttribute('src')).toContain('/embed/album/album123');
+      expect(element?.getAttribute('data-embed-url')).toContain('/embed/album/album123');
     });
   });
 
@@ -250,6 +255,7 @@ describe('spotify-injection', () => {
 
       const embeds = container.querySelectorAll('.expanded-spotify-embed');
       expect(embeds.length).toBe(2);
+      expect(container.querySelectorAll('.spotify-embed-placeholder').length).toBe(2);
     });
 
     it('reports performers without spotify URLs', () => {
@@ -310,7 +316,8 @@ describe('spotify-injection', () => {
 
       const embeds = container.querySelectorAll('.expanded-spotify-embed');
       expect(embeds.length).toBe(1);
-      expect(embeds[0].querySelector('iframe')).toBeTruthy();
+      expect(embeds[0].querySelector('iframe')).toBeNull();
+      expect(embeds[0].querySelector('.spotify-embed-placeholder')).toBeTruthy();
     });
 
     it('handles mixed scenario - some matches, some not', () => {

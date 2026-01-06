@@ -4,12 +4,18 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/config.sh"
 
+if [ -z "${SKIP_PREFLIGHT:-}" ]; then
+  "${SCRIPT_DIR}/preflight.sh" --enrichment
+fi
+
 SERVICE_NAME="${ENRICHMENT_SERVICE}"
 IMAGE_NAME="${REGISTRY}/${SERVICE_NAME}:latest"
 
 echo "Building and deploying Enrichment Worker..."
 
-docker buildx build --platform linux/amd64 -t ${IMAGE_NAME} -f deploy/Dockerfile.enrichment . --push --provenance=false
+docker buildx build --platform linux/amd64 -t ${IMAGE_NAME} -f deploy/Dockerfile.enrichment . \
+  --build-arg BASE_IMAGE="${BASE_IMAGE}" \
+  --push --provenance=false
 
 echo "Deploying to Cloud Run (authenticated - internal service only)..."
 

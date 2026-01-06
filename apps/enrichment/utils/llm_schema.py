@@ -129,8 +129,6 @@ def normalize_event(event: Any) -> dict[str, Any]:
     normalized["performers"] = _ensure_list(raw.get("performers"))
     normalized["is_recurring"] = _ensure_bool(raw.get("is_recurring"), default=False)
     normalized["recurrence_pattern"] = _ensure_str(raw.get("recurrence_pattern"))
-    normalized["is_series"] = _ensure_bool(raw.get("is_series"), default=False)
-    normalized["series_name"] = _ensure_str(raw.get("series_name"))
     normalized["pricing"] = normalize_pricing(raw.get("pricing"))
 
     return normalized
@@ -251,80 +249,3 @@ def log_vision_anomalies(vision: dict[str, Any]) -> None:
                 value = pricing.get(key)
                 if value is not None and not isinstance(value, (int, float)):
                     logger.warning("Pricing field %s is non-numeric: %s", key, value)
-
-
-def normalize_consolidation_response(data: Any) -> dict[str, Any]:
-    """Normalize consolidation response payload."""
-    raw = data if isinstance(data, dict) else {}
-    normalized = dict(raw)
-
-    normalized["is_relevant"] = _ensure_bool(raw.get("is_relevant"), default=False)
-    normalized["confidence"] = _clamp(_coerce_float(raw.get("confidence"), 0.0))
-    normalized["consolidated_description"] = _ensure_str(raw.get("consolidated_description"))
-
-    key_facts = raw.get("key_facts")
-    if isinstance(key_facts, list):
-        normalized["key_facts"] = [str(item) for item in key_facts if item is not None]
-    elif key_facts:
-        normalized["key_facts"] = [_ensure_str(key_facts)]
-    else:
-        normalized["key_facts"] = []
-
-    filtered_data = _ensure_dict(raw.get("filtered_data"))
-    normalized["filtered_data"] = {
-        **filtered_data,
-        "spotify": _ensure_dict(filtered_data.get("spotify")),
-        "social_media": _ensure_dict(filtered_data.get("social_media")),
-        "google_places": _ensure_dict(filtered_data.get("google_places")),
-    }
-    normalized["rejection_reason"] = _ensure_str(raw.get("rejection_reason"))
-    normalized["domain_match"] = _ensure_str(raw.get("domain_match"))
-
-    if raw.get("event_role") is not None:
-        normalized["event_role"] = _ensure_str(raw.get("event_role"))
-
-    return normalized
-
-
-def _find_entity_index_by_name(name: str, original_entities: list[dict[str, Any]]) -> int | None:
-    if not name:
-        return None
-    name_lower = name.strip().lower()
-    for idx, entity in enumerate(original_entities):
-        entity_name = entity.get("name")
-        if isinstance(entity_name, str) and entity_name.strip().lower() == name_lower:
-            return idx
-    return None
-
-
-def normalize_batch_consolidation_response(
-    data: Any, original_entities: list[dict[str, Any]]
-) -> list[dict[str, Any]]:
-    """Normalize batch consolidation payload and merge with originals."""
-    if not isinstance(data, list):
-        return []
-
-    normalized_entities: list[dict[str, Any]] = []
-
-    for item in data:
-        if not isinstance(item, dict):
-            continue
-
-        index = item.get("index")
-        if not isinstance(index, int):
-            candidate_name = item.get("name") or item.get("entity_name")
-            if isinstance(candidate_name, str):
-                index = _find_entity_index_by_name(candidate_name, original_entities)
-
-        if not isinstance(index, int) or index < 0 or index >= len(original_entities):
-            logger.warning("Skipping consolidation item with invalid index: %s", item.get("index"))
-            continue
-
-        normalized_item = normalize_consolidation_response(item)
-        normalized_item["index"] = index
-
-        original = original_entities[index]
-        merged = {**original, **normalized_item}
-        normalized_entities.append(merged)
-
-    return normalized_entities

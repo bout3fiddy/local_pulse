@@ -8,6 +8,7 @@ import pytest
 
 from apps.enrichment.config import WorkerConfig
 from apps.enrichment.deep_enrichment import DeepEnrichmentProcessor
+from apps.enrichment.extractors.spotify_errors import SpotifyResponseError
 from apps.enrichment.protocols import EnrichmentData, EnrichmentProviderRegistry
 from apps.enrichment.services.entity_cache import CachedEntity
 from apps.enrichment.services.entity_enrichment_runner import EntityEnrichmentRunner
@@ -202,6 +203,50 @@ class TestEntityEnrichmentRunner:
         assert misses == 1
         assert enriched[0]["from_cache"] is False
         assert enriched[0]["description"] == ""
+
+    @pytest.mark.asyncio
+    async def test_enrich_entities_keeps_other_providers_on_spotify_schema_error(self) -> None:
+        entity_cache = MagicMock()
+        entity_cache.get = AsyncMock(return_value=None)
+        entity_cache.is_fresh.return_value = False
+        entity_cache.increment_hit_count = AsyncMock()
+        entity_cache.parse_cached_data.return_value = {}
+        entity_cache.store = AsyncMock()
+
+        validator = MagicMock(spec=EntityValidator)
+        validator.has_useful_content.return_value = True
+
+        spotify_provider = MagicMock()
+        spotify_provider.provider_name = "spotify"
+        spotify_provider.enrich = AsyncMock(side_effect=SpotifyResponseError("schema invalid"))
+
+        website_provider = MagicMock()
+        website_provider.provider_name = "website_metadata"
+        website_provider.enrich = AsyncMock(
+            return_value=EnrichmentData(
+                description="Site description",
+                provider_data={"url": "https://example.com"},
+                provider_name="website_metadata",
+            )
+        )
+
+        provider_registry = MagicMock(spec=EnrichmentProviderRegistry)
+        provider_registry.get_providers_for.return_value = [spotify_provider, website_provider]
+
+        runner = EntityEnrichmentRunner(
+            entity_cache=entity_cache,
+            entity_validator=validator,
+            provider_registry=provider_registry,
+        )
+
+        entities = [{"name": "Artist", "entity_type": "musical_performer"}]
+
+        enriched, hits, misses = await runner.enrich_entities(entities, region="NL")
+
+        assert hits == 0
+        assert misses == 1
+        assert enriched[0]["social_media"]["website"] == "https://example.com"
+        assert enriched[0]["description"] == "Site description"
 
     @pytest.mark.asyncio
     async def test_enrich_entities_merges_known_urls(self) -> None:

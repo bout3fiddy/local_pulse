@@ -12,14 +12,10 @@ from apps.frontend.services.date_service import (
     separate_schedule_strings,
 )
 from apps.frontend.services.event_service import (
-    ActiveFilters,
     EventTiming,
-    build_active_filters,
     classify_event_timing,
     count_events_by_timing,
     filter_events_by_timing,
-    get_week_bounds,
-    matches_date_bucket,
     sort_events_by_recency,
 )
 from apps.frontend.services.serialization_service import (
@@ -48,14 +44,10 @@ __all__ = [
     "separate_schedule_strings",
     # Event service
     "sort_events_by_recency",
-    "build_active_filters",
     "classify_event_timing",
     "filter_events_by_timing",
     "count_events_by_timing",
-    "matches_date_bucket",
-    "get_week_bounds",
     "EventTiming",
-    "ActiveFilters",
     # Serialization service
     "entity_to_dict",
     "event_summary_to_dict",

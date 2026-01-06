@@ -4,6 +4,10 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/config.sh"
 
+if [ -z "${SKIP_PREFLIGHT:-}" ]; then
+  "${SCRIPT_DIR}/preflight.sh" --frontend
+fi
+
 SERVICE_NAME="${FRONTEND_SERVICE}"
 IMAGE_NAME="${REGISTRY}/${SERVICE_NAME}:latest"
 
@@ -12,6 +16,7 @@ echo "Building and deploying frontend..."
 docker buildx build --platform linux/amd64 \
   -t ${IMAGE_NAME} \
   -f deploy/Dockerfile.frontend . \
+  --build-arg BASE_IMAGE="${BASE_IMAGE}" \
   --push --provenance=false
 
 echo "Deploying to Cloud Run..."

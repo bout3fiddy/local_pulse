@@ -8,6 +8,7 @@ INGESTION_API_URL = settings.ingestion_api_url
 # DEFAULT_REGION is intentionally optional - prefer inferring from location data
 # Set via DEFAULT_REGION env var if you need a fallback for your deployment
 DEFAULT_REGION: str | None = settings.default_region
+UNKNOWN_REGION = "unknown"
 DEFAULT_GCP_TOPIC = settings.enrichment_topic
 DEFAULT_EMBEDDING_MODEL = settings.default_embedding_model
 

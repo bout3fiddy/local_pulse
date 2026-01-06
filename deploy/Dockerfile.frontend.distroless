@@ -1,5 +1,6 @@
-# Frontend Service - Distroless variant
-# Uses al3xos/python-distroless for minimal attack surface
+# Frontend Service - Distroless variant (optional/experimental)
+# Uses distroless to reduce attack surface; debugging is harder (no shell).
+# Default deploy uses Dockerfile.frontend; this image is opt-in only.
 #
 # Build: docker buildx build -f deploy/Dockerfile.frontend.distroless .
 # Note: No shell available - use debug variant for troubleshooting
@@ -7,7 +8,7 @@
 # ====================================================================================
 # STAGE 1: Builder - Install dependencies in full Python image
 # ====================================================================================
-FROM python:3.13-slim-bookworm AS builder
+FROM python:3.11-slim-bookworm AS builder
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -46,7 +47,7 @@ COPY apps/frontend/ ./apps/frontend/
 # ====================================================================================
 # STAGE 2: Runtime - Distroless Python image
 # ====================================================================================
-FROM al3xos/python-distroless:3.13-debian12
+FROM al3xos/python-distroless:3.11-debian12
 
 WORKDIR /app
 
@@ -60,4 +61,4 @@ ENV PATH="/opt/venv/bin:$PATH" \
 
 EXPOSE 8080
 
-CMD ["/app/apps/frontend/run.py"]
+CMD ["python", "-m", "uvicorn", "apps.frontend.main:app", "--host", "0.0.0.0", "--port", "8080", "--proxy-headers", "--forwarded-allow-ips", "*"]

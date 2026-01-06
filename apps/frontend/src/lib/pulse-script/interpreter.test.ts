@@ -31,10 +31,12 @@ describe('PulseInterpreter', () => {
       expect(result).toContain('Artist Name');
     });
 
-    it('renders Spotify embeds as iframes', () => {
+    it('renders Spotify embeds as deferred placeholders', () => {
       const result = render('https://open.spotify.com/artist/0k17h0D3J5VfsdmQ1iZtE9');
-      expect(result).toContain('iframe');
-      expect(result).toContain('spotify.com/embed');
+      expect(result).toContain('expanded-spotify-embed');
+      expect(result).toContain('data-embed-url');
+      expect(result).toContain('spotify-embed-placeholder');
+      expect(result).not.toContain('<iframe');
     });
 
     it('renders YouTube embeds as iframes', () => {
@@ -190,8 +192,8 @@ https://open.spotify.com/artist/second456`;
 
       const result = render(markdown, { compact: true });
 
-      expect(result).toContain('height="80"');
       expect(result).toContain('expanded-spotify-embed--compact');
+      expect(result).toContain('expanded-spotify-embed--deferred');
     });
 
     it('renders full embed height in normal mode', () => {
@@ -199,7 +201,7 @@ https://open.spotify.com/artist/second456`;
 
       const result = render(markdown, { compact: false });
 
-      expect(result).toContain('height="352"');
+      expect(result).toContain('expanded-spotify-embed--deferred');
       expect(result).not.toContain('expanded-spotify-embed--compact');
     });
 

@@ -46,8 +46,6 @@ def _build_event_detail() -> EventDetail:
         is_sold_out=False,
         is_postponed=False,
         is_multi_day=False,
-        is_series_instance=False,
-        series_name=None,
     )
 
     return EventDetail(

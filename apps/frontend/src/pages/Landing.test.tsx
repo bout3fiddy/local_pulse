@@ -9,8 +9,8 @@ const mockSearchEvents = vi.fn();
 
 vi.mock('@/lib/api', () => ({
   fetchEvents: (args: { limit?: number }) => mockFetchEvents(args),
-  searchEvents: (args: { query: string; limit: number }, token?: string) =>
-    mockSearchEvents(args, token),
+  searchEvents: (args: { query: string; limit: number }) =>
+    mockSearchEvents(args),
 }));
 
 vi.mock('@/lib/telemetry', () => ({
@@ -24,6 +24,7 @@ vi.mock('@/lib/cache/eventList', () => ({
 
 vi.mock('@/lib/cache/eventDetails', () => ({
   prefetchEventDetailsBatch: vi.fn(),
+  prefetchEventDetail: vi.fn(),
   fetchEventDetailCached: vi.fn().mockResolvedValue(null),
   getCachedEventDetail: vi.fn(() => null),
 }));
@@ -52,10 +53,6 @@ vi.mock('./landing/useFeaturedDetails', () => ({
 
 vi.mock('@/components/FeaturedCarousel', () => ({
   default: () => <div data-testid="featured-carousel" />,
-}));
-
-vi.mock('@/components/LoginModal', () => ({
-  default: () => <div data-testid="login-modal" />,
 }));
 
 vi.mock('@/components/UploadModal', () => ({
@@ -221,8 +218,7 @@ describe.skip('Landing', () => {
 
     await waitFor(() => {
       expect(mockSearchEvents).toHaveBeenCalledWith(
-        { query: 'art', limit: 30 },
-        'token-123'
+        { query: 'art', limit: 30 }
       );
     });
 

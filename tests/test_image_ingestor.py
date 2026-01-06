@@ -8,6 +8,8 @@ Example Usage:
     uv run pytest tests/test_image_ingestor.py -v
 """
 
+from contextlib import contextmanager
+from typing import Iterator
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -16,6 +18,21 @@ from apps.enrichment.core.openrouter import OpenRouterAPIError, OpenRouterClient
 from apps.shared.image_extractor import ImageExtractor
 from apps.shared.image_ingestor import ImageIngestor
 from apps.shared.image_errors import ImageLoadError, ImageProcessingError
+
+IMAGE_SOURCE = "https://example.com/image.jpg"
+ENCODED_IMAGE = "base64data"
+EXTRACTED_TEXT = "Extracted text"
+IMAGE_MODE = "RGB"
+IMAGE_FORMAT = "JPEG"
+IMAGE_SIZE = (100, 200)
+FILE_SIZE_BYTES = 1024
+FILE_SIZE_LABEL = "1.0 KB"
+TEMPERATURE = 0.1
+
+
+@contextmanager
+def _progress_stub(progress: MagicMock, task: object) -> Iterator[tuple[MagicMock, object]]:
+    yield progress, task
 
 
 class TestImageIngestorMultimodal:
@@ -183,3 +200,205 @@ class TestImageIngestorErrorHandling:
 
         with pytest.raises(ImageProcessingError, match="Failed to encode image"):
             ingestor.ingest_and_extract("invalid-bytes")
+
+    def test_ingest_and_extract_returns_empty_for_blank_source(self) -> None:
+        ingestor = ImageIngestor(
+            api_key="test-key",
+            model="test-model",
+            image_loader=MagicMock(),
+            image_transformer=MagicMock(),
+            image_extractor=MagicMock(),
+        )
+
+        assert ingestor.ingest_and_extract("  ") == ""
+
+
+class TestImageIngestorProgress:
+    """Tests for progress-aware helpers."""
+
+    def test_ingest_and_extract_emits_progress_updates(self) -> None:
+        loader = MagicMock()
+        image = MagicMock()
+        image.mode = IMAGE_MODE
+        image.format = IMAGE_FORMAT
+        image.size = IMAGE_SIZE
+        loader.load.return_value = image
+        loader.is_url.return_value = False
+
+        transformer = MagicMock()
+        transformer.encode_base64.return_value = ENCODED_IMAGE
+
+        extractor = MagicMock()
+        extractor.extract_text.return_value = EXTRACTED_TEXT
+
+        ingestor = ImageIngestor(
+            api_key="test-key",
+            model="test-model",
+            image_loader=loader,
+            image_transformer=transformer,
+            image_extractor=extractor,
+        )
+
+        progress = MagicMock()
+        task = object()
+
+        with (
+            patch(
+                "apps.shared.image_ingestor.progress_context",
+                side_effect=lambda _msg: _progress_stub(progress, task),
+            ),
+            patch("apps.shared.image_ingestor.print_panel"),
+            patch("apps.shared.image_ingestor.print_extraction_summary") as mock_summary,
+            patch("apps.shared.image_ingestor.print_key_value_pairs"),
+            patch("apps.shared.image_ingestor.format_file_size", return_value=FILE_SIZE_LABEL),
+            patch("apps.shared.image_ingestor.os.path.exists", return_value=True),
+            patch("apps.shared.image_ingestor.os.path.getsize", return_value=FILE_SIZE_BYTES),
+        ):
+            result = ingestor.ingest_and_extract(IMAGE_SOURCE, display_progress=True)
+
+        assert result == EXTRACTED_TEXT
+        mock_summary.assert_called_once_with(EXTRACTED_TEXT, IMAGE_SOURCE)
+        assert progress.update.call_count >= 1
+
+    def test_load_image_with_progress_updates_task(self) -> None:
+        loader = MagicMock()
+        image = MagicMock()
+        loader.load.return_value = image
+
+        ingestor = ImageIngestor(
+            api_key="test-key",
+            model="test-model",
+            image_loader=loader,
+            image_transformer=MagicMock(),
+            image_extractor=MagicMock(),
+        )
+
+        progress = MagicMock()
+        task = object()
+
+        with patch(
+            "apps.shared.image_ingestor.progress_context",
+            side_effect=lambda _msg: _progress_stub(progress, task),
+        ):
+            result = ingestor._load_image_with_progress(IMAGE_SOURCE, display_progress=True)
+
+        assert result is image
+        progress.update.assert_called_once()
+
+    def test_encode_image_with_progress_updates_task(self) -> None:
+        transformer = MagicMock()
+        transformer.encode_base64.return_value = ENCODED_IMAGE
+
+        ingestor = ImageIngestor(
+            api_key="test-key",
+            model="test-model",
+            image_loader=MagicMock(),
+            image_transformer=transformer,
+            image_extractor=MagicMock(),
+        )
+
+        progress = MagicMock()
+        task = object()
+
+        with patch(
+            "apps.shared.image_ingestor.progress_context",
+            side_effect=lambda _msg: _progress_stub(progress, task),
+        ):
+            result = ingestor._encode_image_with_progress(MagicMock(), display_progress=True)
+
+        assert result == ENCODED_IMAGE
+        progress.update.assert_called_once()
+
+    def test_extract_text_with_progress_updates_task(self) -> None:
+        extractor = MagicMock()
+        extractor.extract_text.return_value = EXTRACTED_TEXT
+
+        ingestor = ImageIngestor(
+            api_key="test-key",
+            model="test-model",
+            image_loader=MagicMock(),
+            image_transformer=MagicMock(),
+            image_extractor=extractor,
+        )
+
+        progress = MagicMock()
+        task = object()
+
+        with patch(
+            "apps.shared.image_ingestor.progress_context",
+            side_effect=lambda _msg: _progress_stub(progress, task),
+        ):
+            result = ingestor._extract_text_with_progress(
+                ENCODED_IMAGE,
+                "prompt",
+                None,
+                TEMPERATURE,
+                display_progress=True,
+                poster_id=None,
+                run_id=None,
+                stage=None,
+            )
+
+        assert result == EXTRACTED_TEXT
+        progress.update.assert_called_once()
+
+    def test_display_image_info_renders_file_metadata(self) -> None:
+        loader = MagicMock()
+        loader.is_url.return_value = False
+
+        ingestor = ImageIngestor(
+            api_key="test-key",
+            model="test-model",
+            image_loader=loader,
+            image_transformer=MagicMock(),
+            image_extractor=MagicMock(),
+        )
+
+        image = MagicMock()
+        image.format = IMAGE_FORMAT
+        image.mode = IMAGE_MODE
+        image.size = IMAGE_SIZE
+
+        with (
+            patch("apps.shared.image_ingestor.os.path.exists", return_value=True),
+            patch("apps.shared.image_ingestor.os.path.getsize", return_value=FILE_SIZE_BYTES),
+            patch("apps.shared.image_ingestor.format_file_size", return_value=FILE_SIZE_LABEL),
+            patch("apps.shared.image_ingestor.print_key_value_pairs") as mock_print,
+        ):
+            ingestor._display_image_info(image, IMAGE_SOURCE)
+
+        mock_print.assert_called_once()
+
+    def test_ingest_and_extract_with_progress_updates(self) -> None:
+        loader = MagicMock()
+        loader.load.return_value = MagicMock()
+        transformer = MagicMock()
+        transformer.encode_base64.return_value = ENCODED_IMAGE
+        extractor = MagicMock()
+        extractor.extract_text.return_value = EXTRACTED_TEXT
+
+        ingestor = ImageIngestor(
+            api_key="test-key",
+            model="test-model",
+            image_loader=loader,
+            image_transformer=transformer,
+            image_extractor=extractor,
+        )
+
+        progress = MagicMock()
+        task_id = MagicMock()
+
+        class DummyProgressContext:
+            def __enter__(self) -> tuple[MagicMock, MagicMock]:
+                return progress, task_id
+
+            def __exit__(
+                self, exc_type: object | None, exc: BaseException | None, tb: object | None
+            ) -> bool:
+                return False
+
+        with patch("apps.shared.image_ingestor.progress_context", return_value=DummyProgressContext()):
+            result = ingestor.ingest_and_extract(IMAGE_SOURCE, display_progress=True)
+
+        assert result == EXTRACTED_TEXT
+        assert progress.update.call_count >= 1
