@@ -14,7 +14,7 @@ export REGION="${REGION:-europe-west1}"
 # =============================================================================
 # Container Registry
 # =============================================================================
-export REGISTRY="${REGISTRY:-gcr.io/${PROJECT_ID}}"
+export REGISTRY="${REGISTRY:-europe-west1-docker.pkg.dev/${PROJECT_ID}/localpulse}"
 export BASE_IMAGE="${REGISTRY}/base:python-3.11"
 
 # =============================================================================
