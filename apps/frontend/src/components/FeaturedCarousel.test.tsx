@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@solidjs/testing-library';
 import { describe, expect, it, vi } from 'vitest';
-import type { EventSummary } from '@/types/event';
+import type { EventDetail, EventSummary } from '@/types/event';
 import FeaturedCarousel from './FeaturedCarousel';
 
 vi.mock('@/components/PosterImage', () => ({
@@ -38,6 +38,50 @@ const BASE_EVENT: EventSummary = {
   rejection_reason: null,
   rejection_details: null,
 };
+
+function createEventDetail(posterId: string, title: string): EventDetail {
+  return {
+    poster: {
+      poster_id: posterId,
+      poster_url: '/poster.jpg',
+      compiled_pulse_script: null,
+      raw_pulse_script: null,
+      upload_datetime: '2024-01-01T00:00:00Z',
+      source_type: 'upload',
+      source_url: null,
+      user_id: 'user-1',
+      status: 'published',
+      is_deleted: false,
+      featured_start_at: null,
+      featured_end_at: null,
+      instagram_handle: null,
+      extraction_task_id: null,
+    },
+    event: {
+      event_id: 'event-1',
+      title,
+      description: null,
+      schedule: null,
+      event_datetime: null,
+      event_datetimes: null,
+      location: null,
+      performers: null,
+      pricing: null,
+      event_page_url: null,
+      is_recurring: false,
+      recurrence_pattern: null,
+      is_cancelled: false,
+      is_sold_out: false,
+      is_postponed: false,
+      is_multi_day: false,
+      is_series_instance: false,
+      series_name: null,
+    },
+    performers: [],
+    venue: null,
+    poster_url: '/poster.jpg',
+  };
+}
 
 describe('FeaturedCarousel', () => {
   it('renders all featured events', () => {
@@ -168,5 +212,52 @@ describe('FeaturedCarousel', () => {
     fireEvent.pointerEnter(firstCard);
 
     expect(handleHover).toHaveBeenCalledWith(events[0]);
+  });
+
+  it('displays updated title from detail when event is edited', () => {
+    // Simulates the scenario where an event title was edited in EventExpansion.
+    // The EventSummary still has the original title, but the EventDetail
+    // (from cache) has the updated title. The card should display the updated title.
+    const events = [
+      { ...BASE_EVENT, poster_id: 'event-1', title: 'Original Title' },
+      { ...BASE_EVENT, poster_id: 'event-2', title: 'Event Two' },
+    ];
+    const details: Record<string, EventDetail> = {
+      'event-1': createEventDetail('event-1', 'Updated Title After Edit'),
+    };
+
+    render(() => (
+      <FeaturedCarousel
+        events={events}
+        details={details}
+        onEventClick={() => {}}
+      />
+    ));
+
+    // The card should show the updated title from detail, not the original from EventSummary
+    expect(screen.getByRole('button', { name: /Updated Title After Edit details/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Original Title details/i })).not.toBeInTheDocument();
+
+    // The h3 title elements should also show the updated title
+    const titleElements = screen.getAllByText('Updated Title After Edit');
+    expect(titleElements.length).toBeGreaterThan(0);
+    expect(screen.queryByText('Original Title')).not.toBeInTheDocument();
+  });
+
+  it('falls back to event summary title when detail is not available', () => {
+    const events = [
+      { ...BASE_EVENT, poster_id: 'event-1', title: 'Summary Title' },
+    ];
+
+    render(() => (
+      <FeaturedCarousel
+        events={events}
+        details={null}
+        onEventClick={() => {}}
+      />
+    ));
+
+    expect(screen.getByRole('button', { name: /Summary Title details/i })).toBeInTheDocument();
+    expect(screen.getAllByText('Summary Title').length).toBeGreaterThan(0);
   });
 });

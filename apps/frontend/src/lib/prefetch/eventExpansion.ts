@@ -1,13 +1,13 @@
 import type { EventSummary } from '@/types/event';
 import { prefetchEventDetail } from '@/lib/cache/eventDetails';
-import { getNavigatorConnection, shouldPrefetch } from './network';
+import { getNavigatorConnection, shouldPrefetch, type PrefetchConnectionInfo } from './network';
 
 interface EventHoverPrefetcherOptions {
   loadExpansionChunk: () => Promise<unknown>;
   isBrowser?: boolean;
   prefetchDetail?: (posterId: string) => Promise<void>;
-  getConnection?: () => NetworkInformation | null;
-  shouldPrefetch?: (connection: NetworkInformation | null) => boolean;
+  getConnection?: () => PrefetchConnectionInfo | null;
+  shouldPrefetch?: (connection: PrefetchConnectionInfo | null) => boolean;
 }
 
 export function createEventHoverPrefetcher(

@@ -122,8 +122,8 @@ function activateSpotifyEmbed(wrapper: HTMLElement): void {
   iframe.setAttribute('loading', 'lazy');
   iframe.setAttribute('title', SPOTIFY_IFRAME_TITLE);
 
-  wrapper.appendChild(iframe);
   wrapper.classList.add('expanded-spotify-embed--active');
+  wrapper.appendChild(iframe);
 }
 
 function observeDeferredSpotifyEmbeds(

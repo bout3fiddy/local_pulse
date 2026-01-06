@@ -128,4 +128,24 @@ describe('PulseScriptRenderer', () => {
     triggerIntersection(wrapper! as Element, false);
     expect(container.querySelector('iframe')).toBeTruthy();
   });
+
+  it('activates Spotify embeds before iframe is appended', () => {
+    const container = renderWithMarkdown(
+      'https://open.spotify.com/artist/abc123'
+    );
+
+    const wrapper = container.querySelector('.expanded-spotify-embed') as HTMLElement | null;
+    expect(wrapper).toBeTruthy();
+
+    const originalAppend = wrapper!.appendChild.bind(wrapper);
+    let activeAtAppend = false;
+    wrapper!.appendChild = ((node: Node) => {
+      activeAtAppend = wrapper!.classList.contains('expanded-spotify-embed--active');
+      return originalAppend(node);
+    }) as typeof wrapper.appendChild;
+
+    triggerIntersection(wrapper! as Element, true);
+
+    expect(activeAtAppend).toBe(true);
+  });
 });

@@ -37,13 +37,15 @@ Service accounts (per-service, with fallback to default compute SA if missing):
 3) Build and push the shared base image when shared dependencies change:
    - `deploy/base.sh`
 4) Ensure required secrets exist in Secret Manager (see Secrets section).
-5) Run `deploy/preflight.sh` to verify required secrets and service accounts.
-5) Deploy services with:
-   - `deploy/frontend.sh`
-   - `deploy/ingestion.sh`
-   - `deploy/enrichment.sh`
-   - `deploy/model_service.sh`
-6) If Pub/Sub is enabled, configure the push subscription to call the enrichment service `/pubsub-push` endpoint and set the required Pub/Sub auth env vars (see Messaging section).
+5) Run `deploy/preflight.sh` to verify required secrets and service accounts (or use the unified script below).
+6) Deploy services with the unified script:
+   - `./deploy-to-gcp.sh --all`
+   - `./deploy-to-gcp.sh --frontend`
+   - `./deploy-to-gcp.sh --ingestion`
+   - `./deploy-to-gcp.sh --enrichment`
+   - `./deploy-to-gcp.sh --model-service`
+   - `./deploy-to-gcp.sh --base`
+7) If Pub/Sub is enabled, configure the push subscription to call the enrichment service `/pubsub-push` endpoint and set the required Pub/Sub auth env vars (see Messaging section).
 
 ## Images
 ### Base Image
@@ -147,6 +149,16 @@ Additional environment variables required for Pub/Sub push auth (enrichment serv
 Local-only Pub/Sub settings (do not use in prod):
 - PUBSUB_EMULATOR_HOST
 - SKIP_PUBSUB_AUTH (only valid when emulator host is set)
+
+## Preflight Script
+`deploy/preflight.sh` can be scoped to a service:
+- `deploy/preflight.sh --frontend`
+- `deploy/preflight.sh --ingestion`
+- `deploy/preflight.sh --enrichment`
+- `deploy/preflight.sh --model-service`
+- `deploy/preflight.sh --all` (default)
+
+The deploy scripts call preflight automatically unless `SKIP_PREFLIGHT=1` is set.
 
 ## IAM and Service Accounts
 `deploy/setup-service-accounts.sh`:

@@ -12,6 +12,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from apps.shared.settings import settings
+
 # Constants for testing
 TEST_BUCKET_NAME = "test-bucket"
 TEST_SUPABASE_URL = "https://test.supabase.co"
@@ -39,6 +41,13 @@ def mock_supabase_client():
 
         mock_create.return_value = client
         yield client
+
+
+@pytest.fixture(autouse=True)
+def supabase_settings_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ensure Supabase settings are populated for tests that don't patch them explicitly."""
+    monkeypatch.setattr(settings, "supabase_url", TEST_SUPABASE_URL)
+    monkeypatch.setattr(settings, "supabase_secret_key", TEST_SUPABASE_KEY)
 
 
 @pytest.fixture
@@ -242,7 +251,13 @@ class TestSupabaseStorageBackendStoreFile:
             "SUPABASE_STORAGE_CACHE_CONTROL_SECONDS": str(TEST_CACHE_CONTROL_SECONDS),
         }
 
-        with patch.dict(os.environ, env, clear=True):
+        with (
+            patch.dict(os.environ, env, clear=True),
+            patch(
+                "apps.ingestion.core.supabase_storage.settings.supabase_storage_cache_control_seconds",
+                TEST_CACHE_CONTROL_SECONDS,
+            ),
+        ):
             backend = SupabaseStorageBackend(bucket_name=TEST_BUCKET_NAME)
 
             with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as tmp:
