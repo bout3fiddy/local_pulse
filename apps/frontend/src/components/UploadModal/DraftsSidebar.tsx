@@ -15,6 +15,7 @@ interface DraftsSidebarProps {
   onSelectDraft: (draft: Draft) => void;
   onSelectPublished: (poster: UserPoster) => void;
   onDeleteDraft: (draftId: string) => void;
+  onRetryDraft: (draftId: string) => void;
   onDeletePublished: (posterId: string) => Promise<void>;
   onNewUpload: () => void;
   isNewUpload: boolean;
@@ -96,6 +97,7 @@ function DraftsSidebar(props: DraftsSidebarProps) {
                         isSelected={props.selectedDraftId === draft.id}
                         onClick={() => props.onSelectDraft(draft)}
                         onDelete={() => props.onDeleteDraft(draft.id)}
+                        onRetry={() => props.onRetryDraft(draft.id)}
                       />
                     )}
                   </For>

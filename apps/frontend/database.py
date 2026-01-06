@@ -300,7 +300,9 @@ class Database:
         log_timing_always(logger=logger, label="db.events.search.total", start=total_start)
         return events
 
-    async def get_event_detail(self, poster_id: str) -> EventDetail | None:
+    async def get_event_detail(
+        self, poster_id: str, owner_email: str | None = None
+    ) -> EventDetail | None:
         """Get complete event details for event page."""
         if self._visual_test_mode:
             logger.info("🧪 VISUAL_TEST_MODE: Returning mock event detail for %s", poster_id)
@@ -310,6 +312,8 @@ class Database:
         total_start = start_timer()
         poster_start = start_timer()
         poster_row = await self._event_queries.fetch_poster_row(poster_id)  # type: ignore[union-attr]
+        if not poster_row and owner_email:
+            poster_row = await self._event_queries.fetch_owner_poster_row(poster_id, owner_email)  # type: ignore[union-attr]
         log_timing(logger=logger, label="db.events.detail.poster_row", start=poster_start)
         if not poster_row:
             logger.warning(

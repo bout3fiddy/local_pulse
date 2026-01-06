@@ -138,6 +138,7 @@ async def get_current_user_profile(
         "email": user["email"],
         "display_name": profile.get("display_name") if profile else None,
         "avatar_url": avatar_url,
+        "avatar_path": avatar_path,
         "cities": user_metadata.get("cities") or [],
         "likes_count": len(likes),
         "likes": likes,
@@ -184,6 +185,7 @@ async def update_user_profile(
         return {
             "display_name": profile.get("display_name"),
             "avatar_url": avatar_url,
+            "avatar_path": profile.get("avatar_url"),
             "cities": request.cities,
         }
 

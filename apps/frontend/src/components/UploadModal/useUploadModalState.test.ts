@@ -13,6 +13,7 @@ const markPosterDeletedMock = vi.fn();
 const clearPosterDeletedMock = vi.fn();
 const getDeletedPosterIdsMock = vi.fn();
 const revokeObjectUrlMock = vi.fn();
+const updateUrlHashMock = vi.fn();
 
 let authValue = true;
 let userValue: { id: string; email: string } | null = { id: 'user-1', email: 'user@example.com' };
@@ -61,6 +62,7 @@ vi.mock('@/utils/event', () => ({
     poster_id: 'poster-1',
     title: 'Event',
     poster_url: '/poster.jpg',
+    published: false,
     schedule: null,
     event_datetime: null,
     event_datetimes: null,
@@ -86,6 +88,7 @@ vi.mock('@/utils/event', () => ({
     poster_id: 'poster-2',
     title: 'Poster',
     poster_url: '/poster.jpg',
+    published: true,
     schedule: null,
     event_datetime: null,
     event_datetimes: null,
@@ -108,7 +111,7 @@ vi.mock('@/utils/event', () => ({
     rejection_details: null,
   }),
   createEventSlug: () => 'poster',
-  updateUrlHash: vi.fn(),
+  updateUrlHash: (...args: unknown[]) => updateUrlHashMock(...args),
 }));
 
 vi.mock('@/utils/fileValidation', () => ({
@@ -128,6 +131,7 @@ describe('useUploadModalState', () => {
     clearPosterDeletedMock.mockReset();
     getDeletedPosterIdsMock.mockReturnValue([]);
     revokeObjectUrlMock.mockReset();
+    updateUrlHashMock.mockReset();
     authValue = true;
     tokenValue = 'token-123';
     userValue = { id: 'user-1', email: 'user@example.com' };
@@ -179,6 +183,68 @@ describe('useUploadModalState', () => {
       expect(state.viewMode()).toBe('empty');
       expect(onOpenChange).toHaveBeenCalledWith(false);
 
+      dispose();
+    });
+  });
+
+  it('opens editor when selecting a ready draft', async () => {
+    const readyDraft = {
+      id: 'draft-ready',
+      image_storage_path: 'img/path',
+      urls: [],
+      ticket_url: null,
+      location_hint: 'Venue',
+      extra_context: null,
+      created_at: '',
+      updated_at: '',
+      status: 'ready',
+      metadata: { poster_id: 'poster-123', poster_url: '/poster.jpg', event_title: 'Title' },
+    };
+
+    fetchDraftsMock.mockResolvedValue([readyDraft]);
+    getDraftImageUrlMock.mockResolvedValue('https://example.com/poster.jpg');
+
+    await createRoot(async (dispose) => {
+      const state = useUploadModalState({ open: true, onOpenChange: vi.fn() });
+      await state.handleSelectDraft(readyDraft as any);
+      expect(updateUrlHashMock).toHaveBeenCalled();
+      expect(state.previewEvent()).not.toBeNull();
+      dispose();
+    });
+  });
+
+  it('hides unpublished posters from published list', async () => {
+    fetchUserPostersMock.mockResolvedValue([
+      {
+        poster_id: 'pub-1',
+        poster_url: '/p1.jpg',
+        title: 'Published',
+        venue_name: null,
+        venue_city: null,
+        event_date: null,
+        status: 'compiled',
+        created_at: '',
+        published: true,
+      },
+      {
+        poster_id: 'draft-2',
+        poster_url: '/p2.jpg',
+        title: 'Unpublished',
+        venue_name: null,
+        venue_city: null,
+        event_date: null,
+        status: 'compiled',
+        created_at: '',
+        published: false,
+      },
+    ]);
+
+    await createRoot(async (dispose) => {
+      const state = useUploadModalState({ open: true, onOpenChange: vi.fn() });
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(state.visiblePublishedPosters().map((p) => p.poster_id)).toEqual(['pub-1']);
       dispose();
     });
   });

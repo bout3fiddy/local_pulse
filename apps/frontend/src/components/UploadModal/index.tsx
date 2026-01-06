@@ -87,6 +87,7 @@ function UploadModal(props: UploadModalProps) {
                           onSelectDraft={modal.handleSelectDraft}
                           onSelectPublished={modal.handleSelectPublished}
                           onDeleteDraft={modal.handleDeleteDraft}
+                          onRetryDraft={modal.handleRetryDraft}
                           onDeletePublished={modal.handleDeletePublished}
                           onNewUpload={modal.handleNewUpload}
                           isNewUpload={modal.viewMode() === 'new'}
@@ -113,6 +114,11 @@ function UploadModal(props: UploadModalProps) {
                           onDraftSaved={modal.handleDraftSaved}
                           onDraftRemoved={modal.handleDraftRemoved}
                           onViewPoster={modal.handleViewPoster}
+                          onProcess={modal.handleProcess}
+                          onRetryDraft={() => {
+                            const id = modal.state().draftId;
+                            if (id) void modal.handleRetryDraft(id);
+                          }}
                           draftId={modal.state().draftId}
                         />
                       </div>

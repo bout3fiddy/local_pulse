@@ -28,6 +28,7 @@ class EventQueryRepository:
             WHERE p.status = 'compiled'
                 AND p.search_blob IS NOT NULL
                 AND (v.is_safe IS NULL OR v.is_safe = true)
+                AND p.published = TRUE
             ORDER BY p.enriched_at DESC NULLS LAST
             LIMIT $1
         """
@@ -79,6 +80,7 @@ class EventQueryRepository:
             WHERE p.status = 'compiled'
                 AND p.search_blob IS NOT NULL
                 AND (v.is_safe IS NULL OR v.is_safe = true)
+                AND p.published = TRUE
                 AND ($1::text IS NULL OR LOWER(p.search_blob->>'venue_city') = $1)
                 AND ($2::text IS NULL OR LOWER(p.search_blob->>'venue_name') = $2)
                 AND ($3::text IS NULL OR LOWER(p.search_blob->>'event_type') = $3)
@@ -143,6 +145,7 @@ class EventQueryRepository:
                 AND p.search_blob IS NOT NULL
                 AND p.search_blob->>'full_text' IS NOT NULL
                 AND (v.is_safe IS NULL OR v.is_safe = true)
+                AND p.published = TRUE
                 AND p.search_tsv @@ websearch_to_tsquery($1::regconfig, $2)
             ORDER BY rank DESC, p.enriched_at DESC NULLS LAST
             LIMIT $3
@@ -166,11 +169,40 @@ class EventQueryRepository:
             LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
             WHERE p.poster_id = $1
                 AND p.status IN ('enriched', 'compiled')
+                AND p.published = TRUE
                 AND (v.is_safe IS NULL OR v.is_safe = true)
             LIMIT 1
         """
         async with self._pool.acquire() as conn:
             return await conn.fetchrow(query, poster_id)
+
+    async def fetch_owner_poster_row(
+        self, poster_id: str, owner_email: str
+    ) -> asyncpg.Record | None:
+        """
+        Fetch poster detail for the owner, including unpublished records.
+        """
+        query = """
+            SELECT
+                p.poster_id, p.file_path, p.status,
+                p.poster_text, p.overall_theme, p.visual_style,
+                p.target_audience, p.atmosphere,
+                p.audience_tags,
+                p.website_url, p.website_source,
+                p.user_provided_urls, p.ticketing_url,
+                p.enriched_at, p.uploaded_by,
+                p.compiled_pulse_script,
+                p.search_blob
+            FROM posters p
+            LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
+            WHERE p.poster_id = $1
+                AND p.uploaded_by = $2
+                AND p.status IN ('enriched', 'compiled')
+                AND (v.is_safe IS NULL OR v.is_safe = true)
+            LIMIT 1
+        """
+        async with self._pool.acquire() as conn:
+            return await conn.fetchrow(query, poster_id, owner_email)
 
     async def fetch_entity_rows(self, poster_id: str) -> list[asyncpg.Record]:
         query = """
@@ -217,6 +249,7 @@ class EventQueryRepository:
             LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
             WHERE p.poster_id = ANY($1)
                 AND p.status IN ('enriched', 'compiled')
+                AND p.published = TRUE
                 AND (v.is_safe IS NULL OR v.is_safe = true)
             LIMIT $2
         """

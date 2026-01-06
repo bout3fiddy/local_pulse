@@ -63,8 +63,12 @@ export async function deleteTelemetry(
   await api.post<void>('/events/telemetry/delete', request, { headers });
 }
 
-export async function fetchEventDetail(posterId: string): Promise<EventDetail | null> {
-  return api.get<EventDetail>(`/events/${posterId}`);
+export async function fetchEventDetail(
+  posterId: string,
+  token?: string
+): Promise<EventDetail | null> {
+  const headers = token ? buildAuthHeaders(token) : undefined;
+  return api.get<EventDetail>(`/events/${posterId}`, { headers });
 }
 
 export type BatchEventDetailResponse = Record<string, EventDetail>;
@@ -115,6 +119,7 @@ export interface UserPoster {
   venue_city: string | null;
   event_date: string | null;
   status: string;
+  published?: boolean;
   created_at: string;
 }
 

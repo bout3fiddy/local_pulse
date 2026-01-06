@@ -310,8 +310,15 @@ user_profiles (id)
 | `ticket_url` | TEXT | Ticket link |
 | `location_hint` | TEXT | User-provided location |
 | `extra_context` | TEXT | Additional info |
+| `status` | VARCHAR(20) | Upload state: uploading, processing, ready, failed |
+| `error_message` | TEXT | Last processing error (nullable) |
+| `metadata` | JSONB | Processing output (AI-extracted fields, poster_url, etc.) |
 | `created_at` | TIMESTAMPTZ | When draft created |
 | `updated_at` | TIMESTAMPTZ | Last modification |
+
+### `posters`
+
+- Added column `published` (BOOLEAN, default TRUE) to gate visibility until user publishes from editor.
 
 ---
 

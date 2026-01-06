@@ -19,7 +19,9 @@ interface UploadFlowProps {
   onDraftSaved: () => void;
   onDraftRemoved: (draftId: string) => void;
   onViewPoster: () => void;
+  onProcess: () => void;
   draftId: string | null;
+  onRetryDraft: () => void;
 }
 
 const STEP_TITLES: Record<FlowStep | 'upload', string> = {
@@ -68,6 +70,8 @@ function UploadFlow(props: UploadFlowProps) {
               onDraftSaved={props.onDraftSaved}
               onChangeImage={props.onChangeImage}
               onEditImage={props.onEditImage}
+              onProcess={props.onProcess}
+              onRetry={props.onRetryDraft}
             />
           </Match>
           <Match when={props.step === 'progress'}>
