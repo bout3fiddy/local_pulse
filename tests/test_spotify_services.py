@@ -264,8 +264,30 @@ def test_safe_fetch_albums_returns_error_on_exception(query_service: SpotifyQuer
     assert "error" in response
 
 
+def test_safe_fetch_albums_handles_spotify_response_error(
+    query_service: SpotifyQueryService,
+) -> None:
+    query_service.get_artist_albums = MagicMock(side_effect=SpotifyResponseError("schema"))
+
+    response = query_service._safe_fetch_albums(artist_id=ARTIST_ID, market=MARKET, limit=1)
+
+    assert response["items"] == []
+    assert "error" in response
+
+
 def test_safe_fetch_top_tracks_returns_error_on_exception(query_service: SpotifyQueryService) -> None:
     query_service.get_artist_top_tracks = MagicMock(side_effect=RuntimeError("fail"))
+
+    response = query_service._safe_fetch_top_tracks(artist_id=ARTIST_ID, market=MARKET, limit=1)
+
+    assert response["tracks"] == []
+    assert "error" in response
+
+
+def test_safe_fetch_top_tracks_handles_spotify_response_error(
+    query_service: SpotifyQueryService,
+) -> None:
+    query_service.get_artist_top_tracks = MagicMock(side_effect=SpotifyResponseError("schema"))
 
     response = query_service._safe_fetch_top_tracks(artist_id=ARTIST_ID, market=MARKET, limit=1)
 
@@ -277,6 +299,17 @@ def test_safe_fetch_related_artists_handles_spotify_api_error(
     query_service: SpotifyQueryService,
 ) -> None:
     query_service.get_related_artists = MagicMock(side_effect=SpotifyAPIError("fail"))
+
+    response = query_service._safe_fetch_related_artists(ARTIST_ID)
+
+    assert response["artists"] == []
+    assert response["error_type"] == "SpotifyAPIError"
+
+
+def test_safe_fetch_related_artists_handles_spotify_response_error(
+    query_service: SpotifyQueryService,
+) -> None:
+    query_service.get_related_artists = MagicMock(side_effect=SpotifyResponseError("schema"))
 
     response = query_service._safe_fetch_related_artists(ARTIST_ID)
 

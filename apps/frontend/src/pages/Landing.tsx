@@ -167,7 +167,7 @@ function Landing() {
 
       <main class={`landing-main ${searchView() ? 'landing-main--search' : ''}`}>
         <Show when={showHero()}>
-          <LandingHero onExplore={handleHeroExplore} onPublish={handlePublishClick} />
+          <LandingHero onExplore={handleHeroExplore} />
 
           <Show when={featuredEvents().length > 0}>
             <FeaturedCarousel

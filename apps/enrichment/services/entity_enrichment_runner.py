@@ -207,52 +207,47 @@ class EntityEnrichmentRunner:
         results = await asyncio.gather(*tasks, return_exceptions=True)
 
         for provider, result in zip(providers, results, strict=False):
-            try:
-                if isinstance(result, SpotifyResponseError):
-                    raise result
-                if isinstance(result, Exception):
-                    raise result
-
-                if result is None:
-                    continue
-
-                if result.provider_name == "spotify":
-                    enriched["spotify"] = result.provider_data
-                elif result.provider_name == "bandcamp":
-                    enriched["social_media"]["bandcamp"] = result.provider_data
-                elif result.provider_name == "soundcloud":
-                    enriched["social_media"]["soundcloud"] = result.provider_data
-                elif result.provider_name == "instagram":
-                    url = result.provider_data.get("url")
-                    if url:
-                        enriched["social_media"]["instagram"] = url
-                elif result.provider_name == "event_platform":
-                    url = result.provider_data.get("url")
-                    platform = result.provider_data.get("platform") or "event_platform"
-                    if url:
-                        enriched["social_media"][platform] = url
-                elif result.provider_name == "website_metadata":
-                    url = result.provider_data.get("url")
-                    if url:
-                        enriched["social_media"]["website"] = url
-                        enriched["known_urls"]["website"] = url
-                elif result.provider_name == "wikipedia":
-                    url = result.provider_data.get("url")
-                    if url:
-                        enriched["social_media"]["wikipedia"] = url
-
-                if result.description:
-                    description_candidates[result.provider_name] = result.description
-
-            except SpotifyResponseError as exc:
+            if isinstance(result, SpotifyResponseError):
                 logger.error(
                     "Provider %s response schema invalid: %s",
                     provider.provider_name,
-                    exc,
+                    result,
                 )
-                raise
-            except Exception as exc:
-                logger.warning("Provider %s failed: %s", provider.provider_name, exc)
+                continue
+            if isinstance(result, Exception):
+                logger.warning("Provider %s failed: %s", provider.provider_name, result)
+                continue
+
+            if result is None:
+                continue
+
+            if result.provider_name == "spotify":
+                enriched["spotify"] = result.provider_data
+            elif result.provider_name == "bandcamp":
+                enriched["social_media"]["bandcamp"] = result.provider_data
+            elif result.provider_name == "soundcloud":
+                enriched["social_media"]["soundcloud"] = result.provider_data
+            elif result.provider_name == "instagram":
+                url = result.provider_data.get("url")
+                if url:
+                    enriched["social_media"]["instagram"] = url
+            elif result.provider_name == "event_platform":
+                url = result.provider_data.get("url")
+                platform = result.provider_data.get("platform") or "event_platform"
+                if url:
+                    enriched["social_media"][platform] = url
+            elif result.provider_name == "website_metadata":
+                url = result.provider_data.get("url")
+                if url:
+                    enriched["social_media"]["website"] = url
+                    enriched["known_urls"]["website"] = url
+            elif result.provider_name == "wikipedia":
+                url = result.provider_data.get("url")
+                if url:
+                    enriched["social_media"]["wikipedia"] = url
+
+            if result.description:
+                description_candidates[result.provider_name] = result.description
 
         if description_candidates:
             for provider_name in DESCRIPTION_PROVIDER_PRIORITY:
