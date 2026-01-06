@@ -12,6 +12,7 @@ interface PosterImageProps {
   class?: string;
   dateBadgeSize?: 'default' | 'sm';
   showLikeButton?: boolean;
+  showCityBadge?: boolean;
 }
 
 function PosterImage(props: PosterImageProps) {
@@ -55,7 +56,7 @@ function PosterImage(props: PosterImageProps) {
           size={props.dateBadgeSize}
         />
 
-        <Show when={displayLocation()}>
+        <Show when={props.showCityBadge !== false && displayLocation()}>
           <div class="absolute bottom-4 left-4 z-[2]">
             <span class="venue-badge-city">{displayLocation()}</span>
           </div>
@@ -67,7 +68,11 @@ function PosterImage(props: PosterImageProps) {
             onClick={(e) => e.stopPropagation()}
             onKeyDown={(e) => e.stopPropagation()}
           >
-            <LikeButton eventId={props.event.poster_id} variant="icon-only" />
+            <LikeButton
+              eventId={props.event.poster_id}
+              variant="icon-only"
+              enableAutoFetch={false}
+            />
           </div>
         </Show>
       </div>

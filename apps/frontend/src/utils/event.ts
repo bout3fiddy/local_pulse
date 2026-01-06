@@ -23,6 +23,8 @@ const DEFAULT_EVENT_SUMMARY_FIELDS = {
   venue_city: null,
   venue_maps_url: null,
   performers: null,
+  genres: null,
+  pricing: null,
   overall_theme: null,
   atmosphere: null,
   atmosphere_tags: null,

@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createResource, createSignal, onMount } from 'solid-js';
+import { createEffect, createMemo, createResource, createSignal } from 'solid-js';
 import { Button } from '@/components/ui';
 import { fetchLikeStatus, toggleLike } from '@/lib/api/likes';
 import { getAccessToken, useAuth } from '@/stores/auth';
@@ -6,10 +6,12 @@ import { submitLikeTelemetry } from '@/lib/telemetry';
 import { setLikeIntent, consumeLikeIntent, clearLikeIntent } from '@/utils/authIntent';
 import { dispatchPosterLiked, dispatchPosterUnliked } from '@/utils/posterEvents';
 import AuthModal from '@/components/AuthModal';
+import { getLikeState, setLikeState } from '@/stores/likes';
 
 interface LikeButtonProps {
   eventId: string;
   variant?: 'default' | 'icon-only';
+  enableAutoFetch?: boolean;
 }
 
 function HeartIcon(props: { filled?: boolean }) {
@@ -38,7 +40,11 @@ function LikeButton(props: LikeButtonProps) {
   const [isSaving, setIsSaving] = createSignal(false);
   const [showAuthModal, setShowAuthModal] = createSignal(false);
 
+  const storedLikeState = createMemo(() => getLikeState(props.eventId));
+
   const likeFetchKey = createMemo(() => {
+    if (props.enableAutoFetch === false) return null;
+    if (storedLikeState()) return null;
     const token = getAccessToken();
     return {
       posterId: props.eventId,
@@ -48,14 +54,25 @@ function LikeButton(props: LikeButtonProps) {
 
   const [likeState] = createResource(
     likeFetchKey,
-    async ({ posterId, token }) => fetchLikeStatus(posterId, token)
+    async (params) => {
+      if (!params) return null;
+      return await fetchLikeStatus(params.posterId, params.token);
+    }
   );
+
+  createEffect(() => {
+    const state = storedLikeState();
+    if (!state) return;
+    setIsLiked(state.liked);
+    setLikeCount(state.count);
+  });
 
   createEffect(() => {
     const state = likeState();
     if (!state) return;
     setIsLiked(state.liked);
     setLikeCount(state.count);
+    setLikeState(props.eventId, state);
   });
 
   const performLike = async () => {
@@ -65,15 +82,18 @@ function LikeButton(props: LikeButtonProps) {
     const previousLiked = isLiked();
     const previousCount = likeCount();
     const nextLiked = !previousLiked;
+    const optimisticCount = previousCount + (nextLiked ? 1 : -1);
 
     setIsLiked(nextLiked);
-    setLikeCount(previousCount + (nextLiked ? 1 : -1));
+    setLikeCount(optimisticCount);
+    setLikeState(props.eventId, { liked: nextLiked, count: optimisticCount });
     setIsSaving(true);
 
     try {
       const response = await toggleLike(props.eventId, token);
       setIsLiked(response.liked);
       setLikeCount(response.count);
+      setLikeState(props.eventId, response);
       if (!previousLiked && response.liked) {
         void submitLikeTelemetry(props.eventId);
         dispatchPosterLiked(props.eventId);
@@ -83,6 +103,7 @@ function LikeButton(props: LikeButtonProps) {
     } catch {
       setIsLiked(previousLiked);
       setLikeCount(previousCount);
+      setLikeState(props.eventId, { liked: previousLiked, count: previousCount });
     } finally {
       setIsSaving(false);
     }

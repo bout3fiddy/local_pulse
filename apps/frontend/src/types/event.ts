@@ -103,6 +103,14 @@ export interface Event {
   moods?: string[] | null;
 }
 
+export interface PricingSummary {
+  free?: boolean;
+  amount?: number;
+  min?: number;
+  max?: number;
+  currency?: string;
+}
+
 /**
  * Poster with vision analysis.
  */
@@ -147,6 +155,8 @@ export interface EventSummary {
   venue_city: string | null;
   venue_maps_url: string | null;
   performers: string[] | null;
+  genres?: string[] | null;
+  pricing: PricingSummary | null;
   overall_theme: string | null;
   atmosphere: string | null;
   atmosphere_tags: string[] | null;

@@ -6,6 +6,16 @@ export interface LikeStatusResponse {
   count: number;
 }
 
+export interface LikeStatusBatchItem {
+  poster_id: string;
+  liked: boolean;
+  count: number;
+}
+
+export interface LikeStatusBatchResponse {
+  items: LikeStatusBatchItem[];
+}
+
 export interface RemoveLikeResponse {
   deleted: boolean;
   count: number;
@@ -27,6 +37,17 @@ export async function toggleLike(
   return api.post<LikeStatusResponse>(`/events/${posterId}/like`, undefined, {
     headers: buildAuthHeaders(token),
   });
+}
+
+export async function fetchLikeStatusBatch(
+  posterIds: string[],
+  token?: string | null
+): Promise<LikeStatusBatchResponse> {
+  return api.post<LikeStatusBatchResponse>(
+    '/events/likes/batch',
+    { poster_ids: posterIds },
+    { headers: buildAuthHeaders(token ?? undefined) }
+  );
 }
 
 export async function removeLike(

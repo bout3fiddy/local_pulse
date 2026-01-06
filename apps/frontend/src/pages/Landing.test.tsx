@@ -11,6 +11,7 @@ vi.mock('@/lib/api', () => ({
   fetchEvents: (args: { limit?: number }) => mockFetchEvents(args),
   searchEvents: (args: { query: string; limit: number }) =>
     mockSearchEvents(args),
+  fetchLikeStatusBatch: () => Promise.resolve({ items: [] }),
 }));
 
 vi.mock('@/lib/telemetry', () => ({
@@ -152,6 +153,7 @@ const buildEvent = (posterId: string, title: string): EventSummary => ({
   venue_city: null,
   venue_maps_url: null,
   performers: null,
+  pricing: null,
   overall_theme: null,
   atmosphere: null,
   atmosphere_tags: null,

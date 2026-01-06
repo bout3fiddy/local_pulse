@@ -12,6 +12,7 @@ import asyncpg
 from apps.frontend.config import get_settings
 from apps.frontend.constants import (
     EVENT_SLUG_LOOKUP_LIMIT,
+    MAX_LIKE_STATUS_BATCH,
 )
 from apps.frontend.models import EventDetail, EventSummary
 from apps.frontend.repositories.consent_repository import ConsentRepository
@@ -29,6 +30,7 @@ from apps.frontend.services.poster_urls import build_poster_url
 from apps.frontend.services.slug_service import create_slug, parse_event_slug
 from apps.frontend.utils.json_utils import parse_json_field
 from apps.frontend.utils.perf_logging import log_timing, log_timing_always, start_timer
+from apps.frontend.utils.pricing import build_pricing_summary
 from apps.frontend.utils.search_blob import (
     extract_search_blob_fields,
     parse_event_datetime,
@@ -211,6 +213,8 @@ class Database:
         poster_url = self.get_poster_url(row["file_path"])
         event_datetime = parse_event_datetime(search_blob)
         event_datetimes = parse_event_datetimes(search_blob)
+        raw_pricing = search_blob.get("pricing", search_blob.get("price"))
+        pricing_summary = build_pricing_summary(raw_pricing)
 
         is_safe = row.get("is_safe", True)
         is_rejected = not is_safe if is_safe is not None else False
@@ -222,6 +226,8 @@ class Database:
             event_datetime=event_datetime,
             event_datetimes=event_datetimes,
             location=search_blob.get("venue_address"),
+            genres=fields["genre_tags"] or None,
+            pricing=pricing_summary,
             overall_theme=row.get("overall_theme"),
             atmosphere=row.get("atmosphere"),
             is_rejected=is_rejected,
@@ -589,6 +595,34 @@ class Database:
         """Get total number of likes for a poster."""
         self._ensure_repositories()
         return await self._like_repo.fetch_like_count(poster_id)  # type: ignore[union-attr]
+
+    async def get_like_status_batch(
+        self,
+        poster_ids: list[str],
+        *,
+        user_id: str | None,
+    ) -> dict[str, dict[str, Any]]:
+        """Fetch like status + counts for a batch of posters."""
+        if not poster_ids:
+            return {}
+
+        self._ensure_repositories()
+        unique_ids = list(dict.fromkeys(poster_ids))[:MAX_LIKE_STATUS_BATCH]
+
+        counts = await self._like_repo.fetch_like_counts(unique_ids)  # type: ignore[union-attr]
+        liked_ids = (
+            await self._like_repo.fetch_user_like_ids(user_id, unique_ids)  # type: ignore[union-attr]
+            if user_id
+            else set()
+        )
+
+        return {
+            poster_id: {
+                "liked": poster_id in liked_ids,
+                "count": counts.get(poster_id, 0),
+            }
+            for poster_id in unique_ids
+        }
 
     async def get_user_profile(self, user_id: str) -> dict[str, Any] | None:
         """Get user profile from database."""

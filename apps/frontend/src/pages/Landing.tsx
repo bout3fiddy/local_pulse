@@ -1,5 +1,5 @@
 import { createResource, Show, createMemo, onMount, onCleanup, createEffect, lazy, Suspense, createSignal } from 'solid-js';
-import { fetchEvents } from '@/lib/api';
+import { fetchEvents, fetchLikeStatusBatch } from '@/lib/api';
 import type { EventsResponse } from '@/types/event';
 import type { FilterTab, EventTypeTab } from '@/components/EventFilterTabs';
 import UploadModal from '@/components/UploadModal';
@@ -9,7 +9,9 @@ import ConsentBanner from '@/components/ConsentBanner';
 import OnboardingModal from '@/components/OnboardingModal';
 import SearchModal from '@/components/SearchModal';
 import { Footer, Header } from '@/components/layout';
-import { useAuth } from '@/stores/auth';
+import { getAccessToken, useAuth } from '@/stores/auth';
+import { clearLikeStates, getLikeStates, mergeLikeStates } from '@/stores/likes';
+import type { LikeState } from '@/stores/likes';
 import { useReadyDrafts } from '@/hooks/useReadyDrafts';
 import { onPosterPublished, onPosterLiked, onPosterUnliked } from '@/utils/posterEvents';
 import { readEventListCache, writeEventListCache } from '@/lib/cache/eventList';
@@ -28,6 +30,7 @@ import { createEventHoverPrefetcher } from '@/lib/prefetch/eventExpansion';
 
 const INITIAL_PREFETCH_COUNT = 8;
 const EVENTS_PAGE_LIMIT = 50;
+const LIKE_STATUS_BATCH_LIMIT = EVENTS_PAGE_LIMIT;
 const GRID_SKELETON_COUNT = 12;
 const EVENT_EXPANSION_PREFETCH_IDLE_TIMEOUT_MS = 2000;
 const EVENT_EXPANSION_PREFETCH_FALLBACK_DELAY_MS = 0;
@@ -61,6 +64,7 @@ function Landing() {
   });
 
   const isAuthenticated = createMemo(() => !!user());
+  const userId = createMemo(() => user()?.id ?? null);
 
   const isBrowser = typeof window !== 'undefined';
   const cachedEvents = isBrowser ? readEventListCache() : null;
@@ -115,6 +119,23 @@ function Landing() {
     if (!eventsData.loading && data) {
       writeEventListCache(data);
     }
+  });
+
+  createEffect(() => {
+    userId();
+    clearLikeStates();
+  });
+
+  createEffect(() => {
+    const p = profile();
+    if (!p?.likes?.length) return;
+    const existing = getLikeStates();
+    const next: Record<string, LikeState> = {};
+    p.likes.forEach((like) => {
+      if (existing[like.poster_id]) return;
+      next[like.poster_id] = { liked: true, count: 0 };
+    });
+    mergeLikeStates(next);
   });
   // Track if we need to refetch after modal closes
   let pendingRefetch = false;
@@ -242,6 +263,35 @@ function Landing() {
     }
 
     return events;
+  });
+
+  const likeBatchPosterIds = createMemo(() =>
+    visibleEvents().map((event) => event.poster_id)
+  );
+
+  createEffect(() => {
+    const posterIds = likeBatchPosterIds();
+    if (!posterIds.length) return;
+    const existing = getLikeStates();
+    const missing = posterIds.filter((id) => {
+      const state = existing[id];
+      if (!state) return true;
+      return state.liked && state.count === 0;
+    });
+    if (!missing.length) return;
+    const batch = missing.slice(0, LIKE_STATUS_BATCH_LIMIT);
+    const token = getAccessToken();
+    const requestUserId = userId();
+    void fetchLikeStatusBatch(batch, token)
+      .then((response) => {
+        if (requestUserId !== userId()) return;
+        const next: Record<string, LikeState> = {};
+        response.items.forEach((item) => {
+          next[item.poster_id] = { liked: item.liked, count: item.count };
+        });
+        mergeLikeStates(next);
+      })
+      .catch(() => {});
   });
 
   const gridLoading = createMemo(() => {

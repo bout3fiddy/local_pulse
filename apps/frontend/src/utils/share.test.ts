@@ -29,6 +29,7 @@ const event: EventSummary = {
   venue_city: 'City',
   venue_maps_url: null,
   performers: [],
+  pricing: null,
   overall_theme: null,
   atmosphere: null,
   atmosphere_tags: null,
