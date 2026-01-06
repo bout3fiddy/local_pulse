@@ -36,6 +36,7 @@ Design Principles:
 
 import logging
 import secrets
+from json import JSONDecodeError
 from uuid import UUID
 
 import google.auth.transport.requests
@@ -334,12 +335,27 @@ async def pubsub_push_handler(
     Message format: {'message': {'attributes': {'poster_id': '<uuid>'}}}
     """
     try:
-        body = await request.json()
+        try:
+            body = await request.json()
+        except JSONDecodeError as exc:
+            logger.warning("⚠️  Invalid Pub/Sub JSON: %s", exc)
+            increment_metric("invalid_pubsub_payload")
+            return {"status": "ignored", "reason": "invalid_json"}
+
         try:
             payload = PubSubPushRequest.model_validate(body)
         except ValidationError as exc:
             logger.warning("⚠️  Invalid Pub/Sub payload: %s", exc)
-            raise HTTPException(status_code=400, detail="Invalid Pub/Sub payload") from exc
+            increment_metric("invalid_pubsub_payload")
+
+            is_missing_poster_id = any(
+                error.get("loc") == ("message", "attributes", "poster_id")
+                and error.get("type") == "missing"
+                for error in exc.errors()
+            )
+
+            reason = "missing_poster_id" if is_missing_poster_id else "invalid_payload"
+            return {"status": "ignored", "reason": reason}
 
         poster_id = str(payload.message.attributes.poster_id)
 

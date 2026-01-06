@@ -366,8 +366,18 @@ class TestPubsubPushHandler:
 
         response = client.post("/pubsub-push", json={"message": {"attributes": {}}})
 
-        assert response.status_code == HTTPStatus.BAD_REQUEST
-        assert response.json() == {"detail": "Invalid Pub/Sub payload"}
+        assert response.status_code == HTTPStatus.OK
+        assert response.json() == {"status": "ignored", "reason": "missing_poster_id"}
+        assert worker.stats["failed"] == 0
+        assert worker.stats["successful"] == 0
+
+    def test_pubsub_push_handler_invalid_json_returns_ignored(self, pubsub_client) -> None:
+        client, service, worker = pubsub_client
+
+        response = client.post("/pubsub-push", data="{invalid-json")
+
+        assert response.status_code == HTTPStatus.OK
+        assert response.json() == {"status": "ignored", "reason": "invalid_json"}
         assert worker.stats["failed"] == 0
         assert worker.stats["successful"] == 0
 
