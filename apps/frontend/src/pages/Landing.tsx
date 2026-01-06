@@ -1,6 +1,7 @@
-import { createResource, Show, createMemo, onMount, onCleanup, createEffect, lazy, Suspense } from 'solid-js';
+import { createResource, Show, createMemo, onMount, onCleanup, createEffect, lazy, Suspense, createSignal } from 'solid-js';
 import { fetchEvents } from '@/lib/api';
 import type { EventsResponse } from '@/types/event';
+import type { FilterTab, EventTypeTab } from '@/components/EventFilterTabs';
 import UploadModal from '@/components/UploadModal';
 import FeaturedCarousel from '@/components/FeaturedCarousel';
 import ConsentModal from '@/components/ConsentModal';
@@ -10,7 +11,7 @@ import SearchModal from '@/components/SearchModal';
 import { Footer, Header } from '@/components/layout';
 import { useAuth } from '@/stores/auth';
 import { useReadyDrafts } from '@/hooks/useReadyDrafts';
-import { onPosterPublished } from '@/utils/posterEvents';
+import { onPosterPublished, onPosterLiked, onPosterUnliked } from '@/utils/posterEvents';
 import { readEventListCache, writeEventListCache } from '@/lib/cache/eventList';
 import { Spinner } from '@/components/ui';
 import LandingEventsSection from './landing/LandingEventsSection';
@@ -31,6 +32,7 @@ const GRID_SKELETON_COUNT = 12;
 const EVENT_EXPANSION_PREFETCH_IDLE_TIMEOUT_MS = 2000;
 const EVENT_EXPANSION_PREFETCH_FALLBACK_DELAY_MS = 0;
 const FEATURED_EVENTS_COUNT = 10;
+const MAX_EVENT_TYPE_TABS = 4;
 
 const loadEventExpansion = () => import('@/components/EventExpansion');
 const EventExpansion = lazy(loadEventExpansion);
@@ -41,6 +43,24 @@ function Landing() {
   const consent = useConsentState();
   const onboarding = useOnboardingGate({ user, profile, initialized });
   const publishFlow = usePublishFlow(user);
+  const [activeTab, setActiveTab] = createSignal<FilterTab>('all');
+  const [sessionLikedIds, setSessionLikedIds] = createSignal<Set<string>>(new Set());
+  const [sessionUnlikedIds, setSessionUnlikedIds] = createSignal<Set<string>>(new Set());
+
+  const likedPosterIds = createMemo(() => {
+    const p = profile();
+    const profileLikes = p?.likes ? new Set(p.likes.map((like) => like.poster_id)) : new Set<string>();
+    const sessionLikes = sessionLikedIds();
+    const sessionUnlikes = sessionUnlikedIds();
+
+    // Start with profile likes, add session likes, remove session unlikes
+    const result = new Set(profileLikes);
+    sessionLikes.forEach((id) => result.add(id));
+    sessionUnlikes.forEach((id) => result.delete(id));
+    return result;
+  });
+
+  const isAuthenticated = createMemo(() => !!user());
 
   const isBrowser = typeof window !== 'undefined';
   const cachedEvents = isBrowser ? readEventListCache() : null;
@@ -109,8 +129,28 @@ function Landing() {
       refetch();
     });
 
+    const cleanupLikeListener = onPosterLiked(({ posterId }) => {
+      setSessionLikedIds((prev) => new Set([...prev, posterId]));
+      setSessionUnlikedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(posterId);
+        return next;
+      });
+    });
+
+    const cleanupUnlikeListener = onPosterUnliked(({ posterId }) => {
+      setSessionUnlikedIds((prev) => new Set([...prev, posterId]));
+      setSessionLikedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(posterId);
+        return next;
+      });
+    });
+
     onCleanup(() => {
       cleanupPosterListener();
+      cleanupLikeListener();
+      cleanupUnlikeListener();
     });
   });
 
@@ -119,6 +159,15 @@ function Landing() {
     if (!publishFlow.showUploadModal() && pendingRefetch) {
       pendingRefetch = false;
       refetch();
+    }
+  });
+
+  // Reset to "All" tab and clear session likes when user logs out
+  createEffect(() => {
+    if (!user()) {
+      setActiveTab('all');
+      setSessionLikedIds(new Set());
+      setSessionUnlikedIds(new Set());
     }
   });
 
@@ -140,17 +189,59 @@ function Landing() {
   const baselineEvents = createMemo(() =>
     events().filter((event) => !hiddenPosterIds().has(event.poster_id))
   );
+
+  const topEventTypeTabs = createMemo((): EventTypeTab[] => {
+    const counts = new Map<string, number>();
+    for (const event of baselineEvents()) {
+      if (event.event_type) {
+        counts.set(event.event_type, (counts.get(event.event_type) || 0) + 1);
+      }
+    }
+
+    // Sort by count descending and take top N
+    const sorted = [...counts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, MAX_EVENT_TYPE_TABS);
+
+    // Format labels: "dj_set" -> "DJ Set", "club_night" -> "Club Night"
+    return sorted.map(([type]) => ({
+      type,
+      label: type
+        .split('_')
+        .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+        .join(' '),
+    }));
+  });
+
   const baselineLoading = createMemo(() => isLoading());
   const baselineErrorMessage = createMemo(() => error()?.message ?? null);
   const searchErrorMessage = createMemo(() => search.searchError());
   const searchHasResults = createMemo(() => search.searchResults().length > 0);
 
   const visibleEvents = createMemo(() => {
-    if (!search.searchActive()) return baselineEvents();
-    if (search.searchLoading() || search.searchError()) {
-      return searchHasResults() ? search.searchResults() : baselineEvents();
+    let events;
+    if (!search.searchActive()) {
+      events = baselineEvents();
+    } else if (search.searchLoading() || search.searchError()) {
+      events = searchHasResults() ? search.searchResults() : baselineEvents();
+    } else {
+      events = search.searchResults();
     }
-    return search.searchResults();
+
+    const tab = activeTab();
+
+    // Apply likes filter when "My Likes" tab is active
+    if (tab === 'likes') {
+      const likedIds = likedPosterIds();
+      return events.filter((e) => likedIds.has(e.poster_id));
+    }
+
+    // Apply event type filter when an event type tab is active
+    if (tab !== 'all') {
+      return events.filter((e) => e.event_type === tab);
+    }
+
+    return events;
   });
 
   const gridLoading = createMemo(() => {
@@ -225,6 +316,10 @@ function Landing() {
           onEventClick={handleEventClick}
           onRetry={search.searchActive() ? search.handleSearchRetry : refetch}
           onEventHover={handleEventHover}
+          isAuthenticated={isAuthenticated()}
+          activeTab={activeTab()}
+          onTabChange={setActiveTab}
+          eventTypeTabs={topEventTypeTabs()}
         />
       </main>
 

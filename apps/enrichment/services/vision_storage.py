@@ -104,14 +104,7 @@ class VisionResultStorage:
 
         @param input_data: Vision storage input data
         """
-        vision_result = input_data.vision_result
-
-        # Extract structured data from vision_result
-        poster_text = vision_result.get("poster_text", "")
-        entities = vision_result.get("entities", [])
-        events = vision_result.get("events", [])
-        vision_context = vision_result.get("vision_context", {})
-        event_type = vision_context.get("event_type")
+        payload = self._prepare_storage_payload(input_data)
 
         query = """
             INSERT INTO vision_analysis (
@@ -152,12 +145,12 @@ class VisionResultStorage:
             input_data.poster_id,
             input_data.vision_model,
             PROMPT_VERSION,
-            json.dumps(vision_result),
-            poster_text,
-            json.dumps(entities),
-            json.dumps(events),
-            json.dumps(vision_context),
-            event_type,
+            payload["vision_result_json"],
+            payload["poster_text"],
+            payload["entities_json"],
+            payload["events_json"],
+            payload["vision_context_json"],
+            payload["event_type"],
             input_data.context_doc,
             input_data.processing_time,
             input_data.is_safe,
@@ -172,6 +165,23 @@ class VisionResultStorage:
             logger.info(
                 f"❌ Rejection stored to vision_analysis table: {input_data.rejection_reason}"
             )
+
+    def _prepare_storage_payload(self, input_data: VisionStorageInput) -> dict[str, Any]:
+        vision_result = input_data.vision_result
+        poster_text = vision_result.get("poster_text", "")
+        entities = vision_result.get("entities", [])
+        events = vision_result.get("events", [])
+        vision_context = vision_result.get("vision_context", {})
+        event_type = vision_context.get("event_type")
+
+        return {
+            "vision_result_json": json.dumps(vision_result),
+            "poster_text": poster_text,
+            "entities_json": json.dumps(entities),
+            "events_json": json.dumps(events),
+            "vision_context_json": json.dumps(vision_context),
+            "event_type": event_type,
+        }
 
     async def store_and_reject_poster(
         self,

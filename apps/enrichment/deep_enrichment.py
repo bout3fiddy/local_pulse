@@ -142,30 +142,74 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
         )
 
         # DIP: Accept injected dependencies or create defaults
-        self.entity_cache = entity_cache or EntityCache(db_pool, config.entity_cache_ttl_days)
-        self.entity_validator = entity_validator or EntityValidator()
+        self.entity_cache = entity_cache or self._build_entity_cache(db_pool, config)
+        self.entity_validator = entity_validator or self._build_entity_validator()
 
         # SRP: Entity ranking is now delegated to EntityRanker
-        self._entity_ranker = entity_ranker or EntityRanker(self.entity_validator)
+        self._entity_ranker = entity_ranker or self._build_entity_ranker(self.entity_validator)
 
         # DIP + OCP: Use injected registry or create default with Spotify
-        if provider_registry is not None:
-            self._provider_registry = provider_registry
-        else:
-            self._provider_registry = self._create_default_registry(config)
+        self._provider_registry = self._resolve_provider_registry(
+            provider_registry,
+            config,
+        )
 
-        self._enrichment_runner = enrichment_runner or EntityEnrichmentRunner(
+        self._enrichment_runner = enrichment_runner or self._build_enrichment_runner(
             entity_cache=self.entity_cache,
             entity_validator=self.entity_validator,
             provider_registry=self._provider_registry,
         )
-        self._entity_store = entity_store or EnrichedEntityStore(db_pool)
-        self._context_updater = context_updater or ContextDocumentUpdater(db_pool)
+        self._entity_store = entity_store or self._build_entity_store(db_pool)
+        self._context_updater = context_updater or self._build_context_updater(db_pool)
 
         # Keep spotify_extractor reference for backward compatibility with tests
         # that directly access it (will be deprecated)
         self.spotify_extractor = self._get_spotify_extractor_from_registry()
 
+        self._log_startup_info()
+
+    def _build_entity_cache(
+        self,
+        db_pool: asyncpg.Pool,
+        config: WorkerConfig,
+    ) -> EntityCache:
+        return EntityCache(db_pool, config.entity_cache_ttl_days)
+
+    def _build_entity_validator(self) -> EntityValidator:
+        return EntityValidator()
+
+    def _build_entity_ranker(self, validator: EntityValidator) -> EntityRanker:
+        return EntityRanker(validator)
+
+    def _resolve_provider_registry(
+        self,
+        provider_registry: EnrichmentProviderRegistry | None,
+        config: WorkerConfig,
+    ) -> EnrichmentProviderRegistry:
+        if provider_registry is not None:
+            return provider_registry
+        return self._create_default_registry(config)
+
+    def _build_enrichment_runner(
+        self,
+        *,
+        entity_cache: EntityCache,
+        entity_validator: EntityValidator,
+        provider_registry: EnrichmentProviderRegistry,
+    ) -> EntityEnrichmentRunner:
+        return EntityEnrichmentRunner(
+            entity_cache=entity_cache,
+            entity_validator=entity_validator,
+            provider_registry=provider_registry,
+        )
+
+    def _build_entity_store(self, db_pool: asyncpg.Pool) -> EnrichedEntityStore:
+        return EnrichedEntityStore(db_pool)
+
+    def _build_context_updater(self, db_pool: asyncpg.Pool) -> ContextDocumentUpdater:
+        return ContextDocumentUpdater(db_pool)
+
+    def _log_startup_info(self) -> None:
         provider_names = [p.provider_name for p in self._provider_registry.get_all_providers()]
         logger.info("🚀 Entity Enrichment Processor initialized")
         logger.info(f"   Providers: {', '.join(provider_names) if provider_names else 'none'}")
@@ -294,16 +338,9 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
                 error="Poster not found",
             )
 
-        # Extract search_context from vision_context for disambiguation
-        vision_context = vision_data.get("vision_context", {})
-        search_context = vision_context.get("search_context", "")
-
-        # Pull event context once for region/title/performers
-        events_raw = vision_data.get("events", [])
-        events = events_raw if isinstance(events_raw, list) else []
-        event_location = events[0].get("location") if events else None
-        event_title = events[0].get("title", "") if events else ""
-        performers = events[0].get("performers", []) if events else []
+        search_context, event_location, event_title, performers = self._extract_event_context(
+            vision_data
+        )
 
         # Extract region from location_hint for cache partitioning
         location_hint = poster_metadata.get("location_hint")
@@ -315,20 +352,11 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
         # Per architecture: LLM should rank entities, but we use vision's importance_score
         # which is already a ranking based on visual prominence
         entities = vision_data["entities"]
-        # SRP: Delegate entity ranking to EntityRanker service
-        top_entities = self._entity_ranker.get_top_entities(
+        top_entities = self._select_top_entities(
             entities,
             event_title=event_title,
-            performers=performers if isinstance(performers, list) else [],
+            performers=performers,
         )
-
-        if len(top_entities) < len(
-            [e for e in entities if not EntityType.normalize(e.get("entity_type", "")).is_venue]
-        ):
-            logger.info(
-                f"   Limited to top {len(top_entities)} entities "
-                f"(from {len(entities)} total, max 5)"
-            )
 
         if not top_entities:
             logger.warning("No entities to enrich")
@@ -357,7 +385,70 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
         context_document = vision_data.get("context_document", "")
 
         await self._entity_store.store_entities(poster_id, enriched_entities)
+        await self._append_enrichment_sections(
+            poster_id=poster_id,
+            context_document=context_document,
+            enriched_entities=enriched_entities,
+        )
 
+        # NOTE: Status updates and cost flushing handled by BaseEnrichmentProcessor.process()
+
+        return DeepEnrichmentResult(
+            success=True,
+            poster_id=poster_id,
+            entities_enriched=len(enriched_entities),
+            cache_hits=cache_hits,
+            cache_misses=cache_misses,
+        )
+
+    def _extract_event_context(
+        self, vision_data: dict[str, Any]
+    ) -> tuple[str, str | None, str, list[Any]]:
+        """Extract search context, location, title, and performers from vision data."""
+        vision_context = vision_data.get("vision_context", {})
+        search_context = vision_context.get("search_context", "")
+
+        events_raw = vision_data.get("events", [])
+        events = events_raw if isinstance(events_raw, list) else []
+        event_location = events[0].get("location") if events else None
+        event_title = events[0].get("title", "") if events else ""
+        performers = events[0].get("performers", []) if events else []
+        performers_list = performers if isinstance(performers, list) else []
+
+        return search_context, event_location, event_title, performers_list
+
+    def _select_top_entities(
+        self,
+        entities: list[dict[str, Any]],
+        *,
+        event_title: str,
+        performers: list[Any],
+    ) -> list[dict[str, Any]]:
+        # SRP: Delegate entity ranking to EntityRanker service
+        top_entities = self._entity_ranker.get_top_entities(
+            entities,
+            event_title=event_title,
+            performers=performers,
+        )
+
+        non_venue_entities = [
+            e for e in entities if not EntityType.normalize(e.get("entity_type", "")).is_venue
+        ]
+        if len(top_entities) < len(non_venue_entities):
+            logger.info(
+                f"   Limited to top {len(top_entities)} entities "
+                f"(from {len(entities)} total, max 5)"
+            )
+
+        return top_entities
+
+    async def _append_enrichment_sections(
+        self,
+        *,
+        poster_id: str,
+        context_document: str,
+        enriched_entities: list[dict[str, Any]],
+    ) -> None:
         logger.info("Updating context_document with enrichment sections...")
         _, enrichments_added = await self._context_updater.append_spotify_sections(
             poster_id=poster_id,
@@ -369,16 +460,6 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
             logger.info("Context document updated with %s enrichment section(s)", enrichments_added)
         else:
             logger.info("No enrichment sections to add to context document")
-
-        # NOTE: Status updates and cost flushing handled by BaseEnrichmentProcessor.process()
-
-        return DeepEnrichmentResult(
-            success=True,
-            poster_id=poster_id,
-            entities_enriched=len(enriched_entities),
-            cache_hits=cache_hits,
-            cache_misses=cache_misses,
-        )
 
     async def _load_vision_data(self, poster_id: str) -> dict[str, Any] | None:
         """

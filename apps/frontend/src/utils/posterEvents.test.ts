@@ -1,5 +1,12 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { dispatchPosterPublished, onPosterPublished } from './posterEvents';
+import {
+  dispatchPosterPublished,
+  onPosterPublished,
+  dispatchPosterLiked,
+  dispatchPosterUnliked,
+  onPosterLiked,
+  onPosterUnliked,
+} from './posterEvents';
 
 describe('posterEvents', () => {
   beforeEach(() => {
@@ -29,6 +36,60 @@ describe('posterEvents', () => {
     });
 
     window.dispatchEvent(new CustomEvent('poster:published', { detail: {} }));
+
+    cleanup();
+
+    expect(received).toEqual([]);
+  });
+
+  it('dispatches and receives poster liked events', () => {
+    const received: string[] = [];
+
+    const cleanup = onPosterLiked((detail) => {
+      received.push(detail.posterId);
+    });
+
+    dispatchPosterLiked('poster-456');
+
+    cleanup();
+
+    expect(received).toEqual(['poster-456']);
+  });
+
+  it('dispatches and receives poster unliked events', () => {
+    const received: string[] = [];
+
+    const cleanup = onPosterUnliked((detail) => {
+      received.push(detail.posterId);
+    });
+
+    dispatchPosterUnliked('poster-789');
+
+    cleanup();
+
+    expect(received).toEqual(['poster-789']);
+  });
+
+  it('ignores liked events without posterId detail', () => {
+    const received: string[] = [];
+    const cleanup = onPosterLiked((detail) => {
+      received.push(detail.posterId);
+    });
+
+    window.dispatchEvent(new CustomEvent('poster:liked', { detail: {} }));
+
+    cleanup();
+
+    expect(received).toEqual([]);
+  });
+
+  it('ignores unliked events without posterId detail', () => {
+    const received: string[] = [];
+    const cleanup = onPosterUnliked((detail) => {
+      received.push(detail.posterId);
+    });
+
+    window.dispatchEvent(new CustomEvent('poster:unliked', { detail: {} }));
 
     cleanup();
 

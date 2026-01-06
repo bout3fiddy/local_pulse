@@ -25,6 +25,7 @@ from typing import Any
 import asyncpg
 
 from apps.enrichment.protocols import PlacesExtractorProtocol
+from apps.enrichment.repositories.venue_repository import VenueRepository
 from apps.enrichment.services.venue_data_builder import build_venue_data
 from apps.enrichment.services.venue_finder import VenueFinder
 from apps.enrichment.services.venue_name_normalizer import VenueNameNormalizer
@@ -118,8 +119,9 @@ class VenueResolver:
 
     def __init__(
         self,
-        db_pool: asyncpg.Pool,
+        db_pool: asyncpg.Pool | None,
         places_extractor: PlacesExtractorProtocol | None = None,
+        repository: VenueRepository | None = None,
         finder: VenueFinder | None = None,
         normalizer: VenueNameNormalizer | None = None,
     ) -> None:
@@ -132,6 +134,7 @@ class VenueResolver:
         @param normalizer: VenueNameNormalizer instance for name normalization (optional, creates default if not provided)
         """
         self._db_pool = db_pool
+        self._repository = repository or (VenueRepository(db_pool) if db_pool else None)
         self.places_extractor = places_extractor
         self._finder = finder or VenueFinder()
         self._normalizer = normalizer or VenueNameNormalizer()
@@ -153,10 +156,11 @@ class VenueResolver:
         @param args: Query parameters
         @return: Status string from execute
         """
-        if conn is None:
-            async with self._db_pool.acquire() as conn_ctx:
-                return await conn_ctx.execute(query, *args)
-        return await conn.execute(query, *args)
+        if conn is not None:
+            return await conn.execute(query, *args)
+        if not self._repository:
+            raise ValueError("db_pool is required for database operations")
+        return await self._repository.execute(query, *args)
 
     async def _fetch_one(
         self,
@@ -171,10 +175,11 @@ class VenueResolver:
         @param args: Query parameters
         @return: Single record or None
         """
-        if conn is None:
-            async with self._db_pool.acquire() as conn_ctx:
-                return await conn_ctx.fetchrow(query, *args)
-        return await conn.fetchrow(query, *args)
+        if conn is not None:
+            return await conn.fetchrow(query, *args)
+        if not self._repository:
+            raise ValueError("db_pool is required for database operations")
+        return await self._repository.fetch_one(query, *args)
 
     # =========================================================================
     # Delegated Methods - Forward to VenueFinder
@@ -326,21 +331,43 @@ class VenueResolver:
         if not all_venue_entities:
             return None
 
-        sorted_venues = sorted(
-            all_venue_entities, key=lambda e: e.get("importance_score", 0), reverse=True
-        )
+        sorted_venues = self._sort_venue_candidates(all_venue_entities)
 
         logger.info(
             f"   Trying venue resolution for {len(sorted_venues)} venue candidates "
             f"(sorted by importance_score)"
         )
 
-        failure_reasons = []
+        return await self._resolve_venue_candidates(
+            sorted_venues,
+            location_hint,
+            poster_text,
+            poster_id,
+            run_id,
+            stage,
+        )
+
+    def _sort_venue_candidates(self, venues: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Sort venue candidates by importance score, descending."""
+        return sorted(venues, key=lambda e: e.get("importance_score", 0), reverse=True)
+
+    async def _resolve_venue_candidates(
+        self,
+        sorted_venues: list[dict[str, Any]],
+        location_hint: str | None,
+        poster_text: str,
+        poster_id: str,
+        run_id: str,
+        stage: str,
+    ) -> dict[str, Any] | None:
+        failure_reasons: list[str] = []
+        total_candidates = len(sorted_venues)
+
         for i, venue_entity in enumerate(sorted_venues, 1):
             venue_name = venue_entity.get("name", "Unknown")
             importance_score = venue_entity.get("importance_score", 0)
             logger.info(
-                f"   [{i}/{len(sorted_venues)}] Trying venue: {venue_name} "
+                f"   [{i}/{total_candidates}] Trying venue: {venue_name} "
                 f"(importance_score: {importance_score:.2f})"
             )
 
@@ -351,17 +378,15 @@ class VenueResolver:
             if venue_data:
                 logger.info(f"   ✅ Venue '{venue_name}' resolved successfully")
                 return venue_data
-            else:
-                failure_reasons.append(
-                    f"'{venue_name}' resolution failed (no results from {self._get_provider_label()})"
-                )
-                logger.warning(
-                    f"   ⚠️  Venue '{venue_name}' resolution failed, trying next candidate"
-                )
+
+            failure_reasons.append(
+                f"'{venue_name}' resolution failed (no results from {self._get_provider_label()})"
+            )
+            logger.warning(f"   ⚠️  Venue '{venue_name}' resolution failed, trying next candidate")
 
         failure_summary = "; ".join(failure_reasons) if failure_reasons else "unknown reasons"
         logger.warning(
-            f"   ⚠️  All {len(sorted_venues)} venue candidate(s) failed resolution. "
+            f"   ⚠️  All {total_candidates} venue candidate(s) failed resolution. "
             f"Reasons: {failure_summary}. "
             f"Location hint: {location_hint or 'none'}."
         )
@@ -387,10 +412,44 @@ class VenueResolver:
         @param venue_entity: Venue entity from vision extraction
         @param venue_data: Resolved venue data from provider (can be None)
         """
+        normalized_venue_data, venue_name, venue_data_json = self._prepare_venue_storage(
+            venue_entity,
+            venue_data,
+        )
+
+        await self._upsert_venue_entity(
+            poster_id,
+            venue_name,
+            venue_entity,
+            venue_data_json,
+            normalized_venue_data,
+            location_hint=location_hint,
+            conn=conn,
+        )
+
+        self._log_venue_storage(venue_name, normalized_venue_data)
+
+    def _prepare_venue_storage(
+        self,
+        venue_entity: dict[str, Any],
+        venue_data: dict[str, Any] | str | None,
+    ) -> tuple[dict[str, Any] | None, str, str | None]:
         normalized_venue_data = self._normalize_venue_data(venue_data)
         venue_name = self._determine_venue_name(venue_entity, normalized_venue_data)
         venue_data_json = json.dumps(normalized_venue_data) if normalized_venue_data else None
+        return normalized_venue_data, venue_name, venue_data_json
 
+    async def _upsert_venue_entity(
+        self,
+        poster_id: str,
+        venue_name: str,
+        venue_entity: dict[str, Any],
+        venue_data_json: str | None,
+        normalized_venue_data: dict[str, Any] | None,
+        *,
+        location_hint: str | None = None,
+        conn: asyncpg.Connection | None = None,
+    ) -> None:
         # Clean up existing venue entities before inserting
         await self._delete_existing_venue_entities(
             poster_id,
@@ -420,8 +479,6 @@ class VenueResolver:
                 location_hint=location_hint,
                 conn=conn,
             )
-
-        self._log_venue_storage(venue_name, normalized_venue_data)
 
     def _determine_venue_name(
         self, venue_entity: dict[str, Any], venue_data: dict[str, Any] | None

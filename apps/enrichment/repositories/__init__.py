@@ -11,6 +11,7 @@ from apps.enrichment.repositories.base_repository import BaseRepository, StatusU
 from apps.enrichment.repositories.compiler_repository import CompilerRepository
 from apps.enrichment.repositories.event_repository import EventRepository
 from apps.enrichment.repositories.poster_repository import PosterRepository
+from apps.enrichment.repositories.venue_repository import VenueRepository
 
 __all__ = [
     "BaseRepository",
@@ -18,4 +19,5 @@ __all__ = [
     "CompilerRepository",
     "EventRepository",
     "PosterRepository",
+    "VenueRepository",
 ]

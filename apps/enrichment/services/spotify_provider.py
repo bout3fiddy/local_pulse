@@ -114,37 +114,19 @@ class SpotifyEnrichmentProvider:
         @return: EnrichmentData with Spotify results, or None if no match
         @rtype: Optional[EnrichmentData]
         """
-        name_value = entity.get("name", "")
-        if not isinstance(name_value, str):
-            return None
-
-        entity_name = name_value.strip()
+        entity_name = self._extract_entity_name(entity)
         if not entity_name:
             return None
 
         # Check for user-provided Spotify URL first (skip API call)
-        known_spotify_url = entity.get("known_urls", {}).get("spotify")
-        if known_spotify_url:
-            if self._validator.is_valid_spotify_artist_url(known_spotify_url):
-                logger.info(f"     🎵 Spotify (user-provided): {known_spotify_url}")
-                return EnrichmentData(
-                    description="",
-                    provider_data={
-                        "url": known_spotify_url,
-                        "source": "user_provided",
-                    },
-                    provider_name=self.provider_name,
-                )
-            else:
-                logger.warning(
-                    f"     ⚠️  Invalid Spotify URL rejected: {known_spotify_url} - falling back to API search"
-                )
+        user_provided = self._try_user_provided_url(entity)
+        if user_provided is not None:
+            return user_provided
 
         # Search Spotify API
         try:
-            artists = self._extractor.search_artists(
+            artists = self._search_spotify_artists(
                 entity_name,
-                limit=SPOTIFY_ENRICHMENT_LIMIT,
                 poster_id=poster_id,
                 run_id=run_id,
                 stage=stage,
@@ -184,11 +166,7 @@ class SpotifyEnrichmentProvider:
                 return None
 
             logger.info(f"     🎵 Spotify: {best_artist.get('name')}")
-            return EnrichmentData(
-                description="",
-                provider_data=spotify_data,
-                provider_name=self.provider_name,
-            )
+            return self._build_enrichment_data(spotify_data)
 
         except SpotifyResponseError as exc:
             logger.error("     ❌ Spotify response validation failed: %s", exc)
@@ -197,6 +175,55 @@ class SpotifyEnrichmentProvider:
             # Spotify enrichment is optional; fail gracefully so other providers can proceed.
             logger.warning(f"     ⚠️  Spotify enrichment failed: {e}")
             return None
+
+    def _extract_entity_name(self, entity: dict[str, Any]) -> str | None:
+        name_value = entity.get("name", "")
+        if not isinstance(name_value, str):
+            return None
+        entity_name = name_value.strip()
+        return entity_name or None
+
+    def _try_user_provided_url(self, entity: dict[str, Any]) -> EnrichmentData | None:
+        known_spotify_url = entity.get("known_urls", {}).get("spotify")
+        if not known_spotify_url:
+            return None
+        if self._validator.is_valid_spotify_artist_url(known_spotify_url):
+            logger.info(f"     🎵 Spotify (user-provided): {known_spotify_url}")
+            return EnrichmentData(
+                description="",
+                provider_data={
+                    "url": known_spotify_url,
+                    "source": "user_provided",
+                },
+                provider_name=self.provider_name,
+            )
+        logger.warning(
+            f"     ⚠️  Invalid Spotify URL rejected: {known_spotify_url} - falling back to API search"
+        )
+        return None
+
+    def _search_spotify_artists(
+        self,
+        entity_name: str,
+        *,
+        poster_id: str | None,
+        run_id: str | None,
+        stage: str | None,
+    ) -> list[dict[str, Any]]:
+        return self._extractor.search_artists(
+            entity_name,
+            limit=SPOTIFY_ENRICHMENT_LIMIT,
+            poster_id=poster_id,
+            run_id=run_id,
+            stage=stage,
+        )
+
+    def _build_enrichment_data(self, spotify_data: dict[str, Any]) -> EnrichmentData:
+        return EnrichmentData(
+            description="",
+            provider_data=spotify_data,
+            provider_name=self.provider_name,
+        )
 
     def _find_best_match(
         self, artists: list[dict[str, Any]], entity_name: str
@@ -270,28 +297,42 @@ class SpotifyEnrichmentProvider:
                 stage=stage,
             )
 
-            return {
-                "url": spotify_url,
-                "uri": basic_artist.get("uri", ""),
-                "genres": basic_artist.get("genres", []),
-                "followers": artist_details.get("followers", {}).get("total", 0),
-                "popularity": artist_details.get("popularity", 0),
-                "name": basic_artist.get("name", entity_name),
-                "top_tracks": artist_details.get("top_tracks", {}).get("tracks", []),
-                "albums": artist_details.get("albums", {}).get("items", []),
-            }
+            return self._build_spotify_payload(
+                spotify_url,
+                basic_artist,
+                entity_name,
+                artist_details=artist_details,
+            )
 
         except Exception as e:
             logger.warning(f"     ⚠️  Failed to fetch Spotify details: {e}")
             # Fallback to basic data
-            return {
-                "url": spotify_url,
-                "uri": basic_artist.get("uri", ""),
-                "genres": basic_artist.get("genres", []),
-                "followers": basic_artist.get("followers", {}).get("total", 0),
-                "popularity": basic_artist.get("popularity", 0),
-                "name": basic_artist.get("name", entity_name),
-            }
+            return self._build_spotify_payload(spotify_url, basic_artist, entity_name)
+
+    def _build_spotify_payload(
+        self,
+        spotify_url: str,
+        basic_artist: dict[str, Any],
+        entity_name: str,
+        *,
+        artist_details: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        payload = {
+            "url": spotify_url,
+            "uri": basic_artist.get("uri", ""),
+            "genres": basic_artist.get("genres", []),
+            "followers": basic_artist.get("followers", {}).get("total", 0),
+            "popularity": basic_artist.get("popularity", 0),
+            "name": basic_artist.get("name", entity_name),
+        }
+        if artist_details:
+            payload.update(
+                {
+                    "top_tracks": artist_details.get("top_tracks", {}).get("tracks", []),
+                    "albums": artist_details.get("albums", {}).get("items", []),
+                }
+            )
+        return payload
 
 
 # Type assertion to verify protocol compliance
