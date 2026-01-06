@@ -69,4 +69,15 @@ describe('PosterCard', () => {
 
     expect(onClick).toHaveBeenCalledWith(EVENT);
   });
+
+  it('renders price with currency symbol', () => {
+    const eventWithPrice: EventSummary = {
+      ...EVENT,
+      pricing: { amount: 12, currency: 'eur' },
+    };
+
+    render(() => <PosterCard event={eventWithPrice} />);
+
+    expect(screen.getByText('€12')).toBeInTheDocument();
+  });
 });

@@ -26,8 +26,9 @@ const DEFAULT_CURRENCY_SYMBOL = '$';
 function formatPrice(pricing: PricingSummary | null): string | null {
   if (!pricing) return null;
   const { min, max, amount, currency, free } = pricing;
-  const currencyPrefix = currency
-    ? CURRENCY_SYMBOLS[currency] || `${currency} `
+  const currencyCode = currency?.toUpperCase();
+  const currencyPrefix = currencyCode
+    ? CURRENCY_SYMBOLS[currencyCode] || `${currencyCode} `
     : DEFAULT_CURRENCY_SYMBOL;
 
   // Free event

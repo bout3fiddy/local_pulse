@@ -53,6 +53,18 @@ describe('PulseInterpreter', () => {
       expect(result).toContain('€15');
     });
 
+    it('formats JSON price values', () => {
+      const result = render('- **Price:** {"amount": 12, "currency": "EUR"}');
+      expect(result).toContain('€12');
+      expect(result).not.toContain('{"amount"');
+    });
+
+    it('renders price details when JSON lacks numbers', () => {
+      const result = render('- **Price:** {"details": "Check ticketing"}');
+      expect(result).toContain('Check ticketing');
+      expect(result).not.toContain('{"details"');
+    });
+
     it('highlights numeric values in info fields', () => {
       const result = render('- **Time:** 20:00');
       expect(result).toContain('20:00');

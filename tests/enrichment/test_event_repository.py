@@ -211,7 +211,7 @@ class TestEventRepositoryPricingNormalization:
 
         result = repo._normalize_pricing("Free entry")
 
-        assert result == {"details": "Free entry"}
+        assert result == {"free": True}
 
     def test_normalize_pricing_list(self, mock_db_pool):
         """List pricing should extract numeric values."""

@@ -38,7 +38,7 @@ Featuring [{Headliner}](@artist), [{Support Act}](@artist), and {Plain name if n
 
 - **Date:** {Full date}
 - **Time:** {Time with doors/start}
-- **Price:** {Price range}
+- **Price:** {"amount": 12, "currency": "USD"}
 - **Ticketing:** {ticket URL}
 - **Venue:** [{Venue Name}](@venue), {Address}
 ```
@@ -118,14 +118,13 @@ Featuring [Speaker Name](@speaker), [Facilitator](@organizer), and [Collective](
 
 ## CRITICAL OUTPUT RULES
 
-### 1. Omit Empty Fields
+### 1. Omit Empty Fields (Except Genre + Price)
 
 If a field has no data, DO NOT output it. Never write empty fields like:
 
 - `- **Age:**` (no value)
-- `- **Price:** TBA`
 
-Simply omit the entire line if there's no concrete data.
+**Exceptions:** Always include **Genre** and **Price** lines (see rules below).
 
 ### 2. Ticketing is a Line Item, NOT a Button
 
@@ -138,6 +137,27 @@ Do NOT use link syntax like `[Get Tickets](url)`. The URL renders as a clickable
 ### 3. Venue Goes INSIDE Event Details ONLY
 
 Venue info appears ONLY as a line item in Event Details. Do NOT create a separate venue entity document.
+
+### 4. Genre Is Required (Music-Agnostic)
+
+Always include at least one **Genre** tag, even for non-music events (e.g., food, markets, talks, workshops, comedy, theater).
+If no explicit genre is provided, infer a broad category from the context.
+
+### 5. Price Must Be JSON (Single-Line)
+
+**Always include a Price line in Event Details.** The value must be a single-line JSON object string:
+
+- **Single price:** `- **Price:** {"amount": 12, "currency": "USD"}`
+- **Range:** `- **Price:** {"min": 10, "max": 15, "currency": "EUR"}`
+- **Free:** `- **Price:** {"free": true, "currency": "USD"}`
+- **Unknown:** `- **Price:** {"details": "TBA"}`
+
+Rules:
+- Use ISO 4217 currency codes (USD, EUR, GBP, etc.).
+- Do **not** use currency symbols in the JSON.
+- Never use `0` as a placeholder for unknown pricing. Only include numeric values if they are confirmed.
+- If the price is unknown, use a details-only object (e.g., `{"details": "Check ticketing link for pricing"}`).
+- Keep the entire JSON object on the same line as the Price field.
 Format: `- **Venue:** [Venue Name](@venue), Full Street Address`
 Example: `- **Venue:** [TivoliVredenburg](@venue), Vredenburgkade 11, 3511 WC Utrecht`
 

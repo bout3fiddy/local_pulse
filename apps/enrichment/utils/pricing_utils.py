@@ -10,6 +10,7 @@ Functions:
     - normalize_pricing: Removes null values and normalizes pricing objects
 """
 
+import json
 import re
 from typing import Any
 
@@ -64,6 +65,14 @@ def parse_raw_pricing(pricing: Any) -> dict[str, Any]:
         {"amount": 10, "currency": "EUR"}
     """
     if isinstance(pricing, str):
+        stripped = pricing.strip()
+        if stripped.startswith("{") or stripped.startswith("["):
+            try:
+                parsed = json.loads(stripped)
+            except json.JSONDecodeError:
+                parsed = None
+            if isinstance(parsed, (dict, list)):
+                return parse_raw_pricing(parsed)
         return _parse_string_pricing(pricing)
 
     if isinstance(pricing, list):
@@ -104,6 +113,9 @@ def _parse_string_pricing(pricing_str: str) -> dict[str, Any]:
                 "details": pricing_str.strip(),
             }
         )
+
+    if "free" in pricing_str.strip().lower():
+        return normalize_pricing({"free": True, "details": pricing_str.strip()})
 
     return {"details": pricing_str.strip()}
 
