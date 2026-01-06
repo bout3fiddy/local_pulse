@@ -32,6 +32,7 @@ vi.mock('@/lib/cache/eventDetails', () => {
   };
   return {
     prefetchEventDetailsBatch: (...args: unknown[]) => prefetchEventDetailsBatchMock(...args),
+    prefetchEventDetail: vi.fn(),
     fetchEventDetailCached: vi.fn().mockResolvedValue(mockEventDetail),
     getCachedEventDetail: vi.fn(() => mockEventDetail),
   };

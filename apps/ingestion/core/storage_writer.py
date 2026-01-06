@@ -16,8 +16,8 @@ from apps.ingestion.core.storage_protocols import StorageBackendProtocol
 ACCEPTED_POSTERS_PREFIX = "accepted"
 CONTENT_HASH_LENGTH = 12
 DERIVATIVE_DIRNAME = "derivatives"
-DERIVATIVE_WIDTHS = (320, 480, 640, 800)
-DERIVATIVE_JPEG_QUALITY = 70
+DERIVATIVE_WIDTHS = (320, 480, 640)
+DERIVATIVE_JPEG_QUALITY = 60
 
 logger = logging.getLogger(__name__)
 

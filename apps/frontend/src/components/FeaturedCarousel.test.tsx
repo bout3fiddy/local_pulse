@@ -147,4 +147,26 @@ describe('FeaturedCarousel', () => {
     expect(screen.getByText('Featured Events')).toBeInTheDocument();
     expect(screen.queryAllByRole('button')).toHaveLength(0);
   });
+
+  it('prefetches on hover', () => {
+    const events = [
+      { ...BASE_EVENT, poster_id: 'event-1', title: 'Event One' },
+      { ...BASE_EVENT, poster_id: 'event-2', title: 'Event Two' },
+    ];
+    const handleHover = vi.fn();
+
+    render(() => (
+      <FeaturedCarousel
+        events={events}
+        details={null}
+        onEventClick={() => {}}
+        onEventHover={handleHover}
+      />
+    ));
+
+    const firstCard = screen.getByRole('button', { name: /Event One details/i });
+    fireEvent.pointerEnter(firstCard);
+
+    expect(handleHover).toHaveBeenCalledWith(events[0]);
+  });
 });

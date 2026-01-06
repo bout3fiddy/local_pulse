@@ -163,16 +163,6 @@ export interface EventSummary {
 }
 
 /**
- * Filter options for event listing.
- */
-export interface FilterOptions {
-  cities: string[];
-  event_types: string[];
-  genres: string[];
-  venues: string[];
-}
-
-/**
  * Paginated events response from GET /api/events.
  *
  * Uses cursor-based pagination with has_more flag.

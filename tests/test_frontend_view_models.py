@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from apps.frontend.models import Entity, Event, EventDetail, EventSummary, FilterOptions, Poster
-from apps.frontend.services.event_service import ActiveFilters
+from apps.frontend.models import Entity, Event, EventDetail, EventSummary, Poster
 from apps.frontend.services.view_models import (
     BaseTemplateContext,
     EventPageContext,
@@ -78,14 +77,10 @@ def test_create_base_context() -> None:
 def test_create_landing_page_context() -> None:
     base = BaseTemplateContext(site_name="Local Pulse")
     events = [_make_event_summary("1"), _make_event_summary("2")]
-    filters = FilterOptions(cities=["Amsterdam"], event_types=["music"], genres=[], venues=[])
-    active_filters = ActiveFilters(filters={"city": "amsterdam"}, has_active=True)
 
     context = create_landing_page_context(
         events=events,
         resolved_slugs={"1": "event-1"},
-        filter_options=filters,
-        active_filters=active_filters,
         base=base,
     )
 
@@ -94,7 +89,6 @@ def test_create_landing_page_context() -> None:
     assert payload["site_name"] == "Local Pulse"
     assert payload["events"] == events
     assert payload["resolved_slugs"]["1"] == "event-1"
-    assert payload["has_active_filters"] is True
 
 
 def test_event_page_context_from_event_detail() -> None:

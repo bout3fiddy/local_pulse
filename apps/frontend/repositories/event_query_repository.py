@@ -66,7 +66,7 @@ class EventQueryRepository:
                 FROM (
                     SELECT NULLIF(p.search_blob->>'event_datetime', '')::timestamptz AS dt
                     UNION ALL
-                    SELECT value::timestamptz
+                    SELECT NULLIF(value, '')::timestamptz
                     FROM jsonb_array_elements_text(
                         CASE
                             WHEN jsonb_typeof(p.search_blob->'event_datetimes') = 'array'

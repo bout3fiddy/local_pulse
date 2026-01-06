@@ -115,7 +115,7 @@ describe('PulseScriptRenderer', () => {
     expect(iframe).toBeTruthy();
   });
 
-  it('unloads Spotify embeds when they leave the viewport', () => {
+  it('keeps Spotify embeds mounted after leaving the viewport', () => {
     const container = renderWithMarkdown(
       'https://open.spotify.com/artist/abc123'
     );
@@ -126,6 +126,6 @@ describe('PulseScriptRenderer', () => {
     expect(container.querySelector('iframe')).toBeTruthy();
 
     triggerIntersection(wrapper! as Element, false);
-    expect(container.querySelector('iframe')).toBeNull();
+    expect(container.querySelector('iframe')).toBeTruthy();
   });
 });

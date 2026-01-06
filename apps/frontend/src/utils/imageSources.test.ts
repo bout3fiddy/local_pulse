@@ -12,11 +12,11 @@ const WIDTH_PARAM = 'width';
 const HEIGHT_PARAM = 'height';
 const RESIZE_PARAM = 'resize';
 const QUALITY_PARAM = 'quality';
-const EXPECTED_WIDTHS = new Set(['320', '480', '640', '800']);
+const EXPECTED_WIDTHS = new Set(['320', '480', '640']);
 const EXPECTED_RESIZE = 'cover';
 const EXPECTED_ASPECT_WIDTH = 2;
 const EXPECTED_ASPECT_HEIGHT = 3;
-const EXPECTED_FALLBACK_WIDTH = 640;
+const EXPECTED_FALLBACK_WIDTH = 480;
 
 function assertValidRenderedUrl(url: string): void {
   const parsed = new URL(url);

@@ -20,10 +20,8 @@ DEFAULT_TZ = ZoneInfo(DEFAULT_TZ_NAME)
 
 __all__ = [
     "sort_events_by_recency",
-    "build_active_filters",
     "classify_event_timing",
     "EventTiming",
-    "ActiveFilters",
 ]
 
 
@@ -45,22 +43,6 @@ class EventTiming:
     is_upcoming: bool
     is_past: bool
     sort_key: datetime
-
-
-@dataclass
-class ActiveFilters:
-    """
-    Active filter state for template rendering.
-
-    @type filters: dict[str, Optional[str]]
-    @ivar filters: Dictionary of filter name -> value
-
-    @type has_active: bool
-    @ivar has_active: Whether any filter is active
-    """
-
-    filters: dict[str, str | None]
-    has_active: bool
 
 
 def classify_event_timing(
@@ -168,44 +150,6 @@ def sort_events_by_recency(
     )
 
     return result
-
-
-def build_active_filters(
-    city: str | None = None,
-    event_type: str | None = None,
-    genre: str | None = None,
-    venue: str | None = None,
-) -> ActiveFilters:
-    """
-    Build active filters dictionary from query parameters.
-
-    Creates a structured representation of active filters for template rendering.
-
-    @type city: Optional[str]
-    @param city: City filter value
-
-    @type event_type: Optional[str]
-    @param event_type: Event type filter value
-
-    @type genre: Optional[str]
-    @param genre: Genre filter value (comma-separated for multi-select)
-
-    @type venue: Optional[str]
-    @param venue: Venue filter value
-
-    @rtype: ActiveFilters
-    @return: Active filters with has_active flag
-    """
-    filters = {
-        "city": city,
-        "event_type": event_type,
-        "genre": genre,
-        "venue": venue,
-    }
-
-    has_active = any(v for v in filters.values())
-
-    return ActiveFilters(filters=filters, has_active=has_active)
 
 
 def filter_events_by_timing(

@@ -141,7 +141,7 @@ async def test_get_my_posters_returns_generic_error_on_failure() -> None:
 
 
 @pytest.mark.asyncio
-async def test_get_my_posters_ignores_event_datetimes_when_event_datetime_missing() -> None:
+async def test_get_my_posters_uses_event_datetimes_when_event_datetime_missing() -> None:
     row = {
         "poster_id": UUID("00000000-0000-0000-0000-000000000000"),
         "file_path": "posters/1.jpg",
@@ -161,7 +161,7 @@ async def test_get_my_posters_ignores_event_datetimes_when_event_datetime_missin
         response = await get_my_posters(user_email="user@example.com")
 
     payload = json.loads(response.body)
-    assert payload[0]["event_date"] is None
+    assert payload[0]["event_date"] == "2026-01-02"
 
 
 @pytest.mark.asyncio

@@ -48,6 +48,7 @@ DEFAULT_GCS_BUCKET_NAME = "localpulse-posters"
 DEFAULT_AVATAR_BUCKET_NAME = "user-avatars"
 DEFAULT_AVATAR_STORAGE_PREFIX = "avatars"
 DEFAULT_DRAFTS_BUCKET_NAME = "drafts"
+DEFAULT_SUPABASE_STORAGE_CACHE_CONTROL_SECONDS = 31_536_000
 
 # Model service defaults.
 DEFAULT_MODEL_NAME = "mobilenet_v3_large"
@@ -324,6 +325,12 @@ class Settings(BaseSettings):
     supabase_storage_bucket: str | None = Field(
         default=None,
         description="Supabase Storage bucket name for posters/avatars.",
+    )
+    supabase_storage_cache_control_seconds: int = Field(
+        DEFAULT_SUPABASE_STORAGE_CACHE_CONTROL_SECONDS,
+        validation_alias="SUPABASE_STORAGE_CACHE_CONTROL_SECONDS",
+        description="Cache-Control max-age (seconds) for Supabase Storage uploads.",
+        ge=0,
     )
 
     # ---------------------------------------------------------------------

@@ -13,6 +13,7 @@ const BATCH_FETCH_LIMIT = 10;
 const detailCache = new Map<string, CacheEntry<EventDetail>>();
 const inFlightRequests = new Map<string, Promise<EventDetail | null>>();
 const inFlightBatchRequests = new Map<string, Promise<Record<string, EventDetail>>>();
+const inFlightBatchByPosterId = new Map<string, Promise<EventDetail | null>>();
 
 function nowMs(): number {
   return Date.now();
@@ -30,8 +31,20 @@ function buildBatchKey(posterIds: string[]): string {
   return posterIds.slice().sort().join('|');
 }
 
+function getInFlightDetail(posterId: string): Promise<EventDetail | null> | null {
+  return (
+    inFlightRequests.get(posterId) ??
+    inFlightBatchByPosterId.get(posterId) ??
+    null
+  );
+}
+
+function hasInFlightDetail(posterId: string): boolean {
+  return inFlightRequests.has(posterId) || inFlightBatchByPosterId.has(posterId);
+}
+
 function getMissingPosterIds(posterIds: string[]): string[] {
-  return posterIds.filter((id) => !hasFreshEventDetail(id));
+  return posterIds.filter((id) => !hasFreshEventDetail(id) && !hasInFlightDetail(id));
 }
 
 function chunkPosterIds(posterIds: string[], size: number): string[][] {
@@ -74,6 +87,21 @@ function fetchBatchAndCache(batch: string[]): Promise<Record<string, EventDetail
     });
 
   inFlightBatchRequests.set(batchKey, request);
+
+  batch.forEach((posterId) => {
+    if (inFlightBatchByPosterId.has(posterId) || inFlightRequests.has(posterId)) {
+      return;
+    }
+    let detailPromise: Promise<EventDetail | null>;
+    detailPromise = request
+      .then((result) => result[posterId] ?? null)
+      .finally(() => {
+        if (inFlightBatchByPosterId.get(posterId) === detailPromise) {
+          inFlightBatchByPosterId.delete(posterId);
+        }
+      });
+    inFlightBatchByPosterId.set(posterId, detailPromise);
+  });
   return request;
 }
 
@@ -111,7 +139,7 @@ export async function fetchEventDetailCached(posterId: string): Promise<EventDet
     return cached;
   }
 
-  const existing = inFlightRequests.get(posterId);
+  const existing = getInFlightDetail(posterId);
   if (existing) {
     return existing;
   }
@@ -162,12 +190,26 @@ export async function fetchEventDetailsBatchCached(
   const uniqueIds = uniquePosterIds(posterIds);
   const cachedDetails = collectCachedDetails(uniqueIds);
 
-  const missingIds = getMissingPosterIds(uniqueIds);
+  const missingIds = uniqueIds.filter((id) => !hasFreshEventDetail(id));
   if (missingIds.length === 0) {
     return cachedDetails;
   }
 
-  const batches = chunkPosterIds(missingIds, BATCH_FETCH_LIMIT);
+  const inFlightPromises: Array<Promise<[string, EventDetail | null]>> = [];
+  const idsToFetch: string[] = [];
+
+  missingIds.forEach((posterId) => {
+    const inFlight = getInFlightDetail(posterId);
+    if (inFlight) {
+      inFlightPromises.push(
+        inFlight.then((detail) => [posterId, detail])
+      );
+    } else {
+      idsToFetch.push(posterId);
+    }
+  });
+
+  const batches = chunkPosterIds(idsToFetch, BATCH_FETCH_LIMIT);
   const batchPromises = batches.map(fetchBatchAndCache);
 
   const batchResults = await Promise.all(batchPromises);
@@ -179,6 +221,15 @@ export async function fetchEventDetailsBatchCached(
     });
   });
 
+  if (inFlightPromises.length > 0) {
+    const inflightResults = await Promise.all(inFlightPromises);
+    inflightResults.forEach(([posterId, detail]) => {
+      if (detail) {
+        cachedDetails[posterId] = detail;
+      }
+    });
+  }
+
   return cachedDetails;
 }
 
@@ -186,4 +237,5 @@ export function clearEventDetailCache(): void {
   detailCache.clear();
   inFlightRequests.clear();
   inFlightBatchRequests.clear();
+  inFlightBatchByPosterId.clear();
 }

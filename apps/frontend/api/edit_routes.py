@@ -119,6 +119,13 @@ async def get_my_posters(user_email: str = Depends(verify_auth_token)) -> JSONRe
                 event_date = None
                 if isinstance(search_blob, dict):
                     event_date = search_blob.get("event_datetime")
+                    if not event_date:
+                        event_datetimes = search_blob.get("event_datetimes")
+                        if isinstance(event_datetimes, list):
+                            for value in event_datetimes:
+                                if value:
+                                    event_date = value
+                                    break
 
                 posters.append(
                     {

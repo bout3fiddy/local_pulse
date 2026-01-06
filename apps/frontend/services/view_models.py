@@ -14,10 +14,8 @@ from apps.frontend.models import (
     Event,
     EventDetail,
     EventSummary,
-    FilterOptions,
     Poster,
 )
-from apps.frontend.services.event_service import ActiveFilters
 
 logger = logging.getLogger(__name__)
 
@@ -81,8 +79,7 @@ class LandingPageContext:
     """
     Template context for the landing page.
 
-    Contains all data needed to render the event listing page,
-    including events, filters, and resolved slugs.
+    Contains all data needed to render the event listing page.
 
     @type events: list[EventSummary]
     @ivar events: List of events to display
@@ -90,24 +87,12 @@ class LandingPageContext:
     @type resolved_slugs: dict[str, str]
     @ivar resolved_slugs: Mapping of poster_id to collision-resolved slug
 
-    @type filter_options: FilterOptions
-    @ivar filter_options: Available filter options (cities, genres, etc.)
-
-    @type active_filters: dict[str, Optional[str]]
-    @ivar active_filters: Currently active filter values
-
-    @type has_active_filters: bool
-    @ivar has_active_filters: Whether any filter is active
-
     @type base: BaseTemplateContext
     @ivar base: Common template context
     """
 
     events: list[EventSummary]
     resolved_slugs: dict[str, str]
-    filter_options: FilterOptions
-    active_filters: dict[str, str | None]
-    has_active_filters: bool
     base: BaseTemplateContext
 
     def to_dict(self) -> dict:
@@ -117,9 +102,6 @@ class LandingPageContext:
             {
                 "events": self.events,
                 "resolved_slugs": self.resolved_slugs,
-                "filter_options": self.filter_options,
-                "active_filters": self.active_filters,
-                "has_active_filters": self.has_active_filters,
             }
         )
         return context
@@ -256,8 +238,6 @@ def create_base_context(
 def create_landing_page_context(
     events: list[EventSummary],
     resolved_slugs: dict[str, str],
-    filter_options: FilterOptions,
-    active_filters: ActiveFilters,
     base: BaseTemplateContext,
 ) -> LandingPageContext:
     """
@@ -269,12 +249,6 @@ def create_landing_page_context(
     @type resolved_slugs: dict[str, str]
     @param resolved_slugs: Mapping of poster_id to slug
 
-    @type filter_options: FilterOptions
-    @param filter_options: Available filter options
-
-    @type active_filters: ActiveFilters
-    @param active_filters: Currently active filters
-
     @type base: BaseTemplateContext
     @param base: Common template context
 
@@ -284,9 +258,6 @@ def create_landing_page_context(
     return LandingPageContext(
         events=events,
         resolved_slugs=resolved_slugs,
-        filter_options=filter_options,
-        active_filters=active_filters.filters,
-        has_active_filters=active_filters.has_active,
         base=base,
     )
 

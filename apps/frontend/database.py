@@ -13,7 +13,7 @@ from apps.frontend.config import get_settings
 from apps.frontend.constants import (
     EVENT_SLUG_LOOKUP_LIMIT,
 )
-from apps.frontend.models import EventDetail, EventSummary, FilterOptions
+from apps.frontend.models import EventDetail, EventSummary
 from apps.frontend.repositories.consent_repository import ConsentRepository
 from apps.frontend.repositories.event_query_repository import EventQueryRepository
 from apps.frontend.repositories.like_repository import LikeRepository
@@ -184,15 +184,6 @@ class Database:
 
         return mock_events
 
-    def _get_mock_filter_options(self) -> FilterOptions:
-        """Return mock filter options for visual testing with international cities."""
-        return FilterOptions(
-            cities=["Tokyo", "Berlin", "São Paulo", "London", "New York", "Seoul"],
-            event_types=["music", "art", "workshop", "festival", "performance"],
-            genres=["electronic", "jazz", "rock", "hip-hop", "samba", "k-pop"],
-            venues=["Blue Note Tokyo", "Berghain", "The Roundhouse", "Apollo Theater"],
-        )
-
     def get_poster_url(self, file_path: str) -> str:
         """
         Generate URL for poster image.
@@ -207,68 +198,6 @@ class Database:
             # Safe fallback: poster URLs should never block rendering the page.
             logger.error(f"Failed to generate URL for {file_path}: {e}")
             return ""
-
-    async def get_filter_options(self) -> FilterOptions:
-        """
-        Get unique filter options from all compiled posters, sorted by event count.
-        """
-        if self._visual_test_mode:
-            return self._get_mock_filter_options()
-
-        self._ensure_repositories()
-        total_start = start_timer()
-        rows_start = start_timer()
-        rows = await self._event_queries.fetch_filter_rows()  # type: ignore[union-attr]
-        log_timing(logger=logger, label="db.filters.fetch_rows", start=rows_start)
-
-        cities_count: dict[str, int] = {}
-        event_types_count: dict[str, int] = {}
-        genres_count: dict[str, int] = {}
-        venues_count: dict[str, int] = {}
-
-        for row in rows:
-            search_blob = parse_json_field(row.get("search_blob"))
-            if not isinstance(search_blob, dict):
-                continue
-
-            fields = extract_search_blob_fields(search_blob)
-            city = fields["venue_city"]
-            if city:
-                cities_count[city] = cities_count.get(city, 0) + 1
-
-            venue_name = fields["venue_name"]
-            if venue_name:
-                venues_count[venue_name] = venues_count.get(venue_name, 0) + 1
-
-            for tag in fields["genre_tags"]:
-                genres_count[tag] = genres_count.get(tag, 0) + 1
-
-            event_type_value = fields["event_type"]
-            if event_type_value:
-                event_types_count[event_type_value] = event_types_count.get(event_type_value, 0) + 1
-
-        cities_sorted = sorted(cities_count.keys(), key=lambda x: (-cities_count[x], x.lower()))
-        event_types_sorted = sorted(
-            event_types_count.keys(), key=lambda x: (-event_types_count[x], x.lower())
-        )
-        genres_sorted = sorted(genres_count.keys(), key=lambda x: (-genres_count[x], x.lower()))
-        venues_sorted = sorted(venues_count.keys(), key=lambda x: (-venues_count[x], x.lower()))
-
-        logger.info(
-            "📊 Filter options loaded from search_blob: %s cities, %s event types, %s genres, %s venues",
-            len(cities_sorted),
-            len(event_types_sorted),
-            len(genres_sorted),
-            len(venues_sorted),
-        )
-        log_timing_always(logger=logger, label="db.filters.total", start=total_start)
-
-        return FilterOptions(
-            cities=cities_sorted,
-            event_types=event_types_sorted,
-            genres=genres_sorted,
-            venues=venues_sorted,
-        )
 
     def _build_event_summary_from_row(self, row: asyncpg.Record) -> EventSummary | None:
         search_blob = parse_json_field(row.get("search_blob"))

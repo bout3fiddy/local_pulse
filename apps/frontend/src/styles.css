@@ -1052,6 +1052,10 @@
     justify-content: center;
   }
 
+  .pulse-script-rendered .expanded-spotify-embed--active {
+    display: block;
+  }
+
   .pulse-script-rendered .expanded-spotify-embed--compact.expanded-spotify-embed--deferred {
     min-height: 80px;
   }

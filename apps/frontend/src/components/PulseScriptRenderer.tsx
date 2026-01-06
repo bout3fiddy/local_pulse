@@ -49,7 +49,6 @@ const ALLOWED_IFRAME_SOURCES = [
   /^https?:\/\/youtu\.be\//i,
 ];
 
-const MAX_ACTIVE_SPOTIFY_EMBEDS = 2;
 const SPOTIFY_INTERSECTION_ROOT_MARGIN = '200px 0px';
 const SPOTIFY_INTERSECTION_THRESHOLD = 0.15;
 const SPOTIFY_IFRAME_ALLOW =
@@ -105,40 +104,26 @@ function deactivateSpotifyEmbed(wrapper: HTMLElement): void {
   wrapper.classList.remove('expanded-spotify-embed--active');
 }
 
-function removeFromActiveEmbeds(activeEmbeds: HTMLElement[], wrapper: HTMLElement): void {
-  const existingIndex = activeEmbeds.indexOf(wrapper);
-  if (existingIndex >= 0) {
-    activeEmbeds.splice(existingIndex, 1);
-  }
-}
-
-function activateSpotifyEmbed(wrapper: HTMLElement, activeEmbeds: HTMLElement[]): void {
-  if (!wrapper.classList.contains('expanded-spotify-embed--active')) {
-    const embedUrl = wrapper.getAttribute('data-embed-url');
-    if (!embedUrl || !isAllowedIframeSource(embedUrl)) return;
-
-    const iframe = document.createElement('iframe');
-    iframe.setAttribute('src', embedUrl);
-    iframe.setAttribute('width', '100%');
-    iframe.setAttribute('height', getSpotifyEmbedHeight(wrapper).toString());
-    iframe.setAttribute('frameborder', '0');
-    iframe.setAttribute('allow', SPOTIFY_IFRAME_ALLOW);
-    iframe.setAttribute('loading', 'lazy');
-    iframe.setAttribute('title', SPOTIFY_IFRAME_TITLE);
-
-    wrapper.appendChild(iframe);
+function activateSpotifyEmbed(wrapper: HTMLElement): void {
+  if (wrapper.querySelector('iframe')) {
     wrapper.classList.add('expanded-spotify-embed--active');
+    return;
   }
 
-  removeFromActiveEmbeds(activeEmbeds, wrapper);
-  activeEmbeds.push(wrapper);
+  const embedUrl = wrapper.getAttribute('data-embed-url');
+  if (!embedUrl || !isAllowedIframeSource(embedUrl)) return;
 
-  while (activeEmbeds.length > MAX_ACTIVE_SPOTIFY_EMBEDS) {
-    const oldest = activeEmbeds.shift();
-    if (oldest) {
-      deactivateSpotifyEmbed(oldest);
-    }
-  }
+  const iframe = document.createElement('iframe');
+  iframe.setAttribute('src', embedUrl);
+  iframe.setAttribute('width', '100%');
+  iframe.setAttribute('height', getSpotifyEmbedHeight(wrapper).toString());
+  iframe.setAttribute('frameborder', '0');
+  iframe.setAttribute('allow', SPOTIFY_IFRAME_ALLOW);
+  iframe.setAttribute('loading', 'lazy');
+  iframe.setAttribute('title', SPOTIFY_IFRAME_TITLE);
+
+  wrapper.appendChild(iframe);
+  wrapper.classList.add('expanded-spotify-embed--active');
 }
 
 function observeDeferredSpotifyEmbeds(
@@ -228,14 +213,13 @@ function setupEntityHandlers(container: HTMLElement): () => void {
 }
 
 function setupSpotifyEmbedHandlers(container: HTMLElement): () => void {
-  const activeEmbeds: HTMLElement[] = [];
   const observedEmbeds = new Set<HTMLElement>();
 
   if (typeof IntersectionObserver === 'undefined') {
     const deferredEmbeds = container.querySelectorAll<HTMLElement>('.expanded-spotify-embed--deferred');
-    deferredEmbeds.forEach((wrapper) => activateSpotifyEmbed(wrapper, activeEmbeds));
+    deferredEmbeds.forEach((wrapper) => activateSpotifyEmbed(wrapper));
     return () => {
-      activeEmbeds.forEach((wrapper) => deactivateSpotifyEmbed(wrapper));
+      deferredEmbeds.forEach((wrapper) => deactivateSpotifyEmbed(wrapper));
     };
   }
 
@@ -243,11 +227,8 @@ function setupSpotifyEmbedHandlers(container: HTMLElement): () => void {
     entries.forEach((entry) => {
       const wrapper = entry.target as HTMLElement;
       if (entry.isIntersecting) {
-        activateSpotifyEmbed(wrapper, activeEmbeds);
-        return;
+        activateSpotifyEmbed(wrapper);
       }
-      deactivateSpotifyEmbed(wrapper);
-      removeFromActiveEmbeds(activeEmbeds, wrapper);
     });
   };
 
@@ -262,7 +243,9 @@ function setupSpotifyEmbedHandlers(container: HTMLElement): () => void {
   return () => {
     mutationObserver.disconnect();
     observer.disconnect();
-    activeEmbeds.forEach((wrapper) => deactivateSpotifyEmbed(wrapper));
+    container
+      .querySelectorAll<HTMLElement>('.expanded-spotify-embed--active')
+      .forEach((wrapper) => deactivateSpotifyEmbed(wrapper));
   };
 }
 

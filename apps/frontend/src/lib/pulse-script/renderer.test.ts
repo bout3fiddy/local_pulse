@@ -25,7 +25,7 @@ describe('pulse-script renderer', () => {
     const markdown = `${url}\n\n${url}`;
     const html = render(markdown);
 
-    const occurrences = html.split('expanded-spotify-embed').length - 1;
+    const occurrences = html.split('data-embed-provider="spotify"').length - 1;
     expect(occurrences).toBe(1);
   });
 
@@ -35,7 +35,7 @@ describe('pulse-script renderer', () => {
     const markdown = `${url}\n\n${embedUrl}`;
     const html = render(markdown);
 
-    const occurrences = html.split('expanded-spotify-embed').length - 1;
+    const occurrences = html.split('data-embed-provider="spotify"').length - 1;
     expect(occurrences).toBe(1);
   });
 });

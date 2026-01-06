@@ -60,6 +60,7 @@ async def test_fetch_event_rows_passes_filters(repo: EventQueryRepository, conn:
     )
 
     args = conn.fetch.await_args.args
+    assert "NULLIF(value, '')::timestamptz" in args[0]
     assert args[1:] == (
         "amsterdam",
         "paradiso",

@@ -165,7 +165,7 @@ def normalize_to_next_occurrence(
 def _resolve_dayfirst(region: str | None) -> bool:
     region_value = (region or settings.default_region or "").strip().upper()
     if not region_value or region_value == UNKNOWN_REGION.upper():
-        return False
+        return True
     return region_value not in MONTHFIRST_REGIONS
 
 

@@ -165,6 +165,47 @@ describe('event detail cache', () => {
     await expect(secondRequest).resolves.toEqual({ [POSTER_ID]: detail });
   });
 
+  it('skips prefetch when poster ids are already in flight', async () => {
+    const detail = createDetail(POSTER_ID);
+    let resolvePromise: (value: Record<string, EventDetail>) => void = () => undefined;
+
+    const pending = new Promise<Record<string, EventDetail>>((resolve) => {
+      resolvePromise = resolve;
+    });
+
+    fetchEventDetailsBatchMock.mockReturnValueOnce(pending);
+
+    const inFlight = fetchEventDetailsBatchCached([POSTER_ID]);
+    await prefetchEventDetailsBatch([POSTER_ID]);
+
+    expect(fetchEventDetailsBatchMock).toHaveBeenCalledTimes(1);
+
+    resolvePromise({ [POSTER_ID]: detail });
+
+    await expect(inFlight).resolves.toEqual({ [POSTER_ID]: detail });
+  });
+
+  it('reuses in-flight batch result for single detail fetches', async () => {
+    const detail = createDetail(POSTER_ID);
+    let resolvePromise: (value: Record<string, EventDetail>) => void = () => undefined;
+
+    const pending = new Promise<Record<string, EventDetail>>((resolve) => {
+      resolvePromise = resolve;
+    });
+
+    fetchEventDetailsBatchMock.mockReturnValueOnce(pending);
+
+    const batchRequest = fetchEventDetailsBatchCached([POSTER_ID]);
+    const detailRequest = fetchEventDetailCached(POSTER_ID);
+
+    expect(fetchEventDetailMock).not.toHaveBeenCalled();
+
+    resolvePromise({ [POSTER_ID]: detail });
+
+    await expect(batchRequest).resolves.toEqual({ [POSTER_ID]: detail });
+    await expect(detailRequest).resolves.toEqual(detail);
+  });
+
   it('keeps cached detail when already present', () => {
     const detail = createDetail(POSTER_ID);
     setCachedEventDetail(POSTER_ID, detail);

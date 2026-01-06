@@ -91,12 +91,16 @@ class SupabaseStorageBackend:
             # Determine content type from extension using OCP-compliant mapping
             ext = os.path.splitext(source_path.lower())[1]
             content_type = CONTENT_TYPE_MAP.get(ext, DEFAULT_CONTENT_TYPE)
+            cache_control_seconds = settings.supabase_storage_cache_control_seconds
 
             # Upload to Supabase Storage
             self.client.storage.from_(self.bucket_name).upload(
                 normalized_key,
                 file_data,
-                {"content-type": content_type},
+                {
+                    "content-type": content_type,
+                    "cache-control": cache_control_seconds,
+                },
             )
 
             # Return the public URL

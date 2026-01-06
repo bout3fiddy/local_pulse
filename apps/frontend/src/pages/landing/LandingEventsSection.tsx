@@ -20,6 +20,7 @@ interface LandingEventsSectionProps {
   emptyMessage?: string;
   skeletonCount: number;
   onEventClick: (event: EventSummary) => void;
+  onEventHover?: (event: EventSummary) => void;
   onRetry: () => void;
 }
 
@@ -63,6 +64,7 @@ const LandingEventsSection: Component<LandingEventsSectionProps> = (props) => (
                 loading={props.gridLoading}
                 skeletonCount={props.skeletonCount}
                 onEventClick={props.onEventClick}
+                onEventHover={props.onEventHover}
               />
               <Show when={props.searchActive && props.searchLoading}>
                 <div class="search-grid-overlay" aria-hidden="true">
