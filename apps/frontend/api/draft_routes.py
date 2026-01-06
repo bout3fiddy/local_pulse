@@ -44,6 +44,9 @@ class DraftRequest(BaseModel):
     ticket_url: HttpUrl | None = Field(default=None, max_length=MAX_URL_LENGTH)
     location_hint: str | None = Field(default=None, max_length=MAX_LOCATION_HINT_LENGTH)
     extra_context: str | None = Field(default=None, max_length=MAX_EXTRA_CONTEXT_LENGTH)
+    status: str | None = Field(default=None, max_length=20)
+    error_message: str | None = None
+    metadata: dict[str, Any] | None = None
 
     @field_validator(
         "image_storage_path",
@@ -59,6 +62,16 @@ class DraftRequest(BaseModel):
         if isinstance(value, str):
             stripped = value.strip()
             return stripped if stripped else None
+        return value
+
+    @field_validator("status")
+    @classmethod
+    def _validate_status(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        allowed = {"uploading", "processing", "ready", "failed"}
+        if value not in allowed:
+            raise ValueError("Invalid status value")
         return value
 
 
@@ -105,6 +118,8 @@ def _build_draft_update_fields(request: DraftRequest, user_id: str) -> dict[str,
             data.get("image_storage_path"),
             user_id,
         )
+    if "metadata" in data and data.get("metadata") is not None:
+        data["metadata"] = json.dumps(data["metadata"])
     return data
 
 
@@ -122,7 +137,8 @@ async def list_drafts(
         rows = await conn.fetch(
             """
             SELECT id, user_email, image_storage_path, urls, ticket_url,
-                   location_hint, extra_context, created_at, updated_at
+                   location_hint, extra_context, status, error_message, metadata,
+                   created_at, updated_at
             FROM poster_drafts
             WHERE user_email = $1
             ORDER BY updated_at DESC
@@ -154,11 +170,13 @@ async def create_draft(
             """
             INSERT INTO poster_drafts (
                 user_email, image_storage_path, urls, ticket_url,
-                location_hint, extra_context, created_at, updated_at
+                location_hint, extra_context, status, error_message, metadata,
+                created_at, updated_at
             )
-            VALUES ($1, $2, $3::jsonb, $4, $5, $6, NOW(), NOW())
+            VALUES ($1, $2, $3::jsonb, $4, $5, $6, $7, $8, COALESCE($9::jsonb, '{}'::jsonb), NOW(), NOW())
             RETURNING id, user_email, image_storage_path, urls, ticket_url,
-                      location_hint, extra_context, created_at, updated_at
+                      location_hint, extra_context, status, error_message, metadata,
+                      created_at, updated_at
             """,
             user_email,
             data.get("image_storage_path"),
@@ -166,6 +184,9 @@ async def create_draft(
             data.get("ticket_url"),
             data.get("location_hint"),
             data.get("extra_context"),
+            data.get("status", "uploading"),
+            data.get("error_message"),
+            data.get("metadata"),
         )
 
     if not row:
@@ -192,6 +213,8 @@ async def update_draft(
     for key, value in update_fields.items():
         if key == "urls":
             builder.add_field(key, json.dumps(value), cast_type="::jsonb")
+        elif key == "metadata":
+            builder.add_field(key, value, cast_type="::jsonb")
         else:
             builder.add_field(key, value)
     builder.add_always_update("updated_at", "NOW()")
@@ -210,7 +233,8 @@ async def update_draft(
         row = await conn.fetchrow(
             """
             SELECT id, user_email, image_storage_path, urls, ticket_url,
-                   location_hint, extra_context, created_at, updated_at
+                   location_hint, extra_context, status, error_message, metadata,
+                   created_at, updated_at
             FROM poster_drafts
             WHERE id = $1
               AND user_email = $2
@@ -265,6 +289,42 @@ async def delete_draft(
             )
 
     return {"status": "success", "draft_id": str(draft_id)}
+
+
+@router.post("/api/drafts/{draft_id}/retry")
+async def retry_draft(
+    draft_id: UUID,
+    user: dict = Depends(get_current_user),  # noqa: B008
+) -> dict[str, Any]:
+    """
+    Retry processing for a failed draft by resetting status to processing.
+    """
+    user_email = _require_user_email(user)
+
+    if not db.pool:
+        raise HTTPException(status_code=500, detail="Database unavailable")
+
+    async with db.pool.acquire() as conn:
+        row = await conn.fetchrow(
+            """
+            UPDATE poster_drafts
+            SET status = 'processing',
+                error_message = NULL,
+                updated_at = NOW()
+            WHERE id = $1
+              AND user_email = $2
+            RETURNING id, user_email, image_storage_path, urls, ticket_url,
+                      location_hint, extra_context, status, error_message, metadata,
+                      created_at, updated_at
+            """,
+            draft_id,
+            user_email,
+        )
+
+    if not row:
+        raise HTTPException(status_code=404, detail="Draft not found")
+
+    return dict(row)
 
 
 @router.post("/api/drafts/image")

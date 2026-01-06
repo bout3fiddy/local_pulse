@@ -110,7 +110,6 @@ function Profile() {
       }
 
       await updateUserProfile(payload, token);
-
       await refreshProfile();
       setSuccessMessage('Profile updated successfully!');
       // Clear the file input after successful save

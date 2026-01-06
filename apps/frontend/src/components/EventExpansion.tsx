@@ -26,8 +26,12 @@ function EventExpansion(props: EventExpansionProps) {
   const [overrideDetail, setOverrideDetail] = createSignal<EventDetail | null>(null);
 
   const [eventDetail] = createResource(
-    () => (props.detail ? null : props.event.poster_id),
-    async (posterId) => (posterId ? fetchEventDetailCached(posterId) : null)
+    () => (props.detail ? null : { id: props.event.poster_id, published: props.event.published }),
+    async (input) => {
+      if (!input) return null;
+      const token = input.published === false ? getAccessToken() || undefined : undefined;
+      return fetchEventDetailCached(input.id, token);
+    }
   );
   const resolvedDetail = createMemo(() => {
     const cached = getCachedEventDetail(props.event.poster_id);
@@ -242,6 +246,7 @@ function EventExpansion(props: EventExpansionProps) {
           initialContent={resolvedPulseScript()!}
           onClose={() => setShowEditor(false)}
           onSaveSuccess={refreshDetail}
+          isPublished={props.event.published !== false}
         />
       </Show>
 

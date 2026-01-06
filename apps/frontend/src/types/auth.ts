@@ -21,6 +21,7 @@ export interface UserProfile {
   email: string;
   display_name: string | null;
   avatar_url: string | null;
+  avatar_path?: string | null;
   cities: string[];
   likes_count: number;
   likes: string[];

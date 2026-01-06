@@ -17,6 +17,7 @@ from apps.shared.html_sanitizer import sanitize_pulse_script
 logger = logging.getLogger(__name__)
 router = APIRouter()
 PUBLISHED_POSTER_STATUSES = ("compiled",)
+PUBLISHABLE_STATUSES = ("enriched", "compiled")
 USER_POSTERS_LIMIT = 50
 OWNERSHIP_ERROR_MESSAGE = "You do not have permission to edit this poster"
 
@@ -86,6 +87,7 @@ async def get_my_posters(user_email: str = Depends(verify_auth_token)) -> JSONRe
                     p.poster_id,
                     p.file_path,
                     p.status,
+                    p.published,
                     p.created_at,
                     p.search_blob
                 FROM posters p
@@ -93,6 +95,7 @@ async def get_my_posters(user_email: str = Depends(verify_auth_token)) -> JSONRe
                 WHERE p.uploaded_by = $1
                     AND p.status = ANY($2)
                     AND p.search_blob IS NOT NULL
+                    AND p.published = TRUE
                     AND (v.is_safe IS NULL OR v.is_safe = true)
                 ORDER BY p.created_at DESC
                 LIMIT $3
@@ -181,6 +184,7 @@ async def get_poster_status(
                     p.status,
                     p.uploaded_by,
                     p.failed_reason,
+                    p.published,
                     e.title,
                     va.is_safe,
                     va.rejection_reason
@@ -205,6 +209,7 @@ async def get_poster_status(
             is_processing = status == "pending_enrichment"
             is_rejected = row["is_safe"] is False
             is_failed = status == "failed"
+            published = row.get("published", True)
 
             return JSONResponse(
                 content={
@@ -217,6 +222,7 @@ async def get_poster_status(
                     "is_failed": is_failed,
                     "failed_reason": row["failed_reason"] if is_failed else None,
                     "title": row["title"],
+                    "published": published,
                 }
             )
     except HTTPException:
@@ -302,6 +308,13 @@ async def update_pulse_script(
     try:
         await require_poster_owner(poster_id, user_email)
 
+        # Ensure poster exists and is in a publishable state; tolerate missing fields in older schemas
+        poster = await db.get_poster_metadata(poster_id)
+        if not poster:
+            raise HTTPException(status_code=404, detail="Poster not found")
+        if poster.get("status") and poster.get("status") not in PUBLISHABLE_STATUSES:
+            raise HTTPException(status_code=409, detail="Poster is not ready to publish")
+
         # Sanitize input to prevent stored XSS (CWE-79)
         sanitized_script = sanitize_pulse_script(
             request.compiled_pulse_script,
@@ -323,6 +336,7 @@ async def update_pulse_script(
                     UPDATE posters
                     SET compiled_pulse_script = $1,
                         search_blob = $2::jsonb,
+                        published = TRUE,
                         last_edited_by = $3,
                         last_edited_at = NOW(),
                         updated_at = NOW()
@@ -342,6 +356,7 @@ async def update_pulse_script(
                     """
                     UPDATE posters
                     SET compiled_pulse_script = $1,
+                        published = TRUE,
                         last_edited_by = $2,
                         last_edited_at = NOW(),
                         updated_at = NOW()

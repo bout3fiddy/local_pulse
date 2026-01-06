@@ -35,6 +35,7 @@ const DEFAULT_EVENT_SUMMARY_FIELDS = {
   is_rejected: false,
   rejection_reason: null,
   rejection_details: null,
+  published: true,
 } satisfies Omit<EventSummary, 'poster_id' | 'title' | 'poster_url'>;
 
 export function createEventSummaryFallback(input: {
@@ -44,6 +45,7 @@ export function createEventSummaryFallback(input: {
   eventDate?: string | null;
   venueName?: string | null;
   venueCity?: string | null;
+  published?: boolean;
 }): EventSummary {
   const trimmedTitle = input.title?.trim();
   return {
@@ -54,6 +56,7 @@ export function createEventSummaryFallback(input: {
     event_datetime: input.eventDate ?? null,
     venue_name: input.venueName ?? null,
     venue_city: input.venueCity ?? null,
+    published: input.published ?? true,
   };
 }
 

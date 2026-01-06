@@ -103,6 +103,7 @@ class CombinedProcessor:
         metadata: dict[str, Any] | None = None,
         *,
         image_bytes: bytes | None = None,
+        published: bool = True,
     ) -> ProcessingResult:
         start_time = time.time()
         ingestion_metadata = self._build_metadata(metadata)
@@ -140,6 +141,7 @@ class CombinedProcessor:
                 processing_time=time.time() - start_time,
                 vision_model=self.config.vision_model,
                 embedding_model=settings.model_name,
+                published=published,
             )
 
             poster_id = insert_result.poster_id

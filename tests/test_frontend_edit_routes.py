@@ -442,6 +442,7 @@ async def test_update_pulse_script_updates_search_blob_when_valid() -> None:
 
     conn = MagicMock()
     conn.execute = AsyncMock()
+    metadata = {"status": STATUS_COMPILED, "uploaded_by": USER_EMAIL}
     pool = MagicMock()
     acquire_context = AsyncMock()
     acquire_context.__aenter__.return_value = conn
@@ -459,6 +460,10 @@ async def test_update_pulse_script_updates_search_blob_when_valid() -> None:
             return_value={"title": VALID_TITLE},
         ),
         patch("apps.frontend.api.edit_routes.db.pool", pool),
+        patch(
+            "apps.frontend.api.edit_routes.db.get_poster_metadata",
+            new=AsyncMock(return_value=metadata),
+        ),
     ):
         response = await update_pulse_script(POSTER_ID, request, user_email=USER_EMAIL)
 
@@ -472,6 +477,7 @@ async def test_update_pulse_script_preserves_search_blob_when_invalid() -> None:
 
     conn = MagicMock()
     conn.execute = AsyncMock()
+    metadata = {"status": STATUS_COMPILED, "uploaded_by": USER_EMAIL}
     pool = MagicMock()
     acquire_context = AsyncMock()
     acquire_context.__aenter__.return_value = conn
@@ -486,11 +492,49 @@ async def test_update_pulse_script_preserves_search_blob_when_invalid() -> None:
         ),
         patch("apps.frontend.api.edit_routes.extract_search_blob", return_value={}),
         patch("apps.frontend.api.edit_routes.db.pool", pool),
+        patch(
+            "apps.frontend.api.edit_routes.db.get_poster_metadata",
+            new=AsyncMock(return_value=metadata),
+        ),
     ):
         response = await update_pulse_script(POSTER_ID, request, user_email=USER_EMAIL)
 
     payload = json.loads(response.body)
     assert payload["status"] == "success"
+
+
+@pytest.mark.asyncio
+async def test_update_pulse_script_sets_published_true() -> None:
+    request = UpdatePulseScriptRequest(compiled_pulse_script=PULSE_SCRIPT)
+
+    conn = MagicMock()
+    conn.execute = AsyncMock()
+    metadata = {"status": STATUS_COMPILED, "uploaded_by": USER_EMAIL}
+    pool = MagicMock()
+    acquire_context = AsyncMock()
+    acquire_context.__aenter__.return_value = conn
+    acquire_context.__aexit__.return_value = None
+    pool.acquire.return_value = acquire_context
+
+    with (
+        patch("apps.frontend.api.edit_routes.require_poster_owner", new=AsyncMock()),
+        patch(
+            "apps.frontend.api.edit_routes.sanitize_pulse_script",
+            return_value=PULSE_SCRIPT,
+        ),
+        patch(
+            "apps.frontend.api.edit_routes.extract_search_blob",
+            return_value={"title": VALID_TITLE},
+        ),
+        patch("apps.frontend.api.edit_routes.db.pool", pool),
+        patch(
+            "apps.frontend.api.edit_routes.db.get_poster_metadata",
+            new=AsyncMock(return_value=metadata),
+        ),
+    ):
+        await update_pulse_script(POSTER_ID, request, user_email=USER_EMAIL)
+
+    assert "published = TRUE" in conn.execute.call_args[0][0]
 
 
 @pytest.mark.asyncio

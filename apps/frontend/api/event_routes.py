@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from starlette.responses import Response
 
+from apps.frontend.api.auth import get_optional_user_email
 from apps.frontend.api.error_responses import raise_internal_error
 from apps.frontend.api.route_constants import (
     EVENTS_CACHE_MAX_AGE_SECONDS,
@@ -432,14 +433,16 @@ async def delete_product_telemetry(request: DeleteTelemetryRequest) -> Response:
 
 
 @router.get("/api/events/{poster_id}")
-async def get_spa_event_detail(poster_id: str) -> JSONResponse:
+async def get_spa_event_detail(
+    poster_id: str, user_email: str | None = Depends(get_optional_user_email)
+) -> JSONResponse:
     """
     Get detailed event info for SPA event detail page.
     """
     total_start = start_timer()
     try:
         db_start = start_timer()
-        event_detail = await db.get_event_detail(poster_id)
+        event_detail = await db.get_event_detail(poster_id, owner_email=user_email)
         log_timing(logger=logger, label="api.events.detail.db", start=db_start)
         if not event_detail:
             raise HTTPException(status_code=404, detail="Event not found")

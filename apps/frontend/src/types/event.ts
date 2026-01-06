@@ -160,6 +160,7 @@ export interface EventSummary {
   is_rejected: boolean;
   rejection_reason: string | null;
   rejection_details: string | null;
+  published?: boolean;
 }
 
 /**

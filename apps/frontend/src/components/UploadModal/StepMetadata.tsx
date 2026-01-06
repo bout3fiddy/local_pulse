@@ -3,7 +3,7 @@ import type { StepProps } from './types';
 import { Button, Input } from '@/components/ui';
 import AutocompleteInput, { type AutocompleteSuggestion } from '@/components/ui/AutocompleteInput';
 import { updateDraft, createDraft, uploadDraftImage } from '@lib/api/drafts';
-import { showError } from '@stores/toast';
+import { showError, showInfo } from '@stores/toast';
 import { fetchVenueSuggestions, type VenueSuggestion } from '@/lib/api';
 
 interface StepMetadataProps extends StepProps {
@@ -11,6 +11,8 @@ interface StepMetadataProps extends StepProps {
   onDraftSaved: () => void;
   onChangeImage?: () => void;
   onEditImage?: () => void;
+  onProcess?: () => void;
+   onRetry?: () => void;
 }
 
 const URL_PATTERN = /^https?:\/\/[^\s/$.?#].[^\s]*$/i;
@@ -22,6 +24,8 @@ function StepMetadata(props: StepMetadataProps) {
   const [saving, setSaving] = createSignal(false);
   const [lastSaved, setLastSaved] = createSignal<Date | null>(null);
   const [dirty, setDirty] = createSignal(false);
+  const draftStatus = () => props.state.draftStatus;
+  const draftError = () => props.state.draftError;
 
   let saveTimeout: ReturnType<typeof setTimeout> | undefined;
 
@@ -201,6 +205,31 @@ function StepMetadata(props: StepMetadataProps) {
 
   return (
     <div class="px-6 pt-6 flex flex-col h-full">
+      <Show when={draftStatus() === 'failed'}>
+        <div class="mb-4 rounded border border-accent-red/40 bg-accent-red/10 px-3 py-2">
+          <p class="font-mono text-xs text-accent-red font-semibold">
+            Processing failed
+          </p>
+          <p class="font-mono text-2xs text-fg-secondary">
+            {draftError() || 'Fixing issues — your draft is saved.'}
+          </p>
+          <Show when={props.onRetry}>
+            <div class="mt-2">
+              <Button size="sm" variant="secondary" onClick={props.onRetry}>
+                Retry processing
+              </Button>
+            </div>
+          </Show>
+        </div>
+      </Show>
+      <Show when={draftStatus() === 'processing'}>
+        <div class="mb-4 rounded border border-border bg-bg-tertiary px-3 py-2">
+          <p class="font-mono text-xs text-fg-secondary">
+            Processing in background. You can close this modal; we’ll notify when it’s ready.
+          </p>
+        </div>
+      </Show>
+
       {/* Form Fields */}
       <div class="flex-1 overflow-y-auto space-y-6 pb-2">
         {/* Venue Address */}
@@ -357,19 +386,21 @@ function StepMetadata(props: StepMetadataProps) {
             size="sm"
             onClick={saveDraft}
             disabled={!canSave()}
+            type="button"
           >
             Save Draft
           </Button>
         </div>
 
-        {/* Right side: Upload */}
+        {/* Right side: Process */}
         <Button
           variant="primary"
           size="sm"
-          onClick={props.onNext}
+          onClick={props.onProcess ?? props.onNext}
           disabled={!canProceed()}
+          type="button"
         >
-          Upload
+          Process
         </Button>
       </div>
     </div>

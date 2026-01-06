@@ -63,7 +63,20 @@ function handleAuthChange(event: AuthChangeEvent, newSession: Session | null): v
   setUser(newSession?.user ?? null);
 
   if (newSession) {
-    fetchProfile().then(setProfile);
+    fetchProfile()
+      .then((result) => {
+        if (result) {
+          setProfile((prev) => {
+            if (!prev) return result;
+            const avatarPathChanged = prev.avatar_path !== result.avatar_path;
+            const avatarUrl = avatarPathChanged ? result.avatar_url : prev.avatar_url ?? result.avatar_url;
+            return { ...result, avatar_url: avatarUrl };
+          });
+        }
+      })
+      .catch(() => {
+        /* keep existing profile on failure */
+      });
   } else {
     setProfile(null);
   }
@@ -125,7 +138,14 @@ export async function initAuth(): Promise<() => void> {
 
 export async function refreshProfile(): Promise<void> {
   const userProfile = await fetchProfile();
-  setProfile(userProfile);
+  if (userProfile) {
+    setProfile((prev) => {
+      if (!prev) return userProfile;
+      const avatarPathChanged = prev.avatar_path !== userProfile.avatar_path;
+      const avatarUrl = avatarPathChanged ? userProfile.avatar_url : prev.avatar_url ?? userProfile.avatar_url;
+      return { ...userProfile, avatar_url: avatarUrl };
+    });
+  }
 }
 
 /**

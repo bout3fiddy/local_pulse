@@ -24,6 +24,9 @@ export interface UploadState {
   posterId: string | null;
   draftId: string | null;
   imageStoragePath: string | null;
+  draftStatus: 'uploading' | 'processing' | 'ready' | 'failed' | null;
+  draftError: string | null;
+  draftMetadata: Record<string, unknown> | null;
 }
 
 export interface StepProps {

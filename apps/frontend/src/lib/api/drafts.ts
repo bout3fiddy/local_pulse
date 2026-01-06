@@ -10,6 +10,9 @@ export interface Draft {
   ticket_url: string | null;
   location_hint: string | null;
   extra_context: string | null;
+  status?: 'uploading' | 'processing' | 'ready' | 'failed';
+  error_message?: string | null;
+  metadata?: Record<string, unknown> | null;
   created_at: string;
   updated_at: string;
 }
@@ -20,6 +23,9 @@ export interface DraftInput {
   ticket_url?: string | null;
   location_hint?: string | null;
   extra_context?: string | null;
+  status?: Draft['status'];
+  error_message?: string | null;
+  metadata?: Record<string, unknown> | null;
 }
 
 interface DraftImageUrlResponse {
@@ -66,6 +72,13 @@ export async function createDraft(input: DraftInput): Promise<Draft> {
 export async function updateDraft(id: string, input: DraftInput): Promise<Draft> {
   const token = requireAccessToken();
   return api.patch<Draft>(`/drafts/${id}`, input, {
+    headers: buildAuthHeaders(token),
+  });
+}
+
+export async function retryDraft(id: string): Promise<Draft> {
+  const token = requireAccessToken();
+  return api.post<Draft>(`/drafts/${id}/retry`, null, {
     headers: buildAuthHeaders(token),
   });
 }

@@ -9,6 +9,7 @@ import OnboardingModal from '@/components/OnboardingModal';
 import SearchModal from '@/components/SearchModal';
 import { Footer, Header } from '@/components/layout';
 import { useAuth } from '@/stores/auth';
+import { useReadyDrafts } from '@/hooks/useReadyDrafts';
 import { onPosterPublished } from '@/utils/posterEvents';
 import { readEventListCache, writeEventListCache } from '@/lib/cache/eventList';
 import { Spinner } from '@/components/ui';
@@ -36,6 +37,7 @@ const EventExpansion = lazy(loadEventExpansion);
 
 function Landing() {
   const { user, profile, initialized } = useAuth();
+  const readyDrafts = useReadyDrafts(() => !!user());
   const consent = useConsentState();
   const onboarding = useOnboardingGate({ user, profile, initialized });
   const publishFlow = usePublishFlow(user);
@@ -53,11 +55,19 @@ function Landing() {
   );
 
   const events = createMemo(() => eventsData()?.events ?? []);
+  const hiddenPosterIds = createMemo(() => {
+    const drafts = readyDrafts.drafts();
+    if (!drafts) return new Set<string>();
+    const ids = drafts
+      .filter((d) => d.status === 'ready' && (d as any).metadata?.poster_id)
+      .map((d) => (d as any).metadata.poster_id as string);
+    return new Set(ids);
+  });
   const isLoading = createMemo(() => eventsData.loading);
   const error = createMemo(() => eventsData.error);
 
   const { featuredEvents, featuredDetails } = useFeaturedDetails(
-    events,
+    () => events().filter((e) => !hiddenPosterIds().has(e.poster_id)),
     FEATURED_EVENTS_COUNT
   );
 
@@ -86,14 +96,30 @@ function Landing() {
       writeEventListCache(data);
     }
   });
+  // Track if we need to refetch after modal closes
+  let pendingRefetch = false;
+
   onMount(() => {
     const cleanupPosterListener = onPosterPublished(() => {
+      // Don't refetch while modal is open - it causes background glitching
+      if (publishFlow.showUploadModal()) {
+        pendingRefetch = true;
+        return;
+      }
       refetch();
     });
 
     onCleanup(() => {
       cleanupPosterListener();
     });
+  });
+
+  // Refetch when modal closes if there were pending updates
+  createEffect(() => {
+    if (!publishFlow.showUploadModal() && pendingRefetch) {
+      pendingRefetch = false;
+      refetch();
+    }
   });
 
   const scrollToEvents = (): void => {
@@ -111,7 +137,9 @@ function Landing() {
   const handlePublishClick = publishFlow.handlePublishClick;
 
   const searchView = createMemo(() => search.searchActive() || search.searchFocus());
-  const baselineEvents = createMemo(() => events());
+  const baselineEvents = createMemo(() =>
+    events().filter((event) => !hiddenPosterIds().has(event.poster_id))
+  );
   const baselineLoading = createMemo(() => isLoading());
   const baselineErrorMessage = createMemo(() => error()?.message ?? null);
   const searchErrorMessage = createMemo(() => search.searchError());

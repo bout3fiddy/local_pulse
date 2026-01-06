@@ -34,6 +34,7 @@ from apps.ingestion.api.models import (
 )
 from apps.ingestion.core.combined_processor import CombinedProcessor
 from apps.shared.constants import SITE_URL
+from apps.shared.database import register_pgvector
 from apps.shared.image_validator import ImageValidationError, validate_image_upload
 from apps.shared.settings import settings
 
@@ -127,6 +128,35 @@ async def _poll_enrichment_if_local_mode(
     return EnrichmentResult(event_title=event_title, venue_name=venue_name)
 
 
+async def _mark_draft_status(
+    draft_id: str,
+    *,
+    status: str,
+    error_message: str | None,
+    metadata: dict[str, Any] | None,
+) -> None:
+    """
+    Update poster_drafts.status/error_message/metadata for background processing.
+    """
+    db_pool = await get_database_pool()
+    async with db_pool.acquire() as conn:
+        await register_pgvector(conn)  # ensure extensions loaded; safe no-op
+        await conn.execute(
+            """
+            UPDATE poster_drafts
+            SET status = $1,
+                error_message = $2,
+                metadata = COALESCE($3::jsonb, metadata),
+                updated_at = NOW()
+            WHERE id = $4
+            """,
+            status,
+            error_message,
+            json.dumps(metadata) if metadata is not None else None,
+            draft_id,
+        )
+
+
 def _parse_upload_metadata(
     user_provided_urls: str | None,
     location_hint: str | None,
@@ -211,6 +241,7 @@ async def upload_poster(
     venue_place_id: str = Form(None),
     extra_context: str = Form(None),
     ticketing_url: str = Form(None),
+    draft_id: str | None = Form(None),
     processor: CombinedProcessor = Depends(get_combined_processor),  # noqa: B008
     user_email: str = Depends(verify_upload_token),  # noqa: B008
 ) -> UploadResponse:
@@ -237,6 +268,11 @@ async def upload_poster(
         suffix, file_content = await validate_image_upload(file)
     except ImageValidationError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
+
+    if draft_id:
+        await _mark_draft_status(draft_id, status="processing", error_message=None, metadata=None)
+    # Draft uploads should not be publicly visible until user publishes
+    is_draft_upload = draft_id is not None
 
     # Parse and validate metadata
     try:
@@ -267,6 +303,7 @@ async def upload_poster(
                     "uploaded_by": user_email,
                 },
                 image_bytes=file_content,
+                published=not is_draft_upload,
             )
             processing_time = time.time() - start_time
 
@@ -284,6 +321,22 @@ async def upload_poster(
                 result, processing_time, enrichment.event_title, enrichment.venue_name
             )
 
+            if draft_id:
+                await _mark_draft_status(
+                    draft_id,
+                    status="ready" if result.accepted else "failed",
+                    error_message=None if result.accepted else response.message,
+                    metadata={
+                        "poster_id": result.poster_id,
+                        "poster_url": result.poster_url,
+                        "event_title": enrichment.event_title,
+                        "venue_name": enrichment.venue_name,
+                        "existing_event_url": result.existing_event_url,
+                        "duplicate_similarity": result.duplicate_similarity,
+                        "processing_time": processing_time,
+                    },
+                )
+
             logger.info(
                 f"Upload by {user_email} complete: "
                 f"accepted={result.accepted}, "
@@ -294,9 +347,15 @@ async def upload_poster(
             return response
 
     except HTTPException as he:
+        if draft_id:
+            await _mark_draft_status(
+                draft_id, status="failed", error_message=he.detail, metadata=None
+            )
         logger.error(f"HTTP {he.status_code} error: {he.detail}")
         raise
     except Exception as e:
+        if draft_id:
+            await _mark_draft_status(draft_id, status="failed", error_message=str(e), metadata=None)
         logger.error(f"Stage 1 pipeline failed: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Pipeline failed: {str(e)}") from e
 

@@ -133,6 +133,7 @@ class PosterRepository:
         processing_time: float,
         vision_model: str | None = None,
         embedding_model: str | None = None,
+        published: bool = True,
     ) -> InsertPosterResult:
         time_interval = timedelta(seconds=processing_time)
         embedding_list = embedding.tolist()
@@ -178,8 +179,8 @@ class PosterRepository:
                     vision_model, enrichment_providers, status,
                     embedding_mobilenet, embedding_model, embedding_extracted_at,
                     user_provided_urls, location_hint, venue_data, extra_context, ticketing_url,
-                    website_url, uploaded_by, region
-                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+                    website_url, uploaded_by, region, published
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
                 ON CONFLICT (text_hash) DO UPDATE SET
                     file_path = EXCLUDED.file_path,
                     embedding_mobilenet = EXCLUDED.embedding_mobilenet,
@@ -193,12 +194,13 @@ class PosterRepository:
                     status = EXCLUDED.status,
                     uploaded_by = COALESCE(EXCLUDED.uploaded_by, posters.uploaded_by),
                     region = COALESCE(
-                        NULLIF(posters.region, $19),
+                        NULLIF(posters.region, $20),
                         EXCLUDED.region,
                         posters.region
                     ),
+                    published = COALESCE(posters.published, EXCLUDED.published),
                     updated_at = NOW()
-                WHERE posters.status NOT IN ($20, $21)
+                WHERE posters.status NOT IN ($21, $22)
                 RETURNING poster_id, status, (xmax = 0) AS inserted
                 """,
                 text_hash,
@@ -219,6 +221,7 @@ class PosterRepository:
                 qr_url,
                 metadata.uploaded_by,
                 region,
+                published,
                 UNKNOWN_REGION,
                 STATUS_ENRICHED,
                 STATUS_COMPILED,
