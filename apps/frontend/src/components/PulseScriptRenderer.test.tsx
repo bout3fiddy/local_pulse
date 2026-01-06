@@ -1,4 +1,4 @@
-import { render } from '@solidjs/testing-library';
+import { render, fireEvent } from '@solidjs/testing-library';
 import { describe, expect, it } from 'vitest';
 import PulseScriptRenderer from './PulseScriptRenderer';
 
@@ -37,5 +37,21 @@ describe('PulseScriptRenderer', () => {
     const iframe = container.querySelector('iframe');
     expect(iframe).toBeTruthy();
     expect(iframe?.getAttribute('src')).toContain('open.spotify.com/embed');
+  });
+
+  it('defers Spotify embeds until user intent', () => {
+    const container = renderWithMarkdown(
+      'https://open.spotify.com/artist/abc123'
+    );
+
+    expect(container.querySelector('iframe')).toBeNull();
+
+    const trigger = container.querySelector('.spotify-embed-trigger');
+    expect(trigger).toBeTruthy();
+
+    fireEvent.click(trigger!);
+
+    const iframe = container.querySelector('iframe');
+    expect(iframe).toBeTruthy();
   });
 });

@@ -35,7 +35,6 @@ class ConsentUpdateRequest(BaseModel):
     analytics: Literal["minimal", "full", "none"] = Field(
         ..., description="Analytics consent level"
     )
-    location: bool = Field(..., description="Whether precise location is allowed")
 
 
 class ConsentPreferencesResponse(BaseModel):
@@ -45,7 +44,6 @@ class ConsentPreferencesResponse(BaseModel):
     timestamp: str
     essential: Literal[True]
     analytics: Literal["minimal", "full", "none"]
-    location: bool
 
 
 class ConsentStatusResponse(BaseModel):
@@ -110,7 +108,6 @@ async def get_consent_status(request: Request) -> JSONResponse:
         timestamp=record["created_at"].astimezone(timezone.utc).isoformat(),
         essential=True,
         analytics=record["analytics_level"],
-        location=record["location_enabled"],
     )
 
     return JSONResponse(content={"preferences": preferences.model_dump()})
@@ -132,7 +129,6 @@ async def set_consent_status(
         "consent_version": CONSENT_VERSION,
         "essential": True,
         "analytics_level": payload.analytics,
-        "location_enabled": payload.location,
         "user_id": user.get("id") if user else None,
         "ip_region": extract_ip_region(dict(request.headers)),
         "user_agent": request.headers.get("user-agent"),
@@ -154,7 +150,6 @@ async def set_consent_status(
         timestamp=timestamp.astimezone(timezone.utc).isoformat(),
         essential=True,
         analytics=record.get("analytics_level", payload.analytics),
-        location=record.get("location_enabled", payload.location),
     )
 
     return _build_cookie_response(token=token, preferences=preferences)

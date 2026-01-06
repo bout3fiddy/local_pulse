@@ -7,9 +7,13 @@ import type { EventSummary } from '@/types/event';
 interface LandingEventsSectionProps {
   events: EventSummary[];
   gridLoading: boolean;
-  gridErrorMessage: string | null;
+  baselineErrorMessage: string | null;
+  searchErrorMessage: string | null;
   showEmptyState: boolean;
   searchActive: boolean;
+  searchView: boolean;
+  searchLoading: boolean;
+  searchAnimating: boolean;
   searchQuery?: string;
   searchCount?: number;
   onClearSearch?: () => void;
@@ -28,9 +32,9 @@ const SearchMessage: Component<{ message: string }> = (props) => (
 const LandingEventsSection: Component<LandingEventsSectionProps> = (props) => (
   <section id="events" class="landing-events">
     <div
-      class={`landing-events-inner ${props.searchActive ? 'landing-events-inner--search' : ''}`}
+      class={`landing-events-inner ${props.searchView ? 'landing-events-inner--search' : ''}`}
     >
-      <Show when={!props.searchActive}>
+      <Show when={!props.searchView}>
         <header class="events-section-header">
           <h2 class="events-section-title">Browse Events</h2>
           <p class="events-section-subtitle">Explore these fun upcoming events happenings</p>
@@ -43,30 +47,36 @@ const LandingEventsSection: Component<LandingEventsSectionProps> = (props) => (
           onClear={props.onClearSearch}
         />
       </Show>
+      <Show when={props.searchActive && props.searchErrorMessage}>
+        <SearchMessage message={props.searchErrorMessage ?? 'Search failed.'} />
+      </Show>
       <Show
-        when={!props.gridErrorMessage}
+        when={!props.searchActive && props.baselineErrorMessage}
         fallback={(
-          props.searchActive
-            ? <SearchMessage message={props.gridErrorMessage ?? 'Search failed.'} />
-            : (
-              <ErrorState
-                error={props.gridErrorMessage ?? 'Failed to load events'}
-                onRetry={props.onRetry}
+          <Show
+            when={!props.showEmptyState}
+            fallback={props.searchActive && props.emptyMessage ? <SearchMessage message={props.emptyMessage} /> : <EmptyState message={props.emptyMessage} />}
+          >
+            <div class={`search-grid-shell ${props.searchAnimating ? 'search-grid-shell--animate' : ''}`}>
+              <PosterGrid
+                events={props.events}
+                loading={props.gridLoading}
+                skeletonCount={props.skeletonCount}
+                onEventClick={props.onEventClick}
               />
-            )
+              <Show when={props.searchActive && props.searchLoading}>
+                <div class="search-grid-overlay" aria-hidden="true">
+                  <span class="search-grid-overlay-bar" />
+                </div>
+              </Show>
+            </div>
+          </Show>
         )}
       >
-        <Show
-          when={!props.showEmptyState}
-          fallback={props.searchActive && props.emptyMessage ? <SearchMessage message={props.emptyMessage} /> : <EmptyState message={props.emptyMessage} />}
-        >
-          <PosterGrid
-            events={props.events}
-            loading={props.gridLoading}
-            skeletonCount={props.skeletonCount}
-            onEventClick={props.onEventClick}
-          />
-        </Show>
+        <ErrorState
+          error={props.baselineErrorMessage ?? 'Failed to load events'}
+          onRetry={props.onRetry}
+        />
       </Show>
     </div>
   </section>

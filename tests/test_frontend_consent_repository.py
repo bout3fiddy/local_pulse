@@ -36,7 +36,6 @@ async def test_insert_consent_record_returns_row() -> None:
         "consent_version": CONSENT_VERSION,
         "essential": True,
         "analytics_level": "basic",
-        "location_enabled": False,
         "user_id": USER_ID,
         "ip_region": IP_REGION,
         "user_agent": USER_AGENT,

@@ -12,19 +12,17 @@ INSERT_CONSENT_RECORD_QUERY = """
         consent_version,
         essential,
         analytics_level,
-        location_enabled,
         user_id,
         ip_region,
         user_agent
     )
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+    VALUES ($1, $2, $3, $4, $5, $6, $7)
     RETURNING
         id,
         created_at,
         consent_version,
         essential,
-        analytics_level,
-        location_enabled
+        analytics_level
 """
 
 FETCH_CONSENT_RECORD_QUERY = """
@@ -33,8 +31,7 @@ FETCH_CONSENT_RECORD_QUERY = """
         created_at,
         consent_version,
         essential,
-        analytics_level,
-        location_enabled
+        analytics_level
     FROM consent_records
     WHERE token_hash = $1
     ORDER BY created_at DESC
@@ -56,7 +53,6 @@ class ConsentRepository:
                 payload.get("consent_version"),
                 payload.get("essential"),
                 payload.get("analytics_level"),
-                payload.get("location_enabled"),
                 payload.get("user_id"),
                 payload.get("ip_region"),
                 payload.get("user_agent"),

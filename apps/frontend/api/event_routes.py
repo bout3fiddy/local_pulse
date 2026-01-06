@@ -63,12 +63,6 @@ class SearchEventsRequest(BaseModel):
     )
 
 
-class TelemetryLocation(BaseModel):
-    latitude: float
-    longitude: float
-    accuracy: float | None = None
-
-
 class TelemetryEventName(str, Enum):
     SEARCH_SUBMITTED = "search_submitted"
     EVENT_VIEWED = "event_viewed"
@@ -164,10 +158,6 @@ class ProductTelemetryRequest(BaseModel):
     event_properties: dict[str, Any] | None = Field(
         None,
         description="Optional event metadata (opt-in only)",
-    )
-    location: TelemetryLocation | None = Field(
-        None,
-        description="Optional precise location (opt-in only)",
     )
 
     @model_validator(mode="after")
@@ -361,7 +351,6 @@ async def record_product_telemetry(
         "device_type": request.device_type,
         "browser": request.browser,
         "language": request.language,
-        "location": request.location.model_dump() if request.location else None,
         "ip_region": ip_region,
         "referrer": request.referrer,
         "utm_source": request.utm_source,
@@ -383,7 +372,6 @@ async def record_product_telemetry(
                 "device_type": None,
                 "browser": None,
                 "language": None,
-                "location": None,
                 "ip_region": None,
                 "referrer": None,
                 "utm_source": None,

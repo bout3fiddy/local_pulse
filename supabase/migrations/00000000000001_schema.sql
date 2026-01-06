@@ -77,6 +77,9 @@ CREATE TABLE IF NOT EXISTS posters (
     compiled_pulse_script TEXT,                           -- Final markdown summary
     compiled_at TIMESTAMP,
     search_blob JSONB,                                    -- Searchable metadata for landing page
+    search_tsv tsvector GENERATED ALWAYS AS (
+        to_tsvector('english', COALESCE(search_blob->>'full_text', ''))
+    ) STORED,                                              -- Full-text search vector for search_blob.full_text
 
     -- ML embeddings
     sscd_embedding vector(2048),
@@ -103,6 +106,7 @@ CREATE TABLE IF NOT EXISTS posters (
 COMMENT ON TABLE posters IS 'Main table storing uploaded event posters and their metadata';
 COMMENT ON COLUMN posters.uploaded_by IS 'Email of user who uploaded this poster';
 COMMENT ON COLUMN posters.search_blob IS 'Searchable metadata extracted from compiled_pulse_script for landing page queries';
+COMMENT ON COLUMN posters.search_tsv IS 'Full-text search vector for search_blob.full_text';
 COMMENT ON COLUMN posters.embedding_mobilenet IS 'MobileNetV3 Large embedding (960-dim) for visual similarity search';
 
 -- ----------------------------------------------------------------------------
@@ -445,8 +449,12 @@ CREATE INDEX IF NOT EXISTS idx_posters_vision_status ON posters(vision_status);
 CREATE INDEX IF NOT EXISTS idx_posters_uploaded_by ON posters(uploaded_by);
 CREATE INDEX IF NOT EXISTS idx_posters_compiled_at ON posters(compiled_at);
 CREATE INDEX IF NOT EXISTS idx_posters_search_blob ON posters USING gin(search_blob);
+CREATE INDEX IF NOT EXISTS idx_posters_search_tsv ON posters USING gin(search_tsv);
 CREATE INDEX IF NOT EXISTS idx_posters_search_blob_event_datetime ON posters((search_blob ->> 'event_datetime'));
 CREATE INDEX IF NOT EXISTS idx_posters_search_blob_venue_city ON posters((search_blob ->> 'venue_city'));
+CREATE INDEX IF NOT EXISTS idx_posters_search_blob_venue_city_lower ON posters((LOWER(search_blob ->> 'venue_city')));
+CREATE INDEX IF NOT EXISTS idx_posters_search_blob_event_type_lower ON posters((LOWER(search_blob ->> 'event_type')));
+CREATE INDEX IF NOT EXISTS idx_posters_search_blob_venue_name_lower ON posters((LOWER(search_blob ->> 'venue_name')));
 
 -- Events
 CREATE INDEX IF NOT EXISTS idx_events_poster_id ON events(poster_id);

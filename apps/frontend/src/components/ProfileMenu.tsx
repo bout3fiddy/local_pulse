@@ -14,7 +14,13 @@ function ProfileMenu(props: ProfileMenuProps): JSX.Element {
     <DropdownMenu gutter={20}>
       <DropdownMenu.Trigger class="profile-trigger" aria-label={`Profile menu for ${props.displayName}`}>
         {props.avatarUrl ? (
-          <img src={props.avatarUrl} alt="" class="profile-avatar-image" />
+          <img
+            src={props.avatarUrl}
+            alt=""
+            class="profile-avatar-image"
+            loading="lazy"
+            decoding="async"
+          />
         ) : (
           <span class="profile-avatar-fallback">?</span>
         )}

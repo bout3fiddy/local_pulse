@@ -14,16 +14,11 @@ export interface SearchEventsRequest {
 }
 
 export async function searchEvents(
-  request: SearchEventsRequest,
-  token?: string
+  request: SearchEventsRequest
 ): Promise<EventsResponse> {
-  const headers = buildAuthHeaders(token);
   return api.post<EventsResponse>(
     '/events/search',
-    request,
-    {
-      headers,
-    }
+    request
   );
 }
 
@@ -39,11 +34,6 @@ export interface ProductTelemetryRequest {
   device_type?: string | null;
   browser?: string | null;
   language?: string | null;
-  location?: {
-    latitude: number;
-    longitude: number;
-    accuracy?: number;
-  } | null;
   referrer?: string | null;
   utm_source?: string | null;
   utm_medium?: string | null;

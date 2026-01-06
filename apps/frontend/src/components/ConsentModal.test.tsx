@@ -6,7 +6,7 @@ import { buildConsentPreferences } from '@/lib/consent';
 describe('ConsentModal', () => {
   const defaultProps = {
     open: true,
-    preferences: buildConsentPreferences('none', false),
+    preferences: buildConsentPreferences('none'),
     onOpenChange: vi.fn(),
     onSave: vi.fn(),
     onAcceptAll: vi.fn(),
@@ -31,7 +31,6 @@ describe('ConsentModal', () => {
       expect(defaultProps.onSave).toHaveBeenCalledWith(
         expect.objectContaining({
           analytics: 'full',
-          location: false,
         })
       );
     });
@@ -39,7 +38,7 @@ describe('ConsentModal', () => {
     it('calls onSave with analytics disabled when toggled off', () => {
       const propsWithAnalytics = {
         ...defaultProps,
-        preferences: buildConsentPreferences('full', false),
+        preferences: buildConsentPreferences('full'),
       };
       render(() => <ConsentModal {...propsWithAnalytics} />);
 
@@ -52,41 +51,6 @@ describe('ConsentModal', () => {
       expect(defaultProps.onSave).toHaveBeenCalledWith(
         expect.objectContaining({
           analytics: 'none',
-          location: false,
-        })
-      );
-    });
-
-    it('calls onSave with location enabled when toggled on', () => {
-      render(() => <ConsentModal {...defaultProps} />);
-
-      const locationCheckbox = screen.getByLabelText('Precise location');
-      fireEvent.click(locationCheckbox);
-
-      const saveButton = screen.getByRole('button', { name: /save/i });
-      fireEvent.click(saveButton);
-
-      expect(defaultProps.onSave).toHaveBeenCalledWith(
-        expect.objectContaining({
-          analytics: 'none',
-          location: true,
-        })
-      );
-    });
-
-    it('preserves both analytics and location when both toggled', () => {
-      render(() => <ConsentModal {...defaultProps} />);
-
-      fireEvent.click(screen.getByLabelText('Analytics'));
-      fireEvent.click(screen.getByLabelText('Precise location'));
-
-      const saveButton = screen.getByRole('button', { name: /save/i });
-      fireEvent.click(saveButton);
-
-      expect(defaultProps.onSave).toHaveBeenCalledWith(
-        expect.objectContaining({
-          analytics: 'full',
-          location: true,
         })
       );
     });
@@ -129,7 +93,7 @@ describe('ConsentModal', () => {
     it('reflects initial analytics preference as checked', () => {
       const propsWithAnalytics = {
         ...defaultProps,
-        preferences: buildConsentPreferences('full', false),
+        preferences: buildConsentPreferences('full'),
       };
       render(() => <ConsentModal {...propsWithAnalytics} />);
 
@@ -144,23 +108,6 @@ describe('ConsentModal', () => {
       expect(analyticsCheckbox.checked).toBe(false);
     });
 
-    it('reflects initial location preference as checked', () => {
-      const propsWithLocation = {
-        ...defaultProps,
-        preferences: buildConsentPreferences('none', true),
-      };
-      render(() => <ConsentModal {...propsWithLocation} />);
-
-      const locationCheckbox = screen.getByLabelText('Precise location') as HTMLInputElement;
-      expect(locationCheckbox.checked).toBe(true);
-    });
-
-    it('reflects initial location preference as unchecked', () => {
-      render(() => <ConsentModal {...defaultProps} />);
-
-      const locationCheckbox = screen.getByLabelText('Precise location') as HTMLInputElement;
-      expect(locationCheckbox.checked).toBe(false);
-    });
   });
 
   describe('modal content', () => {

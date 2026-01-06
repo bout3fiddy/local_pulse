@@ -1,7 +1,6 @@
 import { createResource, Show, createMemo, onMount, onCleanup, createEffect, lazy, Suspense } from 'solid-js';
 import { fetchEvents } from '@/lib/api';
 import type { EventsResponse } from '@/types/event';
-import LoginModal from '@/components/LoginModal';
 import UploadModal from '@/components/UploadModal';
 import FeaturedCarousel from '@/components/FeaturedCarousel';
 import ConsentModal from '@/components/ConsentModal';
@@ -105,32 +104,48 @@ function Landing() {
     }
   };
   const handlePublishClick = publishFlow.handlePublishClick;
-  const handleLoginModalChange = publishFlow.handleLoginModalChange;
 
-  const visibleEvents = createMemo(() =>
-    search.searchActive() ? search.searchResults() : events()
-  );
+  const searchView = createMemo(() => search.searchActive() || search.searchFocus());
+  const baselineEvents = createMemo(() => events());
+  const baselineLoading = createMemo(() => isLoading());
+  const baselineErrorMessage = createMemo(() => error()?.message ?? null);
+  const searchErrorMessage = createMemo(() => search.searchError());
+  const searchHasResults = createMemo(() => search.searchResults().length > 0);
 
-  const gridLoading = createMemo(() =>
-    search.searchActive() ? search.searchLoading() : isLoading()
-  );
-  const gridErrorMessage = createMemo(() =>
-    search.searchActive() ? search.searchError() : error()?.message ?? null
-  );
+  const visibleEvents = createMemo(() => {
+    if (!search.searchActive()) return baselineEvents();
+    if (search.searchLoading() || search.searchError()) {
+      return searchHasResults() ? search.searchResults() : baselineEvents();
+    }
+    return search.searchResults();
+  });
+
+  const gridLoading = createMemo(() => {
+    if (!search.searchActive()) return baselineLoading();
+    if (search.searchLoading() || search.searchError()) {
+      return baselineLoading();
+    }
+    return false;
+  });
+
   const showEmptyState = createMemo(() => {
-    if (gridLoading() || gridErrorMessage()) return false;
-    return visibleEvents().length === 0;
+    if (!search.searchActive()) {
+      if (baselineLoading() || baselineErrorMessage()) return false;
+      return baselineEvents().length === 0;
+    }
+    if (search.searchLoading() || search.searchError()) return false;
+    return search.searchResults().length === 0;
   });
 
   const trimmedQuery = createMemo(() => search.searchQuery().trim());
-  const showHero = createMemo(() => !search.searchActive());
+  const showHero = createMemo(() => !searchView());
 
   return (
     <div
-      class={`landing-page ${search.searchActive() ? 'landing-page--search' : ''}`}
+      class={`landing-page ${searchView() ? 'landing-page--search' : ''}`}
     >
       <Header
-        searchActive={search.searchActive()}
+        searchActive={searchView()}
         onPublish={handlePublishClick}
         onPrivacySettings={consent.openConsentModal}
       />
@@ -145,7 +160,7 @@ function Landing() {
         submitDisabled={!search.searchReady()}
       />
 
-      <main class={`landing-main ${search.searchActive() ? 'landing-main--search' : ''}`}>
+      <main class={`landing-main ${searchView() ? 'landing-main--search' : ''}`}>
         <Show when={showHero()}>
           <LandingHero onExplore={handleHeroExplore} onPublish={handlePublishClick} />
 
@@ -161,11 +176,15 @@ function Landing() {
         <LandingEventsSection
           events={visibleEvents()}
           gridLoading={gridLoading()}
-          gridErrorMessage={gridErrorMessage()}
+          baselineErrorMessage={baselineErrorMessage()}
+          searchErrorMessage={searchErrorMessage()}
           showEmptyState={showEmptyState()}
           searchActive={search.searchActive()}
+          searchView={searchView()}
+          searchLoading={search.searchLoading()}
+          searchAnimating={search.searchAnimating()}
           searchQuery={trimmedQuery()}
-          searchCount={visibleEvents().length}
+          searchCount={search.searchResults().length}
           onClearSearch={search.handleSearchClear}
           emptyMessage={search.searchActive() ? SEARCH_EMPTY_MESSAGE : undefined}
           skeletonCount={GRID_SKELETON_COUNT}
@@ -212,7 +231,6 @@ function Landing() {
         open={onboarding.showOnboardingModal()}
         onOpenChange={onboarding.handleOnboardingOpenChange}
       />
-      <LoginModal open={publishFlow.showLoginModal()} onOpenChange={handleLoginModalChange} />
       <UploadModal open={publishFlow.showUploadModal()} onOpenChange={publishFlow.setShowUploadModal} />
     </div>
   );

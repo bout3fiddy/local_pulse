@@ -7,6 +7,8 @@ import {
   renderSpotifyEmbed,
   renderYouTubeEmbed,
   SPOTIFY_COMPACT_HEIGHT,
+  SPOTIFY_EMBED_PLACEHOLDER_LABEL,
+  SPOTIFY_ENTITY_HEIGHT,
   SPOTIFY_FULL_HEIGHT,
 } from './embeds';
 
@@ -146,29 +148,26 @@ describe('normalizeSpotifyUrl', () => {
 describe('renderSpotifyEmbed', () => {
   const testUrl = 'https://open.spotify.com/artist/0k17h0D3J5VfsdmQ1iZtE9';
 
-  it('renders full-height embed by default', () => {
+  it('renders a deferred embed placeholder by default', () => {
     const result = renderSpotifyEmbed(testUrl);
 
-    expect(result).toContain(`height="${SPOTIFY_FULL_HEIGHT}"`);
     expect(result).toContain('expanded-spotify-embed');
-    expect(result).not.toContain('expanded-spotify-embed--compact');
-    expect(result).not.toContain('allowfullscreen');
-    expect(result).toContain('fullscreen');
+    expect(result).toContain('expanded-spotify-embed--deferred');
+    expect(result).toContain('spotify-embed-trigger');
+    expect(result).toContain('data-embed-url=');
+    expect(result).toContain(SPOTIFY_EMBED_PLACEHOLDER_LABEL);
   });
 
-  it('renders full-height embed when compact is false', () => {
+  it('renders deferred embed when compact is false', () => {
     const result = renderSpotifyEmbed(testUrl, { compact: false });
 
-    expect(result).toContain(`height="${SPOTIFY_FULL_HEIGHT}"`);
     expect(result).not.toContain('expanded-spotify-embed--compact');
   });
 
-  it('renders compact embed when compact is true', () => {
+  it('renders compact deferred embed when compact is true', () => {
     const result = renderSpotifyEmbed(testUrl, { compact: true });
 
-    expect(result).toContain(`height="${SPOTIFY_COMPACT_HEIGHT}"`);
     expect(result).toContain('expanded-spotify-embed--compact');
-    expect(result).not.toContain('allowfullscreen');
   });
 
   it('returns empty string for invalid URL', () => {
@@ -183,6 +182,10 @@ describe('renderSpotifyEmbed', () => {
 
   it('full embed has correct height of 352px', () => {
     expect(SPOTIFY_FULL_HEIGHT).toBe(352);
+  });
+
+  it('entity embed has correct height of 152px', () => {
+    expect(SPOTIFY_ENTITY_HEIGHT).toBe(152);
   });
 });
 

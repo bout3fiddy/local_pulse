@@ -4,11 +4,12 @@ import AuthPanel from '@/components/AuthPanel';
 
 interface AuthPopoverProps {
   trigger: JSX.Element;
+  onOpenChange?: (open: boolean) => void;
 }
 
 function AuthPopover(props: AuthPopoverProps) {
   return (
-    <Popover gutter={20} placement="bottom-end">
+    <Popover gutter={20} placement="bottom-end" onOpenChange={props.onOpenChange}>
       <Popover.Trigger class="auth-popover-trigger" as="div">
         {props.trigger}
       </Popover.Trigger>

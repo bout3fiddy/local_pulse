@@ -1,5 +1,4 @@
-import { buildSpotifyEmbedUrl } from './embeds';
-import { escapeHtml } from './utils';
+import { renderSpotifyEmbed } from './embeds';
 import type { Entity } from '@/types/event';
 
 export function normalizeToAnchorId(name: string): string {
@@ -19,23 +18,19 @@ export function findEntityCardForPerformer(
 }
 
 export function createSpotifyEmbedElement(spotifyUrl: string, performerName: string): HTMLElement | null {
-  const embedUrl = buildSpotifyEmbedUrl(spotifyUrl, '0');
-  if (!embedUrl) return null;
+  const html = renderSpotifyEmbed(spotifyUrl);
+  if (!html) return null;
 
-  const embedContainer = document.createElement('div');
-  embedContainer.className = 'expanded-spotify-embed';
-  // Escape both embedUrl and performerName to prevent XSS via attribute injection
-  embedContainer.innerHTML = `
-    <iframe
-      src="${escapeHtml(embedUrl)}"
-      width="100%"
-      height="152"
-      frameborder="0"
-      allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-      loading="lazy"
-      title="Spotify - ${escapeHtml(performerName)}"
-    ></iframe>
-  `.trim();
+  const wrapper = document.createElement('div');
+  wrapper.innerHTML = html;
+  const embedContainer = wrapper.firstElementChild as HTMLElement | null;
+  if (!embedContainer) return null;
+
+  embedContainer.classList.add('expanded-spotify-embed--entity');
+  const trigger = embedContainer.querySelector('.spotify-embed-trigger');
+  if (trigger) {
+    trigger.textContent = `Listen to ${performerName}`;
+  }
 
   return embedContainer;
 }

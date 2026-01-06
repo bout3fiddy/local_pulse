@@ -25,17 +25,14 @@ describe('events api', () => {
     apiMock.delete.mockReset();
   });
 
-  it('attaches auth header for search events', async () => {
+  it('does not attach auth header for search events', async () => {
     apiMock.post.mockResolvedValueOnce({ events: [], count: 0, has_more: false });
 
-    await searchEvents({ query: 'jazz', limit: 10 }, 'token-123');
+    await searchEvents({ query: 'jazz', limit: 10 });
 
     expect(apiMock.post).toHaveBeenCalledWith(
       '/events/search',
-      { query: 'jazz', limit: 10 },
-      expect.objectContaining({
-        headers: { Authorization: 'Bearer token-123' },
-      })
+      { query: 'jazz', limit: 10 }
     );
   });
 

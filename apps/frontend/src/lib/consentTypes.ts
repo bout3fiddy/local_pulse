@@ -5,7 +5,6 @@ export interface ConsentPreferences {
   timestamp: string;
   essential: true;
   analytics: AnalyticsLevel;
-  location: boolean;
 }
 
 export interface ConsentStatusResponse {
@@ -14,5 +13,4 @@ export interface ConsentStatusResponse {
 
 export interface ConsentUpdateRequest {
   analytics: AnalyticsLevel;
-  location: boolean;
 }

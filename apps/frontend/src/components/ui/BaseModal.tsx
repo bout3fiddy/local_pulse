@@ -1,6 +1,5 @@
 import { Dialog } from '@kobalte/core/dialog';
 import { Show, type JSX } from 'solid-js';
-import { CloseIcon } from '@/components/icons';
 
 type ModalSize = 'sm' | 'md' | 'lg' | 'xl';
 
@@ -8,6 +7,7 @@ interface BaseModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
+  titleSuffix?: string;
   description?: string;
   children: JSX.Element;
   footer?: JSX.Element;
@@ -60,13 +60,15 @@ function BaseModal(props: BaseModalProps) {
             <div class={headerClasses()}>
               <Dialog.Title class="font-mono text-sm font-bold uppercase tracking-wider text-accent-gold">
                 {props.title}
+                <Show when={props.titleSuffix}>
+                  <span class="ml-2 font-normal normal-case text-fg-secondary">{props.titleSuffix}</span>
+                </Show>
               </Dialog.Title>
               <Dialog.CloseButton
                 onClick={handleClose}
-                class="text-fg-secondary transition-colors hover:text-accent-red"
-              >
-                <CloseIcon class="h-5 w-5" />
-              </Dialog.CloseButton>
+                class="close-btn"
+                aria-label="Close"
+              />
             </div>
 
             <Show when={props.description}>
