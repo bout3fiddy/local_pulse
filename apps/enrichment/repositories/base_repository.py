@@ -173,7 +173,3 @@ class StatusUpdater:
             await conn.execute(query, status, poster_id)
 
         logger.info(f"Poster status updated to: {status}")
-
-
-# Keep StatusUpdateMixin as deprecated alias for backward compatibility during migration
-StatusUpdateMixin = StatusUpdater

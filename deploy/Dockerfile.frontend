@@ -23,7 +23,7 @@ RUN pip install --no-cache-dir \
 COPY apps/__init__.py ./apps/__init__.py
 COPY apps/shared/ ./apps/shared/
 
-# Copy enrichment modules needed by edit routes (GooglePlacesExtractor, SpotifyExtractor)
+# Copy enrichment modules needed by edit routes (GooglePlacesAutocompleteExtractor, SpotifyExtractor)
 # TODO: Refactor to move shared extractors to apps/shared/extractors/ to remove this coupling
 COPY apps/enrichment/__init__.py ./apps/enrichment/__init__.py
 COPY apps/enrichment/extractors/ ./apps/enrichment/extractors/

@@ -88,19 +88,19 @@ vi.mock('@/components/SearchModal', () => ({
     query: string;
     onInput: (value: string) => void;
     onSubmit: () => void;
-  }) =>
-    props.open ? (
-      <div>
-        <input
-          aria-label="Search modal input"
-          value={props.query}
-          onInput={(event) => props.onInput(event.currentTarget.value)}
-        />
-        <button type="button" onClick={() => props.onSubmit()}>
-          Submit search
-        </button>
-      </div>
-    ) : null,
+  }) => (
+    <div>
+      <input
+        aria-label="Search modal input"
+        value={props.query}
+        onInput={(event) => props.onInput(event.currentTarget.value)}
+      />
+      <button type="button" onClick={() => props.onSubmit()}>
+        Submit search
+      </button>
+      <span data-open={props.open ? 'true' : 'false'} />
+    </div>
+  ),
 }));
 
 vi.mock('@/components/ConsentModal', () => ({
@@ -165,7 +165,7 @@ const buildEvent = (posterId: string, title: string): EventSummary => ({
   rejection_details: null,
 });
 
-describe.skip('Landing', () => {
+describe('Landing', () => {
   beforeEach(() => {
     mockFetchEvents.mockReset();
     mockSearchEvents.mockReset();

@@ -1,15 +1,15 @@
 """
-Tests for BaseRepository and StatusUpdateMixin.
+Tests for BaseRepository.
 
 These tests verify the core database operation helpers work correctly
 and properly handle connection acquisition and transactions.
 """
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from apps.enrichment.repositories.base_repository import BaseRepository, StatusUpdateMixin
+from apps.enrichment.repositories.base_repository import BaseRepository
 
 
 class TestBaseRepository:
@@ -163,53 +163,6 @@ class TestBaseRepository:
             assert yielded_conn is conn
 
         mock_pool.acquire.assert_called_once()
-
-
-class TestStatusUpdateMixin:
-    """Tests for StatusUpdateMixin (used with BaseRepository)."""
-
-    @pytest.fixture
-    def mock_pool(self) -> MagicMock:
-        """Create a mock database pool."""
-        pool = MagicMock()
-        conn = AsyncMock()
-
-        acquire_cm = AsyncMock()
-        acquire_cm.__aenter__.return_value = conn
-        acquire_cm.__aexit__.return_value = None
-        pool.acquire.return_value = acquire_cm
-
-        return pool
-
-    @pytest.fixture
-    def repository_with_mixin(self, mock_pool: MagicMock):
-        """Create a repository class that uses both BaseRepository and the mixin."""
-
-        class TestRepository(BaseRepository, StatusUpdateMixin):
-            pass
-
-        return TestRepository(mock_pool)
-
-    @pytest.mark.asyncio
-    async def test_update_poster_status_uses_execute_method(
-        self, repository_with_mixin, mock_pool: MagicMock
-    ) -> None:
-        """Update_poster_status should use BaseRepository.execute() method."""
-        conn = mock_pool.acquire.return_value.__aenter__.return_value
-
-        await repository_with_mixin.update_poster_status("test-poster-id", "enriched")
-
-        mock_pool.acquire.assert_called_once()
-        conn.execute.assert_awaited_once()
-
-        call_args = conn.execute.call_args
-        query = call_args[0][0]
-        assert "UPDATE posters" in query
-        assert "SET status = $1" in query
-        assert "updated_at = NOW()" in query
-        assert "WHERE poster_id = $2" in query
-        assert call_args[0][1] == "enriched"
-        assert call_args[0][2] == "test-poster-id"
 
 
 class TestRepositoryIntegration:

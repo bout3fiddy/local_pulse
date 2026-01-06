@@ -1,25 +1,15 @@
 """
-Slug Service - URL-friendly slug generation and collision resolution.
+Slug Service - URL-friendly slug generation and parsing.
 
-Pure functions for creating slugs from text and resolving slug collisions
-when multiple events share the same title and city.
+Pure functions for creating slugs from text and parsing event slug suffixes.
 """
 
-import logging
 import re
 import unicodedata
-from typing import Any
 
-from apps.shared.constants import (
-    HEX_ID_LENGTH,
-    MAX_SLUG_SUFFIX_ATTEMPTS,
-    SLUG_MIN_PARTS,
-    SLUG_MIN_PARTS_WITH_COUNTER,
-)
+from apps.shared.constants import HEX_ID_LENGTH, SLUG_MIN_PARTS, SLUG_MIN_PARTS_WITH_COUNTER
 
-logger = logging.getLogger(__name__)
-
-__all__ = ["create_slug", "compute_resolved_slugs", "parse_event_slug"]
+__all__ = ["create_slug", "parse_event_slug"]
 
 UUID_PATTERN = re.compile(
     r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
@@ -85,76 +75,6 @@ def create_slug(text: str, max_length: int = 50) -> str:
         text = text[:max_length].rstrip("-")
 
     return text
-
-
-def compute_resolved_slugs(
-    events: Any,
-) -> tuple[dict[str, str], dict[tuple[str | None, str], list[str]]]:
-    """
-    Compute collision-resolved slugs for all events.
-
-    When multiple events share the same title and city, their slugs are made
-    unique by appending a poster_id suffix (e.g., "event-title-12345678").
-    This ensures each event has a unique URL path.
-
-    @type events: list
-    @param events: List of event summary objects with poster_id, title, venue_city
-
-    @rtype: tuple[dict[str, str], dict[tuple[str | None, str], list[str]]]
-    @return: Tuple of (resolved_slugs dict, slug_usage dict)
-        - resolved_slugs: Dictionary mapping poster_id -> resolved event slug
-        - slug_usage: Dictionary mapping (city_slug, event_slug) -> list of poster_ids
-    """
-    # Key: (city_slug, event_slug) tuple, Value: list of poster_ids using this slug
-    slug_usage: dict[tuple[str | None, str], list[str]] = {}
-    # Map poster_id -> resolved event slug
-    resolved_slugs: dict[str, str] = {}
-
-    for event in events:
-        # Generate base slug from title
-        event_slug = create_slug(event.title)
-        city_slug = None
-
-        # Extract city slug if available
-        if event.venue_city:
-            city_slug = create_slug(event.venue_city)
-
-        # Check for slug collision
-        slug_key = (city_slug, event_slug)
-        if slug_key in slug_usage:
-            # Collision detected - append poster_id suffix for uniqueness
-            slug_usage[slug_key].append(event.poster_id)
-
-            # Generate unique slug by appending poster_id suffix
-            poster_suffix = event.poster_id[:8]
-            event_slug_unique = f"{event_slug}-{poster_suffix}"
-            unique_slug_key = (city_slug, event_slug_unique)
-            suffix_counter = 1
-
-            # If the unique slug is also taken (rare but possible), append counter
-            while unique_slug_key in slug_usage:
-                event_slug_unique = f"{event_slug}-{poster_suffix}-{suffix_counter}"
-                unique_slug_key = (city_slug, event_slug_unique)
-                suffix_counter += 1
-                if suffix_counter > MAX_SLUG_SUFFIX_ATTEMPTS:  # Safety limit
-                    logger.error(
-                        f"Unable to generate unique slug after 1000 attempts for "
-                        f"poster_id {event.poster_id}. This should never happen."
-                    )
-                    raise RuntimeError(f"Failed to generate unique slug for {event.poster_id}")
-
-            # Track the unique slug
-            slug_key = unique_slug_key
-            slug_usage[slug_key] = [event.poster_id]
-        else:
-            # First use of this slug combination
-            slug_usage[slug_key] = [event.poster_id]
-            event_slug_unique = event_slug
-
-        # Store resolved slug for this poster_id
-        resolved_slugs[event.poster_id] = event_slug_unique
-
-    return resolved_slugs, slug_usage
 
 
 def parse_event_slug(event_slug: str) -> tuple[str, str | None]:

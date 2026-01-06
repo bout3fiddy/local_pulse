@@ -1,11 +1,6 @@
 """Tests for slug_service - URL slug generation utilities."""
 
-from dataclasses import dataclass
-
-import pytest
-
 from apps.frontend.services.slug_service import (
-    compute_resolved_slugs,
     create_slug,
     parse_event_slug,
 )
@@ -54,94 +49,6 @@ class TestCreateSlug:
     def test_preserves_numbers(self):
         assert create_slug("Event 2024") == "event-2024"
         assert create_slug("80s Night") == "80s-night"
-
-
-@dataclass
-class MockEvent:
-    """Mock event for testing compute_resolved_slugs."""
-
-    poster_id: str
-    title: str
-    venue_city: str | None = None
-
-
-class TestComputeResolvedSlugs:
-    """Tests for compute_resolved_slugs function."""
-
-    def test_single_event_no_collision(self):
-        events = [MockEvent(poster_id="abc123", title="Summer Festival", venue_city="Amsterdam")]
-
-        slugs, usage = compute_resolved_slugs(events)
-
-        assert slugs["abc123"] == "summer-festival"
-        assert len(usage) == 1
-
-    def test_different_titles_no_collision(self):
-        events = [
-            MockEvent(poster_id="abc123", title="Summer Festival", venue_city="Amsterdam"),
-            MockEvent(poster_id="def456", title="Winter Concert", venue_city="Amsterdam"),
-        ]
-
-        slugs, usage = compute_resolved_slugs(events)
-
-        assert slugs["abc123"] == "summer-festival"
-        assert slugs["def456"] == "winter-concert"
-
-    def test_same_title_different_city_no_collision(self):
-        events = [
-            MockEvent(poster_id="abc123", title="Summer Festival", venue_city="Amsterdam"),
-            MockEvent(poster_id="def456", title="Summer Festival", venue_city="Rotterdam"),
-        ]
-
-        slugs, usage = compute_resolved_slugs(events)
-
-        assert slugs["abc123"] == "summer-festival"
-        assert slugs["def456"] == "summer-festival"
-
-    def test_collision_appends_poster_id(self):
-        events = [
-            MockEvent(poster_id="abc12345-full-id", title="Summer Festival", venue_city="Amsterdam"),
-            MockEvent(poster_id="def45678-full-id", title="Summer Festival", venue_city="Amsterdam"),
-        ]
-
-        slugs, usage = compute_resolved_slugs(events)
-
-        assert slugs["abc12345-full-id"] == "summer-festival"
-        assert slugs["def45678-full-id"] == "summer-festival-def45678"
-
-    def test_multiple_collisions(self):
-        events = [
-            MockEvent(poster_id="aaa11111", title="Event", venue_city="City"),
-            MockEvent(poster_id="bbb22222", title="Event", venue_city="City"),
-            MockEvent(poster_id="ccc33333", title="Event", venue_city="City"),
-        ]
-
-        slugs, usage = compute_resolved_slugs(events)
-
-        assert slugs["aaa11111"] == "event"
-        assert "aaa11111" not in slugs["bbb22222"]
-        assert "bbb22222" in slugs["bbb22222"]
-        assert "ccc33333" in slugs["ccc33333"]
-
-    def test_no_city_still_works(self):
-        events = [
-            MockEvent(poster_id="abc123", title="Festival", venue_city=None),
-        ]
-
-        slugs, usage = compute_resolved_slugs(events)
-
-        assert slugs["abc123"] == "festival"
-
-    def test_collision_without_city(self):
-        events = [
-            MockEvent(poster_id="abc12345", title="Festival", venue_city=None),
-            MockEvent(poster_id="def67890", title="Festival", venue_city=None),
-        ]
-
-        slugs, usage = compute_resolved_slugs(events)
-
-        assert slugs["abc12345"] == "festival"
-        assert "def67890" in slugs["def67890"]
 
 
 class TestParseEventSlug:

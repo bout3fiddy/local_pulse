@@ -7,12 +7,14 @@ from types import SimpleNamespace
 from typing import Any, Callable
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import pytest
-
 TEST_SUPABASE_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
 os.environ.setdefault("SUPABASE_DATABASE_URL", TEST_SUPABASE_DATABASE_URL)
 
+import pytest
+
+import apps.frontend.database as database_module
 from apps.frontend.database import Database
+from apps.frontend.repositories.profile_repository import _UNSET
 
 MOCK_FILE_PATH = "file.jpg"
 SEARCH_QUERY = "techno"
@@ -52,6 +54,42 @@ def make_row() -> Callable[[str, str, str | None], dict[str, Any]]:
     return _make_row
 
 
+def test_initialize_repositories_sets_instances() -> None:
+    database = Database()
+    pool = MagicMock()
+    database.pool = pool
+
+    database._initialize_repositories()
+
+    assert database._event_queries is not None
+    assert database._poster_repo is not None
+    assert database._like_repo is not None
+    assert database._profile_repo is not None
+    assert database._consent_repo is not None
+    assert database._search_telemetry_repo is not None
+
+
+def test_ensure_repositories_initializes_missing() -> None:
+    database = Database()
+    database.pool = MagicMock()
+    database._event_queries = None
+    database._poster_repo = None
+    database._like_repo = None
+    database._profile_repo = None
+    database._consent_repo = None
+    database._search_telemetry_repo = None
+    called = {"initialized": False}
+
+    def _initialize() -> None:
+        called["initialized"] = True
+
+    database._initialize_repositories = _initialize  # type: ignore[assignment]
+
+    database._ensure_repositories()
+
+    assert called["initialized"] is True
+
+
 @pytest.mark.asyncio
 async def test_get_all_events_filters_city_and_genre(db: Database) -> None:
     event_queries = db._event_queries
@@ -73,6 +111,17 @@ async def test_get_all_events_filters_city_and_genre(db: Database) -> None:
     assert kwargs["event_type"] == "music"
     assert kwargs["venue"] == "paradiso"
     assert kwargs["genre_tags"] == ["techno", "jazz"]
+
+
+@pytest.mark.asyncio
+async def test_get_all_events_clears_empty_genre_tags(db: Database) -> None:
+    event_queries = db._event_queries
+    event_queries.fetch_event_rows = AsyncMock(return_value=[])
+
+    await db.get_all_events(genre=" , ")
+
+    kwargs = event_queries.fetch_event_rows.await_args.kwargs
+    assert kwargs["genre_tags"] is None
 
 
 @pytest.mark.asyncio
@@ -165,6 +214,33 @@ async def test_toggle_like_deletes_when_liked(db: Database) -> None:
 
 
 @pytest.mark.asyncio
+async def test_create_like_returns_record(db: Database) -> None:
+    db._like_repo.create_like = AsyncMock(return_value={"id": "like-1"})
+
+    result = await db.create_like("user-1", "poster-1")
+
+    assert result == {"id": "like-1"}
+
+
+@pytest.mark.asyncio
+async def test_delete_like_returns_true(db: Database) -> None:
+    db._like_repo.delete_like = AsyncMock(return_value=True)
+
+    result = await db.delete_like("user-1", "poster-1")
+
+    assert result is True
+
+
+@pytest.mark.asyncio
+async def test_get_poster_like_count_returns_value(db: Database) -> None:
+    db._like_repo.fetch_like_count = AsyncMock(return_value=4)
+
+    result = await db.get_poster_like_count("poster-1")
+
+    assert result == 4
+
+
+@pytest.mark.asyncio
 async def test_connect_skips_when_visual_mode() -> None:
     database = Database()
     database._visual_test_mode = True
@@ -185,6 +261,48 @@ async def test_connect_requires_database_url() -> None:
     with patch("apps.frontend.database.settings", missing_settings):
         with pytest.raises(ValueError, match="SUPABASE_DATABASE_URL"):
             await database.connect()
+
+
+@pytest.mark.asyncio
+async def test_connect_uses_default_pool_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_pool = MagicMock()
+
+    async def _create_pool(url: str, **kwargs: Any) -> MagicMock:
+        fake_pool.kwargs = kwargs
+        return fake_pool
+
+    monkeypatch.setattr(database_module.asyncpg, "create_pool", AsyncMock(side_effect=_create_pool))
+    monkeypatch.setattr(Database, "_initialize_repositories", lambda self: None)
+    regular_settings = SimpleNamespace(database_url="postgresql://local/dev", visual_test_mode=False)
+    monkeypatch.setattr(database_module, "settings", regular_settings)
+
+    database = Database()
+    await database.connect()
+
+    assert database.pool is fake_pool
+    assert "statement_cache_size" not in fake_pool.kwargs
+
+
+@pytest.mark.asyncio
+async def test_connect_logs_and_raises_on_failure(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level("ERROR")
+    monkeypatch.setattr(
+        database_module.asyncpg, "create_pool", AsyncMock(side_effect=RuntimeError("boom"))
+    )
+    monkeypatch.setattr(
+        database_module,
+        "settings",
+        SimpleNamespace(database_url="postgresql://local/dev", visual_test_mode=False),
+    )
+
+    database = Database()
+
+    with pytest.raises(RuntimeError, match="boom"):
+        await database.connect()
+
+    assert "Failed to connect to database" in caplog.text
 
 
 def test_get_poster_url_returns_empty_on_error(db: Database) -> None:
@@ -247,10 +365,42 @@ async def test_get_event_detail_returns_none_when_missing(db: Database) -> None:
 
 
 @pytest.mark.asyncio
+async def test_get_event_detail_returns_mock_in_visual_mode() -> None:
+    database = Database()
+    database._visual_test_mode = True
+
+    detail = await database.get_event_detail(POSTER_ID)
+
+    assert detail is not None
+    assert detail.poster.poster_id == POSTER_ID
+
+
+@pytest.mark.asyncio
 async def test_get_events_batch_returns_empty_for_no_ids(db: Database) -> None:
     result = await db.get_events_batch([])
 
     assert result == {}
+
+
+@pytest.mark.asyncio
+async def test_get_events_batch_returns_mock_in_visual_mode() -> None:
+    database = Database()
+    database._visual_test_mode = True
+
+    results = await database.get_events_batch(["p1", "p2"])
+
+    assert set(results.keys()) == {"p1", "p2"}
+    assert results["p1"].poster.poster_id == "p1"
+
+
+@pytest.mark.asyncio
+async def test_get_events_batch_returns_empty_when_no_rows(db: Database) -> None:
+    db._ensure_repositories = lambda: None  # type: ignore[assignment]
+    db._event_queries.fetch_poster_rows_batch = AsyncMock(return_value=[])
+
+    results = await db.get_events_batch(["p1"])
+
+    assert results == {}
 
 
 @pytest.mark.asyncio
@@ -267,6 +417,42 @@ async def test_verify_poster_ownership_matches_case_insensitive(db: Database) ->
     db._poster_repo.fetch_metadata = AsyncMock(return_value={"uploaded_by": USER_EMAIL.upper()})
 
     result = await db.verify_poster_ownership(POSTER_ID, USER_EMAIL)
+
+    assert result is True
+
+
+@pytest.mark.asyncio
+async def test_verify_poster_ownership_returns_false_when_missing_poster(db: Database) -> None:
+    db._poster_repo.fetch_metadata = AsyncMock(return_value=None)
+
+    result = await db.verify_poster_ownership(POSTER_ID, USER_EMAIL)
+
+    assert result is False
+
+
+@pytest.mark.asyncio
+async def test_get_user_profile_returns_profile(db: Database) -> None:
+    db._profile_repo.fetch_profile = AsyncMock(return_value={"id": "user-1"})
+
+    result = await db.get_user_profile("user-1")
+
+    assert result == {"id": "user-1"}
+
+
+@pytest.mark.asyncio
+async def test_get_poster_metadata_returns_record(db: Database) -> None:
+    db._poster_repo.fetch_metadata = AsyncMock(return_value={"poster_id": POSTER_ID})
+
+    result = await db.get_poster_metadata(POSTER_ID)
+
+    assert result == {"poster_id": POSTER_ID}
+
+
+@pytest.mark.asyncio
+async def test_delete_poster_calls_repo(db: Database) -> None:
+    db._poster_repo.delete_poster = AsyncMock(return_value=True)
+
+    result = await db.delete_poster(POSTER_ID)
 
     assert result is True
 
@@ -298,3 +484,251 @@ async def test_get_all_events_returns_mock_in_visual_mode() -> None:
     events = await database.get_all_events()
 
     assert events
+
+
+def test_ensure_repositories_requires_pool() -> None:
+    database = Database()
+    database.pool = None
+
+    with pytest.raises(RuntimeError):
+        database._ensure_repositories()
+
+
+@pytest.mark.asyncio
+async def test_connect_configures_supabase_pool(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_pool = MagicMock()
+
+    async def _create_pool(url: str, **kwargs: Any) -> MagicMock:
+        fake_pool.kwargs = kwargs
+        return fake_pool
+
+    monkeypatch.setattr(
+        database_module.asyncpg,
+        "create_pool",
+        AsyncMock(side_effect=_create_pool),
+    )
+    monkeypatch.setattr(Database, "_initialize_repositories", lambda self: None)
+    supabase_settings = SimpleNamespace(
+        database_url="postgresql://something.supabase.co/postgres",
+        visual_test_mode=False,
+    )
+    monkeypatch.setattr(database_module, "settings", supabase_settings)
+
+    database = Database()
+    await database.connect()
+
+    assert database.pool is fake_pool
+    assert fake_pool.kwargs["statement_cache_size"] == 0
+
+
+@pytest.mark.asyncio
+async def test_disconnect_resets_repositories() -> None:
+    class DummyPool:
+        def __init__(self) -> None:
+            self.closed = False
+
+        async def close(self) -> None:
+            self.closed = True
+
+    database = Database()
+    pool = DummyPool()
+    database.pool = pool
+    database._event_queries = object()
+    database._poster_repo = object()
+    database._like_repo = object()
+    database._profile_repo = object()
+    database._consent_repo = object()
+    database._search_telemetry_repo = object()
+
+    await database.disconnect()
+
+    assert pool.closed is True
+    assert database.pool is None
+    assert database._event_queries is None
+
+
+@pytest.mark.asyncio
+async def test_get_events_batch_limits_to_ten(monkeypatch: pytest.MonkeyPatch) -> None:
+    db = Database()
+    db._visual_test_mode = False
+    db._ensure_repositories = lambda: None  # type: ignore[assignment]
+    db.get_poster_url = lambda path: f"url-{path}"
+
+    poster_rows = [
+        {"poster_id": str(i), "file_path": f"f{i}.jpg", "search_blob": {"title": f"T{i}"}}
+        for i in range(12)
+    ]
+    entity_rows: list[dict[str, Any]] = []
+
+    event_queries = MagicMock()
+    event_queries.fetch_poster_rows_batch = AsyncMock(return_value=poster_rows[:10])
+    event_queries.fetch_entity_rows_batch = AsyncMock(return_value=entity_rows)
+    db._event_queries = event_queries
+
+    monkeypatch.setattr(
+        database_module,
+        "build_event_detail_from_search_blob",
+        lambda poster_row, entity_rows, poster_url=None: {"id": poster_row["poster_id"]},
+    )
+
+    results = await db.get_events_batch([str(i) for i in range(12)])
+
+    assert len(results) == 10
+    event_queries.fetch_poster_rows_batch.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_get_event_detail_uses_owner_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
+    db = Database()
+    db._visual_test_mode = False
+    db._ensure_repositories = lambda: None  # type: ignore[assignment]
+
+    event_queries = MagicMock()
+    event_queries.fetch_poster_row = AsyncMock(return_value=None)
+    event_queries.fetch_owner_poster_row = AsyncMock(
+        return_value={"poster_id": POSTER_ID, "file_path": "p.jpg", "search_blob": {"title": "T"}}
+    )
+    event_queries.fetch_entity_rows = AsyncMock(return_value=[])
+    db._event_queries = event_queries
+    db.get_poster_url = lambda path: path
+
+    monkeypatch.setattr(
+        database_module,
+        "build_event_detail_from_search_blob",
+        lambda poster_row, entity_rows, poster_url=None: {"id": poster_row["poster_id"]},
+    )
+
+    result = await db.get_event_detail(POSTER_ID, owner_email=USER_EMAIL)
+
+    assert result == {"id": POSTER_ID}
+
+
+def test_row_matches_slug_city_optional(
+    db: Database, make_row: Callable[[str, str, str | None], dict[str, Any]]
+) -> None:
+    row = make_row("poster-1", "Cool Show", None)
+    assert db._row_matches_slug(row, "", "cool-show") is True
+
+
+def test_row_matches_slug_city_mismatch(
+    db: Database, make_row: Callable[[str, str, str | None], dict[str, Any]]
+) -> None:
+    row = make_row("poster-1", "Cool Show", "Rotterdam")
+    assert db._row_matches_slug(row, "amsterdam", "cool-show") is False
+
+
+def test_extract_city_from_row_address_components_old(db: Database) -> None:
+    row = {
+        "venue_google_places_text": {
+            "address_components": [
+                {"types": ["locality"], "longText": None, "long_name": "Lisbon"},
+            ]
+        }
+    }
+
+    assert db._extract_city_from_row(row, None) == "Lisbon"
+
+
+def test_extract_city_from_row_uses_address_string(db: Database) -> None:
+    row = {
+        "venue_google_places_text": {"address": "123 Main St, 10115 Berlin"},
+    }
+
+    assert db._extract_city_from_row(row, None) == "Berlin"
+
+
+@pytest.mark.asyncio
+async def test_create_or_update_profile_branches(monkeypatch: pytest.MonkeyPatch) -> None:
+    db = Database()
+    db._ensure_repositories = lambda: None  # type: ignore[assignment]
+    captured: list[tuple[Any, ...]] = []
+
+    async def _upsert(user_id: str, email: str, display_name: str | None, avatar: object) -> dict[str, Any]:
+        captured.append((user_id, email, display_name, avatar))
+        return {"display_name": display_name, "avatar_url": avatar if avatar is not _UNSET else None}
+
+    db._profile_repo = SimpleNamespace(upsert_profile=_upsert)
+
+    await db.create_or_update_profile("u1", "a@b.com", display_name="Name", avatar_url="path.jpg")
+    await db.create_or_update_profile("u1", "a@b.com", display_name=None, avatar_url=None, clear_avatar=True)
+    await db.create_or_update_profile("u1", "a@b.com", display_name=None, avatar_url=None, clear_avatar=False)
+
+    assert captured[0][3] == "path.jpg"
+    assert captured[1][3] is None
+    assert captured[2][3] is _UNSET
+
+
+@pytest.mark.asyncio
+async def test_get_user_likes_formats_rows(db: Database) -> None:
+    db._ensure_repositories = lambda: None  # type: ignore[assignment]
+    db._like_repo.fetch_user_likes = AsyncMock(
+        return_value=[
+            {
+                "poster_id": "p1",
+                "search_blob": {"title": "Title", "event_datetime": "2024-01-01", "venue_address": "Addr"},
+                "liked_at": "2024-01-02",
+            }
+        ]
+    )
+
+    results = await db.get_user_likes("user-1")
+
+    assert results == [
+        {
+            "poster_id": "p1",
+            "title": "Title",
+            "event_datetime": "2024-01-01",
+            "location": "Addr",
+            "liked_at": "2024-01-02",
+        }
+    ]
+
+
+@pytest.mark.asyncio
+async def test_record_consent_calls_repo(db: Database) -> None:
+    db._ensure_repositories = lambda: None  # type: ignore[assignment]
+    db._consent_repo.insert_consent_record = AsyncMock(return_value={"id": 1})
+
+    result = await db.record_consent({"foo": "bar"})
+
+    assert result == {"id": 1}
+
+
+@pytest.mark.asyncio
+async def test_fetch_consent_by_token_hash_returns_record(db: Database) -> None:
+    db._ensure_repositories = lambda: None  # type: ignore[assignment]
+    db._consent_repo.fetch_by_token_hash = AsyncMock(return_value={"id": 2})
+
+    result = await db.fetch_consent_by_token_hash("token-hash")
+
+    assert result == {"id": 2}
+
+
+@pytest.mark.asyncio
+async def test_record_product_telemetry_calls_repo(db: Database) -> None:
+    db._ensure_repositories = lambda: None  # type: ignore[assignment]
+    called: dict[str, Any] = {}
+
+    async def _insert(payload: dict[str, Any]) -> None:
+        called["payload"] = payload
+
+    db._search_telemetry_repo.insert_telemetry = _insert
+
+    await db.record_product_telemetry({"event_name": "x"})
+
+    assert called["payload"]["event_name"] == "x"
+
+
+@pytest.mark.asyncio
+async def test_delete_telemetry_by_anon_id_calls_repo(db: Database) -> None:
+    db._ensure_repositories = lambda: None  # type: ignore[assignment]
+    called: dict[str, Any] = {}
+
+    async def _delete(anon_id: str) -> None:
+        called["anon_id"] = anon_id
+
+    db._search_telemetry_repo.delete_by_anon_id = _delete
+
+    await db.delete_telemetry_by_anon_id("anon-1")
+
+    assert called["anon_id"] == "anon-1"

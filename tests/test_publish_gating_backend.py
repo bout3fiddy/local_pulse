@@ -23,15 +23,15 @@ async def test_upload_poster_marks_published_false_for_drafts() -> None:
         message="ok",
     )
 
-    async def dummy_context(*_: object):
-        class _Ctx:
-            async def __aenter__(self) -> str:
-                return "/tmp/poster.png"
+    class DummyContext:
+        async def __aenter__(self) -> str:
+            return "/tmp/poster.png"
 
-            async def __aexit__(self, exc_type, exc, tb) -> bool:  # noqa: ANN001
-                return False
+        async def __aexit__(self, exc_type, exc, tb) -> bool:  # noqa: ANN001
+            return False
 
-        return _Ctx()
+    def dummy_context(*_: object) -> DummyContext:
+        return DummyContext()
 
     with (
         patch(
@@ -39,6 +39,7 @@ async def test_upload_poster_marks_published_false_for_drafts() -> None:
             new=AsyncMock(return_value=(".png", b"data")),
         ),
         patch("apps.ingestion.api.routes._temp_file_context", new=dummy_context),
+        patch("apps.ingestion.api.routes._mark_draft_status", new=AsyncMock()),
         patch(
             "apps.ingestion.api.routes._poll_enrichment_if_local_mode",
             new=AsyncMock(return_value=EnrichmentResult(event_title=None, venue_name=None)),
@@ -51,7 +52,7 @@ async def test_upload_poster_marks_published_false_for_drafts() -> None:
             venue_place_id=None,
             extra_context=None,
             ticketing_url=None,
-            draft_id="draft-1",
+            draft_id="00000000-0000-0000-0000-000000000000",
             processor=processor,
             user_email="user@example.com",
         )
