@@ -5,8 +5,8 @@ import { useFeaturedDetails } from './useFeaturedDetails';
 
 const mockFetchEventDetailsBatch = vi.fn();
 
-vi.mock('@/lib/api/events', () => ({
-  fetchEventDetailsBatch: (...args: unknown[]) => mockFetchEventDetailsBatch(...args),
+vi.mock('@/lib/cache/eventDetails', () => ({
+  fetchEventDetailsBatchCached: (...args: unknown[]) => mockFetchEventDetailsBatch(...args),
 }));
 
 const BASE_EVENT: EventSummary = {

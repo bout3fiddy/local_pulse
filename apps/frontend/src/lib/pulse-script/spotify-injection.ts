@@ -1,6 +1,8 @@
 import { renderSpotifyEmbed } from './embeds';
 import type { Entity } from '@/types/event';
 
+const SPOTIFY_ENTITY_PLACEHOLDER_PREFIX = 'Loading Spotify for';
+
 export function normalizeToAnchorId(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
@@ -27,9 +29,9 @@ export function createSpotifyEmbedElement(spotifyUrl: string, performerName: str
   if (!embedContainer) return null;
 
   embedContainer.classList.add('expanded-spotify-embed--entity');
-  const trigger = embedContainer.querySelector('.spotify-embed-trigger');
-  if (trigger) {
-    trigger.textContent = `Listen to ${performerName}`;
+  const placeholder = embedContainer.querySelector('.spotify-embed-placeholder');
+  if (placeholder) {
+    placeholder.textContent = `${SPOTIFY_ENTITY_PLACEHOLDER_PREFIX} ${performerName}...`;
   }
 
   return embedContainer;

@@ -29,6 +29,10 @@ TELEMETRY_REGION_HEADERS = (
 # Consent
 CONSENT_VERSION = 2
 
+# Performance instrumentation
+PERF_LOG_ALWAYS_MS = 0.0
+PERF_LOG_SLOW_MS = 200.0
+
 # Static assets
 STATIC_CACHE_MAX_AGE_SECONDS = 31_536_000
 STATIC_CACHE_CONTROL = f"public, max-age={STATIC_CACHE_MAX_AGE_SECONDS}, immutable"

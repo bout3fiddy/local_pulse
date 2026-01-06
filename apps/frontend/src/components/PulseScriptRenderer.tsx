@@ -50,9 +50,16 @@ const ALLOWED_IFRAME_SOURCES = [
 ];
 
 const MAX_ACTIVE_SPOTIFY_EMBEDS = 2;
+const SPOTIFY_INTERSECTION_ROOT_MARGIN = '200px 0px';
+const SPOTIFY_INTERSECTION_THRESHOLD = 0.15;
 const SPOTIFY_IFRAME_ALLOW =
   'autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture';
 const SPOTIFY_IFRAME_TITLE = 'Spotify player';
+const SPOTIFY_INTERSECTION_OPTIONS: IntersectionObserverInit = {
+  root: null,
+  rootMargin: SPOTIFY_INTERSECTION_ROOT_MARGIN,
+  threshold: SPOTIFY_INTERSECTION_THRESHOLD,
+};
 
 function isAllowedIframeSource(src: string): boolean {
   return ALLOWED_IFRAME_SOURCES.some((pattern) => pattern.test(src));
@@ -78,6 +85,73 @@ function stripUnapprovedIframes(html: string): string {
 function sanitizePulseScriptHtml(rawHtml: string): string {
   const sanitized = DOMPurify.sanitize(rawHtml, DOMPURIFY_CONFIG);
   return stripUnapprovedIframes(sanitized);
+}
+
+function getSpotifyEmbedHeight(wrapper: HTMLElement): number {
+  if (wrapper.classList.contains('expanded-spotify-embed--compact')) {
+    return SPOTIFY_COMPACT_HEIGHT;
+  }
+  if (wrapper.classList.contains('expanded-spotify-embed--entity')) {
+    return SPOTIFY_ENTITY_HEIGHT;
+  }
+  return SPOTIFY_FULL_HEIGHT;
+}
+
+function deactivateSpotifyEmbed(wrapper: HTMLElement): void {
+  const iframe = wrapper.querySelector('iframe');
+  if (iframe) {
+    iframe.remove();
+  }
+  wrapper.classList.remove('expanded-spotify-embed--active');
+}
+
+function removeFromActiveEmbeds(activeEmbeds: HTMLElement[], wrapper: HTMLElement): void {
+  const existingIndex = activeEmbeds.indexOf(wrapper);
+  if (existingIndex >= 0) {
+    activeEmbeds.splice(existingIndex, 1);
+  }
+}
+
+function activateSpotifyEmbed(wrapper: HTMLElement, activeEmbeds: HTMLElement[]): void {
+  if (!wrapper.classList.contains('expanded-spotify-embed--active')) {
+    const embedUrl = wrapper.getAttribute('data-embed-url');
+    if (!embedUrl || !isAllowedIframeSource(embedUrl)) return;
+
+    const iframe = document.createElement('iframe');
+    iframe.setAttribute('src', embedUrl);
+    iframe.setAttribute('width', '100%');
+    iframe.setAttribute('height', getSpotifyEmbedHeight(wrapper).toString());
+    iframe.setAttribute('frameborder', '0');
+    iframe.setAttribute('allow', SPOTIFY_IFRAME_ALLOW);
+    iframe.setAttribute('loading', 'lazy');
+    iframe.setAttribute('title', SPOTIFY_IFRAME_TITLE);
+
+    wrapper.appendChild(iframe);
+    wrapper.classList.add('expanded-spotify-embed--active');
+  }
+
+  removeFromActiveEmbeds(activeEmbeds, wrapper);
+  activeEmbeds.push(wrapper);
+
+  while (activeEmbeds.length > MAX_ACTIVE_SPOTIFY_EMBEDS) {
+    const oldest = activeEmbeds.shift();
+    if (oldest) {
+      deactivateSpotifyEmbed(oldest);
+    }
+  }
+}
+
+function observeDeferredSpotifyEmbeds(
+  container: HTMLElement,
+  observer: IntersectionObserver,
+  observedEmbeds: Set<HTMLElement>
+): void {
+  const deferredEmbeds = container.querySelectorAll<HTMLElement>('.expanded-spotify-embed--deferred');
+  deferredEmbeds.forEach((wrapper) => {
+    if (observedEmbeds.has(wrapper)) return;
+    observer.observe(wrapper);
+    observedEmbeds.add(wrapper);
+  });
 }
 
 function PulseScriptRenderer(props: PulseScriptRendererProps) {
@@ -155,74 +229,40 @@ function setupEntityHandlers(container: HTMLElement): () => void {
 
 function setupSpotifyEmbedHandlers(container: HTMLElement): () => void {
   const activeEmbeds: HTMLElement[] = [];
+  const observedEmbeds = new Set<HTMLElement>();
 
-  const deactivateEmbed = (wrapper: HTMLElement) => {
-    const iframe = wrapper.querySelector('iframe');
-    if (iframe) {
-      iframe.remove();
-    }
-    wrapper.classList.remove('expanded-spotify-embed--active');
-  };
+  if (typeof IntersectionObserver === 'undefined') {
+    const deferredEmbeds = container.querySelectorAll<HTMLElement>('.expanded-spotify-embed--deferred');
+    deferredEmbeds.forEach((wrapper) => activateSpotifyEmbed(wrapper, activeEmbeds));
+    return () => {
+      activeEmbeds.forEach((wrapper) => deactivateSpotifyEmbed(wrapper));
+    };
+  }
 
-  const getEmbedHeight = (wrapper: HTMLElement) => {
-    if (wrapper.classList.contains('expanded-spotify-embed--compact')) {
-      return SPOTIFY_COMPACT_HEIGHT;
-    }
-    if (wrapper.classList.contains('expanded-spotify-embed--entity')) {
-      return SPOTIFY_ENTITY_HEIGHT;
-    }
-    return SPOTIFY_FULL_HEIGHT;
-  };
-
-  const activateEmbed = (wrapper: HTMLElement) => {
-    if (!wrapper.classList.contains('expanded-spotify-embed--active')) {
-      const embedUrl = wrapper.getAttribute('data-embed-url');
-      if (!embedUrl || !isAllowedIframeSource(embedUrl)) return;
-
-      const iframe = document.createElement('iframe');
-      iframe.setAttribute('src', embedUrl);
-      iframe.setAttribute('width', '100%');
-      iframe.setAttribute('height', getEmbedHeight(wrapper).toString());
-      iframe.setAttribute('frameborder', '0');
-      iframe.setAttribute('allow', SPOTIFY_IFRAME_ALLOW);
-      iframe.setAttribute('loading', 'lazy');
-      iframe.setAttribute('title', SPOTIFY_IFRAME_TITLE);
-
-      wrapper.appendChild(iframe);
-      wrapper.classList.add('expanded-spotify-embed--active');
-    }
-
-    const existingIndex = activeEmbeds.indexOf(wrapper);
-    if (existingIndex >= 0) {
-      activeEmbeds.splice(existingIndex, 1);
-    }
-    activeEmbeds.push(wrapper);
-
-    while (activeEmbeds.length > MAX_ACTIVE_SPOTIFY_EMBEDS) {
-      const oldest = activeEmbeds.shift();
-      if (oldest) {
-        deactivateEmbed(oldest);
+  const handleIntersection: IntersectionObserverCallback = (entries) => {
+    entries.forEach((entry) => {
+      const wrapper = entry.target as HTMLElement;
+      if (entry.isIntersecting) {
+        activateSpotifyEmbed(wrapper, activeEmbeds);
+        return;
       }
-    }
+      deactivateSpotifyEmbed(wrapper);
+      removeFromActiveEmbeds(activeEmbeds, wrapper);
+    });
   };
 
-  const handleClick = (event: MouseEvent) => {
-    const target = event.target as HTMLElement | null;
-    const trigger = target?.closest('.spotify-embed-trigger') as HTMLElement | null;
-    if (!trigger) return;
+  const observer = new IntersectionObserver(handleIntersection, SPOTIFY_INTERSECTION_OPTIONS);
+  observeDeferredSpotifyEmbeds(container, observer, observedEmbeds);
 
-    const wrapper = trigger.closest('.expanded-spotify-embed') as HTMLElement | null;
-    if (!wrapper) return;
-
-    event.preventDefault();
-    activateEmbed(wrapper);
-  };
-
-  container.addEventListener('click', handleClick);
+  const mutationObserver = new MutationObserver(() => {
+    observeDeferredSpotifyEmbeds(container, observer, observedEmbeds);
+  });
+  mutationObserver.observe(container, { childList: true, subtree: true });
 
   return () => {
-    container.removeEventListener('click', handleClick);
-    activeEmbeds.forEach((wrapper) => deactivateEmbed(wrapper));
+    mutationObserver.disconnect();
+    observer.disconnect();
+    activeEmbeds.forEach((wrapper) => deactivateSpotifyEmbed(wrapper));
   };
 }
 

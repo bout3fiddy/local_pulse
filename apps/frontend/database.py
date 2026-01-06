@@ -28,6 +28,7 @@ from apps.frontend.serializers.event_summary import build_event_summary
 from apps.frontend.services.poster_urls import build_poster_url
 from apps.frontend.services.slug_service import create_slug, parse_event_slug
 from apps.frontend.utils.json_utils import parse_json_field
+from apps.frontend.utils.perf_logging import log_timing, log_timing_always, start_timer
 from apps.frontend.utils.search_blob import (
     extract_search_blob_fields,
     parse_event_datetime,
@@ -215,7 +216,10 @@ class Database:
             return self._get_mock_filter_options()
 
         self._ensure_repositories()
+        total_start = start_timer()
+        rows_start = start_timer()
         rows = await self._event_queries.fetch_filter_rows()  # type: ignore[union-attr]
+        log_timing(logger=logger, label="db.filters.fetch_rows", start=rows_start)
 
         cities_count: dict[str, int] = {}
         event_types_count: dict[str, int] = {}
@@ -257,6 +261,7 @@ class Database:
             len(genres_sorted),
             len(venues_sorted),
         )
+        log_timing_always(logger=logger, label="db.filters.total", start=total_start)
 
         return FilterOptions(
             cities=cities_sorted,
@@ -314,6 +319,7 @@ class Database:
             return mock_events[:limit]
 
         self._ensure_repositories()
+        total_start = start_timer()
 
         normalized_city = city.strip().lower() if city else None
         normalized_venue = venue.strip().lower() if venue else None
@@ -326,6 +332,7 @@ class Database:
 
         events: list[EventSummary] = []
 
+        rows_start = start_timer()
         rows = await self._event_queries.fetch_event_rows(  # type: ignore[union-attr]
             limit=limit,
             offset=offset,
@@ -334,11 +341,13 @@ class Database:
             venue=normalized_venue,
             genre_tags=genre_tags,
         )
+        log_timing(logger=logger, label="db.events.fetch_rows", start=rows_start)
         for row in rows:
             event = self._build_event_summary_from_row(row)
             if event:
                 events.append(event)
 
+        log_timing_always(logger=logger, label="db.events.total", start=total_start)
         return events
 
     async def search_events(self, query: str, limit: int) -> list[EventSummary]:
@@ -347,7 +356,10 @@ class Database:
             return []
 
         self._ensure_repositories()
+        total_start = start_timer()
+        rows_start = start_timer()
         rows = await self._event_queries.fetch_search_rows(query, limit)  # type: ignore[union-attr]
+        log_timing(logger=logger, label="db.events.search_rows", start=rows_start)
 
         events: list[EventSummary] = []
         for row in rows:
@@ -356,6 +368,7 @@ class Database:
                 events.append(event)
 
         logger.info("🔎 Search returned %s events for query '%s'", len(events), query)
+        log_timing_always(logger=logger, label="db.events.search.total", start=total_start)
         return events
 
     async def get_event_detail(self, poster_id: str) -> EventDetail | None:
@@ -365,21 +378,29 @@ class Database:
             return build_mock_event_detail(poster_id)
 
         self._ensure_repositories()
+        total_start = start_timer()
+        poster_start = start_timer()
         poster_row = await self._event_queries.fetch_poster_row(poster_id)  # type: ignore[union-attr]
+        log_timing(logger=logger, label="db.events.detail.poster_row", start=poster_start)
         if not poster_row:
             logger.warning(
                 "Event not found: poster_id=%s (poster may not exist or not enriched)",
                 poster_id,
             )
+            log_timing_always(logger=logger, label="db.events.detail.total", start=total_start)
             return None
 
+        entity_start = start_timer()
         entity_rows = await self._event_queries.fetch_entity_rows(poster_id)  # type: ignore[union-attr]
+        log_timing(logger=logger, label="db.events.detail.entity_rows", start=entity_start)
         poster_url = self.get_poster_url(poster_row["file_path"])
-        return build_event_detail_from_search_blob(
+        event_detail = build_event_detail_from_search_blob(
             poster_row,
             entity_rows,
             poster_url=poster_url,
         )
+        log_timing_always(logger=logger, label="db.events.detail.total", start=total_start)
+        return event_detail
 
     async def get_events_batch(self, poster_ids: list[str]) -> dict[str, EventDetail]:
         """Fetch multiple events in a single database query."""
@@ -396,14 +417,20 @@ class Database:
             return {pid: build_mock_event_detail(pid) for pid in poster_ids}
 
         self._ensure_repositories()
+        total_start = start_timer()
+        poster_rows_start = start_timer()
         poster_rows = await self._event_queries.fetch_poster_rows_batch(poster_ids)  # type: ignore[union-attr]
+        log_timing(logger=logger, label="db.events.batch.poster_rows", start=poster_rows_start)
         if not poster_rows:
+            log_timing_always(logger=logger, label="db.events.batch.total", start=total_start)
             return {}
 
         found_poster_ids = [str(row["poster_id"]) for row in poster_rows]
+        entity_rows_start = start_timer()
         entity_rows = await self._event_queries.fetch_entity_rows_batch(  # type: ignore[union-attr]
             found_poster_ids
         )
+        log_timing(logger=logger, label="db.events.batch.entity_rows", start=entity_rows_start)
 
         entities_by_poster: dict[str, list[asyncpg.Record]] = {}
         for row in entity_rows:
@@ -424,6 +451,7 @@ class Database:
                 results[poster_id] = event_detail
 
         logger.info("📦 Batch fetched %s events from %s requested", len(results), len(poster_ids))
+        log_timing_always(logger=logger, label="db.events.batch.total", start=total_start)
         return results
 
     async def verify_poster_ownership(self, poster_id: str, user_email: str) -> bool:
@@ -599,7 +627,9 @@ class Database:
     async def get_user_likes(self, user_id: str) -> list[dict[str, Any]]:
         """Get all posters liked by a user."""
         self._ensure_repositories()
+        rows_start = start_timer()
         rows = await self._like_repo.fetch_user_likes(user_id)  # type: ignore[union-attr]
+        log_timing(logger=logger, label="db.users.likes.rows", start=rows_start)
 
         results: list[dict[str, Any]] = []
         for row in rows:
@@ -630,7 +660,10 @@ class Database:
     async def get_user_profile(self, user_id: str) -> dict[str, Any] | None:
         """Get user profile from database."""
         self._ensure_repositories()
-        return await self._profile_repo.fetch_profile(user_id)  # type: ignore[union-attr]
+        profile_start = start_timer()
+        profile = await self._profile_repo.fetch_profile(user_id)  # type: ignore[union-attr]
+        log_timing(logger=logger, label="db.users.profile", start=profile_start)
+        return profile
 
     async def create_or_update_profile(
         self,
@@ -675,16 +708,22 @@ class Database:
     async def record_consent(self, payload: dict[str, Any]) -> dict[str, Any]:
         """Persist a consent record for audit purposes."""
         self._ensure_repositories()
-        return await self._consent_repo.insert_consent_record(  # type: ignore[union-attr]
+        record_start = start_timer()
+        record = await self._consent_repo.insert_consent_record(  # type: ignore[union-attr]
             payload
         )
+        log_timing(logger=logger, label="db.consent.insert", start=record_start)
+        return record
 
     async def fetch_consent_by_token_hash(self, token_hash: str) -> dict[str, Any] | None:
         """Fetch the latest consent record for a token hash."""
         self._ensure_repositories()
-        return await self._consent_repo.fetch_by_token_hash(  # type: ignore[union-attr]
+        fetch_start = start_timer()
+        record = await self._consent_repo.fetch_by_token_hash(  # type: ignore[union-attr]
             token_hash
         )
+        log_timing(logger=logger, label="db.consent.fetch", start=fetch_start)
+        return record
 
     async def record_product_telemetry(self, payload: dict[str, Any]) -> None:
         """Persist anonymized product telemetry payload."""

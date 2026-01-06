@@ -183,8 +183,9 @@ describe('spotify-injection', () => {
       const iframe = element?.querySelector('iframe');
       expect(iframe).toBeNull();
 
-      const trigger = element?.querySelector('.spotify-embed-trigger');
-      expect(trigger).not.toBeNull();
+      const placeholder = element?.querySelector('.spotify-embed-placeholder');
+      expect(placeholder).not.toBeNull();
+      expect(placeholder?.textContent).toContain('Test Artist');
       expect(element?.getAttribute('data-embed-url')).toBe(
         'https://open.spotify.com/embed/artist/abc123?utm_source=generator&theme=0'
       );
@@ -254,7 +255,7 @@ describe('spotify-injection', () => {
 
       const embeds = container.querySelectorAll('.expanded-spotify-embed');
       expect(embeds.length).toBe(2);
-      expect(container.querySelectorAll('.spotify-embed-trigger').length).toBe(2);
+      expect(container.querySelectorAll('.spotify-embed-placeholder').length).toBe(2);
     });
 
     it('reports performers without spotify URLs', () => {
@@ -316,7 +317,7 @@ describe('spotify-injection', () => {
       const embeds = container.querySelectorAll('.expanded-spotify-embed');
       expect(embeds.length).toBe(1);
       expect(embeds[0].querySelector('iframe')).toBeNull();
-      expect(embeds[0].querySelector('.spotify-embed-trigger')).toBeTruthy();
+      expect(embeds[0].querySelector('.spotify-embed-placeholder')).toBeTruthy();
     });
 
     it('handles mixed scenario - some matches, some not', () => {

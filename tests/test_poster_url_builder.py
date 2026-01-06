@@ -2,6 +2,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import logging
+
+from apps.frontend.services import poster_urls
 from apps.frontend.services.poster_urls import build_poster_url
 
 
@@ -37,3 +40,13 @@ def test_build_poster_url_rejects_traversal(monkeypatch) -> None:
     monkeypatch.setenv("POSTER_STORAGE_DIR", "storage/posters")
 
     assert build_poster_url("../secrets/hidden.jpg") == ""
+
+
+def test_build_poster_url_logs_missing_render_params(caplog) -> None:
+    caplog.set_level(logging.WARNING)
+    poster_urls._logged_render_urls.clear()
+
+    url = "https://example.supabase.co/storage/v1/render/image/public/posters/accepted/test.jpg"
+    assert build_poster_url(url) == url
+
+    assert "missing=width,height,resize" in caplog.text

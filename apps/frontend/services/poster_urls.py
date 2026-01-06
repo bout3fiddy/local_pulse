@@ -6,13 +6,21 @@ Generates public URLs for poster images across local and hosted storage backends
 
 from __future__ import annotations
 
+import logging
 import os
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 from apps.shared.path_utils import normalize_storage_key
 from apps.shared.settings import settings
 
+logger = logging.getLogger(__name__)
+
 LOCAL_POSTER_ROUTE_PREFIX = "/api/posters"
+SUPABASE_RENDER_PATH_SEGMENT = "/storage/v1/render/image/public/"
+RENDER_REQUIRED_PARAMS = ("width", "height", "resize")
+RENDER_LOG_LIMIT = 20
+_logged_render_urls: set[str] = set()
 
 
 def _get_storage_base_dir() -> tuple[Path, Path]:
@@ -42,6 +50,19 @@ def build_poster_url(file_path: str | None) -> str:
         return ""
 
     if file_path.startswith("https://") or file_path.startswith("http://"):
+        if SUPABASE_RENDER_PATH_SEGMENT in file_path:
+            parsed = urlparse(file_path)
+            params = parse_qs(parsed.query)
+            missing = [param for param in RENDER_REQUIRED_PARAMS if param not in params]
+            if missing and len(_logged_render_urls) < RENDER_LOG_LIMIT:
+                key = f"{parsed.scheme}://{parsed.netloc}{parsed.path}"
+                if key not in _logged_render_urls:
+                    _logged_render_urls.add(key)
+                    logger.warning(
+                        "Poster URL uses Supabase render without params (missing=%s): %s",
+                        ",".join(missing),
+                        parsed.path,
+                    )
         return file_path
 
     base_dir_raw, base_dir = _get_storage_base_dir()

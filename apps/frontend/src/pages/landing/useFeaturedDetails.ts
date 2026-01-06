@@ -1,5 +1,5 @@
 import { createEffect, createMemo, createSignal } from 'solid-js';
-import { fetchEventDetailsBatch } from '@/lib/api/events';
+import { fetchEventDetailsBatchCached } from '@/lib/cache/eventDetails';
 import type { EventDetail, EventSummary } from '@/types/event';
 import { filterUpcomingEvents, pickRandomEvents, sortEventsByDate } from '@/utils/event';
 
@@ -33,7 +33,7 @@ export function useFeaturedDetails(
     const currentRequest = requestId;
     setFeaturedDetails(null);
 
-    fetchEventDetailsBatch(posterIds)
+    fetchEventDetailsBatchCached(posterIds)
       .then((details) => {
         if (currentRequest !== requestId) return;
         setFeaturedDetails(details);

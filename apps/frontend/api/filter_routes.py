@@ -17,6 +17,7 @@ from apps.frontend.api.route_constants import (
 )
 from apps.frontend.database import db
 from apps.frontend.models import FilterOptions
+from apps.frontend.utils.perf_logging import log_timing, log_timing_always, start_timer
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -51,7 +52,9 @@ async def _get_filter_options_cached(*, bust: bool) -> FilterOptions:
     if not bust and _filter_cache is not None and _filter_cache.expires_at > now:
         return _filter_cache.value
 
+    db_start = start_timer()
     filter_options = await db.get_filter_options()
+    log_timing(logger=logger, label="api.filters.db", start=db_start)
     _filter_cache = FilterCacheEntry(
         value=filter_options,
         expires_at=now + FILTER_CACHE_TTL_SECONDS,
@@ -64,9 +67,11 @@ async def get_spa_filter_options() -> JSONResponse:
     """
     Get available filter options for the SPA.
     """
+    total_start = start_timer()
     try:
         filter_options = await _get_filter_options_cached(bust=False)
 
+        log_timing_always(logger=logger, label="api.filters.total", start=total_start)
         return JSONResponse(
             content={
                 "cities": filter_options.cities,
