@@ -33,6 +33,8 @@ Service accounts (per-service, with fallback to default compute SA if missing):
 
 ## Deployment Process (GCP / Cloud Run)
 1) Authenticate and select project/region.
+2) Enable required APIs (once per project):
+   - `gcloud services enable run.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com pubsub.googleapis.com iamcredentials.googleapis.com`
 2) Ensure Artifact Registry repo exists:
    - Repo: `localpulse` (format: Docker, location: `europe-west1`)
 3) (Optional, first time) Run `deploy/setup-service-accounts.sh` to create service accounts and IAM bindings.
@@ -61,7 +63,7 @@ Service accounts (per-service, with fallback to default compute SA if missing):
 - Ingestion: `deploy/Dockerfile.ingestion` (inherits base)
 - Enrichment: `deploy/Dockerfile.enrichment` (inherits base)
 - Model service: `deploy/Dockerfile.model_service` (separate multi-stage build with ML deps)
-- Optional: `deploy/Dockerfile.frontend.distroless` (distroless variant)
+- Optional/experimental: `deploy/Dockerfile.frontend.distroless` (distroless variant, Python 3.11). Not recommended for default deploys; use standard frontend image for easier debugging/log access.
 
 All service images are built with `docker buildx --platform linux/amd64` and pushed to Artifact Registry.
 
@@ -78,6 +80,7 @@ All service images are built with `docker buildx --platform linux/amd64` and pus
   - SUPABASE_URL
   - SUPABASE_PUBLISHABLE_KEY
   - SUPABASE_SECRET_KEY
+- Notes: Authentication is enforced at the application level (frontend gating); Cloud Run ingress is public by design here.
 
 ### Ingestion API
 - Deploy script: `deploy/ingestion.sh`
@@ -161,6 +164,8 @@ Local-only Pub/Sub settings (do not use in prod):
 - `deploy/preflight.sh --all` (default)
 
 The deploy scripts call preflight automatically unless `SKIP_PREFLIGHT=1` is set.
+
+## Artifact Registry Cleanup (7-day Retention)
 
 ## Artifact Registry Cleanup (7-day Retention)
 Goal: keep only the last 7 days of image versions in Artifact Registry to control storage growth.
@@ -283,6 +288,9 @@ gcloud artifacts docker images delete \
 
 Use Option A if you have no running services and want a clean slate. Use Option B if you need to keep a subset of images.
 
+Helper script:
+- `deploy/cleanup-artifacts.sh` applies the default 7-day policy (with optional keep release/prod prefixes). Set `DRY_RUN=1` to preview.
+
 ## IAM and Service Accounts
 `deploy/setup-service-accounts.sh`:
 - Creates per-service accounts.
@@ -323,6 +331,18 @@ Minimum setup:
    - PUBSUB_AUDIENCE (the enrichment service URL)
 
 If Pub/Sub is not configured, ingestion falls back to synchronous enrichment.
+
+Example commands:
+```
+gcloud pubsub topics create poster-enrichment --project=localpulse-469114
+
+gcloud pubsub subscriptions create poster-enrichment-push \
+  --topic=poster-enrichment \
+  --push-endpoint="https://<enrichment-service-url>/pubsub-push" \
+  --push-auth-service-account=<pubsub-push-sa>@localpulse-469114.iam.gserviceaccount.com \
+  --push-auth-token-audience="https://<enrichment-service-url>" \
+  --project=localpulse-469114
+```
 
 ## Deployment Logs
 - Historical logs stored in `deploy/logs/`.
