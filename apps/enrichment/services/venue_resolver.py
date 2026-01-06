@@ -692,23 +692,3 @@ class VenueResolver:
     ) -> dict[str, Any]:
         """Build venue result dict from provider data."""
         return build_venue_data(place, venue_entity, provider=self._get_provider_value())
-
-    # =========================================================================
-    # Deprecated Methods - Kept for backward compatibility
-    # =========================================================================
-
-    def _validate_venue_prominence(
-        self,
-        venue_entity: dict[str, Any],
-        poster_text: str,
-        all_venue_entities: list[dict[str, Any]],
-    ) -> dict[str, Any] | None:
-        """
-        Validate that extracted venue appears prominently in poster text.
-
-        DEPRECATED: Use VenueFinder._validate_venue_prominence instead.
-        This method is kept for backward compatibility with existing tests.
-        """
-        return self._finder._validate_venue_prominence(
-            venue_entity, poster_text, all_venue_entities
-        )

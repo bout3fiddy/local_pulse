@@ -78,3 +78,40 @@ async def test_verify_auth_token_wraps_generic_exception(
 
     assert exc_info.value.status_code == 401
     assert exc_info.value.detail == "Invalid or expired token. Please sign in again."
+
+
+@pytest.mark.asyncio
+async def test_get_optional_user_email_returns_none_when_header_missing() -> None:
+    result = await frontend_auth.get_optional_user_email(None)
+
+    assert result is None
+
+
+@pytest.mark.asyncio
+async def test_get_optional_user_email_returns_normalized_email(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        frontend_auth,
+        "get_current_user",
+        AsyncMock(return_value={"email": MIXED_CASE_EMAIL}),
+    )
+
+    result = await frontend_auth.get_optional_user_email(AUTH_HEADER)
+
+    assert result == "user@example.com"
+
+
+@pytest.mark.asyncio
+async def test_get_optional_user_email_swallows_exceptions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        frontend_auth,
+        "get_current_user",
+        AsyncMock(side_effect=RuntimeError("boom")),
+    )
+
+    result = await frontend_auth.get_optional_user_email(AUTH_HEADER)
+
+    assert result is None

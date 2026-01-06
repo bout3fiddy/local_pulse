@@ -111,12 +111,6 @@
   --color-scrollbar-thumb-hover: #B07815;
   --color-scrollbar-track: var(--color-bg-tertiary);
 
-  /* Pixel Heart (Like Button) */
-  --color-heart-default: #D8CFC2;
-  --color-heart-hover: #C2182B;
-  --color-heart-liked: #C2182B;
-  --color-heart-glow: rgba(194, 24, 43, 0.4);
-
   /* ============================================
      TYPOGRAPHY
      ============================================ */
@@ -186,11 +180,8 @@
   --featured-card-peek: 80px;
   --featured-card-gap: 24px;
   --featured-poster-min-width: 240px;
-  --search-input-max-width: 640px;
   --search-backdrop-color: rgba(255, 248, 240, 0.6);
   --search-backdrop-blur: 8px;
-  --search-placeholder-height: 40vh;
-  --z-search-backdrop: 30;
   --z-search-surface: 40;
 }
 
@@ -274,12 +265,6 @@
 
 @utility shadow-soft-lg {
   box-shadow: var(--shadow-soft-lg);
-}
-
-@utility grid-info-row {
-  display: grid;
-  grid-template-columns: 100px 1fr;
-  gap: 1rem;
 }
 
 /* ============================================
@@ -589,58 +574,6 @@
   .type-badge .tag-multi-day {
     background: var(--color-palette-amber);
     color: var(--color-fg-primary);
-  }
-
-  /* ------------------------------------------
-     PIXEL HEART (Like Button)
-     ------------------------------------------ */
-  .like-button {
-    @apply absolute z-10 bg-transparent border-none cursor-pointer;
-    top: calc(0.6em - 15px);
-    right: calc(0.6em - 15px);
-    width: 24px;
-    height: 21px;
-    padding: 15px;
-    box-sizing: content-box;
-    transition: transform 0.2s var(--ease-smooth);
-  }
-
-  .like-button:focus-visible {
-    outline: 2px solid var(--color-focus-ring);
-    outline-offset: 4px;
-  }
-
-  .pixel-heart {
-    --heart-color: var(--color-heart-default);
-    display: block;
-    width: 3px;
-    height: 3px;
-    box-shadow:
-      3px 0 0 var(--heart-color), 6px 0 0 var(--heart-color), 12px 0 0 var(--heart-color), 15px 0 0 var(--heart-color),
-      0 3px 0 var(--heart-color), 3px 3px 0 var(--heart-color), 6px 3px 0 var(--heart-color), 9px 3px 0 var(--heart-color), 12px 3px 0 var(--heart-color), 15px 3px 0 var(--heart-color), 18px 3px 0 var(--heart-color),
-      0 6px 0 var(--heart-color), 3px 6px 0 var(--heart-color), 6px 6px 0 var(--heart-color), 9px 6px 0 var(--heart-color), 12px 6px 0 var(--heart-color), 15px 6px 0 var(--heart-color), 18px 6px 0 var(--heart-color),
-      3px 9px 0 var(--heart-color), 6px 9px 0 var(--heart-color), 9px 9px 0 var(--heart-color), 12px 9px 0 var(--heart-color), 15px 9px 0 var(--heart-color),
-      6px 12px 0 var(--heart-color), 9px 12px 0 var(--heart-color), 12px 12px 0 var(--heart-color),
-      9px 15px 0 var(--heart-color);
-    transition: box-shadow 0.2s ease;
-  }
-
-  .like-button:hover:not(.liked) .pixel-heart {
-    --heart-color: var(--color-heart-hover);
-  }
-
-  .like-button.liked .pixel-heart {
-    --heart-color: var(--color-heart-liked);
-  }
-
-  /* ------------------------------------------
-     SPINNER
-     ------------------------------------------ */
-  .spinner::after {
-    content: '';
-    @apply size-8 border-2 rounded-full animate-spin;
-    border-color: var(--color-accent-gold);
-    border-top-color: transparent;
   }
 
   /* ------------------------------------------
@@ -1786,134 +1719,6 @@
     outline-color: var(--color-focus-ring);
   }
 
-  /* Legacy header elements - keep for backwards compat but hide on hero pages */
-  .header-search {
-    display: none;
-  }
-
-  .header-action-button {
-    @apply font-mono uppercase font-semibold;
-    font-size: 0.75rem;
-    letter-spacing: 0.18em;
-    padding: 0.5rem 0.75rem;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-default);
-    background: var(--color-bg-secondary);
-    color: var(--color-fg-secondary);
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease;
-  }
-
-  .header-action-button:hover {
-    color: var(--color-fg-primary);
-    border-color: var(--color-border-hover);
-    background: var(--color-bg-tertiary);
-  }
-
-  .header-action-button:focus-visible {
-    outline: 2px solid var(--color-focus-ring);
-    outline-offset: 2px;
-  }
-
-  .header-action-button:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-  }
-
-  .header-search {
-    grid-area: search;
-    @apply relative flex items-center;
-    justify-self: center;
-    width: min(100%, var(--search-input-max-width));
-  }
-
-  .header-search-field {
-    position: relative;
-    width: 100%;
-  }
-
-  .header-search-icon {
-    position: absolute;
-    left: 0.75rem;
-    top: 50%;
-    transform: translateY(-50%);
-    color: var(--color-fg-tertiary);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    pointer-events: none;
-  }
-
-  .header-search-icon-svg {
-    width: 1rem;
-    height: 1rem;
-  }
-
-  .header-search-input {
-    width: 100%;
-    padding: 0.85rem 2.75rem 0.85rem 2.6rem;
-    font-size: 0.95rem;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    background: var(--color-input-bg);
-    color: var(--color-fg-primary);
-    border: 1px solid var(--color-input-border);
-    border-radius: var(--radius-default);
-    transition: border-color 0.2s ease, box-shadow 0.2s ease;
-  }
-
-  .header-search-input::placeholder {
-    color: var(--color-fg-tertiary);
-    letter-spacing: 0.03em;
-  }
-
-  .header-search-input:hover {
-    border-color: var(--color-input-border-hover);
-  }
-
-  .header-search-input:focus {
-    outline: none;
-    border-color: var(--color-input-border-focus);
-    box-shadow: 0 0 0 2px var(--color-accent-blue-green-20);
-  }
-
-  .header-search-input:focus-visible {
-    outline: none;
-    border-color: var(--color-input-border-focus);
-    box-shadow: 0 0 0 2px var(--color-accent-blue-green-20);
-  }
-
-  .header-search-clear {
-    position: absolute;
-    right: 0.75rem;
-    top: 50%;
-    transform: translateY(-50%);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 28px;
-    height: 28px;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-default);
-    color: var(--color-fg-tertiary);
-    background: var(--color-bg-tertiary);
-    transition: all 0.2s ease;
-  }
-
-  .header-search-clear:hover {
-    color: var(--color-fg-primary);
-    border-color: var(--color-accent-blue-green);
-  }
-
-  .header-search-clear:focus-visible {
-    outline: 2px solid var(--color-focus-ring);
-    outline-offset: 2px;
-    color: var(--color-fg-primary);
-    border-color: var(--color-accent-blue-green);
-  }
-
   .header-cta:disabled {
     opacity: 0.6;
     cursor: not-allowed;
@@ -2315,10 +2120,6 @@
   /* Hide old tag headers in featured cards (they shouldn't appear in compact mode) */
   .featured-card-script .expanded-tag-header {
     display: none;
-  }
-
-  .featured-card-footer {
-    @apply mt-auto;
   }
 
   @media (max-width: 640px) {

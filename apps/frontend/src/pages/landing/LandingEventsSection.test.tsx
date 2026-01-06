@@ -100,4 +100,18 @@ describe('LandingEventsSection', () => {
 
     expect(container.querySelector('.search-grid-overlay')).toBeTruthy();
   });
+
+  it('shows empty state messaging when results are empty', () => {
+    render(() => (
+      <LandingEventsSection
+        {...baseProps}
+        showEmptyState
+        searchActive
+        searchView
+        emptyMessage="Nothing here"
+      />
+    ));
+
+    expect(screen.getByText('Nothing here')).toBeInTheDocument();
+  });
 });

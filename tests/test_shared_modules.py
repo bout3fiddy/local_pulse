@@ -335,15 +335,6 @@ class TestAPIConstants:
         params = sig.parameters
         assert params["timeout"].default == SPOTIFY_API_TIMEOUT_SECONDS
 
-    def test_constants_are_used_by_google_places_extractor(self) -> None:
-        import inspect
-
-        from apps.experimental.google_places_extractor import GooglePlacesExtractor
-
-        sig = inspect.signature(GooglePlacesExtractor.__init__)
-        params = sig.parameters
-        assert params["timeout"].default == GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS
-
 
 class TestPosterResultBase:
     def test_defaults(self) -> None:

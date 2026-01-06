@@ -1,0 +1,144 @@
+import { createRoot } from 'solid-js';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useConsentState } from './useConsentState';
+
+const buildConsentPreferencesMock = vi.hoisted(() =>
+  vi.fn((analytics: string) => ({ analytics }))
+);
+const loadConsentPreferencesMock = vi.hoisted(() => vi.fn());
+const writeConsentPreferencesMock = vi.hoisted(() => vi.fn());
+const clearAnonIdMock = vi.hoisted(() => vi.fn());
+const deleteAnalyticsDataMock = vi.hoisted(() => vi.fn());
+const showErrorMock = vi.hoisted(() => vi.fn());
+const showSuccessMock = vi.hoisted(() => vi.fn());
+
+vi.mock('@/lib/consent', () => ({
+  buildConsentPreferences: (analytics: string) => buildConsentPreferencesMock(analytics),
+  loadConsentPreferences: () => loadConsentPreferencesMock(),
+  writeConsentPreferences: (prefs: { analytics: string }) => writeConsentPreferencesMock(prefs),
+  clearAnonId: () => clearAnonIdMock(),
+}));
+
+vi.mock('@/lib/telemetry', () => ({
+  deleteAnalyticsData: (anonId?: string) => deleteAnalyticsDataMock(anonId),
+}));
+
+vi.mock('@/stores/toast', () => ({
+  showError: (message: string) => showErrorMock(message),
+  showSuccess: (message: string) => showSuccessMock(message),
+}));
+
+const flushPromises = async () => {
+  await Promise.resolve();
+  await Promise.resolve();
+};
+
+describe('useConsentState', () => {
+  beforeEach(() => {
+    buildConsentPreferencesMock.mockClear();
+    loadConsentPreferencesMock.mockReset();
+    writeConsentPreferencesMock.mockReset();
+    clearAnonIdMock.mockClear();
+    deleteAnalyticsDataMock.mockReset();
+    showErrorMock.mockClear();
+    showSuccessMock.mockClear();
+    loadConsentPreferencesMock.mockResolvedValue(null);
+    writeConsentPreferencesMock.mockResolvedValue(null);
+    deleteAnalyticsDataMock.mockResolvedValue(undefined);
+  });
+
+  it('hydrates stored preferences without showing the banner', async () => {
+    loadConsentPreferencesMock.mockResolvedValueOnce({ analytics: 'full' });
+    let state!: ReturnType<typeof useConsentState>;
+    let dispose = () => {};
+
+    createRoot((cleanup) => {
+      dispose = cleanup;
+      state = useConsentState();
+    });
+
+    await flushPromises();
+
+    expect(state.consentPreferences()?.analytics).toBe('full');
+    expect(state.showConsentBanner()).toBe(false);
+
+    dispose();
+  });
+
+  it('shows banner on load failure', async () => {
+    loadConsentPreferencesMock.mockRejectedValueOnce(new Error('boom'));
+    let state!: ReturnType<typeof useConsentState>;
+    let dispose = () => {};
+
+    createRoot((cleanup) => {
+      dispose = cleanup;
+      state = useConsentState();
+    });
+
+    await flushPromises();
+
+    expect(showErrorMock).toHaveBeenCalled();
+    expect(state.showConsentBanner()).toBe(true);
+
+    dispose();
+  });
+
+  it('saves consent and clears modal/banner', async () => {
+    writeConsentPreferencesMock.mockResolvedValueOnce('anon-1');
+    let state!: ReturnType<typeof useConsentState>;
+    let dispose = () => {};
+
+    createRoot((cleanup) => {
+      dispose = cleanup;
+      state = useConsentState();
+    });
+
+    state.handleConsentOpenChange(true);
+    state.handleConsentSave({ analytics: 'none' });
+
+    await flushPromises();
+
+    expect(buildConsentPreferencesMock).toHaveBeenCalledWith('none');
+    expect(writeConsentPreferencesMock).toHaveBeenCalledWith({ analytics: 'none' });
+    expect(deleteAnalyticsDataMock).toHaveBeenCalledWith('anon-1');
+    expect(state.showConsentModal()).toBe(false);
+    expect(state.showConsentBanner()).toBe(false);
+
+    dispose();
+  });
+
+  it('deletes analytics data and reports success', async () => {
+    let state!: ReturnType<typeof useConsentState>;
+    let dispose = () => {};
+
+    createRoot((cleanup) => {
+      dispose = cleanup;
+      state = useConsentState();
+    });
+
+    await state.deleteAnalytics();
+
+    expect(deleteAnalyticsDataMock).toHaveBeenCalled();
+    expect(clearAnonIdMock).toHaveBeenCalled();
+    expect(showSuccessMock).toHaveBeenCalledWith('Analytics data deleted');
+
+    dispose();
+  });
+
+  it('reports errors when deleting analytics', async () => {
+    deleteAnalyticsDataMock.mockRejectedValueOnce(new Error('boom'));
+    let state!: ReturnType<typeof useConsentState>;
+    let dispose = () => {};
+
+    createRoot((cleanup) => {
+      dispose = cleanup;
+      state = useConsentState();
+    });
+
+    await state.deleteAnalytics();
+
+    expect(showErrorMock).toHaveBeenCalled();
+
+    dispose();
+  });
+});
