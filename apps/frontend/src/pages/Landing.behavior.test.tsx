@@ -9,6 +9,7 @@ const prefetchEventDetailsBatchMock = vi.fn();
 
 vi.mock('@/lib/api', () => ({
   fetchEvents: (args: { limit?: number }) => fetchEventsMock(args),
+  fetchLikeStatusBatch: () => Promise.resolve({ items: [] }),
 }));
 
 vi.mock('@/lib/consent', async (importOriginal) => {
@@ -167,6 +168,7 @@ const buildEvent = (posterId: string, title: string): EventSummary => ({
   venue_city: null,
   venue_maps_url: null,
   performers: null,
+  pricing: null,
   overall_theme: null,
   atmosphere: null,
   atmosphere_tags: null,

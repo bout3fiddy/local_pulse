@@ -2,6 +2,7 @@ import { render, screen, fireEvent, waitFor } from '@solidjs/testing-library';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSignal } from 'solid-js';
 import LikeButton from './LikeButton';
+import { clearLikeStates } from '@/stores/likes';
 
 const mockFetch = vi.mocked(fetch);
 
@@ -42,6 +43,7 @@ describe('LikeButton', () => {
     mockFetch.mockReset();
     mockDispatchPosterLiked.mockReset();
     mockDispatchPosterUnliked.mockReset();
+    clearLikeStates();
     setAuthSignal(true);
     setTokenSignal('token-123');
     setUserSignal({ id: 'user-1' });

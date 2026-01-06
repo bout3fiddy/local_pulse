@@ -1,5 +1,5 @@
 export { api, ApiError } from './client';
-export { fetchLikeStatus, toggleLike, removeLike } from './likes';
+export { fetchLikeStatus, fetchLikeStatusBatch, toggleLike, removeLike } from './likes';
 export { fetchConsentStatus, updateConsentPreferences } from './consent';
 export { fetchVenueSuggestions, type VenueSuggestion } from './venues';
 export {

@@ -92,3 +92,35 @@ class LikeRepository:
                 poster_id,
             )
             return int(count or 0)
+
+    async def fetch_like_counts(self, poster_ids: list[str]) -> dict[str, int]:
+        if not poster_ids:
+            return {}
+
+        query = """
+            SELECT
+                poster_id,
+                COUNT(*) AS count
+            FROM event_likes
+            WHERE poster_id = ANY($1)
+            GROUP BY poster_id
+            LIMIT $2
+        """
+        async with self._pool.acquire() as conn:
+            rows = await conn.fetch(query, poster_ids, len(poster_ids))
+            return {str(row["poster_id"]): int(row["count"] or 0) for row in rows}
+
+    async def fetch_user_like_ids(self, user_id: str, poster_ids: list[str]) -> set[str]:
+        if not poster_ids:
+            return set()
+
+        query = """
+            SELECT poster_id
+            FROM event_likes
+            WHERE user_id = $1
+                AND poster_id = ANY($2)
+            LIMIT $3
+        """
+        async with self._pool.acquire() as conn:
+            rows = await conn.fetch(query, user_id, poster_ids, len(poster_ids))
+            return {str(row["poster_id"]) for row in rows}

@@ -24,6 +24,7 @@ const BASE_EVENT: EventSummary = {
   venue_city: null,
   venue_maps_url: null,
   performers: null,
+  pricing: null,
   overall_theme: null,
   atmosphere: null,
   atmosphere_tags: null,
