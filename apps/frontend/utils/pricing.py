@@ -32,15 +32,24 @@ def _extract_numeric_summary(pricing: dict[str, Any]) -> dict[str, Any]:
         return {}
 
     summary: dict[str, Any] = {}
-    if pricing.get("free") is True:
+    is_free = pricing.get("free") is True
+    has_numeric = False
+    if is_free:
         summary["free"] = True
 
     if "amount" in pricing:
-        summary["amount"] = pricing["amount"]
+        amount = pricing["amount"]
+        if is_free or amount != 0:
+            summary["amount"] = amount
+            has_numeric = True
     if "min" in pricing and "max" in pricing:
-        summary["min"] = pricing["min"]
-        summary["max"] = pricing["max"]
-    if "currency" in pricing:
+        min_price = pricing["min"]
+        max_price = pricing["max"]
+        if is_free or not (min_price == 0 and max_price == 0):
+            summary["min"] = min_price
+            summary["max"] = max_price
+            has_numeric = True
+    if "currency" in pricing and (has_numeric or is_free):
         summary["currency"] = pricing["currency"]
 
     return summary

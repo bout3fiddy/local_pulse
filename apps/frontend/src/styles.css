@@ -171,9 +171,9 @@
   --masonry-row-height: 8px;
   --masonry-column-min: 220px;
   --masonry-column-max: 320px;
-  --hero-min-height-desktop: 45vh;
+  --hero-min-height-desktop: 36vh;
   --hero-min-height-mobile: 36vh;
-  --hero-padding: clamp(48px, 8vw, 96px);
+  --hero-padding: clamp(32px, 4vw, 56px);
   --hero-content-max-width: 820px;
   --hero-search-height: 52px;
   --featured-card-max-width: 960px;
@@ -719,6 +719,40 @@
 
   .expansion-grid {
     @apply grid h-screen grid-cols-1 md:grid-cols-[40%_60%];
+  }
+
+  /* Mobile: make entire expansion scrollable (poster + content together) */
+  @media (max-width: 767px) {
+    .modal-backdrop > div {
+      overflow-y: auto !important;
+      overflow-x: hidden !important;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .expansion-grid {
+      @apply h-auto;
+      min-height: auto;
+    }
+
+    .expansion-grid > div:first-child {
+      /* Poster panel: constrain height but keep full width */
+      width: 100%;
+      height: auto;
+      min-height: 50vh;
+      max-height: 65vh;
+    }
+
+    .expansion-grid > div:first-child img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .expansion-grid > div:last-child {
+      /* Content panel: auto height, no independent scroll */
+      height: auto !important;
+      overflow: visible !important;
+    }
   }
 
   /* ------------------------------------------
@@ -1930,6 +1964,16 @@
   @media (max-width: 640px) {
     .landing-hero {
       min-height: var(--hero-min-height-mobile);
+      padding-bottom: 2.5rem;
+    }
+  }
+
+  /* Tablet: center hero content vertically, reduce excess space */
+  @media (min-width: 768px) and (max-width: 1023px) {
+    .landing-hero {
+      @apply items-center;
+      min-height: 28vh;
+      padding-top: 0;
     }
   }
 
@@ -2039,6 +2083,26 @@
   @media (min-width: 1024px) {
     .featured-carousel {
       --featured-card-width: min(76vw, var(--featured-card-max-width));
+    }
+  }
+
+  /* Tablet: prevent card body from stretching to match poster height */
+  @media (min-width: 768px) and (max-width: 1023px) {
+    .featured-carousel-card {
+      grid-template-rows: auto;
+    }
+
+    .featured-card-body {
+      align-self: start;
+    }
+
+    .featured-card-poster {
+      max-height: 500px;
+    }
+
+    .poster-image-panel.featured-card-poster-image {
+      max-height: 500px;
+      object-fit: cover;
     }
   }
 
@@ -2224,20 +2288,26 @@
     }
 
     .featured-carousel-card {
-      grid-template-columns: 1fr;
+      display: flex;
+      flex-direction: column;
     }
 
     .featured-card-poster {
+      min-width: 0;
+      flex-shrink: 0;
       border-right: none;
       border-bottom: 1px solid var(--color-border);
     }
 
     .poster-image-panel.featured-card-poster-image {
+      min-width: 0;
+      width: 100%;
       height: auto;
       aspect-ratio: 4 / 5;
     }
 
     .featured-card-body {
+      min-width: 0;
       padding: 1.25rem;
     }
   }

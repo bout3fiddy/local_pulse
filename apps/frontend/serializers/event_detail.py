@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 
 import asyncpg
 
+from apps.enrichment.utils.pricing_utils import parse_raw_pricing
 from apps.frontend.models import Entity, Event, EventDetail, Poster
 from apps.frontend.utils.json_utils import flatten_url_list, parse_json_field
 from apps.frontend.utils.search_blob import (
@@ -222,9 +223,10 @@ def _build_event_from_search_blob(
     event_datetimes = parse_event_datetimes(search_blob)
 
     pricing_value = None
-    price_str = search_blob.get("price")
-    if isinstance(price_str, str) and price_str:
-        pricing_value = {"free": True} if "free" in price_str.lower() else {"details": price_str}
+    raw_price = search_blob.get("price") or search_blob.get("pricing")
+    if raw_price is not None:
+        parsed_pricing = parse_raw_pricing(raw_price)
+        pricing_value = parsed_pricing if parsed_pricing else None
 
     return Event(
         event_id=poster_id,

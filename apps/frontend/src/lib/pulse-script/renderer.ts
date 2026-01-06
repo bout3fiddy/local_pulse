@@ -3,6 +3,72 @@ import { escapeHtml, highlightNumbers, isCTA, isTagKey, KEY_VALUE_PATTERN, sanit
 import { detectEmbed, normalizeSpotifyUrl, renderSpotifyEmbed, renderYouTubeEmbed, EMBED_PATTERNS, SOCIAL_PATTERNS, SOCIAL_ICONS } from './embeds';
 import { renderTags, renderInlineVenueCard } from './entities';
 
+type PricingPayload = {
+  free?: boolean;
+  amount?: number | string;
+  min?: number | string;
+  max?: number | string;
+  currency?: string;
+  details?: string;
+};
+
+const CURRENCY_SYMBOLS: Record<string, string> = {
+  EUR: '€',
+  USD: '$',
+  GBP: '£',
+};
+const DEFAULT_CURRENCY_SYMBOL = '$';
+
+function coerceNumber(value: unknown): number | null {
+  if (typeof value === 'number' && !Number.isNaN(value)) return value;
+  if (typeof value === 'string') {
+    const parsed = Number(value);
+    return Number.isNaN(parsed) ? null : parsed;
+  }
+  return null;
+}
+
+function formatJsonPrice(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed.startsWith('{') || !trimmed.endsWith('}')) return null;
+
+  let parsed: PricingPayload | null = null;
+  try {
+    const raw = JSON.parse(trimmed);
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      return null;
+    }
+    parsed = raw as PricingPayload;
+  } catch {
+    return null;
+  }
+
+  const currencyCode =
+    typeof parsed.currency === 'string' ? parsed.currency.toUpperCase() : '';
+  const currencyPrefix = currencyCode
+    ? CURRENCY_SYMBOLS[currencyCode] || `${currencyCode} `
+    : DEFAULT_CURRENCY_SYMBOL;
+
+  const amount = coerceNumber(parsed.amount);
+  const min = coerceNumber(parsed.min);
+  const max = coerceNumber(parsed.max);
+  const details = typeof parsed.details === 'string' ? parsed.details.trim() : '';
+
+  if (parsed.free === true) return 'FREE';
+  if (amount !== null && amount > 0) return `${currencyPrefix}${amount}`;
+  if (min !== null && max !== null && (min > 0 || max > 0)) {
+    return `${currencyPrefix}${min} - ${currencyPrefix}${max}`;
+  }
+  if (min !== null && (max === null || max === min) && min > 0) {
+    return `${currencyPrefix}${min}`;
+  }
+  if (details) return details;
+  if (amount !== null) return `${currencyPrefix}${amount}`;
+  if (min !== null && max !== null) return `${currencyPrefix}${min} - ${currencyPrefix}${max}`;
+  if (min !== null) return `${currencyPrefix}${min}`;
+  return null;
+}
+
 export interface RenderOptions {
   /**
    * Compact mode for featured cards:
@@ -228,10 +294,14 @@ export function createRenderer(context?: RenderContext): Partial<Renderer> {
                 `.trim();
               }
             } else {
+              const isPriceField = ['price', 'pricing', 'cost'].includes(keyLower);
+              const formattedPrice = isPriceField ? formatJsonPrice(value) : null;
               const shouldHighlightNumbers = ['time', 'price', 'date'].includes(keyLower);
-              const processedValue = shouldHighlightNumbers
-                ? highlightNumbers(value)
-                : (item.tokens ? parseInline(item.tokens) : escapeHtml(value));
+              const processedValue = formattedPrice
+                ? highlightNumbers(formattedPrice)
+                : shouldHighlightNumbers
+                  ? highlightNumbers(value)
+                  : (item.tokens ? parseInline(item.tokens) : escapeHtml(value));
               html += `
                 <div class="expanded-info-row" data-field="${escapeHtml(keyLower)}">
                   <span class="expanded-info-label">${escapeHtml(key.toUpperCase())}</span>

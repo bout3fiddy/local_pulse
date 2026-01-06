@@ -254,8 +254,8 @@ class TestParseRawPricing:
 
     def test_string_no_numeric_value(self):
         """String without numeric value becomes details-only."""
-        result = parse_raw_pricing("Free entry")
-        assert result == {"details": "Free entry"}
+        result = parse_raw_pricing("Donation based")
+        assert result == {"details": "Donation based"}
 
     def test_empty_string(self):
         """Empty string returns empty dict."""
@@ -295,6 +295,16 @@ class TestParseRawPricing:
         """Dict input is passed to normalize_pricing."""
         result = parse_raw_pricing({"amount": 10, "currency": "EUR"})
         assert result == {"amount": 10, "currency": "EUR"}
+
+    def test_json_string_parses_to_dict(self):
+        """JSON string pricing is parsed into structured dict."""
+        result = parse_raw_pricing('{"amount": 12, "currency": "USD"}')
+        assert result == {"amount": 12, "currency": "USD"}
+
+    def test_free_string_returns_free_flag(self):
+        """Free strings become a free pricing object."""
+        result = parse_raw_pricing("Free entry")
+        assert result == {"free": True}
 
     def test_none_returns_empty(self):
         """None returns empty dict."""

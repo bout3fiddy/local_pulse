@@ -328,6 +328,8 @@ class MarkdownFieldExtractor:
 
         for group_key, field_name in self.TAG_FIELD_MAP.items():
             value = self.extract_field(content, field_name)
+            if group_key == "genre_tags" and not value:
+                value = self.extract_field(content, "Genres")
             tag_groups[group_key] = self._split_tags(value)
 
         return tag_groups
@@ -601,6 +603,11 @@ class SearchBlobBuilder:
         date = self.field_extractor.extract_field(main_content, "Date")
         time = self.field_extractor.extract_field(main_content, "Time")
         price = self.field_extractor.extract_field(main_content, "Price")
+        if not price:
+            for alt_field in ("Pricing", "Cost"):
+                price = self.field_extractor.extract_field(main_content, alt_field)
+                if price:
+                    break
 
         venue_info = self.field_extractor.extract_venue(main_content)
         venue_city = self.field_extractor.extract_city_from_address(venue_info.address)

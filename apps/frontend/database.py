@@ -138,53 +138,9 @@ class Database:
         """
         Return mock events for visual testing.
 
-        Provides minimal data needed to render the poster grid in visual tests.
-        Uses diverse international cities and venues for realistic testing.
+        Returns an empty list to avoid mock data in visual tests.
         """
-        from datetime import datetime, timedelta, timezone
-
-        now = datetime.now(timezone.utc)
-        mock_events: list[EventSummary] = []
-
-        # International mock data for varied testing
-        mock_data = [
-            ("Tokyo Jazz Night", "Blue Note Tokyo", "Tokyo", ["Hiromi Uehara"], "jazz"),
-            ("Berlin Techno Rave", "Berghain", "Berlin", ["Ellen Allien"], "electronic"),
-            ("São Paulo Samba", "Casa de Francisca", "São Paulo", ["Elza Soares"], "samba"),
-            ("London Indie Fest", "The Roundhouse", "London", ["Arctic Monkeys"], "rock"),
-            ("NYC Hip Hop", "Apollo Theater", "New York", ["Kendrick Lamar"], "hip-hop"),
-            ("Seoul K-Pop Live", "Olympic Gymnastics Arena", "Seoul", ["BTS"], "k-pop"),
-        ]
-
-        for i, (title, venue, city, artists, event_type) in enumerate(mock_data):
-            mock_events.append(
-                EventSummary(
-                    poster_id=f"mock-poster-{i}",
-                    title=title,
-                    schedule=None,
-                    event_datetime=now + timedelta(days=i),
-                    event_datetimes=None,
-                    location=f"{venue}, {city}",
-                    venue_name=venue,
-                    venue_city=city,
-                    performers=artists,
-                    overall_theme="Music",
-                    atmosphere="Energetic",
-                    atmosphere_tags=["live", "concert"],
-                    event_type=event_type,
-                    poster_url="/api/posters/mock-poster.jpg",
-                    is_recurring=False,
-                    recurrence_pattern=None,
-                    is_multi_day=False,
-                    is_series_instance=False,
-                    series_name=None,
-                    is_rejected=False,
-                    rejection_reason=None,
-                    rejection_details=None,
-                )
-            )
-
-        return mock_events
+        return []
 
     def get_poster_url(self, file_path: str) -> str:
         """
