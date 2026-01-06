@@ -89,20 +89,8 @@ class EventRepositoryProtocol(Protocol):
         events: list[dict[str, Any]],
         *,
         conn: Any | None = None,
-        preserve_series: bool = True,
     ) -> int:
         """Store extracted events from vision analysis."""
-        ...
-
-    async def link_events_to_series(
-        self,
-        poster_id: str,
-        events: list[dict[str, Any]],
-        venue_entity: dict[str, Any] | None,
-        *,
-        conn: Any | None = None,
-    ) -> None:
-        """Link events to existing series or create new series_id."""
         ...
 
 

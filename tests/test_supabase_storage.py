@@ -12,11 +12,14 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from apps.shared.settings import settings
+
 # Constants for testing
 TEST_BUCKET_NAME = "test-bucket"
 TEST_SUPABASE_URL = "https://test.supabase.co"
 TEST_SUPABASE_KEY = "test-service-key"
 TEST_FILE_PATH = "accepted/test-poster.jpg"
+TEST_CACHE_CONTROL_SECONDS = 3600
 TEST_PUBLIC_URL = (
     f"{TEST_SUPABASE_URL}/storage/v1/object/public/{TEST_BUCKET_NAME}/{TEST_FILE_PATH}"
 )
@@ -38,6 +41,13 @@ def mock_supabase_client():
 
         mock_create.return_value = client
         yield client
+
+
+@pytest.fixture(autouse=True)
+def supabase_settings_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ensure Supabase settings are populated for tests that don't patch them explicitly."""
+    monkeypatch.setattr(settings, "supabase_url", TEST_SUPABASE_URL)
+    monkeypatch.setattr(settings, "supabase_secret_key", TEST_SUPABASE_KEY)
 
 
 @pytest.fixture
@@ -67,7 +77,14 @@ class TestSupabaseStorageBackendInit:
 
         _ = mock_supabase_client
 
-        with patch.dict(os.environ, env_with_credentials, clear=True):
+        with (
+            patch.dict(os.environ, env_with_credentials, clear=True),
+            patch("apps.ingestion.core.supabase_storage.settings.supabase_url", TEST_SUPABASE_URL),
+            patch(
+                "apps.ingestion.core.supabase_storage.settings.supabase_secret_key",
+                TEST_SUPABASE_KEY,
+            ),
+        ):
             backend = SupabaseStorageBackend(bucket_name=TEST_BUCKET_NAME)
 
         assert backend.bucket_name == TEST_BUCKET_NAME
@@ -80,7 +97,18 @@ class TestSupabaseStorageBackendInit:
 
         _ = mock_supabase_client
 
-        with patch.dict(os.environ, env_with_bucket, clear=True):
+        with (
+            patch.dict(os.environ, env_with_bucket, clear=True),
+            patch("apps.ingestion.core.supabase_storage.settings.supabase_url", TEST_SUPABASE_URL),
+            patch(
+                "apps.ingestion.core.supabase_storage.settings.supabase_secret_key",
+                TEST_SUPABASE_KEY,
+            ),
+            patch(
+                "apps.ingestion.core.supabase_storage.settings.supabase_storage_bucket",
+                TEST_BUCKET_NAME,
+            ),
+        ):
             backend = SupabaseStorageBackend()
 
         assert backend.bucket_name == TEST_BUCKET_NAME
@@ -93,6 +121,15 @@ class TestSupabaseStorageBackendInit:
 
         with (
             patch.dict(os.environ, env_with_credentials, clear=True),
+            patch("apps.ingestion.core.supabase_storage.settings.supabase_url", TEST_SUPABASE_URL),
+            patch(
+                "apps.ingestion.core.supabase_storage.settings.supabase_secret_key",
+                TEST_SUPABASE_KEY,
+            ),
+            patch(
+                "apps.ingestion.core.supabase_storage.settings.supabase_storage_bucket",
+                None,
+            ),
             pytest.raises(ValueError) as exc_info,
         ):
             SupabaseStorageBackend()
@@ -106,7 +143,15 @@ class TestSupabaseStorageBackendInit:
         _ = mock_supabase_client
 
         env = {"SUPABASE_SECRET_KEY": TEST_SUPABASE_KEY}
-        with patch.dict(os.environ, env, clear=True), pytest.raises(ValueError) as exc_info:
+        with (
+            patch.dict(os.environ, env, clear=True),
+            patch("apps.ingestion.core.supabase_storage.settings.supabase_url", None),
+            patch(
+                "apps.ingestion.core.supabase_storage.settings.supabase_secret_key",
+                TEST_SUPABASE_KEY,
+            ),
+            pytest.raises(ValueError) as exc_info,
+        ):
             SupabaseStorageBackend(bucket_name=TEST_BUCKET_NAME)
 
         assert "SUPABASE_URL" in str(exc_info.value)
@@ -118,7 +163,12 @@ class TestSupabaseStorageBackendInit:
         _ = mock_supabase_client
 
         env = {"SUPABASE_URL": TEST_SUPABASE_URL}
-        with patch.dict(os.environ, env, clear=True), pytest.raises(ValueError) as exc_info:
+        with (
+            patch.dict(os.environ, env, clear=True),
+            patch("apps.ingestion.core.supabase_storage.settings.supabase_url", TEST_SUPABASE_URL),
+            patch("apps.ingestion.core.supabase_storage.settings.supabase_secret_key", None),
+            pytest.raises(ValueError) as exc_info,
+        ):
             SupabaseStorageBackend(bucket_name=TEST_BUCKET_NAME)
 
         assert "SUPABASE_SECRET_KEY" in str(exc_info.value)
@@ -187,6 +237,41 @@ class TestSupabaseStorageBackendStoreFile:
             assert content_type_arg["content-type"] == "image/jpeg"
         finally:
             os.unlink(tmp_path)
+
+    def test_store_file_sets_cache_control(
+        self,
+        mock_supabase_client,
+        env_with_credentials,
+    ):
+        """Test cache-control is passed to Supabase upload."""
+        from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
+
+        env = {
+            **env_with_credentials,
+            "SUPABASE_STORAGE_CACHE_CONTROL_SECONDS": str(TEST_CACHE_CONTROL_SECONDS),
+        }
+
+        with (
+            patch.dict(os.environ, env, clear=True),
+            patch(
+                "apps.ingestion.core.supabase_storage.settings.supabase_storage_cache_control_seconds",
+                TEST_CACHE_CONTROL_SECONDS,
+            ),
+        ):
+            backend = SupabaseStorageBackend(bucket_name=TEST_BUCKET_NAME)
+
+            with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as tmp:
+                tmp.write(b"fake image content")
+                tmp_path = tmp.name
+
+            try:
+                backend.store_file(tmp_path, TEST_FILE_PATH)
+
+                call_args = mock_supabase_client.storage.from_().upload.call_args
+                content_type_arg = call_args[0][2]
+                assert content_type_arg["cache-control"] == TEST_CACHE_CONTROL_SECONDS
+            finally:
+                os.unlink(tmp_path)
 
     def test_store_file_content_type_png(self, mock_supabase_client, env_with_credentials):
         """Test correct content type for .png files."""

@@ -18,6 +18,7 @@ from apps.frontend.api.route_constants import (
 )
 from apps.frontend.database import db
 from apps.frontend.services.avatar_service import process_avatar_upload
+from apps.frontend.utils.perf_logging import log_timing, log_timing_always, start_timer
 from apps.shared.auth import get_current_user
 from apps.shared.constants import (
     AVATAR_BUCKET_NAME,
@@ -106,23 +107,32 @@ async def get_current_user_profile(
     """
     Get current user's profile.
     """
+    total_start = start_timer()
+    profile_start = start_timer()
     profile = await db.get_user_profile(user["id"])
+    log_timing(logger=logger, label="api.users.me.profile", start=profile_start)
+
+    likes_start = start_timer()
     likes = await db.get_user_likes(user["id"])
+    log_timing(logger=logger, label="api.users.me.likes", start=likes_start)
     user_metadata = user.get("user_metadata") or {}
 
     avatar_path = profile.get("avatar_url") if profile else None
     avatar_url = None
     if avatar_path:
         try:
+            avatar_start = start_timer()
             avatar_url = await create_signed_storage_url(
                 AVATAR_BUCKET_NAME,
                 avatar_path,
                 AVATAR_SIGNED_URL_TTL_SECONDS,
             )
+            log_timing(logger=logger, label="api.users.me.avatar_signed_url", start=avatar_start)
         except Exception as exc:
             # Avatar rendering is optional; failures should not block profile fetches.
             logger.warning("Failed to create avatar signed URL: %s", exc)
 
+    log_timing_always(logger=logger, label="api.users.me.total", start=total_start)
     return {
         "id": user["id"],
         "email": user["email"],

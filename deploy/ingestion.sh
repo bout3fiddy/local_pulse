@@ -4,12 +4,18 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/config.sh"
 
+if [ -z "${SKIP_PREFLIGHT:-}" ]; then
+  "${SCRIPT_DIR}/preflight.sh" --ingestion
+fi
+
 SERVICE_NAME="${INGESTION_SERVICE}"
 IMAGE_NAME="${REGISTRY}/${SERVICE_NAME}:latest"
 
 echo "Building and deploying Ingestion API..."
 
-docker buildx build --platform linux/amd64 -t ${IMAGE_NAME} -f deploy/Dockerfile.ingestion . --push --provenance=false
+docker buildx build --platform linux/amd64 -t ${IMAGE_NAME} -f deploy/Dockerfile.ingestion . \
+  --build-arg BASE_IMAGE="${BASE_IMAGE}" \
+  --push --provenance=false
 
 echo "Deploying to Cloud Run..."
 

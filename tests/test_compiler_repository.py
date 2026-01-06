@@ -24,7 +24,7 @@ class TestCompilerRepository:
     def mock_pool(self) -> MagicMock:
         """Create a mock database pool with connection context manager."""
         pool = MagicMock()
-        conn = AsyncMock()
+        conn = MagicMock()
 
         # Setup context manager for pool.acquire()
         acquire_cm = AsyncMock()
@@ -32,6 +32,11 @@ class TestCompilerRepository:
         acquire_cm.__aexit__.return_value = None
         pool.acquire.return_value = acquire_cm
         conn.fetchrow = AsyncMock(return_value=None)
+        conn.execute = AsyncMock()
+        transaction_cm = AsyncMock()
+        transaction_cm.__aenter__.return_value = None
+        transaction_cm.__aexit__.return_value = None
+        conn.transaction = MagicMock(return_value=transaction_cm)
 
         return pool
 
@@ -196,6 +201,19 @@ class TestCompilerRepository:
         # Assert
         assert result is None
 
+    @pytest.mark.asyncio
+    async def test_load_poster_region_returns_value(
+        self, repository: CompilerRepository, mock_pool: MagicMock
+    ) -> None:
+        """Returns region when present on poster row."""
+        poster_id = "poster-with-region"
+        conn = mock_pool.acquire.return_value.__aenter__.return_value
+        conn.fetchrow.return_value = {"region": "US"}
+
+        result = await repository.load_poster_region(poster_id)
+
+        assert result == "US"
+
     # --- Tests for store_pulse_script ---
 
     @pytest.mark.asyncio
@@ -222,6 +240,32 @@ class TestCompilerRepository:
         assert "WHERE poster_id = $2" in query
         assert conn.execute.call_args[0][1] == pulse_script
         assert conn.execute.call_args[0][2] == poster_id
+
+    @pytest.mark.asyncio
+    async def test_store_compilation_result_updates_all_fields(
+        self, repository: CompilerRepository, mock_pool: MagicMock
+    ) -> None:
+        """store_compilation_result should update script, search_blob, and status atomically."""
+        poster_id = "test-poster-id"
+        pulse_script = "# Pulse Script"
+        search_blob = {"title": "Concert", "venue_city": "Amsterdam"}
+        conn = mock_pool.acquire.return_value.__aenter__.return_value
+        conn.fetchrow.return_value = {"venue_data": None}
+        conn.execute.return_value = "UPDATE 1"
+
+        await repository.store_compilation_result(
+            poster_id,
+            pulse_script,
+            search_blob,
+            status="compiled",
+        )
+
+        assert conn.transaction.called
+        assert conn.execute.await_count == 3
+        executed_queries = [call_args[0][0] for call_args in conn.execute.call_args_list]
+        assert any("compiled_pulse_script" in query for query in executed_queries)
+        assert any("search_blob" in query for query in executed_queries)
+        assert any("SET status" in query for query in executed_queries)
 
     # --- Tests for store_search_blob ---
 

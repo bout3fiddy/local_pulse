@@ -54,9 +54,28 @@ class EventQueryRepository:
                 p.search_blob,
                 v.is_safe,
                 v.rejection_reason,
-                v.rejection_details
+                v.rejection_details,
+                event_dates.next_event_datetime,
+                event_dates.last_event_datetime
             FROM posters p
             LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
+            LEFT JOIN LATERAL (
+                SELECT
+                    MIN(dt) FILTER (WHERE dt >= NOW()) AS next_event_datetime,
+                    MAX(dt) FILTER (WHERE dt < NOW()) AS last_event_datetime
+                FROM (
+                    SELECT NULLIF(p.search_blob->>'event_datetime', '')::timestamptz AS dt
+                    UNION ALL
+                    SELECT NULLIF(value, '')::timestamptz
+                    FROM jsonb_array_elements_text(
+                        CASE
+                            WHEN jsonb_typeof(p.search_blob->'event_datetimes') = 'array'
+                            THEN p.search_blob->'event_datetimes'
+                            ELSE '[]'::jsonb
+                        END
+                    ) AS value
+                ) AS dates
+            ) AS event_dates ON TRUE
             WHERE p.status = 'compiled'
                 AND p.search_blob IS NOT NULL
                 AND (v.is_safe IS NULL OR v.is_safe = true)
@@ -73,17 +92,18 @@ class EventQueryRepository:
                 )
             ORDER BY
                 CASE
-                    WHEN (p.search_blob->>'event_datetime') IS NULL THEN 0
-                    WHEN (p.search_blob->>'event_datetime')::timestamptz >= NOW() THEN 0
+                    WHEN event_dates.next_event_datetime IS NULL
+                        AND event_dates.last_event_datetime IS NULL THEN 0
+                    WHEN event_dates.next_event_datetime IS NOT NULL THEN 0
                     ELSE 1
                 END,
                 CASE
-                    WHEN (p.search_blob->>'event_datetime')::timestamptz >= NOW()
-                        THEN (p.search_blob->>'event_datetime')::timestamptz
+                    WHEN event_dates.next_event_datetime IS NOT NULL
+                        THEN event_dates.next_event_datetime
                 END ASC NULLS LAST,
                 CASE
-                    WHEN (p.search_blob->>'event_datetime')::timestamptz < NOW()
-                        THEN (p.search_blob->>'event_datetime')::timestamptz
+                    WHEN event_dates.next_event_datetime IS NULL
+                        THEN event_dates.last_event_datetime
                 END DESC NULLS LAST,
                 p.enriched_at DESC NULLS LAST
             LIMIT $5
@@ -114,7 +134,7 @@ class EventQueryRepository:
                 v.rejection_reason,
                 v.rejection_details,
                 ts_rank_cd(
-                    to_tsvector($1::regconfig, p.search_blob->>'full_text'),
+                    p.search_tsv,
                     websearch_to_tsquery($1::regconfig, $2)
                 ) AS rank
             FROM posters p
@@ -123,8 +143,7 @@ class EventQueryRepository:
                 AND p.search_blob IS NOT NULL
                 AND p.search_blob->>'full_text' IS NOT NULL
                 AND (v.is_safe IS NULL OR v.is_safe = true)
-                AND to_tsvector($1::regconfig, p.search_blob->>'full_text')
-                    @@ websearch_to_tsquery($1::regconfig, $2)
+                AND p.search_tsv @@ websearch_to_tsquery($1::regconfig, $2)
             ORDER BY rank DESC, p.enriched_at DESC NULLS LAST
             LIMIT $3
         """

@@ -1,9 +1,10 @@
-import { Show, createMemo, createSignal } from 'solid-js';
+import { Show, createMemo } from 'solid-js';
 import type { EventSummary } from '@/types/event';
 import { getDisplayLocation, getEventType } from '@/utils/event';
 import { useImageLoader } from '@/hooks/useImageLoader';
 import { ImageIcon } from '@/components/icons';
 import DateBadge from '@/components/ui/DateBadge';
+import { buildPosterGridSources } from '@/utils/imageSources';
 
 interface PosterImageProps {
   event: EventSummary;
@@ -13,32 +14,23 @@ interface PosterImageProps {
 
 function PosterImage(props: PosterImageProps) {
   const image = useImageLoader();
-  const [aspectRatio, setAspectRatio] = createSignal<number | null>(null);
 
   const eventType = createMemo(() => getEventType(props.event));
   const displayLocation = createMemo(() => getDisplayLocation(props.event));
-
-  const handleImageLoad = (e: Event) => {
-    image.onLoad();
-    const target = e.currentTarget as HTMLImageElement;
-    if (target.naturalWidth && target.naturalHeight) {
-      setAspectRatio(target.naturalWidth / target.naturalHeight);
-    }
-  };
-
-  const aspectStyle = () =>
-    aspectRatio() ? { '--poster-aspect': aspectRatio()!.toString() } : undefined;
+  const posterSources = createMemo(() => buildPosterGridSources(props.event.poster_url));
 
   return (
-    <div class={`poster-image-panel ${props.class ?? ''}`} style={aspectStyle()}>
+    <div class={`poster-image-panel ${props.class ?? ''}`}>
       <div class="poster-image-frame">
         <Show when={!image.error()}>
           <img
-            src={props.event.poster_url}
+            src={posterSources().src}
+            srcSet={posterSources().srcSet}
+            sizes={posterSources().sizes}
             alt={props.event.title}
             loading="lazy"
             decoding="async"
-            onLoad={handleImageLoad}
+            onLoad={image.onLoad}
             onError={image.onError}
             class={`poster-card-img ${image.loaded() ? 'opacity-100' : 'opacity-0'}`}
           />
@@ -68,17 +60,9 @@ function PosterImage(props: PosterImageProps) {
           </div>
         </Show>
 
-        <Show when={eventType() || props.event.is_multi_day || props.event.is_recurring}>
+        <Show when={eventType()}>
           <div class="type-badge">
-            <Show when={props.event.is_recurring}>
-              <span class="tag tag-recurring">RECURRING</span>
-            </Show>
-            <Show when={props.event.is_multi_day && !props.event.is_recurring}>
-              <span class="tag tag-multi-day">MULTI-DAY</span>
-            </Show>
-            <Show when={eventType()}>
-              <span class="tag">{eventType()!.toUpperCase()}</span>
-            </Show>
+            <span class="tag">{eventType()!.toUpperCase()}</span>
           </div>
         </Show>
       </div>

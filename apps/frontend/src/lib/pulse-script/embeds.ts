@@ -43,26 +43,26 @@ export interface SpotifyEmbedOptions {
 export const SPOTIFY_COMPACT_HEIGHT = 80;
 /** Height for full Spotify embed (track list view) */
 export const SPOTIFY_FULL_HEIGHT = 352;
+/** Height for entity card Spotify embed */
+export const SPOTIFY_ENTITY_HEIGHT = 152;
+export const SPOTIFY_EMBED_PLACEHOLDER_LABEL = 'Loading Spotify...';
 
 export function renderSpotifyEmbed(url: string, options: SpotifyEmbedOptions = {}): string {
   const embedUrl = buildSpotifyEmbedUrl(url);
   if (!embedUrl) return '';
 
   const { compact = false } = options;
-  const height = compact ? SPOTIFY_COMPACT_HEIGHT : SPOTIFY_FULL_HEIGHT;
   const compactClass = compact ? ' expanded-spotify-embed--compact' : '';
 
   return `
-    <div class="expanded-spotify-embed${compactClass}">
-      <iframe
-        src="${escapeHtml(embedUrl)}"
-        width="100%"
-        height="${height}"
-        frameborder="0"
-        allowfullscreen=""
-        allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-        loading="lazy"
-      ></iframe>
+    <div
+      class="expanded-spotify-embed${compactClass} expanded-spotify-embed--deferred"
+      data-embed-provider="spotify"
+      data-embed-url="${escapeHtml(embedUrl)}"
+    >
+      <div class="spotify-embed-placeholder">
+        ${escapeHtml(SPOTIFY_EMBED_PLACEHOLDER_LABEL)}
+      </div>
     </div>
   `.trim();
 }
@@ -77,8 +77,7 @@ export function renderYouTubeEmbed(url: string): string {
       <iframe
         src="https://www.youtube.com/embed/${escapeHtml(videoId)}"
         frameborder="0"
-        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-        allowfullscreen
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
         loading="lazy"
       ></iframe>
     </div>

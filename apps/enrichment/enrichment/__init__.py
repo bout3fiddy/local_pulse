@@ -2,10 +2,10 @@
 Enrichment Module - Production Enrichment System
 
 Purpose:
-    Provides enrichment functionality using LLM consolidation.
+    Provides enrichment response parsing utilities.
 
 Critical Components:
-    - EnrichmentConsolidator: LLM-based enrichment validation (DEPRECATED - kept for backwards compatibility)
+    - ResponseParser: LLM response parsing utilities
 
 Navigation Guide:
     Production code uses PreEnrichmentProcessor and DeepEnrichmentProcessor.
@@ -24,7 +24,6 @@ Dependencies:
 
 import logging
 
-from apps.enrichment.enrichment.consolidator import EnrichmentConsolidator
 from apps.enrichment.enrichment.response_parser import (
     ResponseParseError,
     ResponseParser,
@@ -39,7 +38,6 @@ logger = logging.getLogger(__name__)
 
 __all__ = [
     # Core components
-    "EnrichmentConsolidator",
     # Response parsing utilities
     "ResponseParser",
     "ResponseParseError",

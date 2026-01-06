@@ -195,31 +195,6 @@ class PosterRepository:
             # Cost tracking failure shouldn't block enrichment - explicit business decision
             logger.error(f"Failed to flush cost metrics: {e}", exc_info=True)
 
-    async def fetch_pending(self, batch_size: int) -> list[dict[str, Any]]:
-        """
-        Fetch pending posters from database using SKIP LOCKED.
-
-        Uses FOR UPDATE SKIP LOCKED to allow multiple workers to
-        process posters concurrently without conflicts.
-
-        @param batch_size: Maximum number of posters to fetch
-        @type batch_size: int
-        @return: List of poster records with poster_id, file_path, processing_date
-        @rtype: list[dict[str, Any]]
-        """
-        query = """
-            SELECT poster_id, file_path, processing_date
-            FROM posters
-            WHERE status = 'pending_enrichment'
-            ORDER BY processing_date ASC
-            LIMIT $1
-            FOR UPDATE SKIP LOCKED
-        """
-
-        async with self._transaction() as conn:
-            rows = await conn.fetch(query, batch_size)
-            return [dict(row) for row in rows]
-
     async def mark_failed(self, poster_id: str, error_message: str) -> None:
         """
         Mark poster as failed in database.

@@ -16,6 +16,7 @@ interface PosterGridProps {
   loading?: boolean;
   skeletonCount?: number;
   onEventClick?: (event: EventSummary) => void;
+  onEventHover?: (event: EventSummary) => void;
 }
 
 /**
@@ -44,7 +45,11 @@ function PosterGrid(props: PosterGridProps) {
         <For each={props.events}>
           {(event) => (
             <MasonryItem>
-              <PosterCard event={event} onClick={props.onEventClick} />
+              <PosterCard
+                event={event}
+                onClick={props.onEventClick}
+                onHover={props.onEventHover}
+              />
             </MasonryItem>
           )}
         </For>

@@ -158,6 +158,26 @@ class CompilerRepository:
 
         return row["context_document"]
 
+    async def load_poster_region(self, poster_id: str) -> str | None:
+        """
+        Load stored poster region for date parsing.
+
+        @param poster_id: UUID of poster
+        @type poster_id: str
+        @return: Region code string or None
+        @rtype: Optional[str]
+        """
+        query = """
+            SELECT region
+            FROM posters
+            WHERE poster_id = $1
+            LIMIT 1
+        """
+        row = await self._fetch_one(query, poster_id)
+        if not row:
+            return None
+        return row.get("region")
+
     async def store_pulse_script(self, poster_id: str, pulse_script: str) -> None:
         """
         Store compiled Pulse Script to posters table.
@@ -188,51 +208,75 @@ class CompilerRepository:
         @param search_blob: Extracted search data (title, venue_city, etc.)
         @type search_blob: dict[str, Any]
         """
-        if not search_blob or not search_blob.get("title"):
-            logger.warning(f"Could not store search_blob for poster_id={poster_id} - missing title")
+        if not self._should_store_search_blob(poster_id, search_blob):
             return
 
-        venue_data = await self._load_venue_data(poster_id)
-        if venue_data:
-            search_blob = self._merge_venue_data(search_blob, venue_data)
-        elif not search_blob.get("venue_maps_url"):
-            maps_url = build_google_maps_url(
-                search_blob.get("venue_name")
-                if isinstance(search_blob.get("venue_name"), str)
-                else None,
-                search_blob.get("venue_address")
-                if isinstance(search_blob.get("venue_address"), str)
-                else None,
-                search_blob.get("venue_place_id")
-                if isinstance(search_blob.get("venue_place_id"), str)
-                else None,
-            )
-            if maps_url:
-                search_blob = dict(search_blob)
-                search_blob["venue_maps_url"] = maps_url
+        async with self.db_pool.acquire() as conn:
+            await self._store_search_blob_with_conn(conn, poster_id, search_blob)
 
-        query = """
-            UPDATE posters
-            SET search_blob = $1::jsonb, updated_at = NOW()
-            WHERE poster_id = $2
+    async def store_compilation_result(
+        self,
+        poster_id: str,
+        pulse_script: str,
+        search_blob: dict[str, Any],
+        *,
+        status: str = "compiled",
+    ) -> None:
         """
-        await self._execute(query, json.dumps(search_blob), poster_id)
+        Store compiled script, search blob, and status in a single transaction.
 
-        logger.info(
-            f"   Stored search_blob: title='{search_blob.get('title')}', "
-            f"city='{search_blob.get('venue_city')}'"
-        )
+        @param poster_id: UUID of poster
+        @type poster_id: str
+        @param pulse_script: Compiled Pulse Script markdown
+        @type pulse_script: str
+        @param search_blob: Extracted search data (title, venue_city, etc.)
+        @type search_blob: dict[str, Any]
+        @param status: Poster status to set after compilation
+        @type status: str
+        """
+        async with self.db_pool.acquire() as conn, conn.transaction():
+            await conn.execute(
+                """
+                UPDATE posters
+                SET compiled_pulse_script = $1,
+                    compiled_at = NOW(),
+                    updated_at = NOW()
+                WHERE poster_id = $2
+                """,
+                pulse_script,
+                poster_id,
+            )
 
-    async def _load_venue_data(self, poster_id: str) -> dict[str, Any] | None:
-        row = await self._fetch_one(
-            """
+            if self._should_store_search_blob(poster_id, search_blob):
+                await self._store_search_blob_with_conn(conn, poster_id, search_blob)
+
+            await conn.execute(
+                """
+                UPDATE posters
+                SET status = $1, updated_at = NOW()
+                WHERE poster_id = $2
+                """,
+                status,
+                poster_id,
+            )
+
+    async def _load_venue_data(
+        self,
+        poster_id: str,
+        *,
+        conn: asyncpg.Connection | None = None,
+    ) -> dict[str, Any] | None:
+        query = """
             SELECT venue_data
             FROM posters
             WHERE poster_id = $1
             LIMIT 1
-            """,
-            poster_id,
-        )
+        """
+
+        if conn is None:
+            row = await self._fetch_one(query, poster_id)
+        else:
+            row = await conn.fetchrow(query, poster_id)
         if not row:
             return None
 
@@ -247,6 +291,66 @@ class CompilerRepository:
                 # Malformed venue_data should not block compilation.
                 return None
         return None
+
+    async def _store_search_blob_with_conn(
+        self,
+        conn: asyncpg.Connection,
+        poster_id: str,
+        search_blob: dict[str, Any],
+    ) -> None:
+        venue_data = await self._load_venue_data(poster_id, conn=conn)
+        prepared = self._prepare_search_blob(search_blob, venue_data)
+        await conn.execute(
+            """
+            UPDATE posters
+            SET search_blob = $1::jsonb, updated_at = NOW()
+            WHERE poster_id = $2
+            """,
+            json.dumps(prepared),
+            poster_id,
+        )
+
+        logger.info(
+            "   Stored search_blob: title='%s', city='%s'",
+            prepared.get("title"),
+            prepared.get("venue_city"),
+        )
+
+    def _should_store_search_blob(
+        self,
+        poster_id: str,
+        search_blob: dict[str, Any] | None,
+    ) -> bool:
+        if not search_blob or not isinstance(search_blob, dict) or not search_blob.get("title"):
+            logger.warning(
+                "Could not store search_blob for poster_id=%s - missing title",
+                poster_id,
+            )
+            return False
+        return True
+
+    def _prepare_search_blob(
+        self,
+        search_blob: dict[str, Any],
+        venue_data: dict[str, Any] | None,
+    ) -> dict[str, Any]:
+        updated = dict(search_blob)
+        if venue_data:
+            updated = self._merge_venue_data(updated, venue_data)
+        elif not updated.get("venue_maps_url"):
+            maps_url = build_google_maps_url(
+                updated.get("venue_name") if isinstance(updated.get("venue_name"), str) else None,
+                updated.get("venue_address")
+                if isinstance(updated.get("venue_address"), str)
+                else None,
+                updated.get("venue_place_id")
+                if isinstance(updated.get("venue_place_id"), str)
+                else None,
+            )
+            if maps_url:
+                updated["venue_maps_url"] = maps_url
+
+        return updated
 
     def _merge_venue_data(
         self,

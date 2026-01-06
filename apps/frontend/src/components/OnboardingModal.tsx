@@ -169,11 +169,13 @@ function OnboardingModal(props: OnboardingModalProps) {
                     </span>
                   }
                 >
-                  <img
-                    src={displayAvatarUrl()!}
-                    alt="Avatar preview"
-                    class="onboarding-avatar-image"
-                  />
+                    <img
+                      src={displayAvatarUrl()!}
+                      alt="Avatar preview"
+                      class="onboarding-avatar-image"
+                      loading="lazy"
+                      decoding="async"
+                    />
                   <div class="onboarding-avatar-overlay" aria-hidden="true">
                     <svg viewBox="0 0 24 24" fill="currentColor">
                       <path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z" />

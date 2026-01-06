@@ -1,0 +1,103 @@
+import { render, screen } from '@solidjs/testing-library';
+import { describe, expect, it } from 'vitest';
+import type { EventSummary } from '@/types/event';
+import LandingEventsSection from './LandingEventsSection';
+
+const buildEvent = (posterId: string): EventSummary => ({
+  poster_id: posterId,
+  title: `Event ${posterId}`,
+  schedule: null,
+  event_datetime: null,
+  event_datetimes: null,
+  location: null,
+  venue_name: null,
+  venue_city: null,
+  venue_maps_url: null,
+  performers: null,
+  overall_theme: null,
+  atmosphere: null,
+  atmosphere_tags: null,
+  event_type: null,
+  poster_url: `/api/posters/${posterId}.jpg`,
+  is_recurring: false,
+  recurrence_pattern: null,
+  is_multi_day: false,
+  is_series_instance: false,
+  series_name: null,
+  is_rejected: false,
+  rejection_reason: null,
+  rejection_details: null,
+});
+
+const baseProps = {
+  events: [buildEvent('1')],
+  gridLoading: false,
+  baselineErrorMessage: null,
+  searchErrorMessage: null,
+  showEmptyState: false,
+  searchActive: false,
+  searchView: false,
+  searchLoading: false,
+  searchAnimating: false,
+  searchQuery: '',
+  searchCount: 0,
+  onClearSearch: () => undefined,
+  emptyMessage: undefined,
+  skeletonCount: 4,
+  onEventClick: () => undefined,
+  onRetry: () => undefined,
+};
+
+describe('LandingEventsSection', () => {
+  it('renders browse header when search view is inactive', () => {
+    render(() => <LandingEventsSection {...baseProps} />);
+
+    expect(screen.getByText('Browse Events')).toBeInTheDocument();
+  });
+
+  it('hides browse header when search view is active', () => {
+    render(() => <LandingEventsSection {...baseProps} searchView />);
+
+    expect(screen.queryByText('Browse Events')).toBeNull();
+  });
+
+  it('keeps the grid visible when a search error occurs', () => {
+    const { container } = render(() => (
+      <LandingEventsSection
+        {...baseProps}
+        searchActive
+        searchView
+        searchErrorMessage="Search failed"
+      />
+    ));
+
+    expect(screen.getByText('Search failed')).toBeInTheDocument();
+    expect(container.querySelector('.poster-masonry')).toBeTruthy();
+  });
+
+  it('shows baseline error state only when not searching', () => {
+    render(() => (
+      <LandingEventsSection
+        {...baseProps}
+        baselineErrorMessage="Failed to load events"
+      />
+    ));
+
+    expect(
+      screen.getByRole('heading', { name: 'Failed to load events' })
+    ).toBeInTheDocument();
+  });
+
+  it('renders a loading overlay during search requests', () => {
+    const { container } = render(() => (
+      <LandingEventsSection
+        {...baseProps}
+        searchActive
+        searchView
+        searchLoading
+      />
+    ));
+
+    expect(container.querySelector('.search-grid-overlay')).toBeTruthy();
+  });
+});

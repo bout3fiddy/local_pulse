@@ -16,26 +16,38 @@ export function formatSingleDate(isoString: string): FormattedDate {
   return { month, day };
 }
 
+function sortDateStrings(values: string[]): string[] {
+  const parsed = values
+    .map((value) => ({ value, parsed: new Date(value) }))
+    .filter((item) => !Number.isNaN(item.parsed.getTime()))
+    .sort((a, b) => a.parsed.getTime() - b.parsed.getTime());
+
+  return parsed.map((item) => item.value);
+}
+
 export function getDateBadgeData(
   datetime: string | null,
   datetimes: string[] | null
 ): DateBadgeData {
   if (datetimes && datetimes.length > 1) {
-    const first = formatSingleDate(datetimes[0]);
-    const last = formatSingleDate(datetimes[datetimes.length - 1]);
-    return {
-      isTba: false,
-      isMultiDate: true,
-      dates: [first, last],
-    };
+    const sorted = sortDateStrings(datetimes);
+    if (sorted.length > 1) {
+      const first = formatSingleDate(sorted[0]);
+      const last = formatSingleDate(sorted[sorted.length - 1]);
+      return {
+        isTba: false,
+        isMultiDate: true,
+        dates: [first, last],
+      };
+    }
   }
 
   if (datetime) {
-    const { month, day } = formatSingleDate(datetime);
+    const date = formatSingleDate(datetime);
     return {
       isTba: false,
       isMultiDate: false,
-      dates: [{ day, month }],
+      dates: [date],
     };
   }
 

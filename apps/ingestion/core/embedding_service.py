@@ -9,6 +9,7 @@ from typing import Any
 import aiofiles
 import httpx
 import numpy as np
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from apps.shared.http_client import async_http_client, upload_file_with_auth
 
@@ -16,6 +17,25 @@ logger = logging.getLogger(__name__)
 
 MODEL_SERVICE_UPLOAD_FILENAME = "poster.jpg"
 MODEL_SERVICE_CONTENT_TYPE = "image/jpeg"
+
+
+class ModelServiceResponseError(RuntimeError):
+    """Raised when the model service response schema is invalid."""
+
+
+class SimilarPosterPayload(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    poster_id: str
+    similarity: float
+    file_path: str | None = None
+
+
+class EmbedResponsePayload(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    embedding: list[float]
+    similar_posters: list[SimilarPosterPayload] = Field(default_factory=list)
+    processing_time: float = 0.0
+    model_version: str | None = None
 
 
 @dataclass(frozen=True)
@@ -83,9 +103,15 @@ class EmbeddingService:
                 response.raise_for_status()
                 payload = response.json()
 
-            embedding = np.array(payload["embedding"], dtype=np.float32)
-            similar_posters = payload.get("similar_posters", [])
-            processing_time = float(payload.get("processing_time", 0.0))
+            try:
+                parsed = EmbedResponsePayload.model_validate(payload)
+            except ValidationError as exc:
+                logger.error("Model service response validation failed: %s", exc)
+                raise ModelServiceResponseError("Model service response schema is invalid") from exc
+
+            embedding = np.array(parsed.embedding, dtype=np.float32)
+            similar_posters = [poster.model_dump() for poster in parsed.similar_posters]
+            processing_time = float(parsed.processing_time)
 
             return ModelServiceResult(
                 embedding=embedding,

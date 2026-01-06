@@ -1,7 +1,8 @@
-import { Show, createSignal } from 'solid-js';
+import { Show, createMemo, createSignal } from 'solid-js';
 import type { UserPoster } from '@lib/api/events';
 import { ConfirmDialog } from '@/components/ui';
 import { formatShortDate } from '@/utils/date';
+import { buildPosterGridSources } from '@/utils/imageSources';
 
 interface PublishedListItemProps {
   poster: UserPoster;
@@ -12,6 +13,9 @@ interface PublishedListItemProps {
 function PublishedListItem(props: PublishedListItemProps) {
   const [showDeleteConfirm, setShowDeleteConfirm] = createSignal(false);
   const [deleting, setDeleting] = createSignal(false);
+  const posterSources = createMemo(() =>
+    props.poster.poster_url ? buildPosterGridSources(props.poster.poster_url) : null
+  );
 
   const handleClick = () => {
     props.onSelect();
@@ -43,7 +47,7 @@ function PublishedListItem(props: PublishedListItemProps) {
       >
         <div class="w-10 h-14 bg-bg-tertiary border border-border flex-shrink-0 overflow-hidden">
           <Show
-            when={props.poster.poster_url}
+            when={posterSources()}
             fallback={
               <div class="w-full h-full flex items-center justify-center">
                 <svg class="size-4 text-fg-tertiary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -52,7 +56,17 @@ function PublishedListItem(props: PublishedListItemProps) {
               </div>
             }
           >
-            <img src={props.poster.poster_url} alt={props.poster.title ?? 'Poster'} class="w-full h-full object-cover" />
+            {(sources) => (
+              <img
+                src={sources().src}
+                srcSet={sources().srcSet}
+                sizes={sources().sizes}
+                alt={props.poster.title ?? 'Poster'}
+                class="w-full h-full object-cover"
+                loading="lazy"
+                decoding="async"
+              />
+            )}
           </Show>
         </div>
 

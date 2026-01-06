@@ -330,28 +330,3 @@ class EventSummary(BaseModel):
     is_rejected: bool = False
     rejection_reason: str | None = None
     rejection_details: str | None = None
-
-
-class FilterOptions(BaseModel):
-    """
-    Filter options for event listing.
-
-    Contains all unique values available for filtering events on the landing page.
-
-    @type cities: List[str]
-    @ivar cities: Unique city names from venue data
-
-    @type event_types: List[str]
-    @ivar event_types: Unique event types from pulse script tags
-
-    @type genres: List[str]
-    @ivar genres: Unique genre tags from pulse script search_blob
-
-    @type venues: List[str]
-    @ivar venues: Unique venue names
-    """
-
-    cities: list[str] = []
-    event_types: list[str] = []
-    genres: list[str] = []
-    venues: list[str] = []

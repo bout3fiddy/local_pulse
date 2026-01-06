@@ -21,6 +21,11 @@ logger = logging.getLogger(__name__)
 
 __all__ = ["create_slug", "compute_resolved_slugs", "parse_event_slug"]
 
+UUID_PATTERN = re.compile(
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+    re.IGNORECASE,
+)
+
 
 def create_slug(text: str, max_length: int = 50) -> str:
     """
@@ -166,6 +171,11 @@ def parse_event_slug(event_slug: str) -> tuple[str, str | None]:
     base_slug = event_slug
     poster_suffix = None
 
+    if "--" in event_slug:
+        base_slug, candidate = event_slug.rsplit("--", 1)
+        if _is_uuid(candidate):
+            return base_slug, candidate
+
     if "-" not in event_slug:
         return base_slug, poster_suffix
 
@@ -191,3 +201,7 @@ def _is_hex_suffix(value: str) -> bool:
     if len(value) != HEX_ID_LENGTH:
         return False
     return all(char in "0123456789abcdef" for char in value.lower())
+
+
+def _is_uuid(value: str) -> bool:
+    return UUID_PATTERN.fullmatch(value) is not None

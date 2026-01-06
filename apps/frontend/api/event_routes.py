@@ -32,6 +32,7 @@ from apps.frontend.services.serialization_service import (
     event_summary_to_dict,
     serialize_event_detail,
 )
+from apps.frontend.utils.perf_logging import log_timing, log_timing_always, start_timer
 from apps.shared.auth import get_optional_user
 
 logger = logging.getLogger(__name__)
@@ -61,12 +62,6 @@ class SearchEventsRequest(BaseModel):
         le=SEARCH_LIMIT_MAX,
         description="Maximum results to return",
     )
-
-
-class TelemetryLocation(BaseModel):
-    latitude: float
-    longitude: float
-    accuracy: float | None = None
 
 
 class TelemetryEventName(str, Enum):
@@ -165,10 +160,6 @@ class ProductTelemetryRequest(BaseModel):
         None,
         description="Optional event metadata (opt-in only)",
     )
-    location: TelemetryLocation | None = Field(
-        None,
-        description="Optional precise location (opt-in only)",
-    )
 
     @model_validator(mode="after")
     def validate_event_constraints(self) -> ProductTelemetryRequest:
@@ -211,8 +202,11 @@ async def get_events_batch(request: BatchEventsRequest) -> JSONResponse:
     Efficiently fetches multiple events in a single database query.
     Used by frontend prefetching to load adjacent cards.
     """
+    total_start = start_timer()
     try:
+        db_start = start_timer()
         events = await db.get_events_batch(request.poster_ids)
+        log_timing(logger=logger, label="api.events.batch.db", start=db_start)
 
         result: dict[str, dict[str, Any]] = {}
         for poster_id, event_detail in events.items():
@@ -224,6 +218,7 @@ async def get_events_batch(request: BatchEventsRequest) -> JSONResponse:
             )
 
         logger.info("📦 Batch API: Returning %s events", len(result))
+        log_timing_always(logger=logger, label="api.events.batch.total", start=total_start)
         return JSONResponse(
             content=result,
             headers={
@@ -249,15 +244,16 @@ async def get_spa_events(
     event_type: str | None = Query(None),
     genre: str | None = Query(None),
     venue: str | None = Query(None),
-    date_bucket: str | None = Query(None),
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
 ) -> JSONResponse:
     """
     Get paginated events for SPA landing page.
     """
+    total_start = start_timer()
     try:
         # Fetch limit + 1 to detect pagination without full-table scans.
+        db_start = start_timer()
         events = await db.get_all_events(
             limit=limit + 1,
             offset=offset,
@@ -265,8 +261,8 @@ async def get_spa_events(
             event_type=event_type,
             genre=genre,
             venue=venue,
-            date_bucket=date_bucket,
         )
+        log_timing(logger=logger, label="api.events.list.db", start=db_start)
 
         has_more = len(events) > limit
         if has_more:
@@ -280,6 +276,7 @@ async def get_spa_events(
             offset,
             has_more,
         )
+        log_timing_always(logger=logger, label="api.events.list.total", start=total_start)
 
         # Note: We use cursor-based pagination with has_more flag.
         # The count field represents items fetched so far, NOT total in database.
@@ -317,12 +314,16 @@ async def search_spa_events(
 
     Authentication optional; performs full-text search on search_blob.full_text.
     """
+    total_start = start_timer()
     try:
         fetch_limit = min(request.limit + 1, SEARCH_LIMIT_MAX + 1)
+        db_start = start_timer()
         events = await db.search_events(request.query, fetch_limit)
+        log_timing(logger=logger, label="api.events.search.db", start=db_start)
         has_more = len(events) > request.limit
         events_json = [event_summary_to_dict(event) for event in events[: request.limit]]
 
+        log_timing_always(logger=logger, label="api.events.search.total", start=total_start)
         return JSONResponse(
             content={
                 "events": events_json,
@@ -363,7 +364,6 @@ async def record_product_telemetry(
         "device_type": request.device_type,
         "browser": request.browser,
         "language": request.language,
-        "location": request.location.model_dump() if request.location else None,
         "ip_region": ip_region,
         "referrer": request.referrer,
         "utm_source": request.utm_source,
@@ -385,7 +385,6 @@ async def record_product_telemetry(
                 "device_type": None,
                 "browser": None,
                 "language": None,
-                "location": None,
                 "ip_region": None,
                 "referrer": None,
                 "utm_source": None,
@@ -437,8 +436,11 @@ async def get_spa_event_detail(poster_id: str) -> JSONResponse:
     """
     Get detailed event info for SPA event detail page.
     """
+    total_start = start_timer()
     try:
+        db_start = start_timer()
         event_detail = await db.get_event_detail(poster_id)
+        log_timing(logger=logger, label="api.events.detail.db", start=db_start)
         if not event_detail:
             raise HTTPException(status_code=404, detail="Event not found")
 
@@ -452,6 +454,7 @@ async def get_spa_event_detail(poster_id: str) -> JSONResponse:
             poster_id,
             len(response_data.get("performers", [])),
         )
+        log_timing_always(logger=logger, label="api.events.detail.total", start=total_start)
 
         return JSONResponse(
             content=response_data,

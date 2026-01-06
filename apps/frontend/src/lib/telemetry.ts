@@ -4,12 +4,10 @@ import {
   getStoredAnonId,
   readConsentPreferences,
   resolveAnalyticsLevel,
-  shouldCollectLocation,
   shouldTrackBaselineAnalytics,
   shouldTrackFullAnalytics,
   type ConsentPreferences,
 } from '@/lib/consent';
-import { requestLocationSnapshot } from '@/lib/location';
 import { MOBILE_BREAKPOINT } from '@/hooks/useMobile';
 
 const BROWSER_MATCHERS: Array<{ label: string; matcher: RegExp }> = [
@@ -31,9 +29,6 @@ const TELEMETRY_EVENT_NAMES = {
 const BASELINE_EVENT_NAMES = new Set<TelemetryEventName>([
   TELEMETRY_EVENT_NAMES.SEARCH_SUBMITTED,
   TELEMETRY_EVENT_NAMES.EVENT_VIEWED,
-]);
-const LOCATION_EVENT_NAMES = new Set<TelemetryEventName>([
-  TELEMETRY_EVENT_NAMES.SEARCH_SUBMITTED,
 ]);
 const UTM_KEYS = [
   'utm_source',
@@ -151,17 +146,6 @@ export async function submitTelemetryEvent(input: TelemetryEventInput): Promise<
         payload.results_count = input.search.resultsCount;
         payload.status = input.search.status;
         payload.error_message = input.search.errorMessage ?? null;
-      }
-
-      if (shouldCollectLocation(consent) && LOCATION_EVENT_NAMES.has(eventName)) {
-        const location = await requestLocationSnapshot();
-        payload.location = location
-          ? {
-            latitude: location.latitude,
-            longitude: location.longitude,
-            accuracy: location.accuracy,
-          }
-          : null;
       }
     }
   }

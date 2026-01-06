@@ -197,7 +197,7 @@ The main event description should be **2-3 SHORT paragraphs** that:
 
 - **Paragraph 1**: What is this event? Who's performing?
 - **Paragraph 2**: What makes it special? (unique angle, vibe)
-- **Paragraph 3** (optional): Brief context (cultural significance, series info)
+- **Paragraph 3** (optional): Brief context (cultural significance)
 
 **Do NOT include** in the event description:
 

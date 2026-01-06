@@ -15,10 +15,10 @@ from starlette.responses import Response
 
 from apps.frontend.api import (
     auth_routes,
+    consent_routes,
     draft_routes,
     edit_routes,
     event_routes,
-    filter_routes,
     health_routes,
     like_routes,
     poster_routes,
@@ -123,11 +123,11 @@ app.add_middleware(SecurityHeadersMiddleware)
 app.include_router(static_routes.router)
 app.include_router(poster_routes.router)
 app.include_router(auth_routes.router)
+app.include_router(consent_routes.router)
 app.include_router(user_routes.router)
 app.include_router(draft_routes.router)
 app.include_router(like_routes.router)
 app.include_router(event_routes.router)
-app.include_router(filter_routes.router)
 app.include_router(edit_routes.router)
 app.include_router(venue_routes.router)
 app.include_router(health_routes.router)

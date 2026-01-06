@@ -72,13 +72,16 @@ class DateParser:
     compatibility with the class-based interface used by SearchBlobBuilder.
     """
 
+    def __init__(self, region: str | None = None) -> None:
+        self._region = region
+
     def parse_to_iso(self, date_str: str, time_str: str | None = None) -> str | None:
         """Delegate to shared parse_date_to_iso."""
-        return parse_date_to_iso(date_str, time_str)
+        return parse_date_to_iso(date_str, time_str, region=self._region)
 
     def parse_multi_day_dates(self, date_str: str) -> list[str]:
         """Delegate to shared parse_multi_day_dates."""
-        return shared_parse_multi_day_dates(date_str)
+        return shared_parse_multi_day_dates(date_str, region=self._region)
 
 
 # =============================================================================
@@ -503,6 +506,8 @@ class SearchBlobBuilder:
         field_extractor: MarkdownFieldExtractor | None = None,
         date_parser: DateParser | None = None,
         recurrence_detector: RecurrenceDetector | None = None,
+        *,
+        region: str | None = None,
     ) -> None:
         """
         Initialize with optional dependency injection.
@@ -512,7 +517,7 @@ class SearchBlobBuilder:
         @param recurrence_detector: Recurrence pattern detector
         """
         self.field_extractor = field_extractor or MarkdownFieldExtractor()
-        self.date_parser = date_parser or DateParser()
+        self.date_parser = date_parser or DateParser(region=region)
         self.recurrence_detector = recurrence_detector or RecurrenceDetector()
 
     def build(self, pulse_script: str) -> SearchBlob:
@@ -601,16 +606,17 @@ class SearchBlobBuilder:
 # =============================================================================
 
 
-def extract_search_blob(pulse_script: str) -> dict[str, Any]:
+def extract_search_blob(pulse_script: str, *, region: str | None = None) -> dict[str, Any]:
     """
     Extract searchable metadata from compiled Pulse Script.
 
     This is the main public API, maintained for backwards compatibility.
 
     @param pulse_script: Compiled Pulse Script markdown
+    @param region: Optional region code to disambiguate date parsing
     @return: Dictionary with extracted search fields
     """
-    builder = SearchBlobBuilder()
+    builder = SearchBlobBuilder(region=region)
     blob = builder.build(pulse_script)
     return blob.to_dict()
 

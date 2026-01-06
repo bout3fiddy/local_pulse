@@ -1,6 +1,11 @@
 import { createEffect, createMemo, onCleanup, onMount } from 'solid-js';
 import DOMPurify from 'dompurify';
 import { renderDocument, type RenderOptions } from '@/lib/pulse-script/interpreter';
+import {
+  SPOTIFY_COMPACT_HEIGHT,
+  SPOTIFY_ENTITY_HEIGHT,
+  SPOTIFY_FULL_HEIGHT,
+} from '@/lib/pulse-script/embeds';
 import { sanitizeUrl } from '@/lib/pulse-script/utils';
 
 interface PulseScriptRendererProps {
@@ -30,11 +35,12 @@ const DOMPURIFY_CONFIG = {
     'data-entity-type', 'data-entity-name', 'data-event-type',
     'src', 'alt', 'width', 'height', 'loading',
     'data-origin', 'data-field',
+    'data-embed-provider', 'data-embed-url',
     'colspan', 'rowspan',
-    'allow', 'allowfullscreen', 'frameborder',
+    'allow', 'frameborder',
   ],
   ADD_TAGS: ['iframe'],
-  ADD_ATTR: ['target', 'allow', 'allowfullscreen', 'frameborder'],
+  ADD_ATTR: ['target', 'allow', 'frameborder'],
 };
 
 const ALLOWED_IFRAME_SOURCES = [
@@ -42,6 +48,17 @@ const ALLOWED_IFRAME_SOURCES = [
   /^https?:\/\/(www\.)?youtube\.com\/embed\//i,
   /^https?:\/\/youtu\.be\//i,
 ];
+
+const SPOTIFY_INTERSECTION_ROOT_MARGIN = '200px 0px';
+const SPOTIFY_INTERSECTION_THRESHOLD = 0.15;
+const SPOTIFY_IFRAME_ALLOW =
+  'autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture';
+const SPOTIFY_IFRAME_TITLE = 'Spotify player';
+const SPOTIFY_INTERSECTION_OPTIONS: IntersectionObserverInit = {
+  root: null,
+  rootMargin: SPOTIFY_INTERSECTION_ROOT_MARGIN,
+  threshold: SPOTIFY_INTERSECTION_THRESHOLD,
+};
 
 function isAllowedIframeSource(src: string): boolean {
   return ALLOWED_IFRAME_SOURCES.some((pattern) => pattern.test(src));
@@ -69,6 +86,59 @@ function sanitizePulseScriptHtml(rawHtml: string): string {
   return stripUnapprovedIframes(sanitized);
 }
 
+function getSpotifyEmbedHeight(wrapper: HTMLElement): number {
+  if (wrapper.classList.contains('expanded-spotify-embed--compact')) {
+    return SPOTIFY_COMPACT_HEIGHT;
+  }
+  if (wrapper.classList.contains('expanded-spotify-embed--entity')) {
+    return SPOTIFY_ENTITY_HEIGHT;
+  }
+  return SPOTIFY_FULL_HEIGHT;
+}
+
+function deactivateSpotifyEmbed(wrapper: HTMLElement): void {
+  const iframe = wrapper.querySelector('iframe');
+  if (iframe) {
+    iframe.remove();
+  }
+  wrapper.classList.remove('expanded-spotify-embed--active');
+}
+
+function activateSpotifyEmbed(wrapper: HTMLElement): void {
+  if (wrapper.querySelector('iframe')) {
+    wrapper.classList.add('expanded-spotify-embed--active');
+    return;
+  }
+
+  const embedUrl = wrapper.getAttribute('data-embed-url');
+  if (!embedUrl || !isAllowedIframeSource(embedUrl)) return;
+
+  const iframe = document.createElement('iframe');
+  iframe.setAttribute('src', embedUrl);
+  iframe.setAttribute('width', '100%');
+  iframe.setAttribute('height', getSpotifyEmbedHeight(wrapper).toString());
+  iframe.setAttribute('frameborder', '0');
+  iframe.setAttribute('allow', SPOTIFY_IFRAME_ALLOW);
+  iframe.setAttribute('loading', 'lazy');
+  iframe.setAttribute('title', SPOTIFY_IFRAME_TITLE);
+
+  wrapper.classList.add('expanded-spotify-embed--active');
+  wrapper.appendChild(iframe);
+}
+
+function observeDeferredSpotifyEmbeds(
+  container: HTMLElement,
+  observer: IntersectionObserver,
+  observedEmbeds: Set<HTMLElement>
+): void {
+  const deferredEmbeds = container.querySelectorAll<HTMLElement>('.expanded-spotify-embed--deferred');
+  deferredEmbeds.forEach((wrapper) => {
+    if (observedEmbeds.has(wrapper)) return;
+    observer.observe(wrapper);
+    observedEmbeds.add(wrapper);
+  });
+}
+
 function PulseScriptRenderer(props: PulseScriptRendererProps) {
   let containerRef: HTMLDivElement | undefined;
 
@@ -81,8 +151,12 @@ function PulseScriptRenderer(props: PulseScriptRendererProps) {
 
   onMount(() => {
     if (containerRef) {
-      const cleanup = setupEntityHandlers(containerRef);
-      onCleanup(cleanup);
+      const cleanupEntity = setupEntityHandlers(containerRef);
+      const cleanupEmbeds = setupSpotifyEmbedHandlers(containerRef);
+      onCleanup(() => {
+        cleanupEntity();
+        cleanupEmbeds();
+      });
     }
   });
 
@@ -135,6 +209,43 @@ function setupEntityHandlers(container: HTMLElement): () => void {
 
   return () => {
     container.removeEventListener('click', handleClick);
+  };
+}
+
+function setupSpotifyEmbedHandlers(container: HTMLElement): () => void {
+  const observedEmbeds = new Set<HTMLElement>();
+
+  if (typeof IntersectionObserver === 'undefined') {
+    const deferredEmbeds = container.querySelectorAll<HTMLElement>('.expanded-spotify-embed--deferred');
+    deferredEmbeds.forEach((wrapper) => activateSpotifyEmbed(wrapper));
+    return () => {
+      deferredEmbeds.forEach((wrapper) => deactivateSpotifyEmbed(wrapper));
+    };
+  }
+
+  const handleIntersection: IntersectionObserverCallback = (entries) => {
+    entries.forEach((entry) => {
+      const wrapper = entry.target as HTMLElement;
+      if (entry.isIntersecting) {
+        activateSpotifyEmbed(wrapper);
+      }
+    });
+  };
+
+  const observer = new IntersectionObserver(handleIntersection, SPOTIFY_INTERSECTION_OPTIONS);
+  observeDeferredSpotifyEmbeds(container, observer, observedEmbeds);
+
+  const mutationObserver = new MutationObserver(() => {
+    observeDeferredSpotifyEmbeds(container, observer, observedEmbeds);
+  });
+  mutationObserver.observe(container, { childList: true, subtree: true });
+
+  return () => {
+    mutationObserver.disconnect();
+    observer.disconnect();
+    container
+      .querySelectorAll<HTMLElement>('.expanded-spotify-embed--active')
+      .forEach((wrapper) => deactivateSpotifyEmbed(wrapper));
   };
 }
 

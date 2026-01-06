@@ -12,6 +12,7 @@ const NON_SLUG_CHARS_REGEX = /[^\p{L}\p{N}_-]+/gu;
 const SEPARATOR_REGEX = /[\s_\-–—]+/g;
 const MULTI_DASH_REGEX = /-+/g;
 const TRIM_DASH_REGEX = /^-+|-+$/g;
+const SLUG_POSTER_SEPARATOR = '--';
 
 const DEFAULT_EVENT_SUMMARY_FIELDS = {
   schedule: null,
@@ -171,16 +172,7 @@ function parseLocalDate(value: string): Date | null {
   return new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
 }
 
-export function isEventUpcoming(
-  event: EventSummary,
-  referenceDate: Date = new Date()
-): boolean {
-  const today = new Date(
-    referenceDate.getFullYear(),
-    referenceDate.getMonth(),
-    referenceDate.getDate()
-  );
-
+function collectEventDates(event: EventSummary): Date[] {
   const dates: Date[] = [];
   if (event.event_datetime) {
     const parsed = parseLocalDate(event.event_datetime);
@@ -192,7 +184,20 @@ export function isEventUpcoming(
       if (parsed) dates.push(parsed);
     });
   }
+  return dates;
+}
 
+export function isEventUpcoming(
+  event: EventSummary,
+  referenceDate: Date = new Date()
+): boolean {
+  const today = new Date(
+    referenceDate.getFullYear(),
+    referenceDate.getMonth(),
+    referenceDate.getDate()
+  );
+
+  const dates = collectEventDates(event);
   if (dates.length === 0) return false;
   return dates.some((date) => date >= today);
 }
@@ -221,19 +226,7 @@ export function pickRandomEvents(
 }
 
 export function getEarliestEventDate(event: EventSummary): Date | null {
-  const dates: Date[] = [];
-
-  if (event.event_datetime) {
-    const parsed = parseLocalDate(event.event_datetime);
-    if (parsed) dates.push(parsed);
-  }
-  if (event.event_datetimes) {
-    event.event_datetimes.forEach((date) => {
-      const parsed = parseLocalDate(date);
-      if (parsed) dates.push(parsed);
-    });
-  }
-
+  const dates = collectEventDates(event);
   if (dates.length === 0) return null;
   return dates.reduce((earliest, date) => (date < earliest ? date : earliest));
 }
@@ -256,7 +249,8 @@ export function createEventSlug(event: EventSummary): string {
   if (!titleSlug) return event.poster_id;
 
   const citySlug = event.venue_city ? createSlug(event.venue_city) : null;
-  return citySlug ? `${citySlug}-${titleSlug}` : titleSlug;
+  const prefix = citySlug ? `${citySlug}-${titleSlug}` : titleSlug;
+  return `${prefix}${SLUG_POSTER_SEPARATOR}${event.poster_id}`;
 }
 
 export function updateUrlHash(slug: string | null): void {
@@ -277,6 +271,12 @@ export function findEventBySlug(
   slug: string
 ): EventSummary | null {
   if (!slug) return null;
+  const separatorIndex = slug.lastIndexOf(SLUG_POSTER_SEPARATOR);
+  const posterId =
+    separatorIndex === -1
+      ? slug
+      : slug.slice(separatorIndex + SLUG_POSTER_SEPARATOR.length);
 
-  return events.find((event) => createEventSlug(event) === slug) ?? null;
+  if (!posterId) return null;
+  return events.find((event) => event.poster_id === posterId) ?? null;
 }

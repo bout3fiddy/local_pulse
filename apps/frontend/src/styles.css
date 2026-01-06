@@ -4,6 +4,7 @@
 @import "../static/css/design-system/components/_search-modal.css";
 @import "../static/css/design-system/components/_profile-menu.css";
 @import "../static/css/design-system/components/_consent-modal.css";
+@import "../static/css/design-system/components/_consent-banner.css";
 @import "../static/css/design-system/components/_onboarding-modal.css";
 @import "../static/css/design-system/components/_search-results.css";
 @import "../static/css/design-system/views/_legal.css";
@@ -891,6 +892,7 @@
     padding: 0.75rem;
     background: var(--color-bg-tertiary);
     border: 1px solid var(--color-accent-cyan);
+    border-radius: var(--radius-default);
     margin-top: 0.25em;
   }
 
@@ -1039,6 +1041,51 @@
     max-width: 100%;
   }
 
+  .pulse-script-rendered .expanded-spotify-embed--deferred {
+    border-radius: 12px;
+    border: 1px solid var(--color-border);
+    background: var(--color-bg-tertiary);
+    overflow: hidden;
+    min-height: 352px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .pulse-script-rendered .expanded-spotify-embed--active {
+    display: block;
+  }
+
+  .pulse-script-rendered .expanded-spotify-embed--compact.expanded-spotify-embed--deferred {
+    min-height: 80px;
+  }
+
+  .pulse-script-rendered .expanded-spotify-embed--entity.expanded-spotify-embed--deferred {
+    min-height: 152px;
+  }
+
+  .pulse-script-rendered .expanded-spotify-embed--active .spotify-embed-placeholder {
+    display: none;
+  }
+
+  .pulse-script-rendered .spotify-embed-placeholder {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.18em;
+    color: var(--color-fg-secondary);
+    background: radial-gradient(
+      circle at 50% 30%,
+      rgba(31, 214, 170, 0.08),
+      rgba(255, 255, 255, 0)
+    );
+  }
+
   .pulse-script-rendered .expanded-spotify-embed iframe {
     @apply w-full border-none;
     height: 352px;
@@ -1051,6 +1098,12 @@
   .pulse-script-rendered .expanded-spotify-embed--compact iframe {
     height: 80px;
     min-height: 80px;
+  }
+
+  /* Entity card Spotify embed (152px) */
+  .pulse-script-rendered .expanded-spotify-embed--entity iframe {
+    height: 152px;
+    min-height: 152px;
   }
 
   .pulse-script-rendered .expanded-media-embed {

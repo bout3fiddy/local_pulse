@@ -146,6 +146,16 @@ class TestParseDateToIso:
         assert result is not None
         assert result.startswith("2026-04-03")
 
+    def test_parse_date_to_iso_defaults_to_dayfirst_without_region(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Unset/unknown region should default to day-first parsing."""
+        monkeypatch.setattr(settings, "default_region", None)
+        result = parse_date_to_iso("03/04/2026")
+
+        assert result is not None
+        assert result.startswith("2026-04-03")
+
 
 class TestParseMultiDayDates:
     """Tests for parse_multi_day_dates function."""
@@ -180,6 +190,12 @@ class TestParseMultiDayDates:
         assert len(result) == 2
         assert "2025-01-15" in result
         assert "2025-01-17" in result
+
+    def test_list_pattern_plus_with_repeated_month(self) -> None:
+        """List pattern '7 Jan + 9 Jan 2026' should parse correctly."""
+        result = parse_multi_day_dates("WOE 7 JAN + VR 9 JAN 2026")
+
+        assert result == ["2026-01-07", "2026-01-09"]
 
     def test_single_date_fallback(self) -> None:
         """Single date should return list with one element."""

@@ -6,7 +6,7 @@ Purpose:
     markdown code fences, JSON extraction, and error recovery.
 
 Design Principles:
-    - DRY: Consolidates duplicate parsing logic from EnrichmentConsolidator
+    - DRY: Consolidates parsing logic for enrichment responses
     - SRP: Single responsibility - parse LLM responses to structured data
     - Reusable: Can be used by any LLM-based processor
 """
@@ -16,12 +16,7 @@ import re
 from typing import Any
 
 from apps.enrichment.utils.json_utils import safe_json_loads
-from apps.enrichment.utils.llm_schema import (
-    log_vision_anomalies,
-    normalize_batch_consolidation_response,
-    normalize_consolidation_response,
-    normalize_vision_response,
-)
+from apps.enrichment.utils.llm_schema import log_vision_anomalies, normalize_vision_response
 from apps.enrichment.utils.metrics import increment_metric
 from apps.shared.constants import CODE_BLOCK_MIN_LINES
 
@@ -93,58 +88,6 @@ class ResponseParser:
         if json_match:
             return safe_json_loads(json_match.group())
         return None
-
-    def parse_consolidation_response(
-        self,
-        response: str,
-        entity_name: str,
-    ) -> dict[str, Any]:
-        """
-        Parse single entity consolidation response.
-
-        @param response: Raw LLM response
-        @type response: str
-        @param entity_name: Entity name for logging
-        @type entity_name: str
-        @return: Parsed consolidation result
-        @rtype: dict[str, Any]
-        @raises ResponseParseError: If response cannot be parsed
-        """
-        cleaned = self.clean_markdown_fences(response)
-        result = self.extract_json_object(cleaned)
-
-        if result is None:
-            logger.warning(f"No JSON found in consolidation response for {entity_name}")
-            increment_metric("invalid_json")
-            raise ResponseParseError(f"No JSON found in response for {entity_name}")
-
-        return normalize_consolidation_response(result)
-
-    def parse_batch_consolidation_response(
-        self,
-        response: str,
-        original_entities: list[dict[str, Any]],
-    ) -> list[dict[str, Any]]:
-        """
-        Parse batch consolidation response and merge with original entities.
-
-        @param response: Raw LLM response
-        @type response: str
-        @param original_entities: Original entities list for merging
-        @type original_entities: list[dict[str, Any]]
-        @return: List of consolidated entities merged with originals
-        @rtype: list[dict[str, Any]]
-        @raises ResponseParseError: If response cannot be parsed
-        """
-        cleaned = self.clean_markdown_fences(response)
-        consolidated_list = self.extract_json_array(cleaned)
-
-        if consolidated_list is None:
-            logger.warning("No JSON array found in batch consolidation response")
-            increment_metric("invalid_json")
-            raise ResponseParseError("No JSON array found in batch response")
-
-        return normalize_batch_consolidation_response(consolidated_list, original_entities)
 
     def parse_vision_response(self, response: str) -> dict[str, Any]:
         """

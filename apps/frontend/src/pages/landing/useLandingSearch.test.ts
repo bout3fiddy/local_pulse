@@ -1,27 +1,55 @@
 import { createRoot } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useLandingSearch } from './useLandingSearch';
-import { SEARCH_ERROR_MESSAGE, SEARCH_RESULTS_LIMIT } from './searchConstants';
+import {
+  SEARCH_ERROR_MESSAGE,
+  SEARCH_RESULTS_ANIMATION_DURATION_MS,
+  SEARCH_RESULTS_LIMIT,
+} from './searchConstants';
+import type { EventSummary } from '@/types/event';
 
 const mockSearchEvents = vi.fn();
 const mockSubmitSearchTelemetry = vi.fn().mockResolvedValue(undefined);
 
 vi.mock('@/lib/api', () => ({
-  searchEvents: (args: { query: string; limit: number }, token?: string) =>
-    mockSearchEvents(args, token),
+  searchEvents: (args: { query: string; limit: number }) =>
+    mockSearchEvents(args),
 }));
 
 vi.mock('@/lib/telemetry', () => ({
   submitSearchTelemetry: (...args: unknown[]) => mockSubmitSearchTelemetry(...args),
 }));
 
-vi.mock('@/stores/auth', () => ({
-  getAccessToken: () => null,
-}));
-
 const flushPromises = async () => {
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  await Promise.resolve();
+  await Promise.resolve();
 };
+
+const buildEvent = (posterId: string): EventSummary => ({
+  poster_id: posterId,
+  title: `Event ${posterId}`,
+  schedule: null,
+  event_datetime: null,
+  event_datetimes: null,
+  location: null,
+  venue_name: null,
+  venue_city: null,
+  venue_maps_url: null,
+  performers: null,
+  overall_theme: null,
+  atmosphere: null,
+  atmosphere_tags: null,
+  event_type: null,
+  poster_url: `/api/posters/${posterId}.jpg`,
+  is_recurring: false,
+  recurrence_pattern: null,
+  is_multi_day: false,
+  is_series_instance: false,
+  series_name: null,
+  is_rejected: false,
+  rejection_reason: null,
+  rejection_details: null,
+});
 
 describe('useLandingSearch', () => {
   beforeEach(() => {
@@ -31,7 +59,6 @@ describe('useLandingSearch', () => {
 
   it('only searches after submit', async () => {
     mockSearchEvents.mockResolvedValue({ events: [], count: 0, has_more: false });
-
     let search!: ReturnType<typeof useLandingSearch>;
     let dispose: () => void = () => {};
 
@@ -50,8 +77,7 @@ describe('useLandingSearch', () => {
     await flushPromises();
 
     expect(mockSearchEvents).toHaveBeenCalledWith(
-      { query: 'art', limit: SEARCH_RESULTS_LIMIT },
-      undefined
+      { query: 'art', limit: SEARCH_RESULTS_LIMIT }
     );
     expect(mockSubmitSearchTelemetry).toHaveBeenCalledWith(
       expect.objectContaining({ query: 'art', status: 'success' }),
@@ -102,5 +128,98 @@ describe('useLandingSearch', () => {
     expect(search.searchError()).toBe(SEARCH_ERROR_MESSAGE);
 
     dispose();
+  });
+
+  it('submits telemetry on search submit', async () => {
+    mockSearchEvents.mockResolvedValue({ events: [], count: 0, has_more: false });
+
+    let search!: ReturnType<typeof useLandingSearch>;
+    let dispose: () => void = () => {};
+
+    createRoot((cleanup) => {
+      dispose = cleanup;
+      search = useLandingSearch({ consent: () => null });
+    });
+
+    search.handleSearchInput('events');
+    search.handleSearchSubmit();
+
+    await flushPromises();
+
+    expect(mockSubmitSearchTelemetry).toHaveBeenCalledWith(
+      expect.objectContaining({ query: 'events' }),
+      null
+    );
+
+    dispose();
+  });
+
+  it('keeps existing results while a new search is in flight', async () => {
+    const firstResult = buildEvent('1');
+    const nextResult = buildEvent('2');
+    let resolveNext: ((value: { events: EventSummary[]; count: number; has_more: boolean }) => void) | null = null;
+
+    mockSearchEvents
+      .mockResolvedValueOnce({ events: [firstResult], count: 1, has_more: false })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveNext = resolve;
+          })
+      );
+
+    let search!: ReturnType<typeof useLandingSearch>;
+    let dispose: () => void = () => {};
+
+    createRoot((cleanup) => {
+      dispose = cleanup;
+      search = useLandingSearch({ consent: () => null });
+    });
+
+    search.handleSearchInput('art');
+    search.handleSearchSubmit();
+    await flushPromises();
+
+    expect(search.searchResults()).toEqual([firstResult]);
+
+    search.handleSearchInput('music');
+    search.handleSearchSubmit();
+
+    expect(search.searchLoading()).toBe(true);
+    expect(search.searchResults()).toEqual([firstResult]);
+
+    resolveNext!({ events: [nextResult], count: 1, has_more: false });
+    await flushPromises();
+
+    expect(search.searchResults()).toEqual([nextResult]);
+
+    dispose();
+  });
+
+  it('toggles search animation after results arrive', async () => {
+    vi.useFakeTimers();
+    mockSearchEvents.mockResolvedValue({ events: [], count: 0, has_more: false });
+
+    let search!: ReturnType<typeof useLandingSearch>;
+    let dispose: () => void = () => {};
+
+    createRoot((cleanup) => {
+      dispose = cleanup;
+      search = useLandingSearch({ consent: () => null });
+    });
+
+    search.handleSearchInput('design');
+    search.handleSearchSubmit();
+    await flushPromises();
+
+    expect(search.searchAnimating()).toBe(true);
+
+    vi.advanceTimersByTime(SEARCH_RESULTS_ANIMATION_DURATION_MS);
+    await flushPromises();
+
+    expect(search.searchAnimating()).toBe(false);
+
+    dispose();
+    vi.useRealTimers();
   });
 });

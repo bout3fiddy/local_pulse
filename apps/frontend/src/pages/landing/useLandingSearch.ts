@@ -1,12 +1,12 @@
 import { createEffect, createMemo, createSignal } from 'solid-js';
 import type { Accessor } from 'solid-js';
 import { searchEvents } from '@/lib/api';
-import { getAccessToken } from '@/stores/auth';
 import type { EventSummary } from '@/types/event';
 import {
   SEARCH_INPUT_ID,
   SEARCH_ERROR_MESSAGE,
   SEARCH_QUERY_MIN_LENGTH,
+  SEARCH_RESULTS_ANIMATION_DURATION_MS,
   SEARCH_RESULTS_LIMIT,
 } from './searchConstants';
 import { submitSearchTelemetry } from '@/lib/telemetry';
@@ -22,6 +22,7 @@ export interface LandingSearchState {
   searchQuery: () => string;
   searchResults: () => EventSummary[];
   searchLoading: () => boolean;
+  searchAnimating: () => boolean;
   searchError: () => string | null;
   searchReady: () => boolean;
   handleSearchOpen: () => void;
@@ -39,11 +40,12 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
   const [searchQuery, setSearchQuery] = createSignal('');
   const [searchResults, setSearchResults] = createSignal<EventSummary[]>([]);
   const [searchLoading, setSearchLoading] = createSignal(false);
+  const [searchAnimating, setSearchAnimating] = createSignal(false);
   const [searchError, setSearchError] = createSignal<string | null>(null);
   const [searchRetryNonce, setSearchRetryNonce] = createSignal(0);
+  let searchAnimationTimeout: ReturnType<typeof setTimeout> | null = null;
 
   let searchRequestId = 0;
-
   const focusSearchInput = () => {
     if (typeof document === 'undefined') {
       return;
@@ -62,6 +64,11 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
     setSearchError(null);
     setSearchLoading(false);
     setSearchActive(false);
+    setSearchAnimating(false);
+    if (searchAnimationTimeout) {
+      clearTimeout(searchAnimationTimeout);
+      searchAnimationTimeout = null;
+    }
   };
 
   const handleSearchOpen = () => {
@@ -106,16 +113,22 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
     const requestId = searchRequestId;
     setSearchLoading(true);
     setSearchError(null);
-    setSearchResults([]);
-
-    const token = getAccessToken();
+    if (searchAnimationTimeout) {
+      clearTimeout(searchAnimationTimeout);
+      searchAnimationTimeout = null;
+    }
 
     try {
-      const response = await searchEvents({ query, limit: SEARCH_RESULTS_LIMIT }, token ?? undefined);
+      const response = await searchEvents({ query, limit: SEARCH_RESULTS_LIMIT });
       if (requestId !== searchRequestId) return;
       const results = response.events ?? [];
       setSearchResults(results);
-      await submitSearchTelemetry(
+      setSearchAnimating(true);
+      searchAnimationTimeout = setTimeout(() => {
+        setSearchAnimating(false);
+        searchAnimationTimeout = null;
+      }, SEARCH_RESULTS_ANIMATION_DURATION_MS);
+      void submitSearchTelemetry(
         {
           query,
           resultsCount: results.length,
@@ -128,7 +141,7 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
 
       const message = err instanceof Error ? err.message : SEARCH_ERROR_MESSAGE;
       setSearchError(SEARCH_ERROR_MESSAGE);
-      await submitSearchTelemetry(
+      void submitSearchTelemetry(
         {
           query,
           resultsCount: 0,
@@ -144,11 +157,12 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
     }
   };
 
-  const handleSearchSubmit = () => {
+  const handleSearchSubmit = async () => {
     if (!searchReady()) return;
     const query = normalizedSearchQuery();
     setSearchActive(true);
     setSearchFocus(false);
+
     void performSearch(query);
   };
 
@@ -175,6 +189,7 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
     searchQuery,
     searchResults,
     searchLoading,
+    searchAnimating,
     searchError,
     searchReady,
     handleSearchOpen,

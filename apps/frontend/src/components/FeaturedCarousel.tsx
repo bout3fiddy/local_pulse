@@ -10,6 +10,7 @@ interface FeaturedCarouselProps {
   events: EventSummary[];
   details: Record<string, EventDetail> | null;
   onEventClick: (event: EventSummary) => void;
+  onEventHover?: (event: EventSummary) => void;
 }
 
 function FeaturedCarousel(props: FeaturedCarouselProps) {
@@ -27,6 +28,7 @@ function FeaturedCarousel(props: FeaturedCarouselProps) {
                 event={event}
                 detail={props.details?.[event.poster_id]}
                 onEventClick={props.onEventClick}
+                onEventHover={props.onEventHover}
               />
             )}
           </For>
@@ -40,6 +42,7 @@ interface FeaturedCarouselCardProps {
   event: EventSummary;
   detail?: EventDetail;
   onEventClick: (event: EventSummary) => void;
+  onEventHover?: (event: EventSummary) => void;
 }
 
 const FOCUS_THRESHOLD_PX = 48;
@@ -90,15 +93,21 @@ function FeaturedCarouselCard(props: FeaturedCarouselCardProps) {
     handleCardClick();
   };
 
+  const handlePrefetch = () => {
+    props.onEventHover?.(props.event);
+  };
+
   return (
     <article
       class="featured-carousel-card"
       style={{ '--accent-color': accentColor() }}
       onClick={handleCardClick}
       onKeyDown={handleKeyDown}
+      onPointerEnter={handlePrefetch}
+      onFocus={handlePrefetch}
       tabIndex={0}
       role="button"
-      aria-label={`${props.event.title} details`}
+      aria-label={`${props.detail?.event?.title ?? props.event.title} details`}
       aria-haspopup="dialog"
       ref={cardRef}
     >
@@ -109,8 +118,8 @@ function FeaturedCarouselCard(props: FeaturedCarouselCardProps) {
       <div class="featured-card-body">
         <div class="featured-card-title-marquee">
           <div class="featured-card-title-marquee-inner">
-            <h3 class="featured-card-title-item event-title-display">{props.event.title}</h3>
-            <h3 class="featured-card-title-item event-title-display" aria-hidden="true">{props.event.title}</h3>
+            <h3 class="featured-card-title-item event-title-display">{props.detail?.event?.title ?? props.event.title}</h3>
+            <h3 class="featured-card-title-item event-title-display" aria-hidden="true">{props.detail?.event?.title ?? props.event.title}</h3>
           </div>
         </div>
 
