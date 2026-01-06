@@ -43,7 +43,7 @@ function createEventDetail(posterId: string, title: string): EventDetail {
   return {
     poster: {
       poster_id: posterId,
-      poster_url: '/poster.jpg',
+      file_path: 'posters/poster.jpg',
       compiled_pulse_script: null,
       raw_pulse_script: null,
       upload_datetime: '2024-01-01T00:00:00Z',

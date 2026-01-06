@@ -136,15 +136,18 @@ describe('PulseScriptRenderer', () => {
 
     const wrapper = container.querySelector('.expanded-spotify-embed') as HTMLElement | null;
     expect(wrapper).toBeTruthy();
+    if (!wrapper) {
+      throw new Error('Expected Spotify embed wrapper to be rendered');
+    }
 
-    const originalAppend = wrapper!.appendChild.bind(wrapper);
+    const originalAppend = wrapper.appendChild.bind(wrapper);
     let activeAtAppend = false;
-    wrapper!.appendChild = ((node: Node) => {
-      activeAtAppend = wrapper!.classList.contains('expanded-spotify-embed--active');
+    wrapper.appendChild = ((node: Node) => {
+      activeAtAppend = wrapper.classList.contains('expanded-spotify-embed--active');
       return originalAppend(node);
     }) as typeof wrapper.appendChild;
 
-    triggerIntersection(wrapper! as Element, true);
+    triggerIntersection(wrapper as Element, true);
 
     expect(activeAtAppend).toBe(true);
   });
