@@ -17,6 +17,7 @@ TEST_BUCKET_NAME = "test-bucket"
 TEST_SUPABASE_URL = "https://test.supabase.co"
 TEST_SUPABASE_KEY = "test-service-key"
 TEST_FILE_PATH = "accepted/test-poster.jpg"
+TEST_CACHE_CONTROL_SECONDS = 3600
 TEST_PUBLIC_URL = (
     f"{TEST_SUPABASE_URL}/storage/v1/object/public/{TEST_BUCKET_NAME}/{TEST_FILE_PATH}"
 )
@@ -227,6 +228,35 @@ class TestSupabaseStorageBackendStoreFile:
             assert content_type_arg["content-type"] == "image/jpeg"
         finally:
             os.unlink(tmp_path)
+
+    def test_store_file_sets_cache_control(
+        self,
+        mock_supabase_client,
+        env_with_credentials,
+    ):
+        """Test cache-control is passed to Supabase upload."""
+        from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
+
+        env = {
+            **env_with_credentials,
+            "SUPABASE_STORAGE_CACHE_CONTROL_SECONDS": str(TEST_CACHE_CONTROL_SECONDS),
+        }
+
+        with patch.dict(os.environ, env, clear=True):
+            backend = SupabaseStorageBackend(bucket_name=TEST_BUCKET_NAME)
+
+            with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as tmp:
+                tmp.write(b"fake image content")
+                tmp_path = tmp.name
+
+            try:
+                backend.store_file(tmp_path, TEST_FILE_PATH)
+
+                call_args = mock_supabase_client.storage.from_().upload.call_args
+                content_type_arg = call_args[0][2]
+                assert content_type_arg["cache-control"] == TEST_CACHE_CONTROL_SECONDS
+            finally:
+                os.unlink(tmp_path)
 
     def test_store_file_content_type_png(self, mock_supabase_client, env_with_credentials):
         """Test correct content type for .png files."""

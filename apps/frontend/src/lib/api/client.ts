@@ -1,5 +1,6 @@
 const API_BASE = '/api';
 const DEFAULT_TIMEOUT_MS = 30000;
+const inFlightGetRequests = new Map<string, Promise<unknown>>();
 
 export class ApiError extends Error {
   constructor(
@@ -32,6 +33,17 @@ function buildUrl(endpoint: string, params?: Record<string, string>): string {
   return url.toString();
 }
 
+function buildHeadersKey(headers: Record<string, string>): string {
+  const entries = Object.entries(headers);
+  if (entries.length === 0) {
+    return '';
+  }
+  return entries
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, value]) => `${key}:${value}`)
+    .join('|');
+}
+
 async function handleResponse<T>(response: Response): Promise<T> {
   if (response.status === 204) {
     return undefined as T;
@@ -56,9 +68,6 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
 
   const url = buildUrl(endpoint, params);
 
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeout);
-
   const requestHeaders: Record<string, string> = {
     'Accept': 'application/json',
     ...headers,
@@ -68,51 +77,77 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
     requestHeaders['Content-Type'] = 'application/json';
   }
 
-  try {
-    const response = await fetch(url, {
-      method,
-      headers: requestHeaders,
-      body:
-        body === undefined
-          ? undefined
-          : body instanceof FormData
-            ? body
-            : JSON.stringify(body),
-      signal: controller.signal,
-    });
+  const inFlightKey =
+    method === 'GET' ? `${url}|${buildHeadersKey(requestHeaders)}` : null;
+  if (inFlightKey) {
+    const existing = inFlightGetRequests.get(inFlightKey) as Promise<T> | undefined;
+    if (existing) {
+      return existing;
+    }
+  }
 
-    clearTimeout(timeoutId);
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeout);
 
-    if (!response.ok) {
-      const text = await response.text();
-      let errorBody: unknown = text;
-      try {
-        errorBody = JSON.parse(text);
-      } catch {}
+  const requestPromise = (async () => {
+    try {
+      const response = await fetch(url, {
+        method,
+        headers: requestHeaders,
+        body:
+          body === undefined
+            ? undefined
+            : body instanceof FormData
+              ? body
+              : JSON.stringify(body),
+        signal: controller.signal,
+      });
+
+      clearTimeout(timeoutId);
+
+      if (!response.ok) {
+        const text = await response.text();
+        let errorBody: unknown = text;
+        try {
+          errorBody = JSON.parse(text);
+        } catch {}
+
+        throw new ApiError(
+          `API request failed: ${response.status} ${response.statusText}`,
+          response.status,
+          errorBody
+        );
+      }
+
+      return await handleResponse<T>(response);
+    } catch (error) {
+      clearTimeout(timeoutId);
+
+      if (error instanceof ApiError) {
+        throw error;
+      }
+
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        throw new ApiError('Request timeout', 408);
+      }
 
       throw new ApiError(
-        `API request failed: ${response.status} ${response.statusText}`,
-        response.status,
-        errorBody
+        error instanceof Error ? error.message : 'Unknown error',
+        0
       );
     }
+  })();
 
-    return await handleResponse<T>(response);
-  } catch (error) {
-    clearTimeout(timeoutId);
+  if (inFlightKey) {
+    inFlightGetRequests.set(inFlightKey, requestPromise);
+  }
 
-    if (error instanceof ApiError) {
-      throw error;
+  try {
+    return await requestPromise;
+  } finally {
+    if (inFlightKey) {
+      inFlightGetRequests.delete(inFlightKey);
     }
-
-    if (error instanceof DOMException && error.name === 'AbortError') {
-      throw new ApiError('Request timeout', 408);
-    }
-
-    throw new ApiError(
-      error instanceof Error ? error.message : 'Unknown error',
-      0
-    );
   }
 }
 

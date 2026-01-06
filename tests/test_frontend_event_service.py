@@ -7,16 +7,15 @@ from zoneinfo import ZoneInfo
 
 from apps.frontend.models import EventSummary
 from apps.frontend.services.event_service import (
-    build_active_filters,
     classify_event_timing,
     count_events_by_timing,
     filter_events_by_timing,
     sort_events_by_recency,
 )
 from tests.constants import (
-TEST_DAY_10,
-TEST_DAY_5,
-TEST_DAY_15,
+    TEST_DAY_10,
+    TEST_DAY_15,
+    TEST_DAY_5,
     TEST_HOUR_14,
     TEST_MONTH_JANUARY,
     TEST_YEAR_2025,
@@ -33,10 +32,6 @@ DAY_OFFSET_ONE = 1
 DAY_OFFSET_THREE = 3
 DAY_OFFSET_NEGATIVE_ONE = -1
 DAY_OFFSET_NEGATIVE_TWO = -2
-FILTER_CITY = "amsterdam"
-FILTER_EVENT_TYPE = "music"
-FILTER_GENRE = "techno"
-FILTER_VENUE = "paradiso"
 
 
 def _build_event(**overrides) -> EventSummary:
@@ -153,25 +148,6 @@ def test_sort_events_by_recency_places_no_date_last_in_upcoming() -> None:
     sorted_events = sort_events_by_recency(events, REFERENCE_TIME)
 
     assert [event.poster_id for event in sorted_events] == ["upcoming", "no-date"]
-
-
-def test_build_active_filters_sets_has_active() -> None:
-    active = build_active_filters(
-        city=FILTER_CITY,
-        event_type=FILTER_EVENT_TYPE,
-        genre=FILTER_GENRE,
-        venue=FILTER_VENUE,
-    )
-
-    assert active.has_active is True
-    assert active.filters["city"] == FILTER_CITY
-
-
-def test_build_active_filters_handles_empty() -> None:
-    active = build_active_filters()
-
-    assert active.has_active is False
-    assert all(value is None for value in active.filters.values())
 
 
 def test_filter_events_by_timing_excludes_past_when_disabled() -> None:

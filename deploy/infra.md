@@ -1,0 +1,229 @@
+# Local Pulse Infrastructure (Current)
+
+Last updated: 2026-01-06
+
+## Overview
+- Deployment target: Google Cloud Run (managed)
+- Container registry: GCR / Artifact Registry (gcr.io)
+- Services: frontend, ingestion API, enrichment worker, model service
+- Secrets: Google Secret Manager (per-service)
+- Storage: Google Cloud Storage bucket for posters; Supabase storage bucket name configured
+- Database: Supabase (external) referenced via secrets
+- Messaging: Pub/Sub appears in IAM roles and environment config (see Messaging section)
+
+## Central Configuration
+All deploy scripts source `deploy/config.sh`.
+
+Defaults:
+- PROJECT_ID: localpulse-469114
+- REGION: europe-west1
+- REGISTRY: gcr.io/${PROJECT_ID}
+- BASE_IMAGE: ${REGISTRY}/base:python-3.11
+- SITE_URL: https://localpulse.nl
+- GCS_BUCKET_NAME: localpulse-posters
+- SUPABASE_STORAGE_BUCKET: posters
+- STORAGE_DIR: /app/storage/posters
+- Model service settings: SIMILARITY_THRESHOLD=0.90, TOP_N_SIMILAR=5, MODEL_NAME=mobilenet_v3_large, EMBEDDING_DIM=960
+
+Service accounts (per-service, with fallback to default compute SA if missing):
+- frontend-sa@${PROJECT_ID}.iam.gserviceaccount.com
+- ingestion-sa@${PROJECT_ID}.iam.gserviceaccount.com
+- enrichment-sa@${PROJECT_ID}.iam.gserviceaccount.com
+- model-service-sa@${PROJECT_ID}.iam.gserviceaccount.com
+
+## Deployment Process (GCP / Cloud Run)
+1) Authenticate and select project/region.
+2) (Optional, first time) Run `deploy/setup-service-accounts.sh` to create service accounts and IAM bindings.
+3) Build and push the shared base image when shared dependencies change:
+   - `deploy/base.sh`
+4) Ensure required secrets exist in Secret Manager (see Secrets section).
+5) Deploy services with:
+   - `deploy/frontend.sh`
+   - `deploy/ingestion.sh`
+   - `deploy/enrichment.sh`
+   - `deploy/model_service.sh`
+6) If Pub/Sub is enabled, configure the push subscription to call the enrichment service `/pubsub-push` endpoint and set the required Pub/Sub auth env vars (see Messaging section).
+
+## Images
+### Base Image
+- Dockerfile: `deploy/Dockerfile.base`
+- Build script: `deploy/base.sh`
+- Tag: gcr.io/${PROJECT_ID}/base:python-3.11
+- Purpose: shared Python 3.11 image with common libs for frontend/ingestion/enrichment
+
+### Service Images
+- Frontend: `deploy/Dockerfile.frontend` (inherits base)
+- Ingestion: `deploy/Dockerfile.ingestion` (inherits base)
+- Enrichment: `deploy/Dockerfile.enrichment` (inherits base)
+- Model service: `deploy/Dockerfile.model_service` (separate multi-stage build with ML deps)
+- Optional: `deploy/Dockerfile.frontend.distroless` (distroless variant)
+
+All service images are built with `docker buildx --platform linux/amd64` and pushed to GCR.
+
+## Cloud Run Services
+### Frontend
+- Deploy script: `deploy/frontend.sh`
+- Service name: frontend
+- Auth: public (`--allow-unauthenticated`)
+- Resources: 1 vCPU, 512Mi, concurrency 80
+- Scaling: min 1, max 10
+- Env vars: SITE_URL
+- Secrets:
+  - SUPABASE_DATABASE_URL
+  - SUPABASE_URL
+  - SUPABASE_PUBLISHABLE_KEY
+  - SUPABASE_SECRET_KEY
+
+### Ingestion API
+- Deploy script: `deploy/ingestion.sh`
+- Service name: ingestion-api
+- Auth: public (`--allow-unauthenticated`)
+- Resources: 1 vCPU, 512Mi, timeout 300s, cpu-boost
+- Scaling: min 0, max 10
+- Env vars:
+  - SUPABASE_STORAGE_BUCKET
+  - GCP_PROJECT_ID
+  - ENRICHMENT_TOPIC=poster-enrichment
+  - SIMILARITY_THRESHOLD
+- Secrets:
+  - SUPABASE_DATABASE_URL
+  - SUPABASE_URL
+  - SUPABASE_SECRET_KEY
+  - OPENROUTER_API_KEY
+  - UPLOAD_ALLOWED_EMAILS
+  - MODEL_SERVICE_URL
+
+### Enrichment Worker
+- Deploy script: `deploy/enrichment.sh`
+- Service name: enrichment-worker
+- Auth: internal only (`--no-allow-unauthenticated`)
+- Resources: 2 vCPU, 4Gi, timeout 3600s
+- Scaling: min 0, max 1
+- Env vars:
+  - GCS_BUCKET_NAME
+  - STORAGE_DIR
+- Secrets:
+  - SUPABASE_DATABASE_URL
+  - BATCH_SIZE
+  - OPENROUTER_API_KEY
+  - GOOGLE_PLACES_API_KEY
+
+### Model Service
+- Deploy script: `deploy/model_service.sh`
+- Service name: model-service
+- Auth: internal only (`--no-allow-unauthenticated`)
+- Resources: 2 vCPU, 2Gi, timeout 60s, cpu-boost
+- Scaling: min 0, max 5
+- Env vars:
+  - SIMILARITY_THRESHOLD
+  - TOP_N_SIMILAR
+  - MODEL_NAME
+  - EMBEDDING_DIM
+- Secrets:
+  - SUPABASE_DATABASE_URL
+
+## Secrets and Environment Variables
+Required secrets in Secret Manager (by service):
+- Frontend: SUPABASE_DATABASE_URL, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY
+- Ingestion: SUPABASE_DATABASE_URL, SUPABASE_URL, SUPABASE_SECRET_KEY, OPENROUTER_API_KEY, UPLOAD_ALLOWED_EMAILS, MODEL_SERVICE_URL
+- Enrichment: SUPABASE_DATABASE_URL, BATCH_SIZE, OPENROUTER_API_KEY, GOOGLE_PLACES_API_KEY
+- Model service: SUPABASE_DATABASE_URL
+
+Optional feature secrets (used by enrichment when enabled):
+- SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET
+- TEXT_MODEL, SCRAPER_MODEL, MULTIMODAL_MODEL (OpenRouter model overrides)
+
+Environment variables set via deploy scripts:
+- SITE_URL (frontend)
+- SUPABASE_STORAGE_BUCKET, GCP_PROJECT_ID, ENRICHMENT_TOPIC, SIMILARITY_THRESHOLD (ingestion)
+- GCS_BUCKET_NAME, STORAGE_DIR (enrichment)
+- SIMILARITY_THRESHOLD, TOP_N_SIMILAR, MODEL_NAME, EMBEDDING_DIM (model service)
+
+Additional environment variables required for Pub/Sub push auth (enrichment service):
+- PUBSUB_SERVICE_ACCOUNT_EMAIL: service account email configured on the Pub/Sub push subscription
+- PUBSUB_AUDIENCE: Cloud Run URL for the enrichment service (expected JWT audience)
+
+Local-only Pub/Sub settings (do not use in prod):
+- PUBSUB_EMULATOR_HOST
+- SKIP_PUBSUB_AUTH (only valid when emulator host is set)
+
+## IAM and Service Accounts
+`deploy/setup-service-accounts.sh`:
+- Creates per-service accounts.
+- Grants minimal roles:
+  - Secret Manager access for all services.
+  - Storage object creator for ingestion.
+  - Storage object viewer for enrichment.
+  - Pub/Sub publisher for ingestion.
+- Adds Cloud Run invoker bindings so ingestion can call model-service and enrichment.
+
+`deploy/config.sh` includes helper functions that fall back to the default compute service account if dedicated accounts do not exist yet.
+
+## Storage
+- GCS bucket: ${GCS_BUCKET_NAME} (posters)
+- Local storage path: /app/storage/posters
+- Enrichment also creates /app/storage/posters/accepted
+- Supabase storage bucket name configured via SUPABASE_STORAGE_BUCKET
+
+## Messaging
+- Pub/Sub appears to be part of the pipeline:
+  - Ingestion is granted `roles/pubsub.publisher`.
+  - ENRICHMENT_TOPIC is set to `poster-enrichment` in the ingestion env vars.
+  - Enrichment image includes `google-cloud-pubsub` dependency.
+  - Enrichment `/pubsub-push` endpoint requires PUBSUB_SERVICE_ACCOUNT_EMAIL and PUBSUB_AUDIENCE.
+
+## Deployment Logs
+- Historical logs stored in `deploy/logs/`.
+
+## Cost Snapshot (User-Provided, Idle Month)
+The following figures are based on the user's most recent GCP bill for an idle month and exclude a Gemini API misconfiguration charge.
+
+GCP line items (EUR):
+- Cloud Run: 14.91
+- Networking: 13.12
+- Artifact Registry: 9.39
+- Cloud SQL: 8.22
+- Secret Manager: 1.36
+- Compute Engine: 0.23
+- Cloud Storage: 0.01
+
+GCP subtotal (excluding Gemini): 47.24 EUR
+
+Supabase:
+- Supabase Pro (SQL DB): 25 EUR/month (user-reported)
+
+Combined baseline (GCP + Supabase): 72.24 EUR/month
+
+Notes:
+- Only frontend is configured with min instances 1 in deploy scripts; other services use min 0.
+- Artifact Registry cost likely correlates with stored image layers.
+- Cloud SQL appears billed despite Supabase being used for SQL; if Cloud SQL is unused, it is a cost-reduction target.
+
+## Cost Reduction Levers (Current GCP Setup)
+These are minimal-change levers aligned with the existing deployment model:
+- Remove unused Cloud SQL (if Supabase is the only SQL database in use).
+- Prune Artifact Registry images to reduce storage costs.
+- Verify Networking line items (ingress/egress) to understand whether costs are tied to external traffic or cross-service calls.
+
+## Current Deployment Decisions
+- Stay on GCP / Cloud Run for now (no Railway migration).
+- Frontend remains at min instances = 1 to avoid cold starts.
+- Ingestion, enrichment, and model service remain at min instances = 0 (scale to zero).
+- If/when a low-latency photo-to-match flow is required, consider raising min instances for ingestion and/or model service.
+
+## Future Consideration: "Shazam" Poster Matching
+Planned product vertical: users take a photo of a poster in the wild and get a match from the poster database.
+
+Infra implications to revisit when this goes live:
+- Latency sensitivity: likely requires warm ingestion + model services (min instances > 0).
+- API path: photo upload → ingestion → model service → immediate match response.
+- Capacity sizing: GPU not currently assumed; if accuracy or latency needs increase, model service sizing may change.
+
+## Railway Migration Notes (High-Level)
+Based on the current architecture, a Railway migration would need to account for:
+- Multiple always-on services (frontend, ingestion, enrichment, model) unless services can sleep without outbound traffic.
+- A message broker replacement for Pub/Sub (e.g., a managed broker on Railway or an external service).
+- GCS bucket dependency for poster storage (either keep GCS or migrate to another object store).
+- Supabase remains the SQL database unless explicitly migrated.
+
+If cost is the priority, the current GCP setup can likely be optimized below the Railway baseline by removing idle resources and minimizing always-on instances.

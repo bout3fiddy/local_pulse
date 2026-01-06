@@ -22,6 +22,7 @@ import { useOnboardingGate } from './landing/useOnboardingGate';
 import { useEventExpansion } from './landing/useEventExpansion';
 import { useEventPrefetch } from './landing/useEventPrefetch';
 import { usePublishFlow } from './landing/usePublishFlow';
+import { createEventHoverPrefetcher } from '@/lib/prefetch/eventExpansion';
 
 const INITIAL_PREFETCH_COUNT = 8;
 const EVENTS_PAGE_LIMIT = 50;
@@ -72,6 +73,10 @@ function Landing() {
     initialPrefetchCount: INITIAL_PREFETCH_COUNT,
     expansionPrefetchIdleTimeoutMs: EVENT_EXPANSION_PREFETCH_IDLE_TIMEOUT_MS,
     expansionPrefetchFallbackDelayMs: EVENT_EXPANSION_PREFETCH_FALLBACK_DELAY_MS,
+    loadExpansionChunk: loadEventExpansion,
+  });
+
+  const handleEventHover = createEventHoverPrefetcher({
     loadExpansionChunk: loadEventExpansion,
   });
 
@@ -169,6 +174,7 @@ function Landing() {
               events={featuredEvents()}
               details={featuredDetails()}
               onEventClick={handleEventClick}
+              onEventHover={handleEventHover}
             />
           </Show>
         </Show>
@@ -190,6 +196,7 @@ function Landing() {
           skeletonCount={GRID_SKELETON_COUNT}
           onEventClick={handleEventClick}
           onRetry={search.searchActive() ? search.handleSearchRetry : refetch}
+          onEventHover={handleEventHover}
         />
       </main>
 

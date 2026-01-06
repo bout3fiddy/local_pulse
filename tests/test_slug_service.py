@@ -176,3 +176,11 @@ class TestParseEventSlug:
 
         assert base == "summer-fest-deadbee"
         assert suffix is None
+
+    def test_uuid_suffix_with_double_dash_parsed(self) -> None:
+        base, suffix = parse_event_slug(
+            "amsterdam-night--00000000-0000-0000-0000-000000000001"
+        )
+
+        assert base == "amsterdam-night"
+        assert suffix == "00000000-0000-0000-0000-000000000001"

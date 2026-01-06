@@ -5,8 +5,6 @@ from __future__ import annotations
 # Cache controls
 EVENTS_CACHE_MAX_AGE_SECONDS = 60
 EVENTS_CACHE_SWR_SECONDS = 300
-FILTERS_CACHE_MAX_AGE_SECONDS = 600
-FILTERS_CACHE_SWR_SECONDS = 3600
 SEARCH_CACHE_CONTROL = "no-store"
 
 # Search limits

@@ -146,6 +146,16 @@ class TestParseDateToIso:
         assert result is not None
         assert result.startswith("2026-04-03")
 
+    def test_parse_date_to_iso_defaults_to_dayfirst_without_region(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Unset/unknown region should default to day-first parsing."""
+        monkeypatch.setattr(settings, "default_region", None)
+        result = parse_date_to_iso("03/04/2026")
+
+        assert result is not None
+        assert result.startswith("2026-04-03")
+
 
 class TestParseMultiDayDates:
     """Tests for parse_multi_day_dates function."""

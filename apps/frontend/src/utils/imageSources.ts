@@ -11,12 +11,12 @@ interface PosterImageSourceOptions {
 
 const SUPABASE_PUBLIC_PREFIX = '/storage/v1/object/public/';
 const SUPABASE_RENDER_PREFIX = '/storage/v1/render/image/public/';
-const DEFAULT_GRID_WIDTHS = [320, 480, 640, 800];
-const DEFAULT_GRID_FALLBACK_WIDTH = DEFAULT_GRID_WIDTHS[2];
+const DEFAULT_GRID_WIDTHS = [320, 480, 640];
+const DEFAULT_GRID_FALLBACK_WIDTH = 480;
 const DEFAULT_GRID_ASPECT_WIDTH = 2;
 const DEFAULT_GRID_ASPECT_HEIGHT = 3;
 const DEFAULT_GRID_RESIZE_MODE = 'cover';
-const DEFAULT_GRID_QUALITY = 70;
+const DEFAULT_GRID_QUALITY = 60;
 const DERIVATIVE_DIRNAME = 'derivatives';
 const GRID_SIZES = '(min-width: 1536px) 20vw, (min-width: 1280px) 25vw, (min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw';
 

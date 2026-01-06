@@ -1,0 +1,49 @@
+import { fireEvent, render, screen } from '@solidjs/testing-library';
+import { describe, expect, it, vi } from 'vitest';
+import type { EventSummary } from '@/types/event';
+import PosterCard from './PosterCard';
+
+vi.mock('@/components/PosterImage', () => ({
+  default: () => <div data-testid="poster-image" />,
+}));
+
+const EVENT: EventSummary = {
+  poster_id: 'poster-1',
+  title: 'Test Event',
+  schedule: null,
+  event_datetime: null,
+  event_datetimes: null,
+  location: null,
+  venue_name: null,
+  venue_city: null,
+  venue_maps_url: null,
+  performers: null,
+  overall_theme: null,
+  atmosphere: null,
+  atmosphere_tags: null,
+  event_type: null,
+  poster_url: '/poster.jpg',
+  is_recurring: false,
+  recurrence_pattern: null,
+  is_multi_day: false,
+  is_series_instance: false,
+  series_name: null,
+  is_rejected: false,
+  rejection_reason: null,
+  rejection_details: null,
+};
+
+describe('PosterCard', () => {
+  it('prefetches on pointer enter', () => {
+    const handleHover = vi.fn();
+
+    render(() => (
+      <PosterCard event={EVENT} onHover={handleHover} />
+    ));
+
+    const card = screen.getByRole('button', { name: /test event details/i });
+    fireEvent.pointerEnter(card);
+
+    expect(handleHover).toHaveBeenCalledWith(EVENT);
+  });
+});

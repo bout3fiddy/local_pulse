@@ -10,6 +10,7 @@ interface FeaturedCarouselProps {
   events: EventSummary[];
   details: Record<string, EventDetail> | null;
   onEventClick: (event: EventSummary) => void;
+  onEventHover?: (event: EventSummary) => void;
 }
 
 function FeaturedCarousel(props: FeaturedCarouselProps) {
@@ -27,6 +28,7 @@ function FeaturedCarousel(props: FeaturedCarouselProps) {
                 event={event}
                 detail={props.details?.[event.poster_id]}
                 onEventClick={props.onEventClick}
+                onEventHover={props.onEventHover}
               />
             )}
           </For>
@@ -40,6 +42,7 @@ interface FeaturedCarouselCardProps {
   event: EventSummary;
   detail?: EventDetail;
   onEventClick: (event: EventSummary) => void;
+  onEventHover?: (event: EventSummary) => void;
 }
 
 const FOCUS_THRESHOLD_PX = 48;
@@ -90,12 +93,18 @@ function FeaturedCarouselCard(props: FeaturedCarouselCardProps) {
     handleCardClick();
   };
 
+  const handlePrefetch = () => {
+    props.onEventHover?.(props.event);
+  };
+
   return (
     <article
       class="featured-carousel-card"
       style={{ '--accent-color': accentColor() }}
       onClick={handleCardClick}
       onKeyDown={handleKeyDown}
+      onPointerEnter={handlePrefetch}
+      onFocus={handlePrefetch}
       tabIndex={0}
       role="button"
       aria-label={`${props.event.title} details`}

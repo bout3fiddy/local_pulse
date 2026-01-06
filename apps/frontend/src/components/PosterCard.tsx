@@ -7,6 +7,7 @@ import PosterImage from '@/components/PosterImage';
 interface PosterCardProps {
   event: EventSummary;
   onClick?: (event: EventSummary) => void;
+  onHover?: (event: EventSummary) => void;
 }
 
 function PosterCard(props: PosterCardProps) {
@@ -16,6 +17,10 @@ function PosterCard(props: PosterCardProps) {
 
   const handleCardClick = () => {
     props.onClick?.(props.event);
+  };
+
+  const handlePrefetch = () => {
+    props.onHover?.(props.event);
   };
 
   const handleKeyDown = (e: KeyboardEvent) => {
@@ -31,6 +36,8 @@ function PosterCard(props: PosterCardProps) {
       style={{ '--accent-color': accentColor() }}
       onClick={handleCardClick}
       onKeyDown={handleKeyDown}
+      onPointerEnter={handlePrefetch}
+      onFocus={handlePrefetch}
       tabIndex={0}
       role="button"
       aria-label={`${props.event.title} details`}
