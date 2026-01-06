@@ -46,4 +46,26 @@ describe('PosterCard', () => {
 
     expect(handleHover).toHaveBeenCalledWith(EVENT);
   });
+
+  it('invokes click handler on click', () => {
+    const onClick = vi.fn();
+
+    render(() => <PosterCard event={EVENT} onClick={onClick} />);
+
+    const card = screen.getByRole('button', { name: /test event details/i });
+    fireEvent.click(card);
+
+    expect(onClick).toHaveBeenCalledWith(EVENT);
+  });
+
+  it('handles keyboard activation', () => {
+    const onClick = vi.fn();
+
+    render(() => <PosterCard event={EVENT} onClick={onClick} />);
+
+    const card = screen.getByRole('button', { name: /test event details/i });
+    fireEvent.keyDown(card, { key: 'Enter' });
+
+    expect(onClick).toHaveBeenCalledWith(EVENT);
+  });
 });

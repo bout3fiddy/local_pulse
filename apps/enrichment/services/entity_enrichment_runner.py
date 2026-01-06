@@ -93,22 +93,35 @@ class EntityEnrichmentRunner:
                 continue
 
             enriched_entities.append(
-                {
-                    "name": entity_name,
-                    "entity_type": entity_type,
-                    "importance_score": importance_score,
-                    "confidence": entity.get("confidence", DEFAULT_CONFIDENCE),
-                    "description": enriched_data.get("description", ""),
-                    "spotify": enriched_data.get("spotify", {}),
-                    "social_media": enriched_data.get("social_media", {}),
-                    "google_places": enriched_data.get("google_places", {}),
-                    "known_urls": enriched_data.get("known_urls", {}),
-                    "search_query": entity.get("search_query", entity_name),
-                    "from_cache": enriched_data["from_cache"],
-                }
+                self._build_enriched_entity_payload(
+                    entity,
+                    enriched_data,
+                    default_importance=importance_score,
+                )
             )
 
         return enriched_entities, cache_hits, cache_misses
+
+    def _build_enriched_entity_payload(
+        self,
+        entity: dict[str, Any],
+        enriched_data: dict[str, Any],
+        *,
+        default_importance: float,
+    ) -> dict[str, Any]:
+        return {
+            "name": entity["name"],
+            "entity_type": entity["entity_type"],
+            "importance_score": default_importance,
+            "confidence": entity.get("confidence", DEFAULT_CONFIDENCE),
+            "description": enriched_data.get("description", ""),
+            "spotify": enriched_data.get("spotify", {}),
+            "social_media": enriched_data.get("social_media", {}),
+            "google_places": enriched_data.get("google_places", {}),
+            "known_urls": enriched_data.get("known_urls", {}),
+            "search_query": entity.get("search_query", entity["name"]),
+            "from_cache": enriched_data["from_cache"],
+        }
 
     async def _enrich_with_cache(
         self,
@@ -127,12 +140,13 @@ class EntityEnrichmentRunner:
         entity_type = entity["entity_type"]
 
         if not force:
-            cached = await self._entity_cache.get(normalized_name, entity_type, region)
-            if cached and self._entity_cache.is_fresh(cached.last_enriched_at):
-                await self._entity_cache.increment_hit_count(cached.id)
-                enriched_data = self._entity_cache.parse_cached_data(cached).copy()
-                enriched_data["from_cache"] = True
-                return enriched_data
+            cached_data = await self._get_cached_enrichment(
+                normalized_name,
+                entity_type,
+                region,
+            )
+            if cached_data is not None:
+                return cached_data
 
         if force:
             logger.info("Force mode - bypassing cache for: %s", entity["name"])
@@ -153,6 +167,20 @@ class EntityEnrichmentRunner:
 
         return enriched_data
 
+    async def _get_cached_enrichment(
+        self,
+        normalized_name: str,
+        entity_type: str,
+        region: str,
+    ) -> dict[str, Any] | None:
+        cached = await self._entity_cache.get(normalized_name, entity_type, region)
+        if cached and self._entity_cache.is_fresh(cached.last_enriched_at):
+            await self._entity_cache.increment_hit_count(cached.id)
+            enriched_data = self._entity_cache.parse_cached_data(cached).copy()
+            enriched_data["from_cache"] = True
+            return enriched_data
+        return None
+
     async def _run_enrichment_providers(
         self,
         entity: dict[str, Any],
@@ -166,33 +194,17 @@ class EntityEnrichmentRunner:
         search_context: str = "",
     ) -> dict[str, Any]:
         entity_type = entity.get("entity_type", "")
-        enriched: dict[str, Any] = {
-            "description": "",
-            "spotify": {},
-            "social_media": {},
-            "google_places": {},
-            "known_urls": {},
-        }
-        description_candidates: dict[str, str] = {}
-
-        known_urls = entity.get("known_urls", {})
-        if isinstance(known_urls, dict):
-            enriched["known_urls"] = known_urls
-            for platform, url in known_urls.items():
-                if not url:
-                    continue
-                enriched["social_media"][platform] = url
+        enriched, description_candidates = self._initialize_enriched_state(entity)
 
         providers = self._provider_registry.get_providers_for(entity_type)
 
-        entity_payload = dict(entity)
-        if location_hint:
-            entity_payload["location_hint"] = location_hint
-        if user_provided_urls:
-            entity_payload["user_provided_urls"] = user_provided_urls
-        if search_context:
-            entity_payload["search_context"] = search_context
-        entity_payload["region"] = region
+        entity_payload = self._build_provider_payload(
+            entity,
+            region=region,
+            location_hint=location_hint,
+            user_provided_urls=user_provided_urls,
+            search_context=search_context,
+        )
 
         tasks = [
             provider.enrich(
@@ -221,40 +233,91 @@ class EntityEnrichmentRunner:
             if result is None:
                 continue
 
-            if result.provider_name == "spotify":
-                enriched["spotify"] = result.provider_data
-            elif result.provider_name == "bandcamp":
-                enriched["social_media"]["bandcamp"] = result.provider_data
-            elif result.provider_name == "soundcloud":
-                enriched["social_media"]["soundcloud"] = result.provider_data
-            elif result.provider_name == "instagram":
-                url = result.provider_data.get("url")
-                if url:
-                    enriched["social_media"]["instagram"] = url
-            elif result.provider_name == "event_platform":
-                url = result.provider_data.get("url")
-                platform = result.provider_data.get("platform") or "event_platform"
-                if url:
-                    enriched["social_media"][platform] = url
-            elif result.provider_name == "website_metadata":
-                url = result.provider_data.get("url")
-                if url:
-                    enriched["social_media"]["website"] = url
-                    enriched["known_urls"]["website"] = url
-            elif result.provider_name == "wikipedia":
-                url = result.provider_data.get("url")
-                if url:
-                    enriched["social_media"]["wikipedia"] = url
+            self._apply_provider_result(enriched, description_candidates, result)
 
-            if result.description:
-                description_candidates[result.provider_name] = result.description
-
-        if description_candidates:
-            for provider_name in DESCRIPTION_PROVIDER_PRIORITY:
-                if provider_name in description_candidates:
-                    enriched["description"] = description_candidates[provider_name]
-                    break
-            if not enriched["description"]:
-                enriched["description"] = next(iter(description_candidates.values()))
+        enriched["description"] = self._select_description(description_candidates)
 
         return enriched
+
+    def _initialize_enriched_state(
+        self, entity: dict[str, Any]
+    ) -> tuple[dict[str, Any], dict[str, str]]:
+        enriched: dict[str, Any] = {
+            "description": "",
+            "spotify": {},
+            "social_media": {},
+            "google_places": {},
+            "known_urls": {},
+        }
+        description_candidates: dict[str, str] = {}
+
+        known_urls = entity.get("known_urls", {})
+        if isinstance(known_urls, dict):
+            enriched["known_urls"] = known_urls
+            for platform, url in known_urls.items():
+                if not url:
+                    continue
+                enriched["social_media"][platform] = url
+
+        return enriched, description_candidates
+
+    def _build_provider_payload(
+        self,
+        entity: dict[str, Any],
+        *,
+        region: str,
+        location_hint: str | None,
+        user_provided_urls: list[str] | None,
+        search_context: str,
+    ) -> dict[str, Any]:
+        payload = dict(entity)
+        if location_hint:
+            payload["location_hint"] = location_hint
+        if user_provided_urls:
+            payload["user_provided_urls"] = user_provided_urls
+        if search_context:
+            payload["search_context"] = search_context
+        payload["region"] = region
+        return payload
+
+    def _apply_provider_result(
+        self,
+        enriched: dict[str, Any],
+        description_candidates: dict[str, str],
+        result: Any,
+    ) -> None:
+        if result.provider_name == "spotify":
+            enriched["spotify"] = result.provider_data
+        elif result.provider_name == "bandcamp":
+            enriched["social_media"]["bandcamp"] = result.provider_data
+        elif result.provider_name == "soundcloud":
+            enriched["social_media"]["soundcloud"] = result.provider_data
+        elif result.provider_name == "instagram":
+            url = result.provider_data.get("url")
+            if url:
+                enriched["social_media"]["instagram"] = url
+        elif result.provider_name == "event_platform":
+            url = result.provider_data.get("url")
+            platform = result.provider_data.get("platform") or "event_platform"
+            if url:
+                enriched["social_media"][platform] = url
+        elif result.provider_name == "website_metadata":
+            url = result.provider_data.get("url")
+            if url:
+                enriched["social_media"]["website"] = url
+                enriched["known_urls"]["website"] = url
+        elif result.provider_name == "wikipedia":
+            url = result.provider_data.get("url")
+            if url:
+                enriched["social_media"]["wikipedia"] = url
+
+        if result.description:
+            description_candidates[result.provider_name] = result.description
+
+    def _select_description(self, description_candidates: dict[str, str]) -> str:
+        if not description_candidates:
+            return ""
+        for provider_name in DESCRIPTION_PROVIDER_PRIORITY:
+            if provider_name in description_candidates:
+                return description_candidates[provider_name]
+        return next(iter(description_candidates.values()))

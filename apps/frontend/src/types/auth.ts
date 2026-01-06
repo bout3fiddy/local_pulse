@@ -14,6 +14,17 @@ export interface AuthConfig {
 }
 
 /**
+ * A liked poster from the user's profile.
+ */
+export interface LikedPoster {
+  poster_id: string;
+  title: string | null;
+  event_datetime: string | null;
+  location: string | null;
+  liked_at: string;
+}
+
+/**
  * User profile from /api/users/me endpoint.
  */
 export interface UserProfile {
@@ -24,7 +35,7 @@ export interface UserProfile {
   avatar_path?: string | null;
   cities: string[];
   likes_count: number;
-  likes: string[];
+  likes: LikedPoster[];
 }
 
 /**

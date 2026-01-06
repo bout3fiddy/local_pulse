@@ -120,12 +120,7 @@ class VenueFinder:
         if not venue_name:
             return venue_entity
 
-        poster_lines = [line.strip() for line in poster_text.split("\n") if line.strip()]
-
-        # Check if venue appears in first N lines (title area)
-        title_area_lines = poster_lines[:TITLE_AREA_LINE_COUNT]
-        title_area = "\n".join(title_area_lines).lower()
-
+        title_area_lines, title_area = self._extract_title_area(poster_text)
         venue_in_title_area = venue_name in title_area
 
         if not venue_in_title_area:
@@ -133,34 +128,52 @@ class VenueFinder:
                 f"⚠️  Venue '{venue_entity['name']}' not found in title area "
                 f"(first {len(title_area_lines)} lines)"
             )
-
-            # Look for other venues with higher importance_score that ARE in title area
-            alternative_venues = [
-                e
-                for e in all_venue_entities
-                if EntityType.normalize(e.get("entity_type", "")).is_venue
-                and e.get("name", "").lower().strip() in title_area
-                and e.get("importance_score", 0) > venue_entity.get("importance_score", 0)
-            ]
-
-            if alternative_venues:
-                alternative_venues.sort(key=lambda e: e.get("importance_score", 0), reverse=True)
+            alternative = self._select_alternative_venue(
+                all_venue_entities,
+                title_area,
+                current_score=venue_entity.get("importance_score", 0),
+            )
+            if alternative:
                 logger.info(
                     f"📍 Found better venue candidate in title area: "
-                    f"{alternative_venues[0]['name']} "
-                    f"(importance_score: {alternative_venues[0].get('importance_score', 0):.2f} vs "
+                    f"{alternative['name']} "
+                    f"(importance_score: {alternative.get('importance_score', 0):.2f} vs "
                     f"{venue_entity.get('importance_score', 0):.2f})"
                 )
-                return alternative_venues[0]
-            else:
-                logger.warning(
-                    f"⚠️  No alternative venue found in title area. "
-                    f"Using '{venue_entity['name']}' despite low prominence."
-                )
+                return alternative
+
+            logger.warning(
+                f"⚠️  No alternative venue found in title area. "
+                f"Using '{venue_entity['name']}' despite low prominence."
+            )
         else:
             logger.debug(f"✅ Venue '{venue_entity['name']}' validated: found in title area")
 
         return venue_entity
+
+    def _extract_title_area(self, poster_text: str) -> tuple[list[str], str]:
+        poster_lines = [line.strip() for line in poster_text.split("\n") if line.strip()]
+        title_area_lines = poster_lines[:TITLE_AREA_LINE_COUNT]
+        return title_area_lines, "\n".join(title_area_lines).lower()
+
+    def _select_alternative_venue(
+        self,
+        all_venue_entities: list[dict[str, Any]],
+        title_area: str,
+        *,
+        current_score: float,
+    ) -> dict[str, Any] | None:
+        alternative_venues = [
+            e
+            for e in all_venue_entities
+            if EntityType.normalize(e.get("entity_type", "")).is_venue
+            and e.get("name", "").lower().strip() in title_area
+            and e.get("importance_score", 0) > current_score
+        ]
+        if not alternative_venues:
+            return None
+        alternative_venues.sort(key=lambda e: e.get("importance_score", 0), reverse=True)
+        return alternative_venues[0]
 
     def extract_venue_from_fallbacks(
         self,

@@ -1,21 +1,22 @@
 import { Show, createMemo } from 'solid-js';
 import type { EventSummary } from '@/types/event';
-import { getDisplayLocation, getEventType } from '@/utils/event';
+import { getDisplayLocation } from '@/utils/event';
 import { useImageLoader } from '@/hooks/useImageLoader';
 import { ImageIcon } from '@/components/icons';
 import DateBadge from '@/components/ui/DateBadge';
 import { buildPosterGridSources } from '@/utils/imageSources';
+import LikeButton from '@/components/LikeButton';
 
 interface PosterImageProps {
   event: EventSummary;
   class?: string;
   dateBadgeSize?: 'default' | 'sm';
+  showLikeButton?: boolean;
 }
 
 function PosterImage(props: PosterImageProps) {
   const image = useImageLoader();
 
-  const eventType = createMemo(() => getEventType(props.event));
   const displayLocation = createMemo(() => getDisplayLocation(props.event));
   const posterSources = createMemo(() => buildPosterGridSources(props.event.poster_url));
 
@@ -60,9 +61,13 @@ function PosterImage(props: PosterImageProps) {
           </div>
         </Show>
 
-        <Show when={eventType()}>
-          <div class="type-badge">
-            <span class="tag">{eventType()!.toUpperCase()}</span>
+        <Show when={props.showLikeButton}>
+          <div
+            class="poster-like-button"
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => e.stopPropagation()}
+          >
+            <LikeButton eventId={props.event.poster_id} variant="icon-only" />
           </div>
         </Show>
       </div>

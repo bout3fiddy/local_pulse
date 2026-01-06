@@ -4,10 +4,12 @@ import { fetchLikeStatus, toggleLike } from '@/lib/api/likes';
 import { getAccessToken, useAuth } from '@/stores/auth';
 import { submitLikeTelemetry } from '@/lib/telemetry';
 import { setLikeIntent, consumeLikeIntent, clearLikeIntent } from '@/utils/authIntent';
+import { dispatchPosterLiked, dispatchPosterUnliked } from '@/utils/posterEvents';
 import AuthModal from '@/components/AuthModal';
 
 interface LikeButtonProps {
   eventId: string;
+  variant?: 'default' | 'icon-only';
 }
 
 function HeartIcon(props: { filled?: boolean }) {
@@ -74,6 +76,9 @@ function LikeButton(props: LikeButtonProps) {
       setLikeCount(response.count);
       if (!previousLiked && response.liked) {
         void submitLikeTelemetry(props.eventId);
+        dispatchPosterLiked(props.eventId);
+      } else if (previousLiked && !response.liked) {
+        dispatchPosterUnliked(props.eventId);
       }
     } catch {
       setIsLiked(previousLiked);
@@ -111,6 +116,8 @@ function LikeButton(props: LikeButtonProps) {
     }
   };
 
+  const isIconOnly = () => props.variant === 'icon-only';
+
   return (
     <>
       <Button
@@ -120,9 +127,10 @@ function LikeButton(props: LikeButtonProps) {
         aria-label={isLiked() ? 'Unlike event' : 'Like event'}
         aria-pressed={isLiked()}
         disabled={isSaving()}
+        class={isIconOnly() ? 'like-button-icon-only' : undefined}
       >
         <HeartIcon filled={isLiked()} />
-        <span>LIKE</span>
+        {!isIconOnly() && <span>LIKE</span>}
       </Button>
 
       <AuthModal

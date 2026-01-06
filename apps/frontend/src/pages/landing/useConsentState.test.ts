@@ -107,6 +107,37 @@ describe('useConsentState', () => {
     dispose();
   });
 
+  it('supports modal open and quick consent actions', async () => {
+    let state!: ReturnType<typeof useConsentState>;
+    let dispose = () => {};
+
+    createRoot((cleanup) => {
+      dispose = cleanup;
+      state = useConsentState();
+    });
+
+    state.openConsentModal();
+    expect(state.showConsentModal()).toBe(true);
+
+    state.acceptAll();
+    await flushPromises();
+    expect(buildConsentPreferencesMock).toHaveBeenCalledWith('full');
+
+    state.rejectAll();
+    await flushPromises();
+    expect(buildConsentPreferencesMock).toHaveBeenCalledWith('none');
+
+    state.enableRicher();
+    await flushPromises();
+    expect(buildConsentPreferencesMock).toHaveBeenCalledWith('full');
+
+    state.optOut();
+    await flushPromises();
+    expect(buildConsentPreferencesMock).toHaveBeenCalledWith('none');
+
+    dispose();
+  });
+
   it('deletes analytics data and reports success', async () => {
     let state!: ReturnType<typeof useConsentState>;
     let dispose = () => {};

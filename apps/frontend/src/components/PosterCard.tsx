@@ -1,6 +1,6 @@
 import { Show, createMemo } from 'solid-js';
 import type { EventSummary } from '@/types/event';
-import { createEventSlug, getEventAccentColor, getEventLocationLine } from '@/utils/event';
+import { createEventSlug, getEventAccentColor, getEventLocationLine, formatEventType } from '@/utils/event';
 import { isActivationKey, isInteractiveElement } from '@/utils/keyboard';
 import PosterImage from '@/components/PosterImage';
 
@@ -14,6 +14,7 @@ function PosterCard(props: PosterCardProps) {
   const accentColor = createMemo(() => getEventAccentColor(props.event));
   const locationLine = createMemo(() => getEventLocationLine(props.event));
   const eventSlug = createMemo(() => createEventSlug(props.event));
+  const eventTypeLabel = createMemo(() => formatEventType(props.event.event_type));
 
   const handleCardClick = () => {
     props.onClick?.(props.event);
@@ -45,9 +46,12 @@ function PosterCard(props: PosterCardProps) {
       data-poster-id={props.event.poster_id}
       data-slug={eventSlug()}
     >
-      <PosterImage event={props.event} dateBadgeSize="sm" />
+      <PosterImage event={props.event} dateBadgeSize="sm" showLikeButton />
 
       <div class="poster-card-footer">
+        <Show when={eventTypeLabel()}>
+          <span class="poster-card-type-tag">{eventTypeLabel()}</span>
+        </Show>
         <h3 class="poster-card-title">{props.event.title}</h3>
         <Show when={locationLine()}>
           <p class="poster-card-location">{locationLine()}</p>

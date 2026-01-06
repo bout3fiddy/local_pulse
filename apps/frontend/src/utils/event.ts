@@ -105,6 +105,14 @@ export function getEventType(event: EventSummary): string | null {
   return event.event_type || null;
 }
 
+export function formatEventType(eventType: string | null | undefined): string | null {
+  if (!eventType) return null;
+  return eventType
+    .split('_')
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ');
+}
+
 export function getEventAccentColor(event: EventSummary): string {
   return getAccentColor(getEventType(event));
 }
