@@ -2,7 +2,6 @@ import { createSignal, type Component } from 'solid-js';
 
 interface LandingHeroProps {
   onExplore: (query: string) => void;
-  onPublish: () => void;
 }
 
 const SearchIcon = () => (
@@ -60,13 +59,6 @@ const LandingHero: Component<LandingHeroProps> = (props) => {
           </div>
           <button type="submit" class="hero-btn-explore">
             Explore
-          </button>
-          <button
-            type="button"
-            class="hero-btn-publish"
-            onClick={props.onPublish}
-          >
-            Publish
           </button>
         </form>
       </div>

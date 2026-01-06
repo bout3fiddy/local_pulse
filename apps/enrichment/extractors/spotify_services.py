@@ -384,8 +384,6 @@ class SpotifyQueryService:
                 limit=limit,
                 offset=0,
             )
-        except SpotifyResponseError:
-            raise
         except Exception as exc:
             # Safe fallback: album data is optional for artist detail response.
             logger.warning("Failed to fetch albums for artist %s: %s", artist_id, exc)
@@ -394,8 +392,6 @@ class SpotifyQueryService:
     def _safe_fetch_top_tracks(self, *, artist_id: str, market: str, limit: int) -> dict[str, Any]:
         try:
             return self.get_artist_top_tracks(artist_id, market=market, limit=limit)
-        except SpotifyResponseError:
-            raise
         except Exception as exc:
             # Safe fallback: top tracks are optional for artist detail response.
             logger.warning("Failed to fetch top tracks for artist %s: %s", artist_id, exc)
@@ -404,8 +400,6 @@ class SpotifyQueryService:
     def _safe_fetch_related_artists(self, artist_id: str) -> dict[str, Any]:
         try:
             return self.get_related_artists(artist_id)
-        except SpotifyResponseError:
-            raise
         except SpotifyAPIError as exc:
             # Safe fallback: related artists are optional enrichment.
             logger.warning("Failed to fetch related artists for artist %s: %s", artist_id, exc)

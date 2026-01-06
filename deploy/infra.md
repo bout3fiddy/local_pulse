@@ -37,6 +37,7 @@ Service accounts (per-service, with fallback to default compute SA if missing):
 3) Build and push the shared base image when shared dependencies change:
    - `deploy/base.sh`
 4) Ensure required secrets exist in Secret Manager (see Secrets section).
+5) Run `deploy/preflight.sh` to verify required secrets and service accounts.
 5) Deploy services with:
    - `deploy/frontend.sh`
    - `deploy/ingestion.sh`
