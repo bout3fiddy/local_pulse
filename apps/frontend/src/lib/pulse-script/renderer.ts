@@ -269,16 +269,7 @@ export function createRenderer(context?: RenderContext): Partial<Renderer> {
                 </div>
               `.trim();
             } else if (keyLower === 'ticketing' || keyLower === 'tickets') {
-              const urlValue = value.trim();
-              const safeTicketUrl = sanitizeUrl(urlValue);
-              html += `
-                <div class="expanded-info-row" data-field="${escapeHtml(keyLower)}">
-                  <span class="expanded-info-label">${escapeHtml(key.toUpperCase())}</span>
-                  <span class="expanded-info-value">
-                    <a href="${escapeHtml(safeTicketUrl)}" target="_blank" rel="${EXTERNAL_LINK_REL}" class="expanded-info-link">${escapeHtml(urlValue)}</a>
-                  </span>
-                </div>
-              `.trim();
+              // Skip rendering ticketing URL in info table - now displayed as prominent CTA button at top
             } else if (keyLower === 'venue') {
               const venueMatch = value.match(/\[([^\]]+)\]\(@venue\)(?:,\s*(.+))?/);
               if (venueMatch) {
