@@ -45,7 +45,7 @@ export const SPOTIFY_COMPACT_HEIGHT = 80;
 export const SPOTIFY_FULL_HEIGHT = 352;
 /** Height for entity card Spotify embed */
 export const SPOTIFY_ENTITY_HEIGHT = 152;
-export const SPOTIFY_EMBED_PLACEHOLDER_LABEL = 'Play on Spotify';
+export const SPOTIFY_EMBED_PLACEHOLDER_LABEL = 'Loading Spotify...';
 
 export function renderSpotifyEmbed(url: string, options: SpotifyEmbedOptions = {}): string {
   const embedUrl = buildSpotifyEmbedUrl(url);
@@ -53,7 +53,6 @@ export function renderSpotifyEmbed(url: string, options: SpotifyEmbedOptions = {
 
   const { compact = false } = options;
   const compactClass = compact ? ' expanded-spotify-embed--compact' : '';
-  const canonicalUrl = normalizeSpotifyUrl(url) ?? url;
 
   return `
     <div
@@ -62,14 +61,7 @@ export function renderSpotifyEmbed(url: string, options: SpotifyEmbedOptions = {
       data-embed-url="${escapeHtml(embedUrl)}"
     >
       <div class="spotify-embed-placeholder">
-        <a
-          class="spotify-embed-trigger"
-          href="${escapeHtml(canonicalUrl)}"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          ${escapeHtml(SPOTIFY_EMBED_PLACEHOLDER_LABEL)}
-        </a>
+        ${escapeHtml(SPOTIFY_EMBED_PLACEHOLDER_LABEL)}
       </div>
     </div>
   `.trim();

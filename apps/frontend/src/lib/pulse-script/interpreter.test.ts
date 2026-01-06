@@ -35,7 +35,7 @@ describe('PulseInterpreter', () => {
       const result = render('https://open.spotify.com/artist/0k17h0D3J5VfsdmQ1iZtE9');
       expect(result).toContain('expanded-spotify-embed');
       expect(result).toContain('data-embed-url');
-      expect(result).toContain('spotify-embed-trigger');
+      expect(result).toContain('spotify-embed-placeholder');
       expect(result).not.toContain('<iframe');
     });
 

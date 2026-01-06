@@ -2,6 +2,7 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import type { EventDetail } from '@/types/event';
 import {
   clearEventDetailCache,
+  fetchEventDetailsBatchCached,
   fetchEventDetailCached,
   getCachedEventDetail,
   prefetchEventDetailsBatch,
@@ -131,6 +132,37 @@ describe('event detail cache', () => {
 
     expect(getCachedEventDetail(POSTER_ID)).toEqual(detail);
     expect(getCachedEventDetail(POSTER_ID_2)).toEqual(detail2);
+  });
+
+  it('uses cached batch details without refetching', async () => {
+    const detail = createDetail(POSTER_ID);
+    setCachedEventDetail(POSTER_ID, detail);
+
+    const result = await fetchEventDetailsBatchCached([POSTER_ID]);
+
+    expect(result[POSTER_ID]).toEqual(detail);
+    expect(fetchEventDetailsBatchMock).not.toHaveBeenCalled();
+  });
+
+  it('dedupes concurrent batch fetches with the same poster ids', async () => {
+    const detail = createDetail(POSTER_ID);
+    let resolvePromise: (value: Record<string, EventDetail>) => void = () => undefined;
+
+    const pending = new Promise<Record<string, EventDetail>>((resolve) => {
+      resolvePromise = resolve;
+    });
+
+    fetchEventDetailsBatchMock.mockReturnValueOnce(pending);
+
+    const firstRequest = fetchEventDetailsBatchCached([POSTER_ID]);
+    const secondRequest = fetchEventDetailsBatchCached([POSTER_ID]);
+
+    expect(fetchEventDetailsBatchMock).toHaveBeenCalledTimes(1);
+
+    resolvePromise({ [POSTER_ID]: detail });
+
+    await expect(firstRequest).resolves.toEqual({ [POSTER_ID]: detail });
+    await expect(secondRequest).resolves.toEqual({ [POSTER_ID]: detail });
   });
 
   it('keeps cached detail when already present', () => {

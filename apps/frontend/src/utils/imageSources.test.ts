@@ -7,6 +7,7 @@ const SUPABASE_PUBLIC_URL = `${SUPABASE_BASE}${SUPABASE_PUBLIC_PATH}`;
 const NON_SUPABASE_URL = 'https://images.example.com/poster.jpg';
 
 const RENDER_PATH_FRAGMENT = '/storage/v1/render/image/public/';
+const DERIVATIVE_PATH_FRAGMENT = '/storage/v1/object/public/posters/derivatives/';
 const WIDTH_PARAM = 'width';
 const HEIGHT_PARAM = 'height';
 const RESIZE_PARAM = 'resize';
@@ -40,7 +41,10 @@ function assertValidRenderedUrl(url: string): void {
 describe('buildPosterGridSources', () => {
   describe('with Image Transformation disabled (default)', () => {
     it('returns only src for Supabase public URLs', () => {
-      const result = buildPosterGridSources(SUPABASE_PUBLIC_URL);
+      const result = buildPosterGridSources(SUPABASE_PUBLIC_URL, {
+        enableTransform: false,
+        useDerivatives: false,
+      });
 
       expect(result.src).toBe(SUPABASE_PUBLIC_URL);
       expect(result.srcSet).toBeUndefined();
@@ -58,7 +62,10 @@ describe('buildPosterGridSources', () => {
 
   describe('with Image Transformation enabled', () => {
     it('builds responsive sources for Supabase public URLs', () => {
-      const result = buildPosterGridSources(SUPABASE_PUBLIC_URL, { enableTransform: true });
+      const result = buildPosterGridSources(SUPABASE_PUBLIC_URL, {
+        enableTransform: true,
+        useDerivatives: false,
+      });
 
       expect(result.src).toContain(RENDER_PATH_FRAGMENT);
       expect(result.srcSet).toBeTruthy();
@@ -82,6 +89,29 @@ describe('buildPosterGridSources', () => {
       expect(result.src).toBe(NON_SUPABASE_URL);
       expect(result.srcSet).toBeUndefined();
       expect(result.sizes).toBeUndefined();
+    });
+  });
+
+  describe('with Poster Derivatives enabled', () => {
+    it('builds derivative sources for Supabase public URLs', () => {
+      const result = buildPosterGridSources(SUPABASE_PUBLIC_URL, {
+        enableTransform: true,
+        useDerivatives: true,
+      });
+
+      expect(result.src).toContain(DERIVATIVE_PATH_FRAGMENT);
+      expect(result.srcSet).toBeTruthy();
+      expect(result.sizes).toBeTruthy();
+
+      const parsedSrc = new URL(result.src);
+      expect(parsedSrc.pathname).toContain(`/derivatives/${EXPECTED_FALLBACK_WIDTH}/`);
+
+      const srcSetEntries = result.srcSet?.split(',') ?? [];
+      srcSetEntries.forEach((entry) => {
+        const [url] = entry.trim().split(' ');
+        const parsed = new URL(url);
+        expect(parsed.pathname).toContain(DERIVATIVE_PATH_FRAGMENT);
+      });
     });
   });
 });

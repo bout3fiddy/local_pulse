@@ -153,7 +153,6 @@ describe('renderSpotifyEmbed', () => {
 
     expect(result).toContain('expanded-spotify-embed');
     expect(result).toContain('expanded-spotify-embed--deferred');
-    expect(result).toContain('spotify-embed-trigger');
     expect(result).toContain('data-embed-url=');
     expect(result).toContain(SPOTIFY_EMBED_PLACEHOLDER_LABEL);
   });

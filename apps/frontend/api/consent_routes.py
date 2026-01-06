@@ -17,6 +17,7 @@ from apps.frontend.api.event_routes import extract_ip_region
 from apps.frontend.api.route_constants import CONSENT_VERSION
 from apps.frontend.config import get_settings
 from apps.frontend.database import db
+from apps.frontend.utils.perf_logging import log_timing, log_timing_always, start_timer
 from apps.shared.auth import get_optional_user
 
 logger = logging.getLogger(__name__)
@@ -78,14 +79,18 @@ def _build_cookie_response(
 @router.get("/api/consent", response_model=ConsentStatusResponse)
 async def get_consent_status(request: Request) -> JSONResponse:
     """Return stored consent preferences if a valid consent cookie exists."""
+    total_start = start_timer()
     token = request.cookies.get(settings.consent_cookie_name)
     if not token:
+        log_timing_always(logger=logger, label="api.consent.get.total", start=total_start)
         return JSONResponse(content={"preferences": None})
 
     token_hash = _hash_consent_token(token)
 
     try:
+        db_start = start_timer()
         record = await db.fetch_consent_by_token_hash(token_hash)
+        log_timing(logger=logger, label="api.consent.get.db", start=db_start)
     except Exception as exc:
         raise_internal_error(
             logger=logger,
@@ -101,6 +106,7 @@ async def get_consent_status(request: Request) -> JSONResponse:
             domain=settings.consent_cookie_domain,
             path=settings.consent_cookie_path,
         )
+        log_timing_always(logger=logger, label="api.consent.get.total", start=total_start)
         return response
 
     preferences = ConsentPreferencesResponse(
@@ -110,6 +116,7 @@ async def get_consent_status(request: Request) -> JSONResponse:
         analytics=record["analytics_level"],
     )
 
+    log_timing_always(logger=logger, label="api.consent.get.total", start=total_start)
     return JSONResponse(content={"preferences": preferences.model_dump()})
 
 
@@ -120,6 +127,7 @@ async def set_consent_status(
     user: OptionalUser,
 ) -> JSONResponse:
     """Persist consent preferences and set the consent cookie."""
+    total_start = start_timer()
     token = secrets.token_urlsafe(CONSENT_TOKEN_BYTES)
     token_hash = _hash_consent_token(token)
     created_at = datetime.now(timezone.utc)
@@ -135,7 +143,9 @@ async def set_consent_status(
     }
 
     try:
+        db_start = start_timer()
         record = await db.record_consent(record_payload)
+        log_timing(logger=logger, label="api.consent.set.db", start=db_start)
     except Exception as exc:
         raise_internal_error(
             logger=logger,
@@ -152,4 +162,5 @@ async def set_consent_status(
         analytics=record.get("analytics_level", payload.analytics),
     )
 
+    log_timing_always(logger=logger, label="api.consent.set.total", start=total_start)
     return _build_cookie_response(token=token, preferences=preferences)
