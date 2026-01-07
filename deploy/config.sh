@@ -57,6 +57,11 @@ export EMBEDDING_DIM="${EMBEDDING_DIM:-960}"
 export SITE_URL="${SITE_URL:-https://localpulse.nl}"
 
 # =============================================================================
+# Deploy directory (for shared scripts)
+# =============================================================================
+DEPLOY_CONFIG_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# =============================================================================
 # Helper function to check if a service account exists
 # =============================================================================
 service_account_exists() {
@@ -75,6 +80,26 @@ get_service_account() {
     else
         echo "$DEFAULT_COMPUTE_SA"
     fi
+}
+
+# =============================================================================
+# Ensure current user can act as the service account
+# =============================================================================
+ensure_act_as_permission() {
+    local sa_email="$1"
+    local active_user
+    active_user=$(gcloud auth list --filter="status:ACTIVE" --format="value(account)" | head -n 1)
+    if [ -z "$active_user" ]; then
+        echo "⚠️  No active gcloud account found; skipping iam.serviceAccountUser binding."
+        return 0
+    fi
+    echo "Ensuring ${active_user} can act as ${sa_email}..."
+    gcloud iam service-accounts add-iam-policy-binding "$sa_email" \
+        --member="user:${active_user}" \
+        --role="roles/iam.serviceAccountUser" \
+        --project="${PROJECT_ID}" \
+        --quiet >/dev/null 2>&1 || \
+        echo "Note: Unable to grant iam.serviceAccountUser on ${sa_email}. Check IAM permissions."
 }
 
 # =============================================================================
@@ -106,5 +131,36 @@ cleanup_docker() {
         docker image prune -af --filter "label!=keep" >/dev/null 2>&1
         docker builder prune -af >/dev/null 2>&1
         docker buildx prune -af >/dev/null 2>&1
+    fi
+}
+
+# =============================================================================
+# Ensure Artifact Registry cleanup policy exists
+# =============================================================================
+ensure_artifact_cleanup_policy() {
+    local repo_name
+    local location
+    local policies
+
+    repo_name="${AR_REPO:-localpulse}"
+    location="${LOCATION:-${REGION}}"
+
+    if ! gcloud artifacts repositories describe "$repo_name" \
+        --project="$PROJECT_ID" \
+        --location="$location" >/dev/null 2>&1; then
+        echo "⚠️  Artifact Registry repo '${repo_name}' not found in ${location}; skipping cleanup policy."
+        return 0
+    fi
+
+    policies=$(gcloud artifacts repositories list-cleanup-policies "$repo_name" \
+        --project="$PROJECT_ID" \
+        --location="$location" \
+        --format="value(name)" 2>/dev/null || true)
+
+    if [ -z "$policies" ]; then
+        echo "Setting Artifact Registry cleanup policy for ${repo_name}..."
+        DRY_RUN=0 AR_REPO="$repo_name" LOCATION="$location" "${DEPLOY_CONFIG_DIR}/cleanup-artifacts.sh"
+    else
+        echo "Artifact Registry cleanup policy already set for ${repo_name}."
     fi
 }

@@ -49,6 +49,7 @@ DEFAULT_AVATAR_BUCKET_NAME = "user-avatars"
 DEFAULT_AVATAR_STORAGE_PREFIX = "avatars"
 DEFAULT_DRAFTS_BUCKET_NAME = "drafts"
 DEFAULT_SUPABASE_STORAGE_CACHE_CONTROL_SECONDS = 31_536_000
+DEFAULT_FRONTEND_DIST_DIR = "apps/frontend/dist"
 
 # Model service defaults.
 DEFAULT_MODEL_NAME = "mobilenet_v3_large"
@@ -79,6 +80,7 @@ DEFAULT_GCP_TOPIC = "poster-enrichment"
 DEFAULT_PUBSUB_TIMEOUT_SECONDS = 2.0
 DEFAULT_ENRICHMENT_POLL_INTERVAL_SECONDS = 0.5
 DEFAULT_ENRICHMENT_TIMEOUT_SECONDS = 60.0
+DEFAULT_INGESTION_PATH_PREFIX = "/ingestion"
 
 # Other defaults.
 DEFAULT_TIMEZONE = "UTC"
@@ -188,9 +190,19 @@ class Settings(BaseSettings):
         DEFAULT_INGESTION_API_URL,
         description="Ingestion API base URL used by frontend services.",
     )
+    ingestion_path_prefix: str = Field(
+        DEFAULT_INGESTION_PATH_PREFIX,
+        description="Optional path prefix for ingestion routes when behind a proxy.",
+        validation_alias=AliasChoices("INGESTION_PATH_PREFIX", "INGESTION_PREFIX"),
+    )
     model_service_url: str = Field(
         "",
         description="Model service base URL (empty disables model calls).",
+    )
+    frontend_dist_dir: str = Field(
+        DEFAULT_FRONTEND_DIST_DIR,
+        description="Filesystem path to built frontend assets (Vite dist).",
+        validation_alias=AliasChoices("FRONTEND_DIST_DIR", "FRONTEND_DIST_PATH"),
     )
 
     # ---------------------------------------------------------------------

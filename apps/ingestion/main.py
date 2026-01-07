@@ -20,6 +20,7 @@ from apps.ingestion import __version__
 from apps.ingestion.api.dependencies import init_app_state, shutdown_app_state
 from apps.ingestion.api.routes import router
 from apps.shared.fastapi_app import configure_logging, create_app
+from apps.shared.settings import settings
 
 # Load environment variables
 load_dotenv()
@@ -36,8 +37,29 @@ app = create_app(
     enable_cors=True,
 )
 
-# Include routes
-app.include_router(router, prefix="/api/v1")
+API_PREFIX = "/api/v1"
+
+
+def _normalize_prefix(prefix: str) -> str | None:
+    """Normalize a route prefix, returning None for empty or root-only values."""
+    cleaned = prefix.strip()
+    if not cleaned or cleaned == "/":
+        return None
+    if not cleaned.startswith("/"):
+        cleaned = f"/{cleaned}"
+    return cleaned.rstrip("/")
+
+
+def _register_routes() -> None:
+    """Register ingestion routes with primary and proxy-prefixed paths."""
+    app.include_router(router, prefix=API_PREFIX)
+
+    proxy_prefix = _normalize_prefix(settings.ingestion_path_prefix)
+    if proxy_prefix:
+        app.include_router(router, prefix=f"{proxy_prefix}{API_PREFIX}")
+
+
+_register_routes()
 
 
 # Startup event

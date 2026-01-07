@@ -53,4 +53,4 @@ export interface AuthState {
 /**
  * Supported OAuth providers.
  */
-export type OAuthProvider = 'google' | 'spotify' | 'apple';
+export type OAuthProvider = 'google' | 'spotify';

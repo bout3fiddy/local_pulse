@@ -8,6 +8,7 @@ trap cleanup_docker EXIT
 if [ -z "${SKIP_PREFLIGHT:-}" ]; then
   "${SCRIPT_DIR}/preflight.sh" --model-service
 fi
+ensure_artifact_cleanup_policy
 
 SERVICE_NAME="${MODEL_SERVICE}"
 IMAGE_NAME="${REGISTRY}/${SERVICE_NAME}:latest"
@@ -20,6 +21,7 @@ docker buildx build --platform linux/amd64 -t ${IMAGE_NAME} -f deploy/Dockerfile
 echo "Deploying to Cloud Run..."
 
 MODEL_SA_TO_USE=$(get_service_account "$MODEL_SA")
+ensure_act_as_permission "$MODEL_SA_TO_USE"
 
 gcloud run deploy ${SERVICE_NAME} \
   --image ${IMAGE_NAME} \
@@ -28,7 +30,7 @@ gcloud run deploy ${SERVICE_NAME} \
   --no-allow-unauthenticated \
   --service-account="${MODEL_SA_TO_USE}" \
   --set-secrets="SUPABASE_DATABASE_URL=SUPABASE_DATABASE_URL:latest" \
-  --set-env-vars="SIMILARITY_THRESHOLD=${SIMILARITY_THRESHOLD},TOP_N_SIMILAR=${TOP_N_SIMILAR},MODEL_NAME=${MODEL_NAME},EMBEDDING_DIM=${EMBEDDING_DIM}" \
+  --set-env-vars="SIMILARITY_THRESHOLD=${SIMILARITY_THRESHOLD},TOP_N_SIMILAR=${TOP_N_SIMILAR},MODEL_NAME=${MODEL_NAME},EMBEDDING_DIM=${EMBEDDING_DIM},GCP_PROJECT_ID=${PROJECT_ID}" \
   --memory 2Gi \
   --cpu 2 \
   --timeout 60 \
