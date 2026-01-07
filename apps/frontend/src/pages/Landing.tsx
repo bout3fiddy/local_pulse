@@ -59,14 +59,14 @@ function buildEventTypeTabs(events: EventsResponse['events'], limit: number): Ev
 }
 
 function Landing() {
-  const { user, profile, initialized } = useAuth();
+  const { user, profile, initialized, authEvent } = useAuth();
   const publishFlow = usePublishFlow(user);
   const readyDrafts = useReadyDrafts(
     () => !!user(),
     () => !publishFlow.showUploadModal()
   );
   const consent = useConsentState();
-  const onboarding = useOnboardingGate({ user, profile, initialized });
+  const onboarding = useOnboardingGate({ user, profile, initialized, authEvent });
   const [activeTab, setActiveTab] = createSignal<FilterTab>('all');
   const [sessionLikedIds, setSessionLikedIds] = createSignal<Set<string>>(new Set());
   const [sessionUnlikedIds, setSessionUnlikedIds] = createSignal<Set<string>>(new Set());

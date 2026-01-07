@@ -1,12 +1,12 @@
 #!/bin/bash
 set -e
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEPLOY_DIR="${ROOT_DIR}/deploy"
 
 usage() {
     cat <<'EOM'
-Usage: ./deploy-to-gcp.sh [options]
+Usage: ./deploy/gcp.sh [options]
 
 Options:
   --frontend        Deploy frontend service

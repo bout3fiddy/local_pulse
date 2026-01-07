@@ -135,9 +135,10 @@ vi.mock('@/stores/auth', () => {
   const [profile] = createSignal(null);
   const [loading] = createSignal(false);
   const [initialized] = createSignal(true);
+  const [authEvent] = createSignal(null);
 
   return {
-    useAuth: () => ({ user, profile, loading, initialized }),
+    useAuth: () => ({ user, profile, loading, initialized, authEvent }),
     getAccessToken: () => 'token-123',
   };
 });

@@ -18,6 +18,7 @@ const [profile, setProfile] = createSignal<UserProfile | null>(null);
 const [loading, setLoading] = createSignal(true);
 const [initialized, setInitialized] = createSignal(false);
 const [error, setError] = createSignal<string | null>(null);
+const [authEvent, setAuthEvent] = createSignal<AuthChangeEvent | null>(null);
 const AUTH_PROVIDER_EMAIL = 'email';
 let pendingAuthProvider: string | null = null;
 let authBypassEnabled = false;
@@ -82,6 +83,7 @@ async function fetchProfile(): Promise<UserProfile | null> {
  * Handle auth state changes from Supabase.
  */
 function handleAuthChange(event: AuthChangeEvent, newSession: Session | null): void {
+  setAuthEvent(event);
   setSession(newSession);
   setUser(newSession?.user ?? null);
 
@@ -298,6 +300,7 @@ export function useAuth(): {
   loading: typeof loading;
   initialized: typeof initialized;
   error: typeof error;
+  authEvent: typeof authEvent;
   refreshProfile: () => Promise<void>;
   isAuthenticated: () => boolean;
 } {
@@ -308,6 +311,7 @@ export function useAuth(): {
     loading,
     initialized,
     error,
+    authEvent,
     refreshProfile,
     isAuthenticated: () => !!user(),
   };
