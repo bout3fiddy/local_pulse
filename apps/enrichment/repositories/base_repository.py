@@ -165,17 +165,34 @@ class StatusUpdater:
         @param status: New status value (e.g., 'enriched', 'rejected', 'compiled')
         @type status: str
         """
-        query = """
+        async with self.db_pool.acquire() as conn:
+            await self.update_poster_status_with_conn(conn, poster_id, status)
+
+        logger.info(f"Poster status updated to: {status}")
+
+    async def update_poster_status_with_conn(
+        self,
+        conn: asyncpg.Connection,
+        poster_id: str,
+        status: str,
+    ) -> None:
+        """
+        Update poster status using an existing connection.
+
+        @param conn: Active database connection
+        @param poster_id: UUID of poster
+        @param status: New status value
+        """
+        await conn.execute(
+            """
             UPDATE posters
             SET status = $1, updated_at = NOW()
             WHERE poster_id = $2
-        """
-
-        async with self.db_pool.acquire() as conn:
-            await conn.execute(query, status, poster_id)
-            await self._update_draft_status(conn, poster_id, status)
-
-        logger.info(f"Poster status updated to: {status}")
+            """,
+            status,
+            poster_id,
+        )
+        await self._update_draft_status(conn, poster_id, status)
 
     async def _update_draft_status(
         self, conn: asyncpg.Connection, poster_id: str, status: str

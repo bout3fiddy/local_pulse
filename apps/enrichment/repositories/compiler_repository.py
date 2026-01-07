@@ -315,15 +315,7 @@ class CompilerRepository:
         poster_id: str,
         status: str,
     ) -> None:
-        await conn.execute(
-            """
-            UPDATE posters
-            SET status = $1, updated_at = NOW()
-            WHERE poster_id = $2
-            """,
-            status,
-            poster_id,
-        )
+        await self._status_updater.update_poster_status_with_conn(conn, poster_id, status)
 
     def _should_store_search_blob(
         self,
