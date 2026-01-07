@@ -29,6 +29,7 @@ from apps.frontend.api.route_constants import (
     build_cache_control,
 )
 from apps.frontend.database import db
+from apps.frontend.models import EventSummary
 from apps.frontend.services.serialization_service import (
     event_summary_to_dict,
     serialize_event_detail,
@@ -195,6 +196,72 @@ def extract_ip_region(headers: dict[str, str]) -> str | None:
     return None
 
 
+def _paginate_events(events: list[EventSummary], limit: int) -> tuple[list[EventSummary], bool]:
+    has_more = len(events) > limit
+    return (events[:limit], has_more) if has_more else (events, has_more)
+
+
+def _build_telemetry_payload(
+    request: ProductTelemetryRequest, ip_region: str | None
+) -> dict[str, Any]:
+    anon_id = str(request.anon_id) if request.anon_id else None
+    payload: dict[str, Any] = {
+        "event_name": request.event_name.value,
+        "route": request.route,
+        "anon_id": anon_id,
+        "query": request.query or "",
+        "results_count": request.results_count or 0,
+        "status": request.status or "success",
+        "error_message": request.error_message,
+        "timezone": request.timezone,
+        "device_type": request.device_type,
+        "browser": request.browser,
+        "language": request.language,
+        "ip_region": ip_region,
+        "referrer": request.referrer,
+        "utm_source": request.utm_source,
+        "utm_medium": request.utm_medium,
+        "utm_campaign": request.utm_campaign,
+        "utm_term": request.utm_term,
+        "utm_content": request.utm_content,
+        "event_properties": request.event_properties,
+    }
+
+    if anon_id is None:
+        payload.update(
+            {
+                "query": "",
+                "results_count": 0,
+                "status": "success",
+                "error_message": None,
+                "timezone": None,
+                "device_type": None,
+                "browser": None,
+                "language": None,
+                "ip_region": None,
+                "referrer": None,
+                "utm_source": None,
+                "utm_medium": None,
+                "utm_campaign": None,
+                "utm_term": None,
+                "utm_content": None,
+                "event_properties": None,
+            }
+        )
+
+    if request.event_name != TelemetryEventName.SEARCH_SUBMITTED:
+        payload.update(
+            {
+                "query": "",
+                "results_count": 0,
+                "status": "success",
+                "error_message": None,
+            }
+        )
+
+    return payload
+
+
 @router.post("/api/events/batch")
 async def get_events_batch(request: BatchEventsRequest) -> JSONResponse:
     """
@@ -265,10 +332,7 @@ async def get_spa_events(
         )
         log_timing(logger=logger, label="api.events.list.db", start=db_start)
 
-        has_more = len(events) > limit
-        if has_more:
-            events = events[:limit]
-
+        events, has_more = _paginate_events(events, limit)
         events_json = [event_summary_to_dict(event) for event in events]
 
         logger.info(
@@ -350,62 +414,8 @@ async def record_product_telemetry(
     _user: dict | None = Depends(get_optional_user),  # noqa: B008
 ) -> Response:
     """Record anonymized product telemetry for analytics and audit."""
-    anon_id = str(request.anon_id) if request.anon_id else None
     ip_region = extract_ip_region(dict(http_request.headers))
-
-    payload: dict[str, Any] = {
-        "event_name": request.event_name.value,
-        "route": request.route,
-        "anon_id": anon_id,
-        "query": request.query or "",
-        "results_count": request.results_count or 0,
-        "status": request.status or "success",
-        "error_message": request.error_message,
-        "timezone": request.timezone,
-        "device_type": request.device_type,
-        "browser": request.browser,
-        "language": request.language,
-        "ip_region": ip_region,
-        "referrer": request.referrer,
-        "utm_source": request.utm_source,
-        "utm_medium": request.utm_medium,
-        "utm_campaign": request.utm_campaign,
-        "utm_term": request.utm_term,
-        "utm_content": request.utm_content,
-        "event_properties": request.event_properties,
-    }
-
-    if anon_id is None:
-        payload.update(
-            {
-                "query": "",
-                "results_count": 0,
-                "status": "success",
-                "error_message": None,
-                "timezone": None,
-                "device_type": None,
-                "browser": None,
-                "language": None,
-                "ip_region": None,
-                "referrer": None,
-                "utm_source": None,
-                "utm_medium": None,
-                "utm_campaign": None,
-                "utm_term": None,
-                "utm_content": None,
-                "event_properties": None,
-            }
-        )
-
-    if request.event_name != TelemetryEventName.SEARCH_SUBMITTED:
-        payload.update(
-            {
-                "query": "",
-                "results_count": 0,
-                "status": "success",
-                "error_message": None,
-            }
-        )
+    payload = _build_telemetry_payload(request, ip_region)
 
     try:
         await db.record_product_telemetry(payload)

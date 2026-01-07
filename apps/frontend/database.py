@@ -5,6 +5,7 @@ Database access layer.
 """
 
 import logging
+from collections.abc import Mapping
 from typing import Any
 
 import asyncpg
@@ -27,7 +28,8 @@ from apps.frontend.serializers.event_detail import (
 )
 from apps.frontend.serializers.event_summary import build_event_summary
 from apps.frontend.services.poster_urls import build_poster_url
-from apps.frontend.services.slug_service import create_slug, parse_event_slug
+from apps.frontend.services.slug_service import parse_event_slug
+from apps.frontend.utils.event_slug_matcher import extract_city_from_row, row_matches_slug
 from apps.frontend.utils.json_utils import parse_json_field
 from apps.frontend.utils.perf_logging import log_timing, log_timing_always, start_timer
 from apps.frontend.utils.pricing import build_pricing_summary
@@ -36,10 +38,19 @@ from apps.frontend.utils.search_blob import (
     parse_event_datetime,
     parse_event_datetimes,
 )
-from apps.shared.constants import MIN_CITY_NAME_LENGTH as CONST_MIN_CITY_NAME_LENGTH
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
+
+
+def _group_entities_by_poster(
+    entity_rows: list[asyncpg.Record],
+) -> dict[str, list[asyncpg.Record]]:
+    entities_by_poster: dict[str, list[asyncpg.Record]] = {}
+    for row in entity_rows:
+        pid = str(row["poster_id"])
+        entities_by_poster.setdefault(pid, []).append(row)
+    return entities_by_poster
 
 
 class Database:
@@ -83,6 +94,16 @@ class Database:
             or self._search_telemetry_repo is None
         ):
             self._initialize_repositories()
+
+    def _extract_city_from_row(
+        self, row: Mapping[str, Any], search_blob: dict[str, Any] | None
+    ) -> str | None:
+        return extract_city_from_row(row, search_blob)
+
+    def _row_matches_slug(
+        self, row: Mapping[str, Any], city_slug: str, base_event_slug: str
+    ) -> bool:
+        return row_matches_slug(row, city_slug, base_event_slug)
 
     async def connect(self) -> None:
         """
@@ -326,11 +347,7 @@ class Database:
             found_poster_ids
         )
         log_timing(logger=logger, label="db.events.batch.entity_rows", start=entity_rows_start)
-
-        entities_by_poster: dict[str, list[asyncpg.Record]] = {}
-        for row in entity_rows:
-            pid = str(row["poster_id"])
-            entities_by_poster.setdefault(pid, []).append(row)
+        entities_by_poster = _group_entities_by_poster(entity_rows)
 
         results: dict[str, EventDetail] = {}
         for poster_row in poster_rows:
@@ -381,7 +398,7 @@ class Database:
             row = await self._event_queries.fetch_by_poster_prefix(  # type: ignore[union-attr]
                 poster_suffix
             )
-            if row and self._row_matches_slug(row, normalized_city_slug, base_event_slug):
+            if row and row_matches_slug(row, normalized_city_slug, base_event_slug):
                 return await self.get_event_detail(str(row["poster_id"]))
 
         title_hint = None
@@ -398,90 +415,8 @@ class Database:
         )
 
         for row in candidates:
-            if self._row_matches_slug(row, normalized_city_slug, base_event_slug):
+            if row_matches_slug(row, normalized_city_slug, base_event_slug):
                 return await self.get_event_detail(str(row["poster_id"]))
-
-        return None
-
-    def _row_matches_slug(
-        self,
-        row: asyncpg.Record,
-        city_slug: str,
-        base_event_slug: str,
-    ) -> bool:
-        search_blob = parse_json_field(row.get("search_blob"))
-        title = search_blob.get("title") if isinstance(search_blob, dict) else ""
-        if not title:
-            return False
-
-        event_title_slug = create_slug(title)
-        if event_title_slug != base_event_slug:
-            return False
-
-        if not city_slug:
-            return True
-
-        venue_city = self._extract_city_from_row(row, search_blob)
-        if not venue_city:
-            return False
-
-        city_slug_check = create_slug(venue_city)
-        return city_slug_check == city_slug
-
-    def _extract_city_from_row(
-        self,
-        row: asyncpg.Record,
-        search_blob: dict[str, Any] | None,
-    ) -> str | None:
-        if isinstance(search_blob, dict):
-            venue_city = search_blob.get("venue_city")
-            if (
-                isinstance(venue_city, str)
-                and len(venue_city.strip()) >= CONST_MIN_CITY_NAME_LENGTH
-            ):
-                return venue_city.strip()
-
-        venue_google_places_raw = row.get("venue_google_places_text")
-        google_places = parse_json_field(venue_google_places_raw)
-        if not isinstance(google_places, dict):
-            return None
-
-        address_components = google_places.get("addressComponents", [])
-        if isinstance(address_components, list):
-            for component in address_components:
-                types = component.get("types", [])
-                if "locality" in types:
-                    return (
-                        component.get("longText")
-                        or component.get("longName")
-                        or component.get("long_name")
-                    )
-
-        address_components_old = google_places.get("address_components", [])
-        if isinstance(address_components_old, list):
-            for component in address_components_old:
-                types = component.get("types", [])
-                if "locality" in types:
-                    return component.get("longText") or component.get("long_name")
-
-        address = google_places.get("address", "") or google_places.get("formattedAddress", "")
-        if isinstance(address, str) and address:
-            parts = [part.strip() for part in address.split(",") if part.strip()]
-            for part in parts[1:]:
-                words = part.split()
-                if words and any(char.isdigit() for char in words[0]):
-                    city_words = []
-                    for word in words:
-                        if any(char.isdigit() for char in word):
-                            continue
-                        if len(word) <= CONST_MIN_CITY_NAME_LENGTH and word.isupper():
-                            continue
-                        city_words.append(word)
-                    # Check if extracted words aren't just country names
-                    from apps.shared.locale_data import is_country_name
-
-                    if city_words and not is_country_name(city_words[0]):
-                        return " ".join(city_words)
 
         return None
 

@@ -3,8 +3,9 @@ import type { StepProps } from './types';
 import { Button, Input } from '@/components/ui';
 import AutocompleteInput, { type AutocompleteSuggestion } from '@/components/ui/AutocompleteInput';
 import { updateDraft, createDraft, uploadDraftImage } from '@lib/api/drafts';
-import { showError, showInfo } from '@stores/toast';
+import { showError } from '@stores/toast';
 import { fetchVenueSuggestions, type VenueSuggestion } from '@/lib/api';
+import { buildDraftPayload } from './draftHelpers';
 
 interface StepMetadataProps extends StepProps {
   draftId: string | null;
@@ -12,7 +13,7 @@ interface StepMetadataProps extends StepProps {
   onChangeImage?: () => void;
   onEditImage?: () => void;
   onProcess?: () => void;
-   onRetry?: () => void;
+  onRetry?: () => void;
 }
 
 const URL_PATTERN = /^https?:\/\/[^\s/$.?#].[^\s]*$/i;
@@ -29,36 +30,28 @@ function StepMetadata(props: StepMetadataProps) {
 
   let saveTimeout: ReturnType<typeof setTimeout> | undefined;
 
-  const isValidUrl = (url: string): boolean => {
-    if (!url) return true;
-    return URL_PATTERN.test(url);
-  };
-
-  const urlInputError = createMemo(() => {
-    const url = urlInput().trim();
-    if (!url || !urlTouched()) return null;
-    if (!url.startsWith('http://') && !url.startsWith('https://')) {
+  const getUrlError = (url: string, existingUrls?: string[]): string | null => {
+    const trimmed = url.trim();
+    if (!trimmed) return null;
+    if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
       return 'URL must start with http:// or https://';
     }
-    if (!isValidUrl(url)) {
+    if (!URL_PATTERN.test(trimmed)) {
       return 'Please enter a valid URL';
     }
-    if (props.state.urls.includes(url)) {
+    if (existingUrls?.includes(trimmed)) {
       return 'This URL has already been added';
     }
     return null;
+  };
+
+  const urlInputError = createMemo(() => {
+    if (!urlTouched()) return null;
+    return getUrlError(urlInput(), props.state.urls);
   });
 
   const ticketUrlError = createMemo(() => {
-    const url = props.state.ticketUrl.trim();
-    if (!url) return null;
-    if (!url.startsWith('http://') && !url.startsWith('https://')) {
-      return 'URL must start with http:// or https://';
-    }
-    if (!isValidUrl(url)) {
-      return 'Please enter a valid URL';
-    }
-    return null;
+    return getUrlError(props.state.ticketUrl);
   });
 
   const saveDraft = async () => {
@@ -67,15 +60,8 @@ function StepMetadata(props: StepMetadataProps) {
     setSaving(true);
 
     try {
-      const draftData = {
-        urls: props.state.urls,
-        ticket_url: props.state.ticketUrl || null,
-        location_hint: props.state.locationHint || null,
-        extra_context: props.state.extraContext || null,
-        image_storage_path: props.state.imageStoragePath,
-      };
-
       if (props.draftId) {
+        const draftData = buildDraftPayload(props.state, props.state.imageStoragePath);
         await updateDraft(props.draftId, draftData);
       } else {
         let imagePath = props.state.imageStoragePath;
@@ -86,10 +72,8 @@ function StepMetadata(props: StepMetadataProps) {
           props.onUpdate({ imageStoragePath: imagePath });
         }
 
-        const draft = await createDraft({
-          ...draftData,
-          image_storage_path: imagePath,
-        });
+        const draftData = buildDraftPayload(props.state, imagePath);
+        const draft = await createDraft(draftData);
         props.onUpdate({ draftId: draft.id });
       }
 
@@ -144,7 +128,7 @@ function StepMetadata(props: StepMetadataProps) {
 
   const addUrl = () => {
     const url = urlInput().trim();
-    if (url && isValidUrl(url) && !props.state.urls.includes(url)) {
+    if (url && !getUrlError(url, props.state.urls)) {
       markDirty();
       props.onUpdate({ urls: [...props.state.urls, url] });
       setUrlInput('');

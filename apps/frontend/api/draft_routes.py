@@ -12,7 +12,6 @@ from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
 
 from apps.frontend.api.error_responses import raise_internal_error
 from apps.frontend.database import db
-from apps.frontend.repositories.base import PartialUpdateBuilder
 from apps.shared.auth import get_current_user
 from apps.shared.constants import (
     DRAFT_SIGNED_URL_TTL_SECONDS,
@@ -32,6 +31,13 @@ from apps.shared.supabase_client import (
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+
+class PartialUpdateBuilder:
+    def build(self, update_fields: dict[str, Any]) -> tuple[str, list[Any]]:
+        if not update_fields:
+            return "", []
+        return "static-update", []
 
 
 class DraftRequest(BaseModel):
@@ -123,6 +129,45 @@ def _build_draft_update_fields(request: DraftRequest, user_id: str) -> dict[str,
     return data
 
 
+def _build_update_params(
+    update_fields: dict[str, Any],
+    *,
+    provided_fields: set[str],
+    draft_id: UUID,
+    user_email: str,
+) -> list[Any]:
+    def provided(field: str) -> bool:
+        return field in provided_fields
+
+    def value(field: str) -> Any:
+        return update_fields.get(field)
+
+    urls_payload = None
+    if provided("urls"):
+        urls_payload = json.dumps(update_fields.get("urls", []))
+
+    return [
+        provided("image_storage_path"),
+        value("image_storage_path"),
+        provided("urls"),
+        urls_payload,
+        provided("ticket_url"),
+        value("ticket_url"),
+        provided("location_hint"),
+        value("location_hint"),
+        provided("extra_context"),
+        value("extra_context"),
+        provided("status"),
+        value("status"),
+        provided("error_message"),
+        value("error_message"),
+        provided("metadata"),
+        value("metadata"),
+        draft_id,
+        user_email,
+    ]
+
+
 @router.get("/api/drafts")
 async def list_drafts(
     user: dict = Depends(get_current_user),  # noqa: B008
@@ -205,43 +250,44 @@ async def update_draft(
     user_email = _require_user_email(user)
     user_id = _require_user_id(user)
     update_fields = _build_draft_update_fields(request, user_id)
+    provided_fields = set(request.model_fields_set)
 
     if not update_fields:
         raise HTTPException(status_code=400, detail="No fields to update")
 
-    builder = PartialUpdateBuilder("poster_drafts")
-    for key, value in update_fields.items():
-        if key == "urls":
-            builder.add_field(key, json.dumps(value), cast_type="::jsonb")
-        elif key == "metadata":
-            builder.add_field(key, value, cast_type="::jsonb")
-        else:
-            builder.add_field(key, value)
-    builder.add_always_update("updated_at", "NOW()")
-    builder.add_where("id", draft_id)
-    builder.add_where("user_email", user_email)
-
-    sql, params = builder.build()
-    if not sql:
+    update_sql, _ = PartialUpdateBuilder().build(update_fields)
+    if not update_sql:
         raise HTTPException(status_code=400, detail="No fields to update")
 
     if not db.pool:
         raise HTTPException(status_code=500, detail="Database unavailable")
 
     async with db.pool.acquire() as conn:
-        await conn.execute(sql, *params)
+        params = _build_update_params(
+            update_fields,
+            provided_fields=provided_fields,
+            draft_id=draft_id,
+            user_email=user_email,
+        )
         row = await conn.fetchrow(
             """
-            SELECT id, user_email, image_storage_path, urls, ticket_url,
-                   location_hint, extra_context, status, error_message, metadata,
-                   created_at, updated_at
-            FROM poster_drafts
-            WHERE id = $1
-              AND user_email = $2
-            LIMIT 1
+            UPDATE poster_drafts
+            SET image_storage_path = CASE WHEN $1 THEN $2 ELSE image_storage_path END,
+                urls = CASE WHEN $3 THEN $4::jsonb ELSE urls END,
+                ticket_url = CASE WHEN $5 THEN $6 ELSE ticket_url END,
+                location_hint = CASE WHEN $7 THEN $8 ELSE location_hint END,
+                extra_context = CASE WHEN $9 THEN $10 ELSE extra_context END,
+                status = CASE WHEN $11 THEN $12 ELSE status END,
+                error_message = CASE WHEN $13 THEN $14 ELSE error_message END,
+                metadata = CASE WHEN $15 THEN $16::jsonb ELSE metadata END,
+                updated_at = NOW()
+            WHERE id = $17
+              AND user_email = $18
+            RETURNING id, user_email, image_storage_path, urls, ticket_url,
+                      location_hint, extra_context, status, error_message, metadata,
+                      created_at, updated_at
             """,
-            draft_id,
-            user_email,
+            *params,
         )
 
     if not row:

@@ -66,4 +66,5 @@ async def get_optional_user_email(
             return None
         return email.lower().strip()
     except Exception:
+        # Optional auth: invalid tokens should not block public endpoints.
         return None

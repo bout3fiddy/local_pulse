@@ -1,16 +1,10 @@
-import {
-  createEffect,
-  createMemo,
-  createResource,
-  createSignal,
-  onCleanup,
-} from 'solid-js';
+import { createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
 import type { Resource } from 'solid-js';
 import { useAuth, getAccessToken } from '@stores/auth';
 import { showError, showSuccess, showInfo } from '@stores/toast';
 import type { Draft } from '@lib/api/drafts';
-import { deleteDraft, fetchDrafts, getDraftImageUrl, createDraft, updateDraft, uploadDraftImage, retryDraft } from '@lib/api/drafts';
-import { deleteUserPoster, fetchUserPosters, type UserPoster } from '@lib/api/events';
+import { deleteDraft, getDraftImageUrl, createDraft, updateDraft, uploadDraftImage, retryDraft } from '@lib/api/drafts';
+import { deleteUserPoster, type UserPoster } from '@lib/api/events';
 import {
   clearPosterDeleted,
   getDeletedPosterIds,
@@ -27,6 +21,10 @@ import {
 } from '@/utils/event';
 import { validateImageFile } from '@/utils/fileValidation';
 import type { FlowStep, UploadModalProps, UploadState, ViewMode } from './types';
+import { buildUploadFormData, resolveUploadImageBlob } from './uploadHelpers';
+import { buildDraftPayload } from './draftHelpers';
+import { useFilePicker } from './useFilePicker';
+import { useUploadResources } from './useUploadResources';
 
 const FILE_PICKER_DELAY_MS = 100;
 
@@ -85,19 +83,6 @@ const INITIAL_STATE: UploadState = {
 
 const FLOW_STEPS: FlowStep[] = ['crop', 'metadata', 'progress', 'success'];
 
-interface FilePickerControls {
-  registerFileInput: (el: HTMLInputElement) => void;
-  triggerFilePicker: () => void;
-  handleFileInputChange: (event: Event) => void;
-}
-
-interface UploadResources {
-  drafts: Resource<Draft[]>;
-  publishedPosters: Resource<UserPoster[]>;
-  refetchDrafts: () => void;
-  refetchPublishedPosters: () => void;
-}
-
 interface UploadModalState {
   isAuthenticated: () => boolean;
   isMobile: () => boolean;
@@ -138,67 +123,6 @@ interface UploadModalState {
   setSidebarCollapsed: (collapsed: boolean) => void;
   setDraftsExpanded: (expanded: boolean) => void;
   setPublishedExpanded: (expanded: boolean) => void;
-}
-
-function useFilePicker(onFileSelected: (file: File) => void): FilePickerControls {
-  let fileInputRef: HTMLInputElement | undefined;
-
-  const registerFileInput = (el: HTMLInputElement) => {
-    fileInputRef = el;
-  };
-
-  const triggerFilePicker = () => {
-    fileInputRef?.click();
-  };
-
-  const handleFileInputChange = (event: Event) => {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    if (file) {
-      onFileSelected(file);
-    }
-    input.value = '';
-  };
-
-  return {
-    registerFileInput,
-    triggerFilePicker,
-    handleFileInputChange,
-  };
-}
-
-function useUploadResources(open: () => boolean, isAuthenticated: () => boolean): UploadResources {
-  const [drafts, { refetch: refetchDrafts }] = createResource(
-    () => open() && isAuthenticated(),
-    async () => {
-      try {
-        return await fetchDrafts();
-      } catch {
-        return [];
-      }
-    }
-  );
-
-  const [publishedPosters, { refetch: refetchPublishedPosters }] = createResource(
-    () => {
-      const token = getAccessToken();
-      return open() && isAuthenticated() && token ? token : null;
-    },
-    async (token) => {
-      try {
-        return await fetchUserPosters(token);
-      } catch {
-        return [];
-      }
-    }
-  );
-
-  return {
-    drafts,
-    publishedPosters,
-    refetchDrafts,
-    refetchPublishedPosters,
-  };
 }
 
 function buildDraftState(draft: Draft, previewUrl: string | null): UploadState {
@@ -498,23 +422,13 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
       }
 
       // Create or update draft
-      const draftData = {
-        urls: state().urls,
-        ticket_url: state().ticketUrl || null,
-        location_hint: state().locationHint || null,
-        extra_context: state().extraContext || null,
-        image_storage_path: imagePath,
-      };
+      const draftData = buildDraftPayload(state(), imagePath);
 
       if (draftId) {
         await updateDraft(draftId, { ...draftData, status: 'processing', error_message: null });
         setState((prev) => ({ ...prev, draftStatus: 'processing', draftError: null }));
       } else {
-        const draft = await createDraft({
-          ...draftData,
-          image_storage_path: imagePath,
-          status: 'processing',
-        });
+        const draft = await createDraft({ ...draftData, status: 'processing' });
         draftId = draft.id;
         setState((prev) => ({ ...prev, draftId: draft.id, draftStatus: 'processing' }));
       }
@@ -544,43 +458,11 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
    */
   const startBackgroundUpload = async (draftId: string, token: string) => {
     try {
-      // Get image blob
-      let imageBlob: Blob | File | null = state().croppedBlob || state().file;
-
-      // For drafts: fetch from storage if needed
-      const previewUrl = state().previewUrl;
-      if (!imageBlob && previewUrl && state().imageStoragePath) {
-        const response = await fetch(previewUrl);
-        if (!response.ok) {
-          throw new Error('Failed to fetch draft image');
-        }
-        imageBlob = await response.blob();
-      }
-
-      if (!imageBlob) {
-        throw new Error('No image to upload');
-      }
-
-      const formData = new FormData();
-      formData.append('file', imageBlob, state().file?.name || 'poster.jpg');
-
-      if (state().urls.length > 0) {
-        formData.append('user_provided_urls', JSON.stringify(state().urls));
-      }
-      if (state().ticketUrl) {
-        formData.append('ticketing_url', state().ticketUrl);
-      }
-      if (state().locationHint) {
-        formData.append('location_hint', state().locationHint);
-      }
-      const venuePlaceId = state().venuePlaceId;
-      if (venuePlaceId) {
-        formData.append('venue_place_id', venuePlaceId);
-      }
-      if (state().extraContext) {
-        formData.append('extra_context', state().extraContext);
-      }
-      formData.append('draft_id', draftId);
+      const currentState = state();
+      const imageBlob = await resolveUploadImageBlob(currentState, {
+        previewErrorMessage: 'Failed to fetch draft image',
+      });
+      const formData = buildUploadFormData(currentState, imageBlob, draftId);
 
       // Upload to backend
       const response = await fetch('/ingestion/api/v1/upload', {

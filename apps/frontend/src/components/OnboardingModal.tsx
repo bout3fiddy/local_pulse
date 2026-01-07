@@ -12,6 +12,39 @@ interface OnboardingModalProps {
   onOpenChange: (open: boolean) => void;
 }
 
+type AvatarUpdate = string | null | undefined;
+type AvatarCropState = ReturnType<typeof useAvatarCrop>;
+
+async function resolveAvatarUpdate(
+  avatarCrop: AvatarCropState,
+  avatarRemoved: boolean,
+  token: string
+): Promise<AvatarUpdate> {
+  const avatarFile = avatarCrop.croppedAvatarFile();
+  if (avatarFile) {
+    const uploadResponse = await uploadUserAvatar(avatarFile, token);
+    return uploadResponse.avatar_path;
+  }
+
+  if (avatarRemoved) {
+    return null;
+  }
+
+  return undefined;
+}
+
+function buildProfileUpdatePayload(
+  displayName: string,
+  cities: string[],
+  avatarPath: AvatarUpdate
+): { display_name: string; cities: string[]; avatar_path?: string | null } {
+  return {
+    display_name: displayName.trim(),
+    cities,
+    ...(avatarPath !== undefined && { avatar_path: avatarPath }),
+  };
+}
+
 function OnboardingModal(props: OnboardingModalProps) {
   const { profile, refreshProfile } = useAuth();
   const [displayName, setDisplayName] = createSignal('');
@@ -29,20 +62,23 @@ function OnboardingModal(props: OnboardingModalProps) {
   let cropImageRef: HTMLImageElement | undefined;
   let cityInputRef: HTMLInputElement | undefined;
 
+  const resetFormState = () => {
+    const currentProfile = profile();
+    setDisplayName(currentProfile?.display_name ?? '');
+    cityInput.setCities(currentProfile?.cities ?? []);
+    cityInput.setCityInput('');
+    setErrorMessage(null);
+    avatarCrop.removeAvatar();
+    setAvatarRemoved(false);
+  };
+
   // Reset form state when modal opens - use `on` to only track props.open explicitly
   createEffect(
     on(
       () => props.open,
       (open) => {
         if (!open) return;
-        const currentProfile = profile();
-        setDisplayName(currentProfile?.display_name ?? '');
-        cityInput.setCities(currentProfile?.cities ?? []);
-        cityInput.setCityInput('');
-        setErrorMessage(null);
-        // Reset avatar state when modal opens
-        avatarCrop.removeAvatar();
-        setAvatarRemoved(false);
+        resetFormState();
       }
     )
   );
@@ -76,29 +112,9 @@ function OnboardingModal(props: OnboardingModalProps) {
         throw new Error('Not authenticated');
       }
 
-      // Determine avatar_path value:
-      // - undefined: no change (keep existing)
-      // - null: user removed avatar
-      // - string: new avatar uploaded
-      let avatarPath: string | null | undefined = undefined;
-
-      const avatarFile = avatarCrop.croppedAvatarFile();
-      if (avatarFile) {
-        // User uploaded a new avatar
-        const uploadResponse = await uploadUserAvatar(avatarFile, token);
-        avatarPath = uploadResponse.avatar_path;
-      } else if (avatarRemoved()) {
-        // User explicitly removed their avatar
-        avatarPath = null;
-      }
-      // Otherwise avatarPath stays undefined (no change)
-
+      const avatarPath = await resolveAvatarUpdate(avatarCrop, avatarRemoved(), token);
       await updateUserProfile(
-        {
-          display_name: displayName().trim(),
-          cities: cityInput.cities(),
-          ...(avatarPath !== undefined && { avatar_path: avatarPath }),
-        },
+        buildProfileUpdatePayload(displayName(), cityInput.cities(), avatarPath),
         token
       );
 

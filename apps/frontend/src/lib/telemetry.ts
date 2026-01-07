@@ -37,6 +37,14 @@ const UTM_KEYS = [
   'utm_term',
   'utm_content',
 ] as const;
+type UtmParams = Record<typeof UTM_KEYS[number], string | null>;
+const EMPTY_UTM_PARAMS: UtmParams = {
+  utm_source: null,
+  utm_medium: null,
+  utm_campaign: null,
+  utm_term: null,
+  utm_content: null,
+};
 
 export type TelemetryEventName = typeof TELEMETRY_EVENT_NAMES[keyof typeof TELEMETRY_EVENT_NAMES];
 
@@ -74,16 +82,13 @@ function getReferrer(): string | null {
   return document.referrer || null;
 }
 
-function getUtmParams(): Partial<Record<typeof UTM_KEYS[number], string>> {
-  if (typeof window === 'undefined') return {};
+function getUtmParams(): UtmParams {
+  if (typeof window === 'undefined') return { ...EMPTY_UTM_PARAMS };
   const params = new URLSearchParams(window.location.search);
-  const utm: Partial<Record<typeof UTM_KEYS[number], string>> = {};
+  const utm: UtmParams = { ...EMPTY_UTM_PARAMS };
 
   for (const key of UTM_KEYS) {
-    const value = params.get(key);
-    if (value) {
-      utm[key] = value;
-    }
+    utm[key] = params.get(key);
   }
 
   return utm;
@@ -134,12 +139,7 @@ export async function submitTelemetryEvent(input: TelemetryEventInput): Promise<
       payload.referrer = getReferrer();
       payload.event_properties = input.eventProperties ?? null;
 
-      const utmParams = getUtmParams();
-      payload.utm_source = utmParams.utm_source ?? null;
-      payload.utm_medium = utmParams.utm_medium ?? null;
-      payload.utm_campaign = utmParams.utm_campaign ?? null;
-      payload.utm_term = utmParams.utm_term ?? null;
-      payload.utm_content = utmParams.utm_content ?? null;
+      Object.assign(payload, getUtmParams());
 
       if (input.search) {
         payload.query = input.search.query;
