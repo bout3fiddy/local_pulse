@@ -14,6 +14,8 @@ Usage:
     See .env.example for configuration options.
 """
 
+import sys
+
 from dotenv import load_dotenv
 
 from apps.ingestion import __version__
@@ -22,8 +24,9 @@ from apps.ingestion.api.routes import router
 from apps.shared.fastapi_app import configure_logging, create_app
 from apps.shared.settings import settings
 
-# Load environment variables
-load_dotenv()
+# Load environment variables (skip during tests to avoid leaking .env settings)
+if "pytest" not in sys.modules:
+    load_dotenv()
 
 # Configure logging with standardized format
 configure_logging()

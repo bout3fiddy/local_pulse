@@ -54,8 +54,9 @@ function StepMetadata(props: StepMetadataProps) {
     return getUrlError(props.state.ticketUrl);
   });
 
-  const saveDraft = async () => {
+  const saveDraft = async (options: { refetch?: boolean } = {}) => {
     if (saving()) return;
+    const isNewDraft = !props.draftId;
 
     setSaving(true);
 
@@ -79,7 +80,9 @@ function StepMetadata(props: StepMetadataProps) {
 
       setLastSaved(new Date());
       setDirty(false);
-      props.onDraftSaved();
+      if (options.refetch !== false || isNewDraft) {
+        props.onDraftSaved();
+      }
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to save draft';
       showError(message);
@@ -105,7 +108,7 @@ function StepMetadata(props: StepMetadataProps) {
       clearTimeout(saveTimeout);
     }
     saveTimeout = setTimeout(() => {
-      saveDraft();
+      void saveDraft({ refetch: false });
     }, AUTOSAVE_DELAY_MS);
   };
 
@@ -368,7 +371,7 @@ function StepMetadata(props: StepMetadataProps) {
           <Button
             variant="secondary"
             size="sm"
-            onClick={saveDraft}
+            onClick={() => void saveDraft()}
             disabled={!canSave()}
             type="button"
           >

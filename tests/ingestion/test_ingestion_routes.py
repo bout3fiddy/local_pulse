@@ -61,12 +61,14 @@ def valid_image_bytes() -> bytes:
 
 @pytest.fixture
 def client_with_mocked_auth(
-    mock_db_pool: MagicMock, mock_processor: MagicMock
+    mock_db_pool: MagicMock, mock_processor: MagicMock, monkeypatch: pytest.MonkeyPatch
 ) -> Iterator[TestClient]:
     """Create a TestClient with mocked auth and dependencies."""
     from apps.ingestion.api import state
     from apps.ingestion.api.dependencies import verify_upload_token
     from apps.ingestion.main import app
+
+    monkeypatch.setenv("LOCAL_MODE", "false")
 
     # Mock the app state
     state._db_pool = mock_db_pool
@@ -86,10 +88,16 @@ def client_with_mocked_auth(
 
 
 @pytest.fixture
-def client_no_auth_override(mock_db_pool: MagicMock, mock_processor: MagicMock) -> TestClient:
+def client_no_auth_override(
+    mock_db_pool: MagicMock,
+    mock_processor: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> TestClient:
     """Create a TestClient without mocked auth for auth testing."""
     from apps.ingestion.api import state
     from apps.ingestion.main import app
+
+    monkeypatch.setenv("LOCAL_MODE", "false")
 
     # Mock the app state
     state._db_pool = mock_db_pool

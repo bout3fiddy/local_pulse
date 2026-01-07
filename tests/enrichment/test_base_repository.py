@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from apps.enrichment.repositories.base_repository import BaseRepository
+from apps.enrichment.repositories.base_repository import BaseRepository, StatusUpdater
 
 
 class TestBaseRepository:
@@ -231,3 +231,50 @@ class TestRepositoryIntegration:
         call_args = conn.execute.call_args
         assert "UPDATE posters" in call_args[0][0]
         assert "compiled_pulse_script" in call_args[0][0]
+
+
+class TestStatusUpdater:
+    """Tests for StatusUpdater draft status side effects."""
+
+    @pytest.fixture
+    def mock_pool(self) -> MagicMock:
+        """Create a mock database pool with connection context manager."""
+        pool = MagicMock()
+        conn = AsyncMock()
+
+        acquire_cm = AsyncMock()
+        acquire_cm.__aenter__.return_value = conn
+        acquire_cm.__aexit__.return_value = None
+        pool.acquire.return_value = acquire_cm
+
+        return pool
+
+    @pytest.mark.asyncio
+    async def test_update_poster_status_updates_draft_when_enriched(
+        self, mock_pool: MagicMock
+    ) -> None:
+        """Enriched posters should mark draft status as ready."""
+        conn = mock_pool.acquire.return_value.__aenter__.return_value
+        updater = StatusUpdater(mock_pool)
+
+        await updater.update_poster_status("poster-123", "enriched")
+
+        assert conn.execute.await_count == 2
+        poster_call = conn.execute.call_args_list[0]
+        draft_call = conn.execute.call_args_list[1]
+        assert "UPDATE posters" in poster_call.args[0]
+        assert "UPDATE poster_drafts" in draft_call.args[0]
+        assert draft_call.args[1] == "ready"
+        assert draft_call.args[2] == "poster-123"
+
+    @pytest.mark.asyncio
+    async def test_update_poster_status_skips_draft_for_pending(
+        self, mock_pool: MagicMock
+    ) -> None:
+        """Pending statuses should not change draft status."""
+        conn = mock_pool.acquire.return_value.__aenter__.return_value
+        updater = StatusUpdater(mock_pool)
+
+        await updater.update_poster_status("poster-123", "pending_enrichment")
+
+        assert conn.execute.await_count == 1

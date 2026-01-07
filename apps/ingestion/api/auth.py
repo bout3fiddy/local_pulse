@@ -13,6 +13,7 @@ import logging
 from fastapi import Header, HTTPException
 
 from apps.shared import supabase_client
+from apps.shared.auth import get_auth_bypass_email
 from apps.shared.constants import BEARER_TOKEN_PARTS
 from apps.shared.error_messages import AuthErrorMessages
 from apps.shared.settings import settings
@@ -71,6 +72,10 @@ async def authenticate_token(
     @return: Verified user email address
     @raises HTTPException: If token is missing or invalid
     """
+    bypass_email = get_auth_bypass_email()
+    if bypass_email:
+        return bypass_email
+
     if not authorization:
         logger.warning("❌ Missing Authorization header")
         raise HTTPException(status_code=401, detail=AuthErrorMessages.MISSING_AUTH_HEADER)

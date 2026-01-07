@@ -25,6 +25,9 @@ ENV_FILE = None if "pytest" in sys.modules else ".env"
 # App identity defaults (non-sensitive).
 DEFAULT_APP_NAME = "Local Pulse"
 DEFAULT_ENVIRONMENT = "development"
+DEFAULT_AUTH_BYPASS_USER_EMAIL = "local-dev@example.com"
+DEFAULT_AUTH_BYPASS_USER_ID = "00000000-0000-0000-0000-000000000000"
+DEFAULT_AUTH_BYPASS_TOKEN = "local-auth-bypass-token"  # nosec B105
 
 # Local dev URL defaults.
 DEFAULT_SITE_URL = "http://localhost:8000"
@@ -578,6 +581,31 @@ class Settings(BaseSettings):
         default_factory=lambda: get_secret("WHITELIST_USERS"),
         description="Admin users allowed unlimited uploads (JSON array or comma-separated string).",
     )
+    auth_bypass: bool = Field(
+        default=False,
+        description="Bypass auth in local mode only (unsafe; requires LOCAL_MODE=true).",
+        validation_alias="AUTH_BYPASS",
+    )
+    auth_bypass_in_tests: bool = Field(
+        default=False,
+        description="Allow auth bypass while running tests (unsafe; requires AUTH_BYPASS=true).",
+        validation_alias="AUTH_BYPASS_IN_TESTS",
+    )
+    auth_bypass_user_email: str = Field(
+        DEFAULT_AUTH_BYPASS_USER_EMAIL,
+        description="Email used for the local auth bypass user.",
+        validation_alias="AUTH_BYPASS_USER_EMAIL",
+    )
+    auth_bypass_user_id: str = Field(
+        DEFAULT_AUTH_BYPASS_USER_ID,
+        description="User ID used for the local auth bypass user.",
+        validation_alias="AUTH_BYPASS_USER_ID",
+    )
+    auth_bypass_token: str = Field(
+        DEFAULT_AUTH_BYPASS_TOKEN,
+        description="Bearer token used for local auth bypass.",
+        validation_alias="AUTH_BYPASS_TOKEN",
+    )
 
     # ---------------------------------------------------------------------
     # Media buckets
@@ -600,6 +628,11 @@ class Settings(BaseSettings):
     def is_cloud_run(self) -> bool:
         """True when running inside Cloud Run."""
         return self.cloud_run_service is not None
+
+    @property
+    def is_test_env(self) -> bool:
+        """True when running under pytest."""
+        return "pytest" in sys.modules
 
     @computed_field
     @property
