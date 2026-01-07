@@ -20,6 +20,11 @@ describe('Terms', () => {
 
     expect(screen.getByRole('heading', { name: /terms of service/i })).toBeInTheDocument();
     expect(screen.getAllByText(/effective date/i).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/legal@localpulse\.app/i).length).toBeGreaterThan(0);
+    // Email is now in mailto: href, not visible text - multiple contact links exist
+    const contactLinks = screen.getAllByRole('link', { name: /contact us/i });
+    const hasLegalEmail = contactLinks.some(
+      (link) => link.getAttribute('href') === 'mailto:legal@localpulse.app'
+    );
+    expect(hasLegalEmail).toBe(true);
   });
 });
