@@ -42,6 +42,43 @@ gcloud pubsub topics publish poster-enrichment \
   --message=""
 ```
 
+### Re-enrich a stuck poster (full flow, Local Pulse prod)
+
+1) Confirm project + topic (Local Pulse prod):
+
+```bash
+gcloud config get-value project
+gcloud pubsub topics list --project localpulse-469114
+```
+
+2) Reset the poster status (Supabase SQL editor):
+
+```sql
+UPDATE posters
+SET status = 'pending_enrichment',
+    enriched_at = NULL,
+    failed_reason = NULL,
+    updated_at = NOW()
+WHERE poster_id = '<poster-id>';
+```
+
+3) Publish to Pub/Sub:
+
+```bash
+gcloud pubsub topics publish poster-enrichment \
+  --project localpulse-469114 \
+  --attribute=poster_id=<poster-id> \
+  --message=""
+```
+
+4) Verify status (Supabase SQL editor):
+
+```sql
+SELECT status, failed_reason, enriched_at, compiled_at
+FROM posters
+WHERE poster_id = '<poster-id>';
+```
+
 ## Secrets (safe, no value output)
 
 Describe a secret (metadata only):
