@@ -1,16 +1,17 @@
 import { render, screen } from '@solidjs/testing-library';
+import type { JSX } from 'solid-js';
 import { describe, expect, it } from 'vitest';
 import About from './About';
 
 vi.mock('@/components/layout', () => ({
-  PageContainer: (props: { children: unknown }) => <div>{props.children}</div>,
+  PageContainer: (props: { children: JSX.Element }) => <div>{props.children}</div>,
   PageHeader: (props: { title: string; description?: string }) => (
     <div>
       <h1>{props.title}</h1>
       <p>{props.description}</p>
     </div>
   ),
-  Section: (props: { children: unknown }) => <section>{props.children}</section>,
+  Section: (props: { children: JSX.Element }) => <section>{props.children}</section>,
 }));
 
 describe('About', () => {

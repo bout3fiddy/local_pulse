@@ -207,8 +207,6 @@ class EventRepository:
         event_datetime = self._parse_event_datetime(event)
         parsed_datetimes = self._parse_event_datetimes(event, event_datetime)
         pricing = self._normalize_pricing(event.get("pricing", {}))
-
-        parsed_datetimes = self._parse_event_datetimes(event, event_datetime)
         is_multi_day = len(parsed_datetimes) > 1
 
         return NormalizedEvent(

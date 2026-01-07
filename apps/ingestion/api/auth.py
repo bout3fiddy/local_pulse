@@ -7,11 +7,11 @@ Purpose:
 @summary: Authentication and authorization dependencies
 """
 
+import json
 import logging
 
 from fastapi import Header, HTTPException
 
-from apps.ingestion.api.email_whitelist import EmailWhitelistService
 from apps.shared import supabase_client
 from apps.shared.constants import BEARER_TOKEN_PARTS
 from apps.shared.error_messages import AuthErrorMessages
@@ -20,13 +20,43 @@ from apps.shared.settings import settings
 logger = logging.getLogger(__name__)
 
 
-# Global whitelist service instance
-_email_whitelist_service = EmailWhitelistService()
+_admin_allowlist_cache: list[str] | None = None
 
 
-def get_email_whitelist_service() -> EmailWhitelistService:
-    """Dependency injection for EmailWhitelistService."""
-    return _email_whitelist_service
+def _parse_admin_allowlist(raw: str) -> list[str]:
+    try:
+        parsed = json.loads(raw)
+        if isinstance(parsed, list):
+            return [str(email).lower().strip() for email in parsed if email]
+        logger.error("❌ WHITELIST_USERS must be a JSON array or comma-separated list")
+        return []
+    except json.JSONDecodeError:
+        cleaned = raw.strip().strip("[]")
+        if "," in cleaned or "@" in cleaned:
+            emails = [e.strip().lower() for e in cleaned.split(",") if e.strip() and "@" in e]
+            if emails:
+                return emails
+        logger.error("❌ Failed to parse WHITELIST_USERS")
+        return []
+
+
+def get_admin_allowlist() -> list[str]:
+    global _admin_allowlist_cache
+    if _admin_allowlist_cache is not None:
+        return _admin_allowlist_cache
+
+    raw_allowlist = settings.whitelist_users_raw
+    if not raw_allowlist:
+        _admin_allowlist_cache = []
+        return _admin_allowlist_cache
+
+    _admin_allowlist_cache = _parse_admin_allowlist(raw_allowlist)
+    return _admin_allowlist_cache
+
+
+def is_admin_uploader(email: str) -> bool:
+    normalized = email.lower().strip()
+    return normalized in get_admin_allowlist()
 
 
 async def authenticate_token(
@@ -76,28 +106,13 @@ async def authenticate_token(
 
 def authorize_upload(
     email: str,
-    whitelist_service: EmailWhitelistService | None = None,
 ) -> None:
     """
-    Check if authenticated user is authorized to upload.
+    Allow any authenticated user to upload.
 
     @param email: Authenticated user's email
-    @param whitelist_service: Optional service override for testing
-    @raises HTTPException: If user is not authorized
     """
-    if settings.local_mode:
-        return
-
-    service = whitelist_service or _email_whitelist_service
-    allowed_emails = service.get_allowed_emails()
-
-    if not allowed_emails:
-        logger.error("❌ No allowed emails configured - denying all uploads")
-        raise HTTPException(status_code=403, detail=AuthErrorMessages.UPLOAD_NOT_CONFIGURED)
-
-    if email not in allowed_emails:
-        logger.warning("❌ Upload denied: email not in whitelist")
-        raise HTTPException(status_code=403, detail=AuthErrorMessages.EMAIL_NOT_AUTHORIZED)
+    _ = email
 
 
 async def verify_upload_token(

@@ -20,6 +20,7 @@ import aiofiles
 from asyncpg import Pool
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
+from apps.ingestion.api.auth import is_admin_uploader
 from apps.ingestion.api.dependencies import (
     get_combined_processor,
     get_database_pool,
@@ -33,8 +34,9 @@ from apps.ingestion.api.models import (
     UploadResponse,
 )
 from apps.ingestion.core.combined_processor import CombinedProcessor
-from apps.shared.constants import SITE_URL
+from apps.shared.constants import MAX_POSTERS_PER_USER, SITE_URL
 from apps.shared.database import register_pgvector
+from apps.shared.error_messages import AuthErrorMessages
 from apps.shared.image_validator import ImageValidationError, validate_image_upload
 from apps.shared.settings import settings
 
@@ -233,6 +235,24 @@ def _build_upload_response(
     )
 
 
+async def _enforce_upload_quota(user_email: str, db_pool: Pool) -> None:
+    """Enforce per-user upload quota unless user is an admin."""
+    if is_admin_uploader(user_email):
+        return
+
+    async with db_pool.acquire() as conn:
+        count = await conn.fetchval(
+            "SELECT COUNT(*) FROM posters WHERE uploaded_by = $1",
+            user_email,
+        )
+
+    if count is None:
+        count = 0
+
+    if count >= MAX_POSTERS_PER_USER:
+        raise HTTPException(status_code=403, detail=AuthErrorMessages.UPLOAD_LIMIT_REACHED)
+
+
 @router.post("/upload", response_model=UploadResponse)
 async def upload_poster(
     file: UploadFile = File(...),  # noqa: B008
@@ -244,11 +264,13 @@ async def upload_poster(
     draft_id: str | None = Form(None),
     processor: CombinedProcessor = Depends(get_combined_processor),  # noqa: B008
     user_email: str = Depends(verify_upload_token),  # noqa: B008
+    db_pool: Pool = Depends(get_db_pool),  # noqa: B008
 ) -> UploadResponse:
     """
     Upload and process a poster through Stage 1 ingestion pipeline.
 
-    Requires Supabase authentication - only whitelisted emails can upload.
+    Requires Supabase authentication. Non-admin users are limited to a maximum
+    number of uploads; admin allowlist users can upload without limits.
 
     Stage 1 Pipeline: SSCD Dedupe → QR Decode → Store (no vision)
 
@@ -262,6 +284,7 @@ async def upload_poster(
     - **Returns**: UploadResponse with acceptance status and existing_event_url if duplicate
     """
     logger.info(f"Received upload from {user_email}: {file.filename}")
+    await _enforce_upload_quota(user_email, db_pool)
 
     # Validate image upload (filename sanitization, extension allowlist, content verification)
     try:

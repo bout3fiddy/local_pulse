@@ -545,36 +545,64 @@ class TestUploadPoster:
 
         assert response.status_code == HTTPStatus.UNAUTHORIZED
 
-    def test_upload_poster_unauthorized_email(
-        self, mock_db_pool: MagicMock, mock_processor: MagicMock, valid_image_bytes: bytes
+    def test_upload_poster_upload_limit_reached(
+        self,
+        client_with_mocked_auth: TestClient,
+        mock_db_pool: MagicMock,
+        mock_processor: MagicMock,
+        valid_image_bytes: bytes,
     ) -> None:
-        """Returns 403 when email not in whitelist."""
-        from apps.ingestion.api import state
-        from apps.ingestion.api.dependencies import verify_upload_token
-        from apps.ingestion.main import app
+        """Returns 403 when user exceeds upload quota."""
+        from apps.ingestion.api import auth as auth_module
+        from apps.shared.constants import MAX_POSTERS_PER_USER
+        from apps.shared.error_messages import AuthErrorMessages
 
-        # Setup state
-        state._db_pool = mock_db_pool
-        state._combined_processor = mock_processor
+        conn = mock_db_pool.acquire.return_value.__aenter__.return_value
+        conn.fetchval = AsyncMock(return_value=MAX_POSTERS_PER_USER)
+        mock_processor.process_image = AsyncMock(return_value=MockProcessingResult())
 
-        # Override with a function that raises 403
-        async def mock_verify_raises_403() -> str:
-            raise HTTPException(status_code=HTTPStatus.FORBIDDEN, detail="Email not authorized")
-
-        app.dependency_overrides[verify_upload_token] = mock_verify_raises_403
-
-        client = TestClient(app, raise_server_exceptions=False)
-
-        response = client.post(
-            "/api/v1/upload",
-            files={"file": ("test.jpg", valid_image_bytes, "image/jpeg")},
-            headers={"Authorization": "Bearer valid-token"},
-        )
-
-        # Clean up
-        app.dependency_overrides.clear()
+        with patch("apps.ingestion.api.auth.settings.whitelist_users_raw", None):
+            auth_module._admin_allowlist_cache = None
+            response = client_with_mocked_auth.post(
+                "/api/v1/upload",
+                files={"file": ("test.jpg", valid_image_bytes, "image/jpeg")},
+                headers={"Authorization": "Bearer valid-token"},
+            )
+            auth_module._admin_allowlist_cache = None
 
         assert response.status_code == HTTPStatus.FORBIDDEN
+        assert response.json()["detail"] == AuthErrorMessages.UPLOAD_LIMIT_REACHED
+        mock_processor.process_image.assert_not_called()
+
+    def test_upload_poster_admin_bypasses_upload_limit(
+        self,
+        client_with_mocked_auth: TestClient,
+        mock_db_pool: MagicMock,
+        mock_processor: MagicMock,
+        valid_image_bytes: bytes,
+    ) -> None:
+        """Admin allowlist users can upload beyond quota."""
+        from apps.ingestion.api import auth as auth_module
+        from apps.shared.constants import MAX_POSTERS_PER_USER
+
+        conn = mock_db_pool.acquire.return_value.__aenter__.return_value
+        conn.fetchval = AsyncMock(return_value=MAX_POSTERS_PER_USER + 1)
+        mock_processor.process_image = AsyncMock(return_value=MockProcessingResult())
+
+        with patch(
+            "apps.ingestion.api.auth.settings.whitelist_users_raw",
+            '["test@example.com"]',
+        ):
+            auth_module._admin_allowlist_cache = None
+            response = client_with_mocked_auth.post(
+                "/api/v1/upload",
+                files={"file": ("test.jpg", valid_image_bytes, "image/jpeg")},
+                headers={"Authorization": "Bearer valid-token"},
+            )
+            auth_module._admin_allowlist_cache = None
+
+        assert response.status_code == HTTPStatus.OK
+        mock_processor.process_image.assert_called_once()
 
     def test_upload_poster_invalid_image_type(self, client_with_mocked_auth: TestClient) -> None:
         """Returns 400 for non-image files."""

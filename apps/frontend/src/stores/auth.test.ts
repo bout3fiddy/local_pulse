@@ -86,7 +86,22 @@ function createMockProfile(overrides: Partial<UserProfile> = {}): UserProfile {
     avatar_url: 'https://example.com/avatar.jpg',
     cities: ['San Francisco'],
     likes_count: 5,
-    likes: ['event-1', 'event-2'],
+    likes: [
+      {
+        poster_id: 'event-1',
+        title: 'Event 1',
+        event_datetime: '2024-01-01T00:00:00Z',
+        location: 'San Francisco',
+        liked_at: '2024-01-02T00:00:00Z',
+      },
+      {
+        poster_id: 'event-2',
+        title: 'Event 2',
+        event_datetime: '2024-01-03T00:00:00Z',
+        location: 'Oakland',
+        liked_at: '2024-01-04T00:00:00Z',
+      },
+    ],
     ...overrides,
   };
 }

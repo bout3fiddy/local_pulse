@@ -562,9 +562,9 @@ class Settings(BaseSettings):
     # Upload/auth configuration
     # ---------------------------------------------------------------------
 
-    upload_allowed_emails_raw: str | None = Field(
-        default_factory=lambda: get_secret("UPLOAD_ALLOWED_EMAILS"),
-        description="Allowed upload emails (JSON array or comma-separated string).",
+    whitelist_users_raw: str | None = Field(
+        default_factory=lambda: get_secret("WHITELIST_USERS"),
+        description="Admin users allowed unlimited uploads (JSON array or comma-separated string).",
     )
 
     # ---------------------------------------------------------------------

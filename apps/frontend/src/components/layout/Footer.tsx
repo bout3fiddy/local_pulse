@@ -5,16 +5,8 @@ const FOOTER_SECTIONS = [
   {
     title: 'Company',
     links: [
-      { label: 'About Us', href: '/about' },
-      { label: 'Contact', href: '/contact' },
-    ],
-  },
-  {
-    title: 'Support',
-    links: [
-      { label: 'Help Center', href: '/help' },
-      { label: 'Safety', href: '/safety' },
-      { label: 'Accessibility', href: '/accessibility' },
+      { label: 'About Us', href: 'https://www.fiddyresearch.com', external: true },
+      { label: 'Contact', href: 'mailto:fiddyresearch@gmail.com', external: true },
     ],
   },
   {
@@ -27,8 +19,8 @@ const FOOTER_SECTIONS = [
   {
     title: 'Social',
     links: [
-      { label: 'Instagram', href: '/instagram' },
-      { label: 'X', href: '/x' },
+      { label: 'Instagram', href: 'https://www.instagram.com/nanda.swadhin/', external: true },
+      { label: 'X', href: 'https://x.com/fiddyresearch', external: true },
     ],
   },
 ] as const;
@@ -53,7 +45,7 @@ function Footer(props: FooterProps) {
                   <For each={section.links}>
                     {(link) => (
                       <li>
-                        <FooterLink href={link.href}>{link.label}</FooterLink>
+                        <FooterLink href={link.href} external={'external' in link && link.external}>{link.label}</FooterLink>
                       </li>
                     )}
                   </For>
@@ -74,7 +66,20 @@ function Footer(props: FooterProps) {
   );
 }
 
-function FooterLink(props: { href: string; children: string }) {
+function FooterLink(props: { href: string; children: string; external?: boolean }) {
+  if (props.external) {
+    const isMailto = props.href.startsWith('mailto:');
+    return (
+      <a
+        href={props.href}
+        class="site-footer-link"
+        target={isMailto ? undefined : '_blank'}
+        rel={isMailto ? undefined : 'noopener noreferrer'}
+      >
+        {props.children}
+      </a>
+    );
+  }
   return (
     <A
       href={props.href}

@@ -1,9 +1,10 @@
 import { render, screen } from '@solidjs/testing-library';
+import type { JSX } from 'solid-js';
 import { describe, expect, it } from 'vitest';
 import NotFound from './NotFound';
 
 vi.mock('@solidjs/router', () => ({
-  A: (props: { href: string; children: unknown }) => (
+  A: (props: { href: string; children: JSX.Element }) => (
     <a href={props.href}>{props.children}</a>
   ),
   useLocation: () => ({ pathname: '/missing-page' }),
