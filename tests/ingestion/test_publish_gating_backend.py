@@ -33,6 +33,14 @@ async def test_upload_poster_marks_published_false_for_drafts() -> None:
     def dummy_context(*_: object) -> DummyContext:
         return DummyContext()
 
+    conn = MagicMock()
+    conn.fetchval = AsyncMock(return_value=0)
+    acquire_context = AsyncMock()
+    acquire_context.__aenter__.return_value = conn
+    acquire_context.__aexit__.return_value = None
+    db_pool = MagicMock()
+    db_pool.acquire.return_value = acquire_context
+
     with (
         patch(
             "apps.ingestion.api.routes.validate_image_upload",
@@ -55,6 +63,7 @@ async def test_upload_poster_marks_published_false_for_drafts() -> None:
             draft_id="00000000-0000-0000-0000-000000000000",
             processor=processor,
             user_email="user@example.com",
+            db_pool=db_pool,
         )
 
     assert processor.process_image.await_args.kwargs["published"] is False

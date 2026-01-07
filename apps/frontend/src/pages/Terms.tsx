@@ -2,7 +2,7 @@ import { A } from '@solidjs/router';
 import { Header, Footer } from '@/components/layout';
 
 const EFFECTIVE_DATE = 'January 7, 2026';
-const CONTACT_EMAIL = 'fiddyresearch@gmail.com';
+const CONTACT_EMAIL = 'legal@localpulse.app';
 
 function Terms() {
   return (
@@ -386,7 +386,29 @@ function Terms() {
             </section>
 
             <section class="legal-section">
-              <h2 class="legal-heading">16. General Provisions</h2>
+              <h2 class="legal-heading">16. Our Commitment to Fairness</h2>
+              <p class="legal-text">
+                Local Pulse is built on a principle of equal opportunity for all events.
+                We do not offer promoted listings, paid visibility boosts, or advertising
+                that allows well-funded event organizers to overshadow smaller ones.
+              </p>
+              <p class="legal-text">
+                Every event uploaded to Local Pulse receives the same treatment in our
+                discovery algorithms, regardless of the organizer's budget or resources.
+                We believe event discovery should be based on relevance and user interest,
+                not on who can pay the most.
+              </p>
+              <p class="legal-text">
+                This service is currently free. To sustain this fair model without
+                introducing pay-for-visibility features, we may in the future ask users
+                to voluntarily support the platform. Any future changes to this model
+                will be communicated clearly and will not compromise our commitment to
+                equal treatment of all events.
+              </p>
+            </section>
+
+            <section class="legal-section">
+              <h2 class="legal-heading">17. General Provisions</h2>
               <ul class="legal-list">
                 <li>
                   <strong>Entire Agreement:</strong> These Terms, together with our{' '}
@@ -409,7 +431,7 @@ function Terms() {
             </section>
 
             <section class="legal-section">
-              <h2 class="legal-heading">17. Contact Us</h2>
+              <h2 class="legal-heading">18. Contact Us</h2>
               <p class="legal-text">
                 If you have questions about these Terms of Service, please contact us at:
               </p>
