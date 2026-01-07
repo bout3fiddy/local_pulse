@@ -1,0 +1,773 @@
+"""
+Test Suite for Ingestion API Routes.
+
+Tests the route handlers in apps/ingestion/api/routes.py:
+- upload_poster: Main upload endpoint
+- health_check: Health check endpoint
+- _parse_upload_metadata: Metadata parsing helper
+- _build_upload_response: Response building helper
+- _temp_file_context: Temp file context manager
+- _poll_enrichment_if_local_mode: Local mode enrichment polling
+
+Example Usage:
+    uv run pytest tests/test_ingestion_routes.py -v
+"""
+
+import io
+import os
+from collections.abc import Iterator
+from dataclasses import dataclass
+from http import HTTPStatus
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+from fastapi import HTTPException
+from fastapi.testclient import TestClient
+from PIL import Image
+
+# =============================================================================
+# Fixtures
+# =============================================================================
+
+
+@pytest.fixture
+def mock_db_pool() -> MagicMock:
+    """Create a mock database pool."""
+    pool = MagicMock()
+    conn = MagicMock()
+    conn.fetchval = AsyncMock(return_value=1)
+    acquire_context = AsyncMock()
+    acquire_context.__aenter__.return_value = conn
+    acquire_context.__aexit__.return_value = None
+    pool.acquire = MagicMock(return_value=acquire_context)
+    return pool
+
+
+@pytest.fixture
+def mock_processor() -> MagicMock:
+    """Create a mock CombinedProcessor."""
+    processor = MagicMock()
+    return processor
+
+
+@pytest.fixture
+def valid_image_bytes() -> bytes:
+    """Create a valid JPEG image for testing."""
+    img = Image.new("RGB", (100, 100), color="red")
+    buffer = io.BytesIO()
+    img.save(buffer, format="JPEG")
+    return buffer.getvalue()
+
+
+@pytest.fixture
+def client_with_mocked_auth(
+    mock_db_pool: MagicMock, mock_processor: MagicMock, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[TestClient]:
+    """Create a TestClient with mocked auth and dependencies."""
+    from apps.ingestion.api import state
+    from apps.ingestion.api.dependencies import verify_upload_token
+    from apps.ingestion.main import app
+
+    monkeypatch.setenv("LOCAL_MODE", "false")
+
+    # Mock the app state
+    state._db_pool = mock_db_pool
+    state._combined_processor = mock_processor
+
+    # Override the auth dependency
+    async def mock_verify_upload_token() -> str:
+        return "test@example.com"
+
+    app.dependency_overrides[verify_upload_token] = mock_verify_upload_token
+
+    client = TestClient(app, raise_server_exceptions=False)
+    yield client
+
+    # Clean up dependency override
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def client_no_auth_override(
+    mock_db_pool: MagicMock,
+    mock_processor: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> TestClient:
+    """Create a TestClient without mocked auth for auth testing."""
+    from apps.ingestion.api import state
+    from apps.ingestion.main import app
+
+    monkeypatch.setenv("LOCAL_MODE", "false")
+
+    # Mock the app state
+    state._db_pool = mock_db_pool
+    state._combined_processor = mock_processor
+
+    # Clear any overrides
+    app.dependency_overrides.clear()
+
+    return TestClient(app, raise_server_exceptions=False)
+
+
+# =============================================================================
+# Mock Processing Result
+# =============================================================================
+
+
+@dataclass
+class MockProcessingResult:
+    """Mock ProcessingResult for testing."""
+
+    accepted: bool = True
+    poster_id: str | None = "test-poster-id"
+    poster_url: str | None = "https://example.com/poster.jpg"
+    existing_event_url: str | None = None
+    event_title: str | None = "Test Event"
+    venue_name: str | None = "Test Venue"
+    is_duplicate: bool = False
+    duplicate_similarity: float | None = None
+    vision_completed: bool = True
+    message: str = "Poster accepted"
+
+
+# =============================================================================
+# Test: _parse_upload_metadata (Item 9)
+# =============================================================================
+
+
+class TestParseUploadMetadata:
+    """Tests for _parse_upload_metadata function."""
+
+    def test_parse_upload_metadata_valid_json_urls(self) -> None:
+        """Parses JSON array correctly."""
+        from apps.ingestion.api.routes import _parse_upload_metadata
+
+        # Mock the URL validation to avoid DNS resolution
+        with patch("apps.ingestion.api.requests.validate_url_safe", side_effect=lambda x: x):
+            result = _parse_upload_metadata(
+                user_provided_urls='["https://example.com", "https://test.org"]',
+                location_hint="New York",
+                venue_place_id=None,
+                extra_context="Some context",
+                ticketing_url="https://tickets.com/event",
+            )
+
+        assert result.user_provided_urls == ["https://example.com", "https://test.org"]
+        assert result.location_hint == "New York"
+        assert result.extra_context == "Some context"
+        assert result.ticketing_url == "https://tickets.com/event"
+
+    def test_parse_upload_metadata_invalid_json(self) -> None:
+        """Returns 400 for invalid JSON."""
+        from apps.ingestion.api.routes import _parse_upload_metadata
+
+        with pytest.raises(HTTPException) as exc_info:
+            _parse_upload_metadata(
+                user_provided_urls="not valid json",
+                location_hint=None,
+                venue_place_id=None,
+                extra_context=None,
+                ticketing_url=None,
+            )
+
+        assert exc_info.value.status_code == HTTPStatus.BAD_REQUEST
+        assert "Invalid JSON" in exc_info.value.detail
+
+    def test_parse_upload_metadata_urls_not_array(self) -> None:
+        """Returns 400 when URLs not an array."""
+        from apps.ingestion.api.routes import _parse_upload_metadata
+
+        with pytest.raises(HTTPException) as exc_info:
+            _parse_upload_metadata(
+                user_provided_urls='{"url": "https://example.com"}',
+                location_hint=None,
+                venue_place_id=None,
+                extra_context=None,
+                ticketing_url=None,
+            )
+
+        assert exc_info.value.status_code == HTTPStatus.BAD_REQUEST
+        assert "must be a JSON array" in str(exc_info.value.detail)
+
+    def test_parse_upload_metadata_validation_failure(self) -> None:
+        """Returns 400 for invalid field values."""
+        from apps.ingestion.api.routes import _parse_upload_metadata
+
+        # location_hint with > 255 chars should fail validation
+        long_location = "x" * 300
+
+        with pytest.raises(HTTPException) as exc_info:
+            _parse_upload_metadata(
+                user_provided_urls=None,
+                location_hint=long_location,
+                venue_place_id=None,
+                extra_context=None,
+                ticketing_url=None,
+            )
+
+        assert exc_info.value.status_code == HTTPStatus.BAD_REQUEST
+
+    def test_parse_upload_metadata_all_none(self) -> None:
+        """Accepts all None values."""
+        from apps.ingestion.api.routes import _parse_upload_metadata
+
+        result = _parse_upload_metadata(
+            user_provided_urls=None,
+            location_hint=None,
+            venue_place_id=None,
+            extra_context=None,
+            ticketing_url=None,
+        )
+
+        assert result.user_provided_urls is None
+        assert result.location_hint is None
+        assert result.extra_context is None
+        assert result.ticketing_url is None
+
+
+# =============================================================================
+# Test: _build_upload_response (Item 15)
+# =============================================================================
+
+
+class TestBuildUploadResponse:
+    """Tests for _build_upload_response function."""
+
+    def test_build_upload_response_new_poster(self) -> None:
+        """Correct fields for new poster."""
+        from apps.ingestion.api.routes import _build_upload_response
+
+        result = MockProcessingResult(
+            accepted=True,
+            poster_id="new-poster-123",
+            poster_url="https://example.com/poster.jpg",
+            is_duplicate=False,
+            vision_completed=True,
+            message="Poster accepted",
+        )
+
+        response = _build_upload_response(
+            result=result,
+            processing_time=1.5,
+            event_title="Concert Tonight",
+            venue_name="Madison Square Garden",
+        )
+
+        assert response.success is True
+        assert response.accepted is True
+        assert response.poster_id == "new-poster-123"
+        assert response.is_duplicate is False
+        assert response.event_title == "Concert Tonight"
+        assert response.venue_name == "Madison Square Garden"
+        expected_processing_time = 1.5
+        assert response.processing_time == expected_processing_time
+        assert response.event_url is not None
+        assert "new-poster-123" in response.event_url
+
+    def test_build_upload_response_duplicate(self) -> None:
+        """Correct fields for duplicate poster."""
+        from apps.ingestion.api.routes import _build_upload_response
+
+        result = MockProcessingResult(
+            accepted=True,
+            poster_id="existing-poster-456",
+            poster_url="https://example.com/existing.jpg",
+            existing_event_url="https://example.com/event/existing",
+            is_duplicate=True,
+            duplicate_similarity=0.98,
+            message="Duplicate detected",
+        )
+
+        response = _build_upload_response(
+            result=result,
+            processing_time=0.5,
+            event_title="Original Event",
+            venue_name="Original Venue",
+        )
+
+        assert response.success is True
+        assert response.accepted is True
+        assert response.is_duplicate is True
+        expected_similarity = 0.98
+        assert response.duplicate_similarity == expected_similarity
+        assert response.existing_event_url == "https://example.com/event/existing"
+
+    def test_build_upload_response_failure(self) -> None:
+        """Correct fields for failed processing."""
+        from apps.ingestion.api.routes import _build_upload_response
+
+        result = MockProcessingResult(
+            accepted=False,
+            poster_id=None,
+            poster_url=None,
+            is_duplicate=False,
+            vision_completed=False,
+            message="Processing failed",
+        )
+
+        response = _build_upload_response(
+            result=result,
+            processing_time=0.1,
+            event_title=None,
+            venue_name=None,
+        )
+
+        assert response.success is False
+        assert response.accepted is False
+        assert response.poster_id is None
+        assert response.event_url is None
+        assert response.event_title is None
+        assert response.venue_name is None
+
+
+# =============================================================================
+# Test: _temp_file_context (Item 19)
+# =============================================================================
+
+
+class TestTempFileContext:
+    """Tests for _temp_file_context async context manager."""
+
+    @pytest.mark.asyncio
+    async def test_temp_file_context_creates_file(self) -> None:
+        """Creates temp file with content."""
+        from apps.ingestion.api.routes import _temp_file_context
+
+        test_content = b"test image content"
+
+        async with _temp_file_context(".jpg", test_content) as temp_path:
+            assert os.path.exists(temp_path)
+            with open(temp_path, "rb") as f:
+                assert f.read() == test_content
+            assert temp_path.endswith(".jpg")
+
+    @pytest.mark.asyncio
+    async def test_temp_file_context_cleanup(self) -> None:
+        """Deletes file after context exits."""
+        from apps.ingestion.api.routes import _temp_file_context
+
+        test_content = b"test image content"
+        saved_path: str = ""
+
+        async with _temp_file_context(".png", test_content) as temp_path:
+            saved_path = temp_path
+            assert os.path.exists(temp_path)
+
+        # After exiting context, file should be deleted
+        assert saved_path != ""
+        assert not os.path.exists(saved_path)
+
+    @pytest.mark.asyncio
+    async def test_temp_file_context_cleanup_on_exception(self) -> None:
+        """Deletes file even on error."""
+        from apps.ingestion.api.routes import _temp_file_context
+
+        test_content = b"test image content"
+        saved_path: str = ""
+
+        with pytest.raises(ValueError, match="intentional error"):
+            async with _temp_file_context(".webp", test_content) as temp_path:
+                saved_path = temp_path
+                assert os.path.exists(temp_path)
+                raise ValueError("intentional error")
+
+        # Even after exception, file should be deleted
+        assert saved_path != ""
+        assert not os.path.exists(saved_path)
+
+
+# =============================================================================
+# Test: _poll_enrichment_if_local_mode (Item 20)
+# =============================================================================
+
+
+class TestPollEnrichmentIfLocalMode:
+    """Tests for _poll_enrichment_if_local_mode function."""
+
+    @pytest.mark.asyncio
+    async def test_poll_enrichment_skips_in_production(self) -> None:
+        """Returns immediately when not LOCAL_MODE."""
+        from apps.ingestion.api.routes import _poll_enrichment_if_local_mode
+
+        with patch.dict(os.environ, {"LOCAL_MODE": "false"}, clear=False):
+            result = await _poll_enrichment_if_local_mode(
+                poster_id="test-id",
+                event_title="Original Title",
+                venue_name="Original Venue",
+            )
+
+        assert result.event_title == "Original Title"
+        assert result.venue_name == "Original Venue"
+
+    @pytest.mark.asyncio
+    async def test_poll_enrichment_returns_original_when_not_local(self) -> None:
+        """Returns original values when LOCAL_MODE is not set."""
+        from apps.ingestion.api.routes import _poll_enrichment_if_local_mode
+
+        # Ensure LOCAL_MODE is not "true"
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("LOCAL_MODE", None)
+            result = await _poll_enrichment_if_local_mode(
+                poster_id="test-id",
+                event_title="My Event",
+                venue_name="My Venue",
+            )
+
+        assert result.event_title == "My Event"
+        assert result.venue_name == "My Venue"
+
+    @pytest.mark.asyncio
+    async def test_poll_enrichment_polls_in_local_mode(self) -> None:
+        """Waits for enrichment when LOCAL_MODE=true."""
+        from apps.ingestion.api.routes import _poll_enrichment_if_local_mode
+
+        # Create mock for EnrichmentPoller
+        mock_poller_result = MagicMock()
+        mock_poller_result.completed = True
+        mock_poller_result.wait_time = 1.0
+        mock_poller_result.event_title = "Enriched Title"
+        mock_poller_result.venue_name = "Enriched Venue"
+
+        mock_poller = MagicMock()
+        mock_poller.wait_for_completion = AsyncMock(return_value=mock_poller_result)
+
+        with (
+            patch.dict(os.environ, {"LOCAL_MODE": "true"}, clear=False),
+            patch(
+                "apps.ingestion.api.routes.get_database_pool", new_callable=AsyncMock
+            ) as mock_get_pool,
+            patch("apps.ingestion.api.routes.EnrichmentPoller", return_value=mock_poller),
+        ):
+            mock_get_pool.return_value = MagicMock()
+
+            result = await _poll_enrichment_if_local_mode(
+                poster_id="test-id",
+                event_title="Original Title",
+                venue_name="Original Venue",
+            )
+
+        assert result.event_title == "Enriched Title"
+        assert result.venue_name == "Enriched Venue"
+
+
+# =============================================================================
+# Test: health_check (Item 13)
+# =============================================================================
+
+
+class TestHealthCheck:
+    """Tests for health_check endpoint."""
+
+    @staticmethod
+    def _configure_db_pool(mock_db_pool: MagicMock, *, connected: bool) -> None:
+        conn = MagicMock()
+        if connected:
+            conn.fetchval = AsyncMock(return_value=1)
+        else:
+            conn.fetchval = AsyncMock(side_effect=Exception("Connection failed"))
+        mock_db_pool.acquire.return_value.__aenter__ = AsyncMock(return_value=conn)
+        mock_db_pool.acquire.return_value.__aexit__ = AsyncMock(return_value=None)
+
+    def test_health_check_database_connected(
+        self, client_with_mocked_auth: TestClient, mock_db_pool: MagicMock
+    ) -> None:
+        """Returns healthy status when database is connected."""
+        # Mock successful database query
+        self._configure_db_pool(mock_db_pool, connected=True)
+
+        response = client_with_mocked_auth.get("/api/v1/health")
+
+        assert response.status_code == HTTPStatus.OK
+        data = response.json()
+        assert data["status"] == "healthy"
+        assert data["database_connected"] is True
+
+    def test_health_check_database_disconnected(
+        self, client_with_mocked_auth: TestClient, mock_db_pool: MagicMock
+    ) -> None:
+        """Returns degraded status when database is disconnected."""
+        # Mock database failure
+        self._configure_db_pool(mock_db_pool, connected=False)
+
+        response = client_with_mocked_auth.get("/api/v1/health")
+
+        assert response.status_code == HTTPStatus.OK
+        data = response.json()
+        assert data["status"] == "degraded"
+        assert data["database_connected"] is False
+
+    def test_health_check_prefixed_path(
+        self, client_with_mocked_auth: TestClient, mock_db_pool: MagicMock
+    ) -> None:
+        """Accepts proxy-prefixed health checks."""
+        self._configure_db_pool(mock_db_pool, connected=True)
+
+        response = client_with_mocked_auth.get("/ingestion/api/v1/health")
+
+        assert response.status_code == HTTPStatus.OK
+        data = response.json()
+        assert data["status"] == "healthy"
+
+
+# =============================================================================
+# Test: upload_poster (Item 2)
+# =============================================================================
+
+
+class TestUploadPoster:
+    """Tests for upload_poster endpoint."""
+
+    def test_upload_poster_success(
+        self,
+        client_with_mocked_auth: TestClient,
+        mock_processor: MagicMock,
+        valid_image_bytes: bytes,
+    ) -> None:
+        """Valid poster upload and processing."""
+        mock_result = MockProcessingResult(
+            accepted=True,
+            poster_id="new-poster-id",
+            poster_url="https://example.com/poster.jpg",
+            event_title="Test Event",
+            venue_name="Test Venue",
+        )
+        mock_processor.process_image = AsyncMock(return_value=mock_result)
+
+        response = client_with_mocked_auth.post(
+            "/api/v1/upload",
+            files={"file": ("test.jpg", valid_image_bytes, "image/jpeg")},
+            headers={"Authorization": "Bearer valid-token"},
+        )
+
+        assert response.status_code == HTTPStatus.OK
+        data = response.json()
+        assert data["success"] is True
+        assert data["accepted"] is True
+        assert data["poster_id"] == "new-poster-id"
+
+    def test_upload_poster_missing_auth_header(
+        self, client_no_auth_override: TestClient, valid_image_bytes: bytes
+    ) -> None:
+        """Returns 401 when no Authorization header."""
+        response = client_no_auth_override.post(
+            "/api/v1/upload",
+            files={"file": ("test.jpg", valid_image_bytes, "image/jpeg")},
+        )
+
+        # Should get 401 for missing auth
+        assert response.status_code == HTTPStatus.UNAUTHORIZED
+
+    def test_upload_poster_invalid_token(
+        self, client_no_auth_override: TestClient, valid_image_bytes: bytes
+    ) -> None:
+        """Returns 401 when JWT token is invalid."""
+        response = client_no_auth_override.post(
+            "/api/v1/upload",
+            files={"file": ("test.jpg", valid_image_bytes, "image/jpeg")},
+            headers={"Authorization": "Bearer invalid-token"},
+        )
+
+        assert response.status_code == HTTPStatus.UNAUTHORIZED
+
+    def test_upload_poster_upload_limit_reached(
+        self,
+        client_with_mocked_auth: TestClient,
+        mock_db_pool: MagicMock,
+        mock_processor: MagicMock,
+        valid_image_bytes: bytes,
+    ) -> None:
+        """Returns 403 when user exceeds upload quota."""
+        from apps.ingestion.api import auth as auth_module
+        from apps.shared.constants import MAX_POSTERS_PER_USER
+        from apps.shared.error_messages import AuthErrorMessages
+
+        conn = mock_db_pool.acquire.return_value.__aenter__.return_value
+        conn.fetchval = AsyncMock(return_value=MAX_POSTERS_PER_USER)
+        mock_processor.process_image = AsyncMock(return_value=MockProcessingResult())
+
+        with patch("apps.ingestion.api.auth.settings.whitelist_users_raw", None):
+            auth_module._admin_allowlist_cache = None
+            response = client_with_mocked_auth.post(
+                "/api/v1/upload",
+                files={"file": ("test.jpg", valid_image_bytes, "image/jpeg")},
+                headers={"Authorization": "Bearer valid-token"},
+            )
+            auth_module._admin_allowlist_cache = None
+
+        assert response.status_code == HTTPStatus.FORBIDDEN
+        assert response.json()["detail"] == AuthErrorMessages.UPLOAD_LIMIT_REACHED
+        mock_processor.process_image.assert_not_called()
+
+    def test_upload_poster_admin_bypasses_upload_limit(
+        self,
+        client_with_mocked_auth: TestClient,
+        mock_db_pool: MagicMock,
+        mock_processor: MagicMock,
+        valid_image_bytes: bytes,
+    ) -> None:
+        """Admin allowlist users can upload beyond quota."""
+        from apps.ingestion.api import auth as auth_module
+        from apps.shared.constants import MAX_POSTERS_PER_USER
+
+        conn = mock_db_pool.acquire.return_value.__aenter__.return_value
+        conn.fetchval = AsyncMock(return_value=MAX_POSTERS_PER_USER + 1)
+        mock_processor.process_image = AsyncMock(return_value=MockProcessingResult())
+
+        with patch(
+            "apps.ingestion.api.auth.settings.whitelist_users_raw",
+            '["test@example.com"]',
+        ):
+            auth_module._admin_allowlist_cache = None
+            response = client_with_mocked_auth.post(
+                "/api/v1/upload",
+                files={"file": ("test.jpg", valid_image_bytes, "image/jpeg")},
+                headers={"Authorization": "Bearer valid-token"},
+            )
+            auth_module._admin_allowlist_cache = None
+
+        assert response.status_code == HTTPStatus.OK
+        mock_processor.process_image.assert_called_once()
+
+    def test_upload_poster_invalid_image_type(self, client_with_mocked_auth: TestClient) -> None:
+        """Returns 400 for non-image files."""
+        response = client_with_mocked_auth.post(
+            "/api/v1/upload",
+            files={"file": ("test.txt", b"not an image", "text/plain")},
+            headers={"Authorization": "Bearer valid-token"},
+        )
+
+        assert response.status_code == HTTPStatus.BAD_REQUEST
+        detail = response.json()["detail"].lower()
+        assert "not allowed" in detail or "extension" in detail or "type" in detail
+
+    def test_upload_poster_file_too_large(self, client_with_mocked_auth: TestClient) -> None:
+        """Returns 400 for files > 20MB."""
+        # Create a file that's too large (>20MB)
+        large_content = b"x" * (21 * 1024 * 1024)
+
+        response = client_with_mocked_auth.post(
+            "/api/v1/upload",
+            files={"file": ("large.jpg", large_content, "image/jpeg")},
+            headers={"Authorization": "Bearer valid-token"},
+        )
+
+        assert response.status_code == HTTPStatus.BAD_REQUEST
+        detail = response.json()["detail"].lower()
+        assert "large" in detail or "size" in detail
+
+    def test_upload_poster_corrupt_image(self, client_with_mocked_auth: TestClient) -> None:
+        """Returns 400 for invalid image content."""
+        # Valid extension but corrupt content
+        corrupt_content = b"not a valid image file content"
+
+        response = client_with_mocked_auth.post(
+            "/api/v1/upload",
+            files={"file": ("corrupt.jpg", corrupt_content, "image/jpeg")},
+            headers={"Authorization": "Bearer valid-token"},
+        )
+
+        assert response.status_code == HTTPStatus.BAD_REQUEST
+        detail = response.json()["detail"].lower()
+        assert "image" in detail or "small" in detail or "valid" in detail
+
+    def test_upload_poster_invalid_json_urls(
+        self, client_with_mocked_auth: TestClient, valid_image_bytes: bytes
+    ) -> None:
+        """Returns 400 for malformed user_provided_urls."""
+        response = client_with_mocked_auth.post(
+            "/api/v1/upload",
+            files={"file": ("test.jpg", valid_image_bytes, "image/jpeg")},
+            data={"user_provided_urls": "not valid json"},
+            headers={"Authorization": "Bearer valid-token"},
+        )
+
+        assert response.status_code == HTTPStatus.BAD_REQUEST
+        assert "json" in response.json()["detail"].lower()
+
+    def test_upload_poster_pipeline_failure(
+        self,
+        client_with_mocked_auth: TestClient,
+        mock_processor: MagicMock,
+        valid_image_bytes: bytes,
+    ) -> None:
+        """Returns 500 when processing pipeline fails."""
+        mock_processor.process_image = AsyncMock(side_effect=Exception("Pipeline crashed"))
+
+        response = client_with_mocked_auth.post(
+            "/api/v1/upload",
+            files={"file": ("test.jpg", valid_image_bytes, "image/jpeg")},
+            headers={"Authorization": "Bearer valid-token"},
+        )
+
+        assert response.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
+        assert "pipeline" in response.json()["detail"].lower()
+
+    @pytest.mark.asyncio
+    async def test_upload_poster_local_mode_polls_enrichment(self) -> None:
+        """Polls for completion in LOCAL_MODE."""
+        from apps.ingestion.api.routes import _poll_enrichment_if_local_mode
+
+        mock_poller_result = MagicMock()
+        mock_poller_result.completed = True
+        mock_poller_result.wait_time = 2.0
+        mock_poller_result.event_title = "Polled Title"
+        mock_poller_result.venue_name = "Polled Venue"
+
+        mock_poller = MagicMock()
+        mock_poller.wait_for_completion = AsyncMock(return_value=mock_poller_result)
+
+        with (
+            patch.dict(os.environ, {"LOCAL_MODE": "true"}, clear=False),
+            patch("apps.ingestion.api.routes.get_database_pool", new_callable=AsyncMock),
+            patch("apps.ingestion.api.routes.EnrichmentPoller", return_value=mock_poller),
+        ):
+            result = await _poll_enrichment_if_local_mode(
+                poster_id="test-id",
+                event_title="Original",
+                venue_name="Original",
+            )
+
+            assert result.event_title == "Polled Title"
+            assert result.venue_name == "Polled Venue"
+            mock_poller.wait_for_completion.assert_called_once_with("test-id")
+
+    def test_upload_poster_returns_enrichment_result_in_local_mode(
+        self,
+        client_with_mocked_auth: TestClient,
+        mock_processor: MagicMock,
+        valid_image_bytes: bytes,
+    ) -> None:
+        """Upload endpoint returns enriched title/venue when LOCAL_MODE is enabled."""
+        mock_processor.process_image = AsyncMock(
+            return_value=MockProcessingResult(
+                accepted=True,
+                poster_id="poster-123",
+                event_title="Original Title",
+                venue_name="Original Venue",
+            )
+        )
+
+        mock_poller_result = MagicMock()
+        mock_poller_result.completed = True
+        mock_poller_result.wait_time = 1.0
+        mock_poller_result.event_title = "Enriched Title"
+        mock_poller_result.venue_name = "Enriched Venue"
+
+        mock_poller = MagicMock()
+        mock_poller.wait_for_completion = AsyncMock(return_value=mock_poller_result)
+
+        with (
+            patch.dict(os.environ, {"LOCAL_MODE": "true"}, clear=False),
+            patch("apps.ingestion.api.routes.get_database_pool", new_callable=AsyncMock),
+            patch("apps.ingestion.api.routes.EnrichmentPoller", return_value=mock_poller),
+        ):
+            response = client_with_mocked_auth.post(
+                "/api/v1/upload",
+                files={"file": ("test.jpg", valid_image_bytes, "image/jpeg")},
+                headers={"Authorization": "Bearer valid-token"},
+            )
+
+        assert response.status_code == HTTPStatus.OK
+        payload = response.json()
+        assert payload["event_title"] == "Enriched Title"
+        assert payload["venue_name"] == "Enriched Venue"

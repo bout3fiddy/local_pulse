@@ -10,6 +10,7 @@ interface PulseEditorProps {
   initialContent: string;
   onClose: () => void;
   onSaveSuccess?: (content: string) => void;
+  isPublished?: boolean;
 }
 
 function PulseEditor(props: PulseEditorProps) {
@@ -17,6 +18,8 @@ function PulseEditor(props: PulseEditorProps) {
   const [saveStatus, setSaveStatus] = createSignal<SaveStatus>('idle');
   const [errorMessage, setErrorMessage] = createSignal<string | null>(null);
   const [hasChanges, setHasChanges] = createSignal(false);
+  const [published, setPublished] = createSignal<boolean>(props.isPublished ?? true);
+  const isPublished = () => published();
 
   const handleSave = async (value: string) => {
     const token = getAccessToken();
@@ -33,6 +36,7 @@ function PulseEditor(props: PulseEditorProps) {
       await savePulseScript(props.posterId, value, token);
       setSaveStatus('saved');
       setHasChanges(false);
+      setPublished(true);
       props.onSaveSuccess?.(value);
 
       setTimeout(() => {
@@ -104,7 +108,7 @@ function PulseEditor(props: PulseEditorProps) {
             onClick={() => handleSave(content())}
             disabled={saveStatus() === 'saving'}
           >
-            {saveStatus() === 'saving' ? 'SAVING...' : 'SAVE'}
+            {saveStatus() === 'saving' ? 'SAVING...' : isPublished() ? 'SAVE' : 'PUBLISH'}
           </button>
           <button
             type="button"

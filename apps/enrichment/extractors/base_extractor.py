@@ -68,6 +68,80 @@ class APIRequestError(ExtractorError):
     pass
 
 
+class ExtractorCostTracker:
+    """Helper for cost calculation and API call tracking."""
+
+    def __init__(self, provider: APIProvider, cost_tracker: CostTracker) -> None:
+        self._provider = provider
+        self._cost_tracker = cost_tracker
+
+    def track_api_call(
+        self,
+        *,
+        operation: str,
+        cost: float,
+        duration_ms: float,
+        success: bool,
+        metadata: dict[str, Any] | None = None,
+        poster_id: str | None = None,
+        run_id: str | None = None,
+        stage: str | None = None,
+    ) -> None:
+        try:
+            self._cost_tracker.track_api_call(
+                provider=self._provider,
+                cost=cost,
+                metadata={"operation": operation, **(metadata or {})},
+                duration_ms=duration_ms,
+                success=success,
+                poster_id=poster_id,
+                run_id=run_id,
+                stage=stage,
+            )
+        except (CostCalculationError, AttributeError) as exc:
+            logger.warning("Failed to track %s API call cost: %s", self._provider, exc)
+
+    def calculate_and_track(
+        self,
+        *,
+        operation: str,
+        cost_calculator: Any,
+        response_time: float,
+        api_calls: int = 1,
+        metadata: dict[str, Any] | None = None,
+        poster_id: str | None = None,
+        run_id: str | None = None,
+        stage: str | None = None,
+    ) -> float | None:
+        try:
+            cost = cost_calculator(operation=operation, requests=api_calls)
+            self.track_api_call(
+                operation=operation,
+                cost=cost,
+                duration_ms=response_time * 1000,
+                success=True,
+                metadata=metadata,
+                poster_id=poster_id,
+                run_id=run_id,
+                stage=stage,
+            )
+            logger.info(
+                "%s completed (cost: $%.6f, %.2fs)",
+                operation,
+                cost,
+                response_time,
+            )
+            return cost
+        except (CostCalculationError, AttributeError) as exc:
+            logger.warning(
+                "Failed to calculate %s %s cost: %s",
+                self._provider.value,
+                operation,
+                exc,
+            )
+            return None
+
+
 class CostTrackingContext:
     """Context manager for timing and cost tracking of API operations."""
 
@@ -178,6 +252,10 @@ class BaseAPIExtractor(ABC):
         self.provider = provider
         self.timeout = timeout
         self.cost_tracker = cost_tracker or get_global_cost_tracker()
+        self._cost_tracking_helper = ExtractorCostTracker(
+            provider=self.provider,
+            cost_tracker=self.cost_tracker,
+        )
 
         logger.debug(
             f"Initialized {self.__class__.__name__} with timeout={timeout}s, provider={provider}"
@@ -230,24 +308,21 @@ class BaseAPIExtractor(ABC):
         @param stage: Processing stage name
         @type stage: Optional[str]
         """
-        try:
-            self.cost_tracker.track_api_call(
-                provider=self.provider,
-                cost=cost,
-                metadata={"operation": operation, **(metadata or {})},
-                duration_ms=duration_ms,
-                success=success,
-                poster_id=poster_id,
-                run_id=run_id,
-                stage=stage,
+        self._cost_tracking_helper.track_api_call(
+            operation=operation,
+            cost=cost,
+            duration_ms=duration_ms,
+            success=success,
+            metadata=metadata,
+            poster_id=poster_id,
+            run_id=run_id,
+            stage=stage,
+        )
+        if success:
+            logger.debug(
+                f"{self.__class__.__name__} {operation} completed "
+                f"(cost: ${cost:.6f}, {duration_ms:.0f}ms)"
             )
-            if success:
-                logger.debug(
-                    f"{self.__class__.__name__} {operation} completed "
-                    f"(cost: ${cost:.6f}, {duration_ms:.0f}ms)"
-                )
-        except (CostCalculationError, AttributeError) as e:
-            logger.warning(f"Failed to track {self.__class__.__name__} API call cost: {e}")
 
     def _log_operation_start(self, operation: str, **context: Any) -> float:
         """
@@ -352,23 +427,13 @@ class BaseAPIExtractor(ABC):
         @return: The calculated cost, or None if calculation failed
         @rtype: Optional[float]
         """
-        try:
-            cost = cost_calculator(operation=operation, requests=api_calls)
-
-            self.cost_tracker.track_api_call(
-                provider=self.provider,
-                cost=cost,
-                metadata={"operation": operation, **(metadata or {})},
-                duration_ms=response_time * 1000,
-                success=True,
-                poster_id=poster_id,
-                run_id=run_id,
-                stage=stage,
-            )
-
-            logger.info(f"{operation} completed (cost: ${cost:.6f}, {response_time:.2f}s)")
-            return cost
-
-        except (CostCalculationError, AttributeError) as e:
-            logger.warning(f"Failed to calculate {self.provider.value} {operation} cost: {e}")
-            return None
+        return self._cost_tracking_helper.calculate_and_track(
+            operation=operation,
+            cost_calculator=cost_calculator,
+            response_time=response_time,
+            api_calls=api_calls,
+            metadata=metadata,
+            poster_id=poster_id,
+            run_id=run_id,
+            stage=stage,
+        )

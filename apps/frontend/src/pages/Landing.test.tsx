@@ -11,6 +11,7 @@ vi.mock('@/lib/api', () => ({
   fetchEvents: (args: { limit?: number }) => mockFetchEvents(args),
   searchEvents: (args: { query: string; limit: number }) =>
     mockSearchEvents(args),
+  fetchLikeStatusBatch: () => Promise.resolve({ items: [] }),
 }));
 
 vi.mock('@/lib/telemetry', () => ({
@@ -36,6 +37,8 @@ vi.mock('@/lib/prefetch/network', () => ({
 
 vi.mock('@/utils/posterEvents', () => ({
   onPosterPublished: () => () => undefined,
+  onPosterLiked: () => () => undefined,
+  onPosterUnliked: () => () => undefined,
 }));
 
 vi.mock('@/utils/authIntent', () => ({
@@ -88,19 +91,19 @@ vi.mock('@/components/SearchModal', () => ({
     query: string;
     onInput: (value: string) => void;
     onSubmit: () => void;
-  }) =>
-    props.open ? (
-      <div>
-        <input
-          aria-label="Search modal input"
-          value={props.query}
-          onInput={(event) => props.onInput(event.currentTarget.value)}
-        />
-        <button type="button" onClick={() => props.onSubmit()}>
-          Submit search
-        </button>
-      </div>
-    ) : null,
+  }) => (
+    <div>
+      <input
+        aria-label="Search modal input"
+        value={props.query}
+        onInput={(event) => props.onInput(event.currentTarget.value)}
+      />
+      <button type="button" onClick={() => props.onSubmit()}>
+        Submit search
+      </button>
+      <span data-open={props.open ? 'true' : 'false'} />
+    </div>
+  ),
 }));
 
 vi.mock('@/components/ConsentModal', () => ({
@@ -132,9 +135,10 @@ vi.mock('@/stores/auth', () => {
   const [profile] = createSignal(null);
   const [loading] = createSignal(false);
   const [initialized] = createSignal(true);
+  const [authEvent] = createSignal(null);
 
   return {
-    useAuth: () => ({ user, profile, loading, initialized }),
+    useAuth: () => ({ user, profile, loading, initialized, authEvent }),
     getAccessToken: () => 'token-123',
   };
 });
@@ -150,6 +154,7 @@ const buildEvent = (posterId: string, title: string): EventSummary => ({
   venue_city: null,
   venue_maps_url: null,
   performers: null,
+  pricing: null,
   overall_theme: null,
   atmosphere: null,
   atmosphere_tags: null,
@@ -165,7 +170,7 @@ const buildEvent = (posterId: string, title: string): EventSummary => ({
   rejection_details: null,
 });
 
-describe.skip('Landing', () => {
+describe('Landing', () => {
   beforeEach(() => {
     mockFetchEvents.mockReset();
     mockSearchEvents.mockReset();

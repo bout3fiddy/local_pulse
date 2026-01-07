@@ -5,6 +5,7 @@ Database access layer.
 """
 
 import logging
+from collections.abc import Mapping
 from typing import Any
 
 import asyncpg
@@ -12,6 +13,7 @@ import asyncpg
 from apps.frontend.config import get_settings
 from apps.frontend.constants import (
     EVENT_SLUG_LOOKUP_LIMIT,
+    MAX_LIKE_STATUS_BATCH,
 )
 from apps.frontend.models import EventDetail, EventSummary
 from apps.frontend.repositories.consent_repository import ConsentRepository
@@ -26,18 +28,29 @@ from apps.frontend.serializers.event_detail import (
 )
 from apps.frontend.serializers.event_summary import build_event_summary
 from apps.frontend.services.poster_urls import build_poster_url
-from apps.frontend.services.slug_service import create_slug, parse_event_slug
+from apps.frontend.services.slug_service import parse_event_slug
+from apps.frontend.utils.event_slug_matcher import extract_city_from_row, row_matches_slug
 from apps.frontend.utils.json_utils import parse_json_field
 from apps.frontend.utils.perf_logging import log_timing, log_timing_always, start_timer
+from apps.frontend.utils.pricing import build_pricing_summary
 from apps.frontend.utils.search_blob import (
     extract_search_blob_fields,
     parse_event_datetime,
     parse_event_datetimes,
 )
-from apps.shared.constants import MIN_CITY_NAME_LENGTH as CONST_MIN_CITY_NAME_LENGTH
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
+
+
+def _group_entities_by_poster(
+    entity_rows: list[asyncpg.Record],
+) -> dict[str, list[asyncpg.Record]]:
+    entities_by_poster: dict[str, list[asyncpg.Record]] = {}
+    for row in entity_rows:
+        pid = str(row["poster_id"])
+        entities_by_poster.setdefault(pid, []).append(row)
+    return entities_by_poster
 
 
 class Database:
@@ -81,6 +94,16 @@ class Database:
             or self._search_telemetry_repo is None
         ):
             self._initialize_repositories()
+
+    def _extract_city_from_row(
+        self, row: Mapping[str, Any], search_blob: dict[str, Any] | None
+    ) -> str | None:
+        return extract_city_from_row(row, search_blob)
+
+    def _row_matches_slug(
+        self, row: Mapping[str, Any], city_slug: str, base_event_slug: str
+    ) -> bool:
+        return row_matches_slug(row, city_slug, base_event_slug)
 
     async def connect(self) -> None:
         """
@@ -136,53 +159,9 @@ class Database:
         """
         Return mock events for visual testing.
 
-        Provides minimal data needed to render the poster grid in visual tests.
-        Uses diverse international cities and venues for realistic testing.
+        Returns an empty list to avoid mock data in visual tests.
         """
-        from datetime import datetime, timedelta, timezone
-
-        now = datetime.now(timezone.utc)
-        mock_events: list[EventSummary] = []
-
-        # International mock data for varied testing
-        mock_data = [
-            ("Tokyo Jazz Night", "Blue Note Tokyo", "Tokyo", ["Hiromi Uehara"], "jazz"),
-            ("Berlin Techno Rave", "Berghain", "Berlin", ["Ellen Allien"], "electronic"),
-            ("São Paulo Samba", "Casa de Francisca", "São Paulo", ["Elza Soares"], "samba"),
-            ("London Indie Fest", "The Roundhouse", "London", ["Arctic Monkeys"], "rock"),
-            ("NYC Hip Hop", "Apollo Theater", "New York", ["Kendrick Lamar"], "hip-hop"),
-            ("Seoul K-Pop Live", "Olympic Gymnastics Arena", "Seoul", ["BTS"], "k-pop"),
-        ]
-
-        for i, (title, venue, city, artists, event_type) in enumerate(mock_data):
-            mock_events.append(
-                EventSummary(
-                    poster_id=f"mock-poster-{i}",
-                    title=title,
-                    schedule=None,
-                    event_datetime=now + timedelta(days=i),
-                    event_datetimes=None,
-                    location=f"{venue}, {city}",
-                    venue_name=venue,
-                    venue_city=city,
-                    performers=artists,
-                    overall_theme="Music",
-                    atmosphere="Energetic",
-                    atmosphere_tags=["live", "concert"],
-                    event_type=event_type,
-                    poster_url="/api/posters/mock-poster.jpg",
-                    is_recurring=False,
-                    recurrence_pattern=None,
-                    is_multi_day=False,
-                    is_series_instance=False,
-                    series_name=None,
-                    is_rejected=False,
-                    rejection_reason=None,
-                    rejection_details=None,
-                )
-            )
-
-        return mock_events
+        return []
 
     def get_poster_url(self, file_path: str) -> str:
         """
@@ -211,6 +190,8 @@ class Database:
         poster_url = self.get_poster_url(row["file_path"])
         event_datetime = parse_event_datetime(search_blob)
         event_datetimes = parse_event_datetimes(search_blob)
+        raw_pricing = search_blob.get("pricing", search_blob.get("price"))
+        pricing_summary = build_pricing_summary(raw_pricing)
 
         is_safe = row.get("is_safe", True)
         is_rejected = not is_safe if is_safe is not None else False
@@ -222,6 +203,8 @@ class Database:
             event_datetime=event_datetime,
             event_datetimes=event_datetimes,
             location=search_blob.get("venue_address"),
+            genres=fields["genre_tags"] or None,
+            pricing=pricing_summary,
             overall_theme=row.get("overall_theme"),
             atmosphere=row.get("atmosphere"),
             is_rejected=is_rejected,
@@ -300,7 +283,9 @@ class Database:
         log_timing_always(logger=logger, label="db.events.search.total", start=total_start)
         return events
 
-    async def get_event_detail(self, poster_id: str) -> EventDetail | None:
+    async def get_event_detail(
+        self, poster_id: str, owner_email: str | None = None
+    ) -> EventDetail | None:
         """Get complete event details for event page."""
         if self._visual_test_mode:
             logger.info("🧪 VISUAL_TEST_MODE: Returning mock event detail for %s", poster_id)
@@ -310,6 +295,8 @@ class Database:
         total_start = start_timer()
         poster_start = start_timer()
         poster_row = await self._event_queries.fetch_poster_row(poster_id)  # type: ignore[union-attr]
+        if not poster_row and owner_email:
+            poster_row = await self._event_queries.fetch_owner_poster_row(poster_id, owner_email)  # type: ignore[union-attr]
         log_timing(logger=logger, label="db.events.detail.poster_row", start=poster_start)
         if not poster_row:
             logger.warning(
@@ -360,11 +347,7 @@ class Database:
             found_poster_ids
         )
         log_timing(logger=logger, label="db.events.batch.entity_rows", start=entity_rows_start)
-
-        entities_by_poster: dict[str, list[asyncpg.Record]] = {}
-        for row in entity_rows:
-            pid = str(row["poster_id"])
-            entities_by_poster.setdefault(pid, []).append(row)
+        entities_by_poster = _group_entities_by_poster(entity_rows)
 
         results: dict[str, EventDetail] = {}
         for poster_row in poster_rows:
@@ -415,7 +398,7 @@ class Database:
             row = await self._event_queries.fetch_by_poster_prefix(  # type: ignore[union-attr]
                 poster_suffix
             )
-            if row and self._row_matches_slug(row, normalized_city_slug, base_event_slug):
+            if row and row_matches_slug(row, normalized_city_slug, base_event_slug):
                 return await self.get_event_detail(str(row["poster_id"]))
 
         title_hint = None
@@ -432,90 +415,8 @@ class Database:
         )
 
         for row in candidates:
-            if self._row_matches_slug(row, normalized_city_slug, base_event_slug):
+            if row_matches_slug(row, normalized_city_slug, base_event_slug):
                 return await self.get_event_detail(str(row["poster_id"]))
-
-        return None
-
-    def _row_matches_slug(
-        self,
-        row: asyncpg.Record,
-        city_slug: str,
-        base_event_slug: str,
-    ) -> bool:
-        search_blob = parse_json_field(row.get("search_blob"))
-        title = search_blob.get("title") if isinstance(search_blob, dict) else ""
-        if not title:
-            return False
-
-        event_title_slug = create_slug(title)
-        if event_title_slug != base_event_slug:
-            return False
-
-        if not city_slug:
-            return True
-
-        venue_city = self._extract_city_from_row(row, search_blob)
-        if not venue_city:
-            return False
-
-        city_slug_check = create_slug(venue_city)
-        return city_slug_check == city_slug
-
-    def _extract_city_from_row(
-        self,
-        row: asyncpg.Record,
-        search_blob: dict[str, Any] | None,
-    ) -> str | None:
-        if isinstance(search_blob, dict):
-            venue_city = search_blob.get("venue_city")
-            if (
-                isinstance(venue_city, str)
-                and len(venue_city.strip()) >= CONST_MIN_CITY_NAME_LENGTH
-            ):
-                return venue_city.strip()
-
-        venue_google_places_raw = row.get("venue_google_places_text")
-        google_places = parse_json_field(venue_google_places_raw)
-        if not isinstance(google_places, dict):
-            return None
-
-        address_components = google_places.get("addressComponents", [])
-        if isinstance(address_components, list):
-            for component in address_components:
-                types = component.get("types", [])
-                if "locality" in types:
-                    return (
-                        component.get("longText")
-                        or component.get("longName")
-                        or component.get("long_name")
-                    )
-
-        address_components_old = google_places.get("address_components", [])
-        if isinstance(address_components_old, list):
-            for component in address_components_old:
-                types = component.get("types", [])
-                if "locality" in types:
-                    return component.get("longText") or component.get("long_name")
-
-        address = google_places.get("address", "") or google_places.get("formattedAddress", "")
-        if isinstance(address, str) and address:
-            parts = [part.strip() for part in address.split(",") if part.strip()]
-            for part in parts[1:]:
-                words = part.split()
-                if words and any(char.isdigit() for char in words[0]):
-                    city_words = []
-                    for word in words:
-                        if any(char.isdigit() for char in word):
-                            continue
-                        if len(word) <= CONST_MIN_CITY_NAME_LENGTH and word.isupper():
-                            continue
-                        city_words.append(word)
-                    # Check if extracted words aren't just country names
-                    from apps.shared.locale_data import is_country_name
-
-                    if city_words and not is_country_name(city_words[0]):
-                        return " ".join(city_words)
 
         return None
 
@@ -585,6 +486,34 @@ class Database:
         """Get total number of likes for a poster."""
         self._ensure_repositories()
         return await self._like_repo.fetch_like_count(poster_id)  # type: ignore[union-attr]
+
+    async def get_like_status_batch(
+        self,
+        poster_ids: list[str],
+        *,
+        user_id: str | None,
+    ) -> dict[str, dict[str, Any]]:
+        """Fetch like status + counts for a batch of posters."""
+        if not poster_ids:
+            return {}
+
+        self._ensure_repositories()
+        unique_ids = list(dict.fromkeys(poster_ids))[:MAX_LIKE_STATUS_BATCH]
+
+        counts = await self._like_repo.fetch_like_counts(unique_ids)  # type: ignore[union-attr]
+        liked_ids = (
+            await self._like_repo.fetch_user_like_ids(user_id, unique_ids)  # type: ignore[union-attr]
+            if user_id
+            else set()
+        )
+
+        return {
+            poster_id: {
+                "liked": poster_id in liked_ids,
+                "count": counts.get(poster_id, 0),
+            }
+            for poster_id in unique_ids
+        }
 
     async def get_user_profile(self, user_id: str) -> dict[str, Any] | None:
         """Get user profile from database."""

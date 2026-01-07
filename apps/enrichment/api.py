@@ -93,12 +93,6 @@ def _is_local_development_mode() -> bool:
     Local development mode requires BOTH:
     1. SKIP_PUBSUB_AUTH=true (explicit opt-in)
     2. PUBSUB_EMULATOR_HOST is set (proves we're using the emulator)
-
-    This defense-in-depth approach prevents accidental bypass in production:
-    - SKIP_PUBSUB_AUTH alone is not enough (could be accidentally set)
-    - PUBSUB_EMULATOR_HOST is only set in Docker Compose / local dev
-
-    @return: True if in local development mode with emulator
     """
     skip_auth = settings.skip_pubsub_auth
     emulator_host = settings.pubsub_emulator_host
@@ -110,8 +104,6 @@ def _validate_auth_bypass_safety() -> None:
     Validate that auth bypass is only enabled in safe local environments.
 
     Called at startup to fail fast if misconfigured.
-
-    @raises RuntimeError: If SKIP_PUBSUB_AUTH=true without PUBSUB_EMULATOR_HOST
     """
     skip_auth = settings.skip_pubsub_auth
     emulator_host = settings.pubsub_emulator_host
@@ -127,9 +119,10 @@ def _validate_auth_bypass_safety() -> None:
 
     if skip_auth and emulator_host:
         logger.warning(
-            "⚠️  SECURITY WARNING: Pub/Sub authentication bypass is ACTIVE. "
+            "SECURITY WARNING: Pub/Sub authentication bypass is ACTIVE. "
             "This is only safe in local development with the Pub/Sub emulator. "
-            f"Emulator host: {emulator_host}"
+            "Emulator host: %s",
+            emulator_host,
         )
 
 
@@ -137,10 +130,6 @@ def _get_pubsub_service_account() -> str:
     """
     Get the expected Pub/Sub service account email for OIDC verification.
 
-    The service account must be configured for each GCP project to prevent
-    authorization failures with confusing 403 errors.
-
-    @return: Service account email that Pub/Sub uses for OIDC tokens
     @raises HTTPException: 503 if service account is not configured
     """
     service_account = settings.pubsub_service_account_email
@@ -157,9 +146,6 @@ def _get_pubsub_audience() -> str:
     """
     Get the expected audience for Pub/Sub OIDC token verification.
 
-    The audience must match the Cloud Run service URL that Pub/Sub is configured to push to.
-
-    @return: Expected audience (Cloud Run service URL)
     @raises HTTPException: 503 if audience is not configured
     """
     audience = settings.pubsub_audience
@@ -178,11 +164,6 @@ async def verify_pubsub_token(
     """
     Verify Pub/Sub push subscription OIDC JWT token.
 
-    Validates the JWT token sent by Google Pub/Sub push subscriptions.
-    Verifies the token signature, audience, issuer, and service account email.
-
-    @param authorization: Authorization header containing Bearer token
-    @return: True if valid
     @raises HTTPException: 401 if invalid or missing, 403 if unauthorized, 503 if misconfigured
     """
     if _is_local_development_mode():
@@ -210,29 +191,31 @@ async def verify_pubsub_token(
 
         issuer = claims.get("iss", "")
         if issuer not in ("accounts.google.com", "https://accounts.google.com"):
-            logger.warning(f"Invalid Pub/Sub token issuer: {issuer}")
+            logger.warning("Invalid Pub/Sub token issuer: %s", issuer)
             raise HTTPException(status_code=403, detail="Invalid token issuer")
 
         email = claims.get("email", "")
         expected_email = _get_pubsub_service_account()
         if not secrets.compare_digest(email, expected_email):
             logger.warning(
-                f"Unexpected Pub/Sub service account: {email} (expected {expected_email})"
+                "Unexpected Pub/Sub service account: %s (expected %s)",
+                email,
+                expected_email,
             )
             raise HTTPException(status_code=403, detail="Unauthorized service account")
 
         if not claims.get("email_verified", False):
-            logger.warning(f"Pub/Sub token email not verified: {email}")
+            logger.warning("Pub/Sub token email not verified: %s", email)
             raise HTTPException(status_code=403, detail="Email not verified")
 
-        logger.debug(f"Pub/Sub token verified for: {email}")
+        logger.debug("Pub/Sub token verified for: %s", email)
         return True
 
     except HTTPException:
         raise
-    except Exception as e:
-        logger.error(f"Pub/Sub token verification failed: {e}")
-        raise HTTPException(status_code=401, detail="Invalid Pub/Sub token") from e
+    except Exception as exc:
+        logger.error("Pub/Sub token verification failed: %s", exc)
+        raise HTTPException(status_code=401, detail="Invalid Pub/Sub token") from exc
 
 
 # =============================================================================
@@ -335,34 +318,15 @@ async def pubsub_push_handler(
     Message format: {'message': {'attributes': {'poster_id': '<uuid>'}}}
     """
     try:
-        try:
-            body = await request.json()
-        except JSONDecodeError as exc:
-            logger.warning("⚠️  Invalid Pub/Sub JSON: %s", exc)
-            increment_metric("invalid_pubsub_payload")
-            return {"status": "ignored", "reason": "invalid_json"}
-
-        try:
-            payload = PubSubPushRequest.model_validate(body)
-        except ValidationError as exc:
-            logger.warning("⚠️  Invalid Pub/Sub payload: %s", exc)
-            increment_metric("invalid_pubsub_payload")
-
-            is_missing_poster_id = any(
-                error.get("loc") == ("message", "attributes", "poster_id")
-                and error.get("type") == "missing"
-                for error in exc.errors()
-            )
-
-            reason = "missing_poster_id" if is_missing_poster_id else "invalid_payload"
-            return {"status": "ignored", "reason": reason}
+        payload, error_response = await _parse_pubsub_payload(request)
+        if error_response:
+            return error_response
 
         poster_id = str(payload.message.attributes.poster_id)
 
         logger.info(f"📨 Received Pub/Sub message for poster_id={poster_id}")
 
-        state = await worker.poster_repository.get_processing_state(poster_id)
-        if state.is_compiled():
+        if await _is_already_compiled(worker, poster_id):
             increment_metric("duplicate_pubsub")
             logger.info("Skipping duplicate Pub/Sub run for compiled poster_id=%s", poster_id)
             return {"status": "ignored", "reason": "already_compiled"}
@@ -390,6 +354,39 @@ async def pubsub_push_handler(
     except Exception as e:
         logger.error(f"❌ Pub/Sub handler error: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e)) from e
+
+
+async def _parse_pubsub_payload(
+    request: Request,
+) -> tuple[PubSubPushRequest | None, dict[str, object] | None]:
+    try:
+        body = await request.json()
+    except JSONDecodeError as exc:
+        logger.warning("⚠️  Invalid Pub/Sub JSON: %s", exc)
+        increment_metric("invalid_pubsub_payload")
+        return None, {"status": "ignored", "reason": "invalid_json"}
+
+    try:
+        payload = PubSubPushRequest.model_validate(body)
+    except ValidationError as exc:
+        logger.warning("⚠️  Invalid Pub/Sub payload: %s", exc)
+        increment_metric("invalid_pubsub_payload")
+
+        is_missing_poster_id = any(
+            error.get("loc") == ("message", "attributes", "poster_id")
+            and error.get("type") == "missing"
+            for error in exc.errors()
+        )
+
+        reason = "missing_poster_id" if is_missing_poster_id else "invalid_payload"
+        return None, {"status": "ignored", "reason": reason}
+
+    return payload, None
+
+
+async def _is_already_compiled(worker: EnrichmentWorker, poster_id: str) -> bool:
+    state = await worker.poster_repository.get_processing_state(poster_id)
+    return state.is_compiled()
 
 
 async def _handle_pipeline_failure(

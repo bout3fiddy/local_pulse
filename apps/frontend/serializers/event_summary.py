@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
 from apps.frontend.models import EventSummary
 from apps.frontend.utils.search_blob import SearchBlobFields
@@ -16,6 +17,8 @@ def build_event_summary(
     event_datetime: datetime | None,
     event_datetimes: list[datetime] | None,
     location: str | None,
+    genres: list[str] | None,
+    pricing: dict[str, Any] | None,
     overall_theme: str | None,
     atmosphere: str | None,
     is_rejected: bool,
@@ -34,6 +37,8 @@ def build_event_summary(
         venue_city=fields["venue_city"],
         venue_maps_url=fields["venue_maps_url"],
         performers=fields["performers"],
+        genres=genres,
+        pricing=pricing,
         overall_theme=overall_theme,
         atmosphere=atmosphere,
         atmosphere_tags=fields["atmosphere_tags"] or None,

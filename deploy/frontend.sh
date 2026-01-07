@@ -3,10 +3,12 @@ set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/config.sh"
+trap cleanup_docker EXIT
 
 if [ -z "${SKIP_PREFLIGHT:-}" ]; then
   "${SCRIPT_DIR}/preflight.sh" --frontend
 fi
+ensure_artifact_cleanup_policy
 
 SERVICE_NAME="${FRONTEND_SERVICE}"
 IMAGE_NAME="${REGISTRY}/${SERVICE_NAME}:latest"
@@ -22,13 +24,14 @@ docker buildx build --platform linux/amd64 \
 echo "Deploying to Cloud Run..."
 
 FRONTEND_SA_TO_USE=$(get_service_account "$FRONTEND_SA")
+ensure_act_as_permission "$FRONTEND_SA_TO_USE"
 
 gcloud run deploy ${SERVICE_NAME} \
   --image ${IMAGE_NAME} \
   --region ${REGION} \
   --allow-unauthenticated \
   --service-account="${FRONTEND_SA_TO_USE}" \
-  --set-env-vars="SITE_URL=${SITE_URL}" \
+  --set-env-vars="SITE_URL=${SITE_URL},GCP_PROJECT_ID=${PROJECT_ID}" \
   --set-secrets="SUPABASE_DATABASE_URL=SUPABASE_DATABASE_URL:latest,SUPABASE_URL=SUPABASE_URL:latest,SUPABASE_PUBLISHABLE_KEY=SUPABASE_PUBLISHABLE_KEY:latest,SUPABASE_SECRET_KEY=SUPABASE_SECRET_KEY:latest" \
   --memory 512Mi \
   --cpu 1 \
@@ -40,6 +43,3 @@ gcloud run deploy ${SERVICE_NAME} \
 echo "✅ Frontend deployed (min-instances=1)"
 
 echo ""
-echo "🧹 Cleaning up local Docker resources..."
-docker image prune -af --filter "label!=keep"
-docker builder prune -af

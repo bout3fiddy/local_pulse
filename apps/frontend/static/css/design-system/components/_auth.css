@@ -139,15 +139,6 @@
     border-color: #1DB954;
   }
 
-  /* Apple - black */
-  .auth-provider-icon-btn--apple .auth-provider-icon-svg {
-    color: #000000;
-  }
-
-  .auth-provider-icon-btn--apple:hover {
-    border-color: #000000;
-  }
-
   .auth-intro {
     font-family: var(--font-mono);
     font-size: 0.65rem;

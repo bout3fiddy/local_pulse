@@ -3,6 +3,10 @@ import {
   formatSingleDate,
   getDateBadgeData,
   formatShortDate,
+  formatFullDate,
+  formatCompactDate,
+  formatTime,
+  formatTime2Digit,
 } from './date';
 
 describe('date utils', () => {
@@ -60,6 +64,26 @@ describe('date utils', () => {
 
     it('returns empty string for null input', () => {
       expect(formatShortDate(null)).toBe('');
+    });
+  });
+
+  describe('full and compact date formatting', () => {
+    it('formats full and compact dates with the year', () => {
+      const full = formatFullDate('2025-06-15T12:34:00Z');
+      const compact = formatCompactDate('2025-06-15T12:34:00Z');
+
+      expect(full).toContain('2025');
+      expect(compact).toContain('2025');
+    });
+  });
+
+  describe('time formatting', () => {
+    it('formats time strings with expected patterns', () => {
+      const time = formatTime('2025-06-15T12:34:00Z');
+      const time2 = formatTime2Digit('2025-06-15T12:34:00Z');
+
+      expect(time).toMatch(/\d{1,2}:\d{2}/);
+      expect(time2).toMatch(/\d{2}:\d{2}/);
     });
   });
 });

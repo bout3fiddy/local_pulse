@@ -21,6 +21,7 @@ RUN pip install --no-cache-dir \
     httpx>=0.27.0 \
     beautifulsoup4>=4.12.0 \
     lxml>=5.0.0 \
+    aiofiles>=25.1.0 \
     # Database extensions
     pgvector>=0.4.1 \
     # Google Cloud services
@@ -33,6 +34,7 @@ RUN pip install --no-cache-dir \
 # Copy application code (selective - only what ingestion needs)
 COPY apps/__init__.py ./apps/
 COPY apps/shared/ ./apps/shared/
+COPY apps/enrichment/ ./apps/enrichment/
 COPY apps/ingestion/ ./apps/ingestion/
 
 # Create storage directories and set ownership

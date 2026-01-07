@@ -1,0 +1,200 @@
+import { render, screen, fireEvent } from '@solidjs/testing-library';
+import { describe, expect, it, vi } from 'vitest';
+import EventFilterTabs, { type FilterTab, type EventTypeTab } from './EventFilterTabs';
+
+describe('EventFilterTabs', () => {
+  it('renders All tab by default', () => {
+    const onTabChange = vi.fn();
+    render(() => (
+      <EventFilterTabs activeTab="all" onTabChange={onTabChange} />
+    ));
+
+    expect(screen.getByRole('tab', { name: /all/i })).toBeInTheDocument();
+  });
+
+  it('does not render My Likes tab when showLikesTab is false', () => {
+    const onTabChange = vi.fn();
+    render(() => (
+      <EventFilterTabs activeTab="all" onTabChange={onTabChange} showLikesTab={false} />
+    ));
+
+    expect(screen.getByRole('tab', { name: /all/i })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /my likes/i })).toBeNull();
+  });
+
+  it('renders both tabs when showLikesTab is true', () => {
+    const onTabChange = vi.fn();
+    render(() => (
+      <EventFilterTabs activeTab="all" onTabChange={onTabChange} showLikesTab />
+    ));
+
+    expect(screen.getByRole('tab', { name: /all/i })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /my likes/i })).toBeInTheDocument();
+  });
+
+  it('marks "All" tab as active when activeTab is "all"', () => {
+    const onTabChange = vi.fn();
+    render(() => (
+      <EventFilterTabs activeTab="all" onTabChange={onTabChange} showLikesTab />
+    ));
+
+    const allTab = screen.getByRole('tab', { name: /all/i });
+    const likesTab = screen.getByRole('tab', { name: /my likes/i });
+
+    expect(allTab).toHaveAttribute('aria-selected', 'true');
+    expect(likesTab).toHaveAttribute('aria-selected', 'false');
+    expect(allTab.className).toContain('event-filter-tab--active');
+    expect(likesTab.className).not.toContain('event-filter-tab--active');
+  });
+
+  it('marks "My Likes" tab as active when activeTab is "likes"', () => {
+    const onTabChange = vi.fn();
+    render(() => (
+      <EventFilterTabs activeTab="likes" onTabChange={onTabChange} showLikesTab />
+    ));
+
+    const allTab = screen.getByRole('tab', { name: /all/i });
+    const likesTab = screen.getByRole('tab', { name: /my likes/i });
+
+    expect(allTab).toHaveAttribute('aria-selected', 'false');
+    expect(likesTab).toHaveAttribute('aria-selected', 'true');
+    expect(allTab.className).not.toContain('event-filter-tab--active');
+    expect(likesTab.className).toContain('event-filter-tab--active');
+  });
+
+  it('calls onTabChange with "all" when clicking All tab', () => {
+    const onTabChange = vi.fn();
+    render(() => (
+      <EventFilterTabs activeTab="likes" onTabChange={onTabChange} showLikesTab />
+    ));
+
+    const allTab = screen.getByRole('tab', { name: /all/i });
+    fireEvent.click(allTab);
+
+    expect(onTabChange).toHaveBeenCalledTimes(1);
+    expect(onTabChange).toHaveBeenCalledWith('all');
+  });
+
+  it('calls onTabChange with "likes" when clicking My Likes tab', () => {
+    const onTabChange = vi.fn();
+    render(() => (
+      <EventFilterTabs activeTab="all" onTabChange={onTabChange} showLikesTab />
+    ));
+
+    const likesTab = screen.getByRole('tab', { name: /my likes/i });
+    fireEvent.click(likesTab);
+
+    expect(onTabChange).toHaveBeenCalledTimes(1);
+    expect(onTabChange).toHaveBeenCalledWith('likes');
+  });
+
+  it('renders heart icon in My Likes tab', () => {
+    const onTabChange = vi.fn();
+    render(() => (
+      <EventFilterTabs activeTab="all" onTabChange={onTabChange} showLikesTab />
+    ));
+
+    const likesTab = screen.getByRole('tab', { name: /my likes/i });
+    const heartIcon = likesTab.querySelector('svg');
+
+    expect(heartIcon).toBeInTheDocument();
+    expect(heartIcon).toHaveAttribute('fill', 'var(--color-accent-red)');
+  });
+
+  it('has correct tablist role on container', () => {
+    const onTabChange = vi.fn();
+    render(() => (
+      <EventFilterTabs activeTab="all" onTabChange={onTabChange} />
+    ));
+
+    expect(screen.getByRole('tablist')).toBeInTheDocument();
+    expect(screen.getByRole('tablist')).toHaveAttribute('aria-label', 'Event filters');
+  });
+
+  describe('Event Type Tabs', () => {
+    const eventTypeTabs: EventTypeTab[] = [
+      { type: 'dj_set', label: 'DJ Set' },
+      { type: 'concert', label: 'Concert' },
+    ];
+
+    it('renders event type tabs when provided', () => {
+      const onTabChange = vi.fn();
+      render(() => (
+        <EventFilterTabs
+          activeTab="all"
+          onTabChange={onTabChange}
+          eventTypeTabs={eventTypeTabs}
+        />
+      ));
+
+      expect(screen.getByRole('tab', { name: 'DJ Set' })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: 'Concert' })).toBeInTheDocument();
+    });
+
+    it('marks event type tab as active when selected', () => {
+      const onTabChange = vi.fn();
+      render(() => (
+        <EventFilterTabs
+          activeTab="dj_set"
+          onTabChange={onTabChange}
+          eventTypeTabs={eventTypeTabs}
+        />
+      ));
+
+      const allTab = screen.getByRole('tab', { name: /all/i });
+      const djSetTab = screen.getByRole('tab', { name: 'DJ Set' });
+
+      expect(allTab).toHaveAttribute('aria-selected', 'false');
+      expect(djSetTab).toHaveAttribute('aria-selected', 'true');
+      expect(djSetTab.className).toContain('event-filter-tab--active');
+    });
+
+    it('calls onTabChange with event type when clicking event type tab', () => {
+      const onTabChange = vi.fn();
+      render(() => (
+        <EventFilterTabs
+          activeTab="all"
+          onTabChange={onTabChange}
+          eventTypeTabs={eventTypeTabs}
+        />
+      ));
+
+      const concertTab = screen.getByRole('tab', { name: 'Concert' });
+      fireEvent.click(concertTab);
+
+      expect(onTabChange).toHaveBeenCalledTimes(1);
+      expect(onTabChange).toHaveBeenCalledWith('concert');
+    });
+
+    it('renders both likes tab and event type tabs when both provided', () => {
+      const onTabChange = vi.fn();
+      render(() => (
+        <EventFilterTabs
+          activeTab="all"
+          onTabChange={onTabChange}
+          showLikesTab
+          eventTypeTabs={eventTypeTabs}
+        />
+      ));
+
+      expect(screen.getByRole('tab', { name: /all/i })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: /my likes/i })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: 'DJ Set' })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: 'Concert' })).toBeInTheDocument();
+    });
+
+    it('does not render event type tabs when empty array provided', () => {
+      const onTabChange = vi.fn();
+      render(() => (
+        <EventFilterTabs
+          activeTab="all"
+          onTabChange={onTabChange}
+          eventTypeTabs={[]}
+        />
+      ));
+
+      const tabs = screen.getAllByRole('tab');
+      expect(tabs).toHaveLength(1); // Only "All" tab
+    });
+  });
+});

@@ -9,6 +9,7 @@ const prefetchEventDetailsBatchMock = vi.fn();
 
 vi.mock('@/lib/api', () => ({
   fetchEvents: (args: { limit?: number }) => fetchEventsMock(args),
+  fetchLikeStatusBatch: () => Promise.resolve({ items: [] }),
 }));
 
 vi.mock('@/lib/consent', async (importOriginal) => {
@@ -50,6 +51,8 @@ vi.mock('@/lib/prefetch/network', () => ({
 
 vi.mock('@/utils/posterEvents', () => ({
   onPosterPublished: () => () => undefined,
+  onPosterLiked: () => () => undefined,
+  onPosterUnliked: () => () => undefined,
 }));
 
 vi.mock('@/utils/authIntent', () => ({
@@ -142,6 +145,7 @@ vi.mock('@/stores/auth', () => {
   const [profile] = createSignal({ display_name: 'User', cities: ['Amsterdam'] });
   const [initialized] = createSignal(true);
   const [isAuthenticated] = createSignal(false);
+  const [authEvent] = createSignal(null);
 
   return {
     useAuth: () => ({
@@ -149,6 +153,7 @@ vi.mock('@/stores/auth', () => {
       profile,
       initialized,
       isAuthenticated,
+      authEvent,
     }),
     getAccessToken: () => null,
   };
@@ -165,6 +170,7 @@ const buildEvent = (posterId: string, title: string): EventSummary => ({
   venue_city: null,
   venue_maps_url: null,
   performers: null,
+  pricing: null,
   overall_theme: null,
   atmosphere: null,
   atmosphere_tags: null,

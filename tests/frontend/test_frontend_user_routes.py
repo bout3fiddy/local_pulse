@@ -1,0 +1,213 @@
+"""Tests for frontend user routes."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+from uuid import uuid4
+from unittest.mock import AsyncMock
+
+import pytest
+from fastapi import HTTPException
+from pydantic import ValidationError
+
+from apps.frontend.api import user_routes
+from apps.frontend.api.user_routes import UpdateProfileRequest, validate_avatar_path_ownership
+from apps.shared.constants import AVATAR_STORAGE_PREFIX
+
+
+def test_update_profile_request_rejects_invalid_city() -> None:
+    with pytest.raises(ValidationError):
+        UpdateProfileRequest(display_name="Name", cities=["Mars"], avatar_path=None)
+
+
+def test_update_profile_request_deduplicates_cities() -> None:
+    request = UpdateProfileRequest(
+        display_name="Name",
+        cities=["Amsterdam", "Amsterdam", "Utrecht"],
+        avatar_path=None,
+    )
+
+    assert request.cities == ["Amsterdam", "Utrecht"]
+
+
+def test_validate_avatar_path_ownership_rejects_other_user() -> None:
+    with pytest.raises(HTTPException):
+        validate_avatar_path_ownership(f"{AVATAR_STORAGE_PREFIX}/other/id/avatar.jpg", user_id="user-1")
+
+
+def test_validate_avatar_path_ownership_allows_owner() -> None:
+    path = f"{AVATAR_STORAGE_PREFIX}/user-1/avatar.jpg"
+    assert validate_avatar_path_ownership(path, user_id="user-1") == path
+
+
+def test_validate_avatar_path_ownership_allows_none() -> None:
+    assert validate_avatar_path_ownership(None, user_id="user-1") is None
+
+
+@pytest.mark.asyncio
+async def test_get_current_user_profile_builds_signed_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    profile = {"display_name": "Tester", "avatar_url": "avatars/user-1/pic.jpg"}
+    likes = [{"poster_id": "p1"}]
+    monkeypatch.setattr(user_routes.db, "get_user_profile", AsyncMock(return_value=profile))
+    monkeypatch.setattr(user_routes.db, "get_user_likes", AsyncMock(return_value=likes))
+    monkeypatch.setattr(
+        user_routes, "create_signed_storage_url", AsyncMock(return_value="https://signed-url")
+    )
+
+    user = {"id": "user-1", "email": "test@example.com", "user_metadata": {"cities": ["Amsterdam"]}}
+    result = await user_routes.get_current_user_profile(user=user)
+
+    assert result["avatar_url"] == "https://signed-url"
+    assert result["likes_count"] == 1
+    assert result["cities"] == ["Amsterdam"]
+
+
+@pytest.mark.asyncio
+async def test_get_current_user_profile_handles_signed_url_failure(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level("WARNING")
+    profile = {"display_name": "Tester", "avatar_url": "avatars/user-1/pic.jpg"}
+    monkeypatch.setattr(user_routes.db, "get_user_profile", AsyncMock(return_value=profile))
+    monkeypatch.setattr(user_routes.db, "get_user_likes", AsyncMock(return_value=[]))
+    monkeypatch.setattr(
+        user_routes, "create_signed_storage_url", AsyncMock(side_effect=RuntimeError("boom"))
+    )
+
+    user = {"id": "user-1", "email": "test@example.com", "user_metadata": {}}
+    result = await user_routes.get_current_user_profile(user=user)
+
+    assert result["avatar_url"] is None
+    assert "Failed to create avatar signed URL" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_update_user_profile_clears_avatar(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(user_routes.db, "create_or_update_profile", AsyncMock(return_value={"avatar_url": None}))
+    monkeypatch.setattr(user_routes, "update_user_metadata", AsyncMock())
+    request = UpdateProfileRequest(display_name="Name", cities=["Amsterdam"], avatar_path=None)
+
+    result = await user_routes.update_user_profile(request, user={"id": "user-1", "email": "u@example.com"})
+
+    assert result["avatar_url"] is None
+    assert result["cities"] == ["Amsterdam"]
+
+
+@pytest.mark.asyncio
+async def test_update_user_profile_uses_avatar(monkeypatch: pytest.MonkeyPatch) -> None:
+    avatar_path = f"{AVATAR_STORAGE_PREFIX}/user-1/pic.jpg"
+    monkeypatch.setattr(
+        user_routes.db,
+        "create_or_update_profile",
+        AsyncMock(return_value={"avatar_url": avatar_path, "display_name": "New"}),
+    )
+    monkeypatch.setattr(user_routes, "update_user_metadata", AsyncMock())
+    monkeypatch.setattr(
+        user_routes,
+        "create_signed_storage_url",
+        AsyncMock(return_value="https://signed-avatar"),
+    )
+
+    request = UpdateProfileRequest(display_name="New", cities=["Amsterdam"], avatar_path=avatar_path)
+    result = await user_routes.update_user_profile(request, user={"id": "user-1", "email": "u@example.com"})
+
+    assert result["avatar_url"] == "https://signed-avatar"
+
+
+@pytest.mark.asyncio
+async def test_update_user_profile_omitted_avatar_keeps_existing(monkeypatch: pytest.MonkeyPatch) -> None:
+    called = {}
+
+    async def _create_or_update(
+        user_id: str,
+        email: str,
+        display_name: str,
+        avatar_url: str | None,
+        clear_avatar: bool,
+    ) -> dict[str, str | None]:
+        called["avatar_url"] = avatar_url
+        called["clear_avatar"] = clear_avatar
+        return {"avatar_url": None, "display_name": display_name}
+
+    monkeypatch.setattr(user_routes.db, "create_or_update_profile", _create_or_update)
+    monkeypatch.setattr(user_routes, "update_user_metadata", AsyncMock())
+
+    request = UpdateProfileRequest(display_name="Keep", cities=["Amsterdam"])
+    await user_routes.update_user_profile(request, user={"id": "user-1", "email": "u@example.com"})
+
+    assert called["avatar_url"] is None
+    assert called["clear_avatar"] is False
+
+
+@pytest.mark.asyncio
+async def test_update_user_profile_rejects_idor(monkeypatch: pytest.MonkeyPatch) -> None:
+    request = UpdateProfileRequest(display_name="Name", cities=["Amsterdam"], avatar_path="avatars/other/pic.jpg")
+
+    with pytest.raises(HTTPException):
+        await user_routes.update_user_profile(request, user={"id": "user-1", "email": "u@example.com"})
+
+
+@pytest.mark.asyncio
+async def test_update_user_profile_handles_internal_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        user_routes.db,
+        "create_or_update_profile",
+        AsyncMock(side_effect=RuntimeError("boom")),
+    )
+    monkeypatch.setattr(user_routes, "update_user_metadata", AsyncMock())
+    request = UpdateProfileRequest(display_name="Name", cities=["Amsterdam"], avatar_path=None)
+
+    with pytest.raises(HTTPException) as exc_info:
+        await user_routes.update_user_profile(request, user={"id": "user-1", "email": "u@example.com"})
+
+    assert exc_info.value.status_code == 500
+    assert exc_info.value.detail == "Failed to update profile"
+
+
+@pytest.mark.asyncio
+async def test_upload_user_avatar_success(monkeypatch: pytest.MonkeyPatch) -> None:
+    processed = SimpleNamespace(content=b"processed")
+    monkeypatch.setattr(user_routes, "process_avatar_upload", lambda data: processed)
+    monkeypatch.setattr(user_routes, "upload_storage_object", AsyncMock())
+    monkeypatch.setattr(user_routes, "create_signed_storage_url", AsyncMock(return_value="signed"))
+
+    file_obj = SimpleNamespace(read=AsyncMock(return_value=b"rawbytes"))
+    result = await user_routes.upload_user_avatar(file=file_obj, user={"id": "user-9"})
+
+    assert result.avatar_path.startswith(f"{AVATAR_STORAGE_PREFIX}/user-9/")
+    assert result.avatar_url == "signed"
+
+
+@pytest.mark.asyncio
+async def test_upload_user_avatar_invalid(monkeypatch: pytest.MonkeyPatch) -> None:
+    def _process(_: bytes) -> None:
+        raise ValueError("bad image")
+
+    monkeypatch.setattr(user_routes, "process_avatar_upload", _process)
+
+    file_obj = SimpleNamespace(read=AsyncMock(return_value=b"rawbytes"))
+
+    with pytest.raises(HTTPException):
+        await user_routes.upload_user_avatar(file=file_obj, user={"id": "user-9"})
+
+
+@pytest.mark.asyncio
+async def test_upload_user_avatar_handles_internal_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    processed = SimpleNamespace(content=b"processed")
+    monkeypatch.setattr(user_routes, "process_avatar_upload", lambda data: processed)
+    monkeypatch.setattr(
+        user_routes, "upload_storage_object", AsyncMock(side_effect=RuntimeError("boom"))
+    )
+    monkeypatch.setattr(user_routes, "create_signed_storage_url", AsyncMock(return_value="signed"))
+
+    file_obj = SimpleNamespace(read=AsyncMock(return_value=b"rawbytes"))
+
+    with pytest.raises(HTTPException) as exc_info:
+        await user_routes.upload_user_avatar(file=file_obj, user={"id": "user-9"})
+
+    assert exc_info.value.status_code == 500
+    assert exc_info.value.detail == "Failed to upload avatar"

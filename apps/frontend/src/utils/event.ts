@@ -3,16 +3,9 @@ import type { UserPoster } from '@/lib/api/events';
 
 const UNTITLED_EVENT_TITLE = 'Untitled';
 const EMPTY_POSTER_URL = '';
-const DEFAULT_SLUG_MAX_LENGTH = 50;
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const HTML_ENTITY_PATTERN = /&[a-zA-Z0-9#]+;/;
 let htmlParser: DOMParser | null = null;
-const COMBINING_MARKS_REGEX = /\p{M}/gu;
-const NON_SLUG_CHARS_REGEX = /[^\p{L}\p{N}_-]+/gu;
-const SEPARATOR_REGEX = /[\s_\-–—]+/g;
-const MULTI_DASH_REGEX = /-+/g;
-const TRIM_DASH_REGEX = /^-+|-+$/g;
-const SLUG_POSTER_SEPARATOR = '--';
 
 const DEFAULT_EVENT_SUMMARY_FIELDS = {
   schedule: null,
@@ -23,6 +16,8 @@ const DEFAULT_EVENT_SUMMARY_FIELDS = {
   venue_city: null,
   venue_maps_url: null,
   performers: null,
+  genres: null,
+  pricing: null,
   overall_theme: null,
   atmosphere: null,
   atmosphere_tags: null,
@@ -35,6 +30,7 @@ const DEFAULT_EVENT_SUMMARY_FIELDS = {
   is_rejected: false,
   rejection_reason: null,
   rejection_details: null,
+  published: true,
 } satisfies Omit<EventSummary, 'poster_id' | 'title' | 'poster_url'>;
 
 export function createEventSummaryFallback(input: {
@@ -44,6 +40,7 @@ export function createEventSummaryFallback(input: {
   eventDate?: string | null;
   venueName?: string | null;
   venueCity?: string | null;
+  published?: boolean;
 }): EventSummary {
   const trimmedTitle = input.title?.trim();
   return {
@@ -54,6 +51,7 @@ export function createEventSummaryFallback(input: {
     event_datetime: input.eventDate ?? null,
     venue_name: input.venueName ?? null,
     venue_city: input.venueCity ?? null,
+    published: input.published ?? true,
   };
 }
 
@@ -102,32 +100,16 @@ export function getEventType(event: EventSummary): string | null {
   return event.event_type || null;
 }
 
-export function getEventAccentColor(event: EventSummary): string {
-  return getAccentColor(getEventType(event));
+export function formatEventType(eventType: string | null | undefined): string | null {
+  if (!eventType) return null;
+  return eventType
+    .split('_')
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ');
 }
 
-export function createSlug(text: string, maxLength: number = DEFAULT_SLUG_MAX_LENGTH): string {
-  if (!text) return '';
-
-  let normalized = text.normalize('NFC').toLowerCase();
-  const decomposed = normalized.normalize('NFKD');
-  const asciiAttempt = decomposed.replace(/[^\x00-\x7F]/g, '');
-
-  if (asciiAttempt.length >= normalized.length * 0.5) {
-    normalized = asciiAttempt;
-  } else {
-    normalized = decomposed.replace(COMBINING_MARKS_REGEX, '');
-  }
-
-  normalized = normalized.replace(SEPARATOR_REGEX, '-');
-  normalized = normalized.replace(NON_SLUG_CHARS_REGEX, '');
-  normalized = normalized.replace(MULTI_DASH_REGEX, '-').replace(TRIM_DASH_REGEX, '');
-
-  if (normalized.length > maxLength) {
-    normalized = normalized.slice(0, maxLength).replace(/-+$/g, '');
-  }
-
-  return normalized;
+export function getEventAccentColor(event: EventSummary): string {
+  return getAccentColor(getEventType(event));
 }
 
 const ACCENT_PALETTE = [
@@ -244,39 +226,10 @@ export function sortEventsByDate(events: EventSummary[]): EventSummary[] {
   });
 }
 
-export function createEventSlug(event: EventSummary): string {
-  const titleSlug = createSlug(event.title);
-  if (!titleSlug) return event.poster_id;
-
-  const citySlug = event.venue_city ? createSlug(event.venue_city) : null;
-  const prefix = citySlug ? `${citySlug}-${titleSlug}` : titleSlug;
-  return `${prefix}${SLUG_POSTER_SEPARATOR}${event.poster_id}`;
-}
-
-export function updateUrlHash(slug: string | null): void {
-  const currentPath = window.location.pathname + window.location.search;
-  const newUrl = slug ? `${currentPath}#${slug}` : currentPath;
-
-  if (window.location.hash !== (slug ? `#${slug}` : '')) {
-    history.replaceState(null, '', newUrl);
-  }
-}
-
-export function getUrlHash(): string {
-  return window.location.hash.slice(1);
-}
-
-export function findEventBySlug(
-  events: EventSummary[],
-  slug: string
-): EventSummary | null {
-  if (!slug) return null;
-  const separatorIndex = slug.lastIndexOf(SLUG_POSTER_SEPARATOR);
-  const posterId =
-    separatorIndex === -1
-      ? slug
-      : slug.slice(separatorIndex + SLUG_POSTER_SEPARATOR.length);
-
-  if (!posterId) return null;
-  return events.find((event) => event.poster_id === posterId) ?? null;
-}
+export {
+  createEventSlug,
+  createSlug,
+  findEventBySlug,
+  getUrlHash,
+  updateUrlHash,
+} from './eventSlug';

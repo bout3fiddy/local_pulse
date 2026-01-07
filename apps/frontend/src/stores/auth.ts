@@ -7,9 +7,9 @@
 
 import { createSignal } from 'solid-js';
 import type { User, Session, AuthChangeEvent } from '@supabase/auth-js';
-import { initSupabase, getSupabase } from '@lib/supabase';
+import { initSupabase, getSupabase, getAuthConfig } from '@lib/supabase';
 import { api } from '@lib/api';
-import type { UserProfile, OAuthProvider } from '@/types/auth';
+import type { AuthConfig, UserProfile, OAuthProvider } from '@/types/auth';
 import { submitAuthCompletedTelemetry, submitAuthStartedTelemetry } from '@/lib/telemetry';
 
 const [user, setUser] = createSignal<User | null>(null);
@@ -18,8 +18,32 @@ const [profile, setProfile] = createSignal<UserProfile | null>(null);
 const [loading, setLoading] = createSignal(true);
 const [initialized, setInitialized] = createSignal(false);
 const [error, setError] = createSignal<string | null>(null);
+const [authEvent, setAuthEvent] = createSignal<AuthChangeEvent | null>(null);
 const AUTH_PROVIDER_EMAIL = 'email';
 let pendingAuthProvider: string | null = null;
+let authBypassEnabled = false;
+
+function buildBypassUser(config: NonNullable<AuthConfig['auth_bypass_user']>): User {
+  return {
+    id: config.id,
+    email: config.email,
+  } as User;
+}
+
+function resolveAuthBypass(config: AuthConfig): { token: string; user: User } | null {
+  if (!config.auth_bypass) {
+    return null;
+  }
+
+  if (!config.auth_bypass_user || !config.auth_bypass_token) {
+    throw new Error('Auth bypass is enabled but missing user or token configuration');
+  }
+
+  return {
+    token: config.auth_bypass_token,
+    user: buildBypassUser(config.auth_bypass_user),
+  };
+}
 
 function markAuthStarted(provider: string): void {
   pendingAuthProvider = provider;
@@ -59,11 +83,25 @@ async function fetchProfile(): Promise<UserProfile | null> {
  * Handle auth state changes from Supabase.
  */
 function handleAuthChange(event: AuthChangeEvent, newSession: Session | null): void {
+  setAuthEvent(event);
   setSession(newSession);
   setUser(newSession?.user ?? null);
 
   if (newSession) {
-    fetchProfile().then(setProfile);
+    fetchProfile()
+      .then((result) => {
+        if (result) {
+          setProfile((prev) => {
+            if (!prev) return result;
+            const avatarPathChanged = prev.avatar_path !== result.avatar_path;
+            const avatarUrl = avatarPathChanged ? result.avatar_url : prev.avatar_url ?? result.avatar_url;
+            return { ...result, avatar_url: avatarUrl };
+          });
+        }
+      })
+      .catch(() => {
+        /* keep existing profile on failure */
+      });
   } else {
     setProfile(null);
   }
@@ -95,6 +133,22 @@ export async function initAuth(): Promise<() => void> {
   setError(null);
 
   try {
+    const config = await getAuthConfig();
+    const bypass = resolveAuthBypass(config);
+    if (bypass) {
+      authBypassEnabled = true;
+      const bypassSession = {
+        access_token: bypass.token,
+        user: bypass.user,
+      } as Session;
+      setSession(bypassSession);
+      setUser(bypass.user);
+      setProfile(null);
+      setInitialized(true);
+      setLoading(false);
+      return () => {};
+    }
+
     const supabase = await initSupabase();
 
     const { data: { session: currentSession } } = await supabase.auth.getSession();
@@ -125,7 +179,14 @@ export async function initAuth(): Promise<() => void> {
 
 export async function refreshProfile(): Promise<void> {
   const userProfile = await fetchProfile();
-  setProfile(userProfile);
+  if (userProfile) {
+    setProfile((prev) => {
+      if (!prev) return userProfile;
+      const avatarPathChanged = prev.avatar_path !== userProfile.avatar_path;
+      const avatarUrl = avatarPathChanged ? userProfile.avatar_url : prev.avatar_url ?? userProfile.avatar_url;
+      return { ...userProfile, avatar_url: avatarUrl };
+    });
+  }
 }
 
 /**
@@ -134,6 +195,9 @@ export async function refreshProfile(): Promise<void> {
  * @param provider - OAuth provider
  */
 export async function signInWithOAuth(provider: OAuthProvider): Promise<void> {
+  if (authBypassEnabled) {
+    return;
+  }
   const supabase = getSupabase();
   if (!supabase) {
     setError('Auth not initialized');
@@ -165,6 +229,9 @@ export async function signInWithOAuth(provider: OAuthProvider): Promise<void> {
 }
 
 export async function signInWithMagicLink(email: string): Promise<void> {
+  if (authBypassEnabled) {
+    return;
+  }
   const supabase = getSupabase();
   if (!supabase) {
     setError('Auth not initialized');
@@ -199,6 +266,9 @@ export async function signInWithMagicLink(email: string): Promise<void> {
  * Sign out the current user.
  */
 export async function signOut(): Promise<void> {
+  if (authBypassEnabled) {
+    return;
+  }
   const supabase = getSupabase();
   if (!supabase) {
     return;
@@ -230,6 +300,7 @@ export function useAuth(): {
   loading: typeof loading;
   initialized: typeof initialized;
   error: typeof error;
+  authEvent: typeof authEvent;
   refreshProfile: () => Promise<void>;
   isAuthenticated: () => boolean;
 } {
@@ -240,6 +311,7 @@ export function useAuth(): {
     loading,
     initialized,
     error,
+    authEvent,
     refreshProfile,
     isAuthenticated: () => !!user(),
   };

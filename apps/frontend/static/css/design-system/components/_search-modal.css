@@ -35,37 +35,6 @@
     flex-wrap: wrap;
   }
 
-  .search-modal-options {
-    margin-top: 0.85rem;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-
-  .search-modal-option {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    font-family: var(--font-mono);
-    font-size: 0.7rem;
-    letter-spacing: 0.2em;
-    text-transform: uppercase;
-    color: var(--color-fg-secondary);
-    cursor: pointer;
-  }
-
-  .search-modal-option input[type='checkbox'] {
-    width: 18px;
-    height: 18px;
-    accent-color: var(--color-accent-blue-green);
-    cursor: pointer;
-  }
-
-  .search-modal-option input[type='checkbox']:focus-visible {
-    outline: 2px solid var(--color-focus-ring);
-    outline-offset: 2px;
-  }
-
   .search-modal-input {
     flex: 1 1 260px;
     min-width: 0;

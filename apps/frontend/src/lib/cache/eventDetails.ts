@@ -133,7 +133,10 @@ export function setCachedEventDetail(posterId: string, detail: EventDetail): voi
   evictIfNeeded();
 }
 
-export async function fetchEventDetailCached(posterId: string): Promise<EventDetail | null> {
+export async function fetchEventDetailCached(
+  posterId: string,
+  token?: string
+): Promise<EventDetail | null> {
   const cached = getCachedEventDetail(posterId);
   if (cached) {
     return cached;
@@ -144,7 +147,7 @@ export async function fetchEventDetailCached(posterId: string): Promise<EventDet
     return existing;
   }
 
-  const request = fetchEventDetail(posterId)
+  const request = fetchEventDetail(posterId, token)
     .then((detail) => {
       if (detail) {
         setCachedEventDetail(posterId, detail);
@@ -159,12 +162,12 @@ export async function fetchEventDetailCached(posterId: string): Promise<EventDet
   return request;
 }
 
-export async function prefetchEventDetail(posterId: string): Promise<void> {
+export async function prefetchEventDetail(posterId: string, token?: string): Promise<void> {
   if (hasFreshEventDetail(posterId)) {
     return;
   }
   try {
-    await fetchEventDetailCached(posterId);
+    await fetchEventDetailCached(posterId, token);
   } catch {
     // Prefetch failures are non-critical.
   }

@@ -1,0 +1,122 @@
+"""Tests for StorageWriter destination key formatting."""
+
+from __future__ import annotations
+
+from datetime import datetime
+import logging
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+
+from apps.ingestion.core import storage_writer as storage_writer_module
+from apps.ingestion.core.storage_writer import StorageWriter
+
+
+class FixedDateTime(datetime):
+    @classmethod
+    def now(cls) -> "FixedDateTime":
+        return cls(2024, 1, 2, 3, 4, 5)
+
+
+@pytest.mark.asyncio
+async def test_store_builds_destination_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(storage_writer_module, "datetime", FixedDateTime)
+    monkeypatch.setattr(storage_writer_module, "_store_derivatives_sync", lambda *args: None)
+
+    backend = MagicMock()
+    backend.store_file.return_value = "stored/path"
+
+    writer = StorageWriter(backend=backend)
+    result = await writer.store("/tmp/poster.png", "abcdef1234567890")
+
+    assert result == "stored/path"
+    backend.store_file.assert_called_once_with(
+        "/tmp/poster.png",
+        "accepted/20240102_030405_abcdef123456.png",
+    )
+
+
+def test_build_derivative_key() -> None:
+    key = storage_writer_module._build_derivative_key("accepted/poster.jpg", 640)
+    assert key == "accepted/derivatives/640/poster.jpg"
+
+
+@pytest.mark.parametrize(
+    ("suffix", "expected"),
+    [(".jpg", "JPEG"), (".jpeg", "JPEG"), (".png", "PNG"), (".webp", "WEBP"), (".tif", "JPEG")],
+)
+def test_infer_format_from_suffix(suffix: str, expected: str) -> None:
+    assert storage_writer_module._infer_format(suffix) == expected
+
+
+def test_save_derivative_image_converts_rgba(tmp_path: Path) -> None:
+    from PIL import Image
+
+    image = Image.new("RGBA", (10, 10), (255, 0, 0, 128))
+    output_path = tmp_path / "out.jpg"
+
+    storage_writer_module._save_derivative_image(image, str(output_path), ".jpg")
+
+    assert output_path.exists()
+
+
+@pytest.mark.asyncio
+async def test_store_derivatives_logs_warning_on_failure(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.WARNING)
+    monkeypatch.setattr(
+        storage_writer_module.asyncio,
+        "to_thread",
+        AsyncMock(side_effect=RuntimeError("boom")),
+    )
+
+    writer = StorageWriter(backend=MagicMock())
+
+    await writer._store_derivatives("/tmp/poster.jpg", "accepted/poster.jpg")
+
+    assert "Poster derivative generation failed" in caplog.text
+
+
+def test_store_derivatives_sync_logs_on_image_error(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.WARNING)
+    monkeypatch.setattr(storage_writer_module.Image, "open", MagicMock(side_effect=OSError("nope")))
+
+    storage_writer_module._store_derivatives_sync("/tmp/missing.jpg", "accepted/poster.jpg", MagicMock())
+
+    assert "Failed to build poster derivatives" in caplog.text
+
+
+def test_render_and_store_derivatives_creates_all_sizes() -> None:
+    from PIL import Image
+
+    backend = MagicMock()
+    image = Image.new("RGB", (100, 50), (255, 255, 255))
+
+    storage_writer_module._render_and_store_derivatives(
+        image,
+        ".jpg",
+        "accepted/poster.jpg",
+        backend,
+    )
+
+    stored_keys = {call.args[1] for call in backend.store_file.call_args_list}
+    assert stored_keys == {
+        "accepted/derivatives/320/poster.jpg",
+        "accepted/derivatives/480/poster.jpg",
+        "accepted/derivatives/640/poster.jpg",
+    }
+
+
+def test_write_derivative_returns_none_for_invalid_dimensions(tmp_path: Path) -> None:
+    tiny_image = SimpleNamespace(width=0, height=10)
+
+    result = storage_writer_module._write_derivative(
+        tiny_image, 320, ".jpg", tmp_path.as_posix()
+    )
+
+    assert result is None

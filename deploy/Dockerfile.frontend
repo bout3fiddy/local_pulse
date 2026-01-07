@@ -17,17 +17,17 @@ RUN pip install --no-cache-dir \
     supabase>=2.26.0 \
     requests>=2.31.0 \
     Pillow>=10.0.0 \
-    bleach>=6.0.0
+    bleach>=6.0.0 \
+    tinycss2>=1.5.1 \
+    spotipy>=2.23.0
 
 # Copy application code (selective - only what frontend needs)
 COPY apps/__init__.py ./apps/__init__.py
 COPY apps/shared/ ./apps/shared/
 
-# Copy enrichment modules needed by edit routes (GooglePlacesExtractor, SpotifyExtractor)
-# TODO: Refactor to move shared extractors to apps/shared/extractors/ to remove this coupling
-COPY apps/enrichment/__init__.py ./apps/enrichment/__init__.py
-COPY apps/enrichment/extractors/ ./apps/enrichment/extractors/
-COPY apps/enrichment/utils/ ./apps/enrichment/utils/
+# Copy enrichment modules used by frontend edit routes and helpers
+# TODO: Refactor to move shared functionality into apps/shared to reduce coupling
+COPY apps/enrichment/ ./apps/enrichment/
 
 # Copy frontend application
 COPY apps/frontend/ ./apps/frontend/

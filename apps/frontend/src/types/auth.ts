@@ -11,6 +11,23 @@ export interface AuthConfig {
   provider: 'supabase';
   supabase_url: string;
   supabase_anon_key: string;
+  auth_bypass?: boolean;
+  auth_bypass_user?: {
+    id: string;
+    email: string;
+  } | null;
+  auth_bypass_token?: string | null;
+}
+
+/**
+ * A liked poster from the user's profile.
+ */
+export interface LikedPoster {
+  poster_id: string;
+  title: string | null;
+  event_datetime: string | null;
+  location: string | null;
+  liked_at: string;
 }
 
 /**
@@ -21,9 +38,10 @@ export interface UserProfile {
   email: string;
   display_name: string | null;
   avatar_url: string | null;
+  avatar_path?: string | null;
   cities: string[];
   likes_count: number;
-  likes: string[];
+  likes: LikedPoster[];
 }
 
 /**
@@ -41,4 +59,4 @@ export interface AuthState {
 /**
  * Supported OAuth providers.
  */
-export type OAuthProvider = 'google' | 'spotify' | 'apple';
+export type OAuthProvider = 'google' | 'spotify';

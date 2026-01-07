@@ -6,6 +6,7 @@ import EnrichmentProgress from './EnrichmentProgress';
 import { deleteDraft } from '@lib/api/drafts';
 import { dispatchPosterPublished } from '@/utils/posterEvents';
 import { submitUploadCompletedTelemetry, submitUploadStartedTelemetry } from '@/lib/telemetry';
+import { buildUploadFormData, resolveUploadImageBlob } from './uploadHelpers';
 
 interface StepProgressProps extends StepProps {
   draftId: string | null;
@@ -193,45 +194,10 @@ function StepProgress(props: StepProgressProps) {
     void submitUploadStartedTelemetry(UPLOAD_SOURCE_MODAL);
 
     try {
-      const formData = new FormData();
-
-      // Get image blob - either from crop, file selection, or fetch from storage (drafts)
-      let imageBlob: Blob | File | null = props.state.croppedBlob || props.state.file;
-
-      // For drafts: if no blob/file but we have a previewUrl (signed storage URL), fetch it
-      if (!imageBlob && props.state.previewUrl && props.state.imageStoragePath) {
-        try {
-          const response = await fetch(props.state.previewUrl);
-          if (!response.ok) {
-            throw new Error('Failed to fetch draft image');
-          }
-          imageBlob = await response.blob();
-        } catch {
-          throw new Error('Failed to load draft image. Please try selecting a new image.');
-        }
-      }
-
-      if (!imageBlob) {
-        throw new Error('No image to upload');
-      }
-
-      formData.append('file', imageBlob, props.state.file?.name || 'poster.jpg');
-
-      if (props.state.urls.length > 0) {
-        formData.append('user_provided_urls', JSON.stringify(props.state.urls));
-      }
-      if (props.state.ticketUrl) {
-        formData.append('ticketing_url', props.state.ticketUrl);
-      }
-      if (props.state.locationHint) {
-        formData.append('location_hint', props.state.locationHint);
-      }
-      if (props.state.venuePlaceId) {
-        formData.append('venue_place_id', props.state.venuePlaceId);
-      }
-      if (props.state.extraContext) {
-        formData.append('extra_context', props.state.extraContext);
-      }
+      const imageBlob = await resolveUploadImageBlob(props.state, {
+        previewErrorMessage: 'Failed to load draft image. Please try selecting a new image.',
+      });
+      const formData = buildUploadFormData(props.state, imageBlob);
 
       props.onUpdate({ progress: 10 });
 

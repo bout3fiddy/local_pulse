@@ -82,6 +82,8 @@ def event_summary_to_dict(event: EventSummary) -> dict[str, Any]:
         "venue_name": event.venue_name,
         "venue_city": event.venue_city,
         "performers": event.performers,
+        "genres": event.genres,
+        "pricing": event.pricing,
         "overall_theme": event.overall_theme,
         "atmosphere": event.atmosphere,
         "atmosphere_tags": event.atmosphere_tags,

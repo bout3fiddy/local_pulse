@@ -3,6 +3,9 @@ set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/config.sh"
+trap cleanup_docker EXIT
+
+ensure_artifact_cleanup_policy
 
 IMAGE_NAME="${BASE_IMAGE}"
 

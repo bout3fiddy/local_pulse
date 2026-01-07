@@ -1,0 +1,139 @@
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
+import type { EventSummary } from '@/types/event';
+import { shareEventLink } from './share';
+
+const SHARE_COPY_SUCCESS_MESSAGE = 'Link copied to clipboard';
+const SHARE_UNAVAILABLE_MESSAGE = 'Sharing is not available on this device.';
+const SHARE_FAILED_MESSAGE = 'Unable to share this event right now.';
+
+const mockShowSuccess = vi.fn();
+const mockShowError = vi.fn();
+
+vi.mock('@/utils/event', () => ({
+  createEventSlug: () => 'test-event',
+}));
+
+vi.mock('@/stores/toast', () => ({
+  showSuccess: (message: string) => mockShowSuccess(message),
+  showError: (message: string) => mockShowError(message),
+}));
+
+const event: EventSummary = {
+  poster_id: 'poster-1',
+  title: 'Test Event',
+  schedule: null,
+  event_datetime: '2026-01-10T20:00:00Z',
+  event_datetimes: null,
+  location: 'Venue',
+  venue_name: 'Venue',
+  venue_city: 'City',
+  venue_maps_url: null,
+  performers: [],
+  pricing: null,
+  overall_theme: null,
+  atmosphere: null,
+  atmosphere_tags: null,
+  event_type: 'concert',
+  poster_url: 'https://example.com/poster.jpg',
+  is_recurring: false,
+  recurrence_pattern: null,
+  is_multi_day: false,
+  is_series_instance: false,
+  series_name: null,
+  is_rejected: false,
+  rejection_reason: null,
+  rejection_details: null,
+};
+
+describe('shareEventLink', () => {
+  const originalShare = navigator.share;
+  const originalClipboard = navigator.clipboard;
+  const originalLocation = window.location;
+
+  beforeEach(() => {
+    mockShowSuccess.mockClear();
+    mockShowError.mockClear();
+
+    delete (window as { location?: Location }).location;
+    window.location = {
+      ...originalLocation,
+      origin: 'https://localpulse.app',
+    } as Location;
+  });
+
+  afterEach(() => {
+    Object.defineProperty(navigator, 'share', {
+      value: originalShare,
+      writable: true,
+    });
+    Object.defineProperty(navigator, 'clipboard', {
+      value: originalClipboard,
+      writable: true,
+    });
+    window.location = originalLocation;
+  });
+
+  it('uses the native share API when available', async () => {
+    const share = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'share', { value: share, writable: true });
+
+    await shareEventLink(event);
+
+    expect(share).toHaveBeenCalledWith({
+      title: event.title,
+      url: 'https://localpulse.app/#test-event',
+    });
+  });
+
+  it('ignores abort errors from share', async () => {
+    const share = vi.fn().mockRejectedValue(new DOMException('abort', 'AbortError'));
+    Object.defineProperty(navigator, 'share', { value: share, writable: true });
+
+    await shareEventLink(event);
+
+    expect(mockShowError).not.toHaveBeenCalled();
+  });
+
+  it('shows error when share fails', async () => {
+    const share = vi.fn().mockRejectedValue(new Error('boom'));
+    Object.defineProperty(navigator, 'share', { value: share, writable: true });
+
+    await shareEventLink(event);
+
+    expect(mockShowError).toHaveBeenCalledWith(SHARE_FAILED_MESSAGE);
+  });
+
+  it('copies link when clipboard is available', async () => {
+    Object.defineProperty(navigator, 'share', { value: undefined, writable: true });
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: vi.fn().mockResolvedValue(undefined) },
+      writable: true,
+    });
+
+    await shareEventLink(event);
+
+    expect(navigator.clipboard.writeText).toHaveBeenCalled();
+    expect(mockShowSuccess).toHaveBeenCalledWith(SHARE_COPY_SUCCESS_MESSAGE);
+  });
+
+  it('shows error when clipboard copy fails', async () => {
+    Object.defineProperty(navigator, 'share', { value: undefined, writable: true });
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: vi.fn().mockRejectedValue(new Error('boom')) },
+      writable: true,
+    });
+
+    await shareEventLink(event);
+
+    expect(mockShowError).toHaveBeenCalledWith(SHARE_FAILED_MESSAGE);
+  });
+
+  it('shows error when no share mechanism exists', async () => {
+    Object.defineProperty(navigator, 'share', { value: undefined, writable: true });
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, writable: true });
+
+    await shareEventLink(event);
+
+    expect(mockShowError).toHaveBeenCalledWith(SHARE_UNAVAILABLE_MESSAGE);
+  });
+});

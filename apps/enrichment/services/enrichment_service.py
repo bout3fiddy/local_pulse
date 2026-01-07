@@ -191,10 +191,15 @@ class EnrichmentService:
         @param poster_id: UUID of poster to process
         @return: PipelineResult with stage outcomes
         """
-        result = PipelineResult(poster_id=poster_id, success=False)
+        stages = self._build_pipeline_stages(poster_id)
+        return await self._run_pipeline_stages(poster_id, stages)
 
-        # Define pipeline stages with their configurations
-        stages = [
+    def _build_pipeline_stages(
+        self, poster_id: str
+    ) -> list[
+        tuple[PipelineStage, Callable[[], Awaitable[Any]], Callable[[Any], dict[str, Any]] | None]
+    ]:
+        return [
             (
                 PipelineStage.VISION_ANALYSIS,
                 lambda: self._get_pre_enrichment_processor().process(poster_id),
@@ -212,7 +217,17 @@ class EnrichmentService:
             ),
         ]
 
-        # Execute each stage sequentially
+    async def _run_pipeline_stages(
+        self,
+        poster_id: str,
+        stages: list[
+            tuple[
+                PipelineStage, Callable[[], Awaitable[Any]], Callable[[Any], dict[str, Any]] | None
+            ]
+        ],
+    ) -> PipelineResult:
+        result = PipelineResult(poster_id=poster_id, success=False)
+
         for stage_num, (stage, get_coro, metadata_extractor) in enumerate(stages, 1):
             stage_result = await self._execute_stage(
                 stage, poster_id, get_coro(), metadata_extractor

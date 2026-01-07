@@ -538,43 +538,11 @@ CREATE POLICY "Anyone can view vision analysis" ON vision_analysis
     FOR SELECT USING (true);
 
 -- ============================================================================
--- RLS POLICIES: Service write access (backend services)
+-- Event types registry
 -- ============================================================================
 
--- Posters
-CREATE POLICY "Service can insert posters" ON posters FOR INSERT WITH CHECK (true);
-CREATE POLICY "Service can update posters" ON posters FOR UPDATE USING (true);
-CREATE POLICY "Service can view all posters" ON posters FOR SELECT USING (true);
-
--- Events
-CREATE POLICY "Service can insert events" ON events FOR INSERT WITH CHECK (true);
-CREATE POLICY "Service can update events" ON events FOR UPDATE USING (true);
-
--- Entities
-CREATE POLICY "Service can insert entities" ON entities FOR INSERT WITH CHECK (true);
-CREATE POLICY "Service can update entities" ON entities FOR UPDATE USING (true);
-
--- Vision analysis
-CREATE POLICY "Service can insert vision_analysis" ON vision_analysis FOR INSERT WITH CHECK (true);
-CREATE POLICY "Service can update vision_analysis" ON vision_analysis FOR UPDATE USING (true);
-
--- API metrics
-CREATE POLICY "Service can insert metrics" ON api_call_metrics FOR INSERT WITH CHECK (true);
-CREATE POLICY "Service can view metrics" ON api_call_metrics FOR SELECT USING (true);
-
--- Poster costs
-CREATE POLICY "Service can insert poster_costs" ON poster_costs FOR INSERT WITH CHECK (true);
-CREATE POLICY "Service can update poster_costs" ON poster_costs FOR UPDATE USING (true);
-CREATE POLICY "Service can view poster_costs" ON poster_costs FOR SELECT USING (true);
-
--- Entity cache
-CREATE POLICY "Service can manage entity_cache" ON entity_cache USING (true);
-
--- Event types registry
 CREATE POLICY "Anyone can view event types" ON event_types_registry
     FOR SELECT USING (true);
-CREATE POLICY "Service can manage event_types" ON event_types_registry
-    USING (true);
 
 -- ============================================================================
 -- RLS POLICIES: User-scoped access
@@ -598,12 +566,6 @@ CREATE POLICY "Users can update own drafts" ON poster_drafts
 CREATE POLICY "Users can delete own drafts" ON poster_drafts
     FOR DELETE USING (auth.jwt() ->> 'email' = user_email);
 
--- Service access to drafts (for backend operations)
-CREATE POLICY "Service can insert poster_drafts" ON poster_drafts FOR INSERT WITH CHECK (true);
-CREATE POLICY "Service can update poster_drafts" ON poster_drafts FOR UPDATE USING (true);
-CREATE POLICY "Service can select poster_drafts" ON poster_drafts FOR SELECT USING (true);
-CREATE POLICY "Service can delete poster_drafts" ON poster_drafts FOR DELETE USING (true);
-
 -- Event likes: users can only see/edit their own
 CREATE POLICY "Users can view own likes" ON event_likes
     FOR SELECT USING (auth.uid() = user_id);
@@ -614,6 +576,19 @@ CREATE POLICY "Users can delete own likes" ON event_likes
 
 -- Search telemetry: admin-only (no public policies; service_role bypasses RLS)
 -- Consent records: admin-only (no public policies; service_role bypasses RLS)
+
+-- ============================================================================
+-- Privileges: prevent client-side writes (service_role bypasses RLS)
+-- ============================================================================
+
+REVOKE INSERT, UPDATE, DELETE ON posters FROM anon, authenticated;
+REVOKE INSERT, UPDATE, DELETE ON events FROM anon, authenticated;
+REVOKE INSERT, UPDATE, DELETE ON entities FROM anon, authenticated;
+REVOKE INSERT, UPDATE, DELETE ON vision_analysis FROM anon, authenticated;
+REVOKE INSERT, UPDATE, DELETE ON api_call_metrics FROM anon, authenticated;
+REVOKE INSERT, UPDATE, DELETE ON poster_costs FROM anon, authenticated;
+REVOKE INSERT, UPDATE, DELETE ON entity_cache FROM anon, authenticated;
+REVOKE INSERT, UPDATE, DELETE ON event_types_registry FROM anon, authenticated;
 
 -- ============================================================================
 -- STORAGE BUCKETS

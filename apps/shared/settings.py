@@ -25,6 +25,9 @@ ENV_FILE = None if "pytest" in sys.modules else ".env"
 # App identity defaults (non-sensitive).
 DEFAULT_APP_NAME = "Local Pulse"
 DEFAULT_ENVIRONMENT = "development"
+DEFAULT_AUTH_BYPASS_USER_EMAIL = "local-dev@example.com"
+DEFAULT_AUTH_BYPASS_USER_ID = "00000000-0000-0000-0000-000000000000"
+DEFAULT_AUTH_BYPASS_TOKEN = "local-auth-bypass-token"  # nosec B105
 
 # Local dev URL defaults.
 DEFAULT_SITE_URL = "http://localhost:8000"
@@ -49,6 +52,7 @@ DEFAULT_AVATAR_BUCKET_NAME = "user-avatars"
 DEFAULT_AVATAR_STORAGE_PREFIX = "avatars"
 DEFAULT_DRAFTS_BUCKET_NAME = "drafts"
 DEFAULT_SUPABASE_STORAGE_CACHE_CONTROL_SECONDS = 31_536_000
+DEFAULT_FRONTEND_DIST_DIR = "apps/frontend/dist"
 
 # Model service defaults.
 DEFAULT_MODEL_NAME = "mobilenet_v3_large"
@@ -79,6 +83,7 @@ DEFAULT_GCP_TOPIC = "poster-enrichment"
 DEFAULT_PUBSUB_TIMEOUT_SECONDS = 2.0
 DEFAULT_ENRICHMENT_POLL_INTERVAL_SECONDS = 0.5
 DEFAULT_ENRICHMENT_TIMEOUT_SECONDS = 60.0
+DEFAULT_INGESTION_PATH_PREFIX = "/ingestion"
 
 # Other defaults.
 DEFAULT_TIMEZONE = "UTC"
@@ -188,9 +193,19 @@ class Settings(BaseSettings):
         DEFAULT_INGESTION_API_URL,
         description="Ingestion API base URL used by frontend services.",
     )
+    ingestion_path_prefix: str = Field(
+        DEFAULT_INGESTION_PATH_PREFIX,
+        description="Optional path prefix for ingestion routes when behind a proxy.",
+        validation_alias=AliasChoices("INGESTION_PATH_PREFIX", "INGESTION_PREFIX"),
+    )
     model_service_url: str = Field(
         "",
         description="Model service base URL (empty disables model calls).",
+    )
+    frontend_dist_dir: str = Field(
+        DEFAULT_FRONTEND_DIST_DIR,
+        description="Filesystem path to built frontend assets (Vite dist).",
+        validation_alias=AliasChoices("FRONTEND_DIST_DIR", "FRONTEND_DIST_PATH"),
     )
 
     # ---------------------------------------------------------------------
@@ -562,9 +577,34 @@ class Settings(BaseSettings):
     # Upload/auth configuration
     # ---------------------------------------------------------------------
 
-    upload_allowed_emails_raw: str | None = Field(
-        default_factory=lambda: get_secret("UPLOAD_ALLOWED_EMAILS"),
-        description="Allowed upload emails (JSON array or comma-separated string).",
+    whitelist_users_raw: str | None = Field(
+        default_factory=lambda: get_secret("WHITELIST_USERS"),
+        description="Admin users allowed unlimited uploads (JSON array or comma-separated string).",
+    )
+    auth_bypass: bool = Field(
+        default=False,
+        description="Bypass auth in local mode only (unsafe; requires LOCAL_MODE=true).",
+        validation_alias="AUTH_BYPASS",
+    )
+    auth_bypass_in_tests: bool = Field(
+        default=False,
+        description="Allow auth bypass while running tests (unsafe; requires AUTH_BYPASS=true).",
+        validation_alias="AUTH_BYPASS_IN_TESTS",
+    )
+    auth_bypass_user_email: str = Field(
+        DEFAULT_AUTH_BYPASS_USER_EMAIL,
+        description="Email used for the local auth bypass user.",
+        validation_alias="AUTH_BYPASS_USER_EMAIL",
+    )
+    auth_bypass_user_id: str = Field(
+        DEFAULT_AUTH_BYPASS_USER_ID,
+        description="User ID used for the local auth bypass user.",
+        validation_alias="AUTH_BYPASS_USER_ID",
+    )
+    auth_bypass_token: str = Field(
+        DEFAULT_AUTH_BYPASS_TOKEN,
+        description="Bearer token used for local auth bypass.",
+        validation_alias="AUTH_BYPASS_TOKEN",
     )
 
     # ---------------------------------------------------------------------
@@ -588,6 +628,11 @@ class Settings(BaseSettings):
     def is_cloud_run(self) -> bool:
         """True when running inside Cloud Run."""
         return self.cloud_run_service is not None
+
+    @property
+    def is_test_env(self) -> bool:
+        """True when running under pytest."""
+        return "pytest" in sys.modules
 
     @computed_field
     @property

@@ -1,7 +1,20 @@
-import { render, screen } from '@solidjs/testing-library';
-import { describe, expect, it } from 'vitest';
+import { render, screen, fireEvent } from '@solidjs/testing-library';
+import { describe, expect, it, vi } from 'vitest';
 import type { EventSummary } from '@/types/event';
 import LandingEventsSection from './LandingEventsSection';
+
+vi.mock('@/lib/api/likes', () => ({
+  fetchLikeStatus: vi.fn().mockResolvedValue({ liked: false, count: 0 }),
+  toggleLike: vi.fn().mockResolvedValue({ liked: true, count: 1 }),
+}));
+
+vi.mock('@/stores/auth', () => ({
+  useAuth: () => ({
+    isAuthenticated: () => false,
+    user: () => null,
+  }),
+  getAccessToken: () => null,
+}));
 
 const buildEvent = (posterId: string): EventSummary => ({
   poster_id: posterId,
@@ -14,6 +27,7 @@ const buildEvent = (posterId: string): EventSummary => ({
   venue_city: null,
   venue_maps_url: null,
   performers: null,
+  pricing: null,
   overall_theme: null,
   atmosphere: null,
   atmosphere_tags: null,
@@ -99,5 +113,121 @@ describe('LandingEventsSection', () => {
     ));
 
     expect(container.querySelector('.search-grid-overlay')).toBeTruthy();
+  });
+
+  it('shows empty state messaging when results are empty', () => {
+    render(() => (
+      <LandingEventsSection
+        {...baseProps}
+        showEmptyState
+        searchActive
+        searchView
+        emptyMessage="Nothing here"
+      />
+    ));
+
+    expect(screen.getByText('Nothing here')).toBeInTheDocument();
+  });
+
+  describe('EventFilterTabs', () => {
+    it('renders tabs without My Likes when isAuthenticated is false', () => {
+      render(() => (
+        <LandingEventsSection
+          {...baseProps}
+          isAuthenticated={false}
+          activeTab="all"
+          onTabChange={() => undefined}
+        />
+      ));
+
+      expect(screen.getByRole('tablist')).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: /all/i })).toBeInTheDocument();
+      expect(screen.queryByRole('tab', { name: /my likes/i })).toBeNull();
+    });
+
+    it('renders tabs with My Likes when isAuthenticated is true', () => {
+      render(() => (
+        <LandingEventsSection
+          {...baseProps}
+          isAuthenticated
+          activeTab="all"
+          onTabChange={() => undefined}
+        />
+      ));
+
+      expect(screen.getByRole('tablist')).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: /all/i })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: /my likes/i })).toBeInTheDocument();
+    });
+
+    it('does not render tabs during search view even if authenticated', () => {
+      render(() => (
+        <LandingEventsSection
+          {...baseProps}
+          searchView
+          isAuthenticated
+          activeTab="all"
+          onTabChange={() => undefined}
+        />
+      ));
+
+      expect(screen.queryByRole('tablist')).toBeNull();
+    });
+
+    it('calls onTabChange when clicking a tab', () => {
+      const onTabChange = vi.fn();
+      render(() => (
+        <LandingEventsSection
+          {...baseProps}
+          isAuthenticated
+          activeTab="all"
+          onTabChange={onTabChange}
+        />
+      ));
+
+      const likesTab = screen.getByRole('tab', { name: /my likes/i });
+      fireEvent.click(likesTab);
+
+      expect(onTabChange).toHaveBeenCalledWith('likes');
+    });
+
+    it('does not render tabs when tab props are not provided', () => {
+      render(() => <LandingEventsSection {...baseProps} isAuthenticated />);
+
+      expect(screen.queryByRole('tablist')).toBeNull();
+    });
+
+    it('renders event type tabs when provided', () => {
+      render(() => (
+        <LandingEventsSection
+          {...baseProps}
+          activeTab="all"
+          onTabChange={() => undefined}
+          eventTypeTabs={[
+            { type: 'dj_set', label: 'DJ Set' },
+            { type: 'concert', label: 'Concert' },
+          ]}
+        />
+      ));
+
+      expect(screen.getByRole('tab', { name: 'DJ Set' })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: 'Concert' })).toBeInTheDocument();
+    });
+
+    it('renders both My Likes and event type tabs when authenticated', () => {
+      render(() => (
+        <LandingEventsSection
+          {...baseProps}
+          isAuthenticated
+          activeTab="all"
+          onTabChange={() => undefined}
+          eventTypeTabs={[{ type: 'dj_set', label: 'DJ Set' }]}
+        />
+      ));
+
+      expect(screen.getByRole('tab', { name: /all/i })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: /my likes/i })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: 'DJ Set' })).toBeInTheDocument();
+    });
   });
 });

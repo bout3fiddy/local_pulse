@@ -11,6 +11,7 @@ Uses composition (HAS-A db_pool) rather than inheritance for database access.
 
 import json
 import logging
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
@@ -23,6 +24,22 @@ from apps.enrichment.utils.date_parser import (
 from apps.enrichment.utils.pricing_utils import parse_raw_pricing
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass
+class NormalizedEvent:
+    title: str
+    description: str
+    schedule: list[str]
+    time_info: list[str]
+    location: str
+    performers: list[str]
+    event_datetime: datetime | None
+    parsed_datetimes: list[datetime]
+    pricing: dict[str, Any]
+    is_recurring: bool
+    recurrence_pattern: str | None
+    is_multi_day: bool
 
 
 class EventRepository:
@@ -131,73 +148,81 @@ class EventRepository:
         @param poster_id: UUID of poster
         @param event: Event dict from vision analysis
         """
-        # Parse datetime
-        event_datetime = self._parse_event_datetime(event)
-        parsed_datetimes = self._parse_event_datetimes(event, event_datetime)
+        normalized = self._normalize_event(event)
+        datetimes_to_store = normalized.parsed_datetimes[:5]
 
-        # Normalize pricing
-        pricing = self._normalize_pricing(event.get("pricing", {}))
-
-        # Determine multi-day status
-        is_multi_day = len(parsed_datetimes) > 1
-        datetimes_to_store = parsed_datetimes[:5]  # Cap at 5 dates
-
-        # Extract event fields
-        title = event.get("title", "Untitled Event")
-        description = event.get("description", "")
-        schedule = event.get("schedule", [])
-        time_info = event.get("time_info", [])
-        location = event.get("location", "")
-        performers = event.get("performers", [])
-        is_recurring = event.get("is_recurring", False)
-        recurrence_pattern = event.get("recurrence_pattern")
-
-        if is_multi_day and datetimes_to_store:
+        if normalized.is_multi_day and datetimes_to_store:
             # Create one event record per date
             for dt in datetimes_to_store:
                 schedule_for_date = [dt.strftime("%A, %d %B %Y")]
                 await self._execute_insert(
                     conn,
                     poster_id,
-                    title,
-                    description,
+                    normalized.title,
+                    normalized.description,
                     schedule_for_date,
                     dt,
                     [dt],
-                    location,
-                    performers,
-                    pricing,
-                    is_recurring=is_recurring,
-                    recurrence_pattern=recurrence_pattern,
+                    normalized.location,
+                    normalized.performers,
+                    normalized.pricing,
+                    is_recurring=normalized.is_recurring,
+                    recurrence_pattern=normalized.recurrence_pattern,
                     is_multi_day=True,
                 )
         else:
             # Single date event
             # Build schedule from datetime if needed
-            if time_info and not schedule and isinstance(event_datetime, datetime):
-                schedule = [event_datetime.strftime("%A, %d %B %Y")]
+            schedule = normalized.schedule
+            if (
+                normalized.time_info
+                and not schedule
+                and isinstance(normalized.event_datetime, datetime)
+            ):
+                schedule = [normalized.event_datetime.strftime("%A, %d %B %Y")]
 
             single_datetime = (
-                event_datetime
-                if event_datetime
+                normalized.event_datetime
+                if normalized.event_datetime
                 else (datetimes_to_store[0] if datetimes_to_store else None)
             )
 
             await self._execute_insert(
                 conn,
                 poster_id,
-                title,
-                description,
+                normalized.title,
+                normalized.description,
                 schedule,
                 single_datetime,
-                parsed_datetimes if parsed_datetimes else None,
-                location,
-                performers,
-                pricing,
-                is_recurring=is_recurring,
-                recurrence_pattern=recurrence_pattern,
+                normalized.parsed_datetimes if normalized.parsed_datetimes else None,
+                normalized.location,
+                normalized.performers,
+                normalized.pricing,
+                is_recurring=normalized.is_recurring,
+                recurrence_pattern=normalized.recurrence_pattern,
                 is_multi_day=False,
             )
+
+    def _normalize_event(self, event: dict[str, Any]) -> NormalizedEvent:
+        event_datetime = self._parse_event_datetime(event)
+        parsed_datetimes = self._parse_event_datetimes(event, event_datetime)
+        pricing = self._normalize_pricing(event.get("pricing", {}))
+        is_multi_day = len(parsed_datetimes) > 1
+
+        return NormalizedEvent(
+            title=event.get("title", "Untitled Event"),
+            description=event.get("description", ""),
+            schedule=event.get("schedule", []),
+            time_info=event.get("time_info", []),
+            location=event.get("location", ""),
+            performers=event.get("performers", []),
+            event_datetime=event_datetime,
+            parsed_datetimes=parsed_datetimes,
+            pricing=pricing,
+            is_recurring=event.get("is_recurring", False),
+            recurrence_pattern=event.get("recurrence_pattern"),
+            is_multi_day=is_multi_day,
+        )
 
     async def _execute_insert(
         self,

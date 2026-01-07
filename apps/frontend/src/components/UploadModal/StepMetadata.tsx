@@ -5,12 +5,15 @@ import AutocompleteInput, { type AutocompleteSuggestion } from '@/components/ui/
 import { updateDraft, createDraft, uploadDraftImage } from '@lib/api/drafts';
 import { showError } from '@stores/toast';
 import { fetchVenueSuggestions, type VenueSuggestion } from '@/lib/api';
+import { buildDraftPayload } from './draftHelpers';
 
 interface StepMetadataProps extends StepProps {
   draftId: string | null;
   onDraftSaved: () => void;
   onChangeImage?: () => void;
   onEditImage?: () => void;
+  onProcess?: () => void;
+  onRetry?: () => void;
 }
 
 const URL_PATTERN = /^https?:\/\/[^\s/$.?#].[^\s]*$/i;
@@ -22,56 +25,44 @@ function StepMetadata(props: StepMetadataProps) {
   const [saving, setSaving] = createSignal(false);
   const [lastSaved, setLastSaved] = createSignal<Date | null>(null);
   const [dirty, setDirty] = createSignal(false);
+  const draftStatus = () => props.state.draftStatus;
+  const draftError = () => props.state.draftError;
 
   let saveTimeout: ReturnType<typeof setTimeout> | undefined;
 
-  const isValidUrl = (url: string): boolean => {
-    if (!url) return true;
-    return URL_PATTERN.test(url);
-  };
-
-  const urlInputError = createMemo(() => {
-    const url = urlInput().trim();
-    if (!url || !urlTouched()) return null;
-    if (!url.startsWith('http://') && !url.startsWith('https://')) {
+  const getUrlError = (url: string, existingUrls?: string[]): string | null => {
+    const trimmed = url.trim();
+    if (!trimmed) return null;
+    if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
       return 'URL must start with http:// or https://';
     }
-    if (!isValidUrl(url)) {
+    if (!URL_PATTERN.test(trimmed)) {
       return 'Please enter a valid URL';
     }
-    if (props.state.urls.includes(url)) {
+    if (existingUrls?.includes(trimmed)) {
       return 'This URL has already been added';
     }
     return null;
+  };
+
+  const urlInputError = createMemo(() => {
+    if (!urlTouched()) return null;
+    return getUrlError(urlInput(), props.state.urls);
   });
 
   const ticketUrlError = createMemo(() => {
-    const url = props.state.ticketUrl.trim();
-    if (!url) return null;
-    if (!url.startsWith('http://') && !url.startsWith('https://')) {
-      return 'URL must start with http:// or https://';
-    }
-    if (!isValidUrl(url)) {
-      return 'Please enter a valid URL';
-    }
-    return null;
+    return getUrlError(props.state.ticketUrl);
   });
 
-  const saveDraft = async () => {
+  const saveDraft = async (options: { refetch?: boolean } = {}) => {
     if (saving()) return;
+    const isNewDraft = !props.draftId;
 
     setSaving(true);
 
     try {
-      const draftData = {
-        urls: props.state.urls,
-        ticket_url: props.state.ticketUrl || null,
-        location_hint: props.state.locationHint || null,
-        extra_context: props.state.extraContext || null,
-        image_storage_path: props.state.imageStoragePath,
-      };
-
       if (props.draftId) {
+        const draftData = buildDraftPayload(props.state, props.state.imageStoragePath);
         await updateDraft(props.draftId, draftData);
       } else {
         let imagePath = props.state.imageStoragePath;
@@ -82,16 +73,16 @@ function StepMetadata(props: StepMetadataProps) {
           props.onUpdate({ imageStoragePath: imagePath });
         }
 
-        const draft = await createDraft({
-          ...draftData,
-          image_storage_path: imagePath,
-        });
+        const draftData = buildDraftPayload(props.state, imagePath);
+        const draft = await createDraft(draftData);
         props.onUpdate({ draftId: draft.id });
       }
 
       setLastSaved(new Date());
       setDirty(false);
-      props.onDraftSaved();
+      if (options.refetch !== false || isNewDraft) {
+        props.onDraftSaved();
+      }
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to save draft';
       showError(message);
@@ -117,7 +108,7 @@ function StepMetadata(props: StepMetadataProps) {
       clearTimeout(saveTimeout);
     }
     saveTimeout = setTimeout(() => {
-      saveDraft();
+      void saveDraft({ refetch: false });
     }, AUTOSAVE_DELAY_MS);
   };
 
@@ -140,7 +131,7 @@ function StepMetadata(props: StepMetadataProps) {
 
   const addUrl = () => {
     const url = urlInput().trim();
-    if (url && isValidUrl(url) && !props.state.urls.includes(url)) {
+    if (url && !getUrlError(url, props.state.urls)) {
       markDirty();
       props.onUpdate({ urls: [...props.state.urls, url] });
       setUrlInput('');
@@ -201,6 +192,31 @@ function StepMetadata(props: StepMetadataProps) {
 
   return (
     <div class="px-6 pt-6 flex flex-col h-full">
+      <Show when={draftStatus() === 'failed'}>
+        <div class="mb-4 rounded border border-accent-red/40 bg-accent-red/10 px-3 py-2">
+          <p class="font-mono text-xs text-accent-red font-semibold">
+            Processing failed
+          </p>
+          <p class="font-mono text-2xs text-fg-secondary">
+            {draftError() || 'Fixing issues — your draft is saved.'}
+          </p>
+          <Show when={props.onRetry}>
+            <div class="mt-2">
+              <Button size="sm" variant="secondary" onClick={props.onRetry}>
+                Retry processing
+              </Button>
+            </div>
+          </Show>
+        </div>
+      </Show>
+      <Show when={draftStatus() === 'processing'}>
+        <div class="mb-4 rounded border border-border bg-bg-tertiary px-3 py-2">
+          <p class="font-mono text-xs text-fg-secondary">
+            Processing in background. You can close this modal; we’ll notify when it’s ready.
+          </p>
+        </div>
+      </Show>
+
       {/* Form Fields */}
       <div class="flex-1 overflow-y-auto space-y-6 pb-2">
         {/* Venue Address */}
@@ -355,21 +371,23 @@ function StepMetadata(props: StepMetadataProps) {
           <Button
             variant="secondary"
             size="sm"
-            onClick={saveDraft}
+            onClick={() => void saveDraft()}
             disabled={!canSave()}
+            type="button"
           >
             Save Draft
           </Button>
         </div>
 
-        {/* Right side: Upload */}
+        {/* Right side: Process */}
         <Button
           variant="primary"
           size="sm"
-          onClick={props.onNext}
+          onClick={props.onProcess ?? props.onNext}
           disabled={!canProceed()}
+          type="button"
         >
-          Upload
+          Process
         </Button>
       </div>
     </div>

@@ -34,6 +34,7 @@ def deduplicate_datetimes_by_date(datetimes: list[Any]) -> list[Any]:
             else:
                 continue
         except (AttributeError, TypeError):
+            # Ignore malformed datetime-like values.
             continue
 
         if date_key not in date_map or dt < date_map[date_key]:
@@ -166,6 +167,7 @@ def parse_event_datetimes(search_blob: dict[str, Any]) -> list[datetime] | None:
                 dt_value = dt_value.astimezone(DEFAULT_TZ)
             converted_datetimes.append(dt_value)
         except (ValueError, TypeError):
+            # Skip values that aren't parseable datetimes.
             continue
 
     if not converted_datetimes:
@@ -174,17 +176,6 @@ def parse_event_datetimes(search_blob: dict[str, Any]) -> list[datetime] | None:
     deduped_datetimes = deduplicate_datetimes_by_date(converted_datetimes)
     return sorted(deduped_datetimes) if deduped_datetimes else None
 
-
-# Backward-compatible aliases (legacy internal names)
-_deduplicate_datetimes_by_date = deduplicate_datetimes_by_date
-_safe_int = safe_int
-_get_search_blob_list = get_search_blob_list
-_extract_event_type = extract_event_type
-_extract_atmosphere_tags = extract_atmosphere_tags
-_extract_participants = extract_participants
-_extract_search_blob_fields = extract_search_blob_fields
-_parse_event_datetime = parse_event_datetime
-_parse_event_datetimes = parse_event_datetimes
 
 __all__ = [
     "SearchBlobFields",

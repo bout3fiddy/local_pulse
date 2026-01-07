@@ -2,6 +2,7 @@ import { render, screen, fireEvent, waitFor } from '@solidjs/testing-library';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSignal } from 'solid-js';
 import LikeButton from './LikeButton';
+import { clearLikeStates } from '@/stores/likes';
 
 const mockFetch = vi.mocked(fetch);
 
@@ -25,6 +26,14 @@ vi.mock('@/lib/telemetry', () => ({
   submitLikeTelemetry: vi.fn(),
 }));
 
+const mockDispatchPosterLiked = vi.fn();
+const mockDispatchPosterUnliked = vi.fn();
+
+vi.mock('@/utils/posterEvents', () => ({
+  dispatchPosterLiked: (posterId: string) => mockDispatchPosterLiked(posterId),
+  dispatchPosterUnliked: (posterId: string) => mockDispatchPosterUnliked(posterId),
+}));
+
 vi.mock('@/components/AuthModal', () => ({
   default: () => null,
 }));
@@ -32,6 +41,9 @@ vi.mock('@/components/AuthModal', () => ({
 describe('LikeButton', () => {
   beforeEach(() => {
     mockFetch.mockReset();
+    mockDispatchPosterLiked.mockReset();
+    mockDispatchPosterUnliked.mockReset();
+    clearLikeStates();
     setAuthSignal(true);
     setTokenSignal('token-123');
     setUserSignal({ id: 'user-1' });
@@ -153,5 +165,53 @@ describe('LikeButton', () => {
         }),
       })
     );
+  });
+
+  it('dispatches posterLiked event when liking a poster', async () => {
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: () => Promise.resolve({ liked: false, count: 0 }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: () => Promise.resolve({ liked: true, count: 1 }),
+      } as Response);
+
+    render(() => <LikeButton eventId="poster-like-test" />);
+
+    const button = await screen.findByRole('button', { name: /like event/i });
+    fireEvent.click(button);
+
+    await waitFor(() => {
+      expect(mockDispatchPosterLiked).toHaveBeenCalledWith('poster-like-test');
+    });
+    expect(mockDispatchPosterUnliked).not.toHaveBeenCalled();
+  });
+
+  it('dispatches posterUnliked event when unliking a poster', async () => {
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: () => Promise.resolve({ liked: true, count: 1 }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: () => Promise.resolve({ liked: false, count: 0 }),
+      } as Response);
+
+    render(() => <LikeButton eventId="poster-unlike-test" />);
+
+    const button = await screen.findByRole('button', { name: /unlike event/i });
+    fireEvent.click(button);
+
+    await waitFor(() => {
+      expect(mockDispatchPosterUnliked).toHaveBeenCalledWith('poster-unlike-test');
+    });
+    expect(mockDispatchPosterLiked).not.toHaveBeenCalled();
   });
 });

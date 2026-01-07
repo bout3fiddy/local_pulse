@@ -9,9 +9,13 @@ export interface SupabaseAuthClient {
 
 let client: SupabaseAuthClient | null = null;
 let initPromise: Promise<SupabaseAuthClient> | null = null;
+let authConfigPromise: Promise<AuthConfig> | null = null;
 
-async function fetchAuthConfig(): Promise<AuthConfig> {
-  return api.get<AuthConfig>('/auth/config');
+export async function getAuthConfig(): Promise<AuthConfig> {
+  if (!authConfigPromise) {
+    authConfigPromise = api.get<AuthConfig>('/auth/config');
+  }
+  return authConfigPromise;
 }
 
 export async function initSupabase(): Promise<SupabaseAuthClient> {
@@ -24,7 +28,7 @@ export async function initSupabase(): Promise<SupabaseAuthClient> {
   }
 
   initPromise = (async () => {
-    const config = await fetchAuthConfig();
+    const config = await getAuthConfig();
 
     if (!config.supabase_url || !config.supabase_anon_key) {
       throw new Error('Invalid auth configuration: missing Supabase credentials');

@@ -155,14 +155,6 @@ export function SpotifyIcon(props: IconProps): JSX.Element {
   );
 }
 
-export function AppleIcon(props: IconProps): JSX.Element {
-  return (
-    <svg class={props.class} fill="currentColor" viewBox="0 0 24 24">
-      <path d="M16.365 1.43c0 1.14-.46 2.26-1.25 3.08-.86.9-2.27 1.6-3.47 1.5-.14-1.16.46-2.34 1.18-3.14.79-.9 2.28-1.58 3.54-1.44zM20.58 17.33c-.51 1.18-.75 1.71-1.41 2.75-.92 1.44-2.22 3.23-3.84 3.23-1.43 0-1.8-.92-3.75-.92-1.95 0-2.36.9-3.79.92-1.62.02-2.86-1.63-3.78-3.07-2.12-3.33-2.34-7.24-1.03-9.48.93-1.6 2.4-2.54 3.77-2.54 1.42 0 2.32.94 3.74.94 1.38 0 2.22-.94 3.73-.94 1.21 0 2.49.66 3.42 1.8-2.99 1.64-2.5 5.92.94 7.31z"/>
-    </svg>
-  );
-}
-
 export function InstagramIcon(props: IconProps): JSX.Element {
   return (
     <svg class={props.class} fill="currentColor" viewBox="0 0 24 24">
