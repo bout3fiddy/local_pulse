@@ -450,15 +450,22 @@ class TestPollEnrichmentIfLocalMode:
 class TestHealthCheck:
     """Tests for health_check endpoint."""
 
+    @staticmethod
+    def _configure_db_pool(mock_db_pool: MagicMock, *, connected: bool) -> None:
+        conn = MagicMock()
+        if connected:
+            conn.fetchval = AsyncMock(return_value=1)
+        else:
+            conn.fetchval = AsyncMock(side_effect=Exception("Connection failed"))
+        mock_db_pool.acquire.return_value.__aenter__ = AsyncMock(return_value=conn)
+        mock_db_pool.acquire.return_value.__aexit__ = AsyncMock(return_value=None)
+
     def test_health_check_database_connected(
         self, client_with_mocked_auth: TestClient, mock_db_pool: MagicMock
     ) -> None:
         """Returns healthy status when database is connected."""
         # Mock successful database query
-        conn = MagicMock()
-        conn.fetchval = AsyncMock(return_value=1)
-        mock_db_pool.acquire.return_value.__aenter__ = AsyncMock(return_value=conn)
-        mock_db_pool.acquire.return_value.__aexit__ = AsyncMock(return_value=None)
+        self._configure_db_pool(mock_db_pool, connected=True)
 
         response = client_with_mocked_auth.get("/api/v1/health")
 
@@ -472,10 +479,7 @@ class TestHealthCheck:
     ) -> None:
         """Returns degraded status when database is disconnected."""
         # Mock database failure
-        conn = MagicMock()
-        conn.fetchval = AsyncMock(side_effect=Exception("Connection failed"))
-        mock_db_pool.acquire.return_value.__aenter__ = AsyncMock(return_value=conn)
-        mock_db_pool.acquire.return_value.__aexit__ = AsyncMock(return_value=None)
+        self._configure_db_pool(mock_db_pool, connected=False)
 
         response = client_with_mocked_auth.get("/api/v1/health")
 
@@ -483,6 +487,18 @@ class TestHealthCheck:
         data = response.json()
         assert data["status"] == "degraded"
         assert data["database_connected"] is False
+
+    def test_health_check_prefixed_path(
+        self, client_with_mocked_auth: TestClient, mock_db_pool: MagicMock
+    ) -> None:
+        """Accepts proxy-prefixed health checks."""
+        self._configure_db_pool(mock_db_pool, connected=True)
+
+        response = client_with_mocked_auth.get("/ingestion/api/v1/health")
+
+        assert response.status_code == HTTPStatus.OK
+        data = response.json()
+        assert data["status"] == "healthy"
 
 
 # =============================================================================

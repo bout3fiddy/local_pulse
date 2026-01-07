@@ -8,10 +8,12 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.responses import Response
+from starlette.responses import FileResponse, Response
 
 from apps.frontend.api import (
     auth_routes,
@@ -112,6 +114,11 @@ logger = logging.getLogger(__name__)
 init_sentry(service_name="frontend")
 
 settings = get_settings()
+dist_dir = Path(settings.frontend_dist_dir)
+
+FRONTEND_ASSET_DIRS = ("assets", "fonts", "icons", "static")
+FRONTEND_INDEX_FILENAME = "index.html"
+FRONTEND_SERVICE_WORKER_FILENAME = "sw.js"
 
 # Initialize FastAPI app
 app = FastAPI(title=settings.app_name, description="Event discovery platform", version="1.0.0")
@@ -119,7 +126,7 @@ app = FastAPI(title=settings.app_name, description="Event discovery platform", v
 # Add security headers middleware (must be added before routes)
 app.add_middleware(SecurityHeadersMiddleware)
 
-# Note: Static file mounts removed - Vite handles static assets now
+# Static assets are served from the Vite dist folder for production.
 app.include_router(static_routes.router)
 app.include_router(poster_routes.router)
 app.include_router(auth_routes.router)
@@ -131,6 +138,51 @@ app.include_router(event_routes.router)
 app.include_router(edit_routes.router)
 app.include_router(venue_routes.router)
 app.include_router(health_routes.router)
+
+if dist_dir.exists():
+    for asset_dir in FRONTEND_ASSET_DIRS:
+        asset_path = dist_dir / asset_dir
+        if asset_path.exists():
+            app.mount(
+                f"/{asset_dir}", StaticFiles(directory=asset_path), name=f"{asset_dir}-assets"
+            )
+else:
+    logger.warning("Frontend dist directory not found: %s", dist_dir)
+
+
+def _frontend_file_response(file_path: Path) -> FileResponse:
+    """Serve a frontend asset file."""
+    if not file_path.is_file():
+        raise HTTPException(status_code=404, detail="Frontend asset not found")
+    return FileResponse(file_path)
+
+
+@app.get("/", include_in_schema=False)
+async def frontend_root() -> Response:
+    """Serve the SPA entrypoint."""
+    return _frontend_file_response(dist_dir / FRONTEND_INDEX_FILENAME)
+
+
+@app.get(f"/{FRONTEND_SERVICE_WORKER_FILENAME}", include_in_schema=False)
+async def frontend_service_worker() -> Response:
+    """Serve the service worker."""
+    return _frontend_file_response(dist_dir / FRONTEND_SERVICE_WORKER_FILENAME)
+
+
+@app.get("/{full_path:path}", include_in_schema=False)
+async def frontend_spa_fallback(full_path: str) -> Response:
+    """Serve SPA assets or fall back to index for client-side routes."""
+    if full_path.startswith("api/") or full_path == "api":
+        raise HTTPException(status_code=404, detail="Not found")
+
+    candidate = dist_dir / full_path
+    if candidate.is_file():
+        return FileResponse(candidate)
+
+    if "." in Path(full_path).name:
+        raise HTTPException(status_code=404, detail="Not found")
+
+    return _frontend_file_response(dist_dir / FRONTEND_INDEX_FILENAME)
 
 
 @app.on_event("startup")

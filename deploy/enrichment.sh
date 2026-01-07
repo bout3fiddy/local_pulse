@@ -8,6 +8,7 @@ trap cleanup_docker EXIT
 if [ -z "${SKIP_PREFLIGHT:-}" ]; then
   "${SCRIPT_DIR}/preflight.sh" --enrichment
 fi
+ensure_artifact_cleanup_policy
 
 SERVICE_NAME="${ENRICHMENT_SERVICE}"
 IMAGE_NAME="${REGISTRY}/${SERVICE_NAME}:latest"
@@ -21,6 +22,7 @@ docker buildx build --platform linux/amd64 -t ${IMAGE_NAME} -f deploy/Dockerfile
 echo "Deploying to Cloud Run (authenticated - internal service only)..."
 
 ENRICHMENT_SA_TO_USE=$(get_service_account "$ENRICHMENT_SA")
+ensure_act_as_permission "$ENRICHMENT_SA_TO_USE"
 
 gcloud run deploy ${SERVICE_NAME} \
   --image ${IMAGE_NAME} \
@@ -28,7 +30,7 @@ gcloud run deploy ${SERVICE_NAME} \
   --region ${REGION} \
   --no-allow-unauthenticated \
   --service-account="${ENRICHMENT_SA_TO_USE}" \
-  --set-env-vars="GCS_BUCKET_NAME=${GCS_BUCKET_NAME},STORAGE_DIR=${STORAGE_DIR}" \
+  --set-env-vars="GCS_BUCKET_NAME=${GCS_BUCKET_NAME},STORAGE_DIR=${STORAGE_DIR},GCP_PROJECT_ID=${PROJECT_ID}" \
   --set-secrets="SUPABASE_DATABASE_URL=SUPABASE_DATABASE_URL:latest,BATCH_SIZE=BATCH_SIZE:latest,OPENROUTER_API_KEY=OPENROUTER_API_KEY:latest,GOOGLE_PLACES_API_KEY=GOOGLE_PLACES_API_KEY:latest" \
   --memory 4Gi \
   --cpu 2 \
