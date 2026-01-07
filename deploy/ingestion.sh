@@ -27,7 +27,7 @@ gcloud run deploy ${SERVICE_NAME} \
   --region ${REGION} \
   --allow-unauthenticated \
   --service-account="${INGESTION_SA_TO_USE}" \
-  --set-secrets="SUPABASE_DATABASE_URL=SUPABASE_DATABASE_URL:latest,SUPABASE_URL=SUPABASE_URL:latest,SUPABASE_SECRET_KEY=SUPABASE_SECRET_KEY:latest,OPENROUTER_API_KEY=OPENROUTER_API_KEY:latest,UPLOAD_ALLOWED_EMAILS=UPLOAD_ALLOWED_EMAILS:latest,MODEL_SERVICE_URL=MODEL_SERVICE_URL:latest" \
+  --set-secrets="SUPABASE_DATABASE_URL=SUPABASE_DATABASE_URL:latest,SUPABASE_URL=SUPABASE_URL:latest,SUPABASE_SECRET_KEY=SUPABASE_SECRET_KEY:latest,OPENROUTER_API_KEY=OPENROUTER_API_KEY:latest,WHITELIST_USERS=WHITELIST_USERS:latest,MODEL_SERVICE_URL=MODEL_SERVICE_URL:latest" \
   --set-env-vars="SUPABASE_STORAGE_BUCKET=${SUPABASE_STORAGE_BUCKET},GCP_PROJECT_ID=${PROJECT_ID},ENRICHMENT_TOPIC=poster-enrichment,SIMILARITY_THRESHOLD=${SIMILARITY_THRESHOLD}" \
   --memory 512Mi \
   --cpu 1 \
@@ -38,7 +38,7 @@ gcloud run deploy ${SERVICE_NAME} \
   --project=${PROJECT_ID}
 
 echo "✅ Ingestion API deployed!"
-echo "   Auth: Public endpoint with UPLOAD_ALLOWED_EMAILS whitelist"
+echo "   Auth: Public endpoint with WHITELIST_USERS for unlimited uploads"
 
 echo ""
 echo "🧹 Cleaning up local Docker resources..."

@@ -1,6 +1,6 @@
 # Local Pulse Infrastructure (Current)
 
-Last updated: 2026-01-06
+Last updated: 2026-01-07
 
 ## Overview
 - Deployment target: Google Cloud Run (managed)
@@ -98,7 +98,7 @@ All service images are built with `docker buildx --platform linux/amd64` and pus
   - SUPABASE_URL
   - SUPABASE_SECRET_KEY
   - OPENROUTER_API_KEY
-  - UPLOAD_ALLOWED_EMAILS
+  - WHITELIST_USERS
   - MODEL_SERVICE_URL
 
 ### Enrichment Worker
@@ -115,6 +115,11 @@ All service images are built with `docker buildx --platform linux/amd64` and pus
   - BATCH_SIZE
   - OPENROUTER_API_KEY
   - GOOGLE_PLACES_API_KEY
+  - SPOTIFY_CLIENT_ID
+  - SPOTIFY_CLIENT_SECRET
+  - TEXT_MODEL
+  - SCRAPER_MODEL
+  - MULTIMODAL_MODEL (or legacy alias VISION_MODEL)
 
 ### Model Service
 - Deploy script: `deploy/model_service.sh`
@@ -133,13 +138,11 @@ All service images are built with `docker buildx --platform linux/amd64` and pus
 ## Secrets and Environment Variables
 Required secrets in Secret Manager (by service):
 - Frontend: SUPABASE_DATABASE_URL, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY
-- Ingestion: SUPABASE_DATABASE_URL, SUPABASE_URL, SUPABASE_SECRET_KEY, OPENROUTER_API_KEY, UPLOAD_ALLOWED_EMAILS, MODEL_SERVICE_URL
-- Enrichment: SUPABASE_DATABASE_URL, BATCH_SIZE, OPENROUTER_API_KEY, GOOGLE_PLACES_API_KEY
+- Ingestion: SUPABASE_DATABASE_URL, SUPABASE_URL, SUPABASE_SECRET_KEY, OPENROUTER_API_KEY, WHITELIST_USERS, MODEL_SERVICE_URL
+- Enrichment: SUPABASE_DATABASE_URL, BATCH_SIZE, OPENROUTER_API_KEY, GOOGLE_PLACES_API_KEY, SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET, TEXT_MODEL, SCRAPER_MODEL, MULTIMODAL_MODEL (or legacy alias VISION_MODEL)
 - Model service: SUPABASE_DATABASE_URL
 
-Optional feature secrets (used by enrichment when enabled):
-- SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET
-- TEXT_MODEL, SCRAPER_MODEL, MULTIMODAL_MODEL (OpenRouter model overrides)
+Optional feature secrets: None (all enrichment providers and model selectors are required in prod)
 
 Environment variables set via deploy scripts:
 - SITE_URL (frontend)

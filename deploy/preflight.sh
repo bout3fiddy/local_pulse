@@ -156,23 +156,23 @@ fi
 
 if has_service "ingestion"; then
     check_secrets_for_service "ingestion" \
-        SUPABASE_DATABASE_URL SUPABASE_URL SUPABASE_SECRET_KEY OPENROUTER_API_KEY UPLOAD_ALLOWED_EMAILS MODEL_SERVICE_URL
+        SUPABASE_DATABASE_URL SUPABASE_URL SUPABASE_SECRET_KEY OPENROUTER_API_KEY WHITELIST_USERS MODEL_SERVICE_URL
 fi
 
 if has_service "enrichment"; then
     check_secrets_for_service "enrichment" \
-        SUPABASE_DATABASE_URL BATCH_SIZE OPENROUTER_API_KEY GOOGLE_PLACES_API_KEY
+        SUPABASE_DATABASE_URL BATCH_SIZE OPENROUTER_API_KEY GOOGLE_PLACES_API_KEY \
+        SPOTIFY_CLIENT_ID SPOTIFY_CLIENT_SECRET TEXT_MODEL SCRAPER_MODEL
+    if ! check_secret_exists "MULTIMODAL_MODEL"; then
+        if ! check_secret_exists "VISION_MODEL"; then
+            missing_secrets+=("MULTIMODAL_MODEL or VISION_MODEL (enrichment)")
+        fi
+    fi
 fi
 
 if has_service "model-service"; then
     check_secrets_for_service "model-service" \
         SUPABASE_DATABASE_URL
-fi
-
-# Optional feature secrets
-if has_service "enrichment"; then
-    check_optional_secrets "enrichment" \
-        SPOTIFY_CLIENT_ID SPOTIFY_CLIENT_SECRET TEXT_MODEL SCRAPER_MODEL MULTIMODAL_MODEL
 fi
 
 # Service account checks (warn-only: deploy scripts can fall back)

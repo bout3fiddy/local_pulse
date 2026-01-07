@@ -205,6 +205,14 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: 'Basier Square';
+  src: url('/fonts/BasierSquare-Medium.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
 /* ============================================
    ANIMATIONS
    ============================================ */
@@ -1819,8 +1827,8 @@
   }
 
   .hero-title {
-    font-family: var(--font-sans);
-    font-weight: 700;
+    font-family: 'Basier Square', var(--font-sans);
+    font-weight: 500;
     font-size: clamp(2.5rem, 6vw, 3.75rem);
     color: white;
     line-height: 1.1;
@@ -1828,8 +1836,8 @@
   }
 
   .hero-subtitle {
-    font-family: var(--font-sans);
-    font-weight: 400;
+    font-family: 'Basier Square', var(--font-sans);
+    font-weight: 500;
     font-size: clamp(1rem, 2vw, 1.25rem);
     color: white;
     line-height: 1.5;
