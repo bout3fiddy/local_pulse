@@ -137,6 +137,8 @@ Do NOT use link syntax like `[Get Tickets](url)`. The URL renders as a clickable
 ### 3. Venue Goes INSIDE Event Details ONLY
 
 Venue info appears ONLY as a line item in Event Details. Do NOT create a separate venue entity document.
+Format: `- **Venue:** [Venue Name](@venue), Full Street Address`
+Example: `- **Venue:** [TivoliVredenburg](@venue), Vredenburgkade 11, 3511 WC Utrecht`
 
 ### 4. Genre Is Required (Music-Agnostic)
 
@@ -158,25 +160,23 @@ Rules:
 - Never use `0` as a placeholder for unknown pricing. Only include numeric values if they are confirmed.
 - If the price is unknown, use a details-only object (e.g., `{"details": "Check ticketing link for pricing"}`).
 - Keep the entire JSON object on the same line as the Price field.
-Format: `- **Venue:** [Venue Name](@venue), Full Street Address`
-Example: `- **Venue:** [TivoliVredenburg](@venue), Vredenburgkade 11, 3511 WC Utrecht`
 
-### 4. No Subtitles
+### 6. No Subtitles
 
 Do NOT use `### subtitle` syntax. The title alone is sufficient.
 Poster themes, visual descriptions, or taglines should NOT appear as subtitles.
 
-### 5. No Blockquotes
+### 7. No Blockquotes
 
 NEVER use blockquote syntax (`> "text"`). Blockquotes render poorly.
 Integrate any notable quotes naturally into bio paragraphs, or omit them entirely.
 
-### 6. No CTA Buttons
+### 8. No CTA Buttons
 
 Do NOT output `[Get Tickets](url)` or `[Event Page](url)` style buttons.
 All links should be in the Event Details section as info rows.
 
-### 7. Writing Style: Short, Scannable Paragraphs
+### 9. Writing Style: Short, Scannable Paragraphs
 
 **THE GOLDEN RULE: One idea per paragraph. 2-4 sentences max.**
 
@@ -211,7 +211,7 @@ Each paragraph is a SCENE with:
 >
 > After [transition], they gained [recognition]. Their [year] work _[Title]_ [specific impact].
 
-### 8. Event Description: Hook Only
+### 10. Event Description: Hook Only
 
 The main event description should be **2-3 SHORT paragraphs** that:
 
@@ -240,7 +240,7 @@ This is BAD because time and venue are already in Event Details. Don't repeat st
 >
 > Supporting acts complement the program with their relevant expertise or style.
 
-### 9. Spotify Embed Hierarchy (Headliner Only)
+### 11. Spotify Embed Hierarchy (Headliner Only)
 
 If the Context Document includes a `=== HEADLINER ===` section with a Spotify URL:
 
@@ -249,7 +249,7 @@ If the Context Document includes a `=== HEADLINER ===` section with a Spotify UR
 - **Do NOT repeat** the headliner Spotify URL anywhere else (including the headliner entity card).
 - Support performers can include their Spotify URLs **only inside their entity cards**.
 
-### 10. Venue Format with Sub-Venue
+### 12. Venue Format with Sub-Venue
 
 If the venue has a specific room/hall/stage (sub-venue), include it:
 `- **Venue:** [Main Venue](@venue), Sub-venue Name, Address`

@@ -4,12 +4,12 @@ Tests for Ingestion Service Authentication and Authorization
 Purpose:
     Tests for apps/ingestion/api/auth.py covering:
     - authenticate_token: JWT token verification via Supabase
-    - authorize_upload: Email whitelist authorization
+    - authorize_upload: Upload authorization (now allows any authenticated user)
 
 @summary: Authentication and authorization tests for ingestion service
 """
 
-from unittest.mock import MagicMock, Mock, patch
+from unittest.mock import Mock, patch
 
 import pytest
 from fastapi import HTTPException
@@ -202,107 +202,48 @@ async def test_authenticate_token_bearer_case_insensitive() -> None:
 # =============================================================================
 
 
-def test_authorize_upload_allowed_email() -> None:
-    """Whitelisted email passes authorization (no exception)."""
-    from apps.ingestion.api.auth import authorize_upload
-    from apps.ingestion.api.email_whitelist import EmailWhitelistService
-
-    mock_service = MagicMock(spec=EmailWhitelistService)
-    mock_service.get_allowed_emails.return_value = ["allowed@example.com"]
-
-    # Should not raise any exception
-    authorize_upload("allowed@example.com", whitelist_service=mock_service)
-
-
-def test_authorize_upload_denied_email() -> None:
-    """Non-whitelisted email raises 403."""
-    from apps.ingestion.api.auth import authorize_upload
-    from apps.ingestion.api.email_whitelist import EmailWhitelistService
-
-    mock_service = MagicMock(spec=EmailWhitelistService)
-    mock_service.get_allowed_emails.return_value = ["allowed@example.com"]
-
-    with pytest.raises(HTTPException) as exc_info:
-        authorize_upload("denied@example.com", whitelist_service=mock_service)
-
-    assert exc_info.value.status_code == 403
-    assert exc_info.value.detail == AuthErrorMessages.EMAIL_NOT_AUTHORIZED
-
-
-def test_authorize_upload_empty_whitelist() -> None:
-    """Empty whitelist raises 403 with configuration error message."""
-    from apps.ingestion.api.auth import authorize_upload
-    from apps.ingestion.api.email_whitelist import EmailWhitelistService
-
-    mock_service = MagicMock(spec=EmailWhitelistService)
-    mock_service.get_allowed_emails.return_value = []
-
-    with pytest.raises(HTTPException) as exc_info:
-        authorize_upload("any@example.com", whitelist_service=mock_service)
-
-    assert exc_info.value.status_code == 403
-    assert exc_info.value.detail == AuthErrorMessages.UPLOAD_NOT_CONFIGURED
-
-
-def test_authorize_upload_local_mode_bypass() -> None:
-    """LOCAL_MODE=true bypasses authorization check."""
-    from apps.ingestion.api.auth import authorize_upload
-    from apps.ingestion.api.email_whitelist import EmailWhitelistService
-
-    mock_service = MagicMock(spec=EmailWhitelistService)
-    # Even with empty whitelist, LOCAL_MODE should bypass
-    mock_service.get_allowed_emails.return_value = []
-
-    with patch.dict("os.environ", {"LOCAL_MODE": "true"}):
-        # Should not raise any exception
-        authorize_upload("any@example.com", whitelist_service=mock_service)
-        # Service should not be called in LOCAL_MODE
-        mock_service.get_allowed_emails.assert_not_called()
-
-
-def test_authorize_upload_local_mode_false() -> None:
-    """LOCAL_MODE=false does not bypass authorization."""
-    from apps.ingestion.api.auth import authorize_upload
-    from apps.ingestion.api.email_whitelist import EmailWhitelistService
-
-    mock_service = MagicMock(spec=EmailWhitelistService)
-    mock_service.get_allowed_emails.return_value = []
-
-    with patch.dict("os.environ", {"LOCAL_MODE": "false"}, clear=False):
-        with pytest.raises(HTTPException) as exc_info:
-            authorize_upload("any@example.com", whitelist_service=mock_service)
-
-        assert exc_info.value.status_code == 403
-
-
-def test_authorize_upload_uses_global_service_by_default() -> None:
-    """When no whitelist_service provided, uses global service."""
+def test_authorize_upload_allows_any_email() -> None:
+    """Any authenticated email passes authorization (no exception)."""
     from apps.ingestion.api.auth import authorize_upload
 
-    with patch("apps.ingestion.api.auth._email_whitelist_service") as mock_global_service:
-        mock_global_service.get_allowed_emails.return_value = ["user@example.com"]
-
-        # Should not raise, uses global service
-        authorize_upload("user@example.com")
-        mock_global_service.get_allowed_emails.assert_called_once()
+    authorize_upload("allowed@example.com")
 
 
-def test_authorize_upload_multiple_emails_in_whitelist() -> None:
-    """Email in multi-email whitelist passes authorization."""
-    from apps.ingestion.api.auth import authorize_upload
-    from apps.ingestion.api.email_whitelist import EmailWhitelistService
+def test_get_admin_allowlist_parses_json_list() -> None:
+    from apps.ingestion.api import auth as auth_module
 
-    mock_service = MagicMock(spec=EmailWhitelistService)
-    mock_service.get_allowed_emails.return_value = [
-        "first@example.com",
-        "second@example.com",
-        "third@example.com",
-    ]
+    with patch(
+        "apps.ingestion.api.auth.settings.whitelist_users_raw",
+        '["Admin@Example.com", "user@example.com"]',
+    ):
+        auth_module._admin_allowlist_cache = None
+        assert auth_module.get_admin_allowlist() == ["admin@example.com", "user@example.com"]
+        auth_module._admin_allowlist_cache = None
 
-    # All whitelisted emails should pass
-    authorize_upload("first@example.com", whitelist_service=mock_service)
-    authorize_upload("second@example.com", whitelist_service=mock_service)
-    authorize_upload("third@example.com", whitelist_service=mock_service)
+
+def test_get_admin_allowlist_parses_comma_separated() -> None:
+    from apps.ingestion.api import auth as auth_module
+
+    with patch(
+        "apps.ingestion.api.auth.settings.whitelist_users_raw",
+        "admin@example.com, other@example.com",
+    ):
+        auth_module._admin_allowlist_cache = None
+        assert auth_module.get_admin_allowlist() == ["admin@example.com", "other@example.com"]
+        auth_module._admin_allowlist_cache = None
+
+
+def test_is_admin_uploader_matches_allowlist() -> None:
+    from apps.ingestion.api import auth as auth_module
+
+    with patch(
+        "apps.ingestion.api.auth.settings.whitelist_users_raw",
+        '["admin@example.com"]',
+    ):
+        auth_module._admin_allowlist_cache = None
+        assert auth_module.is_admin_uploader("Admin@Example.com") is True
+        assert auth_module.is_admin_uploader("other@example.com") is False
+        auth_module._admin_allowlist_cache = None
 
 
 # =============================================================================

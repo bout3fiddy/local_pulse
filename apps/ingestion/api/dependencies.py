@@ -7,7 +7,6 @@ Purpose:
 This module re-exports from focused modules for backward compatibility:
 - auth.py: Authentication and authorization
 - config.py: Configuration dataclasses
-- email_whitelist.py: Email whitelist service
 - state.py: App state management
 
 Authentication uses Supabase JWT tokens verified via the Supabase client.
@@ -18,14 +17,10 @@ Authentication uses Supabase JWT tokens verified via the Supabase client.
 from apps.ingestion.api.auth import (
     authenticate_token,
     authorize_upload,
-    get_email_whitelist_service,
     verify_firebase_token,
     verify_upload_token,
 )
 from apps.ingestion.api.config import CombinedConfig
-
-# Re-export EmailWhitelistService from email_whitelist module
-from apps.ingestion.api.email_whitelist import EmailWhitelistService
 
 # Re-export state management functions
 from apps.ingestion.api.state import (
@@ -42,9 +37,6 @@ from apps.ingestion.core.database import get_database_pool
 __all__ = [
     # Config
     "CombinedConfig",
-    # Email whitelist
-    "EmailWhitelistService",
-    "get_email_whitelist_service",
     # Auth
     "authenticate_token",
     "authorize_upload",

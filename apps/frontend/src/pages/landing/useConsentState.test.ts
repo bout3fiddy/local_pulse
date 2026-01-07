@@ -1,10 +1,25 @@
 import { createRoot } from 'solid-js';
+import type { AnalyticsLevel, ConsentPreferences } from '@/lib/consentTypes';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useConsentState } from './useConsentState';
 
+const CONSENT_TIMESTAMP = '2025-01-01T00:00:00.000Z';
 const buildConsentPreferencesMock = vi.hoisted(() =>
-  vi.fn((analytics: string) => ({ analytics }))
+  vi.fn(
+    (analytics: AnalyticsLevel): ConsentPreferences => ({
+      version: 2,
+      timestamp: CONSENT_TIMESTAMP,
+      essential: true,
+      analytics,
+    })
+  )
 );
+const makeConsent = (analytics: AnalyticsLevel): ConsentPreferences => ({
+  version: 2,
+  timestamp: CONSENT_TIMESTAMP,
+  essential: true,
+  analytics,
+});
 const loadConsentPreferencesMock = vi.hoisted(() => vi.fn());
 const writeConsentPreferencesMock = vi.hoisted(() => vi.fn());
 const clearAnonIdMock = vi.hoisted(() => vi.fn());
@@ -13,9 +28,9 @@ const showErrorMock = vi.hoisted(() => vi.fn());
 const showSuccessMock = vi.hoisted(() => vi.fn());
 
 vi.mock('@/lib/consent', () => ({
-  buildConsentPreferences: (analytics: string) => buildConsentPreferencesMock(analytics),
+  buildConsentPreferences: (analytics: AnalyticsLevel) => buildConsentPreferencesMock(analytics),
   loadConsentPreferences: () => loadConsentPreferencesMock(),
-  writeConsentPreferences: (prefs: { analytics: string }) => writeConsentPreferencesMock(prefs),
+  writeConsentPreferences: (prefs: ConsentPreferences) => writeConsentPreferencesMock(prefs),
   clearAnonId: () => clearAnonIdMock(),
 }));
 
@@ -48,7 +63,7 @@ describe('useConsentState', () => {
   });
 
   it('hydrates stored preferences without showing the banner', async () => {
-    loadConsentPreferencesMock.mockResolvedValueOnce({ analytics: 'full' });
+    loadConsentPreferencesMock.mockResolvedValueOnce(makeConsent('full'));
     let state!: ReturnType<typeof useConsentState>;
     let dispose = () => {};
 
@@ -94,12 +109,12 @@ describe('useConsentState', () => {
     });
 
     state.handleConsentOpenChange(true);
-    state.handleConsentSave({ analytics: 'none' });
+    state.handleConsentSave(makeConsent('none'));
 
     await flushPromises();
 
     expect(buildConsentPreferencesMock).toHaveBeenCalledWith('none');
-    expect(writeConsentPreferencesMock).toHaveBeenCalledWith({ analytics: 'none' });
+    expect(writeConsentPreferencesMock).toHaveBeenCalledWith(makeConsent('none'));
     expect(deleteAnalyticsDataMock).toHaveBeenCalledWith('anon-1');
     expect(state.showConsentModal()).toBe(false);
     expect(state.showConsentBanner()).toBe(false);

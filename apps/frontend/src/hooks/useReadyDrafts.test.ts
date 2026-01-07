@@ -78,7 +78,7 @@ describe('useReadyDrafts', () => {
   it('does not poll when unauthenticated', async () => {
     fetchDraftsMock.mockResolvedValue([]);
     getAccessTokenMock.mockReturnValue(null);
-    const setIntervalSpy = vi.spyOn(global, 'setInterval');
+    const setIntervalSpy = vi.spyOn(globalThis, 'setInterval');
 
     await new Promise<void>((resolve) => {
       createRoot(async (dispose) => {

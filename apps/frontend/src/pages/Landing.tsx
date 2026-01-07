@@ -205,8 +205,8 @@ function Landing() {
   createEffect(() => {
     if (!user()) {
       setActiveTab('all');
-      setSessionLikedIds(new Set());
-      setSessionUnlikedIds(new Set());
+      setSessionLikedIds(new Set<string>());
+      setSessionUnlikedIds(new Set<string>());
     }
   });
 
