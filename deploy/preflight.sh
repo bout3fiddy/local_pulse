@@ -83,7 +83,7 @@ check_gcloud_auth() {
 check_secret_exists() {
     local secret_name="$1"
     if $secrets_cache_loaded; then
-        if [[ "\n${secrets_cache}\n" == *$'\n'"${secret_name}"$'\n'* ]]; then
+        if printf '%s\n' "$secrets_cache" | grep -Fxq "$secret_name"; then
             return 0
         fi
         return 1
