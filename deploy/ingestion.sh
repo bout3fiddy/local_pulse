@@ -3,6 +3,7 @@ set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/config.sh"
+trap cleanup_docker EXIT
 
 if [ -z "${SKIP_PREFLIGHT:-}" ]; then
   "${SCRIPT_DIR}/preflight.sh" --ingestion
@@ -41,6 +42,3 @@ echo "✅ Ingestion API deployed!"
 echo "   Auth: Public endpoint with WHITELIST_USERS for unlimited uploads"
 
 echo ""
-echo "🧹 Cleaning up local Docker resources..."
-docker image prune -af --filter "label!=keep"
-docker builder prune -af

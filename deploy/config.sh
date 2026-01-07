@@ -90,3 +90,21 @@ print_config() {
     echo "GCS_BUCKET:     ${GCS_BUCKET_NAME}"
     echo "=========================================="
 }
+
+# =============================================================================
+# Aggressive Docker cleanup (always run after deploy scripts)
+# =============================================================================
+cleanup_docker() {
+    set +e
+    echo ""
+    echo "🧹 Cleaning up local Docker resources..."
+    if command -v docker >/dev/null 2>&1; then
+        containers=$(docker ps -aq 2>/dev/null)
+        if [ -n "$containers" ]; then
+            docker rm -f $containers >/dev/null 2>&1
+        fi
+        docker image prune -af --filter "label!=keep" >/dev/null 2>&1
+        docker builder prune -af >/dev/null 2>&1
+        docker buildx prune -af >/dev/null 2>&1
+    fi
+}

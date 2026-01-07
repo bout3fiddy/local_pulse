@@ -3,6 +3,7 @@ set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/config.sh"
+trap cleanup_docker EXIT
 
 if [ -z "${SKIP_PREFLIGHT:-}" ]; then
   "${SCRIPT_DIR}/preflight.sh" --model-service
@@ -53,6 +54,3 @@ gcloud run services add-iam-policy-binding ${SERVICE_NAME} \
   --quiet || echo "Note: IAM binding may already exist"
 
 echo ""
-echo "🧹 Cleaning up local Docker resources..."
-docker image prune -af --filter "label!=keep"
-docker builder prune -af

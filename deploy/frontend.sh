@@ -3,6 +3,7 @@ set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/config.sh"
+trap cleanup_docker EXIT
 
 if [ -z "${SKIP_PREFLIGHT:-}" ]; then
   "${SCRIPT_DIR}/preflight.sh" --frontend
@@ -40,6 +41,3 @@ gcloud run deploy ${SERVICE_NAME} \
 echo "✅ Frontend deployed (min-instances=1)"
 
 echo ""
-echo "🧹 Cleaning up local Docker resources..."
-docker image prune -af --filter "label!=keep"
-docker builder prune -af
