@@ -261,11 +261,38 @@ class TestCompilerRepository:
         )
 
         assert conn.transaction.called
-        assert conn.execute.await_count == 3
+        assert conn.execute.await_count == 4
         executed_queries = [call_args[0][0] for call_args in conn.execute.call_args_list]
         assert any("compiled_pulse_script" in query for query in executed_queries)
         assert any("search_blob" in query for query in executed_queries)
         assert any("SET status" in query for query in executed_queries)
+        assert any("UPDATE poster_drafts" in query for query in executed_queries)
+
+    @pytest.mark.asyncio
+    async def test_store_compilation_result_calls_status_updater(
+        self, mock_pool: MagicMock
+    ) -> None:
+        """Compilation should delegate status updates to StatusUpdater."""
+        poster_id = "test-poster-id"
+        pulse_script = "# Pulse Script"
+        search_blob = {"title": "Concert", "venue_city": "Amsterdam"}
+        conn = mock_pool.acquire.return_value.__aenter__.return_value
+        conn.fetchrow.return_value = {"venue_data": None}
+
+        status_updater = MagicMock()
+        status_updater.update_poster_status_with_conn = AsyncMock()
+        repository = CompilerRepository(mock_pool, status_updater=status_updater)
+
+        await repository.store_compilation_result(
+            poster_id,
+            pulse_script,
+            search_blob,
+            status="compiled",
+        )
+
+        status_updater.update_poster_status_with_conn.assert_awaited_once_with(
+            conn, poster_id, "compiled"
+        )
 
     # --- Tests for store_search_blob ---
 
