@@ -34,6 +34,7 @@ def deduplicate_datetimes_by_date(datetimes: list[Any]) -> list[Any]:
             else:
                 continue
         except (AttributeError, TypeError):
+            # Ignore malformed datetime-like values.
             continue
 
         if date_key not in date_map or dt < date_map[date_key]:
@@ -166,6 +167,7 @@ def parse_event_datetimes(search_blob: dict[str, Any]) -> list[datetime] | None:
                 dt_value = dt_value.astimezone(DEFAULT_TZ)
             converted_datetimes.append(dt_value)
         except (ValueError, TypeError):
+            # Skip values that aren't parseable datetimes.
             continue
 
     if not converted_datetimes:

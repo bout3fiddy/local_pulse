@@ -2,6 +2,7 @@
 
 import json
 import logging
+from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -40,6 +41,111 @@ async def require_poster_owner(poster_id: str, user_email: str) -> None:
     can_edit = await db.verify_poster_ownership(poster_id, user_email)
     if not can_edit:
         raise HTTPException(status_code=403, detail=OWNERSHIP_ERROR_MESSAGE)
+
+
+def _parse_search_blob(raw_value: Any, *, poster_id: str) -> dict[str, Any] | None:
+    if isinstance(raw_value, dict):
+        return raw_value
+    if isinstance(raw_value, str):
+        try:
+            parsed = json.loads(raw_value)
+        except json.JSONDecodeError as exc:
+            logger.warning(
+                "Failed to parse search_blob for poster_id=%s: %s",
+                poster_id,
+                exc,
+            )
+            return None
+        return parsed if isinstance(parsed, dict) else None
+    return None
+
+
+def _extract_event_date(search_blob: dict[str, Any] | None) -> str | None:
+    if not search_blob:
+        return None
+    event_date = search_blob.get("event_datetime")
+    if event_date:
+        return event_date
+    event_datetimes = search_blob.get("event_datetimes")
+    if isinstance(event_datetimes, list):
+        for value in event_datetimes:
+            if value:
+                return value
+    return None
+
+
+def _build_poster_summary(
+    row: dict[str, Any], search_blob: dict[str, Any] | None, event_date: str | None
+) -> dict[str, Any]:
+    return {
+        "poster_id": str(row["poster_id"]),
+        "poster_url": db.get_poster_url(row["file_path"]) if row["file_path"] else None,
+        "title": search_blob.get("title") if search_blob else None,
+        "venue_name": search_blob.get("venue_name") if search_blob else None,
+        "venue_city": search_blob.get("venue_city") if search_blob else None,
+        "event_date": event_date,
+        "status": row["status"],
+        "created_at": row["created_at"].isoformat() if row["created_at"] else None,
+    }
+
+
+def _build_poster_status_payload(row: dict[str, Any], poster_id: str) -> dict[str, Any]:
+    status = row["status"]
+    is_ready = status in ("enriched", "compiled")
+    is_processing = status == "pending_enrichment"
+    is_rejected = row["is_safe"] is False
+    is_failed = status == "failed"
+    published = row.get("published", True)
+
+    return {
+        "poster_id": poster_id,
+        "status": status,
+        "is_ready": is_ready,
+        "is_processing": is_processing,
+        "is_rejected": is_rejected,
+        "rejection_reason": row["rejection_reason"] if is_rejected else None,
+        "is_failed": is_failed,
+        "failed_reason": row["failed_reason"] if is_failed else None,
+        "title": row["title"],
+        "published": published,
+    }
+
+
+def _build_pulse_script_update(
+    *,
+    sanitized_script: str,
+    poster_id: str,
+    user_email: str,
+    search_blob: dict[str, Any] | None,
+) -> tuple[str, tuple[Any, ...]]:
+    has_valid_search_blob = bool(search_blob and search_blob.get("title"))
+    if has_valid_search_blob:
+        return (
+            """
+            UPDATE posters
+            SET compiled_pulse_script = $1,
+                search_blob = $2::jsonb,
+                published = TRUE,
+                last_edited_by = $3,
+                last_edited_at = NOW(),
+                updated_at = NOW()
+            WHERE poster_id = $4
+            """,
+            (sanitized_script, json.dumps(search_blob), user_email, poster_id),
+        )
+
+    return (
+        """
+        UPDATE posters
+        SET compiled_pulse_script = $1,
+            published = TRUE,
+            last_edited_by = $2,
+            last_edited_at = NOW(),
+            updated_at = NOW()
+        WHERE poster_id = $3
+        """,
+        (sanitized_script, user_email, poster_id),
+    )
 
 
 @router.get("/api/poster/{poster_id}/can-edit")
@@ -107,49 +213,11 @@ async def get_my_posters(user_email: str = Depends(verify_auth_token)) -> JSONRe
 
             posters = []
             for row in rows:
-                search_blob = row.get("search_blob")
-                if isinstance(search_blob, str):
-                    try:
-                        search_blob = json.loads(search_blob)
-                    except json.JSONDecodeError as e:
-                        logger.warning(
-                            "Failed to parse search_blob for poster_id=%s: %s",
-                            row["poster_id"],
-                            e,
-                        )
-                        search_blob = None
-
-                event_date = None
-                if isinstance(search_blob, dict):
-                    event_date = search_blob.get("event_datetime")
-                    if not event_date:
-                        event_datetimes = search_blob.get("event_datetimes")
-                        if isinstance(event_datetimes, list):
-                            for value in event_datetimes:
-                                if value:
-                                    event_date = value
-                                    break
-
-                posters.append(
-                    {
-                        "poster_id": str(row["poster_id"]),
-                        "poster_url": db.get_poster_url(row["file_path"])
-                        if row["file_path"]
-                        else None,
-                        "title": search_blob.get("title")
-                        if isinstance(search_blob, dict)
-                        else None,
-                        "venue_name": search_blob.get("venue_name")
-                        if isinstance(search_blob, dict)
-                        else None,
-                        "venue_city": search_blob.get("venue_city")
-                        if isinstance(search_blob, dict)
-                        else None,
-                        "event_date": event_date,
-                        "status": row["status"],
-                        "created_at": row["created_at"].isoformat() if row["created_at"] else None,
-                    }
-                )
+                row_dict = dict(row)
+                poster_id = str(row_dict["poster_id"])
+                search_blob = _parse_search_blob(row_dict.get("search_blob"), poster_id=poster_id)
+                event_date = _extract_event_date(search_blob)
+                posters.append(_build_poster_summary(row_dict, search_blob, event_date))
 
             return JSONResponse(content=posters)
     except Exception as e:
@@ -204,27 +272,8 @@ async def get_poster_status(
             if row["uploaded_by"] != user_email:
                 raise HTTPException(status_code=403, detail="Not authorized to view this poster")
 
-            status = row["status"]
-            is_ready = status in ("enriched", "compiled")
-            is_processing = status == "pending_enrichment"
-            is_rejected = row["is_safe"] is False
-            is_failed = status == "failed"
-            published = row.get("published", True)
-
-            return JSONResponse(
-                content={
-                    "poster_id": poster_id,
-                    "status": status,
-                    "is_ready": is_ready,
-                    "is_processing": is_processing,
-                    "is_rejected": is_rejected,
-                    "rejection_reason": row["rejection_reason"] if is_rejected else None,
-                    "is_failed": is_failed,
-                    "failed_reason": row["failed_reason"] if is_failed else None,
-                    "title": row["title"],
-                    "published": published,
-                }
-            )
+            payload = _build_poster_status_payload(dict(row), poster_id)
+            return JSONResponse(content=payload)
     except HTTPException:
         raise
     except Exception as e:
@@ -328,48 +377,29 @@ async def update_pulse_script(
         search_blob = extract_search_blob(sanitized_script)
         has_valid_search_blob = bool(search_blob and search_blob.get("title"))
 
+        update_query, params = _build_pulse_script_update(
+            sanitized_script=sanitized_script,
+            poster_id=poster_id,
+            user_email=user_email,
+            search_blob=search_blob,
+        )
+
         async with db.pool.acquire() as conn:
-            if has_valid_search_blob:
-                # Update both pulse script and search_blob
-                await conn.execute(
-                    """
-                    UPDATE posters
-                    SET compiled_pulse_script = $1,
-                        search_blob = $2::jsonb,
-                        published = TRUE,
-                        last_edited_by = $3,
-                        last_edited_at = NOW(),
-                        updated_at = NOW()
-                    WHERE poster_id = $4
-                    """,
-                    sanitized_script,
-                    json.dumps(search_blob),
-                    user_email,
-                    poster_id,
-                )
-                logger.info(
-                    f"✅ Updated Pulse Script + search_blob for poster {poster_id} by {user_email}"
-                )
-            else:
-                # Update only pulse script, preserve existing search_blob
-                await conn.execute(
-                    """
-                    UPDATE posters
-                    SET compiled_pulse_script = $1,
-                        published = TRUE,
-                        last_edited_by = $2,
-                        last_edited_at = NOW(),
-                        updated_at = NOW()
-                    WHERE poster_id = $3
-                    """,
-                    sanitized_script,
-                    user_email,
-                    poster_id,
-                )
-                logger.warning(
-                    f"⚠️  Updated Pulse Script for poster {poster_id} by {user_email}, "
-                    "but preserved existing search_blob (extraction failed to find title)"
-                )
+            await conn.execute(update_query, *params)
+
+        if has_valid_search_blob:
+            logger.info(
+                "✅ Updated Pulse Script + search_blob for poster %s by %s",
+                poster_id,
+                user_email,
+            )
+        else:
+            logger.warning(
+                "⚠️  Updated Pulse Script for poster %s by %s, "
+                "but preserved existing search_blob (extraction failed to find title)",
+                poster_id,
+                user_email,
+            )
 
         return JSONResponse(content={"status": "success", "poster_id": poster_id})
 

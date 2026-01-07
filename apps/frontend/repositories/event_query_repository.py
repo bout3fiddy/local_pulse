@@ -11,6 +11,73 @@ from apps.frontend.constants import (
     TEXT_SEARCH_CONFIG,
 )
 
+FETCH_EVENT_ROWS_QUERY = """
+    SELECT
+        p.poster_id,
+        p.file_path,
+        p.overall_theme,
+        p.atmosphere,
+        p.enriched_at,
+        p.search_blob,
+        v.is_safe,
+        v.rejection_reason,
+        v.rejection_details,
+        event_dates.next_event_datetime,
+        event_dates.last_event_datetime
+    FROM posters p
+    LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
+    LEFT JOIN LATERAL (
+        SELECT
+            MIN(dt) FILTER (WHERE dt >= NOW()) AS next_event_datetime,
+            MAX(dt) FILTER (WHERE dt < NOW()) AS last_event_datetime
+        FROM (
+            SELECT NULLIF(p.search_blob->>'event_datetime', '')::timestamptz AS dt
+            UNION ALL
+            SELECT NULLIF(value, '')::timestamptz
+            FROM jsonb_array_elements_text(
+                CASE
+                    WHEN jsonb_typeof(p.search_blob->'event_datetimes') = 'array'
+                    THEN p.search_blob->'event_datetimes'
+                    ELSE '[]'::jsonb
+                END
+            ) AS value
+        ) AS dates
+    ) AS event_dates ON TRUE
+    WHERE p.status = 'compiled'
+        AND p.search_blob IS NOT NULL
+        AND (v.is_safe IS NULL OR v.is_safe = true)
+        AND p.published = TRUE
+        AND ($1::text IS NULL OR LOWER(p.search_blob->>'venue_city') = $1)
+        AND ($2::text IS NULL OR LOWER(p.search_blob->>'venue_name') = $2)
+        AND ($3::text IS NULL OR LOWER(p.search_blob->>'event_type') = $3)
+        AND (
+            $4::text[] IS NULL
+            OR EXISTS (
+                SELECT 1
+                FROM jsonb_array_elements_text(p.search_blob->'genre_tags') AS tag
+                WHERE LOWER(tag) = ANY($4)
+            )
+        )
+    ORDER BY
+        CASE
+            WHEN event_dates.next_event_datetime IS NULL
+                AND event_dates.last_event_datetime IS NULL THEN 0
+            WHEN event_dates.next_event_datetime IS NOT NULL THEN 0
+            ELSE 1
+        END,
+        CASE
+            WHEN event_dates.next_event_datetime IS NOT NULL
+                THEN event_dates.next_event_datetime
+        END ASC NULLS LAST,
+        CASE
+            WHEN event_dates.next_event_datetime IS NULL
+                THEN event_dates.last_event_datetime
+        END DESC NULLS LAST,
+        p.enriched_at DESC NULLS LAST
+    LIMIT $5
+    OFFSET $6
+"""
+
 
 class EventQueryRepository:
     """Read-only repository for event data queries."""
@@ -45,76 +112,9 @@ class EventQueryRepository:
         venue: str | None,
         genre_tags: list[str] | None,
     ) -> list[asyncpg.Record]:
-        query = """
-            SELECT
-                p.poster_id,
-                p.file_path,
-                p.overall_theme,
-                p.atmosphere,
-                p.enriched_at,
-                p.search_blob,
-                v.is_safe,
-                v.rejection_reason,
-                v.rejection_details,
-                event_dates.next_event_datetime,
-                event_dates.last_event_datetime
-            FROM posters p
-            LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
-            LEFT JOIN LATERAL (
-                SELECT
-                    MIN(dt) FILTER (WHERE dt >= NOW()) AS next_event_datetime,
-                    MAX(dt) FILTER (WHERE dt < NOW()) AS last_event_datetime
-                FROM (
-                    SELECT NULLIF(p.search_blob->>'event_datetime', '')::timestamptz AS dt
-                    UNION ALL
-                    SELECT NULLIF(value, '')::timestamptz
-                    FROM jsonb_array_elements_text(
-                        CASE
-                            WHEN jsonb_typeof(p.search_blob->'event_datetimes') = 'array'
-                            THEN p.search_blob->'event_datetimes'
-                            ELSE '[]'::jsonb
-                        END
-                    ) AS value
-                ) AS dates
-            ) AS event_dates ON TRUE
-            WHERE p.status = 'compiled'
-                AND p.search_blob IS NOT NULL
-                AND (v.is_safe IS NULL OR v.is_safe = true)
-                AND p.published = TRUE
-                AND ($1::text IS NULL OR LOWER(p.search_blob->>'venue_city') = $1)
-                AND ($2::text IS NULL OR LOWER(p.search_blob->>'venue_name') = $2)
-                AND ($3::text IS NULL OR LOWER(p.search_blob->>'event_type') = $3)
-                AND (
-                    $4::text[] IS NULL
-                    OR EXISTS (
-                        SELECT 1
-                        FROM jsonb_array_elements_text(p.search_blob->'genre_tags') AS tag
-                        WHERE LOWER(tag) = ANY($4)
-                    )
-                )
-            ORDER BY
-                CASE
-                    WHEN event_dates.next_event_datetime IS NULL
-                        AND event_dates.last_event_datetime IS NULL THEN 0
-                    WHEN event_dates.next_event_datetime IS NOT NULL THEN 0
-                    ELSE 1
-                END,
-                CASE
-                    WHEN event_dates.next_event_datetime IS NOT NULL
-                        THEN event_dates.next_event_datetime
-                END ASC NULLS LAST,
-                CASE
-                    WHEN event_dates.next_event_datetime IS NULL
-                        THEN event_dates.last_event_datetime
-                END DESC NULLS LAST,
-                p.enriched_at DESC NULLS LAST
-            LIMIT $5
-            OFFSET $6
-        """
-
         async with self._pool.acquire() as conn:
             return await conn.fetch(
-                query,
+                FETCH_EVENT_ROWS_QUERY,
                 city,
                 venue,
                 event_type,

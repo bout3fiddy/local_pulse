@@ -27,6 +27,7 @@ import { useEventExpansion } from './landing/useEventExpansion';
 import { useEventPrefetch } from './landing/useEventPrefetch';
 import { usePublishFlow } from './landing/usePublishFlow';
 import { createEventHoverPrefetcher } from '@/lib/prefetch/eventExpansion';
+import { formatEventType } from '@/utils/event';
 
 const INITIAL_PREFETCH_COUNT = 8;
 const EVENTS_PAGE_LIMIT = 50;
@@ -39,6 +40,23 @@ const MAX_EVENT_TYPE_TABS = 4;
 
 const loadEventExpansion = () => import('@/components/EventExpansion');
 const EventExpansion = lazy(loadEventExpansion);
+
+function buildEventTypeTabs(events: EventsResponse['events'], limit: number): EventTypeTab[] {
+  const counts = new Map<string, number>();
+  for (const event of events) {
+    if (event.event_type) {
+      counts.set(event.event_type, (counts.get(event.event_type) || 0) + 1);
+    }
+  }
+
+  return [...counts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, limit)
+    .map(([type]) => ({
+      type,
+      label: formatEventType(type) ?? type,
+    }));
+}
 
 function Landing() {
   const { user, profile, initialized } = useAuth();
@@ -212,26 +230,7 @@ function Landing() {
   );
 
   const topEventTypeTabs = createMemo((): EventTypeTab[] => {
-    const counts = new Map<string, number>();
-    for (const event of baselineEvents()) {
-      if (event.event_type) {
-        counts.set(event.event_type, (counts.get(event.event_type) || 0) + 1);
-      }
-    }
-
-    // Sort by count descending and take top N
-    const sorted = [...counts.entries()]
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, MAX_EVENT_TYPE_TABS);
-
-    // Format labels: "dj_set" -> "DJ Set", "club_night" -> "Club Night"
-    return sorted.map(([type]) => ({
-      type,
-      label: type
-        .split('_')
-        .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-        .join(' '),
-    }));
+    return buildEventTypeTabs(baselineEvents(), MAX_EVENT_TYPE_TABS);
   });
 
   const baselineLoading = createMemo(() => isLoading());

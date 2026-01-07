@@ -100,6 +100,26 @@ class UploadAvatarResponse(BaseModel):
     avatar_url: str
 
 
+def _resolve_avatar_update(request: UpdateProfileRequest, user_id: str) -> tuple[str | None, bool]:
+    # Check if avatar_path was explicitly provided in the request
+    # This distinguishes between "not provided" (keep existing) vs "explicitly null" (clear avatar)
+    avatar_explicitly_provided = "avatar_path" in request.model_fields_set
+    validated_avatar_path = validate_avatar_path_ownership(request.avatar_path, user_id)
+    clear_avatar = avatar_explicitly_provided and validated_avatar_path is None
+    return validated_avatar_path, clear_avatar
+
+
+def _build_profile_response(
+    profile: dict[str, Any], avatar_url: str | None, cities: list[str]
+) -> dict[str, Any]:
+    return {
+        "display_name": profile.get("display_name"),
+        "avatar_url": avatar_url,
+        "avatar_path": profile.get("avatar_url"),
+        "cities": cities,
+    }
+
+
 @router.get("/api/users/me")
 async def get_current_user_profile(
     user: dict = Depends(get_current_user),  # noqa: B008
@@ -152,17 +172,7 @@ async def update_user_profile(
 ) -> dict[str, Any]:
     """Update the current user's profile and onboarding metadata."""
     try:
-        # Check if avatar_path was explicitly provided in the request
-        # This distinguishes between "not provided" (keep existing) vs "explicitly null" (clear avatar)
-        avatar_explicitly_provided = "avatar_path" in request.model_fields_set
-
-        # Validate avatar_path belongs to authenticated user to prevent IDOR
-        validated_avatar_path = validate_avatar_path_ownership(request.avatar_path, user["id"])
-
-        # Determine if we should clear the avatar:
-        # - avatar_path was explicitly provided AND
-        # - avatar_path is None (user wants to remove avatar)
-        clear_avatar = avatar_explicitly_provided and validated_avatar_path is None
+        validated_avatar_path, clear_avatar = _resolve_avatar_update(request, user["id"])
 
         profile = await db.create_or_update_profile(
             user_id=user["id"],
@@ -182,12 +192,7 @@ async def update_user_profile(
                 AVATAR_SIGNED_URL_TTL_SECONDS,
             )
 
-        return {
-            "display_name": profile.get("display_name"),
-            "avatar_url": avatar_url,
-            "avatar_path": profile.get("avatar_url"),
-            "cities": request.cities,
-        }
+        return _build_profile_response(profile, avatar_url, request.cities)
 
     except HTTPException:
         raise  # Re-raise HTTP exceptions (e.g., 403 from avatar validation)

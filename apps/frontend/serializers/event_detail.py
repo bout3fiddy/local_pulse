@@ -27,11 +27,8 @@ LOCAL_TZ = ZoneInfo(DEFAULT_TZ)
 UTC_TZ = ZoneInfo("UTC")
 
 
-def build_mock_event_detail(poster_id: str) -> EventDetail:
-    """Return mock event detail for visual testing."""
-    now = datetime.now(LOCAL_TZ)
-
-    poster = Poster(
+def _build_mock_poster(poster_id: str, now: datetime) -> Poster:
+    return Poster(
         poster_id=poster_id,
         file_path="/mock/poster.jpg",
         status="compiled",
@@ -51,7 +48,9 @@ def build_mock_event_detail(poster_id: str) -> EventDetail:
         compiled_pulse_script=None,
     )
 
-    event = Event(
+
+def _build_mock_event(poster_id: str, now: datetime) -> Event:
+    return Event(
         event_id=poster_id,
         title="Visual Test Event",
         description="This is a mock event for visual testing.",
@@ -72,9 +71,13 @@ def build_mock_event_detail(poster_id: str) -> EventDetail:
         is_postponed=False,
     )
 
+
+def build_mock_event_detail(poster_id: str) -> EventDetail:
+    """Return mock event detail for visual testing."""
+    now = datetime.now(LOCAL_TZ)
     return EventDetail(
-        poster=poster,
-        event=event,
+        poster=_build_mock_poster(poster_id, now),
+        event=_build_mock_event(poster_id, now),
         performers=[],
         venue=None,
         poster_url="/api/posters/mock-poster.jpg",
@@ -168,6 +171,42 @@ def _normalize_event_datetimes(value: Any | None) -> list[datetime] | None:
 
     deduped = deduplicate_datetimes_by_date(converted_datetimes) if converted_datetimes else None
     return sorted(deduped) if deduped else None
+
+
+def _normalize_spotify_payload(spotify: Any, *, is_venue_or_event: bool) -> dict[str, Any] | None:
+    if not isinstance(spotify, dict):
+        return None
+
+    spotify_url = spotify.get("url")
+    has_url = bool(spotify_url and isinstance(spotify_url, str) and spotify_url.strip())
+
+    top_tracks = spotify.get("top_tracks", [])
+    if isinstance(top_tracks, dict):
+        top_tracks = top_tracks.get("tracks", [])
+    albums = spotify.get("albums", [])
+    if isinstance(albums, dict):
+        albums = albums.get("items", [])
+    followers = spotify.get("followers", 0)
+    if isinstance(followers, dict):
+        followers = followers.get("total", 0)
+    popularity = spotify.get("popularity", 0)
+
+    tracks_count = len(top_tracks) if isinstance(top_tracks, list) else 0
+    albums_count = len(albums) if isinstance(albums, list) else 0
+    followers_int = safe_int(followers, default=0)
+    popularity_int = safe_int(popularity, default=0)
+
+    has_tracks = tracks_count > 0
+    has_albums = albums_count > 0
+    has_sufficient_followers = (
+        followers_int >= SPOTIFY_MIN_FOLLOWERS and popularity_int >= SPOTIFY_MIN_POPULARITY
+    )
+    has_valid_content = has_url or has_tracks or has_albums or has_sufficient_followers
+
+    if not has_valid_content or is_venue_or_event:
+        return None
+
+    return spotify
 
 
 def _normalize_search_blob(row: asyncpg.Record) -> dict[str, Any]:
@@ -299,41 +338,16 @@ def _build_entities(entity_rows: list[asyncpg.Record]) -> list[Entity]:
     for row in entity_rows:
         social_media = parse_json_field(row.get("social_media_text"))
         google_places = parse_json_field(row.get("google_places_text"))
-        spotify = parse_json_field(row.get("spotify_text"))
         google_kg = parse_json_field(row.get("google_kg_text"))
 
         entity_type_normalized = row["entity_type"].lower()
         is_venue_or_event = "venue" in entity_type_normalized or "event" in entity_type_normalized
 
-        if isinstance(spotify, dict):
-            spotify_url = spotify.get("url")
-            has_url = bool(spotify_url and isinstance(spotify_url, str) and spotify_url.strip())
-
-            top_tracks = spotify.get("top_tracks", [])
-            if isinstance(top_tracks, dict):
-                top_tracks = top_tracks.get("tracks", [])
-            albums = spotify.get("albums", [])
-            if isinstance(albums, dict):
-                albums = albums.get("items", [])
-            followers = spotify.get("followers", 0)
-            if isinstance(followers, dict):
-                followers = followers.get("total", 0)
-            popularity = spotify.get("popularity", 0)
-
-            tracks_count = len(top_tracks) if isinstance(top_tracks, list) else 0
-            albums_count = len(albums) if isinstance(albums, list) else 0
-            followers_int = safe_int(followers, default=0)
-            popularity_int = safe_int(popularity, default=0)
-
-            has_tracks = tracks_count > 0
-            has_albums = albums_count > 0
-            has_sufficient_followers = (
-                followers_int >= SPOTIFY_MIN_FOLLOWERS and popularity_int >= SPOTIFY_MIN_POPULARITY
-            )
-            has_valid_content = has_url or has_tracks or has_albums or has_sufficient_followers
-
-            if not has_valid_content or is_venue_or_event:
-                spotify = None
+        spotify_raw = parse_json_field(row.get("spotify_text"))
+        spotify = _normalize_spotify_payload(
+            spotify_raw,
+            is_venue_or_event=is_venue_or_event,
+        )
 
         entities.append(
             Entity(
@@ -346,7 +360,7 @@ def _build_entities(entity_rows: list[asyncpg.Record]) -> list[Entity]:
                 event_role=row.get("event_role"),
                 social_media=social_media if isinstance(social_media, dict) else None,
                 google_places=google_places if isinstance(google_places, dict) else None,
-                spotify=spotify if isinstance(spotify, dict) else None,
+                spotify=spotify,
                 google_kg=google_kg if isinstance(google_kg, dict) else None,
                 enriched_at=row.get("enriched_at"),
             )
