@@ -1,7 +1,7 @@
 import { createSignal, Show } from 'solid-js';
 import { A } from '@solidjs/router';
 import { Button, ErrorMessage, Input } from '@/components/ui';
-import { AppleIcon, GoogleIcon, SpotifyIcon } from '@/components/icons';
+import { GoogleIcon, SpotifyIcon } from '@/components/icons';
 import { signInWithMagicLink } from '@/stores/auth';
 import { useOAuthSignIn } from '@/hooks/useOAuthSignIn';
 
@@ -110,15 +110,6 @@ function AuthPanel(props: AuthPanelProps) {
             aria-label="Sign in with Spotify"
           >
             <SpotifyIcon class="auth-provider-icon-svg" />
-          </button>
-          <button
-            type="button"
-            class="auth-provider-icon-btn auth-provider-icon-btn--apple"
-            onClick={() => handleOAuth('apple')}
-            disabled={loading() || signingIn() !== null}
-            aria-label="Sign in with Apple"
-          >
-            <AppleIcon class="auth-provider-icon-svg" />
           </button>
         </div>
       </Show>

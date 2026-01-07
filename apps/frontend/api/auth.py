@@ -46,3 +46,25 @@ async def verify_auth_token(
         raise HTTPException(
             status_code=401, detail="Invalid or expired token. Please sign in again."
         ) from e
+
+
+async def get_optional_user_email(
+    authorization: str | None = Header(None, alias="Authorization"),
+) -> str | None:
+    """
+    Best-effort auth that returns None when token is missing or invalid.
+
+    Used for endpoints that are public but may reveal additional data to owners.
+    """
+    if not authorization:
+        return None
+
+    try:
+        user = await get_current_user(authorization)
+        email = user.get("email")
+        if not email:
+            return None
+        return email.lower().strip()
+    except Exception:
+        # Optional auth: invalid tokens should not block public endpoints.
+        return None

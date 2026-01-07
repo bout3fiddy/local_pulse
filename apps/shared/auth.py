@@ -9,8 +9,58 @@ from google.auth.transport.requests import Request
 from google.oauth2 import id_token
 
 from apps.shared import supabase_client
+from apps.shared.settings import settings
 
 logger = logging.getLogger(__name__)
+_AUTH_BYPASS_WARNING_EMITTED = False
+
+
+def _auth_bypass_active() -> bool:
+    return settings.auth_bypass and not (settings.is_test_env and not settings.auth_bypass_in_tests)
+
+
+def _validate_auth_bypass_safety() -> None:
+    if not settings.auth_bypass:
+        return
+    if not settings.local_mode:
+        raise RuntimeError(
+            "SECURITY ERROR: AUTH_BYPASS=true is set but LOCAL_MODE is not enabled. "
+            "Auth bypass is only permitted in local development. "
+            "Either disable AUTH_BYPASS or set LOCAL_MODE=true."
+        )
+
+    global _AUTH_BYPASS_WARNING_EMITTED
+    if not _AUTH_BYPASS_WARNING_EMITTED:
+        logger.warning(
+            "SECURITY WARNING: Auth bypass is ACTIVE (LOCAL_MODE). "
+            "All requests are treated as authenticated with the local bypass user."
+        )
+        _AUTH_BYPASS_WARNING_EMITTED = True
+
+
+def get_auth_bypass_user() -> dict[str, Any] | None:
+    if not _auth_bypass_active():
+        return None
+    _validate_auth_bypass_safety()
+    if not settings.auth_bypass_user_email or not settings.auth_bypass_user_id:
+        raise RuntimeError(
+            "AUTH_BYPASS_USER_EMAIL and AUTH_BYPASS_USER_ID must be set when AUTH_BYPASS=true."
+        )
+    return {
+        "id": settings.auth_bypass_user_id,
+        "email": settings.auth_bypass_user_email,
+        "user_metadata": {"auth_bypass": True},
+    }
+
+
+def get_auth_bypass_email() -> str | None:
+    bypass_user = get_auth_bypass_user()
+    if not bypass_user:
+        return None
+    email = bypass_user.get("email")
+    if not email:
+        raise RuntimeError("AUTH_BYPASS_USER_EMAIL must be set when AUTH_BYPASS=true.")
+    return str(email).lower().strip()
 
 
 def get_gcp_identity_token(audience: str) -> str | None:
@@ -48,6 +98,10 @@ async def get_current_user(
 
     @raises HTTPException: 401 if not authenticated
     """
+    bypass_user = get_auth_bypass_user()
+    if bypass_user:
+        return bypass_user
+
     if not authorization:
         raise HTTPException(status_code=401, detail="Missing Authorization header")
 
@@ -91,6 +145,10 @@ async def get_optional_user(
     @rtype: Optional[Dict[str, Any]]
     @return: User dict if authenticated, None otherwise
     """
+    bypass_user = get_auth_bypass_user()
+    if bypass_user:
+        return bypass_user
+
     if not authorization:
         return None
 

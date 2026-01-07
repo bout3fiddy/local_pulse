@@ -1,0 +1,2 @@
+-- No-op helper; publish handled via API update of posters.published
+-- Left intentionally empty to keep migration numbering consistent.

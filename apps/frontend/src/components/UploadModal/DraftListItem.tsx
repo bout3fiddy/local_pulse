@@ -1,4 +1,4 @@
-import { Show, createSignal, createResource } from 'solid-js';
+import { Show, createSignal, createResource, createMemo } from 'solid-js';
 import type { Draft } from '@lib/api/drafts';
 import { getDraftImageUrl } from '@lib/api/drafts';
 import { ConfirmDialog } from '@/components/ui';
@@ -9,6 +9,7 @@ interface DraftListItemProps {
   isSelected: boolean;
   onClick: () => void;
   onDelete: () => void;
+  onRetry?: () => void;
 }
 
 function DraftListItem(props: DraftListItemProps) {
@@ -45,6 +46,13 @@ function DraftListItem(props: DraftListItemProps) {
     return 'Untitled draft';
   };
 
+  const status = createMemo(() => props.draft.status ?? null);
+  const isReady = () => status() === 'ready';
+  const isFailed = () => status() === 'failed';
+  const isProcessing = () => status() === 'processing';
+  const hasImage = () => !!props.draft.image_storage_path;
+  const errorMessage = () => (props.draft as any).error_message ?? null;
+
   return (
     <>
       <div
@@ -54,11 +62,24 @@ function DraftListItem(props: DraftListItemProps) {
         onKeyDown={(e) => e.key === 'Enter' && props.onClick()}
         class="w-full flex items-center gap-3 p-3 text-left transition-all border-l-2 cursor-pointer"
         classList={{
-          'bg-accent-green/10 border-accent-green': props.isSelected,
+          'bg-accent-green/15 border-accent-green': isReady(),
+          'bg-accent-green/20 border-accent-green': props.isSelected && isReady(),
+          'bg-accent-red/10 border-accent-red': props.isSelected && isFailed(),
+          'bg-bg-tertiary border-fg-tertiary': props.isSelected && isProcessing(),
           'bg-transparent border-transparent hover:bg-bg-tertiary hover:border-fg-tertiary': !props.isSelected,
+          'ring-1 ring-inset ring-accent-green/30': isReady() && !props.isSelected,
+          'ring-1 ring-inset ring-accent-red/25': isFailed() && !props.isSelected,
+          'ring-1 ring-inset ring-border': isProcessing() && !props.isSelected,
         }}
       >
-        <div class="w-10 h-14 bg-bg-tertiary border border-border flex-shrink-0 overflow-hidden">
+        <div
+          class="w-10 h-14 bg-bg-tertiary border flex-shrink-0 overflow-hidden relative"
+          classList={{
+            'border-accent-green/50': isReady(),
+            'border-accent-red/50': isFailed(),
+            'border-border': !isReady() && !isFailed(),
+          }}
+        >
           <Show
             when={imageUrl()}
             fallback={
@@ -80,6 +101,17 @@ function DraftListItem(props: DraftListItemProps) {
           <p class="font-mono text-xs text-fg-tertiary">
             {formatShortDate(props.draft.updated_at)}
           </p>
+          <Show when={status() === 'processing' || status() === 'failed'}>
+            <p class="font-mono text-2xs text-fg-tertiary">
+              {status() === 'processing' && 'Processing…'}
+              {status() === 'failed' && 'Failed · retry or delete'}
+            </p>
+          </Show>
+          <Show when={isFailed() && errorMessage()}>
+            <p class="font-mono text-2xs text-accent-red line-clamp-2">
+              {errorMessage()}
+            </p>
+          </Show>
         </div>
 
         <button
@@ -92,6 +124,18 @@ function DraftListItem(props: DraftListItemProps) {
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
           </svg>
         </button>
+        <Show when={isFailed() && props.onRetry}>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              props.onRetry?.();
+            }}
+            class="px-2 py-1 text-2xs font-mono bg-accent-red/10 text-accent-red border border-accent-red/40 hover:bg-accent-red/15 transition-colors"
+          >
+            Retry
+          </button>
+        </Show>
       </div>
 
       <ConfirmDialog

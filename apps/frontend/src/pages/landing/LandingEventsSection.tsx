@@ -2,6 +2,7 @@ import { Show } from 'solid-js';
 import type { Component } from 'solid-js';
 import PosterGrid, { EmptyState, ErrorState } from '@/components/PosterGrid';
 import SearchResultsHeader from '@/components/SearchResultsHeader';
+import EventFilterTabs, { type FilterTab, type EventTypeTab } from '@/components/EventFilterTabs';
 import type { EventSummary } from '@/types/event';
 
 interface LandingEventsSectionProps {
@@ -22,6 +23,10 @@ interface LandingEventsSectionProps {
   onEventClick: (event: EventSummary) => void;
   onEventHover?: (event: EventSummary) => void;
   onRetry: () => void;
+  isAuthenticated?: boolean;
+  activeTab?: FilterTab;
+  onTabChange?: (tab: FilterTab) => void;
+  eventTypeTabs?: EventTypeTab[];
 }
 
 const SearchMessage: Component<{ message: string }> = (props) => (
@@ -38,7 +43,15 @@ const LandingEventsSection: Component<LandingEventsSectionProps> = (props) => (
       <Show when={!props.searchView}>
         <header class="events-section-header">
           <h2 class="events-section-title">Browse Events</h2>
-          <p class="events-section-subtitle">Explore these fun upcoming events happenings</p>
+          <p class="events-section-subtitle">Pick a vibe and discover what's happening near you</p>
+          <Show when={props.activeTab && props.onTabChange}>
+            <EventFilterTabs
+              activeTab={props.activeTab!}
+              onTabChange={props.onTabChange!}
+              eventTypeTabs={props.eventTypeTabs}
+              showLikesTab={props.isAuthenticated}
+            />
+          </Show>
         </header>
       </Show>
       <Show when={props.searchActive && props.searchQuery}>

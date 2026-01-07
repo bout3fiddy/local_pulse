@@ -6,13 +6,21 @@ import logging
 from typing import Any
 
 from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
 
+from apps.frontend.constants import MAX_LIKE_STATUS_BATCH
 from apps.frontend.database import db
 from apps.frontend.utils.perf_logging import log_timing, log_timing_always, start_timer
 from apps.shared.auth import get_current_user, get_optional_user
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+
+
+class BatchLikeStatusRequest(BaseModel):
+    """Request body for batch like status lookup."""
+
+    poster_ids: list[str] = Field(..., min_length=1, max_length=MAX_LIKE_STATUS_BATCH)
 
 
 @router.get("/api/events/{poster_id}/like")
@@ -37,6 +45,34 @@ async def check_like(
 
     log_timing_always(logger=logger, label="api.events.like.get.total", start=total_start)
     return {"liked": False, "count": like_count}
+
+
+@router.post("/api/events/likes/batch")
+async def batch_like_status(
+    request: BatchLikeStatusRequest,
+    user: dict | None = Depends(get_optional_user),  # noqa: B008
+) -> dict[str, Any]:
+    """Batch fetch like status + counts for posters in view."""
+    total_start = start_timer()
+    db_start = start_timer()
+    statuses = await db.get_like_status_batch(
+        request.poster_ids,
+        user_id=user["id"] if user else None,
+    )
+    log_timing(logger=logger, label="api.events.likes.batch.db", start=db_start)
+
+    unique_ids = list(dict.fromkeys(request.poster_ids))
+    items = [
+        {
+            "poster_id": poster_id,
+            "liked": statuses.get(poster_id, {}).get("liked", False),
+            "count": statuses.get(poster_id, {}).get("count", 0),
+        }
+        for poster_id in unique_ids
+    ]
+
+    log_timing_always(logger=logger, label="api.events.likes.batch.total", start=total_start)
+    return {"items": items}
 
 
 @router.post("/api/events/{poster_id}/like")

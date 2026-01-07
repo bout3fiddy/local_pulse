@@ -187,15 +187,8 @@ class CompilerRepository:
         @param pulse_script: Compiled Pulse Script markdown
         @type pulse_script: str
         """
-        query = """
-            UPDATE posters
-            SET compiled_pulse_script = $1,
-                compiled_at = NOW(),
-                updated_at = NOW()
-            WHERE poster_id = $2
-        """
-
-        await self._execute(query, pulse_script, poster_id)
+        async with self.db_pool.acquire() as conn:
+            await self._update_compiled_script(conn, poster_id, pulse_script)
 
         logger.debug(f"Stored Pulse Script for poster_id={poster_id}")
 
@@ -235,30 +228,12 @@ class CompilerRepository:
         @type status: str
         """
         async with self.db_pool.acquire() as conn, conn.transaction():
-            await conn.execute(
-                """
-                UPDATE posters
-                SET compiled_pulse_script = $1,
-                    compiled_at = NOW(),
-                    updated_at = NOW()
-                WHERE poster_id = $2
-                """,
-                pulse_script,
-                poster_id,
-            )
+            await self._update_compiled_script(conn, poster_id, pulse_script)
 
             if self._should_store_search_blob(poster_id, search_blob):
                 await self._store_search_blob_with_conn(conn, poster_id, search_blob)
 
-            await conn.execute(
-                """
-                UPDATE posters
-                SET status = $1, updated_at = NOW()
-                WHERE poster_id = $2
-                """,
-                status,
-                poster_id,
-            )
+            await self._update_status(conn, poster_id, status)
 
     async def _load_venue_data(
         self,
@@ -315,6 +290,32 @@ class CompilerRepository:
             prepared.get("title"),
             prepared.get("venue_city"),
         )
+
+    async def _update_compiled_script(
+        self,
+        conn: asyncpg.Connection,
+        poster_id: str,
+        pulse_script: str,
+    ) -> None:
+        await conn.execute(
+            """
+            UPDATE posters
+            SET compiled_pulse_script = $1,
+                compiled_at = NOW(),
+                updated_at = NOW()
+            WHERE poster_id = $2
+            """,
+            pulse_script,
+            poster_id,
+        )
+
+    async def _update_status(
+        self,
+        conn: asyncpg.Connection,
+        poster_id: str,
+        status: str,
+    ) -> None:
+        await self._status_updater.update_poster_status_with_conn(conn, poster_id, status)
 
     def _should_store_search_blob(
         self,

@@ -310,8 +310,15 @@ user_profiles (id)
 | `ticket_url` | TEXT | Ticket link |
 | `location_hint` | TEXT | User-provided location |
 | `extra_context` | TEXT | Additional info |
+| `status` | VARCHAR(20) | Upload state: uploading, processing, ready, failed |
+| `error_message` | TEXT | Last processing error (nullable) |
+| `metadata` | JSONB | Processing output (AI-extracted fields, poster_url, etc.) |
 | `created_at` | TIMESTAMPTZ | When draft created |
 | `updated_at` | TIMESTAMPTZ | Last modification |
+
+### `posters`
+
+- Added column `published` (BOOLEAN, default TRUE) to gate visibility until user publishes from editor.
 
 ---
 
@@ -588,13 +595,14 @@ These tables allow anyone to read:
 - `entities` (all)
 - `vision_analysis` (all)
 
-### Service Write Access
+### Service Role Access
 
-Backend services (using service role key) can write to all tables. Policies:
-- `Service can insert posters`
-- `Service can update posters`
-- `Service can insert events`
-- etc.
+Backend services use the Supabase service role (bypasses RLS). We intentionally do **not**
+maintain permissive "Service can ..." policies. Client roles (anon/authenticated) have
+INSERT/UPDATE/DELETE revoked on internal tables:
+- `posters`, `events`, `entities`, `vision_analysis`
+- `api_call_metrics`, `poster_costs`
+- `entity_cache`, `event_types_registry`
 
 ### User-Scoped Access
 

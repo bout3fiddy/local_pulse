@@ -1,16 +1,10 @@
-import {
-  createEffect,
-  createMemo,
-  createResource,
-  createSignal,
-  onCleanup,
-} from 'solid-js';
+import { createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
 import type { Resource } from 'solid-js';
 import { useAuth, getAccessToken } from '@stores/auth';
-import { showError, showSuccess } from '@stores/toast';
+import { showError, showSuccess, showInfo } from '@stores/toast';
 import type { Draft } from '@lib/api/drafts';
-import { deleteDraft, fetchDrafts, getDraftImageUrl } from '@lib/api/drafts';
-import { deleteUserPoster, fetchUserPosters, type UserPoster } from '@lib/api/events';
+import { deleteDraft, getDraftImageUrl, createDraft, updateDraft, uploadDraftImage, retryDraft } from '@lib/api/drafts';
+import { deleteUserPoster, type UserPoster } from '@lib/api/events';
 import {
   clearPosterDeleted,
   getDeletedPosterIds,
@@ -27,6 +21,10 @@ import {
 } from '@/utils/event';
 import { validateImageFile } from '@/utils/fileValidation';
 import type { FlowStep, UploadModalProps, UploadState, ViewMode } from './types';
+import { buildUploadFormData, resolveUploadImageBlob } from './uploadHelpers';
+import { buildDraftPayload } from './draftHelpers';
+import { useFilePicker } from './useFilePicker';
+import { useUploadResources } from './useUploadResources';
 
 const FILE_PICKER_DELAY_MS = 100;
 
@@ -78,22 +76,12 @@ const INITIAL_STATE: UploadState = {
   posterId: null,
   draftId: null,
   imageStoragePath: null,
+  draftStatus: null,
+  draftError: null,
+  draftMetadata: null,
 };
 
 const FLOW_STEPS: FlowStep[] = ['crop', 'metadata', 'progress', 'success'];
-
-interface FilePickerControls {
-  registerFileInput: (el: HTMLInputElement) => void;
-  triggerFilePicker: () => void;
-  handleFileInputChange: (event: Event) => void;
-}
-
-interface UploadResources {
-  drafts: Resource<Draft[]>;
-  publishedPosters: Resource<UserPoster[]>;
-  refetchDrafts: () => void;
-  refetchPublishedPosters: () => void;
-}
 
 interface UploadModalState {
   isAuthenticated: () => boolean;
@@ -119,6 +107,7 @@ interface UploadModalState {
   handleSelectPublished: (poster: UserPoster) => void;
   handleDeleteDraft: (draftId: string) => Promise<void>;
   handleDeletePublished: (posterId: string) => Promise<void>;
+  handleRetryDraft: (draftId: string) => Promise<void>;
   handleNewUpload: () => void;
   handleUpdate: (updates: Partial<UploadState>) => void;
   handleNext: () => void;
@@ -130,70 +119,10 @@ interface UploadModalState {
   handleDraftRemoved: (draftId: string) => void;
   handleViewPoster: () => void;
   handlePreviewClose: () => void;
+  handleProcess: () => Promise<void>;
   setSidebarCollapsed: (collapsed: boolean) => void;
   setDraftsExpanded: (expanded: boolean) => void;
   setPublishedExpanded: (expanded: boolean) => void;
-}
-
-function useFilePicker(onFileSelected: (file: File) => void): FilePickerControls {
-  let fileInputRef: HTMLInputElement | undefined;
-
-  const registerFileInput = (el: HTMLInputElement) => {
-    fileInputRef = el;
-  };
-
-  const triggerFilePicker = () => {
-    fileInputRef?.click();
-  };
-
-  const handleFileInputChange = (event: Event) => {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    if (file) {
-      onFileSelected(file);
-    }
-    input.value = '';
-  };
-
-  return {
-    registerFileInput,
-    triggerFilePicker,
-    handleFileInputChange,
-  };
-}
-
-function useUploadResources(open: () => boolean, isAuthenticated: () => boolean): UploadResources {
-  const [drafts, { refetch: refetchDrafts }] = createResource(
-    () => open() && isAuthenticated(),
-    async () => {
-      try {
-        return await fetchDrafts();
-      } catch {
-        return [];
-      }
-    }
-  );
-
-  const [publishedPosters, { refetch: refetchPublishedPosters }] = createResource(
-    () => {
-      const token = getAccessToken();
-      return open() && isAuthenticated() && token ? token : null;
-    },
-    async (token) => {
-      try {
-        return await fetchUserPosters(token);
-      } catch {
-        return [];
-      }
-    }
-  );
-
-  return {
-    drafts,
-    publishedPosters,
-    refetchDrafts,
-    refetchPublishedPosters,
-  };
 }
 
 function buildDraftState(draft: Draft, previewUrl: string | null): UploadState {
@@ -203,11 +132,14 @@ function buildDraftState(draft: Draft, previewUrl: string | null): UploadState {
     urls: parseUrlsFromBackend(draft.urls),
     ticketUrl: draft.ticket_url ?? '',
     locationHint: draft.location_hint ?? '',
-    venuePlaceId: null,
-    extraContext: draft.extra_context ?? '',
-    draftId: draft.id,
-    imageStoragePath: draft.image_storage_path,
-  };
+  venuePlaceId: null,
+  extraContext: draft.extra_context ?? '',
+  draftId: draft.id,
+  imageStoragePath: draft.image_storage_path,
+  draftStatus: (draft as any).status ?? null,
+  draftError: (draft as any).error_message ?? null,
+  draftMetadata: (draft as any).metadata ?? null,
+};
 }
 
 export function useUploadModalState(props: UploadModalProps): UploadModalState {
@@ -339,7 +271,31 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
       }
     }
 
-    setState(buildDraftState(draft, previewUrl));
+    const draftState = buildDraftState(draft, previewUrl);
+    setState(draftState);
+
+    // If draft is ready, open in editor view (Pulse Editor) instead of metadata form
+    if ((draft as any).status === 'ready') {
+      const meta = (draft as any).metadata as Record<string, unknown> | null;
+      const posterId = (meta?.poster_id as string) || draft.id;
+      const posterUrl =
+        (meta?.poster_url as string | undefined) ||
+        previewUrl ||
+        draft.image_storage_path ||
+        null;
+      const readyEvent = createEventSummaryFallback({
+        posterId,
+        posterUrl,
+        title: (meta?.event_title as string | undefined) || draft.location_hint || 'Draft',
+        venueName: (meta?.venue_name as string | undefined) || null,
+        published: false,
+      });
+      setPreviewEvent(readyEvent);
+      updateUrlHash(createEventSlug(readyEvent));
+      // Close modal content while editor is open
+      props.onOpenChange(false);
+      return;
+    }
 
     if (previewUrl) {
       setStep('metadata');
@@ -401,6 +357,20 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
     refetchDrafts();
   };
 
+  const handleRetryDraft = async (draftId: string) => {
+    try {
+      await retryDraft(draftId);
+      if (state().draftId === draftId) {
+        setState((prev) => ({ ...prev, draftStatus: 'processing', draftError: null }));
+      }
+      refetchDrafts();
+      showInfo('Retrying draft processing');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to retry draft';
+      showError(message);
+    }
+  };
+
   const handleSelectPublished = (poster: UserPoster) => {
     const event = createEventSummaryFromUserPoster(poster);
     setPreviewEvent(event);
@@ -422,6 +392,114 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
         posterUrl: state().previewUrl,
       })
     );
+  };
+
+  /**
+   * Handle "Process" button click:
+   * 1. Ensure draft is saved with image
+   * 2. Start background upload (fire and forget)
+   * 3. Show toast notification
+   * 4. Close modal
+   */
+  const handleProcess = async () => {
+    const token = getAccessToken();
+    if (!token) {
+      showError('Please sign in to upload posters');
+      return;
+    }
+
+    let draftId = state().draftId;
+    let imagePath = state().imageStoragePath;
+
+    try {
+      // First, ensure we have a saved draft with image
+      // Upload image if needed
+      const currentFile = state().file;
+      if (!imagePath && currentFile) {
+        const imageBlob = state().croppedBlob || currentFile;
+        imagePath = await uploadDraftImage(imageBlob, currentFile.name);
+        setState((prev) => ({ ...prev, imageStoragePath: imagePath }));
+      }
+
+      // Create or update draft
+      const draftData = buildDraftPayload(state(), imagePath);
+
+      if (draftId) {
+        await updateDraft(draftId, { ...draftData, status: 'processing', error_message: null });
+        setState((prev) => ({ ...prev, draftStatus: 'processing', draftError: null }));
+      } else {
+        const draft = await createDraft({ ...draftData, status: 'processing' });
+        draftId = draft.id;
+        setState((prev) => ({ ...prev, draftId: draft.id, draftStatus: 'processing' }));
+      }
+
+      // Start background upload (fire and forget)
+      // The upload will happen in background and update draft status
+      void startBackgroundUpload(draftId, token);
+
+      // Show toast and close modal
+      showInfo("We're extracting event details - we'll let you know when it's ready");
+      refetchDrafts();
+      handleClose();
+
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to start processing';
+      showError(message);
+      if (draftId) {
+        setState((prev) => ({ ...prev, draftStatus: 'failed', draftError: message }));
+      }
+    }
+  };
+
+  /**
+   * Start background upload without blocking.
+   * This uploads the poster and polls for status updates.
+   * Since we're not waiting, the user can close the modal.
+   */
+  const startBackgroundUpload = async (draftId: string, token: string) => {
+    try {
+      const currentState = state();
+      const imageBlob = await resolveUploadImageBlob(currentState, {
+        previewErrorMessage: 'Failed to fetch draft image',
+      });
+      const formData = buildUploadFormData(currentState, imageBlob, draftId);
+
+      // Upload to backend
+      const response = await fetch('/ingestion/api/v1/upload', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        body: formData,
+      });
+
+      if (!response.ok) {
+        const text = await response.text();
+        let errorDetail = 'Upload failed';
+        try {
+          const error = JSON.parse(text);
+          errorDetail = error.detail || errorDetail;
+        } catch {
+          // Ignore parse error
+        }
+        throw new Error(errorDetail);
+      }
+
+      // Upload started successfully - backend will process draft in background
+      // Refetch drafts to update status
+      refetchDrafts();
+
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Background upload failed';
+      showError(message);
+      // Best effort status update
+      try {
+        await updateDraft(draftId, { status: 'failed', error_message: message });
+        setState((prev) => ({ ...prev, draftStatus: 'failed', draftError: message }));
+      } catch {
+        /* ignore secondary failure */
+      }
+    }
   };
 
   createEffect(() => {
@@ -477,9 +555,11 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
     const posters = publishedPosters() ?? [];
     const deleted = new Set(optimisticDeletedPosters());
     if (deleted.size === 0) {
-      return posters;
+      return posters.filter((poster) => poster.published !== false);
     }
-    return posters.filter((poster) => !deleted.has(poster.poster_id));
+    return posters
+      .filter((poster) => poster.published !== false)
+      .filter((poster) => !deleted.has(poster.poster_id));
   });
 
   return {
@@ -506,6 +586,7 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
     handleSelectPublished,
     handleDeleteDraft,
     handleDeletePublished,
+    handleRetryDraft,
     handleNewUpload,
     handleUpdate,
     handleNext,
@@ -517,6 +598,7 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
     handleDraftRemoved,
     handleViewPoster,
     handlePreviewClose,
+    handleProcess,
     setSidebarCollapsed,
     setDraftsExpanded,
     setPublishedExpanded,

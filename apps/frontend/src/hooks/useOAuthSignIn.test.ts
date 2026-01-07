@@ -105,7 +105,7 @@ describe('useOAuthSignIn', () => {
         const state = useOAuthSignIn();
 
         try {
-          await state.handleOAuth('apple');
+          await state.handleOAuth('google');
         } catch {
           // Expected to fail
         }
@@ -128,11 +128,7 @@ describe('useOAuthSignIn', () => {
 
         await state.handleOAuth('spotify');
         expect(mockSignInWithOAuth).toHaveBeenLastCalledWith('spotify');
-
-        await state.handleOAuth('apple');
-        expect(mockSignInWithOAuth).toHaveBeenLastCalledWith('apple');
-
-        expect(mockSignInWithOAuth).toHaveBeenCalledTimes(3);
+        expect(mockSignInWithOAuth).toHaveBeenCalledTimes(2);
 
         dispose();
         resolve();

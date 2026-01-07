@@ -18,6 +18,7 @@ const EVENT: EventSummary = {
   venue_city: null,
   venue_maps_url: null,
   performers: null,
+  pricing: null,
   overall_theme: null,
   atmosphere: null,
   atmosphere_tags: null,
@@ -45,5 +46,38 @@ describe('PosterCard', () => {
     fireEvent.pointerEnter(card);
 
     expect(handleHover).toHaveBeenCalledWith(EVENT);
+  });
+
+  it('invokes click handler on click', () => {
+    const onClick = vi.fn();
+
+    render(() => <PosterCard event={EVENT} onClick={onClick} />);
+
+    const card = screen.getByRole('button', { name: /test event details/i });
+    fireEvent.click(card);
+
+    expect(onClick).toHaveBeenCalledWith(EVENT);
+  });
+
+  it('handles keyboard activation', () => {
+    const onClick = vi.fn();
+
+    render(() => <PosterCard event={EVENT} onClick={onClick} />);
+
+    const card = screen.getByRole('button', { name: /test event details/i });
+    fireEvent.keyDown(card, { key: 'Enter' });
+
+    expect(onClick).toHaveBeenCalledWith(EVENT);
+  });
+
+  it('renders price with currency symbol', () => {
+    const eventWithPrice: EventSummary = {
+      ...EVENT,
+      pricing: { amount: 12, currency: 'eur' },
+    };
+
+    render(() => <PosterCard event={eventWithPrice} />);
+
+    expect(screen.getByText('€12')).toBeInTheDocument();
   });
 });

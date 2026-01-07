@@ -270,6 +270,12 @@ class EventSummary(BaseModel):
     @type performers: Optional[List[str]]
     @ivar performers: Performer names
 
+    @type genres: Optional[List[str]]
+    @ivar genres: Genre tags extracted from pulse script
+
+    @type pricing: Optional[dict]
+    @ivar pricing: Pricing summary (amount/min/max/currency/free)
+
     @type overall_theme: Optional[str]
     @ivar overall_theme: Theme description
 
@@ -317,6 +323,8 @@ class EventSummary(BaseModel):
     venue_city: str | None = None
     venue_maps_url: str | None = None
     performers: list[str] | None = None
+    genres: list[str] | None = None
+    pricing: dict[str, Any] | None = None
     overall_theme: str | None = None
     atmosphere: str | None = None
     atmosphere_tags: list[str] | None = None

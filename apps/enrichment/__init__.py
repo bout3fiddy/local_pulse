@@ -9,7 +9,6 @@ Structure:
     - main.py: FastAPI service entry point
     - api.py: HTTP endpoints
     - config.py: Configuration management
-    - secrets.py: Secret management (Cloud/local)
     - core/: OpenRouter LLM client
     - enrichment/: Response parsing utilities
     - extractors/: Spotify, Google Places

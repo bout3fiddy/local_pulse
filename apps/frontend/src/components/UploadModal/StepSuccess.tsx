@@ -35,6 +35,11 @@ function StepSuccess(props: StepSuccessProps) {
             </Button>
           )}
         </div>
+
+        <p class="font-mono text-2xs text-fg-tertiary mt-6 max-w-sm">
+          Local Pulse is free and treats all events equally — no promoted listings,
+          no pay-for-visibility. Your event gets the same chance as everyone else's.
+        </p>
       </div>
     </div>
   );

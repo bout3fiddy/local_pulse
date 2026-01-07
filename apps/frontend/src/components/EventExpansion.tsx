@@ -26,8 +26,12 @@ function EventExpansion(props: EventExpansionProps) {
   const [overrideDetail, setOverrideDetail] = createSignal<EventDetail | null>(null);
 
   const [eventDetail] = createResource(
-    () => (props.detail ? null : props.event.poster_id),
-    async (posterId) => (posterId ? fetchEventDetailCached(posterId) : null)
+    () => (props.detail ? null : { id: props.event.poster_id, published: props.event.published }),
+    async (input) => {
+      if (!input) return null;
+      const token = input.published === false ? getAccessToken() || undefined : undefined;
+      return fetchEventDetailCached(input.id, token);
+    }
   );
   const resolvedDetail = createMemo(() => {
     const cached = getCachedEventDetail(props.event.poster_id);
@@ -106,6 +110,10 @@ function EventExpansion(props: EventExpansionProps) {
   );
   const resolvedPulseScript = createMemo(
     () => resolvedDetail()?.poster?.compiled_pulse_script
+  );
+
+  const resolvedTicketingUrl = createMemo(
+    () => resolvedDetail()?.poster?.ticketing_url
   );
 
   const refreshDetail = async (content: string) => {
@@ -196,6 +204,21 @@ function EventExpansion(props: EventExpansionProps) {
                     <span>SHARE</span>
                   </Button>
 
+                  <Show when={resolvedTicketingUrl()}>
+                    <a
+                      href={resolvedTicketingUrl()!}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <Button variant="action" size="sm">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width={1.5} stroke="currentColor" class="size-5">
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 6v.75m0 3v.75m0 3v.75m0 3V18m-9-5.25h5.25M7.5 15h3M3.375 5.25c-.621 0-1.125.504-1.125 1.125v3.026a2.999 2.999 0 0 1 0 5.198v3.026c0 .621.504 1.125 1.125 1.125h17.25c.621 0 1.125-.504 1.125-1.125v-3.026a2.999 2.999 0 0 1 0-5.198V6.375c0-.621-.504-1.125-1.125-1.125H3.375Z" />
+                        </svg>
+                        <span>GET TICKETS</span>
+                      </Button>
+                    </a>
+                  </Show>
+
                   <Show when={canEdit()}>
                     <Button variant="warning" size="sm" onClick={() => setShowEditor(true)}>
                       <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width={1.5} stroke="currentColor" class="size-5">
@@ -242,6 +265,7 @@ function EventExpansion(props: EventExpansionProps) {
           initialContent={resolvedPulseScript()!}
           onClose={() => setShowEditor(false)}
           onSaveSuccess={refreshDetail}
+          isPublished={props.event.published !== false}
         />
       </Show>
 

@@ -10,6 +10,7 @@ export interface UpdateProfileRequest {
 export interface UpdateProfileResponse {
   display_name: string | null;
   avatar_url: string | null;
+  avatar_path?: string | null;
   cities: string[];
 }
 

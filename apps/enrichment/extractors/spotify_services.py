@@ -179,20 +179,9 @@ class SpotifyQueryService:
         max_tracks: int,
     ) -> tuple[dict[str, Any], int]:
         try:
-            api_calls = 0
-            artist = self.client.get_artist(artist_id)
-            artist_payload = self._validate_response(
-                SpotifyArtistPayload,
-                artist,
-                context="artist detail",
-            )
-            api_calls += 1
-
-            artist_details = self.parser.process_artist_data(
-                artist_payload.model_dump(),
-                include_external=True,
-            )
-            artist_details["extraction_metadata"] = self._build_metadata(
+            artist_payload = self._fetch_artist_payload(artist_id, context="artist detail")
+            artist_details = self._build_artist_details(
+                artist_payload,
                 market=market,
                 include_albums=include_albums,
                 include_top_tracks=include_top_tracks,
@@ -200,7 +189,7 @@ class SpotifyQueryService:
                 max_albums=max_albums,
                 max_tracks=max_tracks,
             )
-
+            api_calls = 1
             api_calls += self._append_optional_sections(
                 artist_details=artist_details,
                 artist_id=artist_id,
@@ -211,7 +200,6 @@ class SpotifyQueryService:
                 max_albums=max_albums,
                 max_tracks=max_tracks,
             )
-
             return artist_details, api_calls
         except SpotifyException as exc:
             logger.error("Spotify API artist details failed: %s", exc)
@@ -339,6 +327,31 @@ class SpotifyQueryService:
             "max_tracks": max_tracks,
         }
 
+    def _build_artist_details(
+        self,
+        artist_payload: SpotifyArtistPayload,
+        *,
+        market: str,
+        include_albums: bool,
+        include_top_tracks: bool,
+        include_related_artists: bool,
+        max_albums: int,
+        max_tracks: int,
+    ) -> dict[str, Any]:
+        artist_details = self.parser.process_artist_data(
+            artist_payload.model_dump(),
+            include_external=True,
+        )
+        artist_details["extraction_metadata"] = self._build_metadata(
+            market=market,
+            include_albums=include_albums,
+            include_top_tracks=include_top_tracks,
+            include_related_artists=include_related_artists,
+            max_albums=max_albums,
+            max_tracks=max_tracks,
+        )
+        return artist_details
+
     def _append_optional_sections(
         self,
         *,
@@ -419,10 +432,8 @@ class SpotifyQueryService:
 
     def _validate_artist_for_recommendations(self, artist_id: str) -> dict[str, Any] | None:
         try:
-            artist_info = self.client.get_artist(artist_id)
-            artist_payload = self._validate_response(
-                SpotifyArtistPayload,
-                artist_info,
+            artist_payload = self._fetch_artist_payload(
+                artist_id,
                 context="recommendations artist",
             )
             popularity = artist_payload.popularity
@@ -514,10 +525,8 @@ class SpotifyQueryService:
 
             seen_artists.add(artist_id_from_track)
             try:
-                artist_details = self.client.get_artist(artist_id_from_track)
-                artist_payload = self._validate_response(
-                    SpotifyArtistPayload,
-                    artist_details,
+                artist_payload = self._fetch_artist_payload(
+                    artist_id_from_track,
                     context="related artist",
                 )
                 related_artists.append(self.parser.process_artist_data(artist_payload.model_dump()))
@@ -530,6 +539,19 @@ class SpotifyQueryService:
                 continue
 
         return related_artists
+
+    def _fetch_artist_payload(
+        self,
+        artist_id: str,
+        *,
+        context: str,
+    ) -> SpotifyArtistPayload:
+        artist_info = self.client.get_artist(artist_id)
+        return self._validate_response(
+            SpotifyArtistPayload,
+            artist_info,
+            context=context,
+        )
 
     def _try_top_tracks_fallback(self, artist_id: str) -> dict[str, Any]:
         try:

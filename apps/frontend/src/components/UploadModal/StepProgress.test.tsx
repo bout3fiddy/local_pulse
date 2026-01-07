@@ -86,6 +86,9 @@ describe('StepProgress', () => {
           posterId: null,
           draftId: null,
           imageStoragePath: null,
+          draftStatus: null,
+          draftError: null,
+          draftMetadata: null,
         }}
         onUpdate={onUpdate}
         onNext={vi.fn()}

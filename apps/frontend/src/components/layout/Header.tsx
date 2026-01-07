@@ -1,25 +1,48 @@
 import { A } from '@solidjs/router';
-import { createSignal, Show } from 'solid-js';
+import { createSignal, Show, createMemo } from 'solid-js';
 import { useAuth, signOut } from '@stores/auth';
 import AuthModal from '@/components/AuthModal';
 import AuthPopover from '@/components/AuthPopover';
 import OnboardingModal from '@/components/OnboardingModal';
 import ProfileMenu from '@/components/ProfileMenu';
 import { useMobile } from '@/hooks/useMobile';
+import { useReadyDrafts } from '@/hooks/useReadyDrafts';
 import { setAuthIntent, clearAuthIntent } from '@/utils/authIntent';
 
 interface HeaderProps {
   searchActive?: boolean;
   onPublish?: () => void;
   onPrivacySettings?: () => void;
+  draftsPollingEnabled?: () => boolean;
 }
 
 function Header(props: HeaderProps) {
-  const { user, profile, loading, initialized } = useAuth();
+  const { user, profile, loading, initialized, isAuthenticated } = useAuth();
   const [showAuthModal, setShowAuthModal] = createSignal(false);
   const [showPublishAuthModal, setShowPublishAuthModal] = createSignal(false);
   const [showOnboardingModal, setShowOnboardingModal] = createSignal(false);
   const isMobile = useMobile();
+  const { hasReadyDrafts, readyCount, processingCount } = useReadyDrafts(
+    isAuthenticated,
+    props.draftsPollingEnabled
+  );
+
+  // Determine button text based on ready drafts
+  const publishButtonText = createMemo(() => {
+    if (!hasReadyDrafts()) return 'Publish';
+    const count = readyCount();
+    return count > 1 ? 'Review Drafts' : 'Review Draft';
+  });
+
+  // Use strong CTA styling when there are ready drafts
+  const publishButtonClass = createMemo(() => {
+    const base = 'header-publish-btn';
+    return hasReadyDrafts() ? `${base} header-publish-btn--review` : base;
+  });
+
+  const showProcessingBadge = createMemo(
+    () => !hasReadyDrafts() && processingCount() > 0
+  );
 
   const handlePublishAuthPopoverChange = (open: boolean) => {
     if (open) {
@@ -75,8 +98,13 @@ function Header(props: HeaderProps) {
               fallback={(
                 <AuthPopover
                   trigger={(
-                    <button type="button" class="header-publish-btn">
-                      Publish
+                    <button type="button" class={publishButtonClass()}>
+                      {publishButtonText()}
+                      <Show when={showProcessingBadge()}>
+                        <span class="header-publish-badge">
+                          Processing
+                        </span>
+                      </Show>
                     </button>
                   )}
                   onOpenChange={handlePublishAuthPopoverChange}
@@ -85,10 +113,15 @@ function Header(props: HeaderProps) {
             >
               <button
                 type="button"
-                class="header-publish-btn"
+                class={publishButtonClass()}
                 onClick={handlePublishClick}
               >
-                Publish
+                {publishButtonText()}
+                <Show when={showProcessingBadge()}>
+                  <span class="header-publish-badge">
+                    Processing
+                  </span>
+                </Show>
               </button>
             </Show>
 

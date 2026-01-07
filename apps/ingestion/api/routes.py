@@ -20,6 +20,7 @@ import aiofiles
 from asyncpg import Pool
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
+from apps.ingestion.api.auth import is_admin_uploader
 from apps.ingestion.api.dependencies import (
     get_combined_processor,
     get_database_pool,
@@ -33,7 +34,16 @@ from apps.ingestion.api.models import (
     UploadResponse,
 )
 from apps.ingestion.core.combined_processor import CombinedProcessor
-from apps.shared.constants import SITE_URL
+from apps.shared.constants import (
+    DRAFT_READY_POSTER_STATUSES,
+    DRAFT_STATUS_FAILED,
+    DRAFT_STATUS_PROCESSING,
+    DRAFT_STATUS_READY,
+    MAX_POSTERS_PER_USER,
+    SITE_URL,
+)
+from apps.shared.database import register_pgvector
+from apps.shared.error_messages import AuthErrorMessages
 from apps.shared.image_validator import ImageValidationError, validate_image_upload
 from apps.shared.settings import settings
 
@@ -127,6 +137,51 @@ async def _poll_enrichment_if_local_mode(
     return EnrichmentResult(event_title=event_title, venue_name=venue_name)
 
 
+async def _is_poster_ready(db_pool: Pool, poster_id: str) -> bool:
+    """
+    Check if a poster is ready for event detail retrieval.
+
+    @param db_pool: Database pool
+    @param poster_id: Poster UUID
+    @return: True if poster status is in DRAFT_READY_POSTER_STATUSES
+    """
+    async with db_pool.acquire() as conn:
+        status = await conn.fetchval(
+            "SELECT status FROM posters WHERE poster_id = $1 LIMIT 1",
+            poster_id,
+        )
+    return status in DRAFT_READY_POSTER_STATUSES
+
+
+async def _mark_draft_status(
+    draft_id: str,
+    *,
+    status: str,
+    error_message: str | None,
+    metadata: dict[str, Any] | None,
+) -> None:
+    """
+    Update poster_drafts.status/error_message/metadata for background processing.
+    """
+    db_pool = await get_database_pool()
+    async with db_pool.acquire() as conn:
+        await register_pgvector(conn)  # ensure extensions loaded; safe no-op
+        await conn.execute(
+            """
+            UPDATE poster_drafts
+            SET status = $1,
+                error_message = $2,
+                metadata = COALESCE($3::jsonb, metadata),
+                updated_at = NOW()
+            WHERE id = $4
+            """,
+            status,
+            error_message,
+            json.dumps(metadata) if metadata is not None else None,
+            draft_id,
+        )
+
+
 def _parse_upload_metadata(
     user_provided_urls: str | None,
     location_hint: str | None,
@@ -203,6 +258,24 @@ def _build_upload_response(
     )
 
 
+async def _enforce_upload_quota(user_email: str, db_pool: Pool) -> None:
+    """Enforce per-user upload quota unless user is an admin."""
+    if is_admin_uploader(user_email):
+        return
+
+    async with db_pool.acquire() as conn:
+        count = await conn.fetchval(
+            "SELECT COUNT(*) FROM posters WHERE uploaded_by = $1",
+            user_email,
+        )
+
+    if count is None:
+        count = 0
+
+    if count >= MAX_POSTERS_PER_USER:
+        raise HTTPException(status_code=403, detail=AuthErrorMessages.UPLOAD_LIMIT_REACHED)
+
+
 @router.post("/upload", response_model=UploadResponse)
 async def upload_poster(
     file: UploadFile = File(...),  # noqa: B008
@@ -211,13 +284,16 @@ async def upload_poster(
     venue_place_id: str = Form(None),
     extra_context: str = Form(None),
     ticketing_url: str = Form(None),
+    draft_id: str | None = Form(None),
     processor: CombinedProcessor = Depends(get_combined_processor),  # noqa: B008
     user_email: str = Depends(verify_upload_token),  # noqa: B008
+    db_pool: Pool = Depends(get_db_pool),  # noqa: B008
 ) -> UploadResponse:
     """
     Upload and process a poster through Stage 1 ingestion pipeline.
 
-    Requires Supabase authentication - only whitelisted emails can upload.
+    Requires Supabase authentication. Non-admin users are limited to a maximum
+    number of uploads; admin allowlist users can upload without limits.
 
     Stage 1 Pipeline: SSCD Dedupe → QR Decode → Store (no vision)
 
@@ -231,12 +307,23 @@ async def upload_poster(
     - **Returns**: UploadResponse with acceptance status and existing_event_url if duplicate
     """
     logger.info(f"Received upload from {user_email}: {file.filename}")
+    await _enforce_upload_quota(user_email, db_pool)
 
     # Validate image upload (filename sanitization, extension allowlist, content verification)
     try:
         suffix, file_content = await validate_image_upload(file)
     except ImageValidationError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
+
+    if draft_id:
+        await _mark_draft_status(
+            draft_id,
+            status=DRAFT_STATUS_PROCESSING,
+            error_message=None,
+            metadata=None,
+        )
+    # Draft uploads should not be publicly visible until user publishes
+    is_draft_upload = draft_id is not None
 
     # Parse and validate metadata
     try:
@@ -267,6 +354,7 @@ async def upload_poster(
                     "uploaded_by": user_email,
                 },
                 image_bytes=file_content,
+                published=not is_draft_upload,
             )
             processing_time = time.time() - start_time
 
@@ -284,6 +372,28 @@ async def upload_poster(
                 result, processing_time, enrichment.event_title, enrichment.venue_name
             )
 
+            if draft_id:
+                draft_status = DRAFT_STATUS_FAILED
+                if result.accepted:
+                    draft_status = DRAFT_STATUS_PROCESSING
+                    if result.poster_id and await _is_poster_ready(db_pool, result.poster_id):
+                        draft_status = DRAFT_STATUS_READY
+
+                await _mark_draft_status(
+                    draft_id,
+                    status=draft_status,
+                    error_message=None if result.accepted else response.message,
+                    metadata={
+                        "poster_id": result.poster_id,
+                        "poster_url": result.poster_url,
+                        "event_title": enrichment.event_title,
+                        "venue_name": enrichment.venue_name,
+                        "existing_event_url": result.existing_event_url,
+                        "duplicate_similarity": result.duplicate_similarity,
+                        "processing_time": processing_time,
+                    },
+                )
+
             logger.info(
                 f"Upload by {user_email} complete: "
                 f"accepted={result.accepted}, "
@@ -294,9 +404,15 @@ async def upload_poster(
             return response
 
     except HTTPException as he:
+        if draft_id:
+            await _mark_draft_status(
+                draft_id, status="failed", error_message=he.detail, metadata=None
+            )
         logger.error(f"HTTP {he.status_code} error: {he.detail}")
         raise
     except Exception as e:
+        if draft_id:
+            await _mark_draft_status(draft_id, status="failed", error_message=str(e), metadata=None)
         logger.error(f"Stage 1 pipeline failed: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Pipeline failed: {str(e)}") from e
 

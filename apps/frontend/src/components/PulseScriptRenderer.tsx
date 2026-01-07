@@ -49,6 +49,8 @@ const ALLOWED_IFRAME_SOURCES = [
   /^https?:\/\/youtu\.be\//i,
 ];
 
+const SPOTIFY_EMBED_SELECTOR = '.expanded-spotify-embed--deferred';
+const SPOTIFY_ACTIVE_SELECTOR = '.expanded-spotify-embed--active';
 const SPOTIFY_INTERSECTION_ROOT_MARGIN = '200px 0px';
 const SPOTIFY_INTERSECTION_THRESHOLD = 0.15;
 const SPOTIFY_IFRAME_ALLOW =
@@ -59,6 +61,8 @@ const SPOTIFY_INTERSECTION_OPTIONS: IntersectionObserverInit = {
   rootMargin: SPOTIFY_INTERSECTION_ROOT_MARGIN,
   threshold: SPOTIFY_INTERSECTION_THRESHOLD,
 };
+const ENTITY_HIGHLIGHT_CLASSES = ['ring-2', 'ring-accent-gold'] as const;
+const ENTITY_HIGHLIGHT_TIMEOUT_MS = 2000;
 
 function isAllowedIframeSource(src: string): boolean {
   return ALLOWED_IFRAME_SOURCES.some((pattern) => pattern.test(src));
@@ -126,12 +130,16 @@ function activateSpotifyEmbed(wrapper: HTMLElement): void {
   wrapper.appendChild(iframe);
 }
 
+function getDeferredSpotifyEmbeds(container: HTMLElement): NodeListOf<HTMLElement> {
+  return container.querySelectorAll<HTMLElement>(SPOTIFY_EMBED_SELECTOR);
+}
+
 function observeDeferredSpotifyEmbeds(
   container: HTMLElement,
   observer: IntersectionObserver,
   observedEmbeds: Set<HTMLElement>
 ): void {
-  const deferredEmbeds = container.querySelectorAll<HTMLElement>('.expanded-spotify-embed--deferred');
+  const deferredEmbeds = getDeferredSpotifyEmbeds(container);
   deferredEmbeds.forEach((wrapper) => {
     if (observedEmbeds.has(wrapper)) return;
     observer.observe(wrapper);
@@ -199,10 +207,10 @@ function setupEntityHandlers(container: HTMLElement): () => void {
 
     targetCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
-    targetCard.classList.add('ring-2', 'ring-accent-gold');
+    targetCard.classList.add(...ENTITY_HIGHLIGHT_CLASSES);
     setTimeout(() => {
-      targetCard.classList.remove('ring-2', 'ring-accent-gold');
-    }, 2000);
+      targetCard.classList.remove(...ENTITY_HIGHLIGHT_CLASSES);
+    }, ENTITY_HIGHLIGHT_TIMEOUT_MS);
   };
 
   container.addEventListener('click', handleClick);
@@ -216,7 +224,7 @@ function setupSpotifyEmbedHandlers(container: HTMLElement): () => void {
   const observedEmbeds = new Set<HTMLElement>();
 
   if (typeof IntersectionObserver === 'undefined') {
-    const deferredEmbeds = container.querySelectorAll<HTMLElement>('.expanded-spotify-embed--deferred');
+    const deferredEmbeds = getDeferredSpotifyEmbeds(container);
     deferredEmbeds.forEach((wrapper) => activateSpotifyEmbed(wrapper));
     return () => {
       deferredEmbeds.forEach((wrapper) => deactivateSpotifyEmbed(wrapper));
@@ -244,7 +252,7 @@ function setupSpotifyEmbedHandlers(container: HTMLElement): () => void {
     mutationObserver.disconnect();
     observer.disconnect();
     container
-      .querySelectorAll<HTMLElement>('.expanded-spotify-embed--active')
+      .querySelectorAll<HTMLElement>(SPOTIFY_ACTIVE_SELECTOR)
       .forEach((wrapper) => deactivateSpotifyEmbed(wrapper));
   };
 }

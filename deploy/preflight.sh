@@ -82,10 +82,22 @@ check_gcloud_auth() {
 
 check_secret_exists() {
     local secret_name="$1"
+    if $secrets_cache_loaded; then
+        if printf '%s\n' "$secrets_cache" | grep -Fxq "$secret_name"; then
+            return 0
+        fi
+        return 1
+    fi
     if gcloud secrets describe "$secret_name" --project="$PROJECT_ID" >/dev/null 2>&1; then
         return 0
     fi
     return 1
+}
+
+load_secrets_cache() {
+    echo "Fetching Secret Manager inventory..."
+    secrets_cache="$(gcloud secrets list --project="$PROJECT_ID" --format="value(name)")"
+    secrets_cache_loaded=true
 }
 
 check_service_account_exists() {
@@ -113,6 +125,8 @@ gcloud auth list --filter="status:ACTIVE" --format="value(account)" >/dev/null 2
 missing_secrets=()
 missing_optional_secrets=()
 missing_service_accounts=()
+secrets_cache_loaded=false
+secrets_cache=""
 
 has_service() {
     local target="$1"
@@ -149,6 +163,7 @@ check_optional_secrets() {
 }
 
 # Required secrets per service
+load_secrets_cache
 if has_service "frontend"; then
     check_secrets_for_service "frontend" \
         SUPABASE_DATABASE_URL SUPABASE_URL SUPABASE_PUBLISHABLE_KEY SUPABASE_SECRET_KEY
@@ -156,23 +171,23 @@ fi
 
 if has_service "ingestion"; then
     check_secrets_for_service "ingestion" \
-        SUPABASE_DATABASE_URL SUPABASE_URL SUPABASE_SECRET_KEY OPENROUTER_API_KEY UPLOAD_ALLOWED_EMAILS MODEL_SERVICE_URL
+        SUPABASE_DATABASE_URL SUPABASE_URL SUPABASE_SECRET_KEY OPENROUTER_API_KEY WHITELIST_USERS MODEL_SERVICE_URL
 fi
 
 if has_service "enrichment"; then
     check_secrets_for_service "enrichment" \
-        SUPABASE_DATABASE_URL BATCH_SIZE OPENROUTER_API_KEY GOOGLE_PLACES_API_KEY
+        SUPABASE_DATABASE_URL BATCH_SIZE OPENROUTER_API_KEY GOOGLE_PLACES_API_KEY \
+        SPOTIFY_CLIENT_ID SPOTIFY_CLIENT_SECRET TEXT_MODEL SCRAPER_MODEL
+    if ! check_secret_exists "MULTIMODAL_MODEL"; then
+        if ! check_secret_exists "VISION_MODEL"; then
+            missing_secrets+=("MULTIMODAL_MODEL or VISION_MODEL (enrichment)")
+        fi
+    fi
 fi
 
 if has_service "model-service"; then
     check_secrets_for_service "model-service" \
         SUPABASE_DATABASE_URL
-fi
-
-# Optional feature secrets
-if has_service "enrichment"; then
-    check_optional_secrets "enrichment" \
-        SPOTIFY_CLIENT_ID SPOTIFY_CLIENT_SECRET TEXT_MODEL SCRAPER_MODEL MULTIMODAL_MODEL
 fi
 
 # Service account checks (warn-only: deploy scripts can fall back)

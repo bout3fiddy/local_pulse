@@ -1,6 +1,6 @@
 # Local Pulse Infrastructure (Current)
 
-Last updated: 2026-01-06
+Last updated: 2026-01-07
 
 ## Overview
 - Deployment target: Google Cloud Run (managed)
@@ -10,6 +10,7 @@ Last updated: 2026-01-06
 - Storage: Google Cloud Storage bucket for posters; Supabase storage bucket name configured
 - Database: Supabase (external) referenced via secrets
 - Messaging: Pub/Sub appears in IAM roles and environment config (see Messaging section)
+- Routing: Frontend calls ingestion via `/ingestion/*` and requires path-based routing (see Routing section)
 
 ## Central Configuration
 All deploy scripts source `deploy/config.sh`.
@@ -40,6 +41,7 @@ Service accounts (per-service, with fallback to default compute SA if missing):
 3) (Optional, first time) Run `deploy/setup-service-accounts.sh` to create service accounts and IAM bindings.
 4) Build and push the shared base image when shared dependencies change:
    - `deploy/base.sh`
+   - Required before the **first** deploy of frontend/ingestion/enrichment if the base image does not exist yet.
 5) Ensure required secrets exist in Secret Manager (see Secrets section).
 6) Run `deploy/preflight.sh` to verify required secrets and service accounts (or use the unified script below).
 7) Deploy services with the unified script:
@@ -50,6 +52,16 @@ Service accounts (per-service, with fallback to default compute SA if missing):
    - `./deploy-to-gcp.sh --model-service`
    - `./deploy-to-gcp.sh --base`
 8) If Pub/Sub is enabled, configure the push subscription to call the enrichment service `/pubsub-push` endpoint and set the required Pub/Sub auth env vars (see Messaging section).
+
+## Deploy Script Behavior (Automations)
+- **Artifact Registry cleanup policy:** every deploy checks for a cleanup policy and sets one if missing (via `deploy/cleanup-artifacts.sh`).
+- **Service account actAs:** deploy scripts attempt to grant the active gcloud user `roles/iam.serviceAccountUser` on the service account used by the deploy. If your user lacks IAM admin permissions, this step logs a warning and you must grant it manually.
+- **Docker cleanup:** deploy scripts always prune local Docker containers/images/build cache on exit (success or failure) to prevent disk bloat.
+- **gcloud config access (macOS):** if gcloud cannot write to `~/.config/gcloud` (permission error), run deploy commands with `CLOUDSDK_CONFIG=/tmp/gcloud` or grant Full Disk Access to your terminal.
+  - If you use `CLOUDSDK_CONFIG=/tmp/gcloud`, you must authenticate **in that config**:
+    - `CLOUDSDK_CONFIG=/tmp/gcloud gcloud auth login`
+    - `CLOUDSDK_CONFIG=/tmp/gcloud gcloud config set account <your-email>`
+    - `CLOUDSDK_CONFIG=/tmp/gcloud gcloud config set project localpulse-469114`
 
 ## Images
 ### Base Image
@@ -74,7 +86,7 @@ All service images are built with `docker buildx --platform linux/amd64` and pus
 - Auth: public (`--allow-unauthenticated`)
 - Resources: 1 vCPU, 512Mi, concurrency 80
 - Scaling: min 1, max 10
-- Env vars: SITE_URL
+- Env vars: SITE_URL, GCP_PROJECT_ID
 - Secrets:
   - SUPABASE_DATABASE_URL
   - SUPABASE_URL
@@ -98,7 +110,7 @@ All service images are built with `docker buildx --platform linux/amd64` and pus
   - SUPABASE_URL
   - SUPABASE_SECRET_KEY
   - OPENROUTER_API_KEY
-  - UPLOAD_ALLOWED_EMAILS
+  - WHITELIST_USERS
   - MODEL_SERVICE_URL
 
 ### Enrichment Worker
@@ -110,11 +122,17 @@ All service images are built with `docker buildx --platform linux/amd64` and pus
 - Env vars:
   - GCS_BUCKET_NAME
   - STORAGE_DIR
+  - GCP_PROJECT_ID
 - Secrets:
   - SUPABASE_DATABASE_URL
   - BATCH_SIZE
   - OPENROUTER_API_KEY
   - GOOGLE_PLACES_API_KEY
+  - SPOTIFY_CLIENT_ID
+  - SPOTIFY_CLIENT_SECRET
+  - TEXT_MODEL
+  - SCRAPER_MODEL
+  - MULTIMODAL_MODEL (or legacy alias VISION_MODEL)
 
 ### Model Service
 - Deploy script: `deploy/model_service.sh`
@@ -127,25 +145,70 @@ All service images are built with `docker buildx --platform linux/amd64` and pus
   - TOP_N_SIMILAR
   - MODEL_NAME
   - EMBEDDING_DIM
+  - GCP_PROJECT_ID
 - Secrets:
   - SUPABASE_DATABASE_URL
 
 ## Secrets and Environment Variables
 Required secrets in Secret Manager (by service):
 - Frontend: SUPABASE_DATABASE_URL, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY
-- Ingestion: SUPABASE_DATABASE_URL, SUPABASE_URL, SUPABASE_SECRET_KEY, OPENROUTER_API_KEY, UPLOAD_ALLOWED_EMAILS, MODEL_SERVICE_URL
-- Enrichment: SUPABASE_DATABASE_URL, BATCH_SIZE, OPENROUTER_API_KEY, GOOGLE_PLACES_API_KEY
+- Ingestion: SUPABASE_DATABASE_URL, SUPABASE_URL, SUPABASE_SECRET_KEY, OPENROUTER_API_KEY, WHITELIST_USERS, MODEL_SERVICE_URL
+- Enrichment: SUPABASE_DATABASE_URL, BATCH_SIZE, OPENROUTER_API_KEY, GOOGLE_PLACES_API_KEY, SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET, TEXT_MODEL, SCRAPER_MODEL, MULTIMODAL_MODEL (or legacy alias VISION_MODEL)
 - Model service: SUPABASE_DATABASE_URL
 
-Optional feature secrets (used by enrichment when enabled):
-- SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET
-- TEXT_MODEL, SCRAPER_MODEL, MULTIMODAL_MODEL (OpenRouter model overrides)
+Optional feature secrets: None (all enrichment providers and model selectors are required in prod)
 
 Environment variables set via deploy scripts:
-- SITE_URL (frontend)
+- SITE_URL, GCP_PROJECT_ID (frontend)
 - SUPABASE_STORAGE_BUCKET, GCP_PROJECT_ID, ENRICHMENT_TOPIC, SIMILARITY_THRESHOLD (ingestion)
-- GCS_BUCKET_NAME, STORAGE_DIR (enrichment)
-- SIMILARITY_THRESHOLD, TOP_N_SIMILAR, MODEL_NAME, EMBEDDING_DIM (model service)
+- GCS_BUCKET_NAME, STORAGE_DIR, GCP_PROJECT_ID (enrichment)
+- SIMILARITY_THRESHOLD, TOP_N_SIMILAR, MODEL_NAME, EMBEDDING_DIM, GCP_PROJECT_ID (model service)
+
+Note: **GCP_PROJECT_ID must be set in Cloud Run** for Secret Manager access via the shared settings loader.
+
+## Routing / Ingestion Proxy (Required)
+The frontend calls the ingestion API using a relative path:
+- `/ingestion/api/v1/upload`
+
+This **requires** a path-based routing layer in production so that:
+- `https://localpulse.nl/ingestion/*` routes to the ingestion service
+- All other paths route to the frontend service
+
+Cloud Run deploy scripts do **not** configure this routing. Set it up via:
+- Cloud Load Balancer with URL map rules, **or**
+- Cloud Run domain mappings + path routing via an external proxy.
+Cloud Run domain mappings alone do not support path-based routing.
+
+## Load Balancer & DNS (Required for /ingestion/*)
+The repo includes an idempotent script to create the HTTPS load balancer and URL map rules:
+- Script: `deploy/create-lb.sh`
+- Creates: serverless NEGs, backend services, URL map, managed cert, static IP, HTTPS proxy, forwarding rule.
+
+Run (macOS-safe config):
+```
+CLOUDSDK_CONFIG=/tmp/gcloud ./deploy/create-lb.sh
+```
+
+After running:
+1) Update Porkbun A records for `localpulse.nl` and `www.localpulse.nl` to the **Load balancer IP** printed by the script.
+2) Wait for the managed cert to become ACTIVE:
+```
+CLOUDSDK_CONFIG=/tmp/gcloud gcloud compute ssl-certificates list --global \
+  --format="table(name,managed.status,managed.domainStatus)"
+```
+
+## Routing Verification
+Expected routing results:
+```
+curl -i https://localpulse.nl/ingestion/api/v1/health
+curl -I https://localpulse.nl/
+```
+- Ingestion health should return **200** JSON.
+- Frontend root should return **200** HTML.
+
+If `/ingestion/*` returns **404**, the URL map is routing but not rewriting the path. The ingestion service expects `/api/v1/*`, so you must either:
+- add a URL rewrite that strips the `/ingestion` prefix (advanced URL map import), or
+- update the ingestion app to accept the `/ingestion` prefix.
 
 Additional environment variables required for Pub/Sub push auth (enrichment service):
 - PUBSUB_SERVICE_ACCOUNT_EMAIL: service account email configured on the Pub/Sub push subscription
@@ -164,8 +227,6 @@ Local-only Pub/Sub settings (do not use in prod):
 - `deploy/preflight.sh --all` (default)
 
 The deploy scripts call preflight automatically unless `SKIP_PREFLIGHT=1` is set.
-
-## Artifact Registry Cleanup (7-day Retention)
 
 ## Artifact Registry Cleanup (7-day Retention)
 Goal: keep only the last 7 days of image versions in Artifact Registry to control storage growth.
@@ -290,6 +351,7 @@ Use Option A if you have no running services and want a clean slate. Use Option 
 
 Helper script:
 - `deploy/cleanup-artifacts.sh` applies the default 7-day policy (with optional keep release/prod prefixes). Set `DRY_RUN=1` to preview.
+Deploy scripts call this automatically when no cleanup policy exists.
 
 ## IAM and Service Accounts
 `deploy/setup-service-accounts.sh`:
@@ -302,6 +364,7 @@ Helper script:
 - Adds Cloud Run invoker bindings so ingestion can call model-service and enrichment.
 
 `deploy/config.sh` includes helper functions that fall back to the default compute service account if dedicated accounts do not exist yet.
+Deploy scripts also attempt to grant the active gcloud user `roles/iam.serviceAccountUser` on the service account used for the deployment.
 
 ## Storage
 - GCS bucket: ${GCS_BUCKET_NAME} (posters)
@@ -343,6 +406,14 @@ gcloud pubsub subscriptions create poster-enrichment-push \
   --push-auth-token-audience="https://<enrichment-service-url>" \
   --project=localpulse-469114
 ```
+
+Automated script:
+- `deploy/setup-pubsub.sh` (idempotent; creates topic/subscription/service account and sets enrichment env vars).
+- If you use `CLOUDSDK_CONFIG=/tmp/gcloud`, authenticate in that config first (see Deploy Script Behavior section).
+
+Troubleshooting:
+- If `deploy/setup-pubsub.sh` fails with `Service account ... does not exist` right after creation, it is usually **IAM propagation delay**. Re-run:
+  - `gcloud run services add-iam-policy-binding enrichment-worker --region=europe-west1 --project=localpulse-469114 --member="serviceAccount:pubsub-push-sa@localpulse-469114.iam.gserviceaccount.com" --role="roles/run.invoker"`
 
 ## Deployment Logs
 - Historical logs stored in `deploy/logs/`.

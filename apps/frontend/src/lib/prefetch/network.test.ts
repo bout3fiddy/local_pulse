@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi, afterEach } from 'vitest';
 import type { PrefetchConnectionInfo } from './network';
-import { shouldPrefetch } from './network';
+import { getNavigatorConnection, shouldPrefetch } from './network';
 
 const CONNECTION_SAVE_DATA: PrefetchConnectionInfo = {
   saveData: true,
@@ -30,5 +30,33 @@ describe('shouldPrefetch', () => {
 
   it('defaults to true when connection is unavailable', () => {
     expect(shouldPrefetch(null)).toBe(true);
+  });
+});
+
+describe('getNavigatorConnection', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('returns connection info when navigator.connection exists', () => {
+    vi.stubGlobal('navigator', {
+      connection: { saveData: true, effectiveType: '3g' },
+    });
+
+    expect(getNavigatorConnection()).toEqual({ saveData: true, effectiveType: '3g' });
+  });
+
+  it('prefers vendor-prefixed connections when available', () => {
+    vi.stubGlobal('navigator', {
+      mozConnection: { saveData: false, effectiveType: '4g' },
+    });
+
+    expect(getNavigatorConnection()).toEqual({ saveData: false, effectiveType: '4g' });
+  });
+
+  it('returns null when no connection info is present', () => {
+    vi.stubGlobal('navigator', {});
+
+    expect(getNavigatorConnection()).toBeNull();
   });
 });
