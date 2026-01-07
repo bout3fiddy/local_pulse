@@ -23,7 +23,7 @@ describe('Privacy', () => {
     // Email is now in mailto: href, not visible text - multiple contact links exist
     const contactLinks = screen.getAllByRole('link', { name: /contact us/i });
     const hasPrivacyEmail = contactLinks.some(
-      (link) => link.getAttribute('href') === 'mailto:privacy@localpulse.app'
+      (link) => link.getAttribute('href') === 'mailto:fiddyresearch@gmail.com'
     );
     expect(hasPrivacyEmail).toBe(true);
   });

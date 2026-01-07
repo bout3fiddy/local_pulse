@@ -2,7 +2,7 @@ import { A } from '@solidjs/router';
 import { Header, Footer } from '@/components/layout';
 
 const EFFECTIVE_DATE = 'January 7, 2026';
-const CONTACT_EMAIL = 'privacy@localpulse.app';
+const CONTACT_EMAIL = 'fiddyresearch@gmail.com';
 
 function Privacy() {
   return (

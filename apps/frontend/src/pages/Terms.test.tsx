@@ -23,7 +23,7 @@ describe('Terms', () => {
     // Email is now in mailto: href, not visible text - multiple contact links exist
     const contactLinks = screen.getAllByRole('link', { name: /contact us/i });
     const hasLegalEmail = contactLinks.some(
-      (link) => link.getAttribute('href') === 'mailto:legal@localpulse.app'
+      (link) => link.getAttribute('href') === 'mailto:fiddyresearch@gmail.com'
     );
     expect(hasLegalEmail).toBe(true);
   });
