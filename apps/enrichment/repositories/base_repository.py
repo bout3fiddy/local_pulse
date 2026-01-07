@@ -18,6 +18,8 @@ from typing import Any
 
 import asyncpg
 
+from apps.shared.constants import DRAFT_READY_POSTER_STATUSES, DRAFT_STATUS_READY
+
 logger = logging.getLogger(__name__)
 
 
@@ -171,5 +173,23 @@ class StatusUpdater:
 
         async with self.db_pool.acquire() as conn:
             await conn.execute(query, status, poster_id)
+            await self._update_draft_status(conn, poster_id, status)
 
         logger.info(f"Poster status updated to: {status}")
+
+    async def _update_draft_status(
+        self, conn: asyncpg.Connection, poster_id: str, status: str
+    ) -> None:
+        if status not in DRAFT_READY_POSTER_STATUSES:
+            return
+
+        await conn.execute(
+            """
+            UPDATE poster_drafts
+            SET status = $1,
+                updated_at = NOW()
+            WHERE metadata->>'poster_id' = $2
+            """,
+            DRAFT_STATUS_READY,
+            poster_id,
+        )

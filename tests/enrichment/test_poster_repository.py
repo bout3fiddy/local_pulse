@@ -57,11 +57,13 @@ class TestPosterRepositoryUpdateStatus:
 
         await repo.update_status("test-poster-id", "enriched")
 
-        mock_db_pool._mock_conn.execute.assert_called_once()
-        call_args = mock_db_pool._mock_conn.execute.call_args
-        assert "UPDATE posters" in call_args[0][0]
-        assert call_args[0][1] == "enriched"
-        assert call_args[0][2] == "test-poster-id"
+        assert mock_db_pool._mock_conn.execute.call_count == 2
+        first_call = mock_db_pool._mock_conn.execute.call_args_list[0]
+        second_call = mock_db_pool._mock_conn.execute.call_args_list[1]
+        assert "UPDATE posters" in first_call[0][0]
+        assert first_call[0][1] == "enriched"
+        assert first_call[0][2] == "test-poster-id"
+        assert "UPDATE poster_drafts" in second_call[0][0]
 
     @pytest.mark.asyncio
     async def test_update_status_failed(self, mock_db_pool):
@@ -363,5 +365,5 @@ class TestPosterRepositoryIntegration:
 
         # Verify all calls were made
         assert mock_db_pool._mock_conn.fetchrow.call_count == 1
-        assert mock_db_pool._mock_conn.execute.call_count == 2
+        assert mock_db_pool._mock_conn.execute.call_count == 3
         assert mock_cost_tracker.flush_to_db.call_count == 1

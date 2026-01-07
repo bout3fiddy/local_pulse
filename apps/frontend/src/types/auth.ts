@@ -11,6 +11,12 @@ export interface AuthConfig {
   provider: 'supabase';
   supabase_url: string;
   supabase_anon_key: string;
+  auth_bypass?: boolean;
+  auth_bypass_user?: {
+    id: string;
+    email: string;
+  } | null;
+  auth_bypass_token?: string | null;
 }
 
 /**

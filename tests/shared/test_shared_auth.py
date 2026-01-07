@@ -40,6 +40,16 @@ def test_get_gcp_identity_token_handles_errors() -> None:
         assert get_gcp_identity_token(TEST_AUDIENCE) is None
 
 
+def test_auth_bypass_disabled_in_tests(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AUTH_BYPASS", "true")
+    monkeypatch.setenv("LOCAL_MODE", "true")
+    monkeypatch.delenv("AUTH_BYPASS_IN_TESTS", raising=False)
+
+    from apps.shared.auth import get_auth_bypass_user
+
+    assert get_auth_bypass_user() is None
+
+
 @pytest.mark.asyncio
 async def test_get_current_user_requires_authorization_header() -> None:
     from apps.shared.auth import get_current_user

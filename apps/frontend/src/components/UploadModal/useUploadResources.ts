@@ -25,6 +25,9 @@ export function useUploadResources(
       } catch {
         return [];
       }
+    },
+    {
+      initialValue: [],
     }
   );
 
@@ -39,6 +42,9 @@ export function useUploadResources(
       } catch {
         return [];
       }
+    },
+    {
+      initialValue: [],
     }
   );
 

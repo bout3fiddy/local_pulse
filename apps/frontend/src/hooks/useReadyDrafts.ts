@@ -27,15 +27,17 @@ interface ReadyDraftsResult {
  * this will filter to only show drafts with status === 'ready'.
  */
 export function useReadyDrafts(
-  isAuthenticated: Accessor<boolean>
+  isAuthenticated: Accessor<boolean>,
+  enabled?: Accessor<boolean>
 ): ReadyDraftsResult {
   const [readyCountValue, setReadyCountValue] = createSignal(0);
   const [processingCountValue, setProcessingCountValue] = createSignal(0);
+  const isEnabled = () => (enabled ? enabled() : true);
 
   const [drafts, { refetch }] = createResource(
     () => {
       const token = getAccessToken();
-      return isAuthenticated() && token ? token : null;
+      return isAuthenticated() && isEnabled() && token ? token : null;
     },
     async () => {
       try {
@@ -59,7 +61,7 @@ export function useReadyDrafts(
     }
 
     // Only poll if authenticated
-    if (isAuthenticated() && getAccessToken()) {
+    if (isAuthenticated() && isEnabled() && getAccessToken()) {
       pollInterval = setInterval(() => {
         refetch();
       }, POLL_INTERVAL_MS);

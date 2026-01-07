@@ -13,6 +13,7 @@ interface HeaderProps {
   searchActive?: boolean;
   onPublish?: () => void;
   onPrivacySettings?: () => void;
+  draftsPollingEnabled?: () => boolean;
 }
 
 function Header(props: HeaderProps) {
@@ -21,7 +22,10 @@ function Header(props: HeaderProps) {
   const [showPublishAuthModal, setShowPublishAuthModal] = createSignal(false);
   const [showOnboardingModal, setShowOnboardingModal] = createSignal(false);
   const isMobile = useMobile();
-  const { hasReadyDrafts, readyCount, processingCount } = useReadyDrafts(isAuthenticated);
+  const { hasReadyDrafts, readyCount, processingCount } = useReadyDrafts(
+    isAuthenticated,
+    props.draftsPollingEnabled
+  );
 
   // Determine button text based on ready drafts
   const publishButtonText = createMemo(() => {

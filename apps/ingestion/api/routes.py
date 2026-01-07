@@ -34,7 +34,14 @@ from apps.ingestion.api.models import (
     UploadResponse,
 )
 from apps.ingestion.core.combined_processor import CombinedProcessor
-from apps.shared.constants import MAX_POSTERS_PER_USER, SITE_URL
+from apps.shared.constants import (
+    DRAFT_READY_POSTER_STATUSES,
+    DRAFT_STATUS_FAILED,
+    DRAFT_STATUS_PROCESSING,
+    DRAFT_STATUS_READY,
+    MAX_POSTERS_PER_USER,
+    SITE_URL,
+)
 from apps.shared.database import register_pgvector
 from apps.shared.error_messages import AuthErrorMessages
 from apps.shared.image_validator import ImageValidationError, validate_image_upload
@@ -128,6 +135,22 @@ async def _poll_enrichment_if_local_mode(
         settings.enrichment_timeout_seconds,
     )
     return EnrichmentResult(event_title=event_title, venue_name=venue_name)
+
+
+async def _is_poster_ready(db_pool: Pool, poster_id: str) -> bool:
+    """
+    Check if a poster is ready for event detail retrieval.
+
+    @param db_pool: Database pool
+    @param poster_id: Poster UUID
+    @return: True if poster status is in DRAFT_READY_POSTER_STATUSES
+    """
+    async with db_pool.acquire() as conn:
+        status = await conn.fetchval(
+            "SELECT status FROM posters WHERE poster_id = $1 LIMIT 1",
+            poster_id,
+        )
+    return status in DRAFT_READY_POSTER_STATUSES
 
 
 async def _mark_draft_status(
@@ -293,7 +316,12 @@ async def upload_poster(
         raise HTTPException(status_code=400, detail=str(e)) from e
 
     if draft_id:
-        await _mark_draft_status(draft_id, status="processing", error_message=None, metadata=None)
+        await _mark_draft_status(
+            draft_id,
+            status=DRAFT_STATUS_PROCESSING,
+            error_message=None,
+            metadata=None,
+        )
     # Draft uploads should not be publicly visible until user publishes
     is_draft_upload = draft_id is not None
 
@@ -345,9 +373,15 @@ async def upload_poster(
             )
 
             if draft_id:
+                draft_status = DRAFT_STATUS_FAILED
+                if result.accepted:
+                    draft_status = DRAFT_STATUS_PROCESSING
+                    if result.poster_id and await _is_poster_ready(db_pool, result.poster_id):
+                        draft_status = DRAFT_STATUS_READY
+
                 await _mark_draft_status(
                     draft_id,
-                    status="ready" if result.accepted else "failed",
+                    status=draft_status,
                     error_message=None if result.accepted else response.message,
                     metadata={
                         "poster_id": result.poster_id,
