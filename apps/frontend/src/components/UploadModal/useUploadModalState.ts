@@ -10,14 +10,17 @@ import {
   getDeletedPosterIds,
   markPosterDeleted,
 } from '@lib/cache/optimisticActions';
+import { fetchEventDetailCached } from '@/lib/cache/eventDetails';
 import type { EventSummary } from '@/types/event';
 import { useMobile } from '@/hooks/useMobile';
 import { revokeObjectUrl } from '@/utils/objectUrl';
 import {
+  closeEventHash,
+  createEventSummaryFromDetail,
   createEventSummaryFallback,
   createEventSummaryFromUserPoster,
   createEventSlug,
-  updateUrlHash,
+  openEventHash,
 } from '@/utils/event';
 import { validateImageFile } from '@/utils/fileValidation';
 import type { FlowStep, UploadModalProps, UploadState, ViewMode } from './types';
@@ -27,6 +30,7 @@ import { useFilePicker } from './useFilePicker';
 import { useUploadResources } from './useUploadResources';
 
 const FILE_PICKER_DELAY_MS = 100;
+const DRAFT_NOT_READY_MESSAGE = 'This draft is still processing. Please try again in a moment.';
 
 /**
  * Parse URLs from unknown input, handling edge cases where backend returns
@@ -94,6 +98,7 @@ interface UploadModalState {
   draftsExpanded: () => boolean;
   publishedExpanded: () => boolean;
   previewEvent: () => EventSummary | null;
+  previewDraftId: () => string | null;
   drafts: Resource<Draft[]>;
   publishedPosters: Resource<UserPoster[]>;
   showSidebar: () => boolean;
@@ -117,6 +122,7 @@ interface UploadModalState {
   handleEditImage: () => void;
   handleDraftSaved: () => void;
   handleDraftRemoved: (draftId: string) => void;
+  handlePublishSuccess: (posterId: string) => Promise<void>;
   handleViewPoster: () => void;
   handlePreviewClose: () => void;
   handleProcess: () => Promise<void>;
@@ -153,6 +159,7 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
   const [lastPublishedPosterId, setLastPublishedPosterId] = createSignal<string | null>(null);
   const [optimisticDeletedPosters, setOptimisticDeletedPosters] = createSignal<string[]>([]);
   const [previewEvent, setPreviewEvent] = createSignal<EventSummary | null>(null);
+  const [previewDraftId, setPreviewDraftId] = createSignal<string | null>(null);
   const [draftsExpanded, setDraftsExpanded] = createSignal(true);
   const [publishedExpanded, setPublishedExpanded] = createSignal(false);
 
@@ -172,6 +179,7 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
     setLastPublishedPosterId(null);
     setOptimisticDeletedPosters([]);
     setPreviewEvent(null);
+    setPreviewDraftId(null);
   };
 
   const handleClose = () => {
@@ -180,6 +188,9 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
   };
 
   const handleOpenChange = (open: boolean) => {
+    if (!open && previewEvent()) {
+      return;
+    }
     if (!open) {
       resetState();
     }
@@ -277,24 +288,34 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
     // If draft is ready, open in editor view (Pulse Editor) instead of metadata form
     if ((draft as any).status === 'ready') {
       const meta = (draft as any).metadata as Record<string, unknown> | null;
-      const posterId = (meta?.poster_id as string) || draft.id;
-      const posterUrl =
-        (meta?.poster_url as string | undefined) ||
-        previewUrl ||
-        draft.image_storage_path ||
-        null;
-      const readyEvent = createEventSummaryFallback({
-        posterId,
-        posterUrl,
-        title: (meta?.event_title as string | undefined) || draft.location_hint || 'Draft',
-        venueName: (meta?.venue_name as string | undefined) || null,
-        published: false,
-      });
-      setPreviewEvent(readyEvent);
-      updateUrlHash(createEventSlug(readyEvent));
-      // Close modal content while editor is open
-      props.onOpenChange(false);
-      return;
+      const posterId = typeof meta?.poster_id === 'string' ? meta.poster_id : null;
+      if (!posterId) {
+        showInfo(DRAFT_NOT_READY_MESSAGE);
+        return;
+      }
+
+      const token = getAccessToken();
+      if (!token) {
+        showError('Please sign in to review this draft');
+        return;
+      }
+
+      try {
+        const detail = await fetchEventDetailCached(posterId, token);
+        if (!detail) {
+          showInfo(DRAFT_NOT_READY_MESSAGE);
+          return;
+        }
+
+        const readyEvent = createEventSummaryFromDetail(detail, { published: false });
+        setPreviewDraftId(draft.id);
+        setPreviewEvent(readyEvent);
+        openEventHash(createEventSlug(readyEvent));
+        return;
+      } catch (err) {
+        showInfo(DRAFT_NOT_READY_MESSAGE);
+        return;
+      }
     }
 
     if (previewUrl) {
@@ -357,6 +378,23 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
     refetchDrafts();
   };
 
+  const handlePublishSuccess = async (_posterId: string) => {
+    const draftId = previewDraftId();
+    if (!draftId) {
+      return;
+    }
+
+    try {
+      await deleteDraft(draftId);
+    } catch {
+      // Draft deletion is best effort; refetch below will reconcile.
+    }
+
+    handleDraftRemoved(draftId);
+    refetchPublishedPosters();
+    setPreviewDraftId(null);
+  };
+
   const handleRetryDraft = async (draftId: string) => {
     try {
       await retryDraft(draftId);
@@ -374,12 +412,13 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
   const handleSelectPublished = (poster: UserPoster) => {
     const event = createEventSummaryFromUserPoster(poster);
     setPreviewEvent(event);
-    updateUrlHash(createEventSlug(event));
+    openEventHash(createEventSlug(event));
   };
 
   const handlePreviewClose = () => {
     setPreviewEvent(null);
-    updateUrlHash(null);
+    setPreviewDraftId(null);
+    closeEventHash();
   };
 
   const handleViewPoster = () => {
@@ -390,6 +429,7 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
       createEventSummaryFallback({
         posterId,
         posterUrl: state().previewUrl,
+        published: false,
       })
     );
   };
@@ -505,7 +545,7 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
   createEffect(() => {
     if (!props.open) {
       if (previewEvent()) {
-        updateUrlHash(null);
+        closeEventHash();
       }
       resetState();
     }
@@ -555,10 +595,10 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
     const posters = publishedPosters() ?? [];
     const deleted = new Set(optimisticDeletedPosters());
     if (deleted.size === 0) {
-      return posters.filter((poster) => poster.published !== false);
+      return posters.filter((poster) => poster.published === true);
     }
     return posters
-      .filter((poster) => poster.published !== false)
+      .filter((poster) => poster.published === true)
       .filter((poster) => !deleted.has(poster.poster_id));
   });
 
@@ -573,6 +613,7 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
     draftsExpanded,
     publishedExpanded,
     previewEvent,
+    previewDraftId,
     drafts,
     publishedPosters,
     showSidebar,
@@ -596,6 +637,7 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
     handleEditImage,
     handleDraftSaved,
     handleDraftRemoved,
+    handlePublishSuccess,
     handleViewPoster,
     handlePreviewClose,
     handleProcess,

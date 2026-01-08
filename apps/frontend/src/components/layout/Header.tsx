@@ -92,9 +92,9 @@ function Header(props: HeaderProps) {
             </A>
           </div>
 
-          <div class="header-actions">
-            <Show
-              when={user() || isMobile()}
+        <div class="header-actions">
+          <Show
+            when={user() || isMobile()}
               fallback={(
                 <AuthPopover
                   trigger={(

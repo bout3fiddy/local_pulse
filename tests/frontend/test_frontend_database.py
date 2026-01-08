@@ -15,6 +15,7 @@ import pytest
 import apps.frontend.database as database_module
 from apps.frontend.database import Database
 from apps.frontend.repositories.profile_repository import _UNSET
+from apps.shared.constants import DRAFT_STATUS_READY
 
 MOCK_FILE_PATH = "file.jpg"
 SEARCH_QUERY = "techno"
@@ -405,6 +406,12 @@ async def test_get_events_batch_returns_empty_when_no_rows(db: Database) -> None
 
 @pytest.mark.asyncio
 async def test_verify_poster_ownership_handles_missing_owner(db: Database) -> None:
+    conn = AsyncMock()
+    conn.fetchrow.return_value = None
+    acquire_context = AsyncMock()
+    acquire_context.__aenter__.return_value = conn
+    acquire_context.__aexit__.return_value = None
+    db.pool.acquire.return_value = acquire_context
     db._poster_repo.fetch_metadata = AsyncMock(return_value={"uploaded_by": None})
 
     result = await db.verify_poster_ownership(POSTER_ID, USER_EMAIL)
@@ -424,6 +431,40 @@ async def test_verify_poster_ownership_matches_case_insensitive(db: Database) ->
 @pytest.mark.asyncio
 async def test_verify_poster_ownership_returns_false_when_missing_poster(db: Database) -> None:
     db._poster_repo.fetch_metadata = AsyncMock(return_value=None)
+
+    result = await db.verify_poster_ownership(POSTER_ID, USER_EMAIL)
+
+    assert result is False
+
+
+@pytest.mark.asyncio
+async def test_verify_poster_ownership_falls_back_to_ready_draft(db: Database) -> None:
+    conn = AsyncMock()
+    conn.fetchrow.return_value = {"exists": 1}
+    acquire_context = AsyncMock()
+    acquire_context.__aenter__.return_value = conn
+    acquire_context.__aexit__.return_value = None
+    db.pool.acquire.return_value = acquire_context
+    db._poster_repo.fetch_metadata = AsyncMock(return_value={"uploaded_by": None})
+
+    result = await db.verify_poster_ownership(POSTER_ID, USER_EMAIL)
+
+    assert result is True
+    args = conn.fetchrow.await_args.args
+    assert USER_EMAIL in args
+    assert POSTER_ID in args
+    assert DRAFT_STATUS_READY in args
+
+
+@pytest.mark.asyncio
+async def test_verify_poster_ownership_returns_false_without_ready_draft(db: Database) -> None:
+    conn = AsyncMock()
+    conn.fetchrow.return_value = None
+    acquire_context = AsyncMock()
+    acquire_context.__aenter__.return_value = conn
+    acquire_context.__aexit__.return_value = None
+    db.pool.acquire.return_value = acquire_context
+    db._poster_repo.fetch_metadata = AsyncMock(return_value={"uploaded_by": None})
 
     result = await db.verify_poster_ownership(POSTER_ID, USER_EMAIL)
 

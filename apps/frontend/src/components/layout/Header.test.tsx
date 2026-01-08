@@ -176,4 +176,5 @@ describe('Header', () => {
     );
     expect(publishModal?.getAttribute('data-open')).toBe('true');
   });
+
 });

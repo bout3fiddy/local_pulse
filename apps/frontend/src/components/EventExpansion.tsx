@@ -16,14 +16,19 @@ interface EventExpansionProps {
   event: EventSummary;
   onClose: () => void;
   detail?: EventDetail | null;
+  onPublishSuccess?: (posterId: string) => void;
 }
+
+const BACKDROP_GUARD_MS = 250;
 
 function EventExpansion(props: EventExpansionProps) {
   const { isAuthenticated } = useAuth();
   const [showEditor, setShowEditor] = createSignal(false);
+  const [autoOpenEditor, setAutoOpenEditor] = createSignal(false);
   const [showShareModal, setShowShareModal] = createSignal(false);
   const [canEdit, setCanEdit] = createSignal(false);
   const [overrideDetail, setOverrideDetail] = createSignal<EventDetail | null>(null);
+  const openedAt = Date.now();
 
   const [eventDetail] = createResource(
     () => (props.detail ? null : { id: props.event.poster_id, published: props.event.published }),
@@ -34,7 +39,8 @@ function EventExpansion(props: EventExpansionProps) {
     }
   );
   const resolvedDetail = createMemo(() => {
-    const cached = getCachedEventDetail(props.event.poster_id);
+    const token = props.event.published === false ? getAccessToken() || undefined : undefined;
+    const cached = getCachedEventDetail(props.event.poster_id, token);
     return overrideDetail() ?? props.detail ?? cached ?? eventDetail();
   });
   const detailLoading = createMemo(() => !props.detail && eventDetail.loading);
@@ -91,6 +97,9 @@ function EventExpansion(props: EventExpansionProps) {
   };
 
   const handleBackdropClick = (e: MouseEvent) => {
+    if (Date.now() - openedAt < BACKDROP_GUARD_MS) {
+      return;
+    }
     if ((e.target as HTMLElement).classList.contains('modal-backdrop')) {
       props.onClose();
     }
@@ -116,8 +125,26 @@ function EventExpansion(props: EventExpansionProps) {
     () => resolvedDetail()?.poster?.ticketing_url
   );
 
+  const isDraft = createMemo(() => props.event.published === false);
+
+  createEffect(() => {
+    props.event.poster_id;
+    const shouldAutoOpen = isDraft();
+    setShowEditor(false);
+    setAutoOpenEditor(shouldAutoOpen);
+  });
+
+  createEffect(() => {
+    if (!autoOpenEditor() || !isDraft() || !canEdit()) {
+      return;
+    }
+    setShowEditor(true);
+    setAutoOpenEditor(false);
+  });
+
   const refreshDetail = async (content: string) => {
     const current = resolvedDetail();
+    const token = props.event.published === false ? getAccessToken() || undefined : undefined;
     if (current?.poster) {
       const optimistic: EventDetail = {
         ...current,
@@ -126,14 +153,14 @@ function EventExpansion(props: EventExpansionProps) {
           compiled_pulse_script: content,
         },
       };
-      setCachedEventDetail(props.event.poster_id, optimistic);
+      setCachedEventDetail(props.event.poster_id, optimistic, token);
       setOverrideDetail(optimistic);
     }
 
     try {
-      const latest = await fetchEventDetail(props.event.poster_id);
+      const latest = await fetchEventDetail(props.event.poster_id, token);
       if (latest) {
-        setCachedEventDetail(props.event.poster_id, latest);
+        setCachedEventDetail(props.event.poster_id, latest, token);
         setOverrideDetail(latest);
       }
     } catch {
@@ -155,6 +182,12 @@ function EventExpansion(props: EventExpansionProps) {
       onClick={handleBackdropClick}
     >
       <div class="relative w-full h-full bg-bg-primary overflow-hidden">
+        <button
+          type="button"
+          class="close-btn absolute top-4 right-4 z-[5]"
+          onClick={props.onClose}
+          aria-label="Close"
+        />
         <div class="expansion-grid">
           <div class="relative overflow-hidden bg-bg-secondary">
             <div class="relative w-full h-full">
@@ -229,12 +262,6 @@ function EventExpansion(props: EventExpansionProps) {
                   </Show>
                 </div>
 
-                <button
-                  type="button"
-                  class="close-btn"
-                  onClick={props.onClose}
-                  aria-label="Close"
-                />
               </div>
 
               <div class="flex-1">
@@ -259,12 +286,13 @@ function EventExpansion(props: EventExpansionProps) {
         </div>
       </div>
 
-      <Show when={showEditor() && resolvedPulseScript()}>
+      <Show when={showEditor()}>
         <PulseEditor
           posterId={props.event.poster_id}
-          initialContent={resolvedPulseScript()!}
+          initialContent={resolvedPulseScript() ?? ''}
           onClose={() => setShowEditor(false)}
           onSaveSuccess={refreshDetail}
+          onPublishSuccess={props.onPublishSuccess}
           isPublished={props.event.published !== false}
         />
       </Show>

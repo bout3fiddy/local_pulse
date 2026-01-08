@@ -271,16 +271,8 @@ function renderKeyValueList(items: Tokens.ListItem[], parseInline: InlineParser)
             <span class="expanded-info-value">${renderTags(value, keyLower)}</span>
           </div>
         `.trim();
-      } else if (keyLower === 'ticketing' || keyLower === 'tickets') {
-        const safeUrl = escapeHtml(sanitizeUrl(value));
-        html += `
-          <div class="expanded-info-row" data-field="${escapeHtml(keyLower)}">
-            <span class="expanded-info-label">${escapeHtml(key.toUpperCase())}</span>
-            <span class="expanded-info-value">
-              <a class="expanded-info-link" href="${safeUrl}" target="_blank" rel="${EXTERNAL_LINK_REL}">${escapeHtml(value)}</a>
-            </span>
-          </div>
-        `.trim();
+      } else if (keyLower.replace(/\s+/g, '').includes('ticket')) {
+        return;
       } else if (keyLower === 'venue') {
         const venueMatch = value.match(/\[([^\]]+)\]\(@venue\)(?:,\s*(.+))?/);
         if (venueMatch) {

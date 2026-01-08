@@ -14,15 +14,31 @@ Design Principles:
 import json
 import logging
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, tzinfo
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import asyncpg
 
 from apps.enrichment.repositories.base_repository import StatusUpdater
+from apps.shared.constants import DEFAULT_TZ
 from apps.shared.maps_url_builder import build_google_maps_url
 
 logger = logging.getLogger(__name__)
+
+DEFAULT_TIMEZONE = ZoneInfo(DEFAULT_TZ)
+
+
+def _normalize_datetime(value: datetime, *, target_tz: tzinfo | None) -> datetime:
+    """Normalize datetimes for safe comparison across tz-aware/naive values."""
+    if value.tzinfo is None:
+        localized = value.replace(tzinfo=DEFAULT_TIMEZONE)
+        if target_tz is None:
+            return localized
+        return localized.astimezone(target_tz)
+    if target_tz is None:
+        return value
+    return value.astimezone(target_tz)
 
 
 @dataclass(frozen=True)
@@ -41,7 +57,15 @@ class CompilationState:
             return True
         if self.compiled_at is None:
             return False
-        return self.compiled_at >= self.context_updated_at
+        if self.compiled_at.tzinfo is None and self.context_updated_at.tzinfo is None:
+            return self.compiled_at >= self.context_updated_at
+        target_tz = self.context_updated_at.tzinfo or self.compiled_at.tzinfo
+        normalized_compiled = _normalize_datetime(self.compiled_at, target_tz=target_tz)
+        normalized_context = _normalize_datetime(
+            self.context_updated_at,
+            target_tz=target_tz,
+        )
+        return normalized_compiled >= normalized_context
 
 
 class CompilerRepository:
