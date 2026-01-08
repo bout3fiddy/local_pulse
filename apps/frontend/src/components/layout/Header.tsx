@@ -14,7 +14,6 @@ interface HeaderProps {
   onPublish?: () => void;
   onPrivacySettings?: () => void;
   draftsPollingEnabled?: () => boolean;
-  onSearch?: () => void;
 }
 
 function Header(props: HeaderProps) {
@@ -94,15 +93,6 @@ function Header(props: HeaderProps) {
           </div>
 
         <div class="header-actions">
-          <Show when={props.onSearch}>
-            <button
-              type="button"
-              class="header-cta"
-              onClick={() => props.onSearch?.()}
-            >
-              Search
-            </button>
-          </Show>
           <Show
             when={user() || isMobile()}
               fallback={(

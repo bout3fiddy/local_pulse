@@ -63,24 +63,7 @@ vi.mock('@/components/UploadModal', () => ({
 }));
 
 vi.mock('@/components/layout', () => ({
-  Header: (props: {
-    onSearch?: () => void;
-    onSearchClear?: () => void;
-  }) => (
-    <header>
-      <input
-        aria-label="Search events"
-        value=""
-        onFocus={() => props.onSearch?.()}
-      />
-      <button type="button" onClick={() => props.onSearch?.()}>
-        Open
-      </button>
-      <button type="button" onClick={() => props.onSearchClear?.()}>
-        Clear
-      </button>
-    </header>
-  ),
+  Header: () => <header />,
   Footer: () => <footer data-testid="footer" />,
 }));
 
@@ -211,13 +194,10 @@ describe('Landing', () => {
 
     await screen.findByText('Event One');
 
-    const openButton = screen.getByText('Open');
-    fireEvent.click(openButton);
+    const heroInput = screen.getByLabelText('Search events');
+    fireEvent.input(heroInput, { target: { value: 'art' } });
 
-    const modalInput = screen.getByLabelText('Search modal input');
-    fireEvent.input(modalInput, { target: { value: 'art' } });
-
-    const submitButton = screen.getByText('Submit search');
+    const submitButton = screen.getByRole('button', { name: /explore/i });
     fireEvent.click(submitButton);
 
     await waitFor(() => {
@@ -242,13 +222,10 @@ describe('Landing', () => {
 
     await screen.findByText('Event One');
 
-    const openButton = screen.getByText('Open');
-    fireEvent.click(openButton);
+    const heroInput = screen.getByLabelText('Search events');
+    fireEvent.input(heroInput, { target: { value: 'art' } });
 
-    const modalInput = screen.getByLabelText('Search modal input');
-    fireEvent.input(modalInput, { target: { value: 'art' } });
-
-    const submitButton = screen.getByText('Submit search');
+    const submitButton = screen.getByRole('button', { name: /explore/i });
     fireEvent.click(submitButton);
 
     await waitFor(() => {

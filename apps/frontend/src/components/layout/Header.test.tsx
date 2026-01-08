@@ -177,13 +177,4 @@ describe('Header', () => {
     expect(publishModal?.getAttribute('data-open')).toBe('true');
   });
 
-  it('invokes search callback when search CTA is clicked', () => {
-    const onSearch = vi.fn();
-
-    render(() => <Header onSearch={onSearch} />);
-
-    fireEvent.click(screen.getByRole('button', { name: /search/i }));
-
-    expect(onSearch).toHaveBeenCalled();
-  });
 });

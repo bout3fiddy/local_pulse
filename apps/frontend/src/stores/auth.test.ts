@@ -169,7 +169,7 @@ describe('auth store', () => {
       expect(mockSignInWithOAuth).toHaveBeenCalledWith({
         provider: 'google',
         options: {
-          redirectTo: window.location.href,
+          redirectTo: `${window.location.origin}${window.location.pathname}${window.location.search}`,
         },
       });
 
@@ -230,7 +230,7 @@ describe('auth store', () => {
       expect(mockSignInWithOtp).toHaveBeenCalledWith({
         email: 'user@example.com',
         options: {
-          emailRedirectTo: window.location.href,
+          emailRedirectTo: `${window.location.origin}${window.location.pathname}${window.location.search}`,
         },
       });
 

@@ -213,7 +213,6 @@ function Landing() {
     }
   };
   const handlePublishClick = publishFlow.handlePublishClick;
-  const handleSearchOpen = search.handleSearchOpen;
 
   const searchView = createMemo(() => search.searchActive() || search.searchFocus());
   const baselineEvents = createMemo(() => events());
@@ -298,7 +297,6 @@ function Landing() {
       <Header
         searchActive={searchView()}
         onPublish={handlePublishClick}
-        onSearch={handleSearchOpen}
         onPrivacySettings={consent.openConsentModal}
         draftsPollingEnabled={() => !publishFlow.showUploadModal()}
       />
