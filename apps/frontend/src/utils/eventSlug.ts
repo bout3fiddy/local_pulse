@@ -7,6 +7,29 @@ const SEPARATOR_REGEX = /[\s_\-\u2013\u2014]+/g;
 const MULTI_DASH_REGEX = /-+/g;
 const TRIM_DASH_REGEX = /^-+|-+$/g;
 const SLUG_POSTER_SEPARATOR = '--';
+const HISTORY_STATE_EVENT_KEY = 'lpEvent';
+const HISTORY_STATE_BASE_KEY = 'lpEventBase';
+
+interface HistoryState {
+  [HISTORY_STATE_EVENT_KEY]?: boolean;
+  [HISTORY_STATE_BASE_KEY]?: boolean;
+}
+
+function getHistoryState(): HistoryState | null {
+  const state = history.state;
+  if (!state || typeof state !== 'object') {
+    return null;
+  }
+  return state as HistoryState;
+}
+
+function getBaseUrl(): string {
+  return window.location.pathname + window.location.search;
+}
+
+function buildHashUrl(slug: string): string {
+  return `${getBaseUrl()}#${slug}`;
+}
 
 export function createSlug(text: string, maxLength: number = DEFAULT_SLUG_MAX_LENGTH): string {
   if (!text) return '';
@@ -42,11 +65,11 @@ export function createEventSlug(event: EventSummary): string {
 }
 
 export function updateUrlHash(slug: string | null): void {
-  const currentPath = window.location.pathname + window.location.search;
+  const currentPath = getBaseUrl();
   const newUrl = slug ? `${currentPath}#${slug}` : currentPath;
 
   if (window.location.hash !== (slug ? `#${slug}` : '')) {
-    history.replaceState(null, '', newUrl);
+    history.replaceState(getHistoryState(), '', newUrl);
   }
 }
 
@@ -54,17 +77,50 @@ export function getUrlHash(): string {
   return window.location.hash.slice(1);
 }
 
-export function findEventBySlug(
-  events: EventSummary[],
-  slug: string
-): EventSummary | null {
+export function getPosterIdFromSlug(slug: string): string | null {
   if (!slug) return null;
   const separatorIndex = slug.lastIndexOf(SLUG_POSTER_SEPARATOR);
   const posterId =
     separatorIndex === -1
       ? slug
       : slug.slice(separatorIndex + SLUG_POSTER_SEPARATOR.length);
+  if (!posterId) return null;
+  return posterId;
+}
 
+export function findEventBySlug(
+  events: EventSummary[],
+  slug: string
+): EventSummary | null {
+  const posterId = getPosterIdFromSlug(slug);
   if (!posterId) return null;
   return events.find((event) => event.poster_id === posterId) ?? null;
+}
+
+export function openEventHash(slug: string): void {
+  if (!slug) return;
+  const targetHash = `#${slug}`;
+  if (window.location.hash === targetHash) {
+    const state = getHistoryState();
+    if (!state?.[HISTORY_STATE_EVENT_KEY]) {
+      const baseUrl = getBaseUrl();
+      history.replaceState({ ...(state ?? {}), [HISTORY_STATE_BASE_KEY]: true }, '', baseUrl);
+      history.pushState({ [HISTORY_STATE_EVENT_KEY]: true }, '', buildHashUrl(slug));
+    }
+    return;
+  }
+
+  history.pushState({ [HISTORY_STATE_EVENT_KEY]: true }, '', buildHashUrl(slug));
+}
+
+export function closeEventHash(): void {
+  if (!window.location.hash) return;
+
+  const state = getHistoryState();
+  if (state?.[HISTORY_STATE_EVENT_KEY]) {
+    history.back();
+    return;
+  }
+
+  history.pushState({ ...(state ?? {}), [HISTORY_STATE_BASE_KEY]: true }, '', getBaseUrl());
 }

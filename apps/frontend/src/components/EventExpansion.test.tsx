@@ -249,4 +249,16 @@ describe('EventExpansion', () => {
       expect(screen.getByTestId('pulse-editor')).toBeInTheDocument();
     });
   });
+
+  it('shows a close button while detail is loading', () => {
+    const deferred = createDeferred<EventDetail>();
+    fetchEventDetailMock.mockReturnValue(deferred.promise);
+    checkCanEditMock.mockResolvedValue({ can_edit: false, reason: '' });
+
+    render(() => <EventExpansion event={BASE_EVENT} onClose={() => {}} />);
+
+    expect(screen.getByLabelText('Close')).toBeInTheDocument();
+
+    deferred.resolve(buildDetail(BASE_EVENT));
+  });
 });

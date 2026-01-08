@@ -60,6 +60,14 @@ function consumePendingAuthProvider(): string | null {
   return provider;
 }
 
+function getAuthRedirectUrl(): string {
+  if (typeof window === 'undefined') {
+    return '';
+  }
+  const { origin, pathname, search, hash } = window.location;
+  return `${origin}${pathname}${search}${hash}`;
+}
+
 /**
  * Fetch user profile from the backend.
  */
@@ -212,7 +220,7 @@ export async function signInWithOAuth(provider: OAuthProvider): Promise<void> {
     const { error: authError } = await supabase.auth.signInWithOAuth({
       provider,
       options: {
-        redirectTo: window.location.origin,
+        redirectTo: getAuthRedirectUrl(),
       },
     });
 
@@ -246,7 +254,7 @@ export async function signInWithMagicLink(email: string): Promise<void> {
     const { error: authError } = await supabase.auth.signInWithOtp({
       email,
       options: {
-        emailRedirectTo: window.location.origin,
+        emailRedirectTo: getAuthRedirectUrl(),
       },
     });
 

@@ -10,6 +10,13 @@ describe('pulse-script renderer', () => {
     expect(html).not.toContain('https://tickets.example.com');
   });
 
+  it('omits ticketing variants from info table', () => {
+    const markdown = `- **Ticketing URL:** https://tickets.example.com`;
+    const html = render(markdown);
+
+    expect(html).not.toContain('https://tickets.example.com');
+  });
+
   it('renders tag lists with category classes', () => {
     const markdown = `- **Genre:** Jazz, Funk`;
     const html = render(markdown);

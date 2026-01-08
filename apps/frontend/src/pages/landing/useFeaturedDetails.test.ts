@@ -46,7 +46,7 @@ describe('useFeaturedDetails', () => {
     mockFetchEventDetailsBatch.mockResolvedValue({});
   });
 
-  it('returns featured events sorted by date', () => {
+  it('returns featured events sorted by date', async () => {
     const futureDate = new Date();
     futureDate.setDate(futureDate.getDate() + 10);
     const laterDate = new Date();
@@ -69,6 +69,8 @@ describe('useFeaturedDetails', () => {
       result = useFeaturedDetails(eventsSignal, 3);
     });
 
+    await flushPromises();
+
     const featured = result.featuredEvents();
     expect(featured.length).toBe(3);
     expect(featured[0].poster_id).toBe('early');
@@ -78,7 +80,7 @@ describe('useFeaturedDetails', () => {
     dispose();
   });
 
-  it('filters out past events', () => {
+  it('filters out past events', async () => {
     const futureDate = new Date();
     futureDate.setDate(futureDate.getDate() + 5);
     const pastDate = new Date();
@@ -98,6 +100,8 @@ describe('useFeaturedDetails', () => {
       result = useFeaturedDetails(eventsSignal, 10);
     });
 
+    await flushPromises();
+
     const featured = result.featuredEvents();
     expect(featured.length).toBe(1);
     expect(featured[0].poster_id).toBe('future');
@@ -105,7 +109,7 @@ describe('useFeaturedDetails', () => {
     dispose();
   });
 
-  it('limits number of featured events', () => {
+  it('limits number of featured events', async () => {
     const futureDate = new Date();
     futureDate.setDate(futureDate.getDate() + 5);
 
@@ -124,7 +128,43 @@ describe('useFeaturedDetails', () => {
       result = useFeaturedDetails(eventsSignal, 5);
     });
 
+    await flushPromises();
+
     expect(result.featuredEvents().length).toBe(5);
+
+    dispose();
+  });
+
+  it('keeps featured selection stable when events update', async () => {
+    const futureDate = new Date();
+    futureDate.setDate(futureDate.getDate() + 5);
+
+    const events = [
+      { ...BASE_EVENT, poster_id: 'a', event_datetime: futureDate.toISOString().split('T')[0] },
+      { ...BASE_EVENT, poster_id: 'b', event_datetime: futureDate.toISOString().split('T')[0] },
+      { ...BASE_EVENT, poster_id: 'c', event_datetime: futureDate.toISOString().split('T')[0] },
+    ];
+
+    let result!: ReturnType<typeof useFeaturedDetails>;
+    let setEvents: (next: EventSummary[]) => void = () => {};
+    let dispose: () => void = () => {};
+
+    createRoot((cleanup) => {
+      dispose = cleanup;
+      const [eventsSignal, setEventsSignal] = createSignal(events);
+      setEvents = setEventsSignal;
+      result = useFeaturedDetails(eventsSignal, 2);
+    });
+
+    await flushPromises();
+
+    const firstSelection = result.featuredEvents().map((event) => event.poster_id);
+
+    setEvents([...events]);
+    await flushPromises();
+
+    const secondSelection = result.featuredEvents().map((event) => event.poster_id);
+    expect(secondSelection).toEqual(firstSelection);
 
     dispose();
   });
