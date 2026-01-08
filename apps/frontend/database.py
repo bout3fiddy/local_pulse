@@ -38,6 +38,7 @@ from apps.frontend.utils.search_blob import (
     parse_event_datetime,
     parse_event_datetimes,
 )
+from apps.shared.constants import DRAFT_STATUS_READY
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
@@ -373,9 +374,22 @@ class Database:
         if not poster:
             return False
         owner_email = poster.get("uploaded_by")
-        if not owner_email:
-            return False
-        return owner_email.lower().strip() == user_email.lower().strip()
+        if owner_email:
+            return owner_email.lower().strip() == user_email.lower().strip()
+        return await self._verify_draft_ownership(poster_id, user_email)
+
+    async def _verify_draft_ownership(self, poster_id: str, user_email: str) -> bool:
+        query = """
+            SELECT 1
+            FROM poster_drafts
+            WHERE user_email = $1
+                AND metadata->>'poster_id' = $2
+                AND status = $3
+            LIMIT 1
+        """
+        async with self.pool.acquire() as conn:
+            row = await conn.fetchrow(query, user_email, poster_id, DRAFT_STATUS_READY)
+        return row is not None
 
     async def get_poster_metadata(self, poster_id: str) -> dict[str, Any] | None:
         """Fetch poster metadata needed for ownership checks and deletion."""

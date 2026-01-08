@@ -89,9 +89,7 @@ function PulseEditor(props: PulseEditorProps) {
     >
       {/* Header */}
       <div class="flex items-center justify-between px-4 py-3 border-b border-border bg-bg-secondary">
-        <h2 class="font-mono text-sm font-bold text-fg-secondary uppercase tracking-wider">
-          PULSE SCRIPT EDITOR
-        </h2>
+        <div />
 
         <div class="flex items-center gap-4">
           <Show when={statusDisplay().text}>
@@ -123,11 +121,6 @@ function PulseEditor(props: PulseEditorProps) {
       <div class="flex-1 flex flex-col md:flex-row overflow-hidden">
         {/* Textarea Panel */}
         <div class="flex-1 flex flex-col border-b md:border-b-0 md:border-r border-border min-h-[40vh] md:min-h-0">
-          <div class="px-4 py-2 bg-bg-tertiary border-b border-border">
-            <span class="font-mono text-xs font-bold text-fg-tertiary uppercase tracking-wider">
-              MARKDOWN
-            </span>
-          </div>
           <textarea
             class="flex-1 w-full p-4 bg-bg-primary text-fg-primary font-mono text-sm leading-relaxed resize-none focus:outline-none placeholder:text-fg-tertiary"
             value={content()}
@@ -139,11 +132,6 @@ function PulseEditor(props: PulseEditorProps) {
 
         {/* Preview Panel */}
         <div class="flex-1 flex flex-col overflow-hidden min-h-[40vh] md:min-h-0">
-          <div class="px-4 py-2 bg-bg-tertiary border-b border-border">
-            <span class="font-mono text-xs font-bold text-fg-tertiary uppercase tracking-wider">
-              PREVIEW
-            </span>
-          </div>
           <div class="flex-1 overflow-y-auto p-4 bg-bg-secondary">
             <PulseScriptRenderer
               markdown={content()}

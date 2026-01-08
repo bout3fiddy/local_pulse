@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { render } from './interpreter';
 
 describe('pulse-script renderer', () => {
-  it('renders ticketing links in info table', () => {
+  it('omits ticketing rows from info table', () => {
     const markdown = `- **Tickets:** https://tickets.example.com`;
     const html = render(markdown);
 
-    expect(html).toContain('expanded-info-link');
-    expect(html).toContain('https://tickets.example.com');
+    expect(html).not.toContain('expanded-info-link');
+    expect(html).not.toContain('https://tickets.example.com');
   });
 
   it('renders tag lists with category classes', () => {

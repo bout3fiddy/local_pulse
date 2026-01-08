@@ -42,7 +42,7 @@ Service accounts (per-service, with fallback to default compute SA if missing):
 4) Build and push the shared base image when shared dependencies change:
    - `deploy/base.sh`
    - Required before the **first** deploy of frontend/ingestion/enrichment if the base image does not exist yet.
-5) Ensure required secrets exist in Secret Manager (see Secrets section).
+5) Ensure required secrets exist in Secret Manager (see Secrets section). **SENTRY_DSN is mandatory** for all services.
 6) Run `deploy/preflight.sh` to verify required secrets and service accounts (or use the unified script below).
 7) Deploy services with the unified script:
    - `./deploy-to-gcp.sh --all`
@@ -92,6 +92,7 @@ All service images are built with `docker buildx --platform linux/amd64` and pus
   - SUPABASE_URL
   - SUPABASE_PUBLISHABLE_KEY
   - SUPABASE_SECRET_KEY
+  - SENTRY_DSN
 - Notes: Authentication is enforced at the application level (frontend gating); Cloud Run ingress is public by design here.
 
 ### Ingestion API
@@ -112,6 +113,7 @@ All service images are built with `docker buildx --platform linux/amd64` and pus
   - OPENROUTER_API_KEY
   - WHITELIST_USERS
   - MODEL_SERVICE_URL
+  - SENTRY_DSN
 
 ### Enrichment Worker
 - Deploy script: `deploy/enrichment.sh`
@@ -133,6 +135,7 @@ All service images are built with `docker buildx --platform linux/amd64` and pus
   - TEXT_MODEL
   - SCRAPER_MODEL
   - MULTIMODAL_MODEL (or legacy alias VISION_MODEL)
+  - SENTRY_DSN
 
 ### Model Service
 - Deploy script: `deploy/model_service.sh`
@@ -148,13 +151,14 @@ All service images are built with `docker buildx --platform linux/amd64` and pus
   - GCP_PROJECT_ID
 - Secrets:
   - SUPABASE_DATABASE_URL
+  - SENTRY_DSN
 
 ## Secrets and Environment Variables
 Required secrets in Secret Manager (by service):
-- Frontend: SUPABASE_DATABASE_URL, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY
-- Ingestion: SUPABASE_DATABASE_URL, SUPABASE_URL, SUPABASE_SECRET_KEY, OPENROUTER_API_KEY, WHITELIST_USERS, MODEL_SERVICE_URL
-- Enrichment: SUPABASE_DATABASE_URL, BATCH_SIZE, OPENROUTER_API_KEY, GOOGLE_PLACES_API_KEY, SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET, TEXT_MODEL, SCRAPER_MODEL, MULTIMODAL_MODEL (or legacy alias VISION_MODEL)
-- Model service: SUPABASE_DATABASE_URL
+- Frontend: SUPABASE_DATABASE_URL, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY, SENTRY_DSN
+- Ingestion: SUPABASE_DATABASE_URL, SUPABASE_URL, SUPABASE_SECRET_KEY, OPENROUTER_API_KEY, WHITELIST_USERS, MODEL_SERVICE_URL, SENTRY_DSN
+- Enrichment: SUPABASE_DATABASE_URL, BATCH_SIZE, OPENROUTER_API_KEY, GOOGLE_PLACES_API_KEY, SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET, TEXT_MODEL, SCRAPER_MODEL, MULTIMODAL_MODEL (or legacy alias VISION_MODEL), SENTRY_DSN
+- Model service: SUPABASE_DATABASE_URL, SENTRY_DSN
 
 Optional feature secrets: None (all enrichment providers and model selectors are required in prod)
 

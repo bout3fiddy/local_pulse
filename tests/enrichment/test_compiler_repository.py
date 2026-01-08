@@ -9,6 +9,7 @@ Tests verify the repository correctly handles:
 """
 
 import json
+from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -213,6 +214,7 @@ class TestCompilerRepository:
         result = await repository.load_poster_region(poster_id)
 
         assert result == "US"
+
 
     # --- Tests for store_pulse_script ---
 
@@ -490,3 +492,21 @@ class TestCompilerRepositoryStatusUpdater:
 
         # Assert
         assert repository._status_updater is custom_updater
+
+
+class TestCompilationState:
+    """Tests for CompilationState datetime comparisons."""
+
+    def test_is_current_handles_naive_compiled_vs_aware_context(self) -> None:
+        compiled_at = datetime(2026, 1, 7, 12, 0, 0)
+        context_updated_at = datetime(2026, 1, 7, 11, 0, 0, tzinfo=timezone.utc)
+        state = CompilationState("# Script", compiled_at, context_updated_at)
+
+        assert state.is_current() is True
+
+    def test_is_current_handles_aware_compiled_vs_naive_context(self) -> None:
+        compiled_at = datetime(2026, 1, 7, 10, 0, 0, tzinfo=timezone.utc)
+        context_updated_at = datetime(2026, 1, 7, 11, 0, 0)
+        state = CompilationState("# Script", compiled_at, context_updated_at)
+
+        assert state.is_current() is False

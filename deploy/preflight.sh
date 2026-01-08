@@ -166,18 +166,18 @@ check_optional_secrets() {
 load_secrets_cache
 if has_service "frontend"; then
     check_secrets_for_service "frontend" \
-        SUPABASE_DATABASE_URL SUPABASE_URL SUPABASE_PUBLISHABLE_KEY SUPABASE_SECRET_KEY
+        SUPABASE_DATABASE_URL SUPABASE_URL SUPABASE_PUBLISHABLE_KEY SUPABASE_SECRET_KEY SENTRY_DSN
 fi
 
 if has_service "ingestion"; then
     check_secrets_for_service "ingestion" \
-        SUPABASE_DATABASE_URL SUPABASE_URL SUPABASE_SECRET_KEY OPENROUTER_API_KEY WHITELIST_USERS MODEL_SERVICE_URL
+        SUPABASE_DATABASE_URL SUPABASE_URL SUPABASE_SECRET_KEY OPENROUTER_API_KEY WHITELIST_USERS MODEL_SERVICE_URL SENTRY_DSN
 fi
 
 if has_service "enrichment"; then
     check_secrets_for_service "enrichment" \
         SUPABASE_DATABASE_URL BATCH_SIZE OPENROUTER_API_KEY GOOGLE_PLACES_API_KEY \
-        SPOTIFY_CLIENT_ID SPOTIFY_CLIENT_SECRET TEXT_MODEL SCRAPER_MODEL
+        SPOTIFY_CLIENT_ID SPOTIFY_CLIENT_SECRET TEXT_MODEL SCRAPER_MODEL SENTRY_DSN
     if ! check_secret_exists "MULTIMODAL_MODEL"; then
         if ! check_secret_exists "VISION_MODEL"; then
             missing_secrets+=("MULTIMODAL_MODEL or VISION_MODEL (enrichment)")
@@ -187,7 +187,7 @@ fi
 
 if has_service "model-service"; then
     check_secrets_for_service "model-service" \
-        SUPABASE_DATABASE_URL
+        SUPABASE_DATABASE_URL SENTRY_DSN
 fi
 
 # Service account checks (warn-only: deploy scripts can fall back)

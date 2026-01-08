@@ -21,21 +21,7 @@ COPY apps/frontend/requirements.txt ./
 RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
-RUN pip install --no-cache-dir \
-    fastapi>=0.110.0 \
-    uvicorn[standard]>=0.23.2 \
-    asyncpg>=0.30.0 \
-    google-cloud-secret-manager>=2.16.0 \
-    python-dotenv>=1.0.0 \
-    pydantic-settings>=2.0.0 \
-    sentry-sdk[fastapi]>=1.40.0 \
-    python-dateutil>=2.8.0 \
-    python-multipart>=0.0.6 \
-    jinja2>=3.1.2 \
-    supabase>=2.26.0 \
-    requests>=2.31.0 \
-    Pillow>=10.0.0 \
-    bleach>=6.0.0
+RUN pip install --no-cache-dir -r requirements.txt
 
 COPY apps/__init__.py ./apps/__init__.py
 COPY apps/shared/ ./apps/shared/

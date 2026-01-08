@@ -21,6 +21,7 @@ interface EventExpansionProps {
 function EventExpansion(props: EventExpansionProps) {
   const { isAuthenticated } = useAuth();
   const [showEditor, setShowEditor] = createSignal(false);
+  const [autoOpenEditor, setAutoOpenEditor] = createSignal(false);
   const [showShareModal, setShowShareModal] = createSignal(false);
   const [canEdit, setCanEdit] = createSignal(false);
   const [overrideDetail, setOverrideDetail] = createSignal<EventDetail | null>(null);
@@ -116,6 +117,23 @@ function EventExpansion(props: EventExpansionProps) {
     () => resolvedDetail()?.poster?.ticketing_url
   );
 
+  const isDraft = createMemo(() => props.event.published === false);
+
+  createEffect(() => {
+    props.event.poster_id;
+    const shouldAutoOpen = isDraft();
+    setShowEditor(false);
+    setAutoOpenEditor(shouldAutoOpen);
+  });
+
+  createEffect(() => {
+    if (!autoOpenEditor() || !isDraft() || !canEdit()) {
+      return;
+    }
+    setShowEditor(true);
+    setAutoOpenEditor(false);
+  });
+
   const refreshDetail = async (content: string) => {
     const current = resolvedDetail();
     if (current?.poster) {
@@ -131,7 +149,9 @@ function EventExpansion(props: EventExpansionProps) {
     }
 
     try {
-      const latest = await fetchEventDetail(props.event.poster_id);
+      const token =
+        props.event.published === false ? getAccessToken() || undefined : undefined;
+      const latest = await fetchEventDetail(props.event.poster_id, token);
       if (latest) {
         setCachedEventDetail(props.event.poster_id, latest);
         setOverrideDetail(latest);
@@ -259,10 +279,10 @@ function EventExpansion(props: EventExpansionProps) {
         </div>
       </div>
 
-      <Show when={showEditor() && resolvedPulseScript()}>
+      <Show when={showEditor()}>
         <PulseEditor
           posterId={props.event.poster_id}
-          initialContent={resolvedPulseScript()!}
+          initialContent={resolvedPulseScript() ?? ''}
           onClose={() => setShowEditor(false)}
           onSaveSuccess={refreshDetail}
           isPublished={props.event.published !== false}

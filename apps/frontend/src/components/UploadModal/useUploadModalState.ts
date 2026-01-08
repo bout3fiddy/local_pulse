@@ -180,6 +180,9 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
   };
 
   const handleOpenChange = (open: boolean) => {
+    if (!open && previewEvent()) {
+      return;
+    }
     if (!open) {
       resetState();
     }
@@ -292,8 +295,6 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
       });
       setPreviewEvent(readyEvent);
       updateUrlHash(createEventSlug(readyEvent));
-      // Close modal content while editor is open
-      props.onOpenChange(false);
       return;
     }
 
