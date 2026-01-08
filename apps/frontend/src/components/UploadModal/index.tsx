@@ -145,6 +145,7 @@ function UploadModal(props: UploadModalProps) {
           event={modal.previewEvent()!}
           onClose={modal.handlePreviewClose}
           detail={null}
+          onPublishSuccess={modal.handlePublishSuccess}
         />
       </Show>
     </>

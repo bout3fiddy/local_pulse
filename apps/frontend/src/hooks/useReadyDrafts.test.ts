@@ -54,7 +54,7 @@ describe('useReadyDrafts', () => {
     });
   });
 
-  it('treats drafts with images and no status as ready fallback', async () => {
+  it('does not treat drafts without ready status as ready', async () => {
     fetchDraftsMock.mockResolvedValue([
       { id: '1', image_storage_path: 'img1' },
       { id: '2', image_storage_path: null },
@@ -66,7 +66,7 @@ describe('useReadyDrafts', () => {
         const hook = useReadyDrafts(auth);
         await flushMicrotasks();
 
-        expect(hook.readyCount()).toBe(1);
+        expect(hook.readyCount()).toBe(0);
         expect(hook.processingCount()).toBe(0);
 
         dispose();

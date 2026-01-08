@@ -1,6 +1,7 @@
 import { createSignal, Show } from 'solid-js';
 import { savePulseScript } from '@/lib/api';
 import { getAccessToken } from '@/stores/auth';
+import { dispatchPosterPublished } from '@/utils/posterEvents';
 import PulseScriptRenderer from './PulseScriptRenderer';
 
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
@@ -10,6 +11,7 @@ interface PulseEditorProps {
   initialContent: string;
   onClose: () => void;
   onSaveSuccess?: (content: string) => void;
+  onPublishSuccess?: (posterId: string) => void;
   isPublished?: boolean;
 }
 
@@ -29,6 +31,7 @@ function PulseEditor(props: PulseEditorProps) {
       return;
     }
 
+    const wasPublished = isPublished();
     setSaveStatus('saving');
     setErrorMessage(null);
 
@@ -38,6 +41,10 @@ function PulseEditor(props: PulseEditorProps) {
       setHasChanges(false);
       setPublished(true);
       props.onSaveSuccess?.(value);
+      if (!wasPublished) {
+        dispatchPosterPublished(props.posterId);
+        props.onPublishSuccess?.(props.posterId);
+      }
 
       setTimeout(() => {
         if (saveStatus() === 'saved') {

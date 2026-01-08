@@ -271,7 +271,7 @@ function renderKeyValueList(items: Tokens.ListItem[], parseInline: InlineParser)
             <span class="expanded-info-value">${renderTags(value, keyLower)}</span>
           </div>
         `.trim();
-      } else if (keyLower === 'ticketing' || keyLower === 'tickets') {
+      } else if (keyLower.replace(/\s+/g, '').includes('ticket')) {
         return;
       } else if (keyLower === 'venue') {
         const venueMatch = value.match(/\[([^\]]+)\]\(@venue\)(?:,\s*(.+))?/);
