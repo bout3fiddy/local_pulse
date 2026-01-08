@@ -1,7 +1,7 @@
-import { Show, Suspense } from 'solid-js';
+import { Show, Suspense, lazy } from 'solid-js';
 import { Dialog } from '@kobalte/core/dialog';
 import { ACCEPTED_TYPES_STRING } from '@/utils/fileValidation';
-import EventExpansion from '@/components/EventExpansion';
+import { Spinner } from '@/components/ui';
 import DraftsSidebar from './DraftsSidebar';
 import UploadFlow from './UploadFlow';
 import UploadModalAuthFallback from './UploadModalAuthFallback';
@@ -9,6 +9,8 @@ import UploadModalEmptyState from './UploadModalEmptyState';
 import UploadModalHeader from './UploadModalHeader';
 import type { UploadModalProps } from './types';
 import { useUploadModalState } from './useUploadModalState';
+
+const EventExpansion = lazy(() => import('@/components/EventExpansion'));
 
 function UploadModal(props: UploadModalProps) {
   const modal = useUploadModalState(props);
@@ -141,12 +143,20 @@ function UploadModal(props: UploadModalProps) {
       </Show>
 
       <Show when={modal.previewEvent()}>
-        <EventExpansion
-          event={modal.previewEvent()!}
-          onClose={modal.handlePreviewClose}
-          detail={null}
-          onPublishSuccess={modal.handlePublishSuccess}
-        />
+        <Suspense
+          fallback={(
+            <div class="fixed inset-0 flex items-center justify-center bg-black/70">
+              <Spinner size="md" />
+            </div>
+          )}
+        >
+          <EventExpansion
+            event={modal.previewEvent()!}
+            onClose={modal.handlePreviewClose}
+            detail={null}
+            onPublishSuccess={modal.handlePublishSuccess}
+          />
+        </Suspense>
       </Show>
     </>
   );
