@@ -222,10 +222,15 @@ describe('useUploadModalState', () => {
     getDraftImageUrlMock.mockResolvedValue('https://example.com/poster.jpg');
 
     await createRoot(async (dispose) => {
-      const state = useUploadModalState({ open: true, onOpenChange: vi.fn() });
+      const onOpenChange = vi.fn();
+      const state = useUploadModalState({ open: true, onOpenChange });
       await state.handleSelectDraft(readyDraft as any);
       expect(updateUrlHashMock).toHaveBeenCalled();
       expect(state.previewEvent()).not.toBeNull();
+      expect(onOpenChange).not.toHaveBeenCalled();
+      state.handleOpenChange(false);
+      expect(state.previewEvent()).not.toBeNull();
+      expect(onOpenChange).not.toHaveBeenCalled();
       dispose();
     });
   });
