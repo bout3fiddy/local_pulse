@@ -10,6 +10,7 @@ Tests verify the repository correctly handles:
 
 import json
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -510,3 +511,17 @@ class TestCompilationState:
         state = CompilationState("# Script", compiled_at, context_updated_at)
 
         assert state.is_current() is False
+
+    def test_is_current_converts_naive_using_default_timezone(self) -> None:
+        from apps.shared.constants import DEFAULT_TZ
+
+        default_tz = ZoneInfo(DEFAULT_TZ)
+        target_tz = ZoneInfo("UTC") if DEFAULT_TZ != "UTC" else ZoneInfo("Europe/Amsterdam")
+
+        compiled_at_local = datetime(2026, 1, 7, 10, 0, 0, tzinfo=default_tz)
+        context_updated_at = compiled_at_local.astimezone(target_tz)
+        compiled_at = compiled_at_local.replace(tzinfo=None)
+
+        state = CompilationState("# Script", compiled_at, context_updated_at)
+
+        assert state.is_current() is True

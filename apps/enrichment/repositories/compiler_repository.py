@@ -16,21 +16,26 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime, tzinfo
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import asyncpg
 
 from apps.enrichment.repositories.base_repository import StatusUpdater
+from apps.shared.constants import DEFAULT_TZ
 from apps.shared.maps_url_builder import build_google_maps_url
 
 logger = logging.getLogger(__name__)
+
+DEFAULT_TIMEZONE = ZoneInfo(DEFAULT_TZ)
 
 
 def _normalize_datetime(value: datetime, *, target_tz: tzinfo | None) -> datetime:
     """Normalize datetimes for safe comparison across tz-aware/naive values."""
     if value.tzinfo is None:
+        localized = value.replace(tzinfo=DEFAULT_TIMEZONE)
         if target_tz is None:
-            return value
-        return value.replace(tzinfo=target_tz)
+            return localized
+        return localized.astimezone(target_tz)
     if target_tz is None:
         return value
     return value.astimezone(target_tz)
