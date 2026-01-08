@@ -1,4 +1,4 @@
-import type { EventSummary } from '@/types/event';
+import type { EventDetail, EventSummary } from '@/types/event';
 import type { UserPoster } from '@/lib/api/events';
 
 const UNTITLED_EVENT_TITLE = 'Untitled';
@@ -63,7 +63,47 @@ export function createEventSummaryFromUserPoster(poster: UserPoster): EventSumma
     eventDate: poster.event_date,
     venueName: poster.venue_name,
     venueCity: poster.venue_city,
+    published: poster.published ?? true,
   });
+}
+
+export function createEventSummaryFromDetail(
+  detail: EventDetail,
+  options?: { published?: boolean }
+): EventSummary {
+  const title = detail.event.title?.trim() || UNTITLED_EVENT_TITLE;
+  const venueCity = detail.venue?.google_places?.city ?? null;
+  const venueMapsUrl = detail.venue?.google_places?.google_maps_uri ?? null;
+
+  return {
+    ...DEFAULT_EVENT_SUMMARY_FIELDS,
+    poster_id: detail.poster.poster_id,
+    title,
+    schedule: detail.event.schedule ?? null,
+    event_datetime: detail.event.event_datetime ?? null,
+    event_datetimes: detail.event.event_datetimes ?? null,
+    location: detail.event.location ?? null,
+    venue_name: detail.venue?.name ?? null,
+    venue_city: venueCity,
+    venue_maps_url: venueMapsUrl,
+    performers: detail.event.performers ?? null,
+    genres: detail.event.genres ?? null,
+    pricing: (detail.event.pricing ?? null) as EventSummary['pricing'],
+    overall_theme: detail.poster.overall_theme ?? null,
+    atmosphere: detail.poster.atmosphere ?? null,
+    atmosphere_tags: detail.poster.atmosphere_tags ?? null,
+    event_type: null,
+    poster_url: detail.poster_url,
+    is_recurring: detail.event.is_recurring ?? false,
+    recurrence_pattern: detail.event.recurrence_pattern ?? null,
+    is_multi_day: detail.event.is_multi_day ?? false,
+    is_series_instance: detail.event.is_series_instance ?? false,
+    series_name: detail.event.series_name ?? null,
+    is_rejected: false,
+    rejection_reason: null,
+    rejection_details: null,
+    published: options?.published ?? true,
+  };
 }
 
 export function getDisplayLocation(event: EventSummary): string | null {
@@ -229,7 +269,10 @@ export function sortEventsByDate(events: EventSummary[]): EventSummary[] {
 export {
   createEventSlug,
   createSlug,
+  closeEventHash,
   findEventBySlug,
+  getPosterIdFromSlug,
   getUrlHash,
+  openEventHash,
   updateUrlHash,
 } from './eventSlug';

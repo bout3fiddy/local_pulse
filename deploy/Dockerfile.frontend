@@ -9,17 +9,8 @@ FROM ${BASE_IMAGE}
 
 # Install frontend-specific Python dependencies
 # (base already has fastapi, uvicorn, asyncpg, sentry-sdk, etc.)
-COPY apps/frontend/requirements.txt ./
-RUN pip install --no-cache-dir \
-    # Only install what's NOT in base image
-    python-multipart>=0.0.6 \
-    jinja2>=3.1.2 \
-    supabase>=2.26.0 \
-    requests>=2.31.0 \
-    Pillow>=10.0.0 \
-    bleach>=6.0.0 \
-    tinycss2>=1.5.1 \
-    spotipy>=2.23.0
+COPY apps/frontend/requirements.txt ./requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy application code (selective - only what frontend needs)
 COPY apps/__init__.py ./apps/__init__.py

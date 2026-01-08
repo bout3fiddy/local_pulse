@@ -9,27 +9,8 @@ FROM ${BASE_IMAGE}
 
 # Install ingestion-specific Python dependencies
 # (base already has fastapi, uvicorn, asyncpg, sentry-sdk, etc.)
-COPY apps/ingestion/requirements.txt ./
-RUN pip install --no-cache-dir \
-    # Core processing
-    numpy>=1.24.3 \
-    pillow>=10.0.0 \
-    python-multipart>=0.0.6 \
-    # HTTP clients
-    requests>=2.31.0 \
-    aiohttp>=3.9.0 \
-    httpx>=0.27.0 \
-    beautifulsoup4>=4.12.0 \
-    lxml>=5.0.0 \
-    aiofiles>=25.1.0 \
-    # Database extensions
-    pgvector>=0.4.1 \
-    # Google Cloud services
-    google-cloud-pubsub>=2.18.0 \
-    google-auth>=2.0.0 \
-    # Utilities
-    pyyaml>=6.0.0 \
-    supabase>=2.0.0
+COPY apps/ingestion/requirements.txt ./requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy application code (selective - only what ingestion needs)
 COPY apps/__init__.py ./apps/

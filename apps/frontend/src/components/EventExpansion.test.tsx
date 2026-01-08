@@ -6,9 +6,15 @@ import type { EventDetail, EventSummary } from '@/types/event';
 import EventExpansion from './EventExpansion';
 
 const checkCanEditMock = vi.fn();
+const fetchEventDetailMock = vi.fn();
+let shouldTriggerSave = false;
 
 vi.mock('@/lib/api', () => ({
   checkCanEdit: (...args: unknown[]) => checkCanEditMock(...args),
+}));
+
+vi.mock('@/lib/api/events', () => ({
+  fetchEventDetail: (...args: unknown[]) => fetchEventDetailMock(...args),
 }));
 
 vi.mock('@/stores/auth', () => ({
@@ -29,7 +35,12 @@ vi.mock('@/components/PulseScriptRenderer', () => ({
 }));
 
 vi.mock('@/components/PulseEditor', () => ({
-  default: () => <div data-testid="pulse-editor" />,
+  default: (props: { onSaveSuccess: (content: string) => void }) => {
+    if (shouldTriggerSave) {
+      props.onSaveSuccess('Updated content');
+    }
+    return <div data-testid="pulse-editor" />;
+  },
 }));
 
 vi.mock('@/components/ShareModal', () => ({
@@ -83,7 +94,7 @@ const buildEventSummary = (posterId: string, title: string): EventSummary => ({
   title,
 });
 
-const buildDetail = (event: EventSummary): EventDetail => ({
+const buildDetail = (event: EventSummary, script: string | null = 'Pulse content'): EventDetail => ({
   poster: {
     poster_id: event.poster_id,
     file_path: '/poster.jpg',
@@ -102,7 +113,7 @@ const buildDetail = (event: EventSummary): EventDetail => ({
     vision_status: null,
     vision_completed_at: null,
     enriched_at: null,
-    compiled_pulse_script: 'Pulse content',
+    compiled_pulse_script: script,
   },
   event: {
     event_id: event.poster_id,
@@ -142,6 +153,8 @@ const createDeferred = <T,>() => {
 describe('EventExpansion', () => {
   beforeEach(() => {
     checkCanEditMock.mockReset();
+    fetchEventDetailMock.mockReset();
+    shouldTriggerSave = false;
   });
 
   it('ignores stale can-edit results after event changes', async () => {
@@ -182,5 +195,70 @@ describe('EventExpansion', () => {
     await waitFor(() => {
       expect(screen.queryByRole('button', { name: /edit/i })).not.toBeInTheDocument();
     });
+  });
+
+  it('refreshes unpublished detail with auth token after editor save', async () => {
+    checkCanEditMock.mockResolvedValue({ can_edit: true, reason: '' });
+    fetchEventDetailMock.mockResolvedValue(buildDetail(BASE_EVENT));
+    shouldTriggerSave = true;
+
+    const unpublishedEvent = { ...BASE_EVENT, published: false };
+    const detail = buildDetail(unpublishedEvent);
+
+    render(() => (
+      <EventExpansion event={unpublishedEvent} detail={detail} onClose={() => {}} />
+    ));
+
+    const editButton = await screen.findByRole('button', { name: /edit/i });
+    editButton.click();
+
+    await waitFor(() => {
+      expect(fetchEventDetailMock).toHaveBeenCalledWith('poster-1', 'token-123');
+    });
+  });
+
+  it('renders editor even when pulse script is missing', async () => {
+    checkCanEditMock.mockResolvedValue({ can_edit: true, reason: '' });
+
+    const event = buildEventSummary('poster-1', 'Event One');
+    const detail = buildDetail(event, null);
+
+    render(() => (
+      <EventExpansion event={event} detail={detail} onClose={() => {}} />
+    ));
+
+    const editButton = await screen.findByRole('button', { name: /edit/i });
+    editButton.click();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('pulse-editor')).toBeInTheDocument();
+    });
+  });
+
+  it('auto-opens editor for draft events once can-edit resolves', async () => {
+    checkCanEditMock.mockResolvedValue({ can_edit: true, reason: '' });
+
+    const draftEvent = { ...BASE_EVENT, published: false };
+    const detail = buildDetail(draftEvent);
+
+    render(() => (
+      <EventExpansion event={draftEvent} detail={detail} onClose={() => {}} />
+    ));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('pulse-editor')).toBeInTheDocument();
+    });
+  });
+
+  it('shows a close button while detail is loading', () => {
+    const deferred = createDeferred<EventDetail>();
+    fetchEventDetailMock.mockReturnValue(deferred.promise);
+    checkCanEditMock.mockResolvedValue({ can_edit: false, reason: '' });
+
+    render(() => <EventExpansion event={BASE_EVENT} onClose={() => {}} />);
+
+    expect(screen.getByLabelText('Close')).toBeInTheDocument();
+
+    deferred.resolve(buildDetail(BASE_EVENT));
   });
 });

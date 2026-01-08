@@ -5,23 +5,9 @@ Tests the database connection pool creation, connection testing,
 shutdown behavior, and poster repository lazy initialization.
 """
 
-from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-
-
-def create_mock_pool_with_connection(mock_conn: AsyncMock) -> MagicMock:
-    """Create a mock pool that returns a connection via async context manager."""
-    mock_pool = MagicMock()
-
-    @asynccontextmanager
-    async def mock_acquire():
-        yield mock_conn
-
-    mock_pool.acquire = mock_acquire
-    mock_pool.close = AsyncMock()
-    return mock_pool
 
 
 class TestEnrichmentWorkerInitialize:
@@ -29,9 +15,10 @@ class TestEnrichmentWorkerInitialize:
 
     @pytest.mark.asyncio
     async def test_initialize_creates_db_pool(self) -> None:
-        """Verify initialize() calls asyncpg.create_pool with correct parameters."""
+        """Verify initialize() configures DatabasePool with correct parameters."""
         from apps.enrichment.main import (
             DB_COMMAND_TIMEOUT_SECONDS,
+            DB_APPLICATION_NAME,
             DB_POOL_MAX_SIZE,
             DB_POOL_MIN_SIZE,
             EnrichmentWorker,
@@ -46,31 +33,62 @@ class TestEnrichmentWorkerInitialize:
         mock_config.batch_size = 5
         mock_config.storage_dir = "/tmp/storage"
 
-        mock_conn = AsyncMock()
-        mock_conn.fetchval = AsyncMock(return_value="PostgreSQL 15.0")
-        mock_pool = create_mock_pool_with_connection(mock_conn)
+        mock_pool = MagicMock()
+        mock_db_pool = MagicMock()
+        mock_db_pool.initialize = AsyncMock()
+        mock_db_pool.pool = mock_pool
 
-        with patch(
-            "apps.enrichment.main.asyncpg.create_pool", new_callable=AsyncMock
-        ) as mock_create_pool:
-            mock_create_pool.return_value = mock_pool
+        with patch("apps.enrichment.main.DatabasePool", return_value=mock_db_pool) as mock_db_pool_cls:
             worker = EnrichmentWorker(config=mock_config)
 
             # Act
             await worker.initialize()
 
             # Assert
-            mock_create_pool.assert_called_once_with(
-                mock_config.database_url,
+            mock_db_pool_cls.assert_called_once_with(
+                database_url=mock_config.database_url,
                 min_size=DB_POOL_MIN_SIZE,
                 max_size=DB_POOL_MAX_SIZE,
                 command_timeout=DB_COMMAND_TIMEOUT_SECONDS,
+                application_name=DB_APPLICATION_NAME,
             )
+            mock_db_pool.initialize.assert_called_once()
             assert worker.db_pool is mock_pool
 
     @pytest.mark.asyncio
-    async def test_initialize_tests_connection(self) -> None:
-        """Verify initialize() runs a connection test query (SELECT version())."""
+    async def test_initialize_initializes_sentry(self) -> None:
+        """Verify initialize() initializes Sentry for the worker."""
+        from apps.enrichment.main import EnrichmentWorker, SENTRY_SERVICE_NAME
+
+        # Arrange
+        mock_config = MagicMock()
+        mock_config.database_url = (
+            "postgresql://test:test@localhost:5432/test"  # pragma: allowlist secret
+        )
+        mock_config.polling_interval = 10
+        mock_config.batch_size = 5
+        mock_config.storage_dir = "/tmp/storage"
+
+        mock_pool = MagicMock()
+        mock_db_pool = MagicMock()
+        mock_db_pool.initialize = AsyncMock()
+        mock_db_pool.pool = mock_pool
+
+        with (
+            patch("apps.enrichment.main.DatabasePool", return_value=mock_db_pool),
+            patch("apps.enrichment.main._ensure_sentry_initialized") as mock_sentry,
+        ):
+            worker = EnrichmentWorker(config=mock_config)
+
+            # Act
+            await worker.initialize()
+
+            # Assert
+            mock_sentry.assert_called_once_with(SENTRY_SERVICE_NAME)
+
+    @pytest.mark.asyncio
+    async def test_initialize_sets_db_pool_manager(self) -> None:
+        """Verify initialize() stores the DatabasePool manager instance."""
         from apps.enrichment.main import EnrichmentWorker
 
         # Arrange
@@ -82,29 +100,27 @@ class TestEnrichmentWorkerInitialize:
         mock_config.batch_size = 5
         mock_config.storage_dir = "/tmp/storage"
 
-        mock_conn = AsyncMock()
-        mock_conn.fetchval = AsyncMock(return_value="PostgreSQL 15.0 on x86_64")
-        mock_pool = create_mock_pool_with_connection(mock_conn)
+        mock_pool = MagicMock()
+        mock_db_pool = MagicMock()
+        mock_db_pool.initialize = AsyncMock()
+        mock_db_pool.pool = mock_pool
 
-        with patch(
-            "apps.enrichment.main.asyncpg.create_pool", new_callable=AsyncMock
-        ) as mock_create_pool:
-            mock_create_pool.return_value = mock_pool
+        with patch("apps.enrichment.main.DatabasePool", return_value=mock_db_pool):
             worker = EnrichmentWorker(config=mock_config)
 
             # Act
             await worker.initialize()
 
             # Assert
-            mock_conn.fetchval.assert_called_once_with("SELECT version()")
+            assert worker._db_pool_manager is mock_db_pool
 
 
 class TestEnrichmentWorkerShutdown:
     """Tests for EnrichmentWorker.shutdown() method."""
 
     @pytest.mark.asyncio
-    async def test_shutdown_closes_pool(self) -> None:
-        """Verify shutdown() calls pool.close() when pool exists."""
+    async def test_shutdown_closes_pool_manager(self) -> None:
+        """Verify shutdown() calls DatabasePool.close() when manager exists."""
         from apps.enrichment.main import EnrichmentWorker
 
         # Arrange
@@ -117,14 +133,15 @@ class TestEnrichmentWorkerShutdown:
         mock_config.storage_dir = "/tmp/storage"
 
         worker = EnrichmentWorker(config=mock_config)
-        mock_pool = AsyncMock()
-        worker.db_pool = mock_pool
+        mock_db_pool = MagicMock()
+        mock_db_pool.close = AsyncMock()
+        worker._db_pool_manager = mock_db_pool
 
         # Act
         await worker.shutdown()
 
         # Assert
-        mock_pool.close.assert_called_once()
+        mock_db_pool.close.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_shutdown_resets_state(self) -> None:
