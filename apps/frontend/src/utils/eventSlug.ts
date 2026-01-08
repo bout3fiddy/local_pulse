@@ -7,6 +7,16 @@ const SEPARATOR_REGEX = /[\s_\-\u2013\u2014]+/g;
 const MULTI_DASH_REGEX = /-+/g;
 const TRIM_DASH_REGEX = /^-+|-+$/g;
 const SLUG_POSTER_SEPARATOR = '--';
+const AUTH_HASH_KEYS = [
+  'access_token',
+  'refresh_token',
+  'expires_at',
+  'expires_in',
+  'token_type',
+  'provider_token',
+  'error',
+  'error_description',
+];
 const HISTORY_STATE_EVENT_KEY = 'lpEvent';
 const HISTORY_STATE_BASE_KEY = 'lpEventBase';
 
@@ -74,7 +84,20 @@ export function updateUrlHash(slug: string | null): void {
 }
 
 export function getUrlHash(): string {
-  return window.location.hash.slice(1);
+  const hash = window.location.hash.slice(1);
+  if (!hash) {
+    return '';
+  }
+  if (isAuthCallbackHash(hash)) {
+    return '';
+  }
+  return hash;
+}
+
+export function isAuthCallbackHash(hash: string): boolean {
+  if (!hash) return false;
+  const normalized = hash.startsWith('#') ? hash.slice(1) : hash;
+  return AUTH_HASH_KEYS.some((key) => normalized.includes(`${key}=`));
 }
 
 export function getPosterIdFromSlug(slug: string): string | null {
