@@ -40,6 +40,9 @@ class Entity(BaseModel):
 
     @type spotify: Optional[Any]
     @ivar spotify: Spotify data for musicians (JSONB - can be dict or string)
+
+    @type soundcloud: Optional[Any]
+    @ivar soundcloud: SoundCloud data for musicians (JSONB - can be dict or string)
     """
 
     entity_id: Any  # Can be int or UUID
@@ -52,6 +55,7 @@ class Entity(BaseModel):
     social_media: Any | None = None  # JSONB can come as dict or string
     google_places: Any | None = None  # JSONB can come as dict or string
     spotify: Any | None = None  # JSONB can come as dict or string
+    soundcloud: Any | None = None  # JSONB can come as dict or string
     google_kg: Any | None = None  # JSONB can come as dict or string
     enriched_at: datetime | None = None
 

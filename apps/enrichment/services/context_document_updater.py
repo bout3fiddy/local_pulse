@@ -8,20 +8,30 @@ from typing import Any
 
 import asyncpg
 
-from apps.enrichment.context.context_document import append_spotify_section
+from apps.enrichment.context.context_document import (
+    append_soundcloud_section,
+    append_spotify_section,
+)
+from apps.enrichment.services.context_matcher_gate import ContextMatcherGate
 from apps.shared.entity_types import EntityType
 
 logger = logging.getLogger(__name__)
 
 HEADLINER_SECTION_PATTERN = re.compile(r"\n\n=== HEADLINER ===.*?(?=\n\n===|\Z)", re.DOTALL)
 SPOTIFY_SECTION_PATTERN = re.compile(r"\n\n=== SPOTIFY: .*?(?=\n\n===|\Z)", re.DOTALL)
+SOUNDCLOUD_SECTION_PATTERN = re.compile(r"\n\n=== SOUNDCLOUD: .*?(?=\n\n===|\Z)", re.DOTALL)
 
 
 class ContextDocumentUpdater:
     """Append enrichment sections and persist context documents."""
 
-    def __init__(self, db_pool: asyncpg.Pool) -> None:
+    def __init__(
+        self,
+        db_pool: asyncpg.Pool,
+        matcher_gate: ContextMatcherGate | None = None,
+    ) -> None:
         self._db_pool = db_pool
+        self._matcher_gate = matcher_gate
 
     async def append_spotify_sections(
         self,
@@ -31,7 +41,8 @@ class ContextDocumentUpdater:
         enriched_entities: list[dict[str, Any]],
     ) -> tuple[str, int]:
         updated_context_doc = HEADLINER_SECTION_PATTERN.sub("", context_document)
-        updated_context_doc = SPOTIFY_SECTION_PATTERN.sub("", updated_context_doc).strip()
+        updated_context_doc = SPOTIFY_SECTION_PATTERN.sub("", updated_context_doc)
+        updated_context_doc = SOUNDCLOUD_SECTION_PATTERN.sub("", updated_context_doc).strip()
         enrichments_added = 0
 
         headliner = self._select_headliner_entity(enriched_entities)
@@ -39,8 +50,66 @@ class ContextDocumentUpdater:
         headliner_spotify_url = None
 
         for entity in enriched_entities:
+            entity_name = entity.get("name", "Unknown")
             spotify_data = entity.get("spotify", {})
-            if spotify_data and spotify_data.get("url"):
+            soundcloud_data = entity.get("soundcloud", {})
+            spotify_candidates = entity.get("spotify_candidates", []) or []
+            soundcloud_candidates = entity.get("soundcloud_candidates", []) or []
+
+            spotify_available = bool(spotify_data and spotify_data.get("url"))
+            soundcloud_available = bool(soundcloud_data and soundcloud_data.get("url"))
+
+            allowed_indexes: list[int] | None = None
+            if spotify_candidates and soundcloud_candidates and self._matcher_gate is not None:
+                try:
+                    candidate_bundle = (
+                        [{"provider": "spotify", "payload": c} for c in spotify_candidates]
+                        + [{"provider": "soundcloud", "payload": c} for c in soundcloud_candidates]
+                    )
+                    allowed_indexes = await self._matcher_gate.match_candidates(
+                        context_document=updated_context_doc,
+                        entity=entity,
+                        candidates=candidate_bundle,
+                        poster_id=poster_id,
+                    )
+                except Exception as exc:
+                    logger.warning("Context matcher failed; skipping both: %s", exc)
+                    allowed_indexes = []
+
+            if spotify_candidates and allowed_indexes is not None:
+                for idx in allowed_indexes:
+                    if idx < 0:
+                        continue
+                    if idx < len(spotify_candidates):
+                        candidate = spotify_candidates[idx]
+                        updated_context_doc = append_spotify_section(
+                            updated_context_doc,
+                            entity_name,
+                            candidate,
+                        )
+                        enrichments_added += 1
+                    else:
+                        sc_index = idx - len(spotify_candidates)
+                        if 0 <= sc_index < len(soundcloud_candidates):
+                            candidate = soundcloud_candidates[sc_index]
+                            updated_context_doc = append_soundcloud_section(
+                                updated_context_doc,
+                                entity_name,
+                                candidate,
+                            )
+                            enrichments_added += 1
+
+                if (
+                    headliner_name
+                    and entity.get("name")
+                    and str(entity.get("name")).strip().lower()
+                    == str(headliner_name).strip().lower()
+                ):
+                    for candidate in spotify_candidates:
+                        if candidate.get("url"):
+                            headliner_spotify_url = candidate.get("url")
+                            break
+            elif spotify_available and (allowed_indexes is None):
                 if (
                     headliner_name
                     and entity.get("name")
@@ -50,8 +119,16 @@ class ContextDocumentUpdater:
                     headliner_spotify_url = spotify_data.get("url")
                 updated_context_doc = append_spotify_section(
                     updated_context_doc,
-                    entity.get("name", "Unknown"),
+                    entity_name,
                     spotify_data,
+                )
+                enrichments_added += 1
+
+            if soundcloud_available and (allowed_indexes is None):
+                updated_context_doc = append_soundcloud_section(
+                    updated_context_doc,
+                    entity_name,
+                    soundcloud_data,
                 )
                 enrichments_added += 1
 

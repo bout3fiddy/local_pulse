@@ -136,6 +136,7 @@ class APIProvider(Enum):
     GOOGLE_PLACES = "google_places"
     WIKIPEDIA = "wikipedia"
     SPOTIFY = "spotify"
+    SOUNDCLOUD = "soundcloud"
     FIRECRAWL = "firecrawl"
     EXA = "exa"
 
@@ -302,6 +303,18 @@ class CostCalculator:
 
         except Exception as e:
             raise CostCalculationError(f"Failed to calculate Spotify cost: {e}") from e
+
+    @staticmethod
+    def calculate_soundcloud_cost(
+        operation: str = "search",  # noqa: ARG004
+        requests: int = 1,  # noqa: ARG004
+    ) -> float:
+        """
+        Calculate cost for SoundCloud API calls.
+
+        SoundCloud API usage is currently free for our integration.
+        """
+        return 0.0
 
     @staticmethod
     def calculate_firecrawl_cost(

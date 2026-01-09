@@ -9,6 +9,7 @@ Handles all validation logic for enriched entities:
 """
 
 import re
+from urllib.parse import urlparse
 import unicodedata
 from difflib import SequenceMatcher
 from typing import Any
@@ -57,6 +58,8 @@ class EntityValidator:
         @return: True if content has useful Spotify data
         """
         if enriched_data.get("spotify", {}).get("url"):
+            return True
+        if enriched_data.get("soundcloud", {}).get("url"):
             return True
 
         social_media = enriched_data.get("social_media", {})
@@ -134,6 +137,15 @@ class EntityValidator:
 
         return self._collapse_name(normalized_entity) == self._collapse_name(normalized_spotify)
 
+    def is_soundcloud_name_exact_match(self, entity_name: str, soundcloud_name: str) -> bool:
+        normalized_entity = self._normalize_artist_name(entity_name)
+        normalized_soundcloud = self._normalize_artist_name(soundcloud_name)
+        if not normalized_entity or not normalized_soundcloud:
+            return False
+        if normalized_entity == normalized_soundcloud:
+            return True
+        return self._collapse_name(normalized_entity) == self._collapse_name(normalized_soundcloud)
+
     def is_spotify_artist_name_match(self, entity_name: str, spotify_name: str) -> bool:
         """
         Check if Spotify artist name is a strong match to the entity name.
@@ -173,6 +185,42 @@ class EntityValidator:
 
         return True
 
+    def get_spotify_name_confidence(self, entity_name: str, spotify_name: str) -> dict[str, Any]:
+        if self.is_spotify_artist_name_exact_match(entity_name, spotify_name):
+            return {"label": "exact", "score": 1.0}
+        if self.is_spotify_artist_name_match(entity_name, spotify_name):
+            return {"label": "strong", "score": 0.85}
+        return {"label": "none", "score": 0.0}
+
+    def is_soundcloud_name_match(self, entity_name: str, soundcloud_name: str) -> bool:
+        normalized_entity = self._normalize_artist_name(entity_name)
+        normalized_soundcloud = self._normalize_artist_name(soundcloud_name)
+
+        if not normalized_entity or not normalized_soundcloud:
+            return False
+
+        if normalized_entity == normalized_soundcloud:
+            return True
+
+        collapsed_entity = self._collapse_name(normalized_entity)
+        collapsed_soundcloud = self._collapse_name(normalized_soundcloud)
+        if collapsed_entity == collapsed_soundcloud:
+            return True
+
+        entity_tokens = self._tokenize_artist_name(normalized_entity)
+        soundcloud_tokens = self._tokenize_artist_name(normalized_soundcloud)
+        if entity_tokens and soundcloud_tokens and self._tokens_match(entity_tokens, soundcloud_tokens):
+            return True
+
+        similarity = self._name_similarity(collapsed_entity, collapsed_soundcloud)
+        if similarity < self.SPOTIFY_NAME_MATCH_THRESHOLD:
+            return False
+
+        if entity_tokens and soundcloud_tokens:
+            return bool(set(entity_tokens) & set(soundcloud_tokens))
+
+        return True
+
     def is_valid_spotify_artist_url(self, url: str | None) -> bool:
         """
         Validate that a URL is a properly formatted Spotify artist URL.
@@ -204,6 +252,23 @@ class EntityValidator:
             return False
 
         return artist_id.isalnum()
+
+    def is_valid_soundcloud_url(self, url: str | None) -> bool:
+        if not url:
+            return False
+        parsed = urlparse(url)
+        if parsed.scheme not in {"http", "https"}:
+            return False
+        if parsed.netloc not in {"soundcloud.com", "www.soundcloud.com"}:
+            return False
+        return bool(parsed.path and parsed.path.strip("/"))
+
+    def get_soundcloud_name_confidence(self, entity_name: str, soundcloud_name: str) -> dict[str, Any]:
+        if self.is_soundcloud_name_exact_match(entity_name, soundcloud_name):
+            return {"label": "exact", "score": 1.0}
+        if self.is_soundcloud_name_match(entity_name, soundcloud_name):
+            return {"label": "strong", "score": 0.85}
+        return {"label": "none", "score": 0.0}
 
     def _normalize_artist_name(self, name: str) -> str:
         """Normalize artist names for comparison (lowercase, strip diacritics, trim)."""

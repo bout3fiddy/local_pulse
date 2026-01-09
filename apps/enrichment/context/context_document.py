@@ -9,6 +9,7 @@ from apps.enrichment.context.appenders import (
     ENRICHMENT_APPENDERS,
     append_enrichment_sections,
     append_google_places_section,
+    append_soundcloud_section,
     append_spotify_section,
 )
 from apps.enrichment.context.sections import SECTION_REGISTRY, ContextDocumentInputs
@@ -119,6 +120,7 @@ __all__ = [
     "ContextDocumentBuilder",
     "build_context_document",
     "append_spotify_section",
+    "append_soundcloud_section",
     "append_google_places_section",
     "append_enrichment_sections",
     "ENRICHMENT_APPENDERS",

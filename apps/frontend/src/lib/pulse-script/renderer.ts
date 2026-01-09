@@ -1,6 +1,6 @@
 import type { Tokens, Renderer } from 'marked';
 import { escapeHtml, highlightNumbers, isCTA, isTagKey, KEY_VALUE_PATTERN, sanitizeUrl, EXTERNAL_LINK_REL } from './utils';
-import { detectEmbed, normalizeSpotifyUrl, renderSpotifyEmbed, renderYouTubeEmbed, EMBED_PATTERNS, SOCIAL_PATTERNS, SOCIAL_ICONS } from './embeds';
+import { detectEmbed, normalizeSoundCloudUrl, normalizeSpotifyUrl, renderSoundCloudEmbed, renderSpotifyEmbed, renderYouTubeEmbed, EMBED_PATTERNS, SOCIAL_PATTERNS, SOCIAL_ICONS } from './embeds';
 import { renderTags, renderInlineVenueCard } from './entities';
 
 type InlineParser = (tokens: Tokens.Generic[]) => string;
@@ -121,6 +121,9 @@ function renderBareUrlParagraph(url: string, ctx: RenderContext): string {
   if (embed) {
     if (embed.type === 'spotify') {
       return renderSpotifyEmbedIfAllowed(url, ctx);
+    }
+    if (embed.type === 'soundcloud') {
+      return renderSoundCloudEmbed(url);
     }
     if (embed.type === 'youtube') {
       return renderYouTubeEmbed(url);
@@ -399,6 +402,12 @@ function renderLink(token: Tokens.Link, parseInline: InlineParser, ctx: RenderCo
   const spotifyMatch = href.match(EMBED_PATTERNS.spotify);
   if (spotifyMatch && token.text.toLowerCase() === 'spotify') {
     return renderSpotifyEmbedIfAllowed(href, ctx);
+  }
+
+  const soundcloudMatch = href.match(EMBED_PATTERNS.soundcloud) || href.match(EMBED_PATTERNS.soundcloudEmbed);
+  if (soundcloudMatch && token.text.toLowerCase() === 'soundcloud') {
+    const normalized = normalizeSoundCloudUrl(href) ?? href;
+    return renderSoundCloudEmbed(normalized);
   }
 
   const socialIcon = findSocialIcon(href, token.text);

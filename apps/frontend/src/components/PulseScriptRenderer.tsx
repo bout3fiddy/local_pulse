@@ -5,6 +5,7 @@ import {
   SPOTIFY_COMPACT_HEIGHT,
   SPOTIFY_ENTITY_HEIGHT,
   SPOTIFY_FULL_HEIGHT,
+  SOUNDCLOUD_TRACK_HEIGHT,
 } from '@/lib/pulse-script/embeds';
 import { sanitizeUrl } from '@/lib/pulse-script/utils';
 
@@ -35,7 +36,7 @@ const DOMPURIFY_CONFIG = {
     'data-entity-type', 'data-entity-name', 'data-event-type',
     'src', 'alt', 'width', 'height', 'loading',
     'data-origin', 'data-field',
-    'data-embed-provider', 'data-embed-url',
+    'data-embed-provider', 'data-embed-url', 'data-embed-height',
     'colspan', 'rowspan',
     'allow', 'frameborder',
   ],
@@ -47,6 +48,7 @@ const ALLOWED_IFRAME_SOURCES = [
   /^https?:\/\/open\.spotify\.com\/embed\//i,
   /^https?:\/\/(www\.)?youtube\.com\/embed\//i,
   /^https?:\/\/youtu\.be\//i,
+  /^https?:\/\/w\.soundcloud\.com\/player\//i,
 ];
 
 const SPOTIFY_EMBED_SELECTOR = '.expanded-spotify-embed--deferred';
@@ -60,6 +62,18 @@ const SPOTIFY_INTERSECTION_OPTIONS: IntersectionObserverInit = {
   root: null,
   rootMargin: SPOTIFY_INTERSECTION_ROOT_MARGIN,
   threshold: SPOTIFY_INTERSECTION_THRESHOLD,
+};
+const SOUNDCLOUD_EMBED_SELECTOR = '.expanded-soundcloud-embed--deferred';
+const SOUNDCLOUD_ACTIVE_SELECTOR = '.expanded-soundcloud-embed--active';
+const SOUNDCLOUD_INTERSECTION_ROOT_MARGIN = '200px 0px';
+const SOUNDCLOUD_INTERSECTION_THRESHOLD = 0.15;
+const SOUNDCLOUD_IFRAME_ALLOW =
+  'autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture';
+const SOUNDCLOUD_IFRAME_TITLE = 'SoundCloud player';
+const SOUNDCLOUD_INTERSECTION_OPTIONS: IntersectionObserverInit = {
+  root: null,
+  rootMargin: SOUNDCLOUD_INTERSECTION_ROOT_MARGIN,
+  threshold: SOUNDCLOUD_INTERSECTION_THRESHOLD,
 };
 const ENTITY_HIGHLIGHT_CLASSES = ['ring-2', 'ring-accent-gold'] as const;
 const ENTITY_HIGHLIGHT_TIMEOUT_MS = 2000;
@@ -147,6 +161,64 @@ function observeDeferredSpotifyEmbeds(
   });
 }
 
+function getSoundCloudEmbedHeight(wrapper: HTMLElement): number {
+  const heightAttr = wrapper.getAttribute('data-embed-height');
+  if (heightAttr) {
+    const parsed = Number(heightAttr);
+    if (!Number.isNaN(parsed) && parsed > 0) {
+      return parsed;
+    }
+  }
+  return SOUNDCLOUD_TRACK_HEIGHT;
+}
+
+function deactivateSoundCloudEmbed(wrapper: HTMLElement): void {
+  const iframe = wrapper.querySelector('iframe');
+  if (iframe) {
+    iframe.remove();
+  }
+  wrapper.classList.remove('expanded-soundcloud-embed--active');
+}
+
+function activateSoundCloudEmbed(wrapper: HTMLElement): void {
+  if (wrapper.querySelector('iframe')) {
+    wrapper.classList.add('expanded-soundcloud-embed--active');
+    return;
+  }
+
+  const embedUrl = wrapper.getAttribute('data-embed-url');
+  if (!embedUrl || !isAllowedIframeSource(embedUrl)) return;
+
+  const iframe = document.createElement('iframe');
+  iframe.setAttribute('src', embedUrl);
+  iframe.setAttribute('width', '100%');
+  iframe.setAttribute('height', getSoundCloudEmbedHeight(wrapper).toString());
+  iframe.setAttribute('frameborder', '0');
+  iframe.setAttribute('allow', SOUNDCLOUD_IFRAME_ALLOW);
+  iframe.setAttribute('loading', 'lazy');
+  iframe.setAttribute('title', SOUNDCLOUD_IFRAME_TITLE);
+
+  wrapper.classList.add('expanded-soundcloud-embed--active');
+  wrapper.appendChild(iframe);
+}
+
+function getDeferredSoundCloudEmbeds(container: HTMLElement): NodeListOf<HTMLElement> {
+  return container.querySelectorAll<HTMLElement>(SOUNDCLOUD_EMBED_SELECTOR);
+}
+
+function observeDeferredSoundCloudEmbeds(
+  container: HTMLElement,
+  observer: IntersectionObserver,
+  observedEmbeds: Set<HTMLElement>
+): void {
+  const deferredEmbeds = getDeferredSoundCloudEmbeds(container);
+  deferredEmbeds.forEach((wrapper) => {
+    if (observedEmbeds.has(wrapper)) return;
+    observer.observe(wrapper);
+    observedEmbeds.add(wrapper);
+  });
+}
+
 function PulseScriptRenderer(props: PulseScriptRendererProps) {
   let containerRef: HTMLDivElement | undefined;
 
@@ -161,9 +233,11 @@ function PulseScriptRenderer(props: PulseScriptRendererProps) {
     if (containerRef) {
       const cleanupEntity = setupEntityHandlers(containerRef);
       const cleanupEmbeds = setupSpotifyEmbedHandlers(containerRef);
+      const cleanupSoundCloud = setupSoundCloudEmbedHandlers(containerRef);
       onCleanup(() => {
         cleanupEntity();
         cleanupEmbeds();
+        cleanupSoundCloud();
       });
     }
   });
@@ -254,6 +328,43 @@ function setupSpotifyEmbedHandlers(container: HTMLElement): () => void {
     container
       .querySelectorAll<HTMLElement>(SPOTIFY_ACTIVE_SELECTOR)
       .forEach((wrapper) => deactivateSpotifyEmbed(wrapper));
+  };
+}
+
+function setupSoundCloudEmbedHandlers(container: HTMLElement): () => void {
+  const observedEmbeds = new Set<HTMLElement>();
+
+  if (typeof IntersectionObserver === 'undefined') {
+    const deferredEmbeds = getDeferredSoundCloudEmbeds(container);
+    deferredEmbeds.forEach((wrapper) => activateSoundCloudEmbed(wrapper));
+    return () => {
+      deferredEmbeds.forEach((wrapper) => deactivateSoundCloudEmbed(wrapper));
+    };
+  }
+
+  const handleIntersection: IntersectionObserverCallback = (entries) => {
+    entries.forEach((entry) => {
+      const wrapper = entry.target as HTMLElement;
+      if (entry.isIntersecting) {
+        activateSoundCloudEmbed(wrapper);
+      }
+    });
+  };
+
+  const observer = new IntersectionObserver(handleIntersection, SOUNDCLOUD_INTERSECTION_OPTIONS);
+  observeDeferredSoundCloudEmbeds(container, observer, observedEmbeds);
+
+  const mutationObserver = new MutationObserver(() => {
+    observeDeferredSoundCloudEmbeds(container, observer, observedEmbeds);
+  });
+  mutationObserver.observe(container, { childList: true, subtree: true });
+
+  return () => {
+    mutationObserver.disconnect();
+    observer.disconnect();
+    container
+      .querySelectorAll<HTMLElement>(SOUNDCLOUD_ACTIVE_SELECTOR)
+      .forEach((wrapper) => deactivateSoundCloudEmbed(wrapper));
   };
 }
 
