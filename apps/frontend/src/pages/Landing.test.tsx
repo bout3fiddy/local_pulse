@@ -63,25 +63,7 @@ vi.mock('@/components/UploadModal', () => ({
 }));
 
 vi.mock('@/components/layout', () => ({
-  Header: (props: {
-    searchQuery?: string;
-    onSearchOpen?: () => void;
-    onSearchClear?: () => void;
-  }) => (
-    <header>
-      <input
-        aria-label="Search events"
-        value={props.searchQuery ?? ''}
-        onFocus={() => props.onSearchOpen?.()}
-      />
-      <button type="button" onClick={() => props.onSearchOpen?.()}>
-        Open
-      </button>
-      <button type="button" onClick={() => props.onSearchClear?.()}>
-        Clear
-      </button>
-    </header>
-  ),
+  Header: () => <header />,
   Footer: () => <footer data-testid="footer" />,
 }));
 
@@ -212,13 +194,10 @@ describe('Landing', () => {
 
     await screen.findByText('Event One');
 
-    const openButton = screen.getByText('Open');
-    fireEvent.click(openButton);
+    const heroInput = screen.getByLabelText('Search events');
+    fireEvent.input(heroInput, { target: { value: 'art' } });
 
-    const modalInput = screen.getByLabelText('Search modal input');
-    fireEvent.input(modalInput, { target: { value: 'art' } });
-
-    const submitButton = screen.getByText('Submit search');
+    const submitButton = screen.getByRole('button', { name: /explore/i });
     fireEvent.click(submitButton);
 
     await waitFor(() => {
@@ -228,5 +207,33 @@ describe('Landing', () => {
     });
 
     expect(await screen.findByText('Art Show')).toBeInTheDocument();
+  });
+
+  it('does not fall back to baseline events when search fails', async () => {
+    const response: EventsResponse = {
+      events: [buildEvent('1', 'Event One')],
+      count: 1,
+      has_more: false,
+    };
+    mockFetchEvents.mockResolvedValue(response);
+    mockSearchEvents.mockRejectedValue(new Error('search failed'));
+
+    render(() => <Landing />);
+
+    await screen.findByText('Event One');
+
+    const heroInput = screen.getByLabelText('Search events');
+    fireEvent.input(heroInput, { target: { value: 'art' } });
+
+    const submitButton = screen.getByRole('button', { name: /explore/i });
+    fireEvent.click(submitButton);
+
+    await waitFor(() => {
+      expect(mockSearchEvents).toHaveBeenCalled();
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByText('Event One')).not.toBeInTheDocument();
+    });
   });
 });

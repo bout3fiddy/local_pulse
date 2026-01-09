@@ -12,7 +12,6 @@ import { Footer, Header } from '@/components/layout';
 import { getAccessToken, useAuth } from '@/stores/auth';
 import { clearLikeStates, getLikeStates, mergeLikeStates } from '@/stores/likes';
 import type { LikeState } from '@/stores/likes';
-import { useReadyDrafts } from '@/hooks/useReadyDrafts';
 import { onPosterPublished, onPosterLiked, onPosterUnliked } from '@/utils/posterEvents';
 import { readEventListCache, writeEventListCache } from '@/lib/cache/eventList';
 import { Spinner } from '@/components/ui';
@@ -61,10 +60,6 @@ function buildEventTypeTabs(events: EventsResponse['events'], limit: number): Ev
 function Landing() {
   const { user, profile, initialized, authEvent } = useAuth();
   const publishFlow = usePublishFlow(user);
-  const readyDrafts = useReadyDrafts(
-    () => !!user(),
-    () => !publishFlow.showUploadModal()
-  );
   const consent = useConsentState();
   const onboarding = useOnboardingGate({ user, profile, initialized, authEvent });
   const [activeTab, setActiveTab] = createSignal<FilterTab>('all');
@@ -100,19 +95,11 @@ function Landing() {
   );
 
   const events = createMemo(() => eventsData()?.events ?? []);
-  const hiddenPosterIds = createMemo(() => {
-    const drafts = readyDrafts.drafts();
-    if (!drafts) return new Set<string>();
-    const ids = drafts
-      .filter((d) => d.status === 'ready' && (d as any).metadata?.poster_id)
-      .map((d) => (d as any).metadata.poster_id as string);
-    return new Set(ids);
-  });
   const isLoading = createMemo(() => eventsData.loading);
   const error = createMemo(() => eventsData.error);
 
   const { featuredEvents, featuredDetails } = useFeaturedDetails(
-    () => events().filter((e) => !hiddenPosterIds().has(e.poster_id)),
+    events,
     FEATURED_EVENTS_COUNT
   );
 
@@ -228,9 +215,7 @@ function Landing() {
   const handlePublishClick = publishFlow.handlePublishClick;
 
   const searchView = createMemo(() => search.searchActive() || search.searchFocus());
-  const baselineEvents = createMemo(() =>
-    events().filter((event) => !hiddenPosterIds().has(event.poster_id))
-  );
+  const baselineEvents = createMemo(() => events());
 
   const topEventTypeTabs = createMemo((): EventTypeTab[] => {
     return buildEventTypeTabs(baselineEvents(), MAX_EVENT_TYPE_TABS);
@@ -239,17 +224,9 @@ function Landing() {
   const baselineLoading = createMemo(() => isLoading());
   const baselineErrorMessage = createMemo(() => error()?.message ?? null);
   const searchErrorMessage = createMemo(() => search.searchError());
-  const searchHasResults = createMemo(() => search.searchResults().length > 0);
 
   const visibleEvents = createMemo(() => {
-    let events;
-    if (!search.searchActive()) {
-      events = baselineEvents();
-    } else if (search.searchLoading() || search.searchError()) {
-      events = searchHasResults() ? search.searchResults() : baselineEvents();
-    } else {
-      events = search.searchResults();
-    }
+    const events = search.searchActive() ? search.searchResults() : baselineEvents();
 
     const tab = activeTab();
 
@@ -298,10 +275,7 @@ function Landing() {
 
   const gridLoading = createMemo(() => {
     if (!search.searchActive()) return baselineLoading();
-    if (search.searchLoading() || search.searchError()) {
-      return baselineLoading();
-    }
-    return false;
+    return search.searchLoading();
   });
 
   const showEmptyState = createMemo(() => {

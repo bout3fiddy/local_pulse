@@ -213,4 +213,22 @@ describe('event detail cache', () => {
     const cached = getCachedEventDetail(POSTER_ID);
     expect(cached).toEqual(detail);
   });
+
+  it('stores auth-scoped details separately from public cache', async () => {
+    const publicDetail = createDetail(POSTER_ID, 'Public Event');
+    const privateDetail = createDetail(POSTER_ID, 'Private Event');
+
+    fetchEventDetailMock
+      .mockResolvedValueOnce(publicDetail)
+      .mockResolvedValueOnce(privateDetail);
+
+    const publicResult = await fetchEventDetailCached(POSTER_ID);
+    const privateResult = await fetchEventDetailCached(POSTER_ID, 'token-123');
+
+    expect(publicResult).toEqual(publicDetail);
+    expect(privateResult).toEqual(privateDetail);
+    expect(fetchEventDetailMock).toHaveBeenCalledTimes(2);
+    expect(getCachedEventDetail(POSTER_ID)).toEqual(publicDetail);
+    expect(getCachedEventDetail(POSTER_ID, 'token-123')).toEqual(privateDetail);
+  });
 });

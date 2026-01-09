@@ -6,6 +6,7 @@ import Landing from './Landing';
 
 const fetchEventsMock = vi.fn();
 const prefetchEventDetailsBatchMock = vi.fn();
+const useReadyDraftsMock = vi.fn();
 
 vi.mock('@/lib/api', () => ({
   fetchEvents: (args: { limit?: number }) => fetchEventsMock(args),
@@ -61,13 +62,20 @@ vi.mock('@/utils/authIntent', () => ({
   clearAuthIntent: vi.fn(),
 }));
 
+vi.mock('@/hooks/useReadyDrafts', () => ({
+  useReadyDrafts: (...args: unknown[]) => useReadyDraftsMock(...args),
+}));
+
 vi.mock('@/utils/event', () => ({
   createEventSlug: (event: EventSummary) => `slug-${event.poster_id}`,
-  updateUrlHash: vi.fn(),
   getUrlHash: () => 'slug-1',
   findEventBySlug: (_events: EventSummary[], slug: string) =>
     slug === 'slug-1' ? _events[0] : null,
   getDisplayLocation: () => '',
+  openEventHash: vi.fn(),
+  closeEventHash: vi.fn(),
+  getPosterIdFromSlug: (slug: string) => slug,
+  createEventSummaryFromDetail: (detail: unknown) => detail,
 }));
 
 vi.mock('./landing/useFeaturedDetails', () => ({
@@ -88,6 +96,7 @@ vi.mock('./landing/useLandingSearch', () => ({
     searchReady: () => false,
     searchFocus: () => false,
     setSearchFocus: vi.fn(),
+    handleSearchOpen: vi.fn(),
     handleSearchInput: vi.fn(),
     handleSearchSubmit: vi.fn(),
     handleSearchClear: vi.fn(),
@@ -190,6 +199,7 @@ describe('Landing behavior', () => {
   beforeEach(() => {
     fetchEventsMock.mockReset();
     prefetchEventDetailsBatchMock.mockReset();
+    useReadyDraftsMock.mockReset();
     if ('requestIdleCallback' in window) {
       delete (window as { requestIdleCallback?: unknown }).requestIdleCallback;
     }
@@ -237,5 +247,22 @@ describe('Landing behavior', () => {
     await waitFor(() => {
       expect(prefetchEventDetailsBatchMock).toHaveBeenCalledWith(['1', '2', '3']);
     });
+  });
+
+  it('renders events without relying on ready draft polling', async () => {
+    const response: EventsResponse = {
+      events: [buildEvent('1', 'Event One')],
+      count: 1,
+      has_more: false,
+    };
+    fetchEventsMock.mockResolvedValueOnce(response);
+
+    render(() => <Landing />);
+
+    await waitFor(() => {
+      expect(fetchEventsMock).toHaveBeenCalled();
+    });
+
+    expect(useReadyDraftsMock).not.toHaveBeenCalled();
   });
 });

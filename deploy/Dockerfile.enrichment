@@ -9,27 +9,8 @@ FROM ${BASE_IMAGE}
 
 # Install enrichment-specific Python dependencies
 # (base already has fastapi, uvicorn, asyncpg, sentry-sdk, python-dateutil, etc.)
-COPY apps/enrichment/requirements.txt ./enrichment_requirements.txt
-RUN pip install --no-cache-dir \
-    # Image processing
-    pillow>=10.0.0 \
-    # Google Cloud services
-    google-cloud-storage>=2.10.0 \
-    google-cloud-pubsub>=2.18.0 \
-    # HTTP clients for API calls
-    aiohttp>=3.9.0 \
-    requests>=2.31.0 \
-    httpx>=0.27.0 \
-    beautifulsoup4>=4.12.0 \
-    lxml>=5.0.0 \
-    # Enrichment providers
-    spotipy>=2.23.0 \
-    googlemaps>=4.10.0 \
-    google-api-python-client>=2.100.0 \
-    tavily-python>=0.7.12 \
-    # Utilities
-    pyyaml>=6.0.0 \
-    rich>=13.0.0
+COPY apps/enrichment/requirements.txt ./requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy application code (selective - only what enrichment needs)
 COPY apps/__init__.py ./apps/

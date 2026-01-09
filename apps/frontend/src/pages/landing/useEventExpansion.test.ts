@@ -4,15 +4,30 @@ import { useEventExpansion } from './useEventExpansion';
 import type { EventSummary } from '@/types/event';
 
 const createEventSlugMock = vi.hoisted(() => vi.fn());
-const updateUrlHashMock = vi.hoisted(() => vi.fn());
 const getUrlHashMock = vi.hoisted(() => vi.fn());
 const findEventBySlugMock = vi.hoisted(() => vi.fn());
+const openEventHashMock = vi.hoisted(() => vi.fn());
+const closeEventHashMock = vi.hoisted(() => vi.fn());
+const getPosterIdFromSlugMock = vi.hoisted(() => vi.fn());
+const createEventSummaryFromDetailMock = vi.hoisted(() => vi.fn());
+const fetchEventDetailCachedMock = vi.hoisted(() => vi.fn());
 
 vi.mock('@/utils/event', () => ({
   createEventSlug: (event: EventSummary) => createEventSlugMock(event),
-  updateUrlHash: (hash: string | null) => updateUrlHashMock(hash),
   getUrlHash: () => getUrlHashMock(),
   findEventBySlug: (events: EventSummary[], slug: string) => findEventBySlugMock(events, slug),
+  openEventHash: (slug: string) => openEventHashMock(slug),
+  closeEventHash: () => closeEventHashMock(),
+  getPosterIdFromSlug: (slug: string) => getPosterIdFromSlugMock(slug),
+  createEventSummaryFromDetail: (detail: unknown) => createEventSummaryFromDetailMock(detail),
+}));
+
+vi.mock('@/lib/cache/eventDetails', () => ({
+  fetchEventDetailCached: (...args: unknown[]) => fetchEventDetailCachedMock(...args),
+}));
+
+vi.mock('@/stores/auth', () => ({
+  getAccessToken: () => 'token-123',
 }));
 
 const buildEvent = (posterId: string): EventSummary => ({
@@ -49,6 +64,7 @@ describe('useEventExpansion', () => {
     createEventSlugMock.mockReturnValueOnce('slug-2');
     getUrlHashMock.mockReturnValue('slug-1');
     findEventBySlugMock.mockReturnValue(eventA);
+    getPosterIdFromSlugMock.mockReturnValue('1');
 
     let state!: ReturnType<typeof useEventExpansion>;
     let dispose = () => {};
@@ -62,19 +78,56 @@ describe('useEventExpansion', () => {
     setEvents([eventA, eventB]);
 
     expect(state.expandedEvent()).toEqual(eventA);
+    expect(openEventHashMock).toHaveBeenCalledWith('slug-1');
 
     state.handleEventClick(eventB);
     expect(state.expandedEvent()).toEqual(eventB);
-    expect(updateUrlHashMock).toHaveBeenCalledWith('slug-2');
+    expect(openEventHashMock).toHaveBeenCalledWith('slug-2');
 
     state.handleCloseExpansion();
     expect(state.expandedEvent()).toBeNull();
-    expect(updateUrlHashMock).toHaveBeenCalledWith(null);
+    expect(closeEventHashMock).toHaveBeenCalled();
 
     getUrlHashMock.mockReturnValue('');
     window.dispatchEvent(new HashChangeEvent('hashchange'));
     expect(state.expandedEvent()).toBeNull();
 
     dispose();
+  });
+
+  it('fetches event detail when hash is not in list', async () => {
+    const detailEvent = buildEvent('detail-1');
+    const detail = {
+      poster: { poster_id: 'detail-1', compiled_pulse_script: '# Detail' },
+      event: { ...detailEvent, title: 'Detail' },
+      performers: [],
+      venue: null,
+      poster_url: '/poster.jpg',
+    };
+
+    getUrlHashMock.mockReturnValue('detail-1');
+    findEventBySlugMock.mockReturnValue(null);
+    getPosterIdFromSlugMock.mockReturnValue('detail-1');
+    fetchEventDetailCachedMock.mockResolvedValue(detail);
+    createEventSummaryFromDetailMock.mockReturnValue(detailEvent);
+
+    const flushMicrotasks = async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    };
+
+    await new Promise<void>((resolve) => {
+      createRoot(async (dispose) => {
+        const [events] = createSignal<EventSummary[]>([]);
+        const state = useEventExpansion(events);
+
+        await flushMicrotasks();
+
+        expect(fetchEventDetailCachedMock).toHaveBeenCalledWith('detail-1', 'token-123');
+        expect(state.expandedEvent()).toEqual(detailEvent);
+        dispose();
+        resolve();
+      });
+    });
   });
 });

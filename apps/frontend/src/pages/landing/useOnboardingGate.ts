@@ -14,10 +14,39 @@ interface OnboardingGateState {
   handleOnboardingOpenChange: (open: boolean) => void;
 }
 
+const FIRST_SIGN_IN_WINDOW_MS = 5 * 60 * 1000;
+const ONBOARDING_STORAGE_PREFIX = 'lp:onboarding-seen:';
+
+function getOnboardingStorageKey(userId: string): string {
+  return `${ONBOARDING_STORAGE_PREFIX}${userId}`;
+}
+
+function hasSeenOnboarding(userId: string): boolean {
+  if (typeof window === 'undefined') {
+    return false;
+  }
+  try {
+    return window.localStorage.getItem(getOnboardingStorageKey(userId)) === 'true';
+  } catch {
+    // Local storage can be unavailable in private mode or locked environments.
+    return false;
+  }
+}
+
+function markOnboardingSeen(userId: string): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  try {
+    window.localStorage.setItem(getOnboardingStorageKey(userId), 'true');
+  } catch {
+    // Best-effort persistence; onboarding should not block if storage is unavailable.
+  }
+}
+
 export function useOnboardingGate(options: OnboardingGateOptions): OnboardingGateState {
   const [showOnboardingModal, setShowOnboardingModal] = createSignal(false);
   const [onboardingDismissed, setOnboardingDismissed] = createSignal(false);
-  const FIRST_SIGN_IN_WINDOW_MS = 5 * 60 * 1000;
 
   const isFirstSignIn = () => {
     const currentUser = options.user();
@@ -39,6 +68,10 @@ export function useOnboardingGate(options: OnboardingGateOptions): OnboardingGat
     setShowOnboardingModal(open);
     if (!open) {
       setOnboardingDismissed(true);
+      const currentUser = options.user();
+      if (currentUser?.id) {
+        markOnboardingSeen(currentUser.id);
+      }
     }
   };
 
@@ -50,6 +83,15 @@ export function useOnboardingGate(options: OnboardingGateOptions): OnboardingGat
     if (!options.user()) {
       setShowOnboardingModal(false);
       setOnboardingDismissed(false);
+      return;
+    }
+
+    const userId = options.user()?.id;
+    if (!userId) {
+      return;
+    }
+
+    if (hasSeenOnboarding(userId)) {
       return;
     }
 
@@ -71,6 +113,9 @@ export function useOnboardingGate(options: OnboardingGateOptions): OnboardingGat
       (currentProfile?.cities?.length ?? 0) === 0;
 
     setShowOnboardingModal(needsProfile);
+    if (needsProfile) {
+      markOnboardingSeen(userId);
+    }
   });
 
   return {

@@ -161,14 +161,19 @@ describe('auth store', () => {
 
   describe('signInWithOAuth', () => {
     it('calls supabase signInWithOAuth with correct provider', async () => {
+      const originalHash = window.location.hash;
+      window.location.hash = '#deep-link';
+
       await signInWithOAuth('google');
 
       expect(mockSignInWithOAuth).toHaveBeenCalledWith({
         provider: 'google',
         options: {
-          redirectTo: window.location.origin,
+          redirectTo: `${window.location.origin}${window.location.pathname}${window.location.search}`,
         },
       });
+
+      window.location.hash = originalHash;
     });
 
     it('submits auth started telemetry', async () => {
@@ -217,14 +222,19 @@ describe('auth store', () => {
 
   describe('signInWithMagicLink', () => {
     it('calls supabase signInWithOtp with email', async () => {
+      const originalHash = window.location.hash;
+      window.location.hash = '#deep-link';
+
       await signInWithMagicLink('user@example.com');
 
       expect(mockSignInWithOtp).toHaveBeenCalledWith({
         email: 'user@example.com',
         options: {
-          emailRedirectTo: window.location.origin,
+          emailRedirectTo: `${window.location.origin}${window.location.pathname}${window.location.search}`,
         },
       });
+
+      window.location.hash = originalHash;
     });
 
     it('submits email auth started telemetry', async () => {

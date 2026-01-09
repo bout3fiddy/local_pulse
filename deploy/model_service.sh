@@ -29,7 +29,7 @@ gcloud run deploy ${SERVICE_NAME} \
   --region ${REGION} \
   --no-allow-unauthenticated \
   --service-account="${MODEL_SA_TO_USE}" \
-  --set-secrets="SUPABASE_DATABASE_URL=SUPABASE_DATABASE_URL:latest" \
+  --set-secrets="SUPABASE_DATABASE_URL=SUPABASE_DATABASE_URL:latest,SENTRY_DSN=SENTRY_DSN:latest" \
   --set-env-vars="SIMILARITY_THRESHOLD=${SIMILARITY_THRESHOLD},TOP_N_SIMILAR=${TOP_N_SIMILAR},MODEL_NAME=${MODEL_NAME},EMBEDDING_DIM=${EMBEDDING_DIM},GCP_PROJECT_ID=${PROJECT_ID}" \
   --memory 2Gi \
   --cpu 2 \

@@ -11,6 +11,7 @@ import { initSupabase, getSupabase, getAuthConfig } from '@lib/supabase';
 import { api } from '@lib/api';
 import type { AuthConfig, UserProfile, OAuthProvider } from '@/types/auth';
 import { submitAuthCompletedTelemetry, submitAuthStartedTelemetry } from '@/lib/telemetry';
+import { isAuthCallbackHash } from '@/utils/eventSlug';
 
 const [user, setUser] = createSignal<User | null>(null);
 const [session, setSession] = createSignal<Session | null>(null);
@@ -58,6 +59,28 @@ function consumePendingAuthProvider(): string | null {
   const provider = pendingAuthProvider;
   pendingAuthProvider = null;
   return provider;
+}
+
+function getAuthRedirectUrl(): string {
+  if (typeof window === 'undefined') {
+    return '';
+  }
+  const { origin, pathname, search } = window.location;
+  return `${origin}${pathname}${search}`;
+}
+
+function clearAuthCallbackHash(): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  const { hash, pathname, search } = window.location;
+  if (!hash) {
+    return;
+  }
+  if (!isAuthCallbackHash(hash)) {
+    return;
+  }
+  history.replaceState(history.state, '', `${pathname}${search}`);
 }
 
 /**
@@ -115,6 +138,7 @@ function handleAuthChange(event: AuthChangeEvent, newSession: Session | null): v
     if (provider) {
       void submitAuthCompletedTelemetry(provider);
     }
+    clearAuthCallbackHash();
   }
 }
 
@@ -150,17 +174,18 @@ export async function initAuth(): Promise<() => void> {
     }
 
     const supabase = await initSupabase();
-
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(handleAuthChange);
     const { data: { session: currentSession } } = await supabase.auth.getSession();
     setSession(currentSession);
     setUser(currentSession?.user ?? null);
+    if (currentSession) {
+      clearAuthCallbackHash();
+    }
 
     if (currentSession) {
       const userProfile = await fetchProfile();
       setProfile(userProfile);
     }
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(handleAuthChange);
 
     setInitialized(true);
     setLoading(false);
@@ -212,7 +237,7 @@ export async function signInWithOAuth(provider: OAuthProvider): Promise<void> {
     const { error: authError } = await supabase.auth.signInWithOAuth({
       provider,
       options: {
-        redirectTo: window.location.origin,
+        redirectTo: getAuthRedirectUrl(),
       },
     });
 
@@ -246,7 +271,7 @@ export async function signInWithMagicLink(email: string): Promise<void> {
     const { error: authError } = await supabase.auth.signInWithOtp({
       email,
       options: {
-        emailRedirectTo: window.location.origin,
+        emailRedirectTo: getAuthRedirectUrl(),
       },
     });
 

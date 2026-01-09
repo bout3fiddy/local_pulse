@@ -1,4 +1,5 @@
 import { render, screen, fireEvent, waitFor } from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 import PulseEditor from './PulseEditor';
 
@@ -30,5 +31,37 @@ describe('PulseEditor', () => {
 
     await waitFor(() => expect(savePulseScriptMock).toHaveBeenCalled());
     expect(screen.getByRole('button', { name: /save/i })).toBeInTheDocument();
+  });
+
+  it('calls onPublishSuccess only when publishing for the first time', async () => {
+    const onPublishSuccess = vi.fn();
+    const [isPublished, setIsPublished] = createSignal(false);
+
+    render(() => (
+      <PulseEditor
+        posterId="poster-1"
+        initialContent="Content"
+        isPublished={isPublished()}
+        onPublishSuccess={onPublishSuccess}
+        onClose={() => undefined}
+      />
+    ));
+
+    const publishButton = screen.getByRole('button', { name: /publish/i });
+    fireEvent.click(publishButton);
+
+    await waitFor(() => expect(savePulseScriptMock).toHaveBeenCalled());
+    expect(onPublishSuccess).toHaveBeenCalledWith('poster-1');
+
+    onPublishSuccess.mockClear();
+    savePulseScriptMock.mockClear();
+
+    setIsPublished(true);
+
+    const saveButton = screen.getByRole('button', { name: /save/i });
+    fireEvent.click(saveButton);
+
+    await waitFor(() => expect(savePulseScriptMock).toHaveBeenCalled());
+    expect(onPublishSuccess).not.toHaveBeenCalled();
   });
 });

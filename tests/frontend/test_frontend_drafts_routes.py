@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import json
 import os
 from http import HTTPStatus
 from uuid import uuid4
@@ -57,10 +58,11 @@ async def test_list_drafts_scopes_to_user() -> None:
             "id": "draft-1",
             "user_email": "user@example.com",
             "image_storage_path": None,
-            "urls": [],
+            "urls": json.dumps(URL_LIST),
             "ticket_url": None,
             "location_hint": None,
             "extra_context": None,
+            "metadata": json.dumps({"poster_id": "poster-1"}),
             "created_at": "2025-01-01",
             "updated_at": "2025-01-01",
         }
@@ -71,6 +73,8 @@ async def test_list_drafts_scopes_to_user() -> None:
 
     assert isinstance(result, list)
     assert result[0]["user_email"] == USER_EMAIL
+    assert result[0]["urls"] == URL_LIST
+    assert result[0]["metadata"] == {"poster_id": "poster-1"}
     args = conn.fetch.await_args.args
     assert USER_EMAIL in args
     assert DRAFTS_PAGE_LIMIT in args
