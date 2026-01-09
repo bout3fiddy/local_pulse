@@ -1,0 +1,213 @@
+"""SoundCloud API extractor facade for enrichment workflows."""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from apps.enrichment.extractors.base_extractor import BaseAPIExtractor
+from apps.enrichment.extractors.soundcloud_errors import (
+    SoundCloudAPIError,
+    SoundCloudConfigurationError,
+    SoundCloudRequestError,
+    SoundCloudResponseError,
+)
+from apps.enrichment.extractors.soundcloud_result_parser import SoundCloudResultParser
+from apps.enrichment.extractors.soundcloud_services import (
+    SoundCloudClient,
+    SoundCloudProfileScorer,
+    SoundCloudQueryService,
+)
+from apps.enrichment.extractors.soundcloud_token_manager import SoundCloudTokenManager
+from apps.enrichment.utils.cost_calculator import APIProvider
+from apps.shared.constants import (
+    SOUNDCLOUD_API_TIMEOUT_SECONDS,
+    SOUNDCLOUD_DEFAULT_SEARCH_LIMIT,
+    SOUNDCLOUD_MAX_SEARCH_LIMIT,
+    SOUNDCLOUD_OEMBED_URL,
+)
+from apps.shared.http_client import async_http_client
+from apps.shared.settings import settings
+
+logger = logging.getLogger(__name__)
+
+
+class SoundCloudOEmbedPayload(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    html: str | None = None
+    height: int | None = None
+    width: str | None = None
+    title: str | None = None
+    provider_name: str | None = None
+
+
+class SoundCloudExtractor(BaseAPIExtractor):
+    """Facade for SoundCloud API operations and enrichment helpers."""
+
+    _parser: SoundCloudResultParser = SoundCloudResultParser()
+    _profile_scorer: SoundCloudProfileScorer = SoundCloudProfileScorer()
+
+    def __init__(
+        self,
+        *,
+        client_id: str | None = None,
+        client_secret: str | None = None,
+        timeout: float = SOUNDCLOUD_API_TIMEOUT_SECONDS,
+        oembed_url: str | None = None,
+    ) -> None:
+        super().__init__(provider=APIProvider.SOUNDCLOUD, timeout=timeout)
+        self.client_id = client_id or settings.soundcloud_client_id
+        self.client_secret = client_secret or settings.soundcloud_client_secret
+        self.oembed_url = oembed_url or SOUNDCLOUD_OEMBED_URL
+        self._validate_config()
+
+        token_manager = SoundCloudTokenManager(
+            client_id=self.client_id,
+            client_secret=self.client_secret,
+            timeout=timeout,
+            oauth_url=settings.soundcloud_oauth_url,
+        )
+        self.client = SoundCloudClient(token_manager=token_manager, timeout=timeout)
+        self._parser = SoundCloudResultParser()
+        self._profile_scorer = SoundCloudProfileScorer()
+        self._query_service = SoundCloudQueryService(self.client, self._parser)
+
+        logger.info("SoundCloud extractor initialized")
+
+    def _validate_config(self) -> None:
+        if not self.client_id:
+            raise SoundCloudConfigurationError(
+                "SoundCloud Client ID is required. Set SOUNDCLOUD_CLIENT_ID."
+            )
+        if not self.client_secret:
+            raise SoundCloudConfigurationError(
+                "SoundCloud Client Secret is required. Set SOUNDCLOUD_CLIENT_SECRET."
+            )
+        if not self.oembed_url:
+            raise SoundCloudConfigurationError("SoundCloud oEmbed URL is required.")
+
+    async def search_users(
+        self,
+        query: str,
+        limit: int = SOUNDCLOUD_DEFAULT_SEARCH_LIMIT,
+        *,
+        poster_id: str | None = None,
+        run_id: str | None = None,
+        stage: str | None = None,
+    ) -> list[dict[str, Any]]:
+        if not query or not query.strip():
+            raise SoundCloudAPIError("Search query cannot be empty")
+        if not (1 <= limit <= SOUNDCLOUD_MAX_SEARCH_LIMIT):
+            raise SoundCloudAPIError("Search limit must be between 1 and 200")
+
+        with self._cost_tracking_context(
+            operation="search_users",
+            cost_calculator=self.cost_tracker.calculate_soundcloud_cost,
+            api_calls=1,
+            poster_id=poster_id,
+            run_id=run_id,
+            stage=stage,
+        ):
+            return await self._query_service.search_users(query=query, limit=limit)
+
+    async def search_tracks(
+        self,
+        query: str,
+        limit: int = SOUNDCLOUD_DEFAULT_SEARCH_LIMIT,
+        *,
+        poster_id: str | None = None,
+        run_id: str | None = None,
+        stage: str | None = None,
+    ) -> list[dict[str, Any]]:
+        if not query or not query.strip():
+            raise SoundCloudAPIError("Search query cannot be empty")
+        if not (1 <= limit <= SOUNDCLOUD_MAX_SEARCH_LIMIT):
+            raise SoundCloudAPIError("Search limit must be between 1 and 200")
+
+        with self._cost_tracking_context(
+            operation="search_tracks",
+            cost_calculator=self.cost_tracker.calculate_soundcloud_cost,
+            api_calls=1,
+            poster_id=poster_id,
+            run_id=run_id,
+            stage=stage,
+        ):
+            return await self._query_service.search_tracks(query=query, limit=limit)
+
+    async def resolve_url(
+        self,
+        url: str,
+        *,
+        poster_id: str | None = None,
+        run_id: str | None = None,
+        stage: str | None = None,
+    ) -> dict[str, Any]:
+        if not url or not url.strip():
+            raise SoundCloudAPIError("Resolve URL cannot be empty")
+
+        with self._cost_tracking_context(
+            operation="resolve_url",
+            cost_calculator=self.cost_tracker.calculate_soundcloud_cost,
+            api_calls=1,
+            poster_id=poster_id,
+            run_id=run_id,
+            stage=stage,
+        ):
+            return await self._query_service.resolve_url(url)
+
+    async def get_user_tracks(
+        self,
+        user_id: str | int,
+        *,
+        limit: int = 5,
+        poster_id: str | None = None,
+        run_id: str | None = None,
+        stage: str | None = None,
+    ) -> list[dict[str, Any]]:
+        with self._cost_tracking_context(
+            operation="user_tracks",
+            cost_calculator=self.cost_tracker.calculate_soundcloud_cost,
+            api_calls=1,
+            poster_id=poster_id,
+            run_id=run_id,
+            stage=stage,
+        ):
+            return await self._query_service.get_user_tracks(user_id=user_id, limit=limit)
+
+    async def get_oembed(
+        self,
+        url: str,
+        *,
+        maxwidth: str | None = None,
+        maxheight: int | None = None,
+    ) -> dict[str, Any]:
+        if not url:
+            raise SoundCloudRequestError("oEmbed URL cannot be empty")
+
+        params: dict[str, Any] = {"url": url, "format": "json"}
+        if maxwidth:
+            params["maxwidth"] = maxwidth
+        if maxheight:
+            params["maxheight"] = maxheight
+
+        try:
+            async with async_http_client(timeout=self.timeout) as client:
+                response = await client.get(self.oembed_url, params=params)
+                response.raise_for_status()
+                data = response.json()
+        except Exception as exc:
+            logger.error("SoundCloud oEmbed request failed: %s", exc)
+            raise SoundCloudRequestError(f"SoundCloud oEmbed request failed: {exc}") from exc
+
+        try:
+            payload = SoundCloudOEmbedPayload.model_validate(data)
+        except ValidationError as exc:
+            raise SoundCloudResponseError("SoundCloud oEmbed response schema invalid") from exc
+
+        return self._parser.parse_oembed(payload.model_dump())
+
+    @property
+    def profile_scorer(self) -> SoundCloudProfileScorer:
+        return self._profile_scorer

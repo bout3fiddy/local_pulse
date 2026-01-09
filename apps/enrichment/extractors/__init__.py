@@ -28,6 +28,7 @@ from .base_extractor import (
     ExtractorError,
 )
 from .google_places_autocomplete_extractor import GooglePlacesAutocompleteExtractor
+from .soundcloud_extractor import SoundCloudExtractor
 from .spotify_extractor import SpotifyExtractor
 from .spotify_result_parser import SpotifyResultParser
 from .spotify_token_manager import SpotifyConfigurationError, SpotifyTokenManager
@@ -40,6 +41,7 @@ __all__ = [
     "APIRequestError",
     # Extractors
     "GooglePlacesAutocompleteExtractor",
+    "SoundCloudExtractor",
     "SpotifyExtractor",
     # Spotify components (SRP compliance)
     "SpotifyResultParser",

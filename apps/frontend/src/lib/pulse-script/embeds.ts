@@ -4,7 +4,8 @@ import { escapeHtml } from './utils';
 export const EMBED_PATTERNS = {
   spotify: /(?:https?:\/\/)?(?:open\.)?spotify\.com\/(?:embed\/)?(artist|track|album|playlist)\/([a-zA-Z0-9]+)/,
   youtube: /(?:https?:\/\/)?(?:www\.)?(?:youtube\.com\/watch\?v=|youtu\.be\/)([a-zA-Z0-9_-]+)/,
-  soundcloud: /(?:https?:\/\/)?soundcloud\.com\/([a-zA-Z0-9_-]+\/[a-zA-Z0-9_-]+)/,
+  soundcloud: /(?:https?:\/\/)?soundcloud\.com\/([a-zA-Z0-9_-]+(?:\/(?:sets\/)?[a-zA-Z0-9_-]+)?)/,
+  soundcloudEmbed: /(?:https?:\/\/)?w\.soundcloud\.com\/player\/\?url=([^&]+)/,
   bandcamp: /(?:https?:\/\/)?([a-zA-Z0-9_-]+)\.bandcamp\.com/,
 };
 
@@ -12,7 +13,8 @@ export function detectEmbed(url: string): EmbedMatch | null {
   for (const [type, pattern] of Object.entries(EMBED_PATTERNS)) {
     const match = url.match(pattern);
     if (match) {
-      return { type: type as EmbedMatch['type'], match };
+      const normalizedType = type === 'soundcloudEmbed' ? 'soundcloud' : type;
+      return { type: normalizedType as EmbedMatch['type'], match };
     }
   }
   return null;
@@ -26,12 +28,35 @@ export function buildSpotifyEmbedUrl(url: string, theme: '0' | '1' = '0'): strin
   return `https://open.spotify.com/embed/${type}/${id}?utm_source=generator&theme=${theme}`;
 }
 
+export function buildSoundCloudEmbedUrl(url: string): string | null {
+  const normalized = normalizeSoundCloudUrl(url);
+  if (!normalized) return null;
+  const encoded = encodeURIComponent(normalized);
+  return `https://w.soundcloud.com/player/?url=${encoded}`;
+}
+
 export function normalizeSpotifyUrl(url: string): string | null {
   const match = url.match(EMBED_PATTERNS.spotify);
   if (!match) return null;
 
   const [, type, id] = match;
   return `https://open.spotify.com/${type}/${id}`;
+}
+
+export function normalizeSoundCloudUrl(url: string): string | null {
+  const embedMatch = url.match(EMBED_PATTERNS.soundcloudEmbed);
+  if (embedMatch) {
+    try {
+      return decodeURIComponent(embedMatch[1]);
+    } catch {
+      return null;
+    }
+  }
+
+  const match = url.match(EMBED_PATTERNS.soundcloud);
+  if (!match) return null;
+  const [, path] = match;
+  return `https://soundcloud.com/${path}`;
 }
 
 export interface SpotifyEmbedOptions {
@@ -46,6 +71,10 @@ export const SPOTIFY_FULL_HEIGHT = 352;
 /** Height for entity card Spotify embed */
 export const SPOTIFY_ENTITY_HEIGHT = 152;
 export const SPOTIFY_EMBED_PLACEHOLDER_LABEL = 'Loading Spotify...';
+export const SOUNDCLOUD_EMBED_PLACEHOLDER_LABEL = 'Loading SoundCloud...';
+
+export const SOUNDCLOUD_TRACK_HEIGHT = 166;
+export const SOUNDCLOUD_PLAYLIST_HEIGHT = 450;
 
 export function renderSpotifyEmbed(url: string, options: SpotifyEmbedOptions = {}): string {
   const embedUrl = buildSpotifyEmbedUrl(url);
@@ -62,6 +91,30 @@ export function renderSpotifyEmbed(url: string, options: SpotifyEmbedOptions = {
     >
       <div class="spotify-embed-placeholder">
         ${escapeHtml(SPOTIFY_EMBED_PLACEHOLDER_LABEL)}
+      </div>
+    </div>
+  `.trim();
+}
+
+export function renderSoundCloudEmbed(url: string): string {
+  const embedUrl = buildSoundCloudEmbedUrl(url);
+  if (!embedUrl) return '';
+
+  const normalized = normalizeSoundCloudUrl(url);
+  const isPlaylist = normalized ? normalized.includes('/sets/') : false;
+  const path = normalized ? normalized.replace('https://soundcloud.com/', '') : '';
+  const isProfile = path !== '' && !path.includes('/');
+  const height = isPlaylist || isProfile ? SOUNDCLOUD_PLAYLIST_HEIGHT : SOUNDCLOUD_TRACK_HEIGHT;
+
+  return `
+    <div
+      class="expanded-soundcloud-embed expanded-soundcloud-embed--deferred"
+      data-embed-provider="soundcloud"
+      data-embed-url="${escapeHtml(embedUrl)}"
+      data-embed-height="${height}"
+    >
+      <div class="soundcloud-embed-placeholder">
+        ${escapeHtml(SOUNDCLOUD_EMBED_PLACEHOLDER_LABEL)}
       </div>
     </div>
   `.trim();

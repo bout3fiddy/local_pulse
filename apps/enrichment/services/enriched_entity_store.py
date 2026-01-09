@@ -35,9 +35,9 @@ class EnrichedEntityStore:
                         INSERT INTO entities (
                             poster_id, name, entity_type, confidence,
                             description, event_role, search_query,
-                            social_media, spotify, google_places,
+                            social_media, spotify, soundcloud, google_places,
                             enriched_at, enrichment_version
-                        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), $11)
+                        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW(), $12)
                         ON CONFLICT (poster_id, name, entity_type) DO UPDATE SET
                             confidence = EXCLUDED.confidence,
                             description = EXCLUDED.description,
@@ -45,6 +45,7 @@ class EnrichedEntityStore:
                             search_query = EXCLUDED.search_query,
                             social_media = EXCLUDED.social_media,
                             spotify = EXCLUDED.spotify,
+                            soundcloud = EXCLUDED.soundcloud,
                             google_places = EXCLUDED.google_places,
                             enriched_at = EXCLUDED.enriched_at,
                             enrichment_version = EXCLUDED.enrichment_version,
@@ -59,6 +60,7 @@ class EnrichedEntityStore:
                     entity.get("search_query", ""),
                     json.dumps(social_media),
                     json.dumps(entity.get("spotify", {})),
+                    json.dumps(entity.get("soundcloud", {})),
                     json.dumps(entity.get("google_places", {})),
                     ENRICHMENT_VERSION,
                 )

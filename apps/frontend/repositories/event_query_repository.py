@@ -212,6 +212,7 @@ class EventQueryRepository:
                 social_media::text as social_media_text,
                 google_places::text as google_places_text,
                 spotify::text as spotify_text,
+                soundcloud::text as soundcloud_text,
                 google_kg::text as google_kg_text,
                 enriched_at
             FROM entities
@@ -265,6 +266,7 @@ class EventQueryRepository:
                 social_media::text as social_media_text,
                 google_places::text as google_places_text,
                 spotify::text as spotify_text,
+                soundcloud::text as soundcloud_text,
                 google_kg::text as google_kg_text,
                 enriched_at
             FROM entities

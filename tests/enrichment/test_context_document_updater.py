@@ -12,6 +12,15 @@ POSTER_ID = "poster-456"
 BASE_DOC = "## BASE"
 UPDATED_DOC = "## BASE\n## SPOTIFY"
 SPOTIFY_URL = "https://open.spotify.com/artist/abc"
+SOUNDCLOUD_URL = "https://soundcloud.com/example"
+
+
+class MatcherGateStub:
+    def __init__(self, matches: list[int]) -> None:
+        self.matches = matches
+
+    async def match_candidates(self, **_: object) -> list[int]:
+        return self.matches
 
 
 class DummyPool:
@@ -140,3 +149,41 @@ async def test_append_spotify_sections_adds_headliner_section(monkeypatch: pytes
     assert "=== HEADLINER ===" in updated_doc
     assert "Name: Headliner" in updated_doc
     assert f"Spotify URL: {SPOTIFY_URL}" in updated_doc
+
+
+@pytest.mark.asyncio
+async def test_append_spotify_sections_uses_matcher_gate(monkeypatch: pytest.MonkeyPatch) -> None:
+    conn = AsyncMock()
+    gate = MatcherGateStub([1])
+    updater = ContextDocumentUpdater(DummyPool(conn), matcher_gate=gate)
+
+    monkeypatch.setattr(
+        updater_module,
+        "append_spotify_section",
+        lambda doc, name, data: doc + "\nSPOTIFY_APPENDED",
+    )
+    monkeypatch.setattr(
+        updater_module,
+        "append_soundcloud_section",
+        lambda doc, name, data: doc + "\nSOUNDCLOUD_APPENDED",
+    )
+
+    enriched_entities = [
+        {
+            "name": "Artist",
+            "spotify": {"url": SPOTIFY_URL},
+            "soundcloud": {"url": SOUNDCLOUD_URL},
+            "spotify_candidates": [{"url": SPOTIFY_URL}],
+            "soundcloud_candidates": [{"url": SOUNDCLOUD_URL}],
+        }
+    ]
+
+    updated_doc, count = await updater.append_spotify_sections(
+        poster_id=POSTER_ID,
+        context_document=BASE_DOC,
+        enriched_entities=enriched_entities,
+    )
+
+    assert "SPOTIFY_APPENDED" not in updated_doc
+    assert "SOUNDCLOUD_APPENDED" in updated_doc
+    assert count == 1

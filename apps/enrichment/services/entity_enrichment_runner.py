@@ -109,13 +109,27 @@ class EntityEnrichmentRunner:
         *,
         default_importance: float,
     ) -> dict[str, Any]:
+        spotify_data = enriched_data.get("spotify", {})
+        soundcloud_data = enriched_data.get("soundcloud", {})
+
+        spotify_candidates: list[dict[str, Any]] = []
+        if isinstance(spotify_data, dict):
+            spotify_candidates = spotify_data.pop("candidates", []) or []
+
+        soundcloud_candidates: list[dict[str, Any]] = []
+        if isinstance(soundcloud_data, dict):
+            soundcloud_candidates = soundcloud_data.pop("candidates", []) or []
+
         return {
             "name": entity["name"],
             "entity_type": entity["entity_type"],
             "importance_score": default_importance,
             "confidence": entity.get("confidence", DEFAULT_CONFIDENCE),
             "description": enriched_data.get("description", ""),
-            "spotify": enriched_data.get("spotify", {}),
+            "spotify": spotify_data,
+            "soundcloud": soundcloud_data,
+            "spotify_candidates": spotify_candidates,
+            "soundcloud_candidates": soundcloud_candidates,
             "social_media": enriched_data.get("social_media", {}),
             "google_places": enriched_data.get("google_places", {}),
             "known_urls": enriched_data.get("known_urls", {}),
@@ -245,6 +259,7 @@ class EntityEnrichmentRunner:
         enriched: dict[str, Any] = {
             "description": "",
             "spotify": {},
+            "soundcloud": {},
             "social_media": {},
             "google_places": {},
             "known_urls": {},
@@ -288,6 +303,11 @@ class EntityEnrichmentRunner:
     ) -> None:
         if result.provider_name == "spotify":
             enriched["spotify"] = result.provider_data
+        elif result.provider_name == "soundcloud":
+            enriched["soundcloud"] = result.provider_data
+            url = result.provider_data.get("url")
+            if url:
+                enriched["social_media"]["soundcloud"] = url
         elif result.provider_name == "bandcamp":
             enriched["social_media"]["bandcamp"] = result.provider_data
         elif result.provider_name == "soundcloud":

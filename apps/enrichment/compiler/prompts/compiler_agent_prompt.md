@@ -93,6 +93,7 @@ Featuring [Speaker Name](@speaker), [Facilitator](@organizer), and [Collective](
 - Label website → `[Label]({url})`
 - Generic website → `[Website]({url})` (only if type unclear)
 - Spotify URL → bare URL on own line (renders as embed)
+- SoundCloud URL → bare URL on own line (renders as embed)
 - YouTube URL → bare URL on own line (renders as embed)
 
 ---
@@ -111,6 +112,7 @@ Featuring [Speaker Name](@speaker), [Facilitator](@organizer), and [Collective](
 | `[Name](@venue)`          | Venue chip with 🏛 icon (inline only) |
 | `[Name](@speaker)`        | Clickable speaker chip               |
 | `https://spotify.com/...` | Embedded Spotify player              |
+| `https://soundcloud.com/...` | Embedded SoundCloud player        |
 | `https://youtube.com/...` | Embedded YouTube video               |
 | `=== ENTITY: Name ===`    | Entity card separator                |
 
@@ -198,6 +200,17 @@ Each paragraph is a SCENE with:
 - Use `*italics*` for album titles, song names, artwork titles
 - Use `*italics*` for foreign words or technical terms on first use
 - Example: `His 2013 album *Wenu Wenu* was produced by Four Tet.`
+
+---
+
+## SOUND & PLATFORM SELECTION RULES
+
+If both Spotify and SoundCloud are present for an entity in the context document:
+- Prefer the provider with higher `Match Score`.
+- If scores are within ~5%, prefer Spotify.
+- If `Match Confidence` is `none` OR the profile conflicts with event context (genre/role/location mismatch), omit BOTH embeds.
+
+SoundCloud URLs should be output as permalinks (soundcloud.com/...) on their own line.
 
 **BAD (wall of text):**
 

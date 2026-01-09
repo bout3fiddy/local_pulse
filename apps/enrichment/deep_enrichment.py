@@ -39,9 +39,12 @@ import asyncpg
 
 from apps.enrichment.config import WorkerConfig
 from apps.enrichment.core.base_processor import BaseEnrichmentProcessor
+from apps.enrichment.core.openrouter import OpenRouterClient
 from apps.enrichment.extractors.spotify_extractor import SpotifyExtractor
+from apps.enrichment.extractors.soundcloud_extractor import SoundCloudExtractor
 from apps.enrichment.protocols import EnrichmentProviderRegistry
 from apps.enrichment.services.context_document_updater import ContextDocumentUpdater
+from apps.enrichment.services.context_matcher_gate import ContextMatcherGate
 from apps.enrichment.services.enriched_entity_store import EnrichedEntityStore
 from apps.enrichment.services.entity_cache import EntityCache
 from apps.enrichment.services.entity_enrichment_runner import EntityEnrichmentRunner
@@ -56,6 +59,7 @@ from apps.enrichment.services.non_music_providers import (
 from apps.enrichment.services.spotify_provider import (
     SpotifyEnrichmentProvider,  # Used in _create_default_registry
 )
+from apps.enrichment.services.soundcloud_provider import SoundCloudEnrichmentProvider
 from apps.shared.constants import MIN_CITY_NAME_LENGTH, UNKNOWN_REGION
 from apps.shared.entity_types import EntityType, PosterResultBase
 
@@ -207,7 +211,14 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
         return EnrichedEntityStore(db_pool)
 
     def _build_context_updater(self, db_pool: asyncpg.Pool) -> ContextDocumentUpdater:
-        return ContextDocumentUpdater(db_pool)
+        matcher_gate = None
+        if self.config.openrouter_api_key and self.config.matcher_model:
+            matcher_client = OpenRouterClient(
+                api_key=self.config.openrouter_api_key,
+                model=self.config.matcher_model,
+            )
+            matcher_gate = ContextMatcherGate(matcher_client)
+        return ContextDocumentUpdater(db_pool, matcher_gate=matcher_gate)
 
     def _log_startup_info(self) -> None:
         provider_names = [p.provider_name for p in self._provider_registry.get_all_providers()]
@@ -242,6 +253,23 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
                 logger.info("   Registered Spotify provider")
             except Exception as e:
                 logger.warning(f"   Spotify not available: {e}")
+
+        # Register SoundCloud provider if credentials available
+        if config.soundcloud_client_id and config.soundcloud_client_secret:
+            try:
+                extractor = SoundCloudExtractor(
+                    client_id=config.soundcloud_client_id,
+                    client_secret=config.soundcloud_client_secret,
+                    timeout=config.soundcloud_timeout_seconds,
+                )
+                provider = SoundCloudEnrichmentProvider(
+                    soundcloud_extractor=extractor,
+                    entity_validator=self.entity_validator,
+                )
+                registry.register(provider)
+                logger.info("   Registered SoundCloud provider")
+            except Exception as e:
+                logger.warning(f"   SoundCloud not available: {e}")
 
         # Lightweight non-music providers (URL-based, low-cost)
         registry.register(InstagramEnrichmentProvider())

@@ -21,12 +21,18 @@ from apps.enrichment.extractors.spotify_extractor import SpotifyExtractor
 from apps.enrichment.protocols import EnrichmentData, EnrichmentProviderProtocol
 from apps.enrichment.services.entity_validator import EntityValidator
 from apps.shared.constants import SPOTIFY_WEB_BASE
+from apps.shared.constants import (
+    SPOTIFY_FOLLOWERS_SCALE,
+    SPOTIFY_SCORE_WEIGHT_FOLLOWERS,
+    SPOTIFY_SCORE_WEIGHT_NAME,
+    SPOTIFY_SCORE_WEIGHT_POPULARITY,
+)
 from apps.shared.entity_types import EntityType
 
 logger = logging.getLogger(__name__)
 
 # Spotify enrichment configuration
-SPOTIFY_ENRICHMENT_LIMIT = 5  # Number of artists to search when enriching entities
+SPOTIFY_ENRICHMENT_LIMIT = 3  # Number of artists to search when enriching entities
 
 
 class SpotifyEnrichmentProvider:
@@ -134,39 +140,44 @@ class SpotifyEnrichmentProvider:
             if not artists:
                 return None
 
-            # Find best match (exact match preferred, otherwise validated fuzzy match)
-            best_artist = self._find_best_match(artists, entity_name)
-            if not best_artist:
-                return None
-
-            artist_id = best_artist.get("id", "")
-            if not artist_id:
-                return None
-
-            # Fetch full artist details
-            spotify_data = await self._fetch_artist_details(
-                artist_id,
-                best_artist,
-                entity_name,
-                poster_id=poster_id,
-                run_id=run_id,
-                stage=stage,
-            )
-
-            if not spotify_data:
-                return None
-
-            # Validate profile has meaningful content
-            if not self._extractor.is_spotify_profile_valid(spotify_data):
-                logger.warning(
-                    f"     ⚠️  Spotify profile rejected (empty): {best_artist.get('name')} "
-                    f"(followers: {spotify_data.get('followers', 0)}, "
-                    f"popularity: {spotify_data.get('popularity', 0)})"
+            # Fetch full artist details for top candidates
+            candidate_payloads: list[dict[str, Any]] = []
+            for artist in artists:
+                artist_id = artist.get("id", "")
+                if not artist_id:
+                    continue
+                payload = await self._fetch_artist_details(
+                    artist_id,
+                    artist,
+                    entity_name,
+                    poster_id=poster_id,
+                    run_id=run_id,
+                    stage=stage,
                 )
+                if payload and self._extractor.is_spotify_profile_valid(payload):
+                    candidate_payloads.append(payload)
+
+            if not candidate_payloads:
                 return None
 
-            logger.info(f"     🎵 Spotify: {best_artist.get('name')}")
-            return self._build_enrichment_data(spotify_data)
+            # Find best match for backward compatibility (used outside matcher)
+            best_artist = self._find_best_match(artists, entity_name)
+            best_payload = None
+            if best_artist:
+                best_id = best_artist.get("id")
+                best_payload = next(
+                    (p for p in candidate_payloads if p.get("id") == best_id), None
+                )
+            if best_payload is None:
+                best_payload = candidate_payloads[0]
+
+            logger.info(
+                f"     🎵 Spotify: {best_payload.get('name')} "
+                f"(candidates: {len(candidate_payloads)})"
+            )
+            enrichment = self._build_enrichment_data(best_payload)
+            enrichment.provider_data["candidates"] = candidate_payloads
+            return enrichment
 
         except SpotifyResponseError as exc:
             logger.error("     ❌ Spotify response validation failed: %s", exc)
@@ -291,7 +302,7 @@ class SpotifyEnrichmentProvider:
             artist_details = self._extractor.get_artist_details(
                 artist_id=artist_id,
                 include_top_tracks=True,
-                max_tracks=3,
+                max_tracks=5,
                 poster_id=poster_id,
                 run_id=run_id,
                 stage=stage,
@@ -317,13 +328,34 @@ class SpotifyEnrichmentProvider:
         *,
         artist_details: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        artist_name = basic_artist.get("name", entity_name)
+        name_confidence = self._validator.get_spotify_name_confidence(entity_name, artist_name)
+        followers_value = 0
+        followers_payload = basic_artist.get("followers", {})
+        if isinstance(followers_payload, dict):
+            followers_value = followers_payload.get("total", 0)
+        popularity_value = basic_artist.get("popularity", 0) or 0
+
+        followers_score = min((followers_value or 0) / SPOTIFY_FOLLOWERS_SCALE, 1.0)
+        popularity_score = min((popularity_value or 0) / 100, 1.0)
+
+        match_score = 0.0
+        if name_confidence["score"] > 0:
+            match_score = (
+                name_confidence["score"] * SPOTIFY_SCORE_WEIGHT_NAME
+                + popularity_score * SPOTIFY_SCORE_WEIGHT_POPULARITY
+                + followers_score * SPOTIFY_SCORE_WEIGHT_FOLLOWERS
+            )
+
         payload = {
             "url": spotify_url,
             "uri": basic_artist.get("uri", ""),
             "genres": basic_artist.get("genres", []),
-            "followers": basic_artist.get("followers", {}).get("total", 0),
-            "popularity": basic_artist.get("popularity", 0),
-            "name": basic_artist.get("name", entity_name),
+            "followers": followers_value,
+            "popularity": popularity_value,
+            "name": artist_name,
+            "match_confidence": name_confidence["label"],
+            "match_score": round(match_score, 4),
         }
         if artist_details:
             payload.update(

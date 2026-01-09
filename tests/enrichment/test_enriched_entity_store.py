@@ -62,7 +62,7 @@ async def test_store_entities_persists_with_defaults() -> None:
     assert args[3] == "musical_performer"
     assert args[4] == DEFAULT_ENTITY_CONFIDENCE
     assert args[5] == "Bio"
-    assert args[11] == ENRICHMENT_VERSION
+    assert args[12] == ENRICHMENT_VERSION
 
 
 @pytest.mark.asyncio
