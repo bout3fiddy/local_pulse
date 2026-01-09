@@ -311,6 +311,7 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
         setPreviewDraftId(draft.id);
         setPreviewEvent(readyEvent);
         openEventHash(createEventSlug(readyEvent));
+        props.onOpenChange(false);
         return;
       } catch (err) {
         showInfo(DRAFT_NOT_READY_MESSAGE);

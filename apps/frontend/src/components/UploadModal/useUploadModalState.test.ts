@@ -272,10 +272,10 @@ describe('useUploadModalState', () => {
       await state.handleSelectDraft(readyDraft as any);
       expect(openEventHashMock).toHaveBeenCalled();
       expect(state.previewEvent()).not.toBeNull();
-      expect(onOpenChange).not.toHaveBeenCalled();
+      expect(onOpenChange).toHaveBeenCalledWith(false);
       state.handleOpenChange(false);
       expect(state.previewEvent()).not.toBeNull();
-      expect(onOpenChange).not.toHaveBeenCalled();
+      expect(onOpenChange).toHaveBeenCalledTimes(1);
       dispose();
     });
   });
@@ -324,8 +324,41 @@ describe('useUploadModalState', () => {
       metadata: { poster_id: 'poster-123', poster_url: '/poster.jpg', event_title: 'Title' },
     };
 
-    fetchDraftsMock.mockResolvedValue([readyDraft]);
     getDraftImageUrlMock.mockResolvedValue('https://example.com/poster.jpg');
+    fetchEventDetailCachedMock.mockResolvedValue({
+      poster: { poster_id: 'poster-123', compiled_pulse_script: 'script' },
+      event: { title: 'Title' },
+      performers: [],
+      venue: null,
+      poster_url: 'https://example.com/poster.jpg',
+    });
+    createEventSummaryFromDetailMock.mockReturnValue({
+      poster_id: 'poster-123',
+      title: 'Title',
+      poster_url: '/poster.jpg',
+      published: false,
+      schedule: null,
+      event_datetime: null,
+      event_datetimes: null,
+      location: null,
+      venue_name: null,
+      venue_city: null,
+      venue_maps_url: null,
+      performers: null,
+      pricing: null,
+      overall_theme: null,
+      atmosphere: null,
+      atmosphere_tags: null,
+      event_type: null,
+      is_recurring: false,
+      recurrence_pattern: null,
+      is_multi_day: false,
+      is_series_instance: false,
+      series_name: null,
+      is_rejected: false,
+      rejection_reason: null,
+      rejection_details: null,
+    });
 
     await createRoot(async (dispose) => {
       const [open, setOpen] = createSignal(true);

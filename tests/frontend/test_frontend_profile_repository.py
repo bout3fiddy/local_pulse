@@ -54,7 +54,7 @@ async def test_upsert_profile_skips_avatar_when_unset(
     result = await repo.upsert_profile(USER_ID, "user@example.com", display_name="User")
 
     args = conn.fetchrow.await_args.args
-    assert args[1:] == (USER_ID, "user@example.com", "User")
+    assert args[1:] == (USER_ID, "user@example.com", "User", None)
     assert result == {"id": USER_ID}
 
 
@@ -72,5 +72,5 @@ async def test_upsert_profile_sets_avatar_when_provided(
     )
 
     args = conn.fetchrow.await_args.args
-    assert args[1:] == (USER_ID, "user@example.com", "User", "/avatars/user.png")
+    assert args[1:] == (USER_ID, "user@example.com", "User", "/avatars/user.png", None)
     assert result == {"id": USER_ID}
