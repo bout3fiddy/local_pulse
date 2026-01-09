@@ -15,6 +15,7 @@ import type { LikeState } from '@/stores/likes';
 import { onPosterPublished, onPosterLiked, onPosterUnliked } from '@/utils/posterEvents';
 import { readEventListCache, writeEventListCache } from '@/lib/cache/eventList';
 import { Spinner } from '@/components/ui';
+import { useReadyDrafts } from '@/hooks/useReadyDrafts';
 import LandingEventsSection from './landing/LandingEventsSection';
 import LandingHero from './landing/LandingHero';
 import { useFeaturedDetails } from './landing/useFeaturedDetails';
@@ -81,6 +82,7 @@ function Landing() {
 
   const isAuthenticated = createMemo(() => !!user());
   const userId = createMemo(() => user()?.id ?? null);
+  const readyDrafts = useReadyDrafts(isAuthenticated);
 
   const isBrowser = typeof window !== 'undefined';
   const cachedEvents = isBrowser ? readEventListCache() : null;

@@ -265,6 +265,6 @@ describe('Landing behavior', () => {
       expect(fetchEventsMock).toHaveBeenCalled();
     });
 
-    expect(useReadyDraftsMock).not.toHaveBeenCalled();
+    expect(useReadyDraftsMock).toHaveBeenCalled();
   });
 });

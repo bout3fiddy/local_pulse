@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from types import SimpleNamespace
 from uuid import uuid4
 from unittest.mock import AsyncMock
@@ -123,7 +124,8 @@ async def test_update_user_profile_omitted_avatar_keeps_existing(monkeypatch: py
         email: str,
         display_name: str,
         avatar_url: str | None,
-        clear_avatar: bool,
+        onboarding_prompted_at: datetime | None = None,
+        clear_avatar: bool = False,
     ) -> dict[str, str | None]:
         called["avatar_url"] = avatar_url
         called["clear_avatar"] = clear_avatar

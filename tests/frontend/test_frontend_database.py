@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from datetime import datetime
 from types import SimpleNamespace
 from typing import Any, Callable
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -684,8 +685,14 @@ async def test_create_or_update_profile_branches(monkeypatch: pytest.MonkeyPatch
     db._ensure_repositories = lambda: None  # type: ignore[assignment]
     captured: list[tuple[Any, ...]] = []
 
-    async def _upsert(user_id: str, email: str, display_name: str | None, avatar: object) -> dict[str, Any]:
-        captured.append((user_id, email, display_name, avatar))
+    async def _upsert(
+        user_id: str,
+        email: str,
+        display_name: str | None,
+        avatar: object,
+        onboarding_prompted_at: datetime | None,
+    ) -> dict[str, Any]:
+        captured.append((user_id, email, display_name, avatar, onboarding_prompted_at))
         return {"display_name": display_name, "avatar_url": avatar if avatar is not _UNSET else None}
 
     db._profile_repo = SimpleNamespace(upsert_profile=_upsert)
