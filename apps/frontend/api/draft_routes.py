@@ -101,6 +101,65 @@ def _normalize_draft_urls(urls: list[HttpUrl] | None) -> list[str]:
     return [str(url) for url in urls]
 
 
+def _parse_json_field(raw_value: Any, *, field_name: str, draft_id: str | None) -> Any:
+    if raw_value is None:
+        return None
+    if isinstance(raw_value, (dict, list)):
+        return raw_value
+    if isinstance(raw_value, str):
+        try:
+            return json.loads(raw_value)
+        except json.JSONDecodeError as exc:
+            logger.warning(
+                "Failed to parse %s for draft_id=%s: %s",
+                field_name,
+                draft_id,
+                exc,
+            )
+            return raw_value
+    return raw_value
+
+
+def _normalize_metadata(raw_value: Any, *, draft_id: str | None) -> dict[str, Any] | None:
+    parsed = _parse_json_field(raw_value, field_name="metadata", draft_id=draft_id)
+    if parsed is None:
+        return None
+    if isinstance(parsed, dict):
+        return parsed
+    logger.warning(
+        "Unexpected metadata type for draft_id=%s: %s",
+        draft_id,
+        type(parsed).__name__,
+    )
+    return None
+
+
+def _normalize_urls_output(raw_value: Any, *, draft_id: str | None) -> list[str]:
+    parsed = _parse_json_field(raw_value, field_name="urls", draft_id=draft_id)
+    if parsed is None:
+        return []
+    if isinstance(parsed, list):
+        return [str(url) for url in parsed if isinstance(url, str) and url.strip()]
+    if isinstance(parsed, str):
+        trimmed = parsed.strip()
+        if trimmed:
+            return [trimmed]
+    logger.warning(
+        "Unexpected urls type for draft_id=%s: %s",
+        draft_id,
+        type(parsed).__name__,
+    )
+    return []
+
+
+def _serialize_draft_row(row: dict[str, Any]) -> dict[str, Any]:
+    draft_id = str(row.get("id")) if row.get("id") else None
+    payload = dict(row)
+    payload["urls"] = _normalize_urls_output(row.get("urls"), draft_id=draft_id)
+    payload["metadata"] = _normalize_metadata(row.get("metadata"), draft_id=draft_id)
+    return payload
+
+
 def _validate_draft_image_path(path: str | None, user_id: str) -> str | None:
     if not path:
         return None
@@ -193,7 +252,7 @@ async def list_drafts(
             DRAFTS_PAGE_LIMIT,
         )
 
-    return [dict(row) for row in rows]
+    return [_serialize_draft_row(dict(row)) for row in rows]
 
 
 @router.post("/api/drafts")
@@ -237,7 +296,7 @@ async def create_draft(
     if not row:
         raise HTTPException(status_code=500, detail="Failed to create draft")
 
-    return dict(row)
+    return _serialize_draft_row(dict(row))
 
 
 @router.patch("/api/drafts/{draft_id}")
@@ -293,7 +352,7 @@ async def update_draft(
     if not row:
         raise HTTPException(status_code=404, detail="Draft not found")
 
-    return dict(row)
+    return _serialize_draft_row(dict(row))
 
 
 @router.delete("/api/drafts/{draft_id}")

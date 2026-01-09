@@ -22,9 +22,7 @@ interface ReadyDraftsResult {
  * Hook to track drafts that are ready for review.
  * Polls every 30 seconds when user is authenticated.
  *
- * NOTE: Currently all drafts are treated as "ready" since the backend
- * doesn't have a status field yet. Once backend adds status field,
- * this will filter to only show drafts with status === 'ready'.
+ * Drafts are only treated as ready when the backend marks them as such.
  */
 export function useReadyDrafts(
   isAuthenticated: Accessor<boolean>,
@@ -77,9 +75,7 @@ export function useReadyDrafts(
   createEffect(() => {
     const d = drafts();
     if (!d) return;
-    const ready = d.filter((draft) =>
-      draft.status ? draft.status === 'ready' : !!draft.image_storage_path
-    ).length;
+    const ready = d.filter((draft) => draft.status === 'ready').length;
     const processing = d.filter((draft) => draft.status === 'processing').length;
     setReadyCountValue(ready);
     setProcessingCountValue(processing);

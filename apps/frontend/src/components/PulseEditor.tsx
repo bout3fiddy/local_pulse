@@ -1,6 +1,7 @@
 import { createSignal, Show } from 'solid-js';
 import { savePulseScript } from '@/lib/api';
 import { getAccessToken } from '@/stores/auth';
+import { dispatchPosterPublished } from '@/utils/posterEvents';
 import PulseScriptRenderer from './PulseScriptRenderer';
 
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
@@ -10,6 +11,7 @@ interface PulseEditorProps {
   initialContent: string;
   onClose: () => void;
   onSaveSuccess?: (content: string) => void;
+  onPublishSuccess?: (posterId: string) => void;
   isPublished?: boolean;
 }
 
@@ -29,6 +31,7 @@ function PulseEditor(props: PulseEditorProps) {
       return;
     }
 
+    const wasPublished = isPublished();
     setSaveStatus('saving');
     setErrorMessage(null);
 
@@ -38,6 +41,10 @@ function PulseEditor(props: PulseEditorProps) {
       setHasChanges(false);
       setPublished(true);
       props.onSaveSuccess?.(value);
+      if (!wasPublished) {
+        dispatchPosterPublished(props.posterId);
+        props.onPublishSuccess?.(props.posterId);
+      }
 
       setTimeout(() => {
         if (saveStatus() === 'saved') {
@@ -89,9 +96,7 @@ function PulseEditor(props: PulseEditorProps) {
     >
       {/* Header */}
       <div class="flex items-center justify-between px-4 py-3 border-b border-border bg-bg-secondary">
-        <h2 class="font-mono text-sm font-bold text-fg-secondary uppercase tracking-wider">
-          PULSE SCRIPT EDITOR
-        </h2>
+        <div />
 
         <div class="flex items-center gap-4">
           <Show when={statusDisplay().text}>
@@ -123,11 +128,6 @@ function PulseEditor(props: PulseEditorProps) {
       <div class="flex-1 flex flex-col md:flex-row overflow-hidden">
         {/* Textarea Panel */}
         <div class="flex-1 flex flex-col border-b md:border-b-0 md:border-r border-border min-h-[40vh] md:min-h-0">
-          <div class="px-4 py-2 bg-bg-tertiary border-b border-border">
-            <span class="font-mono text-xs font-bold text-fg-tertiary uppercase tracking-wider">
-              MARKDOWN
-            </span>
-          </div>
           <textarea
             class="flex-1 w-full p-4 bg-bg-primary text-fg-primary font-mono text-sm leading-relaxed resize-none focus:outline-none placeholder:text-fg-tertiary"
             value={content()}
@@ -139,11 +139,6 @@ function PulseEditor(props: PulseEditorProps) {
 
         {/* Preview Panel */}
         <div class="flex-1 flex flex-col overflow-hidden min-h-[40vh] md:min-h-0">
-          <div class="px-4 py-2 bg-bg-tertiary border-b border-border">
-            <span class="font-mono text-xs font-bold text-fg-tertiary uppercase tracking-wider">
-              PREVIEW
-            </span>
-          </div>
           <div class="flex-1 overflow-y-auto p-4 bg-bg-secondary">
             <PulseScriptRenderer
               markdown={content()}
