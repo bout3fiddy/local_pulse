@@ -361,6 +361,7 @@ user_profiles (id)
 | `email` | TEXT | User email |
 | `display_name` | TEXT | Public name |
 | `avatar_url` | TEXT | Profile picture URL |
+| `onboarding_prompted_at` | TIMESTAMPTZ | When the onboarding modal was first shown |
 | `created_at` | TIMESTAMPTZ | Account creation |
 | `updated_at` | TIMESTAMPTZ | Last profile update |
 

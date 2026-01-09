@@ -26,7 +26,7 @@ interface UploadFlowProps {
 
 const STEP_TITLES: Record<FlowStep | 'upload', string> = {
   upload: 'Select Image',
-  crop: 'Crop Image',
+  crop: '',
   metadata: '',
   progress: 'Uploading...',
   success: 'Success!',
@@ -42,7 +42,7 @@ function UploadFlow(props: UploadFlowProps) {
   });
 
   return (
-    <div class="flex flex-col h-full">
+    <div class="flex flex-col h-full min-w-0">
       <Show when={STEP_TITLES[props.step]}>
         <div class="px-6 py-4 border-b border-border bg-bg-secondary/50">
           <h3 class="font-mono text-sm font-bold uppercase tracking-wider text-accent-gold">
@@ -51,7 +51,7 @@ function UploadFlow(props: UploadFlowProps) {
         </div>
       </Show>
 
-      <div class="flex-1 overflow-y-auto">
+      <div class="flex-1 overflow-hidden min-w-0">
         <Switch>
           <Match when={props.step === 'upload'}>
             <StepUpload {...stepProps()} />

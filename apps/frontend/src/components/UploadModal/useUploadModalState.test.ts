@@ -1,4 +1,4 @@
-import { createRoot } from 'solid-js';
+import { createRoot, createSignal } from 'solid-js';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { useUploadModalState, parseUrlsFromBackend } from './useUploadModalState';
 
@@ -305,6 +305,40 @@ describe('useUploadModalState', () => {
       );
       expect(state.previewEvent()).toBeNull();
       expect(openEventHashMock).not.toHaveBeenCalled();
+
+      dispose();
+    });
+  });
+
+  it('keeps preview open when modal closes for ready draft', async () => {
+    const readyDraft = {
+      id: 'draft-ready',
+      image_storage_path: 'img/path',
+      urls: [],
+      ticket_url: null,
+      location_hint: 'Venue',
+      extra_context: null,
+      created_at: '',
+      updated_at: '',
+      status: 'ready',
+      metadata: { poster_id: 'poster-123', poster_url: '/poster.jpg', event_title: 'Title' },
+    };
+
+    fetchDraftsMock.mockResolvedValue([readyDraft]);
+    getDraftImageUrlMock.mockResolvedValue('https://example.com/poster.jpg');
+
+    await createRoot(async (dispose) => {
+      const [open, setOpen] = createSignal(true);
+      const state = useUploadModalState({
+        get open() {
+          return open();
+        },
+        onOpenChange: (value: boolean) => setOpen(value),
+      });
+
+      await state.handleSelectDraft(readyDraft as any);
+      expect(open()).toBe(false);
+      expect(state.previewEvent()).not.toBeNull();
 
       dispose();
     });

@@ -16,6 +16,7 @@ import { isAuthCallbackHash } from '@/utils/eventSlug';
 const [user, setUser] = createSignal<User | null>(null);
 const [session, setSession] = createSignal<Session | null>(null);
 const [profile, setProfile] = createSignal<UserProfile | null>(null);
+const [profileLoaded, setProfileLoaded] = createSignal(false);
 const [loading, setLoading] = createSignal(true);
 const [initialized, setInitialized] = createSignal(false);
 const [error, setError] = createSignal<string | null>(null);
@@ -111,6 +112,7 @@ function handleAuthChange(event: AuthChangeEvent, newSession: Session | null): v
   setUser(newSession?.user ?? null);
 
   if (newSession) {
+    setProfileLoaded(false);
     fetchProfile()
       .then((result) => {
         if (result) {
@@ -124,9 +126,13 @@ function handleAuthChange(event: AuthChangeEvent, newSession: Session | null): v
       })
       .catch(() => {
         /* keep existing profile on failure */
+      })
+      .finally(() => {
+        setProfileLoaded(true);
       });
   } else {
     setProfile(null);
+    setProfileLoaded(false);
   }
 
   if (event === 'SIGNED_OUT') {
@@ -155,6 +161,7 @@ export async function initAuth(): Promise<() => void> {
 
   setLoading(true);
   setError(null);
+  setProfileLoaded(false);
 
   try {
     const config = await getAuthConfig();
@@ -168,6 +175,7 @@ export async function initAuth(): Promise<() => void> {
       setSession(bypassSession);
       setUser(bypass.user);
       setProfile(null);
+      setProfileLoaded(true);
       setInitialized(true);
       setLoading(false);
       return () => {};
@@ -185,6 +193,9 @@ export async function initAuth(): Promise<() => void> {
     if (currentSession) {
       const userProfile = await fetchProfile();
       setProfile(userProfile);
+      setProfileLoaded(true);
+    } else {
+      setProfileLoaded(true);
     }
 
     setInitialized(true);
@@ -322,6 +333,7 @@ export function useAuth(): {
   user: typeof user;
   session: typeof session;
   profile: typeof profile;
+  profileLoaded: typeof profileLoaded;
   loading: typeof loading;
   initialized: typeof initialized;
   error: typeof error;
@@ -333,6 +345,7 @@ export function useAuth(): {
     user,
     session,
     profile,
+    profileLoaded,
     loading,
     initialized,
     error,

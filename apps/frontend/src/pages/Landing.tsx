@@ -58,10 +58,10 @@ function buildEventTypeTabs(events: EventsResponse['events'], limit: number): Ev
 }
 
 function Landing() {
-  const { user, profile, initialized, authEvent } = useAuth();
+  const { user, profile, profileLoaded, initialized, authEvent } = useAuth();
   const publishFlow = usePublishFlow(user);
   const consent = useConsentState();
-  const onboarding = useOnboardingGate({ user, profile, initialized, authEvent });
+  const onboarding = useOnboardingGate({ user, profile, profileLoaded, initialized, authEvent });
   const [activeTab, setActiveTab] = createSignal<FilterTab>('all');
   const [sessionLikedIds, setSessionLikedIds] = createSignal<Set<string>>(new Set());
   const [sessionUnlikedIds, setSessionUnlikedIds] = createSignal<Set<string>>(new Set());
@@ -298,7 +298,7 @@ function Landing() {
         searchActive={searchView()}
         onPublish={handlePublishClick}
         onPrivacySettings={consent.openConsentModal}
-        draftsPollingEnabled={() => !publishFlow.showUploadModal()}
+        readyDrafts={readyDrafts}
       />
 
       <SearchModal

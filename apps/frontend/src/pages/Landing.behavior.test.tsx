@@ -152,6 +152,7 @@ vi.mock('./landing/LandingEventsSection', () => ({
 vi.mock('@/stores/auth', () => {
   const [user] = createSignal({ id: 'user-1', email: 'user@example.com' });
   const [profile] = createSignal({ display_name: 'User', cities: ['Amsterdam'] });
+  const [profileLoaded] = createSignal(true);
   const [initialized] = createSignal(true);
   const [isAuthenticated] = createSignal(false);
   const [authEvent] = createSignal(null);
@@ -160,6 +161,7 @@ vi.mock('@/stores/auth', () => {
     useAuth: () => ({
       user,
       profile,
+      profileLoaded,
       initialized,
       isAuthenticated,
       authEvent,

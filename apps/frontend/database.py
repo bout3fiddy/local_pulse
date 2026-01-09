@@ -5,6 +5,7 @@ Database access layer.
 """
 
 import logging
+from datetime import datetime
 from collections.abc import Mapping
 from typing import Any
 
@@ -543,6 +544,7 @@ class Database:
         email: str,
         display_name: str | None = None,
         avatar_url: str | None = None,
+        onboarding_prompted_at: datetime | None = None,
         *,
         clear_avatar: bool = False,
     ) -> dict[str, Any]:
@@ -554,6 +556,7 @@ class Database:
             email: User's email address
             display_name: Display name (None keeps existing)
             avatar_url: New avatar URL path (None with clear_avatar=False keeps existing)
+            onboarding_prompted_at: When onboarding modal was first shown (None keeps existing)
             clear_avatar: If True and avatar_url is None, explicitly clears the avatar
         """
         self._ensure_repositories()
@@ -575,6 +578,7 @@ class Database:
             email,
             display_name,
             avatar_param,
+            onboarding_prompted_at,
         )
 
     async def record_consent(self, payload: dict[str, Any]) -> dict[str, Any]:
