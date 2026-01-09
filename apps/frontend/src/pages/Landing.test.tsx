@@ -115,12 +115,13 @@ vi.mock('./landing/LandingEventsSection', () => ({
 vi.mock('@/stores/auth', () => {
   const [user] = createSignal({ id: 'user-1', email: 'test@example.com' });
   const [profile] = createSignal(null);
+  const [profileLoaded] = createSignal(true);
   const [loading] = createSignal(false);
   const [initialized] = createSignal(true);
   const [authEvent] = createSignal(null);
 
   return {
-    useAuth: () => ({ user, profile, loading, initialized, authEvent }),
+    useAuth: () => ({ user, profile, profileLoaded, loading, initialized, authEvent }),
     getAccessToken: () => 'token-123',
   };
 });

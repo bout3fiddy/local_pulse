@@ -10,7 +10,7 @@ export interface DraftWithStatus extends Draft {
   error_message?: string | null;
 }
 
-interface ReadyDraftsResult {
+export interface ReadyDraftsResult {
   drafts: Resource<DraftWithStatus[]>;
   readyCount: Accessor<number>;
   hasReadyDrafts: Accessor<boolean>;

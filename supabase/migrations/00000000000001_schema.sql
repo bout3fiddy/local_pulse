@@ -256,6 +256,7 @@ CREATE TABLE IF NOT EXISTS user_profiles (
     email TEXT,
     display_name TEXT,
     avatar_url TEXT,
+    onboarding_prompted_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ DEFAULT now(),
     updated_at TIMESTAMPTZ DEFAULT now()
 );

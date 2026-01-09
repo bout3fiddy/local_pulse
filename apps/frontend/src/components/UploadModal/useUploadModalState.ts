@@ -545,8 +545,9 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
   createEffect(() => {
     if (!props.open) {
       if (previewEvent()) {
-        closeEventHash();
+        return;
       }
+      closeEventHash();
       resetState();
     }
   });
