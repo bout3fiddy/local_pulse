@@ -241,7 +241,7 @@ function renderKeyValueList(
     }
     interleavedTags.push(...otherTags);
 
-    // Build marquee with duplicated content for seamless loop
+    // Build tags list
     let tagsHtml = '';
     interleavedTags.forEach(tag => {
       const categoryClass = `expanded-tag--${tag.category}`;
@@ -255,9 +255,9 @@ function renderKeyValueList(
       html += `<div class="expanded-event-type-data" data-event-type="${escapeHtml(eventType)}" style="display:none;"></div>`;
     }
 
-    // Always use marquee for genre/vibe tags (both compact and normal mode)
+    // Display genre/vibe tags as static list
     if (tagsHtml) {
-      html += `<div class="expanded-tags-marquee"><div class="expanded-tags-marquee-inner">${tagsHtml}${tagsHtml}</div></div>`;
+      html += `<div class="expanded-tags-list">${tagsHtml}</div>`;
     }
 
     return html;

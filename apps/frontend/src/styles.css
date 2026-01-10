@@ -15,22 +15,22 @@
      ============================================ */
 
   /* Background colors */
-  --color-bg-primary: #FAFFFD;
-  --color-bg-secondary: #F5FAF8;
-  --color-bg-tertiary: #EBF0EE;
+  --color-bg-primary: #fffaf5;
+  --color-bg-secondary: #F7F2ED;
+  --color-bg-tertiary: #EBE6E1;
   --color-bg-disabled: #E5EAEA;
 
   /* Foreground colors */
-  --color-fg-primary: #2B2A28;
-  --color-fg-secondary: #4A4641;
-  --color-fg-tertiary: #5A5650;
+  --color-fg-primary: #000000;
+  --color-fg-secondary: #262626;
+  --color-fg-tertiary: #404040;
   --color-fg-disabled: #A8A29E;
 
-  /* Primary accent: Gold */
-  --color-accent-primary: #C8891A;
-  --color-accent-gold: #C8891A;
-  --color-accent-gold-hover: #B07815;
-  --color-accent-gold-active: #9A6A10;
+  /* Primary accent */
+  --color-accent-primary: #2c75c3;
+  --color-accent-gold: #2c75c3;
+  --color-accent-gold-hover: #1a5fa8;
+  --color-accent-gold-active: #0d4a8d;
   --color-accent-gold-disabled: #E8D4B0;
   --color-accent-gold-text: #8B6914;
   --color-accent-gold-10: rgba(200, 137, 26, 0.10);
@@ -75,8 +75,8 @@
   --color-border-hover: #C8BFB2;
 
   /* Tag/Badge palette */
-  --color-tag-gold: #C8891A;
-  --color-tag-gold-bg: rgba(200, 137, 26, 0.12);
+  --color-tag-gold: #2c75c3;
+  --color-tag-gold-bg: rgba(44, 117, 195, 0.12);
   --color-tag-blue-green: #0D98BA;
   --color-tag-blue-green-bg: rgba(13, 152, 186, 0.12);
   --color-tag-red: #C2182B;
@@ -89,7 +89,7 @@
   --color-tag-teal-bg: rgba(15, 118, 110, 0.12);
 
   /* Dynamic palette (for event types, tags) */
-  --color-palette-gold: #C8891A;
+  --color-palette-gold: #2c75c3;
   --color-palette-blue-green: #0D98BA;
   --color-palette-red: #C2182B;
   --color-palette-green: #337B35;
@@ -107,26 +107,27 @@
   --color-focus-ring: #0D98BA;
 
   /* Scrollbar */
-  --color-scrollbar-thumb: #C8891A;
-  --color-scrollbar-thumb-hover: #B07815;
+  --color-scrollbar-thumb: #2c75c3;
+  --color-scrollbar-thumb-hover: #1a5fa8;
   --color-scrollbar-track: var(--color-bg-tertiary);
 
   /* ============================================
      TYPOGRAPHY
      ============================================ */
-  --font-mono: "Berkeley Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
-  --font-sans: "Rubik", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-serif: "Playfair Display", Georgia, "Times New Roman", serif;
-  --font-logo: "Fraunces", Georgia, serif;
+  --font-family-mono: "Geist Mono", monospace;
+  --font-mono: "Geist Mono", monospace;
+  --font-sans: "Chivo", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-serif: "Chivo", Georgia, "Times New Roman", serif;
+  --font-logo: "Chivo", Georgia, serif;
 
   /* ============================================
      HERO TOKENS
      ============================================ */
-  --color-hero-bg: #F3AA2D;
-  --color-hero-bg-hover: #E09A1D;
-  --color-action-primary: #2D76F3;
-  --color-action-primary-hover: #1D66E3;
-  --color-action-primary-active: #1556D3;
+  --color-hero-bg: #1f1814;
+  --color-hero-bg-hover: #0f0a08;
+  --color-action-primary: #b2491f;
+  --color-action-primary-hover: #993006;
+  --color-action-primary-active: #7F1600;
   --color-action-primary-inverse: #FFFFFF;
 
   /* ============================================
@@ -190,89 +191,33 @@
    FONTS
    ============================================ */
 @font-face {
-  font-family: 'Berkeley Mono';
-  src: url('/fonts/BerkeleyMono-Regular.woff2') format('woff2');
+  font-family: 'Geist Mono';
+  src: url('/fonts/GeistMono-Regular.ttf') format('truetype');
   font-weight: 400;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'Berkeley Mono';
-  src: url('/fonts/BerkeleyMono-Bold.woff2') format('woff2');
+  font-family: 'Geist Mono';
+  src: url('/fonts/GeistMono-Bold.ttf') format('truetype');
   font-weight: 700;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'Basier Square';
-  src: url('/fonts/BasierSquare-Medium.woff2') format('woff2');
-  font-weight: 500;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Inter';
-  src: url('/fonts/Inter-Regular.woff2') format('woff2');
+  font-family: 'Chivo';
+  src: url('/fonts/Chivo-Regular.ttf') format('truetype');
   font-weight: 400;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'Inter';
-  src: url('/fonts/Inter-SemiBold.woff2') format('woff2');
+  font-family: 'Chivo';
+  src: url('/fonts/Chivo-SemiBold.ttf') format('truetype');
   font-weight: 600;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Inter';
-  src: url('/fonts/Inter-Bold.woff2') format('woff2');
-  font-weight: 700;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Inter';
-  src: url('/fonts/Inter-ExtraBold.woff2') format('woff2');
-  font-weight: 800;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Inter';
-  src: url('/fonts/Inter-Black.woff2') format('woff2');
-  font-weight: 900;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Inter Display';
-  src: url('/fonts/InterDisplay-Bold.woff2') format('woff2');
-  font-weight: 700;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Inter Display';
-  src: url('/fonts/InterDisplay-ExtraBold.woff2') format('woff2');
-  font-weight: 800;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Inter Display';
-  src: url('/fonts/InterDisplay-Black.woff2') format('woff2');
-  font-weight: 900;
   font-style: normal;
   font-display: swap;
 }
@@ -824,6 +769,11 @@
       /* Content panel: auto height, no independent scroll */
       height: auto !important;
       overflow: visible !important;
+    }
+
+    /* Hide bottom badges on thin screens to prevent overlap */
+    .expansion-bottom-badge {
+      display: none;
     }
   }
 
@@ -1792,7 +1742,7 @@
   }
 
   .header-logo-accent {
-    color: white;
+    color: var(--color-action-primary);
     font-weight: 800;
   }
 
@@ -1943,8 +1893,8 @@
   }
 
   .hero-title {
-    font-family: 'Inter Display', var(--font-sans);
-    font-weight: 900;
+    font-family: 'Chivo', var(--font-sans);
+    font-weight: 600;
     font-size: clamp(2.5rem, 6vw, 3.75rem);
     color: white;
     line-height: 1.1;
@@ -1952,7 +1902,7 @@
   }
 
   .hero-subtitle {
-    font-family: 'Inter', var(--font-sans);
+    font-family: 'Chivo', var(--font-sans);
     font-weight: 400;
     font-size: clamp(1rem, 2vw, 1.25rem);
     color: white;
@@ -2389,6 +2339,12 @@
       animation: none;
       flex-wrap: wrap;
     }
+  }
+
+  /* Static tags list (non-marquee) */
+  .expanded-tags-list {
+    @apply flex flex-wrap gap-2;
+    margin: 0 0 0.5rem 0;
   }
 
   /* Hide old tag headers in featured cards (they shouldn't appear in compact mode) */
