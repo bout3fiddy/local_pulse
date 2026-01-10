@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { updateUserProfile, uploadUserAvatar } from './users';
+import { markOnboardingPrompted, updateUserProfile, uploadUserAvatar } from './users';
 
 const apiMock = vi.hoisted(() => ({
+  post: vi.fn(),
   put: vi.fn(),
   upload: vi.fn(),
 }));
@@ -20,6 +21,7 @@ vi.mock('./auth', () => ({
 
 describe('users api', () => {
   beforeEach(() => {
+    apiMock.post.mockReset();
     apiMock.put.mockReset();
     apiMock.upload.mockReset();
     buildAuthHeadersMock.mockClear();
@@ -48,5 +50,18 @@ describe('users api', () => {
     expect(endpoint).toBe('/users/avatar');
     expect(formData).toBeInstanceOf(FormData);
     expect(result.avatar_url).toBe('url');
+  });
+
+  it('marks onboarding prompted with auth headers', async () => {
+    apiMock.post.mockResolvedValueOnce({ onboarding_prompted_at: '2024-01-01T00:00:00.000Z' });
+
+    const result = await markOnboardingPrompted('token-3');
+
+    expect(apiMock.post).toHaveBeenCalledWith(
+      '/users/onboarding/prompted',
+      undefined,
+      { headers: { Authorization: 'Bearer token-3' } }
+    );
+    expect(result.onboarding_prompted_at).toBe('2024-01-01T00:00:00.000Z');
   });
 });

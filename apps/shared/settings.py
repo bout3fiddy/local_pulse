@@ -39,6 +39,10 @@ DEFAULT_GOOGLE_PLACES_AUTOCOMPLETE_API_URL = "https://places.googleapis.com/v1/p
 DEFAULT_OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions"
 DEFAULT_SPOTIFY_WEB_BASE_URL = "https://open.spotify.com"
 DEFAULT_SPOTIFY_EMBED_BASE_URL = "https://open.spotify.com/embed"
+DEFAULT_SOUNDCLOUD_WEB_BASE_URL = "https://soundcloud.com"
+DEFAULT_SOUNDCLOUD_API_BASE_URL = "https://api.soundcloud.com"
+DEFAULT_SOUNDCLOUD_OAUTH_URL = "https://secure.soundcloud.com/oauth/token"
+DEFAULT_SOUNDCLOUD_OEMBED_URL = "https://soundcloud.com/oembed"
 DEFAULT_GOOGLE_MAPS_BASE_URL = "https://maps.google.com/maps"
 DEFAULT_GOOGLE_MAPS_SEARCH_BASE_URL = "https://www.google.com/maps/search"
 DEFAULT_GOOGLE_MAPS_API_BASE_URL = "https://maps.googleapis.com/maps/api"
@@ -64,9 +68,11 @@ DEFAULT_TOP_N_SIMILAR = 20
 DEFAULT_TEXT_MODEL = "google/gemini-2.5-flash-preview-05-20"
 DEFAULT_MULTIMODAL_MODEL = "google/gemini-2.5-flash-lite-preview-09-2025"
 DEFAULT_SCRAPER_MODEL = "google/gemini-2.5-flash-lite-preview-09-2025"
+DEFAULT_MATCHER_MODEL = "google/gemini-2.5-flash-lite-preview-09-2025"
 DEFAULT_BATCH_SIZE = 40
 DEFAULT_POLLING_INTERVAL_SECONDS = 60
 DEFAULT_SPOTIFY_TIMEOUT_SECONDS = 30
+DEFAULT_SOUNDCLOUD_TIMEOUT_SECONDS = 15
 DEFAULT_COMPILER_MAX_TOKENS = 3000
 DEFAULT_SCRAPER_MAX_TOKENS = 1200
 DEFAULT_VISION_MAX_TOKENS = 2500
@@ -271,6 +277,22 @@ class Settings(BaseSettings):
         DEFAULT_SPOTIFY_EMBED_BASE_URL,
         description="Spotify embed base URL used for iframe embeds.",
     )
+    soundcloud_web_base_url: str = Field(
+        DEFAULT_SOUNDCLOUD_WEB_BASE_URL,
+        description="SoundCloud web base URL used for link generation.",
+    )
+    soundcloud_api_base_url: str = Field(
+        DEFAULT_SOUNDCLOUD_API_BASE_URL,
+        description="SoundCloud API base URL.",
+    )
+    soundcloud_oauth_url: str = Field(
+        DEFAULT_SOUNDCLOUD_OAUTH_URL,
+        description="SoundCloud OAuth token endpoint URL.",
+    )
+    soundcloud_oembed_url: str = Field(
+        DEFAULT_SOUNDCLOUD_OEMBED_URL,
+        description="SoundCloud oEmbed endpoint URL.",
+    )
     google_maps_base_url: str = Field(
         DEFAULT_GOOGLE_MAPS_BASE_URL,
         description="Google Maps base URL used for link generation.",
@@ -417,6 +439,12 @@ class Settings(BaseSettings):
         default_factory=lambda: get_secret("SCRAPER_MODEL") or DEFAULT_SCRAPER_MODEL,
         description="Cheap model for scraper consolidation.",
     )
+    matcher_model: str | None = Field(
+        default_factory=lambda: get_secret("MATCHER_MODEL")
+        or get_secret("SELECTOR_MODEL")
+        or DEFAULT_MATCHER_MODEL,
+        description="Model for context matcher gate (Spotify vs SoundCloud).",
+    )
     multimodal_model: str | None = Field(
         default_factory=lambda: get_secret("MULTIMODAL_MODEL") or DEFAULT_MULTIMODAL_MODEL,
         description="Vision model for poster analysis.",
@@ -474,9 +502,22 @@ class Settings(BaseSettings):
         default_factory=lambda: get_secret("SPOTIFY_CLIENT_SECRET"),
         description="Spotify API client secret for artist enrichment.",
     )
+    soundcloud_client_id: str | None = Field(
+        default_factory=lambda: get_secret("SOUNDCLOUD_CLIENT_ID"),
+        description="SoundCloud API client ID for artist enrichment.",
+    )
+    soundcloud_client_secret: str | None = Field(
+        default_factory=lambda: get_secret("SOUNDCLOUD_CLIENT_SECRET"),
+        description="SoundCloud API client secret for artist enrichment.",
+    )
     spotify_timeout_seconds: int = Field(
         DEFAULT_SPOTIFY_TIMEOUT_SECONDS,
         description="Spotify API timeout in seconds (>0).",
+        gt=0,
+    )
+    soundcloud_timeout_seconds: int = Field(
+        DEFAULT_SOUNDCLOUD_TIMEOUT_SECONDS,
+        description="SoundCloud API timeout in seconds (>0).",
         gt=0,
     )
     website_metadata_timeout_seconds: float = Field(

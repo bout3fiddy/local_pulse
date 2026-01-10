@@ -40,6 +40,7 @@ def entity_to_dict(entity: Any) -> dict[str, Any]:
         "social_media": entity.social_media if isinstance(entity.social_media, dict) else None,
         "google_places": entity.google_places if isinstance(entity.google_places, dict) else None,
         "spotify": entity.spotify if isinstance(entity.spotify, dict) else None,
+        "soundcloud": entity.soundcloud if isinstance(entity.soundcloud, dict) else None,
         "google_kg": entity.google_kg if isinstance(entity.google_kg, dict) else None,
         "enriched_at": entity.enriched_at.isoformat() if entity.enriched_at else None,
     }

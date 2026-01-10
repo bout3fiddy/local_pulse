@@ -190,3 +190,4 @@ scripts/sandbox
 .uv_cache/
 .worktrees/
 session-*.md
+.semsearch/

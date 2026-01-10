@@ -177,7 +177,7 @@ fi
 if has_service "enrichment"; then
     check_secrets_for_service "enrichment" \
         SUPABASE_DATABASE_URL BATCH_SIZE OPENROUTER_API_KEY GOOGLE_PLACES_API_KEY \
-        SPOTIFY_CLIENT_ID SPOTIFY_CLIENT_SECRET TEXT_MODEL SCRAPER_MODEL SENTRY_DSN
+        SPOTIFY_CLIENT_ID SPOTIFY_CLIENT_SECRET SOUNDCLOUD_CLIENT_ID SOUNDCLOUD_CLIENT_SECRET TEXT_MODEL SCRAPER_MODEL SENTRY_DSN
     if ! check_secret_exists "MULTIMODAL_MODEL"; then
         if ! check_secret_exists "VISION_MODEL"; then
             missing_secrets+=("MULTIMODAL_MODEL or VISION_MODEL (enrichment)")

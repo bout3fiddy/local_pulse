@@ -23,6 +23,32 @@ repos:
         name: "ruff - Python formatter"
 
   # ============================================
+  # PYTHON STATIC ANALYSIS
+  # ============================================
+
+  - repo: local
+    hooks:
+      - id: vulture
+        name: "vulture - Dead code detection"
+        entry: uv run vulture apps/ --min-confidence 80
+        language: system
+        files: \.py$
+        pass_filenames: false
+
+  # ============================================
+  # FRONTEND TYPE CHECKING
+  # ============================================
+
+  - repo: local
+    hooks:
+      - id: typescript
+        name: "tsc - TypeScript type checker"
+        entry: bash -c 'cd apps/frontend && bun run typecheck'
+        language: system
+        files: ^apps/frontend/.*\.(ts|tsx)$
+        pass_filenames: false
+
+  # ============================================
   # PYTHON SECURITY (SAST)
   # ============================================
 

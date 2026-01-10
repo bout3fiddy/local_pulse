@@ -54,6 +54,7 @@ describe('spotify-injection', () => {
         social_media: null,
         google_places: null,
         spotify: { url: 'https://open.spotify.com/artist/123' },
+        soundcloud: null,
         google_kg: null,
         enriched_at: null,
       };
@@ -72,6 +73,7 @@ describe('spotify-injection', () => {
         social_media: null,
         google_places: null,
         spotify: { external_urls: { spotify: 'https://open.spotify.com/artist/456' } },
+        soundcloud: null,
         google_kg: null,
         enriched_at: null,
       };
@@ -93,6 +95,7 @@ describe('spotify-injection', () => {
           url: 'https://open.spotify.com/artist/primary',
           external_urls: { spotify: 'https://open.spotify.com/artist/fallback' },
         },
+        soundcloud: null,
         google_kg: null,
         enriched_at: null,
       };
@@ -111,6 +114,7 @@ describe('spotify-injection', () => {
         social_media: null,
         google_places: null,
         spotify: null,
+        soundcloud: null,
         google_kg: null,
         enriched_at: null,
       };
@@ -129,6 +133,7 @@ describe('spotify-injection', () => {
         social_media: null,
         google_places: null,
         spotify: { genres: ['rock'] },
+        soundcloud: null,
         google_kg: null,
         enriched_at: null,
       };
@@ -233,6 +238,7 @@ describe('spotify-injection', () => {
       social_media: null,
       google_places: null,
       spotify: spotifyUrl ? { url: spotifyUrl } : null,
+      soundcloud: null,
       google_kg: null,
       enriched_at: null,
     });
@@ -386,6 +392,7 @@ describe('spotify-injection', () => {
       social_media: null,
       google_places: null,
       spotify: spotifyUrl ? { url: spotifyUrl } : null,
+      soundcloud: null,
       google_kg: null,
       enriched_at: null,
     });

@@ -64,6 +64,13 @@ class CostTracker:
             operation, requests, hourly_usage, use_extended_quota=use_extended_quota
         )
 
+    def calculate_soundcloud_cost(
+        self,
+        operation: str = "search",
+        requests: int = 1,
+    ) -> float:
+        return CostCalculator.calculate_soundcloud_cost(operation, requests)
+
     def calculate_firecrawl_cost(
         self,
         operation_type: str = "scrape",

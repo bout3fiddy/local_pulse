@@ -1,4 +1,4 @@
-import { createRoot } from 'solid-js';
+import { createRoot, createSignal } from 'solid-js';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { useUploadModalState, parseUrlsFromBackend } from './useUploadModalState';
 
@@ -22,6 +22,7 @@ const openEventHashMock = vi.fn();
 const closeEventHashMock = vi.fn();
 const fetchEventDetailCachedMock = vi.fn();
 const createEventSummaryFromDetailMock = vi.fn();
+const dispatchPosterPublishedMock = vi.fn();
 
 let authValue = true;
 let userValue: { id: string; email: string } | null = { id: 'user-1', email: 'user@example.com' };
@@ -135,6 +136,10 @@ vi.mock('@/utils/fileValidation', () => ({
   validateImageFile: () => null,
 }));
 
+vi.mock('@/utils/posterEvents', () => ({
+  dispatchPosterPublished: (posterId: string) => dispatchPosterPublishedMock(posterId),
+}));
+
 vi.mock('@/lib/cache/eventDetails', () => ({
   fetchEventDetailCached: (...args: unknown[]) => fetchEventDetailCachedMock(...args),
 }));
@@ -161,6 +166,7 @@ describe('useUploadModalState', () => {
     closeEventHashMock.mockReset();
     fetchEventDetailCachedMock.mockReset();
     createEventSummaryFromDetailMock.mockReset();
+    dispatchPosterPublishedMock.mockReset();
     authValue = true;
     tokenValue = 'token-123';
     userValue = { id: 'user-1', email: 'user@example.com' };
@@ -272,10 +278,10 @@ describe('useUploadModalState', () => {
       await state.handleSelectDraft(readyDraft as any);
       expect(openEventHashMock).toHaveBeenCalled();
       expect(state.previewEvent()).not.toBeNull();
-      expect(onOpenChange).not.toHaveBeenCalled();
+      expect(onOpenChange).toHaveBeenCalledWith(false);
       state.handleOpenChange(false);
       expect(state.previewEvent()).not.toBeNull();
-      expect(onOpenChange).not.toHaveBeenCalled();
+      expect(onOpenChange).toHaveBeenCalledTimes(1);
       dispose();
     });
   });
@@ -305,6 +311,73 @@ describe('useUploadModalState', () => {
       );
       expect(state.previewEvent()).toBeNull();
       expect(openEventHashMock).not.toHaveBeenCalled();
+
+      dispose();
+    });
+  });
+
+  it('keeps preview open when modal closes for ready draft', async () => {
+    const readyDraft = {
+      id: 'draft-ready',
+      image_storage_path: 'img/path',
+      urls: [],
+      ticket_url: null,
+      location_hint: 'Venue',
+      extra_context: null,
+      created_at: '',
+      updated_at: '',
+      status: 'ready',
+      metadata: { poster_id: 'poster-123', poster_url: '/poster.jpg', event_title: 'Title' },
+    };
+
+    getDraftImageUrlMock.mockResolvedValue('https://example.com/poster.jpg');
+    fetchEventDetailCachedMock.mockResolvedValue({
+      poster: { poster_id: 'poster-123', compiled_pulse_script: 'script' },
+      event: { title: 'Title' },
+      performers: [],
+      venue: null,
+      poster_url: 'https://example.com/poster.jpg',
+    });
+    createEventSummaryFromDetailMock.mockReturnValue({
+      poster_id: 'poster-123',
+      title: 'Title',
+      poster_url: '/poster.jpg',
+      published: false,
+      schedule: null,
+      event_datetime: null,
+      event_datetimes: null,
+      location: null,
+      venue_name: null,
+      venue_city: null,
+      venue_maps_url: null,
+      performers: null,
+      pricing: null,
+      overall_theme: null,
+      atmosphere: null,
+      atmosphere_tags: null,
+      event_type: null,
+      is_recurring: false,
+      recurrence_pattern: null,
+      is_multi_day: false,
+      is_series_instance: false,
+      series_name: null,
+      is_rejected: false,
+      rejection_reason: null,
+      rejection_details: null,
+    });
+
+    await createRoot(async (dispose) => {
+      const [open, setOpen] = createSignal(true);
+      const state = useUploadModalState({
+        get open() {
+          return open();
+        },
+        onOpenChange: (value: boolean) => setOpen(value),
+      });
+
+      await state.handleSelectDraft(readyDraft as any);
+      expect(open()).toBe(false);
+      expect(state.previewEvent()).not.toBeNull();
 
       dispose();
     });
@@ -352,6 +425,105 @@ describe('useUploadModalState', () => {
       await Promise.resolve();
 
       expect(state.visiblePublishedPosters().map((p) => p.poster_id)).toEqual(['pub-1']);
+      dispose();
+    });
+  });
+
+  it('dispatches published event when new poster appears while modal is open', async () => {
+    fetchUserPostersMock
+      .mockResolvedValueOnce([
+        {
+          poster_id: 'pub-1',
+          poster_url: '/p1.jpg',
+          title: 'Poster 1',
+          venue_name: null,
+          venue_city: null,
+          event_date: null,
+          status: 'compiled',
+          published: true,
+          created_at: '',
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          poster_id: 'pub-1',
+          poster_url: '/p1.jpg',
+          title: 'Poster 1',
+          venue_name: null,
+          venue_city: null,
+          event_date: null,
+          status: 'compiled',
+          published: true,
+          created_at: '',
+        },
+        {
+          poster_id: 'pub-2',
+          poster_url: '/p2.jpg',
+          title: 'Poster 2',
+          venue_name: null,
+          venue_city: null,
+          event_date: null,
+          status: 'compiled',
+          published: true,
+          created_at: '',
+        },
+      ]);
+
+    getDraftImageUrlMock.mockResolvedValue('blob:preview');
+    fetchEventDetailCachedMock.mockResolvedValue({} as any);
+    createEventSummaryFromDetailMock.mockReturnValue({
+      poster_id: 'poster-1',
+      title: 'Event',
+      poster_url: '/poster.jpg',
+      published: false,
+      schedule: null,
+      event_datetime: null,
+      event_datetimes: null,
+      location: null,
+      venue_name: null,
+      venue_city: null,
+      venue_maps_url: null,
+      performers: null,
+      pricing: null,
+      overall_theme: null,
+      atmosphere: null,
+      atmosphere_tags: null,
+      event_type: null,
+      is_recurring: false,
+      recurrence_pattern: null,
+      is_multi_day: false,
+      is_series_instance: false,
+      series_name: null,
+      is_rejected: false,
+      rejection_reason: null,
+      rejection_details: null,
+    });
+
+    const readyDraft = {
+      id: 'draft-1',
+      image_storage_path: 'path',
+      urls: [],
+      ticket_url: null,
+      location_hint: null,
+      extra_context: null,
+      status: 'ready',
+      metadata: { poster_id: 'poster-1' },
+    };
+
+    await createRoot(async (dispose) => {
+      const state = useUploadModalState({ open: true, onOpenChange: vi.fn() });
+      await Promise.resolve();
+      await Promise.resolve();
+
+      await state.handleSelectDraft(readyDraft as any);
+      await state.handlePublishSuccess('poster-1');
+      await Promise.resolve();
+      await Promise.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(dispatchPosterPublishedMock).toHaveBeenCalledWith('pub-2');
       dispose();
     });
   });
@@ -452,20 +624,57 @@ describe('useUploadModalState', () => {
   });
 
   it('updates state on successful retry', async () => {
-    retryDraftMock.mockResolvedValueOnce(undefined);
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        blob: async () => new Blob(['image']),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        text: async () => '',
+      });
+    vi.stubGlobal('fetch', fetchMock);
+
+    getDraftImageUrlMock.mockResolvedValue('https://example.com/draft.jpg');
+    retryDraftMock.mockResolvedValueOnce({
+      id: 'draft-1',
+      user_email: 'user@example.com',
+      image_storage_path: 'storage/path.jpg',
+      urls: [],
+      ticket_url: null,
+      location_hint: null,
+      extra_context: null,
+      status: 'processing',
+      error_message: null,
+      metadata: null,
+      created_at: '2026-01-01T00:00:00Z',
+      updated_at: '2026-01-01T00:00:00Z',
+    });
 
     await createRoot(async (dispose) => {
       const state = useUploadModalState({ open: true, onOpenChange: vi.fn() });
       state.handleUpdate({ draftId: 'draft-1', draftStatus: 'failed', draftError: 'oops' });
 
       await state.handleRetryDraft('draft-1');
+      await Promise.resolve();
+      await Promise.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 0));
 
       expect(state.state().draftStatus).toBe('processing');
       expect(state.state().draftError).toBeNull();
       expect(showInfoMock).toHaveBeenCalledWith('Retrying draft processing');
+      expect(fetchMock).toHaveBeenNthCalledWith(1, 'https://example.com/draft.jpg');
+      expect(fetchMock).toHaveBeenNthCalledWith(
+        2,
+        '/ingestion/api/v1/upload',
+        expect.objectContaining({ method: 'POST' })
+      );
 
       dispose();
     });
+
+    vi.unstubAllGlobals();
   });
 
   it('selects and clears published previews', () => {
@@ -597,6 +806,9 @@ describe('useUploadModalState', () => {
       state.handleFileInputChange({ target: input } as unknown as Event);
 
       await state.handleProcess();
+      await Promise.resolve();
+      await Promise.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 0));
 
       expect(uploadDraftImageMock).toHaveBeenCalled();
       expect(createDraftMock).toHaveBeenCalled();

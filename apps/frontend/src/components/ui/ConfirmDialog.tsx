@@ -37,9 +37,9 @@ function ConfirmDialog(props: ConfirmDialogProps) {
       case 'danger':
         return 'text-accent-red';
       case 'warning':
-        return 'text-accent-gold';
+        return 'text-accent-blue';
       default:
-        return 'text-accent-blue-green';
+        return 'text-accent-cyan';
     }
   };
 
@@ -48,7 +48,7 @@ function ConfirmDialog(props: ConfirmDialogProps) {
       case 'danger':
         return 'border-accent-red';
       case 'warning':
-        return 'border-accent-gold';
+        return 'border-accent-blue';
       default:
         return 'border-border';
     }

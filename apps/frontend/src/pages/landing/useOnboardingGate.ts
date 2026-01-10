@@ -1,10 +1,13 @@
 import { createEffect, createSignal } from 'solid-js';
 import type { UserProfile } from '@/types/auth';
 import type { AuthChangeEvent } from '@supabase/auth-js';
+import { getAccessToken } from '@/stores/auth';
+import { markOnboardingPrompted } from '@/lib/api/users';
 
 interface OnboardingGateOptions {
   user: () => { id: string; created_at?: string; last_sign_in_at?: string | null } | null;
   profile: () => UserProfile | null;
+  profileLoaded: () => boolean;
   initialized: () => boolean;
   authEvent: () => AuthChangeEvent | null;
 }
@@ -47,6 +50,7 @@ function markOnboardingSeen(userId: string): void {
 export function useOnboardingGate(options: OnboardingGateOptions): OnboardingGateState {
   const [showOnboardingModal, setShowOnboardingModal] = createSignal(false);
   const [onboardingDismissed, setOnboardingDismissed] = createSignal(false);
+  const [promptedThisSession, setPromptedThisSession] = createSignal(false);
 
   const isFirstSignIn = () => {
     const currentUser = options.user();
@@ -62,6 +66,16 @@ export function useOnboardingGate(options: OnboardingGateOptions): OnboardingGat
       return false;
     }
     return Math.abs(lastSignInMs - createdAtMs) <= FIRST_SIGN_IN_WINDOW_MS;
+  };
+
+  const markPrompted = async (): Promise<void> => {
+    const token = getAccessToken();
+    if (!token) return;
+    try {
+      await markOnboardingPrompted(token);
+    } catch {
+      // Best-effort: failing to persist should not block onboarding UI.
+    }
   };
 
   const handleOnboardingOpenChange = (open: boolean) => {
@@ -83,6 +97,11 @@ export function useOnboardingGate(options: OnboardingGateOptions): OnboardingGat
     if (!options.user()) {
       setShowOnboardingModal(false);
       setOnboardingDismissed(false);
+      setPromptedThisSession(false);
+      return;
+    }
+
+    if (!options.profileLoaded()) {
       return;
     }
 
@@ -108,14 +127,25 @@ export function useOnboardingGate(options: OnboardingGateOptions): OnboardingGat
     }
 
     const currentProfile = options.profile();
+    if (currentProfile?.onboarding_prompted_at) {
+      return;
+    }
+
     const needsProfile =
       !currentProfile?.display_name ||
       (currentProfile?.cities?.length ?? 0) === 0;
 
-    setShowOnboardingModal(needsProfile);
-    if (needsProfile) {
-      markOnboardingSeen(userId);
+    if (!needsProfile) {
+      return;
     }
+
+    if (!promptedThisSession()) {
+      setPromptedThisSession(true);
+      void markPrompted();
+    }
+
+    setShowOnboardingModal(true);
+    markOnboardingSeen(userId);
   });
 
   return {

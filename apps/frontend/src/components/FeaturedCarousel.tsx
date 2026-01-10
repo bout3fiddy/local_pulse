@@ -116,12 +116,7 @@ function FeaturedCarouselCard(props: FeaturedCarouselCardProps) {
       </div>
 
       <div class="featured-card-body">
-        <div class="featured-card-title-marquee">
-          <div class="featured-card-title-marquee-inner">
-            <h3 class="featured-card-title-item event-title-display">{props.detail?.event?.title ?? props.event.title}</h3>
-            <h3 class="featured-card-title-item event-title-display" aria-hidden="true">{props.detail?.event?.title ?? props.event.title}</h3>
-          </div>
-        </div>
+        <h3 class="featured-card-title event-title-display">{props.detail?.event?.title ?? props.event.title}</h3>
 
         <div class="featured-card-description">
           <Show

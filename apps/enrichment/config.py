@@ -48,7 +48,10 @@ class WorkerConfig:
     @param google_places_api_key: Google Places API key
     @param spotify_client_id: Spotify API client ID
     @param spotify_client_secret: Spotify API client secret
+    @param soundcloud_client_id: SoundCloud API client ID
+    @param soundcloud_client_secret: SoundCloud API client secret
     @param scraper_model: Cheap model for scraper consolidation
+    @param matcher_model: Model for context matcher gate (Spotify vs SoundCloud)
     @param compiler_max_tokens: Max tokens for compiler output
     @param scraper_max_tokens: Max tokens for scraper consolidation output
     @param vision_max_tokens: Max tokens for vision output
@@ -66,12 +69,15 @@ class WorkerConfig:
     openrouter_api_key: str | None = None
     text_model: str | None = None
     scraper_model: str | None = None
+    matcher_model: str | None = None
     multimodal_model: str | None = None
 
     # Optional enrichment API keys
     google_places_api_key: str | None = None
     spotify_client_id: str | None = None
     spotify_client_secret: str | None = None
+    soundcloud_client_id: str | None = None
+    soundcloud_client_secret: str | None = None
 
     # LLM output limits
     compiler_max_tokens: int = settings.compiler_max_tokens
@@ -89,6 +95,7 @@ class WorkerConfig:
     # Spotify API configuration
     spotify_max_retries: int = 3
     spotify_timeout_seconds: int = 30
+    soundcloud_timeout_seconds: int = 15
 
     def __post_init__(self) -> None:
         """Validate required configuration."""
@@ -114,6 +121,8 @@ class WorkerConfig:
         providers = []
         if self.spotify_client_id and self.spotify_client_secret:
             providers.append("spotify")
+        if self.soundcloud_client_id and self.soundcloud_client_secret:
+            providers.append("soundcloud")
         if self.google_places_api_key:
             providers.append("google_places")
         return providers
@@ -140,12 +149,16 @@ def load_config() -> WorkerConfig:
         openrouter_api_key=settings.openrouter_api_key,
         text_model=settings.text_model,
         scraper_model=settings.scraper_model,
+        matcher_model=settings.matcher_model,
         multimodal_model=settings.multimodal_model,
         google_places_api_key=settings.google_places_api_key,
         spotify_client_id=settings.spotify_client_id,
         spotify_client_secret=settings.spotify_client_secret,
+        soundcloud_client_id=settings.soundcloud_client_id,
+        soundcloud_client_secret=settings.soundcloud_client_secret,
         # Spotify API timeouts (configurable via environment)
         spotify_timeout_seconds=settings.spotify_timeout_seconds,
+        soundcloud_timeout_seconds=settings.soundcloud_timeout_seconds,
         # LLM output limits
         compiler_max_tokens=settings.compiler_max_tokens,
         scraper_max_tokens=settings.scraper_max_tokens,

@@ -38,6 +38,33 @@ const FILENAME_SEPARATOR_PATTERN = /[\\/]/;
 const FILENAME_SANITIZE_PATTERN = /[^a-zA-Z0-9._-]/g;
 const DEFAULT_UPLOAD_CONTENT_TYPE = 'application/octet-stream';
 
+function parseMetadataFromBackend(metadata: unknown): Record<string, unknown> | null {
+  if (!metadata) return null;
+  if (typeof metadata === 'object' && !Array.isArray(metadata)) {
+    return metadata as Record<string, unknown>;
+  }
+  if (typeof metadata === 'string') {
+    const trimmed = metadata.trim();
+    if (!trimmed || trimmed === '{}') return null;
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>;
+      }
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+function normalizeDraft(draft: Draft): Draft {
+  return {
+    ...draft,
+    metadata: parseMetadataFromBackend(draft.metadata),
+  };
+}
+
 function requireAccessToken(): string {
   const token = getAccessToken();
   if (!token) {
@@ -57,30 +84,34 @@ function sanitizeFilename(filename: string): string {
 
 export async function fetchDrafts(): Promise<Draft[]> {
   const token = requireAccessToken();
-  return api.get<Draft[]>('/drafts', {
+  const drafts = await api.get<Draft[]>('/drafts', {
     headers: buildAuthHeaders(token),
   });
+  return drafts.map(normalizeDraft);
 }
 
 export async function createDraft(input: DraftInput): Promise<Draft> {
   const token = requireAccessToken();
-  return api.post<Draft>('/drafts', input, {
+  const draft = await api.post<Draft>('/drafts', input, {
     headers: buildAuthHeaders(token),
   });
+  return normalizeDraft(draft);
 }
 
 export async function updateDraft(id: string, input: DraftInput): Promise<Draft> {
   const token = requireAccessToken();
-  return api.patch<Draft>(`/drafts/${id}`, input, {
+  const draft = await api.patch<Draft>(`/drafts/${id}`, input, {
     headers: buildAuthHeaders(token),
   });
+  return normalizeDraft(draft);
 }
 
 export async function retryDraft(id: string): Promise<Draft> {
   const token = requireAccessToken();
-  return api.post<Draft>(`/drafts/${id}/retry`, null, {
+  const draft = await api.post<Draft>(`/drafts/${id}/retry`, null, {
     headers: buildAuthHeaders(token),
   });
+  return normalizeDraft(draft);
 }
 
 export async function deleteDraft(id: string): Promise<void> {

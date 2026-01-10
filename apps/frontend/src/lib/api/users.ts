@@ -5,6 +5,7 @@ export interface UpdateProfileRequest {
   display_name: string;
   cities: string[];
   avatar_path?: string | null;
+  onboarding_prompted_at?: string | null;
 }
 
 export interface UpdateProfileResponse {
@@ -12,11 +13,16 @@ export interface UpdateProfileResponse {
   avatar_url: string | null;
   avatar_path?: string | null;
   cities: string[];
+  onboarding_prompted_at?: string | null;
 }
 
 export interface UploadAvatarResponse {
   avatar_path: string;
   avatar_url: string;
+}
+
+export interface OnboardingPromptResponse {
+  onboarding_prompted_at: string | null;
 }
 
 export async function updateUserProfile(
@@ -35,4 +41,11 @@ export async function uploadUserAvatar(
   const formData = new FormData();
   formData.append('file', file);
   return api.upload<UploadAvatarResponse>('/users/avatar', formData, { headers });
+}
+
+export async function markOnboardingPrompted(
+  token?: string
+): Promise<OnboardingPromptResponse> {
+  const headers = buildAuthHeaders(token);
+  return api.post<OnboardingPromptResponse>('/users/onboarding/prompted', undefined, { headers });
 }

@@ -205,6 +205,46 @@ class TestEntityEnrichmentRunner:
         assert enriched[0]["description"] == ""
 
     @pytest.mark.asyncio
+    async def test_enrich_entities_maps_soundcloud_data(self) -> None:
+        entity_cache = MagicMock()
+        entity_cache.get = AsyncMock(return_value=None)
+        entity_cache.is_fresh.return_value = False
+        entity_cache.increment_hit_count = AsyncMock()
+        entity_cache.parse_cached_data.return_value = {}
+        entity_cache.store = AsyncMock()
+
+        validator = MagicMock(spec=EntityValidator)
+        validator.has_useful_content.return_value = True
+
+        provider = MagicMock()
+        provider.provider_name = "soundcloud"
+        provider.enrich = AsyncMock(
+            return_value=EnrichmentData(
+                description="soundcloud bio",
+                provider_data={"url": "https://soundcloud.com/example"},
+                provider_name="soundcloud",
+            )
+        )
+
+        provider_registry = MagicMock(spec=EnrichmentProviderRegistry)
+        provider_registry.get_providers_for.return_value = [provider]
+
+        runner = EntityEnrichmentRunner(
+            entity_cache=entity_cache,
+            entity_validator=validator,
+            provider_registry=provider_registry,
+        )
+
+        entities = [{"name": "Artist", "entity_type": "musical_performer"}]
+
+        enriched, hits, misses = await runner.enrich_entities(entities, region="NL")
+
+        assert hits == 0
+        assert misses == 1
+        assert enriched[0]["soundcloud"]["url"] == "https://soundcloud.com/example"
+        assert enriched[0]["social_media"]["soundcloud"] == "https://soundcloud.com/example"
+
+    @pytest.mark.asyncio
     async def test_enrich_entities_keeps_other_providers_on_spotify_schema_error(self) -> None:
         entity_cache = MagicMock()
         entity_cache.get = AsyncMock(return_value=None)

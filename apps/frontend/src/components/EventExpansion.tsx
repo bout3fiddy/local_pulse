@@ -30,12 +30,32 @@ function EventExpansion(props: EventExpansionProps) {
   const [overrideDetail, setOverrideDetail] = createSignal<EventDetail | null>(null);
   const openedAt = Date.now();
 
-  const [eventDetail] = createResource(
-    () => (props.detail ? null : { id: props.event.poster_id, published: props.event.published }),
+  const [detailError, setDetailError] = createSignal<Error | null>(null);
+  const detailFetchKey = createMemo(() => {
+    if (props.detail) return null;
+    if (props.event.published === false) {
+      const token = getAccessToken();
+      if (!token) return null;
+      return { id: props.event.poster_id, token };
+    }
+    return { id: props.event.poster_id, token: undefined as string | undefined };
+  });
+  const [eventDetail, { refetch: refetchEventDetail }] = createResource(
+    () => detailFetchKey(),
     async (input) => {
       if (!input) return null;
-      const token = input.published === false ? getAccessToken() || undefined : undefined;
-      return fetchEventDetailCached(input.id, token);
+      const token = input.token;
+      try {
+        const detail = await fetchEventDetailCached(input.id, token);
+        setDetailError(null);
+        return detail;
+      } catch (err) {
+        setDetailError(err instanceof Error ? err : new Error('Failed to load event'));
+        return null;
+      }
+    },
+    {
+      initialValue: null,
     }
   );
   const resolvedDetail = createMemo(() => {
@@ -49,6 +69,7 @@ function EventExpansion(props: EventExpansionProps) {
     let cancelled = false;
     const posterId = props.event.poster_id;
 
+    setDetailError(null);
     if (isAuthenticated() && posterId) {
       const token = getAccessToken();
       if (!token) {
@@ -117,6 +138,14 @@ function EventExpansion(props: EventExpansionProps) {
   const resolvedVenueMapsUrl = createMemo(
     () => resolvedDetail()?.venue?.google_places?.google_maps_uri ?? props.event.venue_maps_url
   );
+  const resolvedVenueOverride = createMemo(() => {
+    const venue = resolvedDetail()?.venue;
+    if (!venue?.google_places) return undefined;
+    return {
+      name: venue.name ?? undefined,
+      googlePlaces: venue.google_places,
+    };
+  });
   const resolvedPulseScript = createMemo(
     () => resolvedDetail()?.poster?.compiled_pulse_script
   );
@@ -168,6 +197,12 @@ function EventExpansion(props: EventExpansionProps) {
     }
   };
 
+  const handleRetryDetail = () => {
+    setOverrideDetail(null);
+    setDetailError(null);
+    void refetchEventDetail();
+  };
+
   // Extract event type (e.g., "music", "comedy") from pulse script for poster badge
   const eventType = createMemo(() => {
     const script = resolvedPulseScript();
@@ -203,13 +238,13 @@ function EventExpansion(props: EventExpansionProps) {
               />
 
               <Show when={displayLocation()}>
-                <div class="absolute bottom-4 left-4 z-[2] px-4 py-2 font-mono text-sm font-bold uppercase tracking-wide bg-accent-gold text-bg-primary rounded shadow-soft-sm">
+                <div class="expansion-bottom-badge absolute bottom-4 left-4 z-[2] px-4 py-2 font-mono text-sm font-bold uppercase tracking-wide bg-accent-blue text-bg-primary rounded shadow-soft-sm">
                   <span>{displayLocation()}</span>
                 </div>
               </Show>
 
               <Show when={eventType()}>
-                <div class="absolute bottom-4 right-4 z-[2] px-4 py-2 font-mono text-sm font-bold uppercase tracking-wide bg-accent-blue-green text-bg-primary rounded shadow-soft-sm">
+                <div class="expansion-bottom-badge absolute bottom-4 right-4 z-[2] px-4 py-2 font-mono text-sm font-bold uppercase tracking-wide bg-accent-cyan text-bg-primary rounded shadow-soft-sm">
                   <span>{eventType()}</span>
                 </div>
               </Show>
@@ -220,10 +255,29 @@ function EventExpansion(props: EventExpansionProps) {
             <Show
               when={!detailLoading() && resolvedDetail()}
               fallback={
-                <div class="flex flex-col items-center justify-center py-20 gap-4">
-                  <Spinner size="md" />
-                  <div class="font-mono text-sm text-fg-tertiary tracking-widest">LOADING...</div>
-                </div>
+                <Show
+                  when={detailError()}
+                  fallback={
+                    <div class="flex flex-col items-center justify-center py-20 gap-4">
+                      <Spinner size="md" />
+                      <div class="font-mono text-sm text-fg-tertiary tracking-widest">LOADING...</div>
+                    </div>
+                  }
+                >
+                  <div class="flex flex-col items-center justify-center py-20 gap-6">
+                    <div class="font-mono text-sm text-fg-tertiary tracking-widest uppercase">
+                      Unable to load event details
+                    </div>
+                    <div class="flex items-center gap-3">
+                      <Button variant="ghost" size="sm" onClick={props.onClose}>
+                        Close
+                      </Button>
+                      <Button variant="action" size="sm" onClick={handleRetryDetail}>
+                        Retry
+                      </Button>
+                    </div>
+                  </div>
+                </Show>
               }
             >
               <div class="flex items-center justify-between mb-4">
@@ -278,6 +332,7 @@ function EventExpansion(props: EventExpansionProps) {
                   <PulseScriptRenderer
                     markdown={resolvedPulseScript()!}
                     venueMapsUrl={resolvedVenueMapsUrl() ?? undefined}
+                    venueOverride={resolvedVenueOverride()}
                   />
                 </Show>
               </div>

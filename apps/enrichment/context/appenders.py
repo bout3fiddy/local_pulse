@@ -72,7 +72,6 @@ def append_spotify_section(context_doc: str, entity_name: str, spotify_data: dic
         section_parts.append(f"Embed URL: {embed_url}")
     if genres:
         section_parts.append(f"Genres: {', '.join(genres)}")
-
     section_parts.append(f"Top Tracks:\n{tracks_text}")
 
     if follower_count > 0:
@@ -82,6 +81,69 @@ def append_spotify_section(context_doc: str, entity_name: str, spotify_data: dic
 
     section = "\n".join(section_parts)
     logger.debug("Appended Spotify section for %s: %s chars", entity_name, len(section))
+    return context_doc + section
+
+
+def append_soundcloud_section(
+    context_doc: str, entity_name: str, soundcloud_data: dict[str, Any]
+) -> str:
+    """Append SoundCloud enrichment data as a structured section."""
+    if not soundcloud_data:
+        logger.debug("No SoundCloud data to append for entity: %s", entity_name)
+        return context_doc
+
+    soundcloud_url = soundcloud_data.get("url", "")
+    embed = (
+        soundcloud_data.get("embed", {}) if isinstance(soundcloud_data.get("embed"), dict) else {}
+    )
+    embed_url = embed.get("url", "")
+
+    followers = soundcloud_data.get("followers_count", 0)
+    tracks = soundcloud_data.get("track_count", 0)
+    playlists = soundcloud_data.get("playlist_count", 0)
+    favorites = soundcloud_data.get("public_favorites_count", 0)
+    reposts = soundcloud_data.get("reposts_count", 0)
+    city = soundcloud_data.get("city", "")
+    country = soundcloud_data.get("country", "")
+    description = soundcloud_data.get("description", "")
+
+    top_tracks = soundcloud_data.get("top_tracks", [])
+    track_lines: list[str] = []
+    if isinstance(top_tracks, list):
+        for track in top_tracks[:MAX_TOP_TRACKS]:
+            track_name = track.get("title") or track.get("name") or "Unknown"
+            track_genre = track.get("genre") or ""
+            if track_genre:
+                track_lines.append(f"  - {track_name} (genre: {track_genre})")
+            else:
+                track_lines.append(f"  - {track_name}")
+
+    tracks_text = "\n".join(track_lines) if track_lines else "  (no top tracks available)"
+
+    section_parts = [f"\n\n=== SOUNDCLOUD: {entity_name} ==="]
+    if soundcloud_url:
+        section_parts.append(f"Profile URL: {soundcloud_url}")
+    if embed_url:
+        section_parts.append(f"Embed URL: {embed_url}")
+    if followers:
+        section_parts.append(f"Followers: {followers:,}")
+    if tracks:
+        section_parts.append(f"Tracks: {tracks}")
+    if playlists:
+        section_parts.append(f"Playlists: {playlists}")
+    if favorites:
+        section_parts.append(f"Favorites: {favorites}")
+    if reposts:
+        section_parts.append(f"Reposts: {reposts}")
+    if city or country:
+        section_parts.append(f"Location: {', '.join([p for p in [city, country] if p])}")
+    if description:
+        section_parts.append(f"Description: {description}")
+
+    section_parts.append(f"Top Tracks:\n{tracks_text}")
+
+    section = "\n".join(section_parts)
+    logger.debug("Appended SoundCloud section for %s: %s chars", entity_name, len(section))
     return context_doc + section
 
 
@@ -157,4 +219,5 @@ def append_enrichment_sections(
 
 
 ENRICHMENT_APPENDERS["spotify"] = append_spotify_section
+ENRICHMENT_APPENDERS["soundcloud"] = append_soundcloud_section
 ENRICHMENT_APPENDERS["google_places"] = append_google_places_section

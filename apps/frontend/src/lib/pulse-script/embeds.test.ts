@@ -1,11 +1,17 @@
 import { describe, it, expect } from 'vitest';
 import {
   buildSpotifyEmbedUrl,
+  buildSoundCloudEmbedUrl,
   detectEmbed,
   EMBED_PATTERNS,
+  normalizeSoundCloudUrl,
   normalizeSpotifyUrl,
+  renderSoundCloudEmbed,
   renderSpotifyEmbed,
   renderYouTubeEmbed,
+  SOUNDCLOUD_EMBED_PLACEHOLDER_LABEL,
+  SOUNDCLOUD_PLAYLIST_HEIGHT,
+  SOUNDCLOUD_TRACK_HEIGHT,
   SPOTIFY_COMPACT_HEIGHT,
   SPOTIFY_EMBED_PLACEHOLDER_LABEL,
   SPOTIFY_ENTITY_HEIGHT,
@@ -105,6 +111,13 @@ describe('detectEmbed', () => {
     expect(result?.type).toBe('soundcloud');
   });
 
+  it('detects SoundCloud embed URL', () => {
+    const result = detectEmbed('https://w.soundcloud.com/player/?url=https%3A%2F%2Fsoundcloud.com%2Fartist%2Ftrack');
+
+    expect(result).not.toBeNull();
+    expect(result?.type).toBe('soundcloud');
+  });
+
   it('detects Bandcamp URL', () => {
     const result = detectEmbed('https://artist.bandcamp.com');
 
@@ -116,6 +129,53 @@ describe('detectEmbed', () => {
     const result = detectEmbed('https://example.com/page');
 
     expect(result).toBeNull();
+  });
+});
+
+describe('buildSoundCloudEmbedUrl', () => {
+  it('returns embed URL for track permalink', () => {
+    const url = 'https://soundcloud.com/artist-name/track-name';
+    const result = buildSoundCloudEmbedUrl(url);
+
+    expect(result).toBe('https://w.soundcloud.com/player/?url=https%3A%2F%2Fsoundcloud.com%2Fartist-name%2Ftrack-name');
+  });
+
+  it('returns null for invalid SoundCloud URL', () => {
+    const result = buildSoundCloudEmbedUrl('https://example.com/not-soundcloud');
+    expect(result).toBeNull();
+  });
+});
+
+describe('normalizeSoundCloudUrl', () => {
+  it('normalizes SoundCloud embed URL to permalink', () => {
+    const url = 'https://w.soundcloud.com/player/?url=https%3A%2F%2Fsoundcloud.com%2Fartist%2Ftrack';
+    expect(normalizeSoundCloudUrl(url)).toBe('https://soundcloud.com/artist/track');
+  });
+
+  it('returns null for non-soundcloud URLs', () => {
+    expect(normalizeSoundCloudUrl('https://example.com')).toBeNull();
+  });
+});
+
+describe('renderSoundCloudEmbed', () => {
+  const testUrl = 'https://soundcloud.com/artist-name/track-name';
+
+  it('renders a SoundCloud embed placeholder', () => {
+    const result = renderSoundCloudEmbed(testUrl);
+    expect(result).toContain('expanded-soundcloud-embed');
+    expect(result).toContain('expanded-soundcloud-embed--deferred');
+    expect(result).toContain(SOUNDCLOUD_EMBED_PLACEHOLDER_LABEL);
+  });
+
+  it('renders playlist height for sets', () => {
+    const playlistUrl = 'https://soundcloud.com/artist-name/sets/live-set';
+    const result = renderSoundCloudEmbed(playlistUrl);
+    expect(result).toContain(`data-embed-height=\"${SOUNDCLOUD_PLAYLIST_HEIGHT}\"`);
+  });
+
+  it('uses track height for tracks', () => {
+    const result = renderSoundCloudEmbed(testUrl);
+    expect(result).toContain(`data-embed-height=\"${SOUNDCLOUD_TRACK_HEIGHT}\"`);
   });
 });
 

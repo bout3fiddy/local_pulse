@@ -77,6 +77,7 @@ The split happens at the browser boundary. Server-side stays Python (shared ecos
 - **Vision Analysis**: AI-powered poster theme, style, and atmosphere detection
 - **Entity Extraction**: Automatic identification of performers, venues, events, organizers
 - **Spotify Integration**: Music metadata (popularity, followers, genres, discography)
+- **SoundCloud Integration**: Artist metadata (followers, tracks, playlists, embeds)
 - **Google Places**: Venue enrichment (address, phone, ratings, hours)
 - **Google Knowledge Graph**: Structured entity information with relationships
 - **Social Media Discovery**: Automatic detection of Instagram, Facebook, Twitter, TikTok
@@ -150,6 +151,8 @@ GOOGLE_CSE_ID=your_cse_id
 GOOGLE_KG_API_KEY=your_google_kg_key
 SPOTIFY_CLIENT_ID=your_spotify_client_id
 SPOTIFY_CLIENT_SECRET=your_spotify_client_secret
+SOUNDCLOUD_CLIENT_ID=your_soundcloud_client_id
+SOUNDCLOUD_CLIENT_SECRET=your_soundcloud_client_secret
 
 # AI Models
 # Multimodal/vision model for poster analysis
@@ -383,6 +386,8 @@ All sensitive credentials are stored in Google Secret Manager:
 - `GOOGLE_KG_API_KEY`: Google Knowledge Graph API key
 - `SPOTIFY_CLIENT_ID`: Spotify client ID
 - `SPOTIFY_CLIENT_SECRET`: Spotify client secret
+- `SOUNDCLOUD_CLIENT_ID`: SoundCloud client ID
+- `SOUNDCLOUD_CLIENT_SECRET`: SoundCloud client secret
 - `TEXT_MODEL`: Text model for synthesis and compilation
 - `MULTIMODAL_MODEL`: Vision model for poster analysis
 
@@ -483,6 +488,7 @@ This launches Vite dev server on port 3000 with hot module replacement.
 - Reactive UI with SolidJS signals and stores
 - Client-side routing with lazy-loaded pages
 - Spotify embeds when available
+- SoundCloud embeds when available
 - Venue details with location data
 - Atmosphere and genre tags
 - Responsive design (mobile, tablet, desktop)

@@ -19,7 +19,13 @@ from apps.frontend.utils.search_blob import (
     parse_event_datetimes,
     safe_int,
 )
-from apps.shared.constants import DEFAULT_TZ, SPOTIFY_MIN_FOLLOWERS, SPOTIFY_MIN_POPULARITY
+from apps.shared.constants import (
+    DEFAULT_TZ,
+    SOUNDCLOUD_MIN_FOLLOWERS,
+    SOUNDCLOUD_MIN_TRACKS,
+    SPOTIFY_MIN_FOLLOWERS,
+    SPOTIFY_MIN_POPULARITY,
+)
 from apps.shared.entity_types import EntityType
 
 # Use configurable default timezone from constants
@@ -209,6 +215,31 @@ def _normalize_spotify_payload(spotify: Any, *, is_venue_or_event: bool) -> dict
     return spotify
 
 
+def _normalize_soundcloud_payload(
+    soundcloud: Any, *, is_venue_or_event: bool
+) -> dict[str, Any] | None:
+    if not isinstance(soundcloud, dict):
+        return None
+
+    soundcloud_url = soundcloud.get("url")
+    has_url = bool(soundcloud_url and isinstance(soundcloud_url, str) and soundcloud_url.strip())
+
+    top_tracks = soundcloud.get("top_tracks", [])
+    tracks_count = len(top_tracks) if isinstance(top_tracks, list) else 0
+
+    followers = safe_int(soundcloud.get("followers_count", 0), default=0)
+    track_count = safe_int(soundcloud.get("track_count", 0), default=0)
+
+    has_tracks = tracks_count >= SOUNDCLOUD_MIN_TRACKS or track_count >= SOUNDCLOUD_MIN_TRACKS
+    has_followers = followers >= SOUNDCLOUD_MIN_FOLLOWERS
+    has_valid_content = has_url or has_tracks or has_followers
+
+    if not has_valid_content or is_venue_or_event:
+        return None
+
+    return soundcloud
+
+
 def _normalize_search_blob(row: asyncpg.Record) -> dict[str, Any]:
     search_blob_raw = row.get("search_blob")
     search_blob = parse_json_field(search_blob_raw)
@@ -348,6 +379,11 @@ def _build_entities(entity_rows: list[asyncpg.Record]) -> list[Entity]:
             spotify_raw,
             is_venue_or_event=is_venue_or_event,
         )
+        soundcloud_raw = parse_json_field(row.get("soundcloud_text"))
+        soundcloud = _normalize_soundcloud_payload(
+            soundcloud_raw,
+            is_venue_or_event=is_venue_or_event,
+        )
 
         entities.append(
             Entity(
@@ -361,6 +397,7 @@ def _build_entities(entity_rows: list[asyncpg.Record]) -> list[Entity]:
                 social_media=social_media if isinstance(social_media, dict) else None,
                 google_places=google_places if isinstance(google_places, dict) else None,
                 spotify=spotify,
+                soundcloud=soundcloud,
                 google_kg=google_kg if isinstance(google_kg, dict) else None,
                 enriched_at=row.get("enriched_at"),
             )
