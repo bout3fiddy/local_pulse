@@ -1,7 +1,7 @@
 import type { Tokens, Renderer } from 'marked';
 import { escapeHtml, highlightNumbers, isCTA, isTagKey, KEY_VALUE_PATTERN, sanitizeUrl, EXTERNAL_LINK_REL } from './utils';
 import { detectEmbed, normalizeSoundCloudUrl, normalizeSpotifyUrl, renderSoundCloudEmbed, renderSpotifyEmbed, renderYouTubeEmbed, EMBED_PATTERNS, SOCIAL_PATTERNS, SOCIAL_ICONS } from './embeds';
-import { renderTags, renderInlineVenueCard } from './entities';
+import { renderTags, renderInlineVenueCard, type VenueInlineOverride } from './entities';
 
 type InlineParser = (tokens: Tokens.Generic[]) => string;
 type BlockParser = (tokens: Tokens.Generic[]) => string;
@@ -81,6 +81,7 @@ export interface RenderOptions {
    * - Uses native compact player (152px) with prev/next track controls
    */
   compact?: boolean;
+  venueOverride?: VenueInlineOverride;
 }
 
 export interface RenderContext {
@@ -162,7 +163,11 @@ function findSocialIcon(href: string, linkText: string): { label: string; icon: 
   return null;
 }
 
-function renderKeyValueList(items: Tokens.ListItem[], parseInline: InlineParser): string | null {
+function renderKeyValueList(
+  items: Tokens.ListItem[],
+  parseInline: InlineParser,
+  ctx: RenderContext
+): string | null {
   const keys = items.map(item => {
     const match = (item.text || '').match(KEY_VALUE_PATTERN);
     return match ? match[1].toLowerCase().trim() : '';
@@ -281,7 +286,7 @@ function renderKeyValueList(items: Tokens.ListItem[], parseInline: InlineParser)
         if (venueMatch) {
           const venueName = venueMatch[1];
           const address = venueMatch[2] ? venueMatch[2].trim() : null;
-          html += renderInlineVenueCard(venueName, address);
+          html += renderInlineVenueCard(venueName, address, ctx.options.venueOverride);
         } else {
           html += `
             <div class="expanded-info-row" data-field="venue">
@@ -375,9 +380,9 @@ function renderParagraph(token: Tokens.Paragraph, parseInline: InlineParser, ctx
   return `<div class="expanded-event-description${longClass}">${content}</div>`;
 }
 
-function renderList(token: Tokens.List, parseInline: InlineParser): string {
+function renderList(token: Tokens.List, parseInline: InlineParser, ctx: RenderContext): string {
   const { ordered, items } = token;
-  const keyValueHtml = renderKeyValueList(items, parseInline);
+  const keyValueHtml = renderKeyValueList(items, parseInline, ctx);
   if (keyValueHtml !== null) {
     return keyValueHtml;
   }
@@ -438,7 +443,7 @@ export function createRenderer(context?: RenderContext): Partial<Renderer> {
 
     list(this: { parser: { parseInline: InlineParser } }, token: Tokens.List): string {
       const parseInline = this.parser.parseInline.bind(this.parser);
-      return renderList(token, parseInline);
+      return renderList(token, parseInline, ctx);
     },
 
     listitem(this: { parser: { parseInline: InlineParser } }, token: Tokens.ListItem): string {

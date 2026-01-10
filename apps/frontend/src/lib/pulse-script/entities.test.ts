@@ -43,4 +43,42 @@ describe('pulse script entities', () => {
     expect(withoutAddress).toContain('VENUE');
     expect(withoutAddress).not.toContain('maps.google.com');
   });
+
+  it('prefers structured address components over inline heuristics', () => {
+    const html = renderInlineVenueCard(
+      'Melkweg',
+      'Lijnbaansgracht, Amsterdam, Netherlands',
+      {
+        name: 'Melkweg',
+        googlePlaces: {
+          addressComponents: [
+            { longText: 'Lijnbaansgracht', types: ['route'] },
+            { longText: 'Amsterdam', types: ['locality'] },
+            { longText: 'Netherlands', types: ['country'] },
+          ],
+        },
+      }
+    );
+
+    expect(html).toContain('MELKWEG');
+    expect(html).toContain('Lijnbaansgracht, Amsterdam, Netherlands');
+    expect(html).not.toContain('· Lijnbaansgracht');
+  });
+
+  it('uses google places address without inferring sub-venue when components are missing', () => {
+    const html = renderInlineVenueCard(
+      'Melkweg',
+      'Lijnbaansgracht, Amsterdam, Netherlands',
+      {
+        googlePlaces: {
+          address: 'Lijnbaansgracht 234, 1017 PH Amsterdam, Netherlands',
+          google_maps_uri: 'https://maps.google.com/?q=Melkweg',
+        },
+      }
+    );
+
+    expect(html).toContain('MELKWEG');
+    expect(html).toContain('Lijnbaansgracht 234, 1017 PH Amsterdam, Netherlands');
+    expect(html).not.toContain('· Lijnbaansgracht');
+  });
 });
