@@ -105,7 +105,7 @@ function DraftListItem(props: DraftListItemProps) {
               class="font-mono text-xs"
               classList={{
                 'text-fg-tertiary': status() === 'processing',
-                'text-accent-gold': status() === 'failed',
+                'text-accent-blue': status() === 'failed',
               }}
             >
               {status() === 'processing' && 'Processing…'}

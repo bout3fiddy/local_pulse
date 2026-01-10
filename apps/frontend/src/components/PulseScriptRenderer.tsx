@@ -76,7 +76,7 @@ const SOUNDCLOUD_INTERSECTION_OPTIONS: IntersectionObserverInit = {
   rootMargin: SOUNDCLOUD_INTERSECTION_ROOT_MARGIN,
   threshold: SOUNDCLOUD_INTERSECTION_THRESHOLD,
 };
-const ENTITY_HIGHLIGHT_CLASSES = ['ring-2', 'ring-accent-gold'] as const;
+const ENTITY_HIGHLIGHT_CLASSES = ['ring-2', 'ring-accent-blue'] as const;
 const ENTITY_HIGHLIGHT_TIMEOUT_MS = 2000;
 
 function isAllowedIframeSource(src: string): boolean {

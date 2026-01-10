@@ -45,7 +45,7 @@ function UploadFlow(props: UploadFlowProps) {
     <div class="flex flex-col h-full min-w-0">
       <Show when={STEP_TITLES[props.step]}>
         <div class="px-6 py-4 border-b border-border bg-bg-secondary/50">
-          <h3 class="font-mono text-sm font-bold uppercase tracking-wider text-accent-gold">
+          <h3 class="font-mono text-sm font-bold uppercase tracking-wider text-accent-blue">
             {STEP_TITLES[props.step]}
           </h3>
         </div>
