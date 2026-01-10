@@ -61,7 +61,7 @@ class SoundCloudTokenManager:
         return time.time() < (self._expires_at - TOKEN_EXPIRY_BUFFER_SECONDS)
 
     def _build_basic_auth_header(self) -> str:
-        raw = f"{self.client_id}:{self.client_secret}".encode("utf-8")
+        raw = f"{self.client_id}:{self.client_secret}".encode()
         encoded = base64.b64encode(raw).decode("ascii")
         return f"Basic {encoded}"
 
@@ -100,4 +100,3 @@ class SoundCloudTokenManager:
             self._expires_at = None
 
         return self._access_token
-

@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from apps.enrichment.extractors.base_extractor import BaseAPIExtractor
 from apps.enrichment.extractors.soundcloud_errors import (

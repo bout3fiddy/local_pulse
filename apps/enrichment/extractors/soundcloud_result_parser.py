@@ -89,4 +89,3 @@ class SoundCloudResultParser:
         if content_type == "playlist":
             return SOUNDCLOUD_OEMBED_DEFAULT_PLAYLIST_HEIGHT
         return SOUNDCLOUD_OEMBED_DEFAULT_TRACK_HEIGHT
-

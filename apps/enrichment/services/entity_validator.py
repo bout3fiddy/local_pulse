@@ -9,10 +9,10 @@ Handles all validation logic for enriched entities:
 """
 
 import re
-from urllib.parse import urlparse
 import unicodedata
 from difflib import SequenceMatcher
 from typing import Any
+from urllib.parse import urlparse
 
 from apps.shared.constants import (
     MIN_NAME_LENGTH_FOR_SUBSTRING,
@@ -209,7 +209,11 @@ class EntityValidator:
 
         entity_tokens = self._tokenize_artist_name(normalized_entity)
         soundcloud_tokens = self._tokenize_artist_name(normalized_soundcloud)
-        if entity_tokens and soundcloud_tokens and self._tokens_match(entity_tokens, soundcloud_tokens):
+        if (
+            entity_tokens
+            and soundcloud_tokens
+            and self._tokens_match(entity_tokens, soundcloud_tokens)
+        ):
             return True
 
         similarity = self._name_similarity(collapsed_entity, collapsed_soundcloud)
@@ -263,7 +267,9 @@ class EntityValidator:
             return False
         return bool(parsed.path and parsed.path.strip("/"))
 
-    def get_soundcloud_name_confidence(self, entity_name: str, soundcloud_name: str) -> dict[str, Any]:
+    def get_soundcloud_name_confidence(
+        self, entity_name: str, soundcloud_name: str
+    ) -> dict[str, Any]:
         if self.is_soundcloud_name_exact_match(entity_name, soundcloud_name):
             return {"label": "exact", "score": 1.0}
         if self.is_soundcloud_name_match(entity_name, soundcloud_name):

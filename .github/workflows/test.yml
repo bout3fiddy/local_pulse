@@ -33,9 +33,6 @@ jobs:
       - name: Run Ruff format check
         run: uv run ruff format --check .
 
-      - name: Run MyPy
-        run: uv run mypy apps/ || true
-
       - name: Run Vulture (dead code detection)
         run: uv run vulture apps/ --min-confidence 80 || true
 

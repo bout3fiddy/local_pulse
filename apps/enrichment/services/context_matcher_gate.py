@@ -98,9 +98,7 @@ class ContextMatcherGate:
         entity_name = entity.get("name", "Unknown")
         entity_type = entity.get("entity_type", "unknown")
         summaries, index_map = self._dedupe_candidates(candidates)
-        summarized = [
-            {"index": idx, "data": summary} for idx, summary in enumerate(summaries)
-        ]
+        summarized = [{"index": idx, "data": summary} for idx, summary in enumerate(summaries)]
 
         prompt = (
             "You are a strict context matcher. First infer the overarching context type "

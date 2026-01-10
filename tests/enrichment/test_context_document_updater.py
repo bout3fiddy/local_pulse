@@ -187,3 +187,46 @@ async def test_append_spotify_sections_uses_matcher_gate(monkeypatch: pytest.Mon
     assert "SPOTIFY_APPENDED" not in updated_doc
     assert "SOUNDCLOUD_APPENDED" in updated_doc
     assert count == 1
+
+
+@pytest.mark.asyncio
+async def test_append_spotify_sections_skips_headliner_when_gate_rejects_spotify(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    conn = AsyncMock()
+    gate = MatcherGateStub([1])
+    updater = ContextDocumentUpdater(DummyPool(conn), matcher_gate=gate)
+
+    monkeypatch.setattr(
+        updater_module,
+        "append_spotify_section",
+        lambda doc, name, data: doc + "\nSPOTIFY_APPENDED",
+    )
+    monkeypatch.setattr(
+        updater_module,
+        "append_soundcloud_section",
+        lambda doc, name, data: doc + "\nSOUNDCLOUD_APPENDED",
+    )
+
+    enriched_entities = [
+        {
+            "name": "Headliner",
+            "entity_type": "musical_performer",
+            "importance_score": 0.9,
+            "spotify": {"url": SPOTIFY_URL},
+            "soundcloud": {"url": SOUNDCLOUD_URL},
+            "spotify_candidates": [{"url": SPOTIFY_URL}],
+            "soundcloud_candidates": [{"url": SOUNDCLOUD_URL}],
+        }
+    ]
+
+    updated_doc, count = await updater.append_spotify_sections(
+        poster_id=POSTER_ID,
+        context_document=BASE_DOC,
+        enriched_entities=enriched_entities,
+    )
+
+    assert "SPOTIFY_APPENDED" not in updated_doc
+    assert "SOUNDCLOUD_APPENDED" in updated_doc
+    assert "=== HEADLINER ===" not in updated_doc
+    assert count == 1

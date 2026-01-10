@@ -215,7 +215,9 @@ def _normalize_spotify_payload(spotify: Any, *, is_venue_or_event: bool) -> dict
     return spotify
 
 
-def _normalize_soundcloud_payload(soundcloud: Any, *, is_venue_or_event: bool) -> dict[str, Any] | None:
+def _normalize_soundcloud_payload(
+    soundcloud: Any, *, is_venue_or_event: bool
+) -> dict[str, Any] | None:
     if not isinstance(soundcloud, dict):
         return None
 
