@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import sys
+import tempfile
 from typing import Literal
 
 from pydantic import AliasChoices, Field, computed_field
@@ -63,6 +64,7 @@ DEFAULT_MODEL_NAME = "mobilenet_v3_large"
 DEFAULT_EMBEDDING_DIM = 960
 DEFAULT_SIMILARITY_THRESHOLD = 0.90
 DEFAULT_TOP_N_SIMILAR = 20
+DEFAULT_MODEL_CACHE_DIR = os.path.join(tempfile.gettempdir(), "localpulse-model-cache")
 
 # Enrichment defaults.
 DEFAULT_TEXT_MODEL = "google/gemini-2.5-flash-preview-05-20"
@@ -581,6 +583,12 @@ class Settings(BaseSettings):
         DEFAULT_TOP_N_SIMILAR,
         description="Number of similar posters to return (>=1).",
         ge=1,
+    )
+    model_cache_dir: str = Field(
+        DEFAULT_MODEL_CACHE_DIR,
+        description="Writable directory for model weights and cache files.",
+        min_length=1,
+        validation_alias="MODEL_CACHE_DIR",
     )
     model_service_timeout_seconds: float = Field(
         60.0,

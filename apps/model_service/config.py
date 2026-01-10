@@ -18,6 +18,7 @@ class ModelServiceConfig:
     embedding_dim: int
     similarity_threshold: float
     top_n_similar: int
+    model_cache_dir: str
     database_url: str
     host: str
     port: int
@@ -28,6 +29,7 @@ class ModelServiceConfig:
         embedding_dim = settings.embedding_dim
         similarity_threshold = settings.sscd_threshold
         top_n_similar = settings.top_n_similar
+        model_cache_dir = settings.model_cache_dir
         database_url = settings.supabase_database_url or ""
         if settings.is_cloud_run and not database_url:
             raise ValueError("SUPABASE_DATABASE_URL environment variable is required in Cloud Run")
@@ -39,6 +41,7 @@ class ModelServiceConfig:
             embedding_dim=embedding_dim,
             similarity_threshold=similarity_threshold,
             top_n_similar=top_n_similar,
+            model_cache_dir=model_cache_dir,
             database_url=database_url,
             host=host,
             port=port,

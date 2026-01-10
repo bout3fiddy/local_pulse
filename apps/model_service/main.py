@@ -11,9 +11,12 @@ Endpoints:
 
 import asyncio
 import logging
+import os
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from pathlib import Path
 from typing import NoReturn
 
 import cv2
@@ -35,19 +38,53 @@ logger = logging.getLogger(__name__)
 config = load_config()
 extractor: MobileNetExtractor | None = None
 db_manager: DatabaseManager | None = None
+model_cache_paths: "ModelCachePaths | None" = None
 
 MAX_SIMILAR_RESULTS = 50
+
+
+@dataclass(frozen=True)
+class ModelCachePaths:
+    """Resolved model cache directories for runtime downloads."""
+
+    base_dir: str
+    torch_home: str
+    qr_weights_dir: str
+    xdg_cache_home: str
+
+
+def _configure_model_cache_dirs(base_dir: str) -> ModelCachePaths:
+    base_path = Path(base_dir)
+    torch_home = base_path / "torch"
+    qr_weights_dir = base_path / "qrdet"
+    xdg_cache_home = base_path / "xdg"
+
+    for path in (torch_home, qr_weights_dir, xdg_cache_home):
+        path.mkdir(parents=True, exist_ok=True)
+
+    os.environ.setdefault("TORCH_HOME", str(torch_home))
+    os.environ.setdefault("XDG_CACHE_HOME", str(xdg_cache_home))
+
+    return ModelCachePaths(
+        base_dir=str(base_path),
+        torch_home=str(torch_home),
+        qr_weights_dir=str(qr_weights_dir),
+        xdg_cache_home=str(xdg_cache_home),
+    )
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     """Application lifespan manager."""
-    global extractor, db_manager
+    global extractor, db_manager, model_cache_paths
 
     logger.info("Starting Model Service...")
     logger.info(f"   Model: {config.model_name}")
     logger.info(f"   Embedding dim: {config.embedding_dim}")
     logger.info(f"   Similarity threshold: {config.similarity_threshold}")
+
+    model_cache_paths = _configure_model_cache_dirs(config.model_cache_dir)
+    logger.info("   Model cache dir: %s", model_cache_paths.base_dir)
 
     # Initialize extractor (lazy loads model on first use)
     extractor = MobileNetExtractor(model_name=config.model_name)
@@ -158,7 +195,12 @@ def _decode_qr_sync(image_bytes: bytes) -> tuple[bool, str | None]:
         if image is None:
             return False, None
 
-        qreader = QReader()
+        weights_folder: str | None = None
+        if model_cache_paths:
+            weights_folder = model_cache_paths.qr_weights_dir
+            os.makedirs(weights_folder, exist_ok=True)
+
+        qreader = QReader(weights_folder=weights_folder) if weights_folder else QReader()
         result = qreader.detect_and_decode(image=image)
 
         url = result[0] if result and result[0] else None

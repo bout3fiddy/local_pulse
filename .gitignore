@@ -191,3 +191,5 @@ scripts/sandbox
 .worktrees/
 session-*.md
 .semsearch/
+
+.gcloud/
