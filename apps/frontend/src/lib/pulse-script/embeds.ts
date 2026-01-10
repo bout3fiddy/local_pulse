@@ -145,6 +145,7 @@ export const SOCIAL_PATTERNS: Record<string, RegExp> = {
   youtube: /youtube\.com|youtu\.be/,
   soundcloud: /soundcloud\.com/,
   bandcamp: /bandcamp\.com/,
+  tiktok: /tiktok\.com/,
 };
 
 /** Icon paths for social platforms - use these with <img> tags */
@@ -156,5 +157,6 @@ export const SOCIAL_ICONS: Record<string, string> = {
   youtube: '/icons/social/youtube.svg',
   soundcloud: '/icons/social/soundcloud.svg',
   bandcamp: '/icons/social/bandcamp.svg',
+  tiktok: '/icons/social/tiktok.svg',
   website: '/icons/social/website.svg',
 };

@@ -85,6 +85,7 @@ def _build_poster_summary(
         "venue_city": search_blob.get("venue_city") if search_blob else None,
         "event_date": event_date,
         "status": row["status"],
+        "published": row.get("published", True),
         "created_at": row["created_at"].isoformat() if row["created_at"] else None,
     }
 

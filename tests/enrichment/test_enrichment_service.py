@@ -336,12 +336,20 @@ class TestEnrichmentServiceMarkFailed:
         """mark_failed should update poster status in database."""
         await enrichment_service.mark_failed("test-poster-123", "Test error message")
 
-        mock_db_pool._mock_conn.execute.assert_called_once()
-        call_args = mock_db_pool._mock_conn.execute.call_args
-        assert "UPDATE posters" in call_args[0][0]
-        assert "status = 'failed'" in call_args[0][0]
-        assert call_args[0][1] == "test-poster-123"
-        assert call_args[0][2] == "Test error message"
+        call_args_list = mock_db_pool._mock_conn.execute.call_args_list
+        assert len(call_args_list) == 2
+
+        poster_call = call_args_list[0]
+        assert "UPDATE posters" in poster_call[0][0]
+        assert "status = 'failed'" in poster_call[0][0]
+        assert poster_call[0][1] == "test-poster-123"
+        assert poster_call[0][2] == "Test error message"
+
+        draft_call = call_args_list[1]
+        assert "UPDATE poster_drafts" in draft_call[0][0]
+        assert draft_call[0][1] == "test-poster-123"
+        assert draft_call[0][2] == "failed"
+        assert draft_call[0][3] == "Test error message"
 
     @pytest.mark.asyncio
     async def test_mark_failed_truncates_long_error(
@@ -352,8 +360,9 @@ class TestEnrichmentServiceMarkFailed:
 
         await enrichment_service.mark_failed("test-poster-123", long_error)
 
-        call_args = mock_db_pool._mock_conn.execute.call_args
-        assert len(call_args[0][2]) == 500
+        call_args_list = mock_db_pool._mock_conn.execute.call_args_list
+        assert len(call_args_list[0][0][2]) == 500
+        assert len(call_args_list[1][0][3]) == 500
 
     @pytest.mark.asyncio
     async def test_mark_failed_raises_on_db_error(

@@ -1,7 +1,7 @@
 import { Show, createSignal, createResource, createMemo } from 'solid-js';
 import type { Draft } from '@lib/api/drafts';
 import { getDraftImageUrl } from '@lib/api/drafts';
-import { ConfirmDialog } from '@/components/ui';
+import { Button, ConfirmDialog } from '@/components/ui';
 import { formatShortDate } from '@/utils/date';
 
 interface DraftListItemProps {
@@ -51,7 +51,6 @@ function DraftListItem(props: DraftListItemProps) {
   const isFailed = () => status() === 'failed';
   const isProcessing = () => status() === 'processing';
   const hasImage = () => !!props.draft.image_storage_path;
-  const errorMessage = () => (props.draft as any).error_message ?? null;
 
   return (
     <>
@@ -60,7 +59,7 @@ function DraftListItem(props: DraftListItemProps) {
         tabIndex={0}
         onClick={props.onClick}
         onKeyDown={(e) => e.key === 'Enter' && props.onClick()}
-        class="w-full flex items-center gap-3 p-3 text-left transition-all border-l-2 cursor-pointer"
+        class="w-full flex items-start gap-3 p-3 text-left transition-all border-l-2 cursor-pointer"
         classList={{
           'bg-accent-green/15 border-accent-green': isReady(),
           'bg-accent-green/20 border-accent-green': props.isSelected && isReady(),
@@ -94,7 +93,7 @@ function DraftListItem(props: DraftListItemProps) {
           </Show>
         </div>
 
-        <div class="flex-1 min-w-0">
+        <div class="flex-1 min-w-0 flex flex-col gap-1">
           <p class="font-mono text-sm text-fg-primary truncate">
             {draftTitle()}
           </p>
@@ -102,14 +101,15 @@ function DraftListItem(props: DraftListItemProps) {
             {formatShortDate(props.draft.updated_at)}
           </p>
           <Show when={status() === 'processing' || status() === 'failed'}>
-            <p class="font-mono text-2xs text-fg-tertiary">
+            <p
+              class="font-mono text-xs"
+              classList={{
+                'text-fg-tertiary': status() === 'processing',
+                'text-accent-gold': status() === 'failed',
+              }}
+            >
               {status() === 'processing' && 'Processing…'}
-              {status() === 'failed' && 'Failed · retry or delete'}
-            </p>
-          </Show>
-          <Show when={isFailed() && errorMessage()}>
-            <p class="font-mono text-2xs text-accent-red line-clamp-2">
-              {errorMessage()}
+              {status() === 'failed' && 'Needs retry'}
             </p>
           </Show>
         </div>
@@ -125,16 +125,16 @@ function DraftListItem(props: DraftListItemProps) {
           </svg>
         </button>
         <Show when={isFailed() && props.onRetry}>
-          <button
-            type="button"
+          <Button
+            variant="warning"
+            size="sm"
             onClick={(e) => {
               e.stopPropagation();
               props.onRetry?.();
             }}
-            class="px-2 py-1 text-2xs font-mono bg-accent-red/10 text-accent-red border border-accent-red/40 hover:bg-accent-red/15 transition-colors"
           >
             Retry
-          </button>
+          </Button>
         </Show>
       </div>
 

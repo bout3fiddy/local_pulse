@@ -14,6 +14,7 @@ import { fetchEventDetailCached } from '@/lib/cache/eventDetails';
 import type { EventSummary } from '@/types/event';
 import { useMobile } from '@/hooks/useMobile';
 import { revokeObjectUrl } from '@/utils/objectUrl';
+import { dispatchPosterPublished } from '@/utils/posterEvents';
 import {
   closeEventHash,
   createEventSummaryFromDetail,
@@ -138,14 +139,14 @@ function buildDraftState(draft: Draft, previewUrl: string | null): UploadState {
     urls: parseUrlsFromBackend(draft.urls),
     ticketUrl: draft.ticket_url ?? '',
     locationHint: draft.location_hint ?? '',
-  venuePlaceId: null,
-  extraContext: draft.extra_context ?? '',
-  draftId: draft.id,
-  imageStoragePath: draft.image_storage_path,
-  draftStatus: (draft as any).status ?? null,
-  draftError: (draft as any).error_message ?? null,
-  draftMetadata: (draft as any).metadata ?? null,
-};
+    venuePlaceId: null,
+    extraContext: draft.extra_context ?? '',
+    draftId: draft.id,
+    imageStoragePath: draft.image_storage_path,
+    draftStatus: (draft as any).status ?? null,
+    draftError: (draft as any).error_message ?? null,
+    draftMetadata: (draft as any).metadata ?? null,
+  };
 }
 
 export function useUploadModalState(props: UploadModalProps): UploadModalState {
@@ -162,6 +163,7 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
   const [previewDraftId, setPreviewDraftId] = createSignal<string | null>(null);
   const [draftsExpanded, setDraftsExpanded] = createSignal(true);
   const [publishedExpanded, setPublishedExpanded] = createSignal(false);
+  let knownPublishedPosterIds: Set<string> | null = null;
 
   const {
     drafts,
@@ -397,13 +399,37 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
   };
 
   const handleRetryDraft = async (draftId: string) => {
+    const token = getAccessToken();
+    if (!token) {
+      showError('Please sign in to retry this draft');
+      return;
+    }
+
     try {
-      await retryDraft(draftId);
-      if (state().draftId === draftId) {
+      const retriedDraft = await retryDraft(draftId);
+      const currentState = state();
+
+      if (currentState.draftId === draftId) {
         setState((prev) => ({ ...prev, draftStatus: 'processing', draftError: null }));
       }
+
       refetchDrafts();
       showInfo('Retrying draft processing');
+
+      let previewUrl = currentState.draftId === draftId ? currentState.previewUrl : null;
+      if (!previewUrl) {
+        if (!retriedDraft.image_storage_path) {
+          showError('Draft image missing. Please re-upload to retry.');
+          return;
+        }
+        previewUrl = await getDraftImageUrl(draftId);
+      }
+
+      const retryState = buildDraftState(retriedDraft, previewUrl);
+      retryState.draftStatus = 'processing';
+      retryState.draftError = null;
+
+      void startBackgroundUpload(draftId, token, retryState);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to retry draft';
       showError(message);
@@ -497,9 +523,13 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
    * This uploads the poster and polls for status updates.
    * Since we're not waiting, the user can close the modal.
    */
-  const startBackgroundUpload = async (draftId: string, token: string) => {
+  const startBackgroundUpload = async (
+    draftId: string,
+    token: string,
+    uploadState: UploadState | null = null
+  ) => {
     try {
-      const currentState = state();
+      const currentState = uploadState ?? state();
       const imageBlob = await resolveUploadImageBlob(currentState, {
         previewErrorMessage: 'Failed to fetch draft image',
       });
@@ -536,7 +566,9 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
       // Best effort status update
       try {
         await updateDraft(draftId, { status: 'failed', error_message: message });
-        setState((prev) => ({ ...prev, draftStatus: 'failed', draftError: message }));
+        if (state().draftId === draftId) {
+          setState((prev) => ({ ...prev, draftStatus: 'failed', draftError: message }));
+        }
       } catch {
         /* ignore secondary failure */
       }
@@ -602,6 +634,30 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
     return posters
       .filter((poster) => poster.published === true)
       .filter((poster) => !deleted.has(poster.poster_id));
+  });
+
+  createEffect(() => {
+    if (!props.open) {
+      knownPublishedPosterIds = null;
+      return;
+    }
+
+    if (publishedPosters.loading) {
+      return;
+    }
+
+    const currentIds = new Set(visiblePublishedPosters().map((poster) => poster.poster_id));
+    const previousIds = knownPublishedPosterIds;
+
+    if (previousIds) {
+      currentIds.forEach((posterId) => {
+        if (!previousIds.has(posterId)) {
+          dispatchPosterPublished(posterId);
+        }
+      });
+    }
+
+    knownPublishedPosterIds = currentIds;
   });
 
   return {
