@@ -347,6 +347,7 @@ class SpotifyEnrichmentProvider:
             )
 
         payload = {
+            "id": basic_artist.get("id", ""),
             "url": spotify_url,
             "uri": basic_artist.get("uri", ""),
             "genres": basic_artist.get("genres", []),

@@ -53,7 +53,7 @@ class ProfileRepository:
                 ON CONFLICT (id) DO UPDATE SET
                     email = $2,
                     display_name = COALESCE($3, user_profiles.display_name),
-                    onboarding_prompted_at = COALESCE(user_profiles.onboarding_prompted_at, $4),
+                    onboarding_prompted_at = COALESCE($4, user_profiles.onboarding_prompted_at),
                     updated_at = now()
                 RETURNING *
             """
@@ -71,7 +71,7 @@ class ProfileRepository:
                     email = $2,
                     display_name = COALESCE($3, user_profiles.display_name),
                     avatar_url = $4,
-                    onboarding_prompted_at = COALESCE(user_profiles.onboarding_prompted_at, $5),
+                    onboarding_prompted_at = COALESCE($5, user_profiles.onboarding_prompted_at),
                     updated_at = now()
                 RETURNING *
             """

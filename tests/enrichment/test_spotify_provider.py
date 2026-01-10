@@ -16,6 +16,7 @@ def test_spotify_payload_includes_match_score_and_confidence() -> None:
     payload = provider._build_spotify_payload(
         "https://open.spotify.com/artist/123",
         {
+            "id": "spotify123",
             "name": "Safiya Bashir",
             "followers": {"total": 2500},
             "popularity": 42,
@@ -24,6 +25,7 @@ def test_spotify_payload_includes_match_score_and_confidence() -> None:
         "Safiya Bashir",
     )
 
+    assert payload["id"] == "spotify123"
     assert payload["match_confidence"] == "exact"
     assert "match_score" in payload
     assert 0.0 <= payload["match_score"] <= 1.0
