@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -40,6 +41,7 @@ async def test_lifespan_initializes_and_closes_database() -> None:
         similarity_threshold=SIMILARITY_THRESHOLD,
         database_url=DATABASE_URL,
         top_n_similar=TOP_N,
+        model_cache_dir="/tmp/test-model-cache",
     )
 
     with (
@@ -62,6 +64,7 @@ async def test_lifespan_skips_database_when_missing_url() -> None:
         similarity_threshold=SIMILARITY_THRESHOLD,
         database_url=None,
         top_n_similar=TOP_N,
+        model_cache_dir="/tmp/test-model-cache",
     )
 
     with (
@@ -82,8 +85,15 @@ def test_build_qr_response_uses_processing_time() -> None:
     assert response.processing_time == END_TIME - START_TIME
 
 
-def test_decode_qr_sync_returns_false_when_image_missing() -> None:
+def test_decode_qr_sync_returns_false_when_image_missing(tmp_path: Path) -> None:
     stub_qreader = SimpleNamespace(QReader=MagicMock())
+    model_main.model_cache_paths = model_main.ModelCachePaths(
+        base_dir=str(tmp_path),
+        torch_home=str(tmp_path / "torch"),
+        qr_weights_dir=str(tmp_path / "qrdet"),
+        xdg_cache_home=str(tmp_path / "xdg"),
+    )
+    (tmp_path / "qrdet").mkdir(parents=True, exist_ok=True)
 
     with (
         patch.dict(sys.modules, {"qreader": stub_qreader}),
@@ -95,10 +105,17 @@ def test_decode_qr_sync_returns_false_when_image_missing() -> None:
     assert url is None
 
 
-def test_decode_qr_sync_returns_url_when_detected() -> None:
+def test_decode_qr_sync_returns_url_when_detected(tmp_path: Path) -> None:
     qreader = MagicMock()
     qreader.detect_and_decode.return_value = [DECODED_URL]
     stub_qreader = SimpleNamespace(QReader=MagicMock(return_value=qreader))
+    model_main.model_cache_paths = model_main.ModelCachePaths(
+        base_dir=str(tmp_path),
+        torch_home=str(tmp_path / "torch"),
+        qr_weights_dir=str(tmp_path / "qrdet"),
+        xdg_cache_home=str(tmp_path / "xdg"),
+    )
+    (tmp_path / "qrdet").mkdir(parents=True, exist_ok=True)
 
     with (
         patch.dict(sys.modules, {"qreader": stub_qreader}),
@@ -108,6 +125,7 @@ def test_decode_qr_sync_returns_url_when_detected() -> None:
 
     assert success is True
     assert url == DECODED_URL
+    stub_qreader.QReader.assert_called_once_with(weights_folder=str(tmp_path / "qrdet"))
 
 
 @pytest.mark.asyncio
