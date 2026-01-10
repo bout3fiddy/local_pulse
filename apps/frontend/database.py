@@ -5,8 +5,8 @@ Database access layer.
 """
 
 import logging
-from datetime import datetime
 from collections.abc import Mapping
+from datetime import datetime
 from typing import Any
 
 import asyncpg

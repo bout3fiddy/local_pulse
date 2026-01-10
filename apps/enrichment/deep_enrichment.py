@@ -40,8 +40,8 @@ import asyncpg
 from apps.enrichment.config import WorkerConfig
 from apps.enrichment.core.base_processor import BaseEnrichmentProcessor
 from apps.enrichment.core.openrouter import OpenRouterClient
-from apps.enrichment.extractors.spotify_extractor import SpotifyExtractor
 from apps.enrichment.extractors.soundcloud_extractor import SoundCloudExtractor
+from apps.enrichment.extractors.spotify_extractor import SpotifyExtractor
 from apps.enrichment.protocols import EnrichmentProviderRegistry
 from apps.enrichment.services.context_document_updater import ContextDocumentUpdater
 from apps.enrichment.services.context_matcher_gate import ContextMatcherGate
@@ -56,10 +56,10 @@ from apps.enrichment.services.non_music_providers import (
     WebsiteMetadataEnrichmentProvider,
     WikipediaEnrichmentProvider,
 )
+from apps.enrichment.services.soundcloud_provider import SoundCloudEnrichmentProvider
 from apps.enrichment.services.spotify_provider import (
     SpotifyEnrichmentProvider,  # Used in _create_default_registry
 )
-from apps.enrichment.services.soundcloud_provider import SoundCloudEnrichmentProvider
 from apps.shared.constants import MIN_CITY_NAME_LENGTH, UNKNOWN_REGION
 from apps.shared.entity_types import EntityType, PosterResultBase
 

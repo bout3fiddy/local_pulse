@@ -310,8 +310,6 @@ class EntityEnrichmentRunner:
                 enriched["social_media"]["soundcloud"] = url
         elif result.provider_name == "bandcamp":
             enriched["social_media"]["bandcamp"] = result.provider_data
-        elif result.provider_name == "soundcloud":
-            enriched["social_media"]["soundcloud"] = result.provider_data
         elif result.provider_name == "instagram":
             url = result.provider_data.get("url")
             if url:

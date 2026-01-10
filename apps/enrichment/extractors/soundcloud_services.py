@@ -112,7 +112,9 @@ class SoundCloudProfileScorer:
         return min(value / scale, 1.0)
 
     def compute_engagement_score(self, profile: dict[str, Any]) -> float:
-        followers = self._normalize_value(profile.get("followers_count"), SOUNDCLOUD_FOLLOWERS_SCALE)
+        followers = self._normalize_value(
+            profile.get("followers_count"), SOUNDCLOUD_FOLLOWERS_SCALE
+        )
         tracks = self._normalize_value(profile.get("track_count"), SOUNDCLOUD_TRACKS_SCALE)
         playlists = self._normalize_value(profile.get("playlist_count"), SOUNDCLOUD_PLAYLISTS_SCALE)
         favorites = self._normalize_value(
@@ -139,7 +141,9 @@ class SoundCloudQueryService:
     client: SoundCloudClient
     parser: SoundCloudResultParser
 
-    def _validate_response(self, model: type[TModel], payload: dict[str, Any], *, context: str) -> TModel:
+    def _validate_response(
+        self, model: type[TModel], payload: dict[str, Any], *, context: str
+    ) -> TModel:
         try:
             return model.model_validate(payload)
         except ValidationError as exc:

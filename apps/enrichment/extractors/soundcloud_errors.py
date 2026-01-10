@@ -15,4 +15,3 @@ class SoundCloudRequestError(SoundCloudAPIError):
 
 class SoundCloudResponseError(SoundCloudAPIError):
     """Raised when SoundCloud API response schema is invalid."""
-

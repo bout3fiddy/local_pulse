@@ -93,7 +93,9 @@ def append_soundcloud_section(
         return context_doc
 
     soundcloud_url = soundcloud_data.get("url", "")
-    embed = soundcloud_data.get("embed", {}) if isinstance(soundcloud_data.get("embed"), dict) else {}
+    embed = (
+        soundcloud_data.get("embed", {}) if isinstance(soundcloud_data.get("embed"), dict) else {}
+    )
     embed_url = embed.get("url", "")
 
     followers = soundcloud_data.get("followers_count", 0)

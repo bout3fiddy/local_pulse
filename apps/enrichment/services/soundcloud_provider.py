@@ -199,7 +199,9 @@ class SoundCloudEnrichmentProvider:
             provider_name=self.provider_name,
         )
 
-    def _find_best_match(self, users: list[dict[str, Any]], entity_name: str) -> dict[str, Any] | None:
+    def _find_best_match(
+        self, users: list[dict[str, Any]], entity_name: str
+    ) -> dict[str, Any] | None:
         if not users:
             return None
 
@@ -273,9 +275,9 @@ class SoundCloudEnrichmentProvider:
         *,
         source: str,
         top_tracks: list[dict[str, Any]] | None = None,
-        poster_id: str | None,
-        run_id: str | None,
-        stage: str | None,
+        _poster_id: str | None,
+        _run_id: str | None,
+        _stage: str | None,
     ) -> dict[str, Any]:
         profile = user
         if isinstance(user.get("user"), dict):
@@ -286,10 +288,7 @@ class SoundCloudEnrichmentProvider:
         profile_name = full_name or username or entity_name
 
         permalink_url = (
-            profile.get("permalink_url")
-            or user.get("permalink_url")
-            or user.get("url")
-            or ""
+            profile.get("permalink_url") or user.get("permalink_url") or user.get("url") or ""
         )
         if not permalink_url:
             permalink = profile.get("permalink") or user.get("permalink")

@@ -58,7 +58,9 @@ class ProfileRepository:
                 RETURNING *
             """
             async with self._pool.acquire() as conn:
-                row = await conn.fetchrow(query, user_id, email, display_name, onboarding_prompted_at)
+                row = await conn.fetchrow(
+                    query, user_id, email, display_name, onboarding_prompted_at
+                )
                 return dict(row)
         else:
             # Explicitly set avatar_url (can be None to clear or string to set)

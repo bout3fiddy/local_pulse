@@ -62,10 +62,9 @@ class ContextDocumentUpdater:
             allowed_indexes: list[int] | None = None
             if spotify_candidates and soundcloud_candidates and self._matcher_gate is not None:
                 try:
-                    candidate_bundle = (
-                        [{"provider": "spotify", "payload": c} for c in spotify_candidates]
-                        + [{"provider": "soundcloud", "payload": c} for c in soundcloud_candidates]
-                    )
+                    candidate_bundle = [
+                        {"provider": "spotify", "payload": c} for c in spotify_candidates
+                    ] + [{"provider": "soundcloud", "payload": c} for c in soundcloud_candidates]
                     allowed_indexes = await self._matcher_gate.match_candidates(
                         context_document=updated_context_doc,
                         entity=entity,
@@ -77,11 +76,13 @@ class ContextDocumentUpdater:
                     allowed_indexes = []
 
             if spotify_candidates and allowed_indexes is not None:
+                allowed_spotify_candidates: list[dict[str, Any]] = []
                 for idx in allowed_indexes:
                     if idx < 0:
                         continue
                     if idx < len(spotify_candidates):
                         candidate = spotify_candidates[idx]
+                        allowed_spotify_candidates.append(candidate)
                         updated_context_doc = append_spotify_section(
                             updated_context_doc,
                             entity_name,
@@ -105,7 +106,7 @@ class ContextDocumentUpdater:
                     and str(entity.get("name")).strip().lower()
                     == str(headliner_name).strip().lower()
                 ):
-                    for candidate in spotify_candidates:
+                    for candidate in allowed_spotify_candidates:
                         if candidate.get("url"):
                             headliner_spotify_url = candidate.get("url")
                             break
