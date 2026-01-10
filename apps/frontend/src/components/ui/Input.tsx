@@ -44,7 +44,7 @@ function Input(props: InputProps): JSX.Element {
 
   const inputClasses = () => {
     const base = 'w-full px-4 py-3 font-mono text-sm bg-bg-secondary border rounded text-fg-primary placeholder:text-fg-tertiary focus:outline-none transition-colors';
-    const borderClass = hasError() ? 'border-accent-red focus:border-accent-red' : 'border-border focus:border-accent-gold';
+    const borderClass = hasError() ? 'border-accent-red focus:border-accent-red' : 'border-border focus:border-accent-blue';
     const custom = local.class ?? '';
     return `${base} ${borderClass} ${custom}`.trim();
   };

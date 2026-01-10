@@ -103,7 +103,7 @@ function UploadModal(props: UploadModalProps) {
                       </Show>
 
                       <Show when={modal.showContent()}>
-                        <div class="flex-1 overflow-hidden">
+                        <div class="flex-1 overflow-hidden min-w-0">
                           <UploadFlow
                             step={modal.step()}
                             state={modal.state()}
@@ -130,9 +130,6 @@ function UploadModal(props: UploadModalProps) {
                       <Show when={!modal.showContent() && !modal.isMobile()}>
                         <UploadModalEmptyState onNewUpload={modal.handleNewUpload} />
                       </Show>
-
-                      {/* Full-width footer border line */}
-                      <div class="absolute bottom-[58px] left-0 right-0 border-t border-border pointer-events-none" />
                     </div>
                   </Suspense>
                 </Show>

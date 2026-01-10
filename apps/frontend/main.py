@@ -80,7 +80,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             "script-src 'self' https://cdnjs.cloudflare.com https://unpkg.com https://apis.google.com https://maps.googleapis.com https://cdn.jsdelivr.net; "
             "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com; "
             f"img-src {img_src}; "
-            "frame-src https://open.spotify.com https://accounts.google.com https://*.supabase.co; "
+            "frame-src https://open.spotify.com https://w.soundcloud.com https://soundcloud.com https://accounts.google.com https://*.supabase.co; "
             f"connect-src {connect_src} https://cdnjs.cloudflare.com https://maps.googleapis.com https://cdn.jsdelivr.net; "
             "font-src 'self' https://fonts.gstatic.com;"
         )

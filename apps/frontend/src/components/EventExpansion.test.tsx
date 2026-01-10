@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@solidjs/testing-library';
+import { render, screen, waitFor, fireEvent } from '@solidjs/testing-library';
 import type { JSX } from 'solid-js';
 import { createSignal } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,6 +8,9 @@ import EventExpansion from './EventExpansion';
 const checkCanEditMock = vi.fn();
 const fetchEventDetailMock = vi.fn();
 let shouldTriggerSave = false;
+const fetchEventDetailCachedMock = vi.fn();
+const getCachedEventDetailMock = vi.fn();
+const setCachedEventDetailMock = vi.fn();
 
 vi.mock('@/lib/api', () => ({
   checkCanEdit: (...args: unknown[]) => checkCanEditMock(...args),
@@ -22,6 +25,12 @@ vi.mock('@/stores/auth', () => ({
     isAuthenticated: () => true,
   }),
   getAccessToken: () => 'token-123',
+}));
+
+vi.mock('@/lib/cache/eventDetails', () => ({
+  fetchEventDetailCached: (...args: unknown[]) => fetchEventDetailCachedMock(...args),
+  getCachedEventDetail: (...args: unknown[]) => getCachedEventDetailMock(...args),
+  setCachedEventDetail: (...args: unknown[]) => setCachedEventDetailMock(...args),
 }));
 
 vi.mock('@/components/LikeButton', () => ({
@@ -155,6 +164,11 @@ describe('EventExpansion', () => {
     checkCanEditMock.mockReset();
     fetchEventDetailMock.mockReset();
     shouldTriggerSave = false;
+    checkCanEditMock.mockResolvedValue({ can_edit: false, reason: '' });
+    fetchEventDetailCachedMock.mockReset();
+    getCachedEventDetailMock.mockReset();
+    setCachedEventDetailMock.mockReset();
+    getCachedEventDetailMock.mockReturnValue(null);
   });
 
   it('ignores stale can-edit results after event changes', async () => {
@@ -260,5 +274,23 @@ describe('EventExpansion', () => {
     expect(screen.getByLabelText('Close')).toBeInTheDocument();
 
     deferred.resolve(buildDetail(BASE_EVENT));
+  });
+  it('shows retry when event detail fails to load', async () => {
+    fetchEventDetailCachedMock.mockRejectedValueOnce(new Error('nope'));
+    fetchEventDetailCachedMock.mockResolvedValueOnce(buildDetail(BASE_EVENT));
+
+    render(() => (
+      <EventExpansion event={{ ...BASE_EVENT, published: false }} onClose={() => {}} />
+    ));
+
+    await waitFor(() => {
+      expect(screen.getByText(/unable to load event details/i)).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+
+    await waitFor(() => {
+      expect(fetchEventDetailCachedMock).toHaveBeenCalledTimes(2);
+    });
   });
 });

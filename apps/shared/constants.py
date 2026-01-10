@@ -20,6 +20,10 @@ DEFAULT_TZ = settings.default_timezone
 # External Service Base URLs
 SPOTIFY_WEB_BASE = settings.spotify_web_base_url
 SPOTIFY_EMBED_BASE = settings.spotify_embed_base_url
+SOUNDCLOUD_WEB_BASE = settings.soundcloud_web_base_url
+SOUNDCLOUD_API_BASE = settings.soundcloud_api_base_url
+SOUNDCLOUD_OAUTH_URL = settings.soundcloud_oauth_url
+SOUNDCLOUD_OEMBED_URL = settings.soundcloud_oembed_url
 GOOGLE_MAPS_BASE = settings.google_maps_base_url
 GOOGLE_MAPS_API_BASE = settings.google_maps_api_base_url
 GOOGLE_MAPS_SEARCH_BASE = settings.google_maps_search_base_url
@@ -157,6 +161,30 @@ SPOTIFY_MAX_RETRIES = 3  # Maximum number of retry attempts
 SPOTIFY_RECOMMENDATIONS_LIMIT = 20  # Recommendations API result limit
 SPOTIFY_CLI_SEARCH_LIMIT = 10  # CLI --search command result limit
 SPOTIFY_CLI_QUICK_SEARCH_LIMIT = 5  # CLI default artist search limit
+
+# Spotify Match Scoring
+SPOTIFY_SCORE_WEIGHT_NAME = 0.6
+SPOTIFY_SCORE_WEIGHT_POPULARITY = 0.25
+SPOTIFY_SCORE_WEIGHT_FOLLOWERS = 0.15
+SPOTIFY_FOLLOWERS_SCALE = 100_000
+
+# SoundCloud API Configuration
+SOUNDCLOUD_DEFAULT_SEARCH_LIMIT = 20
+SOUNDCLOUD_MAX_SEARCH_LIMIT = 200
+SOUNDCLOUD_API_TIMEOUT_SECONDS = 15  # Request timeout in seconds
+SOUNDCLOUD_OEMBED_DEFAULT_TRACK_HEIGHT = 166
+SOUNDCLOUD_OEMBED_DEFAULT_PLAYLIST_HEIGHT = 450
+SOUNDCLOUD_MIN_FOLLOWERS = 1
+SOUNDCLOUD_MIN_TRACKS = 1
+
+# SoundCloud Match Scoring
+SOUNDCLOUD_SCORE_WEIGHT_NAME = 0.6
+SOUNDCLOUD_SCORE_WEIGHT_ENGAGEMENT = 0.4
+SOUNDCLOUD_FOLLOWERS_SCALE = 10_000
+SOUNDCLOUD_TRACKS_SCALE = 50
+SOUNDCLOUD_PLAYLISTS_SCALE = 10
+SOUNDCLOUD_FAVORITES_SCALE = 1_000
+SOUNDCLOUD_REPOSTS_SCALE = 100
 
 # Google Places API Configuration
 GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS = 15.0  # Request timeout in seconds

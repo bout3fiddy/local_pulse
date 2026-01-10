@@ -39,6 +39,7 @@ export interface UserProfile {
   display_name: string | null;
   avatar_url: string | null;
   avatar_path?: string | null;
+  onboarding_prompted_at?: string | null;
   cities: string[];
   likes_count: number;
   likes: LikedPoster[];
@@ -51,6 +52,7 @@ export interface AuthState {
   user: SupabaseUser | null;
   session: Session | null;
   profile: UserProfile | null;
+  profileLoaded: boolean;
   loading: boolean;
   initialized: boolean;
   error: string | null;

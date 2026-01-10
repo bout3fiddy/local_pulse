@@ -18,6 +18,24 @@ prefix_logs() {
     done
 }
 
+run_with_timeout() {
+    local timeout_secs="$1"
+    shift
+    "$@" &
+    local cmd_pid=$!
+    local elapsed=0
+    while kill -0 "$cmd_pid" 2>/dev/null; do
+        if [ "$elapsed" -ge "$timeout_secs" ]; then
+            kill "$cmd_pid" 2>/dev/null || true
+            wait "$cmd_pid" 2>/dev/null || true
+            return 124
+        fi
+        sleep 1
+        elapsed=$((elapsed + 1))
+    done
+    wait "$cmd_pid"
+}
+
 stream_supabase_logs() {
     local containers="supabase_db_local_pulse supabase_storage_local_pulse supabase_auth_local_pulse"
 
@@ -80,11 +98,14 @@ start_local_supabase() {
 
 ensure_storage_buckets() {
     echo -e "${CYAN}📦 Ensuring storage buckets exist...${NC}"
-    psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -c \
-        "INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types) VALUES
-         ('posters', 'posters', true, 10485760, ARRAY['image/png','image/jpeg','image/jpg','image/webp','image/gif']),
-         ('drafts', 'drafts', true, 10485760, ARRAY['image/png','image/jpeg','image/jpg','image/webp','image/gif'])
-         ON CONFLICT (id) DO NOTHING;" 2>/dev/null
+    if ! run_with_timeout 20 supabase seed buckets --local --yes; then
+        if [ $? -eq 124 ]; then
+            echo -e "${YELLOW}⚠️  Bucket setup timed out. Continue without it.${NC}"
+        else
+            echo -e "${YELLOW}⚠️  Bucket setup failed. Continue without it.${NC}"
+        fi
+        return 0
+    fi
     echo -e "${GREEN}✅ Storage buckets ready${NC}"
 }
 

@@ -58,7 +58,7 @@ function BaseModal(props: BaseModalProps) {
         <div class="fixed inset-0 flex items-center justify-center p-4" style={{ "z-index": "var(--z-modal)" }}>
           <Dialog.Content class={contentClasses()}>
             <div class={headerClasses()}>
-              <Dialog.Title class="font-mono text-sm font-bold uppercase tracking-wider text-accent-gold">
+              <Dialog.Title class="font-mono text-sm font-bold uppercase tracking-wider text-accent-blue">
                 {props.title}
                 <Show when={props.titleSuffix}>
                   <span class="ml-2 font-normal normal-case text-fg-secondary">{props.titleSuffix}</span>

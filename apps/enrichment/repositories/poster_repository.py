@@ -15,6 +15,7 @@ from typing import Any
 import asyncpg
 
 from apps.enrichment.repositories.base_repository import StatusUpdater
+from apps.shared.constants import DRAFT_STATUS_FAILED
 
 logger = logging.getLogger(__name__)
 
@@ -206,11 +207,20 @@ class PosterRepository:
         @param error_message: Error description (truncated to 500 chars)
         @type error_message: str
         """
-        query = """
+        truncated_message = error_message[:500]
+        poster_query = """
             UPDATE posters
             SET status = 'failed', failed_reason = $2, updated_at = NOW()
             WHERE poster_id = $1
         """
+        draft_query = """
+            UPDATE poster_drafts
+            SET status = $2,
+                error_message = $3,
+                updated_at = NOW()
+            WHERE metadata->>'poster_id' = $1
+        """
 
-        await self._execute(query, poster_id, error_message[:500])
+        await self._execute(poster_query, poster_id, truncated_message)
+        await self._execute(draft_query, poster_id, DRAFT_STATUS_FAILED, truncated_message)
         logger.info(f"Marked poster_id={poster_id} as failed")

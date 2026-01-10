@@ -131,6 +131,7 @@ describe('auth store', () => {
         expect(auth.user).toBeDefined();
         expect(auth.session).toBeDefined();
         expect(auth.profile).toBeDefined();
+        expect(auth.profileLoaded).toBeDefined();
         expect(auth.loading).toBeDefined();
         expect(auth.initialized).toBeDefined();
         expect(auth.error).toBeDefined();

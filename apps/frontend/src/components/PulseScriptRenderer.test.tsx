@@ -100,6 +100,31 @@ describe('PulseScriptRenderer', () => {
     expect(iframe?.getAttribute('src')).toContain('open.spotify.com/embed');
   });
 
+  it('allows SoundCloud embeds', () => {
+    const container = renderWithMarkdown(
+      '<iframe src="https://w.soundcloud.com/player/?url=https%3A%2F%2Fsoundcloud.com%2Fartist%2Ftrack"></iframe>'
+    );
+
+    const iframe = container.querySelector('iframe');
+    expect(iframe).toBeTruthy();
+    expect(iframe?.getAttribute('src')).toContain('w.soundcloud.com/player');
+  });
+
+  it('lazy-loads SoundCloud embeds when visible', () => {
+    const container = renderWithMarkdown(
+      'https://soundcloud.com/artist/track'
+    );
+
+    expect(container.querySelector('iframe')).toBeNull();
+
+    const wrapper = container.querySelector('.expanded-soundcloud-embed');
+    expect(wrapper).toBeTruthy();
+    triggerIntersection(wrapper! as Element, true);
+
+    const iframe = container.querySelector('iframe');
+    expect(iframe).toBeTruthy();
+  });
+
   it('lazy-loads Spotify embeds when visible', () => {
     const container = renderWithMarkdown(
       'https://open.spotify.com/artist/abc123'

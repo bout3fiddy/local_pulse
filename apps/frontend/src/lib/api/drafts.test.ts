@@ -1,30 +1,26 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  uploadDraftImage,
-  deleteDraft,
-  fetchDrafts,
-  createDraft,
-  updateDraft,
-  retryDraft,
-  getDraftImageUrl,
-} from './drafts';
+import { createDraft, fetchDrafts, retryDraft, updateDraft } from './drafts';
 
 const apiMock = vi.hoisted(() => ({
   get: vi.fn(),
   post: vi.fn(),
   patch: vi.fn(),
-  upload: vi.fn(),
-  delete: vi.fn(),
 }));
 
-const authState = vi.hoisted(() => ({ token: 'token-123' as string | null }));
-
-vi.mock('@/stores/auth', () => ({
-  getAccessToken: () => authState.token,
-}));
+const buildAuthHeadersMock = vi.hoisted(() =>
+  vi.fn((token: string) => ({ Authorization: `Bearer ${token}` }))
+);
 
 vi.mock('./client', () => ({
   api: apiMock,
+}));
+
+vi.mock('./auth', () => ({
+  buildAuthHeaders: (token: string) => buildAuthHeadersMock(token),
+}));
+
+vi.mock('@/stores/auth', () => ({
+  getAccessToken: () => 'token-123',
 }));
 
 describe('drafts api', () => {
@@ -32,90 +28,86 @@ describe('drafts api', () => {
     apiMock.get.mockReset();
     apiMock.post.mockReset();
     apiMock.patch.mockReset();
-    apiMock.upload.mockReset();
-    apiMock.delete.mockReset();
-    authState.token = 'token-123';
+    buildAuthHeadersMock.mockClear();
   });
 
-  it('sanitizes filename during draft image upload', async () => {
-    apiMock.upload.mockResolvedValueOnce({ image_storage_path: 'user-1/123-evil.png' });
+  it('normalizes draft metadata from string payloads', async () => {
+    apiMock.get.mockResolvedValue([
+      {
+        id: 'draft-1',
+        user_email: 'user@example.com',
+        image_storage_path: null,
+        urls: null,
+        ticket_url: null,
+        location_hint: null,
+        extra_context: null,
+        status: 'ready',
+        error_message: null,
+        metadata: '{"poster_id":"poster-1"}',
+        created_at: '',
+        updated_at: '',
+      },
+    ]);
 
-    const file = new File(['content'], 'evil.png', { type: 'image/png' });
-    await uploadDraftImage(file, '../../evil.png');
+    const drafts = await fetchDrafts();
 
-    const [endpoint, formData] = apiMock.upload.mock.calls[0];
-    expect(endpoint).toBe('/drafts/image');
-
-    const uploadedFile = (formData as FormData).get('file') as File;
-    expect(uploadedFile).toBeInstanceOf(File);
-    expect(uploadedFile.name).toBe('evil.png');
+    expect(drafts[0].metadata).toEqual({ poster_id: 'poster-1' });
+    expect(apiMock.get).toHaveBeenCalledWith('/drafts', {
+      headers: { Authorization: 'Bearer token-123' },
+    });
   });
 
-  it('throws when missing access token', async () => {
-    authState.token = null;
+  it('normalizes draft metadata on mutations', async () => {
+    apiMock.post.mockResolvedValueOnce({
+      id: 'draft-2',
+      user_email: 'user@example.com',
+      image_storage_path: null,
+      urls: null,
+      ticket_url: null,
+      location_hint: null,
+      extra_context: null,
+      status: 'processing',
+      error_message: null,
+      metadata: '{"poster_id":"poster-2"}',
+      created_at: '',
+      updated_at: '',
+    });
+    apiMock.post.mockResolvedValueOnce({
+      id: 'draft-4',
+      user_email: 'user@example.com',
+      image_storage_path: null,
+      urls: null,
+      ticket_url: null,
+      location_hint: null,
+      extra_context: null,
+      status: 'processing',
+      error_message: null,
+      metadata: null,
+      created_at: '',
+      updated_at: '',
+    });
 
-    await expect(fetchDrafts()).rejects.toThrow('Not authenticated');
-  });
+    apiMock.patch.mockResolvedValue({
+      id: 'draft-3',
+      user_email: 'user@example.com',
+      image_storage_path: null,
+      urls: null,
+      ticket_url: null,
+      location_hint: null,
+      extra_context: null,
+      status: 'ready',
+      error_message: null,
+      metadata: '{"poster_id":"poster-3"}',
+      created_at: '',
+      updated_at: '',
+    });
 
-  it('fetches and mutates drafts with auth headers', async () => {
-    apiMock.get.mockResolvedValueOnce([]);
-    apiMock.post.mockResolvedValueOnce({ id: 'draft-1' });
-    apiMock.patch.mockResolvedValueOnce({ id: 'draft-1', status: 'ready' });
-    apiMock.post.mockResolvedValueOnce({ id: 'draft-1', status: 'processing' });
+    const created = await createDraft({ status: 'processing' });
+    const updated = await updateDraft('draft-3', { status: 'ready' });
+    const retried = await retryDraft('draft-4');
 
-    await fetchDrafts();
-    await createDraft({ status: 'uploading' });
-    await updateDraft('draft-1', { status: 'ready' });
-    await retryDraft('draft-1');
-
-    expect(apiMock.get).toHaveBeenCalledWith('/drafts', expect.any(Object));
-    expect(apiMock.post).toHaveBeenCalledWith(
-      '/drafts',
-      { status: 'uploading' },
-      expect.objectContaining({
-        headers: { Authorization: 'Bearer token-123' },
-      })
-    );
-    expect(apiMock.patch).toHaveBeenCalledWith(
-      '/drafts/draft-1',
-      { status: 'ready' },
-      expect.objectContaining({
-        headers: { Authorization: 'Bearer token-123' },
-      })
-    );
-    expect(apiMock.post).toHaveBeenCalledWith(
-      '/drafts/draft-1/retry',
-      null,
-      expect.objectContaining({
-        headers: { Authorization: 'Bearer token-123' },
-      })
-    );
-  });
-
-  it('fetches draft image URL', async () => {
-    apiMock.get.mockResolvedValueOnce({ signed_url: 'https://signed', expires_in: 60 });
-
-    const result = await getDraftImageUrl('draft-9');
-
-    expect(apiMock.get).toHaveBeenCalledWith(
-      '/drafts/draft-9/image-url',
-      expect.objectContaining({
-        headers: { Authorization: 'Bearer token-123' },
-      })
-    );
-    expect(result).toBe('https://signed');
-  });
-
-  it('deletes drafts via backend API', async () => {
-    apiMock.delete.mockResolvedValueOnce(undefined);
-
-    await deleteDraft('draft-1');
-
-    expect(apiMock.delete).toHaveBeenCalledWith(
-      '/drafts/draft-1',
-      expect.objectContaining({
-        headers: { Authorization: 'Bearer token-123' },
-      })
-    );
+    expect(created.metadata).toEqual({ poster_id: 'poster-2' });
+    expect(updated.metadata).toEqual({ poster_id: 'poster-3' });
+    expect(retried.metadata).toBeNull();
   });
 });

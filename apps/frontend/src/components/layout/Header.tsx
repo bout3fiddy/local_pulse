@@ -6,7 +6,7 @@ import AuthPopover from '@/components/AuthPopover';
 import OnboardingModal from '@/components/OnboardingModal';
 import ProfileMenu from '@/components/ProfileMenu';
 import { useMobile } from '@/hooks/useMobile';
-import { useReadyDrafts } from '@/hooks/useReadyDrafts';
+import { useReadyDrafts, type ReadyDraftsResult } from '@/hooks/useReadyDrafts';
 import { setAuthIntent, clearAuthIntent } from '@/utils/authIntent';
 
 interface HeaderProps {
@@ -14,6 +14,7 @@ interface HeaderProps {
   onPublish?: () => void;
   onPrivacySettings?: () => void;
   draftsPollingEnabled?: () => boolean;
+  readyDrafts?: ReadyDraftsResult;
 }
 
 function Header(props: HeaderProps) {
@@ -22,26 +23,23 @@ function Header(props: HeaderProps) {
   const [showPublishAuthModal, setShowPublishAuthModal] = createSignal(false);
   const [showOnboardingModal, setShowOnboardingModal] = createSignal(false);
   const isMobile = useMobile();
-  const { hasReadyDrafts, readyCount, processingCount } = useReadyDrafts(
-    isAuthenticated,
-    props.draftsPollingEnabled
-  );
+  const readyDrafts = props.readyDrafts ?? useReadyDrafts(isAuthenticated, props.draftsPollingEnabled);
 
   // Determine button text based on ready drafts
   const publishButtonText = createMemo(() => {
-    if (!hasReadyDrafts()) return 'Publish';
-    const count = readyCount();
+    if (!readyDrafts.hasReadyDrafts()) return 'Publish';
+    const count = readyDrafts.readyCount();
     return count > 1 ? 'Review Drafts' : 'Review Draft';
   });
 
   // Use strong CTA styling when there are ready drafts
   const publishButtonClass = createMemo(() => {
     const base = 'header-publish-btn';
-    return hasReadyDrafts() ? `${base} header-publish-btn--review` : base;
+    return readyDrafts.hasReadyDrafts() ? `${base} header-publish-btn--review` : base;
   });
 
   const showProcessingBadge = createMemo(
-    () => !hasReadyDrafts() && processingCount() > 0
+    () => !readyDrafts.hasReadyDrafts() && readyDrafts.processingCount() > 0
   );
 
   const handlePublishAuthPopoverChange = (open: boolean) => {

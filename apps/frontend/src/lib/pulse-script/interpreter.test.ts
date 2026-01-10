@@ -39,6 +39,14 @@ describe('PulseInterpreter', () => {
       expect(result).not.toContain('<iframe');
     });
 
+    it('renders SoundCloud embeds as deferred placeholders', () => {
+      const result = render('https://soundcloud.com/artist-name/track-name');
+      expect(result).toContain('expanded-soundcloud-embed');
+      expect(result).toContain('data-embed-url');
+      expect(result).toContain('soundcloud-embed-placeholder');
+      expect(result).not.toContain('<iframe');
+    });
+
     it('renders YouTube embeds as iframes', () => {
       const result = render('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
       expect(result).toContain('iframe');

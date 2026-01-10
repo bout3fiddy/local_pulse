@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timezone
 from typing import Any
 from uuid import uuid4
 
@@ -59,6 +60,10 @@ class UpdateProfileRequest(BaseModel):
         max_length=AVATAR_PATH_MAX_LENGTH,
         description="Storage path for uploaded avatar",
     )
+    onboarding_prompted_at: datetime | None = Field(
+        None,
+        description="Timestamp when onboarding modal was first shown",
+    )
 
     @field_validator("cities")
     @classmethod
@@ -71,6 +76,15 @@ class UpdateProfileRequest(BaseModel):
             if city not in normalized:
                 normalized.append(city)
         return normalized
+
+    @field_validator("onboarding_prompted_at")
+    @classmethod
+    def validate_onboarding_prompted_at(cls, value: datetime | None) -> datetime | None:
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            raise ValueError("onboarding_prompted_at must include timezone info")
+        return value
 
 
 def validate_avatar_path_ownership(avatar_path: str | None, user_id: str) -> str | None:
@@ -117,6 +131,7 @@ def _build_profile_response(
         "avatar_url": avatar_url,
         "avatar_path": profile.get("avatar_url"),
         "cities": cities,
+        "onboarding_prompted_at": profile.get("onboarding_prompted_at"),
     }
 
 
@@ -160,6 +175,7 @@ async def get_current_user_profile(
         "avatar_url": avatar_url,
         "avatar_path": avatar_path,
         "cities": user_metadata.get("cities") or [],
+        "onboarding_prompted_at": profile.get("onboarding_prompted_at") if profile else None,
         "likes_count": len(likes),
         "likes": likes,
     }
@@ -179,6 +195,7 @@ async def update_user_profile(
             email=user["email"],
             display_name=request.display_name,
             avatar_url=validated_avatar_path,
+            onboarding_prompted_at=request.onboarding_prompted_at,
             clear_avatar=clear_avatar,
         )
 
@@ -202,6 +219,34 @@ async def update_user_profile(
             exc=exc,
             log_message="Failed to update user profile",
             detail="Failed to update profile",
+        )
+
+
+class OnboardingPromptResponse(BaseModel):
+    onboarding_prompted_at: datetime | None
+
+
+@router.post("/api/users/onboarding/prompted")
+async def mark_onboarding_prompted(
+    user: dict = Depends(get_current_user),  # noqa: B008
+) -> OnboardingPromptResponse:
+    """Mark onboarding modal as shown for the current user."""
+    try:
+        prompted_at = datetime.now(timezone.utc)
+        profile = await db.create_or_update_profile(
+            user_id=user["id"],
+            email=user["email"],
+            onboarding_prompted_at=prompted_at,
+        )
+        return OnboardingPromptResponse(
+            onboarding_prompted_at=profile.get("onboarding_prompted_at")
+        )
+    except Exception as exc:
+        raise_internal_error(
+            logger=logger,
+            exc=exc,
+            log_message="Failed to mark onboarding as prompted",
+            detail="Failed to update onboarding prompt state",
         )
 
 

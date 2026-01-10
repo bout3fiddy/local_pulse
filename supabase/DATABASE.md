@@ -246,6 +246,7 @@ user_profiles (id)
 | `entity_type` | TEXT | `performer`, `venue`, `promoter`, `dj`, etc. |
 | `is_musical` | BOOLEAN | Is this a musical act? |
 | `spotify` | JSONB | Spotify data (artist ID, genres, etc.) |
+| `soundcloud` | JSONB | SoundCloud data (followers, tracks, embeds, etc.) |
 | `google_places` | JSONB | Venue data (address, coords, etc.) |
 | `social_media` | JSONB | Social links |
 | `confidence` | NUMERIC | AI confidence score (0-1) |
@@ -361,6 +362,7 @@ user_profiles (id)
 | `email` | TEXT | User email |
 | `display_name` | TEXT | Public name |
 | `avatar_url` | TEXT | Profile picture URL |
+| `onboarding_prompted_at` | TIMESTAMPTZ | When the onboarding modal was first shown |
 | `created_at` | TIMESTAMPTZ | Account creation |
 | `updated_at` | TIMESTAMPTZ | Last profile update |
 

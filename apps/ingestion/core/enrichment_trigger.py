@@ -50,6 +50,7 @@ class EnrichmentTrigger:
         from apps.enrichment.compiler.pulse_compiler import PulseScriptCompiler
         from apps.enrichment.config import load_config
         from apps.enrichment.pre_enrichment import PreEnrichmentProcessor
+        from apps.enrichment.repositories.poster_repository import PosterRepository
 
         try:
             enrichment_config = load_config()
@@ -57,6 +58,11 @@ class EnrichmentTrigger:
             pre_result = await pre_processor.process(poster_id)
             if not pre_result.success:
                 logger.error("Pre-enrichment failed: %s", pre_result.error)
+                await self._mark_poster_failed(
+                    PosterRepository,
+                    poster_id,
+                    f"Pre-enrichment failed: {pre_result.error or 'unknown error'}",
+                )
                 return False
 
             logger.info("Pre-enrichment completed (%.2fs)", pre_result.processing_time)
@@ -68,6 +74,11 @@ class EnrichmentTrigger:
             )
         except Exception as exc:
             logger.error("Failed to run enrichment pipeline: %s", exc, exc_info=True)
+            await self._mark_poster_failed(
+                PosterRepository,
+                poster_id,
+                f"Enrichment pipeline failed: {exc}",
+            )
             return False
 
     async def _run_deep_enrichment(
@@ -77,12 +88,18 @@ class EnrichmentTrigger:
         pulse_compiler_class: type,
     ) -> bool:
         from apps.enrichment.deep_enrichment import DeepEnrichmentProcessor
+        from apps.enrichment.repositories.poster_repository import PosterRepository
 
         try:
             deep_processor = DeepEnrichmentProcessor(self.db_pool, enrichment_config)
             deep_result = await deep_processor.process(poster_id)
             if not deep_result.success:
                 logger.error("Deep enrichment failed: %s", deep_result.error)
+                await self._mark_poster_failed(
+                    PosterRepository,
+                    poster_id,
+                    f"Deep enrichment failed: {deep_result.error or 'unknown error'}",
+                )
                 return False
 
             logger.info("Deep enrichment completed (%.2fs)", deep_result.processing_time)
@@ -92,13 +109,40 @@ class EnrichmentTrigger:
                 enrichment_config,
                 pulse_compiler_class,
             ):
+                await self._mark_poster_failed(
+                    PosterRepository,
+                    poster_id,
+                    "Pulse compilation failed",
+                )
                 return False
 
             await self._log_cost_summary(poster_id)
             return True
         except Exception as exc:
             logger.error("Deep enrichment error: %s", exc, exc_info=True)
+            await self._mark_poster_failed(
+                PosterRepository,
+                poster_id,
+                f"Deep enrichment error: {exc}",
+            )
             return False
+
+    async def _mark_poster_failed(
+        self,
+        poster_repo_class: type,
+        poster_id: str,
+        error_message: str,
+    ) -> None:
+        try:
+            repo = poster_repo_class(self.db_pool)
+            await repo.mark_failed(poster_id, error_message)
+        except Exception as exc:
+            logger.warning(
+                "Failed to mark poster_id=%s as failed: %s",
+                poster_id,
+                exc,
+                exc_info=True,
+            )
 
     async def _run_pulse_compilation(
         self,

@@ -292,12 +292,22 @@ class TestPosterRepositoryMarkFailed:
 
         await repo.mark_failed("test-poster-id", "Database connection error")
 
-        call_args = mock_db_pool._mock_conn.execute.call_args
-        query = call_args[0][0]
-        assert "status = 'failed'" in query
-        assert "failed_reason" in query
-        assert call_args[0][1] == "test-poster-id"
-        assert call_args[0][2] == "Database connection error"
+        call_args_list = mock_db_pool._mock_conn.execute.call_args_list
+        assert len(call_args_list) == 2
+
+        poster_call = call_args_list[0]
+        poster_query = poster_call[0][0]
+        assert "status = 'failed'" in poster_query
+        assert "failed_reason" in poster_query
+        assert poster_call[0][1] == "test-poster-id"
+        assert poster_call[0][2] == "Database connection error"
+
+        draft_call = call_args_list[1]
+        draft_query = draft_call[0][0]
+        assert "UPDATE poster_drafts" in draft_query
+        assert draft_call[0][1] == "test-poster-id"
+        assert draft_call[0][2] == "failed"
+        assert draft_call[0][3] == "Database connection error"
 
     @pytest.mark.asyncio
     async def test_mark_failed_truncates_long_message(self, mock_db_pool):
@@ -308,9 +318,10 @@ class TestPosterRepositoryMarkFailed:
 
         await repo.mark_failed("test-poster-id", long_message)
 
-        call_args = mock_db_pool._mock_conn.execute.call_args
-        # The third argument (error_message) should be truncated
-        assert len(call_args[0][2]) == 500
+        call_args_list = mock_db_pool._mock_conn.execute.call_args_list
+        assert len(call_args_list) == 2
+        assert len(call_args_list[0][0][2]) == 500
+        assert len(call_args_list[1][0][3]) == 500
 
     @pytest.mark.asyncio
     async def test_mark_failed_empty_message(self, mock_db_pool):
@@ -319,8 +330,9 @@ class TestPosterRepositoryMarkFailed:
 
         await repo.mark_failed("test-poster-id", "")
 
-        call_args = mock_db_pool._mock_conn.execute.call_args
-        assert call_args[0][2] == ""
+        call_args_list = mock_db_pool._mock_conn.execute.call_args_list
+        assert call_args_list[0][0][2] == ""
+        assert call_args_list[1][0][3] == ""
 
 
 class TestPosterRepositoryIntegration:

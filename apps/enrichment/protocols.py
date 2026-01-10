@@ -79,7 +79,7 @@ class PlacesExtractorProtocol(Protocol):
         poster_id: str | None = None,
         run_id: str | None = None,
         stage: str | None = None,
-        **kwargs: Any,
+        **_kwargs: Any,
     ) -> list[dict[str, Any]]:
         """
         Search for places using a provider-specific API.
