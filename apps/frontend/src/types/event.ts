@@ -27,14 +27,28 @@ export interface Entity {
 /**
  * Google Places data for venues.
  */
+export interface AddressComponent {
+  longText?: string;
+  longName?: string;
+  long_name?: string;
+  shortText?: string;
+  shortName?: string;
+  short_name?: string;
+  types?: string[];
+}
+
 export interface GooglePlacesData {
   place_id?: string;
   name?: string;
+  address?: string;
+  formattedAddress?: string;
   formatted_address?: string;
   google_maps_uri?: string;
   city?: string;
   country?: string;
   website?: string;
+  addressComponents?: AddressComponent[];
+  address_components?: AddressComponent[];
   rating?: number;
   user_ratings_total?: number;
   opening_hours?: {

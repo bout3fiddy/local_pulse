@@ -138,6 +138,14 @@ function EventExpansion(props: EventExpansionProps) {
   const resolvedVenueMapsUrl = createMemo(
     () => resolvedDetail()?.venue?.google_places?.google_maps_uri ?? props.event.venue_maps_url
   );
+  const resolvedVenueOverride = createMemo(() => {
+    const venue = resolvedDetail()?.venue;
+    if (!venue?.google_places) return undefined;
+    return {
+      name: venue.name ?? undefined,
+      googlePlaces: venue.google_places,
+    };
+  });
   const resolvedPulseScript = createMemo(
     () => resolvedDetail()?.poster?.compiled_pulse_script
   );
@@ -324,6 +332,7 @@ function EventExpansion(props: EventExpansionProps) {
                   <PulseScriptRenderer
                     markdown={resolvedPulseScript()!}
                     venueMapsUrl={resolvedVenueMapsUrl() ?? undefined}
+                    venueOverride={resolvedVenueOverride()}
                   />
                 </Show>
               </div>

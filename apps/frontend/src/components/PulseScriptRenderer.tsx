@@ -13,6 +13,7 @@ interface PulseScriptRendererProps {
   markdown: string;
   class?: string;
   venueMapsUrl?: string;
+  venueOverride?: RenderOptions['venueOverride'];
   /**
    * Compact mode for featured cards:
    * - Only renders the first Spotify embed
@@ -224,7 +225,7 @@ function PulseScriptRenderer(props: PulseScriptRendererProps) {
 
   const renderedHtml = createMemo(() => {
     if (!props.markdown) return '';
-    const options: RenderOptions = { compact: props.compact };
+    const options: RenderOptions = { compact: props.compact, venueOverride: props.venueOverride };
     const rawHtml = renderDocument(props.markdown, options);
     return sanitizePulseScriptHtml(rawHtml);
   });
