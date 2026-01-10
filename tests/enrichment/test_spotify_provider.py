@@ -1,5 +1,10 @@
 """Tests for Spotify provider scoring outputs."""
 
+import json
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+
 from apps.enrichment.services.entity_validator import EntityValidator
 from apps.enrichment.services.spotify_provider import SpotifyEnrichmentProvider
 
@@ -22,3 +27,27 @@ def test_spotify_payload_includes_match_score_and_confidence() -> None:
     assert payload["match_confidence"] == "exact"
     assert "match_score" in payload
     assert 0.0 <= payload["match_score"] <= 1.0
+
+
+@pytest.mark.asyncio
+async def test_spotify_enrich_candidates_are_json_serializable() -> None:
+    provider = object.__new__(SpotifyEnrichmentProvider)
+    provider._validator = EntityValidator()
+    provider._extractor = MagicMock()
+    provider._extractor.is_spotify_profile_valid.return_value = True
+
+    provider._search_spotify_artists = MagicMock(
+        return_value=[{"id": "1", "name": "Mari Froes"}]
+    )
+    provider._fetch_artist_details = AsyncMock(
+        return_value={"id": "1", "name": "Mari Froes"}
+    )
+
+    entity = {"name": "Mari Froes", "entity_type": "artist"}
+    enrichment = await provider.enrich(entity)
+
+    assert enrichment is not None
+    json.dumps(enrichment.provider_data)
+    candidates = enrichment.provider_data.get("candidates", [])
+    assert isinstance(candidates, list)
+    assert all(candidate is not enrichment.provider_data for candidate in candidates)

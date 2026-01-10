@@ -146,23 +146,37 @@ async def test_run_sync_enrichment_returns_false_on_pre_failure() -> None:
     with (
         patch("apps.enrichment.config.load_config", return_value=MagicMock()),
         patch("apps.enrichment.pre_enrichment.PreEnrichmentProcessor", DummyPreProcessor),
+        patch.object(
+            EnrichmentTrigger,
+            "_mark_poster_failed",
+            new_callable=AsyncMock,
+        ) as mock_mark_failed,
     ):
         result = await trigger._run_sync_enrichment(POSTER_ID)
 
     assert result is False
+    mock_mark_failed.assert_awaited_once()
 
 
 @pytest.mark.asyncio
 async def test_run_sync_enrichment_handles_exception() -> None:
     trigger = _build_trigger()
 
-    with patch(
-        "apps.enrichment.config.load_config",
-        side_effect=RuntimeError(ERROR_MESSAGE),
+    with (
+        patch(
+            "apps.enrichment.config.load_config",
+            side_effect=RuntimeError(ERROR_MESSAGE),
+        ),
+        patch.object(
+            EnrichmentTrigger,
+            "_mark_poster_failed",
+            new_callable=AsyncMock,
+        ) as mock_mark_failed,
     ):
         result = await trigger._run_sync_enrichment(POSTER_ID)
 
     assert result is False
+    mock_mark_failed.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -177,10 +191,18 @@ async def test_run_deep_enrichment_returns_false_on_failure() -> None:
         async def process(self, _poster_id: str) -> SimpleNamespace:
             return deep_result
 
-    with patch("apps.enrichment.deep_enrichment.DeepEnrichmentProcessor", DummyDeepProcessor):
+    with (
+        patch("apps.enrichment.deep_enrichment.DeepEnrichmentProcessor", DummyDeepProcessor),
+        patch.object(
+            EnrichmentTrigger,
+            "_mark_poster_failed",
+            new_callable=AsyncMock,
+        ) as mock_mark_failed,
+    ):
         result = await trigger._run_deep_enrichment(POSTER_ID, MagicMock(), MagicMock())
 
     assert result is False
+    mock_mark_failed.assert_awaited_once()
 
 
 @pytest.mark.asyncio

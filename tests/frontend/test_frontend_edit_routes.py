@@ -165,6 +165,31 @@ async def test_get_my_posters_uses_event_datetimes_when_event_datetime_missing()
 
 
 @pytest.mark.asyncio
+async def test_get_my_posters_includes_published_flag() -> None:
+    row = {
+        "poster_id": UUID("00000000-0000-0000-0000-000000000002"),
+        "file_path": "posters/2.jpg",
+        "status": "compiled",
+        "published": True,
+        "created_at": datetime(2026, 1, 2, 0, 0),
+        "search_blob": {
+            "title": "Published Event",
+            "event_datetime": "2026-01-03",
+        },
+    }
+    pool = _build_db_pool_with_rows([row])
+
+    with (
+        patch("apps.frontend.api.edit_routes.db.pool", pool),
+        patch("apps.frontend.api.edit_routes.db.get_poster_url", return_value="/poster.jpg"),
+    ):
+        response = await get_my_posters(user_email="user@example.com")
+
+    payload = json.loads(response.body)
+    assert payload[0]["published"] is True
+
+
+@pytest.mark.asyncio
 async def test_get_poster_status_returns_generic_error_on_failure() -> None:
     pool = MagicMock()
     pool.acquire.side_effect = RuntimeError("boom")

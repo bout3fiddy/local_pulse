@@ -18,6 +18,11 @@ vi.mock('@/components/ui', () => ({
       </button>
     </div>
   ),
+  Button: (props: any) => (
+    <button onClick={(event) => props.onClick?.(event)}>
+      {props.children}
+    </button>
+  ),
 }));
 
 describe('DraftListItem', () => {
@@ -33,7 +38,7 @@ describe('DraftListItem', () => {
     updated_at: '2026-01-01T00:00:00Z',
   } as any;
 
-  it('renders failed state with retry and error message', () => {
+  it('renders failed state with retry and friendly status copy', () => {
     const onRetry = vi.fn();
     const onDelete = vi.fn();
 
@@ -47,7 +52,7 @@ describe('DraftListItem', () => {
       />
     ));
 
-    expect(screen.getByText('Processing error')).toBeInTheDocument();
+    expect(screen.getByText('Needs retry')).toBeInTheDocument();
     fireEvent.click(screen.getByText('Retry'));
     expect(onRetry).toHaveBeenCalled();
     fireEvent.click(screen.getByLabelText('Delete draft'));

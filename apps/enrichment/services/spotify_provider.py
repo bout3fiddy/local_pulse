@@ -20,12 +20,12 @@ from apps.enrichment.extractors.spotify_errors import SpotifyResponseError
 from apps.enrichment.extractors.spotify_extractor import SpotifyExtractor
 from apps.enrichment.protocols import EnrichmentData, EnrichmentProviderProtocol
 from apps.enrichment.services.entity_validator import EntityValidator
-from apps.shared.constants import SPOTIFY_WEB_BASE
 from apps.shared.constants import (
     SPOTIFY_FOLLOWERS_SCALE,
     SPOTIFY_SCORE_WEIGHT_FOLLOWERS,
     SPOTIFY_SCORE_WEIGHT_NAME,
     SPOTIFY_SCORE_WEIGHT_POPULARITY,
+    SPOTIFY_WEB_BASE,
 )
 from apps.shared.entity_types import EntityType
 
@@ -165,9 +165,7 @@ class SpotifyEnrichmentProvider:
             best_payload = None
             if best_artist:
                 best_id = best_artist.get("id")
-                best_payload = next(
-                    (p for p in candidate_payloads if p.get("id") == best_id), None
-                )
+                best_payload = next((p for p in candidate_payloads if p.get("id") == best_id), None)
             if best_payload is None:
                 best_payload = candidate_payloads[0]
 
@@ -175,6 +173,7 @@ class SpotifyEnrichmentProvider:
                 f"     🎵 Spotify: {best_payload.get('name')} "
                 f"(candidates: {len(candidate_payloads)})"
             )
+            best_payload = dict(best_payload)
             enrichment = self._build_enrichment_data(best_payload)
             enrichment.provider_data["candidates"] = candidate_payloads
             return enrichment
