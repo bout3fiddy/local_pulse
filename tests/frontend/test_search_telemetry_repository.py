@@ -1,12 +1,14 @@
 """Tests for SearchTelemetryRepository."""
 
 import json
+import re
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 import asyncpg
 
 from apps.frontend.repositories.search_telemetry_repository import (
+    EXTENDED_TELEMETRY_QUERY,
     SearchTelemetryRepository,
 )
 
@@ -69,6 +71,12 @@ class TestSearchTelemetryRepository:
         event_properties_arg = call_args[-1]
         assert isinstance(event_properties_arg, str)
         assert json.loads(event_properties_arg) == event_properties
+
+    def test_extended_query_placeholder_count_matches_columns(self) -> None:
+        """Extended telemetry query should not have extra placeholders."""
+        placeholders = [int(value) for value in re.findall(r"\$(\d+)", EXTENDED_TELEMETRY_QUERY)]
+        assert placeholders
+        assert max(placeholders) == len(set(placeholders)) == 19
 
     @pytest.mark.asyncio
     async def test_insert_telemetry_falls_back_when_event_name_missing(
