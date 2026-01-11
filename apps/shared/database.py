@@ -60,6 +60,13 @@ def _mask_url(url: str) -> str:
     return url
 
 
+def mask_database_url(url: str | None) -> str:
+    """Return a redacted database URL safe for logging."""
+    if not url:
+        return ""
+    return _mask_url(url)
+
+
 class DatabasePool:
     """
     Manages PostgreSQL connection pool lifecycle.
@@ -96,7 +103,7 @@ class DatabasePool:
 
         self._pool: Pool | None = None
 
-        logger.info(f"DatabasePool configured: {_mask_url(self.database_url)}")
+        logger.info("DatabasePool configured: %s", mask_database_url(self.database_url))
         if self.is_supabase:
             logger.info("Supabase detected: statement caching disabled for pgbouncer")
 

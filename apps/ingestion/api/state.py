@@ -14,7 +14,7 @@ from fastapi import HTTPException
 
 from apps.ingestion.api.config import CombinedConfig
 from apps.ingestion.core.combined_processor import CombinedProcessor
-from apps.ingestion.core.database import get_database_pool
+from apps.ingestion.core.database import close_database_pool, get_database_pool
 from apps.shared.supabase_client import get_supabase_client, get_supabase_url
 
 logger = logging.getLogger(__name__)
@@ -66,10 +66,12 @@ async def shutdown_app_state() -> None:
 
     Call this on FastAPI shutdown event.
     """
-    global _db_pool
+    global _db_pool, _combined_processor
 
     if _db_pool:
-        await _db_pool.close()
+        await close_database_pool()
+        _db_pool = None
+        _combined_processor = None
         logger.info("✅ Database pool closed")
 
 

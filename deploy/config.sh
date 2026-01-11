@@ -46,7 +46,7 @@ export DEFAULT_COMPUTE_SA="940133235587-compute@developer.gserviceaccount.com"
 # =============================================================================
 # Model Service Configuration
 # =============================================================================
-export SIMILARITY_THRESHOLD="${SIMILARITY_THRESHOLD:-0.90}"
+export SSCD_THRESHOLD="${SSCD_THRESHOLD:-0.90}"
 export TOP_N_SIMILAR="${TOP_N_SIMILAR:-5}"
 export MODEL_NAME="${MODEL_NAME:-mobilenet_v3_large}"
 export EMBEDDING_DIM="${EMBEDDING_DIM:-960}"

@@ -31,6 +31,7 @@ from apps.frontend.api import (
 from apps.frontend.api.route_constants import STATIC_CACHE_CONTROL, STATIC_PATH_PREFIXES
 from apps.frontend.config import get_settings
 from apps.frontend.database import db
+from apps.shared.database import mask_database_url
 from apps.shared.fastapi_app import configure_logging
 from apps.shared.sentry_config import init_sentry
 
@@ -197,7 +198,7 @@ async def startup_event() -> None:
     if settings.visual_test_mode:
         logger.info("🧪 VISUAL_TEST_MODE: Starting without database (mock data)")
     else:
-        logger.info("📊 Database: %s", settings.database_url)
+        logger.info("📊 Database: %s", mask_database_url(settings.database_url))
 
     try:
         await db.connect()

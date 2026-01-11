@@ -186,7 +186,7 @@ services:
       GCP_PROJECT_ID: local-project
       ENRICHMENT_TOPIC: poster-enrichment
       PUBSUB_EMULATOR_HOST: pubsub-emulator:8085
-      SIMILARITY_THRESHOLD: ${SIMILARITY_THRESHOLD:-0.90}
+      SSCD_THRESHOLD: ${SSCD_THRESHOLD:-0.90}
       WHITELIST_USERS: ${WHITELIST_USERS:-}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
     healthcheck:
@@ -212,7 +212,7 @@ services:
       GCP_PROJECT_ID: local-project
       ENRICHMENT_TOPIC: poster-enrichment
       PUBSUB_EMULATOR_HOST: pubsub-emulator:8085
-      SIMILARITY_THRESHOLD: "0.90"
+      SSCD_THRESHOLD: "0.90"
       WHITELIST_USERS: ${WHITELIST_USERS:-}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
     healthcheck:
