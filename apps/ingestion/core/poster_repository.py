@@ -59,7 +59,7 @@ class PosterRepository:
                 isinstance(item, (list, tuple)) and len(item) == VENUE_ITEM_PAIR_LENGTH
                 for item in value
             ):
-                return {str(key): str(val) for key, val in value}
+                return {str(key): str(val) for key, val in value if val is not None}
             logger.warning("Unexpected venue_data sequence type: %s", type(value))
             return None
         logger.warning("Unexpected venue_data type: %s", type(value))

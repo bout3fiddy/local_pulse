@@ -186,3 +186,16 @@ def test_merge_venue_data_parses_json_string(
         "place_id": "old",
         "provider": "google",
     }
+
+
+def test_merge_venue_data_skips_none_values_in_sequence(
+    mock_db_pool: MagicMock,
+) -> None:
+    """Sequence inputs should ignore None values like dict inputs."""
+    repository = PosterRepository(mock_db_pool, MagicMock())
+    existing = [["address", None], ["place_id", "abc123"]]
+    incoming = None
+
+    merged = repository._merge_venue_data(existing, incoming)
+
+    assert merged == {"place_id": "abc123"}
