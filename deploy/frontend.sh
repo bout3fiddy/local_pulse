@@ -5,25 +5,10 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/config.sh"
 trap cleanup_docker EXIT
 
-ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
-FRONTEND_DIR="${ROOT_DIR}/apps/frontend"
-
 if [ -z "${SKIP_PREFLIGHT:-}" ]; then
   "${SCRIPT_DIR}/preflight.sh" --frontend
 fi
 ensure_artifact_cleanup_policy
-
-echo "Building frontend assets..."
-
-if ! command -v bun >/dev/null 2>&1; then
-  echo "❌ bun is required to build the frontend. Install bun or run the build manually in ${FRONTEND_DIR}."
-  exit 1
-fi
-
-pushd "${FRONTEND_DIR}" >/dev/null
-bun install --frozen-lockfile
-bun run build
-popd >/dev/null
 
 SERVICE_NAME="${FRONTEND_SERVICE}"
 IMAGE_NAME="${REGISTRY}/${SERVICE_NAME}:latest"

@@ -24,7 +24,7 @@ Defaults:
 - GCS_BUCKET_NAME: localpulse-posters
 - SUPABASE_STORAGE_BUCKET: posters
 - STORAGE_DIR: /app/storage/posters
-- Model service settings: SIMILARITY_THRESHOLD=0.90, TOP_N_SIMILAR=5, MODEL_NAME=mobilenet_v3_large, EMBEDDING_DIM=960
+- Model service settings: SSCD_THRESHOLD=0.90, TOP_N_SIMILAR=5, MODEL_NAME=mobilenet_v3_large, EMBEDDING_DIM=960
 
 Service accounts (per-service, with fallback to default compute SA if missing):
 - frontend-sa@${PROJECT_ID}.iam.gserviceaccount.com
@@ -105,7 +105,7 @@ All service images are built with `docker buildx --platform linux/amd64` and pus
   - SUPABASE_STORAGE_BUCKET
   - GCP_PROJECT_ID
   - ENRICHMENT_TOPIC=poster-enrichment
-  - SIMILARITY_THRESHOLD
+  - SSCD_THRESHOLD
 - Secrets:
   - SUPABASE_DATABASE_URL
   - SUPABASE_URL
@@ -146,7 +146,7 @@ All service images are built with `docker buildx --platform linux/amd64` and pus
 - Resources: 2 vCPU, 2Gi, timeout 60s, cpu-boost
 - Scaling: min 0, max 5
 - Env vars:
-  - SIMILARITY_THRESHOLD
+  - SSCD_THRESHOLD
   - TOP_N_SIMILAR
   - MODEL_NAME
   - EMBEDDING_DIM
@@ -166,9 +166,9 @@ Optional feature secrets: None (all enrichment providers and model selectors are
 
 Environment variables set via deploy scripts:
 - SITE_URL, GCP_PROJECT_ID (frontend)
-- SUPABASE_STORAGE_BUCKET, GCP_PROJECT_ID, ENRICHMENT_TOPIC, SIMILARITY_THRESHOLD (ingestion)
+- SUPABASE_STORAGE_BUCKET, GCP_PROJECT_ID, ENRICHMENT_TOPIC, SSCD_THRESHOLD (ingestion)
 - GCS_BUCKET_NAME, STORAGE_DIR, GCP_PROJECT_ID (enrichment)
-- SIMILARITY_THRESHOLD, TOP_N_SIMILAR, MODEL_NAME, EMBEDDING_DIM, GCP_PROJECT_ID (model service)
+- SSCD_THRESHOLD, TOP_N_SIMILAR, MODEL_NAME, EMBEDDING_DIM, GCP_PROJECT_ID (model service)
 
 Note: **GCP_PROJECT_ID must be set in Cloud Run** for Secret Manager access via the shared settings loader.
 

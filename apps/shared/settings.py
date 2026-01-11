@@ -566,12 +566,6 @@ class Settings(BaseSettings):
         description="Embedding dimensionality (>=1).",
         ge=1,
     )
-    similarity_threshold: float = Field(
-        DEFAULT_SIMILARITY_THRESHOLD,
-        description="Similarity threshold for duplicate detection (0.0-1.0).",
-        ge=0.0,
-        le=1.0,
-    )
     sscd_threshold: float = Field(
         DEFAULT_SIMILARITY_THRESHOLD,
         description="SSCD similarity threshold (0.0-1.0).",

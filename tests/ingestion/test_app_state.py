@@ -133,17 +133,23 @@ class TestShutdownAppState:
         """Properly closes database pool."""
         from apps.ingestion.api import state
 
-        mock_pool = MagicMock()
-        mock_pool.close = AsyncMock()
-
         original_pool = state._db_pool
+        original_processor = state._combined_processor
         try:
-            state._db_pool = mock_pool
-            await state.shutdown_app_state()
+            state._db_pool = MagicMock()
+            state._combined_processor = MagicMock()
+            with patch(
+                "apps.ingestion.api.state.close_database_pool",
+                new_callable=AsyncMock,
+            ) as close_pool:
+                await state.shutdown_app_state()
 
-            mock_pool.close.assert_called_once()
+            close_pool.assert_awaited_once()
+            assert state._db_pool is None
+            assert state._combined_processor is None
         finally:
             state._db_pool = original_pool
+            state._combined_processor = original_processor
 
     @pytest.mark.asyncio
     async def test_shutdown_app_state_handles_none_pool(self) -> None:

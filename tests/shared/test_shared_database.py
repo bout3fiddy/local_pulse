@@ -8,6 +8,7 @@ from apps.shared.database import (
     DatabasePool,
     create_database_pool,
     database_transaction,
+    mask_database_url,
     register_pgvector,
 )
 
@@ -60,6 +61,13 @@ def test_database_pool_property_requires_initialization() -> None:
 
     with pytest.raises(RuntimeError, match="not initialized"):
         _ = pool.pool
+
+
+def test_mask_database_url_redacts_passwords() -> None:
+    masked = mask_database_url(DATABASE_URL)
+
+    assert "pass" not in masked
+    assert masked == "postgresql://user:***@host/db"
 
 
 @pytest.mark.asyncio
