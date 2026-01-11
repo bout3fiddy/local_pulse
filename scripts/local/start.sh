@@ -209,6 +209,26 @@ export MODEL_SERVICE_URL="http://localhost:8082"
 export INGESTION_API_URL="http://localhost:8001"
 export ALLOW_LOCAL_URLS="true"  # Allow localhost URLs for local Supabase storage
 
+cleanup() {
+    echo ""
+    echo -e "${YELLOW}🛑 Stopping services...${NC}"
+    for pid in "$SPA_PID" "$API_PID" "$INGESTION_PID" "$MODEL_PID" "$SUPA_MONITOR_PID"; do
+        if [ -n "${pid:-}" ]; then
+            kill "$pid" 2>/dev/null || true
+        fi
+    done
+    pkill -f "docker logs -f supabase_" 2>/dev/null || true
+    for pid in "$SPA_PID" "$API_PID" "$INGESTION_PID" "$MODEL_PID"; do
+        if [ -n "${pid:-}" ]; then
+            wait "$pid" 2>/dev/null || true
+        fi
+    done
+    echo -e "${GREEN}✅ Services stopped${NC}"
+    echo -e "${YELLOW}ℹ️  Supabase still running. To stop: supabase stop${NC}"
+    exit
+}
+trap cleanup EXIT INT TERM
+
 clear_port 3000
 clear_port 8000
 clear_port 8001
@@ -263,19 +283,6 @@ if ! kill -0 $SPA_PID 2>/dev/null; then
     kill $MODEL_PID $INGESTION_PID $API_PID 2>/dev/null || true
     exit 1
 fi
-
-cleanup() {
-    echo ""
-    echo -e "${YELLOW}🛑 Stopping services...${NC}"
-    kill $SPA_PID $API_PID $INGESTION_PID $MODEL_PID 2>/dev/null || true
-    kill $SUPA_MONITOR_PID 2>/dev/null || true
-    pkill -f "docker logs -f supabase_" 2>/dev/null || true
-    wait $SPA_PID $API_PID $INGESTION_PID $MODEL_PID 2>/dev/null || true
-    echo -e "${GREEN}✅ Services stopped${NC}"
-    echo -e "${YELLOW}ℹ️  Supabase still running. To stop: supabase stop${NC}"
-    exit
-}
-trap cleanup EXIT INT TERM
 
 echo ""
 echo "════════════════════════════════════════════════════════"
