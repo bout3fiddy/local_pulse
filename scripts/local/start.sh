@@ -62,6 +62,41 @@ clear_port() {
     fi
 }
 
+port_listening() {
+    local port=$1
+    lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1
+}
+
+wait_for_port() {
+    local port=$1
+    local timeout_secs=$2
+    local elapsed=0
+    while [ "$elapsed" -lt "$timeout_secs" ]; do
+        if port_listening "$port"; then
+            return 0
+        fi
+        sleep 1
+        elapsed=$((elapsed + 1))
+    done
+    return 1
+}
+
+monitor_supabase_db() {
+    local interval_secs=30
+    while true; do
+        sleep "$interval_secs"
+        if ! port_listening 54322; then
+            echo -e "${YELLOW}⚠️  Supabase DB stopped. Restarting...${NC}"
+            supabase start >/dev/null 2>&1 || true
+            if wait_for_port 54322 30; then
+                echo -e "${GREEN}✅ Supabase DB back online${NC}"
+            else
+                echo -e "${RED}❌ Supabase DB still not reachable on port 54322${NC}"
+            fi
+        fi
+    done
+}
+
 check_supabase_cli() {
     if ! command -v supabase &> /dev/null; then
         echo -e "${RED}❌ Supabase CLI not found. Install it:${NC}"
@@ -93,6 +128,17 @@ start_local_supabase() {
     else
         echo -e "${YELLOW}⏳ Starting Supabase...${NC}"
         supabase start
+    fi
+
+    # Guard against Docker pausing/stopping the DB container after idle.
+    if ! wait_for_port 54322 10; then
+        echo -e "${YELLOW}⚠️  Supabase DB not reachable. Restarting Supabase...${NC}"
+        supabase start
+    fi
+
+    if ! wait_for_port 54322 30; then
+        echo -e "${RED}❌ Supabase DB did not become ready on port 54322${NC}"
+        exit 1
     fi
 }
 
@@ -155,6 +201,9 @@ get_local_supabase_env
 
 echo -e "${CYAN}📋 Streaming Supabase error logs...${NC}"
 stream_supabase_logs
+
+monitor_supabase_db &
+SUPA_MONITOR_PID=$!
 
 export MODEL_SERVICE_URL="http://localhost:8082"
 export INGESTION_API_URL="http://localhost:8001"
@@ -219,6 +268,7 @@ cleanup() {
     echo ""
     echo -e "${YELLOW}🛑 Stopping services...${NC}"
     kill $SPA_PID $API_PID $INGESTION_PID $MODEL_PID 2>/dev/null || true
+    kill $SUPA_MONITOR_PID 2>/dev/null || true
     pkill -f "docker logs -f supabase_" 2>/dev/null || true
     wait $SPA_PID $API_PID $INGESTION_PID $MODEL_PID 2>/dev/null || true
     echo -e "${GREEN}✅ Services stopped${NC}"

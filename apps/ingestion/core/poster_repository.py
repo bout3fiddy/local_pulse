@@ -23,6 +23,7 @@ logger = logging.getLogger(__name__)
 STATUS_PENDING = "pending"
 STATUS_ENRICHED = "enriched"
 STATUS_COMPILED = "compiled"
+VENUE_ITEM_PAIR_LENGTH = 2
 
 
 @dataclass(frozen=True)
@@ -42,18 +43,43 @@ class PosterRepository:
     db_pool: asyncpg.Pool
     storage_backend: StorageBackendProtocol
 
+    def _normalize_venue_data(self, value: object) -> dict[str, str] | None:
+        if not value:
+            return None
+        if isinstance(value, dict):
+            return {str(key): str(val) for key, val in value.items() if val is not None}
+        if isinstance(value, str):
+            try:
+                return self._normalize_venue_data(json.loads(value))
+            except Exception:
+                logger.warning("Unable to parse venue_data JSON: %s", value)
+                return None
+        if isinstance(value, (list, tuple)):
+            if all(
+                isinstance(item, (list, tuple)) and len(item) == VENUE_ITEM_PAIR_LENGTH
+                for item in value
+            ):
+                return {str(key): str(val) for key, val in value}
+            logger.warning("Unexpected venue_data sequence type: %s", type(value))
+            return None
+        logger.warning("Unexpected venue_data type: %s", type(value))
+        return None
+
     def _merge_venue_data(
         self,
-        existing: dict[str, str] | None,
-        incoming: dict[str, str] | None,
+        existing: object,
+        incoming: object,
     ) -> dict[str, str] | None:
-        if not incoming:
-            return existing
-        if not existing:
-            return incoming
+        existing_data = self._normalize_venue_data(existing)
+        incoming_data = self._normalize_venue_data(incoming)
 
-        merged = dict(existing)
-        for key, value in incoming.items():
+        if not incoming_data:
+            return existing_data
+        if not existing_data:
+            return incoming_data
+
+        merged = dict(existing_data)
+        for key, value in incoming_data.items():
             if not value:
                 continue
             if not merged.get(key):

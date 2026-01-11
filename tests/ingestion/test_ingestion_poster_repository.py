@@ -156,3 +156,33 @@ async def test_merge_metadata_if_missing_prefers_existing_values(
     assert args[6] == "https://tickets.example.com"
     assert args[7] == "original@example.com"
     assert args[8] == UNKNOWN_REGION
+
+
+def test_merge_venue_data_handles_invalid_existing_sequence(
+    mock_db_pool: MagicMock,
+) -> None:
+    """Invalid stored venue_data should not break merging."""
+    repository = PosterRepository(mock_db_pool, MagicMock())
+    existing = ["broken"]  # Mimics malformed JSON decode or bad DB data.
+    incoming = {"address": "New York", "place_id": "abc123"}
+
+    merged = repository._merge_venue_data(existing, incoming)
+
+    assert merged == incoming
+
+
+def test_merge_venue_data_parses_json_string(
+    mock_db_pool: MagicMock,
+) -> None:
+    """Venue data JSON stored as string should be parsed before merge."""
+    repository = PosterRepository(mock_db_pool, MagicMock())
+    existing_json = json.dumps({"address": "Old City", "place_id": "old"})
+    incoming = {"address": "", "place_id": "new", "provider": "google"}
+
+    merged = repository._merge_venue_data(existing_json, incoming)
+
+    assert merged == {
+        "address": "Old City",
+        "place_id": "old",
+        "provider": "google",
+    }
