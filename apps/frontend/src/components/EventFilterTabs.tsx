@@ -56,7 +56,7 @@ const EventFilterTabs: Component<EventFilterTabsProps> = (props) => {
     const buttonRect = activeButton.getBoundingClientRect();
 
     setIndicatorPos({
-      left: buttonRect.left - containerRect.left,
+      left: buttonRect.left - containerRect.left + containerRef.scrollLeft,
       width: buttonRect.width,
     });
   };
