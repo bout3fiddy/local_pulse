@@ -243,7 +243,7 @@ class TestDatabasePool:
         assert not _is_supabase_url("postgresql://user:pass@localhost:5432/db")
 
     def test_mask_url_hides_password(self) -> None:
-        from apps.shared.database import _mask_url
+        from apps.shared.db_utils import _mask_url
 
         url = "postgresql://user:secret@host:5432/db"
         masked = _mask_url(url)
@@ -252,7 +252,7 @@ class TestDatabasePool:
         assert "***" in masked
 
     def test_mask_url_handles_url_without_password(self) -> None:
-        from apps.shared.database import _mask_url
+        from apps.shared.db_utils import _mask_url
 
         url = "postgresql://host:5432/db"
         masked = _mask_url(url)
