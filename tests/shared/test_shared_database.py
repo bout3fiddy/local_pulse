@@ -1,16 +1,13 @@
 """Tests for shared database utilities."""
 
+import builtins
+import importlib
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from apps.shared.database import (
-    DatabasePool,
-    create_database_pool,
-    database_transaction,
-    mask_database_url,
-    register_pgvector,
-)
+from apps.shared.db_utils import mask_database_url
+import apps.shared.database as shared_database
 
 DATABASE_URL = "postgresql://user:pass@host/db"
 SUPABASE_URL = "postgresql://user:pass@pooler.supabase.com:6543/db"
@@ -27,7 +24,7 @@ async def test_register_pgvector_detects_extensions_schema() -> None:
     conn.fetchval = AsyncMock(return_value="extensions")
 
     with patch("apps.shared.database.register_vector", new=AsyncMock()) as mock_register:
-        await register_pgvector(conn)
+        await shared_database.register_pgvector(conn)
 
     mock_register.assert_awaited_once_with(conn, schema="extensions")
 
@@ -38,7 +35,7 @@ async def test_register_pgvector_uses_default_schema_when_missing() -> None:
     conn.fetchval = AsyncMock(return_value=None)
 
     with patch("apps.shared.database.register_vector", new=AsyncMock()) as mock_register:
-        await register_pgvector(conn)
+        await shared_database.register_pgvector(conn)
 
     mock_register.assert_awaited_once_with(conn)
 
@@ -53,11 +50,11 @@ async def test_register_pgvector_raises_on_error() -> None:
         new=AsyncMock(side_effect=RuntimeError("adapter failure")),
     ):
         with pytest.raises(RuntimeError, match="adapter failure"):
-            await register_pgvector(conn)
+            await shared_database.register_pgvector(conn)
 
 
 def test_database_pool_property_requires_initialization() -> None:
-    pool = DatabasePool(database_url=DATABASE_URL)
+    pool = shared_database.DatabasePool(database_url=DATABASE_URL)
 
     with pytest.raises(RuntimeError, match="not initialized"):
         _ = pool.pool
@@ -70,9 +67,27 @@ def test_mask_database_url_redacts_passwords() -> None:
     assert masked == "postgresql://user:***@host/db"
 
 
+def test_database_module_imports_without_pgvector(monkeypatch: pytest.MonkeyPatch) -> None:
+    original_import = builtins.__import__
+
+    def blocked_import(name: str, *args: object, **kwargs: object) -> object:
+        if name.startswith("pgvector"):
+            raise ModuleNotFoundError("No module named 'pgvector'")
+        return original_import(name, *args, **kwargs)
+
+    with monkeypatch.context() as scoped_patch:
+        scoped_patch.setattr(builtins, "__import__", blocked_import)
+
+        reloaded = importlib.reload(shared_database)
+
+        assert reloaded.register_vector is None
+
+    importlib.reload(shared_database)
+
+
 @pytest.mark.asyncio
 async def test_database_pool_initialize_returns_existing_pool() -> None:
-    pool = DatabasePool(database_url=DATABASE_URL)
+    pool = shared_database.DatabasePool(database_url=DATABASE_URL)
     existing_pool = MagicMock()
     pool._pool = existing_pool
 
@@ -85,7 +100,7 @@ async def test_database_pool_initialize_returns_existing_pool() -> None:
 
 @pytest.mark.asyncio
 async def test_database_pool_initialize_configures_supabase_pool() -> None:
-    pool = DatabasePool(
+    pool = shared_database.DatabasePool(
         database_url=SUPABASE_URL,
         min_size=MIN_POOL_SIZE,
         max_size=MAX_POOL_SIZE,
@@ -125,7 +140,7 @@ async def test_database_pool_initialize_configures_supabase_pool() -> None:
 
 @pytest.mark.asyncio
 async def test_database_pool_close_clears_pool() -> None:
-    pool = DatabasePool(database_url=DATABASE_URL)
+    pool = shared_database.DatabasePool(database_url=DATABASE_URL)
     mock_pool = AsyncMock()
     pool._pool = mock_pool
 
@@ -137,7 +152,7 @@ async def test_database_pool_close_clears_pool() -> None:
 
 @pytest.mark.asyncio
 async def test_database_pool_health_check_handles_states() -> None:
-    pool = DatabasePool(database_url=DATABASE_URL)
+    pool = shared_database.DatabasePool(database_url=DATABASE_URL)
 
     assert await pool.health_check() is False
 
@@ -190,18 +205,19 @@ async def test_database_transaction_yields_connection() -> None:
     pool = MagicMock()
     pool.acquire.return_value = AcquireContextManager()
 
-    async with database_transaction(pool) as connection:
+    async with shared_database.database_transaction(pool) as connection:
         assert connection is conn
 
 
 @pytest.mark.asyncio
 async def test_create_database_pool_initializes() -> None:
-    with patch.object(DatabasePool, "initialize", new=AsyncMock()) as mock_init:
-        pool = await create_database_pool(
-            application_name=APPLICATION_NAME,
-            min_size=MIN_POOL_SIZE,
-            max_size=MAX_POOL_SIZE,
-        )
+    with patch("apps.shared.database.get_database_url", return_value=DATABASE_URL):
+        with patch.object(shared_database.DatabasePool, "initialize", new=AsyncMock()) as mock_init:
+            pool = await shared_database.create_database_pool(
+                application_name=APPLICATION_NAME,
+                min_size=MIN_POOL_SIZE,
+                max_size=MAX_POOL_SIZE,
+            )
 
-    assert isinstance(pool, DatabasePool)
+    assert isinstance(pool, shared_database.DatabasePool)
     mock_init.assert_awaited_once()
