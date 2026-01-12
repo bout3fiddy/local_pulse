@@ -1,4 +1,4 @@
-import { For, createMemo, createSignal, createEffect, onMount } from 'solid-js';
+import { For, createMemo, createSignal, createEffect, onMount, onCleanup } from 'solid-js';
 
 const MAX_VISIBLE_DOTS = 7;
 const WINDOW_SIZE = 5;
@@ -78,12 +78,16 @@ export function calculateVisibleDots(total: number, active: number): DotInfo[] {
  * Uses a sliding window effect when there are many items.
  * Features a spring-animated sliding indicator for smooth transitions.
  */
+const TRANSITION_DURATION = 280; // Match CSS transition duration
+
 function CarouselDots(props: CarouselDotsProps) {
   let containerRef: HTMLDivElement | undefined;
   const dotRefs = new Map<number, HTMLButtonElement>();
 
   const [indicatorPos, setIndicatorPos] = createSignal<IndicatorPosition>({ left: 0, width: ACTIVE_DOT_WIDTH });
   const [isReady, setIsReady] = createSignal(false);
+  // Track previous active to keep both dots hidden during transition
+  const [hiddenDots, setHiddenDots] = createSignal<Set<number>>(new Set([0]));
 
   const visibleDots = createMemo(() => calculateVisibleDots(props.total, props.active));
 
@@ -111,12 +115,34 @@ function CarouselDots(props: CarouselDotsProps) {
     requestAnimationFrame(() => setIsReady(true));
   });
 
+  let prevActive = props.active;
+  let transitionTimeout: ReturnType<typeof setTimeout> | undefined;
+
   createEffect(() => {
-    // Track active changes and visible dots changes
-    props.active;
+    const newActive = props.active;
     visibleDots();
+
+    if (prevActive !== newActive) {
+      // Clear any pending transition
+      if (transitionTimeout) clearTimeout(transitionTimeout);
+
+      // Hide both old and new dots during transition
+      setHiddenDots(new Set([prevActive, newActive]));
+
+      // After transition, only keep new active hidden
+      transitionTimeout = setTimeout(() => {
+        setHiddenDots(new Set([newActive]));
+      }, TRANSITION_DURATION);
+
+      prevActive = newActive;
+    }
+
     // Small delay to let DOM update with new dot positions
     requestAnimationFrame(updateIndicator);
+  });
+
+  onCleanup(() => {
+    if (transitionTimeout) clearTimeout(transitionTimeout);
   });
 
   const setDotRef = (index: number) => (el: HTMLButtonElement) => {
@@ -135,7 +161,7 @@ function CarouselDots(props: CarouselDotsProps) {
         class="carousel-dots-indicator"
         classList={{ 'carousel-dots-indicator--ready': isReady() }}
         style={{
-          transform: `translateX(${indicatorPos().left}px)`,
+          transform: `translateX(${indicatorPos().left}px) translateY(-50%)`,
           width: `${indicatorPos().width}px`,
         }}
       />
@@ -147,7 +173,7 @@ function CarouselDots(props: CarouselDotsProps) {
             type="button"
             class="carousel-dot"
             classList={{
-              'carousel-dot--active': dot.index === props.active,
+              'carousel-dot--active': hiddenDots().has(dot.index),
               'carousel-dot--medium': dot.scale === 'medium',
               'carousel-dot--small': dot.scale === 'small',
             }}
