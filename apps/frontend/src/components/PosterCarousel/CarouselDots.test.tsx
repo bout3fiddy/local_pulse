@@ -60,12 +60,12 @@ describe('calculateVisibleDots', () => {
   });
 
   describe('edge cases', () => {
-    it('handles 8 items (just above threshold)', () => {
+    it('handles 8 items without skipping any indices', () => {
       const dots = calculateVisibleDots(8, 0);
 
-      // Window at start, should have trailing indicators
-      expect(dots.length).toBeLessThanOrEqual(8);
-      expect(dots.some((d) => d.scale === 'small')).toBe(true);
+      // All 8 indices must be present (no gaps in navigation)
+      const indices = dots.map((d) => d.index).sort((a, b) => a - b);
+      expect(indices).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
     });
 
     it('returns consistent results for same input', () => {
