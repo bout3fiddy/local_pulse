@@ -2,14 +2,15 @@ import { test, expect } from "@playwright/test";
 
 test.describe("Poster Grid Layouts", () => {
   test.beforeEach(async ({ page }) => {
-    // Wait for grid to be fully rendered
+    // Wait for events section to be rendered
     await page.goto("/");
-    await page.waitForSelector(".poster-masonry");
-    await page.waitForSelector(".poster-card-wrapper");
+    await page.waitForSelector("#events");
   });
 
   test("desktop should render 5 columns", async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 1080 });
+    await page.waitForTimeout(100);
+    await page.waitForSelector(".poster-masonry");
 
     const columns = await page.locator(".poster-masonry").evaluate((el) => {
       const style = getComputedStyle(el);
@@ -19,26 +20,34 @@ test.describe("Poster Grid Layouts", () => {
     expect(columns).toBe(5);
   });
 
-  test("mobile portrait should render exactly 1 column", async ({ page }) => {
+  test("mobile portrait should render carousel instead of grid", async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 375, height: 667 });
-    await page.waitForTimeout(100); // Allow reflow
+    await page.waitForTimeout(200); // Allow responsive switch
 
-    const columns = await page.locator(".poster-masonry").evaluate((el) => {
-      return getComputedStyle(el).gridTemplateColumns.split(" ").filter(Boolean).length;
-    });
+    // Mobile should show carousel
+    const carousel = page.locator(".poster-carousel");
+    await expect(carousel).toBeVisible();
 
-    expect(columns).toBe(1);
+    // Grid should not be visible on mobile
+    const grid = page.locator(".poster-masonry");
+    await expect(grid).not.toBeVisible();
   });
 
-  test("mobile landscape should render 2 columns", async ({ page }) => {
+  test("mobile landscape should render carousel instead of grid", async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 667, height: 375 });
-    await page.waitForTimeout(100);
+    await page.waitForTimeout(200);
 
-    const columns = await page.locator(".poster-masonry").evaluate((el) => {
-      return getComputedStyle(el).gridTemplateColumns.split(" ").filter(Boolean).length;
-    });
+    // Mobile landscape (< 768px) should show carousel
+    const carousel = page.locator(".poster-carousel");
+    await expect(carousel).toBeVisible();
 
-    expect(columns).toBe(2);
+    // Grid should not be visible
+    const grid = page.locator(".poster-masonry");
+    await expect(grid).not.toBeVisible();
   });
 
   test("ultrawide should have posters at least 220px wide", async ({
@@ -46,6 +55,7 @@ test.describe("Poster Grid Layouts", () => {
   }) => {
     await page.setViewportSize({ width: 3440, height: 1440 });
     await page.waitForTimeout(100);
+    await page.waitForSelector(".poster-card-wrapper");
 
     const firstPoster = page.locator(".poster-card-wrapper").first();
     const box = await firstPoster.boundingBox();

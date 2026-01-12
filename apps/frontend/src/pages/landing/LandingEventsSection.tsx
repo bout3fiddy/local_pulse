@@ -1,8 +1,10 @@
 import { Show } from 'solid-js';
 import type { Component } from 'solid-js';
 import PosterGrid, { EmptyState, ErrorState } from '@/components/PosterGrid';
+import { PosterCarousel } from '@/components/PosterCarousel';
 import SearchResultsHeader from '@/components/SearchResultsHeader';
 import EventFilterTabs, { type FilterTab, type EventTypeTab } from '@/components/EventFilterTabs';
+import { useMobile } from '@/hooks/useMobile';
 import type { EventSummary } from '@/types/event';
 
 interface LandingEventsSectionProps {
@@ -34,6 +36,42 @@ const SearchMessage: Component<{ message: string }> = (props) => (
     <p>{props.message}</p>
   </div>
 );
+
+/**
+ * Renders either PosterCarousel (mobile) or PosterGrid (desktop).
+ */
+function EventsDisplay(props: {
+  events: EventSummary[];
+  loading: boolean;
+  skeletonCount: number;
+  onEventClick: (event: EventSummary) => void;
+  onEventHover?: (event: EventSummary) => void;
+}) {
+  const isMobile = useMobile();
+
+  return (
+    <Show
+      when={isMobile()}
+      fallback={
+        <PosterGrid
+          events={props.events}
+          loading={props.loading}
+          skeletonCount={props.skeletonCount}
+          onEventClick={props.onEventClick}
+          onEventHover={props.onEventHover}
+        />
+      }
+    >
+      <PosterCarousel
+        events={props.events}
+        loading={props.loading}
+        skeletonCount={Math.min(props.skeletonCount, 4)}
+        onEventClick={props.onEventClick}
+        onEventHover={props.onEventHover}
+      />
+    </Show>
+  );
+}
 
 const LandingEventsSection: Component<LandingEventsSectionProps> = (props) => (
   <section id="events" class="landing-events">
@@ -72,7 +110,7 @@ const LandingEventsSection: Component<LandingEventsSectionProps> = (props) => (
             fallback={props.searchActive && props.emptyMessage ? <SearchMessage message={props.emptyMessage} /> : <EmptyState message={props.emptyMessage} />}
           >
             <div class={`search-grid-shell ${props.searchAnimating ? 'search-grid-shell--animate' : ''}`}>
-              <PosterGrid
+              <EventsDisplay
                 events={props.events}
                 loading={props.gridLoading}
                 skeletonCount={props.skeletonCount}
