@@ -1,4 +1,4 @@
-import { For, Show } from 'solid-js';
+import { For, Show, createSignal, createEffect, onMount } from 'solid-js';
 import type { Component } from 'solid-js';
 
 export type FilterTab = 'all' | 'likes' | string;
@@ -15,14 +15,19 @@ interface EventFilterTabsProps {
   showLikesTab?: boolean;
 }
 
+interface IndicatorPosition {
+  left: number;
+  width: number;
+}
+
 function HeartIcon() {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      fill="var(--color-accent-red)"
+      fill="currentColor"
       viewBox="0 0 24 24"
       stroke-width={1.5}
-      stroke="var(--color-accent-red)"
+      stroke="currentColor"
       class="size-4"
     >
       <path
@@ -35,11 +40,63 @@ function HeartIcon() {
 }
 
 const EventFilterTabs: Component<EventFilterTabsProps> = (props) => {
+  let containerRef: HTMLDivElement | undefined;
+  const buttonRefs = new Map<FilterTab, HTMLButtonElement>();
+
+  const [indicatorPos, setIndicatorPos] = createSignal<IndicatorPosition>({ left: 0, width: 0 });
+  const [isReady, setIsReady] = createSignal(false);
+
   const isActive = (tab: FilterTab) => props.activeTab === tab;
 
+  const updateIndicator = () => {
+    const activeButton = buttonRefs.get(props.activeTab);
+    if (!activeButton || !containerRef) return;
+
+    const containerRect = containerRef.getBoundingClientRect();
+    const buttonRect = activeButton.getBoundingClientRect();
+
+    setIndicatorPos({
+      left: buttonRect.left - containerRect.left,
+      width: buttonRect.width,
+    });
+  };
+
+  onMount(() => {
+    // Initial position without animation
+    updateIndicator();
+    // Enable animations after first render
+    requestAnimationFrame(() => setIsReady(true));
+  });
+
+  createEffect(() => {
+    // Track activeTab changes
+    props.activeTab;
+    updateIndicator();
+  });
+
+  const setButtonRef = (tab: FilterTab) => (el: HTMLButtonElement) => {
+    buttonRefs.set(tab, el);
+  };
+
   return (
-    <div class="event-filter-tabs" role="tablist" aria-label="Event filters">
+    <div
+      ref={containerRef}
+      class="event-filter-tabs"
+      role="tablist"
+      aria-label="Event filters"
+    >
+      {/* Sliding indicator */}
+      <div
+        class="event-filter-indicator"
+        classList={{ 'event-filter-indicator--ready': isReady() }}
+        style={{
+          transform: `translateX(${indicatorPos().left}px)`,
+          width: `${indicatorPos().width}px`,
+        }}
+      />
+
       <button
+        ref={setButtonRef('all')}
         type="button"
         role="tab"
         aria-selected={isActive('all')}
@@ -50,6 +107,7 @@ const EventFilterTabs: Component<EventFilterTabsProps> = (props) => {
       </button>
       <Show when={props.showLikesTab}>
         <button
+          ref={setButtonRef('likes')}
           type="button"
           role="tab"
           aria-selected={isActive('likes')}
@@ -64,6 +122,7 @@ const EventFilterTabs: Component<EventFilterTabsProps> = (props) => {
         <For each={props.eventTypeTabs}>
           {(eventTypeTab) => (
             <button
+              ref={setButtonRef(eventTypeTab.type)}
               type="button"
               role="tab"
               aria-selected={isActive(eventTypeTab.type)}

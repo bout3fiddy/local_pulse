@@ -98,7 +98,8 @@ describe('EventFilterTabs', () => {
     const heartIcon = likesTab.querySelector('svg');
 
     expect(heartIcon).toBeInTheDocument();
-    expect(heartIcon).toHaveAttribute('fill', 'var(--color-accent-red)');
+    // Uses currentColor to match button text (transitions to white when active)
+    expect(heartIcon).toHaveAttribute('fill', 'currentColor');
   });
 
   it('has correct tablist role on container', () => {

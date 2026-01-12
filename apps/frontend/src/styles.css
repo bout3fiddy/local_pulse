@@ -2326,12 +2326,33 @@
   }
 
   .event-filter-tabs {
+    position: relative;
     display: flex;
     gap: 0.5rem;
     margin-top: 1rem;
   }
 
+  /* Sliding pill indicator - provides the active background */
+  .event-filter-indicator {
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 100%;
+    background: var(--color-action-primary);
+    border-radius: 9999px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .event-filter-indicator--ready {
+    transition:
+      transform 280ms var(--ease-spring),
+      width 280ms var(--ease-spring);
+  }
+
   .event-filter-tab {
+    position: relative;
+    z-index: 1;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -2351,7 +2372,6 @@
     transform: scale(1);
     transition:
       transform var(--transition-spring),
-      background 180ms var(--ease-in-out-smooth),
       border-color 180ms var(--ease-in-out-smooth),
       color 180ms var(--ease-in-out-smooth);
   }
@@ -2362,24 +2382,18 @@
   }
 
   .event-filter-tab:active {
-    transform: scale(0.95);
+    transform: scale(0.97);
   }
 
+  /* Active tab - text only, background from indicator */
   .event-filter-tab--active {
-    background: var(--color-action-primary);
-    border-color: var(--color-action-primary);
+    border-color: transparent;
     color: white;
-    transform: scale(1);
   }
 
   .event-filter-tab--active:hover {
-    background: var(--color-action-primary-hover);
-    border-color: var(--color-action-primary-hover);
+    border-color: transparent;
     color: white;
-  }
-
-  .event-filter-tab--active:active {
-    transform: scale(0.97);
   }
 
   /* ------------------------------------------
