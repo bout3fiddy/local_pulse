@@ -31,7 +31,7 @@ from apps.frontend.api import (
 from apps.frontend.api.route_constants import STATIC_CACHE_CONTROL, STATIC_PATH_PREFIXES
 from apps.frontend.config import get_settings
 from apps.frontend.database import db
-from apps.shared.database import mask_database_url
+from apps.shared.db_utils import mask_database_url
 from apps.shared.fastapi_app import configure_logging
 from apps.shared.sentry_config import init_sentry
 

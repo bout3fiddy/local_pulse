@@ -21,8 +21,13 @@ from contextlib import asynccontextmanager
 
 import asyncpg
 from asyncpg import Pool
-from pgvector.asyncpg import register_vector
 
+try:
+    from pgvector.asyncpg import register_vector
+except ModuleNotFoundError:  # pragma: no cover - exercised via reload test
+    register_vector = None  # type: ignore[assignment]
+
+from apps.shared.db_utils import mask_database_url
 from apps.shared.gcp_secrets import get_database_url
 
 logger = logging.getLogger(__name__)
@@ -42,29 +47,6 @@ def _is_supabase_url(url: str) -> bool:
     """
     url_lower = url.lower()
     return "supabase" in url_lower or "pooler" in url_lower
-
-
-def _mask_url(url: str) -> str:
-    """
-    Mask password in database URL for safe logging.
-
-    @param url: Database connection URL
-    @return: URL with password masked
-    """
-    if "://" in url and "@" in url:
-        protocol, rest = url.split("://", 1)
-        if ":" in rest.split("@")[0]:
-            user_pass, host_db = rest.split("@", 1)
-            user = user_pass.split(":")[0]
-            return f"{protocol}://{user}:***@{host_db}"
-    return url
-
-
-def mask_database_url(url: str | None) -> str:
-    """Return a redacted database URL safe for logging."""
-    if not url:
-        return ""
-    return _mask_url(url)
 
 
 class DatabasePool:
@@ -184,6 +166,10 @@ async def register_pgvector(conn: asyncpg.Connection) -> None:
 
     @param conn: asyncpg connection
     """
+    if register_vector is None:
+        raise ModuleNotFoundError(
+            "pgvector is not installed. Install pgvector to enable vector type support."
+        )
     try:
         # Find which schema the vector type is in (Supabase uses 'extensions')
         vector_schema = await conn.fetchval(

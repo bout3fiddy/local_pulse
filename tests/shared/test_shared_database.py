@@ -1,14 +1,16 @@
 """Tests for shared database utilities."""
 
+import builtins
+import importlib
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from apps.shared.db_utils import mask_database_url
 from apps.shared.database import (
     DatabasePool,
     create_database_pool,
     database_transaction,
-    mask_database_url,
     register_pgvector,
 )
 
@@ -68,6 +70,28 @@ def test_mask_database_url_redacts_passwords() -> None:
 
     assert "pass" not in masked
     assert masked == "postgresql://user:***@host/db"
+
+
+def test_database_module_imports_without_pgvector(monkeypatch: pytest.MonkeyPatch) -> None:
+    original_import = builtins.__import__
+
+    def blocked_import(name: str, *args: object, **kwargs: object) -> object:
+        if name.startswith("pgvector"):
+            raise ModuleNotFoundError("No module named 'pgvector'")
+        return original_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", blocked_import)
+
+    import apps.shared.database as shared_database
+
+    reloaded = importlib.reload(shared_database)
+
+    assert reloaded.register_vector is None
+
+    restored = importlib.reload(shared_database)
+    globals()["DatabasePool"] = restored.DatabasePool
+    globals()["create_database_pool"] = restored.create_database_pool
+    globals()["register_pgvector"] = restored.register_pgvector
 
 
 @pytest.mark.asyncio
@@ -196,12 +220,13 @@ async def test_database_transaction_yields_connection() -> None:
 
 @pytest.mark.asyncio
 async def test_create_database_pool_initializes() -> None:
-    with patch.object(DatabasePool, "initialize", new=AsyncMock()) as mock_init:
-        pool = await create_database_pool(
-            application_name=APPLICATION_NAME,
-            min_size=MIN_POOL_SIZE,
-            max_size=MAX_POOL_SIZE,
-        )
+    with patch("apps.shared.database.get_database_url", return_value=DATABASE_URL):
+        with patch.object(DatabasePool, "initialize", new=AsyncMock()) as mock_init:
+            pool = await create_database_pool(
+                application_name=APPLICATION_NAME,
+                min_size=MIN_POOL_SIZE,
+                max_size=MAX_POOL_SIZE,
+            )
 
     assert isinstance(pool, DatabasePool)
     mock_init.assert_awaited_once()
