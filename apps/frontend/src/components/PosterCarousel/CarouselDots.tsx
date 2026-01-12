@@ -41,6 +41,9 @@ export function calculateVisibleDots(total: number, active: number): DotInfo[] {
   if (start > 0) {
     dots.push({ index: 0, scale: 'small' });
     if (start > 1) {
+      for (let i = 1; i < start - 1; i++) {
+        dots.push({ index: i, scale: 'small' });
+      }
       dots.push({ index: start - 1, scale: 'medium' });
     }
   }

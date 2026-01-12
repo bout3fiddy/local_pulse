@@ -68,6 +68,14 @@ describe('calculateVisibleDots', () => {
       expect(indices).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
     });
 
+    it('includes all indices when active is at the end', () => {
+      const total = 15;
+      const dots = calculateVisibleDots(total, 14);
+
+      const indices = Array.from(new Set(dots.map((d) => d.index))).sort((a, b) => a - b);
+      expect(indices).toEqual(Array.from({ length: total }, (_, i) => i));
+    });
+
     it('returns consistent results for same input', () => {
       const first = calculateVisibleDots(15, 7);
       const second = calculateVisibleDots(15, 7);
