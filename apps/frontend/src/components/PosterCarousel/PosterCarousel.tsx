@@ -1,4 +1,4 @@
-import { For, Show, createSignal, onMount, onCleanup } from 'solid-js';
+import { For, Show, createSignal, createEffect, onMount, onCleanup } from 'solid-js';
 import type { EventSummary } from '@/types/event';
 import PosterCard from '@/components/PosterCard';
 import PosterCardSkeleton from '@/components/PosterCardSkeleton';
@@ -6,6 +6,7 @@ import CarouselDots from './CarouselDots';
 
 const SCROLL_DEBOUNCE_MS = 50;
 const CARD_WIDTH_RATIO = 0.85;
+const CARD_MAX_WIDTH = 400;
 
 interface PosterCarouselProps {
   events: EventSummary[];
@@ -16,16 +17,25 @@ interface PosterCarouselProps {
 }
 
 /**
+ * Calculates the effective card width matching CSS: 85vw capped at 400px.
+ * Uses viewport width (not container) to match CSS `85vw` unit.
+ */
+export function getEffectiveCardWidth(): number {
+  if (typeof window === 'undefined') return CARD_MAX_WIDTH;
+  const rawWidth = window.innerWidth * CARD_WIDTH_RATIO;
+  return Math.min(rawWidth, CARD_MAX_WIDTH);
+}
+
+/**
  * Calculates the active card index based on scroll position.
  */
 export function calculateActiveIndex(
   scrollLeft: number,
-  containerWidth: number,
   cardCount: number,
   gap: number
 ): number {
   if (cardCount === 0) return 0;
-  const cardWidth = containerWidth * CARD_WIDTH_RATIO;
+  const cardWidth = getEffectiveCardWidth();
   const totalCardWidth = cardWidth + gap;
   const index = Math.round(scrollLeft / totalCardWidth);
   return Math.max(0, Math.min(index, cardCount - 1));
@@ -45,6 +55,14 @@ function PosterCarousel(props: PosterCarouselProps) {
   const skeletonCount = () => props.skeletonCount ?? 4;
   const eventCount = () => props.events.length;
 
+  // Clamp activeIndex when events list shrinks (e.g., after filtering)
+  createEffect(() => {
+    const count = eventCount();
+    if (count > 0 && activeIndex() >= count) {
+      setActiveIndex(count - 1);
+    }
+  });
+
   const handleScroll = () => {
     if (scrollTimeout) clearTimeout(scrollTimeout);
     scrollTimeout = setTimeout(() => {
@@ -52,7 +70,6 @@ function PosterCarousel(props: PosterCarouselProps) {
       const gap = parseFloat(getComputedStyle(trackRef).gap) || 16;
       const index = calculateActiveIndex(
         trackRef.scrollLeft,
-        trackRef.clientWidth,
         eventCount(),
         gap
       );
@@ -63,7 +80,7 @@ function PosterCarousel(props: PosterCarouselProps) {
   const scrollToIndex = (index: number) => {
     if (!trackRef) return;
     const gap = parseFloat(getComputedStyle(trackRef).gap) || 16;
-    const cardWidth = trackRef.clientWidth * CARD_WIDTH_RATIO;
+    const cardWidth = getEffectiveCardWidth();
     const scrollPosition = index * (cardWidth + gap);
     trackRef.scrollTo({ left: scrollPosition, behavior: 'smooth' });
   };

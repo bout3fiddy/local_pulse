@@ -50,10 +50,15 @@ export function calculateVisibleDots(total: number, active: number): DotInfo[] {
   }
 
   if (end < total - 1) {
-    if (end < total - 2) {
+    // Only show medium transition dot if gap is exactly 1
+    // This prevents skipping indices in navigation
+    if (end === total - 2) {
       dots.push({ index: end + 1, scale: 'medium' });
+    } else {
+      // Gap is larger - show medium dot adjacent to window, then small at end
+      dots.push({ index: end + 1, scale: 'medium' });
+      dots.push({ index: total - 1, scale: 'small' });
     }
-    dots.push({ index: total - 1, scale: 'small' });
   }
 
   return dots;
