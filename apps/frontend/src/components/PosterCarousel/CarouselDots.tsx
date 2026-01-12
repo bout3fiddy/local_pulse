@@ -1,7 +1,8 @@
-import { For, createMemo } from 'solid-js';
+import { For, createMemo, createSignal, createEffect, onMount } from 'solid-js';
 
 const MAX_VISIBLE_DOTS = 7;
 const WINDOW_SIZE = 5;
+const ACTIVE_DOT_WIDTH = 24;
 
 interface CarouselDotsProps {
   total: number;
@@ -12,6 +13,11 @@ interface CarouselDotsProps {
 interface DotInfo {
   index: number;
   scale: 'full' | 'medium' | 'small';
+}
+
+interface IndicatorPosition {
+  left: number;
+  width: number;
 }
 
 /**
@@ -70,15 +76,74 @@ export function calculateVisibleDots(total: number, active: number): DotInfo[] {
  *
  * Supports clicking dots to navigate directly to that position.
  * Uses a sliding window effect when there are many items.
+ * Features a spring-animated sliding indicator for smooth transitions.
  */
 function CarouselDots(props: CarouselDotsProps) {
+  let containerRef: HTMLDivElement | undefined;
+  const dotRefs = new Map<number, HTMLButtonElement>();
+
+  const [indicatorPos, setIndicatorPos] = createSignal<IndicatorPosition>({ left: 0, width: ACTIVE_DOT_WIDTH });
+  const [isReady, setIsReady] = createSignal(false);
+
   const visibleDots = createMemo(() => calculateVisibleDots(props.total, props.active));
 
+  const updateIndicator = () => {
+    const activeDot = dotRefs.get(props.active);
+    if (!activeDot || !containerRef) return;
+
+    const containerRect = containerRef.getBoundingClientRect();
+    const dotRect = activeDot.getBoundingClientRect();
+
+    // Center the pill indicator on the dot
+    const dotCenter = dotRect.left + dotRect.width / 2 - containerRect.left;
+    const indicatorLeft = dotCenter - ACTIVE_DOT_WIDTH / 2;
+
+    setIndicatorPos({
+      left: indicatorLeft,
+      width: ACTIVE_DOT_WIDTH,
+    });
+  };
+
+  onMount(() => {
+    // Initial position without animation
+    updateIndicator();
+    // Enable animations after first render
+    requestAnimationFrame(() => setIsReady(true));
+  });
+
+  createEffect(() => {
+    // Track active changes and visible dots changes
+    props.active;
+    visibleDots();
+    // Small delay to let DOM update with new dot positions
+    requestAnimationFrame(updateIndicator);
+  });
+
+  const setDotRef = (index: number) => (el: HTMLButtonElement) => {
+    dotRefs.set(index, el);
+  };
+
   return (
-    <div class="carousel-dots" role="tablist" aria-label="Carousel navigation">
+    <div
+      ref={containerRef}
+      class="carousel-dots"
+      role="tablist"
+      aria-label="Carousel navigation"
+    >
+      {/* Sliding pill indicator */}
+      <div
+        class="carousel-dots-indicator"
+        classList={{ 'carousel-dots-indicator--ready': isReady() }}
+        style={{
+          transform: `translateX(${indicatorPos().left}px)`,
+          width: `${indicatorPos().width}px`,
+        }}
+      />
+
       <For each={visibleDots()}>
         {(dot) => (
           <button
+            ref={setDotRef(dot.index)}
             type="button"
             class="carousel-dot"
             classList={{

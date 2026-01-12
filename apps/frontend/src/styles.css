@@ -613,6 +613,7 @@
 
   /* Carousel navigation dots */
   .carousel-dots {
+    position: relative;
     display: flex;
     justify-content: center;
     align-items: center;
@@ -620,7 +621,26 @@
     padding: 0.5rem 0;
   }
 
+  /* Sliding pill indicator */
+  .carousel-dots-indicator {
+    position: absolute;
+    top: 50%;
+    left: 0;
+    height: 8px;
+    background: var(--color-action-primary);
+    border-radius: 4px;
+    pointer-events: none;
+    transform: translateY(-50%);
+    z-index: 0;
+  }
+
+  .carousel-dots-indicator--ready {
+    transition: transform 280ms var(--ease-spring);
+  }
+
   .carousel-dot {
+    position: relative;
+    z-index: 1;
     width: 8px;
     height: 8px;
     padding: 0;
@@ -630,9 +650,6 @@
     cursor: pointer;
     transform: scale(1);
     transition:
-      width var(--transition-spring),
-      height var(--transition-spring),
-      border-radius var(--transition-spring),
       transform var(--transition-spring),
       background 180ms var(--ease-in-out-smooth),
       opacity 180ms var(--ease-in-out-smooth);
@@ -647,20 +664,14 @@
     transform: scale(0.9);
   }
 
+  /* Active dot - transparent, indicator provides color */
   .carousel-dot--active {
-    width: 24px;
-    border-radius: 4px;
-    background: var(--color-action-primary);
-    transform: scale(1);
+    background: transparent;
   }
 
   .carousel-dot--active:hover {
-    background: var(--color-action-primary-hover);
-    transform: scale(1.05);
-  }
-
-  .carousel-dot--active:active {
-    transform: scale(0.95);
+    background: transparent;
+    transform: scale(1);
   }
 
   .carousel-dot--medium {
