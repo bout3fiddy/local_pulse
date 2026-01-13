@@ -583,6 +583,19 @@ async def list_draft_media(
             user_email,
             settings.max_poster_media_files,
         )
+        if not rows:
+            owner = await conn.fetchval(
+                """
+                SELECT 1
+                FROM poster_drafts
+                WHERE id = $1
+                  AND user_email = $2
+                """,
+                draft_id,
+                user_email,
+            )
+            if not owner:
+                raise HTTPException(status_code=404, detail="Draft not found")
 
     return await asyncio.gather(*[_serialize_draft_media_row(dict(row)) for row in rows])
 

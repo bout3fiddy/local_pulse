@@ -216,6 +216,23 @@ async def test_list_draft_media_returns_signed_urls() -> None:
 
 
 @pytest.mark.asyncio
+async def test_list_draft_media_returns_not_found_when_missing() -> None:
+    conn = AsyncMock()
+    draft_id = uuid4()
+    conn.fetch.return_value = []
+    conn.fetchval.return_value = None
+
+    with (
+        patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)),
+        pytest.raises(HTTPException) as exc_info,
+    ):
+        await list_draft_media(draft_id=draft_id, user={"email": USER_EMAIL, "id": USER_ID})
+
+    assert exc_info.value.status_code == HTTPStatus.NOT_FOUND
+    conn.fetchval.assert_awaited_once()
+
+
+@pytest.mark.asyncio
 async def test_upload_draft_media_uploads_and_returns_payload() -> None:
     conn = AsyncMock()
     draft_id = uuid4()
