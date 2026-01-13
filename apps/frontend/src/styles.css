@@ -1,15 +1,15 @@
 @import "tailwindcss";
-@import "../static/css/design-system/components/_auth.css";
-@import "../static/css/design-system/components/_autocomplete.css";
-@import "../static/css/design-system/components/_search-modal.css";
-@import "../static/css/design-system/components/_profile-menu.css";
-@import "../static/css/design-system/components/_consent-modal.css";
-@import "../static/css/design-system/components/_consent-banner.css";
-@import "../static/css/design-system/components/_onboarding-modal.css";
-@import "../static/css/design-system/components/_search-results.css";
-@import "../static/css/design-system/components/_event-credits.css";
-@import "../static/css/design-system/views/_legal.css";
-@import "../static/css/design-system/views/_creator-profiles.css";
+@import "./styles/design-system/components/_auth.css";
+@import "./styles/design-system/components/_autocomplete.css";
+@import "./styles/design-system/components/_search-modal.css";
+@import "./styles/design-system/components/_profile-menu.css";
+@import "./styles/design-system/components/_consent-modal.css";
+@import "./styles/design-system/components/_consent-banner.css";
+@import "./styles/design-system/components/_onboarding-modal.css";
+@import "./styles/design-system/components/_search-results.css";
+@import "./styles/design-system/components/_event-credits.css";
+@import "./styles/design-system/views/_legal.css";
+@import "./styles/design-system/views/_creator-profiles.css";
 
 @theme {
   /* ============================================
@@ -125,6 +125,12 @@
   --color-action-primary-hover: #993006;
   --color-action-primary-active: #7F1600;
   --color-action-primary-inverse: #FFFFFF;
+  --color-action-primary-10: rgba(178, 73, 31, 0.10);
+  --color-link-primary: var(--color-action-primary);
+  --color-link-primary-hover: var(--color-action-primary-hover);
+  --color-control-accent: var(--color-accent-cyan);
+  --color-control-accent-hover: var(--color-accent-cyan-hover);
+  --color-control-accent-20: var(--color-accent-cyan-20);
 
   /* ============================================
      SHADOWS (Soft Editorial)

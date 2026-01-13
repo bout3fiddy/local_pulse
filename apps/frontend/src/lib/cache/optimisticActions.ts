@@ -1,3 +1,5 @@
+import { readVersionedCache, writeVersionedCache } from '@/lib/cache/storageCache';
+
 export type OptimisticActionType = 'poster_deleted';
 
 export interface OptimisticAction {
@@ -34,51 +36,28 @@ function createActionId(): string {
   return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
-function storageAvailable(): boolean {
-  if (typeof localStorage === 'undefined') {
-    return false;
-  }
-  try {
-    localStorage.setItem(STORAGE_TEST_KEY, STORAGE_TEST_KEY);
-    localStorage.removeItem(STORAGE_TEST_KEY);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 function readCache(userKey: string): OptimisticCachePayload {
-  if (!storageAvailable()) {
+  const cached = readVersionedCache<OptimisticAction[]>(getCacheKey(userKey), CACHE_VERSION, {
+    testKey: STORAGE_TEST_KEY,
+    validate: (value): value is OptimisticAction[] => Array.isArray(value),
+  });
+
+  if (!cached) {
     return { version: CACHE_VERSION, actions: [], updatedAt: new Date().toISOString() };
   }
 
-  const raw = localStorage.getItem(getCacheKey(userKey));
-  if (!raw) {
-    return { version: CACHE_VERSION, actions: [], updatedAt: new Date().toISOString() };
-  }
-
-  try {
-    const parsed = JSON.parse(raw) as OptimisticCachePayload;
-    if (!parsed || parsed.version !== CACHE_VERSION || !Array.isArray(parsed.actions)) {
-      return { version: CACHE_VERSION, actions: [], updatedAt: new Date().toISOString() };
-    }
-    return parsed;
-  } catch {
-    return { version: CACHE_VERSION, actions: [], updatedAt: new Date().toISOString() };
-  }
+  return {
+    version: CACHE_VERSION,
+    actions: cached.value,
+    updatedAt: cached.updatedAt,
+  };
 }
 
 function writeCache(userKey: string, payload: OptimisticCachePayload): boolean {
-  if (!storageAvailable()) {
-    return false;
-  }
-
-  try {
-    localStorage.setItem(getCacheKey(userKey), JSON.stringify(payload));
-    return true;
-  } catch {
-    return false;
-  }
+  return writeVersionedCache(getCacheKey(userKey), CACHE_VERSION, payload.actions, {
+    testKey: STORAGE_TEST_KEY,
+    updatedAt: payload.updatedAt,
+  });
 }
 
 function normalizeActions(actions: OptimisticAction[]): OptimisticAction[] {

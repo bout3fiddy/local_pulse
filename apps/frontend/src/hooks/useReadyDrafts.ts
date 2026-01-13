@@ -1,4 +1,4 @@
-import { createResource, createEffect, createSignal, onCleanup } from 'solid-js';
+import { createResource, createEffect, createMemo, onCleanup } from 'solid-js';
 import type { Accessor, Resource } from 'solid-js';
 import { fetchDrafts, type Draft } from '@/lib/api/drafts';
 import { getAccessToken } from '@/stores/auth';
@@ -28,8 +28,6 @@ export function useReadyDrafts(
   isAuthenticated: Accessor<boolean>,
   enabled?: Accessor<boolean>
 ): ReadyDraftsResult {
-  const [readyCountValue, setReadyCountValue] = createSignal(0);
-  const [processingCountValue, setProcessingCountValue] = createSignal(0);
   const isEnabled = () => (enabled ? enabled() : true);
 
   const [drafts, { refetch }] = createResource(
@@ -72,19 +70,19 @@ export function useReadyDrafts(
     }
   });
 
-  createEffect(() => {
+  const readyCount = createMemo(() => {
     const d = drafts();
-    if (!d) return;
-    const ready = d.filter((draft) => draft.status === 'ready').length;
-    const processing = d.filter((draft) => draft.status === 'processing').length;
-    setReadyCountValue(ready);
-    setProcessingCountValue(processing);
+    if (!d) return 0;
+    return d.filter((draft) => draft.status === 'ready').length;
   });
 
-  const readyCount = () => readyCountValue();
+  const processingCount = createMemo(() => {
+    const d = drafts();
+    if (!d) return 0;
+    return d.filter((draft) => draft.status === 'processing').length;
+  });
 
-  const hasReadyDrafts = () => readyCount() > 0;
-  const processingCount = () => processingCountValue();
+  const hasReadyDrafts = createMemo(() => readyCount() > 0);
 
   return {
     drafts,

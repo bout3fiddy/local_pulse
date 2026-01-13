@@ -16,9 +16,9 @@ interface ButtonProps {
 }
 
 const variantClasses: Record<ButtonVariant, string> = {
-  // Primary: Gold outline, fills on hover (default for important actions)
+  // Primary: Emphasized outline, fills on hover (default for important actions)
   primary: 'border border-accent-blue text-accent-blue rounded shadow-soft-sm hover:shadow-soft-md hover:bg-accent-blue hover:text-bg-primary disabled:hover:bg-transparent disabled:hover:text-accent-blue',
-  // Secondary: Gray outline, highlights gold on hover (for secondary actions)
+  // Secondary: Neutral outline, highlights on hover (for secondary actions)
   secondary: 'border border-border text-fg-secondary rounded shadow-soft-sm hover:shadow-soft-md hover:border-accent-blue hover:text-accent-blue',
   // Ghost: Gray outline, darkens on hover (for cancel/dismiss)
   ghost: 'border border-border text-fg-secondary rounded shadow-soft-sm hover:shadow-soft-md hover:border-fg-primary hover:text-fg-primary hover:bg-bg-secondary',
@@ -26,7 +26,7 @@ const variantClasses: Record<ButtonVariant, string> = {
   text: 'text-fg-tertiary hover:text-fg-primary hover:underline underline-offset-2',
   // Danger: Red outline, fills red on hover (for destructive actions)
   danger: 'border border-accent-red text-accent-red rounded shadow-soft-sm hover:shadow-soft-md hover:bg-accent-red hover:text-bg-primary',
-  // Warning: Gold outline, fills gold on hover (same visual as primary, semantic difference)
+  // Warning: Uses primary action styling (semantic warning)
   warning: 'border border-accent-blue text-accent-blue rounded shadow-soft-sm hover:shadow-soft-md hover:bg-accent-blue hover:text-bg-primary',
   // Action: Solid blue fill (for hero CTAs like "Publish", "Sign In")
   action: 'bg-[var(--color-action-primary)] text-white border-none rounded shadow-soft-sm hover:shadow-soft-md hover:bg-[var(--color-action-primary-hover)] disabled:hover:bg-[var(--color-action-primary)]',

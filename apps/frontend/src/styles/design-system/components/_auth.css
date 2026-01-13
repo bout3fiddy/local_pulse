@@ -150,13 +150,13 @@
   }
 
   .auth-intro-link {
-    color: var(--color-accent-gold);
+    color: var(--color-link-primary);
     text-decoration: underline;
     text-underline-offset: 2px;
     transition: color 0.15s ease;
   }
 
   .auth-intro-link:hover {
-    color: var(--color-accent-gold-hover);
+    color: var(--color-link-primary-hover);
   }
 }

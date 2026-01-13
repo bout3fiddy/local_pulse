@@ -1,5 +1,6 @@
 import type { EventDetail } from '@/types/event';
 import { fetchEventDetail, fetchEventDetailsBatch } from '@/lib/api/events';
+import { nowMs } from '@/lib/time';
 
 interface CacheEntry<T> {
   value: T;
@@ -15,10 +16,6 @@ const detailCache = new Map<string, CacheEntry<EventDetail>>();
 const inFlightRequests = new Map<string, Promise<EventDetail | null>>();
 const inFlightBatchRequests = new Map<string, Promise<Record<string, EventDetail>>>();
 const inFlightBatchByPosterId = new Map<string, Promise<EventDetail | null>>();
-
-function nowMs(): number {
-  return Date.now();
-}
 
 function isEntryValid(entry: CacheEntry<EventDetail>): boolean {
   return entry.expiresAt > nowMs();

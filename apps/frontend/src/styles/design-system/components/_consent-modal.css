@@ -108,7 +108,7 @@
     width: 24px;
     height: 24px;
     margin-top: 0;
-    accent-color: var(--color-accent-blue-green);
+    accent-color: var(--color-control-accent);
     cursor: pointer;
     border-radius: 4px;
   }
@@ -128,7 +128,7 @@
     width: 20px;
     height: 20px;
     margin-top: 2px;
-    accent-color: var(--color-accent-blue-green);
+    accent-color: var(--color-control-accent);
     cursor: pointer;
   }
 

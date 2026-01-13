@@ -36,7 +36,7 @@
   }
 
   .site-header--search-active .profile-trigger:hover {
-    border-color: var(--color-accent-blue-green);
+    border-color: var(--color-control-accent);
     background: var(--color-bg-tertiary);
   }
 
@@ -105,7 +105,7 @@
   .profile-menu-item:hover,
   .profile-menu-item:focus-visible {
     color: var(--color-fg-primary);
-    background: var(--color-accent-gold-10);
+    background: var(--color-action-primary-10);
   }
 
   .profile-menu-link {

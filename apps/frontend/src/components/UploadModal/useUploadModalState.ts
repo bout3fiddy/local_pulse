@@ -214,9 +214,136 @@ function buildDraftState(draft: Draft, media: UploadMediaItem[]): UploadState {
     venuePlaceId: null,
     extraContext: draft.extra_context ?? '',
     draftId: draft.id,
-    draftStatus: (draft as any).status ?? null,
-    draftError: (draft as any).error_message ?? null,
-    draftMetadata: (draft as any).metadata ?? null,
+    draftStatus: draft.status ?? null,
+    draftError: draft.error_message ?? null,
+    draftMetadata: draft.metadata ?? null,
+  };
+}
+
+function useUploadPreviewState() {
+  const [previewEvent, setPreviewEvent] = createSignal<EventSummary | null>(null);
+  const [previewDraftId, setPreviewDraftId] = createSignal<string | null>(null);
+
+  const openPreview = (event: EventSummary, draftId?: string | null) => {
+    setPreviewEvent(event);
+    setPreviewDraftId(draftId ?? null);
+    openEventHash(createEventSlug(event));
+  };
+
+  const closePreview = () => {
+    setPreviewEvent(null);
+    setPreviewDraftId(null);
+    closeEventHash();
+  };
+
+  const resetPreview = () => {
+    setPreviewEvent(null);
+    setPreviewDraftId(null);
+  };
+
+  return {
+    previewEvent,
+    previewDraftId,
+    setPreviewEvent,
+    setPreviewDraftId,
+    openPreview,
+    closePreview,
+    resetPreview,
+  };
+}
+
+interface PublishedPostersStateOptions {
+  open: () => boolean;
+  user: () => { email?: string | null; id?: string | null } | null;
+  publishedPosters: Resource<UserPoster[]>;
+  refetchPublishedPosters: () => void;
+}
+
+function usePublishedPostersState(options: PublishedPostersStateOptions) {
+  const [optimisticDeletedPosters, setOptimisticDeletedPosters] = createSignal<string[]>([]);
+  let knownPublishedPosterIds: Set<string> | null = null;
+
+  createEffect(() => {
+    const userData = options.user();
+    const userKey = userData?.email ?? userData?.id ?? null;
+    if (!options.open() || !userKey) {
+      setOptimisticDeletedPosters([]);
+      return;
+    }
+    setOptimisticDeletedPosters(getDeletedPosterIds(userKey));
+  });
+
+  const visiblePublishedPosters = createMemo(() => {
+    const posters = options.publishedPosters() ?? [];
+    const deleted = new Set(optimisticDeletedPosters());
+    if (deleted.size === 0) {
+      return posters.filter((poster) => poster.published === true);
+    }
+    return posters
+      .filter((poster) => poster.published === true)
+      .filter((poster) => !deleted.has(poster.poster_id));
+  });
+
+  createEffect(() => {
+    if (!options.open()) {
+      knownPublishedPosterIds = null;
+      return;
+    }
+
+    if (options.publishedPosters.loading) {
+      return;
+    }
+
+    const currentIds = new Set(visiblePublishedPosters().map((poster) => poster.poster_id));
+    const previousIds = knownPublishedPosterIds;
+
+    if (previousIds) {
+      currentIds.forEach((posterId) => {
+        if (!previousIds.has(posterId)) {
+          dispatchPosterPublished(posterId);
+        }
+      });
+    }
+
+    knownPublishedPosterIds = currentIds;
+  });
+
+  const handleDeletePublished = async (posterId: string) => {
+    const token = getAccessToken();
+    const userData = options.user();
+    const userKey = userData?.email ?? userData?.id ?? null;
+    if (!token || !userKey) {
+      showError('Please sign in to manage posters');
+      return;
+    }
+
+    try {
+      setOptimisticDeletedPosters((prev) =>
+        prev.includes(posterId) ? prev : [...prev, posterId]
+      );
+      markPosterDeleted(userKey, posterId);
+      await deleteUserPoster(posterId, token);
+      await options.refetchPublishedPosters();
+      clearPosterDeleted(userKey, posterId);
+      setOptimisticDeletedPosters(getDeletedPosterIds(userKey));
+      showSuccess('Poster deleted');
+    } catch (err) {
+      clearPosterDeleted(userKey, posterId);
+      setOptimisticDeletedPosters((prev) => prev.filter((id) => id !== posterId));
+      const message = err instanceof Error ? err.message : 'Failed to delete poster';
+      showError(message);
+    }
+  };
+
+  const resetOptimisticDeletedPosters = () => {
+    setOptimisticDeletedPosters([]);
+  };
+
+  return {
+    optimisticDeletedPosters,
+    visiblePublishedPosters,
+    handleDeletePublished,
+    resetOptimisticDeletedPosters,
   };
 }
 
@@ -229,12 +356,18 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
   const [selectedDraftId, setSelectedDraftId] = createSignal<string | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = createSignal(false);
   const [lastPublishedPosterId, setLastPublishedPosterId] = createSignal<string | null>(null);
-  const [optimisticDeletedPosters, setOptimisticDeletedPosters] = createSignal<string[]>([]);
-  const [previewEvent, setPreviewEvent] = createSignal<EventSummary | null>(null);
-  const [previewDraftId, setPreviewDraftId] = createSignal<string | null>(null);
   const [draftsExpanded, setDraftsExpanded] = createSignal(true);
   const [publishedExpanded, setPublishedExpanded] = createSignal(false);
-  let knownPublishedPosterIds: Set<string> | null = null;
+
+  const {
+    previewEvent,
+    previewDraftId,
+    setPreviewEvent,
+    setPreviewDraftId,
+    openPreview,
+    closePreview,
+    resetPreview,
+  } = useUploadPreviewState();
 
   const {
     drafts,
@@ -242,6 +375,17 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
     refetchDrafts,
     refetchPublishedPosters,
   } = useUploadResources(() => props.open, isAuthenticated);
+
+  const {
+    visiblePublishedPosters,
+    handleDeletePublished,
+    resetOptimisticDeletedPosters,
+  } = usePublishedPostersState({
+    open: () => props.open,
+    user,
+    publishedPosters,
+    refetchPublishedPosters,
+  });
 
   const resetState = () => {
     state().media.forEach(revokeMediaPreview);
@@ -251,9 +395,8 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
     setViewMode('empty');
     setSelectedDraftId(null);
     setLastPublishedPosterId(null);
-    setOptimisticDeletedPosters([]);
-    setPreviewEvent(null);
-    setPreviewDraftId(null);
+    resetOptimisticDeletedPosters();
+    resetPreview();
   };
 
   const handleClose = () => {
@@ -494,8 +637,8 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
     setState(draftState);
 
     // If draft is ready, open in editor view (Pulse Editor) instead of metadata form
-    if ((draft as any).status === 'ready') {
-      const meta = (draft as any).metadata as Record<string, unknown> | null;
+    if (draft.status === 'ready') {
+      const meta = draft.metadata ?? null;
       const posterId = typeof meta?.poster_id === 'string' ? meta.poster_id : null;
       if (!posterId) {
         showInfo(DRAFT_NOT_READY_MESSAGE);
@@ -516,9 +659,7 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
         }
 
         const readyEvent = createEventSummaryFromDetail(detail, { published: false });
-        setPreviewDraftId(draft.id);
-        setPreviewEvent(readyEvent);
-        openEventHash(createEventSlug(readyEvent));
+        openPreview(readyEvent, draft.id);
         props.onOpenChange(false);
         return;
       } catch (err) {
@@ -545,33 +686,6 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
       showSuccess('Draft deleted');
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to delete draft';
-      showError(message);
-    }
-  };
-
-  const handleDeletePublished = async (posterId: string) => {
-    const token = getAccessToken();
-    const userData = user();
-    const userKey = userData?.email ?? userData?.id ?? null;
-    if (!token || !userKey) {
-      showError('Please sign in to manage posters');
-      return;
-    }
-
-    try {
-      setOptimisticDeletedPosters((prev) =>
-        prev.includes(posterId) ? prev : [...prev, posterId]
-      );
-      markPosterDeleted(userKey, posterId);
-      await deleteUserPoster(posterId, token);
-      await refetchPublishedPosters();
-      clearPosterDeleted(userKey, posterId);
-      setOptimisticDeletedPosters(getDeletedPosterIds(userKey));
-      showSuccess('Poster deleted');
-    } catch (err) {
-      clearPosterDeleted(userKey, posterId);
-      setOptimisticDeletedPosters((prev) => prev.filter((id) => id !== posterId));
-      const message = err instanceof Error ? err.message : 'Failed to delete poster';
       showError(message);
     }
   };
@@ -678,14 +792,11 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
 
   const handleSelectPublished = (poster: UserPoster) => {
     const event = createEventSummaryFromUserPoster(poster);
-    setPreviewEvent(event);
-    openEventHash(createEventSlug(event));
+    openPreview(event);
   };
 
   const handlePreviewClose = () => {
-    setPreviewEvent(null);
-    setPreviewDraftId(null);
-    closeEventHash();
+    closePreview();
   };
 
   const handleViewPoster = () => {
@@ -867,16 +978,6 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
   });
 
   createEffect(() => {
-    const userData = user();
-    const userKey = userData?.email ?? userData?.id ?? null;
-    if (!props.open || !userKey) {
-      setOptimisticDeletedPosters([]);
-      return;
-    }
-    setOptimisticDeletedPosters(getDeletedPosterIds(userKey));
-  });
-
-  createEffect(() => {
     if (!props.open) {
       return;
     }
@@ -905,41 +1006,6 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
       return sidebarCollapsed() && viewMode() !== 'empty';
     }
     return viewMode() !== 'empty';
-  });
-
-  const visiblePublishedPosters = createMemo(() => {
-    const posters = publishedPosters() ?? [];
-    const deleted = new Set(optimisticDeletedPosters());
-    if (deleted.size === 0) {
-      return posters.filter((poster) => poster.published === true);
-    }
-    return posters
-      .filter((poster) => poster.published === true)
-      .filter((poster) => !deleted.has(poster.poster_id));
-  });
-
-  createEffect(() => {
-    if (!props.open) {
-      knownPublishedPosterIds = null;
-      return;
-    }
-
-    if (publishedPosters.loading) {
-      return;
-    }
-
-    const currentIds = new Set(visiblePublishedPosters().map((poster) => poster.poster_id));
-    const previousIds = knownPublishedPosterIds;
-
-    if (previousIds) {
-      currentIds.forEach((posterId) => {
-        if (!previousIds.has(posterId)) {
-          dispatchPosterPublished(posterId);
-        }
-      });
-    }
-
-    knownPublishedPosterIds = currentIds;
   });
 
   return {

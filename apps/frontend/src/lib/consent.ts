@@ -1,5 +1,6 @@
 import { fetchConsentStatus, updateConsentPreferences } from '@/lib/api/consent';
 import type { AnalyticsLevel, ConsentPreferences, ConsentStatusResponse } from '@/lib/consentTypes';
+import { safeGetItem, safeRemoveItem, safeSetItem } from '@/lib/safeStorage';
 
 const CONSENT_VERSION = 2;
 const ANON_ID_STORAGE_KEY = 'localpulse.anon-id';
@@ -24,21 +25,6 @@ export type { AnalyticsLevel, ConsentPreferences } from '@/lib/consentTypes';
 interface AnonIdRecord {
   id: string;
   created_at: string;
-}
-
-function storageAvailable(): boolean {
-  if (typeof localStorage === 'undefined') {
-    return false;
-  }
-
-  try {
-    localStorage.setItem(STORAGE_TEST_KEY, STORAGE_TEST_KEY);
-    localStorage.removeItem(STORAGE_TEST_KEY);
-    return true;
-  } catch {
-    // Storage access can fail in privacy modes; treat as unavailable to avoid hard errors.
-    return false;
-  }
 }
 
 export function buildConsentPreferences(
@@ -121,8 +107,7 @@ function anonIdExpired(record: AnonIdRecord): boolean {
 }
 
 export function getStoredAnonId(): string | null {
-  if (!storageAvailable()) return null;
-  const existingRaw = localStorage.getItem(ANON_ID_STORAGE_KEY);
+  const existingRaw = safeGetItem(ANON_ID_STORAGE_KEY, STORAGE_TEST_KEY);
   if (!existingRaw) return null;
   const existing = parseAnonIdRecord(existingRaw);
   if (!existing) return null;
@@ -130,10 +115,9 @@ export function getStoredAnonId(): string | null {
 }
 
 export function getOrCreateAnonId(preferences: ConsentPreferences | null): string | null {
-  if (!storageAvailable()) return null;
   if (!shouldTrackFullAnalytics(preferences)) return null;
 
-  const existingRaw = localStorage.getItem(ANON_ID_STORAGE_KEY);
+  const existingRaw = safeGetItem(ANON_ID_STORAGE_KEY, STORAGE_TEST_KEY);
   const existing = existingRaw ? parseAnonIdRecord(existingRaw) : null;
   if (existing && !anonIdExpired(existing)) {
     return existing.id;
@@ -144,11 +128,10 @@ export function getOrCreateAnonId(preferences: ConsentPreferences | null): strin
     id: newId,
     created_at: new Date().toISOString(),
   };
-  localStorage.setItem(ANON_ID_STORAGE_KEY, JSON.stringify(record));
+  safeSetItem(ANON_ID_STORAGE_KEY, JSON.stringify(record), STORAGE_TEST_KEY);
   return newId;
 }
 
 export function clearAnonId(): void {
-  if (!storageAvailable()) return;
-  localStorage.removeItem(ANON_ID_STORAGE_KEY);
+  safeRemoveItem(ANON_ID_STORAGE_KEY, STORAGE_TEST_KEY);
 }

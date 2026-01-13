@@ -3,12 +3,13 @@ import type { EventDetail, EventSummary } from '@/types/event';
 import { checkCanEdit } from '@/lib/api';
 import { fetchEventDetail } from '@/lib/api/events';
 import { getDisplayLocation } from '@/utils/event';
+import { getInitials } from '@/utils/text';
 import { useAuth, getAccessToken } from '@/stores/auth';
 import PulseScriptRenderer from './PulseScriptRenderer';
 import PosterMediaGallery from './PosterMediaGallery';
 import PulseEditor from './PulseEditor';
 import ShareModal from './ShareModal';
-import { DateBadge, Button, Spinner } from '@/components/ui';
+import { DateBadge, Button, Spinner, ModalShell } from '@/components/ui';
 import { fetchEventDetailCached, getCachedEventDetail, setCachedEventDetail } from '@/lib/cache/eventDetails';
 import LikeButton from '@/components/LikeButton';
 import { submitEventViewTelemetry } from '@/lib/telemetry';
@@ -22,25 +23,20 @@ interface EventExpansionProps {
 
 const BACKDROP_GUARD_MS = 250;
 
-function EventExpansion(props: EventExpansionProps) {
-  const { isAuthenticated } = useAuth();
-  const [showEditor, setShowEditor] = createSignal(false);
-  const [autoOpenEditor, setAutoOpenEditor] = createSignal(false);
-  const [showShareModal, setShowShareModal] = createSignal(false);
-  const [canEdit, setCanEdit] = createSignal(false);
-  const [overrideDetail, setOverrideDetail] = createSignal<EventDetail | null>(null);
-  const openedAt = Date.now();
-
+function useEventDetailState(event: EventSummary, initialDetail?: EventDetail | null) {
   const [detailError, setDetailError] = createSignal<Error | null>(null);
+  const [overrideDetail, setOverrideDetail] = createSignal<EventDetail | null>(null);
+
   const detailFetchKey = createMemo(() => {
-    if (props.detail) return null;
-    if (props.event.published === false) {
+    if (initialDetail) return null;
+    if (event.published === false) {
       const token = getAccessToken();
       if (!token) return null;
-      return { id: props.event.poster_id, token };
+      return { id: event.poster_id, token };
     }
-    return { id: props.event.poster_id, token: undefined as string | undefined };
+    return { id: event.poster_id, token: undefined as string | undefined };
   });
+
   const [eventDetail, { refetch: refetchEventDetail }] = createResource(
     () => detailFetchKey(),
     async (input) => {
@@ -59,18 +55,76 @@ function EventExpansion(props: EventExpansionProps) {
       initialValue: null,
     }
   );
+
   const resolvedDetail = createMemo(() => {
-    const token = props.event.published === false ? getAccessToken() || undefined : undefined;
-    const cached = getCachedEventDetail(props.event.poster_id, token);
-    return overrideDetail() ?? props.detail ?? cached ?? eventDetail();
+    const token = event.published === false ? getAccessToken() || undefined : undefined;
+    const cached = getCachedEventDetail(event.poster_id, token);
+    return overrideDetail() ?? initialDetail ?? cached ?? eventDetail();
   });
-  const detailLoading = createMemo(() => !props.detail && eventDetail.loading);
+
+  const detailLoading = createMemo(() => !initialDetail && eventDetail.loading);
+
+  const refreshDetail = async (content: string) => {
+    const current = resolvedDetail();
+    const token = event.published === false ? getAccessToken() || undefined : undefined;
+    if (current?.poster) {
+      const optimistic: EventDetail = {
+        ...current,
+        poster: {
+          ...current.poster,
+          compiled_pulse_script: content,
+        },
+      };
+      setCachedEventDetail(event.poster_id, optimistic, token);
+      setOverrideDetail(optimistic);
+    }
+
+    try {
+      const latest = await fetchEventDetail(event.poster_id, token);
+      if (latest) {
+        setCachedEventDetail(event.poster_id, latest, token);
+        setOverrideDetail(latest);
+      }
+    } catch {
+      // Best-effort refresh; keep optimistic detail if fetch fails.
+    }
+  };
+
+  const retryDetail = () => {
+    setOverrideDetail(null);
+    setDetailError(null);
+    void refetchEventDetail();
+  };
+
+  return {
+    detailError,
+    detailLoading,
+    resolvedDetail,
+    refreshDetail,
+    retryDetail,
+  };
+}
+
+function EventExpansion(props: EventExpansionProps) {
+  const { isAuthenticated } = useAuth();
+  const [showEditor, setShowEditor] = createSignal(false);
+  const [autoOpenEditor, setAutoOpenEditor] = createSignal(false);
+  const [showShareModal, setShowShareModal] = createSignal(false);
+  const [canEdit, setCanEdit] = createSignal(false);
+  const openedAt = Date.now();
+
+  const {
+    detailError,
+    detailLoading,
+    resolvedDetail,
+    refreshDetail,
+    retryDetail,
+  } = useEventDetailState(props.event, props.detail);
 
   createEffect(() => {
     let cancelled = false;
     const posterId = props.event.poster_id;
 
-    setDetailError(null);
     if (isAuthenticated() && posterId) {
       const token = getAccessToken();
       if (!token) {
@@ -97,21 +151,8 @@ function EventExpansion(props: EventExpansionProps) {
     });
   });
 
-  const handleKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') {
-      props.onClose();
-    }
-  };
-
   onMount(() => {
-    document.addEventListener('keydown', handleKeyDown);
-    document.body.classList.add('modal-open');
     void submitEventViewTelemetry(props.event.poster_id);
-  });
-
-  onCleanup(() => {
-    document.removeEventListener('keydown', handleKeyDown);
-    document.body.classList.remove('modal-open');
   });
 
   const handleShare = (): void => {
@@ -183,13 +224,8 @@ function EventExpansion(props: EventExpansionProps) {
     return curator.display_name?.trim() || 'Curator';
   };
 
-  const getCuratorInitials = (curator: CuratorEntry): string => {
-    const name = curator.display_name?.trim();
-    if (!name) return '?';
-    const parts = name.split(' ').filter(Boolean);
-    const initials = parts.slice(0, 2).map((part) => part[0]).join('');
-    return initials.toUpperCase();
-  };
+  const getCuratorInitials = (curator: CuratorEntry): string =>
+    getInitials(curator.display_name);
 
   const resolvedTicketingUrl = createMemo(
     () => resolvedDetail()?.poster?.ticketing_url
@@ -212,38 +248,6 @@ function EventExpansion(props: EventExpansionProps) {
     setAutoOpenEditor(false);
   });
 
-  const refreshDetail = async (content: string) => {
-    const current = resolvedDetail();
-    const token = props.event.published === false ? getAccessToken() || undefined : undefined;
-    if (current?.poster) {
-      const optimistic: EventDetail = {
-        ...current,
-        poster: {
-          ...current.poster,
-          compiled_pulse_script: content,
-        },
-      };
-      setCachedEventDetail(props.event.poster_id, optimistic, token);
-      setOverrideDetail(optimistic);
-    }
-
-    try {
-      const latest = await fetchEventDetail(props.event.poster_id, token);
-      if (latest) {
-        setCachedEventDetail(props.event.poster_id, latest, token);
-        setOverrideDetail(latest);
-      }
-    } catch {
-      // Best-effort refresh; keep optimistic detail if fetch fails.
-    }
-  };
-
-  const handleRetryDetail = () => {
-    setOverrideDetail(null);
-    setDetailError(null);
-    void refetchEventDetail();
-  };
-
   // Extract event type (e.g., "music", "comedy") from pulse script for poster badge
   const eventType = createMemo(() => {
     const script = resolvedPulseScript();
@@ -253,17 +257,22 @@ function EventExpansion(props: EventExpansionProps) {
   });
 
   return (
-    <div
-      class="modal-backdrop"
-      onClick={handleBackdropClick}
+    <ModalShell
+      open={true}
+      onOpenChange={(open) => {
+        if (!open) props.onClose();
+      }}
+      overlayClass={null}
+      containerClass="modal-backdrop"
+      contentClass="relative w-full h-full bg-bg-primary overflow-hidden"
+      containerProps={{ onClick: handleBackdropClick }}
     >
-      <div class="relative w-full h-full bg-bg-primary overflow-hidden">
-        <button
-          type="button"
-          class="close-btn absolute top-4 right-4 z-[5]"
-          onClick={props.onClose}
-          aria-label="Close"
-        />
+      <button
+        type="button"
+        class="close-btn absolute top-4 right-4 z-[5]"
+        onClick={props.onClose}
+        aria-label="Close"
+      />
         <div class="expansion-grid">
           <div class="relative overflow-hidden bg-bg-secondary">
             <div class="relative w-full h-full">
@@ -313,7 +322,7 @@ function EventExpansion(props: EventExpansionProps) {
                       <Button variant="ghost" size="sm" onClick={props.onClose}>
                         Close
                       </Button>
-                      <Button variant="action" size="sm" onClick={handleRetryDetail}>
+                    <Button variant="action" size="sm" onClick={retryDetail}>
                         Retry
                       </Button>
                     </div>
@@ -486,7 +495,6 @@ function EventExpansion(props: EventExpansionProps) {
                 </Show>
               </div>
             </Show>
-          </div>
         </div>
       </div>
 
@@ -506,7 +514,7 @@ function EventExpansion(props: EventExpansionProps) {
         onOpenChange={setShowShareModal}
         event={props.event}
       />
-    </div>
+    </ModalShell>
   );
 }
 

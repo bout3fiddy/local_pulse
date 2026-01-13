@@ -1,6 +1,6 @@
 import { render, screen, fireEvent } from '@solidjs/testing-library';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import LoginModal from './LoginModal';
+import AuthModal from './AuthModal';
 
 let loadingValue = false;
 let signingInValue: string | null = null;
@@ -19,7 +19,7 @@ vi.mock('@/stores/auth', () => ({
   signInWithMagicLink: vi.fn(),
 }));
 
-describe('LoginModal', () => {
+describe('AuthModal (compact)', () => {
   beforeEach(() => {
     loadingValue = false;
     signingInValue = null;
@@ -27,7 +27,15 @@ describe('LoginModal', () => {
   });
 
   it('triggers google sign in from compact modal', () => {
-    render(() => <LoginModal open={true} onOpenChange={() => undefined} />);
+    render(() => (
+      <AuthModal
+        open={true}
+        onOpenChange={() => undefined}
+        variant="compact"
+        title="Sign In"
+        description="Sign in to save your favorite events and upload posters."
+      />
+    ));
 
     const button = screen.getByRole('button', { name: /continue with google/i });
     fireEvent.click(button);
@@ -38,7 +46,15 @@ describe('LoginModal', () => {
   it('disables while loading', () => {
     loadingValue = true;
 
-    render(() => <LoginModal open={true} onOpenChange={() => undefined} />);
+    render(() => (
+      <AuthModal
+        open={true}
+        onOpenChange={() => undefined}
+        variant="compact"
+        title="Sign In"
+        description="Sign in to save your favorite events and upload posters."
+      />
+    ));
 
     const button = screen.getByRole('button', { name: /signing in/i });
     expect(button).toBeDisabled();

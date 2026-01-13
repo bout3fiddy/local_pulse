@@ -1,5 +1,6 @@
 import { createResource, Show, createMemo, onMount, onCleanup, createEffect, lazy, Suspense, createSignal } from 'solid-js';
-import { fetchEvents, fetchLikeStatusBatch } from '@/lib/api';
+import { createStore, reconcile } from 'solid-js/store';
+import { fetchEvents } from '@/lib/api';
 import type { EventsResponse } from '@/types/event';
 import type { FilterTab, EventTypeTab } from '@/components/EventFilterTabs';
 import UploadModal from '@/components/UploadModal';
@@ -10,7 +11,7 @@ import OnboardingModal from '@/components/OnboardingModal';
 import SearchModal from '@/components/SearchModal';
 import { Footer, Header } from '@/components/layout';
 import { getAccessToken, useAuth } from '@/stores/auth';
-import { clearLikeStates, getLikeStates, mergeLikeStates } from '@/stores/likes';
+import { clearLikeStates, ensureLikeStates, getLikeState, mergeLikeStates } from '@/stores/likes';
 import type { LikeState } from '@/stores/likes';
 import { onPosterPublished, onPosterLiked, onPosterUnliked } from '@/utils/posterEvents';
 import { readEventListCache, writeEventListCache } from '@/lib/cache/eventList';
@@ -96,7 +97,19 @@ function Landing() {
     }
   );
 
-  const events = createMemo(() => eventsData()?.events ?? []);
+  const [eventsStore, setEventsStore] = createStore<EventsResponse>(
+    cachedEvents ?? { events: [], count: 0, has_more: false }
+  );
+
+  createEffect(() => {
+    const data = eventsData();
+    if (!data) return;
+    setEventsStore('events', reconcile(data.events, { key: 'poster_id' }));
+    setEventsStore('count', data.count);
+    setEventsStore('has_more', data.has_more);
+  });
+
+  const events = createMemo(() => eventsStore.events);
   const isLoading = createMemo(() => eventsData.loading);
   const error = createMemo(() => eventsData.error);
 
@@ -139,10 +152,9 @@ function Landing() {
   createEffect(() => {
     const p = profile();
     if (!p?.likes?.length) return;
-    const existing = getLikeStates();
     const next: Record<string, LikeState> = {};
     p.likes.forEach((like) => {
-      if (existing[like.poster_id]) return;
+      if (getLikeState(like.poster_id)) return;
       next[like.poster_id] = { liked: true, count: 0 };
     });
     mergeLikeStates(next);
@@ -253,26 +265,13 @@ function Landing() {
   createEffect(() => {
     const posterIds = likeBatchPosterIds();
     if (!posterIds.length) return;
-    const existing = getLikeStates();
-    const missing = posterIds.filter((id) => {
-      const state = existing[id];
-      if (!state) return true;
-      return state.liked && state.count === 0;
-    });
-    if (!missing.length) return;
-    const batch = missing.slice(0, LIKE_STATUS_BATCH_LIMIT);
     const token = getAccessToken();
     const requestUserId = userId();
-    void fetchLikeStatusBatch(batch, token)
-      .then((response) => {
-        if (requestUserId !== userId()) return;
-        const next: Record<string, LikeState> = {};
-        response.items.forEach((item) => {
-          next[item.poster_id] = { liked: item.liked, count: item.count };
-        });
-        mergeLikeStates(next);
-      })
-      .catch(() => {});
+    void ensureLikeStates(posterIds, token, {
+      limit: LIKE_STATUS_BATCH_LIMIT,
+      shouldApply: () => requestUserId === userId(),
+      shouldFetch: (_posterId, state) => !state || (state.liked && state.count === 0),
+    });
   });
 
   const gridLoading = createMemo(() => {

@@ -55,7 +55,7 @@
   .search-modal-input:focus-visible {
     outline: none;
     border-color: var(--color-input-border-focus);
-    box-shadow: 0 0 0 2px var(--color-accent-blue-green-20);
+    box-shadow: 0 0 0 2px var(--color-control-accent-20);
   }
 
   .search-modal-clear {
@@ -73,7 +73,7 @@
   }
 
   .search-modal-clear:hover {
-    border-color: var(--color-accent-blue-green);
+    border-color: var(--color-control-accent);
     color: var(--color-fg-primary);
   }
 
@@ -92,8 +92,8 @@
   }
 
   .search-modal-submit {
-    border: 1px solid var(--color-accent-blue-green);
-    background: var(--color-accent-blue-green);
+    border: 1px solid var(--color-control-accent);
+    background: var(--color-control-accent);
     color: var(--color-bg-primary);
   }
 

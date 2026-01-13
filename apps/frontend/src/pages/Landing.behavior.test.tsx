@@ -13,6 +13,12 @@ vi.mock('@/lib/api', () => ({
   fetchLikeStatusBatch: () => Promise.resolve({ items: [] }),
 }));
 
+vi.mock('@/lib/api/likes', () => ({
+  fetchLikeStatusBatch: () => Promise.resolve({ items: [] }),
+  fetchLikeStatus: () => Promise.resolve({ liked: false, count: 0 }),
+  toggleLike: () => Promise.resolve({ liked: true, count: 1 }),
+}));
+
 vi.mock('@/lib/consent', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/consent')>();
   return {

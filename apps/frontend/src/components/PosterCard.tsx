@@ -1,7 +1,8 @@
 import { Show, createMemo } from 'solid-js';
-import type { EventSummary, PricingSummary } from '@/types/event';
+import type { EventSummary } from '@/types/event';
 import { createEventSlug, getEventAccentColor, formatEventType } from '@/utils/event';
 import { isActivationKey, isInteractiveElement } from '@/utils/keyboard';
+import { formatPriceSummary } from '@/utils/pricing';
 import PosterImage from '@/components/PosterImage';
 
 interface PosterCardProps {
@@ -16,38 +17,6 @@ function getFirstGenre(event: EventSummary): string | null {
   return null;
 }
 
-const CURRENCY_SYMBOLS: Record<string, string> = {
-  EUR: '€',
-  USD: '$',
-  GBP: '£',
-};
-const DEFAULT_CURRENCY_SYMBOL = '$';
-
-function formatPrice(pricing: PricingSummary | null): string | null {
-  if (!pricing) return null;
-  const { min, max, amount, currency, free } = pricing;
-  const currencyCode = currency?.toUpperCase();
-  const currencyPrefix = currencyCode
-    ? CURRENCY_SYMBOLS[currencyCode] || `${currencyCode} `
-    : DEFAULT_CURRENCY_SYMBOL;
-
-  // Free event
-  if (free) return 'FREE';
-
-  // Single price
-  if (amount !== undefined && amount !== null) return `${currencyPrefix}${amount}`;
-  if (min !== undefined && min !== null && (max === undefined || max === null || max === min)) {
-    return `${currencyPrefix}${min}`;
-  }
-
-  // Range
-  if (min !== undefined && min !== null && max !== undefined && max !== null) {
-    return `${currencyPrefix}${min} - ${currencyPrefix}${max}`;
-  }
-
-  return null;
-}
-
 function PosterCard(props: PosterCardProps) {
   const accentColor = createMemo(() => getEventAccentColor(props.event));
   const venueName = createMemo(() => props.event.venue_name?.trim() || null);
@@ -55,7 +24,7 @@ function PosterCard(props: PosterCardProps) {
   const eventSlug = createMemo(() => createEventSlug(props.event));
   const eventTypeLabel = createMemo(() => formatEventType(props.event.event_type));
   const genreTag = createMemo(() => getFirstGenre(props.event));
-  const priceDisplay = createMemo(() => formatPrice(props.event.pricing));
+  const priceDisplay = createMemo(() => formatPriceSummary(props.event.pricing));
 
   const handleCardClick = () => {
     props.onClick?.(props.event);

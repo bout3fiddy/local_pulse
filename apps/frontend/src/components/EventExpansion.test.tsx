@@ -68,6 +68,9 @@ vi.mock('@/components/ui', () => ({
       {props.children}
     </button>
   ),
+  ModalShell: (props: { children?: JSX.Element }) => (
+    <div data-testid="modal-shell">{props.children}</div>
+  ),
 }));
 
 const BASE_EVENT: EventSummary = {

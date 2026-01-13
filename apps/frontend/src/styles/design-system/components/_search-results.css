@@ -30,7 +30,7 @@
   }
 
   .search-results-clear:hover {
-    border-color: var(--color-accent-blue-green);
+    border-color: var(--color-control-accent);
     color: var(--color-fg-primary);
   }
 
@@ -72,7 +72,7 @@
     background: linear-gradient(
       90deg,
       transparent,
-      var(--color-accent-blue-green),
+      var(--color-control-accent),
       transparent
     );
     animation: search-grid-sweep 1.1s infinite;
