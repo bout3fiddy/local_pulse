@@ -25,6 +25,8 @@ export default defineConfig({
         '**/*.d.ts',
         '**/*.config.*',
         'dist/**',
+        '.tmp/**',
+        '**/bun-cache/**',
         'src/index.tsx',
         'src/App.tsx',
         'src/components/UploadModal/StepCrop.tsx',

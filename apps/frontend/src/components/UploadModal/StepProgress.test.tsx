@@ -51,10 +51,12 @@ describe('StepProgress', () => {
     fetchMock
       .mockResolvedValueOnce({
         ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
         json: async () => ({ poster_id: 'poster-1' }),
       })
       .mockResolvedValueOnce({
         ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
         json: async () => ({
           poster_id: 'poster-1',
           status: 'failed',
@@ -121,7 +123,7 @@ describe('StepProgress', () => {
         expect.objectContaining({
           error: 'Pre-enrichment failed',
           uploading: false,
-        }),
+        })
       );
     });
   });

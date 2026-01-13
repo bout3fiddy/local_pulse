@@ -1,4 +1,15 @@
-import { For, Show, onCleanup, onMount, type JSX } from 'solid-js';
+import {
+  For,
+  Show,
+  createContext,
+  createEffect,
+  createSignal,
+  onCleanup,
+  onMount,
+  type Accessor,
+  type JSX,
+  useContext,
+} from 'solid-js';
 import type { EventSummary } from '@/types/event';
 import PosterCard from './PosterCard';
 import PosterCardSkeleton from './PosterCardSkeleton';
@@ -10,6 +21,8 @@ const MASONRY_SPAN_VAR = '--masonry-span';
 const MASONRY_FALLBACK_ROW_HEIGHT = 8;
 const MASONRY_FALLBACK_GAP = 16;
 const MASONRY_MIN_SPAN = 1;
+
+const MasonryResizeContext = createContext<Accessor<number> | null>(null);
 
 interface PosterGridProps {
   events: EventSummary[];
@@ -27,34 +40,63 @@ interface PosterGridProps {
  */
 function PosterGrid(props: PosterGridProps) {
   const skeletonCount = () => props.skeletonCount ?? 8;
+  const [resizeTick, setResizeTick] = createSignal(0);
+  let gridRef: HTMLDivElement | undefined;
+  let gridObserver: ResizeObserver | null = null;
+
+  const notifyResize = () => setResizeTick((value) => value + 1);
+
+  onMount(() => {
+    if (typeof window === 'undefined') return;
+
+    if ('ResizeObserver' in window && gridRef) {
+      gridObserver = new ResizeObserver(() => {
+        notifyResize();
+      });
+      gridObserver.observe(gridRef);
+    } else {
+      window.addEventListener('resize', notifyResize);
+    }
+  });
+
+  onCleanup(() => {
+    if (gridObserver) {
+      gridObserver.disconnect();
+      gridObserver = null;
+    } else {
+      window.removeEventListener('resize', notifyResize);
+    }
+  });
 
   return (
-    <div class="poster-masonry">
-      <Show
-        when={!props.loading}
-        fallback={
-          <For each={Array.from({ length: skeletonCount() })}>
-            {() => (
+    <MasonryResizeContext.Provider value={resizeTick}>
+      <div ref={gridRef} class="poster-masonry">
+        <Show
+          when={!props.loading}
+          fallback={
+            <For each={Array.from({ length: skeletonCount() })}>
+              {() => (
+                <MasonryItem>
+                  <PosterCardSkeleton />
+                </MasonryItem>
+              )}
+            </For>
+          }
+        >
+          <For each={props.events}>
+            {(event) => (
               <MasonryItem>
-                <PosterCardSkeleton />
+                <PosterCard
+                  event={event}
+                  onClick={props.onEventClick}
+                  onHover={props.onEventHover}
+                />
               </MasonryItem>
             )}
           </For>
-        }
-      >
-        <For each={props.events}>
-          {(event) => (
-            <MasonryItem>
-              <PosterCard
-                event={event}
-                onClick={props.onEventClick}
-                onHover={props.onEventHover}
-              />
-            </MasonryItem>
-          )}
-        </For>
-      </Show>
-    </div>
+        </Show>
+      </div>
+    </MasonryResizeContext.Provider>
   );
 }
 
@@ -65,6 +107,7 @@ interface MasonryItemProps {
 function MasonryItem(props: MasonryItemProps) {
   let itemRef: HTMLDivElement | undefined;
   let resizeObserver: ResizeObserver | null = null;
+  const gridResizeTick = useContext(MasonryResizeContext);
 
   const updateSpan = () => {
     if (!itemRef) return;
@@ -73,28 +116,28 @@ function MasonryItem(props: MasonryItemProps) {
 
     const { rowHeight, rowGap } = getMasonryMetrics(container);
     const height = itemRef.getBoundingClientRect().height;
-    const span = Math.max(
-      MASONRY_MIN_SPAN,
-      Math.ceil((height + rowGap) / (rowHeight + rowGap))
-    );
+    const span = Math.max(MASONRY_MIN_SPAN, Math.ceil((height + rowGap) / (rowHeight + rowGap)));
 
     itemRef.style.setProperty(MASONRY_SPAN_VAR, span.toString());
   };
 
+  createEffect(() => {
+    if (gridResizeTick) {
+      gridResizeTick();
+    }
+    updateSpan();
+  });
+
   onMount(() => {
     updateSpan();
 
-    if ('ResizeObserver' in window && itemRef) {
+    if (typeof window !== 'undefined' && 'ResizeObserver' in window && itemRef) {
       resizeObserver = new ResizeObserver(() => {
         updateSpan();
       });
 
       resizeObserver.observe(itemRef);
-      const container = itemRef.parentElement;
-      if (container) {
-        resizeObserver.observe(container);
-      }
-    } else if (typeof window !== 'undefined') {
+    } else if (typeof window !== 'undefined' && !gridResizeTick) {
       window.addEventListener('resize', updateSpan);
     }
   });
@@ -102,7 +145,7 @@ function MasonryItem(props: MasonryItemProps) {
   onCleanup(() => {
     if (resizeObserver) {
       resizeObserver.disconnect();
-    } else {
+    } else if (!gridResizeTick) {
       window.removeEventListener('resize', updateSpan);
     }
   });
@@ -140,12 +183,7 @@ export function EmptyState(props: EmptyStateProps) {
   return (
     <div class="col-span-full flex flex-col items-center justify-center py-16 text-center">
       <div class="size-20 mb-6 rounded-full bg-bg-tertiary flex items-center justify-center">
-        <svg
-          class="size-10 text-fg-tertiary"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
+        <svg class="size-10 text-fg-tertiary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path
             stroke-linecap="round"
             stroke-linejoin="round"
@@ -160,15 +198,11 @@ export function EmptyState(props: EmptyStateProps) {
           />
         </svg>
       </div>
-      <h3 class="text-lg font-semibold text-fg-primary mb-2">
-        No events found
-      </h3>
+      <h3 class="text-lg font-semibold text-fg-primary mb-2">No events found</h3>
       <p class="text-fg-tertiary text-sm max-w-md">
-        {props.message ?? "Try adjusting your filters or check back later for new events."}
+        {props.message ?? 'Try adjusting your filters or check back later for new events.'}
       </p>
-      <Show when={props.action}>
-        {props.action}
-      </Show>
+      <Show when={props.action}>{props.action}</Show>
     </div>
   );
 }
@@ -180,12 +214,7 @@ export function ErrorState(props: { error: string; onRetry?: () => void }) {
   return (
     <div class="col-span-full flex flex-col items-center justify-center py-16 text-center">
       <div class="size-20 mb-6 rounded-full bg-accent-red/10 flex items-center justify-center">
-        <svg
-          class="size-10 text-accent-red"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
+        <svg class="size-10 text-accent-red" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path
             stroke-linecap="round"
             stroke-linejoin="round"
@@ -194,12 +223,8 @@ export function ErrorState(props: { error: string; onRetry?: () => void }) {
           />
         </svg>
       </div>
-      <h3 class="text-lg font-semibold text-fg-primary mb-2">
-        Failed to load events
-      </h3>
-      <p class="text-fg-tertiary text-sm max-w-md mb-4">
-        {props.error}
-      </p>
+      <h3 class="text-lg font-semibold text-fg-primary mb-2">Failed to load events</h3>
+      <p class="text-fg-tertiary text-sm max-w-md mb-4">{props.error}</p>
       <Show when={props.onRetry}>
         <Button variant="ghost" onClick={props.onRetry}>
           Try Again

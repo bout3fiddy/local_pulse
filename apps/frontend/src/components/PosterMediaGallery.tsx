@@ -25,6 +25,9 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
   const orderedMedia = createMemo(() => sortMedia(props.media ?? []));
   const [shouldLoadVideo, setShouldLoadVideo] = createSignal(false);
   let containerRef: HTMLDivElement | undefined;
+  let fallbackTimeout: ReturnType<typeof setTimeout> | null = null;
+  let idleCallbackId: number | null = null;
+  let observer: IntersectionObserver | null = null;
 
   const hasVideo = createMemo(() => orderedMedia().some((item) => item.media_type === 'video'));
 
@@ -42,16 +45,34 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
     return true;
   };
 
+  const clearPrefetchTimers = () => {
+    if (fallbackTimeout) {
+      clearTimeout(fallbackTimeout);
+      fallbackTimeout = null;
+    }
+    if (
+      idleCallbackId !== null &&
+      typeof window !== 'undefined' &&
+      'cancelIdleCallback' in window
+    ) {
+      window.cancelIdleCallback(idleCallbackId);
+      idleCallbackId = null;
+    }
+  };
+
   const schedulePrefetch = () => {
     if (shouldLoadVideo()) return;
-    const load = () => setShouldLoadVideo(true);
+    const load = () => {
+      clearPrefetchTimers();
+      setShouldLoadVideo(true);
+    };
 
     if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
-      window.requestIdleCallback(load, { timeout: PREFETCH_IDLE_TIMEOUT_MS });
+      idleCallbackId = window.requestIdleCallback(load, { timeout: PREFETCH_IDLE_TIMEOUT_MS });
       return;
     }
 
-    setTimeout(load, PREFETCH_FALLBACK_DELAY_MS);
+    fallbackTimeout = setTimeout(load, PREFETCH_FALLBACK_DELAY_MS);
   };
 
   onMount(() => {
@@ -64,11 +85,11 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
       return;
     }
 
-    const observer = new IntersectionObserver(
+    observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
           schedulePrefetch();
-          observer.disconnect();
+          observer?.disconnect();
         }
       },
       { rootMargin: PREFETCH_ROOT_MARGIN }
@@ -77,21 +98,28 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
     if (containerRef) {
       observer.observe(containerRef);
     }
+  });
 
-    onCleanup(() => observer.disconnect());
+  onCleanup(() => {
+    observer?.disconnect();
+    observer = null;
+    clearPrefetchTimers();
   });
 
   return (
     <div ref={containerRef} class="poster-media-gallery">
-      <Show when={orderedMedia().length > 0} fallback={
-        <img
-          src={props.fallbackUrl}
-          alt={props.title}
-          class="poster-media-item-image"
-          loading="lazy"
-          decoding="async"
-        />
-      }>
+      <Show
+        when={orderedMedia().length > 0}
+        fallback={
+          <img
+            src={props.fallbackUrl}
+            alt={props.title}
+            class="poster-media-item-image"
+            loading="lazy"
+            decoding="async"
+          />
+        }
+      >
         <div class="poster-media-track">
           <For each={orderedMedia()}>
             {(item) => {
@@ -100,15 +128,18 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
                 const videoUrl = item.media_url ?? '';
                 return (
                   <div class="poster-media-item">
-                    <Show when={shouldLoadVideo() && videoUrl} fallback={
-                      <img
-                        src={preview}
-                        alt={`${props.title} video preview`}
-                        class="poster-media-item-image"
-                        loading="lazy"
-                        decoding="async"
-                      />
-                    }>
+                    <Show
+                      when={shouldLoadVideo() && videoUrl}
+                      fallback={
+                        <img
+                          src={preview}
+                          alt={`${props.title} video preview`}
+                          class="poster-media-item-image"
+                          loading="lazy"
+                          decoding="async"
+                        />
+                      }
+                    >
                       <video
                         src={videoUrl}
                         poster={preview}

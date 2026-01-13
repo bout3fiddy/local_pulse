@@ -1,5 +1,7 @@
 import { render, screen, fireEvent } from '@solidjs/testing-library';
+import type { JSX } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
+import type { Draft } from '@/lib/api/drafts';
 import DraftListItem from './DraftListItem';
 
 vi.mock('@/lib/api/drafts', () => ({
@@ -11,22 +13,20 @@ vi.mock('@/stores/auth', () => ({
 }));
 
 vi.mock('@/components/ui', () => ({
-  ConfirmDialog: (props: any) => (
+  ConfirmDialog: (props: { onConfirm?: () => void }) => (
     <div data-testid="confirm-dialog">
       <button aria-label="confirm-delete" onClick={() => props.onConfirm?.()}>
         Confirm
       </button>
     </div>
   ),
-  Button: (props: any) => (
-    <button onClick={(event) => props.onClick?.(event)}>
-      {props.children}
-    </button>
+  Button: (props: { onClick?: (event: MouseEvent) => void; children?: JSX.Element }) => (
+    <button onClick={(event) => props.onClick?.(event)}>{props.children}</button>
   ),
 }));
 
 describe('DraftListItem', () => {
-  const baseDraft = {
+  const baseDraft: Draft = {
     id: 'draft-1',
     image_storage_path: 'img',
     urls: [],
@@ -36,7 +36,7 @@ describe('DraftListItem', () => {
     user_email: 'user@example.com',
     created_at: '2026-01-01T00:00:00Z',
     updated_at: '2026-01-01T00:00:00Z',
-  } as any;
+  };
 
   it('renders failed state with retry and friendly status copy', () => {
     const onRetry = vi.fn();

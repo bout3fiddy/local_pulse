@@ -7,6 +7,7 @@ import { deleteDraft } from '@/lib/api/drafts';
 import { dispatchPosterPublished } from '@/utils/posterEvents';
 import { submitUploadCompletedTelemetry, submitUploadStartedTelemetry } from '@/lib/telemetry';
 import { buildUploadFormData, resolveUploadMedia } from './uploadHelpers';
+import { fetchPosterStatus, uploadIngestionMedia, type IngestionUploadResponse } from '@/lib/api';
 
 interface StepProgressProps extends StepProps {
   draftId: string | null;
@@ -17,7 +18,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   'Not authenticated': 'Please sign in to upload posters',
   'No media to upload': 'No media selected. Please go back and select a file',
   'Failed to fetch': 'Network error. Please check your connection and try again',
-  'NetworkError': 'Network error. Please check your connection and try again',
+  NetworkError: 'Network error. Please check your connection and try again',
   '401': 'Your session has expired. Please sign in again',
   '403': 'You do not have permission to upload posters',
   '413': 'Image is too large. Please use a smaller image (max 20MB)',
@@ -50,34 +51,10 @@ function getFriendlyError(error: string): string {
   return error.length > 100 ? `${error.slice(0, 100)}...` : error;
 }
 
-interface PosterStatus {
-  poster_id: string;
-  status: string;
-  is_ready: boolean;
-  is_processing: boolean;
-  is_rejected: boolean;
-  rejection_reason: string | null;
-  is_failed: boolean;
-  failed_reason: string | null;
-  title: string | null;
-}
-
-async function checkPosterStatus(posterId: string, token: string): Promise<PosterStatus> {
-  const response = await fetch(`/api/poster/${posterId}/status`, {
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
-  });
-
-  if (!response.ok) {
-    throw new Error(`Status check failed: ${response.status}`);
-  }
-
-  return response.json();
-}
-
 function StepProgress(props: StepProgressProps) {
-  const [phase, setPhase] = createSignal<'uploading' | 'processing' | 'complete' | 'rejected'>('uploading');
+  const [phase, setPhase] = createSignal<'uploading' | 'processing' | 'complete' | 'rejected'>(
+    'uploading'
+  );
   const [statusMessage, setStatusMessage] = createSignal('');
   let pollTimeout: ReturnType<typeof setTimeout> | null = null;
   let pollStartTime: number | null = null;
@@ -108,7 +85,7 @@ function StepProgress(props: StepProgressProps) {
     if (!pollingActive) return;
 
     try {
-      const status = await checkPosterStatus(posterId, token);
+      const status = await fetchPosterStatus(posterId, token);
 
       if (!pollingActive) return;
 
@@ -156,7 +133,8 @@ function StepProgress(props: StepProgressProps) {
 
       if (pollStartTime && Date.now() - pollStartTime > MAX_POLL_TIME_MS) {
         props.onUpdate({
-          error: 'Processing is taking longer than expected. Your poster will be processed in the background.',
+          error:
+            'Processing is taking longer than expected. Your poster will be processed in the background.',
           uploading: false,
         });
         return;
@@ -165,7 +143,8 @@ function StepProgress(props: StepProgressProps) {
       // Status check failed - retrying is safe because uploads can be transiently unavailable.
       if (pollStartTime && Date.now() - pollStartTime > MAX_POLL_TIME_MS) {
         props.onUpdate({
-          error: 'Processing is taking longer than expected. Your poster will be processed in the background.',
+          error:
+            'Processing is taking longer than expected. Your poster will be processed in the background.',
           uploading: false,
         });
         return;
@@ -201,27 +180,12 @@ function StepProgress(props: StepProgressProps) {
 
       props.onUpdate({ progress: 10 });
 
-      const response = await fetch('/ingestion/api/v1/upload', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-        body: formData,
-      });
-
-      props.onUpdate({ progress: 40 });
-
-      if (!response.ok) {
-        const text = await response.text();
-        let errorDetail = 'Upload failed';
-        try {
-          const error = JSON.parse(text);
-          errorDetail = error.detail || errorDetail;
-        } catch {}
-        throw new Error(errorDetail);
+      let result: IngestionUploadResponse;
+      try {
+        result = await uploadIngestionMedia(formData, token);
+      } finally {
+        props.onUpdate({ progress: 40 });
       }
-
-      const result = await response.json();
 
       props.onUpdate({
         posterId: result.poster_id,
@@ -229,7 +193,6 @@ function StepProgress(props: StepProgressProps) {
 
       // Start polling for enrichment completion
       startPolling(result.poster_id, token);
-
     } catch (err) {
       const rawError = err instanceof Error ? err.message : 'Upload failed';
       props.onUpdate({
@@ -247,8 +210,18 @@ function StepProgress(props: StepProgressProps) {
         {props.state.error ? (
           <div class="text-center">
             <div class="size-16 mx-auto mb-4 border-2 border-accent-red flex items-center justify-center">
-              <svg class="size-8 text-accent-red" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+              <svg
+                class="size-8 text-accent-red"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                  d="M6 18L18 6M6 6l12 12"
+                />
               </svg>
             </div>
             <p class="font-mono text-accent-red font-bold mb-2">
@@ -264,8 +237,18 @@ function StepProgress(props: StepProgressProps) {
         ) : (
           <div class="w-full text-center">
             <div class="size-16 mx-auto mb-4 border-2 border-accent-green flex items-center justify-center animate-pulse">
-              <svg class="size-8 text-accent-green" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+              <svg
+                class="size-8 text-accent-green"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                  d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"
+                />
               </svg>
             </div>
 
@@ -283,8 +266,7 @@ function StepProgress(props: StepProgressProps) {
             </div>
             <p class="mt-2 font-mono text-sm text-fg-tertiary">
               {phase() === 'uploading' && 'uploading...'}
-              {phase() === 'processing' && 'processing...'}
-              {' '}{props.state.progress}%
+              {phase() === 'processing' && 'processing...'} {props.state.progress}%
             </p>
           </div>
         )}

@@ -1,5 +1,5 @@
-import { createEffect, createMemo, createSignal } from 'solid-js';
-import { Button } from '@/components/ui';
+import { batch, createEffect, createMemo, createSignal } from 'solid-js';
+import { Button, IconButton } from '@/components/ui';
 import { toggleLike } from '@/lib/api/likes';
 import { getAccessToken, useAuth } from '@/stores/auth';
 import { submitLikeTelemetry } from '@/lib/telemetry';
@@ -9,7 +9,7 @@ import AuthModal from '@/components/AuthModal';
 import { ensureLikeState, getLikeState, setLikeState } from '@/stores/likes';
 
 interface LikeButtonProps {
-  eventId: string;
+  posterId: string;
   variant?: 'default' | 'icon-only';
   enableAutoFetch?: boolean;
 }
@@ -39,7 +39,7 @@ function LikeButton(props: LikeButtonProps) {
   const [showAuthModal, setShowAuthModal] = createSignal(false);
   const [lastFetchToken, setLastFetchToken] = createSignal<string | null | undefined>(undefined);
 
-  const storedLikeState = createMemo(() => getLikeState(props.eventId));
+  const storedLikeState = createMemo(() => getLikeState(props.posterId));
   const isLiked = createMemo(() => storedLikeState()?.liked ?? false);
   const likeCount = createMemo(() => storedLikeState()?.count ?? 0);
 
@@ -49,7 +49,7 @@ function LikeButton(props: LikeButtonProps) {
     const force = token !== lastFetchToken();
     if (!force && storedLikeState()) return;
     setLastFetchToken(token ?? null);
-    void ensureLikeState(props.eventId, token, { force });
+    void ensureLikeState(props.posterId, token, { force });
   });
 
   const performLike = async () => {
@@ -61,20 +61,22 @@ function LikeButton(props: LikeButtonProps) {
     const nextLiked = !previousLiked;
     const optimisticCount = previousCount + (nextLiked ? 1 : -1);
 
-    setLikeState(props.eventId, { liked: nextLiked, count: optimisticCount });
-    setIsSaving(true);
+    batch(() => {
+      setLikeState(props.posterId, { liked: nextLiked, count: optimisticCount });
+      setIsSaving(true);
+    });
 
     try {
-      const response = await toggleLike(props.eventId, token);
-      setLikeState(props.eventId, response);
+      const response = await toggleLike(props.posterId, token);
+      setLikeState(props.posterId, response);
       if (!previousLiked && response.liked) {
-        void submitLikeTelemetry(props.eventId);
-        dispatchPosterLiked(props.eventId);
+        void submitLikeTelemetry(props.posterId);
+        dispatchPosterLiked(props.posterId);
       } else if (previousLiked && !response.liked) {
-        dispatchPosterUnliked(props.eventId);
+        dispatchPosterUnliked(props.posterId);
       }
     } catch {
-      setLikeState(props.eventId, { liked: previousLiked, count: previousCount });
+      setLikeState(props.posterId, { liked: previousLiked, count: previousCount });
     } finally {
       setIsSaving(false);
     }
@@ -83,8 +85,8 @@ function LikeButton(props: LikeButtonProps) {
   // Check for pending like intent after auth completes
   createEffect(() => {
     if (!user()) return;
-    const pendingEventId = consumeLikeIntent();
-    if (pendingEventId === props.eventId && !isLiked()) {
+    const pendingPosterId = consumeLikeIntent();
+    if (pendingPosterId === props.posterId && !isLiked()) {
       void performLike();
     }
   });
@@ -93,7 +95,7 @@ function LikeButton(props: LikeButtonProps) {
     if (isSaving()) return;
 
     if (!isAuthenticated()) {
-      setLikeIntent(props.eventId);
+      setLikeIntent(props.posterId);
       setShowAuthModal(true);
       return;
     }
@@ -109,29 +111,37 @@ function LikeButton(props: LikeButtonProps) {
   };
 
   const isIconOnly = () => props.variant === 'icon-only';
-  const buttonVariant = () => (isIconOnly() ? 'icon' : 'ghost');
-  const buttonSize = () => (isIconOnly() ? 'icon' : 'sm');
   const iconClass = () => (isIconOnly() ? 'size-[1.375rem]' : undefined);
+  const buttonLabel = () => (isLiked() ? 'Unlike event' : 'Like event');
 
   return (
     <>
-      <Button
-        variant={buttonVariant()}
-        size={buttonSize()}
-        onClick={handleClick}
-        aria-label={isLiked() ? 'Unlike event' : 'Like event'}
-        aria-pressed={isLiked()}
-        disabled={isSaving()}
-      >
-        <HeartIcon filled={isLiked()} class={iconClass()} />
-        {!isIconOnly() && <span>LIKE</span>}
-      </Button>
+      {isIconOnly() ? (
+        <IconButton
+          label={buttonLabel()}
+          variant="floating"
+          size="md"
+          onClick={handleClick}
+          aria-pressed={isLiked()}
+          disabled={isSaving()}
+        >
+          <HeartIcon filled={isLiked()} class={iconClass()} />
+        </IconButton>
+      ) : (
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={handleClick}
+          aria-label={buttonLabel()}
+          aria-pressed={isLiked()}
+          disabled={isSaving()}
+        >
+          <HeartIcon filled={isLiked()} class={iconClass()} />
+          <span>LIKE</span>
+        </Button>
+      )}
 
-      <AuthModal
-        open={showAuthModal()}
-        onOpenChange={handleAuthModalChange}
-        variant="full"
-      />
+      <AuthModal open={showAuthModal()} onOpenChange={handleAuthModalChange} variant="full" />
     </>
   );
 }

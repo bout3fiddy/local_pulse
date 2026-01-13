@@ -3,7 +3,7 @@ import type { EventSummary } from '@/types/event';
 import { getDisplayLocation } from '@/utils/event';
 import { useImageLoader } from '@/hooks/useImageLoader';
 import { ImageIcon } from '@/components/icons';
-import DateBadge from '@/components/ui/DateBadge';
+import { DateBadge } from '@/components/ui';
 import { buildPosterGridSources } from '@/utils/imageSources';
 import LikeButton from '@/components/LikeButton';
 
@@ -73,7 +73,7 @@ function PosterImage(props: PosterImageProps) {
             onKeyDown={(e) => e.stopPropagation()}
           >
             <LikeButton
-              eventId={props.event.poster_id}
+              posterId={props.event.poster_id}
               variant="icon-only"
               enableAutoFetch={false}
             />

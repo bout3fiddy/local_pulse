@@ -78,7 +78,7 @@ export const EXTERNAL_LINK_REL = 'noopener noreferrer';
 
 export function highlightNumbers(text: string): string {
   if (!text) return '';
-  let result = escapeHtml(text);
+  const result = escapeHtml(text);
   const numberPattern = /([€$£]?\d+(?:[.:,]\d+)?(?:\s*-\s*[€$£]?\d+(?:[.:,]\d+)?)?)/g;
   return result.replace(numberPattern, '<span class="expanded-number-highlight">$1</span>');
 }
@@ -87,7 +87,7 @@ const CTA_KEYWORDS = ['ticket', 'buy', 'rsvp', 'register', 'book', 'get tickets'
 
 export function isCTA(text: string): boolean {
   const lower = text.toLowerCase();
-  return CTA_KEYWORDS.some(keyword => lower.includes(keyword));
+  return CTA_KEYWORDS.some((keyword) => lower.includes(keyword));
 }
 
 const TAG_KEYS = ['genre', 'vibe', 'style', 'type', 'category', 'tags', 'mood'];

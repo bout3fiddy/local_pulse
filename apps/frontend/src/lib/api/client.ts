@@ -24,11 +24,13 @@ interface RequestOptions {
 }
 
 function buildUrl(endpoint: string, params?: Record<string, string>): string {
-  const base = endpoint.startsWith(API_BASE) ? endpoint : `${API_BASE}${endpoint}`;
+  const isAbsoluteUrl = endpoint.startsWith('http://') || endpoint.startsWith('https://');
+  const isRootPath = endpoint.startsWith(API_BASE) || endpoint.startsWith('/ingestion');
+  const base = isAbsoluteUrl || isRootPath ? endpoint : `${API_BASE}${endpoint}`;
   if (!params || Object.keys(params).length === 0) {
     return base;
   }
-  const url = new URL(base, window.location.origin);
+  const url = isAbsoluteUrl ? new URL(base) : new URL(base, window.location.origin);
   Object.entries(params).forEach(([key, value]) => {
     url.searchParams.append(key, value);
   });
@@ -60,18 +62,12 @@ async function handleResponse<T>(response: Response): Promise<T> {
 }
 
 async function request<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
-  const {
-    method = 'GET',
-    body,
-    headers = {},
-    timeout = DEFAULT_TIMEOUT_MS,
-    params,
-  } = options;
+  const { method = 'GET', body, headers = {}, timeout = DEFAULT_TIMEOUT_MS, params } = options;
 
   const url = buildUrl(endpoint, params);
 
   const requestHeaders: Record<string, string> = {
-    'Accept': 'application/json',
+    Accept: 'application/json',
     ...headers,
   };
 
@@ -79,8 +75,7 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
     requestHeaders['Content-Type'] = 'application/json';
   }
 
-  const inFlightKey =
-    method === 'GET' ? `${url}|${buildHeadersKey(requestHeaders)}` : null;
+  const inFlightKey = method === 'GET' ? `${url}|${buildHeadersKey(requestHeaders)}` : null;
   if (inFlightKey) {
     const existing = inFlightGetRequests.get(inFlightKey) as Promise<T> | undefined;
     if (existing) {
@@ -97,11 +92,7 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
         method,
         headers: requestHeaders,
         body:
-          body === undefined
-            ? undefined
-            : body instanceof FormData
-              ? body
-              : JSON.stringify(body),
+          body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
         signal: controller.signal,
       });
 
@@ -112,7 +103,9 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
         let errorBody: unknown = text;
         try {
           errorBody = JSON.parse(text);
-        } catch {}
+        } catch {
+          // Non-JSON response body; keep raw text.
+        }
 
         throw new ApiError(
           `API request failed: ${response.status} ${response.statusText}`,
@@ -133,10 +126,7 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
         throw new ApiError('Request timeout', 408);
       }
 
-      throw new ApiError(
-        error instanceof Error ? error.message : 'Unknown error',
-        0
-      );
+      throw new ApiError(error instanceof Error ? error.message : 'Unknown error', 0);
     }
   })();
 
@@ -152,15 +142,27 @@ export const api = {
     return request<T>(endpoint, { ...options, method: 'GET' });
   },
 
-  post<T>(endpoint: string, body?: unknown, options?: Omit<RequestOptions, 'method' | 'body'>): Promise<T> {
+  post<T>(
+    endpoint: string,
+    body?: unknown,
+    options?: Omit<RequestOptions, 'method' | 'body'>
+  ): Promise<T> {
     return request<T>(endpoint, { ...options, method: 'POST', body });
   },
 
-  put<T>(endpoint: string, body?: unknown, options?: Omit<RequestOptions, 'method' | 'body'>): Promise<T> {
+  put<T>(
+    endpoint: string,
+    body?: unknown,
+    options?: Omit<RequestOptions, 'method' | 'body'>
+  ): Promise<T> {
     return request<T>(endpoint, { ...options, method: 'PUT', body });
   },
 
-  patch<T>(endpoint: string, body?: unknown, options?: Omit<RequestOptions, 'method' | 'body'>): Promise<T> {
+  patch<T>(
+    endpoint: string,
+    body?: unknown,
+    options?: Omit<RequestOptions, 'method' | 'body'>
+  ): Promise<T> {
     return request<T>(endpoint, { ...options, method: 'PATCH', body });
   },
 
@@ -168,7 +170,11 @@ export const api = {
     return request<T>(endpoint, { ...options, method: 'DELETE' });
   },
 
-  upload<T>(endpoint: string, formData: FormData, options?: Omit<RequestOptions, 'method' | 'body'>): Promise<T> {
+  upload<T>(
+    endpoint: string,
+    formData: FormData,
+    options?: Omit<RequestOptions, 'method' | 'body'>
+  ): Promise<T> {
     return request<T>(endpoint, { ...options, method: 'POST', body: formData });
   },
 };

@@ -1,7 +1,7 @@
 import { Show } from 'solid-js';
 import { CloseIcon, ArrowRightIcon } from '@/components/icons';
 import { SEARCH_INPUT_ID, SEARCH_PLACEHOLDER } from '@/pages/landing/searchConstants';
-import ModalShell from '@/components/ui/ModalShell';
+import { ModalShell } from '@/components/ui';
 
 interface SearchModalProps {
   open: boolean;
@@ -29,7 +29,9 @@ function SearchModal(props: SearchModalProps) {
       containerClass="search-modal-shell"
       contentClass="search-modal-content"
     >
-      <label class="sr-only" for={SEARCH_INPUT_ID}>Search events</label>
+      <label class="sr-only" for={SEARCH_INPUT_ID}>
+        Search events
+      </label>
       <div class="search-modal-input-row">
         <input
           id={SEARCH_INPUT_ID}

@@ -1,4 +1,5 @@
 import type { UploadMediaItem, UploadMediaType, UploadState } from './types';
+import { fetchMediaBlob } from '@/lib/api';
 
 interface UploadImageOptions {
   previewErrorMessage?: string;
@@ -32,12 +33,7 @@ async function resolveMediaBlob(
     return media.file;
   }
   if (media.previewUrl) {
-    const response = await fetch(media.previewUrl);
-    if (!response.ok) {
-      const message = options.previewErrorMessage ?? 'Failed to fetch draft media';
-      throw new Error(message);
-    }
-    return response.blob();
+    return fetchMediaBlob(media.previewUrl, options.previewErrorMessage);
   }
   throw new Error('No media to upload');
 }

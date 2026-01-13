@@ -1,7 +1,6 @@
 import { createSignal, createMemo, createEffect, onCleanup, For, Show } from 'solid-js';
 import type { StepProps } from './types';
-import { Button, Input } from '@/components/ui';
-import AutocompleteInput, { type AutocompleteSuggestion } from '@/components/ui/AutocompleteInput';
+import { AutocompleteInput, Button, Input, type AutocompleteSuggestion } from '@/components/ui';
 import { updateDraft, createDraft } from '@/lib/api/drafts';
 import { showError } from '@/stores/toast';
 import { fetchVenueSuggestions, type VenueSuggestion } from '@/lib/api';
@@ -148,9 +147,7 @@ function StepMetadata(props: StepMetadataProps) {
     }
   };
 
-  const buildAutocompleteSuggestion = (
-    suggestion: VenueSuggestion,
-  ): AutocompleteSuggestion => {
+  const buildAutocompleteSuggestion = (suggestion: VenueSuggestion): AutocompleteSuggestion => {
     const name = suggestion.name?.trim() ?? '';
     const address = suggestion.address?.trim() ?? '';
     const title = name || address || suggestion.label;
@@ -166,9 +163,7 @@ function StepMetadata(props: StepMetadataProps) {
     };
   };
 
-  const fetchVenueAutocomplete = async (
-    query: string,
-  ): Promise<AutocompleteSuggestion[]> => {
+  const fetchVenueAutocomplete = async (query: string): Promise<AutocompleteSuggestion[]> => {
     try {
       const results = await fetchVenueSuggestions(query);
       return results.map(buildAutocompleteSuggestion);
@@ -191,9 +186,7 @@ function StepMetadata(props: StepMetadataProps) {
     <div class="px-6 pt-6 flex flex-col h-full">
       <Show when={draftStatus() === 'failed'}>
         <div class="mb-4 rounded border border-accent-red/40 bg-accent-red/10 px-3 py-2">
-          <p class="font-mono text-xs text-accent-red font-semibold">
-            Processing failed
-          </p>
+          <p class="font-mono text-xs text-accent-red font-semibold">Processing failed</p>
           <p class="font-mono text-2xs text-fg-secondary">
             {draftError() || 'Fixing issues — your draft is saved.'}
           </p>
@@ -218,7 +211,10 @@ function StepMetadata(props: StepMetadataProps) {
       <div class="flex-1 overflow-y-auto space-y-6 pb-2">
         {/* Venue Address */}
         <div>
-          <label class="block font-mono text-sm font-medium text-fg-primary mb-1" for="venue-address">
+          <label
+            class="block font-mono text-sm font-medium text-fg-primary mb-1"
+            for="venue-address"
+          >
             Venue Address <span class="text-accent-red">*</span>
           </label>
           <AutocompleteInput
@@ -241,7 +237,10 @@ function StepMetadata(props: StepMetadataProps) {
 
         {/* Additional Context */}
         <div>
-          <label class="block font-mono text-sm font-medium text-fg-primary mb-1" for="extra-context">
+          <label
+            class="block font-mono text-sm font-medium text-fg-primary mb-1"
+            for="extra-context"
+          >
             Additional Context
           </label>
           <textarea
@@ -266,9 +265,7 @@ function StepMetadata(props: StepMetadataProps) {
         {/* URLs */}
         <div class="space-y-3">
           <div>
-            <label class="block font-mono text-sm font-medium text-fg-primary mb-1">
-              URLs
-            </label>
+            <label class="block font-mono text-sm font-medium text-fg-primary mb-1">URLs</label>
             <p class="font-mono text-xs text-fg-tertiary mb-2">
               Facebook events, venue websites, or any pages with event details
             </p>
@@ -309,7 +306,11 @@ function StepMetadata(props: StepMetadataProps) {
                       class="text-fg-tertiary hover:text-accent-red"
                     >
                       <svg class="size-4" viewBox="0 0 20 20" fill="currentColor">
-                        <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd" />
+                        <path
+                          fill-rule="evenodd"
+                          d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z"
+                          clip-rule="evenodd"
+                        />
                       </svg>
                     </button>
                   </div>
@@ -361,9 +362,7 @@ function StepMetadata(props: StepMetadataProps) {
             <span class="font-mono text-xs text-accent-blue">Unsaved</span>
           </Show>
           <Show when={!saving() && !dirty() && lastSaved()}>
-            <span class="font-mono text-xs text-fg-tertiary">
-              Saved {formatLastSaved()}
-            </span>
+            <span class="font-mono text-xs text-fg-tertiary">Saved {formatLastSaved()}</span>
           </Show>
           <Button
             variant="secondary"
