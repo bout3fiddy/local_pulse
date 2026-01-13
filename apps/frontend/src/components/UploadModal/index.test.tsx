@@ -67,24 +67,24 @@ vi.mock('@/hooks/useMobile', () => ({
   useMobile: () => () => false,
 }));
 
-vi.mock('@lib/api/drafts', () => ({
+vi.mock('@/lib/api/drafts', () => ({
   fetchDrafts: () => Promise.resolve([]),
   deleteDraft: () => Promise.resolve(),
   getDraftImageUrl: () => Promise.resolve(''),
 }));
 
-vi.mock('@lib/api/events', () => ({
+vi.mock('@/lib/api/events', () => ({
   fetchUserPosters: () => Promise.resolve([]),
   deleteUserPoster: () => Promise.resolve(),
 }));
 
-vi.mock('@lib/cache/optimisticActions', () => ({
+vi.mock('@/lib/cache/optimisticActions', () => ({
   getDeletedPosterIds: () => [],
   clearPosterDeleted: vi.fn(),
   markPosterDeleted: vi.fn(),
 }));
 
-vi.mock('@stores/toast', () => ({
+vi.mock('@/stores/toast', () => ({
   showError: vi.fn(),
   showSuccess: vi.fn(),
 }));

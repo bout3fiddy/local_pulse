@@ -286,6 +286,27 @@ async def test_sync_draft_media_updates_order() -> None:
 
 
 @pytest.mark.asyncio
+async def test_sync_draft_media_empty_request_requires_owner() -> None:
+    conn = AsyncMock()
+    draft_id = uuid4()
+    conn.fetchval.return_value = None
+    request = DraftMediaSyncRequest(media=[])
+
+    with (
+        patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)),
+        pytest.raises(HTTPException) as exc_info,
+    ):
+        await sync_draft_media(
+            draft_id=draft_id,
+            request=request,
+            user={"email": USER_EMAIL, "id": USER_ID},
+        )
+
+    assert exc_info.value.status_code == HTTPStatus.NOT_FOUND
+    conn.execute.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_delete_draft_media_removes_storage_object() -> None:
     conn = AsyncMock()
     draft_id = uuid4()

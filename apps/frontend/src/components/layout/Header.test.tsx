@@ -25,7 +25,7 @@ const signOutMock = vi.hoisted(() => vi.fn());
 const setAuthIntentMock = vi.hoisted(() => vi.fn());
 const clearAuthIntentMock = vi.hoisted(() => vi.fn());
 
-vi.mock('@stores/auth', () => ({
+vi.mock('@/stores/auth', () => ({
   useAuth: () => ({
     user: () => authState.user,
     profile: () => authState.profile,

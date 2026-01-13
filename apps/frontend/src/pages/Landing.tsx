@@ -1,4 +1,4 @@
-import { createResource, Show, createMemo, onMount, onCleanup, createEffect, lazy, Suspense, createSignal } from 'solid-js';
+import { batch, createResource, Show, createMemo, onMount, onCleanup, createEffect, lazy, Suspense, createSignal } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import { fetchEvents } from '@/lib/api';
 import type { EventsResponse } from '@/types/event';
@@ -173,20 +173,24 @@ function Landing() {
     });
 
     const cleanupLikeListener = onPosterLiked(({ posterId }) => {
-      setSessionLikedIds((prev) => new Set([...prev, posterId]));
-      setSessionUnlikedIds((prev) => {
-        const next = new Set(prev);
-        next.delete(posterId);
-        return next;
+      batch(() => {
+        setSessionLikedIds((prev) => new Set([...prev, posterId]));
+        setSessionUnlikedIds((prev) => {
+          const next = new Set(prev);
+          next.delete(posterId);
+          return next;
+        });
       });
     });
 
     const cleanupUnlikeListener = onPosterUnliked(({ posterId }) => {
-      setSessionUnlikedIds((prev) => new Set([...prev, posterId]));
-      setSessionLikedIds((prev) => {
-        const next = new Set(prev);
-        next.delete(posterId);
-        return next;
+      batch(() => {
+        setSessionUnlikedIds((prev) => new Set([...prev, posterId]));
+        setSessionLikedIds((prev) => {
+          const next = new Set(prev);
+          next.delete(posterId);
+          return next;
+        });
       });
     });
 
@@ -293,7 +297,8 @@ function Landing() {
 
   return (
     <div
-      class={`landing-page ${searchView() ? 'landing-page--search' : ''}`}
+      class="landing-page"
+      classList={{ 'landing-page--search': searchView() }}
     >
       <Header
         searchActive={searchView()}
@@ -312,7 +317,10 @@ function Landing() {
         submitDisabled={!search.searchReady()}
       />
 
-      <main class={`landing-main ${searchView() ? 'landing-main--search' : ''}`}>
+      <main
+        class="landing-main"
+        classList={{ 'landing-main--search': searchView() }}
+      >
         <Show when={showHero()}>
           <LandingHero onExplore={handleHeroExplore} />
 

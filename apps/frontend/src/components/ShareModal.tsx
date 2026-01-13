@@ -139,23 +139,23 @@ function ShareModal(props: ShareModalProps) {
       title="Share Event"
       size="md"
     >
-      <div class="flex flex-col gap-6">
-        <div class="flex items-center justify-center gap-4 flex-wrap py-2">
+      <div class="share-modal-body">
+        <div class="share-modal-options">
           <For each={shareOptions}>
             {(option) => (
               <button
                 type="button"
                 onClick={() => handleShare(option)}
-                class="flex flex-col items-center gap-2 group transition-all duration-300 hover:-translate-y-1"
+                class="share-modal-option"
               >
                 <img
                   src={option.icon}
                   alt={option.label}
                   width="40"
                   height="40"
-                  class="transition-transform duration-300"
+                  class="share-modal-option__icon"
                 />
-                <span class="font-mono text-xs text-fg-secondary group-hover:text-fg-primary transition-colors">
+                <span class="share-modal-option__label">
                   {option.label}
                 </span>
               </button>
@@ -166,12 +166,10 @@ function ShareModal(props: ShareModalProps) {
         <button
           type="button"
           onClick={handleCopyLink}
-          class="flex items-center justify-center gap-2 w-full p-3 bg-bg-secondary border border-border rounded
-                 hover:border-fg-secondary hover:bg-bg-tertiary
-                 transition-all duration-200"
+          class="share-modal-copy"
         >
           <LinkIcon />
-          <span class="font-mono text-sm font-medium">
+          <span class="share-modal-copy__label">
             <Show when={copied()} fallback="Copy Link">
               Copied!
             </Show>

@@ -39,7 +39,8 @@ const SearchMessage: Component<{ message: string }> = (props) => (
 const LandingEventsSection: Component<LandingEventsSectionProps> = (props) => (
   <section id="events" class="landing-events">
     <div
-      class={`landing-events-inner ${props.searchView ? 'landing-events-inner--search' : ''}`}
+      class="landing-events-inner"
+      classList={{ 'landing-events-inner--search': props.searchView }}
     >
       <Show when={!props.searchView}>
         <header class="events-section-header">

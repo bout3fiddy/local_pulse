@@ -1,4 +1,5 @@
-import { Show, For, createResource, onMount, onCleanup, createMemo, createSignal, createEffect } from 'solid-js';
+import { Show, For, createResource, createMemo, createSignal, createEffect } from 'solid-js';
+import type { Accessor } from 'solid-js';
 import type { EventDetail, EventSummary } from '@/types/event';
 import { checkCanEdit } from '@/lib/api';
 import { fetchEventDetail } from '@/lib/api/events';
@@ -23,18 +24,22 @@ interface EventExpansionProps {
 
 const BACKDROP_GUARD_MS = 250;
 
-function useEventDetailState(event: EventSummary, initialDetail?: EventDetail | null) {
+function useEventDetailState(
+  event: Accessor<EventSummary>,
+  initialDetail?: Accessor<EventDetail | null | undefined>
+) {
   const [detailError, setDetailError] = createSignal<Error | null>(null);
   const [overrideDetail, setOverrideDetail] = createSignal<EventDetail | null>(null);
 
   const detailFetchKey = createMemo(() => {
-    if (initialDetail) return null;
-    if (event.published === false) {
+    if (initialDetail?.()) return null;
+    const currentEvent = event();
+    if (currentEvent.published === false) {
       const token = getAccessToken();
       if (!token) return null;
-      return { id: event.poster_id, token };
+      return { id: currentEvent.poster_id, token };
     }
-    return { id: event.poster_id, token: undefined as string | undefined };
+    return { id: currentEvent.poster_id, token: undefined as string | undefined };
   });
 
   const [eventDetail, { refetch: refetchEventDetail }] = createResource(
@@ -57,16 +62,18 @@ function useEventDetailState(event: EventSummary, initialDetail?: EventDetail | 
   );
 
   const resolvedDetail = createMemo(() => {
-    const token = event.published === false ? getAccessToken() || undefined : undefined;
-    const cached = getCachedEventDetail(event.poster_id, token);
-    return overrideDetail() ?? initialDetail ?? cached ?? eventDetail();
+    const currentEvent = event();
+    const token = currentEvent.published === false ? getAccessToken() || undefined : undefined;
+    const cached = getCachedEventDetail(currentEvent.poster_id, token);
+    return overrideDetail() ?? initialDetail?.() ?? cached ?? eventDetail();
   });
 
-  const detailLoading = createMemo(() => !initialDetail && eventDetail.loading);
+  const detailLoading = createMemo(() => !initialDetail?.() && eventDetail.loading);
 
   const refreshDetail = async (content: string) => {
     const current = resolvedDetail();
-    const token = event.published === false ? getAccessToken() || undefined : undefined;
+    const currentEvent = event();
+    const token = currentEvent.published === false ? getAccessToken() || undefined : undefined;
     if (current?.poster) {
       const optimistic: EventDetail = {
         ...current,
@@ -75,14 +82,14 @@ function useEventDetailState(event: EventSummary, initialDetail?: EventDetail | 
           compiled_pulse_script: content,
         },
       };
-      setCachedEventDetail(event.poster_id, optimistic, token);
+      setCachedEventDetail(currentEvent.poster_id, optimistic, token);
       setOverrideDetail(optimistic);
     }
 
     try {
-      const latest = await fetchEventDetail(event.poster_id, token);
+      const latest = await fetchEventDetail(currentEvent.poster_id, token);
       if (latest) {
-        setCachedEventDetail(event.poster_id, latest, token);
+        setCachedEventDetail(currentEvent.poster_id, latest, token);
         setOverrideDetail(latest);
       }
     } catch {
@@ -105,13 +112,95 @@ function useEventDetailState(event: EventSummary, initialDetail?: EventDetail | 
   };
 }
 
-function EventExpansion(props: EventExpansionProps) {
-  const { isAuthenticated } = useAuth();
+function useEventEditPermission(event: Accessor<EventSummary>, isAuthenticated: Accessor<boolean>) {
+  const permissionKey = createMemo(() => {
+    const posterId = event().poster_id;
+    if (!isAuthenticated() || !posterId) return null;
+    const token = getAccessToken();
+    if (!token) return null;
+    return { posterId, token };
+  });
+
+  const [permission] = createResource(
+    () => permissionKey(),
+    async (input) => {
+      if (!input) return false;
+      try {
+        const result = await checkCanEdit(input.posterId, input.token);
+        return result.can_edit;
+      } catch {
+        return false;
+      }
+    },
+    { initialValue: false }
+  );
+
+  return createMemo(() => permission() ?? false);
+}
+
+function useEventExpansionUi(event: Accessor<EventSummary>, canEdit: Accessor<boolean>) {
   const [showEditor, setShowEditor] = createSignal(false);
   const [autoOpenEditor, setAutoOpenEditor] = createSignal(false);
   const [showShareModal, setShowShareModal] = createSignal(false);
-  const [canEdit, setCanEdit] = createSignal(false);
+  const isDraft = createMemo(() => event().published === false);
+
+  createEffect(() => {
+    event().poster_id;
+    const shouldAutoOpen = isDraft();
+    setShowEditor(false);
+    setAutoOpenEditor(shouldAutoOpen);
+  });
+
+  createEffect(() => {
+    if (!autoOpenEditor() || !isDraft() || !canEdit()) {
+      return;
+    }
+    setShowEditor(true);
+    setAutoOpenEditor(false);
+  });
+
+  const handleShare = (): void => {
+    setShowShareModal(true);
+  };
+
+  return {
+    showEditor,
+    setShowEditor,
+    showShareModal,
+    setShowShareModal,
+    handleShare,
+  };
+}
+
+function useEventExpansionTelemetry(event: Accessor<EventSummary>) {
+  createEffect(() => {
+    const posterId = event().poster_id;
+    if (!posterId) return;
+    void submitEventViewTelemetry(posterId);
+  });
+}
+
+function useBackdropClose(onClose: () => void) {
   const openedAt = Date.now();
+
+  const handleBackdropClick = (e: MouseEvent) => {
+    if (Date.now() - openedAt < BACKDROP_GUARD_MS) {
+      return;
+    }
+    if ((e.target as HTMLElement).classList.contains('modal-backdrop')) {
+      onClose();
+    }
+  };
+
+  return { handleBackdropClick };
+}
+
+function EventExpansion(props: EventExpansionProps) {
+  const { isAuthenticated } = useAuth();
+  const eventAccessor = () => props.event;
+  const detailAccessor = () => props.detail;
+  const canEdit = useEventEditPermission(eventAccessor, isAuthenticated);
+  useEventExpansionTelemetry(eventAccessor);
 
   const {
     detailError,
@@ -119,54 +208,16 @@ function EventExpansion(props: EventExpansionProps) {
     resolvedDetail,
     refreshDetail,
     retryDetail,
-  } = useEventDetailState(props.event, props.detail);
+  } = useEventDetailState(eventAccessor, detailAccessor);
 
-  createEffect(() => {
-    let cancelled = false;
-    const posterId = props.event.poster_id;
-
-    if (isAuthenticated() && posterId) {
-      const token = getAccessToken();
-      if (!token) {
-        setCanEdit(false);
-      } else {
-        checkCanEdit(posterId, token)
-          .then(result => {
-            if (!cancelled) {
-              setCanEdit(result.can_edit);
-            }
-          })
-          .catch(() => {
-            if (!cancelled) {
-              setCanEdit(false);
-            }
-          });
-      }
-    } else {
-      setCanEdit(false);
-    }
-
-    onCleanup(() => {
-      cancelled = true;
-    });
-  });
-
-  onMount(() => {
-    void submitEventViewTelemetry(props.event.poster_id);
-  });
-
-  const handleShare = (): void => {
-    setShowShareModal(true);
-  };
-
-  const handleBackdropClick = (e: MouseEvent) => {
-    if (Date.now() - openedAt < BACKDROP_GUARD_MS) {
-      return;
-    }
-    if ((e.target as HTMLElement).classList.contains('modal-backdrop')) {
-      props.onClose();
-    }
-  };
+  const {
+    showEditor,
+    setShowEditor,
+    showShareModal,
+    setShowShareModal,
+    handleShare,
+  } = useEventExpansionUi(eventAccessor, canEdit);
+  const { handleBackdropClick } = useBackdropClose(props.onClose);
 
   const displayLocation = createMemo(() => getDisplayLocation(props.event));
   const resolvedTitle = createMemo(() => resolvedDetail()?.event.title ?? props.event.title);
@@ -231,23 +282,6 @@ function EventExpansion(props: EventExpansionProps) {
     () => resolvedDetail()?.poster?.ticketing_url
   );
 
-  const isDraft = createMemo(() => props.event.published === false);
-
-  createEffect(() => {
-    props.event.poster_id;
-    const shouldAutoOpen = isDraft();
-    setShowEditor(false);
-    setAutoOpenEditor(shouldAutoOpen);
-  });
-
-  createEffect(() => {
-    if (!autoOpenEditor() || !isDraft() || !canEdit()) {
-      return;
-    }
-    setShowEditor(true);
-    setAutoOpenEditor(false);
-  });
-
   // Extract event type (e.g., "music", "comedy") from pulse script for poster badge
   const eventType = createMemo(() => {
     const script = resolvedPulseScript();
@@ -264,7 +298,7 @@ function EventExpansion(props: EventExpansionProps) {
       }}
       overlayClass={null}
       containerClass="modal-backdrop"
-      contentClass="relative w-full h-full bg-bg-primary overflow-hidden"
+      contentClass="expansion-shell"
       containerProps={{ onClick: handleBackdropClick }}
     >
       <button
@@ -301,7 +335,7 @@ function EventExpansion(props: EventExpansionProps) {
             </div>
           </div>
 
-          <div class="flex flex-col p-8 overflow-y-auto h-full">
+          <div class="expansion-detail-pane">
             <Show
               when={!detailLoading() && resolvedDetail()}
               fallback={

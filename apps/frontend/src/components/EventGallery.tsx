@@ -43,7 +43,10 @@ const EventGallery: Component<EventGalleryProps> = (props) => {
         when={!showEmpty()}
         fallback={<EmptyState message={props.emptyMessage} />}
       >
-        <div class={`search-grid-shell ${props.animate ? 'search-grid-shell--animate' : ''} ${props.class ?? ''}`}>
+        <div
+          class={`search-grid-shell ${props.class ?? ''}`}
+          classList={{ 'search-grid-shell--animate': props.animate }}
+        >
           <Show
             when={isMobile()}
             fallback={(

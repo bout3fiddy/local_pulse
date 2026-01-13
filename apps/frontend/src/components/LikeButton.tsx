@@ -14,7 +14,7 @@ interface LikeButtonProps {
   enableAutoFetch?: boolean;
 }
 
-function HeartIcon(props: { filled?: boolean }) {
+function HeartIcon(props: { filled?: boolean; class?: string }) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -22,7 +22,7 @@ function HeartIcon(props: { filled?: boolean }) {
       viewBox="0 0 24 24"
       stroke-width={1.5}
       stroke={props.filled ? 'var(--color-accent-red)' : 'currentColor'}
-      class="size-5"
+      class={`size-5 ${props.class ?? ''}`.trim()}
     >
       <path
         stroke-linecap="round"
@@ -109,19 +109,21 @@ function LikeButton(props: LikeButtonProps) {
   };
 
   const isIconOnly = () => props.variant === 'icon-only';
+  const buttonVariant = () => (isIconOnly() ? 'icon' : 'ghost');
+  const buttonSize = () => (isIconOnly() ? 'icon' : 'sm');
+  const iconClass = () => (isIconOnly() ? 'size-[1.375rem]' : undefined);
 
   return (
     <>
       <Button
-        variant="ghost"
-        size="sm"
+        variant={buttonVariant()}
+        size={buttonSize()}
         onClick={handleClick}
         aria-label={isLiked() ? 'Unlike event' : 'Like event'}
         aria-pressed={isLiked()}
         disabled={isSaving()}
-        class={isIconOnly() ? 'like-button-icon-only' : undefined}
       >
-        <HeartIcon filled={isLiked()} />
+        <HeartIcon filled={isLiked()} class={iconClass()} />
         {!isIconOnly() && <span>LIKE</span>}
       </Button>
 

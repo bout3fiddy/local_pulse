@@ -25,7 +25,7 @@
   /* Hide any default arrow */
   .auth-popover-content::before,
   .auth-popover-content::after {
-    display: none !important;
+    display: none;
   }
 
   /* Remove focus ring from trigger (button handles its own styling) */
@@ -77,6 +77,53 @@
     flex: 1;
     height: 1px;
     background: var(--color-border);
+  }
+
+  .auth-provider-button {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    border-radius: var(--radius-default);
+    border: 1px solid var(--color-border);
+    background: var(--color-bg-secondary);
+    padding: 0.75rem 1rem;
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--color-fg-primary);
+    box-shadow: var(--shadow-soft-sm);
+    cursor: pointer;
+    transition: border-color var(--duration-fast) var(--ease-smooth),
+      background var(--duration-fast) var(--ease-smooth),
+      color var(--duration-fast) var(--ease-smooth),
+      box-shadow var(--duration-fast) var(--ease-smooth);
+  }
+
+  .auth-provider-button:hover {
+    border-color: var(--color-accent-blue);
+    background: var(--color-accent-blue-10);
+    color: var(--color-accent-blue);
+    box-shadow: var(--shadow-soft-md);
+  }
+
+  .auth-provider-button:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .auth-provider-button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    box-shadow: var(--shadow-soft-sm);
+  }
+
+  .auth-provider-button__icon {
+    width: 20px;
+    height: 20px;
   }
 
   .auth-providers-icons {

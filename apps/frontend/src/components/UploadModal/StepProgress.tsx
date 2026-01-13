@@ -1,9 +1,9 @@
 import { onMount, onCleanup, createSignal } from 'solid-js';
-import { getAccessToken } from '@stores/auth';
+import { getAccessToken } from '@/stores/auth';
 import type { StepProps } from './types';
 import { Button } from '@/components/ui';
 import EnrichmentProgress from './EnrichmentProgress';
-import { deleteDraft } from '@lib/api/drafts';
+import { deleteDraft } from '@/lib/api/drafts';
 import { dispatchPosterPublished } from '@/utils/posterEvents';
 import { submitUploadCompletedTelemetry, submitUploadStartedTelemetry } from '@/lib/telemetry';
 import { buildUploadFormData, resolveUploadMedia } from './uploadHelpers';

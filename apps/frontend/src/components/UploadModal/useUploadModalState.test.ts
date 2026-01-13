@@ -32,7 +32,7 @@ let authValue = true;
 let userValue: { id: string; email: string } | null = { id: 'user-1', email: 'user@example.com' };
 let tokenValue: string | null = 'token-123';
 
-vi.mock('@stores/auth', () => ({
+vi.mock('@/stores/auth', () => ({
   useAuth: () => ({
     isAuthenticated: () => authValue,
     user: () => userValue,
@@ -40,13 +40,13 @@ vi.mock('@stores/auth', () => ({
   getAccessToken: () => tokenValue,
 }));
 
-vi.mock('@stores/toast', () => ({
+vi.mock('@/stores/toast', () => ({
   showError: (msg: string) => showErrorMock(msg),
   showSuccess: (msg: string) => showSuccessMock(msg),
   showInfo: (msg: string) => showInfoMock(msg),
 }));
 
-vi.mock('@lib/api/drafts', () => ({
+vi.mock('@/lib/api/drafts', () => ({
   fetchDrafts: () => fetchDraftsMock(),
   deleteDraft: (id: string) => deleteDraftMock(id),
   getDraftImageUrl: (id: string) => getDraftImageUrlMock(id),
@@ -60,12 +60,12 @@ vi.mock('@lib/api/drafts', () => ({
   deleteDraftMedia: (id: string, mediaId: string) => deleteDraftMediaMock(id, mediaId),
 }));
 
-vi.mock('@lib/api/events', () => ({
+vi.mock('@/lib/api/events', () => ({
   fetchUserPosters: (token: string) => fetchUserPostersMock(token),
   deleteUserPoster: (posterId: string, token: string) => deleteUserPosterMock(posterId, token),
 }));
 
-vi.mock('@lib/cache/optimisticActions', () => ({
+vi.mock('@/lib/cache/optimisticActions', () => ({
   markPosterDeleted: (userKey: string, posterId: string) => markPosterDeletedMock(userKey, posterId),
   clearPosterDeleted: (userKey: string, posterId: string) => clearPosterDeletedMock(userKey, posterId),
   getDeletedPosterIds: (userKey: string) => getDeletedPosterIdsMock(userKey),
@@ -839,6 +839,63 @@ describe('useUploadModalState', () => {
       const state = useUploadModalState({ open: true, onOpenChange: vi.fn() });
       await state.handleProcess();
       expect(showErrorMock).toHaveBeenCalledWith('Please sign in to upload posters');
+      dispose();
+    });
+  });
+
+  it('keeps uploaded draft media ids when a later upload fails', async () => {
+    uploadDraftMediaMock
+      .mockResolvedValueOnce({
+        id: 'draft-media-1',
+        draft_id: 'draft-1',
+        media_type: 'image',
+        storage_path: 'storage/one.jpg',
+        preview_path: null,
+        sort_order: 0,
+        is_primary: true,
+        media_url: null,
+        preview_url: null,
+      })
+      .mockRejectedValueOnce(new Error('upload failed'));
+
+    await createRoot(async (dispose) => {
+      const state = useUploadModalState({ open: true, onOpenChange: vi.fn() });
+      const file1 = new File(['image'], 'poster-1.png', { type: 'image/png' });
+      const file2 = new File(['image'], 'poster-2.png', { type: 'image/png' });
+      const media: UploadMediaItem[] = [
+        {
+          id: 'item-1',
+          file: file1,
+          previewUrl: 'blob:one',
+          storagePath: null,
+          mediaType: 'image',
+          sortOrder: 0,
+          isPrimary: true,
+          draftMediaId: null,
+        },
+        {
+          id: 'item-2',
+          file: file2,
+          previewUrl: 'blob:two',
+          storagePath: null,
+          mediaType: 'image',
+          sortOrder: 1,
+          isPrimary: false,
+          draftMediaId: null,
+        },
+      ];
+
+      state.handleUpdate({ draftId: 'draft-1', primaryMediaId: 'item-1', media });
+
+      await expect(state.handlePersistDraftMedia('draft-1')).rejects.toThrow('upload failed');
+
+      const updated = state.state().media.find((item) => item.id === 'item-1');
+      const pending = state.state().media.find((item) => item.id === 'item-2');
+
+      expect(updated?.draftMediaId).toBe('draft-media-1');
+      expect(pending?.draftMediaId).toBeNull();
+      expect(syncDraftMediaMock).not.toHaveBeenCalled();
+
       dispose();
     });
   });

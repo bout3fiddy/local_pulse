@@ -100,7 +100,8 @@ const EventFilterTabs: Component<EventFilterTabsProps> = (props) => {
         type="button"
         role="tab"
         aria-selected={isActive('all')}
-        class={`event-filter-tab ${isActive('all') ? 'event-filter-tab--active' : ''}`}
+        class="event-filter-tab"
+        classList={{ 'event-filter-tab--active': isActive('all') }}
         onClick={() => props.onTabChange('all')}
       >
         All
@@ -111,7 +112,8 @@ const EventFilterTabs: Component<EventFilterTabsProps> = (props) => {
           type="button"
           role="tab"
           aria-selected={isActive('likes')}
-          class={`event-filter-tab ${isActive('likes') ? 'event-filter-tab--active' : ''}`}
+          class="event-filter-tab"
+          classList={{ 'event-filter-tab--active': isActive('likes') }}
           onClick={() => props.onTabChange('likes')}
         >
           <span>My Likes</span>
@@ -126,7 +128,8 @@ const EventFilterTabs: Component<EventFilterTabsProps> = (props) => {
               type="button"
               role="tab"
               aria-selected={isActive(eventTypeTab.type)}
-              class={`event-filter-tab ${isActive(eventTypeTab.type) ? 'event-filter-tab--active' : ''}`}
+              class="event-filter-tab"
+              classList={{ 'event-filter-tab--active': isActive(eventTypeTab.type) }}
               onClick={() => props.onTabChange(eventTypeTab.type)}
             >
               {eventTypeTab.label}

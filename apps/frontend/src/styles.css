@@ -2,6 +2,7 @@
 @import "./styles/design-system/components/_auth.css";
 @import "./styles/design-system/components/_autocomplete.css";
 @import "./styles/design-system/components/_search-modal.css";
+@import "./styles/design-system/components/_share-modal.css";
 @import "./styles/design-system/components/_profile-menu.css";
 @import "./styles/design-system/components/_consent-modal.css";
 @import "./styles/design-system/components/_consent-banner.css";
@@ -35,8 +36,8 @@
   --color-accent-blue-active: #0d4a8d;
   --color-accent-blue-disabled: #E8D4B0;
   --color-accent-blue-text: #8B6914;
-  --color-accent-blue-10: rgba(200, 137, 26, 0.10);
-  --color-accent-blue-20: rgba(200, 137, 26, 0.20);
+  --color-accent-blue-10: color-mix(in srgb, var(--color-accent-blue) 10%, transparent);
+  --color-accent-blue-20: color-mix(in srgb, var(--color-accent-blue) 20%, transparent);
 
   /* Secondary accent: Cyan */
   --color-accent-cyan: #0D98BA;
@@ -510,45 +511,6 @@
     z-index: 3;
   }
 
-  .poster-like-button button.like-button-icon-only {
-    display: flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    width: 2.5rem !important;
-    height: 2.5rem !important;
-    min-width: 0 !important;
-    padding: 0 !important;
-    border-radius: 50% !important;
-    background: white !important;
-    border: none !important;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15) !important;
-    transition: box-shadow 0.15s ease !important;
-    opacity: 1 !important;
-  }
-
-  .poster-like-button button.like-button-icon-only:disabled {
-    opacity: 1 !important;
-    cursor: pointer !important;
-  }
-
-  .poster-like-button button.like-button-icon-only:hover {
-    background: white !important;
-    border: none !important;
-    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.2) !important;
-  }
-
-  .poster-like-button button.like-button-icon-only svg {
-    width: 1.375rem !important;
-    height: 1.375rem !important;
-    stroke: #333;
-    stroke-width: 1.5;
-  }
-
-  .poster-like-button button.like-button-icon-only[aria-pressed="true"] svg {
-    fill: var(--color-accent-red);
-    stroke: var(--color-accent-red);
-  }
-
   /* ------------------------------------------
      POSTER MASONRY LAYOUT
      ------------------------------------------ */
@@ -885,6 +847,10 @@
     animation: fade-in 0.2s ease-out;
   }
 
+  .expansion-shell {
+    @apply relative w-full h-full bg-bg-primary overflow-hidden;
+  }
+
   /* ------------------------------------------
      GLOBAL SCROLLBAR
      ------------------------------------------ */
@@ -922,8 +888,8 @@
   .close-btn {
     @apply flex items-center justify-center cursor-pointer flex-shrink-0;
     position: relative;
-    background: var(--color-bg-secondary) !important;
-    border: 1px solid var(--color-border) !important;
+    background: var(--color-bg-secondary);
+    border: 1px solid var(--color-border);
     border-radius: var(--radius-default);
     width: 36px;
     height: 36px;
@@ -949,7 +915,7 @@
   }
 
   .close-btn:hover {
-    border-color: var(--color-accent-red) !important;
+    border-color: var(--color-accent-red);
   }
 
   .close-btn:hover::before,
@@ -966,11 +932,15 @@
     @apply grid h-screen grid-cols-1 md:grid-cols-[40%_60%];
   }
 
+  .expansion-detail-pane {
+    @apply flex flex-col p-8 overflow-y-auto h-full;
+  }
+
   /* Mobile: make entire expansion scrollable (poster + content together) */
   @media (max-width: 767px) {
-    .modal-backdrop > div {
-      overflow-y: auto !important;
-      overflow-x: hidden !important;
+    .expansion-shell {
+      overflow-y: auto;
+      overflow-x: hidden;
       -webkit-overflow-scrolling: touch;
     }
 
@@ -993,10 +963,10 @@
       object-fit: cover;
     }
 
-    .expansion-grid > div:last-child {
+    .expansion-detail-pane {
       /* Content panel: auto height, no independent scroll */
-      height: auto !important;
-      overflow: visible !important;
+      height: auto;
+      overflow: visible;
     }
 
     /* Hide bottom badges on thin screens to prevent overlap */

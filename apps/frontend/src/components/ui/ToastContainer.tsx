@@ -1,5 +1,5 @@
 import { For, Switch, Match } from 'solid-js';
-import { useToasts, removeToast, type ToastType } from '@stores/toast';
+import { useToasts, removeToast, type ToastType } from '@/stores/toast';
 
 const typeStyles: Record<ToastType, { border: string; icon: string; bg: string }> = {
   success: {

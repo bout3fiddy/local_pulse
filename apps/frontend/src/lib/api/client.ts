@@ -1,6 +1,8 @@
+import { createInFlightCache } from '@/lib/inFlightCache';
+
 const API_BASE = '/api';
 const DEFAULT_TIMEOUT_MS = 30000;
-const inFlightGetRequests = new Map<string, Promise<unknown>>();
+const inFlightGetRequests = createInFlightCache<unknown>();
 
 export class ApiError extends Error {
   constructor(
@@ -139,16 +141,10 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
   })();
 
   if (inFlightKey) {
-    inFlightGetRequests.set(inFlightKey, requestPromise);
+    return inFlightGetRequests.track(inFlightKey, requestPromise) as Promise<T>;
   }
 
-  try {
-    return await requestPromise;
-  } finally {
-    if (inFlightKey) {
-      inFlightGetRequests.delete(inFlightKey);
-    }
-  }
+  return requestPromise;
 }
 
 export const api = {

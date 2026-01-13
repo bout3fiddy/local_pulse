@@ -3,11 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import StepProgress from './StepProgress';
 import type { UploadMediaItem } from './types';
 
-vi.mock('@stores/auth', () => ({
+vi.mock('@/stores/auth', () => ({
   getAccessToken: () => 'token-123',
 }));
 
-vi.mock('@lib/api/drafts', () => ({
+vi.mock('@/lib/api/drafts', () => ({
   deleteDraft: vi.fn(),
 }));
 

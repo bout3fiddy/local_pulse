@@ -13,7 +13,7 @@ vi.mock('@solidjs/router', () => ({
   ),
 }));
 
-vi.mock('@stores/toast', () => ({
+vi.mock('@/stores/toast', () => ({
   useToasts: () => () => [],
   removeToast: vi.fn(),
 }));

@@ -21,12 +21,12 @@ const mockSupabaseClient = {
   },
 };
 
-vi.mock('@lib/supabase', () => ({
+vi.mock('@/lib/supabase', () => ({
   initSupabase: vi.fn(() => Promise.resolve(mockSupabaseClient)),
   getSupabase: vi.fn(() => mockSupabaseClient),
 }));
 
-vi.mock('@lib/api', () => ({
+vi.mock('@/lib/api', () => ({
   api: {
     get: vi.fn(),
   },
@@ -47,8 +47,8 @@ import {
   useAuth,
   getAccessToken,
 } from './auth';
-import { getSupabase } from '@lib/supabase';
-import { api } from '@lib/api';
+import { getSupabase } from '@/lib/supabase';
+import { api } from '@/lib/api';
 import { submitAuthStartedTelemetry, submitAuthCompletedTelemetry } from '@/lib/telemetry';
 
 // Helper to create mock user

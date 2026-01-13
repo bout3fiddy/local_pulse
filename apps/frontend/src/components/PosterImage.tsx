@@ -34,7 +34,11 @@ function PosterImage(props: PosterImageProps) {
             decoding="async"
             onLoad={image.onLoad}
             onError={image.onError}
-            class={`poster-card-img ${image.loaded() ? 'opacity-100' : 'opacity-0'}`}
+            class="poster-card-img"
+            classList={{
+              'opacity-100': image.loaded(),
+              'opacity-0': !image.loaded(),
+            }}
           />
         </Show>
 

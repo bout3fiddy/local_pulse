@@ -2,8 +2,8 @@ import { createSignal, createMemo, createEffect, onCleanup, For, Show } from 'so
 import type { StepProps } from './types';
 import { Button, Input } from '@/components/ui';
 import AutocompleteInput, { type AutocompleteSuggestion } from '@/components/ui/AutocompleteInput';
-import { updateDraft, createDraft } from '@lib/api/drafts';
-import { showError } from '@stores/toast';
+import { updateDraft, createDraft } from '@/lib/api/drafts';
+import { showError } from '@/stores/toast';
 import { fetchVenueSuggestions, type VenueSuggestion } from '@/lib/api';
 import { buildDraftPayload } from './draftHelpers';
 

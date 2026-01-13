@@ -1,6 +1,6 @@
 import { A } from '@solidjs/router';
-import { createSignal, Show, createMemo } from 'solid-js';
-import { useAuth, signOut } from '@stores/auth';
+import { batch, createSignal, Show, createMemo } from 'solid-js';
+import { useAuth, signOut } from '@/stores/auth';
 import AuthModal from '@/components/AuthModal';
 import AuthPopover from '@/components/AuthPopover';
 import OnboardingModal from '@/components/OnboardingModal';
@@ -32,12 +32,6 @@ function Header(props: HeaderProps) {
     return count > 1 ? 'Review Drafts' : 'Review Draft';
   });
 
-  // Use strong CTA styling when there are ready drafts
-  const publishButtonClass = createMemo(() => {
-    const base = 'header-publish-btn';
-    return readyDrafts.hasReadyDrafts() ? `${base} header-publish-btn--review` : base;
-  });
-
   const showProcessingBadge = createMemo(
     () => !readyDrafts.hasReadyDrafts() && readyDrafts.processingCount() > 0
   );
@@ -51,18 +45,22 @@ function Header(props: HeaderProps) {
   };
 
   const handlePublishAuthModalChange = (open: boolean) => {
-    setShowPublishAuthModal(open);
-    if (!open && !user()) {
-      clearAuthIntent();
-    }
+    batch(() => {
+      setShowPublishAuthModal(open);
+      if (!open && !user()) {
+        clearAuthIntent();
+      }
+    });
   };
 
   const handlePublishClick = () => {
     if (user()) {
       props.onPublish?.();
     } else if (isMobile()) {
-      setAuthIntent('upload');
-      setShowPublishAuthModal(true);
+      batch(() => {
+        setAuthIntent('upload');
+        setShowPublishAuthModal(true);
+      });
     }
   };
 
@@ -80,7 +78,8 @@ function Header(props: HeaderProps) {
   return (
     <>
       <header
-        class={`site-header ${props.searchActive ? 'site-header--search-active' : ''}`}
+        class="site-header"
+        classList={{ 'site-header--search-active': props.searchActive }}
       >
         <div class="header-inner">
           <div class="header-brand">
@@ -96,7 +95,11 @@ function Header(props: HeaderProps) {
               fallback={(
                 <AuthPopover
                   trigger={(
-                    <button type="button" class={publishButtonClass()}>
+                    <button
+                      type="button"
+                      class="header-publish-btn"
+                      classList={{ 'header-publish-btn--review': readyDrafts.hasReadyDrafts() }}
+                    >
                       {publishButtonText()}
                       <Show when={showProcessingBadge()}>
                         <span class="header-publish-badge">
@@ -111,7 +114,8 @@ function Header(props: HeaderProps) {
             >
               <button
                 type="button"
-                class={publishButtonClass()}
+                class="header-publish-btn"
+                classList={{ 'header-publish-btn--review': readyDrafts.hasReadyDrafts() }}
                 onClick={handlePublishClick}
               >
                 {publishButtonText()}

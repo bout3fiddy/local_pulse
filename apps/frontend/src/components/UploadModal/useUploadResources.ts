@@ -1,10 +1,10 @@
 import { createResource } from 'solid-js';
 import type { Resource } from 'solid-js';
-import { getAccessToken } from '@stores/auth';
-import type { Draft } from '@lib/api/drafts';
-import { fetchDrafts } from '@lib/api/drafts';
-import type { UserPoster } from '@lib/api/events';
-import { fetchUserPosters } from '@lib/api/events';
+import { getAccessToken } from '@/stores/auth';
+import type { Draft } from '@/lib/api/drafts';
+import { fetchDrafts } from '@/lib/api/drafts';
+import type { UserPoster } from '@/lib/api/events';
+import { fetchUserPosters } from '@/lib/api/events';
 
 export interface UploadResources {
   drafts: Resource<Draft[]>;

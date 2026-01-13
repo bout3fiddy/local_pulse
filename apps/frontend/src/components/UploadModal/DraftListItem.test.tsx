@@ -2,7 +2,7 @@ import { render, screen, fireEvent } from '@solidjs/testing-library';
 import { describe, expect, it, vi } from 'vitest';
 import DraftListItem from './DraftListItem';
 
-vi.mock('@lib/api/drafts', () => ({
+vi.mock('@/lib/api/drafts', () => ({
   getDraftImageUrl: vi.fn().mockResolvedValue('https://example.com/draft.jpg'),
 }));
 

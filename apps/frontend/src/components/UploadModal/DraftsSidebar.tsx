@@ -1,8 +1,8 @@
 import { Show, For } from 'solid-js';
-import type { Draft } from '@lib/api/drafts';
-import type { UserPoster } from '@lib/api/events';
+import type { Draft } from '@/lib/api/drafts';
+import type { UserPoster } from '@/lib/api/events';
 import { Button, Spinner } from '@/components/ui';
-import { signOut } from '@stores/auth';
+import { signOut } from '@/stores/auth';
 import DraftListItem from './DraftListItem';
 import PublishedListItem from './PublishedListItem';
 

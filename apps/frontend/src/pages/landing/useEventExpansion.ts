@@ -1,4 +1,4 @@
-import { createEffect, createSignal, onCleanup, onMount } from 'solid-js';
+import { createEffect, createMemo, createResource, createSignal, onCleanup, onMount } from 'solid-js';
 import type { EventSummary } from '@/types/event';
 import { fetchEventDetailCached } from '@/lib/cache/eventDetails';
 import { getAccessToken } from '@/stores/auth';
@@ -20,47 +20,63 @@ interface EventExpansionState {
 
 export function useEventExpansion(events: () => EventSummary[]): EventExpansionState {
   const [expandedEvent, setExpandedEvent] = createSignal<EventSummary | null>(null);
-  let hashRequestId = 0;
+  const [hash, setHash] = createSignal(getUrlHash());
 
-  const openEventFromHash = async () => {
-    const hash = getUrlHash();
-    if (!hash) return;
+  const resolvedEvent = createMemo(() => {
+    const currentHash = hash();
+    if (!currentHash) return null;
+    return findEventBySlug(events(), currentHash) ?? null;
+  });
 
-    const eventsList = events();
-    const event = findEventBySlug(eventsList, hash);
-    if (event) {
-      setExpandedEvent(event);
-      openEventHash(hash);
+  const [hashDetail] = createResource(
+    () => {
+      const currentHash = hash();
+      if (!currentHash) return null;
+      if (resolvedEvent()) return null;
+      const posterId = getPosterIdFromSlug(currentHash);
+      if (!posterId) return null;
+      return { posterId, hash: currentHash, token: getAccessToken() || undefined };
+    },
+    async (input) => {
+      if (!input) return null;
+      try {
+        const detail = await fetchEventDetailCached(input.posterId, input.token);
+        if (!detail) return null;
+        return { summary: createEventSummaryFromDetail(detail), hash: input.hash };
+      } catch {
+        return null;
+      }
+    },
+    { initialValue: null }
+  );
+
+  createEffect(() => {
+    const currentHash = hash();
+    if (!currentHash) {
+      setExpandedEvent(null);
       return;
     }
 
-    const posterId = getPosterIdFromSlug(hash);
-    if (!posterId) return;
-
-    const requestId = ++hashRequestId;
-    try {
-      const token = getAccessToken() || undefined;
-      const detail = await fetchEventDetailCached(posterId, token);
-      if (!detail || requestId !== hashRequestId) return;
-      const summary = createEventSummaryFromDetail(detail);
-      setExpandedEvent(summary);
-      openEventHash(hash);
-    } catch {
-      // If fetch fails, keep expansion closed.
+    const event = resolvedEvent();
+    if (event) {
+      setExpandedEvent(event);
+      openEventHash(currentHash);
+      return;
     }
-  };
 
-  createEffect(() => {
-    void openEventFromHash();
+    const detail = hashDetail();
+    if (detail?.summary && detail.hash === currentHash) {
+      setExpandedEvent(detail.summary);
+      openEventHash(currentHash);
+    }
   });
 
   const handleHashChange = () => {
     const hash = getUrlHash();
     if (!hash) {
       setExpandedEvent(null);
-    } else {
-      void openEventFromHash();
     }
+    setHash(hash);
   };
 
   onMount(() => {

@@ -1,6 +1,6 @@
 import { Show, createSignal, createResource, createMemo } from 'solid-js';
-import type { Draft } from '@lib/api/drafts';
-import { getDraftImageUrl } from '@lib/api/drafts';
+import type { Draft } from '@/lib/api/drafts';
+import { getDraftImageUrl } from '@/lib/api/drafts';
 import { Button, ConfirmDialog } from '@/components/ui';
 import { formatShortDate } from '@/utils/date';
 

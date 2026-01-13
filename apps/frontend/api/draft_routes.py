@@ -716,6 +716,21 @@ async def sync_draft_media(
         raise HTTPException(status_code=500, detail="Database unavailable")
 
     async with db.pool.acquire() as conn:
+        if not request.media:
+            owner = await conn.fetchval(
+                """
+                SELECT 1
+                FROM poster_drafts
+                WHERE id = $1
+                  AND user_email = $2
+                """,
+                draft_id,
+                user_email,
+            )
+            if not owner:
+                raise HTTPException(status_code=404, detail="Draft not found")
+            return {"status": "success"}
+
         rows = await conn.fetch(
             """
             SELECT m.id

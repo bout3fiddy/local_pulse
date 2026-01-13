@@ -7,8 +7,8 @@
 
 import { createSignal } from 'solid-js';
 import type { User, Session, AuthChangeEvent } from '@supabase/auth-js';
-import { initSupabase, getSupabase, getAuthConfig } from '@lib/supabase';
-import { api } from '@lib/api';
+import { initSupabase, getSupabase, getAuthConfig } from '@/lib/supabase';
+import { api } from '@/lib/api';
 import type { AuthConfig, UserProfile, OAuthProvider } from '@/types/auth';
 import { submitAuthCompletedTelemetry, submitAuthStartedTelemetry } from '@/lib/telemetry';
 import { isAuthCallbackHash } from '@/utils/eventSlug';

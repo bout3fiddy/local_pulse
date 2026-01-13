@@ -1,8 +1,8 @@
-import { createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
-import type { Resource } from 'solid-js';
-import { useAuth, getAccessToken } from '@stores/auth';
-import { showError, showSuccess, showInfo } from '@stores/toast';
-import type { Draft } from '@lib/api/drafts';
+import { batch, createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
+import type { Accessor, Resource, Setter } from 'solid-js';
+import { useAuth, getAccessToken } from '@/stores/auth';
+import { showError, showSuccess, showInfo } from '@/stores/toast';
+import type { Draft } from '@/lib/api/drafts';
 import {
   deleteDraft,
   getDraftImageUrl,
@@ -13,13 +13,13 @@ import {
   uploadDraftMedia,
   syncDraftMedia,
   deleteDraftMedia,
-} from '@lib/api/drafts';
-import { deleteUserPoster, type UserPoster } from '@lib/api/events';
+} from '@/lib/api/drafts';
+import { deleteUserPoster, type UserPoster } from '@/lib/api/events';
 import {
   clearPosterDeleted,
   getDeletedPosterIds,
   markPosterDeleted,
-} from '@lib/cache/optimisticActions';
+} from '@/lib/cache/optimisticActions';
 import { fetchEventDetailCached } from '@/lib/cache/eventDetails';
 import type { EventSummary } from '@/types/event';
 import { useMobile } from '@/hooks/useMobile';
@@ -225,20 +225,26 @@ function useUploadPreviewState() {
   const [previewDraftId, setPreviewDraftId] = createSignal<string | null>(null);
 
   const openPreview = (event: EventSummary, draftId?: string | null) => {
-    setPreviewEvent(event);
-    setPreviewDraftId(draftId ?? null);
+    batch(() => {
+      setPreviewEvent(event);
+      setPreviewDraftId(draftId ?? null);
+    });
     openEventHash(createEventSlug(event));
   };
 
   const closePreview = () => {
-    setPreviewEvent(null);
-    setPreviewDraftId(null);
+    batch(() => {
+      setPreviewEvent(null);
+      setPreviewDraftId(null);
+    });
     closeEventHash();
   };
 
   const resetPreview = () => {
-    setPreviewEvent(null);
-    setPreviewDraftId(null);
+    batch(() => {
+      setPreviewEvent(null);
+      setPreviewDraftId(null);
+    });
   };
 
   return {
@@ -347,121 +353,15 @@ function usePublishedPostersState(options: PublishedPostersStateOptions) {
   };
 }
 
-export function useUploadModalState(props: UploadModalProps): UploadModalState {
-  const { isAuthenticated, user } = useAuth();
-  const isMobile = useMobile();
-  const [viewMode, setViewMode] = createSignal<ViewMode>('empty');
-  const [step, setStep] = createSignal<FlowStep | 'upload'>('upload');
-  const [state, setState] = createSignal<UploadState>(INITIAL_STATE);
-  const [selectedDraftId, setSelectedDraftId] = createSignal<string | null>(null);
-  const [sidebarCollapsed, setSidebarCollapsed] = createSignal(false);
-  const [lastPublishedPosterId, setLastPublishedPosterId] = createSignal<string | null>(null);
-  const [draftsExpanded, setDraftsExpanded] = createSignal(true);
-  const [publishedExpanded, setPublishedExpanded] = createSignal(false);
+interface UploadMediaActionsOptions {
+  state: Accessor<UploadState>;
+  setState: Setter<UploadState>;
+  setStep: Setter<FlowStep | 'upload'>;
+}
 
-  const {
-    previewEvent,
-    previewDraftId,
-    setPreviewEvent,
-    setPreviewDraftId,
-    openPreview,
-    closePreview,
-    resetPreview,
-  } = useUploadPreviewState();
-
-  const {
-    drafts,
-    publishedPosters,
-    refetchDrafts,
-    refetchPublishedPosters,
-  } = useUploadResources(() => props.open, isAuthenticated);
-
-  const {
-    visiblePublishedPosters,
-    handleDeletePublished,
-    resetOptimisticDeletedPosters,
-  } = usePublishedPostersState({
-    open: () => props.open,
-    user,
-    publishedPosters,
-    refetchPublishedPosters,
-  });
-
-  const resetState = () => {
-    state().media.forEach(revokeMediaPreview);
-    revokeObjectUrl(state().previewUrl);
-    setState(INITIAL_STATE);
-    setStep('upload');
-    setViewMode('empty');
-    setSelectedDraftId(null);
-    setLastPublishedPosterId(null);
-    resetOptimisticDeletedPosters();
-    resetPreview();
-  };
-
-  const handleClose = () => {
-    resetState();
-    props.onOpenChange(false);
-  };
-
-  const handleOpenChange = (open: boolean) => {
-    if (!open && previewEvent()) {
-      return;
-    }
-    if (!open) {
-      resetState();
-    }
-    props.onOpenChange(open);
-  };
-
-  const handleUpdate = (updates: Partial<UploadState>) => {
-    setState((prev) => ({ ...prev, ...updates }));
-  };
-
-  const handleNext = () => {
-    const currentStep = step();
-    if (currentStep === 'upload') {
-      const primary = getPrimaryMedia();
-      if (primary?.mediaType === 'video') {
-        setStep('metadata');
-        return;
-      }
-      setStep('crop');
-      return;
-    }
-    const currentIndex = FLOW_STEPS.indexOf(currentStep as FlowStep);
-    if (currentIndex < FLOW_STEPS.length - 1) {
-      setStep(FLOW_STEPS[currentIndex + 1]);
-    }
-  };
-
-  const handleBack = () => {
-    const currentStep = step();
-    if (currentStep === 'crop') {
-      setStep('upload');
-      return;
-    }
-    const currentIndex = FLOW_STEPS.indexOf(currentStep as FlowStep);
-    if (currentIndex > 0) {
-      if (currentStep === 'metadata') {
-        const primary = getPrimaryMedia();
-        if (primary?.mediaType === 'video') {
-          setStep('upload');
-          return;
-        }
-      }
-      setStep(FLOW_STEPS[currentIndex - 1]);
-    } else if (currentIndex === 0) {
-      resetState();
-    }
-  };
-
-  const handleSkipCrop = () => {
-    setStep('metadata');
-  };
-
+function useUploadMediaActions(options: UploadMediaActionsOptions) {
   const getPrimaryMedia = (current?: UploadState) => {
-    const snapshot = current ?? state();
+    const snapshot = current ?? options.state();
     return resolvePrimaryMedia(snapshot.media, snapshot.primaryMediaId);
   };
 
@@ -495,21 +395,21 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
   };
 
   const handleFilesAdded = (files: File[]) => {
-    const current = state();
+    const current = options.state();
     const selectionError = validateMediaSelection(
       files,
       current.media.length,
       current.media.filter((item) => item.mediaType === 'video').length
     );
     if (selectionError) {
-      setState((prev) => ({ ...prev, error: selectionError }));
+      options.setState((prev) => ({ ...prev, error: selectionError }));
       return;
     }
 
     for (const file of files) {
       const error = validateMediaFile(file);
       if (error) {
-        setState((prev) => ({ ...prev, error }));
+        options.setState((prev) => ({ ...prev, error }));
         return;
       }
     }
@@ -522,7 +422,7 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
     const { updatedMedia, primaryState } = syncMediaState(nextMedia, current.primaryMediaId);
     const primaryChanged = primaryState.primaryMediaId !== current.primaryMediaId;
 
-    setState((prev) => ({
+    options.setState((prev) => ({
       ...prev,
       media: updatedMedia,
       ...primaryState,
@@ -532,9 +432,9 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
   };
 
   const handleSetPrimaryMedia = (mediaId: string) => {
-    const current = state();
+    const current = options.state();
     const { updatedMedia, primaryState } = syncMediaState(current.media, mediaId);
-    setState((prev) => ({
+    options.setState((prev) => ({
       ...prev,
       media: updatedMedia,
       ...primaryState,
@@ -544,7 +444,7 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
   };
 
   const handleRemoveMedia = (mediaId: string) => {
-    const current = state();
+    const current = options.state();
     const removed = current.media.find((item) => item.id === mediaId);
     if (removed) {
       revokeMediaPreview(removed);
@@ -558,7 +458,7 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
     const nextMedia = current.media.filter((item) => item.id !== mediaId);
     const { updatedMedia, primaryState } = syncMediaState(nextMedia, current.primaryMediaId);
 
-    setState((prev) => ({
+    options.setState((prev) => ({
       ...prev,
       media: updatedMedia,
       ...primaryState,
@@ -567,31 +467,220 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
     }));
   };
 
-  const { registerFileInput, triggerFilePicker, handleFileInputChange } = useFilePicker(handleFilesAdded);
-
   const handleChangeImage = () => {
-    setStep('upload');
+    options.setStep('upload');
   };
 
   const handleEditImage = () => {
     const primary = getPrimaryMedia();
     if (primary?.mediaType === 'image' && primary.previewUrl) {
-      setStep('crop');
+      options.setStep('crop');
     }
   };
 
-  const handleNewUpload = () => {
-    resetState();
-    setViewMode('new');
-    setSelectedDraftId(null);
-    setSidebarCollapsed(true);
-    window.setTimeout(() => triggerFilePicker(), FILE_PICKER_DELAY_MS);
+  const persistDraftMedia = async (draftId: string) => {
+    const current = options.state();
+    let updatedMedia = [...current.media];
+    let primaryMediaId = current.primaryMediaId;
+
+    const applyMediaState = () => {
+      const { updatedMedia: normalizedMedia, primaryState } = syncMediaState(
+        updatedMedia,
+        primaryMediaId
+      );
+
+      const { updatedMedia: syncMedia, primaryState: syncPrimaryState } = ensureDraftMediaPrimary(
+        normalizedMedia,
+        primaryState.primaryMediaId
+      );
+
+      updatedMedia = syncMedia;
+      primaryMediaId = syncPrimaryState.primaryMediaId;
+
+      options.setState((prev) => ({
+        ...prev,
+        media: syncMedia,
+        ...syncPrimaryState,
+      }));
+
+      return syncMedia;
+    };
+
+    for (let i = 0; i < updatedMedia.length; i += 1) {
+      const item = updatedMedia[i];
+      if (item.draftMediaId || !item.file) {
+        continue;
+      }
+
+      const uploaded = await uploadDraftMedia(draftId, item.file, {
+        media_type: item.mediaType,
+        sort_order: item.sortOrder,
+        is_primary: item.isPrimary,
+      });
+
+      updatedMedia[i] = {
+        ...item,
+        draftMediaId: uploaded.id,
+        storagePath: uploaded.storage_path,
+      };
+
+      applyMediaState();
+    }
+
+    const syncMedia = applyMediaState();
+
+    const syncPayload = syncMedia
+      .filter((item) => item.draftMediaId)
+      .map((item) => ({
+        id: item.draftMediaId as string,
+        sort_order: item.sortOrder,
+        is_primary: item.isPrimary,
+      }));
+
+    if (syncPayload.length > 0) {
+      await syncDraftMedia(draftId, syncPayload);
+    }
   };
 
+  return {
+    getPrimaryMedia,
+    syncMediaState,
+    ensureDraftMediaPrimary,
+    handleFilesAdded,
+    handleSetPrimaryMedia,
+    handleRemoveMedia,
+    handleChangeImage,
+    handleEditImage,
+    persistDraftMedia,
+  };
+}
+
+interface UploadProcessActionsOptions {
+  state: Accessor<UploadState>;
+  setState: Setter<UploadState>;
+  persistDraftMedia: (draftId: string) => Promise<void>;
+  refetchDrafts: () => void;
+  handleClose: () => void;
+}
+
+function useUploadProcessActions(options: UploadProcessActionsOptions) {
+  const startBackgroundUpload = async (
+    draftId: string,
+    token: string,
+    uploadState: UploadState | null = null
+  ) => {
+    try {
+      const currentState = uploadState ?? options.state();
+      const resolvedMedia = await resolveUploadMedia(currentState, {
+        previewErrorMessage: 'Failed to fetch draft media',
+      });
+      const formData = buildUploadFormData(currentState, resolvedMedia, draftId);
+
+      const response = await fetch('/ingestion/api/v1/upload', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        body: formData,
+      });
+
+      if (!response.ok) {
+        const text = await response.text();
+        let errorDetail = 'Upload failed';
+        try {
+          const error = JSON.parse(text);
+          errorDetail = error.detail || errorDetail;
+        } catch {
+          // Ignore parse error
+        }
+        throw new Error(errorDetail);
+      }
+
+      options.refetchDrafts();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Background upload failed';
+      showError(message);
+      try {
+        await updateDraft(draftId, { status: 'failed', error_message: message });
+        if (options.state().draftId === draftId) {
+          options.setState((prev) => ({ ...prev, draftStatus: 'failed', draftError: message }));
+        }
+      } catch {
+        /* ignore secondary failure */
+      }
+    }
+  };
+
+  const handleProcess = async () => {
+    const token = getAccessToken();
+    if (!token) {
+      showError('Please sign in to upload posters');
+      return;
+    }
+
+    let draftId = options.state().draftId;
+    try {
+      if (!draftId) {
+        const draftData = buildDraftPayload(options.state(), options.state().imageStoragePath);
+        const draft = await createDraft({ ...draftData, status: 'processing' });
+        draftId = draft.id;
+        options.setState((prev) => ({ ...prev, draftId: draft.id, draftStatus: 'processing' }));
+      }
+
+      await options.persistDraftMedia(draftId);
+
+      const draftData = buildDraftPayload(options.state(), options.state().imageStoragePath);
+      await updateDraft(draftId, { ...draftData, status: 'processing', error_message: null });
+      options.setState((prev) => ({ ...prev, draftStatus: 'processing', draftError: null }));
+
+      const uploadState = options.state();
+      void startBackgroundUpload(draftId, token, uploadState);
+
+      showInfo("We're extracting event details - we'll let you know when it's ready");
+      options.refetchDrafts();
+      options.handleClose();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to start processing';
+      showError(message);
+      if (draftId) {
+        options.setState((prev) => ({ ...prev, draftStatus: 'failed', draftError: message }));
+      }
+    }
+  };
+
+  return {
+    handleProcess,
+    startBackgroundUpload,
+  };
+}
+
+interface UploadDraftActionsOptions {
+  state: Accessor<UploadState>;
+  setState: Setter<UploadState>;
+  setStep: Setter<FlowStep | 'upload'>;
+  selectedDraftId: Accessor<string | null>;
+  setSelectedDraftId: Setter<string | null>;
+  setViewMode: Setter<ViewMode>;
+  setSidebarCollapsed: Setter<boolean>;
+  openPreview: (event: EventSummary, draftId?: string | null) => void;
+  onOpenChange: (open: boolean) => void;
+  setPreviewEvent: Setter<EventSummary | null>;
+  previewDraftId: Accessor<string | null>;
+  setPreviewDraftId: Setter<string | null>;
+  refetchDrafts: () => void;
+  refetchPublishedPosters: () => void;
+  resetState: () => void;
+  triggerFilePicker: () => void;
+  startBackgroundUpload: (draftId: string, token: string, uploadState?: UploadState | null) => Promise<void>;
+}
+
+function useUploadDraftActions(options: UploadDraftActionsOptions) {
   const handleSelectDraft = async (draft: Draft) => {
-    setSelectedDraftId(draft.id);
-    setViewMode('draft');
-    setSidebarCollapsed(true);
+    batch(() => {
+      options.setSelectedDraftId(draft.id);
+      options.setViewMode('draft');
+      options.setSidebarCollapsed(true);
+    });
 
     let mediaItems: UploadMediaItem[] = [];
 
@@ -634,9 +723,8 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
     }
 
     const draftState = buildDraftState(draft, mediaItems);
-    setState(draftState);
+    options.setState(draftState);
 
-    // If draft is ready, open in editor view (Pulse Editor) instead of metadata form
     if (draft.status === 'ready') {
       const meta = draft.metadata ?? null;
       const posterId = typeof meta?.poster_id === 'string' ? meta.poster_id : null;
@@ -659,30 +747,30 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
         }
 
         const readyEvent = createEventSummaryFromDetail(detail, { published: false });
-        openPreview(readyEvent, draft.id);
-        props.onOpenChange(false);
+        options.openPreview(readyEvent, draft.id);
+        options.onOpenChange(false);
         return;
-      } catch (err) {
+      } catch {
         showInfo(DRAFT_NOT_READY_MESSAGE);
         return;
       }
     }
 
     if (mediaItems.length > 0) {
-      setStep('metadata');
+      options.setStep('metadata');
     } else {
-      setStep('upload');
-      window.setTimeout(() => triggerFilePicker(), FILE_PICKER_DELAY_MS);
+      options.setStep('upload');
+      window.setTimeout(() => options.triggerFilePicker(), FILE_PICKER_DELAY_MS);
     }
   };
 
   const handleDeleteDraft = async (draftId: string) => {
     try {
       await deleteDraft(draftId);
-      if (selectedDraftId() === draftId) {
-        resetState();
+      if (options.state().draftId === draftId) {
+        options.resetState();
       }
-      refetchDrafts();
+      options.refetchDrafts();
       showSuccess('Draft deleted');
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to delete draft';
@@ -691,31 +779,14 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
   };
 
   const handleDraftSaved = () => {
-    refetchDrafts();
+    options.refetchDrafts();
   };
 
   const handleDraftRemoved = (draftId: string) => {
-    if (selectedDraftId() === draftId) {
-      setSelectedDraftId(null);
+    if (options.selectedDraftId() === draftId) {
+      options.setSelectedDraftId(null);
     }
-    refetchDrafts();
-  };
-
-  const handlePublishSuccess = async (_posterId: string) => {
-    const draftId = previewDraftId();
-    if (!draftId) {
-      return;
-    }
-
-    try {
-      await deleteDraft(draftId);
-    } catch {
-      // Draft deletion is best effort; refetch below will reconcile.
-    }
-
-    handleDraftRemoved(draftId);
-    refetchPublishedPosters();
-    setPreviewDraftId(null);
+    options.refetchDrafts();
   };
 
   const handleRetryDraft = async (draftId: string) => {
@@ -727,13 +798,13 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
 
     try {
       const retriedDraft = await retryDraft(draftId);
-      const currentState = state();
+      const currentState = options.state();
 
       if (currentState.draftId === draftId) {
-        setState((prev) => ({ ...prev, draftStatus: 'processing', draftError: null }));
+        options.setState((prev) => ({ ...prev, draftStatus: 'processing', draftError: null }));
       }
 
-      refetchDrafts();
+      options.refetchDrafts();
       showInfo('Retrying draft processing');
 
       let mediaItems =
@@ -783,7 +854,7 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
       retryState.draftStatus = 'processing';
       retryState.draftError = null;
 
-      void startBackgroundUpload(draftId, token, retryState);
+      void options.startBackgroundUpload(draftId, token, retryState);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to retry draft';
       showError(message);
@@ -792,179 +863,212 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
 
   const handleSelectPublished = (poster: UserPoster) => {
     const event = createEventSummaryFromUserPoster(poster);
-    openPreview(event);
+    options.openPreview(event);
   };
 
-  const handlePreviewClose = () => {
-    closePreview();
+  const handlePublishSuccess = async (_posterId: string) => {
+    const draftId = options.previewDraftId();
+    if (!draftId) {
+      return;
+    }
+
+    try {
+      await deleteDraft(draftId);
+    } catch {
+      // Draft deletion is best effort; refetch below will reconcile.
+    }
+
+    handleDraftRemoved(draftId);
+    options.refetchPublishedPosters();
+    options.setPreviewDraftId(null);
   };
 
   const handleViewPoster = () => {
-    const posterId = state().posterId;
+    const posterId = options.state().posterId;
     if (!posterId) return;
 
-    setPreviewEvent(
+    options.setPreviewEvent(
       createEventSummaryFallback({
         posterId,
-        posterUrl: state().previewUrl,
+        posterUrl: options.state().previewUrl,
         published: false,
       })
     );
   };
 
-  const persistDraftMedia = async (draftId: string) => {
-    const current = state();
-    const updatedMedia = [...current.media];
+  return {
+    handleSelectDraft,
+    handleDeleteDraft,
+    handleRetryDraft,
+    handleSelectPublished,
+    handleDraftSaved,
+    handleDraftRemoved,
+    handlePublishSuccess,
+    handleViewPoster,
+  };
+}
 
-    for (let i = 0; i < updatedMedia.length; i += 1) {
-      const item = updatedMedia[i];
-      if (item.draftMediaId || !item.file) {
-        continue;
-      }
+export function useUploadModalState(props: UploadModalProps): UploadModalState {
+  const { isAuthenticated, user } = useAuth();
+  const isMobile = useMobile();
+  const [viewMode, setViewMode] = createSignal<ViewMode>('empty');
+  const [step, setStep] = createSignal<FlowStep | 'upload'>('upload');
+  const [state, setState] = createSignal<UploadState>(INITIAL_STATE);
+  const [selectedDraftId, setSelectedDraftId] = createSignal<string | null>(null);
+  const [sidebarCollapsed, setSidebarCollapsed] = createSignal(false);
+  const [lastPublishedPosterId, setLastPublishedPosterId] = createSignal<string | null>(null);
+  const [draftsExpanded, setDraftsExpanded] = createSignal(true);
+  const [publishedExpanded, setPublishedExpanded] = createSignal(false);
 
-      const uploaded = await uploadDraftMedia(draftId, item.file, {
-        media_type: item.mediaType,
-        sort_order: item.sortOrder,
-        is_primary: item.isPrimary,
-      });
+  const {
+    previewEvent,
+    previewDraftId,
+    setPreviewEvent,
+    setPreviewDraftId,
+    openPreview,
+    closePreview,
+    resetPreview,
+  } = useUploadPreviewState();
 
-      updatedMedia[i] = {
-        ...item,
-        draftMediaId: uploaded.id,
-        storagePath: uploaded.storage_path,
-      };
-    }
+  const {
+    drafts,
+    publishedPosters,
+    refetchDrafts,
+    refetchPublishedPosters,
+  } = useUploadResources(() => props.open, isAuthenticated);
 
-    const { updatedMedia: normalizedMedia, primaryState } = syncMediaState(
-      updatedMedia,
-      current.primaryMediaId
-    );
+  const {
+    visiblePublishedPosters,
+    handleDeletePublished,
+    resetOptimisticDeletedPosters,
+  } = usePublishedPostersState({
+    open: () => props.open,
+    user,
+    publishedPosters,
+    refetchPublishedPosters,
+  });
 
-    const { updatedMedia: syncMedia, primaryState: syncPrimaryState } = ensureDraftMediaPrimary(
-      normalizedMedia,
-      primaryState.primaryMediaId
-    );
-
-    setState((prev) => ({
-      ...prev,
-      media: syncMedia,
-      ...syncPrimaryState,
-    }));
-
-    const syncPayload = syncMedia
-      .filter((item) => item.draftMediaId)
-      .map((item) => ({
-        id: item.draftMediaId as string,
-        sort_order: item.sortOrder,
-        is_primary: item.isPrimary,
-      }));
-
-    if (syncPayload.length > 0) {
-      await syncDraftMedia(draftId, syncPayload);
-    }
+  const resetState = () => {
+    state().media.forEach(revokeMediaPreview);
+    revokeObjectUrl(state().previewUrl);
+    batch(() => {
+      setState(INITIAL_STATE);
+      setStep('upload');
+      setViewMode('empty');
+      setSelectedDraftId(null);
+      setLastPublishedPosterId(null);
+      resetOptimisticDeletedPosters();
+      resetPreview();
+    });
   };
 
-  /**
-   * Handle "Process" button click:
-   * 1. Ensure draft is saved with media
-   * 2. Start background upload (fire and forget)
-   * 3. Show toast notification
-   * 4. Close modal
-   */
-  const handleProcess = async () => {
-    const token = getAccessToken();
-    if (!token) {
-      showError('Please sign in to upload posters');
+  const handleClose = () => {
+    resetState();
+    props.onOpenChange(false);
+  };
+
+  const handleOpenChange = (open: boolean) => {
+    if (!open && previewEvent()) {
       return;
     }
+    if (!open) {
+      resetState();
+    }
+    props.onOpenChange(open);
+  };
 
-    let draftId = state().draftId;
-    try {
-      if (!draftId) {
-        const draftData = buildDraftPayload(state(), state().imageStoragePath);
-        const draft = await createDraft({ ...draftData, status: 'processing' });
-        draftId = draft.id;
-        setState((prev) => ({ ...prev, draftId: draft.id, draftStatus: 'processing' }));
+  const handleUpdate = (updates: Partial<UploadState>) => {
+    setState((prev) => ({ ...prev, ...updates }));
+  };
+
+  const handleNext = () => {
+    const currentStep = step();
+    if (currentStep === 'upload') {
+      const primary = mediaActions.getPrimaryMedia();
+      if (primary?.mediaType === 'video') {
+        setStep('metadata');
+        return;
       }
-
-      await persistDraftMedia(draftId);
-
-      const draftData = buildDraftPayload(state(), state().imageStoragePath);
-      await updateDraft(draftId, { ...draftData, status: 'processing', error_message: null });
-      setState((prev) => ({ ...prev, draftStatus: 'processing', draftError: null }));
-
-      const uploadState = state();
-      void startBackgroundUpload(draftId, token, uploadState);
-
-      // Show toast and close modal
-      showInfo("We're extracting event details - we'll let you know when it's ready");
-      refetchDrafts();
-      handleClose();
-
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to start processing';
-      showError(message);
-      if (draftId) {
-        setState((prev) => ({ ...prev, draftStatus: 'failed', draftError: message }));
-      }
+      setStep('crop');
+      return;
+    }
+    const currentIndex = FLOW_STEPS.indexOf(currentStep as FlowStep);
+    if (currentIndex < FLOW_STEPS.length - 1) {
+      setStep(FLOW_STEPS[currentIndex + 1]);
     }
   };
 
-  /**
-   * Start background upload without blocking.
-   * This uploads the poster and polls for status updates.
-   * Since we're not waiting, the user can close the modal.
-   */
-  const startBackgroundUpload = async (
-    draftId: string,
-    token: string,
-    uploadState: UploadState | null = null
-  ) => {
-    try {
-      const currentState = uploadState ?? state();
-      const resolvedMedia = await resolveUploadMedia(currentState, {
-        previewErrorMessage: 'Failed to fetch draft media',
-      });
-      const formData = buildUploadFormData(currentState, resolvedMedia, draftId);
-
-      // Upload to backend
-      const response = await fetch('/ingestion/api/v1/upload', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-        body: formData,
-      });
-
-      if (!response.ok) {
-        const text = await response.text();
-        let errorDetail = 'Upload failed';
-        try {
-          const error = JSON.parse(text);
-          errorDetail = error.detail || errorDetail;
-        } catch {
-          // Ignore parse error
-        }
-        throw new Error(errorDetail);
-      }
-
-      // Upload started successfully - backend will process draft in background
-      // Refetch drafts to update status
-      refetchDrafts();
-
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Background upload failed';
-      showError(message);
-      // Best effort status update
-      try {
-        await updateDraft(draftId, { status: 'failed', error_message: message });
-        if (state().draftId === draftId) {
-          setState((prev) => ({ ...prev, draftStatus: 'failed', draftError: message }));
-        }
-      } catch {
-        /* ignore secondary failure */
-      }
+  const handleBack = () => {
+    const currentStep = step();
+    if (currentStep === 'crop') {
+      setStep('upload');
+      return;
     }
+    const currentIndex = FLOW_STEPS.indexOf(currentStep as FlowStep);
+    if (currentIndex > 0) {
+      if (currentStep === 'metadata') {
+        const primary = mediaActions.getPrimaryMedia();
+        if (primary?.mediaType === 'video') {
+          setStep('upload');
+          return;
+        }
+      }
+      setStep(FLOW_STEPS[currentIndex - 1]);
+    } else if (currentIndex === 0) {
+      resetState();
+    }
+  };
+
+  const handleSkipCrop = () => {
+    setStep('metadata');
+  };
+
+  const mediaActions = useUploadMediaActions({ state, setState, setStep });
+
+  const { registerFileInput, triggerFilePicker, handleFileInputChange } = useFilePicker(
+    mediaActions.handleFilesAdded
+  );
+
+  const handleNewUpload = () => {
+    resetState();
+    batch(() => {
+      setViewMode('new');
+      setSelectedDraftId(null);
+      setSidebarCollapsed(true);
+    });
+    window.setTimeout(() => triggerFilePicker(), FILE_PICKER_DELAY_MS);
+  };
+
+  const processActions = useUploadProcessActions({
+    state,
+    setState,
+    persistDraftMedia: mediaActions.persistDraftMedia,
+    refetchDrafts,
+    handleClose,
+  });
+
+  const draftActions = useUploadDraftActions({
+    state,
+    setState,
+    setStep,
+    selectedDraftId,
+    setSelectedDraftId,
+    setViewMode,
+    setSidebarCollapsed,
+    openPreview,
+    onOpenChange: props.onOpenChange,
+    setPreviewEvent,
+    previewDraftId,
+    setPreviewDraftId,
+    refetchDrafts,
+    refetchPublishedPosters,
+    resetState,
+    triggerFilePicker,
+    startBackgroundUpload: processActions.startBackgroundUpload,
+  });
+
+  const handlePreviewClose = () => {
+    closePreview();
   };
 
   createEffect(() => {
@@ -1029,28 +1133,28 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
     handleOpenChange,
     handleClose,
     handleFileInputChange,
-    handleFilesAdded,
-    handleSetPrimaryMedia,
-    handleRemoveMedia,
-    handlePersistDraftMedia: persistDraftMedia,
-    handleSelectDraft,
-    handleSelectPublished,
-    handleDeleteDraft,
+    handleFilesAdded: mediaActions.handleFilesAdded,
+    handleSetPrimaryMedia: mediaActions.handleSetPrimaryMedia,
+    handleRemoveMedia: mediaActions.handleRemoveMedia,
+    handlePersistDraftMedia: mediaActions.persistDraftMedia,
+    handleSelectDraft: draftActions.handleSelectDraft,
+    handleSelectPublished: draftActions.handleSelectPublished,
+    handleDeleteDraft: draftActions.handleDeleteDraft,
     handleDeletePublished,
-    handleRetryDraft,
+    handleRetryDraft: draftActions.handleRetryDraft,
     handleNewUpload,
     handleUpdate,
     handleNext,
     handleBack,
     handleSkipCrop,
-    handleChangeImage,
-    handleEditImage,
-    handleDraftSaved,
-    handleDraftRemoved,
-    handlePublishSuccess,
-    handleViewPoster,
+    handleChangeImage: mediaActions.handleChangeImage,
+    handleEditImage: mediaActions.handleEditImage,
+    handleDraftSaved: draftActions.handleDraftSaved,
+    handleDraftRemoved: draftActions.handleDraftRemoved,
+    handlePublishSuccess: draftActions.handlePublishSuccess,
+    handleViewPoster: draftActions.handleViewPoster,
     handlePreviewClose,
-    handleProcess,
+    handleProcess: processActions.handleProcess,
     setSidebarCollapsed,
     setDraftsExpanded,
     setPublishedExpanded,

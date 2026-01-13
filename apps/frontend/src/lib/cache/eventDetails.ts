@@ -1,5 +1,6 @@
 import type { EventDetail } from '@/types/event';
 import { fetchEventDetail, fetchEventDetailsBatch } from '@/lib/api/events';
+import { createInFlightCache } from '@/lib/inFlightCache';
 import { nowMs } from '@/lib/time';
 
 interface CacheEntry<T> {
@@ -13,9 +14,9 @@ const BATCH_FETCH_LIMIT = 10;
 const PUBLIC_SCOPE = 'public';
 
 const detailCache = new Map<string, CacheEntry<EventDetail>>();
-const inFlightRequests = new Map<string, Promise<EventDetail | null>>();
-const inFlightBatchRequests = new Map<string, Promise<Record<string, EventDetail>>>();
-const inFlightBatchByPosterId = new Map<string, Promise<EventDetail | null>>();
+const inFlightRequests = createInFlightCache<EventDetail | null>();
+const inFlightBatchRequests = createInFlightCache<Record<string, EventDetail>>();
+const inFlightBatchByPosterId = createInFlightCache<EventDetail | null>();
 
 function isEntryValid(entry: CacheEntry<EventDetail>): boolean {
   return entry.expiresAt > nowMs();
@@ -39,11 +40,7 @@ function buildCacheKey(posterId: string, token?: string): string {
 
 function getInFlightDetail(posterId: string, token?: string): Promise<EventDetail | null> | null {
   const cacheKey = buildCacheKey(posterId, token);
-  return (
-    inFlightRequests.get(cacheKey) ??
-    inFlightBatchByPosterId.get(cacheKey) ??
-    null
-  );
+  return inFlightRequests.get(cacheKey) ?? inFlightBatchByPosterId.get(cacheKey) ?? null;
 }
 
 function hasInFlightDetail(posterId: string, token?: string): boolean {
@@ -81,8 +78,9 @@ function fetchBatchAndCache(batch: string[]): Promise<Record<string, EventDetail
     return existing;
   }
 
-  const request = fetchEventDetailsBatch(batch)
-    .then((result) => {
+  const request = inFlightBatchRequests.track(
+    batchKey,
+    fetchEventDetailsBatch(batch).then((result) => {
       Object.entries(result).forEach(([posterId, detail]) => {
         if (detail) {
           setCachedEventDetail(posterId, detail);
@@ -90,26 +88,15 @@ function fetchBatchAndCache(batch: string[]): Promise<Record<string, EventDetail
       });
       return result;
     })
-    .finally(() => {
-      inFlightBatchRequests.delete(batchKey);
-    });
-
-  inFlightBatchRequests.set(batchKey, request);
+  );
 
   batch.forEach((posterId) => {
     const cacheKey = buildCacheKey(posterId);
     if (inFlightBatchByPosterId.has(cacheKey) || inFlightRequests.has(cacheKey)) {
       return;
     }
-    let detailPromise: Promise<EventDetail | null>;
-    detailPromise = request
-      .then((result) => result[posterId] ?? null)
-      .finally(() => {
-        if (inFlightBatchByPosterId.get(cacheKey) === detailPromise) {
-          inFlightBatchByPosterId.delete(cacheKey);
-        }
-      });
-    inFlightBatchByPosterId.set(cacheKey, detailPromise);
+    const detailPromise = request.then((result) => result[posterId] ?? null);
+    inFlightBatchByPosterId.track(cacheKey, detailPromise);
   });
   return request;
 }
@@ -157,18 +144,16 @@ export async function fetchEventDetailCached(
     return existing;
   }
 
-  const request = fetchEventDetail(posterId, token)
-    .then((detail) => {
+  const request = inFlightRequests.track(
+    cacheKey,
+    fetchEventDetail(posterId, token).then((detail) => {
       if (detail) {
         setCachedEventDetail(posterId, detail, token);
       }
       return detail;
     })
-    .finally(() => {
-      inFlightRequests.delete(cacheKey);
-    });
+  );
 
-  inFlightRequests.set(cacheKey, request);
   return request;
 }
 

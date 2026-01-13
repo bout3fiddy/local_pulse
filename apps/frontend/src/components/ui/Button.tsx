@@ -1,8 +1,8 @@
 import { Show, type JSX, splitProps } from 'solid-js';
 import Spinner from './Spinner';
 
-type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'warning' | 'action' | 'text';
-type ButtonSize = 'sm' | 'md' | 'lg';
+type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'warning' | 'action' | 'text' | 'icon';
+type ButtonSize = 'sm' | 'md' | 'lg' | 'icon';
 
 interface ButtonProps {
   variant?: ButtonVariant;
@@ -30,12 +30,15 @@ const variantClasses: Record<ButtonVariant, string> = {
   warning: 'border border-accent-blue text-accent-blue rounded shadow-soft-sm hover:shadow-soft-md hover:bg-accent-blue hover:text-bg-primary',
   // Action: Solid blue fill (for hero CTAs like "Publish", "Sign In")
   action: 'bg-[var(--color-action-primary)] text-white border-none rounded shadow-soft-sm hover:shadow-soft-md hover:bg-[var(--color-action-primary-hover)] disabled:hover:bg-[var(--color-action-primary)]',
+  // Icon: Circular icon button (used for like/overlay actions)
+  icon: 'rounded-full border-none bg-white text-fg-primary shadow-[0_2px_6px_rgba(0,0,0,0.15)] hover:bg-white hover:shadow-[0_3px_10px_rgba(0,0,0,0.2)] disabled:opacity-100 disabled:cursor-pointer',
 };
 
 const sizeClasses: Record<ButtonSize, string> = {
   sm: 'px-3 py-1.5 text-xs',
   md: 'px-4 py-2 text-sm',
   lg: 'px-6 py-3 text-base',
+  icon: 'w-10 h-10 p-0 min-w-0',
 };
 
 function Button(props: ButtonProps): JSX.Element {

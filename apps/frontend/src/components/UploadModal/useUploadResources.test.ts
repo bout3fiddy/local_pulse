@@ -5,15 +5,15 @@ import { useUploadResources } from './useUploadResources';
 const fetchDraftsMock = vi.fn();
 const fetchUserPostersMock = vi.fn();
 
-vi.mock('@stores/auth', () => ({
+vi.mock('@/stores/auth', () => ({
   getAccessToken: () => 'token-123',
 }));
 
-vi.mock('@lib/api/drafts', () => ({
+vi.mock('@/lib/api/drafts', () => ({
   fetchDrafts: () => fetchDraftsMock(),
 }));
 
-vi.mock('@lib/api/events', () => ({
+vi.mock('@/lib/api/events', () => ({
   fetchUserPosters: (token: string) => fetchUserPostersMock(token),
 }));
 
