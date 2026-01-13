@@ -1,6 +1,5 @@
 import { createEffect, createSignal, For, on, Show } from 'solid-js';
-import { Dialog as KobalteDialog } from '@kobalte/core/dialog';
-import { BaseModal, Button, ErrorMessage } from '@/components/ui';
+import { BaseModal, Button, ErrorMessage, ModalShell } from '@/components/ui';
 import { MAX_CITIES, MIN_CITIES } from '@/constants/onboarding';
 import { getAccessToken, useAuth } from '@/stores/auth';
 import { updateUserProfile, uploadUserAvatar } from '@/lib/api/users';
@@ -277,80 +276,74 @@ function OnboardingModal(props: OnboardingModalProps) {
         </div>
       </BaseModal>
 
-      {/* Avatar Crop Modal - using Kobalte Dialog for proper focus management */}
-      <KobalteDialog
+      {/* Avatar Crop Modal - nested modal shell for consistent layering */}
+      <ModalShell
         open={avatarCrop.cropModalOpen()}
         onOpenChange={() => {
           // Don't use onOpenChange to close - it interferes with saveCrop.
           // The modal is closed explicitly via cancelCrop() or saveCrop().
         }}
-        modal={true}
+        zIndexVar="--z-modal-nested"
+        overlayClass="modal-overlay"
+        overlayProps={{ onClick: () => avatarCrop.cancelCrop() }}
+        contentClass="modal-content avatar-crop-dialog"
+        contentProps={{
+          'aria-label': 'Crop avatar',
+          onKeyDown: (e: KeyboardEvent) => {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              avatarCrop.cancelCrop();
+            }
+          },
+        }}
       >
-        <KobalteDialog.Portal>
-          <KobalteDialog.Overlay
-            class="avatar-crop-modal"
+        <div class="avatar-crop-header">
+          <div class="avatar-crop-title">Crop Avatar</div>
+          <button
+            type="button"
+            class="avatar-crop-close"
             onClick={() => avatarCrop.cancelCrop()}
-          />
-          <div class="avatar-crop-modal-positioner">
-            <KobalteDialog.Content
-              class="avatar-crop-dialog"
-              onKeyDown={(e: KeyboardEvent) => {
-                if (e.key === 'Escape') {
-                  e.preventDefault();
-                  avatarCrop.cancelCrop();
-                }
-              }}
-            >
-              <div class="avatar-crop-header">
-                <KobalteDialog.Title class="avatar-crop-title">Crop Avatar</KobalteDialog.Title>
-                <button
-                  type="button"
-                  class="avatar-crop-close"
-                  onClick={() => avatarCrop.cancelCrop()}
-                  aria-label="Close"
-                >
-                  ×
-                </button>
-              </div>
+            aria-label="Close"
+          >
+            ×
+          </button>
+        </div>
 
-              <div class="avatar-crop-body">
-                <div class="avatar-crop-container">
-                  <Show when={avatarCrop.cropImageUrl()}>
-                    <img
-                      ref={cropImageRef}
-                      src={avatarCrop.cropImageUrl()!}
-                      alt="Image to crop"
-                      onLoad={() => {
-                        if (cropImageRef) {
-                          void avatarCrop.initCropper(cropImageRef);
-                        }
-                      }}
-                    />
-                  </Show>
-                </div>
-              </div>
-
-              <div class="avatar-crop-footer">
-                <button
-                  type="button"
-                  class="avatar-crop-btn avatar-crop-btn--ghost"
-                  onClick={() => avatarCrop.openFilePicker()}
-                >
-                  Change
-                </button>
-                <button
-                  type="button"
-                  class="avatar-crop-btn avatar-crop-btn--primary"
-                  onClick={() => void handleCropSave()}
-                  disabled={!avatarCrop.cropperReady()}
-                >
-                  Save
-                </button>
-              </div>
-            </KobalteDialog.Content>
+        <div class="avatar-crop-body">
+          <div class="avatar-crop-container">
+            <Show when={avatarCrop.cropImageUrl()}>
+              <img
+                ref={cropImageRef}
+                src={avatarCrop.cropImageUrl()!}
+                alt="Image to crop"
+                onLoad={() => {
+                  if (cropImageRef) {
+                    void avatarCrop.initCropper(cropImageRef);
+                  }
+                }}
+              />
+            </Show>
           </div>
-        </KobalteDialog.Portal>
-      </KobalteDialog>
+        </div>
+
+        <div class="avatar-crop-footer">
+          <button
+            type="button"
+            class="avatar-crop-btn avatar-crop-btn--ghost"
+            onClick={() => avatarCrop.openFilePicker()}
+          >
+            Change
+          </button>
+          <button
+            type="button"
+            class="avatar-crop-btn avatar-crop-btn--primary"
+            onClick={() => void handleCropSave()}
+            disabled={!avatarCrop.cropperReady()}
+          >
+            Save
+          </button>
+        </div>
+      </ModalShell>
     </>
   );
 }

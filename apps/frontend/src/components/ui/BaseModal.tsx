@@ -36,7 +36,7 @@ function BaseModal(props: BaseModalProps) {
   };
 
   const contentClasses = () => {
-    const base = `w-full border border-border bg-bg-primary shadow-soft-lg rounded-lg ${sizeClasses[size()]}`;
+    const base = `modal-content w-full border border-border bg-bg-primary shadow-soft-lg rounded-lg ${sizeClasses[size()]}`;
     if (scrollable()) {
       return `${base} max-h-[90vh] flex flex-col overflow-hidden`;
     }

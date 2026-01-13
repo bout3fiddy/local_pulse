@@ -289,25 +289,6 @@
   /* ==========================================
      AVATAR CROP MODAL
      ========================================== */
-  .avatar-crop-modal {
-    position: fixed;
-    inset: 0;
-    z-index: var(--z-modal-nested);
-    background: var(--color-modal-backdrop);
-    backdrop-filter: blur(var(--modal-backdrop-blur));
-    animation: fade-in 0.2s ease-out;
-  }
-
-  .avatar-crop-modal-positioner {
-    position: fixed;
-    inset: 0;
-    z-index: var(--z-modal-nested);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 1rem;
-  }
-
   .avatar-crop-dialog {
     position: relative;
     width: 90vw;

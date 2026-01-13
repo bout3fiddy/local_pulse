@@ -187,13 +187,11 @@ function useEventExpansionTelemetry(event: Accessor<EventSummary>) {
 function useBackdropClose(onClose: () => void) {
   const openedAt = Date.now();
 
-  const handleBackdropClick = (e: MouseEvent) => {
+  const handleBackdropClick = () => {
     if (Date.now() - openedAt < BACKDROP_GUARD_MS) {
       return;
     }
-    if ((e.target as HTMLElement).classList.contains('modal-backdrop')) {
-      onClose();
-    }
+    onClose();
   };
 
   return { handleBackdropClick };
@@ -289,10 +287,8 @@ function EventExpansion(props: EventExpansionProps) {
       onOpenChange={(open) => {
         if (!open) props.onClose();
       }}
-      overlayClass={null}
-      containerClass="modal-backdrop"
-      contentClass="expansion-shell"
-      containerProps={{ onClick: handleBackdropClick }}
+      contentClass="modal-content modal-content--fullscreen expansion-shell"
+      overlayProps={{ onClick: handleBackdropClick }}
     >
       <button
         type="button"

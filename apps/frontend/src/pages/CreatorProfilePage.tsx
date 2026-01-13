@@ -153,11 +153,14 @@ function CreatorProfilePage<TCreator>(props: CreatorProfilePageProps<TCreator>) 
       <Show when={expandedEvent()}>
         <Suspense
           fallback={(
-            <div class="modal-backdrop">
-              <div class="flex items-center justify-center w-full h-full">
-                <Skeleton width="w-10" height="h-10" rounded="full" />
+            <>
+              <div class="modal-overlay" />
+              <div class="modal-container">
+                <div class="flex items-center justify-center w-full h-full">
+                  <Skeleton width="w-10" height="h-10" rounded="full" />
+                </div>
               </div>
-            </div>
+            </>
           )}
         >
           <EventExpansion

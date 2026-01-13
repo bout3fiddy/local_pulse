@@ -12,6 +12,7 @@
     "test": "vitest",
     "test:coverage": "vitest run --coverage",
     "lint:tokens": "bun run scripts/check-color-tokens.ts",
+    "lint:ui": "bun run scripts/check-ui-guardrails.ts",
     "lint": "eslint",
     "lint:all": "eslint \"src/**/*.{ts,tsx}\"",
     "lint:fix": "eslint --fix",

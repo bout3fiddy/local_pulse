@@ -59,7 +59,7 @@ function ConfirmDialog(props: ConfirmDialogProps) {
     <ModalShell
       open={props.open}
       onOpenChange={props.onOpenChange}
-      contentClass={`w-full max-w-sm border bg-bg-primary shadow-soft-lg rounded p-6 ${borderColor()}`}
+      contentClass={`modal-content w-full max-w-sm border bg-bg-primary shadow-soft-lg rounded p-6 ${borderColor()}`}
       zIndexVar="--z-modal-nested"
     >
       <div class="flex items-start gap-4">

@@ -79,6 +79,13 @@ repos:
         files: ^apps/frontend/src/.*\.(ts|tsx|css)$
         pass_filenames: false
 
+      - id: ui-guardrails
+        name: "ui-guardrails - Modal and CSS drift checks"
+        entry: bash -c 'cd apps/frontend && bun run lint:ui'
+        language: system
+        files: ^apps/frontend/src/.*\.(ts|tsx|css)$
+        pass_filenames: false
+
   # ============================================
   # PYTHON SECURITY (SAST)
   # ============================================

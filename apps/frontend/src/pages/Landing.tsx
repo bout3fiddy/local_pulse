@@ -370,11 +370,14 @@ function Landing() {
       <Show when={expandedEvent()}>
         <Suspense
           fallback={(
-            <div class="modal-backdrop">
-              <div class="flex items-center justify-center w-full h-full">
-                <Spinner size="md" />
+            <>
+              <div class="modal-overlay" />
+              <div class="modal-container">
+                <div class="flex items-center justify-center w-full h-full">
+                  <Spinner size="md" />
+                </div>
               </div>
-            </div>
+            </>
           )}
         >
           <EventExpansion
