@@ -108,14 +108,14 @@ file_size_limit = "50MiB"
 # Poster storage bucket - public access for serving images
 [storage.buckets.posters]
 public = true
-file_size_limit = "10MiB"
-allowed_mime_types = ["image/png", "image/jpeg", "image/jpg", "image/webp", "image/gif"]
+file_size_limit = "50MiB"
+allowed_mime_types = ["image/png", "image/jpeg", "image/jpg", "image/webp", "image/gif", "video/mp4"]
 
 # Drafts bucket - for upload previews before submission
 [storage.buckets.drafts]
 public = false
-file_size_limit = "10MiB"
-allowed_mime_types = ["image/png", "image/jpeg", "image/jpg", "image/webp", "image/gif"]
+file_size_limit = "50MiB"
+allowed_mime_types = ["image/png", "image/jpeg", "image/jpg", "image/webp", "image/gif", "video/mp4"]
 
 # User avatar bucket - private, served via signed URLs
 [storage.buckets.user-avatars]

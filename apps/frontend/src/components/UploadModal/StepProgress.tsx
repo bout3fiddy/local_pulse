@@ -6,7 +6,7 @@ import EnrichmentProgress from './EnrichmentProgress';
 import { deleteDraft } from '@lib/api/drafts';
 import { dispatchPosterPublished } from '@/utils/posterEvents';
 import { submitUploadCompletedTelemetry, submitUploadStartedTelemetry } from '@/lib/telemetry';
-import { buildUploadFormData, resolveUploadImageBlob } from './uploadHelpers';
+import { buildUploadFormData, resolveUploadMedia } from './uploadHelpers';
 
 interface StepProgressProps extends StepProps {
   draftId: string | null;
@@ -15,7 +15,7 @@ interface StepProgressProps extends StepProps {
 
 const ERROR_MESSAGES: Record<string, string> = {
   'Not authenticated': 'Please sign in to upload posters',
-  'No image to upload': 'No image selected. Please go back and select an image',
+  'No media to upload': 'No media selected. Please go back and select a file',
   'Failed to fetch': 'Network error. Please check your connection and try again',
   'NetworkError': 'Network error. Please check your connection and try again',
   '401': 'Your session has expired. Please sign in again',
@@ -194,10 +194,10 @@ function StepProgress(props: StepProgressProps) {
     void submitUploadStartedTelemetry(UPLOAD_SOURCE_MODAL);
 
     try {
-      const imageBlob = await resolveUploadImageBlob(props.state, {
-        previewErrorMessage: 'Failed to load draft image. Please try selecting a new image.',
+      const resolved = await resolveUploadMedia(props.state, {
+        previewErrorMessage: 'Failed to load draft media. Please try selecting new files.',
       });
-      const formData = buildUploadFormData(props.state, imageBlob);
+      const formData = buildUploadFormData(props.state, resolved);
 
       props.onUpdate({ progress: 10 });
 

@@ -7,14 +7,17 @@ Purpose:
 
 import asyncio
 import contextlib
+import hashlib
 import json
 import logging
 import os
+import shutil
 import tempfile
 import time
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass
 from typing import Any
+from uuid import uuid4
 
 import aiofiles
 from asyncpg import Pool
@@ -34,6 +37,17 @@ from apps.ingestion.api.models import (
     UploadResponse,
 )
 from apps.ingestion.core.combined_processor import CombinedProcessor
+from apps.ingestion.core.poster_media_repository import (
+    PosterMediaInsert,
+    PosterMediaRepository,
+)
+from apps.ingestion.core.storage import validate_destination_key
+from apps.ingestion.core.video_processor import (
+    VideoProcessingError,
+    extract_poster_frame,
+    probe_video_metadata,
+    transcode_video,
+)
 from apps.shared.constants import (
     DRAFT_READY_POSTER_STATUSES,
     DRAFT_STATUS_FAILED,
@@ -46,6 +60,7 @@ from apps.shared.database import register_pgvector
 from apps.shared.error_messages import AuthErrorMessages
 from apps.shared.image_validator import ImageValidationError, validate_image_upload
 from apps.shared.settings import settings
+from apps.shared.video_validator import VideoValidationError, validate_video_upload
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +78,15 @@ class EnrichmentResult:
 
     event_title: str | None
     venue_name: str | None
+
+
+@dataclass(frozen=True)
+class ValidatedMedia:
+    media_type: str
+    suffix: str
+    content: bytes
+    sort_order: int
+    is_primary: bool
 
 
 # =============================================================================
@@ -97,6 +121,17 @@ async def _temp_file_context(suffix: str, file_content: bytes) -> AsyncGenerator
         if temp_file_path and await asyncio.to_thread(os.path.exists, temp_file_path):
             await asyncio.to_thread(os.remove, temp_file_path)
             logger.debug(f"Deleted temp file: {temp_file_path}")
+
+
+@contextlib.asynccontextmanager
+async def _temp_dir_context() -> AsyncGenerator[str, None]:
+    """Context manager for temporary directory lifecycle."""
+    temp_dir = await asyncio.to_thread(tempfile.mkdtemp)
+    try:
+        yield temp_dir
+    finally:
+        await asyncio.to_thread(shutil.rmtree, temp_dir, ignore_errors=True)
+        logger.debug("Deleted temp directory: %s", temp_dir)
 
 
 async def _poll_enrichment_if_local_mode(
@@ -224,6 +259,76 @@ def _parse_upload_metadata(
         raise HTTPException(status_code=400, detail=str(e)) from e
 
 
+def _parse_json_list(raw_value: str | None, *, field_name: str) -> list[Any] | None:
+    if raw_value is None:
+        return None
+    try:
+        parsed = json.loads(raw_value)
+    except json.JSONDecodeError as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid JSON in {field_name}: {exc}") from exc
+    if not isinstance(parsed, list):
+        raise HTTPException(status_code=400, detail=f"{field_name} must be a JSON array")
+    return parsed
+
+
+def _normalize_media_type(value: str | None, *, fallback: str) -> str:
+    if value is None:
+        return fallback
+    if value not in {"image", "video"}:
+        raise HTTPException(status_code=400, detail="Invalid media type")
+    return value
+
+
+def _infer_media_type(file: UploadFile) -> str:
+    content_type = (file.content_type or "").lower()
+    if content_type.startswith("video/"):
+        return "video"
+    if content_type.startswith("image/"):
+        return "image"
+    filename = (file.filename or "").lower()
+    if filename.endswith(".mp4"):
+        return "video"
+    return "image"
+
+
+def _hash_content(content: bytes) -> str:
+    return hashlib.sha256(content).hexdigest()
+
+
+def _build_media_storage_key(poster_id: str, suffix: str) -> str:
+    raw_key = f"{settings.poster_media_prefix}/{poster_id}/{uuid4().hex}{suffix}"
+    return validate_destination_key(raw_key)
+
+
+async def _store_media_content(
+    content: bytes,
+    *,
+    suffix: str,
+    poster_id: str,
+    storage_backend: Any,
+) -> str:
+    async with _temp_file_context(suffix, content) as temp_path:
+        destination_key = _build_media_storage_key(poster_id, suffix)
+        return await asyncio.to_thread(
+            storage_backend.store_file,
+            temp_path,
+            destination_key,
+        )
+
+
+async def _validate_media_upload(
+    file: UploadFile,
+    *,
+    media_type: str,
+) -> tuple[str, bytes]:
+    try:
+        if media_type == "video":
+            return await validate_video_upload(file)
+        return await validate_image_upload(file)
+    except (ImageValidationError, VideoValidationError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 def _build_upload_response(
     result: Any,  # ProcessingResult from CombinedProcessor
     processing_time: float,
@@ -285,6 +390,11 @@ async def upload_poster(
     extra_context: str = Form(None),
     ticketing_url: str = Form(None),
     draft_id: str | None = Form(None),
+    primary_media_type: str | None = Form(None),
+    primary_sort_order: int | None = Form(None),
+    media_files: list[UploadFile] | None = File(None),  # noqa: B008
+    media_types: str | None = Form(None),
+    media_order: str | None = Form(None),
     processor: CombinedProcessor = Depends(get_combined_processor),  # noqa: B008
     user_email: str = Depends(verify_upload_token),  # noqa: B008
     db_pool: Pool = Depends(get_db_pool),  # noqa: B008
@@ -298,7 +408,12 @@ async def upload_poster(
     Stage 1 Pipeline: SSCD Dedupe → QR Decode → Store (no vision)
 
     - **Authorization**: Bearer <supabase_jwt_token>
-    - **file**: Image file (JPEG, PNG) max 20MB
+    - **file**: Primary media file (JPEG, PNG, WebP, or MP4)
+    - **primary_media_type**: Optional "image" or "video" to disambiguate primary media
+    - **primary_sort_order**: Optional sort order index for primary media
+    - **media_files**: Optional additional media files (max 2)
+    - **media_types**: Optional JSON array of media types for additional files
+    - **media_order**: Optional JSON array of sort orders for additional files
     - **user_provided_urls**: Optional JSON array of website URLs (HTTP/HTTPS, max 2000 chars each)
     - **location_hint**: Optional location hint for venue resolution (max 255 chars)
     - **venue_place_id**: Optional Google Places place ID from autocomplete (max 255 chars)
@@ -309,11 +424,69 @@ async def upload_poster(
     logger.info(f"Received upload from {user_email}: {file.filename}")
     await _enforce_upload_quota(user_email, db_pool)
 
-    # Validate image upload (filename sanitization, extension allowlist, content verification)
-    try:
-        suffix, file_content = await validate_image_upload(file)
-    except ImageValidationError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
+    primary_media_type = _normalize_media_type(
+        primary_media_type,
+        fallback=_infer_media_type(file),
+    )
+    primary_sort = primary_sort_order if primary_sort_order is not None else 0
+    if primary_sort < 0:
+        raise HTTPException(status_code=400, detail="primary_sort_order must be >= 0")
+
+    additional_files = media_files or []
+    media_types_list = _parse_json_list(media_types, field_name="media_types")
+    media_order_list = _parse_json_list(media_order, field_name="media_order")
+
+    if media_types_list and len(media_types_list) != len(additional_files):
+        raise HTTPException(status_code=400, detail="media_types length mismatch")
+    if media_order_list and len(media_order_list) != len(additional_files):
+        raise HTTPException(status_code=400, detail="media_order length mismatch")
+
+    additional_payload: list[tuple[UploadFile, str, int]] = []
+    for index, media_file in enumerate(additional_files):
+        inferred_type = _infer_media_type(media_file)
+        media_type = _normalize_media_type(
+            media_types_list[index] if media_types_list else None,
+            fallback=inferred_type,
+        )
+        sort_value = index + 1
+        if media_order_list:
+            try:
+                sort_value = int(media_order_list[index])
+            except (TypeError, ValueError) as exc:
+                raise HTTPException(status_code=400, detail="Invalid media_order value") from exc
+        if sort_value < 0:
+            raise HTTPException(status_code=400, detail="media_order values must be >= 0")
+        additional_payload.append((media_file, media_type, sort_value))
+
+    total_files = 1 + len(additional_payload)
+    if total_files > settings.max_poster_media_files:
+        raise HTTPException(status_code=400, detail="Too many media files uploaded")
+
+    video_count = (1 if primary_media_type == "video" else 0) + sum(
+        1 for _, media_type, _ in additional_payload if media_type == "video"
+    )
+    if video_count > settings.max_poster_video_files:
+        raise HTTPException(status_code=400, detail="Too many video files uploaded")
+
+    primary_suffix, primary_content = await _validate_media_upload(
+        file,
+        media_type=primary_media_type,
+    )
+    validated_additional: list[ValidatedMedia] = []
+    for media_file, media_type, sort_order in additional_payload:
+        suffix, content = await _validate_media_upload(
+            media_file,
+            media_type=media_type,
+        )
+        validated_additional.append(
+            ValidatedMedia(
+                media_type=media_type,
+                suffix=suffix,
+                content=content,
+                sort_order=sort_order,
+                is_primary=False,
+            )
+        )
 
     if draft_id:
         await _mark_draft_status(
@@ -339,69 +512,217 @@ async def upload_poster(
         raise
 
     try:
-        logger.info(f"Creating temp file with suffix={suffix}, content_length={len(file_content)}")
-        async with _temp_file_context(suffix, file_content) as temp_file_path:
-            # Run Stage 1 pipeline
-            start_time = time.time()
-            result = await processor.process_image(
-                temp_file_path,
-                metadata={
-                    "user_provided_urls": metadata.user_provided_urls,
-                    "location_hint": metadata.location_hint,
-                    "venue_place_id": metadata.venue_place_id,
-                    "extra_context": metadata.extra_context,
-                    "ticketing_url": metadata.ticketing_url,
-                    "uploaded_by": user_email,
-                },
-                image_bytes=file_content,
-                published=not is_draft_upload,
-            )
-            processing_time = time.time() - start_time
+        poster_media_repo = PosterMediaRepository(db_pool)
+        storage_backend = processor.storage_backend
 
-            # Poll enrichment if in LOCAL_MODE
-            enrichment = EnrichmentResult(
-                event_title=result.event_title, venue_name=result.venue_name
-            )
-            if result.accepted and result.poster_id:
-                enrichment = await _poll_enrichment_if_local_mode(
-                    result.poster_id, result.event_title, result.venue_name
-                )
+        poster_media_items: list[PosterMediaInsert] = []
+        video_metadata: dict[str, Any] | None = None
+        video_url: str | None = None
 
-            # Build and return response
-            response = _build_upload_response(
-                result, processing_time, enrichment.event_title, enrichment.venue_name
-            )
-
-            if draft_id:
-                draft_status = DRAFT_STATUS_FAILED
-                if result.accepted:
-                    draft_status = DRAFT_STATUS_PROCESSING
-                    if result.poster_id and await _is_poster_ready(db_pool, result.poster_id):
-                        draft_status = DRAFT_STATUS_READY
-
-                await _mark_draft_status(
-                    draft_id,
-                    status=draft_status,
-                    error_message=None if result.accepted else response.message,
-                    metadata={
-                        "poster_id": result.poster_id,
-                        "poster_url": result.poster_url,
-                        "event_title": enrichment.event_title,
-                        "venue_name": enrichment.venue_name,
-                        "existing_event_url": result.existing_event_url,
-                        "duplicate_similarity": result.duplicate_similarity,
-                        "processing_time": processing_time,
-                    },
-                )
-
+        if primary_media_type == "video":
             logger.info(
-                f"Upload by {user_email} complete: "
-                f"accepted={result.accepted}, "
-                f"duplicate={result.is_duplicate}, "
-                f"time={processing_time:.2f}s"
+                "Processing primary video upload (size=%s bytes)",
+                len(primary_content),
+            )
+            async with (
+                _temp_file_context(primary_suffix, primary_content) as temp_video_path,
+                _temp_dir_context() as temp_dir,
+            ):
+                transcoded_path = await transcode_video(temp_video_path, temp_dir)
+                poster_frame_path = await extract_poster_frame(transcoded_path, temp_dir)
+                video_metadata = await probe_video_metadata(transcoded_path)
+
+                async with aiofiles.open(poster_frame_path, "rb") as poster_file:
+                    poster_bytes = await poster_file.read()
+
+                start_time = time.time()
+                result = await processor.process_image(
+                    poster_frame_path,
+                    metadata={
+                        "user_provided_urls": metadata.user_provided_urls,
+                        "location_hint": metadata.location_hint,
+                        "venue_place_id": metadata.venue_place_id,
+                        "extra_context": metadata.extra_context,
+                        "ticketing_url": metadata.ticketing_url,
+                        "uploaded_by": user_email,
+                    },
+                    image_bytes=poster_bytes,
+                    published=not is_draft_upload,
+                )
+                processing_time = time.time() - start_time
+
+                if result.accepted and result.poster_id and not result.is_duplicate:
+                    video_url = await asyncio.to_thread(
+                        storage_backend.store_file,
+                        transcoded_path,
+                        _build_media_storage_key(result.poster_id, ".mp4"),
+                    )
+                    poster_media_items.append(
+                        PosterMediaInsert(
+                            poster_id=result.poster_id,
+                            media_type="video",
+                            storage_path=video_url,
+                            preview_path=result.poster_url,
+                            sort_order=primary_sort,
+                            is_primary=True,
+                            width=video_metadata.get("width")
+                            if isinstance(video_metadata, dict)
+                            else None,
+                            height=video_metadata.get("height")
+                            if isinstance(video_metadata, dict)
+                            else None,
+                            duration_seconds=video_metadata.get("duration_seconds")
+                            if isinstance(video_metadata, dict)
+                            else None,
+                        )
+                    )
+        else:
+            logger.info(
+                "Processing primary image upload (size=%s bytes)",
+                len(primary_content),
+            )
+            async with _temp_file_context(primary_suffix, primary_content) as temp_file_path:
+                start_time = time.time()
+                result = await processor.process_image(
+                    temp_file_path,
+                    metadata={
+                        "user_provided_urls": metadata.user_provided_urls,
+                        "location_hint": metadata.location_hint,
+                        "venue_place_id": metadata.venue_place_id,
+                        "extra_context": metadata.extra_context,
+                        "ticketing_url": metadata.ticketing_url,
+                        "uploaded_by": user_email,
+                    },
+                    image_bytes=primary_content,
+                    published=not is_draft_upload,
+                )
+                processing_time = time.time() - start_time
+
+                if result.accepted and result.poster_id and not result.is_duplicate:
+                    poster_media_items.append(
+                        PosterMediaInsert(
+                            poster_id=result.poster_id,
+                            media_type="image",
+                            storage_path=result.poster_url,
+                            preview_path=None,
+                            sort_order=primary_sort,
+                            is_primary=True,
+                            width=None,
+                            height=None,
+                            duration_seconds=None,
+                        )
+                    )
+
+        if (
+            result.accepted
+            and result.poster_id
+            and not result.is_duplicate
+            and validated_additional
+        ):
+            for media in validated_additional:
+                if media.media_type == "image":
+                    stored_path = await _store_media_content(
+                        media.content,
+                        suffix=media.suffix,
+                        poster_id=result.poster_id,
+                        storage_backend=storage_backend,
+                    )
+                    poster_media_items.append(
+                        PosterMediaInsert(
+                            poster_id=result.poster_id,
+                            media_type="image",
+                            storage_path=stored_path,
+                            preview_path=None,
+                            sort_order=media.sort_order,
+                            is_primary=False,
+                            width=None,
+                            height=None,
+                            duration_seconds=None,
+                        )
+                    )
+                else:
+                    async with (
+                        _temp_file_context(media.suffix, media.content) as temp_video_path,
+                        _temp_dir_context() as temp_dir,
+                    ):
+                        transcoded_path = await transcode_video(temp_video_path, temp_dir)
+                        poster_frame_path = await extract_poster_frame(transcoded_path, temp_dir)
+                        metadata_payload = await probe_video_metadata(transcoded_path)
+                        video_url = await asyncio.to_thread(
+                            storage_backend.store_file,
+                            transcoded_path,
+                            _build_media_storage_key(result.poster_id, ".mp4"),
+                        )
+                        preview_url = await asyncio.to_thread(
+                            storage_backend.store_file,
+                            poster_frame_path,
+                            _build_media_storage_key(result.poster_id, ".jpg"),
+                        )
+                        poster_media_items.append(
+                            PosterMediaInsert(
+                                poster_id=result.poster_id,
+                                media_type="video",
+                                storage_path=video_url,
+                                preview_path=preview_url,
+                                sort_order=media.sort_order,
+                                is_primary=False,
+                                width=metadata_payload.get("width")
+                                if isinstance(metadata_payload, dict)
+                                else None,
+                                height=metadata_payload.get("height")
+                                if isinstance(metadata_payload, dict)
+                                else None,
+                                duration_seconds=metadata_payload.get("duration_seconds")
+                                if isinstance(metadata_payload, dict)
+                                else None,
+                            )
+                        )
+
+        if poster_media_items:
+            await poster_media_repo.insert_media(poster_media_items)
+
+        # Poll enrichment if in LOCAL_MODE
+        enrichment = EnrichmentResult(event_title=result.event_title, venue_name=result.venue_name)
+        if result.accepted and result.poster_id:
+            enrichment = await _poll_enrichment_if_local_mode(
+                result.poster_id, result.event_title, result.venue_name
             )
 
-            return response
+        # Build and return response
+        response = _build_upload_response(
+            result, processing_time, enrichment.event_title, enrichment.venue_name
+        )
+
+        if draft_id:
+            draft_status = DRAFT_STATUS_FAILED
+            if result.accepted:
+                draft_status = DRAFT_STATUS_PROCESSING
+                if result.poster_id and await _is_poster_ready(db_pool, result.poster_id):
+                    draft_status = DRAFT_STATUS_READY
+
+            await _mark_draft_status(
+                draft_id,
+                status=draft_status,
+                error_message=None if result.accepted else response.message,
+                metadata={
+                    "poster_id": result.poster_id,
+                    "poster_url": result.poster_url,
+                    "event_title": enrichment.event_title,
+                    "venue_name": enrichment.venue_name,
+                    "existing_event_url": result.existing_event_url,
+                    "duplicate_similarity": result.duplicate_similarity,
+                    "processing_time": processing_time,
+                },
+            )
+
+        logger.info(
+            f"Upload by {user_email} complete: "
+            f"accepted={result.accepted}, "
+            f"duplicate={result.is_duplicate}, "
+            f"time={processing_time:.2f}s"
+        )
+
+        return response
 
     except HTTPException as he:
         if draft_id:
@@ -410,6 +731,13 @@ async def upload_poster(
             )
         logger.error(f"HTTP {he.status_code} error: {he.detail}")
         raise
+    except VideoProcessingError as exc:
+        if draft_id:
+            await _mark_draft_status(
+                draft_id, status="failed", error_message="Video processing failed", metadata=None
+            )
+        logger.error("Video processing failed: %s", exc)
+        raise HTTPException(status_code=500, detail="Video processing failed") from exc
     except Exception as e:
         if draft_id:
             await _mark_draft_status(draft_id, status="failed", error_message=str(e), metadata=None)

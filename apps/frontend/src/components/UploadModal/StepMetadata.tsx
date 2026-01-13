@@ -2,7 +2,7 @@ import { createSignal, createMemo, createEffect, onCleanup, For, Show } from 'so
 import type { StepProps } from './types';
 import { Button, Input } from '@/components/ui';
 import AutocompleteInput, { type AutocompleteSuggestion } from '@/components/ui/AutocompleteInput';
-import { updateDraft, createDraft, uploadDraftImage } from '@lib/api/drafts';
+import { updateDraft, createDraft } from '@lib/api/drafts';
 import { showError } from '@stores/toast';
 import { fetchVenueSuggestions, type VenueSuggestion } from '@/lib/api';
 import { buildDraftPayload } from './draftHelpers';
@@ -14,6 +14,7 @@ interface StepMetadataProps extends StepProps {
   onEditImage?: () => void;
   onProcess?: () => void;
   onRetry?: () => void;
+  onPersistMedia: (draftId: string) => Promise<void>;
 }
 
 const URL_PATTERN = /^https?:\/\/[^\s/$.?#].[^\s]*$/i;
@@ -61,22 +62,17 @@ function StepMetadata(props: StepMetadataProps) {
     setSaving(true);
 
     try {
-      if (props.draftId) {
+      let draftId = props.draftId;
+      if (!draftId) {
         const draftData = buildDraftPayload(props.state, props.state.imageStoragePath);
-        await updateDraft(props.draftId, draftData);
-      } else {
-        let imagePath = props.state.imageStoragePath;
-
-        if (!imagePath && props.state.file) {
-          const imageBlob = props.state.croppedBlob || props.state.file;
-          imagePath = await uploadDraftImage(imageBlob, props.state.file.name);
-          props.onUpdate({ imageStoragePath: imagePath });
-        }
-
-        const draftData = buildDraftPayload(props.state, imagePath);
         const draft = await createDraft(draftData);
+        draftId = draft.id;
         props.onUpdate({ draftId: draft.id });
       }
+
+      await props.onPersistMedia(draftId);
+      const draftData = buildDraftPayload(props.state, props.state.imageStoragePath);
+      await updateDraft(draftId, draftData);
 
       setLastSaved(new Date());
       setDirty(false);
@@ -117,8 +113,9 @@ function StepMetadata(props: StepMetadataProps) {
     props.state.ticketUrl;
     props.state.locationHint;
     props.state.extraContext;
+    props.state.media;
 
-    if (props.state.file) {
+    if (props.state.media.length > 0) {
       scheduleSave();
     }
   });

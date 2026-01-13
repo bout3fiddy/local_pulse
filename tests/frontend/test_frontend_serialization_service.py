@@ -54,6 +54,7 @@ def _build_event_detail() -> EventDetail:
         performers=[],
         venue=None,
         poster_url="https://cdn.test/poster.jpg",
+        poster_media=[],
     )
 
 
@@ -63,6 +64,7 @@ def test_event_detail_serializer_excludes_uploaded_by() -> None:
     result = serialize_event_detail(detail)
 
     assert "uploaded_by" not in result["poster"]
+    assert result["poster_media"] == []
 
 
 def test_event_detail_serializer_sanitizes_pulse_script() -> None:

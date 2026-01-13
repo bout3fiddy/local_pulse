@@ -31,6 +31,7 @@ vi.mock('@/lib/cache/eventDetails', () => {
     performers: [],
     venue: null,
     poster_url: '/api/posters/1.jpg',
+    poster_media: [],
   };
   return {
     prefetchEventDetailsBatch: (...args: unknown[]) => prefetchEventDetailsBatchMock(...args),
@@ -187,6 +188,7 @@ const buildEvent = (posterId: string, title: string): EventSummary => ({
   atmosphere_tags: null,
   event_type: null,
   poster_url: `/api/posters/${posterId}.jpg`,
+  poster_media: [],
   is_recurring: false,
   recurrence_pattern: null,
   is_multi_day: false,

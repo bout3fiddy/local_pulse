@@ -160,6 +160,18 @@ export interface PricingSummary {
   currency?: string;
 }
 
+export interface CuratorProfile {
+  curator_id: string | null;
+  display_name: string | null;
+  avatar_url: string | null;
+}
+
+export interface ArtistCredit {
+  name: string;
+  slug: string;
+  role?: string | null;
+}
+
 /**
  * Poster with vision analysis.
  */
@@ -183,6 +195,23 @@ export interface Poster {
   enriched_at: string | null;
   uploaded_by?: string | null;
   compiled_pulse_script: string | null;
+  curators?: CuratorProfile[] | null;
+  artist_credits?: ArtistCredit[] | null;
+}
+
+export interface PosterMedia {
+  id: string;
+  poster_id: string;
+  media_type: 'image' | 'video';
+  storage_path: string | null;
+  preview_path: string | null;
+  sort_order: number;
+  is_primary: boolean;
+  width: number | null;
+  height: number | null;
+  duration_seconds: number | null;
+  media_url: string | null;
+  preview_url: string | null;
 }
 
 export interface EventDetail {
@@ -191,6 +220,7 @@ export interface EventDetail {
   performers: Entity[];
   venue: Entity | null;
   poster_url: string;
+  poster_media: PosterMedia[];
 }
 
 export interface EventSummary {
@@ -211,6 +241,7 @@ export interface EventSummary {
   atmosphere_tags: string[] | null;
   event_type: string | null;
   poster_url: string;
+  poster_media: PosterMedia[];
   is_recurring: boolean;
   recurrence_pattern: string | null;
   is_multi_day: boolean;

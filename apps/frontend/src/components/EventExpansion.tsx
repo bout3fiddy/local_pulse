@@ -1,10 +1,11 @@
-import { Show, createResource, onMount, onCleanup, createMemo, createSignal, createEffect } from 'solid-js';
+import { Show, For, createResource, onMount, onCleanup, createMemo, createSignal, createEffect } from 'solid-js';
 import type { EventDetail, EventSummary } from '@/types/event';
 import { checkCanEdit } from '@/lib/api';
 import { fetchEventDetail } from '@/lib/api/events';
 import { getDisplayLocation } from '@/utils/event';
 import { useAuth, getAccessToken } from '@/stores/auth';
 import PulseScriptRenderer from './PulseScriptRenderer';
+import PosterMediaGallery from './PosterMediaGallery';
 import PulseEditor from './PulseEditor';
 import ShareModal from './ShareModal';
 import { DateBadge, Button, Spinner } from '@/components/ui';
@@ -129,6 +130,9 @@ function EventExpansion(props: EventExpansionProps) {
   const displayLocation = createMemo(() => getDisplayLocation(props.event));
   const resolvedTitle = createMemo(() => resolvedDetail()?.event.title ?? props.event.title);
   const resolvedPosterUrl = createMemo(() => resolvedDetail()?.poster_url ?? props.event.poster_url);
+  const resolvedPosterMedia = createMemo(
+    () => resolvedDetail()?.poster_media ?? props.event.poster_media ?? []
+  );
   const resolvedEventDatetime = createMemo(
     () => resolvedDetail()?.event.event_datetime ?? props.event.event_datetime
   );
@@ -149,6 +153,43 @@ function EventExpansion(props: EventExpansionProps) {
   const resolvedPulseScript = createMemo(
     () => resolvedDetail()?.poster?.compiled_pulse_script
   );
+
+  type CuratorEntry = NonNullable<EventDetail['poster']['curators']>[number];
+  type ArtistCreditEntry = NonNullable<EventDetail['poster']['artist_credits']>[number];
+
+  const resolvedCurators = createMemo(() => {
+    const curators = resolvedDetail()?.poster?.curators ?? [];
+    return curators.filter((curator) => curator && (curator.curator_id || curator.display_name || curator.avatar_url));
+  });
+
+  const resolvedArtistCredits = createMemo(() => {
+    const credits = resolvedDetail()?.poster?.artist_credits ?? [];
+    return credits.filter((credit) => credit && credit.name);
+  });
+
+  const groupedArtistCredits = createMemo(() => {
+    const groups = new Map<string, ArtistCreditEntry[]>();
+    resolvedArtistCredits().forEach((credit) => {
+      const role = credit.role?.trim() || 'Artwork';
+      if (!groups.has(role)) {
+        groups.set(role, []);
+      }
+      groups.get(role)?.push(credit);
+    });
+    return Array.from(groups.entries()).map(([role, credits]) => ({ role, credits }));
+  });
+
+  const getCuratorName = (curator: CuratorEntry): string => {
+    return curator.display_name?.trim() || 'Curator';
+  };
+
+  const getCuratorInitials = (curator: CuratorEntry): string => {
+    const name = curator.display_name?.trim();
+    if (!name) return '?';
+    const parts = name.split(' ').filter(Boolean);
+    const initials = parts.slice(0, 2).map((part) => part[0]).join('');
+    return initials.toUpperCase();
+  };
 
   const resolvedTicketingUrl = createMemo(
     () => resolvedDetail()?.poster?.ticketing_url
@@ -226,10 +267,10 @@ function EventExpansion(props: EventExpansionProps) {
         <div class="expansion-grid">
           <div class="relative overflow-hidden bg-bg-secondary">
             <div class="relative w-full h-full">
-              <img
-                src={resolvedPosterUrl()}
-                alt={resolvedTitle()}
-                class="w-full h-full object-cover"
+              <PosterMediaGallery
+                media={resolvedPosterMedia()}
+                fallbackUrl={resolvedPosterUrl()}
+                title={resolvedTitle()}
               />
 
               <DateBadge
@@ -317,6 +358,114 @@ function EventExpansion(props: EventExpansionProps) {
                 </div>
 
               </div>
+
+              <Show when={resolvedCurators().length || groupedArtistCredits().length}>
+                <div class="event-credits-panel">
+                  <Show when={resolvedCurators().length}>
+                    <div class="event-credit-row">
+                      <span class="event-credit-label">Curated by</span>
+                      <div class="curator-avatar-stack" role="list" aria-label="Curators">
+                        <For each={resolvedCurators()}>
+                          {(curator, index) => {
+                            const avatar = (
+                              <div
+                                class="curator-avatar curator-avatar--sm"
+                                style={{ '--stack-index': index() }}
+                                role="listitem"
+                                aria-label={getCuratorName(curator)}
+                                title={getCuratorName(curator)}
+                              >
+                                <Show
+                                  when={curator.avatar_url}
+                                  fallback={<span class="curator-avatar-fallback">{getCuratorInitials(curator)}</span>}
+                                >
+                                  <img
+                                    src={curator.avatar_url!}
+                                    alt={getCuratorName(curator)}
+                                    class="curator-avatar-image"
+                                    loading="lazy"
+                                  />
+                                </Show>
+                              </div>
+                            );
+
+                            if (curator.curator_id) {
+                              return (
+                                <a
+                                  href={`/curators/${curator.curator_id}`}
+                                  class="curator-avatar-link"
+                                >
+                                  {avatar}
+                                </a>
+                              );
+                            }
+
+                            return avatar;
+                          }}
+                        </For>
+                      </div>
+                      <div class="event-credit-names">
+                        <For each={resolvedCurators()}>
+                          {(curator, index) => (
+                            <>
+                              <Show when={index() > 0}>
+                                <span class="event-credit-separator">/</span>
+                              </Show>
+                              <Show
+                                when={curator.curator_id}
+                                fallback={<span>{getCuratorName(curator)}</span>}
+                              >
+                                <a
+                                  href={`/curators/${curator.curator_id}`}
+                                  class="event-credit-link"
+                                >
+                                  {getCuratorName(curator)}
+                                </a>
+                              </Show>
+                            </>
+                          )}
+                        </For>
+                      </div>
+                    </div>
+                  </Show>
+                  <Show when={groupedArtistCredits().length}>
+                    <div class="event-credit-row event-credit-row--stacked">
+                      <span class="event-credit-label">Artwork</span>
+                      <div class="event-credit-groups">
+                        <For each={groupedArtistCredits()}>
+                          {(group) => (
+                            <div class="event-credit-group">
+                              <span class="event-credit-role">{group.role}</span>
+                              <span class="event-credit-names">
+                                <For each={group.credits}>
+                                  {(credit, index) => (
+                                    <>
+                                      <Show when={index() > 0}>
+                                        <span class="event-credit-separator">/</span>
+                                      </Show>
+                                      <Show
+                                        when={credit.slug}
+                                        fallback={<span>{credit.name}</span>}
+                                      >
+                                        <a
+                                          href={`/artists/${credit.slug}`}
+                                          class="event-credit-link"
+                                        >
+                                          {credit.name}
+                                        </a>
+                                      </Show>
+                                    </>
+                                  )}
+                                </For>
+                              </span>
+                            </div>
+                          )}
+                        </For>
+                      </div>
+                    </div>
+                  </Show>
+                </div>
+              </Show>
 
               <div class="flex-1">
                 <Show

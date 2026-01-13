@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from apps.frontend.models import EventSummary
+from apps.frontend.models import EventSummary, PosterMedia
 from apps.frontend.utils.search_blob import SearchBlobFields
 
 
@@ -13,6 +13,7 @@ def build_event_summary(
     *,
     poster_id: str,
     poster_url: str,
+    poster_media: list[PosterMedia],
     fields: SearchBlobFields,
     event_datetime: datetime | None,
     event_datetimes: list[datetime] | None,
@@ -44,6 +45,7 @@ def build_event_summary(
         atmosphere_tags=fields["atmosphere_tags"] or None,
         event_type=fields["event_type"],
         poster_url=poster_url,
+        poster_media=poster_media,
         is_recurring=fields["is_recurring"],
         recurrence_pattern=fields["recurrence_pattern"],
         is_multi_day=fields["is_multi_day"],

@@ -17,6 +17,18 @@ export interface Draft {
   updated_at: string;
 }
 
+export interface DraftMedia {
+  id: string;
+  draft_id: string;
+  media_type: 'image' | 'video';
+  storage_path: string;
+  preview_path: string | null;
+  sort_order: number;
+  is_primary: boolean;
+  media_url: string | null;
+  preview_url: string | null;
+}
+
 export interface DraftInput {
   image_storage_path?: string | null;
   urls?: string[];
@@ -151,4 +163,58 @@ export async function getDraftImageUrl(draftId: string): Promise<string> {
   });
 
   return response.signed_url;
+}
+
+export async function fetchDraftMedia(draftId: string): Promise<DraftMedia[]> {
+  const token = requireAccessToken();
+  return api.get<DraftMedia[]>(`/drafts/${draftId}/media`, {
+    headers: buildAuthHeaders(token),
+  });
+}
+
+export async function uploadDraftMedia(
+  draftId: string,
+  file: Blob,
+  options: { media_type: DraftMedia['media_type']; sort_order: number; is_primary: boolean }
+): Promise<DraftMedia> {
+  const token = requireAccessToken();
+  const safeFilename = file instanceof File ? sanitizeFilename(file.name) : SAFE_FILENAME_FALLBACK;
+  const contentType = file.type || DEFAULT_UPLOAD_CONTENT_TYPE;
+  const uploadFile =
+    file instanceof File && file.name === safeFilename
+      ? file
+      : new File([file], safeFilename, { type: contentType });
+
+  const formData = new FormData();
+  formData.append('file', uploadFile);
+  formData.append('media_type', options.media_type);
+  formData.append('sort_order', options.sort_order.toString());
+  formData.append('is_primary', options.is_primary ? 'true' : 'false');
+
+  return api.upload<DraftMedia>(`/drafts/${draftId}/media`, formData, {
+    headers: buildAuthHeaders(token),
+  });
+}
+
+export interface DraftMediaSyncItem {
+  id: string;
+  sort_order: number;
+  is_primary: boolean;
+}
+
+export async function syncDraftMedia(
+  draftId: string,
+  updates: DraftMediaSyncItem[]
+): Promise<void> {
+  const token = requireAccessToken();
+  await api.put<void>(`/drafts/${draftId}/media`, { media: updates }, {
+    headers: buildAuthHeaders(token),
+  });
+}
+
+export async function deleteDraftMedia(draftId: string, mediaId: string): Promise<void> {
+  const token = requireAccessToken();
+  await api.delete<void>(`/drafts/${draftId}/media/${mediaId}`, {
+    headers: buildAuthHeaders(token),
+  });
 }

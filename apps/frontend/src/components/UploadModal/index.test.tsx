@@ -103,7 +103,7 @@ describe('UploadModal', () => {
     URL.revokeObjectURL = originalRevokeObjectURL;
   });
 
-  it('advances steps on valid input', async () => {
+  it('stays on upload step until advancing', async () => {
     render(() => <UploadModal open={true} onOpenChange={vi.fn()} />);
 
     fireEvent.click(screen.getByText('New Upload'));
@@ -119,7 +119,7 @@ describe('UploadModal', () => {
     fireEvent.change(fileInput, { target: { files: [file] } });
 
     await waitFor(() => {
-      expect(screen.getByTestId('upload-flow')).toHaveAttribute('data-step', 'crop');
+      expect(screen.getByTestId('upload-flow')).toHaveAttribute('data-step', 'upload');
     });
   });
 

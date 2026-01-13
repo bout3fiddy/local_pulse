@@ -10,6 +10,7 @@ from apps.frontend.constants import (
     MAX_FILTER_POSTERS,
     TEXT_SEARCH_CONFIG,
 )
+from apps.shared.constants import MAX_ARTIST_CREDITS_PER_POSTER, MAX_CURATORS_PER_POSTER
 
 FETCH_EVENT_ROWS_QUERY = """
     SELECT
@@ -203,6 +204,201 @@ class EventQueryRepository:
         """
         async with self._pool.acquire() as conn:
             return await conn.fetchrow(query, poster_id, owner_email)
+
+    async def fetch_curators_for_poster(
+        self,
+        poster_id: str,
+        *,
+        limit: int = MAX_CURATORS_PER_POSTER,
+    ) -> list[asyncpg.Record]:
+        query = """
+            SELECT
+                pc.poster_id,
+                pc.curator_email,
+                up.id AS curator_id,
+                up.display_name,
+                up.avatar_url,
+                pc.created_at
+            FROM poster_curators pc
+            LEFT JOIN user_profiles up ON up.email = pc.curator_email
+            WHERE pc.poster_id = $1
+            ORDER BY pc.created_at ASC
+            LIMIT $2
+        """
+        async with self._pool.acquire() as conn:
+            return await conn.fetch(query, poster_id, limit)
+
+    async def fetch_curators_for_posters(
+        self,
+        poster_ids: list[str],
+        *,
+        limit_per_poster: int = MAX_CURATORS_PER_POSTER,
+    ) -> list[asyncpg.Record]:
+        if not poster_ids:
+            return []
+
+        max_rows = limit_per_poster * len(poster_ids)
+        query = """
+            SELECT
+                poster_id,
+                curator_email,
+                curator_id,
+                display_name,
+                avatar_url,
+                created_at
+            FROM (
+                SELECT
+                    pc.poster_id,
+                    pc.curator_email,
+                    up.id AS curator_id,
+                    up.display_name,
+                    up.avatar_url,
+                    pc.created_at,
+                    ROW_NUMBER() OVER (PARTITION BY pc.poster_id ORDER BY pc.created_at ASC) AS row_num
+                FROM poster_curators pc
+                LEFT JOIN user_profiles up ON up.email = pc.curator_email
+                WHERE pc.poster_id = ANY($1::uuid[])
+            ) ranked
+            WHERE row_num <= $2
+            ORDER BY poster_id, row_num
+            LIMIT $3
+        """
+        async with self._pool.acquire() as conn:
+            return await conn.fetch(query, poster_ids, limit_per_poster, max_rows)
+
+    async def fetch_artist_credits_for_poster(
+        self,
+        poster_id: str,
+        *,
+        limit: int = MAX_ARTIST_CREDITS_PER_POSTER,
+    ) -> list[asyncpg.Record]:
+        query = """
+            SELECT
+                poster_id,
+                artist_name,
+                artist_slug,
+                role,
+                created_at
+            FROM poster_artist_credits
+            WHERE poster_id = $1
+            ORDER BY created_at ASC
+            LIMIT $2
+        """
+        async with self._pool.acquire() as conn:
+            return await conn.fetch(query, poster_id, limit)
+
+    async def fetch_artist_credits_for_posters(
+        self,
+        poster_ids: list[str],
+        *,
+        limit_per_poster: int = MAX_ARTIST_CREDITS_PER_POSTER,
+    ) -> list[asyncpg.Record]:
+        if not poster_ids:
+            return []
+
+        max_rows = limit_per_poster * len(poster_ids)
+        query = """
+            SELECT
+                poster_id,
+                artist_name,
+                artist_slug,
+                role,
+                created_at
+            FROM (
+                SELECT
+                    pac.poster_id,
+                    pac.artist_name,
+                    pac.artist_slug,
+                    pac.role,
+                    pac.created_at,
+                    ROW_NUMBER() OVER (PARTITION BY pac.poster_id ORDER BY pac.created_at ASC) AS row_num
+                FROM poster_artist_credits pac
+                WHERE pac.poster_id = ANY($1::uuid[])
+            ) ranked
+            WHERE row_num <= $2
+            ORDER BY poster_id, row_num
+            LIMIT $3
+        """
+        async with self._pool.acquire() as conn:
+            return await conn.fetch(query, poster_ids, limit_per_poster, max_rows)
+
+    async def fetch_curator_event_rows(
+        self,
+        curator_id: str,
+        *,
+        limit: int,
+        offset: int,
+    ) -> list[asyncpg.Record]:
+        query = """
+            SELECT
+                p.poster_id,
+                p.file_path,
+                p.overall_theme,
+                p.atmosphere,
+                p.enriched_at,
+                p.search_blob,
+                v.is_safe,
+                v.rejection_reason,
+                v.rejection_details
+            FROM posters p
+            JOIN poster_curators pc ON pc.poster_id = p.poster_id
+            JOIN user_profiles up ON up.email = pc.curator_email
+            LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
+            WHERE up.id = $1
+                AND p.status = 'compiled'
+                AND p.search_blob IS NOT NULL
+                AND (v.is_safe IS NULL OR v.is_safe = true)
+                AND p.published = TRUE
+            ORDER BY p.enriched_at DESC NULLS LAST
+            LIMIT $2
+            OFFSET $3
+        """
+        async with self._pool.acquire() as conn:
+            return await conn.fetch(query, curator_id, limit, offset)
+
+    async def fetch_artist_event_rows(
+        self,
+        artist_slug: str,
+        *,
+        limit: int,
+        offset: int,
+    ) -> list[asyncpg.Record]:
+        query = """
+            SELECT
+                p.poster_id,
+                p.file_path,
+                p.overall_theme,
+                p.atmosphere,
+                p.enriched_at,
+                p.search_blob,
+                v.is_safe,
+                v.rejection_reason,
+                v.rejection_details
+            FROM posters p
+            JOIN poster_artist_credits pac ON pac.poster_id = p.poster_id
+            LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
+            WHERE pac.artist_slug = $1
+                AND p.status = 'compiled'
+                AND p.search_blob IS NOT NULL
+                AND (v.is_safe IS NULL OR v.is_safe = true)
+                AND p.published = TRUE
+            ORDER BY p.enriched_at DESC NULLS LAST
+            LIMIT $2
+            OFFSET $3
+        """
+        async with self._pool.acquire() as conn:
+            return await conn.fetch(query, artist_slug, limit, offset)
+
+    async def fetch_artist_profile(self, artist_slug: str) -> asyncpg.Record | None:
+        query = """
+            SELECT artist_name, artist_slug
+            FROM poster_artist_credits
+            WHERE artist_slug = $1
+            ORDER BY created_at ASC
+            LIMIT 1
+        """
+        async with self._pool.acquire() as conn:
+            return await conn.fetchrow(query, artist_slug)
 
     async def fetch_entity_rows(self, poster_id: str) -> list[asyncpg.Record]:
         query = """

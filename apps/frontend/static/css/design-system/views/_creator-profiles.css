@@ -1,0 +1,99 @@
+@layer components {
+  .creator-page {
+    padding-bottom: 4rem;
+  }
+
+  .creator-profile-hero {
+    position: relative;
+    overflow: hidden;
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--color-border);
+    background: linear-gradient(135deg, rgba(44, 117, 195, 0.12), rgba(13, 152, 186, 0.08), var(--color-bg-secondary));
+    padding: 2rem;
+    box-shadow: var(--shadow-soft-sm);
+  }
+
+  .creator-profile-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1.5rem;
+  }
+
+  .creator-profile-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .creator-profile-label {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--color-fg-tertiary);
+  }
+
+  .creator-profile-title {
+    font-size: 2rem;
+    font-weight: 700;
+    color: var(--color-fg-primary);
+    line-height: 1.2;
+  }
+
+  .creator-profile-subtitle {
+    font-size: 0.95rem;
+    color: var(--color-fg-secondary);
+  }
+
+  .creator-profile-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    align-items: center;
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--color-fg-tertiary);
+  }
+
+  .creator-profile-section {
+    margin-top: 2.5rem;
+  }
+
+  .creator-profile-section-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .creator-profile-section-title {
+    font-family: var(--font-mono);
+    font-size: 0.85rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--color-fg-secondary);
+  }
+
+  .creator-profile-section-count {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--color-fg-tertiary);
+  }
+
+  @media (max-width: 640px) {
+    .creator-profile-hero {
+      padding: 1.5rem;
+    }
+
+    .creator-profile-title {
+      font-size: 1.6rem;
+    }
+  }
+}

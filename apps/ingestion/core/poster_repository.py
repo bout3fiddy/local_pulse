@@ -134,6 +134,25 @@ class PosterRepository:
 
         return get_country_code(location_hint)
 
+    async def _insert_curator_with_conn(
+        self,
+        conn: asyncpg.Connection,
+        poster_id: str,
+        curator_email: str | None,
+    ) -> None:
+        if not curator_email:
+            return
+
+        await conn.execute(
+            """
+            INSERT INTO poster_curators (poster_id, curator_email)
+            VALUES ($1, $2)
+            ON CONFLICT DO NOTHING
+            """,
+            poster_id,
+            curator_email,
+        )
+
     async def get_public_url(self, poster_id: str) -> str | None:
         async with self.db_pool.acquire() as conn:
             file_path = await conn.fetchval(
@@ -275,6 +294,7 @@ class PosterRepository:
         poster_id = str(row["poster_id"])
         status = row.get("status")
         is_new = bool(row.get("inserted"))
+        await self._insert_curator_with_conn(conn, poster_id, metadata.uploaded_by)
         logger.info("Created/updated poster_id=%s", poster_id)
         return InsertPosterResult(
             poster_id=poster_id,
@@ -323,6 +343,8 @@ class PosterRepository:
 
             if not row:
                 return
+
+            await self._insert_curator_with_conn(conn, poster_id, metadata.uploaded_by)
 
             existing_urls = row.get("user_provided_urls") or []
             incoming_urls = metadata.user_provided_urls or []

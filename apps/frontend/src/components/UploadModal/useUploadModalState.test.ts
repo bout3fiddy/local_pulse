@@ -1,6 +1,7 @@
 import { createRoot, createSignal } from 'solid-js';
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useUploadModalState, parseUrlsFromBackend } from './useUploadModalState';
+import type { UploadMediaItem } from './types';
 
 const fetchDraftsMock = vi.fn();
 const fetchUserPostersMock = vi.fn();
@@ -13,7 +14,10 @@ const showInfoMock = vi.fn();
 const createDraftMock = vi.fn();
 const updateDraftMock = vi.fn();
 const retryDraftMock = vi.fn();
-const uploadDraftImageMock = vi.fn();
+const fetchDraftMediaMock = vi.fn();
+const uploadDraftMediaMock = vi.fn();
+const syncDraftMediaMock = vi.fn();
+const deleteDraftMediaMock = vi.fn();
 const markPosterDeletedMock = vi.fn();
 const clearPosterDeletedMock = vi.fn();
 const getDeletedPosterIdsMock = vi.fn();
@@ -49,7 +53,11 @@ vi.mock('@lib/api/drafts', () => ({
   createDraft: (payload: unknown) => createDraftMock(payload),
   updateDraft: (id: string, payload: unknown) => updateDraftMock(id, payload),
   retryDraft: (id: string) => retryDraftMock(id),
-  uploadDraftImage: (file: Blob, filename: string) => uploadDraftImageMock(file, filename),
+  fetchDraftMedia: (id: string) => fetchDraftMediaMock(id),
+  uploadDraftMedia: (id: string, file: Blob, options: unknown) =>
+    uploadDraftMediaMock(id, file, options),
+  syncDraftMedia: (id: string, payload: unknown) => syncDraftMediaMock(id, payload),
+  deleteDraftMedia: (id: string, mediaId: string) => deleteDraftMediaMock(id, mediaId),
 }));
 
 vi.mock('@lib/api/events', () => ({
@@ -77,6 +85,7 @@ vi.mock('@/utils/event', () => ({
     poster_id: 'poster-1',
     title: 'Event',
     poster_url: '/poster.jpg',
+    poster_media: [],
     published: false,
     schedule: null,
     event_datetime: null,
@@ -105,6 +114,7 @@ vi.mock('@/utils/event', () => ({
     poster_id: 'poster-2',
     title: 'Poster',
     poster_url: '/poster.jpg',
+    poster_media: [],
     published: true,
     schedule: null,
     event_datetime: null,
@@ -133,6 +143,9 @@ vi.mock('@/utils/event', () => ({
 }));
 
 vi.mock('@/utils/fileValidation', () => ({
+  getMediaType: () => 'image',
+  validateMediaFile: () => null,
+  validateMediaSelection: () => null,
   validateImageFile: () => null,
 }));
 
@@ -157,7 +170,10 @@ describe('useUploadModalState', () => {
     createDraftMock.mockReset();
     updateDraftMock.mockReset();
     retryDraftMock.mockReset();
-    uploadDraftImageMock.mockReset();
+    fetchDraftMediaMock.mockReset();
+    uploadDraftMediaMock.mockReset();
+    syncDraftMediaMock.mockReset();
+    deleteDraftMediaMock.mockReset();
     markPosterDeletedMock.mockReset();
     clearPosterDeletedMock.mockReset();
     getDeletedPosterIdsMock.mockReturnValue([]);
@@ -167,12 +183,26 @@ describe('useUploadModalState', () => {
     fetchEventDetailCachedMock.mockReset();
     createEventSummaryFromDetailMock.mockReset();
     dispatchPosterPublishedMock.mockReset();
+    fetchDraftMediaMock.mockResolvedValue([]);
+    uploadDraftMediaMock.mockResolvedValue({
+      id: 'media-1',
+      draft_id: 'draft-1',
+      media_type: 'image',
+      storage_path: 'storage/path.jpg',
+      preview_path: null,
+      sort_order: 0,
+      is_primary: true,
+      media_url: null,
+      preview_url: null,
+    });
+    syncDraftMediaMock.mockResolvedValue(undefined);
+    deleteDraftMediaMock.mockResolvedValue(undefined);
     authValue = true;
     tokenValue = 'token-123';
     userValue = { id: 'user-1', email: 'user@example.com' };
   });
 
-  it('transitions to crop step on file selection', () => {
+  it('keeps upload step on file selection and advances on next', () => {
     createRoot((dispose) => {
       const state = useUploadModalState({ open: true, onOpenChange: vi.fn() });
       const file = new File(['image'], 'poster.png', { type: 'image/png' });
@@ -181,8 +211,11 @@ describe('useUploadModalState', () => {
 
       state.handleFileInputChange({ target: input } as unknown as Event);
 
-      expect(state.step()).toBe('crop');
+      expect(state.step()).toBe('upload');
       expect(state.state().file).toBe(file);
+
+      state.handleNext();
+      expect(state.step()).toBe('crop');
 
       dispose();
     });
@@ -243,11 +276,13 @@ describe('useUploadModalState', () => {
       performers: [],
       venue: null,
       poster_url: 'https://example.com/poster.jpg',
+      poster_media: [],
     });
     createEventSummaryFromDetailMock.mockReturnValue({
       poster_id: 'poster-123',
       title: 'Title',
       poster_url: '/poster.jpg',
+      poster_media: [],
       published: false,
       schedule: null,
       event_datetime: null,
@@ -337,11 +372,13 @@ describe('useUploadModalState', () => {
       performers: [],
       venue: null,
       poster_url: 'https://example.com/poster.jpg',
+      poster_media: [],
     });
     createEventSummaryFromDetailMock.mockReturnValue({
       poster_id: 'poster-123',
       title: 'Title',
       poster_url: '/poster.jpg',
+      poster_media: [],
       published: false,
       schedule: null,
       event_datetime: null,
@@ -475,6 +512,7 @@ describe('useUploadModalState', () => {
       poster_id: 'poster-1',
       title: 'Event',
       poster_url: '/poster.jpg',
+      poster_media: [],
       published: false,
       schedule: null,
       event_datetime: null,
@@ -553,6 +591,9 @@ describe('useUploadModalState', () => {
       Object.defineProperty(input, 'files', { value: [file] });
 
       state.handleFileInputChange({ target: input } as unknown as Event);
+      expect(state.step()).toBe('upload');
+
+      state.handleNext();
       expect(state.step()).toBe('crop');
 
       state.handleNext();
@@ -571,11 +612,24 @@ describe('useUploadModalState', () => {
   it('skips crop and edits image when preview exists', () => {
     createRoot((dispose) => {
       const state = useUploadModalState({ open: true, onOpenChange: vi.fn() });
+      const file = new File(['image'], 'poster.png', { type: 'image/png' });
+      const media: UploadMediaItem[] = [
+        {
+          id: 'media-1',
+          file,
+          previewUrl: 'blob:preview',
+          storagePath: null,
+          mediaType: 'image',
+          sortOrder: 0,
+          isPrimary: true,
+          draftMediaId: null,
+        },
+      ];
 
       state.handleSkipCrop();
       expect(state.step()).toBe('metadata');
 
-      state.handleUpdate({ previewUrl: 'blob:preview' });
+      state.handleUpdate({ media, primaryMediaId: 'media-1' });
       state.handleEditImage();
       expect(state.step()).toBe('crop');
 
@@ -592,14 +646,14 @@ describe('useUploadModalState', () => {
 
       state.registerFileInput(input);
       state.handleChangeImage();
-      expect(input.click).toHaveBeenCalledTimes(1);
+      expect(input.click).toHaveBeenCalledTimes(0);
 
       state.handleNewUpload();
       expect(state.viewMode()).toBe('new');
       expect(state.sidebarCollapsed()).toBe(true);
 
       vi.runAllTimers();
-      expect(input.click).toHaveBeenCalledTimes(2);
+      expect(input.click).toHaveBeenCalledTimes(1);
 
       dispose();
     });
@@ -724,11 +778,13 @@ describe('useUploadModalState', () => {
       performers: [],
       venue: null,
       poster_url: 'https://example.com/poster.jpg',
+      poster_media: [],
     });
     createEventSummaryFromDetailMock.mockReturnValue({
       poster_id: 'poster-123',
       title: 'Title',
       poster_url: '/poster.jpg',
+      poster_media: [],
       published: false,
       schedule: null,
       event_datetime: null,
@@ -794,7 +850,6 @@ describe('useUploadModalState', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    uploadDraftImageMock.mockResolvedValue('storage/path.jpg');
     createDraftMock.mockResolvedValue({ id: 'draft-1' });
 
     await createRoot(async (dispose) => {
@@ -810,7 +865,8 @@ describe('useUploadModalState', () => {
       await Promise.resolve();
       await new Promise((resolve) => setTimeout(resolve, 0));
 
-      expect(uploadDraftImageMock).toHaveBeenCalled();
+      expect(uploadDraftMediaMock).toHaveBeenCalled();
+      expect(syncDraftMediaMock).toHaveBeenCalled();
       expect(createDraftMock).toHaveBeenCalled();
       expect(fetchMock).toHaveBeenCalledWith(
         '/ingestion/api/v1/upload',

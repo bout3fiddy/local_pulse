@@ -7,13 +7,21 @@ to JSON-serializable dictionaries.
 
 from typing import Any
 
-from apps.frontend.models import EventDetail, EventSummary
+from apps.frontend.models import (
+    ArtistCredit,
+    CuratorProfile,
+    EventDetail,
+    EventSummary,
+    PosterMedia,
+)
 from apps.shared.entity_types import EntityType
 from apps.shared.html_sanitizer import sanitize_pulse_script
 
 __all__ = [
     "entity_to_dict",
     "venue_to_dict",
+    "curator_to_dict",
+    "artist_credit_to_dict",
     "event_summary_to_dict",
     "serialize_event_detail",
 ]
@@ -61,6 +69,46 @@ def venue_to_dict(venue: Any) -> dict[str, Any] | None:
     return entity_to_dict(venue)
 
 
+def curator_to_dict(curator: CuratorProfile) -> dict[str, Any]:
+    """
+    Convert CuratorProfile model to dict.
+    """
+    return {
+        "curator_id": curator.curator_id,
+        "display_name": curator.display_name,
+        "avatar_url": curator.avatar_url,
+    }
+
+
+def artist_credit_to_dict(credit: ArtistCredit) -> dict[str, Any]:
+    """
+    Convert ArtistCredit model to dict.
+    """
+    return {
+        "name": credit.name,
+        "slug": credit.slug,
+        "role": credit.role,
+    }
+
+
+def poster_media_to_dict(media: PosterMedia) -> dict[str, Any]:
+    """Convert PosterMedia model to dict."""
+    return {
+        "id": media.id,
+        "poster_id": media.poster_id,
+        "media_type": media.media_type,
+        "storage_path": media.storage_path,
+        "preview_path": media.preview_path,
+        "sort_order": media.sort_order,
+        "is_primary": media.is_primary,
+        "width": media.width,
+        "height": media.height,
+        "duration_seconds": media.duration_seconds,
+        "media_url": media.media_url,
+        "preview_url": media.preview_url,
+    }
+
+
 def event_summary_to_dict(event: EventSummary) -> dict[str, Any]:
     """
     Convert EventSummary model to dict for SPA responses.
@@ -90,6 +138,7 @@ def event_summary_to_dict(event: EventSummary) -> dict[str, Any]:
         "atmosphere_tags": event.atmosphere_tags,
         "event_type": event.event_type,
         "poster_url": event.poster_url,
+        "poster_media": [poster_media_to_dict(media) for media in event.poster_media],
         "is_recurring": event.is_recurring,
         "recurrence_pattern": event.recurrence_pattern,
         "is_multi_day": event.is_multi_day,
@@ -142,6 +191,10 @@ def serialize_event_detail(
         if event_detail.poster.enriched_at
         else None,
         "compiled_pulse_script": sanitized_pulse_script,
+        "curators": [curator_to_dict(curator) for curator in event_detail.poster.curators],
+        "artist_credits": [
+            artist_credit_to_dict(credit) for credit in event_detail.poster.artist_credits
+        ],
     }
 
     if include_private:
@@ -184,4 +237,5 @@ def serialize_event_detail(
         "performers": performers,
         "venue": venue_to_dict(event_detail.venue),
         "poster_url": event_detail.poster_url,
+        "poster_media": [poster_media_to_dict(media) for media in event_detail.poster_media],
     }

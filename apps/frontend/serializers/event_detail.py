@@ -9,7 +9,15 @@ from zoneinfo import ZoneInfo
 import asyncpg
 
 from apps.enrichment.utils.pricing_utils import parse_raw_pricing
-from apps.frontend.models import Entity, Event, EventDetail, Poster
+from apps.frontend.models import (
+    ArtistCredit,
+    CuratorProfile,
+    Entity,
+    Event,
+    EventDetail,
+    Poster,
+    PosterMedia,
+)
 from apps.frontend.utils.json_utils import flatten_url_list, parse_json_field
 from apps.frontend.utils.search_blob import (
     deduplicate_datetimes_by_date,
@@ -52,6 +60,8 @@ def _build_mock_poster(poster_id: str, now: datetime) -> Poster:
         enriched_at=now,
         uploaded_by=None,
         compiled_pulse_script=None,
+        curators=[],
+        artist_credits=[],
     )
 
 
@@ -87,6 +97,7 @@ def build_mock_event_detail(poster_id: str) -> EventDetail:
         performers=[],
         venue=None,
         poster_url="/api/posters/mock-poster.jpg",
+        poster_media=[],
     )
 
 
@@ -95,6 +106,9 @@ def build_event_detail_from_search_blob(
     entity_rows: list[asyncpg.Record],
     *,
     poster_url: str,
+    curators: list[CuratorProfile] | None = None,
+    artist_credits: list[ArtistCredit] | None = None,
+    poster_media: list[PosterMedia] | None = None,
 ) -> EventDetail | None:
     """
     Build EventDetail object from poster + search_blob + entities.
@@ -104,7 +118,13 @@ def build_event_detail_from_search_blob(
     poster_id = str(poster_row["poster_id"])
 
     search_blob = _normalize_search_blob(poster_row)
-    poster = _build_poster_from_row(poster_row, poster_id=poster_id, search_blob=search_blob)
+    poster = _build_poster_from_row(
+        poster_row,
+        poster_id=poster_id,
+        search_blob=search_blob,
+        curators=curators,
+        artist_credits=artist_credits,
+    )
     event = _build_event_from_search_blob(search_blob, poster_id=poster_id)
 
     return _build_event_detail(
@@ -112,6 +132,7 @@ def build_event_detail_from_search_blob(
         event=event,
         entity_rows=entity_rows,
         poster_url=poster_url,
+        poster_media=poster_media,
     )
 
 
@@ -120,11 +141,19 @@ def build_event_detail_from_rows(
     entity_rows: list[asyncpg.Record],
     *,
     poster_url: str,
+    curators: list[CuratorProfile] | None = None,
+    artist_credits: list[ArtistCredit] | None = None,
+    poster_media: list[PosterMedia] | None = None,
 ) -> EventDetail | None:
     """Build EventDetail object from database rows."""
     poster_id = str(event_row["poster_id"])
 
-    poster = _build_poster_from_row(event_row, poster_id=poster_id)
+    poster = _build_poster_from_row(
+        event_row,
+        poster_id=poster_id,
+        curators=curators,
+        artist_credits=artist_credits,
+    )
     event = _build_event_from_rows(event_row)
 
     return _build_event_detail(
@@ -132,6 +161,7 @@ def build_event_detail_from_rows(
         event=event,
         entity_rows=entity_rows,
         poster_url=poster_url,
+        poster_media=poster_media,
     )
 
 
@@ -141,6 +171,7 @@ def _build_event_detail(
     event: Event,
     entity_rows: list[asyncpg.Record],
     poster_url: str,
+    poster_media: list[PosterMedia] | None = None,
 ) -> EventDetail:
     entities = _build_entities(entity_rows)
     venues, performers = _split_venues_and_performers(entities)
@@ -151,6 +182,7 @@ def _build_event_detail(
         performers=performers,
         venue=venues[0] if venues else None,
         poster_url=poster_url,
+        poster_media=poster_media or [],
     )
 
 
@@ -253,6 +285,8 @@ def _build_poster_from_row(
     *,
     poster_id: str,
     search_blob: dict[str, Any] | None = None,
+    curators: list[CuratorProfile] | None = None,
+    artist_credits: list[ArtistCredit] | None = None,
 ) -> Poster:
     user_provided_urls = flatten_url_list(row.get("user_provided_urls"))
 
@@ -281,6 +315,8 @@ def _build_poster_from_row(
         enriched_at=row.get("enriched_at"),
         uploaded_by=row.get("uploaded_by"),
         compiled_pulse_script=row.get("compiled_pulse_script"),
+        curators=curators or [],
+        artist_credits=artist_credits or [],
     )
 
 

@@ -18,15 +18,20 @@ os.environ.setdefault("SUPABASE_DATABASE_URL", TEST_SUPABASE_DATABASE_URL)
 
 from apps.frontend.api.draft_routes import (
     DraftRequest,
+    DraftMediaSyncRequest,
     _build_draft_update_fields,
     _normalize_draft_urls,
     _validate_draft_image_path,
     create_draft,
     delete_draft,
+    delete_draft_media,
     get_draft_image_url,
+    list_draft_media,
     list_drafts,
+    sync_draft_media,
     update_draft,
     upload_draft_image,
+    upload_draft_media,
 )
 from apps.shared.constants import DRAFT_SIGNED_URL_TTL_SECONDS, DRAFTS_BUCKET_NAME, DRAFTS_PAGE_LIMIT
 from apps.shared.image_validator import ImageValidationError
@@ -138,6 +143,12 @@ async def test_create_draft_inserts_user_email() -> None:
 async def test_delete_draft_removes_storage_object() -> None:
     conn = AsyncMock()
     conn.fetchrow.return_value = {"image_storage_path": IMAGE_PATH}
+    conn.fetch.return_value = [
+        {"storage_path": f"{USER_ID}/media.jpg", "preview_path": None}
+    ]
+    conn.transaction = MagicMock()
+    conn.transaction.return_value.__aenter__.return_value = None
+    conn.transaction.return_value.__aexit__.return_value = None
     draft_id = uuid4()
 
     with (
@@ -150,7 +161,7 @@ async def test_delete_draft_removes_storage_object() -> None:
         )
 
     assert result["status"] == "success"
-    mock_delete.assert_awaited_once_with(DRAFTS_BUCKET_NAME, IMAGE_PATH)
+    assert mock_delete.await_count == 2
 
 
 @pytest.mark.asyncio
@@ -173,6 +184,126 @@ async def test_upload_draft_image_uploads_and_returns_path() -> None:
     assert image_path.startswith(f"{USER_ID}/")
     assert image_path.endswith(".png")
     mock_upload.assert_awaited()
+
+
+@pytest.mark.asyncio
+async def test_list_draft_media_returns_signed_urls() -> None:
+    conn = AsyncMock()
+    draft_id = uuid4()
+    conn.fetch.return_value = [
+        {
+            "id": str(uuid4()),
+            "draft_id": str(draft_id),
+            "media_type": "image",
+            "storage_path": IMAGE_PATH,
+            "preview_path": None,
+            "sort_order": 0,
+            "is_primary": True,
+        }
+    ]
+
+    with (
+        patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)),
+        patch(
+            "apps.frontend.api.draft_routes.create_signed_storage_url",
+            new=AsyncMock(return_value=SIGNED_URL),
+        ),
+    ):
+        result = await list_draft_media(draft_id=draft_id, user={"email": USER_EMAIL, "id": USER_ID})
+
+    assert result[0]["media_url"] == SIGNED_URL
+    assert result[0]["preview_url"] == SIGNED_URL
+
+
+@pytest.mark.asyncio
+async def test_upload_draft_media_uploads_and_returns_payload() -> None:
+    conn = AsyncMock()
+    draft_id = uuid4()
+    conn.fetchrow.side_effect = [
+        {"id": str(draft_id)},
+        {"total": 0, "videos": 0},
+        {
+            "id": str(uuid4()),
+            "draft_id": str(draft_id),
+            "media_type": "image",
+            "storage_path": IMAGE_PATH,
+            "preview_path": None,
+            "sort_order": 0,
+            "is_primary": True,
+        },
+    ]
+    conn.transaction = MagicMock()
+    conn.transaction.return_value.__aenter__.return_value = None
+    conn.transaction.return_value.__aexit__.return_value = None
+
+    file = UploadFile(filename="poster.png", file=io.BytesIO(b"fake"))
+
+    with (
+        patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)),
+        patch(
+            "apps.frontend.api.draft_routes.validate_image_upload",
+            new=AsyncMock(return_value=(".png", b"data")),
+        ),
+        patch("apps.frontend.api.draft_routes.upload_storage_object", new=AsyncMock()),
+        patch(
+            "apps.frontend.api.draft_routes.create_signed_storage_url",
+            new=AsyncMock(return_value=SIGNED_URL),
+        ),
+    ):
+        result = await upload_draft_media(
+            draft_id=draft_id,
+            file=file,
+            media_type="image",
+            sort_order=0,
+            is_primary=True,
+            user={"email": USER_EMAIL, "id": USER_ID},
+        )
+
+    assert result["media_type"] == "image"
+    assert result["media_url"] == SIGNED_URL
+
+
+@pytest.mark.asyncio
+async def test_sync_draft_media_updates_order() -> None:
+    conn = AsyncMock()
+    draft_id = uuid4()
+    media_id = uuid4()
+    conn.fetch.return_value = [{"id": media_id}]
+    conn.transaction = MagicMock()
+    conn.transaction.return_value.__aenter__.return_value = None
+    conn.transaction.return_value.__aexit__.return_value = None
+
+    request = DraftMediaSyncRequest(media=[{"id": media_id, "sort_order": 1, "is_primary": True}])
+
+    with patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)):
+        result = await sync_draft_media(
+            draft_id=draft_id,
+            request=request,
+            user={"email": USER_EMAIL, "id": USER_ID},
+        )
+
+    assert result["status"] == "success"
+
+
+@pytest.mark.asyncio
+async def test_delete_draft_media_removes_storage_object() -> None:
+    conn = AsyncMock()
+    draft_id = uuid4()
+    media_id = uuid4()
+    conn.fetchrow.return_value = {"storage_path": IMAGE_PATH, "preview_path": None}
+
+    with (
+        patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)),
+        patch("apps.frontend.api.draft_routes.delete_storage_object", new=AsyncMock()) as mock_delete,
+    ):
+        result = await delete_draft_media(
+            draft_id=draft_id,
+            media_id=media_id,
+            user={"email": USER_EMAIL, "id": USER_ID},
+        )
+
+    assert result["status"] == "success"
+    mock_delete.assert_awaited_once_with(DRAFTS_BUCKET_NAME, IMAGE_PATH)
 
 
 @pytest.mark.asyncio

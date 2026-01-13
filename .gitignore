@@ -194,3 +194,4 @@ session-*.md
 
 .gcloud*/
 *.gitbundle
+*.bundle

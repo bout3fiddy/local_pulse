@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from enum import Enum
 from typing import Any, Literal
@@ -29,7 +30,8 @@ from apps.frontend.api.route_constants import (
     build_cache_control,
 )
 from apps.frontend.database import db
-from apps.frontend.models import EventSummary
+from apps.frontend.models import EventDetail, EventSummary
+from apps.frontend.services.curator_service import resolve_curator_avatar_urls
 from apps.frontend.services.serialization_service import (
     event_summary_to_dict,
     serialize_event_detail,
@@ -201,6 +203,10 @@ def _paginate_events(events: list[EventSummary], limit: int) -> tuple[list[Event
     return (events[:limit], has_more) if has_more else (events, has_more)
 
 
+async def _hydrate_curator_avatars(event_detail: EventDetail) -> None:
+    await resolve_curator_avatar_urls(event_detail.poster.curators)
+
+
 def _build_telemetry_payload(
     request: ProductTelemetryRequest, ip_region: str | None
 ) -> dict[str, Any]:
@@ -277,6 +283,14 @@ async def get_events_batch(request: BatchEventsRequest) -> JSONResponse:
         log_timing(logger=logger, label="api.events.batch.db", start=db_start)
 
         result: dict[str, dict[str, Any]] = {}
+        await asyncio.gather(
+            *[
+                _hydrate_curator_avatars(event_detail)
+                for event_detail in events.values()
+                if event_detail
+            ]
+        )
+
         for poster_id, event_detail in events.items():
             if not event_detail:
                 continue
@@ -457,6 +471,7 @@ async def get_spa_event_detail(
         if not event_detail:
             raise HTTPException(status_code=404, detail="Event not found")
 
+        await _hydrate_curator_avatars(event_detail)
         response_data = serialize_event_detail(
             event_detail,
             log_context=f"GET /api/events/{poster_id}",

@@ -13,6 +13,10 @@ interface UploadFlowProps {
   onNext: () => void;
   onBack: () => void;
   onClose: () => void;
+  onAddMedia: (files: File[]) => void;
+  onSetPrimaryMedia: (mediaId: string) => void;
+  onRemoveMedia: (mediaId: string) => void;
+  onPersistDraftMedia: (draftId: string) => Promise<void>;
   onSkipCrop: () => void;
   onChangeImage: () => void;
   onEditImage: () => void;
@@ -54,7 +58,12 @@ function UploadFlow(props: UploadFlowProps) {
       <div class="flex-1 overflow-hidden min-w-0">
         <Switch>
           <Match when={props.step === 'upload'}>
-            <StepUpload {...stepProps()} />
+            <StepUpload
+              {...stepProps()}
+              onAddMedia={props.onAddMedia}
+              onSetPrimaryMedia={props.onSetPrimaryMedia}
+              onRemoveMedia={props.onRemoveMedia}
+            />
           </Match>
           <Match when={props.step === 'crop'}>
             <StepCrop
@@ -72,6 +81,7 @@ function UploadFlow(props: UploadFlowProps) {
               onEditImage={props.onEditImage}
               onProcess={props.onProcess}
               onRetry={props.onRetryDraft}
+              onPersistMedia={props.onPersistDraftMedia}
             />
           </Match>
           <Match when={props.step === 'progress'}>

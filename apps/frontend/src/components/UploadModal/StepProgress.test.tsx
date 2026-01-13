@@ -1,6 +1,7 @@
 import { render, waitFor } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import StepProgress from './StepProgress';
+import type { UploadMediaItem } from './types';
 
 vi.mock('@stores/auth', () => ({
   getAccessToken: () => 'token-123',
@@ -68,10 +69,24 @@ describe('StepProgress', () => {
       });
 
     const file = new File(['image'], 'poster.png', { type: 'image/png' });
+    const media: UploadMediaItem[] = [
+      {
+        id: 'media-1',
+        file,
+        previewUrl: 'blob:preview',
+        storagePath: null,
+        mediaType: 'image',
+        sortOrder: 0,
+        isPrimary: true,
+        draftMediaId: null,
+      },
+    ];
 
     render(() => (
       <StepProgress
         state={{
+          media,
+          primaryMediaId: 'media-1',
           file,
           croppedBlob: null,
           previewUrl: null,

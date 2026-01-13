@@ -30,6 +30,7 @@ const BASE_EVENT: EventSummary = {
   atmosphere_tags: null,
   event_type: null,
   poster_url: '/poster.jpg',
+  poster_media: [],
   is_recurring: false,
   recurrence_pattern: null,
   is_multi_day: false,
@@ -85,6 +86,7 @@ function createEventDetail(posterId: string, title: string): EventDetail {
     performers: [],
     venue: null,
     poster_url: '/poster.jpg',
+    poster_media: [],
   };
 }
 

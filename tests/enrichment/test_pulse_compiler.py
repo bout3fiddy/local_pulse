@@ -75,6 +75,7 @@ def mock_repository() -> MagicMock:
     )
     repo.load_poster_region = AsyncMock(return_value=None)
     repo.store_compilation_result = AsyncMock()
+    repo.store_artist_credits = AsyncMock()
     return repo
 
 

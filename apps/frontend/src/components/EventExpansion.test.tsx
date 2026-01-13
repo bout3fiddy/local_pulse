@@ -87,6 +87,7 @@ const BASE_EVENT: EventSummary = {
   atmosphere_tags: null,
   event_type: null,
   poster_url: '/poster.jpg',
+  poster_media: [],
   is_recurring: false,
   recurrence_pattern: null,
   is_multi_day: false,
@@ -147,6 +148,7 @@ const buildDetail = (event: EventSummary, script: string | null = 'Pulse content
   performers: [],
   venue: null,
   poster_url: event.poster_url,
+  poster_media: event.poster_media ?? [],
 });
 
 const createDeferred = <T,>() => {
@@ -247,6 +249,28 @@ describe('EventExpansion', () => {
     await waitFor(() => {
       expect(screen.getByTestId('pulse-editor')).toBeInTheDocument();
     });
+  });
+
+  it('renders curator and artist credits when present', async () => {
+    const event = buildEventSummary('poster-1', 'Event One');
+    const detail = buildDetail(event);
+    detail.poster.curators = [
+      { curator_id: 'curator-1', display_name: 'Ava Lee', avatar_url: null },
+      { curator_id: 'curator-2', display_name: 'Bo Park', avatar_url: null },
+    ];
+    detail.poster.artist_credits = [
+      { name: 'Ivy Chen', slug: 'ivy-chen', role: 'Illustration' },
+    ];
+
+    render(() => (
+      <EventExpansion event={event} detail={detail} onClose={() => {}} />
+    ));
+
+    expect(await screen.findByText('Curated by')).toBeInTheDocument();
+    expect(screen.getByText('Ava Lee')).toBeInTheDocument();
+    expect(screen.getByText('Bo Park')).toBeInTheDocument();
+    expect(screen.getByText('Illustration')).toBeInTheDocument();
+    expect(screen.getByText('Ivy Chen')).toBeInTheDocument();
   });
 
   it('auto-opens editor for draft events once can-edit resolves', async () => {

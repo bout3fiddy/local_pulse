@@ -9,6 +9,20 @@ Components:
     - compile_context_document: Convenience function for compilation
 """
 
-from apps.enrichment.compiler.pulse_compiler import PulseScriptCompiler, compile_context_document
-
 __all__ = ["PulseScriptCompiler", "compile_context_document"]
+
+
+def __getattr__(name: str):
+    """Lazy-import compiler entry points to avoid circular imports."""
+    if name in __all__:
+        from apps.enrichment.compiler.pulse_compiler import (
+            PulseScriptCompiler,
+            compile_context_document,
+        )
+
+        return PulseScriptCompiler if name == "PulseScriptCompiler" else compile_context_document
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__() -> list[str]:
+    return sorted(list(globals().keys()) + __all__)

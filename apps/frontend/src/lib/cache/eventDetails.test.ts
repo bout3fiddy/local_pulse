@@ -69,6 +69,7 @@ function createDetail(posterId: string, title: string = DETAIL_TITLE): EventDeta
     performers: [],
     venue: null,
     poster_url: SAMPLE_POSTER_URL,
+    poster_media: [],
   };
 }
 

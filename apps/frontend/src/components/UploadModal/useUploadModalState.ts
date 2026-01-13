@@ -3,7 +3,17 @@ import type { Resource } from 'solid-js';
 import { useAuth, getAccessToken } from '@stores/auth';
 import { showError, showSuccess, showInfo } from '@stores/toast';
 import type { Draft } from '@lib/api/drafts';
-import { deleteDraft, getDraftImageUrl, createDraft, updateDraft, uploadDraftImage, retryDraft } from '@lib/api/drafts';
+import {
+  deleteDraft,
+  getDraftImageUrl,
+  createDraft,
+  updateDraft,
+  retryDraft,
+  fetchDraftMedia,
+  uploadDraftMedia,
+  syncDraftMedia,
+  deleteDraftMedia,
+} from '@lib/api/drafts';
 import { deleteUserPoster, type UserPoster } from '@lib/api/events';
 import {
   clearPosterDeleted,
@@ -23,15 +33,69 @@ import {
   createEventSlug,
   openEventHash,
 } from '@/utils/event';
-import { validateImageFile } from '@/utils/fileValidation';
-import type { FlowStep, UploadModalProps, UploadState, ViewMode } from './types';
-import { buildUploadFormData, resolveUploadImageBlob } from './uploadHelpers';
+import {
+  getMediaType,
+  validateMediaFile,
+  validateMediaSelection,
+} from '@/utils/fileValidation';
+import type {
+  FlowStep,
+  UploadMediaItem,
+  UploadModalProps,
+  UploadState,
+  ViewMode,
+} from './types';
+import { buildUploadFormData, resolveUploadMedia } from './uploadHelpers';
 import { buildDraftPayload } from './draftHelpers';
 import { useFilePicker } from './useFilePicker';
 import { useUploadResources } from './useUploadResources';
 
 const FILE_PICKER_DELAY_MS = 100;
 const DRAFT_NOT_READY_MESSAGE = 'This draft is still processing. Please try again in a moment.';
+
+const createMediaId = () =>
+  typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `media-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+
+const buildMediaItem = (file: File, sortOrder: number): UploadMediaItem => ({
+  id: createMediaId(),
+  file,
+  previewUrl: URL.createObjectURL(file),
+  storagePath: null,
+  mediaType: getMediaType(file) ?? 'image',
+  sortOrder,
+  isPrimary: false,
+  draftMediaId: null,
+});
+
+const revokeMediaPreview = (media: UploadMediaItem) => {
+  if (media.previewUrl?.startsWith('blob:')) {
+    revokeObjectUrl(media.previewUrl);
+  }
+};
+
+const resolvePrimaryMedia = (media: UploadMediaItem[], primaryMediaId: string | null) => {
+  if (primaryMediaId) {
+    const found = media.find((item) => item.id === primaryMediaId);
+    if (found) return found;
+  }
+  return media.find((item) => item.isPrimary) ?? media[0] ?? null;
+};
+
+const buildPrimaryState = (
+  media: UploadMediaItem[],
+  primaryMediaId: string | null
+): Pick<UploadState, 'primaryMediaId' | 'file' | 'previewUrl' | 'imageStoragePath'> => {
+  const primary = resolvePrimaryMedia(media, primaryMediaId);
+  return {
+    primaryMediaId: primary?.id ?? null,
+    file: primary?.file ?? null,
+    previewUrl: primary?.previewUrl ?? null,
+    imageStoragePath:
+      primary && primary.mediaType === 'image' ? primary.storagePath : null,
+  };
+};
 
 /**
  * Parse URLs from unknown input, handling edge cases where backend returns
@@ -67,6 +131,8 @@ export function parseUrlsFromBackend(urls: unknown): string[] {
 }
 
 const INITIAL_STATE: UploadState = {
+  media: [],
+  primaryMediaId: null,
   file: null,
   croppedBlob: null,
   previewUrl: null,
@@ -109,6 +175,10 @@ interface UploadModalState {
   handleOpenChange: (open: boolean) => void;
   handleClose: () => void;
   handleFileInputChange: (event: Event) => void;
+  handleFilesAdded: (files: File[]) => void;
+  handleSetPrimaryMedia: (mediaId: string) => void;
+  handleRemoveMedia: (mediaId: string) => void;
+  handlePersistDraftMedia: (draftId: string) => Promise<void>;
   handleSelectDraft: (draft: Draft) => Promise<void>;
   handleSelectPublished: (poster: UserPoster) => void;
   handleDeleteDraft: (draftId: string) => Promise<void>;
@@ -132,17 +202,18 @@ interface UploadModalState {
   setPublishedExpanded: (expanded: boolean) => void;
 }
 
-function buildDraftState(draft: Draft, previewUrl: string | null): UploadState {
+function buildDraftState(draft: Draft, media: UploadMediaItem[]): UploadState {
+  const primaryState = buildPrimaryState(media, null);
   return {
     ...INITIAL_STATE,
-    previewUrl,
+    ...primaryState,
+    media,
     urls: parseUrlsFromBackend(draft.urls),
     ticketUrl: draft.ticket_url ?? '',
     locationHint: draft.location_hint ?? '',
     venuePlaceId: null,
     extraContext: draft.extra_context ?? '',
     draftId: draft.id,
-    imageStoragePath: draft.image_storage_path,
     draftStatus: (draft as any).status ?? null,
     draftError: (draft as any).error_message ?? null,
     draftMetadata: (draft as any).metadata ?? null,
@@ -173,6 +244,7 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
   } = useUploadResources(() => props.open, isAuthenticated);
 
   const resetState = () => {
+    state().media.forEach(revokeMediaPreview);
     revokeObjectUrl(state().previewUrl);
     setState(INITIAL_STATE);
     setStep('upload');
@@ -205,6 +277,15 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
 
   const handleNext = () => {
     const currentStep = step();
+    if (currentStep === 'upload') {
+      const primary = getPrimaryMedia();
+      if (primary?.mediaType === 'video') {
+        setStep('metadata');
+        return;
+      }
+      setStep('crop');
+      return;
+    }
     const currentIndex = FLOW_STEPS.indexOf(currentStep as FlowStep);
     if (currentIndex < FLOW_STEPS.length - 1) {
       setStep(FLOW_STEPS[currentIndex + 1]);
@@ -214,11 +295,18 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
   const handleBack = () => {
     const currentStep = step();
     if (currentStep === 'crop') {
-      resetState();
+      setStep('upload');
       return;
     }
     const currentIndex = FLOW_STEPS.indexOf(currentStep as FlowStep);
     if (currentIndex > 0) {
+      if (currentStep === 'metadata') {
+        const primary = getPrimaryMedia();
+        if (primary?.mediaType === 'video') {
+          setStep('upload');
+          return;
+        }
+      }
       setStep(FLOW_STEPS[currentIndex - 1]);
     } else if (currentIndex === 0) {
       resetState();
@@ -229,35 +317,105 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
     setStep('metadata');
   };
 
-  const handleFileSelected = (file: File) => {
-    const validationError = validateImageFile(file);
-    if (validationError) {
-      setState((prev) => ({ ...prev, error: validationError }));
+  const getPrimaryMedia = (current?: UploadState) => {
+    const snapshot = current ?? state();
+    return resolvePrimaryMedia(snapshot.media, snapshot.primaryMediaId);
+  };
+
+  const syncMediaState = (media: UploadMediaItem[], primaryMediaId: string | null) => {
+    const primary = resolvePrimaryMedia(media, primaryMediaId);
+    const updatedMedia = media.map((item, index) => ({
+      ...item,
+      sortOrder: index,
+      isPrimary: primary ? item.id === primary.id : false,
+    }));
+    const nextPrimaryId = primary?.id ?? null;
+    const primaryState = buildPrimaryState(updatedMedia, nextPrimaryId);
+    return { updatedMedia, primaryState, nextPrimaryId };
+  };
+
+  const handleFilesAdded = (files: File[]) => {
+    const current = state();
+    const selectionError = validateMediaSelection(
+      files,
+      current.media.length,
+      current.media.filter((item) => item.mediaType === 'video').length
+    );
+    if (selectionError) {
+      setState((prev) => ({ ...prev, error: selectionError }));
       return;
     }
 
-    revokeObjectUrl(state().previewUrl);
+    for (const file of files) {
+      const error = validateMediaFile(file);
+      if (error) {
+        setState((prev) => ({ ...prev, error }));
+        return;
+      }
+    }
 
-    const previewUrl = URL.createObjectURL(file);
+    const nextMedia = [
+      ...current.media,
+      ...files.map((file, index) => buildMediaItem(file, current.media.length + index)),
+    ];
+
+    const { updatedMedia, primaryState } = syncMediaState(nextMedia, current.primaryMediaId);
+    const primaryChanged = primaryState.primaryMediaId !== current.primaryMediaId;
+
     setState((prev) => ({
       ...prev,
-      file,
-      previewUrl,
-      croppedBlob: null,
-      imageStoragePath: null,
+      media: updatedMedia,
+      ...primaryState,
+      croppedBlob: primaryChanged ? null : prev.croppedBlob,
       error: null,
     }));
-    setStep('crop');
   };
 
-  const { registerFileInput, triggerFilePicker, handleFileInputChange } = useFilePicker(handleFileSelected);
+  const handleSetPrimaryMedia = (mediaId: string) => {
+    const current = state();
+    const { updatedMedia, primaryState } = syncMediaState(current.media, mediaId);
+    setState((prev) => ({
+      ...prev,
+      media: updatedMedia,
+      ...primaryState,
+      croppedBlob: null,
+      error: null,
+    }));
+  };
+
+  const handleRemoveMedia = (mediaId: string) => {
+    const current = state();
+    const removed = current.media.find((item) => item.id === mediaId);
+    if (removed) {
+      revokeMediaPreview(removed);
+      if (removed.draftMediaId && current.draftId) {
+        void deleteDraftMedia(current.draftId, removed.draftMediaId).catch(() => {
+          showError('Failed to remove draft media. Please try again.');
+        });
+      }
+    }
+
+    const nextMedia = current.media.filter((item) => item.id !== mediaId);
+    const { updatedMedia, primaryState } = syncMediaState(nextMedia, current.primaryMediaId);
+
+    setState((prev) => ({
+      ...prev,
+      media: updatedMedia,
+      ...primaryState,
+      croppedBlob: primaryState.primaryMediaId === prev.primaryMediaId ? prev.croppedBlob : null,
+      error: null,
+    }));
+  };
+
+  const { registerFileInput, triggerFilePicker, handleFileInputChange } = useFilePicker(handleFilesAdded);
 
   const handleChangeImage = () => {
-    triggerFilePicker();
+    setStep('upload');
   };
 
   const handleEditImage = () => {
-    if (state().previewUrl) {
+    const primary = getPrimaryMedia();
+    if (primary?.mediaType === 'image' && primary.previewUrl) {
       setStep('crop');
     }
   };
@@ -275,16 +433,47 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
     setViewMode('draft');
     setSidebarCollapsed(true);
 
-    let previewUrl: string | null = null;
-    if (draft.image_storage_path) {
+    let mediaItems: UploadMediaItem[] = [];
+
+    try {
+      const draftMedia = await fetchDraftMedia(draft.id);
+      mediaItems = draftMedia
+        .sort((a, b) => a.sort_order - b.sort_order)
+        .map((item, index) => ({
+          id: item.id,
+          file: null,
+          previewUrl: item.preview_url || item.media_url || null,
+          storagePath: item.storage_path,
+          mediaType: item.media_type,
+          sortOrder: item.sort_order ?? index,
+          isPrimary: item.is_primary,
+          draftMediaId: item.id,
+        }));
+    } catch {
+      // Ignore media fetch errors and fall back to legacy image path.
+    }
+
+    if (mediaItems.length === 0 && draft.image_storage_path) {
       try {
-        previewUrl = await getDraftImageUrl(draft.id);
+        const previewUrl = await getDraftImageUrl(draft.id);
+        mediaItems = [
+          {
+            id: createMediaId(),
+            file: null,
+            previewUrl,
+            storagePath: draft.image_storage_path,
+            mediaType: 'image',
+            sortOrder: 0,
+            isPrimary: true,
+            draftMediaId: null,
+          },
+        ];
       } catch {
         // Failed to get image URL - continue without it.
       }
     }
 
-    const draftState = buildDraftState(draft, previewUrl);
+    const draftState = buildDraftState(draft, mediaItems);
     setState(draftState);
 
     // If draft is ready, open in editor view (Pulse Editor) instead of metadata form
@@ -321,10 +510,10 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
       }
     }
 
-    if (previewUrl) {
+    if (mediaItems.length > 0) {
       setStep('metadata');
     } else {
-      setStep('crop');
+      setStep('upload');
       window.setTimeout(() => triggerFilePicker(), FILE_PICKER_DELAY_MS);
     }
   };
@@ -416,16 +605,50 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
       refetchDrafts();
       showInfo('Retrying draft processing');
 
-      let previewUrl = currentState.draftId === draftId ? currentState.previewUrl : null;
-      if (!previewUrl) {
-        if (!retriedDraft.image_storage_path) {
-          showError('Draft image missing. Please re-upload to retry.');
-          return;
+      let mediaItems =
+        currentState.draftId === draftId ? currentState.media : [];
+
+      if (mediaItems.length === 0) {
+        try {
+          const draftMedia = await fetchDraftMedia(draftId);
+          mediaItems = draftMedia
+            .sort((a, b) => a.sort_order - b.sort_order)
+            .map((item, index) => ({
+              id: item.id,
+              file: null,
+              previewUrl: item.preview_url || item.media_url || null,
+              storagePath: item.storage_path,
+              mediaType: item.media_type,
+              sortOrder: item.sort_order ?? index,
+              isPrimary: item.is_primary,
+              draftMediaId: item.id,
+            }));
+        } catch {
+          // ignore media fetch errors
         }
-        previewUrl = await getDraftImageUrl(draftId);
       }
 
-      const retryState = buildDraftState(retriedDraft, previewUrl);
+      if (mediaItems.length === 0) {
+        if (!retriedDraft.image_storage_path) {
+          showError('Draft media missing. Please re-upload to retry.');
+          return;
+        }
+        const previewUrl = await getDraftImageUrl(draftId);
+        mediaItems = [
+          {
+            id: createMediaId(),
+            file: null,
+            previewUrl,
+            storagePath: retriedDraft.image_storage_path,
+            mediaType: 'image',
+            sortOrder: 0,
+            isPrimary: true,
+            draftMediaId: null,
+          },
+        ];
+      }
+
+      const retryState = buildDraftState(retriedDraft, mediaItems);
       retryState.draftStatus = 'processing';
       retryState.draftError = null;
 
@@ -461,9 +684,56 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
     );
   };
 
+  const persistDraftMedia = async (draftId: string) => {
+    const current = state();
+    const updatedMedia = [...current.media];
+
+    for (let i = 0; i < updatedMedia.length; i += 1) {
+      const item = updatedMedia[i];
+      if (item.draftMediaId || !item.file) {
+        continue;
+      }
+
+      const uploaded = await uploadDraftMedia(draftId, item.file, {
+        media_type: item.mediaType,
+        sort_order: item.sortOrder,
+        is_primary: item.isPrimary,
+      });
+
+      updatedMedia[i] = {
+        ...item,
+        draftMediaId: uploaded.id,
+        storagePath: uploaded.storage_path,
+      };
+    }
+
+    const { updatedMedia: normalizedMedia, primaryState } = syncMediaState(
+      updatedMedia,
+      current.primaryMediaId
+    );
+
+    setState((prev) => ({
+      ...prev,
+      media: normalizedMedia,
+      ...primaryState,
+    }));
+
+    const syncPayload = normalizedMedia
+      .filter((item) => item.draftMediaId)
+      .map((item) => ({
+        id: item.draftMediaId as string,
+        sort_order: item.sortOrder,
+        is_primary: item.isPrimary,
+      }));
+
+    if (syncPayload.length > 0) {
+      await syncDraftMedia(draftId, syncPayload);
+    }
+  };
+
   /**
    * Handle "Process" button click:
-   * 1. Ensure draft is saved with image
+   * 1. Ensure draft is saved with media
    * 2. Start background upload (fire and forget)
    * 3. Show toast notification
    * 4. Close modal
@@ -476,33 +746,22 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
     }
 
     let draftId = state().draftId;
-    let imagePath = state().imageStoragePath;
-
     try {
-      // First, ensure we have a saved draft with image
-      // Upload image if needed
-      const currentFile = state().file;
-      if (!imagePath && currentFile) {
-        const imageBlob = state().croppedBlob || currentFile;
-        imagePath = await uploadDraftImage(imageBlob, currentFile.name);
-        setState((prev) => ({ ...prev, imageStoragePath: imagePath }));
-      }
-
-      // Create or update draft
-      const draftData = buildDraftPayload(state(), imagePath);
-
-      if (draftId) {
-        await updateDraft(draftId, { ...draftData, status: 'processing', error_message: null });
-        setState((prev) => ({ ...prev, draftStatus: 'processing', draftError: null }));
-      } else {
+      if (!draftId) {
+        const draftData = buildDraftPayload(state(), state().imageStoragePath);
         const draft = await createDraft({ ...draftData, status: 'processing' });
         draftId = draft.id;
         setState((prev) => ({ ...prev, draftId: draft.id, draftStatus: 'processing' }));
       }
 
-      // Start background upload (fire and forget)
-      // The upload will happen in background and update draft status
-      void startBackgroundUpload(draftId, token);
+      await persistDraftMedia(draftId);
+
+      const draftData = buildDraftPayload(state(), state().imageStoragePath);
+      await updateDraft(draftId, { ...draftData, status: 'processing', error_message: null });
+      setState((prev) => ({ ...prev, draftStatus: 'processing', draftError: null }));
+
+      const uploadState = state();
+      void startBackgroundUpload(draftId, token, uploadState);
 
       // Show toast and close modal
       showInfo("We're extracting event details - we'll let you know when it's ready");
@@ -530,10 +789,10 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
   ) => {
     try {
       const currentState = uploadState ?? state();
-      const imageBlob = await resolveUploadImageBlob(currentState, {
-        previewErrorMessage: 'Failed to fetch draft image',
+      const resolvedMedia = await resolveUploadMedia(currentState, {
+        previewErrorMessage: 'Failed to fetch draft media',
       });
-      const formData = buildUploadFormData(currentState, imageBlob, draftId);
+      const formData = buildUploadFormData(currentState, resolvedMedia, draftId);
 
       // Upload to backend
       const response = await fetch('/ingestion/api/v1/upload', {
@@ -608,6 +867,7 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
   });
 
   onCleanup(() => {
+    state().media.forEach(revokeMediaPreview);
     revokeObjectUrl(state().previewUrl);
   });
 
@@ -681,6 +941,10 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
     handleOpenChange,
     handleClose,
     handleFileInputChange,
+    handleFilesAdded,
+    handleSetPrimaryMedia,
+    handleRemoveMedia,
+    handlePersistDraftMedia: persistDraftMedia,
     handleSelectDraft,
     handleSelectPublished,
     handleDeleteDraft,

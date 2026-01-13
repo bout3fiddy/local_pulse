@@ -23,6 +23,7 @@ function UploadModal(props: UploadModalProps) {
             ref={modal.registerFileInput}
             type="file"
             accept={ACCEPTED_TYPES_STRING}
+            multiple
             class="hidden"
             onChange={modal.handleFileInputChange}
           />
@@ -111,6 +112,9 @@ function UploadModal(props: UploadModalProps) {
                             onNext={modal.handleNext}
                             onBack={modal.handleBack}
                             onClose={modal.handleClose}
+                            onAddMedia={modal.handleFilesAdded}
+                            onSetPrimaryMedia={modal.handleSetPrimaryMedia}
+                            onRemoveMedia={modal.handleRemoveMedia}
                             onSkipCrop={modal.handleSkipCrop}
                             onChangeImage={modal.handleChangeImage}
                             onEditImage={modal.handleEditImage}
@@ -118,6 +122,7 @@ function UploadModal(props: UploadModalProps) {
                             onDraftRemoved={modal.handleDraftRemoved}
                             onViewPoster={modal.handleViewPoster}
                             onProcess={modal.handleProcess}
+                            onPersistDraftMedia={modal.handlePersistDraftMedia}
                             onRetryDraft={() => {
                               const id = modal.state().draftId;
                               if (id) void modal.handleRetryDraft(id);

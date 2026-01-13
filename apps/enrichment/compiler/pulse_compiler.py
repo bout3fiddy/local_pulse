@@ -26,6 +26,10 @@ from pathlib import Path
 
 import asyncpg
 
+from apps.enrichment.compiler.artist_credit_extractor import (
+    ArtistCredit,
+    extract_artist_credits,
+)
 from apps.enrichment.compiler.search_blob_extractor import extract_search_blob
 from apps.enrichment.compiler.spotify_dedupe import (
     collect_spotify_variants,
@@ -319,12 +323,50 @@ class PulseScriptCompiler:
         cleaned = self._output_cleaner.clean(pulse_script) if pulse_script else ""
         return self._dedupe_headliner_spotify(cleaned, headliner_url)
 
+    def _inject_artist_credits(
+        self,
+        pulse_script: str,
+        artist_credits: list[ArtistCredit],
+    ) -> str:
+        if not artist_credits:
+            return pulse_script
+
+        if re.search(r"^##\s*(Artwork|Credits)\b", pulse_script, re.IGNORECASE | re.MULTILINE):
+            return pulse_script
+
+        if re.search(r"\bArtwork\s+by\b", pulse_script, re.IGNORECASE):
+            return pulse_script
+
+        credits_by_role: dict[str, list[str]] = {}
+        for credit in artist_credits:
+            role = credit.role or "Artwork"
+            credits_by_role.setdefault(role, []).append(credit.name)
+
+        lines = ["## Artwork"]
+        for role, names in credits_by_role.items():
+            names_text = ", ".join(names)
+            if names_text:
+                lines.append(f"- **{role}:** {names_text}")
+
+        if len(lines) == 1:
+            return pulse_script
+
+        section = "\n\n" + "\n".join(lines) + "\n"
+
+        if "=== ENTITY:" in pulse_script:
+            main, entity_block = pulse_script.split("=== ENTITY:", 1)
+            main = main.rstrip()
+            return f"{main}{section}\n=== ENTITY:{entity_block}"
+
+        return pulse_script.rstrip() + section
+
     async def _store_compilation(
         self,
         *,
         poster_id: str,
         pulse_script: str,
         region: str | None,
+        artist_credits: list[ArtistCredit],
     ) -> None:
         search_blob = extract_search_blob(pulse_script, region=region)
         await self.repository.store_compilation_result(
@@ -333,6 +375,7 @@ class PulseScriptCompiler:
             search_blob,
             status="compiled",
         )
+        await self.repository.store_artist_credits(poster_id, artist_credits)
 
     async def compile(
         self,
@@ -388,6 +431,7 @@ class PulseScriptCompiler:
             # Build the full prompt
             full_prompt = self._build_prompt(context_doc)
             headliner_spotify_url = self._extract_headliner_spotify_url(context_doc)
+            artist_credits = extract_artist_credits(context_doc)
 
             # Call LLM
             pulse_script = await self._call_compiler_llm(
@@ -399,6 +443,7 @@ class PulseScriptCompiler:
                 pulse_script,
                 headliner_spotify_url,
             )
+            pulse_script = self._inject_artist_credits(pulse_script, artist_credits)
 
             if not pulse_script or not pulse_script.strip():
                 return CompilationResult.create_failure(
@@ -414,6 +459,7 @@ class PulseScriptCompiler:
                 poster_id=poster_id,
                 pulse_script=pulse_script,
                 region=region,
+                artist_credits=artist_credits,
             )
 
             processing_time = time.time() - start_time

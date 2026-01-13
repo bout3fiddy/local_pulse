@@ -32,8 +32,17 @@ def db() -> Database:
     database = Database()
     database.pool = MagicMock()
     database._visual_test_mode = False
-    database._event_queries = MagicMock()
+    event_queries = MagicMock()
+    event_queries.fetch_curators_for_posters = AsyncMock(return_value=[])
+    event_queries.fetch_curators_for_poster = AsyncMock(return_value=[])
+    event_queries.fetch_artist_credits_for_posters = AsyncMock(return_value=[])
+    event_queries.fetch_artist_credits_for_poster = AsyncMock(return_value=[])
+    database._event_queries = event_queries
     database._poster_repo = MagicMock()
+    poster_media_repo = MagicMock()
+    poster_media_repo.fetch_for_posters = AsyncMock(return_value=[])
+    poster_media_repo.fetch_for_poster = AsyncMock(return_value=[])
+    database._poster_media_repo = poster_media_repo
     database._like_repo = MagicMock()
     database._profile_repo = MagicMock()
     database._consent_repo = MagicMock()
@@ -65,6 +74,7 @@ def test_initialize_repositories_sets_instances() -> None:
 
     assert database._event_queries is not None
     assert database._poster_repo is not None
+    assert database._poster_media_repo is not None
     assert database._like_repo is not None
     assert database._profile_repo is not None
     assert database._consent_repo is not None
@@ -76,6 +86,7 @@ def test_ensure_repositories_initializes_missing() -> None:
     database.pool = MagicMock()
     database._event_queries = None
     database._poster_repo = None
+    database._poster_media_repo = None
     database._like_repo = None
     database._profile_repo = None
     database._consent_repo = None
@@ -577,6 +588,7 @@ async def test_disconnect_resets_repositories() -> None:
     database.pool = pool
     database._event_queries = object()
     database._poster_repo = object()
+    database._poster_media_repo = object()
     database._like_repo = object()
     database._profile_repo = object()
     database._consent_repo = object()
@@ -587,6 +599,7 @@ async def test_disconnect_resets_repositories() -> None:
     assert pool.closed is True
     assert database.pool is None
     assert database._event_queries is None
+    assert database._poster_media_repo is None
 
 
 @pytest.mark.asyncio
@@ -605,12 +618,22 @@ async def test_get_events_batch_limits_to_ten(monkeypatch: pytest.MonkeyPatch) -
     event_queries = MagicMock()
     event_queries.fetch_poster_rows_batch = AsyncMock(return_value=poster_rows[:10])
     event_queries.fetch_entity_rows_batch = AsyncMock(return_value=entity_rows)
+    event_queries.fetch_curators_for_posters = AsyncMock(return_value=[])
+    event_queries.fetch_artist_credits_for_posters = AsyncMock(return_value=[])
     db._event_queries = event_queries
+    poster_media_repo = MagicMock()
+    poster_media_repo.fetch_for_posters = AsyncMock(return_value=[])
+    db._poster_media_repo = poster_media_repo
 
     monkeypatch.setattr(
         database_module,
         "build_event_detail_from_search_blob",
-        lambda poster_row, entity_rows, poster_url=None: {"id": poster_row["poster_id"]},
+        lambda poster_row,
+        entity_rows,
+        poster_url=None,
+        poster_media=None,
+        curators=None,
+        artist_credits=None: {"id": poster_row["poster_id"]},
     )
 
     results = await db.get_events_batch([str(i) for i in range(12)])
@@ -631,13 +654,23 @@ async def test_get_event_detail_uses_owner_fallback(monkeypatch: pytest.MonkeyPa
         return_value={"poster_id": POSTER_ID, "file_path": "p.jpg", "search_blob": {"title": "T"}}
     )
     event_queries.fetch_entity_rows = AsyncMock(return_value=[])
+    event_queries.fetch_curators_for_poster = AsyncMock(return_value=[])
+    event_queries.fetch_artist_credits_for_poster = AsyncMock(return_value=[])
     db._event_queries = event_queries
+    poster_media_repo = MagicMock()
+    poster_media_repo.fetch_for_poster = AsyncMock(return_value=[])
+    db._poster_media_repo = poster_media_repo
     db.get_poster_url = lambda path: path
 
     monkeypatch.setattr(
         database_module,
         "build_event_detail_from_search_blob",
-        lambda poster_row, entity_rows, poster_url=None: {"id": poster_row["poster_id"]},
+        lambda poster_row,
+        entity_rows,
+        poster_url=None,
+        poster_media=None,
+        curators=None,
+        artist_credits=None: {"id": poster_row["poster_id"]},
     )
 
     result = await db.get_event_detail(POSTER_ID, owner_email=USER_EMAIL)

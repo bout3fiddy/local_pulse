@@ -261,6 +261,7 @@ async def test_get_spa_event_detail_returns_404(monkeypatch: pytest.MonkeyPatch)
 async def test_get_spa_event_detail_serializes_response(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(event_routes.db, "get_event_detail", AsyncMock(return_value={"id": "p1"}))
     monkeypatch.setattr(event_routes, "serialize_event_detail", lambda detail, log_context=None: {"pid": detail["id"]})
+    monkeypatch.setattr(event_routes, "_hydrate_curator_avatars", AsyncMock(return_value=None))
 
     response = await event_routes.get_spa_event_detail("poster-1", user_email=None)
 
@@ -293,6 +294,7 @@ async def test_get_events_batch_skips_missing_details(monkeypatch: pytest.Monkey
     monkeypatch.setattr(
         event_routes, "serialize_event_detail", lambda detail, log_context=None: {"id": detail["id"]}
     )
+    monkeypatch.setattr(event_routes, "_hydrate_curator_avatars", AsyncMock(return_value=None))
 
     request = event_routes.BatchEventsRequest(poster_ids=["poster-1", "poster-2"])
     response = await event_routes.get_events_batch(request)
