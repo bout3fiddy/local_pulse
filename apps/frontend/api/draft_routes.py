@@ -709,8 +709,10 @@ async def sync_draft_media(
     """Sync draft media ordering and primary selection."""
     user_email = _require_user_email(user)
 
-    if request.media and not any(item.is_primary for item in request.media):
-        raise HTTPException(status_code=400, detail="One primary media item is required")
+    if request.media:
+        primary_count = sum(1 for item in request.media if item.is_primary)
+        if primary_count != 1:
+            raise HTTPException(status_code=400, detail="One primary media item is required")
 
     if not db.pool:
         raise HTTPException(status_code=500, detail="Database unavailable")

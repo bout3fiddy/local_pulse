@@ -76,7 +76,7 @@ describe('PosterMediaGallery', () => {
   it('clears prefetch timeout on cleanup', () => {
     mockShouldPrefetch.mockReturnValue(true);
     vi.useFakeTimers();
-    const clearTimeoutSpy = vi.spyOn(global, 'clearTimeout');
+    const clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout');
     const originalMatchMedia = window.matchMedia;
     window.matchMedia = vi.fn().mockReturnValue({
       matches: false,
@@ -106,8 +106,8 @@ describe('PosterMediaGallery', () => {
       },
     ];
 
-    const originalIntersectionObserver = global.IntersectionObserver;
-    delete (global as { IntersectionObserver?: typeof IntersectionObserver }).IntersectionObserver;
+    const originalIntersectionObserver = globalThis.IntersectionObserver;
+    delete (globalThis as { IntersectionObserver?: typeof IntersectionObserver }).IntersectionObserver;
 
     const { unmount } = render(() => (
       <PosterMediaGallery media={media} fallbackUrl="/fallback.jpg" title="Poster" />
@@ -118,7 +118,7 @@ describe('PosterMediaGallery', () => {
     expect(clearTimeoutSpy).toHaveBeenCalled();
 
     if (originalIntersectionObserver) {
-      global.IntersectionObserver = originalIntersectionObserver;
+      globalThis.IntersectionObserver = originalIntersectionObserver;
     }
     if (originalMatchMedia) {
       window.matchMedia = originalMatchMedia;

@@ -286,6 +286,28 @@ async def test_sync_draft_media_updates_order() -> None:
 
 
 @pytest.mark.asyncio
+async def test_sync_draft_media_rejects_multiple_primary() -> None:
+    draft_id = uuid4()
+    media_id = uuid4()
+    media_id_two = uuid4()
+    request = DraftMediaSyncRequest(
+        media=[
+            {"id": media_id, "sort_order": 1, "is_primary": True},
+            {"id": media_id_two, "sort_order": 2, "is_primary": True},
+        ]
+    )
+
+    with pytest.raises(HTTPException) as exc_info:
+        await sync_draft_media(
+            draft_id=draft_id,
+            request=request,
+            user={"email": USER_EMAIL, "id": USER_ID},
+        )
+
+    assert exc_info.value.status_code == HTTPStatus.BAD_REQUEST
+
+
+@pytest.mark.asyncio
 async def test_sync_draft_media_empty_request_requires_owner() -> None:
     conn = AsyncMock()
     draft_id = uuid4()
