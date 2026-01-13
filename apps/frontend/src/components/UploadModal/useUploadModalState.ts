@@ -334,6 +334,23 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
     return { updatedMedia, primaryState, nextPrimaryId };
   };
 
+  const ensureDraftMediaPrimary = (
+    media: UploadMediaItem[],
+    primaryMediaId: string | null
+  ): { updatedMedia: UploadMediaItem[]; primaryState: Pick<UploadState, 'primaryMediaId' | 'file' | 'previewUrl' | 'imageStoragePath'> } => {
+    const syncable = media.filter((item) => item.draftMediaId);
+    if (syncable.length === 0 || syncable.some((item) => item.isPrimary)) {
+      return { updatedMedia: media, primaryState: buildPrimaryState(media, primaryMediaId) };
+    }
+
+    const fallbackId = syncable[0].id;
+    const updatedMedia = media.map((item) => ({
+      ...item,
+      isPrimary: item.id === fallbackId,
+    }));
+    return { updatedMedia, primaryState: buildPrimaryState(updatedMedia, fallbackId) };
+  };
+
   const handleFilesAdded = (files: File[]) => {
     const current = state();
     const selectionError = validateMediaSelection(
@@ -712,13 +729,18 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
       current.primaryMediaId
     );
 
+    const { updatedMedia: syncMedia, primaryState: syncPrimaryState } = ensureDraftMediaPrimary(
+      normalizedMedia,
+      primaryState.primaryMediaId
+    );
+
     setState((prev) => ({
       ...prev,
-      media: normalizedMedia,
-      ...primaryState,
+      media: syncMedia,
+      ...syncPrimaryState,
     }));
 
-    const syncPayload = normalizedMedia
+    const syncPayload = syncMedia
       .filter((item) => item.draftMediaId)
       .map((item) => ({
         id: item.draftMediaId as string,

@@ -14,13 +14,11 @@ const PREFETCH_IDLE_TIMEOUT_MS = 2000;
 const PREFETCH_FALLBACK_DELAY_MS = 600;
 
 function sortMedia(media: PosterMedia[]): PosterMedia[] {
-  const images = media
-    .filter((item) => item.media_type === 'image')
-    .sort((a, b) => a.sort_order - b.sort_order);
-  const videos = media
-    .filter((item) => item.media_type === 'video')
-    .sort((a, b) => a.sort_order - b.sort_order);
-  return [...images, ...videos];
+  return [...media].sort((a, b) => {
+    const order = a.sort_order - b.sort_order;
+    if (order !== 0) return order;
+    return a.id.localeCompare(b.id);
+  });
 }
 
 function PosterMediaGallery(props: PosterMediaGalleryProps) {

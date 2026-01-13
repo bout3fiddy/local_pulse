@@ -843,6 +843,61 @@ describe('useUploadModalState', () => {
     });
   });
 
+  it('promotes a sync primary when legacy media has no draft id', async () => {
+    uploadDraftMediaMock.mockResolvedValueOnce({
+      id: 'draft-media-1',
+      draft_id: 'draft-1',
+      media_type: 'image',
+      storage_path: 'storage/new.jpg',
+      preview_path: null,
+      sort_order: 1,
+      is_primary: false,
+      media_url: null,
+      preview_url: null,
+    });
+
+    await createRoot(async (dispose) => {
+      const state = useUploadModalState({ open: true, onOpenChange: vi.fn() });
+      const file = new File(['image'], 'poster.png', { type: 'image/png' });
+      const legacyItem: UploadMediaItem = {
+        id: 'legacy-1',
+        file: null,
+        previewUrl: 'legacy',
+        storagePath: 'storage/legacy.jpg',
+        mediaType: 'image',
+        sortOrder: 0,
+        isPrimary: true,
+        draftMediaId: null,
+      };
+      const newItem: UploadMediaItem = {
+        id: 'new-1',
+        file,
+        previewUrl: 'blob:new',
+        storagePath: null,
+        mediaType: 'image',
+        sortOrder: 1,
+        isPrimary: false,
+        draftMediaId: null,
+      };
+
+      state.handleUpdate({
+        draftId: 'draft-1',
+        primaryMediaId: legacyItem.id,
+        imageStoragePath: legacyItem.storagePath,
+        media: [legacyItem, newItem],
+      });
+
+      await state.handlePersistDraftMedia('draft-1');
+
+      expect(syncDraftMediaMock).toHaveBeenCalledWith('draft-1', [
+        { id: 'draft-media-1', sort_order: 1, is_primary: true },
+      ]);
+      expect(state.state().primaryMediaId).toBe('new-1');
+
+      dispose();
+    });
+  });
+
   it('starts processing and background upload on success', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,

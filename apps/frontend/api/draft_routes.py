@@ -267,7 +267,6 @@ async def _build_signed_media_url(path: str | None) -> str | None:
             log_message="Failed to create signed draft media URL",
             detail="Failed to create signed media URL",
         )
-    return None
 
 
 async def _serialize_draft_media_row(row: dict[str, Any]) -> dict[str, Any]:
