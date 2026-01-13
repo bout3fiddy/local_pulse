@@ -4,8 +4,15 @@
     inset: 0;
     background: var(--color-modal-backdrop);
     backdrop-filter: blur(var(--modal-backdrop-blur));
-    animation: fade-in var(--duration-normal) var(--ease-smooth);
     z-index: var(--z-modal);
+  }
+
+  .modal-overlay[data-expanded] {
+    animation: modal-overlay-in var(--duration-normal) var(--ease-smooth);
+  }
+
+  .modal-overlay[data-closed] {
+    animation: modal-overlay-out var(--duration-fast) var(--ease-smooth);
   }
 
   .modal-overlay--dark {
@@ -27,6 +34,15 @@
     position: relative;
     width: 100%;
     max-height: 90vh;
+    box-shadow: var(--modal-shadow);
+  }
+
+  .modal-content[data-expanded] {
+    animation: modal-content-in var(--duration-normal) var(--ease-smooth);
+  }
+
+  .modal-content[data-closed] {
+    animation: modal-content-out var(--duration-fast) var(--ease-smooth);
   }
 
   .modal-content--fullscreen {
@@ -37,5 +53,51 @@
     border-radius: 0;
     border: none;
     box-shadow: none;
+  }
+
+  .modal-content--sheet {
+    width: min(100%, 640px);
+  }
+
+  .modal-sheet-handle {
+    display: none;
+    width: 36px;
+    height: 4px;
+    margin: 0 auto 12px;
+    border-radius: var(--radius-full);
+    background: var(--color-border);
+  }
+
+  @media (max-width: 640px) {
+    .modal-content--sheet {
+      width: 100%;
+      max-width: 100%;
+      align-self: flex-end;
+      border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+      max-height: 90vh;
+    }
+
+    .modal-content--sheet[data-expanded] {
+      animation: modal-sheet-in var(--duration-normal) var(--ease-smooth);
+    }
+
+    .modal-content--sheet[data-closed] {
+      animation: modal-sheet-out var(--duration-fast) var(--ease-smooth);
+    }
+
+    .modal-content--sheet .modal-sheet-handle {
+      display: block;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .modal-overlay[data-expanded],
+    .modal-overlay[data-closed],
+    .modal-content[data-expanded],
+    .modal-content[data-closed],
+    .modal-content--sheet[data-expanded],
+    .modal-content--sheet[data-closed] {
+      animation: none;
+    }
   }
 }

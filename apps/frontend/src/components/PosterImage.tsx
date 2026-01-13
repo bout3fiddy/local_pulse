@@ -13,6 +13,7 @@ interface PosterImageProps {
   dateBadgeSize?: 'default' | 'sm';
   showLikeButton?: boolean;
   showCityBadge?: boolean;
+  viewTransitionName?: string;
 }
 
 function PosterImage(props: PosterImageProps) {
@@ -35,6 +36,11 @@ function PosterImage(props: PosterImageProps) {
             onLoad={image.onLoad}
             onError={image.onError}
             class="poster-card-img"
+            style={
+              props.viewTransitionName
+                ? { 'view-transition-name': props.viewTransitionName }
+                : undefined
+            }
             classList={{
               'opacity-100': image.loaded(),
               'opacity-0': !image.loaded(),

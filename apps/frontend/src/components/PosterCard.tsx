@@ -56,7 +56,13 @@ function PosterCard(props: PosterCardProps) {
       data-poster-id={props.event.poster_id}
       data-slug={eventSlug()}
     >
-      <PosterImage event={props.event} dateBadgeSize="sm" showLikeButton showCityBadge={false} />
+      <PosterImage
+        event={props.event}
+        dateBadgeSize="sm"
+        showLikeButton
+        showCityBadge={false}
+        viewTransitionName={`poster-${props.event.poster_id}`}
+      />
 
       <div class="poster-card-footer">
         <Show when={eventTypeLabel() || genreTag()}>

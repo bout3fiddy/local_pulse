@@ -138,6 +138,7 @@ function ShareModal(props: ShareModalProps) {
       onOpenChange={props.onOpenChange}
       title="Share Event"
       size="md"
+      mobileSheet
     >
       <div class="share-modal-body">
         <div class="share-modal-options">

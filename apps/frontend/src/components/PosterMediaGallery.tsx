@@ -7,6 +7,7 @@ interface PosterMediaGalleryProps {
   media: PosterMedia[] | null | undefined;
   fallbackUrl: string;
   title: string;
+  viewTransitionName?: string;
 }
 
 const PREFETCH_ROOT_MARGIN = '240px';
@@ -23,6 +24,12 @@ function sortMedia(media: PosterMedia[]): PosterMedia[] {
 
 function PosterMediaGallery(props: PosterMediaGalleryProps) {
   const orderedMedia = createMemo(() => sortMedia(props.media ?? []));
+  const primaryMediaId = createMemo(() => {
+    const media = orderedMedia();
+    if (media.length === 0) return null;
+    const primary = media.find((item) => item.is_primary);
+    return primary?.id ?? media[0]?.id ?? null;
+  });
   const [shouldLoadVideo, setShouldLoadVideo] = createSignal(false);
   let containerRef: HTMLDivElement | undefined;
   let fallbackTimeout: ReturnType<typeof setTimeout> | null = null;
@@ -117,12 +124,22 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
             class="poster-media-item-image"
             loading="lazy"
             decoding="async"
+            style={
+              props.viewTransitionName
+                ? { 'view-transition-name': props.viewTransitionName }
+                : undefined
+            }
           />
         }
       >
         <div class="poster-media-track">
           <For each={orderedMedia()}>
             {(item) => {
+              const isPrimary = () => primaryMediaId() === item.id;
+              const transitionStyle = () =>
+                isPrimary() && props.viewTransitionName
+                  ? { 'view-transition-name': props.viewTransitionName }
+                  : undefined;
               if (item.media_type === 'video') {
                 const preview = item.preview_url ?? props.fallbackUrl;
                 const videoUrl = item.media_url ?? '';
@@ -137,6 +154,7 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
                           class="poster-media-item-image"
                           loading="lazy"
                           decoding="async"
+                          style={transitionStyle()}
                         />
                       }
                     >
@@ -166,6 +184,7 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
                     class="poster-media-item-image"
                     loading="lazy"
                     decoding="async"
+                    style={transitionStyle()}
                   />
                 </div>
               );

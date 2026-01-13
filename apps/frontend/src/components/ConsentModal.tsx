@@ -41,6 +41,7 @@ function ConsentModal(props: ConsentModalProps) {
       description={CONSENT_COPY}
       size="md"
       scrollable
+      mobileSheet
       footer={(
         <div class="consent-actions">
           <button

@@ -296,7 +296,7 @@
     background: var(--color-bg-primary);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-soft-lg);
+    box-shadow: var(--modal-shadow);
     overflow: hidden;
   }
 

@@ -303,6 +303,7 @@ function EventExpansion(props: EventExpansionProps) {
               media={resolvedPosterMedia()}
               fallbackUrl={resolvedPosterUrl()}
               title={resolvedTitle()}
+              viewTransitionName={`poster-${props.event.poster_id}`}
             />
 
             <DateBadge datetime={resolvedEventDatetime()} datetimes={resolvedEventDatetimes()} />

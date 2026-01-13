@@ -1,4 +1,4 @@
-import { batch, createEffect, createMemo, createSignal } from 'solid-js';
+import { batch, createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
 import { Button, IconButton } from '@/components/ui';
 import { toggleLike } from '@/lib/api/likes';
 import { getAccessToken, useAuth } from '@/stores/auth';
@@ -38,6 +38,8 @@ function LikeButton(props: LikeButtonProps) {
   const [isSaving, setIsSaving] = createSignal(false);
   const [showAuthModal, setShowAuthModal] = createSignal(false);
   const [lastFetchToken, setLastFetchToken] = createSignal<string | null | undefined>(undefined);
+  const [isAnimating, setIsAnimating] = createSignal(false);
+  let animationTimeout: ReturnType<typeof setTimeout> | null = null;
 
   const storedLikeState = createMemo(() => getLikeState(props.posterId));
   const isLiked = createMemo(() => storedLikeState()?.liked ?? false);
@@ -64,7 +66,22 @@ function LikeButton(props: LikeButtonProps) {
     batch(() => {
       setLikeState(props.posterId, { liked: nextLiked, count: optimisticCount });
       setIsSaving(true);
+      if (nextLiked) {
+        setIsAnimating(true);
+      }
     });
+
+    if (nextLiked) {
+      if (animationTimeout) {
+        clearTimeout(animationTimeout);
+      }
+      animationTimeout = setTimeout(() => {
+        setIsAnimating(false);
+        animationTimeout = null;
+      }, 260);
+    } else {
+      setIsAnimating(false);
+    }
 
     try {
       const response = await toggleLike(props.posterId, token);
@@ -113,6 +130,21 @@ function LikeButton(props: LikeButtonProps) {
   const isIconOnly = () => props.variant === 'icon-only';
   const iconClass = () => (isIconOnly() ? 'size-[1.375rem]' : undefined);
   const buttonLabel = () => (isLiked() ? 'Unlike event' : 'Like event');
+  const heartClass = () =>
+    [
+      'like-button-heart',
+      iconClass(),
+      isAnimating() ? 'like-button-heart--pop' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+  onCleanup(() => {
+    if (animationTimeout) {
+      clearTimeout(animationTimeout);
+      animationTimeout = null;
+    }
+  });
 
   return (
     <>
@@ -125,7 +157,7 @@ function LikeButton(props: LikeButtonProps) {
           aria-pressed={isLiked()}
           disabled={isSaving()}
         >
-          <HeartIcon filled={isLiked()} class={iconClass()} />
+          <HeartIcon filled={isLiked()} class={heartClass()} />
         </IconButton>
       ) : (
         <Button
@@ -136,7 +168,7 @@ function LikeButton(props: LikeButtonProps) {
           aria-pressed={isLiked()}
           disabled={isSaving()}
         >
-          <HeartIcon filled={isLiked()} class={iconClass()} />
+          <HeartIcon filled={isLiked()} class={heartClass()} />
           <span>LIKE</span>
         </Button>
       )}

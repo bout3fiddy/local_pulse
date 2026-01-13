@@ -19,6 +19,7 @@ function AuthModal(props: AuthModalProps) {
       titleSuffix={props.titleSuffix}
       description={props.description}
       size="md"
+      mobileSheet
     >
       <AuthPanel variant={props.variant} />
     </BaseModal>

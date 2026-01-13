@@ -22,6 +22,28 @@ export function useEventExpansion(events: () => EventSummary[]): EventExpansionS
   const [expandedEvent, setExpandedEvent] = createSignal<EventSummary | null>(null);
   const [hash, setHash] = createSignal(getUrlHash());
 
+  const startViewTransition = (update: () => void) => {
+    if (typeof document === 'undefined' || typeof window === 'undefined') {
+      update();
+      return;
+    }
+    if (typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      update();
+      return;
+    }
+    const doc = document as Document & {
+      startViewTransition?: (callback: () => void) => void;
+    };
+    if (!doc.startViewTransition) {
+      update();
+      return;
+    }
+    doc.startViewTransition(() => {
+      update();
+    });
+  };
+
   const resolvedEvent = createMemo(() => {
     const currentHash = hash();
     if (!currentHash) return null;
@@ -87,13 +109,17 @@ export function useEventExpansion(events: () => EventSummary[]): EventExpansionS
   });
 
   const handleEventClick = (event: EventSummary) => {
-    setExpandedEvent(event);
-    openEventHash(createEventSlug(event));
+    startViewTransition(() => {
+      setExpandedEvent(event);
+      openEventHash(createEventSlug(event));
+    });
   };
 
   const handleCloseExpansion = () => {
-    setExpandedEvent(null);
-    closeEventHash();
+    startViewTransition(() => {
+      setExpandedEvent(null);
+      closeEventHash();
+    });
   };
 
   return {

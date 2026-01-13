@@ -30,7 +30,7 @@ function UploadModal(props: UploadModalProps) {
             open={props.open}
             onOpenChange={modal.handleOpenChange}
             overlayClass="modal-overlay modal-overlay--dark"
-            contentClass="modal-content w-full max-w-4xl h-[85vh] max-h-[700px] border border-border bg-bg-primary shadow-soft-lg rounded flex flex-col overflow-hidden"
+            contentClass="modal-content w-full max-w-4xl h-[85vh] max-h-[700px] border border-border bg-bg-primary rounded flex flex-col overflow-hidden"
           >
             <UploadModalHeader onClose={modal.handleClose} />
 
