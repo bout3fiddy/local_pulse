@@ -1,9 +1,10 @@
-# Pre-commit Security Configuration for Local Pulse
+# Prek hook configuration for Local Pulse (pre-commit compatible)
 # Multi-tool security stack: secrets + SAST + IaC + containers
 #
-# Install: pip install pre-commit && pre-commit install
-# Run all: pre-commit run --all-files
-# Update:  pre-commit autoupdate
+# Install hooks: prek install -f
+# Run all: prek run --all-files
+# Update:  prek auto-update
+# NOTE: pre-commit is deprecated in this repo; use prek instead.
 
 default_stages: [pre-commit]
 fail_fast: false
