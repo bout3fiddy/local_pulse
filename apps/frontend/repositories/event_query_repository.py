@@ -10,7 +10,7 @@ from apps.frontend.constants import (
     MAX_FILTER_POSTERS,
     TEXT_SEARCH_CONFIG,
 )
-from apps.shared.constants import MAX_ARTIST_CREDITS_PER_POSTER, MAX_CURATORS_PER_POSTER
+from apps.shared.constants import MAX_ARTIST_CREDITS_PER_POSTER
 
 FETCH_EVENT_ROWS_QUERY = """
     SELECT
@@ -164,9 +164,13 @@ class EventQueryRepository:
                 p.website_url, p.website_source,
                 p.user_provided_urls, p.ticketing_url,
                 p.enriched_at, p.uploaded_by,
+                up.id AS curator_id,
+                up.display_name AS curator_display_name,
+                up.avatar_url AS curator_avatar_url,
                 p.compiled_pulse_script,
                 p.search_blob
             FROM posters p
+            LEFT JOIN user_profiles up ON up.email = p.uploaded_by
             LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
             WHERE p.poster_id = $1
                 AND p.status IN ('enriched', 'compiled')
@@ -192,9 +196,13 @@ class EventQueryRepository:
                 p.website_url, p.website_source,
                 p.user_provided_urls, p.ticketing_url,
                 p.enriched_at, p.uploaded_by,
+                up.id AS curator_id,
+                up.display_name AS curator_display_name,
+                up.avatar_url AS curator_avatar_url,
                 p.compiled_pulse_script,
                 p.search_blob
             FROM posters p
+            LEFT JOIN user_profiles up ON up.email = p.uploaded_by
             LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
             WHERE p.poster_id = $1
                 AND p.uploaded_by = $2
@@ -204,67 +212,6 @@ class EventQueryRepository:
         """
         async with self._pool.acquire() as conn:
             return await conn.fetchrow(query, poster_id, owner_email)
-
-    async def fetch_curators_for_poster(
-        self,
-        poster_id: str,
-        *,
-        limit: int = MAX_CURATORS_PER_POSTER,
-    ) -> list[asyncpg.Record]:
-        query = """
-            SELECT
-                pc.poster_id,
-                pc.curator_email,
-                up.id AS curator_id,
-                up.display_name,
-                up.avatar_url,
-                pc.created_at
-            FROM poster_curators pc
-            LEFT JOIN user_profiles up ON up.email = pc.curator_email
-            WHERE pc.poster_id = $1
-            ORDER BY pc.created_at ASC
-            LIMIT $2
-        """
-        async with self._pool.acquire() as conn:
-            return await conn.fetch(query, poster_id, limit)
-
-    async def fetch_curators_for_posters(
-        self,
-        poster_ids: list[str],
-        *,
-        limit_per_poster: int = MAX_CURATORS_PER_POSTER,
-    ) -> list[asyncpg.Record]:
-        if not poster_ids:
-            return []
-
-        max_rows = limit_per_poster * len(poster_ids)
-        query = """
-            SELECT
-                poster_id,
-                curator_email,
-                curator_id,
-                display_name,
-                avatar_url,
-                created_at
-            FROM (
-                SELECT
-                    pc.poster_id,
-                    pc.curator_email,
-                    up.id AS curator_id,
-                    up.display_name,
-                    up.avatar_url,
-                    pc.created_at,
-                    ROW_NUMBER() OVER (PARTITION BY pc.poster_id ORDER BY pc.created_at ASC) AS row_num
-                FROM poster_curators pc
-                LEFT JOIN user_profiles up ON up.email = pc.curator_email
-                WHERE pc.poster_id = ANY($1::uuid[])
-            ) ranked
-            WHERE row_num <= $2
-            ORDER BY poster_id, row_num
-            LIMIT $3
-        """
-        async with self._pool.acquire() as conn:
-            return await conn.fetch(query, poster_ids, limit_per_poster, max_rows)
 
     async def fetch_artist_credits_for_poster(
         self,
@@ -341,8 +288,7 @@ class EventQueryRepository:
                 v.rejection_reason,
                 v.rejection_details
             FROM posters p
-            JOIN poster_curators pc ON pc.poster_id = p.poster_id
-            JOIN user_profiles up ON up.email = pc.curator_email
+            JOIN user_profiles up ON up.email = p.uploaded_by
             LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
             WHERE up.id = $1
                 AND p.status = 'compiled'
@@ -440,9 +386,13 @@ class EventQueryRepository:
                 p.website_url, p.website_source,
                 p.user_provided_urls, p.ticketing_url,
                 p.enriched_at, p.uploaded_by,
+                up.id AS curator_id,
+                up.display_name AS curator_display_name,
+                up.avatar_url AS curator_avatar_url,
                 p.compiled_pulse_script,
                 p.search_blob
             FROM posters p
+            LEFT JOIN user_profiles up ON up.email = p.uploaded_by
             LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
             WHERE p.poster_id = ANY($1)
                 AND p.status IN ('enriched', 'compiled')

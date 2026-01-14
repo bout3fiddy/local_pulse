@@ -250,7 +250,7 @@ class Poster(BaseModel):
     enriched_at: datetime | None = None
     uploaded_by: str | None = None
     compiled_pulse_script: str | None = None
-    curators: list[CuratorProfile] = Field(default_factory=list)
+    curator: CuratorProfile | None = None
     artist_credits: list[ArtistCredit] = Field(default_factory=list)
 
 

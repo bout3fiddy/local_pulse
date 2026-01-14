@@ -33,8 +33,6 @@ def db() -> Database:
     database.pool = MagicMock()
     database._visual_test_mode = False
     event_queries = MagicMock()
-    event_queries.fetch_curators_for_posters = AsyncMock(return_value=[])
-    event_queries.fetch_curators_for_poster = AsyncMock(return_value=[])
     event_queries.fetch_artist_credits_for_posters = AsyncMock(return_value=[])
     event_queries.fetch_artist_credits_for_poster = AsyncMock(return_value=[])
     database._event_queries = event_queries
@@ -661,7 +659,6 @@ async def test_get_events_batch_limits_to_ten(monkeypatch: pytest.MonkeyPatch) -
     event_queries = MagicMock()
     event_queries.fetch_poster_rows_batch = AsyncMock(return_value=poster_rows[:10])
     event_queries.fetch_entity_rows_batch = AsyncMock(return_value=entity_rows)
-    event_queries.fetch_curators_for_posters = AsyncMock(return_value=[])
     event_queries.fetch_artist_credits_for_posters = AsyncMock(return_value=[])
     db._event_queries = event_queries
     poster_media_repo = MagicMock()
@@ -675,7 +672,7 @@ async def test_get_events_batch_limits_to_ten(monkeypatch: pytest.MonkeyPatch) -
         entity_rows,
         poster_url=None,
         poster_media=None,
-        curators=None,
+        curator=None,
         artist_credits=None: {"id": poster_row["poster_id"]},
     )
 
@@ -697,7 +694,6 @@ async def test_get_event_detail_uses_owner_fallback(monkeypatch: pytest.MonkeyPa
         return_value={"poster_id": POSTER_ID, "file_path": "p.jpg", "search_blob": {"title": "T"}}
     )
     event_queries.fetch_entity_rows = AsyncMock(return_value=[])
-    event_queries.fetch_curators_for_poster = AsyncMock(return_value=[])
     event_queries.fetch_artist_credits_for_poster = AsyncMock(return_value=[])
     db._event_queries = event_queries
     poster_media_repo = MagicMock()
@@ -712,7 +708,7 @@ async def test_get_event_detail_uses_owner_fallback(monkeypatch: pytest.MonkeyPa
         entity_rows,
         poster_url=None,
         poster_media=None,
-        curators=None,
+        curator=None,
         artist_credits=None: {"id": poster_row["poster_id"]},
     )
 

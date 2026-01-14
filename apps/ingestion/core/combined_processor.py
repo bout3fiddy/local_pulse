@@ -124,7 +124,7 @@ class CombinedProcessor:
 
             duplicate = self._resolve_duplicate(model_result.similar_posters)
             if duplicate:
-                return await self._handle_duplicate(duplicate, start_time, ingestion_metadata)
+                return await self._handle_duplicate(duplicate, start_time)
 
             content_hash = self._hash_content(content_bytes)
             stored_path = await self.storage_writer.store(image_path, content_hash)
@@ -145,9 +145,6 @@ class CombinedProcessor:
 
             poster_id = insert_result.poster_id
             if insert_result.should_skip_enrichment:
-                await self.poster_repository.merge_metadata_if_missing(
-                    poster_id, ingestion_metadata
-                )
                 return await self._handle_hash_duplicate(
                     poster_id,
                     insert_result.status,
@@ -206,11 +203,9 @@ class CombinedProcessor:
         self,
         duplicate: DuplicateMatch,
         start_time: float,
-        metadata: IngestionMetadata,
     ) -> ProcessingResult:
         poster_url = await self.poster_repository.get_public_url(duplicate.poster_id)
         existing_event_url = f"{settings.site_url}/event/{duplicate.poster_id}/"
-        await self.poster_repository.merge_metadata_if_missing(duplicate.poster_id, metadata)
 
         self.stats["duplicates_found"] += 1
         self.stats["total_processed"] += 1

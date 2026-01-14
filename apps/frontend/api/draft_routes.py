@@ -668,34 +668,91 @@ async def upload_draft_media(
             detail="Failed to upload draft media",
         )
 
-    async with db.pool.acquire() as conn, conn.transaction():
-        if is_primary:
-            await conn.execute(
+    async def _cleanup_orphaned_object() -> None:
+        try:
+            await delete_storage_object(settings.drafts_bucket_name, object_path)
+        except Exception as exc:
+            logger.error(
+                "Failed to delete orphaned draft media object %s: %s",
+                object_path,
+                exc,
+                exc_info=True,
+            )
+
+    try:
+        async with db.pool.acquire() as conn, conn.transaction():
+            owner = await conn.fetchval(
                 """
-                    UPDATE poster_draft_media
-                    SET is_primary = FALSE,
-                        updated_at = NOW()
-                    WHERE draft_id = $1
-                    """,
+                SELECT 1
+                FROM poster_drafts
+                WHERE id = $1
+                  AND user_email = $2
+                FOR UPDATE
+                """,
+                draft_id,
+                user_email,
+            )
+            if not owner:
+                raise HTTPException(status_code=404, detail="Draft not found")
+
+            counts = await conn.fetchrow(
+                """
+                SELECT COUNT(*) AS total,
+                       COUNT(*) FILTER (WHERE media_type = 'video') AS videos
+                FROM poster_draft_media
+                WHERE draft_id = $1
+                """,
                 draft_id,
             )
-        row = await conn.fetchrow(
-            """
-                INSERT INTO poster_draft_media (
+            total_count = int(counts["total"] or 0) if counts else 0
+            video_count = int(counts["videos"] or 0) if counts else 0
+
+            if total_count + 1 > settings.max_poster_media_files:
+                raise HTTPException(status_code=400, detail="Draft media limit reached")
+
+            if media_type == "video" and video_count + 1 > settings.max_poster_video_files:
+                raise HTTPException(status_code=400, detail="Draft video limit reached")
+
+            if is_primary:
+                await conn.execute(
+                    """
+                        UPDATE poster_draft_media
+                        SET is_primary = FALSE,
+                            updated_at = NOW()
+                        WHERE draft_id = $1
+                        """,
                     draft_id,
-                    media_type,
-                    storage_path,
-                    sort_order,
-                    is_primary
-                ) VALUES ($1, $2, $3, $4, $5)
-                RETURNING id, draft_id, media_type, storage_path, preview_path,
-                          sort_order, is_primary
-                """,
-            draft_id,
-            media_type,
-            object_path,
-            sort_order,
-            is_primary,
+                )
+            row = await conn.fetchrow(
+                """
+                    INSERT INTO poster_draft_media (
+                        draft_id,
+                        media_type,
+                        storage_path,
+                        sort_order,
+                        is_primary
+                    ) VALUES ($1, $2, $3, $4, $5)
+                    RETURNING id, draft_id, media_type, storage_path, preview_path,
+                              sort_order, is_primary
+                    """,
+                draft_id,
+                media_type,
+                object_path,
+                sort_order,
+                is_primary,
+            )
+            if not row:
+                raise HTTPException(status_code=500, detail="Failed to create draft media")
+    except HTTPException:
+        await _cleanup_orphaned_object()
+        raise
+    except Exception as exc:
+        await _cleanup_orphaned_object()
+        raise_internal_error(
+            logger=logger,
+            exc=exc,
+            log_message="Failed to insert draft media",
+            detail="Failed to upload draft media",
         )
 
     return await _serialize_draft_media_row(dict(row))

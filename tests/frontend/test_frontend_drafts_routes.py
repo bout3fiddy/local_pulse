@@ -240,6 +240,7 @@ async def test_upload_draft_media_uploads_and_returns_payload() -> None:
     conn.fetchrow.side_effect = [
         {"id": str(draft_id)},
         {"total": 0, "videos": 0},
+        {"total": 0, "videos": 0},
         {
             "id": str(uuid4()),
             "draft_id": str(draft_id),
@@ -250,6 +251,7 @@ async def test_upload_draft_media_uploads_and_returns_payload() -> None:
             "is_primary": True,
         },
     ]
+    conn.fetchval.return_value = 1
     conn.transaction = MagicMock()
     conn.transaction.return_value.__aenter__.return_value = None
     conn.transaction.return_value.__aexit__.return_value = None

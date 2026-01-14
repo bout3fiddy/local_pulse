@@ -21,6 +21,7 @@ from apps.frontend.models import CuratorProfile
 from apps.frontend.services.curator_service import resolve_curator_avatar_urls
 from apps.frontend.services.serialization_service import event_summary_to_dict
 from apps.frontend.utils.perf_logging import log_timing, log_timing_always, start_timer
+from apps.shared.constants import DEFAULT_CURATOR_DISPLAY_NAME
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -47,10 +48,10 @@ async def get_curator_profile(
 
         curator = CuratorProfile(
             curator_id=str(curator_id),
-            display_name=profile.get("display_name"),
+            display_name=profile.get("display_name") or DEFAULT_CURATOR_DISPLAY_NAME,
             avatar_url=profile.get("avatar_url"),
         )
-        await resolve_curator_avatar_urls([curator])
+        await resolve_curator_avatar_urls(curator)
 
         events_start = start_timer()
         events = await db.get_curator_events(

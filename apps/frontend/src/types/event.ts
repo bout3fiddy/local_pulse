@@ -195,7 +195,7 @@ export interface Poster {
   enriched_at: string | null;
   uploaded_by?: string | null;
   compiled_pulse_script: string | null;
-  curators?: CuratorProfile[] | null;
+  curator?: CuratorProfile | null;
   artist_credits?: ArtistCredit[] | null;
 }
 

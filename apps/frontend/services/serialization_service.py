@@ -69,10 +69,12 @@ def venue_to_dict(venue: Any) -> dict[str, Any] | None:
     return entity_to_dict(venue)
 
 
-def curator_to_dict(curator: CuratorProfile) -> dict[str, Any]:
+def curator_to_dict(curator: CuratorProfile | None) -> dict[str, Any] | None:
     """
     Convert CuratorProfile model to dict.
     """
+    if curator is None:
+        return None
     return {
         "curator_id": curator.curator_id,
         "display_name": curator.display_name,
@@ -191,7 +193,7 @@ def serialize_event_detail(
         if event_detail.poster.enriched_at
         else None,
         "compiled_pulse_script": sanitized_pulse_script,
-        "curators": [curator_to_dict(curator) for curator in event_detail.poster.curators],
+        "curator": curator_to_dict(event_detail.poster.curator),
         "artist_credits": [
             artist_credit_to_dict(credit) for credit in event_detail.poster.artist_credits
         ],

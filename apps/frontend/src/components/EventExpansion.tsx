@@ -238,14 +238,14 @@ function EventExpansion(props: EventExpansionProps) {
   });
   const resolvedPulseScript = createMemo(() => resolvedDetail()?.poster?.compiled_pulse_script);
 
-  type CuratorEntry = NonNullable<EventDetail['poster']['curators']>[number];
+  type CuratorEntry = NonNullable<EventDetail['poster']['curator']>;
   type ArtistCreditEntry = NonNullable<EventDetail['poster']['artist_credits']>[number];
 
-  const resolvedCurators = createMemo(() => {
-    const curators = resolvedDetail()?.poster?.curators ?? [];
-    return curators.filter(
-      (curator) => curator && (curator.curator_id || curator.display_name || curator.avatar_url)
-    );
+  const resolvedCurator = createMemo(() => {
+    const curator = resolvedDetail()?.poster?.curator ?? null;
+    if (!curator) return null;
+    if (!curator.curator_id && !curator.display_name && !curator.avatar_url) return null;
+    return curator;
   });
 
   const resolvedArtistCredits = createMemo(() => {
@@ -266,10 +266,11 @@ function EventExpansion(props: EventExpansionProps) {
   });
 
   const getCuratorName = (curator: CuratorEntry): string => {
-    return curator.display_name?.trim() || 'Curator';
+    return curator.display_name?.trim() || 'Anonymous';
   };
 
-  const getCuratorInitials = (curator: CuratorEntry): string => getInitials(curator.display_name);
+  const getCuratorInitials = (curator: CuratorEntry): string =>
+    getInitials(getCuratorName(curator));
 
   const resolvedTicketingUrl = createMemo(() => resolvedDetail()?.poster?.ticketing_url);
 
@@ -423,75 +424,64 @@ function EventExpansion(props: EventExpansionProps) {
               </div>
             </div>
 
-            <Show when={resolvedCurators().length || groupedArtistCredits().length}>
+            <Show when={resolvedCurator() || groupedArtistCredits().length}>
               <div class="event-credits-panel">
-                <Show when={resolvedCurators().length}>
-                  <div class="event-credit-row">
-                    <span class="event-credit-label">Curated by</span>
-                    <div class="curator-avatar-stack" role="list" aria-label="Curators">
-                      <For each={resolvedCurators()}>
-                        {(curator, index) => {
-                          const avatar = (
-                            <div
-                              class="curator-avatar curator-avatar--sm"
-                              style={{ '--stack-index': index() }}
-                              role="listitem"
-                              aria-label={getCuratorName(curator)}
-                              title={getCuratorName(curator)}
-                            >
-                              <Show
-                                when={curator.avatar_url}
-                                fallback={
-                                  <span class="curator-avatar-fallback">
-                                    {getCuratorInitials(curator)}
-                                  </span>
-                                }
-                              >
-                                <img
-                                  src={curator.avatar_url!}
-                                  alt={getCuratorName(curator)}
-                                  class="curator-avatar-image"
-                                  loading="lazy"
-                                />
-                              </Show>
-                            </div>
-                          );
-
-                          if (curator.curator_id) {
-                            return (
-                              <a
-                                href={`/curators/${curator.curator_id}`}
-                                class="curator-avatar-link"
-                              >
-                                {avatar}
-                              </a>
-                            );
+                <Show when={resolvedCurator()} keyed>
+                  {(curator) => {
+                    const avatar = (
+                      <div
+                        class="curator-avatar curator-avatar--sm"
+                        role="listitem"
+                        aria-label={getCuratorName(curator)}
+                        title={getCuratorName(curator)}
+                      >
+                        <Show
+                          when={curator.avatar_url}
+                          fallback={
+                            <span class="curator-avatar-fallback">
+                              {getCuratorInitials(curator)}
+                            </span>
                           }
+                        >
+                          <img
+                            src={curator.avatar_url!}
+                            alt={getCuratorName(curator)}
+                            class="curator-avatar-image"
+                            loading="lazy"
+                          />
+                        </Show>
+                      </div>
+                    );
 
-                          return avatar;
-                        }}
-                      </For>
-                    </div>
-                    <div class="event-credit-names">
-                      <For each={resolvedCurators()}>
-                        {(curator, index) => (
-                          <>
-                            <Show when={index() > 0}>
-                              <span class="event-credit-separator">/</span>
-                            </Show>
-                            <Show
-                              when={curator.curator_id}
-                              fallback={<span>{getCuratorName(curator)}</span>}
+                    return (
+                      <div class="event-credit-row">
+                        <span class="event-credit-label">Curated by</span>
+                        <div class="curator-avatar-stack" role="list" aria-label="Curator">
+                          <Show
+                            when={curator.curator_id}
+                            fallback={avatar}
+                          >
+                            <a
+                              href={`/curators/${curator.curator_id}`}
+                              class="curator-avatar-link"
                             >
-                              <a href={`/curators/${curator.curator_id}`} class="event-credit-link">
-                                {getCuratorName(curator)}
-                              </a>
-                            </Show>
-                          </>
-                        )}
-                      </For>
-                    </div>
-                  </div>
+                              {avatar}
+                            </a>
+                          </Show>
+                        </div>
+                        <div class="event-credit-names">
+                          <Show
+                            when={curator.curator_id}
+                            fallback={<span>{getCuratorName(curator)}</span>}
+                          >
+                            <a href={`/curators/${curator.curator_id}`} class="event-credit-link">
+                              {getCuratorName(curator)}
+                            </a>
+                          </Show>
+                        </div>
+                      </div>
+                    );
+                  }}
                 </Show>
                 <Show when={groupedArtistCredits().length}>
                   <div class="event-credit-row event-credit-row--stacked">

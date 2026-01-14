@@ -153,6 +153,7 @@ async def test_process_image_returns_existing_on_duplicate(
     assert result.poster_id == "dup-123"
     assert result.duplicate_similarity == 0.98
     assert result.existing_event_url == f"{settings.site_url}/event/dup-123/"
+    processor.poster_repository.merge_metadata_if_missing.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -206,7 +207,7 @@ async def test_process_image_skips_enrichment_on_hash_duplicate(
     assert result.is_duplicate is True
     assert result.poster_id == "poster-123"
     processor.enrichment_trigger.trigger.assert_not_called()
-    processor.poster_repository.merge_metadata_if_missing.assert_awaited_once()
+    processor.poster_repository.merge_metadata_if_missing.assert_not_called()
 
 
 def test_get_stats_returns_copy(processor: CombinedProcessor) -> None:

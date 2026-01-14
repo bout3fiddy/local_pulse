@@ -204,7 +204,7 @@ def _paginate_events(events: list[EventSummary], limit: int) -> tuple[list[Event
 
 
 async def _hydrate_curator_avatars(event_detail: EventDetail) -> None:
-    await resolve_curator_avatar_urls(event_detail.poster.curators)
+    await resolve_curator_avatar_urls(event_detail.poster.curator)
 
 
 def _build_telemetry_payload(

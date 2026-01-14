@@ -44,9 +44,9 @@ from apps.frontend.utils.search_blob import (
     parse_event_datetimes,
 )
 from apps.shared.constants import (
+    DEFAULT_CURATOR_DISPLAY_NAME,
     DRAFT_STATUS_READY,
     MAX_ARTIST_CREDITS_PER_POSTER,
-    MAX_CURATORS_PER_POSTER,
 )
 from apps.shared.database import DatabasePool
 
@@ -64,21 +64,20 @@ def _group_entities_by_poster(
     return entities_by_poster
 
 
-def _group_curators_by_poster(
-    curator_rows: list[asyncpg.Record],
-) -> dict[str, list[CuratorProfile]]:
-    curators_by_poster: dict[str, list[CuratorProfile]] = {}
-    for row in curator_rows:
-        poster_id = str(row["poster_id"])
-        curator_id = row.get("curator_id")
-        curators_by_poster.setdefault(poster_id, []).append(
-            CuratorProfile(
-                curator_id=str(curator_id) if curator_id else None,
-                display_name=row.get("display_name"),
-                avatar_url=row.get("avatar_url"),
-            )
-        )
-    return curators_by_poster
+def _build_curator_from_row(row: asyncpg.Record) -> CuratorProfile | None:
+    uploaded_by = row.get("uploaded_by")
+    curator_id = row.get("curator_id")
+    display_name = row.get("curator_display_name")
+    avatar_url = row.get("curator_avatar_url")
+
+    if not uploaded_by and not curator_id and not display_name and not avatar_url:
+        return None
+
+    return CuratorProfile(
+        curator_id=str(curator_id) if curator_id else None,
+        display_name=display_name or DEFAULT_CURATOR_DISPLAY_NAME,
+        avatar_url=avatar_url,
+    )
 
 
 def _group_artist_credits_by_poster(
@@ -507,10 +506,6 @@ class Database:
         entity_start = start_timer()
         entity_rows = await self._event_queries.fetch_entity_rows(poster_id)  # type: ignore[union-attr]
         log_timing(logger=logger, label="db.events.detail.entity_rows", start=entity_start)
-        curator_rows = await self._event_queries.fetch_curators_for_poster(  # type: ignore[union-attr]
-            poster_id,
-            limit=MAX_CURATORS_PER_POSTER,
-        )
         artist_credit_rows = await self._event_queries.fetch_artist_credits_for_poster(  # type: ignore[union-attr]
             poster_id,
             limit=MAX_ARTIST_CREDITS_PER_POSTER,
@@ -519,7 +514,7 @@ class Database:
             poster_id,
             limit=settings.max_poster_media_files,
         )
-        curators = _group_curators_by_poster(curator_rows).get(poster_id, [])
+        curator = _build_curator_from_row(poster_row)
         artist_credits = _group_artist_credits_by_poster(artist_credit_rows).get(poster_id, [])
         poster_media = _group_media_by_poster(media_rows).get(poster_id, [])
         poster_url = self.get_poster_url(poster_row["file_path"])
@@ -527,7 +522,7 @@ class Database:
             poster_row,
             entity_rows,
             poster_url=poster_url,
-            curators=curators,
+            curator=curator,
             artist_credits=artist_credits,
             poster_media=poster_media,
         )
@@ -564,11 +559,6 @@ class Database:
         )
         log_timing(logger=logger, label="db.events.batch.entity_rows", start=entity_rows_start)
         entities_by_poster = _group_entities_by_poster(entity_rows)
-        curator_rows = await self._event_queries.fetch_curators_for_posters(  # type: ignore[union-attr]
-            found_poster_ids,
-            limit_per_poster=MAX_CURATORS_PER_POSTER,
-        )
-        curator_map = _group_curators_by_poster(curator_rows)
         artist_credit_rows = await self._event_queries.fetch_artist_credits_for_posters(  # type: ignore[union-attr]
             found_poster_ids,
             limit_per_poster=MAX_ARTIST_CREDITS_PER_POSTER,
@@ -584,7 +574,7 @@ class Database:
         for poster_row in poster_rows:
             poster_id = str(poster_row["poster_id"])
             entity_list = entities_by_poster.get(poster_id, [])
-            curators = curator_map.get(poster_id, [])
+            curator = _build_curator_from_row(poster_row)
             artist_credits = artist_credit_map.get(poster_id, [])
             poster_media = media_map.get(poster_id, [])
             poster_url = self.get_poster_url(poster_row["file_path"])
@@ -592,7 +582,7 @@ class Database:
                 poster_row,
                 entity_list,
                 poster_url=poster_url,
-                curators=curators,
+                curator=curator,
                 artist_credits=artist_credits,
                 poster_media=poster_media,
             )
