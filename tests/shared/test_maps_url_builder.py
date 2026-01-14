@@ -2,12 +2,12 @@
 
 from urllib.parse import quote_plus
 
-from apps.shared.constants import GOOGLE_MAPS_SEARCH_BASE
 from apps.shared.maps_url_builder import build_google_maps_url
+from apps.shared.settings import settings
 
 
 def test_build_google_maps_url_with_place_id_and_address() -> None:
-    base = GOOGLE_MAPS_SEARCH_BASE.rstrip("/")
+    base = settings.google_maps_search_base_url.rstrip("/")
     url = build_google_maps_url("Venue Name", "Main Street 1", "place123")
 
     expected_query = quote_plus("Venue Name, Main Street 1")
@@ -16,7 +16,7 @@ def test_build_google_maps_url_with_place_id_and_address() -> None:
 
 
 def test_build_google_maps_url_without_place_id() -> None:
-    base = GOOGLE_MAPS_SEARCH_BASE.rstrip("/")
+    base = settings.google_maps_search_base_url.rstrip("/")
     url = build_google_maps_url("Venue Name", "Main Street 1", None)
 
     expected_query = quote_plus("Venue Name, Main Street 1")
@@ -24,7 +24,7 @@ def test_build_google_maps_url_without_place_id() -> None:
 
 
 def test_build_google_maps_url_with_place_id_only() -> None:
-    base = GOOGLE_MAPS_SEARCH_BASE.rstrip("/")
+    base = settings.google_maps_search_base_url.rstrip("/")
     url = build_google_maps_url(None, None, "place123")
 
     expected_query = quote_plus("place123")

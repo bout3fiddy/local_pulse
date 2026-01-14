@@ -16,7 +16,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from apps.enrichment.services.venue_resolver import VenueResolver
+from apps.pipeline.enrichment.services.venue_resolver import VenueResolver
 
 
 class TestFindVenueEntity:

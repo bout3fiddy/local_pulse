@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from apps.enrichment.extractors.google_places_autocomplete_extractor import (
+from apps.integrations.google_places.autocomplete import (
     APIRequestError,
     GooglePlacesAutocompleteExtractor,
 )
@@ -60,7 +60,7 @@ class DummyAsyncClient:
 
 def test_init_requires_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        "apps.enrichment.extractors.google_places_autocomplete_extractor.settings.google_places_api_key",
+        "apps.integrations.google_places.autocomplete.settings.google_places_api_key",
         None,
     )
 
@@ -70,7 +70,7 @@ def test_init_requires_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_init_requires_api_url(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        "apps.enrichment.extractors.google_places_autocomplete_extractor.settings.google_places_autocomplete_api_url",
+        "apps.integrations.google_places.autocomplete.settings.google_places_autocomplete_api_url",
         None,
     )
 
@@ -154,7 +154,7 @@ async def test_autocomplete_success_limits_results(monkeypatch: pytest.MonkeyPat
     )
 
     monkeypatch.setattr(
-        "apps.enrichment.extractors.google_places_autocomplete_extractor.async_http_client",
+        "apps.integrations.google_places.autocomplete.async_http_client",
         lambda timeout: DummyAsyncClient(DummyClient(response)),
     )
 
@@ -172,7 +172,7 @@ async def test_autocomplete_validation_error_raises_api_error(
     response = DummyResponse(payload={"suggestions": "bad"})
 
     monkeypatch.setattr(
-        "apps.enrichment.extractors.google_places_autocomplete_extractor.async_http_client",
+        "apps.integrations.google_places.autocomplete.async_http_client",
         lambda timeout: DummyAsyncClient(DummyClient(response)),
     )
 
@@ -190,7 +190,7 @@ async def test_autocomplete_returns_empty_on_exception(
         raise RuntimeError("boom")
 
     monkeypatch.setattr(
-        "apps.enrichment.extractors.google_places_autocomplete_extractor.async_http_client",
+        "apps.integrations.google_places.autocomplete.async_http_client",
         _raise,
     )
 

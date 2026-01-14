@@ -48,6 +48,7 @@ from apps.shared.constants import (
     MAX_ARTIST_CREDITS_PER_POSTER,
     MAX_CURATORS_PER_POSTER,
 )
+from apps.shared.database import DatabasePool
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
@@ -138,6 +139,7 @@ class Database:
     def __init__(self) -> None:
         """Initialize database connection."""
         self.pool: asyncpg.Pool | None = None
+        self._db_pool_manager: DatabasePool | None = None
         self._visual_test_mode = settings.visual_test_mode
         self._event_queries: EventQueryRepository | None = None
         self._poster_repo: PosterRepository | None = None
@@ -196,42 +198,37 @@ class Database:
             raise ValueError("SUPABASE_DATABASE_URL not configured")
 
         try:
-            is_supabase = (
-                ".supabase.co" in settings.database_url
-                or "pooler.supabase.com" in settings.database_url
+            self._db_pool_manager = DatabasePool(
+                database_url=settings.database_url,
+                min_size=2,
+                max_size=10,
+                command_timeout=60,
+                application_name="local_pulse_frontend",
             )
-
-            pool_kwargs = {
-                "min_size": 2,
-                "max_size": 10,
-                "command_timeout": 60,
-            }
-
-            if is_supabase:
-                pool_kwargs["statement_cache_size"] = 0
-                logger.info("🔌 Supabase detected: disabled statement caching for pgbouncer")
-
-            self.pool = await asyncpg.create_pool(settings.database_url, **pool_kwargs)
+            await self._db_pool_manager.initialize()
+            self.pool = self._db_pool_manager.pool
             logger.info("✅ Connected to PostgreSQL database")
             self._initialize_repositories()
-
         except Exception as e:
             logger.error(f"❌ Failed to connect to database: {e}")
             raise
 
     async def disconnect(self) -> None:
         """Close connection pool."""
-        if self.pool:
+        if self._db_pool_manager:
+            await self._db_pool_manager.close()
+            self._db_pool_manager = None
+        elif self.pool:
             await self.pool.close()
-            self.pool = None
-            self._event_queries = None
-            self._poster_repo = None
-            self._poster_media_repo = None
-            self._like_repo = None
-            self._profile_repo = None
-            self._consent_repo = None
-            self._search_telemetry_repo = None
-            logger.info("Database connection pool closed")
+        self.pool = None
+        self._event_queries = None
+        self._poster_repo = None
+        self._poster_media_repo = None
+        self._like_repo = None
+        self._profile_repo = None
+        self._consent_repo = None
+        self._search_telemetry_repo = None
+        logger.info("Database connection pool closed")
 
     def _get_mock_events(self) -> list[EventSummary]:
         """

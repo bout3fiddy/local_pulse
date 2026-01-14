@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from functools import lru_cache
 from typing import Any
 from zoneinfo import ZoneInfo
 
 import asyncpg
 
-from apps.enrichment.utils.pricing_utils import parse_raw_pricing
 from apps.frontend.models import (
     ArtistCredit,
     CuratorProfile,
@@ -27,17 +27,22 @@ from apps.frontend.utils.search_blob import (
     parse_event_datetimes,
     safe_int,
 )
+from apps.pipeline.parsing.pricing_utils import parse_raw_pricing
 from apps.shared.constants import (
-    DEFAULT_TZ,
     SOUNDCLOUD_MIN_FOLLOWERS,
     SOUNDCLOUD_MIN_TRACKS,
     SPOTIFY_MIN_FOLLOWERS,
     SPOTIFY_MIN_POPULARITY,
 )
 from apps.shared.entity_types import EntityType
+from apps.shared.settings import settings
 
-# Use configurable default timezone from constants
-LOCAL_TZ = ZoneInfo(DEFAULT_TZ)
+
+@lru_cache(maxsize=1)
+def get_local_tz() -> ZoneInfo:
+    return ZoneInfo(settings.default_timezone)
+
+
 UTC_TZ = ZoneInfo("UTC")
 
 
@@ -90,7 +95,7 @@ def _build_mock_event(poster_id: str, now: datetime) -> Event:
 
 def build_mock_event_detail(poster_id: str) -> EventDetail:
     """Return mock event detail for visual testing."""
-    now = datetime.now(LOCAL_TZ)
+    now = datetime.now(get_local_tz())
     return EventDetail(
         poster=_build_mock_poster(poster_id, now),
         event=_build_mock_event(poster_id, now),
@@ -191,7 +196,7 @@ def _normalize_datetime(value: Any | None) -> datetime | None:
         return value
     if value.tzinfo is None:
         value = value.replace(tzinfo=UTC_TZ)
-    return value.astimezone(LOCAL_TZ)
+    return value.astimezone(get_local_tz())
 
 
 def _normalize_event_datetimes(value: Any | None) -> list[datetime] | None:
@@ -203,7 +208,7 @@ def _normalize_event_datetimes(value: Any | None) -> list[datetime] | None:
         if dt_value and hasattr(dt_value, "tzinfo"):
             if dt_value.tzinfo is None:
                 dt_value = dt_value.replace(tzinfo=UTC_TZ)
-            converted_datetimes.append(dt_value.astimezone(LOCAL_TZ))
+            converted_datetimes.append(dt_value.astimezone(get_local_tz()))
         else:
             converted_datetimes.append(dt_value)
 

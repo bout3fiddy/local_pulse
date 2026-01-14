@@ -81,7 +81,8 @@ def test_extract_search_blob_fields_falls_back_to_participants() -> None:
 
 
 def test_parse_event_datetime_handles_zulu(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(search_blob_utils, "DEFAULT_TZ", UTC)
+    monkeypatch.setattr(search_blob_utils.settings, "default_timezone", "UTC", raising=False)
+    search_blob_utils.get_default_tz.cache_clear()
 
     result = search_blob_utils.parse_event_datetime({"event_datetime": "2024-01-01T10:00:00Z"})
 
@@ -94,7 +95,8 @@ def test_parse_event_datetime_returns_none_for_invalid() -> None:
 
 
 def test_parse_event_datetimes_deduplicates_and_sorts(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(search_blob_utils, "DEFAULT_TZ", UTC)
+    monkeypatch.setattr(search_blob_utils.settings, "default_timezone", "UTC", raising=False)
+    search_blob_utils.get_default_tz.cache_clear()
 
     blob = {
         "event_datetimes": [

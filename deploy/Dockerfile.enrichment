@@ -16,6 +16,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY apps/__init__.py ./apps/
 COPY apps/shared/ ./apps/shared/
 COPY apps/enrichment/ ./apps/enrichment/
+COPY apps/pipeline/ ./apps/pipeline/
+COPY apps/integrations/ ./apps/integrations/
 
 # Create storage directories
 USER root

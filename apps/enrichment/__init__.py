@@ -6,14 +6,14 @@ Purpose:
     Merges de_onderbuik library with enrichment_worker API wrapper.
 
 Structure:
-    - main.py: FastAPI service entry point
-    - api.py: HTTP endpoints
-    - config.py: Configuration management
-    - core/: OpenRouter LLM client
-    - enrichment/: Response parsing utilities
-    - extractors/: Spotify, Google Places
-    - scrapers/: Website scraping and synthesis
-    - utils/: Cost tracking, Rich UI utilities
+    - api.py: HTTP endpoints for Pub/Sub push handler
+    - main.py: Worker entry point (logging/env setup)
+    - worker.py: EnrichmentWorker lifecycle manager (side-effect free)
+
+Pipeline implementation now lives in:
+    - apps/pipeline/enrichment/
+    - apps/pipeline/metrics/
+    - apps/integrations/
 """
 
 __version__ = "2.0.0"

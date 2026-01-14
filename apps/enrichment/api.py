@@ -30,7 +30,7 @@ Endpoints:
 
 Design Principles:
     - SRP: API layer only handles HTTP concerns
-    - DIP: Uses EnrichmentService abstraction for pipeline logic
+    - DIP: Uses pipeline runner abstraction for pipeline logic
     - OCP: Pipeline stages can be modified in service layer
 """
 
@@ -44,14 +44,11 @@ from fastapi import Depends, Header, HTTPException, Request
 from google.oauth2 import id_token
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from apps.enrichment.config import load_config
-from apps.enrichment.main import EnrichmentWorker
-from apps.enrichment.services.enrichment_service import (
-    EnrichmentService,
-    PipelineResult,
-    PipelineStage,
-)
-from apps.enrichment.utils.metrics import get_metrics_snapshot, increment_metric
+from apps.enrichment.worker import EnrichmentWorker
+from apps.pipeline.enrichment.config import load_config
+from apps.pipeline.enrichment.local_runner import LocalEnrichmentRunner
+from apps.pipeline.enrichment.services.enrichment_service import PipelineStage
+from apps.pipeline.enrichment.utils.metrics import get_metrics_snapshot, increment_metric
 from apps.shared.fastapi_app import configure_logging, create_app
 from apps.shared.settings import settings
 
@@ -232,13 +229,13 @@ app = create_app(
 
 # Global instances
 _worker: EnrichmentWorker | None = None
-_enrichment_service: EnrichmentService | None = None
+_runner: LocalEnrichmentRunner | None = None
 
 
 @app.on_event("startup")
 async def startup() -> None:
     """Initialize worker and service on startup."""
-    global _worker, _enrichment_service
+    global _worker, _runner
 
     # SECURITY: Fail fast if auth bypass is misconfigured
     _validate_auth_bypass_safety()
@@ -249,10 +246,9 @@ async def startup() -> None:
     await worker.initialize()
     _worker = worker
 
-    # Create the enrichment service (DIP: service is injected with dependencies)
-    _enrichment_service = EnrichmentService(worker.db_pool, worker.config)
+    _runner = LocalEnrichmentRunner(worker.db_pool, worker.config)
 
-    logger.info("✅ Enrichment worker and service ready")
+    logger.info("✅ Enrichment worker and runner ready")
 
 
 @app.on_event("shutdown")
@@ -263,11 +259,11 @@ async def shutdown() -> None:
         await _worker.shutdown()
 
 
-def get_enrichment_service() -> EnrichmentService:
-    """Dependency injection for EnrichmentService."""
-    if _enrichment_service is None:
+def get_enrichment_runner() -> LocalEnrichmentRunner:
+    """Dependency injection for LocalEnrichmentRunner."""
+    if _runner is None:
         raise HTTPException(status_code=503, detail="Service not initialized")
-    return _enrichment_service
+    return _runner
 
 
 def get_worker() -> EnrichmentWorker:
@@ -288,7 +284,7 @@ async def health() -> dict[str, object]:
     return {
         "status": "healthy",
         "worker_initialized": _worker is not None,
-        "service_initialized": _enrichment_service is not None,
+        "service_initialized": _runner is not None,
         "metrics": get_metrics_snapshot(),
     }
 
@@ -298,7 +294,7 @@ async def pubsub_push_handler(
     request: Request,
     *,
     _token_verified: bool = Depends(verify_pubsub_token),  # noqa: ARG001, B008
-    service: EnrichmentService = Depends(get_enrichment_service),  # noqa: B008
+    runner: LocalEnrichmentRunner = Depends(get_enrichment_runner),  # noqa: B008
     worker: EnrichmentWorker = Depends(get_worker),  # noqa: B008
 ) -> dict[str, object]:
     """
@@ -332,16 +328,15 @@ async def pubsub_push_handler(
             return {"status": "ignored", "reason": "already_compiled"}
 
         # Run the pipeline (SRP: business logic is in service, not here)
-        result = await service.run_pipeline(poster_id)
+        result = await runner.run(poster_id)
 
         # Handle result
         if result.success:
             worker.stats["successful"] += 1
             return {"status": "success", **result.to_dict()}
 
-        # Pipeline failed - mark poster and return error
+        # Pipeline failed - return error
         worker.stats["failed"] += 1
-        await _handle_pipeline_failure(service, result)
 
         # Determine response status based on how far we got
         if PipelineStage.VISION_ANALYSIS not in result.stages_completed:
@@ -387,26 +382,6 @@ async def _parse_pubsub_payload(
 async def _is_already_compiled(worker: EnrichmentWorker, poster_id: str) -> bool:
     state = await worker.poster_repository.get_processing_state(poster_id)
     return state.is_compiled()
-
-
-async def _handle_pipeline_failure(
-    service: EnrichmentService,
-    result: PipelineResult,
-) -> None:
-    """Handle pipeline failure by marking poster as failed."""
-    if not result.final_error:
-        return
-
-    # Determine which stage failed
-    for stage in [
-        PipelineStage.COMPILATION,
-        PipelineStage.ENTITY_ENRICHMENT,
-        PipelineStage.VISION_ANALYSIS,
-    ]:
-        if stage in result.stage_results and not result.stage_results[stage].success:
-            error_message = f"Stage ({stage.value}): {result.final_error}"
-            await service.mark_failed(result.poster_id, error_message)
-            break
 
 
 @app.get("/")

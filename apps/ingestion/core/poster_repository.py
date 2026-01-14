@@ -13,10 +13,11 @@ import numpy as np
 
 from apps.ingestion.core.storage_protocols import StorageBackendProtocol
 from apps.ingestion.core.types import IngestionMetadata
-from apps.shared.constants import DEFAULT_EMBEDDING_MODEL, UNKNOWN_REGION
+from apps.shared.constants import UNKNOWN_REGION
 from apps.shared.database import register_pgvector
 from apps.shared.locale_data import get_country_code
 from apps.shared.maps_url_builder import build_google_maps_url
+from apps.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 
@@ -256,7 +257,7 @@ class PosterRepository:
                 [],
                 STATUS_PENDING,
                 embedding_list,
-                embedding_model or DEFAULT_EMBEDDING_MODEL,
+                embedding_model or settings.default_embedding_model,
                 datetime.now(),
                 metadata.user_provided_urls,
                 metadata.location_hint,

@@ -19,9 +19,9 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from apps.enrichment.repositories.poster_repository import PosterProcessingState
-from apps.enrichment.services.enrichment_service import PipelineResult, StageResult
-from apps.enrichment.services.pipeline_stage import PipelineStage
+from apps.pipeline.enrichment.repositories.poster_repository import PosterProcessingState
+from apps.pipeline.enrichment.services.enrichment_service import PipelineResult, StageResult
+from apps.pipeline.enrichment.services.pipeline_stage import PipelineStage
 
 SERVICE_URL = "https://service.run.app"
 SERVICE_ACCOUNT = "pubsub@project.iam.gserviceaccount.com"
@@ -333,11 +333,10 @@ class TestGetPubsubAudience:
 
 @pytest.fixture
 def pubsub_client():
-    from apps.enrichment.api import app, get_enrichment_service, get_worker, verify_pubsub_token
+    from apps.enrichment.api import app, get_enrichment_runner, get_worker, verify_pubsub_token
 
-    service = MagicMock()
-    service.run_pipeline = AsyncMock()
-    service.mark_failed = AsyncMock()
+    runner = MagicMock()
+    runner.run = AsyncMock()
 
     worker = MagicMock()
     worker.stats = {"successful": 0, "failed": 0}
@@ -351,18 +350,18 @@ def pubsub_client():
     )
 
     app.dependency_overrides[verify_pubsub_token] = lambda: True
-    app.dependency_overrides[get_enrichment_service] = lambda: service
+    app.dependency_overrides[get_enrichment_runner] = lambda: runner
     app.dependency_overrides[get_worker] = lambda: worker
 
     client = TestClient(app, raise_server_exceptions=False)
-    yield client, service, worker
+    yield client, runner, worker
 
     app.dependency_overrides.clear()
 
 
 class TestPubsubPushHandler:
     def test_pubsub_push_handler_missing_poster_id_returns_ignored(self, pubsub_client) -> None:
-        client, service, worker = pubsub_client
+        client, _runner, worker = pubsub_client
 
         response = client.post("/pubsub-push", json={"message": {"attributes": {}}})
 
@@ -372,7 +371,7 @@ class TestPubsubPushHandler:
         assert worker.stats["successful"] == 0
 
     def test_pubsub_push_handler_invalid_json_returns_ignored(self, pubsub_client) -> None:
-        client, service, worker = pubsub_client
+        client, _runner, worker = pubsub_client
 
         response = client.post("/pubsub-push", data="{invalid-json")
 
@@ -382,10 +381,10 @@ class TestPubsubPushHandler:
         assert worker.stats["successful"] == 0
 
     def test_pubsub_push_handler_pipeline_failure_marks_failed(self, pubsub_client) -> None:
-        client, service, worker = pubsub_client
+        client, runner, worker = pubsub_client
 
         poster_id = "11111111-1111-1111-1111-111111111111"
-        service.run_pipeline.return_value = PipelineResult(
+        runner.run.return_value = PipelineResult(
             poster_id=poster_id,
             success=False,
             stages_completed=[],
@@ -409,13 +408,13 @@ class TestPubsubPushHandler:
         payload = response.json()
         assert payload["status"] == "failed"
         assert worker.stats["failed"] == 1
-        service.mark_failed.assert_awaited_once()
+        runner.run.assert_awaited_once_with(poster_id)
 
     def test_pubsub_push_handler_partial_success_returns_partial(self, pubsub_client) -> None:
-        client, service, worker = pubsub_client
+        client, runner, worker = pubsub_client
 
         poster_id = "22222222-2222-2222-2222-222222222222"
-        service.run_pipeline.return_value = PipelineResult(
+        runner.run.return_value = PipelineResult(
             poster_id=poster_id,
             success=False,
             stages_completed=[PipelineStage.VISION_ANALYSIS],
@@ -444,12 +443,13 @@ class TestPubsubPushHandler:
         payload = response.json()
         assert payload["status"] == "partial"
         assert worker.stats["failed"] == 1
+        runner.run.assert_awaited_once_with(poster_id)
 
     def test_pubsub_push_handler_success_returns_success(self, pubsub_client) -> None:
-        client, service, worker = pubsub_client
+        client, runner, worker = pubsub_client
 
         poster_id = "33333333-3333-3333-3333-333333333333"
-        service.run_pipeline.return_value = PipelineResult(
+        runner.run.return_value = PipelineResult(
             poster_id=poster_id,
             success=True,
             stages_completed=[PipelineStage.COMPILATION],
@@ -466,9 +466,10 @@ class TestPubsubPushHandler:
         payload = response.json()
         assert payload["status"] == "success"
         assert worker.stats["successful"] == 1
+        runner.run.assert_awaited_once_with(poster_id)
 
     def test_pubsub_push_handler_skips_compiled(self, pubsub_client) -> None:
-        client, service, worker = pubsub_client
+        client, runner, worker = pubsub_client
 
         worker.poster_repository.get_processing_state = AsyncMock(
             return_value=PosterProcessingState(
@@ -487,6 +488,7 @@ class TestPubsubPushHandler:
         assert response.status_code == HTTPStatus.OK
         payload = response.json()
         assert payload["status"] == "ignored"
+        runner.run.assert_not_awaited()
 
 
 def test_is_local_development_mode_requires_emulator() -> None:
@@ -545,20 +547,20 @@ async def test_startup_initializes_worker_and_service() -> None:
     dummy_worker.db_pool = MagicMock()
     dummy_worker.config = MagicMock()
 
-    service_instance = MagicMock()
+    runner_instance = MagicMock()
 
     with (
         patch("apps.enrichment.api._validate_auth_bypass_safety"),
         patch("apps.enrichment.api.load_config", return_value=MagicMock()),
         patch("apps.enrichment.api.EnrichmentWorker", return_value=dummy_worker),
-        patch("apps.enrichment.api.EnrichmentService", return_value=service_instance),
+        patch("apps.enrichment.api.LocalEnrichmentRunner", return_value=runner_instance),
     ):
         enrichment_api._worker = None
-        enrichment_api._enrichment_service = None
+        enrichment_api._runner = None
         await enrichment_api.startup()
 
     assert enrichment_api._worker is dummy_worker
-    assert enrichment_api._enrichment_service is service_instance
+    assert enrichment_api._runner is runner_instance
 
 
 @pytest.mark.asyncio
@@ -578,10 +580,10 @@ def test_get_worker_and_service_raise_when_uninitialized() -> None:
     from apps.enrichment import api as enrichment_api
 
     enrichment_api._worker = None
-    enrichment_api._enrichment_service = None
+    enrichment_api._runner = None
 
     with pytest.raises(HTTPException):
         enrichment_api.get_worker()
 
     with pytest.raises(HTTPException):
-        enrichment_api.get_enrichment_service()
+        enrichment_api.get_enrichment_runner()

@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from apps.enrichment.services.entity_cache import CachedEntity, EntityCache
+from apps.pipeline.enrichment.services.entity_cache import CachedEntity, EntityCache
 from apps.shared.constants import ENRICHMENT_VERSION
 
 

@@ -18,11 +18,11 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from apps.enrichment.extractors.base_extractor import (
+from apps.integrations.extractors.base import (
     DEFAULT_API_TIMEOUT_SECONDS,
     BaseAPIExtractor,
 )
-from apps.enrichment.utils.cost_calculator import (
+from apps.pipeline.metrics.cost_calculator import (
     APIProvider,
     CostCalculationError,
     CostTracker,

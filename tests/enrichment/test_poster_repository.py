@@ -17,7 +17,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from apps.enrichment.repositories.poster_repository import PosterRepository
+from apps.pipeline.enrichment.repositories.poster_repository import PosterRepository
 
 
 @pytest.fixture

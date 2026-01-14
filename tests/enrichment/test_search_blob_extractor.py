@@ -19,7 +19,7 @@ Example Usage:
 
 import pytest
 
-from apps.enrichment.compiler.search_blob_extractor import (
+from apps.pipeline.compiler.search_blob_extractor import (
     MarkdownFieldExtractor,
     RecurrenceDetector,
     SearchBlob,

@@ -329,7 +329,7 @@ class TestAPIConstants:
     def test_constants_are_used_by_spotify_extractor(self) -> None:
         import inspect
 
-        from apps.enrichment.extractors.spotify_extractor import SpotifyExtractor
+        from apps.pipeline.enrichment.extractors.spotify_extractor import SpotifyExtractor
 
         sig = inspect.signature(SpotifyExtractor.__init__)
         params = sig.parameters

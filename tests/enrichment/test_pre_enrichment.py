@@ -15,9 +15,9 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from apps.enrichment.pre_enrichment import PreEnrichmentProcessor, PreEnrichmentResult
-from apps.enrichment.services.content_moderator import ModerationResult
-from apps.enrichment.services.vision_processor import VisionAnalysisResult
+from apps.pipeline.enrichment.pre_enrichment import PreEnrichmentProcessor, PreEnrichmentResult
+from apps.pipeline.enrichment.services.content_moderator import ModerationResult
+from apps.pipeline.enrichment.services.vision_processor import VisionAnalysisResult
 
 
 @dataclass

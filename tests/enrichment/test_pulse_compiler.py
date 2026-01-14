@@ -23,13 +23,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from apps.enrichment.compiler.pulse_compiler import (
+from apps.pipeline.enrichment.compiler.pulse_compiler import (
     CompilationResult,
     OutputCleaner,
     PromptLoader,
     PulseScriptCompiler,
 )
-from apps.enrichment.repositories.compiler_repository import CompilationState, CompilerRepository
+from apps.pipeline.enrichment.repositories.compiler_repository import CompilationState, CompilerRepository
 
 # --- Fixtures ---
 
@@ -429,7 +429,7 @@ class TestPulseScriptCompilerCompile:
         mock_llm_client.generate_text_async.return_value = "# Test Event\n\nEvent content."
 
         with patch(
-            "apps.enrichment.compiler.pulse_compiler.extract_search_blob",
+            "apps.pipeline.enrichment.compiler.pulse_compiler.extract_search_blob",
             return_value={"title": "Test Event", "venue_city": "Amsterdam"},
         ):
             result = await compiler.compile("test-poster-123")
@@ -567,7 +567,7 @@ class TestPulseScriptCompilerHeadlinerDedupe:
             calls.append((name, value))
 
         monkeypatch.setattr(
-            "apps.enrichment.compiler.pulse_compiler.increment_metric",
+            "apps.pipeline.enrichment.compiler.pulse_compiler.increment_metric",
             _fake_increment,
         )
 

@@ -279,12 +279,32 @@ async def test_connect_requires_database_url() -> None:
 @pytest.mark.asyncio
 async def test_connect_uses_default_pool_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     fake_pool = MagicMock()
+    captured: dict[str, Any] = {}
 
-    async def _create_pool(url: str, **kwargs: Any) -> MagicMock:
-        fake_pool.kwargs = kwargs
-        return fake_pool
+    class DummyDatabasePool:
+        def __init__(
+            self,
+            database_url: str,
+            min_size: int,
+            max_size: int,
+            command_timeout: float,
+            application_name: str,
+        ) -> None:
+            captured.update(
+                {
+                    "database_url": database_url,
+                    "min_size": min_size,
+                    "max_size": max_size,
+                    "command_timeout": command_timeout,
+                    "application_name": application_name,
+                }
+            )
+            self.pool = fake_pool
 
-    monkeypatch.setattr(database_module.asyncpg, "create_pool", AsyncMock(side_effect=_create_pool))
+        async def initialize(self) -> MagicMock:
+            return self.pool
+
+    monkeypatch.setattr(database_module, "DatabasePool", DummyDatabasePool)
     monkeypatch.setattr(Database, "_initialize_repositories", lambda self: None)
     regular_settings = SimpleNamespace(database_url="postgresql://local/dev", visual_test_mode=False)
     monkeypatch.setattr(database_module, "settings", regular_settings)
@@ -293,7 +313,11 @@ async def test_connect_uses_default_pool_settings(monkeypatch: pytest.MonkeyPatc
     await database.connect()
 
     assert database.pool is fake_pool
-    assert "statement_cache_size" not in fake_pool.kwargs
+    assert captured["database_url"] == "postgresql://local/dev"
+    assert captured["min_size"] == 2
+    assert captured["max_size"] == 10
+    assert captured["command_timeout"] == 60
+    assert captured["application_name"] == "local_pulse_frontend"
 
 
 @pytest.mark.asyncio
@@ -550,16 +574,33 @@ def test_ensure_repositories_requires_pool() -> None:
 @pytest.mark.asyncio
 async def test_connect_configures_supabase_pool(monkeypatch: pytest.MonkeyPatch) -> None:
     fake_pool = MagicMock()
+    captured: dict[str, Any] = {}
 
-    async def _create_pool(url: str, **kwargs: Any) -> MagicMock:
-        fake_pool.kwargs = kwargs
-        return fake_pool
+    class DummyDatabasePool:
+        def __init__(
+            self,
+            database_url: str,
+            min_size: int,
+            max_size: int,
+            command_timeout: float,
+            application_name: str,
+        ) -> None:
+            captured.update(
+                {
+                    "database_url": database_url,
+                    "min_size": min_size,
+                    "max_size": max_size,
+                    "command_timeout": command_timeout,
+                    "application_name": application_name,
+                }
+            )
+            self.pool = fake_pool
+            self.is_supabase = "supabase" in database_url
 
-    monkeypatch.setattr(
-        database_module.asyncpg,
-        "create_pool",
-        AsyncMock(side_effect=_create_pool),
-    )
+        async def initialize(self) -> MagicMock:
+            return self.pool
+
+    monkeypatch.setattr(database_module, "DatabasePool", DummyDatabasePool)
     monkeypatch.setattr(Database, "_initialize_repositories", lambda self: None)
     supabase_settings = SimpleNamespace(
         database_url="postgresql://something.supabase.co/postgres",
@@ -571,7 +612,9 @@ async def test_connect_configures_supabase_pool(monkeypatch: pytest.MonkeyPatch)
     await database.connect()
 
     assert database.pool is fake_pool
-    assert fake_pool.kwargs["statement_cache_size"] == 0
+    assert captured["database_url"] == "postgresql://something.supabase.co/postgres"
+    assert database._db_pool_manager is not None
+    assert database._db_pool_manager.is_supabase is True
 
 
 @pytest.mark.asyncio

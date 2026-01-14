@@ -54,7 +54,6 @@ from apps.shared.constants import (
     DRAFT_STATUS_PROCESSING,
     DRAFT_STATUS_READY,
     MAX_POSTERS_PER_USER,
-    SITE_URL,
 )
 from apps.shared.database import register_pgvector
 from apps.shared.error_messages import AuthErrorMessages
@@ -344,7 +343,7 @@ def _build_upload_response(
     @param venue_name: Venue name (may be updated from enrichment)
     @return: UploadResponse with all fields populated
     """
-    event_url = f"{SITE_URL}/event/{result.poster_id}/" if result.poster_id else None
+    event_url = f"{settings.site_url}/event/{result.poster_id}/" if result.poster_id else None
 
     return UploadResponse(
         success=result.accepted,

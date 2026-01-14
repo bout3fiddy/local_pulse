@@ -33,8 +33,9 @@ from apps.frontend.api.draft_routes import (
     upload_draft_image,
     upload_draft_media,
 )
-from apps.shared.constants import DRAFT_SIGNED_URL_TTL_SECONDS, DRAFTS_BUCKET_NAME, DRAFTS_PAGE_LIMIT
+from apps.shared.constants import DRAFT_SIGNED_URL_TTL_SECONDS, DRAFTS_PAGE_LIMIT
 from apps.shared.image_validator import ImageValidationError
+from apps.shared.settings import settings
 
 USER_EMAIL = "user@example.com"
 USER_ID = "user-1"
@@ -363,7 +364,7 @@ async def test_delete_draft_media_removes_storage_object() -> None:
         )
 
     assert result["status"] == "success"
-    mock_delete.assert_awaited_once_with(DRAFTS_BUCKET_NAME, IMAGE_PATH)
+    mock_delete.assert_awaited_once_with(settings.drafts_bucket_name, IMAGE_PATH)
 
 
 @pytest.mark.asyncio
@@ -509,16 +510,13 @@ async def test_update_draft_returns_not_found() -> None:
 
 
 @pytest.mark.asyncio
-async def test_update_draft_raises_when_builder_returns_empty_sql() -> None:
+async def test_update_draft_rejects_empty_payload() -> None:
     draft_id = uuid4()
 
-    with (
-        patch("apps.frontend.api.draft_routes.PartialUpdateBuilder.build", return_value=("", [])),
-        pytest.raises(HTTPException) as exc_info,
-    ):
+    with pytest.raises(HTTPException) as exc_info:
         await update_draft(
             draft_id=draft_id,
-            request=DraftRequest(location_hint="Paris"),
+            request=DraftRequest(),
             user={"email": USER_EMAIL, "id": USER_ID},
         )
 

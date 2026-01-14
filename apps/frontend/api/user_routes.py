@@ -22,12 +22,11 @@ from apps.frontend.services.avatar_service import process_avatar_upload
 from apps.frontend.utils.perf_logging import log_timing, log_timing_always, start_timer
 from apps.shared.auth import get_current_user
 from apps.shared.constants import (
-    AVATAR_BUCKET_NAME,
     AVATAR_SIGNED_URL_TTL_SECONDS,
-    AVATAR_STORAGE_PREFIX,
     DISPLAY_NAME_MAX_LENGTH,
     DISPLAY_NAME_MIN_LENGTH,
 )
+from apps.shared.settings import settings
 from apps.shared.supabase_client import (
     create_signed_storage_url,
     update_user_metadata,
@@ -97,8 +96,8 @@ def validate_avatar_path_ownership(avatar_path: str | None, user_id: str) -> str
     if avatar_path is None:
         return None
 
-    # Avatar paths must follow the format: {AVATAR_STORAGE_PREFIX}/{user_id}/{filename}
-    expected_prefix = f"{AVATAR_STORAGE_PREFIX}/{user_id}/"
+    # Avatar paths must follow the format: {avatar_storage_prefix}/{user_id}/{filename}
+    expected_prefix = f"{settings.avatar_storage_prefix}/{user_id}/"
 
     if not avatar_path.startswith(expected_prefix):
         raise HTTPException(
@@ -158,7 +157,7 @@ async def get_current_user_profile(
         try:
             avatar_start = start_timer()
             avatar_url = await create_signed_storage_url(
-                AVATAR_BUCKET_NAME,
+                settings.avatar_bucket_name,
                 avatar_path,
                 AVATAR_SIGNED_URL_TTL_SECONDS,
             )
@@ -204,7 +203,7 @@ async def update_user_profile(
         avatar_url = None
         if profile.get("avatar_url"):
             avatar_url = await create_signed_storage_url(
-                AVATAR_BUCKET_NAME,
+                settings.avatar_bucket_name,
                 profile["avatar_url"],
                 AVATAR_SIGNED_URL_TTL_SECONDS,
             )
@@ -259,17 +258,19 @@ async def upload_user_avatar(
     try:
         file_bytes = await file.read()
         processed = process_avatar_upload(file_bytes)
-        avatar_key = f"{AVATAR_STORAGE_PREFIX}/{user['id']}/{uuid4().hex}{AVATAR_FILE_EXTENSION}"
+        avatar_key = (
+            f"{settings.avatar_storage_prefix}/{user['id']}/{uuid4().hex}{AVATAR_FILE_EXTENSION}"
+        )
 
         await upload_storage_object(
-            AVATAR_BUCKET_NAME,
+            settings.avatar_bucket_name,
             avatar_key,
             processed.content,
             "image/jpeg",
         )
 
         avatar_url = await create_signed_storage_url(
-            AVATAR_BUCKET_NAME,
+            settings.avatar_bucket_name,
             avatar_key,
             AVATAR_SIGNED_URL_TTL_SECONDS,
         )

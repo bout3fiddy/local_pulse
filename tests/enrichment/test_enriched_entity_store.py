@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from apps.enrichment.services.enriched_entity_store import EnrichedEntityStore
+from apps.pipeline.enrichment.services.enriched_entity_store import EnrichedEntityStore
 from apps.shared.constants import DEFAULT_ENTITY_CONFIDENCE, ENRICHMENT_VERSION
 
 POSTER_ID = "poster-789"

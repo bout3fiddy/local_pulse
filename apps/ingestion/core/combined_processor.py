@@ -20,7 +20,6 @@ from apps.ingestion.core.storage import StorageBackendProtocol, get_storage_back
 from apps.ingestion.core.storage_writer import StorageWriter
 from apps.ingestion.core.types import IngestionMetadata, ProcessingResult
 from apps.ingestion.extractors.qr_decoder import decode_qr_code
-from apps.shared.constants import SITE_URL
 from apps.shared.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -210,7 +209,7 @@ class CombinedProcessor:
         metadata: IngestionMetadata,
     ) -> ProcessingResult:
         poster_url = await self.poster_repository.get_public_url(duplicate.poster_id)
-        existing_event_url = f"{SITE_URL}/event/{duplicate.poster_id}/"
+        existing_event_url = f"{settings.site_url}/event/{duplicate.poster_id}/"
         await self.poster_repository.merge_metadata_if_missing(duplicate.poster_id, metadata)
 
         self.stats["duplicates_found"] += 1
@@ -234,7 +233,7 @@ class CombinedProcessor:
         start_time: float,
     ) -> ProcessingResult:
         poster_url = await self.poster_repository.get_public_url(poster_id)
-        existing_event_url = f"{SITE_URL}/event/{poster_id}/"
+        existing_event_url = f"{settings.site_url}/event/{poster_id}/"
 
         self.stats["duplicates_found"] += 1
         self.stats["total_processed"] += 1

@@ -9,7 +9,7 @@ Example Usage:
 
 import pytest
 
-from apps.enrichment.config import WorkerConfig
+from apps.pipeline.enrichment.config import WorkerConfig
 
 
 class TestWorkerConfigEnabledProviders:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from urllib.parse import quote_plus
 
-from apps.shared.constants import GOOGLE_MAPS_SEARCH_BASE
+from apps.shared.settings import settings
 
 
 def build_google_maps_url(
@@ -29,7 +29,7 @@ def build_google_maps_url(
     if not query_value:
         return None
 
-    base = GOOGLE_MAPS_SEARCH_BASE.rstrip("/")
+    base = settings.google_maps_search_base_url.rstrip("/")
     query_encoded = quote_plus(query_value)
     url = f"{base}/?api=1&query={query_encoded}"
 

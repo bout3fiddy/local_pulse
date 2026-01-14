@@ -13,7 +13,7 @@ from pydantic import ValidationError
 
 from apps.frontend.api import user_routes
 from apps.frontend.api.user_routes import UpdateProfileRequest, validate_avatar_path_ownership
-from apps.shared.constants import AVATAR_STORAGE_PREFIX
+from apps.shared.settings import settings
 
 
 def test_update_profile_request_rejects_invalid_city() -> None:
@@ -33,11 +33,14 @@ def test_update_profile_request_deduplicates_cities() -> None:
 
 def test_validate_avatar_path_ownership_rejects_other_user() -> None:
     with pytest.raises(HTTPException):
-        validate_avatar_path_ownership(f"{AVATAR_STORAGE_PREFIX}/other/id/avatar.jpg", user_id="user-1")
+        validate_avatar_path_ownership(
+            f"{settings.avatar_storage_prefix}/other/id/avatar.jpg",
+            user_id="user-1",
+        )
 
 
 def test_validate_avatar_path_ownership_allows_owner() -> None:
-    path = f"{AVATAR_STORAGE_PREFIX}/user-1/avatar.jpg"
+    path = f"{settings.avatar_storage_prefix}/user-1/avatar.jpg"
     assert validate_avatar_path_ownership(path, user_id="user-1") == path
 
 
@@ -96,7 +99,7 @@ async def test_update_user_profile_clears_avatar(monkeypatch: pytest.MonkeyPatch
 
 @pytest.mark.asyncio
 async def test_update_user_profile_uses_avatar(monkeypatch: pytest.MonkeyPatch) -> None:
-    avatar_path = f"{AVATAR_STORAGE_PREFIX}/user-1/pic.jpg"
+    avatar_path = f"{settings.avatar_storage_prefix}/user-1/pic.jpg"
     monkeypatch.setattr(
         user_routes.db,
         "create_or_update_profile",
@@ -178,7 +181,7 @@ async def test_upload_user_avatar_success(monkeypatch: pytest.MonkeyPatch) -> No
     file_obj = SimpleNamespace(read=AsyncMock(return_value=b"rawbytes"))
     result = await user_routes.upload_user_avatar(file=file_obj, user={"id": "user-9"})
 
-    assert result.avatar_path.startswith(f"{AVATAR_STORAGE_PREFIX}/user-9/")
+    assert result.avatar_path.startswith(f"{settings.avatar_storage_prefix}/user-9/")
     assert result.avatar_url == "signed"
 
 

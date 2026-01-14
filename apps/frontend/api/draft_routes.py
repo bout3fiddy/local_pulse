@@ -16,7 +16,6 @@ from apps.frontend.database import db
 from apps.shared.auth import get_current_user
 from apps.shared.constants import (
     DRAFT_SIGNED_URL_TTL_SECONDS,
-    DRAFTS_BUCKET_NAME,
     DRAFTS_PAGE_LIMIT,
     MAX_EXTRA_CONTEXT_LENGTH,
     MAX_LOCATION_HINT_LENGTH,
@@ -34,13 +33,6 @@ from apps.shared.video_validator import VideoValidationError, validate_video_upl
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
-
-
-class PartialUpdateBuilder:
-    def build(self, update_fields: dict[str, Any]) -> tuple[str, list[Any]]:
-        if not update_fields:
-            return "", []
-        return "static-update", []
 
 
 class DraftRequest(BaseModel):
@@ -259,7 +251,7 @@ async def _build_signed_media_url(path: str | None) -> str | None:
     if not path:
         return None
     try:
-        return await create_signed_storage_url(DRAFTS_BUCKET_NAME, path)
+        return await create_signed_storage_url(settings.drafts_bucket_name, path)
     except Exception as exc:
         raise_internal_error(
             logger=logger,
@@ -368,10 +360,6 @@ async def update_draft(
     if not update_fields:
         raise HTTPException(status_code=400, detail="No fields to update")
 
-    update_sql, _ = PartialUpdateBuilder().build(update_fields)
-    if not update_sql:
-        raise HTTPException(status_code=400, detail="No fields to update")
-
     if not db.pool:
         raise HTTPException(status_code=500, detail="Database unavailable")
 
@@ -461,7 +449,7 @@ async def delete_draft(
     if media_paths:
         try:
             await asyncio.gather(
-                *[delete_storage_object(DRAFTS_BUCKET_NAME, path) for path in media_paths]
+                *[delete_storage_object(settings.drafts_bucket_name, path) for path in media_paths]
             )
         except Exception as exc:
             raise_internal_error(
@@ -474,7 +462,7 @@ async def delete_draft(
     image_path = row.get("image_storage_path")
     if image_path:
         try:
-            await delete_storage_object(DRAFTS_BUCKET_NAME, image_path)
+            await delete_storage_object(settings.drafts_bucket_name, image_path)
         except Exception as exc:
             raise_internal_error(
                 logger=logger,
@@ -540,7 +528,7 @@ async def upload_draft_image(
 
     try:
         await upload_storage_object(
-            DRAFTS_BUCKET_NAME,
+            settings.drafts_bucket_name,
             object_path,
             content,
             content_type,
@@ -667,7 +655,7 @@ async def upload_draft_media(
 
     try:
         await upload_storage_object(
-            DRAFTS_BUCKET_NAME,
+            settings.drafts_bucket_name,
             object_path,
             content,
             content_type,
@@ -841,7 +829,7 @@ async def delete_draft_media(
     if deletions:
         try:
             await asyncio.gather(
-                *[delete_storage_object(DRAFTS_BUCKET_NAME, path) for path in deletions]
+                *[delete_storage_object(settings.drafts_bucket_name, path) for path in deletions]
             )
         except Exception as exc:
             raise_internal_error(
@@ -894,7 +882,7 @@ async def get_draft_image_url(
 
     try:
         signed_url = await create_signed_storage_url(
-            DRAFTS_BUCKET_NAME,
+            settings.drafts_bucket_name,
             row["image_storage_path"],
         )
     except Exception as exc:

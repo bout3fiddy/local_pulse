@@ -9,8 +9,8 @@ from typing import Any
 from dotenv import load_dotenv
 from PIL import Image
 
-from apps.enrichment.core.openrouter import OpenRouterClient
-from apps.enrichment.utils.rich_utils import (
+from apps.integrations.openrouter.client import OpenRouterClient
+from apps.shared.cli.rich_utils import (
     format_file_size,
     print_error,
     print_extraction_summary,

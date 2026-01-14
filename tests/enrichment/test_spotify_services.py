@@ -5,9 +5,9 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from apps.enrichment.extractors import spotify_services
-from apps.enrichment.extractors.spotify_errors import SpotifyAPIError, SpotifyResponseError
-from apps.enrichment.extractors.spotify_services import (
+from apps.pipeline.enrichment.extractors import spotify_services
+from apps.pipeline.enrichment.extractors.spotify_errors import SpotifyAPIError, SpotifyResponseError
+from apps.pipeline.enrichment.extractors.spotify_services import (
     SpotifyClient,
     SpotifyProfileScorer,
     SpotifyQueryService,

@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 
-from apps.enrichment.core.openrouter import OpenRouterClient
+from apps.integrations.openrouter.client import OpenRouterClient
 
 logger = logging.getLogger(__name__)
 

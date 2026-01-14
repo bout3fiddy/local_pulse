@@ -13,7 +13,7 @@ from apps.ingestion.core.combined_processor import CombinedProcessor
 from apps.ingestion.core.duplicate_checker import DuplicateMatch
 from apps.ingestion.core.embedding_service import ModelServiceResult
 from apps.ingestion.core.poster_repository import InsertPosterResult
-from apps.shared.constants import SITE_URL
+from apps.shared.settings import settings
 
 
 @pytest.fixture
@@ -152,7 +152,7 @@ async def test_process_image_returns_existing_on_duplicate(
     assert result.is_duplicate is True
     assert result.poster_id == "dup-123"
     assert result.duplicate_similarity == 0.98
-    assert result.existing_event_url == f"{SITE_URL}/event/dup-123/"
+    assert result.existing_event_url == f"{settings.site_url}/event/dup-123/"
 
 
 @pytest.mark.asyncio

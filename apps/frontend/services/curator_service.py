@@ -6,7 +6,8 @@ import asyncio
 import logging
 
 from apps.frontend.models import CuratorProfile
-from apps.shared.constants import AVATAR_BUCKET_NAME, AVATAR_SIGNED_URL_TTL_SECONDS
+from apps.shared.constants import AVATAR_SIGNED_URL_TTL_SECONDS
+from apps.shared.settings import settings
 from apps.shared.supabase_client import create_signed_storage_url
 
 logger = logging.getLogger(__name__)
@@ -22,7 +23,7 @@ async def resolve_curator_avatar_urls(curators: list[CuratorProfile]) -> None:
         if not avatar_path or str(avatar_path).startswith("http"):
             return None
         return await create_signed_storage_url(
-            AVATAR_BUCKET_NAME,
+            settings.avatar_bucket_name,
             avatar_path,
             AVATAR_SIGNED_URL_TTL_SECONDS,
         )

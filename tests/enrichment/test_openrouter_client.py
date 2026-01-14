@@ -17,7 +17,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 import requests
 
-from apps.enrichment.core.openrouter import (
+from apps.integrations.openrouter.client import (
     OpenRouterAPIError,
     OpenRouterClient,
     OpenRouterConfigurationError,
@@ -528,7 +528,7 @@ class TestOpenRouterClientMultimodal:
 
     def test_generate_multimodal_empty_image_raises(self, client: OpenRouterClient) -> None:
         """Empty base64_image should raise error."""
-        from apps.enrichment.core.openrouter import OpenRouterAPIError
+        from apps.integrations.openrouter.client import OpenRouterAPIError
 
         with pytest.raises(OpenRouterAPIError, match="base64_image is required"):
             client.generate_multimodal(prompt="Describe", base64_image="")
@@ -615,7 +615,7 @@ class TestOpenRouterClientBackoff:
         at JITTER_MAX_FRACTION (0.25s) regardless of backoff duration. The correct
         behavior is jitter = backoff * JITTER_MAX_FRACTION (25% of backoff).
         """
-        from apps.enrichment.core.openrouter import JITTER_MAX_FRACTION
+        from apps.integrations.openrouter.client import JITTER_MAX_FRACTION
 
         client = OpenRouterClient(
             api_key="test-key",
@@ -642,7 +642,7 @@ class TestOpenRouterClientBackoff:
 
     def test_backoff_zero_attempt_has_proportional_jitter(self) -> None:
         """Even small backoffs should have proportional jitter."""
-        from apps.enrichment.core.openrouter import JITTER_MAX_FRACTION
+        from apps.integrations.openrouter.client import JITTER_MAX_FRACTION
 
         client = OpenRouterClient(
             api_key="test-key",
@@ -674,7 +674,7 @@ class TestOpenRouterClientBackoff:
 
     def test_backoff_respects_max_seconds(self) -> None:
         """Backoff should not exceed max_seconds plus proportional jitter."""
-        from apps.enrichment.core.openrouter import JITTER_MAX_FRACTION
+        from apps.integrations.openrouter.client import JITTER_MAX_FRACTION
 
         client = OpenRouterClient(
             api_key="test-key",
