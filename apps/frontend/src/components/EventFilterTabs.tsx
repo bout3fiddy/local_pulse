@@ -1,4 +1,4 @@
-import { For, Show, createSignal, createEffect, onMount } from 'solid-js';
+import { For, Show, createSignal, createEffect, onMount, onCleanup } from 'solid-js';
 import type { Component } from 'solid-js';
 
 export type FilterTab = 'all' | 'likes' | string;
@@ -42,6 +42,7 @@ function HeartIcon() {
 const EventFilterTabs: Component<EventFilterTabsProps> = (props) => {
   let containerRef: HTMLDivElement | undefined;
   const buttonRefs = new Map<FilterTab, HTMLButtonElement>();
+  let rafId: number | null = null;
 
   const [indicatorPos, setIndicatorPos] = createSignal<IndicatorPosition>({ left: 0, width: 0 });
   const [isReady, setIsReady] = createSignal(false);
@@ -52,26 +53,55 @@ const EventFilterTabs: Component<EventFilterTabsProps> = (props) => {
     const activeButton = buttonRefs.get(props.activeTab);
     if (!activeButton || !containerRef) return;
 
+    setIndicatorPos({
+      left: activeButton.offsetLeft,
+      width: activeButton.offsetWidth,
+    });
+
     const containerRect = containerRef.getBoundingClientRect();
     const buttonRect = activeButton.getBoundingClientRect();
+    if (buttonRect.left < containerRect.left || buttonRect.right > containerRect.right) {
+      activeButton.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
+  };
 
-    setIndicatorPos({
-      left: buttonRect.left - containerRect.left + containerRef.scrollLeft,
-      width: buttonRect.width,
+  const scheduleIndicatorUpdate = () => {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+    }
+    rafId = requestAnimationFrame(() => {
+      rafId = null;
+      updateIndicator();
     });
   };
 
   onMount(() => {
     // Initial position without animation
-    updateIndicator();
+    scheduleIndicatorUpdate();
     // Enable animations after first render
     requestAnimationFrame(() => setIsReady(true));
+
+    const handleResize = () => scheduleIndicatorUpdate();
+    const handleScroll = () => scheduleIndicatorUpdate();
+
+    window.addEventListener('resize', handleResize);
+    containerRef?.addEventListener('scroll', handleScroll, { passive: true });
+
+    onCleanup(() => {
+      window.removeEventListener('resize', handleResize);
+      containerRef?.removeEventListener('scroll', handleScroll);
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+      }
+    });
   });
 
   createEffect(() => {
     // Track activeTab changes
     props.activeTab;
-    updateIndicator();
+    props.eventTypeTabs;
+    props.showLikesTab;
+    scheduleIndicatorUpdate();
   });
 
   const setButtonRef = (tab: FilterTab) => (el: HTMLButtonElement) => {

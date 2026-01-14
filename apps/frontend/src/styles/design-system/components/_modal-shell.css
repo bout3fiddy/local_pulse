@@ -30,6 +30,10 @@
     z-index: var(--z-modal);
   }
 
+  .modal-container--fullscreen {
+    padding: 0;
+  }
+
   .modal-content {
     position: relative;
     width: 100%;

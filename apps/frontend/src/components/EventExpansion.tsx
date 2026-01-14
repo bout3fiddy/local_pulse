@@ -287,6 +287,7 @@ function EventExpansion(props: EventExpansionProps) {
       onOpenChange={(open) => {
         if (!open) props.onClose();
       }}
+      containerClass="modal-container modal-container--fullscreen"
       contentClass="modal-content modal-content--fullscreen expansion-shell"
       overlayProps={{ onClick: handleBackdropClick }}
     >
