@@ -1058,11 +1058,6 @@
     @apply grid h-screen grid-cols-1 md:grid-cols-[40%_60%];
   }
 
-  .expansion-poster-panel .poster-media-item-image,
-  .expansion-poster-panel .poster-media-item-video {
-    object-fit: contain;
-  }
-
   .expansion-detail-pane {
     @apply flex flex-col p-8 overflow-y-auto h-full;
   }
@@ -1091,7 +1086,7 @@
     .expansion-grid > div:first-child img {
       width: 100%;
       height: 100%;
-      object-fit: contain;
+      object-fit: cover;
     }
 
     .expansion-detail-pane {

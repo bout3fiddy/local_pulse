@@ -297,7 +297,7 @@ function EventExpansion(props: EventExpansionProps) {
         aria-label="Close"
       />
       <div class="expansion-grid">
-        <div class="expansion-poster-panel relative overflow-hidden bg-bg-secondary">
+        <div class="relative overflow-hidden bg-bg-secondary">
           <div class="relative w-full h-full">
             <PosterMediaGallery
               media={resolvedPosterMedia()}
