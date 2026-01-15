@@ -14,6 +14,7 @@ interface StepUploadProps extends StepProps {
   onAddMedia: (files: File[]) => void;
   onSetPrimaryMedia: (mediaId: string) => void;
   onRemoveMedia: (mediaId: string) => void;
+  onCancel?: () => void;
 }
 
 function StepUpload(props: StepUploadProps) {
@@ -171,7 +172,7 @@ function StepUpload(props: StepUploadProps) {
         onNext={props.onNext}
         nextDisabled={!canProceed()}
         extraButtons={
-          <Button variant="secondary" onClick={props.onClose}>
+          <Button variant="secondary" onClick={props.onCancel ?? props.onClose}>
             Cancel
           </Button>
         }

@@ -21,7 +21,7 @@ from zoneinfo import ZoneInfo
 
 import asyncpg
 
-from apps.pipeline.enrichment.compiler.artist_credit_extractor import ArtistCredit
+from apps.pipeline.enrichment.compiler.artist_credit import ArtistCredit
 from apps.pipeline.enrichment.repositories.base_repository import StatusUpdater
 from apps.shared.constants import MAX_ARTIST_CREDITS_PER_POSTER
 from apps.shared.maps_url_builder import build_google_maps_url

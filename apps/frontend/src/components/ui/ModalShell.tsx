@@ -1,11 +1,10 @@
 import { Dialog } from '@kobalte/core/dialog';
 import { createEffect, onCleanup, type JSX } from 'solid-js';
+import { decrementModalCount, incrementModalCount, isModalOpen } from '@/stores/modal';
 
 const DEFAULT_OVERLAY_CLASS = 'modal-overlay';
 const DEFAULT_CONTAINER_CLASS = 'modal-container';
 const DEFAULT_CONTENT_CLASS = 'modal-content';
-
-let openModalCount = 0;
 
 interface ModalShellProps {
   open: boolean;
@@ -66,12 +65,12 @@ function ModalShell(props: ModalShellProps) {
       return;
     }
 
-    openModalCount += 1;
+    incrementModalCount();
     document.body.classList.add('modal-open');
 
     onCleanup(() => {
-      openModalCount = Math.max(0, openModalCount - 1);
-      if (openModalCount === 0) {
+      decrementModalCount();
+      if (!isModalOpen()) {
         document.body.classList.remove('modal-open');
       }
     });

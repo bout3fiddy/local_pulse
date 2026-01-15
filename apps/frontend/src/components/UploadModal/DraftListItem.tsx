@@ -1,6 +1,6 @@
 import { Show, createSignal, createResource, createMemo } from 'solid-js';
-import type { Draft } from '@/lib/api/drafts';
-import { getDraftImageUrl } from '@/lib/api/drafts';
+import type { Draft, DraftMedia } from '@/lib/api/drafts';
+import { fetchDraftMedia, getDraftImageUrl } from '@/lib/api/drafts';
 import { Button, ConfirmDialog } from '@/components/ui';
 import { formatShortDate } from '@/utils/date';
 
@@ -16,13 +16,48 @@ function DraftListItem(props: DraftListItemProps) {
   const [showDeleteConfirm, setShowDeleteConfirm] = createSignal(false);
   const [deleting, setDeleting] = createSignal(false);
 
-  const [imageUrl] = createResource(
-    () => (props.draft.image_storage_path ? props.draft.id : null),
-    async (draftId) => {
-      if (!draftId) return null;
-      return getDraftImageUrl(draftId);
+  const draftKey = createMemo(() => {
+    if (!props.draft.id) return null;
+    return `${props.draft.id}:${props.draft.updated_at ?? ''}:${props.draft.image_storage_path ?? ''}`;
+  });
+
+  const [preview] = createResource(draftKey, async () => {
+    const draftId = props.draft.id;
+    if (!draftId) return null;
+
+    const selectPreview = (items: DraftMedia[]) => {
+      if (!items.length) return null;
+      const sorted = [...items].sort((a, b) => {
+        if (a.is_primary !== b.is_primary) {
+          return a.is_primary ? -1 : 1;
+        }
+        return (a.sort_order ?? 0) - (b.sort_order ?? 0);
+      });
+      const primary = sorted[0];
+      if (!primary) return null;
+      const url = primary.preview_url || primary.media_url;
+      if (!url) return null;
+      const previewIsImage = primary.media_type === 'image' || Boolean(primary.preview_url);
+      return { url, mediaType: primary.media_type, previewIsImage };
+    };
+
+    try {
+      const media = await fetchDraftMedia(draftId);
+      const selected = selectPreview(media);
+      if (selected) {
+        return selected;
+      }
+    } catch {
+      // Ignore media fetch errors and fall back to legacy image path.
     }
-  );
+
+    if (!props.draft.image_storage_path) {
+      return null;
+    }
+
+    const url = await getDraftImageUrl(draftId);
+    return url ? { url, mediaType: 'image', previewIsImage: true } : null;
+  });
 
   const handleDeleteClick = (e: MouseEvent) => {
     e.stopPropagation();
@@ -80,7 +115,7 @@ function DraftListItem(props: DraftListItemProps) {
           }}
         >
           <Show
-            when={imageUrl()}
+            when={preview()}
             fallback={
               <div class="w-full h-full flex items-center justify-center">
                 <svg
@@ -99,7 +134,20 @@ function DraftListItem(props: DraftListItemProps) {
               </div>
             }
           >
-            <img src={imageUrl()!} alt="Draft" class="w-full h-full object-cover" />
+            <Show
+              when={preview()?.previewIsImage}
+              fallback={
+                <video
+                  src={preview()?.url}
+                  class="w-full h-full object-cover"
+                  muted
+                  playsinline
+                  preload="metadata"
+                />
+              }
+            >
+              <img src={preview()!.url} alt="Draft" class="w-full h-full object-cover" />
+            </Show>
           </Show>
         </div>
 

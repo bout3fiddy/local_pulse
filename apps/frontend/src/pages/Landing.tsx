@@ -83,7 +83,7 @@ function Landing() {
 
   const isAuthenticated = createMemo(() => !!user());
   const userId = createMemo(() => user()?.id ?? null);
-  const readyDrafts = useReadyDrafts(isAuthenticated);
+  const readyDrafts = useReadyDrafts(isAuthenticated, () => !publishFlow.showUploadModal());
 
   const isBrowser = typeof window !== 'undefined';
   const cachedEvents = isBrowser ? readEventListCache() : null;

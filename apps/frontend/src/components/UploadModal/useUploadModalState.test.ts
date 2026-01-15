@@ -730,6 +730,39 @@ describe('useUploadModalState', () => {
     vi.useRealTimers();
   });
 
+  it('returns to previous step when canceling change image flow', () => {
+    createRoot((dispose) => {
+      const onOpenChange = vi.fn();
+      const state = useUploadModalState({ open: true, onOpenChange });
+      const file = new File(['video'], 'poster.mp4', { type: 'video/mp4' });
+      const media: UploadMediaItem[] = [
+        {
+          id: 'media-1',
+          file,
+          previewUrl: 'blob:preview',
+          storagePath: null,
+          mediaType: 'video',
+          sortOrder: 0,
+          isPrimary: true,
+          draftMediaId: null,
+        },
+      ];
+
+      state.handleUpdate({ media, primaryMediaId: 'media-1' });
+      state.handleNext();
+      expect(state.step()).toBe('metadata');
+
+      state.handleEditImage();
+      expect(state.step()).toBe('upload');
+
+      state.handleUploadCancel();
+      expect(state.step()).toBe('metadata');
+      expect(onOpenChange).not.toHaveBeenCalledWith(false);
+
+      dispose();
+    });
+  });
+
   it('handles delete and retry errors', async () => {
     deleteDraftMock.mockRejectedValueOnce(new Error('nope'));
     retryDraftMock.mockRejectedValueOnce(new Error('retry failed'));

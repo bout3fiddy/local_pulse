@@ -1,5 +1,5 @@
 import { batch, createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
-import type { Accessor, Resource, Setter } from 'solid-js';
+import type { Accessor, Setter } from 'solid-js';
 import { useAuth, getAccessToken } from '@/stores/auth';
 import { showError, showSuccess, showInfo } from '@/stores/toast';
 import type { Draft } from '@/lib/api/drafts';
@@ -156,8 +156,10 @@ interface UploadModalState {
   publishedExpanded: () => boolean;
   previewEvent: () => EventSummary | null;
   previewDraftId: () => string | null;
-  drafts: Resource<Draft[]>;
-  publishedPosters: Resource<UserPoster[]>;
+  drafts: Accessor<Draft[]>;
+  draftsLoading: Accessor<boolean>;
+  publishedPosters: Accessor<UserPoster[]>;
+  publishedLoading: Accessor<boolean>;
   showSidebar: () => boolean;
   showContent: () => boolean;
   visiblePublishedPosters: () => UserPoster[];
@@ -181,6 +183,7 @@ interface UploadModalState {
   handleSkipCrop: () => void;
   handleChangeImage: () => void;
   handleEditImage: () => void;
+  handleUploadCancel: () => void;
   handleDraftSaved: () => void;
   handleDraftRemoved: (draftId: string) => void;
   handlePublishSuccess: (posterId: string) => Promise<void>;
@@ -251,7 +254,8 @@ function useUploadPreviewState() {
 interface PublishedPostersStateOptions {
   open: () => boolean;
   user: () => { email?: string | null; id?: string | null } | null;
-  publishedPosters: Resource<UserPoster[]>;
+  publishedPosters: Accessor<UserPoster[]>;
+  publishedLoading: Accessor<boolean>;
   refetchPublishedPosters: () => void;
 }
 
@@ -286,7 +290,7 @@ function usePublishedPostersState(options: PublishedPostersStateOptions) {
       return;
     }
 
-    if (options.publishedPosters.loading) {
+    if (options.publishedLoading()) {
       return;
     }
 
@@ -345,6 +349,8 @@ interface UploadMediaActionsOptions {
   state: Accessor<UploadState>;
   setState: Setter<UploadState>;
   setStep: Setter<FlowStep | 'upload'>;
+  getStep: Accessor<FlowStep | 'upload'>;
+  setUploadReturnStep: Setter<FlowStep | null>;
 }
 
 function useUploadMediaActions(options: UploadMediaActionsOptions) {
@@ -459,6 +465,7 @@ function useUploadMediaActions(options: UploadMediaActionsOptions) {
   };
 
   const handleChangeImage = () => {
+    options.setUploadReturnStep(options.getStep() as FlowStep);
     options.setStep('upload');
   };
 
@@ -466,7 +473,10 @@ function useUploadMediaActions(options: UploadMediaActionsOptions) {
     const primary = getPrimaryMedia();
     if (primary?.mediaType === 'image' && primary.previewUrl) {
       options.setStep('crop');
+      return;
     }
+    options.setUploadReturnStep(options.getStep() as FlowStep);
+    options.setStep('upload');
   };
 
   const persistDraftMedia = async (draftId: string) => {
@@ -888,6 +898,7 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
   const isMobile = useMobile();
   const [viewMode, setViewMode] = createSignal<ViewMode>('empty');
   const [step, setStep] = createSignal<FlowStep | 'upload'>('upload');
+  const [uploadReturnStep, setUploadReturnStep] = createSignal<FlowStep | null>(null);
   const [state, setState] = createSignal<UploadState>(INITIAL_STATE);
   const [selectedDraftId, setSelectedDraftId] = createSignal<string | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = createSignal(false);
@@ -905,7 +916,14 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
     resetPreview,
   } = useUploadPreviewState();
 
-  const { drafts, publishedPosters, refetchDrafts, refetchPublishedPosters } = useUploadResources(
+  const {
+    drafts,
+    draftsLoading,
+    publishedPosters,
+    publishedLoading,
+    refetchDrafts,
+    refetchPublishedPosters,
+  } = useUploadResources(
     () => props.open,
     isAuthenticated
   );
@@ -915,6 +933,7 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
       open: () => props.open,
       user,
       publishedPosters,
+      publishedLoading,
       refetchPublishedPosters,
     });
 
@@ -924,6 +943,7 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
     batch(() => {
       setState(INITIAL_STATE);
       setStep('upload');
+      setUploadReturnStep(null);
       setViewMode('empty');
       setSelectedDraftId(null);
       setLastPublishedPosterId(null);
@@ -954,6 +974,7 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
   const handleNext = () => {
     const currentStep = step();
     if (currentStep === 'upload') {
+      setUploadReturnStep(null);
       const primary = mediaActions.getPrimaryMedia();
       if (primary?.mediaType === 'video') {
         setStep('metadata');
@@ -993,7 +1014,13 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
     setStep('metadata');
   };
 
-  const mediaActions = useUploadMediaActions({ state, setState, setStep });
+  const mediaActions = useUploadMediaActions({
+    state,
+    setState,
+    setStep,
+    getStep: step,
+    setUploadReturnStep,
+  });
 
   const { registerFileInput, triggerFilePicker, handleFileInputChange } = useFilePicker(
     mediaActions.handleFilesAdded
@@ -1016,6 +1043,16 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
     refetchDrafts,
     handleClose,
   });
+
+  const handleUploadCancel = () => {
+    const returnStep = uploadReturnStep();
+    if (returnStep) {
+      setStep(returnStep);
+      setUploadReturnStep(null);
+      return;
+    }
+    handleClose();
+  };
 
   const draftActions = useUploadDraftActions({
     state,
@@ -1095,7 +1132,9 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
     previewEvent,
     previewDraftId,
     drafts,
+    draftsLoading,
     publishedPosters,
+    publishedLoading,
     showSidebar,
     showContent,
     visiblePublishedPosters,
@@ -1119,6 +1158,7 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
     handleSkipCrop,
     handleChangeImage: mediaActions.handleChangeImage,
     handleEditImage: mediaActions.handleEditImage,
+    handleUploadCancel,
     handleDraftSaved: draftActions.handleDraftSaved,
     handleDraftRemoved: draftActions.handleDraftRemoved,
     handlePublishSuccess: draftActions.handlePublishSuccess,

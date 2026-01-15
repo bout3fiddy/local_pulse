@@ -83,7 +83,9 @@ def mock_repository() -> MagicMock:
 def mock_llm_client() -> MagicMock:
     """Mock LLM client that returns valid Pulse Script."""
     client = MagicMock()
-    client.generate_text_async = AsyncMock(return_value="# Event Title\n\nCompiled event content.")
+    client.generate_text_async = AsyncMock(
+        side_effect=["# Event Title\n\nCompiled event content.", '{"credits": []}']
+    )
     return client
 
 
@@ -360,13 +362,16 @@ class TestPulseScriptCompilerCompile:
             compiled_at=datetime.now(),
             context_updated_at=datetime.now() - timedelta(minutes=5),
         )
-        mock_llm_client.generate_text_async.return_value = "# Newly Compiled Script"
+        mock_llm_client.generate_text_async.side_effect = [
+            "# Newly Compiled Script",
+            '{"credits": []}',
+        ]
 
         result = await compiler.compile("test-poster-123", force=True)
 
         assert result.success is True
-        # LLM should be called for recompilation
-        mock_llm_client.generate_text_async.assert_called_once()
+        # LLM should be called for recompilation and artist credits
+        assert mock_llm_client.generate_text_async.call_count == 2
         # Storage should be called with new script
         mock_repository.store_compilation_result.assert_called_once()
 
@@ -395,8 +400,8 @@ class TestPulseScriptCompilerCompile:
         mock_output_cleaner: MagicMock,
     ) -> None:
         """Compile should return failure if LLM returns empty response."""
-        mock_llm_client.generate_text_async.return_value = ""
-        mock_output_cleaner.clean.return_value = ""
+        mock_llm_client.generate_text_async.side_effect = [""]
+        mock_output_cleaner.clean.side_effect = [""]
 
         result = await compiler.compile("test-poster-123")
 
@@ -426,7 +431,10 @@ class TestPulseScriptCompilerCompile:
         mock_llm_client: MagicMock,
     ) -> None:
         """Compile should store compilation output after successful compilation."""
-        mock_llm_client.generate_text_async.return_value = "# Test Event\n\nEvent content."
+        mock_llm_client.generate_text_async.side_effect = [
+            "# Test Event\n\nEvent content.",
+            '{"credits": []}',
+        ]
 
         with patch(
             "apps.pipeline.enrichment.compiler.pulse_compiler.extract_search_blob",
@@ -450,12 +458,19 @@ class TestPulseScriptCompilerCompile:
             run_id="run-456",
         )
 
-        mock_llm_client.generate_text_async.assert_called_once()
-        call_kwargs = mock_llm_client.generate_text_async.call_args[1]
-        assert call_kwargs["poster_id"] == "tracking-id"
-        assert call_kwargs["run_id"] == "run-456"
-        assert call_kwargs["stage"] == "compile"
-        assert call_kwargs["max_tokens"] == compiler.config.compiler_max_tokens
+        assert mock_llm_client.generate_text_async.call_count == 2
+        first_call = mock_llm_client.generate_text_async.call_args_list[0][1]
+        second_call = mock_llm_client.generate_text_async.call_args_list[1][1]
+
+        assert first_call["poster_id"] == "tracking-id"
+        assert first_call["run_id"] == "run-456"
+        assert first_call["stage"] == "compile"
+        assert first_call["max_tokens"] == compiler.config.compiler_max_tokens
+
+        assert second_call["poster_id"] == "tracking-id"
+        assert second_call["run_id"] == "run-456"
+        assert second_call["stage"] == "compile_artist_credits"
+        assert second_call["max_tokens"] == compiler.config.compiler_max_tokens
 
     @pytest.mark.asyncio
     async def test_compile_uses_output_cleaner(
@@ -466,12 +481,12 @@ class TestPulseScriptCompilerCompile:
     ) -> None:
         """Compile should use output cleaner on LLM response."""
         raw_output = "```markdown\n# Clean Me\n```"
-        mock_llm_client.generate_text_async.return_value = raw_output
-        mock_output_cleaner.clean.return_value = "# Clean Me"
+        mock_llm_client.generate_text_async.side_effect = [raw_output, '{"credits": []}']
+        mock_output_cleaner.clean.side_effect = ["# Clean Me", '{"credits": []}']
 
         await compiler.compile("test-poster-123")
 
-        mock_output_cleaner.clean.assert_called_once_with(raw_output)
+        mock_output_cleaner.clean.assert_any_call(raw_output)
 
     @pytest.mark.asyncio
     async def test_compile_whitespace_only_returns_failure(
@@ -481,8 +496,8 @@ class TestPulseScriptCompilerCompile:
         mock_output_cleaner: MagicMock,
     ) -> None:
         """Compile should return failure if cleaned output is only whitespace."""
-        mock_llm_client.generate_text_async.return_value = "   \n\n   "
-        mock_output_cleaner.clean.return_value = "   \n\n   "
+        mock_llm_client.generate_text_async.side_effect = ["   \n\n   "]
+        mock_output_cleaner.clean.side_effect = ["   \n\n   "]
 
         result = await compiler.compile("test-poster-123")
 

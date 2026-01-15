@@ -13,6 +13,7 @@ interface UploadFlowProps {
   onNext: () => void;
   onBack: () => void;
   onClose: () => void;
+  onCancelUpload: () => void;
   onAddMedia: (files: File[]) => void;
   onSetPrimaryMedia: (mediaId: string) => void;
   onRemoveMedia: (mediaId: string) => void;
@@ -63,6 +64,7 @@ function UploadFlow(props: UploadFlowProps) {
               onAddMedia={props.onAddMedia}
               onSetPrimaryMedia={props.onSetPrimaryMedia}
               onRemoveMedia={props.onRemoveMedia}
+              onCancel={props.onCancelUpload}
             />
           </Match>
           <Match when={props.step === 'crop'}>

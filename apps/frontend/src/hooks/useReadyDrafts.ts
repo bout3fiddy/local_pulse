@@ -1,7 +1,8 @@
-import { createResource, createEffect, createMemo, onCleanup } from 'solid-js';
-import type { Accessor, Resource } from 'solid-js';
+import { createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
+import type { Accessor } from 'solid-js';
 import { fetchDrafts, type Draft } from '@/lib/api/drafts';
 import { getAccessToken } from '@/stores/auth';
+import { isModalOpen } from '@/stores/modal';
 
 const POLL_INTERVAL_MS = 30000; // 30 seconds
 
@@ -11,7 +12,8 @@ export interface DraftWithStatus extends Draft {
 }
 
 export interface ReadyDraftsResult {
-  drafts: Resource<DraftWithStatus[]>;
+  drafts: Accessor<DraftWithStatus[]>;
+  draftsLoading: Accessor<boolean>;
   readyCount: Accessor<number>;
   hasReadyDrafts: Accessor<boolean>;
   processingCount: Accessor<number>;
@@ -28,23 +30,46 @@ export function useReadyDrafts(
   isAuthenticated: Accessor<boolean>,
   enabled?: Accessor<boolean>
 ): ReadyDraftsResult {
-  const isEnabled = () => (enabled ? enabled() : true);
+  const isEnabled = () => (enabled ? enabled() : true) && !isModalOpen();
 
-  const [drafts, { refetch }] = createResource(
-    () => {
-      const token = getAccessToken();
-      return isAuthenticated() && isEnabled() && token ? token : null;
-    },
-    async () => {
-      try {
-        const allDrafts = await fetchDrafts();
-        const withStatus = allDrafts as DraftWithStatus[];
-        return withStatus;
-      } catch {
-        return [];
+  let lastDrafts: DraftWithStatus[] = [];
+  let activeRequest = 0;
+
+  const [drafts, setDrafts] = createSignal<DraftWithStatus[]>([]);
+  const [draftsLoading, setDraftsLoading] = createSignal(false);
+
+  const shouldFetch = () => isAuthenticated() && isEnabled() && !!getAccessToken();
+
+  const fetchAndStore = async () => {
+    if (!shouldFetch()) {
+      return;
+    }
+
+    const requestId = ++activeRequest;
+    setDraftsLoading(true);
+
+    try {
+      const allDrafts = await fetchDrafts();
+      if (requestId !== activeRequest) return;
+      const withStatus = allDrafts as DraftWithStatus[];
+      lastDrafts = withStatus;
+      setDrafts(withStatus);
+    } catch {
+      if (requestId !== activeRequest) return;
+      setDrafts(lastDrafts);
+    } finally {
+      if (requestId === activeRequest) {
+        setDraftsLoading(false);
       }
     }
-  );
+  };
+
+  createEffect(() => {
+    if (!shouldFetch()) {
+      return;
+    }
+    void fetchAndStore();
+  });
 
   // Set up polling
   let pollInterval: ReturnType<typeof setInterval> | null = null;
@@ -59,7 +84,14 @@ export function useReadyDrafts(
     // Only poll if authenticated
     if (isAuthenticated() && isEnabled() && getAccessToken()) {
       pollInterval = setInterval(() => {
-        refetch();
+        if (!isAuthenticated() || !isEnabled() || !getAccessToken()) {
+          if (pollInterval) {
+            clearInterval(pollInterval);
+            pollInterval = null;
+          }
+          return;
+        }
+        void fetchAndStore();
       }, POLL_INTERVAL_MS);
     }
   });
@@ -72,13 +104,11 @@ export function useReadyDrafts(
 
   const readyCount = createMemo(() => {
     const d = drafts();
-    if (!d) return 0;
     return d.filter((draft) => draft.status === 'ready').length;
   });
 
   const processingCount = createMemo(() => {
     const d = drafts();
-    if (!d) return 0;
     return d.filter((draft) => draft.status === 'processing').length;
   });
 
@@ -86,9 +116,10 @@ export function useReadyDrafts(
 
   return {
     drafts,
+    draftsLoading,
     readyCount,
     hasReadyDrafts,
     processingCount,
-    refetch,
+    refetch: fetchAndStore,
   };
 }

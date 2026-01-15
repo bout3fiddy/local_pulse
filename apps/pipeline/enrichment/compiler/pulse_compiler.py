@@ -18,6 +18,7 @@ Design Decisions:
     - Output is raw Markdown that the frontend interpreter renders
 """
 
+import json
 import logging
 import re
 import time
@@ -26,12 +27,10 @@ from pathlib import Path
 
 import asyncpg
 
+from apps.frontend.services.slug_service import create_slug
 from apps.integrations.openrouter.client import OpenRouterClient
 from apps.pipeline.compiler.search_blob_extractor import extract_search_blob
-from apps.pipeline.enrichment.compiler.artist_credit_extractor import (
-    ArtistCredit,
-    extract_artist_credits,
-)
+from apps.pipeline.enrichment.compiler.artist_credit import ArtistCredit
 from apps.pipeline.enrichment.compiler.spotify_dedupe import (
     collect_spotify_variants,
     dedupe_url_lines,
@@ -49,6 +48,19 @@ logger = logging.getLogger(__name__)
 PROMPT_PATH = Path(__file__).parent / "prompts" / "compiler_agent_prompt.md"
 HEADLINER_SECTION_PATTERN = re.compile(r"=== HEADLINER ===(.*?)(?=\n===|\Z)", re.DOTALL)
 SPOTIFY_URL_PATTERN = re.compile(r"Spotify URL:\s*(\S+)", re.IGNORECASE)
+ARTIST_CREDIT_PROMPT = """You are extracting artist credits from a context document.
+Return JSON only. No markdown. No code fences.
+
+Rules:
+- Only include visual art / illustration / design credits explicitly stated in the context document.
+- Do not infer or guess from performer names, lineup entries, or venue info.
+- If no explicit artwork/illustration/design credit is present, return {"credits": []}.
+- Keep the artist name exactly as written in the document.
+- If the role is not explicitly stated, set "role" to null.
+
+Output schema:
+{"credits":[{"name":"", "role":null}]}
+"""
 
 
 class PromptLoader:
@@ -297,6 +309,9 @@ class PulseScriptCompiler:
     def _build_prompt(self, context_doc: str) -> str:
         return f"{self.system_prompt}\n\n---\n\n## CONTEXT DOCUMENT\n\n{context_doc}"
 
+    def _build_artist_credit_prompt(self, context_doc: str) -> str:
+        return f"{ARTIST_CREDIT_PROMPT}\n\n---\n\n## CONTEXT DOCUMENT\n\n{context_doc}"
+
     async def _call_compiler_llm(
         self,
         prompt: str,
@@ -313,6 +328,145 @@ class PulseScriptCompiler:
             run_id=run_id,
             stage="compile",
         )
+
+    async def _call_artist_credit_llm(
+        self,
+        prompt: str,
+        *,
+        poster_id: str,
+        run_id: str | None,
+    ) -> str:
+        logger.info("   Calling LLM for artist credits...")
+        return await self.openrouter_client.generate_text_async(
+            query=prompt,
+            max_tokens=self.config.compiler_max_tokens,
+            temperature=COMPILER_TEMPERATURE,
+            poster_id=poster_id,
+            run_id=run_id,
+            stage="compile_artist_credits",
+        )
+
+    @staticmethod
+    def _extract_json_object(value: str) -> str | None:
+        start = value.find("{")
+        end = value.rfind("}")
+        if start == -1 or end == -1 or end <= start:
+            return None
+        return value[start : end + 1]
+
+    def _parse_artist_credit_payload(self, payload: str) -> list[dict[str, str | None]]:
+        cleaned = self._output_cleaner.clean(payload) if payload else ""
+        if not cleaned:
+            return []
+
+        try:
+            parsed = json.loads(cleaned)
+        except json.JSONDecodeError:
+            extracted = self._extract_json_object(cleaned)
+            if not extracted:
+                logger.warning("Artist credit response missing JSON object; skipping credits.")
+                return []
+            try:
+                parsed = json.loads(extracted)
+            except json.JSONDecodeError:
+                logger.warning("Artist credit response invalid JSON; skipping credits.")
+                return []
+
+        if not isinstance(parsed, dict):
+            logger.warning("Artist credit response is not a JSON object; skipping credits.")
+            return []
+
+        credits = parsed.get("credits")
+        if not isinstance(credits, list):
+            logger.warning("Artist credit response missing credits list; skipping credits.")
+            return []
+
+        normalized: list[dict[str, str | None]] = []
+        for entry in credits:
+            if isinstance(entry, str):
+                name = entry.strip()
+                role: str | None = None
+            elif isinstance(entry, dict):
+                name_value = entry.get("name")
+                role_value = entry.get("role")
+                if not isinstance(name_value, str):
+                    continue
+                name = name_value.strip()
+                role = (
+                    role_value.strip()
+                    if isinstance(role_value, str) and role_value.strip()
+                    else None
+                )
+            else:
+                continue
+
+            if not name:
+                continue
+
+            normalized.append({"name": name, "role": role})
+
+        return normalized
+
+    async def _infer_artist_credits(
+        self,
+        context_doc: str,
+        *,
+        poster_id: str,
+        run_id: str | None,
+    ) -> list[ArtistCredit]:
+        if not context_doc:
+            return []
+
+        prompt = self._build_artist_credit_prompt(context_doc)
+        try:
+            response = await self._call_artist_credit_llm(
+                prompt,
+                poster_id=poster_id,
+                run_id=run_id,
+            )
+        except Exception:
+            logger.warning(
+                "Artist credit inference failed; continuing without credits.",
+                exc_info=True,
+            )
+            return []
+
+        raw_credits = self._parse_artist_credit_payload(response)
+        if not raw_credits:
+            return []
+
+        context_lower = context_doc.lower()
+        credits: list[ArtistCredit] = []
+        seen_slugs: set[str] = set()
+        for entry in raw_credits:
+            name = entry.get("name")
+            if not name:
+                continue
+            if not self._is_name_in_context(context_lower, name):
+                continue
+
+            slug = create_slug(name)
+            if not slug or slug in seen_slugs:
+                continue
+
+            credits.append(ArtistCredit(name=name, slug=slug, role=entry.get("role")))
+            seen_slugs.add(slug)
+
+        return credits
+
+    @staticmethod
+    def _is_name_in_context(context_lower: str, name: str) -> bool:
+        if not name:
+            return False
+        name_lower = name.lower().strip()
+        if name_lower and name_lower in context_lower:
+            return True
+
+        tokens = re.split(r"[^a-z0-9]+", name_lower)
+        tokens = [token for token in tokens if token]
+        if not tokens:
+            return False
+        return all(token in context_lower for token in tokens)
 
     def _finalize_pulse_script(
         self,
@@ -431,7 +585,6 @@ class PulseScriptCompiler:
             # Build the full prompt
             full_prompt = self._build_prompt(context_doc)
             headliner_spotify_url = self._extract_headliner_spotify_url(context_doc)
-            artist_credits = extract_artist_credits(context_doc)
 
             # Call LLM
             pulse_script = await self._call_compiler_llm(
@@ -443,7 +596,6 @@ class PulseScriptCompiler:
                 pulse_script,
                 headliner_spotify_url,
             )
-            pulse_script = self._inject_artist_credits(pulse_script, artist_credits)
 
             if not pulse_script or not pulse_script.strip():
                 return CompilationResult.create_failure(
@@ -451,6 +603,13 @@ class PulseScriptCompiler:
                     error="LLM returned empty response (or only code fences)",
                     processing_time=time.time() - start_time,
                 )
+
+            artist_credits = await self._infer_artist_credits(
+                context_doc,
+                poster_id=tracking_poster_id,
+                run_id=run_id,
+            )
+            pulse_script = self._inject_artist_credits(pulse_script, artist_credits)
 
             logger.info(f"   Generated Pulse Script: {len(pulse_script)} chars")
 

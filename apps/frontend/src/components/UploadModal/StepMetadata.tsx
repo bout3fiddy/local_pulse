@@ -1,5 +1,5 @@
-import { createSignal, createMemo, createEffect, onCleanup, For, Show } from 'solid-js';
-import type { StepProps } from './types';
+import { createSignal, createMemo, createEffect, onCleanup, For, Show, on } from 'solid-js';
+import type { StepProps, UploadMediaItem, UploadState } from './types';
 import { AutocompleteInput, Button, Input, type AutocompleteSuggestion } from '@/components/ui';
 import { updateDraft, createDraft } from '@/lib/api/drafts';
 import { showError } from '@/stores/toast';
@@ -19,15 +19,52 @@ interface StepMetadataProps extends StepProps {
 const URL_PATTERN = /^https?:\/\/[^\s/$.?#].[^\s]*$/i;
 const AUTOSAVE_DELAY_MS = 1500;
 
+const buildMediaSignature = (item: UploadMediaItem) => ({
+  id: item.id,
+  draftMediaId: item.draftMediaId,
+  storagePath: item.storagePath,
+  mediaType: item.mediaType,
+  sortOrder: item.sortOrder,
+  isPrimary: item.isPrimary,
+  fileKey: item.file ? `${item.file.name}:${item.file.size}:${item.file.lastModified}` : null,
+});
+
+const buildDraftSignature = (state: UploadState) =>
+  JSON.stringify({
+    urls: state.urls,
+    ticketUrl: state.ticketUrl.trim(),
+    locationHint: state.locationHint.trim(),
+    extraContext: state.extraContext.trim(),
+    imageStoragePath: state.imageStoragePath,
+    media: state.media.map(buildMediaSignature),
+  });
+
+const hasDraftContent = (state: UploadState) =>
+  state.media.length > 0 ||
+  state.urls.length > 0 ||
+  state.ticketUrl.trim().length > 0 ||
+  state.locationHint.trim().length > 0 ||
+  state.extraContext.trim().length > 0;
+
 function StepMetadata(props: StepMetadataProps) {
   const [urlInput, setUrlInput] = createSignal('');
   const [urlTouched, setUrlTouched] = createSignal(false);
   const [saving, setSaving] = createSignal(false);
   const [lastSaved, setLastSaved] = createSignal<Date | null>(null);
-  const [dirty, setDirty] = createSignal(false);
+  const [lastSavedSignature, setLastSavedSignature] = createSignal<string | null>(null);
   const draftStatus = () => props.state.draftStatus;
   const draftError = () => props.state.draftError;
+  const currentSignature = createMemo(() => buildDraftSignature(props.state));
+  const hasContent = createMemo(() => hasDraftContent(props.state));
+  const hasDraftChanges = createMemo(() => {
+    const lastSignature = lastSavedSignature();
+    if (!lastSignature) {
+      return hasContent();
+    }
+    return currentSignature() !== lastSignature;
+  });
 
+  let previousDraftId: string | null = null;
   let saveTimeout: ReturnType<typeof setTimeout> | undefined;
 
   const getUrlError = (url: string, existingUrls?: string[]): string | null => {
@@ -55,7 +92,7 @@ function StepMetadata(props: StepMetadataProps) {
   });
 
   const saveDraft = async (options: { refetch?: boolean } = {}) => {
-    if (saving()) return;
+    if (saving() || !hasDraftChanges()) return;
     const isNewDraft = !props.draftId;
 
     setSaving(true);
@@ -74,7 +111,7 @@ function StepMetadata(props: StepMetadataProps) {
       await updateDraft(draftId, draftData);
 
       setLastSaved(new Date());
-      setDirty(false);
+      setLastSavedSignature(currentSignature());
       if (options.refetch !== false || isNewDraft) {
         props.onDraftSaved();
       }
@@ -88,15 +125,8 @@ function StepMetadata(props: StepMetadataProps) {
 
   const canSave = createMemo(() => {
     if (saving()) return false;
-    if (!props.draftId) return true;
-    return dirty();
+    return hasDraftChanges();
   });
-
-  const markDirty = () => {
-    if (!dirty()) {
-      setDirty(true);
-    }
-  };
 
   const scheduleSave = () => {
     if (saveTimeout) {
@@ -108,16 +138,32 @@ function StepMetadata(props: StepMetadataProps) {
   };
 
   createEffect(() => {
-    props.state.urls;
-    props.state.ticketUrl;
-    props.state.locationHint;
-    props.state.extraContext;
-    props.state.media;
-
-    if (props.state.media.length > 0) {
-      scheduleSave();
-    }
+    if (saving() || !hasDraftChanges() || !hasContent()) return;
+    scheduleSave();
   });
+
+  createEffect(
+    on(
+      () => props.draftId,
+      (draftId) => {
+        if (draftId === previousDraftId) return;
+
+        if (!draftId) {
+          setLastSaved(null);
+          setLastSavedSignature(null);
+          previousDraftId = draftId;
+          return;
+        }
+
+        if (previousDraftId && previousDraftId !== draftId) {
+          setLastSaved(null);
+        }
+
+        setLastSavedSignature(currentSignature());
+        previousDraftId = draftId;
+      }
+    )
+  );
 
   onCleanup(() => {
     if (saveTimeout) {
@@ -128,7 +174,6 @@ function StepMetadata(props: StepMetadataProps) {
   const addUrl = () => {
     const url = urlInput().trim();
     if (url && !getUrlError(url, props.state.urls)) {
-      markDirty();
       props.onUpdate({ urls: [...props.state.urls, url] });
       setUrlInput('');
       setUrlTouched(false);
@@ -136,7 +181,6 @@ function StepMetadata(props: StepMetadataProps) {
   };
 
   const removeUrl = (index: number) => {
-    markDirty();
     props.onUpdate({ urls: props.state.urls.filter((_, i) => i !== index) });
   };
 
@@ -221,11 +265,9 @@ function StepMetadata(props: StepMetadataProps) {
             id="venue-address"
             value={props.state.locationHint}
             onValueChange={(value) => {
-              markDirty();
               props.onUpdate({ locationHint: value, venuePlaceId: null });
             }}
             onSelectSuggestion={(suggestion) => {
-              markDirty();
               props.onUpdate({ venuePlaceId: suggestion.placeId ?? null });
             }}
             fetchSuggestions={fetchVenueAutocomplete}
@@ -247,7 +289,6 @@ function StepMetadata(props: StepMetadataProps) {
             id="extra-context"
             value={props.state.extraContext}
             onInput={(e) => {
-              markDirty();
               props.onUpdate({ extraContext: (e.target as HTMLTextAreaElement).value });
             }}
             placeholder="Artist names, genres, special notes..."
@@ -329,7 +370,6 @@ function StepMetadata(props: StepMetadataProps) {
               type="url"
               value={props.state.ticketUrl}
               onInput={(e) => {
-                markDirty();
                 props.onUpdate({ ticketUrl: (e.target as HTMLInputElement).value });
               }}
               placeholder="https://eventbrite.com/..."
@@ -358,10 +398,10 @@ function StepMetadata(props: StepMetadataProps) {
           <Show when={saving()}>
             <span class="font-mono text-xs text-fg-tertiary animate-pulse">Saving...</span>
           </Show>
-          <Show when={!saving() && dirty()}>
+          <Show when={!saving() && hasDraftChanges()}>
             <span class="font-mono text-xs text-accent-blue">Unsaved</span>
           </Show>
-          <Show when={!saving() && !dirty() && lastSaved()}>
+          <Show when={!saving() && !hasDraftChanges() && lastSaved()}>
             <span class="font-mono text-xs text-fg-tertiary">Saved {formatLastSaved()}</span>
           </Show>
           <Button

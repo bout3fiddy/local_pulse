@@ -6,6 +6,7 @@ import DraftListItem from './DraftListItem';
 
 vi.mock('@/lib/api/drafts', () => ({
   getDraftImageUrl: vi.fn().mockResolvedValue('https://example.com/draft.jpg'),
+  fetchDraftMedia: vi.fn().mockResolvedValue([]),
 }));
 
 vi.mock('@/stores/auth', () => ({

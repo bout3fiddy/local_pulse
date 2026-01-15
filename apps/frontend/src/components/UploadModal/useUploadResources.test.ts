@@ -23,19 +23,23 @@ describe('useUploadResources', () => {
     fetchUserPostersMock.mockReturnValue(new Promise(() => {}));
   });
 
-  it('provides initial empty values while loading', () => {
-    createRoot((dispose) => {
-      const [open] = createSignal(true);
-      const [isAuthenticated] = createSignal(true);
+  it('provides initial empty values while loading', async () => {
+    await new Promise<void>((resolve) => {
+      createRoot(async (dispose) => {
+        const [open] = createSignal(true);
+        const [isAuthenticated] = createSignal(true);
 
-      const resources = useUploadResources(open, isAuthenticated);
+        const resources = useUploadResources(open, isAuthenticated);
 
-      expect(resources.drafts()).toEqual([]);
-      expect(resources.drafts.loading).toBe(true);
-      expect(resources.publishedPosters()).toEqual([]);
-      expect(resources.publishedPosters.loading).toBe(true);
+        await Promise.resolve();
+        expect(resources.drafts()).toEqual([]);
+        expect(resources.draftsLoading()).toBe(true);
+        expect(resources.publishedPosters()).toEqual([]);
+        expect(resources.publishedLoading()).toBe(true);
 
-      dispose();
+        dispose();
+        resolve();
+      });
     });
   });
 });

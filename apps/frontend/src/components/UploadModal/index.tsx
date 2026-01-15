@@ -78,9 +78,9 @@ function UploadModal(props: UploadModalProps) {
                     >
                       <DraftsSidebar
                         drafts={modal.drafts() ?? []}
-                        draftsLoading={modal.drafts.loading}
+                        draftsLoading={modal.draftsLoading()}
                         publishedPosters={modal.visiblePublishedPosters()}
-                        publishedLoading={modal.publishedPosters.loading}
+                        publishedLoading={modal.publishedLoading()}
                         selectedDraftId={modal.selectedDraftId()}
                         onSelectDraft={modal.handleSelectDraft}
                         onSelectPublished={modal.handleSelectPublished}
@@ -106,6 +106,7 @@ function UploadModal(props: UploadModalProps) {
                         onNext={modal.handleNext}
                         onBack={modal.handleBack}
                         onClose={modal.handleClose}
+                        onCancelUpload={modal.handleUploadCancel}
                         onAddMedia={modal.handleFilesAdded}
                         onSetPrimaryMedia={modal.handleSetPrimaryMedia}
                         onRemoveMedia={modal.handleRemoveMedia}
