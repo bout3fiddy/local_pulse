@@ -162,6 +162,9 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
                         src={videoUrl}
                         poster={preview}
                         class="poster-media-item-video"
+                        autoplay
+                        loop
+                        muted
                         controls
                         preload="metadata"
                         playsinline
