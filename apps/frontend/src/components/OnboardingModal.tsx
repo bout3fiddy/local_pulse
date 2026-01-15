@@ -36,12 +36,19 @@ function buildProfileUpdatePayload(
   displayName: string,
   cities: string[],
   avatarPath: AvatarUpdate
-): { display_name: string; cities: string[]; avatar_path?: string | null } {
-  return {
-    display_name: displayName.trim(),
-    cities,
-    ...(avatarPath !== undefined && { avatar_path: avatarPath }),
-  };
+): { display_name?: string; cities?: string[]; avatar_path?: string | null } {
+  const payload: { display_name?: string; cities?: string[]; avatar_path?: string | null } = {};
+  const trimmed = displayName.trim();
+  if (trimmed) {
+    payload.display_name = trimmed;
+  }
+  if (cities.length > 0) {
+    payload.cities = cities;
+  }
+  if (avatarPath !== undefined) {
+    payload.avatar_path = avatarPath;
+  }
+  return payload;
 }
 
 function OnboardingModal(props: OnboardingModalProps) {
@@ -97,8 +104,12 @@ function OnboardingModal(props: OnboardingModalProps) {
     setAvatarRemoved(true);
   };
 
-  const canSave = () =>
-    displayName().trim().length > 0 && cityInput.cities().length >= MIN_CITIES;
+  const canSave = () => {
+    const hasDisplayName = displayName().trim().length > 0;
+    const hasCities = cityInput.cities().length >= MIN_CITIES;
+    const hasAvatarUpdate = Boolean(avatarCrop.croppedAvatarFile()) || avatarRemoved();
+    return hasDisplayName || hasCities || hasAvatarUpdate;
+  };
 
   const handleSave = async () => {
     if (!canSave()) return;

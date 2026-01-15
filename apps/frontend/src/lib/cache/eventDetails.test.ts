@@ -5,8 +5,11 @@ import {
   fetchEventDetailsBatchCached,
   fetchEventDetailCached,
   getCachedEventDetail,
+  invalidateEventDetailsByEntity,
+  invalidateEventDetailsByTag,
   prefetchEventDetailsBatch,
   setCachedEventDetail,
+  subscribeEventDetailInvalidation,
 } from './eventDetails';
 import { fetchEventDetail, fetchEventDetailsBatch } from '@/lib/api/events';
 
@@ -23,8 +26,20 @@ const DETAIL_TITLE_2 = 'Another Event';
 const SAMPLE_POSTER_PATH = 'storage/posters/sample.jpg';
 const SAMPLE_POSTER_URL = 'https://example.com/poster.jpg';
 
-function createDetail(posterId: string, title: string = DETAIL_TITLE): EventDetail {
-  return {
+type DetailOptions = {
+  curatorId?: string;
+  artistSlug?: string;
+  performerId?: string | number;
+  venueId?: string | number;
+  cacheTags?: string[];
+};
+
+function createDetail(
+  posterId: string,
+  title: string = DETAIL_TITLE,
+  options: DetailOptions = {}
+): EventDetail {
+  const detail: EventDetail = {
     poster: {
       poster_id: posterId,
       file_path: SAMPLE_POSTER_PATH,
@@ -45,6 +60,22 @@ function createDetail(posterId: string, title: string = DETAIL_TITLE): EventDeta
       enriched_at: null,
       uploaded_by: null,
       compiled_pulse_script: null,
+      curator: options.curatorId
+        ? {
+            curator_id: options.curatorId,
+            display_name: 'Curator',
+            avatar_url: null,
+          }
+        : undefined,
+      artist_credits: options.artistSlug
+        ? [
+            {
+              name: 'Artist',
+              slug: options.artistSlug,
+              role: 'Artwork',
+            },
+          ]
+        : undefined,
     },
     event: {
       event_id: EVENT_ID,
@@ -66,11 +97,49 @@ function createDetail(posterId: string, title: string = DETAIL_TITLE): EventDeta
       is_series_instance: false,
       series_name: null,
     },
-    performers: [],
-    venue: null,
+    performers: options.performerId
+      ? [
+          {
+            entity_id: options.performerId,
+            name: 'Performer',
+            entity_type: 'Musician',
+            confidence: null,
+            is_musical: true,
+            description: null,
+            event_role: null,
+            social_media: null,
+            google_places: null,
+            spotify: null,
+            soundcloud: null,
+            google_kg: null,
+            enriched_at: null,
+          },
+        ]
+      : [],
+    venue: options.venueId
+      ? {
+          entity_id: options.venueId,
+          name: 'Venue',
+          entity_type: 'Venue',
+          confidence: null,
+          is_musical: false,
+          description: null,
+          event_role: null,
+          social_media: null,
+          google_places: null,
+          spotify: null,
+          soundcloud: null,
+          google_kg: null,
+          enriched_at: null,
+        }
+      : null,
     poster_url: SAMPLE_POSTER_URL,
     poster_media: [],
   };
+  if (options.cacheTags) {
+    (detail as { cache_tags?: string[] }).cache_tags = options.cacheTags;
+  }
+  return detail;
 }
 
 const fetchEventDetailMock = vi.mocked(fetchEventDetail);
@@ -231,5 +300,31 @@ describe('event detail cache', () => {
     expect(fetchEventDetailMock).toHaveBeenCalledTimes(2);
     expect(getCachedEventDetail(POSTER_ID)).toEqual(publicDetail);
     expect(getCachedEventDetail(POSTER_ID, 'token-123')).toEqual(privateDetail);
+  });
+
+  it('invalidates cached details by entity tag and notifies subscribers', () => {
+    const detail = createDetail(POSTER_ID, DETAIL_TITLE, { curatorId: 'curator-1' });
+    setCachedEventDetail(POSTER_ID, detail);
+
+    const listener = vi.fn();
+    const unsubscribe = subscribeEventDetailInvalidation(listener);
+
+    const invalidated = invalidateEventDetailsByEntity('curator', 'curator-1');
+
+    expect(getCachedEventDetail(POSTER_ID)).toBeNull();
+    expect(invalidated).toEqual(expect.arrayContaining([POSTER_ID]));
+    expect(listener).toHaveBeenCalledWith(expect.arrayContaining([POSTER_ID]));
+
+    unsubscribe();
+  });
+
+  it('invalidates cached details using explicit cache tags', () => {
+    const detail = createDetail(POSTER_ID, DETAIL_TITLE, { cacheTags: ['custom:1'] });
+    setCachedEventDetail(POSTER_ID, detail);
+
+    const invalidated = invalidateEventDetailsByTag('custom:1');
+
+    expect(getCachedEventDetail(POSTER_ID)).toBeNull();
+    expect(invalidated).toEqual(expect.arrayContaining([POSTER_ID]));
   });
 });

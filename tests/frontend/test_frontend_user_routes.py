@@ -16,19 +16,31 @@ from apps.frontend.api.user_routes import UpdateProfileRequest, validate_avatar_
 from apps.shared.settings import settings
 
 
-def test_update_profile_request_rejects_invalid_city() -> None:
+def test_update_profile_request_rejects_too_short_city() -> None:
     with pytest.raises(ValidationError):
-        UpdateProfileRequest(display_name="Name", cities=["Mars"], avatar_path=None)
+        UpdateProfileRequest(display_name="Name", cities=["A"], avatar_path=None)
 
 
 def test_update_profile_request_deduplicates_cities() -> None:
     request = UpdateProfileRequest(
         display_name="Name",
-        cities=["Amsterdam", "Amsterdam", "Utrecht"],
+        cities=["Amsterdam", "amsterdam", " Utrecht ", "UTRECHT"],
         avatar_path=None,
     )
 
     assert request.cities == ["Amsterdam", "Utrecht"]
+
+
+def test_update_profile_request_allows_display_name_only() -> None:
+    request = UpdateProfileRequest(display_name="Name", avatar_path=None)
+    assert request.display_name == "Name"
+    assert request.cities is None
+
+
+def test_update_profile_request_allows_cities_only() -> None:
+    request = UpdateProfileRequest(cities=["Test City"], avatar_path=None)
+    assert request.display_name is None
+    assert request.cities == ["Test City"]
 
 
 def test_validate_avatar_path_ownership_rejects_other_user() -> None:
@@ -125,7 +137,7 @@ async def test_update_user_profile_omitted_avatar_keeps_existing(monkeypatch: py
     async def _create_or_update(
         user_id: str,
         email: str,
-        display_name: str,
+        display_name: str | None,
         avatar_url: str | None,
         onboarding_prompted_at: datetime | None = None,
         clear_avatar: bool = False,
@@ -169,6 +181,26 @@ async def test_update_user_profile_handles_internal_error(
 
     assert exc_info.value.status_code == 500
     assert exc_info.value.detail == "Failed to update profile"
+
+
+@pytest.mark.asyncio
+async def test_update_user_profile_omits_cities_update(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        user_routes.db,
+        "create_or_update_profile",
+        AsyncMock(return_value={"avatar_url": None, "display_name": "Name"}),
+    )
+    update_metadata = AsyncMock()
+    monkeypatch.setattr(user_routes, "update_user_metadata", update_metadata)
+
+    request = UpdateProfileRequest(display_name="Name", avatar_path=None)
+    result = await user_routes.update_user_profile(
+        request,
+        user={"id": "user-1", "email": "u@example.com", "user_metadata": {"cities": ["Paris"]}},
+    )
+
+    update_metadata.assert_not_called()
+    assert result["cities"] == ["Paris"]
 
 
 @pytest.mark.asyncio

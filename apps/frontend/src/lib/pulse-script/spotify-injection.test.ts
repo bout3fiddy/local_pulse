@@ -403,7 +403,7 @@ describe('spotify-injection', () => {
 
 Some description.
 
-=== ENTITY: Blonde Redhead ===
+## Entity: Blonde Redhead
 
 # Blonde Redhead
 
@@ -435,7 +435,7 @@ A noise pop band from NYC.
       const markdown = `
 # Test Event
 
-=== ENTITY: Blonde Redhead ===
+## Entity: Blonde Redhead
 
 # Blonde Redhead (US)
 
@@ -468,7 +468,7 @@ A noise pop band.
       const markdown = `
 # Test Event
 
-=== ENTITY: Birth of Manuel ===
+## Entity: Birth of Manuel
 
 # Birth Of Manuel
 

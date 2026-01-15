@@ -61,7 +61,7 @@ def _validate_output(case: RegressionCase, output: str) -> list[str]:
     if case.expect_spotify:
         import re
 
-        main_content = output.split("=== ENTITY:", 1)[0]
+        main_content = output.split("## Entity:", 1)[0]
         spotify_matches = re.findall(SPOTIFY_URL_PATTERN, main_content)
         if len(spotify_matches) != 1:
             warnings.append(

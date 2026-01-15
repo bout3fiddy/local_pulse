@@ -21,6 +21,7 @@ interface RequestOptions {
   headers?: Record<string, string>;
   timeout?: number;
   params?: Record<string, string>;
+  cache?: RequestCache;
 }
 
 function buildUrl(endpoint: string, params?: Record<string, string>): string {
@@ -62,7 +63,14 @@ async function handleResponse<T>(response: Response): Promise<T> {
 }
 
 async function request<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', body, headers = {}, timeout = DEFAULT_TIMEOUT_MS, params } = options;
+  const {
+    method = 'GET',
+    body,
+    headers = {},
+    timeout = DEFAULT_TIMEOUT_MS,
+    params,
+    cache,
+  } = options;
 
   const url = buildUrl(endpoint, params);
 
@@ -94,6 +102,7 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
         body:
           body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
         signal: controller.signal,
+        cache,
       });
 
       clearTimeout(timeoutId);

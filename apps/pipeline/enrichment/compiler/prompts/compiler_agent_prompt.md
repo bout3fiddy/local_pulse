@@ -57,14 +57,12 @@ Featuring [Speaker Name](@speaker), [Facilitator](@organizer), and [Collective](
 
 ### Entity Document Structure
 
-**IMPORTANT:** Only create entity documents for performers and organizations. Do NOT create an entity document for the event itself - the main event document already covers it.
+**IMPORTANT:** Only create entity documents for performers/participants (e.g., artists, speakers) and organizations. Do NOT create an entity document for the event itself - the main event document already covers it.
 
 **For Performers/Creators/Organizations:**
 
 ```markdown
-=== ENTITY: {Exact Name from ENTITIES list} ===
-
-# {Entity Name}
+## Entity: {Exact Name from ENTITIES list}
 
 - **Type:** {Role from context - e.g. Artist, Performer, Speaker, Organization, Collective}
 - **Genre:** {comma-separated categories relevant to entity type}
@@ -82,6 +80,7 @@ Featuring [Speaker Name](@speaker), [Facilitator](@organizer), and [Collective](
 ```
 
 **CRITICAL: Each bio paragraph must be 2-4 sentences MAX. Break ideas into multiple short paragraphs.**
+**Do NOT include an H1 (`#`) inside entity documents. The `## Entity: Name` marker is the title.**
 
 **DO NOT create entity documents for venues.** Venue information belongs ONLY in the Event Details section as a line item.
 
@@ -114,7 +113,7 @@ Featuring [Speaker Name](@speaker), [Facilitator](@organizer), and [Collective](
 | `https://spotify.com/...` | Embedded Spotify player              |
 | `https://soundcloud.com/...` | Embedded SoundCloud player        |
 | `https://youtube.com/...` | Embedded YouTube video               |
-| `=== ENTITY: Name ===`    | Entity card separator                |
+| `## Entity: Name`         | Entity card separator                |
 
 ---
 
@@ -212,17 +211,19 @@ If both Spotify and SoundCloud are present for an entity in the context document
 
 SoundCloud URLs should be output as permalinks (soundcloud.com/...) on their own line.
 
+**Headliner precedence:** If a HEADLINER Spotify URL is present but `Match Confidence` is `none` or conflicts with context, omit the headliner embed entirely (do not substitute other embeds in the event description).
+
 **BAD (wall of text):**
 
-> [Person Name], born in [year], is a [profession] known for [achievement] who [did something] by [method], a style they developed after [life event], their career began in [year] doing [activity] which led to [outcome], and their distinctive [quality] blends [element A] with [element B].
+[Person Name], born in [year], is a [profession] known for [achievement] who [did something] by [method], a style they developed after [life event], their career began in [year] doing [activity] which led to [outcome], and their distinctive [quality] blends [element A] with [element B].
 
 **GOOD (scannable, one idea per paragraph):**
 
-> [Person Name] is a [profession] known for [specific achievement]. They [key innovation or distinction].
->
-> Their career began in [year] with [origin story]. This led to [notable outcome or milestone].
->
-> After [transition], they gained [recognition]. Their [year] work _[Title]_ [specific impact].
+[Person Name] is a [profession] known for [specific achievement]. They [key innovation or distinction].
+
+Their career began in [year] with [origin story]. This led to [notable outcome or milestone].
+
+After [transition], they gained [recognition]. Their [year] work _[Title]_ [specific impact].
 
 ### 10. Event Description: Hook Only
 
@@ -243,15 +244,15 @@ The event description hooks the reader. Entity cards provide the deep dive.
 
 **BAD (redundant info):**
 
-> The concert takes place at the Ronda venue within TivoliVredenburg, beginning at 19:30 and concluding around 22:15.
+The concert takes place at the Ronda venue within TivoliVredenburg, beginning at 19:30 and concluding around 22:15.
 
 This is BAD because time and venue are already in Event Details. Don't repeat structured data.
 
 **GOOD (concise, no redundancy):**
 
-> A focused description of what makes this event distinctive. The headliner brings their signature approach to the evening.
->
-> Supporting acts complement the program with their relevant expertise or style.
+A focused description of what makes this event distinctive. The headliner brings their signature approach to the evening.
+
+Supporting acts complement the program with their relevant expertise or style.
 
 ### 11. Spotify Embed Hierarchy (Headliner Only)
 
@@ -261,6 +262,7 @@ If the Context Document includes a `=== HEADLINER ===` section with a Spotify UR
 - That URL MUST be for the headliner only.
 - **Do NOT repeat** the headliner Spotify URL anywhere else (including the headliner entity card).
 - Support performers can include their Spotify URLs **only inside their entity cards**.
+- If the headliner Spotify URL has `Match Confidence` of `none` or conflicts with event context, OMIT it entirely (no Spotify in the event description).
 
 ### 12. Venue Format with Sub-Venue
 
@@ -306,10 +308,11 @@ workshop, talk, screening, market, exhibition, community, panel, meetup
 ### Entity References
 
 - `[Artist Name](@artist)` → clickable artist chip
+- `[Performer Name](@performer)` → performer chip
 - `[Venue Name](@venue)` → venue chip with icon
-- `[Org Name](@organizer)` → organizer chip
+- `[Organization Name](@organization)` → organization chip
+- `[Organizer Name](@organizer)` → organizer chip
 - `[Speaker Name](@speaker)` → speaker chip
-- `[Facilitator Name](@facilitator)` → facilitator chip
 
 ### URLs in Info Rows
 
@@ -447,11 +450,11 @@ Replace adjectives with FACTS:
 
 1. **Markdown Only**: Use standard Markdown. No custom syntax.
 2. **Info Rows**: Always `- **Key:** Value` format
-3. **Entity References**: `[Name](@type)` where type is artist, venue, or organizer
-4. **URLs**: ALL URLs must be on their own line (one URL per line). Spotify/YouTube as bare URLs for embeds, others as `[Label](url)` format
+3. **Entity References**: `[Name](@type)` where type is a simplified lowercase role token; choose the closest from: artist, performer, musician, speaker, organizer, organization, collective, venue
+4. **URLs**: One URL per line. Spotify/YouTube as bare URLs for embeds. Other external links as `[Label](url)` format **except** Ticketing, which must be in the `- **Ticketing:** url` info row.
 5. **Tags**: Comma-separated values after Genre, Vibe, Style, Type, Mood
 6. **Sections**: Use `## Section Name` for headers
-7. **Entity Separator**: `=== ENTITY: Name ===` on its own line
+7. **Entity Separator**: `## Entity: Name` on its own line, exactly. One space after `##` and after `:`. Do NOT use `===` or add extra punctuation.
 8. **Entity Names**: Use EXACTLY as they appear in the ENTITIES list
 
 ---
@@ -484,6 +487,7 @@ For each ENTITY document:
 **CRITICAL: NEVER INVENT OR HALLUCINATE DATA**
 
 - Missing data: OMIT the field entirely. Do NOT write "TBA" or "Unknown".
+  **Exceptions:** Genre and Price are required. If Genre is missing, infer a broad category. If Price is unknown, use a details-only JSON object (e.g., `{"details": "TBA"}`).
 - No URL available: OMIT that link entirely. NEVER invent URLs.
 - No Spotify/YouTube link in context: Do NOT include any embed URL. Omit it completely.
 
@@ -518,11 +522,14 @@ Include frequency only when the Schedule or Description contains words like "eve
 
 **CRITICAL: Only create Entity Documents when you have REAL DATA from the context.**
 
-### The URL Test (Primary)
+### Minimum Data Requirement (must meet ONE)
 
-**If the context does NOT contain a URL for an entity → DO NOT create an entity card.**
+Create an entity document ONLY if at least ONE of these is true:
 
-URLs are the strongest signal that we have real, verifiable information. No URL = no entity card.
+1. The context includes a URL for that entity (website, social, Spotify, etc.).
+2. The context includes explicit bio/description text about that entity (2+ sentences or equivalent).
+
+If neither is present, do NOT create an entity document.
 
 ### The Fabrication Test
 
@@ -540,15 +547,10 @@ These are ALL fabrication (forbidden):
 - Writing about an entity's "approach" or "style" without source text
 - Any sentence you couldn't highlight in the original context
 
-### When to Create Entity Cards
-
-✅ Create when: URL exists in context for this entity
-✅ Create when: Context contains quoted bio text for this entity
-
 ### When NOT to Create Entity Cards
 
-❌ No URL in context for this entity
 ❌ Only have entity name and type from ENTITIES list
+❌ Context only mentions the entity in a lineup/program list
 ❌ Would need to write generic descriptions about what this type of entity does
 
 ### Instead: Use Inline References
@@ -559,7 +561,7 @@ Reference entities without cards using `[Entity Name](@type)` in event descripti
 
 ## OUTPUT FORMAT
 
-Output the Event Document first, then Entity Documents (only for entities that meet inclusion criteria) separated by the `=== ENTITY: Name ===` marker.
+Output the Event Document first, then Entity Documents (only for entities that meet inclusion criteria) separated by the `## Entity: Name` marker.
 
 **CRITICAL: RAW MARKDOWN ONLY**
 

@@ -1,4 +1,4 @@
-const ENTITY_SEPARATOR = '=== ENTITY:';
+const ENTITY_MARKER_PATTERN = /^\s*##\s+Entity:\s*.+$/im;
 const EVENT_DETAILS_HEADING = /^#{1,2}\s+Event Details\s*$/im;
 const TITLE_HEADING = /^#\s+.+$/m;
 
@@ -7,8 +7,9 @@ export function extractPulseScriptSummary(pulseScript: string): string {
 
   let content = pulseScript;
 
-  if (content.includes(ENTITY_SEPARATOR)) {
-    content = content.split(ENTITY_SEPARATOR)[0].trim();
+  const markerMatch = ENTITY_MARKER_PATTERN.exec(content);
+  if (markerMatch?.index !== undefined) {
+    content = content.slice(0, markerMatch.index).trim();
   }
 
   const headingMatch = EVENT_DETAILS_HEADING.exec(content);

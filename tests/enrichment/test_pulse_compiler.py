@@ -526,7 +526,7 @@ class TestPulseScriptCompilerHeadlinerDedupe:
         pulse_script = (
             "# Event Title\n\n"
             f"{url}\n\n"
-            "=== ENTITY: Artist ===\n\n"
+            "## Entity: Artist\n\n"
             f"{url}\n"
         )
 
@@ -538,7 +538,7 @@ class TestPulseScriptCompilerHeadlinerDedupe:
         url = "https://open.spotify.com/artist/abc123"
         pulse_script = (
             "# Event Title\n\n"
-            "=== ENTITY: Artist ===\n\n"
+            "## Entity: Artist\n\n"
             f"{url}\n"
             f"{url}\n"
         )
@@ -546,8 +546,8 @@ class TestPulseScriptCompilerHeadlinerDedupe:
         result = compiler._dedupe_headliner_spotify(pulse_script, url)
 
         assert result.count(url) == 1
-        assert result.split("=== ENTITY:")[0].count(url) == 1
-        assert "=== ENTITY:" in result
+        assert result.split("## Entity:")[0].count(url) == 1
+        assert "## Entity:" in result
 
     def test_dedupe_removes_embed_variant_from_entities(self, compiler: PulseScriptCompiler) -> None:
         url = "https://open.spotify.com/artist/abc123"
@@ -555,7 +555,7 @@ class TestPulseScriptCompilerHeadlinerDedupe:
         pulse_script = (
             "# Event Title\n\n"
             f"{url}\n\n"
-            "=== ENTITY: Artist ===\n\n"
+            "## Entity: Artist\n\n"
             f"{embed_url}\n"
         )
 
@@ -596,12 +596,12 @@ class TestPulseScriptCompilerHeadlinerDedupe:
         pulse_script = (
             "# Event Title\n\n"
             f"{other_url}\n\n"
-            "=== ENTITY: Artist ===\n\n"
+            "## Entity: Artist\n\n"
             f"{headliner_url}\n"
         )
 
         result = compiler._dedupe_headliner_spotify(pulse_script, headliner_url)
 
-        main_content = result.split("=== ENTITY:")[0]
+        main_content = result.split("## Entity:")[0]
         assert other_url not in main_content
         assert headliner_url in result

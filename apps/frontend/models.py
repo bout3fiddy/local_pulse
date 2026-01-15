@@ -153,6 +153,8 @@ class CuratorProfile(BaseModel):
     curator_id: str | None = None
     display_name: str | None = None
     avatar_url: str | None = None
+    instagram_url: str | None = None
+    website_url: str | None = None
 
 
 class ArtistCredit(BaseModel):
@@ -163,6 +165,8 @@ class ArtistCredit(BaseModel):
     name: str
     slug: str
     role: str | None = None
+    instagram_url: str | None = None
+    website_url: str | None = None
 
 
 class PosterMedia(BaseModel):

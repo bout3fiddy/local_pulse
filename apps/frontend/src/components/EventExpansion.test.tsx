@@ -11,6 +11,7 @@ let shouldTriggerSave = false;
 const fetchEventDetailCachedMock = vi.fn();
 const getCachedEventDetailMock = vi.fn();
 const setCachedEventDetailMock = vi.fn();
+const subscribeEventDetailInvalidationMock = vi.fn();
 
 vi.mock('@/lib/api', () => ({
   checkCanEdit: (...args: unknown[]) => checkCanEditMock(...args),
@@ -31,6 +32,10 @@ vi.mock('@/lib/cache/eventDetails', () => ({
   fetchEventDetailCached: (...args: unknown[]) => fetchEventDetailCachedMock(...args),
   getCachedEventDetail: (...args: unknown[]) => getCachedEventDetailMock(...args),
   setCachedEventDetail: (...args: unknown[]) => setCachedEventDetailMock(...args),
+  subscribeEventDetailInvalidation: (listener: (posterIds: string[]) => void) => {
+    subscribeEventDetailInvalidationMock(listener);
+    return () => undefined;
+  },
 }));
 
 vi.mock('@/components/LikeButton', () => ({
@@ -232,7 +237,9 @@ describe('EventExpansion', () => {
     editButton.click();
 
     await waitFor(() => {
-      expect(fetchEventDetailMock).toHaveBeenCalledWith('poster-1', 'token-123');
+      expect(fetchEventDetailMock).toHaveBeenCalledWith('poster-1', 'token-123', {
+        cache: 'no-store',
+      });
     });
   });
 
@@ -270,9 +277,9 @@ describe('EventExpansion', () => {
       <EventExpansion event={event} detail={detail} onClose={() => {}} />
     ));
 
-    expect(await screen.findByText('Curated by')).toBeInTheDocument();
+    expect(await screen.findByText('curated by')).toBeInTheDocument();
     expect(screen.getByText('Ava Lee')).toBeInTheDocument();
-    expect(screen.getByText('Illustration')).toBeInTheDocument();
+    expect(screen.getByText('illustrated by')).toBeInTheDocument();
     expect(screen.getByText('Ivy Chen')).toBeInTheDocument();
   });
 

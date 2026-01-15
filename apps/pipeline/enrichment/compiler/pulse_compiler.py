@@ -48,6 +48,7 @@ logger = logging.getLogger(__name__)
 PROMPT_PATH = Path(__file__).parent / "prompts" / "compiler_agent_prompt.md"
 HEADLINER_SECTION_PATTERN = re.compile(r"=== HEADLINER ===(.*?)(?=\n===|\Z)", re.DOTALL)
 SPOTIFY_URL_PATTERN = re.compile(r"Spotify URL:\s*(\S+)", re.IGNORECASE)
+ENTITY_SEPARATOR = "## Entity:"
 ARTIST_CREDIT_PROMPT = """You are extracting artist credits from a context document.
 Return JSON only. No markdown. No code fences.
 
@@ -268,19 +269,19 @@ class PulseScriptCompiler:
         if occurrence_count > 1:
             increment_metric("duplicate_spotify_embed", occurrence_count - 1)
 
-        if "=== ENTITY:" not in pulse_script:
+        if ENTITY_SEPARATOR not in pulse_script:
             main_content = insert_headliner_url(pulse_script, headliner_url)
             main_content = strip_non_headliner_spotify(main_content, variants)
             return dedupe_url_lines(main_content, variants, keep_first=True)
 
-        main_content, entity_block = pulse_script.split("=== ENTITY:", 1)
+        main_content, entity_block = pulse_script.split(ENTITY_SEPARATOR, 1)
         if not any(url in main_content for url in variants):
             main_content = insert_headliner_url(main_content, headliner_url)
 
         main_content = strip_non_headliner_spotify(main_content, variants)
         main_deduped = dedupe_url_lines(main_content, variants, keep_first=True)
         entity_deduped = dedupe_url_lines(
-            "=== ENTITY:" + entity_block,
+            f"{ENTITY_SEPARATOR}{entity_block}",
             variants,
             keep_first=False,
         )
@@ -507,10 +508,10 @@ class PulseScriptCompiler:
 
         section = "\n\n" + "\n".join(lines) + "\n"
 
-        if "=== ENTITY:" in pulse_script:
-            main, entity_block = pulse_script.split("=== ENTITY:", 1)
+        if ENTITY_SEPARATOR in pulse_script:
+            main, entity_block = pulse_script.split(ENTITY_SEPARATOR, 1)
             main = main.rstrip()
-            return f"{main}{section}\n=== ENTITY:{entity_block}"
+            return f"{main}{section}\n{ENTITY_SEPARATOR}{entity_block}"
 
         return pulse_script.rstrip() + section
 

@@ -5,12 +5,17 @@ import logging
 from typing import Any
 from uuid import UUID
 
+import asyncpg
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from apps.frontend.api.auth import verify_auth_token
 from apps.frontend.database import db
+from apps.pipeline.compiler.artist_credits_extractor import (
+    ArtistCreditEntry,
+    extract_artist_credits_from_pulse_script,
+)
 from apps.pipeline.compiler.search_blob_extractor import extract_search_blob
 from apps.shared.constants import MAX_PULSE_SCRIPT_LENGTH
 from apps.shared.html_sanitizer import sanitize_pulse_script
@@ -146,6 +151,32 @@ def _build_pulse_script_update(
         WHERE poster_id = $3
         """,
         (sanitized_script, user_email, poster_id),
+    )
+
+
+async def _replace_artist_credits(
+    conn: asyncpg.Connection,
+    poster_id: str,
+    credits: list[ArtistCreditEntry],
+) -> None:
+    await conn.execute(
+        """
+        DELETE FROM poster_artist_credits
+        WHERE poster_id = $1
+        """,
+        poster_id,
+    )
+
+    if not credits:
+        return
+
+    rows = [(poster_id, credit.name, credit.slug, credit.role) for credit in credits]
+    await conn.executemany(
+        """
+        INSERT INTO poster_artist_credits (poster_id, artist_name, artist_slug, role)
+        VALUES ($1, $2, $3, $4)
+        """,
+        rows,
     )
 
 
@@ -371,6 +402,8 @@ async def update_pulse_script(
             log_context=f"poster_id={poster_id}, user={user_email}",
         )
 
+        artist_credits = extract_artist_credits_from_pulse_script(sanitized_script)
+
         # Re-extract search_blob from the updated Pulse Script
         # Only update search_blob if extraction produced a valid title
         # This prevents overwriting valid search data with null values when
@@ -385,8 +418,9 @@ async def update_pulse_script(
             search_blob=search_blob,
         )
 
-        async with db.pool.acquire() as conn:
+        async with db.pool.acquire() as conn, conn.transaction():
             await conn.execute(update_query, *params)
+            await _replace_artist_credits(conn, poster_id, artist_credits)
 
         if has_valid_search_blob:
             logger.info(

@@ -2,7 +2,7 @@ import type { ParsedDocument } from './types';
 import { escapeHtml } from './utils';
 
 export function parseDocument(markdown: string): ParsedDocument {
-  const entityMarker = /^=== ENTITY: (.+?) ===/gm;
+  const entityMarker = /^\s*##\s+Entity:\s*(.+?)\s*$/gim;
   const parts = markdown.split(entityMarker);
 
   const main = parts[0].trim();

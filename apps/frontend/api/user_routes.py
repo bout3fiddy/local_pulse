@@ -14,7 +14,6 @@ from apps.frontend.api.error_responses import raise_internal_error
 from apps.frontend.api.route_constants import (
     AVATAR_FILE_EXTENSION,
     AVATAR_PATH_MAX_LENGTH,
-    ONBOARDING_CITIES,
     ONBOARDING_CITIES_MAX,
 )
 from apps.frontend.database import db
@@ -25,6 +24,8 @@ from apps.shared.constants import (
     AVATAR_SIGNED_URL_TTL_SECONDS,
     DISPLAY_NAME_MAX_LENGTH,
     DISPLAY_NAME_MIN_LENGTH,
+    MAX_CITY_NAME_LENGTH,
+    MIN_CITY_NAME_LENGTH,
 )
 from apps.shared.settings import settings
 from apps.shared.supabase_client import (
@@ -42,15 +43,14 @@ class UpdateProfileRequest(BaseModel):
 
     model_config = ConfigDict(str_strip_whitespace=True)
 
-    display_name: str = Field(
-        ...,
+    display_name: str | None = Field(
+        None,
         min_length=DISPLAY_NAME_MIN_LENGTH,
         max_length=DISPLAY_NAME_MAX_LENGTH,
         description="User display name",
     )
-    cities: list[str] = Field(
-        ...,
-        min_length=1,
+    cities: list[str] | None = Field(
+        None,
         max_length=ONBOARDING_CITIES_MAX,
         description="Preferred cities",
     )
@@ -66,14 +66,29 @@ class UpdateProfileRequest(BaseModel):
 
     @field_validator("cities")
     @classmethod
-    def validate_cities(cls, cities: list[str]) -> list[str]:
-        allowed = set(ONBOARDING_CITIES)
+    def validate_cities(cls, cities: list[str] | None) -> list[str] | None:
+        if cities is None:
+            return None
+        if not cities:
+            raise ValueError("At least one city is required")
+        if len(cities) > ONBOARDING_CITIES_MAX:
+            raise ValueError(f"Max {ONBOARDING_CITIES_MAX} cities allowed")
+
         normalized: list[str] = []
+        seen: set[str] = set()
         for city in cities:
-            if city not in allowed:
-                raise ValueError(f"Unsupported city selection: {city}")
-            if city not in normalized:
-                normalized.append(city)
+            trimmed = city.strip()
+            if not trimmed:
+                raise ValueError("City cannot be empty")
+            if len(trimmed) < MIN_CITY_NAME_LENGTH:
+                raise ValueError(f"City name must be at least {MIN_CITY_NAME_LENGTH} characters")
+            if len(trimmed) > MAX_CITY_NAME_LENGTH:
+                raise ValueError(f"City name must be at most {MAX_CITY_NAME_LENGTH} characters")
+            key = trimmed.casefold()
+            if key in seen:
+                continue
+            seen.add(key)
+            normalized.append(trimmed)
         return normalized
 
     @field_validator("onboarding_prompted_at")
@@ -198,7 +213,13 @@ async def update_user_profile(
             clear_avatar=clear_avatar,
         )
 
-        await update_user_metadata(user["id"], {"cities": request.cities})
+        response_cities: list[str]
+        if request.cities is not None:
+            await update_user_metadata(user["id"], {"cities": request.cities})
+            response_cities = request.cities
+        else:
+            user_metadata = user.get("user_metadata") or {}
+            response_cities = user_metadata.get("cities") or []
 
         avatar_url = None
         if profile.get("avatar_url"):
@@ -208,7 +229,7 @@ async def update_user_profile(
                 AVATAR_SIGNED_URL_TTL_SECONDS,
             )
 
-        return _build_profile_response(profile, avatar_url, request.cities)
+        return _build_profile_response(profile, avatar_url, response_cities)
 
     except HTTPException:
         raise  # Re-raise HTTP exceptions (e.g., 403 from avatar validation)

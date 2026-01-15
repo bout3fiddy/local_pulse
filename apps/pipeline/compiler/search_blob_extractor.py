@@ -124,7 +124,7 @@ class MarkdownFieldExtractor:
     # Street indicators for city extraction (internationalized, all languages)
     STREET_INDICATORS = ALL_STREET_INDICATORS
 
-    ENTITY_SEPARATOR = "=== ENTITY:"
+    ENTITY_SEPARATOR = "## Entity:"
     TITLE_PATTERN = re.compile(r"^#\s+(.+)$", re.MULTILINE)
     VENUE_PATTERN = re.compile(r"-\s+\*\*Venue:\*\*\s*(.+)$", re.MULTILINE | re.IGNORECASE)
     VENUE_LINK_PATTERN = re.compile(r"\[([^\]]+)\]\(@venue\)")

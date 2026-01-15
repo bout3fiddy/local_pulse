@@ -164,12 +164,16 @@ export interface CuratorProfile {
   curator_id: string | null;
   display_name: string | null;
   avatar_url: string | null;
+  instagram_url?: string | null;
+  website_url?: string | null;
 }
 
 export interface ArtistCredit {
   name: string;
   slug: string;
   role?: string | null;
+  instagram_url?: string | null;
+  website_url?: string | null;
 }
 
 /**

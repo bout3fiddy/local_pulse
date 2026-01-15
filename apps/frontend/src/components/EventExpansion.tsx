@@ -1,4 +1,4 @@
-import { Show, For, createResource, createMemo, createSignal, createEffect } from 'solid-js';
+import { Show, For, createResource, createMemo, createSignal, createEffect, onCleanup } from 'solid-js';
 import type { Accessor } from 'solid-js';
 import type { EventDetail, EventSummary } from '@/types/event';
 import { checkCanEdit } from '@/lib/api';
@@ -11,10 +11,12 @@ import PosterMediaGallery from './PosterMediaGallery';
 import PulseEditor from './PulseEditor';
 import ShareModal from './ShareModal';
 import { DateBadge, Button, Spinner, ModalShell } from '@/components/ui';
+import { splitPulseScriptAtFirstSection } from '@/lib/pulse-script/utils';
 import {
   fetchEventDetailCached,
   getCachedEventDetail,
   setCachedEventDetail,
+  subscribeEventDetailInvalidation,
 } from '@/lib/cache/eventDetails';
 import LikeButton from '@/components/LikeButton';
 import { submitEventViewTelemetry } from '@/lib/telemetry';
@@ -74,6 +76,20 @@ function useEventDetailState(
 
   const detailLoading = createMemo(() => !initialDetail?.() && eventDetail.loading);
 
+  const revalidateDetail = async (): Promise<void> => {
+    const currentEvent = event();
+    const token = currentEvent.published === false ? getAccessToken() || undefined : undefined;
+    try {
+      const latest = await fetchEventDetail(currentEvent.poster_id, token, { cache: 'no-store' });
+      if (latest) {
+        setCachedEventDetail(currentEvent.poster_id, latest, token);
+        setOverrideDetail(latest);
+      }
+    } catch {
+      // Best-effort revalidation; keep current detail if fetch fails.
+    }
+  };
+
   const refreshDetail = async (content: string) => {
     const current = resolvedDetail();
     const currentEvent = event();
@@ -91,7 +107,9 @@ function useEventDetailState(
     }
 
     try {
-      const latest = await fetchEventDetail(currentEvent.poster_id, token);
+      const latest = await fetchEventDetail(currentEvent.poster_id, token, {
+        cache: 'no-store',
+      });
       if (latest) {
         setCachedEventDetail(currentEvent.poster_id, latest, token);
         setOverrideDetail(latest);
@@ -100,6 +118,17 @@ function useEventDetailState(
       // Best-effort refresh; keep optimistic detail if fetch fails.
     }
   };
+
+  createEffect(() => {
+    const posterId = event().poster_id;
+    if (!posterId) return;
+    const unsubscribe = subscribeEventDetailInvalidation((invalidatedPosterIds) => {
+      if (invalidatedPosterIds.includes(posterId)) {
+        void revalidateDetail();
+      }
+    });
+    onCleanup(() => unsubscribe());
+  });
 
   const retryDetail = () => {
     setOverrideDetail(null);
@@ -237,6 +266,11 @@ function EventExpansion(props: EventExpansionProps) {
     };
   });
   const resolvedPulseScript = createMemo(() => resolvedDetail()?.poster?.compiled_pulse_script);
+  const splitPulseScript = createMemo(() => {
+    const script = resolvedPulseScript();
+    if (!script) return { header: '', body: '' };
+    return splitPulseScriptAtFirstSection(script);
+  });
 
   type CuratorEntry = NonNullable<EventDetail['poster']['curator']>;
   type ArtistCreditEntry = NonNullable<EventDetail['poster']['artist_credits']>[number];
@@ -424,98 +458,6 @@ function EventExpansion(props: EventExpansionProps) {
               </div>
             </div>
 
-            <Show when={resolvedCurator() || groupedArtistCredits().length}>
-              <div class="event-credits-panel">
-                <Show when={resolvedCurator()} keyed>
-                  {(curator) => {
-                    const avatar = (
-                      <div
-                        class="curator-avatar curator-avatar--sm"
-                        role="listitem"
-                        aria-label={getCuratorName(curator)}
-                        title={getCuratorName(curator)}
-                      >
-                        <Show
-                          when={curator.avatar_url}
-                          fallback={
-                            <span class="curator-avatar-fallback">
-                              {getCuratorInitials(curator)}
-                            </span>
-                          }
-                        >
-                          <img
-                            src={curator.avatar_url!}
-                            alt={getCuratorName(curator)}
-                            class="curator-avatar-image"
-                            loading="lazy"
-                          />
-                        </Show>
-                      </div>
-                    );
-
-                    return (
-                      <div class="event-credit-row">
-                        <span class="event-credit-label">Curated by</span>
-                        <div class="curator-avatar-stack" role="list" aria-label="Curator">
-                          <Show
-                            when={curator.curator_id}
-                            fallback={avatar}
-                          >
-                            <a
-                              href={`/curators/${curator.curator_id}`}
-                              class="curator-avatar-link"
-                            >
-                              {avatar}
-                            </a>
-                          </Show>
-                        </div>
-                        <div class="event-credit-names">
-                          <Show
-                            when={curator.curator_id}
-                            fallback={<span>{getCuratorName(curator)}</span>}
-                          >
-                            <a href={`/curators/${curator.curator_id}`} class="event-credit-link">
-                              {getCuratorName(curator)}
-                            </a>
-                          </Show>
-                        </div>
-                      </div>
-                    );
-                  }}
-                </Show>
-                <Show when={groupedArtistCredits().length}>
-                  <div class="event-credit-row event-credit-row--stacked">
-                    <span class="event-credit-label">Artwork</span>
-                    <div class="event-credit-groups">
-                      <For each={groupedArtistCredits()}>
-                        {(group) => (
-                          <div class="event-credit-group">
-                            <span class="event-credit-role">{group.role}</span>
-                            <span class="event-credit-names">
-                              <For each={group.credits}>
-                                {(credit, index) => (
-                                  <>
-                                    <Show when={index() > 0}>
-                                      <span class="event-credit-separator">/</span>
-                                    </Show>
-                                    <Show when={credit.slug} fallback={<span>{credit.name}</span>}>
-                                      <a href={`/artists/${credit.slug}`} class="event-credit-link">
-                                        {credit.name}
-                                      </a>
-                                    </Show>
-                                  </>
-                                )}
-                              </For>
-                            </span>
-                          </div>
-                        )}
-                      </For>
-                    </div>
-                  </div>
-                </Show>
-              </div>
-            </Show>
-
             <div class="flex-1">
               <Show
                 when={resolvedPulseScript()}
@@ -527,11 +469,126 @@ function EventExpansion(props: EventExpansionProps) {
                   </div>
                 }
               >
-                <PulseScriptRenderer
-                  markdown={resolvedPulseScript()!}
-                  venueMapsUrl={resolvedVenueMapsUrl() ?? undefined}
-                  venueOverride={resolvedVenueOverride()}
-                />
+                {/* Header section (title + tags) */}
+                <Show when={splitPulseScript().header}>
+                  <PulseScriptRenderer
+                    markdown={splitPulseScript().header}
+                    venueMapsUrl={resolvedVenueMapsUrl() ?? undefined}
+                    venueOverride={resolvedVenueOverride()}
+                  />
+                </Show>
+
+                {/* Credits (illustrated by, curated by) */}
+                <Show when={resolvedCurator() || groupedArtistCredits().length}>
+                  <div class="event-credits-inline">
+                    <For each={groupedArtistCredits()}>
+                      {(group) => (
+                        <div class="event-credit-line">
+                          <span class="event-credit-label">illustrated by</span>
+                          <For each={group.credits}>
+                            {(credit, index) => (
+                              <>
+                                <Show when={index() > 0}>
+                                  <span class="event-credit-separator">/</span>
+                                </Show>
+                                <Show when={credit.slug} fallback={<span class="event-credit-name">{credit.name}</span>}>
+                                  <a href={`/artists/${credit.slug}`} class="event-credit-name">
+                                    {credit.name}
+                                  </a>
+                                </Show>
+                                <Show when={credit.instagram_url}>
+                                  <a
+                                    href={credit.instagram_url!}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="event-credit-social-link"
+                                    title="Instagram"
+                                  >
+                                    <img
+                                      src="/icons/social/instagram.svg"
+                                      alt="Instagram"
+                                      class="event-credit-social-icon"
+                                    />
+                                  </a>
+                                </Show>
+                                <Show when={credit.website_url}>
+                                  <a
+                                    href={credit.website_url!}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="event-credit-social-link"
+                                    title="Website"
+                                  >
+                                    <img
+                                      src="/icons/social/website.svg"
+                                      alt="Website"
+                                      class="event-credit-social-icon"
+                                    />
+                                  </a>
+                                </Show>
+                              </>
+                            )}
+                          </For>
+                        </div>
+                      )}
+                    </For>
+
+                    <Show when={resolvedCurator()} keyed>
+                      {(curator) => (
+                        <div class="event-credit-line">
+                          <span class="event-credit-label">curated by</span>
+                          <Show
+                            when={curator.curator_id}
+                            fallback={<span class="event-credit-name">{getCuratorName(curator)}</span>}
+                          >
+                            <a href={`/curators/${curator.curator_id}`} class="event-credit-name">
+                              {getCuratorName(curator)}
+                            </a>
+                          </Show>
+                          <Show when={curator.instagram_url}>
+                            <a
+                              href={curator.instagram_url!}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              class="event-credit-social-link"
+                              title="Instagram"
+                            >
+                              <img
+                                src="/icons/social/instagram.svg"
+                                alt="Instagram"
+                                class="event-credit-social-icon"
+                              />
+                            </a>
+                          </Show>
+                          <Show when={curator.website_url}>
+                            <a
+                              href={curator.website_url!}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              class="event-credit-social-link"
+                              title="Website"
+                            >
+                              <img
+                                src="/icons/social/website.svg"
+                                alt="Website"
+                                class="event-credit-social-icon"
+                              />
+                            </a>
+                          </Show>
+                        </div>
+                      )}
+                    </Show>
+                  </div>
+                </Show>
+
+                {/* Body section (lineup, event details, etc.) */}
+                <Show when={splitPulseScript().body}>
+                  <PulseScriptRenderer
+                    markdown={splitPulseScript().body}
+                    venueMapsUrl={resolvedVenueMapsUrl() ?? undefined}
+                    venueOverride={resolvedVenueOverride()}
+                  />
+                </Show>
               </Show>
             </div>
           </Show>

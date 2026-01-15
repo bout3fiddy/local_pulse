@@ -60,10 +60,15 @@ export async function deleteTelemetry(
 
 export async function fetchEventDetail(
   posterId: string,
-  token?: string
+  token?: string,
+  options?: { cache?: RequestCache }
 ): Promise<EventDetail | null> {
   const headers = token ? buildAuthHeaders(token) : undefined;
-  return api.get<EventDetail>(`/events/${posterId}`, { headers });
+  const requestOptions: { headers?: Record<string, string>; cache?: RequestCache } = { headers };
+  if (options?.cache) {
+    requestOptions.cache = options.cache;
+  }
+  return api.get<EventDetail>(`/events/${posterId}`, requestOptions);
 }
 
 export type BatchEventDetailResponse = Record<string, EventDetail>;
