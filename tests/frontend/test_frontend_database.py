@@ -672,7 +672,6 @@ async def test_get_events_batch_limits_to_ten(monkeypatch: pytest.MonkeyPatch) -
         entity_rows,
         poster_url=None,
         poster_media=None,
-        curator=None,
         artist_credits=None: {"id": poster_row["poster_id"]},
     )
 
@@ -708,7 +707,6 @@ async def test_get_event_detail_uses_owner_fallback(monkeypatch: pytest.MonkeyPa
         entity_rows,
         poster_url=None,
         poster_media=None,
-        curator=None,
         artist_credits=None: {"id": poster_row["poster_id"]},
     )
 

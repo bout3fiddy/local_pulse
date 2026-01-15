@@ -86,11 +86,6 @@ function extractEventDetailTags(detail: EventDetail): CacheTag[] {
     });
   }
 
-  const curatorId = detail.poster?.curator?.curator_id;
-  if (curatorId) {
-    tags.add(buildEntityTag('curator', curatorId));
-  }
-
   const posterId = detail.poster?.poster_id;
   if (posterId) {
     tags.add(buildEntityTag('poster', posterId));

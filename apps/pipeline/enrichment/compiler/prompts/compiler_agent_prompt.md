@@ -58,6 +58,7 @@ Featuring [Speaker Name](@speaker), [Facilitator](@organizer), and [Collective](
 ### Entity Document Structure
 
 **IMPORTANT:** Only create entity documents for performers/participants (e.g., artists, speakers) and organizations. Do NOT create an entity document for the event itself - the main event document already covers it.
+**Do NOT create entity documents for visual credits** (illustrators, designers, photographers, visual artists, or creative direction). Those are credits only and should not appear in the markdown output.
 
 **For Performers/Creators/Organizations:**
 
@@ -238,6 +239,11 @@ The main event description should be **2-3 SHORT paragraphs** that:
 - Detailed artist biographies (put in entity cards)
 - Album discographies (put in entity cards)
 - Career histories (put in entity cards)
+
+### 11. Credits Are Metadata Only
+
+Do NOT add `## Artwork`, `## Credits`, or `## Curated by` sections to the event document.
+Poster/visual credits are captured separately and should not appear in the markdown output.
 - **Times, dates, or venue info** (already in Event Details - NO REDUNDANCY)
 
 The event description hooks the reader. Entity cards provide the deep dive.

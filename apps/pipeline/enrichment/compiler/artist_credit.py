@@ -10,6 +10,8 @@ class ArtistCredit:
     name: str
     slug: str
     role: str | None = None
+    instagram_url: str | None = None
+    website_url: str | None = None
 
 
 __all__ = ["ArtistCredit"]

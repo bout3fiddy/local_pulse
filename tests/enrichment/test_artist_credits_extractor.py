@@ -38,4 +38,4 @@ def test_extract_artist_credits_returns_empty_when_no_section() -> None:
     script = "# Title\nEvent\n"
 
     credits = extract_artist_credits_from_pulse_script(script)
-    assert credits == []
+    assert credits is None

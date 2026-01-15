@@ -24,16 +24,18 @@ LINK_PATTERN = re.compile(r"\[([^\]]+)\]\([^)]+\)")
 MARKDOWN_DECORATION_PATTERN = re.compile(r"[*_`]+")
 
 
-def extract_artist_credits_from_pulse_script(pulse_script: str) -> list[ArtistCreditEntry]:
+def extract_artist_credits_from_pulse_script(
+    pulse_script: str,
+) -> list[ArtistCreditEntry] | None:
     """
     Extract artist credits from the Pulse Script.
 
     @param pulse_script: Sanitized Pulse Script markdown.
-    @return: Parsed artist credits (empty if no artwork section found).
+    @return: Parsed artist credits, or None if no artwork section found.
     """
     section = _extract_artwork_section(pulse_script)
     if section is None:
-        return []
+        return None
 
     credits = _parse_artwork_section(section)
     return credits[:MAX_ARTIST_CREDITS_PER_POSTER]

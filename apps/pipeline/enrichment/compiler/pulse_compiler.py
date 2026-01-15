@@ -53,14 +53,20 @@ ARTIST_CREDIT_PROMPT = """You are extracting artist credits from a context docum
 Return JSON only. No markdown. No code fences.
 
 Rules:
-- Only include visual art / illustration / design credits explicitly stated in the context document.
-- Do not infer or guess from performer names, lineup entries, or venue info.
-- If no explicit artwork/illustration/design credit is present, return {"credits": []}.
+- Only include visual art / illustration / design / poster / creative direction credits explicitly stated in the context document.
+- Do not infer or guess from performer names, lineup entries, venue info, or general descriptions.
+- Output credits only: names, roles, and links. Do not add bios or stylistic descriptions.
 - Keep the artist name exactly as written in the document.
+- If a role label is present, use it as the role string exactly as written.
+- Role must be a short label (e.g., Artwork, Illustration, Visuals, Design, Poster Art, Creative Direction), not a sentence.
 - If the role is not explicitly stated, set "role" to null.
+- If URLs are present, capture the full URL as written in the context document.
+  - instagram_url: only instagram.com URLs
+  - website_url: any other official site URL
+- If no explicit credit is present, return {"credits": []}.
 
 Output schema:
-{"credits":[{"name":"", "role":null}]}
+{"credits":[{"name":"", "role":null, "instagram_url":null, "website_url":null}]}
 """
 
 
@@ -355,6 +361,13 @@ class PulseScriptCompiler:
             return None
         return value[start : end + 1]
 
+    @staticmethod
+    def _normalize_credit_url(value: str | None) -> str | None:
+        if not isinstance(value, str):
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
     def _parse_artist_credit_payload(self, payload: str) -> list[dict[str, str | None]]:
         cleaned = self._output_cleaner.clean(payload) if payload else ""
         if not cleaned:
@@ -387,9 +400,13 @@ class PulseScriptCompiler:
             if isinstance(entry, str):
                 name = entry.strip()
                 role: str | None = None
+                instagram_url: str | None = None
+                website_url: str | None = None
             elif isinstance(entry, dict):
                 name_value = entry.get("name")
                 role_value = entry.get("role")
+                instagram_value = entry.get("instagram_url")
+                website_value = entry.get("website_url")
                 if not isinstance(name_value, str):
                     continue
                 name = name_value.strip()
@@ -398,15 +415,43 @@ class PulseScriptCompiler:
                     if isinstance(role_value, str) and role_value.strip()
                     else None
                 )
+                instagram_url = self._normalize_credit_url(instagram_value)
+                website_url = self._normalize_credit_url(website_value)
             else:
                 continue
 
             if not name:
                 continue
 
-            normalized.append({"name": name, "role": role})
+            normalized.append(
+                {
+                    "name": name,
+                    "role": role,
+                    "instagram_url": instagram_url,
+                    "website_url": website_url,
+                }
+            )
 
         return normalized
+
+    @staticmethod
+    def _validate_credit_url(
+        context_lower: str,
+        url: str | None,
+        *,
+        required_domain: str | None = None,
+    ) -> str | None:
+        if not url:
+            return None
+        cleaned = url.strip()
+        if not cleaned:
+            return None
+        lowered = cleaned.lower()
+        if required_domain and required_domain not in lowered:
+            return None
+        if lowered not in context_lower:
+            return None
+        return cleaned
 
     async def _infer_artist_credits(
         self,
@@ -450,7 +495,29 @@ class PulseScriptCompiler:
             if not slug or slug in seen_slugs:
                 continue
 
-            credits.append(ArtistCredit(name=name, slug=slug, role=entry.get("role")))
+            instagram_url = self._validate_credit_url(
+                context_lower,
+                entry.get("instagram_url"),
+                required_domain="instagram.com",
+            )
+            website_url = self._validate_credit_url(
+                context_lower,
+                entry.get("website_url"),
+            )
+
+            if website_url and "instagram.com" in website_url.lower() and not instagram_url:
+                instagram_url = website_url
+                website_url = None
+
+            credits.append(
+                ArtistCredit(
+                    name=name,
+                    slug=slug,
+                    role=entry.get("role"),
+                    instagram_url=instagram_url,
+                    website_url=website_url,
+                )
+            )
             seen_slugs.add(slug)
 
         return credits
@@ -477,43 +544,6 @@ class PulseScriptCompiler:
         # Clean output (remove code fences) before empty check.
         cleaned = self._output_cleaner.clean(pulse_script) if pulse_script else ""
         return self._dedupe_headliner_spotify(cleaned, headliner_url)
-
-    def _inject_artist_credits(
-        self,
-        pulse_script: str,
-        artist_credits: list[ArtistCredit],
-    ) -> str:
-        if not artist_credits:
-            return pulse_script
-
-        if re.search(r"^##\s*(Artwork|Credits)\b", pulse_script, re.IGNORECASE | re.MULTILINE):
-            return pulse_script
-
-        if re.search(r"\bArtwork\s+by\b", pulse_script, re.IGNORECASE):
-            return pulse_script
-
-        credits_by_role: dict[str, list[str]] = {}
-        for credit in artist_credits:
-            role = credit.role or "Artwork"
-            credits_by_role.setdefault(role, []).append(credit.name)
-
-        lines = ["## Artwork"]
-        for role, names in credits_by_role.items():
-            names_text = ", ".join(names)
-            if names_text:
-                lines.append(f"- **{role}:** {names_text}")
-
-        if len(lines) == 1:
-            return pulse_script
-
-        section = "\n\n" + "\n".join(lines) + "\n"
-
-        if ENTITY_SEPARATOR in pulse_script:
-            main, entity_block = pulse_script.split(ENTITY_SEPARATOR, 1)
-            main = main.rstrip()
-            return f"{main}{section}\n{ENTITY_SEPARATOR}{entity_block}"
-
-        return pulse_script.rstrip() + section
 
     async def _store_compilation(
         self,
@@ -610,7 +640,6 @@ class PulseScriptCompiler:
                 poster_id=tracking_poster_id,
                 run_id=run_id,
             )
-            pulse_script = self._inject_artist_credits(pulse_script, artist_credits)
 
             logger.info(f"   Generated Pulse Script: {len(pulse_script)} chars")
 

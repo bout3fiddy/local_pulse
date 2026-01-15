@@ -420,7 +420,8 @@ async def update_pulse_script(
 
         async with db.pool.acquire() as conn, conn.transaction():
             await conn.execute(update_query, *params)
-            await _replace_artist_credits(conn, poster_id, artist_credits)
+            if artist_credits is not None:
+                await _replace_artist_credits(conn, poster_id, artist_credits)
 
         if has_valid_search_blob:
             logger.info(

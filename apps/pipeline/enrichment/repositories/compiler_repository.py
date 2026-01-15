@@ -266,10 +266,27 @@ class CompilerRepository:
 
             await conn.executemany(
                 """
-                INSERT INTO poster_artist_credits (poster_id, artist_name, artist_slug, role)
-                VALUES ($1, $2, $3, $4)
+                INSERT INTO poster_artist_credits (
+                    poster_id,
+                    artist_name,
+                    artist_slug,
+                    role,
+                    instagram_url,
+                    website_url
+                )
+                VALUES ($1, $2, $3, $4, $5, $6)
                 """,
-                [(poster_id, credit.name, credit.slug, credit.role) for credit in limited],
+                [
+                    (
+                        poster_id,
+                        credit.name,
+                        credit.slug,
+                        credit.role,
+                        credit.instagram_url,
+                        credit.website_url,
+                    )
+                    for credit in limited
+                ],
             )
 
     async def store_compilation_result(

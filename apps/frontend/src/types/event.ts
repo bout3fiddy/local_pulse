@@ -160,14 +160,6 @@ export interface PricingSummary {
   currency?: string;
 }
 
-export interface CuratorProfile {
-  curator_id: string | null;
-  display_name: string | null;
-  avatar_url: string | null;
-  instagram_url?: string | null;
-  website_url?: string | null;
-}
-
 export interface ArtistCredit {
   name: string;
   slug: string;
@@ -199,7 +191,6 @@ export interface Poster {
   enriched_at: string | null;
   uploaded_by?: string | null;
   compiled_pulse_script: string | null;
-  curator?: CuratorProfile | null;
   artist_credits?: ArtistCredit[] | null;
 }
 

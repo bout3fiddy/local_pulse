@@ -261,14 +261,9 @@ describe('EventExpansion', () => {
     });
   });
 
-  it('renders curator and artist credits when present', async () => {
+  it('renders artist credits when present', async () => {
     const event = buildEventSummary('poster-1', 'Event One');
     const detail = buildDetail(event);
-    detail.poster.curator = {
-      curator_id: 'curator-1',
-      display_name: 'Ava Lee',
-      avatar_url: null,
-    };
     detail.poster.artist_credits = [
       { name: 'Ivy Chen', slug: 'ivy-chen', role: 'Illustration' },
     ];
@@ -277,8 +272,6 @@ describe('EventExpansion', () => {
       <EventExpansion event={event} detail={detail} onClose={() => {}} />
     ));
 
-    expect(await screen.findByText('curated by')).toBeInTheDocument();
-    expect(screen.getByText('Ava Lee')).toBeInTheDocument();
     expect(screen.getByText('illustrated by')).toBeInTheDocument();
     expect(screen.getByText('Ivy Chen')).toBeInTheDocument();
   });

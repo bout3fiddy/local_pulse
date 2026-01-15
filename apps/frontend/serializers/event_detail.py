@@ -9,15 +9,7 @@ from zoneinfo import ZoneInfo
 
 import asyncpg
 
-from apps.frontend.models import (
-    ArtistCredit,
-    CuratorProfile,
-    Entity,
-    Event,
-    EventDetail,
-    Poster,
-    PosterMedia,
-)
+from apps.frontend.models import ArtistCredit, Entity, Event, EventDetail, Poster, PosterMedia
 from apps.frontend.utils.json_utils import flatten_url_list, parse_json_field
 from apps.frontend.utils.search_blob import (
     deduplicate_datetimes_by_date,
@@ -65,7 +57,6 @@ def _build_mock_poster(poster_id: str, now: datetime) -> Poster:
         enriched_at=now,
         uploaded_by=None,
         compiled_pulse_script=None,
-        curator=None,
         artist_credits=[],
     )
 
@@ -111,7 +102,6 @@ def build_event_detail_from_search_blob(
     entity_rows: list[asyncpg.Record],
     *,
     poster_url: str,
-    curator: CuratorProfile | None = None,
     artist_credits: list[ArtistCredit] | None = None,
     poster_media: list[PosterMedia] | None = None,
 ) -> EventDetail | None:
@@ -127,7 +117,6 @@ def build_event_detail_from_search_blob(
         poster_row,
         poster_id=poster_id,
         search_blob=search_blob,
-        curator=curator,
         artist_credits=artist_credits,
     )
     event = _build_event_from_search_blob(search_blob, poster_id=poster_id)
@@ -146,7 +135,6 @@ def build_event_detail_from_rows(
     entity_rows: list[asyncpg.Record],
     *,
     poster_url: str,
-    curator: CuratorProfile | None = None,
     artist_credits: list[ArtistCredit] | None = None,
     poster_media: list[PosterMedia] | None = None,
 ) -> EventDetail | None:
@@ -156,7 +144,6 @@ def build_event_detail_from_rows(
     poster = _build_poster_from_row(
         event_row,
         poster_id=poster_id,
-        curator=curator,
         artist_credits=artist_credits,
     )
     event = _build_event_from_rows(event_row)
@@ -290,7 +277,6 @@ def _build_poster_from_row(
     *,
     poster_id: str,
     search_blob: dict[str, Any] | None = None,
-    curator: CuratorProfile | None = None,
     artist_credits: list[ArtistCredit] | None = None,
 ) -> Poster:
     user_provided_urls = flatten_url_list(row.get("user_provided_urls"))
@@ -320,7 +306,6 @@ def _build_poster_from_row(
         enriched_at=row.get("enriched_at"),
         uploaded_by=row.get("uploaded_by"),
         compiled_pulse_script=row.get("compiled_pulse_script"),
-        curator=curator,
         artist_credits=artist_credits or [],
     )
 

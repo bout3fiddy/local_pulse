@@ -58,8 +58,8 @@
     opacity: 0.9;
   }
 
-  /* Curator avatar - kept for potential reuse */
-  .curator-avatar {
+  /* Creator avatar - used in artist profiles */
+  .creator-avatar {
     --avatar-size: 30px;
     width: var(--avatar-size);
     height: var(--avatar-size);
@@ -74,37 +74,37 @@
     transition: transform var(--transition-spring), box-shadow var(--transition-fast);
   }
 
-  .curator-avatar--sm {
+  .creator-avatar--sm {
     --avatar-size: 20px;
     border-width: 1px;
   }
 
-  .curator-avatar--md {
+  .creator-avatar--md {
     --avatar-size: 36px;
   }
 
-  .curator-avatar--lg {
+  .creator-avatar--lg {
     --avatar-size: 72px;
     border-width: 3px;
   }
 
-  .curator-avatar-link {
+  .creator-avatar-link {
     display: inline-flex;
     text-decoration: none;
   }
 
-  .curator-avatar-link:focus-visible .curator-avatar {
+  .creator-avatar-link:focus-visible .creator-avatar {
     outline: 2px solid var(--color-focus-ring);
     outline-offset: 2px;
   }
 
-  .curator-avatar-image {
+  .creator-avatar-image {
     width: 100%;
     height: 100%;
     object-fit: cover;
   }
 
-  .curator-avatar-fallback {
+  .creator-avatar-fallback {
     font-family: var(--font-mono);
     font-size: 0.5rem;
     font-weight: 700;

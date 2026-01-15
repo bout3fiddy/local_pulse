@@ -74,8 +74,8 @@ function CreatorProfilePage<TCreator>(props: CreatorProfilePageProps<TCreator>) 
             fallback={(
               <div class="creator-profile-hero">
                 <div class="creator-profile-header">
-                  <div class="curator-avatar curator-avatar--lg">
-                    <span class="curator-avatar-fallback">?</span>
+                  <div class="creator-avatar creator-avatar--lg">
+                    <span class="creator-avatar-fallback">?</span>
                   </div>
                   <div class="creator-profile-meta">
                     <span class="creator-profile-label">{props.label}</span>
@@ -88,15 +88,15 @@ function CreatorProfilePage<TCreator>(props: CreatorProfilePageProps<TCreator>) 
           >
             <div class="creator-profile-hero">
               <div class="creator-profile-header">
-                <div class="curator-avatar curator-avatar--lg">
+                <div class="creator-avatar creator-avatar--lg">
                   <Show
                     when={!isLoading() && creatorAvatarUrl()}
-                    fallback={<span class="curator-avatar-fallback">{creatorInitials()}</span>}
+                    fallback={<span class="creator-avatar-fallback">{creatorInitials()}</span>}
                   >
                     <img
                       src={creatorAvatarUrl()!}
                       alt={creatorName()}
-                      class="curator-avatar-image"
+                      class="creator-avatar-image"
                       loading="lazy"
                     />
                   </Show>

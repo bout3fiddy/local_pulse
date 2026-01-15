@@ -164,13 +164,9 @@ class EventQueryRepository:
                 p.website_url, p.website_source,
                 p.user_provided_urls, p.ticketing_url,
                 p.enriched_at, p.uploaded_by,
-                up.id AS curator_id,
-                up.display_name AS curator_display_name,
-                up.avatar_url AS curator_avatar_url,
                 p.compiled_pulse_script,
                 p.search_blob
             FROM posters p
-            LEFT JOIN user_profiles up ON up.email = p.uploaded_by
             LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
             WHERE p.poster_id = $1
                 AND p.status IN ('enriched', 'compiled')
@@ -196,13 +192,9 @@ class EventQueryRepository:
                 p.website_url, p.website_source,
                 p.user_provided_urls, p.ticketing_url,
                 p.enriched_at, p.uploaded_by,
-                up.id AS curator_id,
-                up.display_name AS curator_display_name,
-                up.avatar_url AS curator_avatar_url,
                 p.compiled_pulse_script,
                 p.search_blob
             FROM posters p
-            LEFT JOIN user_profiles up ON up.email = p.uploaded_by
             LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
             WHERE p.poster_id = $1
                 AND p.uploaded_by = $2
@@ -225,6 +217,8 @@ class EventQueryRepository:
                 artist_name,
                 artist_slug,
                 role,
+                instagram_url,
+                website_url,
                 created_at
             FROM poster_artist_credits
             WHERE poster_id = $1
@@ -257,6 +251,8 @@ class EventQueryRepository:
                     pac.artist_name,
                     pac.artist_slug,
                     pac.role,
+                    pac.instagram_url,
+                    pac.website_url,
                     pac.created_at,
                     ROW_NUMBER() OVER (PARTITION BY pac.poster_id ORDER BY pac.created_at ASC) AS row_num
                 FROM poster_artist_credits pac
@@ -268,39 +264,6 @@ class EventQueryRepository:
         """
         async with self._pool.acquire() as conn:
             return await conn.fetch(query, poster_ids, limit_per_poster, max_rows)
-
-    async def fetch_curator_event_rows(
-        self,
-        curator_id: str,
-        *,
-        limit: int,
-        offset: int,
-    ) -> list[asyncpg.Record]:
-        query = """
-            SELECT
-                p.poster_id,
-                p.file_path,
-                p.overall_theme,
-                p.atmosphere,
-                p.enriched_at,
-                p.search_blob,
-                v.is_safe,
-                v.rejection_reason,
-                v.rejection_details
-            FROM posters p
-            JOIN user_profiles up ON up.email = p.uploaded_by
-            LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
-            WHERE up.id = $1
-                AND p.status = 'compiled'
-                AND p.search_blob IS NOT NULL
-                AND (v.is_safe IS NULL OR v.is_safe = true)
-                AND p.published = TRUE
-            ORDER BY p.enriched_at DESC NULLS LAST
-            LIMIT $2
-            OFFSET $3
-        """
-        async with self._pool.acquire() as conn:
-            return await conn.fetch(query, curator_id, limit, offset)
 
     async def fetch_artist_event_rows(
         self,
@@ -386,13 +349,9 @@ class EventQueryRepository:
                 p.website_url, p.website_source,
                 p.user_provided_urls, p.ticketing_url,
                 p.enriched_at, p.uploaded_by,
-                up.id AS curator_id,
-                up.display_name AS curator_display_name,
-                up.avatar_url AS curator_avatar_url,
                 p.compiled_pulse_script,
                 p.search_blob
             FROM posters p
-            LEFT JOIN user_profiles up ON up.email = p.uploaded_by
             LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
             WHERE p.poster_id = ANY($1)
                 AND p.status IN ('enriched', 'compiled')

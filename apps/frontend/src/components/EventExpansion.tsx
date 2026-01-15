@@ -4,7 +4,6 @@ import type { EventDetail, EventSummary } from '@/types/event';
 import { checkCanEdit } from '@/lib/api';
 import { fetchEventDetail } from '@/lib/api/events';
 import { getDisplayLocation } from '@/utils/event';
-import { getInitials } from '@/utils/text';
 import { useAuth, getAccessToken } from '@/stores/auth';
 import PulseScriptRenderer from './PulseScriptRenderer';
 import PosterMediaGallery from './PosterMediaGallery';
@@ -272,39 +271,68 @@ function EventExpansion(props: EventExpansionProps) {
     return splitPulseScriptAtFirstSection(script);
   });
 
-  type CuratorEntry = NonNullable<EventDetail['poster']['curator']>;
   type ArtistCreditEntry = NonNullable<EventDetail['poster']['artist_credits']>[number];
-
-  const resolvedCurator = createMemo(() => {
-    const curator = resolvedDetail()?.poster?.curator ?? null;
-    if (!curator) return null;
-    if (!curator.curator_id && !curator.display_name && !curator.avatar_url) return null;
-    return curator;
-  });
 
   const resolvedArtistCredits = createMemo(() => {
     const credits = resolvedDetail()?.poster?.artist_credits ?? [];
     return credits.filter((credit) => credit && credit.name);
   });
 
-  const groupedArtistCredits = createMemo(() => {
-    const groups = new Map<string, ArtistCreditEntry[]>();
-    resolvedArtistCredits().forEach((credit) => {
-      const role = credit.role?.trim() || 'Artwork';
-      if (!groups.has(role)) {
-        groups.set(role, []);
-      }
-      groups.get(role)?.push(credit);
-    });
-    return Array.from(groups.entries()).map(([role, credits]) => ({ role, credits }));
-  });
-
-  const getCuratorName = (curator: CuratorEntry): string => {
-    return curator.display_name?.trim() || 'Anonymous';
+  const normalizeCreditRole = (role: string | null | undefined): string => {
+    if (!role) return 'artwork';
+    const trimmed = role.trim();
+    if (!trimmed) return 'artwork';
+    const lower = trimmed.toLowerCase();
+    if (lower.endsWith(':')) {
+      return lower.slice(0, -1).trim() || 'artwork';
+    }
+    return lower;
   };
 
-  const getCuratorInitials = (curator: CuratorEntry): string =>
-    getInitials(getCuratorName(curator));
+  const creditLabelForRole = (roleKey: string): string => {
+    const labelMap: Record<string, string> = {
+      artwork: 'artwork by',
+      art: 'artwork by',
+      illustration: 'illustrated by',
+      illustrator: 'illustrated by',
+      illustrated: 'illustrated by',
+      visuals: 'visuals by',
+      visual: 'visuals by',
+      'visual art': 'visuals by',
+      'visual artist': 'visuals by',
+      'poster art': 'poster art by',
+      'poster design': 'poster design by',
+      design: 'design by',
+      'graphic design': 'design by',
+      'creative direction': 'creative direction by',
+      'art direction': 'art direction by',
+      photography: 'photography by',
+      photo: 'photography by',
+    };
+    if (labelMap[roleKey]) {
+      return labelMap[roleKey];
+    }
+    if (roleKey.endsWith(' by')) {
+      return roleKey;
+    }
+    return `${roleKey} by`;
+  };
+
+  const groupedArtistCredits = createMemo(() => {
+    const groups = new Map<string, { label: string; credits: ArtistCreditEntry[] }>();
+    resolvedArtistCredits().forEach((credit) => {
+      const roleKey = normalizeCreditRole(credit.role);
+      if (!groups.has(roleKey)) {
+        groups.set(roleKey, {
+          label: creditLabelForRole(roleKey),
+          credits: [],
+        });
+      }
+      groups.get(roleKey)?.credits.push(credit);
+    });
+    return Array.from(groups.values());
+  });
+
 
   const resolvedTicketingUrl = createMemo(() => resolvedDetail()?.poster?.ticketing_url);
 
@@ -478,13 +506,13 @@ function EventExpansion(props: EventExpansionProps) {
                   />
                 </Show>
 
-                {/* Credits (illustrated by, curated by) */}
-                <Show when={resolvedCurator() || groupedArtistCredits().length}>
+                {/* Credits (illustrated by, visuals by, etc.) */}
+                <Show when={groupedArtistCredits().length}>
                   <div class="event-credits-inline">
                     <For each={groupedArtistCredits()}>
                       {(group) => (
                         <div class="event-credit-line">
-                          <span class="event-credit-label">illustrated by</span>
+                          <span class="event-credit-label">{group.label}</span>
                           <For each={group.credits}>
                             {(credit, index) => (
                               <>
@@ -532,52 +560,6 @@ function EventExpansion(props: EventExpansionProps) {
                         </div>
                       )}
                     </For>
-
-                    <Show when={resolvedCurator()} keyed>
-                      {(curator) => (
-                        <div class="event-credit-line">
-                          <span class="event-credit-label">curated by</span>
-                          <Show
-                            when={curator.curator_id}
-                            fallback={<span class="event-credit-name">{getCuratorName(curator)}</span>}
-                          >
-                            <a href={`/curators/${curator.curator_id}`} class="event-credit-name">
-                              {getCuratorName(curator)}
-                            </a>
-                          </Show>
-                          <Show when={curator.instagram_url}>
-                            <a
-                              href={curator.instagram_url!}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              class="event-credit-social-link"
-                              title="Instagram"
-                            >
-                              <img
-                                src="/icons/social/instagram.svg"
-                                alt="Instagram"
-                                class="event-credit-social-icon"
-                              />
-                            </a>
-                          </Show>
-                          <Show when={curator.website_url}>
-                            <a
-                              href={curator.website_url!}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              class="event-credit-social-link"
-                              title="Website"
-                            >
-                              <img
-                                src="/icons/social/website.svg"
-                                alt="Website"
-                                class="event-credit-social-icon"
-                              />
-                            </a>
-                          </Show>
-                        </div>
-                      )}
-                    </Show>
                   </div>
                 </Show>
 
