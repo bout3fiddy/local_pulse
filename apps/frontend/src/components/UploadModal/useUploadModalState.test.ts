@@ -77,7 +77,6 @@ const baseEventDetail: EventDetail = {
     enriched_at: null,
     uploaded_by: null,
     compiled_pulse_script: 'script',
-    artist_credits: null,
   },
   event: {
     event_id: 'event-1',

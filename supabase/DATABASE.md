@@ -1,7 +1,7 @@
 # Local Pulse Database Documentation
 
 > **Data Dictionary** for the Local Pulse event poster platform.
-> Last updated: 2026-01-05
+> Last updated: 2026-01-16
 
 ## Table of Contents
 
@@ -118,6 +118,9 @@ USER UPLOADS POSTER IMAGE
 | `vision_analysis` | AI vision results | enrichment | frontend |
 | `poster_drafts` | User upload drafts | frontend | frontend |
 | `event_likes` | User saved events | frontend | frontend |
+
+**Notes:**
+- Artist/illustrator attribution is not stored in a dedicated table.
 | `user_profiles` | User accounts | frontend | frontend |
 | `api_call_metrics` | API call costs | enrichment | - |
 | `poster_costs` | Cost per poster | enrichment | - |

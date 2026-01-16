@@ -145,18 +145,6 @@ class Event(BaseModel):
         arbitrary_types_allowed = True
 
 
-class ArtistCredit(BaseModel):
-    """
-    Poster artist/illustrator credit.
-    """
-
-    name: str
-    slug: str
-    role: str | None = None
-    instagram_url: str | None = None
-    website_url: str | None = None
-
-
 class PosterMedia(BaseModel):
     """
     Media item associated with a poster.
@@ -242,7 +230,6 @@ class Poster(BaseModel):
     enriched_at: datetime | None = None
     uploaded_by: str | None = None
     compiled_pulse_script: str | None = None
-    artist_credits: list[ArtistCredit] = Field(default_factory=list)
 
 
 class EventDetail(BaseModel):

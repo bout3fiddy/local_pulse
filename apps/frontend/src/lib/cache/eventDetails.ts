@@ -91,15 +91,6 @@ function extractEventDetailTags(detail: EventDetail): CacheTag[] {
     tags.add(buildEntityTag('poster', posterId));
   }
 
-  const artistCredits = detail.poster?.artist_credits ?? [];
-  artistCredits.forEach((credit) => {
-    if (credit?.slug) {
-      tags.add(buildEntityTag('artist', credit.slug));
-    } else if (credit?.name) {
-      tags.add(buildEntityTag('artist_name', credit.name));
-    }
-  });
-
   if (detail.venue?.entity_id !== undefined && detail.venue?.entity_id !== null) {
     tags.add(buildEntityTag('venue', String(detail.venue.entity_id)));
   }

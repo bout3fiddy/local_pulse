@@ -7,7 +7,6 @@ const Landing = lazy(() => import('@/pages/Landing'));
 const About = lazy(() => import('@/pages/About'));
 const Privacy = lazy(() => import('@/pages/Privacy'));
 const Terms = lazy(() => import('@/pages/Terms'));
-const Artist = lazy(() => import('@/pages/Artist'));
 const NotFound = lazy(() => import('@/pages/NotFound'));
 
 const ROUTE_PREFETCH_FALLBACK_DELAY_MS = 0;
@@ -32,7 +31,6 @@ function App() {
   return (
     <Router root={Layout}>
       <Route path="/" component={Landing} />
-      <Route path="/artists/:artistSlug" component={Artist} />
       <Route path="/about" component={About} />
       <Route path="/privacy" component={Privacy} />
       <Route path="/terms" component={Terms} />

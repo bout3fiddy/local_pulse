@@ -96,6 +96,8 @@ Featuring [Speaker Name](@speaker), [Facilitator](@organizer), and [Collective](
 - SoundCloud URL → bare URL on own line (renders as embed)
 - YouTube URL → bare URL on own line (renders as embed)
 
+**Spotify retention rule:** If a Spotify URL exists in the context for an entity and the match is valid, you MUST include it inside that entity card. Do not drop it for brevity or because a headliner embed exists.
+
 ---
 
 ## MARKDOWN TO COMPONENT MAPPING
@@ -176,7 +178,8 @@ Integrate any notable quotes naturally into bio paragraphs, or omit them entirel
 ### 8. No CTA Buttons
 
 Do NOT output `[Get Tickets](url)` or `[Event Page](url)` style buttons.
-All links should be in the Event Details section as info rows.
+All **event-level** links should be in the Event Details section as info rows.
+Entity links (Spotify, SoundCloud, websites, socials) must stay inside their entity cards.
 
 ### 9. Writing Style: Short, Scannable Paragraphs
 
@@ -205,10 +208,12 @@ Each paragraph is a SCENE with:
 
 ## SOUND & PLATFORM SELECTION RULES
 
-If both Spotify and SoundCloud are present for an entity in the context document:
-- Prefer the provider with higher `Match Score`.
-- If scores are within ~5%, prefer Spotify.
-- If `Match Confidence` is `none` OR the profile conflicts with event context (genre/role/location mismatch), omit BOTH embeds.
+If a Spotify URL is present for an entity in the context document:
+- Include the Spotify URL **if** `Match Confidence` is not `none` and it does not conflict with the context.
+- Do **not** drop Spotify in favor of SoundCloud.
+If Spotify is absent but SoundCloud is present:
+- Include the SoundCloud URL only if it clearly matches the same entity (genre/role/location alignment).
+If `Match Confidence` is `none` OR the profile conflicts with event context, omit BOTH embeds.
 
 SoundCloud URLs should be output as permalinks (soundcloud.com/...) on their own line.
 
@@ -268,6 +273,8 @@ If the Context Document includes a `=== HEADLINER ===` section with a Spotify UR
 - That URL MUST be for the headliner only.
 - **Do NOT repeat** the headliner Spotify URL anywhere else (including the headliner entity card).
 - Support performers can include their Spotify URLs **only inside their entity cards**.
+- This rule applies **only** to the event description. It does **not** limit Spotify URLs inside entity cards.
+- If a support performer has a valid Spotify URL in the context, include it inside their entity card.
 - If the headliner Spotify URL has `Match Confidence` of `none` or conflicts with event context, OMIT it entirely (no Spotify in the event description).
 
 ### 12. Venue Format with Sub-Venue
@@ -457,7 +464,7 @@ Replace adjectives with FACTS:
 1. **Markdown Only**: Use standard Markdown. No custom syntax.
 2. **Info Rows**: Always `- **Key:** Value` format
 3. **Entity References**: `[Name](@type)` where type is a simplified lowercase role token; choose the closest from: artist, performer, musician, speaker, organizer, organization, collective, venue
-4. **URLs**: One URL per line. Spotify/YouTube as bare URLs for embeds. Other external links as `[Label](url)` format **except** Ticketing, which must be in the `- **Ticketing:** url` info row.
+4. **URLs**: One URL per line. Spotify/YouTube as bare URLs for embeds. Other external links as `[Label](url)` format **except** Ticketing, which must be in the `- **Ticketing:** url` info row. Entity URLs stay inside entity cards; event-level URLs stay in Event Details.
 5. **Tags**: Comma-separated values after Genre, Vibe, Style, Type, Mood
 6. **Sections**: Use `## Section Name` for headers
 7. **Entity Separator**: `## Entity: Name` on its own line, exactly. One space after `##` and after `:`. Do NOT use `===` or add extra punctuation.
@@ -496,6 +503,7 @@ For each ENTITY document:
   **Exceptions:** Genre and Price are required. If Genre is missing, infer a broad category. If Price is unknown, use a details-only JSON object (e.g., `{"details": "TBA"}`).
 - No URL available: OMIT that link entirely. NEVER invent URLs.
 - No Spotify/YouTube link in context: Do NOT include any embed URL. Omit it completely.
+- If a valid Spotify URL exists for an entity in the context, include it in that entity card (except the headliner card when its Spotify URL is already used in the event description).
 
 **URLS MUST EXIST IN THE INPUT CONTEXT** - If you cannot find an exact URL in the provided context document, do not include any URL. Inventing placeholder URLs (like youtube.com/watch?v=...) is strictly forbidden.
 

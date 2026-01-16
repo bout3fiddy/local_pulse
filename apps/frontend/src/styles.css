@@ -9,10 +9,8 @@
 @import './styles/design-system/components/_consent-banner.css';
 @import './styles/design-system/components/_onboarding-modal.css';
 @import './styles/design-system/components/_search-results.css';
-@import './styles/design-system/components/_event-credits.css';
 @import './styles/design-system/components/_toast.css';
 @import './styles/design-system/views/_legal.css';
-@import './styles/design-system/views/_creator-profiles.css';
 
 @theme {
   /* ============================================

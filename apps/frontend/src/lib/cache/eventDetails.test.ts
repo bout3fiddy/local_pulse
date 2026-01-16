@@ -27,7 +27,6 @@ const SAMPLE_POSTER_PATH = 'storage/posters/sample.jpg';
 const SAMPLE_POSTER_URL = 'https://example.com/poster.jpg';
 
 type DetailOptions = {
-  artistSlug?: string;
   performerId?: string | number;
   venueId?: string | number;
   cacheTags?: string[];
@@ -59,15 +58,6 @@ function createDetail(
       enriched_at: null,
       uploaded_by: null,
       compiled_pulse_script: null,
-      artist_credits: options.artistSlug
-        ? [
-            {
-              name: 'Artist',
-              slug: options.artistSlug,
-              role: 'Artwork',
-            },
-          ]
-        : undefined,
     },
     event: {
       event_id: EVENT_ID,
@@ -295,13 +285,13 @@ describe('event detail cache', () => {
   });
 
   it('invalidates cached details by entity tag and notifies subscribers', () => {
-    const detail = createDetail(POSTER_ID, DETAIL_TITLE, { artistSlug: 'artist-1' });
+    const detail = createDetail(POSTER_ID, DETAIL_TITLE, { performerId: 'performer-1' });
     setCachedEventDetail(POSTER_ID, detail);
 
     const listener = vi.fn();
     const unsubscribe = subscribeEventDetailInvalidation(listener);
 
-    const invalidated = invalidateEventDetailsByEntity('artist', 'artist-1');
+    const invalidated = invalidateEventDetailsByEntity('performer', 'performer-1');
 
     expect(getCachedEventDetail(POSTER_ID)).toBeNull();
     expect(invalidated).toEqual(expect.arrayContaining([POSTER_ID]));

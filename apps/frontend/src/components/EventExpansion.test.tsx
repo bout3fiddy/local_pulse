@@ -261,21 +261,6 @@ describe('EventExpansion', () => {
     });
   });
 
-  it('renders artist credits when present', async () => {
-    const event = buildEventSummary('poster-1', 'Event One');
-    const detail = buildDetail(event);
-    detail.poster.artist_credits = [
-      { name: 'Ivy Chen', slug: 'ivy-chen', role: 'Illustration' },
-    ];
-
-    render(() => (
-      <EventExpansion event={event} detail={detail} onClose={() => {}} />
-    ));
-
-    expect(screen.getByText('illustrated by')).toBeInTheDocument();
-    expect(screen.getByText('Ivy Chen')).toBeInTheDocument();
-  });
-
   it('auto-opens editor for draft events once can-edit resolves', async () => {
     checkCanEditMock.mockResolvedValue({ can_edit: true, reason: '' });
 

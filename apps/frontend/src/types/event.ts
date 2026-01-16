@@ -160,14 +160,6 @@ export interface PricingSummary {
   currency?: string;
 }
 
-export interface ArtistCredit {
-  name: string;
-  slug: string;
-  role?: string | null;
-  instagram_url?: string | null;
-  website_url?: string | null;
-}
-
 /**
  * Poster with vision analysis.
  */
@@ -191,7 +183,6 @@ export interface Poster {
   enriched_at: string | null;
   uploaded_by?: string | null;
   compiled_pulse_script: string | null;
-  artist_credits?: ArtistCredit[] | null;
 }
 
 export interface PosterMedia {

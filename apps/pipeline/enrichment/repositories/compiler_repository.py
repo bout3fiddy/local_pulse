@@ -21,9 +21,7 @@ from zoneinfo import ZoneInfo
 
 import asyncpg
 
-from apps.pipeline.enrichment.compiler.artist_credit import ArtistCredit
 from apps.pipeline.enrichment.repositories.base_repository import StatusUpdater
-from apps.shared.constants import MAX_ARTIST_CREDITS_PER_POSTER
 from apps.shared.maps_url_builder import build_google_maps_url
 from apps.shared.settings import settings
 
@@ -236,58 +234,6 @@ class CompilerRepository:
 
         async with self.db_pool.acquire() as conn:
             await self._store_search_blob_with_conn(conn, poster_id, search_blob)
-
-    async def store_artist_credits(
-        self,
-        poster_id: str,
-        artist_credits: list[ArtistCredit],
-    ) -> None:
-        """
-        Store poster artist credits as structured rows.
-
-        @param poster_id: UUID of poster
-        @type poster_id: str
-        @param artist_credits: Parsed artist credits from context document
-        @type artist_credits: list[ArtistCredit]
-        """
-        limited = artist_credits[:MAX_ARTIST_CREDITS_PER_POSTER]
-
-        async with self.db_pool.acquire() as conn, conn.transaction():
-            await conn.execute(
-                """
-                DELETE FROM poster_artist_credits
-                WHERE poster_id = $1
-                """,
-                poster_id,
-            )
-
-            if not limited:
-                return
-
-            await conn.executemany(
-                """
-                INSERT INTO poster_artist_credits (
-                    poster_id,
-                    artist_name,
-                    artist_slug,
-                    role,
-                    instagram_url,
-                    website_url
-                )
-                VALUES ($1, $2, $3, $4, $5, $6)
-                """,
-                [
-                    (
-                        poster_id,
-                        credit.name,
-                        credit.slug,
-                        credit.role,
-                        credit.instagram_url,
-                        credit.website_url,
-                    )
-                    for credit in limited
-                ],
-            )
 
     async def store_compilation_result(
         self,

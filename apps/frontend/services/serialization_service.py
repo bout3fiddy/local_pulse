@@ -7,14 +7,13 @@ to JSON-serializable dictionaries.
 
 from typing import Any
 
-from apps.frontend.models import ArtistCredit, EventDetail, EventSummary, PosterMedia
+from apps.frontend.models import EventDetail, EventSummary, PosterMedia
 from apps.shared.entity_types import EntityType
 from apps.shared.html_sanitizer import sanitize_pulse_script
 
 __all__ = [
     "entity_to_dict",
     "venue_to_dict",
-    "artist_credit_to_dict",
     "event_summary_to_dict",
     "serialize_event_detail",
 ]
@@ -60,19 +59,6 @@ def venue_to_dict(venue: Any) -> dict[str, Any] | None:
     if not venue:
         return None
     return entity_to_dict(venue)
-
-
-def artist_credit_to_dict(credit: ArtistCredit) -> dict[str, Any]:
-    """
-    Convert ArtistCredit model to dict.
-    """
-    return {
-        "name": credit.name,
-        "slug": credit.slug,
-        "role": credit.role,
-        "instagram_url": credit.instagram_url,
-        "website_url": credit.website_url,
-    }
 
 
 def poster_media_to_dict(media: PosterMedia) -> dict[str, Any]:
@@ -175,9 +161,6 @@ def serialize_event_detail(
         if event_detail.poster.enriched_at
         else None,
         "compiled_pulse_script": sanitized_pulse_script,
-        "artist_credits": [
-            artist_credit_to_dict(credit) for credit in event_detail.poster.artist_credits
-        ],
     }
 
     if include_private:

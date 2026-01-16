@@ -13,7 +13,7 @@ import asyncpg
 
 from apps.frontend.config import get_settings
 from apps.frontend.constants import EVENT_SLUG_LOOKUP_LIMIT, MAX_LIKE_STATUS_BATCH
-from apps.frontend.models import ArtistCredit, EventDetail, EventSummary, PosterMedia
+from apps.frontend.models import EventDetail, EventSummary, PosterMedia
 from apps.frontend.repositories.consent_repository import ConsentRepository
 from apps.frontend.repositories.event_query_repository import EventQueryRepository
 from apps.frontend.repositories.like_repository import LikeRepository
@@ -37,7 +37,7 @@ from apps.frontend.utils.search_blob import (
     parse_event_datetime,
     parse_event_datetimes,
 )
-from apps.shared.constants import DRAFT_STATUS_READY, MAX_ARTIST_CREDITS_PER_POSTER
+from apps.shared.constants import DRAFT_STATUS_READY
 from apps.shared.database import DatabasePool
 
 logger = logging.getLogger(__name__)
@@ -52,24 +52,6 @@ def _group_entities_by_poster(
         pid = str(row["poster_id"])
         entities_by_poster.setdefault(pid, []).append(row)
     return entities_by_poster
-
-
-def _group_artist_credits_by_poster(
-    credit_rows: list[asyncpg.Record],
-) -> dict[str, list[ArtistCredit]]:
-    credits_by_poster: dict[str, list[ArtistCredit]] = {}
-    for row in credit_rows:
-        poster_id = str(row["poster_id"])
-        credits_by_poster.setdefault(poster_id, []).append(
-            ArtistCredit(
-                name=str(row["artist_name"]),
-                slug=str(row["artist_slug"]),
-                role=row.get("role"),
-                instagram_url=row.get("instagram_url"),
-                website_url=row.get("website_url"),
-            )
-        )
-    return credits_by_poster
 
 
 def _build_poster_media(row: asyncpg.Record) -> PosterMedia:
@@ -361,63 +343,6 @@ class Database:
         log_timing_always(logger=logger, label="db.events.search.total", start=total_start)
         return events
 
-    async def get_artist_events(
-        self,
-        artist_slug: str,
-        *,
-        limit: int,
-        offset: int,
-    ) -> list[EventSummary]:
-        if self._visual_test_mode:
-            return []
-
-        self._ensure_repositories()
-        total_start = start_timer()
-        rows = await self._event_queries.fetch_artist_event_rows(  # type: ignore[union-attr]
-            artist_slug,
-            limit=limit,
-            offset=offset,
-        )
-
-        poster_ids = [str(row["poster_id"]) for row in rows]
-        media_rows = await self._poster_media_repo.fetch_for_posters(  # type: ignore[union-attr]
-            poster_ids,
-            limit_per_poster=settings.max_poster_media_files,
-        )
-        media_map = _group_media_by_poster(media_rows)
-
-        events: list[EventSummary] = []
-        for row in rows:
-            poster_id = str(row["poster_id"])
-            event = self._build_event_summary_from_row(
-                row,
-                poster_media=media_map.get(poster_id, []),
-            )
-            if event:
-                events.append(event)
-
-        log_timing_always(logger=logger, label="db.events.artist.total", start=total_start)
-        return events
-
-    async def get_artist_profile(self, artist_slug: str) -> dict[str, Any] | None:
-        """Fetch artist profile data from poster artist credits."""
-        if self._visual_test_mode:
-            return None
-
-        self._ensure_repositories()
-        profile_start = start_timer()
-        row = await self._event_queries.fetch_artist_profile(  # type: ignore[union-attr]
-            artist_slug
-        )
-        log_timing(logger=logger, label="db.artists.profile", start=profile_start)
-        if not row:
-            return None
-
-        return {
-            "name": row.get("artist_name"),
-            "slug": row.get("artist_slug"),
-        }
-
     async def get_event_detail(
         self, poster_id: str, owner_email: str | None = None
     ) -> EventDetail | None:
@@ -444,22 +369,16 @@ class Database:
         entity_start = start_timer()
         entity_rows = await self._event_queries.fetch_entity_rows(poster_id)  # type: ignore[union-attr]
         log_timing(logger=logger, label="db.events.detail.entity_rows", start=entity_start)
-        artist_credit_rows = await self._event_queries.fetch_artist_credits_for_poster(  # type: ignore[union-attr]
-            poster_id,
-            limit=MAX_ARTIST_CREDITS_PER_POSTER,
-        )
         media_rows = await self._poster_media_repo.fetch_for_poster(  # type: ignore[union-attr]
             poster_id,
             limit=settings.max_poster_media_files,
         )
-        artist_credits = _group_artist_credits_by_poster(artist_credit_rows).get(poster_id, [])
         poster_media = _group_media_by_poster(media_rows).get(poster_id, [])
         poster_url = self.get_poster_url(poster_row["file_path"])
         event_detail = build_event_detail_from_search_blob(
             poster_row,
             entity_rows,
             poster_url=poster_url,
-            artist_credits=artist_credits,
             poster_media=poster_media,
         )
         log_timing_always(logger=logger, label="db.events.detail.total", start=total_start)
@@ -495,11 +414,6 @@ class Database:
         )
         log_timing(logger=logger, label="db.events.batch.entity_rows", start=entity_rows_start)
         entities_by_poster = _group_entities_by_poster(entity_rows)
-        artist_credit_rows = await self._event_queries.fetch_artist_credits_for_posters(  # type: ignore[union-attr]
-            found_poster_ids,
-            limit_per_poster=MAX_ARTIST_CREDITS_PER_POSTER,
-        )
-        artist_credit_map = _group_artist_credits_by_poster(artist_credit_rows)
         media_rows = await self._poster_media_repo.fetch_for_posters(  # type: ignore[union-attr]
             found_poster_ids,
             limit_per_poster=settings.max_poster_media_files,
@@ -510,14 +424,12 @@ class Database:
         for poster_row in poster_rows:
             poster_id = str(poster_row["poster_id"])
             entity_list = entities_by_poster.get(poster_id, [])
-            artist_credits = artist_credit_map.get(poster_id, [])
             poster_media = media_map.get(poster_id, [])
             poster_url = self.get_poster_url(poster_row["file_path"])
             event_detail = build_event_detail_from_search_blob(
                 poster_row,
                 entity_list,
                 poster_url=poster_url,
-                artist_credits=artist_credits,
                 poster_media=poster_media,
             )
             if event_detail:

@@ -18,7 +18,6 @@ from starlette.responses import FileResponse, Response
 from apps.frontend.api import (
     auth_routes,
     consent_routes,
-    creator_routes,
     draft_routes,
     edit_routes,
     event_routes,
@@ -138,7 +137,6 @@ app.include_router(static_routes.router)
 app.include_router(poster_routes.router)
 app.include_router(auth_routes.router)
 app.include_router(consent_routes.router)
-app.include_router(creator_routes.router)
 app.include_router(user_routes.router)
 app.include_router(draft_routes.router)
 app.include_router(like_routes.router)
