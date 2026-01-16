@@ -25,6 +25,8 @@ export default defineConfig({
         '**/*.d.ts',
         '**/*.config.*',
         'dist/**',
+        '.tmp/**',
+        '**/bun-cache/**',
         'src/index.tsx',
         'src/App.tsx',
         'src/components/UploadModal/StepCrop.tsx',
@@ -46,10 +48,6 @@ export default defineConfig({
     conditions: ['development', 'browser'],
     alias: {
       '@': resolve(__dirname, 'src'),
-      '@components': resolve(__dirname, 'src/components'),
-      '@pages': resolve(__dirname, 'src/pages'),
-      '@stores': resolve(__dirname, 'src/stores'),
-      '@lib': resolve(__dirname, 'src/lib'),
     },
   },
 });

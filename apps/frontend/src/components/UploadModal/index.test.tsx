@@ -67,24 +67,24 @@ vi.mock('@/hooks/useMobile', () => ({
   useMobile: () => () => false,
 }));
 
-vi.mock('@lib/api/drafts', () => ({
+vi.mock('@/lib/api/drafts', () => ({
   fetchDrafts: () => Promise.resolve([]),
   deleteDraft: () => Promise.resolve(),
   getDraftImageUrl: () => Promise.resolve(''),
 }));
 
-vi.mock('@lib/api/events', () => ({
+vi.mock('@/lib/api/events', () => ({
   fetchUserPosters: () => Promise.resolve([]),
   deleteUserPoster: () => Promise.resolve(),
 }));
 
-vi.mock('@lib/cache/optimisticActions', () => ({
+vi.mock('@/lib/cache/optimisticActions', () => ({
   getDeletedPosterIds: () => [],
   clearPosterDeleted: vi.fn(),
   markPosterDeleted: vi.fn(),
 }));
 
-vi.mock('@stores/toast', () => ({
+vi.mock('@/stores/toast', () => ({
   showError: vi.fn(),
   showSuccess: vi.fn(),
 }));
@@ -103,7 +103,7 @@ describe('UploadModal', () => {
     URL.revokeObjectURL = originalRevokeObjectURL;
   });
 
-  it('advances steps on valid input', async () => {
+  it('stays on upload step until advancing', async () => {
     render(() => <UploadModal open={true} onOpenChange={vi.fn()} />);
 
     fireEvent.click(screen.getByText('New Upload'));
@@ -119,7 +119,7 @@ describe('UploadModal', () => {
     fireEvent.change(fileInput, { target: { files: [file] } });
 
     await waitFor(() => {
-      expect(screen.getByTestId('upload-flow')).toHaveAttribute('data-step', 'crop');
+      expect(screen.getByTestId('upload-flow')).toHaveAttribute('data-step', 'upload');
     });
   });
 

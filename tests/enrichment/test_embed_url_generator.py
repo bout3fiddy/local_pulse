@@ -16,7 +16,7 @@ Design Principles:
 
 import pytest
 
-from apps.enrichment.utils.embed_url_generator import (
+from apps.pipeline.enrichment.utils.embed_url_generator import (
     SPOTIFY_URL_TOKENS,
     LocationEmbedGenerator,
     SpotifyEmbedGenerator,

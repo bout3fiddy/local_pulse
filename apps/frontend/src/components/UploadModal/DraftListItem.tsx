@@ -1,6 +1,6 @@
 import { Show, createSignal, createResource, createMemo } from 'solid-js';
-import type { Draft } from '@lib/api/drafts';
-import { getDraftImageUrl } from '@lib/api/drafts';
+import type { Draft, DraftMedia } from '@/lib/api/drafts';
+import { fetchDraftMedia, getDraftImageUrl } from '@/lib/api/drafts';
 import { Button, ConfirmDialog } from '@/components/ui';
 import { formatShortDate } from '@/utils/date';
 
@@ -16,13 +16,48 @@ function DraftListItem(props: DraftListItemProps) {
   const [showDeleteConfirm, setShowDeleteConfirm] = createSignal(false);
   const [deleting, setDeleting] = createSignal(false);
 
-  const [imageUrl] = createResource(
-    () => (props.draft.image_storage_path ? props.draft.id : null),
-    async (draftId) => {
-      if (!draftId) return null;
-      return getDraftImageUrl(draftId);
+  const draftKey = createMemo(() => {
+    if (!props.draft.id) return null;
+    return `${props.draft.id}:${props.draft.updated_at ?? ''}:${props.draft.image_storage_path ?? ''}`;
+  });
+
+  const [preview] = createResource(draftKey, async () => {
+    const draftId = props.draft.id;
+    if (!draftId) return null;
+
+    const selectPreview = (items: DraftMedia[]) => {
+      if (!items.length) return null;
+      const sorted = [...items].sort((a, b) => {
+        if (a.is_primary !== b.is_primary) {
+          return a.is_primary ? -1 : 1;
+        }
+        return (a.sort_order ?? 0) - (b.sort_order ?? 0);
+      });
+      const primary = sorted[0];
+      if (!primary) return null;
+      const url = primary.preview_url || primary.media_url;
+      if (!url) return null;
+      const previewIsImage = primary.media_type === 'image' || Boolean(primary.preview_url);
+      return { url, mediaType: primary.media_type, previewIsImage };
+    };
+
+    try {
+      const media = await fetchDraftMedia(draftId);
+      const selected = selectPreview(media);
+      if (selected) {
+        return selected;
+      }
+    } catch {
+      // Ignore media fetch errors and fall back to legacy image path.
     }
-  );
+
+    if (!props.draft.image_storage_path) {
+      return null;
+    }
+
+    const url = await getDraftImageUrl(draftId);
+    return url ? { url, mediaType: 'image', previewIsImage: true } : null;
+  });
 
   const handleDeleteClick = (e: MouseEvent) => {
     e.stopPropagation();
@@ -50,7 +85,6 @@ function DraftListItem(props: DraftListItemProps) {
   const isReady = () => status() === 'ready';
   const isFailed = () => status() === 'failed';
   const isProcessing = () => status() === 'processing';
-  const hasImage = () => !!props.draft.image_storage_path;
 
   return (
     <>
@@ -65,7 +99,8 @@ function DraftListItem(props: DraftListItemProps) {
           'bg-accent-green/20 border-accent-green': props.isSelected && isReady(),
           'bg-accent-red/10 border-accent-red': props.isSelected && isFailed(),
           'bg-bg-tertiary border-fg-tertiary': props.isSelected && isProcessing(),
-          'bg-transparent border-transparent hover:bg-bg-tertiary hover:border-fg-tertiary': !props.isSelected,
+          'bg-transparent border-transparent hover:bg-bg-tertiary hover:border-fg-tertiary':
+            !props.isSelected,
           'ring-1 ring-inset ring-accent-green/30': isReady() && !props.isSelected,
           'ring-1 ring-inset ring-accent-red/25': isFailed() && !props.isSelected,
           'ring-1 ring-inset ring-border': isProcessing() && !props.isSelected,
@@ -80,23 +115,44 @@ function DraftListItem(props: DraftListItemProps) {
           }}
         >
           <Show
-            when={imageUrl()}
+            when={preview()}
             fallback={
               <div class="w-full h-full flex items-center justify-center">
-                <svg class="size-4 text-fg-tertiary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                <svg
+                  class="size-4 text-fg-tertiary"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="2"
+                    d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
+                  />
                 </svg>
               </div>
             }
           >
-            <img src={imageUrl()!} alt="Draft" class="w-full h-full object-cover" />
+            <Show
+              when={preview()?.previewIsImage}
+              fallback={
+                <video
+                  src={preview()?.url}
+                  class="w-full h-full object-cover"
+                  muted
+                  playsinline
+                  preload="metadata"
+                />
+              }
+            >
+              <img src={preview()!.url} alt="Draft" class="w-full h-full object-cover" />
+            </Show>
           </Show>
         </div>
 
         <div class="flex-1 min-w-0 flex flex-col gap-1">
-          <p class="font-mono text-sm text-fg-primary truncate">
-            {draftTitle()}
-          </p>
+          <p class="font-mono text-sm text-fg-primary truncate">{draftTitle()}</p>
           <p class="font-mono text-xs text-fg-tertiary">
             {formatShortDate(props.draft.updated_at)}
           </p>
@@ -121,7 +177,12 @@ function DraftListItem(props: DraftListItemProps) {
           aria-label="Delete draft"
         >
           <svg class="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+            />
           </svg>
         </button>
         <Show when={isFailed() && props.onRetry}>

@@ -29,6 +29,7 @@ CONTENT_TYPE_MAP: dict[str, str] = {
     ".bmp": "image/bmp",
     ".tiff": "image/tiff",
     ".tif": "image/tiff",
+    ".mp4": "video/mp4",
 }
 
 DEFAULT_CONTENT_TYPE = "image/jpeg"

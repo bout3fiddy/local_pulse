@@ -16,7 +16,7 @@ const toastState = vi.hoisted(() => ({
 
 const removeToastMock = vi.hoisted(() => vi.fn());
 
-vi.mock('@stores/toast', () => ({
+vi.mock('@/stores/toast', () => ({
   useToasts: () => () => toastState.toasts,
   removeToast: (id: string) => removeToastMock(id),
 }));

@@ -6,8 +6,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from apps.enrichment.core import openrouter as openrouter_module
-from apps.enrichment.core.openrouter import OpenRouterClient, RETRYABLE_STATUS_CODES
+from apps.integrations.openrouter import client as openrouter_module
+from apps.integrations.openrouter.client import OpenRouterClient, RETRYABLE_STATUS_CODES
 from apps.shared.constants import HTTP_OK
 
 API_KEY = "test-key"
@@ -80,7 +80,7 @@ def test_cost_tracker_property_lazy_loads(monkeypatch: pytest.MonkeyPatch) -> No
     client._cost_tracker = None
 
     monkeypatch.setattr(
-        "apps.enrichment.utils.cost_calculator.get_global_cost_tracker",
+        "apps.pipeline.metrics.cost_calculator.get_global_cost_tracker",
         lambda: TRACKER_SENTINEL,
     )
 

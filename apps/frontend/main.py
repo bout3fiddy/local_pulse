@@ -28,7 +28,12 @@ from apps.frontend.api import (
     user_routes,
     venue_routes,
 )
-from apps.frontend.api.route_constants import STATIC_CACHE_CONTROL, STATIC_PATH_PREFIXES
+from apps.frontend.api.route_constants import (
+    HTML_CACHE_CONTROL,
+    SERVICE_WORKER_CACHE_CONTROL,
+    STATIC_CACHE_CONTROL,
+    STATIC_PATH_PREFIXES,
+)
 from apps.frontend.config import get_settings
 from apps.frontend.database import db
 from apps.shared.db_utils import mask_database_url
@@ -158,16 +163,30 @@ def _frontend_file_response(file_path: Path) -> FileResponse:
     return FileResponse(file_path)
 
 
+def _frontend_html_response(file_path: Path) -> Response:
+    """Serve the SPA HTML entrypoint with no-store cache control."""
+    response = _frontend_file_response(file_path)
+    response.headers["Cache-Control"] = HTML_CACHE_CONTROL
+    return response
+
+
+def _frontend_service_worker_response(file_path: Path) -> Response:
+    """Serve the service worker with no-cache cache control."""
+    response = _frontend_file_response(file_path)
+    response.headers["Cache-Control"] = SERVICE_WORKER_CACHE_CONTROL
+    return response
+
+
 @app.get("/", include_in_schema=False)
 async def frontend_root() -> Response:
     """Serve the SPA entrypoint."""
-    return _frontend_file_response(dist_dir / FRONTEND_INDEX_FILENAME)
+    return _frontend_html_response(dist_dir / FRONTEND_INDEX_FILENAME)
 
 
 @app.get(f"/{FRONTEND_SERVICE_WORKER_FILENAME}", include_in_schema=False)
 async def frontend_service_worker() -> Response:
     """Serve the service worker."""
-    return _frontend_file_response(dist_dir / FRONTEND_SERVICE_WORKER_FILENAME)
+    return _frontend_service_worker_response(dist_dir / FRONTEND_SERVICE_WORKER_FILENAME)
 
 
 @app.get("/{full_path:path}", include_in_schema=False)
@@ -183,7 +202,7 @@ async def frontend_spa_fallback(full_path: str) -> Response:
     if "." in Path(full_path).name:
         raise HTTPException(status_code=404, detail="Not found")
 
-    return _frontend_file_response(dist_dir / FRONTEND_INDEX_FILENAME)
+    return _frontend_html_response(dist_dir / FRONTEND_INDEX_FILENAME)
 
 
 @app.on_event("startup")

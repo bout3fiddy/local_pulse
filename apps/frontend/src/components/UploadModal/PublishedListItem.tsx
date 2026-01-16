@@ -1,5 +1,5 @@
 import { Show, createMemo, createSignal } from 'solid-js';
-import type { UserPoster } from '@lib/api/events';
+import type { UserPoster } from '@/lib/api/events';
 import { ConfirmDialog } from '@/components/ui';
 import { formatShortDate } from '@/utils/date';
 import { buildPosterGridSources } from '@/utils/imageSources';

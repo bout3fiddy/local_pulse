@@ -13,13 +13,8 @@ export interface SearchEventsRequest {
   limit?: number;
 }
 
-export async function searchEvents(
-  request: SearchEventsRequest
-): Promise<EventsResponse> {
-  return api.post<EventsResponse>(
-    '/events/search',
-    request
-  );
+export async function searchEvents(request: SearchEventsRequest): Promise<EventsResponse> {
+  return api.post<EventsResponse>('/events/search', request);
 }
 
 export interface ProductTelemetryRequest {
@@ -65,10 +60,15 @@ export async function deleteTelemetry(
 
 export async function fetchEventDetail(
   posterId: string,
-  token?: string
+  token?: string,
+  options?: { cache?: RequestCache }
 ): Promise<EventDetail | null> {
   const headers = token ? buildAuthHeaders(token) : undefined;
-  return api.get<EventDetail>(`/events/${posterId}`, { headers });
+  const requestOptions: { headers?: Record<string, string>; cache?: RequestCache } = { headers };
+  if (options?.cache) {
+    requestOptions.cache = options.cache;
+  }
+  return api.get<EventDetail>(`/events/${posterId}`, requestOptions);
 }
 
 export type BatchEventDetailResponse = Record<string, EventDetail>;
@@ -93,6 +93,24 @@ export interface SavePulseScriptResponse {
 
 export async function checkCanEdit(posterId: string, token: string): Promise<CanEditResponse> {
   return api.get<CanEditResponse>(`/poster/${posterId}/can-edit`, {
+    headers: buildAuthHeaders(token),
+  });
+}
+
+export interface PosterStatus {
+  poster_id: string;
+  status: string;
+  is_ready: boolean;
+  is_processing: boolean;
+  is_rejected: boolean;
+  rejection_reason: string | null;
+  is_failed: boolean;
+  failed_reason: string | null;
+  title: string | null;
+}
+
+export async function fetchPosterStatus(posterId: string, token: string): Promise<PosterStatus> {
+  return api.get<PosterStatus>(`/poster/${posterId}/status`, {
     headers: buildAuthHeaders(token),
   });
 }
@@ -134,7 +152,10 @@ export interface DeletePosterResponse {
   poster_id: string;
 }
 
-export async function deleteUserPoster(posterId: string, token: string): Promise<DeletePosterResponse> {
+export async function deleteUserPoster(
+  posterId: string,
+  token: string
+): Promise<DeletePosterResponse> {
   return api.delete<DeletePosterResponse>(`/poster/${posterId}`, {
     headers: buildAuthHeaders(token),
   });

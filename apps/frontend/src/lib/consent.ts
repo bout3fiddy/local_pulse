@@ -1,10 +1,10 @@
 import { fetchConsentStatus, updateConsentPreferences } from '@/lib/api/consent';
 import type { AnalyticsLevel, ConsentPreferences, ConsentStatusResponse } from '@/lib/consentTypes';
+import { safeGetItem, safeRemoveItem, safeSetItem } from '@/lib/safeStorage';
 
 const CONSENT_VERSION = 2;
 const ANON_ID_STORAGE_KEY = 'localpulse.anon-id';
 const STORAGE_TEST_KEY = `${ANON_ID_STORAGE_KEY}.storage-test`;
-const ANALYTICS_LEVEL_MINIMAL = 'minimal';
 const ANALYTICS_LEVEL_FULL = 'full';
 const ANALYTICS_LEVEL_NONE = 'none';
 const MS_PER_SECOND = 1000;
@@ -14,7 +14,12 @@ const HOURS_PER_DAY = 24;
 const DAYS_PER_MONTH = 30;
 const ANON_ID_ROTATION_MONTHS = 6;
 const ANON_ID_ROTATION_MS =
-  MS_PER_SECOND * SECONDS_PER_MINUTE * MINUTES_PER_HOUR * HOURS_PER_DAY * DAYS_PER_MONTH * ANON_ID_ROTATION_MONTHS;
+  MS_PER_SECOND *
+  SECONDS_PER_MINUTE *
+  MINUTES_PER_HOUR *
+  HOURS_PER_DAY *
+  DAYS_PER_MONTH *
+  ANON_ID_ROTATION_MONTHS;
 const LEGACY_ANON_ID_CREATED_AT = '1970-01-01T00:00:00.000Z';
 
 let cachedConsent: ConsentPreferences | null = null;
@@ -26,24 +31,7 @@ interface AnonIdRecord {
   created_at: string;
 }
 
-function storageAvailable(): boolean {
-  if (typeof localStorage === 'undefined') {
-    return false;
-  }
-
-  try {
-    localStorage.setItem(STORAGE_TEST_KEY, STORAGE_TEST_KEY);
-    localStorage.removeItem(STORAGE_TEST_KEY);
-    return true;
-  } catch {
-    // Storage access can fail in privacy modes; treat as unavailable to avoid hard errors.
-    return false;
-  }
-}
-
-export function buildConsentPreferences(
-  analytics: AnalyticsLevel
-): ConsentPreferences {
+export function buildConsentPreferences(analytics: AnalyticsLevel): ConsentPreferences {
   return {
     version: CONSENT_VERSION,
     timestamp: new Date().toISOString(),
@@ -65,8 +53,7 @@ export async function loadConsentPreferences(): Promise<ConsentPreferences | nul
 export async function writeConsentPreferences(
   preferences: ConsentPreferences
 ): Promise<string | null> {
-  const clearedAnonId =
-    preferences.analytics !== ANALYTICS_LEVEL_FULL ? getStoredAnonId() : null;
+  const clearedAnonId = preferences.analytics !== ANALYTICS_LEVEL_FULL ? getStoredAnonId() : null;
 
   const response: ConsentStatusResponse = await updateConsentPreferences({
     analytics: preferences.analytics,
@@ -121,8 +108,7 @@ function anonIdExpired(record: AnonIdRecord): boolean {
 }
 
 export function getStoredAnonId(): string | null {
-  if (!storageAvailable()) return null;
-  const existingRaw = localStorage.getItem(ANON_ID_STORAGE_KEY);
+  const existingRaw = safeGetItem(ANON_ID_STORAGE_KEY, STORAGE_TEST_KEY);
   if (!existingRaw) return null;
   const existing = parseAnonIdRecord(existingRaw);
   if (!existing) return null;
@@ -130,10 +116,9 @@ export function getStoredAnonId(): string | null {
 }
 
 export function getOrCreateAnonId(preferences: ConsentPreferences | null): string | null {
-  if (!storageAvailable()) return null;
   if (!shouldTrackFullAnalytics(preferences)) return null;
 
-  const existingRaw = localStorage.getItem(ANON_ID_STORAGE_KEY);
+  const existingRaw = safeGetItem(ANON_ID_STORAGE_KEY, STORAGE_TEST_KEY);
   const existing = existingRaw ? parseAnonIdRecord(existingRaw) : null;
   if (existing && !anonIdExpired(existing)) {
     return existing.id;
@@ -144,11 +129,10 @@ export function getOrCreateAnonId(preferences: ConsentPreferences | null): strin
     id: newId,
     created_at: new Date().toISOString(),
   };
-  localStorage.setItem(ANON_ID_STORAGE_KEY, JSON.stringify(record));
+  safeSetItem(ANON_ID_STORAGE_KEY, JSON.stringify(record), STORAGE_TEST_KEY);
   return newId;
 }
 
 export function clearAnonId(): void {
-  if (!storageAvailable()) return;
-  localStorage.removeItem(ANON_ID_STORAGE_KEY);
+  safeRemoveItem(ANON_ID_STORAGE_KEY, STORAGE_TEST_KEY);
 }

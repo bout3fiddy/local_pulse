@@ -14,6 +14,12 @@ vi.mock('@/lib/api', () => ({
   fetchLikeStatusBatch: () => Promise.resolve({ items: [] }),
 }));
 
+vi.mock('@/lib/api/likes', () => ({
+  fetchLikeStatusBatch: () => Promise.resolve({ items: [] }),
+  fetchLikeStatus: () => Promise.resolve({ liked: false, count: 0 }),
+  toggleLike: () => Promise.resolve({ liked: true, count: 1 }),
+}));
+
 vi.mock('@/lib/telemetry', () => ({
   submitSearchTelemetry: vi.fn(),
 }));
@@ -143,6 +149,7 @@ const buildEvent = (posterId: string, title: string): EventSummary => ({
   atmosphere_tags: null,
   event_type: null,
   poster_url: `/api/posters/${posterId}.jpg`,
+  poster_media: [],
   is_recurring: false,
   recurrence_pattern: null,
   is_multi_day: false,

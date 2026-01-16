@@ -5,8 +5,8 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from apps.enrichment.services import non_music_providers
-from apps.enrichment.services.non_music_providers import (
+from apps.pipeline.enrichment.services import non_music_providers
+from apps.pipeline.enrichment.services.non_music_providers import (
     EventPlatformEnrichmentProvider,
     InstagramEnrichmentProvider,
     WebsiteMetadataEnrichmentProvider,

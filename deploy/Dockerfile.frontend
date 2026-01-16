@@ -25,9 +25,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY apps/__init__.py ./apps/__init__.py
 COPY apps/shared/ ./apps/shared/
 
-# Copy enrichment modules used by frontend edit routes and helpers
-# TODO: Refactor to move shared functionality into apps/shared to reduce coupling
-COPY apps/enrichment/ ./apps/enrichment/
+COPY apps/pipeline/ ./apps/pipeline/
+COPY apps/integrations/ ./apps/integrations/
 
 # Copy frontend application (assets built in docker)
 COPY apps/frontend/ ./apps/frontend/

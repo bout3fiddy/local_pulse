@@ -1,6 +1,6 @@
 """Tests for enrichment protocol imports."""
 
-from apps.enrichment.protocols import (
+from apps.pipeline.enrichment.protocols import (
     ContentModeratorProtocol,
     PlacesExtractorProtocol,
     VisionProcessorProtocol,

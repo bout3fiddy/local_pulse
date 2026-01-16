@@ -24,8 +24,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from apps.enrichment.config import WorkerConfig
-from apps.enrichment.core.base_processor import (
+from apps.pipeline.enrichment.config import WorkerConfig
+from apps.pipeline.enrichment.core.base_processor import (
     BaseEnrichmentProcessor,
     EnrichmentResult,
     EventRepositoryProtocol,

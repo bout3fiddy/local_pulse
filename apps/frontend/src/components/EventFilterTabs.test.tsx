@@ -98,7 +98,8 @@ describe('EventFilterTabs', () => {
     const heartIcon = likesTab.querySelector('svg');
 
     expect(heartIcon).toBeInTheDocument();
-    expect(heartIcon).toHaveAttribute('fill', 'var(--color-accent-red)');
+    // Uses currentColor to match button text (transitions to white when active)
+    expect(heartIcon).toHaveAttribute('fill', 'currentColor');
   });
 
   it('has correct tablist role on container', () => {
@@ -196,5 +197,73 @@ describe('EventFilterTabs', () => {
       const tabs = screen.getAllByRole('tab');
       expect(tabs).toHaveLength(1); // Only "All" tab
     });
+  });
+
+  it('positions the indicator using layout offsets and scrolls active tab into view', () => {
+    const onTabChange = vi.fn();
+    const rafCallbacks: FrameRequestCallback[] = [];
+    const rafSpy = vi
+      .spyOn(window, 'requestAnimationFrame')
+      .mockImplementation((cb) => {
+        rafCallbacks.push(cb);
+        return rafCallbacks.length;
+      });
+
+    render(() => (
+      <EventFilterTabs
+        activeTab="workshop"
+        onTabChange={onTabChange}
+        eventTypeTabs={[
+          { type: 'talk', label: 'Talk' },
+          { type: 'food', label: 'Food Pop Up' },
+          { type: 'workshop', label: 'Workshop' },
+        ]}
+      />
+    ));
+
+    const container = screen.getByRole('tablist');
+    const workshopTab = screen.getByRole('tab', { name: 'Workshop' });
+    const indicator = container.querySelector('.event-filter-indicator') as HTMLElement;
+
+    Object.defineProperty(workshopTab, 'offsetLeft', { value: 240, configurable: true });
+    Object.defineProperty(workshopTab, 'offsetWidth', { value: 120, configurable: true });
+
+    const scrollIntoView = vi.fn();
+    workshopTab.scrollIntoView = scrollIntoView;
+
+    vi.spyOn(container, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      right: 200,
+      top: 0,
+      bottom: 40,
+      width: 200,
+      height: 40,
+      x: 0,
+      y: 0,
+      toJSON: () => {},
+    } as DOMRect);
+    vi.spyOn(workshopTab, 'getBoundingClientRect').mockReturnValue({
+      left: 220,
+      right: 340,
+      top: 0,
+      bottom: 40,
+      width: 120,
+      height: 40,
+      x: 220,
+      y: 0,
+      toJSON: () => {},
+    } as DOMRect);
+
+    rafCallbacks.splice(0).forEach((cb) => cb(0));
+
+    expect(indicator.style.transform).toBe('translateX(240px)');
+    expect(indicator.style.width).toBe('120px');
+    expect(scrollIntoView).toHaveBeenCalledWith({
+      behavior: 'smooth',
+      block: 'nearest',
+      inline: 'center',
+    });
+
+    rafSpy.mockRestore();
   });
 });

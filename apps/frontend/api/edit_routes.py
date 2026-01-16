@@ -9,9 +9,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from apps.enrichment.compiler.search_blob_extractor import extract_search_blob
 from apps.frontend.api.auth import verify_auth_token
 from apps.frontend.database import db
+from apps.pipeline.compiler.search_blob_extractor import extract_search_blob
 from apps.shared.constants import MAX_PULSE_SCRIPT_LENGTH
 from apps.shared.html_sanitizer import sanitize_pulse_script
 
@@ -385,7 +385,7 @@ async def update_pulse_script(
             search_blob=search_blob,
         )
 
-        async with db.pool.acquire() as conn:
+        async with db.pool.acquire() as conn, conn.transaction():
             await conn.execute(update_query, *params)
 
         if has_valid_search_blob:

@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal } from 'solid-js';
+import { createEffect, createMemo, createResource, createSignal } from 'solid-js';
 import type { Accessor } from 'solid-js';
 import { searchEvents } from '@/lib/api';
 import type { EventSummary } from '@/types/event';
@@ -43,9 +43,8 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
   const [searchAnimating, setSearchAnimating] = createSignal(false);
   const [searchError, setSearchError] = createSignal<string | null>(null);
   const [searchRetryNonce, setSearchRetryNonce] = createSignal(0);
+  const [searchKey, setSearchKey] = createSignal<{ query: string; nonce: number } | null>(null);
   let searchAnimationTimeout: ReturnType<typeof setTimeout> | null = null;
-
-  let searchRequestId = 0;
   const focusSearchInput = () => {
     if (typeof document === 'undefined') {
       return;
@@ -58,13 +57,13 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
   };
 
   const resetSearchState = () => {
-    searchRequestId += 1;
     setSearchQuery('');
     setSearchResults([]);
     setSearchError(null);
     setSearchLoading(false);
     setSearchActive(false);
     setSearchAnimating(false);
+    setSearchKey(null);
     if (searchAnimationTimeout) {
       clearTimeout(searchAnimationTimeout);
       searchAnimationTimeout = null;
@@ -108,68 +107,91 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
     setTimeout(() => focusSearchInput(), 0);
   };
 
-  const performSearch = async (query: string) => {
-    searchRequestId += 1;
-    const requestId = searchRequestId;
+  const triggerSearch = (query: string) => {
     setSearchLoading(true);
     setSearchError(null);
     if (searchAnimationTimeout) {
       clearTimeout(searchAnimationTimeout);
       searchAnimationTimeout = null;
     }
+    setSearchAnimating(false);
+    setSearchKey((prev) => ({
+      query,
+      nonce: (prev?.nonce ?? 0) + 1,
+    }));
+  };
 
-    try {
-      const response = await searchEvents({ query, limit: SEARCH_RESULTS_LIMIT });
-      if (requestId !== searchRequestId) return;
-      const results = response.events ?? [];
-      setSearchResults(results);
-      setSearchAnimating(true);
-      searchAnimationTimeout = setTimeout(() => {
-        setSearchAnimating(false);
-        searchAnimationTimeout = null;
-      }, SEARCH_RESULTS_ANIMATION_DURATION_MS);
-      void submitSearchTelemetry(
-        {
-          query,
-          resultsCount: results.length,
-          status: 'success',
-        },
-        options.consent()
-      );
-    } catch (err) {
-      if (requestId !== searchRequestId) return;
+  const [searchResultsResource] = createResource(
+    () => searchKey(),
+    async (key) => {
+      if (!key) return null;
+      try {
+        const response = await searchEvents({ query: key.query, limit: SEARCH_RESULTS_LIMIT });
+        return { query: key.query, results: response.events ?? [], nonce: key.nonce, error: null };
+      } catch (err) {
+        return {
+          query: key.query,
+          results: [],
+          nonce: key.nonce,
+          error: err instanceof Error ? err : new Error(SEARCH_ERROR_MESSAGE),
+        };
+      }
+    },
+    { initialValue: null }
+  );
 
-      const message = err instanceof Error ? err.message : SEARCH_ERROR_MESSAGE;
+  createEffect(() => {
+    const key = searchKey();
+    if (!key) return;
+    const result = searchResultsResource();
+    if (searchResultsResource.loading) return;
+
+    if (result?.error) {
+      const message = result.error instanceof Error ? result.error.message : SEARCH_ERROR_MESSAGE;
       setSearchError(SEARCH_ERROR_MESSAGE);
+      setSearchLoading(false);
       void submitSearchTelemetry(
         {
-          query,
+          query: key.query,
           resultsCount: 0,
           status: 'error',
           errorMessage: message,
         },
         options.consent()
       );
-    } finally {
-      if (requestId === searchRequestId) {
-        setSearchLoading(false);
-      }
+      return;
     }
-  };
+
+    if (!result || result.nonce !== key.nonce) return;
+    setSearchResults(result.results);
+    setSearchAnimating(true);
+    searchAnimationTimeout = setTimeout(() => {
+      setSearchAnimating(false);
+      searchAnimationTimeout = null;
+    }, SEARCH_RESULTS_ANIMATION_DURATION_MS);
+    setSearchLoading(false);
+    void submitSearchTelemetry(
+      {
+        query: result.query,
+        resultsCount: result.results.length,
+        status: 'success',
+      },
+      options.consent()
+    );
+  });
 
   const handleSearchSubmit = async () => {
     if (!searchReady()) return;
     const query = normalizedSearchQuery();
     setSearchActive(true);
     setSearchFocus(false);
-
-    void performSearch(query);
+    triggerSearch(query);
   };
 
   const handleSearchRetryInternal = () => {
     const query = normalizedSearchQuery();
     if (!searchReady()) return;
-    void performSearch(query);
+    triggerSearch(query);
   };
 
   createEffect(() => {

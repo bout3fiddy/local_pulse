@@ -1,5 +1,6 @@
 import { Dialog } from '@kobalte/core/dialog';
 import { Show, type JSX } from 'solid-js';
+import ModalShell from './ModalShell';
 
 type ModalSize = 'sm' | 'md' | 'lg' | 'xl';
 
@@ -13,6 +14,7 @@ interface BaseModalProps {
   footer?: JSX.Element;
   size?: ModalSize;
   scrollable?: boolean;
+  mobileSheet?: boolean;
   onClose?: () => void;
 }
 
@@ -26,6 +28,7 @@ const sizeClasses: Record<ModalSize, string> = {
 function BaseModal(props: BaseModalProps) {
   const size = () => props.size ?? 'sm';
   const scrollable = () => props.scrollable ?? false;
+  const mobileSheet = () => props.mobileSheet ?? false;
 
   const handleClose = () => {
     if (props.onClose) {
@@ -35,7 +38,8 @@ function BaseModal(props: BaseModalProps) {
   };
 
   const contentClasses = () => {
-    const base = `w-full border border-border bg-bg-primary shadow-soft-lg rounded-lg ${sizeClasses[size()]}`;
+    const sheetClass = mobileSheet() ? ' modal-content--sheet' : '';
+    const base = `modal-content${sheetClass} w-full border border-border bg-bg-primary rounded-lg ${sizeClasses[size()]}`;
     if (scrollable()) {
       return `${base} max-h-[90vh] flex flex-col overflow-hidden`;
     }
@@ -51,45 +55,44 @@ function BaseModal(props: BaseModalProps) {
   };
 
   return (
-    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <Dialog.Portal>
-        <Dialog.Overlay class="fixed inset-0 bg-bg-primary/60 backdrop-blur-sm" style={{ "z-index": "var(--z-modal)" }} />
+    <ModalShell
+      open={props.open}
+      onOpenChange={props.onOpenChange}
+      contentClass={contentClasses()}
+    >
+      <Show when={mobileSheet()}>
+        <div class="modal-sheet-handle" aria-hidden="true" />
+      </Show>
+      <div class={headerClasses()}>
+        <Dialog.Title class="font-mono text-sm font-bold uppercase tracking-wider text-accent-blue">
+          {props.title}
+          <Show when={props.titleSuffix}>
+            <span class="ml-2 font-normal normal-case text-fg-secondary">{props.titleSuffix}</span>
+          </Show>
+        </Dialog.Title>
+        <Dialog.CloseButton
+          onClick={handleClose}
+          class="close-btn"
+          aria-label="Close"
+        />
+      </div>
 
-        <div class="fixed inset-0 flex items-center justify-center p-4" style={{ "z-index": "var(--z-modal)" }}>
-          <Dialog.Content class={contentClasses()}>
-            <div class={headerClasses()}>
-              <Dialog.Title class="font-mono text-sm font-bold uppercase tracking-wider text-accent-blue">
-                {props.title}
-                <Show when={props.titleSuffix}>
-                  <span class="ml-2 font-normal normal-case text-fg-secondary">{props.titleSuffix}</span>
-                </Show>
-              </Dialog.Title>
-              <Dialog.CloseButton
-                onClick={handleClose}
-                class="close-btn"
-                aria-label="Close"
-              />
-            </div>
+      <Show when={props.description}>
+        <Dialog.Description class="px-5 pb-2 font-mono text-xs text-fg-tertiary">
+          {props.description}
+        </Dialog.Description>
+      </Show>
 
-            <Show when={props.description}>
-              <Dialog.Description class="px-5 pb-2 font-mono text-xs text-fg-tertiary">
-                {props.description}
-              </Dialog.Description>
-            </Show>
-
-            <Show when={scrollable()} fallback={props.children}>
-              <div class="flex-1 overflow-y-auto">
-                {props.children}
-              </div>
-            </Show>
-
-            <Show when={props.footer}>
-              <div class="flex-shrink-0">{props.footer}</div>
-            </Show>
-          </Dialog.Content>
+      <Show when={scrollable()} fallback={props.children}>
+        <div class="flex-1 overflow-y-auto">
+          {props.children}
         </div>
-      </Dialog.Portal>
-    </Dialog>
+      </Show>
+
+      <Show when={props.footer}>
+        <div class="flex-shrink-0">{props.footer}</div>
+      </Show>
+    </ModalShell>
   );
 }
 

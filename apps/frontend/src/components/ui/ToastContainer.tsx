@@ -1,28 +1,5 @@
 import { For, Switch, Match } from 'solid-js';
-import { useToasts, removeToast, type ToastType } from '@stores/toast';
-
-const typeStyles: Record<ToastType, { border: string; icon: string; bg: string }> = {
-  success: {
-    border: 'border-accent-green',
-    icon: 'text-accent-green',
-    bg: 'bg-accent-green/10',
-  },
-  error: {
-    border: 'border-accent-red',
-    icon: 'text-accent-red',
-    bg: 'bg-accent-red/10',
-  },
-  warning: {
-    border: 'border-accent-blue',
-    icon: 'text-accent-blue',
-    bg: 'bg-accent-blue/10',
-  },
-  info: {
-    border: 'border-accent-cyan',
-    icon: 'text-accent-cyan',
-    bg: 'bg-accent-cyan/10',
-  },
-};
+import { useToasts, removeToast, type ToastType } from '@/stores/toast';
 
 function ToastIcon(props: { type: ToastType }) {
   return (
@@ -55,25 +32,25 @@ function ToastContainer() {
   const toasts = useToasts();
 
   return (
-    <div class="fixed bottom-4 right-4 flex flex-col gap-2 max-w-sm w-full pointer-events-none" style={{ "z-index": "var(--z-toast)" }}>
+    <div class="toast-stack">
       <For each={toasts()}>
         {(toast) => {
-          const styles = typeStyles[toast.type];
           return (
             <div
-              class={`pointer-events-auto border ${styles.border} ${styles.bg} bg-bg-primary p-4 rounded shadow-soft-md animate-slide-in-right`}
+              class="toast"
+              data-variant={toast.type}
             >
               <div class="flex items-start gap-3">
-                <div class={`flex-shrink-0 ${styles.icon}`}>
+                <div class="toast-icon flex-shrink-0">
                   <ToastIcon type={toast.type} />
                 </div>
-                <p class="flex-1 font-mono text-sm text-fg-primary">
+                <p class="toast-message flex-1">
                   {toast.message}
                 </p>
                 <button
                   type="button"
                   onClick={() => removeToast(toast.id)}
-                  class="flex-shrink-0 text-fg-tertiary hover:text-fg-primary transition-colors"
+                  class="toast-close flex-shrink-0"
                 >
                   <svg class="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />

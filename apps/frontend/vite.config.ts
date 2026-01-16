@@ -3,6 +3,8 @@ import solidPlugin from 'vite-plugin-solid';
 import tailwindcss from '@tailwindcss/vite';
 import { resolve } from 'path';
 
+export const LEGACY_BUILD_TARGET = 'es2018';
+
 export default defineConfig({
   plugins: [
     solidPlugin(),
@@ -32,7 +34,7 @@ export default defineConfig({
   },
 
   build: {
-    target: 'esnext',
+    target: LEGACY_BUILD_TARGET,
     outDir: 'dist',
     emptyOutDir: true,
     rollupOptions: {
@@ -45,10 +47,6 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': resolve(__dirname, 'src'),
-      '@components': resolve(__dirname, 'src/components'),
-      '@pages': resolve(__dirname, 'src/pages'),
-      '@stores': resolve(__dirname, 'src/stores'),
-      '@lib': resolve(__dirname, 'src/lib'),
     },
   },
 });

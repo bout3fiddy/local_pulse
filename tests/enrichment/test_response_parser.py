@@ -13,7 +13,7 @@ Example Usage:
 
 import pytest
 
-from apps.enrichment.enrichment.response_parser import (
+from apps.pipeline.enrichment.enrichment.response_parser import (
     ResponseParseError,
     ResponseParser,
 )

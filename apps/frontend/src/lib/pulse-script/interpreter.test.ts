@@ -104,7 +104,7 @@ describe('PulseInterpreter', () => {
 
 Some description.
 
-=== ENTITY: Artist One ===
+## Entity: Artist One
 
 # Artist One
 
@@ -124,7 +124,7 @@ Dutch DJ.
     it('skips venue entities', () => {
       const markdown = `# Event
 
-=== ENTITY: Venue Name ===
+## Entity: Venue Name
 
 # Venue Name
 
@@ -149,11 +149,11 @@ Dutch DJ.
     it('splits main content from entities', () => {
       const markdown = `Main content
 
-=== ENTITY: First ===
+## Entity: First
 
 First entity content
 
-=== ENTITY: Second ===
+## Entity: Second
 
 Second entity content`;
 
@@ -177,7 +177,7 @@ Second entity content`;
     it('handles single entity', () => {
       const markdown = `Main
 
-=== ENTITY: Only One ===
+## Entity: Only One
 
 Content`;
 
@@ -263,7 +263,7 @@ Some text.
 
 Main content.
 
-=== ENTITY: Artist Name ===
+## Entity: Artist Name
 
 # Artist Name
 
@@ -283,7 +283,7 @@ Artist bio.`;
 
 Main content.
 
-=== ENTITY: Artist Name ===
+## Entity: Artist Name
 
 # Artist Name
 

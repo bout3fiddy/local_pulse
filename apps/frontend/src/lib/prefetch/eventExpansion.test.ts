@@ -20,6 +20,7 @@ const buildEvent = (posterId: string): EventSummary => ({
   atmosphere_tags: null,
   event_type: null,
   poster_url: `/api/posters/${posterId}.jpg`,
+  poster_media: [],
   is_recurring: false,
   recurrence_pattern: null,
   is_multi_day: false,

@@ -10,13 +10,11 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
+from apps.frontend.api import route_constants
 
-def test_frontend_root_serves_index(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """Root path should serve the SPA index.html."""
-    dist_dir = tmp_path / "dist"
-    dist_dir.mkdir()
-    (dist_dir / "index.html").write_text("<html>Local Pulse</html>", encoding="utf-8")
 
+def build_frontend_client(monkeypatch: pytest.MonkeyPatch, dist_dir: Path) -> TestClient:
+    """Create a TestClient for the frontend app with a custom dist directory."""
     monkeypatch.setenv("FRONTEND_DIST_DIR", str(dist_dir))
     monkeypatch.setenv("VISUAL_TEST_MODE", "true")
     monkeypatch.setenv("SUPABASE_DATABASE_URL", "postgresql://user:pass@localhost:5432/db")
@@ -42,9 +40,52 @@ def test_frontend_root_serves_index(monkeypatch: pytest.MonkeyPatch, tmp_path: P
             monkeypatch.delitem(sys.modules, module_name)
 
     frontend_main = importlib.import_module("apps.frontend.main")
-    client = TestClient(frontend_main.app)
+    return TestClient(frontend_main.app)
+
+
+def test_frontend_root_serves_index(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Root path should serve the SPA index.html."""
+    dist_dir = tmp_path / "dist"
+    dist_dir.mkdir()
+    (dist_dir / "index.html").write_text("<html>Local Pulse</html>", encoding="utf-8")
+    (dist_dir / "sw.js").write_text("self.addEventListener('fetch', () => {});", encoding="utf-8")
+
+    client = build_frontend_client(monkeypatch, dist_dir)
 
     response = client.get("/")
 
     assert response.status_code == 200
     assert "text/html" in response.headers.get("content-type", "")
+    assert response.headers.get("Cache-Control") == route_constants.HTML_CACHE_CONTROL
+
+
+def test_frontend_spa_fallback_sets_no_store(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Client-side routes should return index.html with no-store cache control."""
+    dist_dir = tmp_path / "dist"
+    dist_dir.mkdir()
+    (dist_dir / "index.html").write_text("<html>Local Pulse</html>", encoding="utf-8")
+    (dist_dir / "sw.js").write_text("self.addEventListener('fetch', () => {});", encoding="utf-8")
+
+    client = build_frontend_client(monkeypatch, dist_dir)
+    response = client.get("/some-client-route")
+
+    assert response.status_code == 200
+    assert response.headers.get("Cache-Control") == route_constants.HTML_CACHE_CONTROL
+
+
+def test_frontend_service_worker_cache_control(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Service worker should be served with no-cache headers."""
+    dist_dir = tmp_path / "dist"
+    dist_dir.mkdir()
+    (dist_dir / "index.html").write_text("<html>Local Pulse</html>", encoding="utf-8")
+    (dist_dir / "sw.js").write_text("self.addEventListener('fetch', () => {});", encoding="utf-8")
+
+    client = build_frontend_client(monkeypatch, dist_dir)
+    response = client.get("/sw.js")
+
+    assert response.status_code == 200
+    assert response.headers.get("Cache-Control") == route_constants.SERVICE_WORKER_CACHE_CONTROL

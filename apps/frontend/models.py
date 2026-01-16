@@ -7,7 +7,7 @@ Data models for frontend.
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class Entity(BaseModel):
@@ -145,6 +145,25 @@ class Event(BaseModel):
         arbitrary_types_allowed = True
 
 
+class PosterMedia(BaseModel):
+    """
+    Media item associated with a poster.
+    """
+
+    id: str
+    poster_id: str
+    media_type: str
+    storage_path: str | None = None
+    preview_path: str | None = None
+    sort_order: int = 0
+    is_primary: bool = False
+    width: int | None = None
+    height: int | None = None
+    duration_seconds: float | None = None
+    media_url: str | None = None
+    preview_url: str | None = None
+
+
 class Poster(BaseModel):
     """
     Poster with vision analysis.
@@ -231,6 +250,9 @@ class EventDetail(BaseModel):
 
     @type poster_url: str
     @ivar poster_url: Signed GCS URL for poster image
+
+    @type poster_media: List[PosterMedia]
+    @ivar poster_media: Media items attached to the poster
     """
 
     poster: Poster
@@ -238,6 +260,7 @@ class EventDetail(BaseModel):
     performers: list[Entity]
     venue: Entity | None = None
     poster_url: str
+    poster_media: list[PosterMedia] = Field(default_factory=list)
 
 
 class EventSummary(BaseModel):
@@ -292,6 +315,9 @@ class EventSummary(BaseModel):
     @type poster_url: str
     @ivar poster_url: Signed GCS URL
 
+    @type poster_media: List[PosterMedia]
+    @ivar poster_media: Media items attached to the poster
+
     @type is_recurring: bool
     @ivar is_recurring: Whether the event is recurring
 
@@ -334,6 +360,7 @@ class EventSummary(BaseModel):
     atmosphere_tags: list[str] | None = None
     event_type: str | None = None
     poster_url: str
+    poster_media: list[PosterMedia] = Field(default_factory=list)
     is_recurring: bool = False
     recurrence_pattern: str | None = None
     is_multi_day: bool = False

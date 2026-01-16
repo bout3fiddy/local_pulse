@@ -18,7 +18,7 @@ from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 
-from apps.enrichment.extractors.spotify_token_manager import (
+from apps.pipeline.enrichment.extractors.spotify_token_manager import (
     SpotifyConfig,
     SpotifyConfigurationError,
     SpotifyTokenManager,
@@ -64,8 +64,8 @@ def mock_spotify_client() -> MagicMock:
 class TestSpotifyTokenManagerInit:
     """Tests for SpotifyTokenManager initialization."""
 
-    @patch("apps.enrichment.extractors.spotify_token_manager.spotipy.Spotify")
-    @patch("apps.enrichment.extractors.spotify_token_manager.SpotifyClientCredentials")
+    @patch("apps.pipeline.enrichment.extractors.spotify_token_manager.spotipy.Spotify")
+    @patch("apps.pipeline.enrichment.extractors.spotify_token_manager.SpotifyClientCredentials")
     def test_init_with_valid_credentials(
         self,
         mock_credentials_class: Mock,
@@ -101,7 +101,7 @@ class TestSpotifyTokenManagerInit:
         mock_config: Mock,
     ) -> None:
         """SpotifyTokenManager raises SpotifyConfigurationError when client_id is missing."""
-        import apps.enrichment.extractors.spotify_token_manager as stm
+        import apps.pipeline.enrichment.extractors.spotify_token_manager as stm
 
         with (
             patch.object(stm.settings, "spotify_client_id", None, create=True),
@@ -119,7 +119,7 @@ class TestSpotifyTokenManagerInit:
         mock_config: Mock,
     ) -> None:
         """SpotifyTokenManager raises SpotifyConfigurationError when client_secret is missing."""
-        import apps.enrichment.extractors.spotify_token_manager as stm
+        import apps.pipeline.enrichment.extractors.spotify_token_manager as stm
 
         with (
             patch.object(stm.settings, "spotify_client_id", VALID_CLIENT_ID, create=True),
@@ -132,8 +132,8 @@ class TestSpotifyTokenManagerInit:
                     config=mock_config,
                 )
 
-    @patch("apps.enrichment.extractors.spotify_token_manager.spotipy.Spotify")
-    @patch("apps.enrichment.extractors.spotify_token_manager.SpotifyClientCredentials")
+    @patch("apps.pipeline.enrichment.extractors.spotify_token_manager.spotipy.Spotify")
+    @patch("apps.pipeline.enrichment.extractors.spotify_token_manager.SpotifyClientCredentials")
     def test_connection_test_failure_raises(
         self,
         _mock_credentials_class: Mock,
@@ -158,8 +158,8 @@ class TestSpotifyTokenManagerInit:
 class TestSpotifyTokenManagerGetClient:
     """Tests for SpotifyTokenManager.get_client method."""
 
-    @patch("apps.enrichment.extractors.spotify_token_manager.spotipy.Spotify")
-    @patch("apps.enrichment.extractors.spotify_token_manager.SpotifyClientCredentials")
+    @patch("apps.pipeline.enrichment.extractors.spotify_token_manager.spotipy.Spotify")
+    @patch("apps.pipeline.enrichment.extractors.spotify_token_manager.SpotifyClientCredentials")
     def test_get_client_returns_spotify_instance(
         self,
         _mock_credentials_class: Mock,
@@ -186,8 +186,8 @@ class TestSpotifyTokenManagerGetClient:
 class TestSpotifyTokenManagerWithEnvVars:
     """Tests for SpotifyTokenManager using environment variables."""
 
-    @patch("apps.enrichment.extractors.spotify_token_manager.spotipy.Spotify")
-    @patch("apps.enrichment.extractors.spotify_token_manager.SpotifyClientCredentials")
+    @patch("apps.pipeline.enrichment.extractors.spotify_token_manager.spotipy.Spotify")
+    @patch("apps.pipeline.enrichment.extractors.spotify_token_manager.SpotifyClientCredentials")
     @patch.dict(
         "os.environ",
         {
@@ -213,8 +213,8 @@ class TestSpotifyTokenManagerWithEnvVars:
         assert manager.client_id == VALID_CLIENT_ID
         assert manager.client_secret == VALID_CLIENT_SECRET
 
-    @patch("apps.enrichment.extractors.spotify_token_manager.spotipy.Spotify")
-    @patch("apps.enrichment.extractors.spotify_token_manager.SpotifyClientCredentials")
+    @patch("apps.pipeline.enrichment.extractors.spotify_token_manager.spotipy.Spotify")
+    @patch("apps.pipeline.enrichment.extractors.spotify_token_manager.SpotifyClientCredentials")
     def test_init_uses_config_timeout_when_not_provided(
         self,
         _mock_credentials_class: Mock,
@@ -263,8 +263,8 @@ class TestSpotifyConfigStandalone:
         assert config.spotify_max_retries == 5
         assert config.spotify_timeout_seconds == 60
 
-    @patch("apps.enrichment.extractors.spotify_token_manager.spotipy.Spotify")
-    @patch("apps.enrichment.extractors.spotify_token_manager.SpotifyClientCredentials")
+    @patch("apps.pipeline.enrichment.extractors.spotify_token_manager.spotipy.Spotify")
+    @patch("apps.pipeline.enrichment.extractors.spotify_token_manager.SpotifyClientCredentials")
     def test_token_manager_works_without_database_url(
         self,
         _mock_credentials_class: Mock,
@@ -292,8 +292,8 @@ class TestSpotifyConfigStandalone:
         assert manager.client is mock_spotify_client
         assert manager.timeout == 30  # Default from SpotifyConfig
 
-    @patch("apps.enrichment.extractors.spotify_token_manager.spotipy.Spotify")
-    @patch("apps.enrichment.extractors.spotify_token_manager.SpotifyClientCredentials")
+    @patch("apps.pipeline.enrichment.extractors.spotify_token_manager.spotipy.Spotify")
+    @patch("apps.pipeline.enrichment.extractors.spotify_token_manager.SpotifyClientCredentials")
     @patch.dict("os.environ", {}, clear=True)
     def test_token_manager_default_config_without_database_url(
         self,
@@ -310,7 +310,7 @@ class TestSpotifyConfigStandalone:
         mock_spotify_class.return_value = mock_spotify_client
 
         # Clear the cached default config to ensure fresh creation
-        import apps.enrichment.extractors.spotify_token_manager as stm
+        import apps.pipeline.enrichment.extractors.spotify_token_manager as stm
 
         stm._DEFAULT_CONFIG = None
 

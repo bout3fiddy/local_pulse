@@ -56,7 +56,7 @@ describe('LikeButton', () => {
       json: () => Promise.resolve({ liked: true, count: 3 }),
     } as Response);
 
-    render(() => <LikeButton eventId="poster-1" />);
+    render(() => <LikeButton posterId="poster-1" />);
 
     await waitFor(() => {
       expect(mockFetch).toHaveBeenCalledWith(
@@ -79,7 +79,7 @@ describe('LikeButton', () => {
         json: () => Promise.resolve({ liked: true, count: 1 }),
       } as Response);
 
-    render(() => <LikeButton eventId="poster-2" />);
+    render(() => <LikeButton posterId="poster-2" />);
 
     const button = await screen.findByRole('button', { name: /like event/i });
     fireEvent.click(button);
@@ -108,7 +108,7 @@ describe('LikeButton', () => {
       json: () => Promise.resolve({ liked: false, count: 0 }),
     } as Response);
 
-    render(() => <LikeButton eventId="poster-3" />);
+    render(() => <LikeButton posterId="poster-3" />);
 
     const button = await screen.findByRole('button', { name: /like event/i });
     // Button is enabled but clicking shows auth modal instead of posting
@@ -139,7 +139,7 @@ describe('LikeButton', () => {
         json: () => Promise.resolve({ liked: true, count: 3 }),
       } as Response);
 
-    render(() => <LikeButton eventId="poster-4" />);
+    render(() => <LikeButton posterId="poster-4" />);
 
     await waitFor(() => {
       expect(mockFetch).toHaveBeenCalledWith(
@@ -180,7 +180,7 @@ describe('LikeButton', () => {
         json: () => Promise.resolve({ liked: true, count: 1 }),
       } as Response);
 
-    render(() => <LikeButton eventId="poster-like-test" />);
+    render(() => <LikeButton posterId="poster-like-test" />);
 
     const button = await screen.findByRole('button', { name: /like event/i });
     fireEvent.click(button);
@@ -204,7 +204,7 @@ describe('LikeButton', () => {
         json: () => Promise.resolve({ liked: false, count: 0 }),
       } as Response);
 
-    render(() => <LikeButton eventId="poster-unlike-test" />);
+    render(() => <LikeButton posterId="poster-unlike-test" />);
 
     const button = await screen.findByRole('button', { name: /unlike event/i });
     fireEvent.click(button);

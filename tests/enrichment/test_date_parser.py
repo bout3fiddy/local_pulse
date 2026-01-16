@@ -4,7 +4,7 @@ from datetime import date, datetime, timezone
 
 import pytest
 
-from apps.enrichment.utils.date_parser import (
+from apps.pipeline.parsing.date_parser import (
     normalize_to_next_occurrence,
     parse_date_to_iso,
     parse_event_datetime,
@@ -12,7 +12,7 @@ from apps.enrichment.utils.date_parser import (
     parse_multi_day_dates,
 )
 from apps.shared.settings import settings
-import apps.enrichment.utils.date_parser as date_parser
+import apps.pipeline.parsing.date_parser as date_parser
 
 
 class TestNormalizeToNextOccurrence:

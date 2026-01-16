@@ -1,0 +1,164 @@
+@layer components {
+  .search-modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: var(--search-backdrop-color);
+    backdrop-filter: blur(var(--search-backdrop-blur));
+    z-index: var(--z-modal);
+  }
+
+  .search-modal-overlay[data-expanded] {
+    animation: modal-overlay-in var(--duration-normal) var(--ease-smooth);
+  }
+
+  .search-modal-overlay[data-closed] {
+    animation: modal-overlay-out var(--duration-fast) var(--ease-smooth);
+  }
+
+  .search-modal-shell {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2rem;
+    z-index: var(--z-modal);
+  }
+
+  .search-modal-content {
+    width: min(92vw, 720px);
+    background: var(--color-bg-primary);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-default);
+    padding: 1.5rem;
+    box-shadow: var(--modal-shadow);
+  }
+
+  .search-modal-content[data-expanded] {
+    animation: modal-content-in var(--duration-normal) var(--ease-smooth);
+  }
+
+  .search-modal-content[data-closed] {
+    animation: modal-content-out var(--duration-fast) var(--ease-smooth);
+  }
+
+  .search-modal-input-row {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+  }
+
+  .search-modal-input {
+    flex: 1 1 260px;
+    min-width: 0;
+    padding: 0.9rem 1rem;
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    background: var(--color-input-bg);
+    color: var(--color-fg-primary);
+    border: 1px solid var(--color-input-border);
+    border-radius: var(--radius-default);
+    transition: border-color var(--duration-fast) var(--ease-smooth),
+      box-shadow var(--duration-fast) var(--ease-smooth);
+  }
+
+  .search-modal-input::placeholder {
+    color: var(--color-fg-tertiary);
+  }
+
+  .search-modal-input:focus-visible {
+    outline: none;
+    border-color: var(--color-input-border-focus);
+    box-shadow: 0 0 0 3px var(--color-control-accent-20);
+  }
+
+  .search-modal-clear {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.2em;
+    color: var(--color-fg-secondary);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-default);
+    padding: 0.6rem 0.75rem;
+    background: transparent;
+    transition: border-color var(--duration-fast) var(--ease-smooth),
+      color var(--duration-fast) var(--ease-smooth);
+  }
+
+  .search-modal-clear:hover {
+    border-color: var(--color-control-accent);
+    color: var(--color-fg-primary);
+  }
+
+  .search-modal-submit,
+  .search-modal-close {
+    width: 44px;
+    height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-default);
+    transition: transform var(--duration-fast) var(--ease-smooth),
+      border-color var(--duration-fast) var(--ease-smooth),
+      background var(--duration-fast) var(--ease-smooth),
+      color var(--duration-fast) var(--ease-smooth);
+  }
+
+  .search-modal-submit {
+    border: 1px solid var(--color-control-accent);
+    background: var(--color-control-accent);
+    color: var(--color-bg-primary);
+  }
+
+  .search-modal-submit:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .search-modal-close {
+    border: 1px solid var(--color-border);
+    background: transparent;
+    color: var(--color-fg-secondary);
+  }
+
+  .search-modal-submit:hover:not(:disabled) {
+    transform: translateY(-1px) translateX(1px);
+  }
+
+  .search-modal-close:hover {
+    transform: translateY(-1px);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .search-modal-overlay[data-expanded],
+    .search-modal-overlay[data-closed],
+    .search-modal-content[data-expanded],
+    .search-modal-content[data-closed] {
+      animation: none;
+    }
+  }
+
+  .search-modal-submit-icon,
+  .search-modal-close-icon {
+    width: 1.15rem;
+    height: 1.15rem;
+  }
+
+  @media (max-width: 640px) {
+    .search-modal-shell {
+      align-items: flex-start;
+      padding-top: 5rem;
+    }
+
+    .search-modal-content {
+      padding: 1rem;
+    }
+
+    .search-modal-input-row {
+      gap: 0.5rem;
+    }
+  }
+}

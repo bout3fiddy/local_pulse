@@ -1,13 +1,13 @@
 import { lazy, onMount, onCleanup } from 'solid-js';
 import { Router, Route } from '@solidjs/router';
-import Layout from '@components/layout/Layout';
-import { initAuth } from '@stores/auth';
+import Layout from '@/components/layout/Layout';
+import { initAuth } from '@/stores/auth';
 
-const Landing = lazy(() => import('@pages/Landing'));
-const About = lazy(() => import('@pages/About'));
-const Privacy = lazy(() => import('@pages/Privacy'));
-const Terms = lazy(() => import('@pages/Terms'));
-const NotFound = lazy(() => import('@pages/NotFound'));
+const Landing = lazy(() => import('@/pages/Landing'));
+const About = lazy(() => import('@/pages/About'));
+const Privacy = lazy(() => import('@/pages/Privacy'));
+const Terms = lazy(() => import('@/pages/Terms'));
+const NotFound = lazy(() => import('@/pages/NotFound'));
 
 const ROUTE_PREFETCH_FALLBACK_DELAY_MS = 0;
 const ROUTE_PREFETCH_IDLE_TIMEOUT_MS = 2000;
@@ -41,7 +41,7 @@ function App() {
 
 function scheduleRoutePrefetch() {
   const prefetch = () => {
-    void import('@pages/About').catch(() => {
+    void import('@/pages/About').catch(() => {
       // Prefetch failures are non-critical and should not block the UI.
     });
   };

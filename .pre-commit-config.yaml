@@ -1,9 +1,10 @@
-# Pre-commit Security Configuration for Local Pulse
+# Prek hook configuration for Local Pulse (pre-commit compatible)
 # Multi-tool security stack: secrets + SAST + IaC + containers
 #
-# Install: pip install pre-commit && pre-commit install
-# Run all: pre-commit run --all-files
-# Update:  pre-commit autoupdate
+# Install hooks: prek install -f
+# Run all: prek run --all-files
+# Update:  prek auto-update
+# NOTE: pre-commit is deprecated in this repo; use prek instead.
 
 default_stages: [pre-commit]
 fail_fast: false
@@ -46,6 +47,44 @@ repos:
         entry: bash -c 'cd apps/frontend && bun run typecheck'
         language: system
         files: ^apps/frontend/.*\.(ts|tsx)$
+        pass_filenames: false
+
+  # ============================================
+  # FRONTEND LINTING & FORMATTING
+  # ============================================
+
+  - repo: local
+    hooks:
+      - id: eslint
+        name: "eslint - Frontend lint"
+        entry: bash -c 'cd apps/frontend && bun run lint'
+        language: system
+        files: ^apps/frontend/src/.*\.(ts|tsx)$
+
+      - id: prettier
+        name: "prettier - Frontend format check"
+        entry: bash -c 'cd apps/frontend && bun run format:check'
+        language: system
+        files: ^apps/frontend/.*\.(ts|tsx|css)$
+
+      - id: stylelint
+        name: "stylelint - Frontend CSS lint"
+        entry: bash -c 'cd apps/frontend && bun run stylelint'
+        language: system
+        files: ^apps/frontend/.*\.css$
+
+      - id: color-tokens
+        name: "design-tokens - Color token validation"
+        entry: bash -c 'cd apps/frontend && bun run lint:tokens'
+        language: system
+        files: ^apps/frontend/src/.*\.(ts|tsx|css)$
+        pass_filenames: false
+
+      - id: ui-guardrails
+        name: "ui-guardrails - Modal and CSS drift checks"
+        entry: bash -c 'cd apps/frontend && bun run lint:ui'
+        language: system
+        files: ^apps/frontend/src/.*\.(ts|tsx|css)$
         pass_filenames: false
 
   # ============================================

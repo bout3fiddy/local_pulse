@@ -1,7 +1,7 @@
 """Tests for ingestion enrichment trigger behavior."""
 
 from types import SimpleNamespace
-from unittest.mock import ANY, AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -10,7 +10,6 @@ from apps.ingestion.core.enrichment_trigger import EnrichmentTrigger
 PUBLISH_TIMEOUT_SECONDS = 3.0
 POSTER_ID = "poster-123"
 ERROR_MESSAGE = "boom"
-PROCESSING_TIME = 1.0
 
 
 def _build_trigger() -> EnrichmentTrigger:
@@ -45,46 +44,6 @@ def test_publish_to_pubsub_returns_false_on_failure() -> None:
 
     assert result is False
     mock_publish.assert_called_once_with(POSTER_ID, timeout_seconds=PUBLISH_TIMEOUT_SECONDS)
-
-
-@pytest.mark.asyncio
-async def test_run_pulse_compilation_flushes_compile_costs() -> None:
-    conn = MagicMock()
-
-    class AcquireContextManager:
-        async def __aenter__(self):
-            return conn
-
-        async def __aexit__(self, exc_type, exc_val, exc_tb):
-            return None
-
-    db_pool = MagicMock()
-    db_pool.acquire.return_value = AcquireContextManager()
-
-    trigger = EnrichmentTrigger(
-        db_pool=db_pool,
-        cost_formatter=MagicMock(),
-        pubsub_timeout=PUBLISH_TIMEOUT_SECONDS,
-    )
-
-    mock_tracker = MagicMock()
-    mock_tracker.flush_to_db = AsyncMock()
-
-    compiler_instance = MagicMock()
-    compiler_instance.compile = AsyncMock(
-        return_value=SimpleNamespace(success=True, processing_time=1.0, error=None)
-    )
-    compiler_class = MagicMock(return_value=compiler_instance)
-
-    with patch(
-        "apps.ingestion.core.enrichment_trigger.get_global_cost_tracker",
-        return_value=mock_tracker,
-    ):
-        result = await trigger._run_pulse_compilation(POSTER_ID, MagicMock(), compiler_class)
-
-    assert result is True
-    assert compiler_instance.compile.await_args.kwargs["run_id"] is not None
-    mock_tracker.flush_to_db.assert_awaited_once_with(POSTER_ID, ANY, "compile", conn)
 
 
 def test_use_pubsub_requires_project_and_topic() -> None:
@@ -132,30 +91,24 @@ async def test_trigger_runs_sync_branch() -> None:
 
 
 @pytest.mark.asyncio
-async def test_run_sync_enrichment_returns_false_on_pre_failure() -> None:
+async def test_run_sync_enrichment_returns_false_on_failure() -> None:
     trigger = _build_trigger()
-    pre_result = SimpleNamespace(success=False, error=ERROR_MESSAGE, processing_time=PROCESSING_TIME)
-
-    class DummyPreProcessor:
-        def __init__(self, _db_pool: object, _config: object) -> None:
-            return None
-
-        async def process(self, _poster_id: str) -> SimpleNamespace:
-            return pre_result
+    failure_result = SimpleNamespace(success=False, final_error=ERROR_MESSAGE)
+    runner = MagicMock()
+    runner.run = AsyncMock(return_value=failure_result)
 
     with (
-        patch("apps.enrichment.config.load_config", return_value=MagicMock()),
-        patch("apps.enrichment.pre_enrichment.PreEnrichmentProcessor", DummyPreProcessor),
-        patch.object(
-            EnrichmentTrigger,
-            "_mark_poster_failed",
-            new_callable=AsyncMock,
-        ) as mock_mark_failed,
+        patch(
+            "apps.pipeline.enrichment.local_runner.build_default_runner",
+            return_value=runner,
+        ),
+        patch.object(EnrichmentTrigger, "_log_cost_summary", new_callable=AsyncMock) as mock_log,
     ):
         result = await trigger._run_sync_enrichment(POSTER_ID)
 
     assert result is False
-    mock_mark_failed.assert_awaited_once()
+    runner.run.assert_awaited_once_with(POSTER_ID)
+    mock_log.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -164,7 +117,7 @@ async def test_run_sync_enrichment_handles_exception() -> None:
 
     with (
         patch(
-            "apps.enrichment.config.load_config",
+            "apps.pipeline.enrichment.local_runner.build_default_runner",
             side_effect=RuntimeError(ERROR_MESSAGE),
         ),
         patch.object(
@@ -176,60 +129,32 @@ async def test_run_sync_enrichment_handles_exception() -> None:
         result = await trigger._run_sync_enrichment(POSTER_ID)
 
     assert result is False
-    mock_mark_failed.assert_awaited_once()
+    from apps.pipeline.enrichment.repositories.poster_repository import PosterRepository
+
+    args = mock_mark_failed.await_args.args
+    assert args[0] is PosterRepository
+    assert args[1] == POSTER_ID
+    assert ERROR_MESSAGE in args[2]
 
 
 @pytest.mark.asyncio
-async def test_run_deep_enrichment_returns_false_on_failure() -> None:
+async def test_run_sync_enrichment_calls_cost_summary_on_success() -> None:
     trigger = _build_trigger()
-    deep_result = SimpleNamespace(success=False, error=ERROR_MESSAGE, processing_time=PROCESSING_TIME)
-
-    class DummyDeepProcessor:
-        def __init__(self, _db_pool: object, _config: object) -> None:
-            return None
-
-        async def process(self, _poster_id: str) -> SimpleNamespace:
-            return deep_result
+    success_result = SimpleNamespace(success=True, final_error=None)
+    runner = MagicMock()
+    runner.run = AsyncMock(return_value=success_result)
 
     with (
-        patch("apps.enrichment.deep_enrichment.DeepEnrichmentProcessor", DummyDeepProcessor),
-        patch.object(
-            EnrichmentTrigger,
-            "_mark_poster_failed",
-            new_callable=AsyncMock,
-        ) as mock_mark_failed,
-    ):
-        result = await trigger._run_deep_enrichment(POSTER_ID, MagicMock(), MagicMock())
-
-    assert result is False
-    mock_mark_failed.assert_awaited_once()
-
-
-@pytest.mark.asyncio
-async def test_run_deep_enrichment_calls_cost_summary() -> None:
-    trigger = _build_trigger()
-    deep_result = SimpleNamespace(success=True, error=None, processing_time=PROCESSING_TIME)
-
-    class DummyDeepProcessor:
-        def __init__(self, _db_pool: object, _config: object) -> None:
-            return None
-
-        async def process(self, _poster_id: str) -> SimpleNamespace:
-            return deep_result
-
-    with (
-        patch("apps.enrichment.deep_enrichment.DeepEnrichmentProcessor", DummyDeepProcessor),
-        patch.object(
-            EnrichmentTrigger,
-            "_run_pulse_compilation",
-            new_callable=AsyncMock,
-        ) as mock_compile,
+        patch(
+            "apps.pipeline.enrichment.local_runner.build_default_runner",
+            return_value=runner,
+        ),
         patch.object(EnrichmentTrigger, "_log_cost_summary", new_callable=AsyncMock) as mock_log,
     ):
-        mock_compile.return_value = True
-        result = await trigger._run_deep_enrichment(POSTER_ID, MagicMock(), MagicMock())
+        result = await trigger._run_sync_enrichment(POSTER_ID)
 
     assert result is True
+    runner.run.assert_awaited_once_with(POSTER_ID)
     mock_log.assert_awaited_once_with(POSTER_ID)
 
 

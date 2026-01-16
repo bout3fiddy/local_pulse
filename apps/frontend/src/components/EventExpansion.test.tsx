@@ -11,6 +11,7 @@ let shouldTriggerSave = false;
 const fetchEventDetailCachedMock = vi.fn();
 const getCachedEventDetailMock = vi.fn();
 const setCachedEventDetailMock = vi.fn();
+const subscribeEventDetailInvalidationMock = vi.fn();
 
 vi.mock('@/lib/api', () => ({
   checkCanEdit: (...args: unknown[]) => checkCanEditMock(...args),
@@ -31,6 +32,10 @@ vi.mock('@/lib/cache/eventDetails', () => ({
   fetchEventDetailCached: (...args: unknown[]) => fetchEventDetailCachedMock(...args),
   getCachedEventDetail: (...args: unknown[]) => getCachedEventDetailMock(...args),
   setCachedEventDetail: (...args: unknown[]) => setCachedEventDetailMock(...args),
+  subscribeEventDetailInvalidation: (listener: (posterIds: string[]) => void) => {
+    subscribeEventDetailInvalidationMock(listener);
+    return () => undefined;
+  },
 }));
 
 vi.mock('@/components/LikeButton', () => ({
@@ -68,6 +73,9 @@ vi.mock('@/components/ui', () => ({
       {props.children}
     </button>
   ),
+  ModalShell: (props: { children?: JSX.Element }) => (
+    <div data-testid="modal-shell">{props.children}</div>
+  ),
 }));
 
 const BASE_EVENT: EventSummary = {
@@ -87,6 +95,7 @@ const BASE_EVENT: EventSummary = {
   atmosphere_tags: null,
   event_type: null,
   poster_url: '/poster.jpg',
+  poster_media: [],
   is_recurring: false,
   recurrence_pattern: null,
   is_multi_day: false,
@@ -147,6 +156,7 @@ const buildDetail = (event: EventSummary, script: string | null = 'Pulse content
   performers: [],
   venue: null,
   poster_url: event.poster_url,
+  poster_media: event.poster_media ?? [],
 });
 
 const createDeferred = <T,>() => {
@@ -227,7 +237,9 @@ describe('EventExpansion', () => {
     editButton.click();
 
     await waitFor(() => {
-      expect(fetchEventDetailMock).toHaveBeenCalledWith('poster-1', 'token-123');
+      expect(fetchEventDetailMock).toHaveBeenCalledWith('poster-1', 'token-123', {
+        cache: 'no-store',
+      });
     });
   });
 

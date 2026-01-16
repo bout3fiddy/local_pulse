@@ -5,13 +5,13 @@ Tests the context document building functionality that creates
 the single source of truth for enrichment operations.
 """
 
-from apps.enrichment.context.context_document import (
+from apps.pipeline.enrichment.context.context_document import (
     ContextDocumentBuilder,
     append_google_places_section,
     append_spotify_section,
     build_context_document,
 )
-from apps.enrichment.context.formatters import format_pricing
+from apps.pipeline.enrichment.context.formatters import format_pricing
 
 
 class TestContextDocumentBuilder:

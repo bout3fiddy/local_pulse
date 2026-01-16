@@ -2,8 +2,8 @@ import { api } from '@/lib/api';
 import { buildAuthHeaders } from './auth';
 
 export interface UpdateProfileRequest {
-  display_name: string;
-  cities: string[];
+  display_name?: string;
+  cities?: string[];
   avatar_path?: string | null;
   onboarding_prompted_at?: string | null;
 }

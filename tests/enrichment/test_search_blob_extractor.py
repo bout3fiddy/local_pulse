@@ -19,7 +19,7 @@ Example Usage:
 
 import pytest
 
-from apps.enrichment.compiler.search_blob_extractor import (
+from apps.pipeline.compiler.search_blob_extractor import (
     MarkdownFieldExtractor,
     RecurrenceDetector,
     SearchBlob,
@@ -51,7 +51,7 @@ Featuring:
 
 An evening of smooth jazz in the heart of Utrecht.
 
-=== ENTITY: TivoliVredenburg ===
+## Entity: TivoliVredenburg
 Type: venue
 Some entity data here
 """
@@ -101,7 +101,7 @@ class TestMarkdownFieldExtractor:
 
         content = extractor.extract_main_content(sample_pulse_script)
 
-        assert "=== ENTITY:" not in content
+        assert "## Entity:" not in content
         assert "TivoliVredenburg" in content  # Venue name still in main content
         assert "Some entity data here" not in content
 

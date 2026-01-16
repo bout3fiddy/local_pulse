@@ -16,7 +16,10 @@ function DateBadge(props: DateBadgeProps) {
       when={!data().isTba}
       fallback={
         <Show when={props.showTba}>
-          <div class={`date-badge date-badge-tba ${props.size === 'sm' ? 'date-badge--sm' : ''}`}>
+          <div
+            class="date-badge date-badge-tba"
+            classList={{ 'date-badge--sm': props.size === 'sm' }}
+          >
             <div class="date-badge-inner">
               <span class="font-mono text-sm font-bold" style={{ color: '#5A4A2A' }}>TBA</span>
             </div>
@@ -25,7 +28,11 @@ function DateBadge(props: DateBadgeProps) {
       }
     >
       <div
-        class={`date-badge ${props.size === 'sm' ? 'date-badge--sm' : ''} ${data().isMultiDate ? 'has-multiple-dates' : ''}`}
+        class="date-badge"
+        classList={{
+          'date-badge--sm': props.size === 'sm',
+          'has-multiple-dates': data().isMultiDate,
+        }}
       >
         <div class="date-badge-inner">
           <div class="flex flex-col items-center">

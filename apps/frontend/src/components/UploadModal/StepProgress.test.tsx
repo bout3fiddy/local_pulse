@@ -1,12 +1,13 @@
 import { render, waitFor } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import StepProgress from './StepProgress';
+import type { UploadMediaItem } from './types';
 
-vi.mock('@stores/auth', () => ({
+vi.mock('@/stores/auth', () => ({
   getAccessToken: () => 'token-123',
 }));
 
-vi.mock('@lib/api/drafts', () => ({
+vi.mock('@/lib/api/drafts', () => ({
   deleteDraft: vi.fn(),
 }));
 
@@ -50,10 +51,12 @@ describe('StepProgress', () => {
     fetchMock
       .mockResolvedValueOnce({
         ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
         json: async () => ({ poster_id: 'poster-1' }),
       })
       .mockResolvedValueOnce({
         ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
         json: async () => ({
           poster_id: 'poster-1',
           status: 'failed',
@@ -68,10 +71,24 @@ describe('StepProgress', () => {
       });
 
     const file = new File(['image'], 'poster.png', { type: 'image/png' });
+    const media: UploadMediaItem[] = [
+      {
+        id: 'media-1',
+        file,
+        previewUrl: 'blob:preview',
+        storagePath: null,
+        mediaType: 'image',
+        sortOrder: 0,
+        isPrimary: true,
+        draftMediaId: null,
+      },
+    ];
 
     render(() => (
       <StepProgress
         state={{
+          media,
+          primaryMediaId: 'media-1',
           file,
           croppedBlob: null,
           previewUrl: null,
@@ -106,7 +123,7 @@ describe('StepProgress', () => {
         expect.objectContaining({
           error: 'Pre-enrichment failed',
           uploading: false,
-        }),
+        })
       );
     });
   });

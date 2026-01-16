@@ -13,6 +13,12 @@ vi.mock('@/lib/api', () => ({
   fetchLikeStatusBatch: () => Promise.resolve({ items: [] }),
 }));
 
+vi.mock('@/lib/api/likes', () => ({
+  fetchLikeStatusBatch: () => Promise.resolve({ items: [] }),
+  fetchLikeStatus: () => Promise.resolve({ liked: false, count: 0 }),
+  toggleLike: () => Promise.resolve({ liked: true, count: 1 }),
+}));
+
 vi.mock('@/lib/consent', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/consent')>();
   return {
@@ -31,6 +37,7 @@ vi.mock('@/lib/cache/eventDetails', () => {
     performers: [],
     venue: null,
     poster_url: '/api/posters/1.jpg',
+    poster_media: [],
   };
   return {
     prefetchEventDetailsBatch: (...args: unknown[]) => prefetchEventDetailsBatchMock(...args),
@@ -187,6 +194,7 @@ const buildEvent = (posterId: string, title: string): EventSummary => ({
   atmosphere_tags: null,
   event_type: null,
   poster_url: `/api/posters/${posterId}.jpg`,
+  poster_media: [],
   is_recurring: false,
   recurrence_pattern: null,
   is_multi_day: false,

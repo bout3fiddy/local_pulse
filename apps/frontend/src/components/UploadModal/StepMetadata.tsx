@@ -1,9 +1,8 @@
-import { createSignal, createMemo, createEffect, onCleanup, For, Show } from 'solid-js';
-import type { StepProps } from './types';
-import { Button, Input } from '@/components/ui';
-import AutocompleteInput, { type AutocompleteSuggestion } from '@/components/ui/AutocompleteInput';
-import { updateDraft, createDraft, uploadDraftImage } from '@lib/api/drafts';
-import { showError } from '@stores/toast';
+import { createSignal, createMemo, createEffect, onCleanup, For, Show, on } from 'solid-js';
+import type { StepProps, UploadMediaItem, UploadState } from './types';
+import { AutocompleteInput, Button, Input, type AutocompleteSuggestion } from '@/components/ui';
+import { updateDraft, createDraft } from '@/lib/api/drafts';
+import { showError } from '@/stores/toast';
 import { fetchVenueSuggestions, type VenueSuggestion } from '@/lib/api';
 import { buildDraftPayload } from './draftHelpers';
 
@@ -14,20 +13,58 @@ interface StepMetadataProps extends StepProps {
   onEditImage?: () => void;
   onProcess?: () => void;
   onRetry?: () => void;
+  onPersistMedia: (draftId: string) => Promise<void>;
 }
 
 const URL_PATTERN = /^https?:\/\/[^\s/$.?#].[^\s]*$/i;
 const AUTOSAVE_DELAY_MS = 1500;
+
+const buildMediaSignature = (item: UploadMediaItem) => ({
+  id: item.id,
+  draftMediaId: item.draftMediaId,
+  storagePath: item.storagePath,
+  mediaType: item.mediaType,
+  sortOrder: item.sortOrder,
+  isPrimary: item.isPrimary,
+  fileKey: item.file ? `${item.file.name}:${item.file.size}:${item.file.lastModified}` : null,
+});
+
+const buildDraftSignature = (state: UploadState) =>
+  JSON.stringify({
+    urls: state.urls,
+    ticketUrl: state.ticketUrl.trim(),
+    locationHint: state.locationHint.trim(),
+    extraContext: state.extraContext.trim(),
+    imageStoragePath: state.imageStoragePath,
+    media: state.media.map(buildMediaSignature),
+  });
+
+const hasDraftContent = (state: UploadState) =>
+  state.media.length > 0 ||
+  state.urls.length > 0 ||
+  state.ticketUrl.trim().length > 0 ||
+  state.locationHint.trim().length > 0 ||
+  state.extraContext.trim().length > 0;
 
 function StepMetadata(props: StepMetadataProps) {
   const [urlInput, setUrlInput] = createSignal('');
   const [urlTouched, setUrlTouched] = createSignal(false);
   const [saving, setSaving] = createSignal(false);
   const [lastSaved, setLastSaved] = createSignal<Date | null>(null);
-  const [dirty, setDirty] = createSignal(false);
+  const [lastSavedSignature, setLastSavedSignature] = createSignal<string | null>(null);
   const draftStatus = () => props.state.draftStatus;
   const draftError = () => props.state.draftError;
+  const currentSignature = createMemo(() => buildDraftSignature(props.state));
+  const hasContent = createMemo(() => hasDraftContent(props.state));
+  const hasDraftChanges = createMemo(() => {
+    const lastSignature = lastSavedSignature();
+    if (!lastSignature) {
+      return hasContent();
+    }
+    return currentSignature() !== lastSignature;
+  });
 
+  let previousDraftId: string | null = null;
   let saveTimeout: ReturnType<typeof setTimeout> | undefined;
 
   const getUrlError = (url: string, existingUrls?: string[]): string | null => {
@@ -55,31 +92,26 @@ function StepMetadata(props: StepMetadataProps) {
   });
 
   const saveDraft = async (options: { refetch?: boolean } = {}) => {
-    if (saving()) return;
+    if (saving() || !hasDraftChanges()) return;
     const isNewDraft = !props.draftId;
 
     setSaving(true);
 
     try {
-      if (props.draftId) {
+      let draftId = props.draftId;
+      if (!draftId) {
         const draftData = buildDraftPayload(props.state, props.state.imageStoragePath);
-        await updateDraft(props.draftId, draftData);
-      } else {
-        let imagePath = props.state.imageStoragePath;
-
-        if (!imagePath && props.state.file) {
-          const imageBlob = props.state.croppedBlob || props.state.file;
-          imagePath = await uploadDraftImage(imageBlob, props.state.file.name);
-          props.onUpdate({ imageStoragePath: imagePath });
-        }
-
-        const draftData = buildDraftPayload(props.state, imagePath);
         const draft = await createDraft(draftData);
+        draftId = draft.id;
         props.onUpdate({ draftId: draft.id });
       }
 
+      await props.onPersistMedia(draftId);
+      const draftData = buildDraftPayload(props.state, props.state.imageStoragePath);
+      await updateDraft(draftId, draftData);
+
       setLastSaved(new Date());
-      setDirty(false);
+      setLastSavedSignature(currentSignature());
       if (options.refetch !== false || isNewDraft) {
         props.onDraftSaved();
       }
@@ -93,15 +125,8 @@ function StepMetadata(props: StepMetadataProps) {
 
   const canSave = createMemo(() => {
     if (saving()) return false;
-    if (!props.draftId) return true;
-    return dirty();
+    return hasDraftChanges();
   });
-
-  const markDirty = () => {
-    if (!dirty()) {
-      setDirty(true);
-    }
-  };
 
   const scheduleSave = () => {
     if (saveTimeout) {
@@ -113,15 +138,32 @@ function StepMetadata(props: StepMetadataProps) {
   };
 
   createEffect(() => {
-    props.state.urls;
-    props.state.ticketUrl;
-    props.state.locationHint;
-    props.state.extraContext;
-
-    if (props.state.file) {
-      scheduleSave();
-    }
+    if (saving() || !hasDraftChanges() || !hasContent()) return;
+    scheduleSave();
   });
+
+  createEffect(
+    on(
+      () => props.draftId,
+      (draftId) => {
+        if (draftId === previousDraftId) return;
+
+        if (!draftId) {
+          setLastSaved(null);
+          setLastSavedSignature(null);
+          previousDraftId = draftId;
+          return;
+        }
+
+        if (previousDraftId && previousDraftId !== draftId) {
+          setLastSaved(null);
+        }
+
+        setLastSavedSignature(currentSignature());
+        previousDraftId = draftId;
+      }
+    )
+  );
 
   onCleanup(() => {
     if (saveTimeout) {
@@ -132,7 +174,6 @@ function StepMetadata(props: StepMetadataProps) {
   const addUrl = () => {
     const url = urlInput().trim();
     if (url && !getUrlError(url, props.state.urls)) {
-      markDirty();
       props.onUpdate({ urls: [...props.state.urls, url] });
       setUrlInput('');
       setUrlTouched(false);
@@ -140,7 +181,6 @@ function StepMetadata(props: StepMetadataProps) {
   };
 
   const removeUrl = (index: number) => {
-    markDirty();
     props.onUpdate({ urls: props.state.urls.filter((_, i) => i !== index) });
   };
 
@@ -151,9 +191,7 @@ function StepMetadata(props: StepMetadataProps) {
     }
   };
 
-  const buildAutocompleteSuggestion = (
-    suggestion: VenueSuggestion,
-  ): AutocompleteSuggestion => {
+  const buildAutocompleteSuggestion = (suggestion: VenueSuggestion): AutocompleteSuggestion => {
     const name = suggestion.name?.trim() ?? '';
     const address = suggestion.address?.trim() ?? '';
     const title = name || address || suggestion.label;
@@ -169,9 +207,7 @@ function StepMetadata(props: StepMetadataProps) {
     };
   };
 
-  const fetchVenueAutocomplete = async (
-    query: string,
-  ): Promise<AutocompleteSuggestion[]> => {
+  const fetchVenueAutocomplete = async (query: string): Promise<AutocompleteSuggestion[]> => {
     try {
       const results = await fetchVenueSuggestions(query);
       return results.map(buildAutocompleteSuggestion);
@@ -194,9 +230,7 @@ function StepMetadata(props: StepMetadataProps) {
     <div class="px-6 pt-6 flex flex-col h-full">
       <Show when={draftStatus() === 'failed'}>
         <div class="mb-4 rounded border border-accent-red/40 bg-accent-red/10 px-3 py-2">
-          <p class="font-mono text-xs text-accent-red font-semibold">
-            Processing failed
-          </p>
+          <p class="font-mono text-xs text-accent-red font-semibold">Processing failed</p>
           <p class="font-mono text-2xs text-fg-secondary">
             {draftError() || 'Fixing issues — your draft is saved.'}
           </p>
@@ -221,18 +255,19 @@ function StepMetadata(props: StepMetadataProps) {
       <div class="flex-1 overflow-y-auto space-y-6 pb-2">
         {/* Venue Address */}
         <div>
-          <label class="block font-mono text-sm font-medium text-fg-primary mb-1" for="venue-address">
+          <label
+            class="block font-mono text-sm font-medium text-fg-primary mb-1"
+            for="venue-address"
+          >
             Venue Address <span class="text-accent-red">*</span>
           </label>
           <AutocompleteInput
             id="venue-address"
             value={props.state.locationHint}
             onValueChange={(value) => {
-              markDirty();
               props.onUpdate({ locationHint: value, venuePlaceId: null });
             }}
             onSelectSuggestion={(suggestion) => {
-              markDirty();
               props.onUpdate({ venuePlaceId: suggestion.placeId ?? null });
             }}
             fetchSuggestions={fetchVenueAutocomplete}
@@ -244,14 +279,16 @@ function StepMetadata(props: StepMetadataProps) {
 
         {/* Additional Context */}
         <div>
-          <label class="block font-mono text-sm font-medium text-fg-primary mb-1" for="extra-context">
+          <label
+            class="block font-mono text-sm font-medium text-fg-primary mb-1"
+            for="extra-context"
+          >
             Additional Context
           </label>
           <textarea
             id="extra-context"
             value={props.state.extraContext}
             onInput={(e) => {
-              markDirty();
               props.onUpdate({ extraContext: (e.target as HTMLTextAreaElement).value });
             }}
             placeholder="Artist names, genres, special notes..."
@@ -269,9 +306,7 @@ function StepMetadata(props: StepMetadataProps) {
         {/* URLs */}
         <div class="space-y-3">
           <div>
-            <label class="block font-mono text-sm font-medium text-fg-primary mb-1">
-              URLs
-            </label>
+            <label class="block font-mono text-sm font-medium text-fg-primary mb-1">URLs</label>
             <p class="font-mono text-xs text-fg-tertiary mb-2">
               Facebook events, venue websites, or any pages with event details
             </p>
@@ -312,7 +347,11 @@ function StepMetadata(props: StepMetadataProps) {
                       class="text-fg-tertiary hover:text-accent-red"
                     >
                       <svg class="size-4" viewBox="0 0 20 20" fill="currentColor">
-                        <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd" />
+                        <path
+                          fill-rule="evenodd"
+                          d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z"
+                          clip-rule="evenodd"
+                        />
                       </svg>
                     </button>
                   </div>
@@ -331,7 +370,6 @@ function StepMetadata(props: StepMetadataProps) {
               type="url"
               value={props.state.ticketUrl}
               onInput={(e) => {
-                markDirty();
                 props.onUpdate({ ticketUrl: (e.target as HTMLInputElement).value });
               }}
               placeholder="https://eventbrite.com/..."
@@ -360,13 +398,11 @@ function StepMetadata(props: StepMetadataProps) {
           <Show when={saving()}>
             <span class="font-mono text-xs text-fg-tertiary animate-pulse">Saving...</span>
           </Show>
-          <Show when={!saving() && dirty()}>
+          <Show when={!saving() && hasDraftChanges()}>
             <span class="font-mono text-xs text-accent-blue">Unsaved</span>
           </Show>
-          <Show when={!saving() && !dirty() && lastSaved()}>
-            <span class="font-mono text-xs text-fg-tertiary">
-              Saved {formatLastSaved()}
-            </span>
+          <Show when={!saving() && !hasDraftChanges() && lastSaved()}>
+            <span class="font-mono text-xs text-fg-tertiary">Saved {formatLastSaved()}</span>
           </Show>
           <Button
             variant="secondary"

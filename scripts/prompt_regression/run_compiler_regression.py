@@ -15,8 +15,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from apps.enrichment.compiler.pulse_compiler import OutputCleaner, PromptLoader
-from apps.enrichment.core.openrouter import OpenRouterClient
+from apps.pipeline.enrichment.compiler.pulse_compiler import OutputCleaner, PromptLoader
+from apps.integrations.openrouter.client import OpenRouterClient
 from apps.shared.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -61,7 +61,7 @@ def _validate_output(case: RegressionCase, output: str) -> list[str]:
     if case.expect_spotify:
         import re
 
-        main_content = output.split("=== ENTITY:", 1)[0]
+        main_content = output.split("## Entity:", 1)[0]
         spotify_matches = re.findall(SPOTIFY_URL_PATTERN, main_content)
         if len(spotify_matches) != 1:
             warnings.append(

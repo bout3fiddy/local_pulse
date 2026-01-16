@@ -5,11 +5,11 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from apps.enrichment.extractors.google_places_autocomplete_extractor import (
+from apps.frontend.config import get_google_places_api_key
+from apps.integrations.google_places.autocomplete import (
     GooglePlacesAutocompleteExtractor,
 )
-from apps.enrichment.services.venue_data_builder import build_venue_data
-from apps.frontend.config import get_google_places_api_key
+from apps.pipeline.venues.venue_data_builder import build_venue_data
 from apps.shared.constants import VENUE_AUTOCOMPLETE_MAX_RESULTS
 from apps.shared.maps_url_builder import build_google_maps_url
 

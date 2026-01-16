@@ -35,6 +35,8 @@ PERF_LOG_SLOW_MS = 200.0
 STATIC_CACHE_MAX_AGE_SECONDS = 31_536_000
 STATIC_CACHE_CONTROL = f"public, max-age={STATIC_CACHE_MAX_AGE_SECONDS}, immutable"
 STATIC_PATH_PREFIXES = ("/static/", "/fonts/", "/assets/")
+HTML_CACHE_CONTROL = "no-store"
+SERVICE_WORKER_CACHE_CONTROL = "no-cache"
 
 # Profile and onboarding
 AVATAR_FILE_EXTENSION = ".jpg"

@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
+import html
 from datetime import datetime, timedelta
+from functools import lru_cache
 from typing import Any
 from zoneinfo import ZoneInfo
 
 import asyncpg
 
-from apps.enrichment.utils.pricing_utils import parse_raw_pricing
-from apps.frontend.models import Entity, Event, EventDetail, Poster
+from apps.frontend.models import Entity, Event, EventDetail, Poster, PosterMedia
 from apps.frontend.utils.json_utils import flatten_url_list, parse_json_field
 from apps.frontend.utils.search_blob import (
     deduplicate_datetimes_by_date,
@@ -19,17 +20,22 @@ from apps.frontend.utils.search_blob import (
     parse_event_datetimes,
     safe_int,
 )
+from apps.pipeline.parsing.pricing_utils import parse_raw_pricing
 from apps.shared.constants import (
-    DEFAULT_TZ,
     SOUNDCLOUD_MIN_FOLLOWERS,
     SOUNDCLOUD_MIN_TRACKS,
     SPOTIFY_MIN_FOLLOWERS,
     SPOTIFY_MIN_POPULARITY,
 )
 from apps.shared.entity_types import EntityType
+from apps.shared.settings import settings
 
-# Use configurable default timezone from constants
-LOCAL_TZ = ZoneInfo(DEFAULT_TZ)
+
+@lru_cache(maxsize=1)
+def get_local_tz() -> ZoneInfo:
+    return ZoneInfo(settings.default_timezone)
+
+
 UTC_TZ = ZoneInfo("UTC")
 
 
@@ -80,13 +86,14 @@ def _build_mock_event(poster_id: str, now: datetime) -> Event:
 
 def build_mock_event_detail(poster_id: str) -> EventDetail:
     """Return mock event detail for visual testing."""
-    now = datetime.now(LOCAL_TZ)
+    now = datetime.now(get_local_tz())
     return EventDetail(
         poster=_build_mock_poster(poster_id, now),
         event=_build_mock_event(poster_id, now),
         performers=[],
         venue=None,
         poster_url="/api/posters/mock-poster.jpg",
+        poster_media=[],
     )
 
 
@@ -95,6 +102,7 @@ def build_event_detail_from_search_blob(
     entity_rows: list[asyncpg.Record],
     *,
     poster_url: str,
+    poster_media: list[PosterMedia] | None = None,
 ) -> EventDetail | None:
     """
     Build EventDetail object from poster + search_blob + entities.
@@ -104,7 +112,11 @@ def build_event_detail_from_search_blob(
     poster_id = str(poster_row["poster_id"])
 
     search_blob = _normalize_search_blob(poster_row)
-    poster = _build_poster_from_row(poster_row, poster_id=poster_id, search_blob=search_blob)
+    poster = _build_poster_from_row(
+        poster_row,
+        poster_id=poster_id,
+        search_blob=search_blob,
+    )
     event = _build_event_from_search_blob(search_blob, poster_id=poster_id)
 
     return _build_event_detail(
@@ -112,6 +124,7 @@ def build_event_detail_from_search_blob(
         event=event,
         entity_rows=entity_rows,
         poster_url=poster_url,
+        poster_media=poster_media,
     )
 
 
@@ -120,11 +133,15 @@ def build_event_detail_from_rows(
     entity_rows: list[asyncpg.Record],
     *,
     poster_url: str,
+    poster_media: list[PosterMedia] | None = None,
 ) -> EventDetail | None:
     """Build EventDetail object from database rows."""
     poster_id = str(event_row["poster_id"])
 
-    poster = _build_poster_from_row(event_row, poster_id=poster_id)
+    poster = _build_poster_from_row(
+        event_row,
+        poster_id=poster_id,
+    )
     event = _build_event_from_rows(event_row)
 
     return _build_event_detail(
@@ -132,6 +149,7 @@ def build_event_detail_from_rows(
         event=event,
         entity_rows=entity_rows,
         poster_url=poster_url,
+        poster_media=poster_media,
     )
 
 
@@ -141,6 +159,7 @@ def _build_event_detail(
     event: Event,
     entity_rows: list[asyncpg.Record],
     poster_url: str,
+    poster_media: list[PosterMedia] | None = None,
 ) -> EventDetail:
     entities = _build_entities(entity_rows)
     venues, performers = _split_venues_and_performers(entities)
@@ -151,6 +170,7 @@ def _build_event_detail(
         performers=performers,
         venue=venues[0] if venues else None,
         poster_url=poster_url,
+        poster_media=poster_media or [],
     )
 
 
@@ -159,7 +179,7 @@ def _normalize_datetime(value: Any | None) -> datetime | None:
         return value
     if value.tzinfo is None:
         value = value.replace(tzinfo=UTC_TZ)
-    return value.astimezone(LOCAL_TZ)
+    return value.astimezone(get_local_tz())
 
 
 def _normalize_event_datetimes(value: Any | None) -> list[datetime] | None:
@@ -171,7 +191,7 @@ def _normalize_event_datetimes(value: Any | None) -> list[datetime] | None:
         if dt_value and hasattr(dt_value, "tzinfo"):
             if dt_value.tzinfo is None:
                 dt_value = dt_value.replace(tzinfo=UTC_TZ)
-            converted_datetimes.append(dt_value.astimezone(LOCAL_TZ))
+            converted_datetimes.append(dt_value.astimezone(get_local_tz()))
         else:
             converted_datetimes.append(dt_value)
 
@@ -298,9 +318,12 @@ def _build_event_from_search_blob(
         parsed_pricing = parse_raw_pricing(raw_price)
         pricing_value = parsed_pricing if parsed_pricing else None
 
+    raw_title = search_blob.get("title") or "Event"
+    title = html.unescape(str(raw_title))
+
     return Event(
         event_id=poster_id,
-        title=search_blob.get("title") or "Event",
+        title=title,
         description=None,
         schedule=None,
         event_datetime=event_datetime,
@@ -328,10 +351,11 @@ def _build_event_from_rows(event_row: asyncpg.Record) -> Event:
         event_datetimes = _normalize_event_datetimes(
             event_row.get("all_event_datetimes") or event_row.get("event_datetimes")
         )
+        title = html.unescape(str(event_row["title"]))
 
         return Event(
             event_id=str(event_row["event_id"]),
-            title=event_row["title"],
+            title=title,
             description=event_row.get("description"),
             schedule=event_row.get("schedule"),
             event_datetime=event_datetime,

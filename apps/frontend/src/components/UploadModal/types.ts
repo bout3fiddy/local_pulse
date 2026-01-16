@@ -4,12 +4,27 @@ export type FlowStep = 'crop' | 'metadata' | 'progress' | 'success';
 
 export type ViewMode = 'empty' | 'new' | 'draft';
 
+export type UploadMediaType = 'image' | 'video';
+
+export interface UploadMediaItem {
+  id: string;
+  file: File | null;
+  previewUrl: string | null;
+  storagePath: string | null;
+  mediaType: UploadMediaType;
+  sortOrder: number;
+  isPrimary: boolean;
+  draftMediaId: string | null;
+}
+
 export interface UploadModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
 export interface UploadState {
+  media: UploadMediaItem[];
+  primaryMediaId: string | null;
   file: File | null;
   croppedBlob: Blob | null;
   previewUrl: string | null;

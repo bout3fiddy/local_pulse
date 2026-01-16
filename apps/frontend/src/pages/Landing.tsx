@@ -1,5 +1,6 @@
-import { createResource, Show, createMemo, onMount, onCleanup, createEffect, lazy, Suspense, createSignal } from 'solid-js';
-import { fetchEvents, fetchLikeStatusBatch } from '@/lib/api';
+import { batch, createResource, Show, createMemo, onMount, onCleanup, createEffect, lazy, Suspense, createSignal } from 'solid-js';
+import { createStore, reconcile } from 'solid-js/store';
+import { fetchEvents } from '@/lib/api';
 import type { EventsResponse } from '@/types/event';
 import type { FilterTab, EventTypeTab } from '@/components/EventFilterTabs';
 import UploadModal from '@/components/UploadModal';
@@ -10,7 +11,7 @@ import OnboardingModal from '@/components/OnboardingModal';
 import SearchModal from '@/components/SearchModal';
 import { Footer, Header } from '@/components/layout';
 import { getAccessToken, useAuth } from '@/stores/auth';
-import { clearLikeStates, getLikeStates, mergeLikeStates } from '@/stores/likes';
+import { clearLikeStates, ensureLikeStates, getLikeState, mergeLikeStates } from '@/stores/likes';
 import type { LikeState } from '@/stores/likes';
 import { onPosterPublished, onPosterLiked, onPosterUnliked } from '@/utils/posterEvents';
 import { readEventListCache, writeEventListCache } from '@/lib/cache/eventList';
@@ -82,7 +83,7 @@ function Landing() {
 
   const isAuthenticated = createMemo(() => !!user());
   const userId = createMemo(() => user()?.id ?? null);
-  const readyDrafts = useReadyDrafts(isAuthenticated);
+  const readyDrafts = useReadyDrafts(isAuthenticated, () => !publishFlow.showUploadModal());
 
   const isBrowser = typeof window !== 'undefined';
   const cachedEvents = isBrowser ? readEventListCache() : null;
@@ -96,7 +97,19 @@ function Landing() {
     }
   );
 
-  const events = createMemo(() => eventsData()?.events ?? []);
+  const [eventsStore, setEventsStore] = createStore<EventsResponse>(
+    cachedEvents ?? { events: [], count: 0, has_more: false }
+  );
+
+  createEffect(() => {
+    const data = eventsData();
+    if (!data) return;
+    setEventsStore('events', reconcile(data.events, { key: 'poster_id' }));
+    setEventsStore('count', data.count);
+    setEventsStore('has_more', data.has_more);
+  });
+
+  const events = createMemo(() => eventsStore.events);
   const isLoading = createMemo(() => eventsData.loading);
   const error = createMemo(() => eventsData.error);
 
@@ -139,10 +152,9 @@ function Landing() {
   createEffect(() => {
     const p = profile();
     if (!p?.likes?.length) return;
-    const existing = getLikeStates();
     const next: Record<string, LikeState> = {};
     p.likes.forEach((like) => {
-      if (existing[like.poster_id]) return;
+      if (getLikeState(like.poster_id)) return;
       next[like.poster_id] = { liked: true, count: 0 };
     });
     mergeLikeStates(next);
@@ -161,20 +173,24 @@ function Landing() {
     });
 
     const cleanupLikeListener = onPosterLiked(({ posterId }) => {
-      setSessionLikedIds((prev) => new Set([...prev, posterId]));
-      setSessionUnlikedIds((prev) => {
-        const next = new Set(prev);
-        next.delete(posterId);
-        return next;
+      batch(() => {
+        setSessionLikedIds((prev) => new Set([...prev, posterId]));
+        setSessionUnlikedIds((prev) => {
+          const next = new Set(prev);
+          next.delete(posterId);
+          return next;
+        });
       });
     });
 
     const cleanupUnlikeListener = onPosterUnliked(({ posterId }) => {
-      setSessionUnlikedIds((prev) => new Set([...prev, posterId]));
-      setSessionLikedIds((prev) => {
-        const next = new Set(prev);
-        next.delete(posterId);
-        return next;
+      batch(() => {
+        setSessionUnlikedIds((prev) => new Set([...prev, posterId]));
+        setSessionLikedIds((prev) => {
+          const next = new Set(prev);
+          next.delete(posterId);
+          return next;
+        });
       });
     });
 
@@ -253,26 +269,13 @@ function Landing() {
   createEffect(() => {
     const posterIds = likeBatchPosterIds();
     if (!posterIds.length) return;
-    const existing = getLikeStates();
-    const missing = posterIds.filter((id) => {
-      const state = existing[id];
-      if (!state) return true;
-      return state.liked && state.count === 0;
-    });
-    if (!missing.length) return;
-    const batch = missing.slice(0, LIKE_STATUS_BATCH_LIMIT);
     const token = getAccessToken();
     const requestUserId = userId();
-    void fetchLikeStatusBatch(batch, token)
-      .then((response) => {
-        if (requestUserId !== userId()) return;
-        const next: Record<string, LikeState> = {};
-        response.items.forEach((item) => {
-          next[item.poster_id] = { liked: item.liked, count: item.count };
-        });
-        mergeLikeStates(next);
-      })
-      .catch(() => {});
+    void ensureLikeStates(posterIds, token, {
+      limit: LIKE_STATUS_BATCH_LIMIT,
+      shouldApply: () => requestUserId === userId(),
+      shouldFetch: (_posterId, state) => !state || (state.liked && state.count === 0),
+    });
   });
 
   const gridLoading = createMemo(() => {
@@ -294,7 +297,8 @@ function Landing() {
 
   return (
     <div
-      class={`landing-page ${searchView() ? 'landing-page--search' : ''}`}
+      class="landing-page"
+      classList={{ 'landing-page--search': searchView() }}
     >
       <Header
         searchActive={searchView()}
@@ -313,7 +317,10 @@ function Landing() {
         submitDisabled={!search.searchReady()}
       />
 
-      <main class={`landing-main ${searchView() ? 'landing-main--search' : ''}`}>
+      <main
+        class="landing-main"
+        classList={{ 'landing-main--search': searchView() }}
+      >
         <Show when={showHero()}>
           <LandingHero onExplore={handleHeroExplore} />
 
@@ -363,11 +370,14 @@ function Landing() {
       <Show when={expandedEvent()}>
         <Suspense
           fallback={(
-            <div class="modal-backdrop">
-              <div class="flex items-center justify-center w-full h-full">
-                <Spinner size="md" />
+            <>
+              <div class="modal-overlay" />
+              <div class="modal-container">
+                <div class="flex items-center justify-center w-full h-full">
+                  <Spinner size="md" />
+                </div>
               </div>
-            </div>
+            </>
           )}
         >
           <EventExpansion

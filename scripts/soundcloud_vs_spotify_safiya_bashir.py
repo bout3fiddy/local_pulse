@@ -17,13 +17,13 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from apps.enrichment.extractors.soundcloud_extractor import SoundCloudExtractor
-from apps.enrichment.extractors.spotify_extractor import SpotifyExtractor
-from apps.enrichment.core.openrouter import OpenRouterClient
-from apps.enrichment.services.context_matcher_gate import ContextMatcherGate
-from apps.enrichment.services.soundcloud_provider import SoundCloudEnrichmentProvider
-from apps.enrichment.services.spotify_provider import SpotifyEnrichmentProvider
-from apps.enrichment.services.entity_validator import EntityValidator
+from apps.pipeline.enrichment.extractors.soundcloud_extractor import SoundCloudExtractor
+from apps.pipeline.enrichment.extractors.spotify_extractor import SpotifyExtractor
+from apps.integrations.openrouter.client import OpenRouterClient
+from apps.pipeline.enrichment.services.context_matcher_gate import ContextMatcherGate
+from apps.pipeline.enrichment.services.soundcloud_provider import SoundCloudEnrichmentProvider
+from apps.pipeline.enrichment.services.spotify_provider import SpotifyEnrichmentProvider
+from apps.pipeline.enrichment.services.entity_validator import EntityValidator
 from apps.shared.settings import settings
 
 

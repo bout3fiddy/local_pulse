@@ -32,8 +32,13 @@ def db() -> Database:
     database = Database()
     database.pool = MagicMock()
     database._visual_test_mode = False
-    database._event_queries = MagicMock()
+    event_queries = MagicMock()
+    database._event_queries = event_queries
     database._poster_repo = MagicMock()
+    poster_media_repo = MagicMock()
+    poster_media_repo.fetch_for_posters = AsyncMock(return_value=[])
+    poster_media_repo.fetch_for_poster = AsyncMock(return_value=[])
+    database._poster_media_repo = poster_media_repo
     database._like_repo = MagicMock()
     database._profile_repo = MagicMock()
     database._consent_repo = MagicMock()
@@ -65,6 +70,7 @@ def test_initialize_repositories_sets_instances() -> None:
 
     assert database._event_queries is not None
     assert database._poster_repo is not None
+    assert database._poster_media_repo is not None
     assert database._like_repo is not None
     assert database._profile_repo is not None
     assert database._consent_repo is not None
@@ -76,6 +82,7 @@ def test_ensure_repositories_initializes_missing() -> None:
     database.pool = MagicMock()
     database._event_queries = None
     database._poster_repo = None
+    database._poster_media_repo = None
     database._like_repo = None
     database._profile_repo = None
     database._consent_repo = None
@@ -268,12 +275,32 @@ async def test_connect_requires_database_url() -> None:
 @pytest.mark.asyncio
 async def test_connect_uses_default_pool_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     fake_pool = MagicMock()
+    captured: dict[str, Any] = {}
 
-    async def _create_pool(url: str, **kwargs: Any) -> MagicMock:
-        fake_pool.kwargs = kwargs
-        return fake_pool
+    class DummyDatabasePool:
+        def __init__(
+            self,
+            database_url: str,
+            min_size: int,
+            max_size: int,
+            command_timeout: float,
+            application_name: str,
+        ) -> None:
+            captured.update(
+                {
+                    "database_url": database_url,
+                    "min_size": min_size,
+                    "max_size": max_size,
+                    "command_timeout": command_timeout,
+                    "application_name": application_name,
+                }
+            )
+            self.pool = fake_pool
 
-    monkeypatch.setattr(database_module.asyncpg, "create_pool", AsyncMock(side_effect=_create_pool))
+        async def initialize(self) -> MagicMock:
+            return self.pool
+
+    monkeypatch.setattr(database_module, "DatabasePool", DummyDatabasePool)
     monkeypatch.setattr(Database, "_initialize_repositories", lambda self: None)
     regular_settings = SimpleNamespace(database_url="postgresql://local/dev", visual_test_mode=False)
     monkeypatch.setattr(database_module, "settings", regular_settings)
@@ -282,7 +309,11 @@ async def test_connect_uses_default_pool_settings(monkeypatch: pytest.MonkeyPatc
     await database.connect()
 
     assert database.pool is fake_pool
-    assert "statement_cache_size" not in fake_pool.kwargs
+    assert captured["database_url"] == "postgresql://local/dev"
+    assert captured["min_size"] == 2
+    assert captured["max_size"] == 10
+    assert captured["command_timeout"] == 60
+    assert captured["application_name"] == "local_pulse_frontend"
 
 
 @pytest.mark.asyncio
@@ -327,6 +358,20 @@ def test_build_event_summary_from_row_skips_missing_title(db: Database) -> None:
     row = {"poster_id": POSTER_ID, "file_path": MOCK_FILE_PATH, "search_blob": {}}
 
     assert db._build_event_summary_from_row(row) is None
+
+
+def test_build_event_summary_from_row_unescapes_title(db: Database) -> None:
+    row = {
+        "poster_id": POSTER_ID,
+        "file_path": MOCK_FILE_PATH,
+        "search_blob": {"title": "Ruben &amp; Friends"},
+        "is_safe": True,
+    }
+
+    event = db._build_event_summary_from_row(row)
+
+    assert event is not None
+    assert event.title == "Ruben & Friends"
 
 
 @pytest.mark.asyncio
@@ -539,16 +584,33 @@ def test_ensure_repositories_requires_pool() -> None:
 @pytest.mark.asyncio
 async def test_connect_configures_supabase_pool(monkeypatch: pytest.MonkeyPatch) -> None:
     fake_pool = MagicMock()
+    captured: dict[str, Any] = {}
 
-    async def _create_pool(url: str, **kwargs: Any) -> MagicMock:
-        fake_pool.kwargs = kwargs
-        return fake_pool
+    class DummyDatabasePool:
+        def __init__(
+            self,
+            database_url: str,
+            min_size: int,
+            max_size: int,
+            command_timeout: float,
+            application_name: str,
+        ) -> None:
+            captured.update(
+                {
+                    "database_url": database_url,
+                    "min_size": min_size,
+                    "max_size": max_size,
+                    "command_timeout": command_timeout,
+                    "application_name": application_name,
+                }
+            )
+            self.pool = fake_pool
+            self.is_supabase = "supabase" in database_url
 
-    monkeypatch.setattr(
-        database_module.asyncpg,
-        "create_pool",
-        AsyncMock(side_effect=_create_pool),
-    )
+        async def initialize(self) -> MagicMock:
+            return self.pool
+
+    monkeypatch.setattr(database_module, "DatabasePool", DummyDatabasePool)
     monkeypatch.setattr(Database, "_initialize_repositories", lambda self: None)
     supabase_settings = SimpleNamespace(
         database_url="postgresql://something.supabase.co/postgres",
@@ -560,7 +622,9 @@ async def test_connect_configures_supabase_pool(monkeypatch: pytest.MonkeyPatch)
     await database.connect()
 
     assert database.pool is fake_pool
-    assert fake_pool.kwargs["statement_cache_size"] == 0
+    assert captured["database_url"] == "postgresql://something.supabase.co/postgres"
+    assert database._db_pool_manager is not None
+    assert database._db_pool_manager.is_supabase is True
 
 
 @pytest.mark.asyncio
@@ -577,6 +641,7 @@ async def test_disconnect_resets_repositories() -> None:
     database.pool = pool
     database._event_queries = object()
     database._poster_repo = object()
+    database._poster_media_repo = object()
     database._like_repo = object()
     database._profile_repo = object()
     database._consent_repo = object()
@@ -587,6 +652,7 @@ async def test_disconnect_resets_repositories() -> None:
     assert pool.closed is True
     assert database.pool is None
     assert database._event_queries is None
+    assert database._poster_media_repo is None
 
 
 @pytest.mark.asyncio
@@ -606,11 +672,17 @@ async def test_get_events_batch_limits_to_ten(monkeypatch: pytest.MonkeyPatch) -
     event_queries.fetch_poster_rows_batch = AsyncMock(return_value=poster_rows[:10])
     event_queries.fetch_entity_rows_batch = AsyncMock(return_value=entity_rows)
     db._event_queries = event_queries
+    poster_media_repo = MagicMock()
+    poster_media_repo.fetch_for_posters = AsyncMock(return_value=[])
+    db._poster_media_repo = poster_media_repo
 
     monkeypatch.setattr(
         database_module,
         "build_event_detail_from_search_blob",
-        lambda poster_row, entity_rows, poster_url=None: {"id": poster_row["poster_id"]},
+        lambda poster_row,
+        entity_rows,
+        poster_url=None,
+        poster_media=None: {"id": poster_row["poster_id"]},
     )
 
     results = await db.get_events_batch([str(i) for i in range(12)])
@@ -632,12 +704,18 @@ async def test_get_event_detail_uses_owner_fallback(monkeypatch: pytest.MonkeyPa
     )
     event_queries.fetch_entity_rows = AsyncMock(return_value=[])
     db._event_queries = event_queries
+    poster_media_repo = MagicMock()
+    poster_media_repo.fetch_for_poster = AsyncMock(return_value=[])
+    db._poster_media_repo = poster_media_repo
     db.get_poster_url = lambda path: path
 
     monkeypatch.setattr(
         database_module,
         "build_event_detail_from_search_blob",
-        lambda poster_row, entity_rows, poster_url=None: {"id": poster_row["poster_id"]},
+        lambda poster_row,
+        entity_rows,
+        poster_url=None,
+        poster_media=None: {"id": poster_row["poster_id"]},
     )
 
     result = await db.get_event_detail(POSTER_ID, owner_email=USER_EMAIL)

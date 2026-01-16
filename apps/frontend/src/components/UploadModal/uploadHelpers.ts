@@ -1,38 +1,105 @@
-import type { UploadState } from './types';
+import type { UploadMediaItem, UploadMediaType, UploadState } from './types';
+import { fetchMediaBlob } from '@/lib/api';
 
 interface UploadImageOptions {
   previewErrorMessage?: string;
 }
 
-export async function resolveUploadImageBlob(
-  state: UploadState,
+export interface ResolvedUploadMediaItem {
+  blob: Blob | File;
+  filename: string;
+  mediaType: UploadMediaType;
+  sortOrder: number;
+}
+
+export interface ResolvedUploadMedia {
+  primary: ResolvedUploadMediaItem;
+  additional: ResolvedUploadMediaItem[];
+}
+
+function resolvePrimaryMedia(state: UploadState): UploadMediaItem | null {
+  if (state.primaryMediaId) {
+    const found = state.media.find((item) => item.id === state.primaryMediaId);
+    if (found) return found;
+  }
+  return state.media.find((item) => item.isPrimary) ?? state.media[0] ?? null;
+}
+
+async function resolveMediaBlob(
+  media: UploadMediaItem,
   options: UploadImageOptions = {}
 ): Promise<Blob | File> {
-  let imageBlob: Blob | File | null = state.croppedBlob || state.file;
+  if (media.file) {
+    return media.file;
+  }
+  if (media.previewUrl) {
+    return fetchMediaBlob(media.previewUrl, options.previewErrorMessage);
+  }
+  throw new Error('No media to upload');
+}
 
-  if (!imageBlob && state.previewUrl && state.imageStoragePath) {
-    const response = await fetch(state.previewUrl);
-    if (!response.ok) {
-      const message = options.previewErrorMessage ?? 'Failed to fetch draft image';
-      throw new Error(message);
-    }
-    imageBlob = await response.blob();
+function resolveFilename(media: UploadMediaItem, fallback: string): string {
+  if (media.file?.name) return media.file.name;
+  if (media.storagePath) return media.storagePath.split('/').pop() ?? fallback;
+  return fallback;
+}
+
+export async function resolveUploadMedia(
+  state: UploadState,
+  options: UploadImageOptions = {}
+): Promise<ResolvedUploadMedia> {
+  const primaryMedia = resolvePrimaryMedia(state);
+  if (!primaryMedia) {
+    throw new Error('No media to upload');
   }
 
-  if (!imageBlob) {
-    throw new Error('No image to upload');
+  let primaryBlob: Blob | File = await resolveMediaBlob(primaryMedia, options);
+  if (primaryMedia.mediaType === 'image' && state.croppedBlob) {
+    primaryBlob = state.croppedBlob;
   }
 
-  return imageBlob;
+  const primary: ResolvedUploadMediaItem = {
+    blob: primaryBlob,
+    filename: resolveFilename(primaryMedia, 'poster'),
+    mediaType: primaryMedia.mediaType,
+    sortOrder: primaryMedia.sortOrder,
+  };
+
+  const additionalItems = state.media.filter((item) => item.id !== primaryMedia.id);
+  const additional: ResolvedUploadMediaItem[] = [];
+
+  for (const item of additionalItems) {
+    const blob = await resolveMediaBlob(item, options);
+    additional.push({
+      blob,
+      filename: resolveFilename(item, 'media'),
+      mediaType: item.mediaType,
+      sortOrder: item.sortOrder,
+    });
+  }
+
+  return { primary, additional };
 }
 
 export function buildUploadFormData(
   state: UploadState,
-  imageBlob: Blob | File,
+  resolved: ResolvedUploadMedia,
   draftId?: string
 ): FormData {
   const formData = new FormData();
-  formData.append('file', imageBlob, state.file?.name || 'poster.jpg');
+  formData.append('file', resolved.primary.blob, resolved.primary.filename);
+  formData.append('primary_media_type', resolved.primary.mediaType);
+  formData.append('primary_sort_order', String(resolved.primary.sortOrder));
+
+  if (resolved.additional.length > 0) {
+    const mediaTypes = resolved.additional.map((item) => item.mediaType);
+    const mediaOrder = resolved.additional.map((item) => item.sortOrder);
+    resolved.additional.forEach((item) => {
+      formData.append('media_files', item.blob, item.filename);
+    });
+    formData.append('media_types', JSON.stringify(mediaTypes));
+    formData.append('media_order', JSON.stringify(mediaOrder));
+  }
 
   if (state.urls.length > 0) {
     formData.append('user_provided_urls', JSON.stringify(state.urls));

@@ -69,6 +69,22 @@ def _build_db_pool_with_rows(rows: list[dict[str, object]]) -> MagicMock:
     return pool
 
 
+def _build_edit_pool() -> tuple[MagicMock, MagicMock]:
+    conn = MagicMock()
+    conn.execute = AsyncMock()
+    conn.executemany = AsyncMock()
+    transaction_context = AsyncMock()
+    transaction_context.__aenter__.return_value = None
+    transaction_context.__aexit__.return_value = None
+    conn.transaction.return_value = transaction_context
+    pool = MagicMock()
+    acquire_context = AsyncMock()
+    acquire_context.__aenter__.return_value = conn
+    acquire_context.__aexit__.return_value = None
+    pool.acquire.return_value = acquire_context
+    return conn, pool
+
+
 @pytest.mark.asyncio
 async def test_require_poster_owner_blocks_non_owner() -> None:
     with patch(
@@ -465,14 +481,8 @@ async def test_delete_poster_raises_when_delete_fails() -> None:
 async def test_update_pulse_script_updates_search_blob_when_valid() -> None:
     request = UpdatePulseScriptRequest(compiled_pulse_script=PULSE_SCRIPT)
 
-    conn = MagicMock()
-    conn.execute = AsyncMock()
+    conn, pool = _build_edit_pool()
     metadata = {"status": STATUS_COMPILED, "uploaded_by": USER_EMAIL}
-    pool = MagicMock()
-    acquire_context = AsyncMock()
-    acquire_context.__aenter__.return_value = conn
-    acquire_context.__aexit__.return_value = None
-    pool.acquire.return_value = acquire_context
 
     with (
         patch("apps.frontend.api.edit_routes.require_poster_owner", new=AsyncMock()),
@@ -500,14 +510,8 @@ async def test_update_pulse_script_updates_search_blob_when_valid() -> None:
 async def test_update_pulse_script_preserves_search_blob_when_invalid() -> None:
     request = UpdatePulseScriptRequest(compiled_pulse_script=PULSE_SCRIPT)
 
-    conn = MagicMock()
-    conn.execute = AsyncMock()
+    conn, pool = _build_edit_pool()
     metadata = {"status": STATUS_COMPILED, "uploaded_by": USER_EMAIL}
-    pool = MagicMock()
-    acquire_context = AsyncMock()
-    acquire_context.__aenter__.return_value = conn
-    acquire_context.__aexit__.return_value = None
-    pool.acquire.return_value = acquire_context
 
     with (
         patch("apps.frontend.api.edit_routes.require_poster_owner", new=AsyncMock()),
@@ -532,14 +536,8 @@ async def test_update_pulse_script_preserves_search_blob_when_invalid() -> None:
 async def test_update_pulse_script_sets_published_true() -> None:
     request = UpdatePulseScriptRequest(compiled_pulse_script=PULSE_SCRIPT)
 
-    conn = MagicMock()
-    conn.execute = AsyncMock()
+    conn, pool = _build_edit_pool()
     metadata = {"status": STATUS_COMPILED, "uploaded_by": USER_EMAIL}
-    pool = MagicMock()
-    acquire_context = AsyncMock()
-    acquire_context.__aenter__.return_value = conn
-    acquire_context.__aexit__.return_value = None
-    pool.acquire.return_value = acquire_context
 
     with (
         patch("apps.frontend.api.edit_routes.require_poster_owner", new=AsyncMock()),
@@ -559,7 +557,8 @@ async def test_update_pulse_script_sets_published_true() -> None:
     ):
         await update_pulse_script(POSTER_ID, request, user_email=USER_EMAIL)
 
-    assert "published = TRUE" in conn.execute.call_args[0][0]
+    execute_calls = [call_args[0][0] for call_args in conn.execute.call_args_list]
+    assert any("published = TRUE" in query for query in execute_calls)
 
 
 @pytest.mark.asyncio

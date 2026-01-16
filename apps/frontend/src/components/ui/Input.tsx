@@ -1,23 +1,10 @@
 import { Show, type JSX, splitProps, createUniqueId } from 'solid-js';
 
-interface InputProps {
-  id?: string;
-  type?: 'text' | 'email' | 'password' | 'url' | 'number' | 'tel';
-  value?: string;
-  placeholder?: string;
-  disabled?: boolean;
-  required?: boolean;
+type InputProps = JSX.InputHTMLAttributes<HTMLInputElement> & {
   label?: string;
   hint?: string;
   error?: string;
-  onInput?: (e: InputEvent) => void;
-  onChange?: (e: Event) => void;
-  onBlur?: (e: FocusEvent) => void;
-  onFocus?: (e: FocusEvent) => void;
-  onKeyDown?: (e: KeyboardEvent) => void;
-  onClick?: (e: MouseEvent) => void;
-  class?: string;
-}
+};
 
 function Input(props: InputProps): JSX.Element {
   const [local, rest] = splitProps(props, [
@@ -39,12 +26,16 @@ function Input(props: InputProps): JSX.Element {
     'class',
   ]);
 
-  const inputId = () => local.id ?? createUniqueId();
+  const generatedId = createUniqueId();
+  const inputId = () => local.id ?? generatedId;
   const hasError = () => !!local.error;
 
   const inputClasses = () => {
-    const base = 'w-full px-4 py-3 font-mono text-sm bg-bg-secondary border rounded text-fg-primary placeholder:text-fg-tertiary focus:outline-none transition-colors';
-    const borderClass = hasError() ? 'border-accent-red focus:border-accent-red' : 'border-border focus:border-accent-blue';
+    const base =
+      'w-full px-4 py-3 font-mono text-sm bg-bg-secondary border rounded text-fg-primary placeholder:text-fg-tertiary focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-focus-ring)] focus-visible:outline-offset-2 transition-colors';
+    const borderClass = hasError()
+      ? 'border-accent-red focus:border-accent-red'
+      : 'border-border focus:border-accent-blue';
     const custom = local.class ?? '';
     return `${base} ${borderClass} ${custom}`.trim();
   };

@@ -85,6 +85,7 @@ const mockEvent: EventSummary = {
   atmosphere_tags: null,
   event_type: 'concert',
   poster_url: 'https://example.com/poster.jpg',
+  poster_media: [],
   is_recurring: false,
   recurrence_pattern: null,
   is_multi_day: false,
@@ -112,12 +113,15 @@ describe('ShareModal', () => {
 
     window.open = vi.fn();
 
-    delete (window as { location?: Location }).location;
-    window.location = {
-      ...originalLocation,
-      origin: 'https://localpulse.app',
-      href: 'https://localpulse.app',
-    } as Location;
+    Object.defineProperty(window, 'location', {
+      value: {
+        ...originalLocation,
+        origin: 'https://localpulse.app',
+        href: 'https://localpulse.app',
+      },
+      writable: true,
+      configurable: true,
+    });
 
     mockShowSuccess.mockClear();
     mockShowError.mockClear();
@@ -129,7 +133,11 @@ describe('ShareModal', () => {
       writable: true,
     });
     window.open = originalOpen;
-    window.location = originalLocation;
+    Object.defineProperty(window, 'location', {
+      value: originalLocation,
+      writable: true,
+      configurable: true,
+    });
   });
 
   it('renders when open', () => {

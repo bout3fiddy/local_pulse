@@ -5,7 +5,9 @@ interface AuthModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   variant?: 'full' | 'compact';
+  title?: string;
   titleSuffix?: string;
+  description?: string;
 }
 
 function AuthModal(props: AuthModalProps) {
@@ -13,9 +15,11 @@ function AuthModal(props: AuthModalProps) {
     <BaseModal
       open={props.open}
       onOpenChange={props.onOpenChange}
-      title="Sign in"
+      title={props.title ?? 'Sign in'}
       titleSuffix={props.titleSuffix}
+      description={props.description}
       size="md"
+      mobileSheet
     >
       <AuthPanel variant={props.variant} />
     </BaseModal>

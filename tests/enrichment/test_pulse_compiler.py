@@ -23,13 +23,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from apps.enrichment.compiler.pulse_compiler import (
+from apps.pipeline.enrichment.compiler.pulse_compiler import (
     CompilationResult,
     OutputCleaner,
     PromptLoader,
     PulseScriptCompiler,
 )
-from apps.enrichment.repositories.compiler_repository import CompilationState, CompilerRepository
+from apps.pipeline.enrichment.repositories.compiler_repository import CompilationState, CompilerRepository
 
 # --- Fixtures ---
 
@@ -82,7 +82,9 @@ def mock_repository() -> MagicMock:
 def mock_llm_client() -> MagicMock:
     """Mock LLM client that returns valid Pulse Script."""
     client = MagicMock()
-    client.generate_text_async = AsyncMock(return_value="# Event Title\n\nCompiled event content.")
+    client.generate_text_async = AsyncMock(
+        side_effect=["# Event Title\n\nCompiled event content."]
+    )
     return client
 
 
@@ -359,13 +361,13 @@ class TestPulseScriptCompilerCompile:
             compiled_at=datetime.now(),
             context_updated_at=datetime.now() - timedelta(minutes=5),
         )
-        mock_llm_client.generate_text_async.return_value = "# Newly Compiled Script"
+        mock_llm_client.generate_text_async.side_effect = ["# Newly Compiled Script"]
 
         result = await compiler.compile("test-poster-123", force=True)
 
         assert result.success is True
         # LLM should be called for recompilation
-        mock_llm_client.generate_text_async.assert_called_once()
+        assert mock_llm_client.generate_text_async.call_count == 1
         # Storage should be called with new script
         mock_repository.store_compilation_result.assert_called_once()
 
@@ -394,8 +396,8 @@ class TestPulseScriptCompilerCompile:
         mock_output_cleaner: MagicMock,
     ) -> None:
         """Compile should return failure if LLM returns empty response."""
-        mock_llm_client.generate_text_async.return_value = ""
-        mock_output_cleaner.clean.return_value = ""
+        mock_llm_client.generate_text_async.side_effect = [""]
+        mock_output_cleaner.clean.side_effect = [""]
 
         result = await compiler.compile("test-poster-123")
 
@@ -425,10 +427,13 @@ class TestPulseScriptCompilerCompile:
         mock_llm_client: MagicMock,
     ) -> None:
         """Compile should store compilation output after successful compilation."""
-        mock_llm_client.generate_text_async.return_value = "# Test Event\n\nEvent content."
+        mock_llm_client.generate_text_async.side_effect = [
+            "# Test Event\n\nEvent content.",
+            '{"credits": []}',
+        ]
 
         with patch(
-            "apps.enrichment.compiler.pulse_compiler.extract_search_blob",
+            "apps.pipeline.enrichment.compiler.pulse_compiler.extract_search_blob",
             return_value={"title": "Test Event", "venue_city": "Amsterdam"},
         ):
             result = await compiler.compile("test-poster-123")
@@ -449,12 +454,13 @@ class TestPulseScriptCompilerCompile:
             run_id="run-456",
         )
 
-        mock_llm_client.generate_text_async.assert_called_once()
-        call_kwargs = mock_llm_client.generate_text_async.call_args[1]
-        assert call_kwargs["poster_id"] == "tracking-id"
-        assert call_kwargs["run_id"] == "run-456"
-        assert call_kwargs["stage"] == "compile"
-        assert call_kwargs["max_tokens"] == compiler.config.compiler_max_tokens
+        assert mock_llm_client.generate_text_async.call_count == 1
+        first_call = mock_llm_client.generate_text_async.call_args_list[0][1]
+
+        assert first_call["poster_id"] == "tracking-id"
+        assert first_call["run_id"] == "run-456"
+        assert first_call["stage"] == "compile"
+        assert first_call["max_tokens"] == compiler.config.compiler_max_tokens
 
     @pytest.mark.asyncio
     async def test_compile_uses_output_cleaner(
@@ -465,12 +471,12 @@ class TestPulseScriptCompilerCompile:
     ) -> None:
         """Compile should use output cleaner on LLM response."""
         raw_output = "```markdown\n# Clean Me\n```"
-        mock_llm_client.generate_text_async.return_value = raw_output
-        mock_output_cleaner.clean.return_value = "# Clean Me"
+        mock_llm_client.generate_text_async.side_effect = [raw_output]
+        mock_output_cleaner.clean.side_effect = ["# Clean Me"]
 
         await compiler.compile("test-poster-123")
 
-        mock_output_cleaner.clean.assert_called_once_with(raw_output)
+        mock_output_cleaner.clean.assert_any_call(raw_output)
 
     @pytest.mark.asyncio
     async def test_compile_whitespace_only_returns_failure(
@@ -480,8 +486,8 @@ class TestPulseScriptCompilerCompile:
         mock_output_cleaner: MagicMock,
     ) -> None:
         """Compile should return failure if cleaned output is only whitespace."""
-        mock_llm_client.generate_text_async.return_value = "   \n\n   "
-        mock_output_cleaner.clean.return_value = "   \n\n   "
+        mock_llm_client.generate_text_async.side_effect = ["   \n\n   "]
+        mock_output_cleaner.clean.side_effect = ["   \n\n   "]
 
         result = await compiler.compile("test-poster-123")
 
@@ -510,7 +516,7 @@ class TestPulseScriptCompilerHeadlinerDedupe:
         pulse_script = (
             "# Event Title\n\n"
             f"{url}\n\n"
-            "=== ENTITY: Artist ===\n\n"
+            "## Entity: Artist\n\n"
             f"{url}\n"
         )
 
@@ -522,7 +528,7 @@ class TestPulseScriptCompilerHeadlinerDedupe:
         url = "https://open.spotify.com/artist/abc123"
         pulse_script = (
             "# Event Title\n\n"
-            "=== ENTITY: Artist ===\n\n"
+            "## Entity: Artist\n\n"
             f"{url}\n"
             f"{url}\n"
         )
@@ -530,8 +536,8 @@ class TestPulseScriptCompilerHeadlinerDedupe:
         result = compiler._dedupe_headliner_spotify(pulse_script, url)
 
         assert result.count(url) == 1
-        assert result.split("=== ENTITY:")[0].count(url) == 1
-        assert "=== ENTITY:" in result
+        assert result.split("## Entity:")[0].count(url) == 1
+        assert "## Entity:" in result
 
     def test_dedupe_removes_embed_variant_from_entities(self, compiler: PulseScriptCompiler) -> None:
         url = "https://open.spotify.com/artist/abc123"
@@ -539,7 +545,7 @@ class TestPulseScriptCompilerHeadlinerDedupe:
         pulse_script = (
             "# Event Title\n\n"
             f"{url}\n\n"
-            "=== ENTITY: Artist ===\n\n"
+            "## Entity: Artist\n\n"
             f"{embed_url}\n"
         )
 
@@ -566,7 +572,7 @@ class TestPulseScriptCompilerHeadlinerDedupe:
             calls.append((name, value))
 
         monkeypatch.setattr(
-            "apps.enrichment.compiler.pulse_compiler.increment_metric",
+            "apps.pipeline.enrichment.compiler.pulse_compiler.increment_metric",
             _fake_increment,
         )
 
@@ -580,12 +586,12 @@ class TestPulseScriptCompilerHeadlinerDedupe:
         pulse_script = (
             "# Event Title\n\n"
             f"{other_url}\n\n"
-            "=== ENTITY: Artist ===\n\n"
+            "## Entity: Artist\n\n"
             f"{headliner_url}\n"
         )
 
         result = compiler._dedupe_headliner_spotify(pulse_script, headliner_url)
 
-        main_content = result.split("=== ENTITY:")[0]
+        main_content = result.split("## Entity:")[0]
         assert other_url not in main_content
         assert headliner_url in result

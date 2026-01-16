@@ -1,6 +1,6 @@
 """Tests for venue data normalization helpers."""
 
-from apps.enrichment.services.venue_data_builder import build_venue_data
+from apps.pipeline.venues.venue_data_builder import build_venue_data
 
 
 def test_build_venue_data_from_google_places() -> None:

@@ -2,76 +2,16 @@ import type { Tokens, Renderer } from 'marked';
 import { escapeHtml, highlightNumbers, isCTA, isTagKey, KEY_VALUE_PATTERN, sanitizeUrl, EXTERNAL_LINK_REL } from './utils';
 import { detectEmbed, normalizeSoundCloudUrl, normalizeSpotifyUrl, renderSoundCloudEmbed, renderSpotifyEmbed, renderYouTubeEmbed, EMBED_PATTERNS, SOCIAL_PATTERNS, SOCIAL_ICONS } from './embeds';
 import { renderTags, renderInlineVenueCard, type VenueInlineOverride } from './entities';
+import { formatPricingPayloadJson } from '@/utils/pricing';
 
 type InlineParser = (tokens: Tokens.Generic[]) => string;
 type BlockParser = (tokens: Tokens.Generic[]) => string;
 
-type PricingPayload = {
-  free?: boolean;
-  amount?: number | string;
-  min?: number | string;
-  max?: number | string;
-  currency?: string;
-  details?: string;
-};
-
-const CURRENCY_SYMBOLS: Record<string, string> = {
-  EUR: '€',
-  USD: '$',
-  GBP: '£',
-};
-const DEFAULT_CURRENCY_SYMBOL = '$';
 const BARE_URL_PATTERN = /^https?:\/\/[^\s]+$/;
 const WEBSITE_LINK_PATTERN = /^(official\s*site|website|site|homepage|home\s*page|official)$/i;
 
-function coerceNumber(value: unknown): number | null {
-  if (typeof value === 'number' && !Number.isNaN(value)) return value;
-  if (typeof value === 'string') {
-    const parsed = Number(value);
-    return Number.isNaN(parsed) ? null : parsed;
-  }
-  return null;
-}
-
 function formatJsonPrice(value: string): string | null {
-  const trimmed = value.trim();
-  if (!trimmed.startsWith('{') || !trimmed.endsWith('}')) return null;
-
-  let parsed: PricingPayload | null = null;
-  try {
-    const raw = JSON.parse(trimmed);
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-      return null;
-    }
-    parsed = raw as PricingPayload;
-  } catch {
-    return null;
-  }
-
-  const currencyCode =
-    typeof parsed.currency === 'string' ? parsed.currency.toUpperCase() : '';
-  const currencyPrefix = currencyCode
-    ? CURRENCY_SYMBOLS[currencyCode] || `${currencyCode} `
-    : DEFAULT_CURRENCY_SYMBOL;
-
-  const amount = coerceNumber(parsed.amount);
-  const min = coerceNumber(parsed.min);
-  const max = coerceNumber(parsed.max);
-  const details = typeof parsed.details === 'string' ? parsed.details.trim() : '';
-
-  if (parsed.free === true) return 'FREE';
-  if (amount !== null && amount > 0) return `${currencyPrefix}${amount}`;
-  if (min !== null && max !== null && (min > 0 || max > 0)) {
-    return `${currencyPrefix}${min} - ${currencyPrefix}${max}`;
-  }
-  if (min !== null && (max === null || max === min) && min > 0) {
-    return `${currencyPrefix}${min}`;
-  }
-  if (details) return details;
-  if (amount !== null) return `${currencyPrefix}${amount}`;
-  if (min !== null && max !== null) return `${currencyPrefix}${min} - ${currencyPrefix}${max}`;
-  if (min !== null) return `${currencyPrefix}${min}`;
-  return null;
+  return formatPricingPayloadJson(value);
 }
 
 export interface RenderOptions {

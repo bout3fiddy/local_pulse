@@ -14,7 +14,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from apps.enrichment.core.openrouter import OpenRouterAPIError, OpenRouterClient
+from apps.integrations.openrouter.client import OpenRouterAPIError, OpenRouterClient
 from apps.shared.image_extractor import ImageExtractor
 from apps.shared.image_ingestor import ImageIngestor
 from apps.shared.image_errors import ImageLoadError, ImageProcessingError

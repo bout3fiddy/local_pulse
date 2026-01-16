@@ -22,6 +22,7 @@ async def test_upload_poster_marks_published_false_for_drafts() -> None:
         processing_time=0.5,
         message="ok",
     )
+    processor.storage_backend = MagicMock()
 
     class DummyContext:
         async def __aenter__(self) -> str:
@@ -35,6 +36,7 @@ async def test_upload_poster_marks_published_false_for_drafts() -> None:
 
     conn = MagicMock()
     conn.fetchval = AsyncMock(return_value=0)
+    conn.executemany = AsyncMock(return_value=None)
     acquire_context = AsyncMock()
     acquire_context.__aenter__.return_value = conn
     acquire_context.__aexit__.return_value = None
@@ -61,6 +63,11 @@ async def test_upload_poster_marks_published_false_for_drafts() -> None:
             extra_context=None,
             ticketing_url=None,
             draft_id="00000000-0000-0000-0000-000000000000",
+            primary_media_type=None,
+            primary_sort_order=None,
+            media_files=None,
+            media_types=None,
+            media_order=None,
             processor=processor,
             user_email="user@example.com",
             db_pool=db_pool,
@@ -82,6 +89,7 @@ async def test_upload_poster_waits_for_poster_ready_before_marking_draft_ready()
         processing_time=0.5,
         message="ok",
     )
+    processor.storage_backend = MagicMock()
 
     class DummyContext:
         async def __aenter__(self) -> str:
@@ -95,6 +103,7 @@ async def test_upload_poster_waits_for_poster_ready_before_marking_draft_ready()
 
     conn = MagicMock()
     conn.fetchval = AsyncMock(return_value=0)
+    conn.executemany = AsyncMock(return_value=None)
     acquire_context = AsyncMock()
     acquire_context.__aenter__.return_value = conn
     acquire_context.__aexit__.return_value = None
@@ -127,6 +136,11 @@ async def test_upload_poster_waits_for_poster_ready_before_marking_draft_ready()
             extra_context=None,
             ticketing_url=None,
             draft_id="00000000-0000-0000-0000-000000000000",
+            primary_media_type=None,
+            primary_sort_order=None,
+            media_files=None,
+            media_types=None,
+            media_order=None,
             processor=processor,
             user_email="user@example.com",
             db_pool=db_pool,

@@ -1,6 +1,6 @@
 """Tests for enrichment metrics helpers."""
 
-from apps.enrichment.utils.metrics import get_metrics_snapshot, increment_metric
+from apps.pipeline.enrichment.utils.metrics import get_metrics_snapshot, increment_metric
 
 
 def test_increment_metric_updates_known_keys() -> None:

@@ -1,7 +1,7 @@
-import { Dialog } from '@kobalte/core/dialog';
 import { Show } from 'solid-js';
 import { CloseIcon, ArrowRightIcon } from '@/components/icons';
 import { SEARCH_INPUT_ID, SEARCH_PLACEHOLDER } from '@/pages/landing/searchConstants';
+import { ModalShell } from '@/components/ui';
 
 interface SearchModalProps {
   open: boolean;
@@ -22,64 +22,65 @@ function SearchModal(props: SearchModalProps) {
   };
 
   return (
-    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <Dialog.Portal>
-        <Dialog.Overlay class="search-modal-overlay" />
-        <div class="search-modal-shell">
-          <Dialog.Content class="search-modal-content">
-            <label class="sr-only" for={SEARCH_INPUT_ID}>Search events</label>
-            <div class="search-modal-input-row">
-              <input
-                id={SEARCH_INPUT_ID}
-                type="search"
-                class="search-modal-input"
-                placeholder={SEARCH_PLACEHOLDER}
-                value={props.query}
-                onInput={(event) => props.onInput(event.currentTarget.value)}
-                onKeyDown={handleKeyDown}
-                autofocus
-              />
-              <Show when={props.query.length > 0}>
-                <button
-                  type="button"
-                  class="search-modal-clear"
-                  onClick={(event) => {
-                    event.preventDefault();
-                    props.onClear();
-                  }}
-                  aria-label="Clear search"
-                >
-                  Clear
-                </button>
-              </Show>
-              <button
-                type="button"
-                class="search-modal-submit"
-                onClick={(event) => {
-                  event.preventDefault();
-                  props.onSubmit();
-                }}
-                disabled={props.submitDisabled}
-                aria-label="Submit search"
-              >
-                <ArrowRightIcon class="search-modal-submit-icon" />
-              </button>
-              <button
-                type="button"
-                class="search-modal-close"
-                onClick={(event) => {
-                  event.preventDefault();
-                  props.onOpenChange(false);
-                }}
-                aria-label="Close search"
-              >
-                <CloseIcon class="search-modal-close-icon" />
-              </button>
-            </div>
-          </Dialog.Content>
-        </div>
-      </Dialog.Portal>
-    </Dialog>
+    <ModalShell
+      open={props.open}
+      onOpenChange={props.onOpenChange}
+      overlayClass="search-modal-overlay"
+      containerClass="search-modal-shell"
+      contentClass="search-modal-content"
+    >
+      <label class="sr-only" for={SEARCH_INPUT_ID}>
+        Search events
+      </label>
+      <div class="search-modal-input-row">
+        <input
+          id={SEARCH_INPUT_ID}
+          type="search"
+          class="search-modal-input"
+          placeholder={SEARCH_PLACEHOLDER}
+          value={props.query}
+          onInput={(event) => props.onInput(event.currentTarget.value)}
+          onKeyDown={handleKeyDown}
+          autofocus
+        />
+        <Show when={props.query.length > 0}>
+          <button
+            type="button"
+            class="search-modal-clear"
+            onClick={(event) => {
+              event.preventDefault();
+              props.onClear();
+            }}
+            aria-label="Clear search"
+          >
+            Clear
+          </button>
+        </Show>
+        <button
+          type="button"
+          class="search-modal-submit"
+          onClick={(event) => {
+            event.preventDefault();
+            props.onSubmit();
+          }}
+          disabled={props.submitDisabled}
+          aria-label="Submit search"
+        >
+          <ArrowRightIcon class="search-modal-submit-icon" />
+        </button>
+        <button
+          type="button"
+          class="search-modal-close"
+          onClick={(event) => {
+            event.preventDefault();
+            props.onOpenChange(false);
+          }}
+          aria-label="Close search"
+        >
+          <CloseIcon class="search-modal-close-icon" />
+        </button>
+      </div>
+    </ModalShell>
   );
 }
 

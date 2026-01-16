@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import pytest
 
-from apps.enrichment.extractors.spotify_result_parser import SpotifyResultParser
+from apps.pipeline.enrichment.extractors.spotify_result_parser import SpotifyResultParser
 from apps.shared.constants import SPOTIFY_MIN_FOLLOWERS, SPOTIFY_MIN_POPULARITY
 
 # =============================================================================
@@ -482,7 +482,7 @@ class TestGetCurrentTimestamp:
         timestamp = SpotifyResultParser.get_current_timestamp()
         assert isinstance(timestamp, str)
 
-    @patch("apps.enrichment.extractors.spotify_result_parser.datetime")
+    @patch("apps.pipeline.enrichment.extractors.spotify_result_parser.datetime")
     def test_uses_current_datetime(self, mock_datetime) -> None:
         """Test that get_current_timestamp uses datetime.now()."""
         mock_datetime.now.return_value.isoformat.return_value = "2024-01-15T10:30:00"

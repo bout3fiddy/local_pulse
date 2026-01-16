@@ -11,7 +11,7 @@ describe('extractPulseScriptSummary', () => {
       '## Event Details',
       '- **Date:** 2026-01-15',
       '',
-      '=== ENTITY:',
+      '## Entity: Some Artist',
       '- **Entity:** Some Artist',
     ].join('\n');
 

@@ -1,6 +1,6 @@
 import { render, screen } from '@solidjs/testing-library';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import type { UserPoster } from '@lib/api/events';
+import type { UserPoster } from '@/lib/api/events';
 import PublishedListItem from './PublishedListItem';
 
 const mockBuildPosterGridSources = vi.hoisted(() => vi.fn());

@@ -5,8 +5,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from apps.enrichment.services.entity_validator import EntityValidator
-from apps.enrichment.services.spotify_provider import SpotifyEnrichmentProvider
+from apps.pipeline.enrichment.services.entity_validator import EntityValidator
+from apps.pipeline.enrichment.services.spotify_provider import SpotifyEnrichmentProvider
 
 
 def test_spotify_payload_includes_match_score_and_confidence() -> None:

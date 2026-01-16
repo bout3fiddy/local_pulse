@@ -7,7 +7,7 @@ Covers helper functions for retrieving pricing configurations:
 - register_openrouter_model: Runtime model registration
 """
 
-from apps.enrichment.pricing import (
+from apps.pipeline.enrichment.pricing import (
     OPENROUTER_PRICING,
     get_model_pricing,
     get_places_operation_pricing,

@@ -1,10 +1,9 @@
 import { Show } from 'solid-js';
 import type { Component } from 'solid-js';
-import PosterGrid, { EmptyState, ErrorState } from '@/components/PosterGrid';
-import { PosterCarousel } from '@/components/PosterCarousel';
+import { EmptyState, ErrorState } from '@/components/PosterGrid';
 import SearchResultsHeader from '@/components/SearchResultsHeader';
 import EventFilterTabs, { type FilterTab, type EventTypeTab } from '@/components/EventFilterTabs';
-import { useMobile } from '@/hooks/useMobile';
+import EventGallery from '@/components/EventGallery';
 import type { EventSummary } from '@/types/event';
 
 interface LandingEventsSectionProps {
@@ -37,46 +36,11 @@ const SearchMessage: Component<{ message: string }> = (props) => (
   </div>
 );
 
-/**
- * Renders either PosterCarousel (mobile) or PosterGrid (desktop).
- */
-function EventsDisplay(props: {
-  events: EventSummary[];
-  loading: boolean;
-  skeletonCount: number;
-  onEventClick: (event: EventSummary) => void;
-  onEventHover?: (event: EventSummary) => void;
-}) {
-  const isMobile = useMobile();
-
-  return (
-    <Show
-      when={isMobile()}
-      fallback={
-        <PosterGrid
-          events={props.events}
-          loading={props.loading}
-          skeletonCount={props.skeletonCount}
-          onEventClick={props.onEventClick}
-          onEventHover={props.onEventHover}
-        />
-      }
-    >
-      <PosterCarousel
-        events={props.events}
-        loading={props.loading}
-        skeletonCount={Math.min(props.skeletonCount, 4)}
-        onEventClick={props.onEventClick}
-        onEventHover={props.onEventHover}
-      />
-    </Show>
-  );
-}
-
 const LandingEventsSection: Component<LandingEventsSectionProps> = (props) => (
   <section id="events" class="landing-events">
     <div
-      class={`landing-events-inner ${props.searchView ? 'landing-events-inner--search' : ''}`}
+      class="landing-events-inner"
+      classList={{ 'landing-events-inner--search': props.searchView }}
     >
       <Show when={!props.searchView}>
         <header class="events-section-header">
@@ -109,20 +73,15 @@ const LandingEventsSection: Component<LandingEventsSectionProps> = (props) => (
             when={!props.showEmptyState}
             fallback={props.searchActive && props.emptyMessage ? <SearchMessage message={props.emptyMessage} /> : <EmptyState message={props.emptyMessage} />}
           >
-            <div class={`search-grid-shell ${props.searchAnimating ? 'search-grid-shell--animate' : ''}`}>
-              <EventsDisplay
-                events={props.events}
-                loading={props.gridLoading}
-                skeletonCount={props.skeletonCount}
-                onEventClick={props.onEventClick}
-                onEventHover={props.onEventHover}
-              />
-              <Show when={props.searchActive && props.searchLoading}>
-                <div class="search-grid-overlay" aria-hidden="true">
-                  <span class="search-grid-overlay-bar" />
-                </div>
-              </Show>
-            </div>
+            <EventGallery
+              events={props.events}
+              loading={props.gridLoading}
+              skeletonCount={props.skeletonCount}
+              onEventClick={props.onEventClick}
+              onEventHover={props.onEventHover}
+              overlayLoading={props.searchActive && props.searchLoading}
+              animate={props.searchAnimating}
+            />
           </Show>
         )}
       >

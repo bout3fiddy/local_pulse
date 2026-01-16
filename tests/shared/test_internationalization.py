@@ -332,7 +332,7 @@ class TestPricingCurrency:
 
     def test_euro_parsing(self) -> None:
         """Test EUR currency parsing."""
-        from apps.enrichment.utils.pricing_utils import parse_raw_pricing
+        from apps.pipeline.parsing.pricing_utils import parse_raw_pricing
 
         result = parse_raw_pricing("€15.50")
         assert result.get("amount") == 15.50
@@ -340,7 +340,7 @@ class TestPricingCurrency:
 
     def test_dollar_parsing(self) -> None:
         """Test USD currency parsing."""
-        from apps.enrichment.utils.pricing_utils import parse_raw_pricing
+        from apps.pipeline.parsing.pricing_utils import parse_raw_pricing
 
         result = parse_raw_pricing("$25")
         assert result.get("amount") == 25.0
@@ -348,7 +348,7 @@ class TestPricingCurrency:
 
     def test_pound_parsing(self) -> None:
         """Test GBP currency parsing."""
-        from apps.enrichment.utils.pricing_utils import parse_raw_pricing
+        from apps.pipeline.parsing.pricing_utils import parse_raw_pricing
 
         result = parse_raw_pricing("£30")
         assert result.get("amount") == 30.0
@@ -356,7 +356,7 @@ class TestPricingCurrency:
 
     def test_yen_parsing(self) -> None:
         """Test JPY currency parsing."""
-        from apps.enrichment.utils.pricing_utils import parse_raw_pricing
+        from apps.pipeline.parsing.pricing_utils import parse_raw_pricing
 
         result = parse_raw_pricing("¥3000")
         assert result.get("amount") == 3000.0
@@ -364,14 +364,14 @@ class TestPricingCurrency:
 
     def test_european_decimal_format(self) -> None:
         """Test that European decimal format (comma) is parsed correctly."""
-        from apps.enrichment.utils.pricing_utils import parse_raw_pricing
+        from apps.pipeline.parsing.pricing_utils import parse_raw_pricing
 
         result = parse_raw_pricing("€15,50")
         assert result.get("amount") == 15.50
 
     def test_brazilian_real_parsing(self) -> None:
         """Test BRL currency parsing."""
-        from apps.enrichment.utils.pricing_utils import parse_raw_pricing
+        from apps.pipeline.parsing.pricing_utils import parse_raw_pricing
 
         result = parse_raw_pricing("R$50")
         assert result.get("amount") == 50.0
@@ -421,7 +421,7 @@ class TestRecurrenceDetection:
 
     def test_english_recurrence(self) -> None:
         """Test English recurrence patterns."""
-        from apps.enrichment.compiler.search_blob_extractor import RecurrenceDetector
+        from apps.pipeline.compiler.search_blob_extractor import RecurrenceDetector
 
         detector = RecurrenceDetector()
 
@@ -435,7 +435,7 @@ class TestRecurrenceDetection:
 
     def test_dutch_recurrence(self) -> None:
         """Test Dutch recurrence patterns."""
-        from apps.enrichment.compiler.search_blob_extractor import RecurrenceDetector
+        from apps.pipeline.compiler.search_blob_extractor import RecurrenceDetector
 
         detector = RecurrenceDetector()
 
@@ -446,7 +446,7 @@ class TestRecurrenceDetection:
 
     def test_german_recurrence(self) -> None:
         """Test German recurrence patterns."""
-        from apps.enrichment.compiler.search_blob_extractor import RecurrenceDetector
+        from apps.pipeline.compiler.search_blob_extractor import RecurrenceDetector
 
         detector = RecurrenceDetector()
 
@@ -457,7 +457,7 @@ class TestRecurrenceDetection:
 
     def test_non_recurring_content(self) -> None:
         """Test that non-recurring content is not flagged as recurring."""
-        from apps.enrichment.compiler.search_blob_extractor import RecurrenceDetector
+        from apps.pipeline.compiler.search_blob_extractor import RecurrenceDetector
 
         detector = RecurrenceDetector()
 

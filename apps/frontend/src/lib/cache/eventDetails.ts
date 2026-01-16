@@ -1,9 +1,14 @@
 import type { EventDetail } from '@/types/event';
 import { fetchEventDetail, fetchEventDetailsBatch } from '@/lib/api/events';
+import { createInFlightCache } from '@/lib/inFlightCache';
+import { nowMs } from '@/lib/time';
+
+type CacheTag = string;
 
 interface CacheEntry<T> {
   value: T;
   expiresAt: number;
+  tags: CacheTag[];
 }
 
 const EVENT_DETAIL_TTL_MS = 5 * 60 * 1000;
@@ -12,13 +17,11 @@ const BATCH_FETCH_LIMIT = 10;
 const PUBLIC_SCOPE = 'public';
 
 const detailCache = new Map<string, CacheEntry<EventDetail>>();
-const inFlightRequests = new Map<string, Promise<EventDetail | null>>();
-const inFlightBatchRequests = new Map<string, Promise<Record<string, EventDetail>>>();
-const inFlightBatchByPosterId = new Map<string, Promise<EventDetail | null>>();
-
-function nowMs(): number {
-  return Date.now();
-}
+const tagIndex = new Map<CacheTag, Set<string>>();
+const inFlightRequests = createInFlightCache<EventDetail | null>();
+const inFlightBatchRequests = createInFlightCache<Record<string, EventDetail>>();
+const inFlightBatchByPosterId = createInFlightCache<EventDetail | null>();
+const invalidationListeners = new Set<(posterIds: string[]) => void>();
 
 function isEntryValid(entry: CacheEntry<EventDetail>): boolean {
   return entry.expiresAt > nowMs();
@@ -40,13 +43,70 @@ function buildCacheKey(posterId: string, token?: string): string {
   return `${posterId}::${buildScopeKey(token)}`;
 }
 
+function buildEntityTag(entityType: string, entityId: string): CacheTag {
+  return `${entityType}:${entityId}`;
+}
+
+function getPosterIdFromCacheKey(cacheKey: string): string {
+  return cacheKey.split('::')[0] ?? cacheKey;
+}
+
+function addTagsForCacheKey(cacheKey: string, tags: CacheTag[]): void {
+  tags.forEach((tag) => {
+    const existing = tagIndex.get(tag);
+    if (existing) {
+      existing.add(cacheKey);
+      return;
+    }
+    tagIndex.set(tag, new Set([cacheKey]));
+  });
+}
+
+function removeTagsForCacheKey(cacheKey: string, tags: CacheTag[]): void {
+  tags.forEach((tag) => {
+    const existing = tagIndex.get(tag);
+    if (!existing) return;
+    existing.delete(cacheKey);
+    if (existing.size === 0) {
+      tagIndex.delete(tag);
+    }
+  });
+}
+
+function normalizeCacheTags(tags: CacheTag[]): CacheTag[] {
+  return Array.from(new Set(tags.filter(Boolean)));
+}
+
+function extractEventDetailTags(detail: EventDetail): CacheTag[] {
+  const tags = new Set<CacheTag>();
+  const responseTags = (detail as { cache_tags?: string[] }).cache_tags;
+  if (Array.isArray(responseTags)) {
+    responseTags.forEach((tag) => {
+      if (tag) tags.add(tag);
+    });
+  }
+
+  const posterId = detail.poster?.poster_id;
+  if (posterId) {
+    tags.add(buildEntityTag('poster', posterId));
+  }
+
+  if (detail.venue?.entity_id !== undefined && detail.venue?.entity_id !== null) {
+    tags.add(buildEntityTag('venue', String(detail.venue.entity_id)));
+  }
+
+  detail.performers?.forEach((performer) => {
+    if (performer?.entity_id !== undefined && performer?.entity_id !== null) {
+      tags.add(buildEntityTag('performer', String(performer.entity_id)));
+    }
+  });
+
+  return Array.from(tags);
+}
+
 function getInFlightDetail(posterId: string, token?: string): Promise<EventDetail | null> | null {
   const cacheKey = buildCacheKey(posterId, token);
-  return (
-    inFlightRequests.get(cacheKey) ??
-    inFlightBatchByPosterId.get(cacheKey) ??
-    null
-  );
+  return inFlightRequests.get(cacheKey) ?? inFlightBatchByPosterId.get(cacheKey) ?? null;
 }
 
 function hasInFlightDetail(posterId: string, token?: string): boolean {
@@ -84,8 +144,9 @@ function fetchBatchAndCache(batch: string[]): Promise<Record<string, EventDetail
     return existing;
   }
 
-  const request = fetchEventDetailsBatch(batch)
-    .then((result) => {
+  const request = inFlightBatchRequests.track(
+    batchKey,
+    fetchEventDetailsBatch(batch).then((result) => {
       Object.entries(result).forEach(([posterId, detail]) => {
         if (detail) {
           setCachedEventDetail(posterId, detail);
@@ -93,26 +154,15 @@ function fetchBatchAndCache(batch: string[]): Promise<Record<string, EventDetail
       });
       return result;
     })
-    .finally(() => {
-      inFlightBatchRequests.delete(batchKey);
-    });
-
-  inFlightBatchRequests.set(batchKey, request);
+  );
 
   batch.forEach((posterId) => {
     const cacheKey = buildCacheKey(posterId);
     if (inFlightBatchByPosterId.has(cacheKey) || inFlightRequests.has(cacheKey)) {
       return;
     }
-    let detailPromise: Promise<EventDetail | null>;
-    detailPromise = request
-      .then((result) => result[posterId] ?? null)
-      .finally(() => {
-        if (inFlightBatchByPosterId.get(cacheKey) === detailPromise) {
-          inFlightBatchByPosterId.delete(cacheKey);
-        }
-      });
-    inFlightBatchByPosterId.set(cacheKey, detailPromise);
+    const detailPromise = request.then((result) => result[posterId] ?? null);
+    inFlightBatchByPosterId.track(cacheKey, detailPromise);
   });
   return request;
 }
@@ -121,15 +171,23 @@ function evictIfNeeded(): void {
   while (detailCache.size > MAX_EVENT_DETAIL_CACHE_ENTRIES) {
     const oldestKey = detailCache.keys().next().value as string | undefined;
     if (!oldestKey) return;
-    detailCache.delete(oldestKey);
+    evictCacheKey(oldestKey);
   }
+}
+
+function evictCacheKey(cacheKey: string): void {
+  const existing = detailCache.get(cacheKey);
+  if (existing) {
+    removeTagsForCacheKey(cacheKey, existing.tags);
+  }
+  detailCache.delete(cacheKey);
 }
 
 export function getCachedEventDetail(posterId: string, token?: string): EventDetail | null {
   const entry = detailCache.get(buildCacheKey(posterId, token));
   if (!entry) return null;
   if (!isEntryValid(entry)) {
-    detailCache.delete(buildCacheKey(posterId, token));
+    evictCacheKey(buildCacheKey(posterId, token));
     return null;
   }
   return entry.value;
@@ -140,9 +198,58 @@ export function hasFreshEventDetail(posterId: string, token?: string): boolean {
   return !!entry && isEntryValid(entry);
 }
 
-export function setCachedEventDetail(posterId: string, detail: EventDetail, token?: string): void {
-  detailCache.set(buildCacheKey(posterId, token), { value: detail, expiresAt: nowMs() + EVENT_DETAIL_TTL_MS });
+export function setCachedEventDetail(
+  posterId: string,
+  detail: EventDetail,
+  token?: string,
+  tags?: CacheTag[]
+): void {
+  const cacheKey = buildCacheKey(posterId, token);
+  const resolvedTags = normalizeCacheTags(tags ?? extractEventDetailTags(detail));
+  const existing = detailCache.get(cacheKey);
+  if (existing) {
+    removeTagsForCacheKey(cacheKey, existing.tags);
+  }
+  detailCache.set(cacheKey, {
+    value: detail,
+    expiresAt: nowMs() + EVENT_DETAIL_TTL_MS,
+    tags: resolvedTags,
+  });
+  addTagsForCacheKey(cacheKey, resolvedTags);
   evictIfNeeded();
+}
+
+export function invalidateEventDetailsByTag(tag: CacheTag): string[] {
+  const cacheKeys = tagIndex.get(tag);
+  if (!cacheKeys || cacheKeys.size === 0) return [];
+
+  const posterIds = new Set<string>();
+  Array.from(cacheKeys).forEach((cacheKey) => {
+    posterIds.add(getPosterIdFromCacheKey(cacheKey));
+    evictCacheKey(cacheKey);
+    inFlightRequests.delete(cacheKey);
+    inFlightBatchByPosterId.delete(cacheKey);
+  });
+
+  const invalidated = Array.from(posterIds);
+  if (invalidated.length > 0) {
+    invalidationListeners.forEach((listener) => listener(invalidated));
+  }
+  return invalidated;
+}
+
+export function invalidateEventDetailsByEntity(entityType: string, entityId: string): string[] {
+  if (!entityType || !entityId) return [];
+  return invalidateEventDetailsByTag(buildEntityTag(entityType, entityId));
+}
+
+export function subscribeEventDetailInvalidation(
+  listener: (posterIds: string[]) => void
+): () => void {
+  invalidationListeners.add(listener);
+  return () => {
+    invalidationListeners.delete(listener);
+  };
 }
 
 export async function fetchEventDetailCached(
@@ -160,18 +267,16 @@ export async function fetchEventDetailCached(
     return existing;
   }
 
-  const request = fetchEventDetail(posterId, token)
-    .then((detail) => {
+  const request = inFlightRequests.track(
+    cacheKey,
+    fetchEventDetail(posterId, token).then((detail) => {
       if (detail) {
         setCachedEventDetail(posterId, detail, token);
       }
       return detail;
     })
-    .finally(() => {
-      inFlightRequests.delete(cacheKey);
-    });
+  );
 
-  inFlightRequests.set(cacheKey, request);
   return request;
 }
 
@@ -251,6 +356,8 @@ export async function fetchEventDetailsBatchCached(
 
 export function clearEventDetailCache(): void {
   detailCache.clear();
+  tagIndex.clear();
+  invalidationListeners.clear();
   inFlightRequests.clear();
   inFlightBatchRequests.clear();
   inFlightBatchByPosterId.clear();

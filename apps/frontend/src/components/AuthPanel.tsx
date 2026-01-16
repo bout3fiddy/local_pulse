@@ -44,9 +44,9 @@ function AuthPanel(props: AuthPanelProps) {
                 type="button"
                 onClick={() => handleOAuth('google')}
                 disabled={loading() || signingIn() !== null}
-                class="flex w-full items-center justify-center gap-3 rounded border border-border bg-bg-secondary px-4 py-3 font-mono text-sm font-bold uppercase tracking-wider text-fg-primary shadow-soft-sm transition-all hover:border-accent-blue hover:bg-accent-blue/10 hover:text-accent-blue hover:shadow-soft-md disabled:cursor-not-allowed disabled:opacity-50"
+                class="auth-provider-button"
               >
-                <GoogleIcon class="h-5 w-5" />
+                <GoogleIcon class="auth-provider-button__icon" />
                 {signingIn() === 'google' || loading() ? 'Signing in...' : 'Continue with Google'}
               </button>
             </div>

@@ -4,15 +4,18 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
+from functools import lru_cache
 from typing import Any, TypedDict
 from zoneinfo import ZoneInfo
 
-from apps.shared.constants import DEFAULT_TZ as DEFAULT_TZ_NAME
+from apps.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 
-# Use configured default timezone from shared constants
-DEFAULT_TZ = ZoneInfo(DEFAULT_TZ_NAME)
+
+@lru_cache(maxsize=1)
+def get_default_tz() -> ZoneInfo:
+    return ZoneInfo(settings.default_timezone)
 
 
 def deduplicate_datetimes_by_date(datetimes: list[Any]) -> list[Any]:
@@ -143,7 +146,7 @@ def parse_event_datetime(search_blob: dict[str, Any]) -> datetime | None:
             event_datetime = event_datetime.replace(tzinfo=ZoneInfo("UTC"))
         # Convert to default timezone for display
         # In production, this should ideally use the event's local timezone
-        return event_datetime.astimezone(DEFAULT_TZ)
+        return event_datetime.astimezone(get_default_tz())
     except (ValueError, TypeError) as exc:
         logger.debug("Could not parse event_datetime '%s': %s", event_datetime_str, exc)
         return None
@@ -164,7 +167,7 @@ def parse_event_datetimes(search_blob: dict[str, Any]) -> list[datetime] | None:
                 dt_value = dt_value.replace(tzinfo=ZoneInfo("UTC"))
             if hasattr(dt_value, "astimezone"):
                 # Convert to default timezone for display
-                dt_value = dt_value.astimezone(DEFAULT_TZ)
+                dt_value = dt_value.astimezone(get_default_tz())
             converted_datetimes.append(dt_value)
         except (ValueError, TypeError):
             # Skip values that aren't parseable datetimes.

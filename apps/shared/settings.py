@@ -58,6 +58,18 @@ DEFAULT_AVATAR_STORAGE_PREFIX = "avatars"
 DEFAULT_DRAFTS_BUCKET_NAME = "drafts"
 DEFAULT_SUPABASE_STORAGE_CACHE_CONTROL_SECONDS = 31_536_000
 DEFAULT_FRONTEND_DIST_DIR = "apps/frontend/dist"
+DEFAULT_MAX_POSTER_MEDIA_FILES = 3
+DEFAULT_MAX_POSTER_VIDEO_FILES = 1
+DEFAULT_MAX_VIDEO_UPLOAD_BYTES = 50 * 1024 * 1024
+DEFAULT_VIDEO_TRANSCODE_MAX_WIDTH = 720
+DEFAULT_VIDEO_TRANSCODE_MAX_HEIGHT = 1080
+DEFAULT_VIDEO_TRANSCODE_CRF = 28
+DEFAULT_VIDEO_TRANSCODE_PRESET = "veryfast"
+DEFAULT_VIDEO_TRANSCODE_AUDIO_BITRATE = "128k"
+DEFAULT_VIDEO_POSTER_FRAME_OFFSET_SECONDS = 1.0
+DEFAULT_POSTER_MEDIA_PREFIX = "media"
+DEFAULT_FFMPEG_PATH = "ffmpeg"
+DEFAULT_FFPROBE_PATH = "ffprobe"
 
 # Model service defaults.
 DEFAULT_MODEL_NAME = "mobilenet_v3_large"
@@ -665,6 +677,64 @@ class Settings(BaseSettings):
     drafts_bucket_name: str = Field(
         DEFAULT_DRAFTS_BUCKET_NAME,
         description="Supabase bucket name for draft posters.",
+    )
+    max_poster_media_files: int = Field(
+        DEFAULT_MAX_POSTER_MEDIA_FILES,
+        description="Maximum number of media files allowed per poster upload.",
+        ge=1,
+        le=10,
+    )
+    max_poster_video_files: int = Field(
+        DEFAULT_MAX_POSTER_VIDEO_FILES,
+        description="Maximum number of videos allowed per poster upload.",
+        ge=0,
+        le=10,
+    )
+    max_video_upload_bytes: int = Field(
+        DEFAULT_MAX_VIDEO_UPLOAD_BYTES,
+        description="Maximum size in bytes for uploaded videos.",
+        ge=1,
+    )
+    video_transcode_max_width: int = Field(
+        DEFAULT_VIDEO_TRANSCODE_MAX_WIDTH,
+        description="Maximum width for transcoded videos.",
+        ge=1,
+    )
+    video_transcode_max_height: int = Field(
+        DEFAULT_VIDEO_TRANSCODE_MAX_HEIGHT,
+        description="Maximum height for transcoded videos.",
+        ge=1,
+    )
+    video_transcode_crf: int = Field(
+        DEFAULT_VIDEO_TRANSCODE_CRF,
+        description="CRF quality setting for video transcoding.",
+        ge=0,
+        le=51,
+    )
+    video_transcode_preset: str = Field(
+        DEFAULT_VIDEO_TRANSCODE_PRESET,
+        description="FFmpeg preset for video transcoding speed/quality tradeoff.",
+    )
+    video_transcode_audio_bitrate: str = Field(
+        DEFAULT_VIDEO_TRANSCODE_AUDIO_BITRATE,
+        description="Audio bitrate for transcoded videos (ffmpeg format).",
+    )
+    video_poster_frame_offset_seconds: float = Field(
+        DEFAULT_VIDEO_POSTER_FRAME_OFFSET_SECONDS,
+        description="Timestamp (seconds) for extracting video poster frame.",
+        ge=0,
+    )
+    poster_media_prefix: str = Field(
+        DEFAULT_POSTER_MEDIA_PREFIX,
+        description="Storage prefix for poster media objects.",
+    )
+    ffmpeg_path: str = Field(
+        DEFAULT_FFMPEG_PATH,
+        description="FFmpeg binary path.",
+    )
+    ffprobe_path: str = Field(
+        DEFAULT_FFPROBE_PATH,
+        description="FFprobe binary path.",
     )
 
     @property

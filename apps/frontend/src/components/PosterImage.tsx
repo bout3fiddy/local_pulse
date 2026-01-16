@@ -3,9 +3,10 @@ import type { EventSummary } from '@/types/event';
 import { getDisplayLocation } from '@/utils/event';
 import { useImageLoader } from '@/hooks/useImageLoader';
 import { ImageIcon } from '@/components/icons';
-import DateBadge from '@/components/ui/DateBadge';
+import { DateBadge } from '@/components/ui';
 import { buildPosterGridSources } from '@/utils/imageSources';
 import LikeButton from '@/components/LikeButton';
+import PosterMediaGallery from '@/components/PosterMediaGallery';
 
 interface PosterImageProps {
   event: EventSummary;
@@ -13,6 +14,7 @@ interface PosterImageProps {
   dateBadgeSize?: 'default' | 'sm';
   showLikeButton?: boolean;
   showCityBadge?: boolean;
+  viewTransitionName?: string;
 }
 
 function PosterImage(props: PosterImageProps) {
@@ -20,33 +22,58 @@ function PosterImage(props: PosterImageProps) {
 
   const displayLocation = createMemo(() => getDisplayLocation(props.event));
   const posterSources = createMemo(() => buildPosterGridSources(props.event.poster_url));
+  const hasGallery = createMemo(() => (props.event.poster_media ?? []).length > 0);
 
   return (
     <div class={`poster-image-panel ${props.class ?? ''}`}>
       <div class="poster-image-frame">
-        <Show when={!image.error()}>
-          <img
-            src={posterSources().src}
-            srcSet={posterSources().srcSet}
-            sizes={posterSources().sizes}
-            alt={props.event.title}
-            loading="lazy"
-            decoding="async"
-            onLoad={image.onLoad}
-            onError={image.onError}
-            class={`poster-card-img ${image.loaded() ? 'opacity-100' : 'opacity-0'}`}
+        <Show
+          when={hasGallery()}
+          fallback={(
+            <>
+              <Show when={!image.error()}>
+                <img
+                  src={posterSources().src}
+                  srcSet={posterSources().srcSet}
+                  sizes={posterSources().sizes}
+                  alt={props.event.title}
+                  loading="lazy"
+                  decoding="async"
+                  onLoad={image.onLoad}
+                  onError={image.onError}
+                  class="poster-card-img"
+                  style={
+                    props.viewTransitionName
+                      ? { 'view-transition-name': props.viewTransitionName }
+                      : undefined
+                  }
+                  classList={{
+                    'opacity-100': image.loaded(),
+                    'opacity-0': !image.loaded(),
+                  }}
+                />
+              </Show>
+
+              <Show when={!image.loaded() && !image.error()}>
+                <div class="poster-loading" />
+              </Show>
+
+              <Show when={image.error()}>
+                <div class="absolute inset-0 flex flex-col items-center justify-center gap-2 text-fg-tertiary">
+                  <ImageIcon class="size-12" />
+                  <span class="text-xs">Image unavailable</span>
+                </div>
+              </Show>
+            </>
+          )}
+        >
+          <PosterMediaGallery
+            media={props.event.poster_media}
+            fallbackUrl={props.event.poster_url}
+            title={props.event.title}
+            viewTransitionName={props.viewTransitionName}
+            showNavigation
           />
-        </Show>
-
-        <Show when={!image.loaded() && !image.error()}>
-          <div class="poster-loading" />
-        </Show>
-
-        <Show when={image.error()}>
-          <div class="absolute inset-0 flex flex-col items-center justify-center gap-2 text-fg-tertiary">
-            <ImageIcon class="size-12" />
-            <span class="text-xs">Image unavailable</span>
-          </div>
         </Show>
 
         <DateBadge
@@ -69,7 +96,7 @@ function PosterImage(props: PosterImageProps) {
             onKeyDown={(e) => e.stopPropagation()}
           >
             <LikeButton
-              eventId={props.event.poster_id}
+              posterId={props.event.poster_id}
               variant="icon-only"
               enableAutoFetch={false}
             />

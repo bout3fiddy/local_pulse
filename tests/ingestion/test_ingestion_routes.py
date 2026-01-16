@@ -36,6 +36,7 @@ def mock_db_pool() -> MagicMock:
     pool = MagicMock()
     conn = MagicMock()
     conn.fetchval = AsyncMock(return_value=1)
+    conn.executemany = AsyncMock(return_value=None)
     acquire_context = AsyncMock()
     acquire_context.__aenter__.return_value = conn
     acquire_context.__aexit__.return_value = None
@@ -47,6 +48,7 @@ def mock_db_pool() -> MagicMock:
 def mock_processor() -> MagicMock:
     """Create a mock CombinedProcessor."""
     processor = MagicMock()
+    processor.storage_backend = MagicMock()
     return processor
 
 

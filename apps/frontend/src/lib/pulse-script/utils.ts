@@ -78,7 +78,7 @@ export const EXTERNAL_LINK_REL = 'noopener noreferrer';
 
 export function highlightNumbers(text: string): string {
   if (!text) return '';
-  let result = escapeHtml(text);
+  const result = escapeHtml(text);
   const numberPattern = /([€$£]?\d+(?:[.:,]\d+)?(?:\s*-\s*[€$£]?\d+(?:[.:,]\d+)?)?)/g;
   return result.replace(numberPattern, '<span class="expanded-number-highlight">$1</span>');
 }
@@ -87,7 +87,7 @@ const CTA_KEYWORDS = ['ticket', 'buy', 'rsvp', 'register', 'book', 'get tickets'
 
 export function isCTA(text: string): boolean {
   const lower = text.toLowerCase();
-  return CTA_KEYWORDS.some(keyword => lower.includes(keyword));
+  return CTA_KEYWORDS.some((keyword) => lower.includes(keyword));
 }
 
 const TAG_KEYS = ['genre', 'vibe', 'style', 'type', 'category', 'tags', 'mood'];
@@ -97,3 +97,29 @@ export function isTagKey(key: string): boolean {
 }
 
 export const KEY_VALUE_PATTERN = /^\*\*([^*:]+):\*\*\s*(.+)$/;
+
+/**
+ * Split pulse script markdown into header (title + intro/tags) and body (sections).
+ * Splits at the first ## section header.
+ *
+ * @param markdown - The full pulse script markdown
+ * @returns Object with `header` (content before first ##) and `body` (rest including ##)
+ */
+export function splitPulseScriptAtFirstSection(markdown: string): { header: string; body: string } {
+  if (!markdown) {
+    return { header: '', body: '' };
+  }
+
+  // Find the first ## that starts a line (section header)
+  const sectionMatch = markdown.match(/^##\s+/m);
+  if (!sectionMatch || sectionMatch.index === undefined) {
+    // No section headers found - everything is header
+    return { header: markdown, body: '' };
+  }
+
+  const splitIndex = sectionMatch.index;
+  return {
+    header: markdown.slice(0, splitIndex).trim(),
+    body: markdown.slice(splitIndex).trim(),
+  };
+}

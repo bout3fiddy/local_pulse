@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal } from 'solid-js';
+import { createEffect, createMemo, createResource, createSignal } from 'solid-js';
 import { fetchEventDetailsBatchCached } from '@/lib/cache/eventDetails';
 import type { EventDetail, EventSummary } from '@/types/event';
 import { filterUpcomingEvents, pickRandomEvents, sortEventsByDate } from '@/utils/event';
@@ -20,8 +20,6 @@ export function useFeaturedDetails(
   );
 
   const featuredPosterIds = createMemo(() => featuredEvents().map((event) => event.poster_id));
-
-  let requestId = 0;
 
   createEffect(() => {
     const candidates = candidateEvents();
@@ -56,26 +54,20 @@ export function useFeaturedDetails(
     }
   });
 
+  const [featuredDetailsResource] = createResource(
+    () => {
+      const posterIds = featuredPosterIds();
+      return posterIds.length > 0 ? posterIds : null;
+    },
+    async (posterIds) => {
+      if (!posterIds) return null;
+      return fetchEventDetailsBatchCached(posterIds);
+    },
+    { initialValue: null }
+  );
+
   createEffect(() => {
-    const posterIds = featuredPosterIds();
-    if (posterIds.length === 0) {
-      setFeaturedDetails(null);
-      return;
-    }
-
-    requestId += 1;
-    const currentRequest = requestId;
-    setFeaturedDetails(null);
-
-    fetchEventDetailsBatchCached(posterIds)
-      .then((details) => {
-        if (currentRequest !== requestId) return;
-        setFeaturedDetails(details);
-      })
-      .catch(() => {
-        if (currentRequest !== requestId) return;
-        setFeaturedDetails(null);
-      });
+    setFeaturedDetails(featuredDetailsResource());
   });
 
   return {

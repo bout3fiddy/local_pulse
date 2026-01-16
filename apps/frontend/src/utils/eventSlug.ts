@@ -46,6 +46,7 @@ export function createSlug(text: string, maxLength: number = DEFAULT_SLUG_MAX_LE
 
   let normalized = text.normalize('NFC').toLowerCase();
   const decomposed = normalized.normalize('NFKD');
+  // eslint-disable-next-line no-control-regex -- strip non-ASCII characters for slug fallback
   const asciiAttempt = decomposed.replace(/[^\x00-\x7F]/g, '');
 
   if (asciiAttempt.length >= normalized.length * 0.5) {
@@ -104,17 +105,12 @@ export function getPosterIdFromSlug(slug: string): string | null {
   if (!slug) return null;
   const separatorIndex = slug.lastIndexOf(SLUG_POSTER_SEPARATOR);
   const posterId =
-    separatorIndex === -1
-      ? slug
-      : slug.slice(separatorIndex + SLUG_POSTER_SEPARATOR.length);
+    separatorIndex === -1 ? slug : slug.slice(separatorIndex + SLUG_POSTER_SEPARATOR.length);
   if (!posterId) return null;
   return posterId;
 }
 
-export function findEventBySlug(
-  events: EventSummary[],
-  slug: string
-): EventSummary | null {
+export function findEventBySlug(events: EventSummary[], slug: string): EventSummary | null {
   const posterId = getPosterIdFromSlug(slug);
   if (!posterId) return null;
   return events.find((event) => event.poster_id === posterId) ?? null;

@@ -2,8 +2,8 @@ import { describe, it, expect } from 'vitest';
 import {
   validateImageFile,
   ACCEPTED_IMAGE_TYPES,
-  MAX_FILE_SIZE_BYTES,
-  MAX_FILE_SIZE_MB,
+  MAX_IMAGE_FILE_SIZE_BYTES,
+  MAX_IMAGE_FILE_SIZE_MB,
 } from './fileValidation';
 
 function createMockFile(type: string, sizeInBytes: number): File {
@@ -42,17 +42,17 @@ describe('fileValidation', () => {
     });
 
     it('rejects files exceeding size limit', () => {
-      const tooLarge = MAX_FILE_SIZE_BYTES + 1;
+      const tooLarge = MAX_IMAGE_FILE_SIZE_BYTES + 1;
       const file = createMockFile('image/jpeg', tooLarge);
       const error = validateImageFile(file);
 
       expect(error).not.toBeNull();
       expect(error).toContain('too large');
-      expect(error).toContain(String(MAX_FILE_SIZE_MB));
+      expect(error).toContain(String(MAX_IMAGE_FILE_SIZE_MB));
     });
 
     it('accepts files at exactly max size', () => {
-      const file = createMockFile('image/jpeg', MAX_FILE_SIZE_BYTES);
+      const file = createMockFile('image/jpeg', MAX_IMAGE_FILE_SIZE_BYTES);
       expect(validateImageFile(file)).toBeNull();
     });
   });
@@ -64,8 +64,8 @@ describe('fileValidation', () => {
       expect(ACCEPTED_IMAGE_TYPES).toContain('image/webp');
     });
 
-    it('MAX_FILE_SIZE_BYTES matches MB calculation', () => {
-      expect(MAX_FILE_SIZE_BYTES).toBe(MAX_FILE_SIZE_MB * 1024 * 1024);
+    it('MAX_IMAGE_FILE_SIZE_BYTES matches MB calculation', () => {
+      expect(MAX_IMAGE_FILE_SIZE_BYTES).toBe(MAX_IMAGE_FILE_SIZE_MB * 1024 * 1024);
     });
   });
 });

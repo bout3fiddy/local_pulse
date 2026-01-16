@@ -7,8 +7,8 @@
 
 import { createSignal } from 'solid-js';
 import type { User, Session, AuthChangeEvent } from '@supabase/auth-js';
-import { initSupabase, getSupabase, getAuthConfig } from '@lib/supabase';
-import { api } from '@lib/api';
+import { initSupabase, getSupabase, getAuthConfig } from '@/lib/supabase';
+import { api } from '@/lib/api';
 import type { AuthConfig, UserProfile, OAuthProvider } from '@/types/auth';
 import { submitAuthCompletedTelemetry, submitAuthStartedTelemetry } from '@/lib/telemetry';
 import { isAuthCallbackHash } from '@/utils/eventSlug';
@@ -215,14 +215,14 @@ export async function initAuth(): Promise<() => void> {
 
 export async function refreshProfile(): Promise<void> {
   const userProfile = await fetchProfile();
-  if (userProfile) {
-    setProfile((prev) => {
-      if (!prev) return userProfile;
-      const avatarPathChanged = prev.avatar_path !== userProfile.avatar_path;
-      const avatarUrl = avatarPathChanged ? userProfile.avatar_url : prev.avatar_url ?? userProfile.avatar_url;
-      return { ...userProfile, avatar_url: avatarUrl };
-    });
-  }
+    if (userProfile) {
+      setProfile((prev) => {
+        if (!prev) return userProfile;
+        const avatarPathChanged = prev.avatar_path !== userProfile.avatar_path;
+        const avatarUrl = avatarPathChanged ? userProfile.avatar_url : prev.avatar_url ?? userProfile.avatar_url;
+        return { ...userProfile, avatar_url: avatarUrl };
+      });
+    }
 }
 
 /**

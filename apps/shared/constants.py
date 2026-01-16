@@ -1,32 +1,10 @@
 """Shared constants for the application."""
 
-from apps.shared.settings import settings
+# NOTE: Runtime configuration values must be read from settings at call time.
+# Do not add settings-derived values here.
 
-# Site Configuration
-SITE_URL = settings.site_url
-INGESTION_API_URL = settings.ingestion_api_url
-# DEFAULT_REGION is intentionally optional - prefer inferring from location data
-# Set via DEFAULT_REGION env var if you need a fallback for your deployment
-DEFAULT_REGION: str | None = settings.default_region
+# Site/Region Constants
 UNKNOWN_REGION = "unknown"
-DEFAULT_GCP_TOPIC = settings.enrichment_topic
-DEFAULT_EMBEDDING_MODEL = settings.default_embedding_model
-
-# Timezone Configuration
-# Default timezone for date/time operations. UTC is the neutral international default.
-# Set via DEFAULT_TIMEZONE env var if you need a specific timezone for your deployment.
-DEFAULT_TZ = settings.default_timezone
-
-# External Service Base URLs
-SPOTIFY_WEB_BASE = settings.spotify_web_base_url
-SPOTIFY_EMBED_BASE = settings.spotify_embed_base_url
-SOUNDCLOUD_WEB_BASE = settings.soundcloud_web_base_url
-SOUNDCLOUD_API_BASE = settings.soundcloud_api_base_url
-SOUNDCLOUD_OAUTH_URL = settings.soundcloud_oauth_url
-SOUNDCLOUD_OEMBED_URL = settings.soundcloud_oembed_url
-GOOGLE_MAPS_BASE = settings.google_maps_base_url
-GOOGLE_MAPS_API_BASE = settings.google_maps_api_base_url
-GOOGLE_MAPS_SEARCH_BASE = settings.google_maps_search_base_url
 
 # HTTP Status Codes
 HTTP_OK = 200
@@ -132,9 +110,6 @@ BEARER_TOKEN_PARTS = 2
 ENTITY_CACHE_TTL_DAYS = 30
 DRAFT_SIGNED_URL_TTL_SECONDS = 900
 AVATAR_SIGNED_URL_TTL_SECONDS = 3600
-AVATAR_BUCKET_NAME = settings.avatar_bucket_name
-AVATAR_STORAGE_PREFIX = settings.avatar_storage_prefix
-DRAFTS_BUCKET_NAME = settings.drafts_bucket_name
 DRAFTS_PAGE_LIMIT = 50
 POSTER_STATUS_ENRICHED = "enriched"
 POSTER_STATUS_COMPILED = "compiled"
