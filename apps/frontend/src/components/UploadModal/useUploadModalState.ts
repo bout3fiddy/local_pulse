@@ -170,6 +170,7 @@ interface UploadModalState {
   handleFilesAdded: (files: File[]) => void;
   handleSetPrimaryMedia: (mediaId: string) => void;
   handleRemoveMedia: (mediaId: string) => void;
+  handleMoveMedia: (mediaId: string, direction: 'backward' | 'forward') => void;
   handlePersistDraftMedia: (draftId: string) => Promise<void>;
   handleSelectDraft: (draft: Draft) => Promise<void>;
   handleSelectPublished: (poster: UserPoster) => void;
@@ -464,6 +465,29 @@ function useUploadMediaActions(options: UploadMediaActionsOptions) {
     }));
   };
 
+  const handleMoveMedia = (mediaId: string, direction: 'backward' | 'forward') => {
+    const current = options.state();
+    const currentIndex = current.media.findIndex((item) => item.id === mediaId);
+    if (currentIndex < 0) return;
+
+    const nextIndex = direction === 'backward' ? currentIndex - 1 : currentIndex + 1;
+    if (nextIndex < 0 || nextIndex >= current.media.length) return;
+
+    const nextMedia = [...current.media];
+    const [moved] = nextMedia.splice(currentIndex, 1);
+    nextMedia.splice(nextIndex, 0, moved);
+
+    const { updatedMedia, primaryState } = syncMediaState(nextMedia, current.primaryMediaId);
+
+    options.setState((prev) => ({
+      ...prev,
+      media: updatedMedia,
+      ...primaryState,
+      croppedBlob: primaryState.primaryMediaId === prev.primaryMediaId ? prev.croppedBlob : null,
+      error: null,
+    }));
+  };
+
   const handleChangeImage = () => {
     options.setUploadReturnStep(options.getStep() as FlowStep);
     options.setStep('upload');
@@ -550,6 +574,7 @@ function useUploadMediaActions(options: UploadMediaActionsOptions) {
     handleFilesAdded,
     handleSetPrimaryMedia,
     handleRemoveMedia,
+    handleMoveMedia,
     handleChangeImage,
     handleEditImage,
     persistDraftMedia,
@@ -1145,6 +1170,7 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
     handleFilesAdded: mediaActions.handleFilesAdded,
     handleSetPrimaryMedia: mediaActions.handleSetPrimaryMedia,
     handleRemoveMedia: mediaActions.handleRemoveMedia,
+    handleMoveMedia: mediaActions.handleMoveMedia,
     handlePersistDraftMedia: mediaActions.persistDraftMedia,
     handleSelectDraft: draftActions.handleSelectDraft,
     handleSelectPublished: draftActions.handleSelectPublished,

@@ -110,6 +110,7 @@ function UploadModal(props: UploadModalProps) {
                         onAddMedia={modal.handleFilesAdded}
                         onSetPrimaryMedia={modal.handleSetPrimaryMedia}
                         onRemoveMedia={modal.handleRemoveMedia}
+                        onMoveMedia={modal.handleMoveMedia}
                         onSkipCrop={modal.handleSkipCrop}
                         onChangeImage={modal.handleChangeImage}
                         onEditImage={modal.handleEditImage}

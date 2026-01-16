@@ -543,6 +543,33 @@
     background: #000;
   }
 
+  .poster-media-nav {
+    @apply absolute inset-0 flex items-center justify-between px-2 opacity-0 transition-opacity pointer-events-none;
+  }
+
+  .poster-media-gallery:hover .poster-media-nav,
+  .poster-media-gallery:focus-within .poster-media-nav {
+    opacity: 1;
+  }
+
+  .poster-media-nav-button {
+    @apply pointer-events-auto rounded-full border border-border bg-bg-primary/70 text-fg-primary shadow-soft-sm transition-colors;
+    width: 30px;
+    height: 30px;
+  }
+
+  .poster-media-nav-button:hover {
+    @apply bg-bg-primary;
+  }
+
+  .poster-media-nav-button:disabled {
+    @apply opacity-40;
+  }
+
+  .poster-media-nav-icon {
+    @apply size-4;
+  }
+
   .poster-card-img {
     @apply w-full h-full;
     object-fit: cover;

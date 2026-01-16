@@ -14,6 +14,7 @@ interface StepUploadProps extends StepProps {
   onAddMedia: (files: File[]) => void;
   onSetPrimaryMedia: (mediaId: string) => void;
   onRemoveMedia: (mediaId: string) => void;
+  onMoveMedia: (mediaId: string, direction: 'backward' | 'forward') => void;
   onCancel?: () => void;
 }
 
@@ -104,7 +105,7 @@ function StepUpload(props: StepUploadProps) {
           <div class="space-y-4">
             <div class="grid grid-cols-3 gap-3">
               <For each={props.state.media}>
-                {(media) => (
+                {(media, index) => (
                   <div class="relative group border border-border bg-bg-tertiary rounded overflow-hidden">
                     <Show
                       when={media.mediaType === 'image'}
@@ -154,6 +155,39 @@ function StepUpload(props: StepUploadProps) {
                     >
                       {media.isPrimary ? 'Primary' : 'Set primary'}
                     </button>
+
+                    <div class="absolute bottom-2 left-2 flex gap-1">
+                      <button
+                        type="button"
+                        class="rounded bg-bg-primary/80 p-1 text-xs text-fg-primary hover:bg-bg-primary disabled:opacity-50 disabled:cursor-not-allowed"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          props.onMoveMedia(media.id, 'backward');
+                        }}
+                        aria-label="Move media left"
+                        disabled={index() === 0}
+                      >
+                        <svg class="size-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+                        </svg>
+                      </button>
+                      <button
+                        type="button"
+                        class="rounded bg-bg-primary/80 p-1 text-xs text-fg-primary hover:bg-bg-primary disabled:opacity-50 disabled:cursor-not-allowed"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          props.onMoveMedia(media.id, 'forward');
+                        }}
+                        aria-label="Move media right"
+                        disabled={index() === props.state.media.length - 1}
+                      >
+                        <svg class="size-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                        </svg>
+                      </button>
+                    </div>
                   </div>
                 )}
               </For>
