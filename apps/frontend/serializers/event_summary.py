@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 from datetime import datetime
 from typing import Any
 
@@ -27,9 +28,11 @@ def build_event_summary(
     rejection_details: str | None,
 ) -> EventSummary:
     """Build an EventSummary object from extracted search_blob fields."""
+    raw_title = fields["title"] or "Event"
+    title = html.unescape(str(raw_title))
     return EventSummary(
         poster_id=poster_id,
-        title=fields["title"] or "Event",
+        title=title,
         schedule=None,
         event_datetime=event_datetime,
         event_datetimes=event_datetimes,

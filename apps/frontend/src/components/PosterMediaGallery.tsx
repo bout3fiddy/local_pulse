@@ -15,6 +15,8 @@ const PREFETCH_ROOT_MARGIN = '240px';
 const PREFETCH_IDLE_TIMEOUT_MS = 2000;
 const PREFETCH_FALLBACK_DELAY_MS = 600;
 const SCROLL_DEBOUNCE_MS = 40;
+const AUTO_SCROLL_INTERVAL_MS = 4000;
+const AUTO_SCROLL_RESET_DELAY_MS = 250;
 
 function sortMedia(media: PosterMedia[]): PosterMedia[] {
   return [...media].sort((a, b) => {
@@ -35,15 +37,31 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
   });
   const [shouldLoadVideo, setShouldLoadVideo] = createSignal(false);
   const [activeIndex, setActiveIndex] = createSignal(0);
+  const [isPaused, setIsPaused] = createSignal(false);
+  const [hasUserInteracted, setHasUserInteracted] = createSignal(false);
+  const [isAutoScrolling, setIsAutoScrolling] = createSignal(false);
   let containerRef: HTMLDivElement | undefined;
   let trackRef: HTMLDivElement | undefined;
   let fallbackTimeout: ReturnType<typeof setTimeout> | null = null;
   let idleCallbackId: number | null = null;
   let observer: IntersectionObserver | null = null;
   let scrollTimeout: ReturnType<typeof setTimeout> | null = null;
+  let autoScrollInterval: ReturnType<typeof setInterval> | null = null;
+  let autoScrollResetTimeout: ReturnType<typeof setTimeout> | null = null;
 
   const hasVideo = createMemo(() => orderedMedia().some((item) => item.media_type === 'video'));
   const canNavigate = createMemo(() => Boolean(props.showNavigation) && mediaCount() > 1);
+  const allowAutoScroll = createMemo(() => mediaCount() > 1 && !hasVideo());
+
+  const shouldAutoScroll = () => {
+    if (!allowAutoScroll()) return false;
+    if (isPaused() || hasUserInteracted()) return false;
+    if (typeof window === 'undefined') return false;
+    if ('matchMedia' in window && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return false;
+    }
+    return true;
+  };
 
   const canPrefetch = () => {
     if (typeof window === 'undefined') {
@@ -74,6 +92,17 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
     }
   };
 
+  const clearAutoScrollTimers = () => {
+    if (autoScrollInterval) {
+      clearInterval(autoScrollInterval);
+      autoScrollInterval = null;
+    }
+    if (autoScrollResetTimeout) {
+      clearTimeout(autoScrollResetTimeout);
+      autoScrollResetTimeout = null;
+    }
+  };
+
   const updateActiveIndex = () => {
     if (!trackRef) return;
     const width = trackRef.clientWidth || 1;
@@ -82,7 +111,14 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
   };
 
   const handleScroll = () => {
-    if (!canNavigate()) return;
+    if (isAutoScrolling()) {
+      if (autoScrollResetTimeout) clearTimeout(autoScrollResetTimeout);
+      autoScrollResetTimeout = setTimeout(() => {
+        setIsAutoScrolling(false);
+      }, AUTO_SCROLL_RESET_DELAY_MS);
+    } else {
+      setHasUserInteracted(true);
+    }
     if (scrollTimeout) clearTimeout(scrollTimeout);
     scrollTimeout = setTimeout(updateActiveIndex, SCROLL_DEBOUNCE_MS);
   };
@@ -96,7 +132,20 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
   const moveBy = (delta: number) => {
     const next = activeIndex() + delta;
     if (next < 0 || next >= mediaCount()) return;
+    setHasUserInteracted(true);
     scrollToIndex(next);
+  };
+
+  const autoAdvance = () => {
+    const count = mediaCount();
+    if (count <= 1) return;
+    const nextIndex = activeIndex() >= count - 1 ? 0 : activeIndex() + 1;
+    setIsAutoScrolling(true);
+    scrollToIndex(nextIndex);
+    if (autoScrollResetTimeout) clearTimeout(autoScrollResetTimeout);
+    autoScrollResetTimeout = setTimeout(() => {
+      setIsAutoScrolling(false);
+    }, AUTO_SCROLL_RESET_DELAY_MS * 4);
   };
 
   const schedulePrefetch = () => {
@@ -146,12 +195,17 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
   });
 
   createEffect(() => {
-    if (!canNavigate()) return;
     const count = mediaCount();
     if (count === 0) return;
     if (activeIndex() >= count) {
       setActiveIndex(count - 1);
     }
+  });
+
+  createEffect(() => {
+    clearAutoScrollTimers();
+    if (!shouldAutoScroll()) return;
+    autoScrollInterval = setInterval(autoAdvance, AUTO_SCROLL_INTERVAL_MS);
   });
 
   onCleanup(() => {
@@ -162,11 +216,19 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
       clearTimeout(scrollTimeout);
       scrollTimeout = null;
     }
+    clearAutoScrollTimers();
     trackRef?.removeEventListener('scroll', handleScroll);
   });
 
   return (
-    <div ref={containerRef} class="poster-media-gallery">
+    <div
+      ref={containerRef}
+      class="poster-media-gallery"
+      onPointerEnter={() => setIsPaused(true)}
+      onPointerLeave={() => setIsPaused(false)}
+      onFocusIn={() => setIsPaused(true)}
+      onFocusOut={() => setIsPaused(false)}
+    >
       <Show
         when={orderedMedia().length > 0}
         fallback={
@@ -254,13 +316,25 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
               onClick={(event) => {
                 event.preventDefault();
                 event.stopPropagation();
+                setHasUserInteracted(true);
                 moveBy(-1);
               }}
               aria-label="Previous media"
               disabled={activeIndex() === 0}
             >
-              <svg class="poster-media-nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke-width="1.5"
+                stroke="currentColor"
+                class="size-6"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M15.75 19.5 8.25 12l7.5-7.5"
+                />
               </svg>
             </button>
             <button
@@ -269,13 +343,25 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
               onClick={(event) => {
                 event.preventDefault();
                 event.stopPropagation();
+                setHasUserInteracted(true);
                 moveBy(1);
               }}
               aria-label="Next media"
               disabled={activeIndex() >= mediaCount() - 1}
             >
-              <svg class="poster-media-nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke-width="1.5"
+                stroke="currentColor"
+                class="size-6"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="m8.25 4.5 7.5 7.5-7.5 7.5"
+                />
               </svg>
             </button>
           </div>

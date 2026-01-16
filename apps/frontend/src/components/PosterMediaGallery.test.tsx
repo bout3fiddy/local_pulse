@@ -63,7 +63,7 @@ describe('PosterMediaGallery', () => {
       },
     ];
 
-    const { container } = render(() => (
+    const { container, unmount } = render(() => (
       <PosterMediaGallery media={media} fallbackUrl="/fallback.jpg" title="Poster" />
     ));
 
@@ -124,6 +124,123 @@ describe('PosterMediaGallery', () => {
       window.matchMedia = originalMatchMedia;
     } else {
       delete (window as { matchMedia?: typeof window.matchMedia }).matchMedia;
+    }
+  });
+
+  it('auto-scrolls when media is images only', () => {
+    vi.useFakeTimers();
+    const originalScrollTo = HTMLElement.prototype.scrollTo;
+    Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
+      value: vi.fn(),
+      configurable: true,
+      writable: true,
+    });
+    const scrollToSpy = vi.spyOn(HTMLElement.prototype, 'scrollTo');
+
+    const media: PosterMedia[] = [
+      {
+        id: 'image-1',
+        poster_id: 'poster-1',
+        media_type: 'image',
+        storage_path: null,
+        preview_path: null,
+        sort_order: 0,
+        is_primary: true,
+        width: null,
+        height: null,
+        duration_seconds: null,
+        media_url: '/image-1.jpg',
+        preview_url: '/image-1.jpg',
+      },
+      {
+        id: 'image-2',
+        poster_id: 'poster-1',
+        media_type: 'image',
+        storage_path: null,
+        preview_path: null,
+        sort_order: 1,
+        is_primary: false,
+        width: null,
+        height: null,
+        duration_seconds: null,
+        media_url: '/image-2.jpg',
+        preview_url: '/image-2.jpg',
+      },
+    ];
+
+    const { container, unmount } = render(() => (
+      <PosterMediaGallery media={media} fallbackUrl="/fallback.jpg" title="Poster" />
+    ));
+
+    const track = container.querySelector('.poster-media-track');
+    if (track) {
+      Object.defineProperty(track, 'clientWidth', { value: 320, configurable: true });
+    }
+
+    vi.advanceTimersByTime(4100);
+    expect(scrollToSpy).toHaveBeenCalled();
+    unmount();
+    scrollToSpy.mockRestore();
+    if (originalScrollTo) {
+      HTMLElement.prototype.scrollTo = originalScrollTo;
+    } else {
+      delete (HTMLElement.prototype as { scrollTo?: typeof HTMLElement.prototype.scrollTo }).scrollTo;
+    }
+  });
+
+  it('does not auto-scroll when video is present', () => {
+    vi.useFakeTimers();
+    const originalScrollTo = HTMLElement.prototype.scrollTo;
+    Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
+      value: vi.fn(),
+      configurable: true,
+      writable: true,
+    });
+    const scrollToSpy = vi.spyOn(HTMLElement.prototype, 'scrollTo');
+
+    const media: PosterMedia[] = [
+      {
+        id: 'video-1',
+        poster_id: 'poster-1',
+        media_type: 'video',
+        storage_path: null,
+        preview_path: null,
+        sort_order: 0,
+        is_primary: true,
+        width: null,
+        height: null,
+        duration_seconds: null,
+        media_url: '/video.mp4',
+        preview_url: '/video.jpg',
+      },
+      {
+        id: 'image-1',
+        poster_id: 'poster-1',
+        media_type: 'image',
+        storage_path: null,
+        preview_path: null,
+        sort_order: 1,
+        is_primary: false,
+        width: null,
+        height: null,
+        duration_seconds: null,
+        media_url: '/image-1.jpg',
+        preview_url: '/image-1.jpg',
+      },
+    ];
+
+    const { unmount } = render(() => (
+      <PosterMediaGallery media={media} fallbackUrl="/fallback.jpg" title="Poster" />
+    ));
+
+    vi.advanceTimersByTime(4100);
+    expect(scrollToSpy).not.toHaveBeenCalled();
+    unmount();
+    scrollToSpy.mockRestore();
+    if (originalScrollTo) {
+      HTMLElement.prototype.scrollTo = originalScrollTo;
+    } else {
+      delete (HTMLElement.prototype as { scrollTo?: typeof HTMLElement.prototype.scrollTo }).scrollTo;
     }
   });
 });

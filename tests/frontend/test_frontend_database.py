@@ -360,6 +360,20 @@ def test_build_event_summary_from_row_skips_missing_title(db: Database) -> None:
     assert db._build_event_summary_from_row(row) is None
 
 
+def test_build_event_summary_from_row_unescapes_title(db: Database) -> None:
+    row = {
+        "poster_id": POSTER_ID,
+        "file_path": MOCK_FILE_PATH,
+        "search_blob": {"title": "Ruben &amp; Friends"},
+        "is_safe": True,
+    }
+
+    event = db._build_event_summary_from_row(row)
+
+    assert event is not None
+    assert event.title == "Ruben & Friends"
+
+
 @pytest.mark.asyncio
 async def test_search_events_returns_empty_in_visual_mode() -> None:
     database = Database()

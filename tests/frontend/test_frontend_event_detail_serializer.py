@@ -18,6 +18,8 @@ POSTER_ID = "poster-1"
 POSTER_ID_PLACEHOLDER = "poster-pending"
 POSTER_URL = "https://cdn.test/poster.jpg"
 EVENT_TITLE = "Test Event"
+ENCODED_TITLE = "Ruben &amp; Friends"
+DECODED_TITLE = "Ruben & Friends"
 VENUE_ADDRESS = "Main Street 1"
 EVENT_NAME = "Event Two"
 VENUE_NAME = "Main Hall"
@@ -92,6 +94,43 @@ def test_build_event_detail_from_search_blob_fields() -> None:
     assert detail.event.title == EVENT_TITLE
     assert detail.event.location == VENUE_ADDRESS
     assert detail.event.pricing == {"free": True}
+
+
+def test_build_event_detail_unescapes_title_from_search_blob() -> None:
+    poster_row = {
+        "poster_id": POSTER_ID,
+        "file_path": "posters/one.jpg",
+        "status": "compiled",
+        "poster_text": None,
+        "overall_theme": None,
+        "visual_style": None,
+        "atmosphere": None,
+        "target_audience": None,
+        "audience_tags": None,
+        "website_url": None,
+        "website_source": None,
+        "user_provided_urls": None,
+        "ticketing_url": None,
+        "enriched_at": None,
+        "uploaded_by": None,
+        "compiled_pulse_script": None,
+        "search_blob": {
+            "title": ENCODED_TITLE,
+            "venue_address": VENUE_ADDRESS,
+            "artists": ["DJ Test"],
+            "price": "free",
+            "is_recurring": False,
+        },
+    }
+
+    detail = build_event_detail_from_search_blob(
+        poster_row,
+        [],
+        poster_url=POSTER_URL,
+    )
+
+    assert detail is not None
+    assert detail.event.title == DECODED_TITLE
 
 
 def test_build_event_detail_from_search_blob_participants_fallback() -> None:
@@ -182,6 +221,53 @@ def test_build_event_detail_from_rows_fields() -> None:
     assert detail.event.location == "Utrecht"
     assert detail.event.event_datetimes is not None
     assert len(detail.event.event_datetimes) == 2
+
+
+def test_build_event_detail_unescapes_title_from_rows() -> None:
+    event_row = {
+        "poster_id": "poster-4",
+        "file_path": "posters/four.jpg",
+        "status": "compiled",
+        "event_id": "event-4",
+        "title": ENCODED_TITLE,
+        "description": "desc",
+        "schedule": None,
+        "event_datetime": TEST_DATETIME_TZ,
+        "event_datetimes": None,
+        "location": "Utrecht",
+        "performers": ["Band A"],
+        "pricing": {"details": "10"},
+        "event_page_url": "https://example.com",
+        "is_recurring": False,
+        "recurrence_pattern": None,
+        "is_multi_day": False,
+        "is_cancelled": False,
+        "is_sold_out": False,
+        "is_postponed": False,
+        "poster_text": None,
+        "overall_theme": None,
+        "visual_style": None,
+        "atmosphere": None,
+        "atmosphere_tags": None,
+        "target_audience": None,
+        "audience_tags": None,
+        "website_url": None,
+        "website_source": None,
+        "user_provided_urls": None,
+        "ticketing_url": None,
+        "enriched_at": None,
+        "uploaded_by": None,
+        "compiled_pulse_script": None,
+    }
+
+    detail = build_event_detail_from_rows(
+        event_row,
+        [],
+        poster_url="https://cdn.test/poster-4.jpg",
+    )
+
+    assert detail is not None
+    assert detail.event.title == DECODED_TITLE
 
 
 def test_build_event_detail_assigns_venue_and_performers() -> None:

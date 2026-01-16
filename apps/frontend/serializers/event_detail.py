@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 from datetime import datetime, timedelta
 from functools import lru_cache
 from typing import Any
@@ -317,9 +318,12 @@ def _build_event_from_search_blob(
         parsed_pricing = parse_raw_pricing(raw_price)
         pricing_value = parsed_pricing if parsed_pricing else None
 
+    raw_title = search_blob.get("title") or "Event"
+    title = html.unescape(str(raw_title))
+
     return Event(
         event_id=poster_id,
-        title=search_blob.get("title") or "Event",
+        title=title,
         description=None,
         schedule=None,
         event_datetime=event_datetime,
@@ -347,10 +351,11 @@ def _build_event_from_rows(event_row: asyncpg.Record) -> Event:
         event_datetimes = _normalize_event_datetimes(
             event_row.get("all_event_datetimes") or event_row.get("event_datetimes")
         )
+        title = html.unescape(str(event_row["title"]))
 
         return Event(
             event_id=str(event_row["event_id"]),
-            title=event_row["title"],
+            title=title,
             description=event_row.get("description"),
             schedule=event_row.get("schedule"),
             event_datetime=event_datetime,
