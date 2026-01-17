@@ -34,7 +34,12 @@ describe('supabase client', () => {
       supabase_url: 'https://supabase.test',
       supabase_anon_key: 'anon-key',
     });
-    goTrueClientMock.mockImplementation(() => ({ id: 'auth-client' }));
+    goTrueClientMock.mockImplementation(() => ({
+      id: 'auth-client',
+      initialize: vi.fn().mockResolvedValue({ error: null }),
+      getSession: vi.fn().mockResolvedValue({ data: { session: null }, error: null }),
+      setSession: vi.fn().mockResolvedValue({ data: { session: null, user: null }, error: null }),
+    }));
 
     const { initSupabase, getSupabase } = await loadSupabaseModule();
 
@@ -47,6 +52,7 @@ describe('supabase client', () => {
       expect.objectContaining({
         url: 'https://supabase.test/auth/v1',
         headers: { apikey: 'anon-key' },
+        storageKey: 'sb-supabase-auth-token',
       })
     );
     expect(cached).toBe(client);
@@ -66,12 +72,83 @@ describe('supabase client', () => {
     );
   });
 
+  it('restores the session from the pre-init hash when no session exists', async () => {
+    const originalHash = window.location.hash;
+    window.location.hash = '#access_token=access-123&refresh_token=refresh-456';
+
+    apiMock.get.mockResolvedValue({
+      supabase_url: 'https://supabase.test',
+      supabase_anon_key: 'anon-key',
+    });
+
+    const initialize = vi.fn().mockResolvedValue({ error: null });
+    const getSession = vi.fn().mockResolvedValue({ data: { session: null }, error: null });
+    const setSession = vi.fn().mockResolvedValue({ data: { session: null, user: null }, error: null });
+
+    goTrueClientMock.mockImplementation(() => ({
+      id: 'auth-client',
+      initialize,
+      getSession,
+      setSession,
+    }));
+
+    const { initSupabase } = await loadSupabaseModule();
+
+    await initSupabase();
+
+    expect(setSession).toHaveBeenCalledWith({
+      access_token: 'access-123',
+      refresh_token: 'refresh-456',
+    });
+
+    window.location.hash = originalHash;
+  });
+
+  it('restores the session from the bootstrap hash when location hash is cleared', async () => {
+    const originalHash = window.location.hash;
+    window.location.hash = '';
+    (window as Window & { __LP_AUTH_HASH__?: string }).__LP_AUTH_HASH__ =
+      '#access_token=access-abc&refresh_token=refresh-def';
+
+    apiMock.get.mockResolvedValue({
+      supabase_url: 'https://supabase.test',
+      supabase_anon_key: 'anon-key',
+    });
+
+    const initialize = vi.fn().mockResolvedValue({ error: null });
+    const getSession = vi.fn().mockResolvedValue({ data: { session: null }, error: null });
+    const setSession = vi.fn().mockResolvedValue({ data: { session: null, user: null }, error: null });
+
+    goTrueClientMock.mockImplementation(() => ({
+      id: 'auth-client',
+      initialize,
+      getSession,
+      setSession,
+    }));
+
+    const { initSupabase } = await loadSupabaseModule();
+
+    await initSupabase();
+
+    expect(setSession).toHaveBeenCalledWith({
+      access_token: 'access-abc',
+      refresh_token: 'refresh-def',
+    });
+
+    window.location.hash = originalHash;
+  });
+
   it('requires initialization before access', async () => {
     apiMock.get.mockResolvedValue({
       supabase_url: 'https://supabase.test',
       supabase_anon_key: 'anon-key',
     });
-    goTrueClientMock.mockImplementation(() => ({ id: 'auth-client' }));
+    goTrueClientMock.mockImplementation(() => ({
+      id: 'auth-client',
+      initialize: vi.fn().mockResolvedValue({ error: null }),
+      getSession: vi.fn().mockResolvedValue({ data: { session: null }, error: null }),
+      setSession: vi.fn().mockResolvedValue({ data: { session: null, user: null }, error: null }),
+    }));
 
     const { initSupabase, requireSupabase } = await loadSupabaseModule();
 
