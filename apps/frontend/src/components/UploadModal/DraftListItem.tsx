@@ -21,43 +21,48 @@ function DraftListItem(props: DraftListItemProps) {
     return `${props.draft.id}:${props.draft.updated_at ?? ''}:${props.draft.image_storage_path ?? ''}`;
   });
 
-  const [preview] = createResource(draftKey, async () => {
-    const draftId = props.draft.id;
-    if (!draftId) return null;
+  const [preview] = createResource(
+    draftKey,
+    async () => {
+      const draftId = props.draft.id;
+      if (!draftId) return null;
 
-    const selectPreview = (items: DraftMedia[]) => {
-      if (!items.length) return null;
-      const sorted = [...items].sort((a, b) => {
-        if (a.is_primary !== b.is_primary) {
-          return a.is_primary ? -1 : 1;
+      const selectPreview = (items: DraftMedia[]) => {
+        if (!items.length) return null;
+        const sorted = [...items].sort((a, b) => {
+          if (a.is_primary !== b.is_primary) {
+            return a.is_primary ? -1 : 1;
+          }
+          return (a.sort_order ?? 0) - (b.sort_order ?? 0);
+        });
+        const primary = sorted[0];
+        if (!primary) return null;
+        const url = primary.preview_url || primary.media_url;
+        if (!url) return null;
+        const previewIsImage = primary.media_type === 'image' || Boolean(primary.preview_url);
+        return { url, mediaType: primary.media_type, previewIsImage };
+      };
+
+      try {
+        const media = await fetchDraftMedia(draftId);
+        const selected = selectPreview(media);
+        if (selected) {
+          return selected;
         }
-        return (a.sort_order ?? 0) - (b.sort_order ?? 0);
-      });
-      const primary = sorted[0];
-      if (!primary) return null;
-      const url = primary.preview_url || primary.media_url;
-      if (!url) return null;
-      const previewIsImage = primary.media_type === 'image' || Boolean(primary.preview_url);
-      return { url, mediaType: primary.media_type, previewIsImage };
-    };
-
-    try {
-      const media = await fetchDraftMedia(draftId);
-      const selected = selectPreview(media);
-      if (selected) {
-        return selected;
+      } catch {
+        // Ignore media fetch errors and fall back to legacy image path.
       }
-    } catch {
-      // Ignore media fetch errors and fall back to legacy image path.
-    }
 
-    if (!props.draft.image_storage_path) {
-      return null;
-    }
+      if (!props.draft.image_storage_path) {
+        return null;
+      }
 
-    const url = await getDraftImageUrl(draftId);
-    return url ? { url, mediaType: 'image', previewIsImage: true } : null;
-  });
+      const url = await getDraftImageUrl(draftId);
+      return url ? { url, mediaType: 'image', previewIsImage: true } : null;
+    },
+    { initialValue: null }
+  );
+  const previewValue = () => preview.latest ?? null;
 
   const handleDeleteClick = (e: MouseEvent) => {
     e.stopPropagation();
@@ -115,7 +120,7 @@ function DraftListItem(props: DraftListItemProps) {
           }}
         >
           <Show
-            when={preview()}
+            when={previewValue()}
             fallback={
               <div class="w-full h-full flex items-center justify-center">
                 <svg
@@ -135,10 +140,10 @@ function DraftListItem(props: DraftListItemProps) {
             }
           >
             <Show
-              when={preview()?.previewIsImage}
+              when={previewValue()?.previewIsImage}
               fallback={
                 <video
-                  src={preview()?.url}
+                  src={previewValue()?.url}
                   class="w-full h-full object-cover"
                   muted
                   playsinline
@@ -146,7 +151,7 @@ function DraftListItem(props: DraftListItemProps) {
                 />
               }
             >
-              <img src={preview()!.url} alt="Draft" class="w-full h-full object-cover" />
+              <img src={previewValue()!.url} alt="Draft" class="w-full h-full object-cover" />
             </Show>
           </Show>
         </div>
