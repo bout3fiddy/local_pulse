@@ -21,6 +21,7 @@ export BASE_IMAGE="${REGISTRY}/base:python-3.11"
 # Service Names
 # =============================================================================
 export FRONTEND_SERVICE="frontend"
+export ADMIN_ANALYTICS_SERVICE="admin-analytics"
 export INGESTION_SERVICE="ingestion-api"
 export ENRICHMENT_SERVICE="enrichment-worker"
 export MODEL_SERVICE="model-service"
@@ -36,6 +37,7 @@ export STORAGE_DIR="${STORAGE_DIR:-/app/storage/posters}"
 # Service Accounts (dedicated per service for least privilege)
 # =============================================================================
 export FRONTEND_SA="${FRONTEND_SA:-frontend-sa@${PROJECT_ID}.iam.gserviceaccount.com}"
+export ADMIN_ANALYTICS_SA="${ADMIN_ANALYTICS_SA:-admin-analytics-sa@${PROJECT_ID}.iam.gserviceaccount.com}"
 export INGESTION_SA="${INGESTION_SA:-ingestion-sa@${PROJECT_ID}.iam.gserviceaccount.com}"
 export ENRICHMENT_SA="${ENRICHMENT_SA:-enrichment-sa@${PROJECT_ID}.iam.gserviceaccount.com}"
 export MODEL_SA="${MODEL_SA:-model-service-sa@${PROJECT_ID}.iam.gserviceaccount.com}"

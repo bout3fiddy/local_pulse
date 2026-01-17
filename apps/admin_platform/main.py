@@ -1,0 +1,112 @@
+"""Admin platform web application."""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Awaitable, Callable
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.responses import FileResponse, Response
+
+from apps.admin_platform.api import analytics_routes, auth_routes, health_routes
+from apps.admin_platform.config import get_settings
+from apps.admin_platform.database import db
+from apps.shared.fastapi_app import configure_logging
+from apps.shared.sentry_config import init_sentry
+
+
+class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    """Add security headers to admin responses."""
+
+    async def dispatch(
+        self,
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
+        response = await call_next(request)
+
+        connect_src = "'self' https://*.supabase.co http://localhost:* ws://localhost:*"
+        img_src = "'self' data: https: blob:"
+
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; "
+            "script-src 'self'; "
+            "style-src 'self' 'unsafe-inline'; "
+            f"img-src {img_src}; "
+            f"connect-src {connect_src}; "
+            "font-src 'self' data:;"
+        )
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "SAMEORIGIN"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["X-XSS-Protection"] = "1; mode=block"
+
+        return response
+
+
+configure_logging()
+logger = logging.getLogger(__name__)
+init_sentry(service_name="admin_platform")
+
+settings = get_settings()
+
+dist_dir = Path(settings.admin_analytics_dist_dir)
+ADMIN_ASSET_DIRS = ("assets", "fonts", "icons", "static")
+ADMIN_INDEX_FILENAME = "index.html"
+
+app = FastAPI(
+    title="Local Pulse Admin Platform",
+    description="Admin analytics for Local Pulse",
+    version="1.0.0",
+)
+
+app.add_middleware(SecurityHeadersMiddleware)
+
+app.include_router(auth_routes.router)
+app.include_router(analytics_routes.router)
+app.include_router(health_routes.router)
+
+if dist_dir.exists():
+    for asset_dir in ADMIN_ASSET_DIRS:
+        asset_path = dist_dir / asset_dir
+        if asset_path.exists():
+            app.mount(
+                f"/{asset_dir}", StaticFiles(directory=asset_path), name=f"{asset_dir}-assets"
+            )
+else:
+    logger.warning("Admin dist directory not found: %s", dist_dir)
+
+
+@app.on_event("startup")
+async def startup() -> None:
+    await db.connect()
+
+
+@app.on_event("shutdown")
+async def shutdown() -> None:
+    await db.disconnect()
+
+
+def _admin_file_response(file_path: Path) -> FileResponse:
+    if not file_path.is_file():
+        raise HTTPException(status_code=404, detail="Admin asset not found")
+    return FileResponse(file_path)
+
+
+@app.get("/", include_in_schema=False)
+async def admin_root() -> Response:
+    return _admin_file_response(dist_dir / ADMIN_INDEX_FILENAME)
+
+
+@app.get("/{full_path:path}", include_in_schema=False)
+async def admin_spa_fallback(full_path: str) -> Response:
+    if full_path.startswith("api/") or full_path == "api":
+        raise HTTPException(status_code=404, detail="Not found")
+
+    candidate = dist_dir / full_path
+    if candidate.is_file():
+        return FileResponse(candidate)
+    return _admin_file_response(dist_dir / ADMIN_INDEX_FILENAME)

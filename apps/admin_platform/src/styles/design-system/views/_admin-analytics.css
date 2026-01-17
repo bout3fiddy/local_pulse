@@ -1,0 +1,298 @@
+.admin-shell {
+  @apply min-h-screen bg-bg-primary text-fg-primary px-6 py-6 md:px-10;
+  background-image: radial-gradient(circle at top right, rgba(44, 117, 195, 0.12), transparent 55%),
+    linear-gradient(135deg, rgba(247, 242, 237, 0.8), rgba(255, 250, 245, 0.95));
+}
+
+.admin-header {
+  @apply flex flex-col gap-2 border-b border-border pb-5 mb-6;
+}
+
+.admin-header-kicker {
+  @apply text-xs uppercase tracking-[0.4em] text-fg-tertiary;
+}
+
+.admin-title {
+  @apply font-mono text-3xl uppercase tracking-wide;
+}
+
+.admin-subtitle {
+  @apply text-fg-tertiary text-sm max-w-2xl;
+}
+
+.admin-layout {
+  @apply grid gap-6 lg:grid-cols-[240px_minmax(0,1fr)];
+}
+
+.admin-sidebar {
+  @apply flex flex-col gap-6 lg:sticky lg:top-6;
+}
+
+.admin-user-card {
+  @apply rounded-2xl border border-border bg-bg-secondary/70 p-4 shadow-soft-sm flex flex-col gap-2;
+}
+
+.admin-user-label {
+  @apply text-xs uppercase tracking-widest text-fg-tertiary;
+}
+
+.admin-user-email {
+  @apply font-mono text-sm break-all;
+}
+
+.admin-button {
+  @apply inline-flex items-center justify-center rounded-full border border-border px-4 py-2 text-xs uppercase tracking-widest transition;
+}
+
+.admin-button--primary {
+  @apply bg-accent-blue text-white border-accent-blue hover:bg-accent-blue-hover;
+}
+
+.admin-button--ghost {
+  @apply text-fg-tertiary hover:text-fg-primary;
+}
+
+.admin-nav {
+  @apply flex flex-col gap-2;
+}
+
+.admin-nav-link {
+  @apply rounded-full border border-border px-4 py-2 text-xs uppercase tracking-widest text-fg-tertiary transition;
+}
+
+.admin-nav-link--active {
+  @apply border-accent-blue text-accent-blue bg-accent-blue-10;
+}
+
+.admin-content {
+  @apply flex flex-col gap-8;
+}
+
+.page-header {
+  @apply flex flex-col gap-3 md:flex-row md:items-end md:justify-between;
+}
+
+.page-title {
+  @apply font-mono text-2xl uppercase tracking-wide;
+}
+
+.page-subtitle {
+  @apply text-fg-tertiary text-sm max-w-2xl;
+}
+
+.page-actions {
+  @apply flex items-center gap-3;
+}
+
+.admin-grid {
+  @apply grid gap-4 md:gap-6;
+}
+
+.admin-kpi-grid {
+  @apply grid gap-4 md:grid-cols-2 xl:grid-cols-4;
+}
+
+.admin-panel-grid {
+  @apply grid gap-4 md:grid-cols-2;
+}
+
+.metric-card {
+  @apply rounded-2xl border border-border bg-bg-secondary/70 p-4 shadow-soft-sm;
+}
+
+.metric-label {
+  @apply text-fg-tertiary text-xs uppercase tracking-widest;
+}
+
+.metric-value {
+  @apply text-3xl font-mono mt-2;
+}
+
+.panel-card {
+  @apply rounded-2xl border border-border bg-bg-secondary/70 p-5 shadow-soft-sm;
+}
+
+.panel-header {
+  @apply flex items-center justify-between mb-4;
+}
+
+.panel-title {
+  @apply font-mono text-lg uppercase tracking-wide;
+}
+
+.panel-meta {
+  @apply text-fg-tertiary text-xs uppercase tracking-widest;
+}
+
+.line-chart {
+  @apply relative h-48 rounded-xl border border-border bg-bg-tertiary/60 overflow-hidden;
+}
+
+.line-chart__line {
+  @apply text-accent-blue;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  fill: none;
+}
+
+.line-chart__fill {
+  @apply text-accent-blue;
+}
+
+.line-chart__dot {
+  fill: currentColor;
+  stroke: var(--color-bg-primary);
+  stroke-width: 2;
+}
+
+.chart-empty {
+  @apply absolute inset-0 flex items-center justify-center text-fg-tertiary text-xs uppercase tracking-widest;
+}
+
+.table-card {
+  @apply rounded-2xl border border-border bg-bg-secondary/70 p-5 shadow-soft-sm;
+}
+
+.table {
+  @apply w-full text-sm border-collapse;
+}
+
+.table th {
+  @apply text-left text-fg-tertiary text-xs uppercase tracking-widest pb-2;
+}
+
+.table td {
+  @apply py-2 border-t border-border/60;
+}
+
+.table-query {
+  @apply flex flex-col gap-1;
+}
+
+.table-query span {
+  @apply truncate;
+}
+
+.table-bar {
+  @apply h-1 rounded-full bg-accent-blue-20;
+}
+
+.table-bar--accent {
+  @apply bg-accent-green-10;
+}
+
+.table-code {
+  @apply font-mono text-xs;
+}
+
+.badge {
+  @apply inline-flex items-center px-2 py-0.5 rounded-full text-xs uppercase tracking-widest border;
+}
+
+.badge--success {
+  @apply border-accent-green text-accent-green bg-accent-green-10;
+}
+
+.badge--warn {
+  @apply border-warning text-warning bg-warning-10;
+}
+
+.badge--info {
+  @apply border-accent-blue text-accent-blue bg-accent-blue-10;
+}
+
+.funnel-row {
+  @apply flex items-center justify-between py-2 border-t border-border/60;
+}
+
+.funnel-step {
+  @apply text-sm flex items-center justify-between gap-3;
+}
+
+.funnel-value {
+  @apply font-mono text-lg;
+}
+
+.funnel-rate {
+  @apply text-xs uppercase tracking-widest text-fg-tertiary;
+}
+
+.range-selector {
+  @apply flex flex-wrap items-center gap-3;
+}
+
+.range-label {
+  @apply text-xs uppercase tracking-widest text-fg-tertiary;
+}
+
+.range-options {
+  @apply flex items-center gap-2;
+}
+
+.range-pill {
+  @apply rounded-full border border-border px-3 py-1 text-xs uppercase tracking-widest text-fg-tertiary transition;
+}
+
+.range-pill--active {
+  @apply border-accent-blue text-accent-blue bg-accent-blue-10;
+}
+
+.panel-message {
+  @apply rounded-2xl border border-border bg-bg-secondary/70 p-5 shadow-soft-sm flex flex-col gap-2;
+}
+
+.panel-message__title {
+  @apply font-mono text-sm uppercase tracking-widest;
+}
+
+.panel-message__body {
+  @apply text-fg-tertiary text-sm;
+}
+
+.panel-message__action {
+  @apply pt-2;
+}
+
+.panel-message--info {
+  @apply border-border;
+}
+
+.panel-message--warn {
+  @apply border-warning/40;
+}
+
+.panel-message--error {
+  @apply border-accent-red/50;
+}
+
+.loading-block {
+  @apply rounded-2xl border border-border bg-bg-secondary/70 p-6 shadow-soft-sm flex items-center gap-3 text-sm text-fg-tertiary;
+}
+
+.loading-block__dot {
+  @apply h-2 w-2 rounded-full bg-accent-blue animate-pulse;
+}
+
+.login-shell {
+  @apply min-h-screen flex items-center justify-center bg-bg-primary px-6 py-12;
+}
+
+.login-card {
+  @apply w-full max-w-md rounded-3xl border border-border bg-bg-secondary/70 p-8 shadow-soft-sm flex flex-col gap-4 text-center;
+}
+
+.login-kicker {
+  @apply text-xs uppercase tracking-[0.4em] text-fg-tertiary;
+}
+
+.login-title {
+  @apply font-mono text-2xl uppercase tracking-wide;
+}
+
+.login-subtitle {
+  @apply text-fg-tertiary text-sm;
+}
+
+.login-note {
+  @apply text-xs uppercase tracking-widest text-fg-tertiary;
+}

@@ -58,6 +58,9 @@ DEFAULT_AVATAR_STORAGE_PREFIX = "avatars"
 DEFAULT_DRAFTS_BUCKET_NAME = "drafts"
 DEFAULT_SUPABASE_STORAGE_CACHE_CONTROL_SECONDS = 31_536_000
 DEFAULT_FRONTEND_DIST_DIR = "apps/frontend/dist"
+DEFAULT_ADMIN_ANALYTICS_DIST_DIR = "apps/admin_platform/dist"
+DEFAULT_ANALYTICS_PARQUET_PREFIX = "analytics"
+DEFAULT_ANALYTICS_PARQUET_LOCAL_DIR = os.path.join(tempfile.gettempdir(), "localpulse-analytics")
 DEFAULT_MAX_POSTER_MEDIA_FILES = 3
 DEFAULT_MAX_POSTER_VIDEO_FILES = 1
 DEFAULT_MAX_VIDEO_UPLOAD_BYTES = 50 * 1024 * 1024
@@ -113,6 +116,8 @@ DEFAULT_CONSENT_COOKIE_NAME = "localpulse_consent"
 DEFAULT_CONSENT_COOKIE_SAMESITE: Literal["lax", "strict", "none"] = "lax"
 DEFAULT_CONSENT_COOKIE_SECURE = True
 DEFAULT_CONSENT_COOKIE_PATH = "/"
+DEFAULT_ANALYTICS_TIMEZONE = "Europe/Amsterdam"
+DEFAULT_ANALYTICS_ADMIN_ALLOWLIST = "fiddyresearch@gmail.com"
 SECONDS_PER_MINUTE = 60
 MINUTES_PER_HOUR = 60
 HOURS_PER_DAY = 24
@@ -227,6 +232,11 @@ class Settings(BaseSettings):
         description="Filesystem path to built frontend assets (Vite dist).",
         validation_alias=AliasChoices("FRONTEND_DIST_DIR", "FRONTEND_DIST_PATH"),
     )
+    admin_analytics_dist_dir: str = Field(
+        DEFAULT_ADMIN_ANALYTICS_DIST_DIR,
+        description="Filesystem path to built admin analytics assets (Vite dist).",
+        validation_alias=AliasChoices("ADMIN_ANALYTICS_DIST_DIR", "ADMIN_ANALYTICS_DIST_PATH"),
+    )
 
     # ---------------------------------------------------------------------
     # Consent cookie configuration
@@ -266,6 +276,49 @@ class Settings(BaseSettings):
         min_length=1,
         validation_alias="CONSENT_COOKIE_PATH",
     )
+
+    # ---------------------------------------------------------------------
+    # Analytics platform settings
+    # ---------------------------------------------------------------------
+
+    analytics_parquet_bucket: str | None = Field(
+        default=None,
+        description="GCS bucket for analytics parquet exports.",
+        validation_alias=AliasChoices("ANALYTICS_PARQUET_BUCKET", "ANALYTICS_GCS_BUCKET"),
+    )
+    analytics_parquet_prefix: str = Field(
+        DEFAULT_ANALYTICS_PARQUET_PREFIX,
+        description="Prefix for analytics parquet objects.",
+        validation_alias=AliasChoices("ANALYTICS_PARQUET_PREFIX", "ANALYTICS_PREFIX"),
+    )
+    analytics_parquet_local_dir: str = Field(
+        DEFAULT_ANALYTICS_PARQUET_LOCAL_DIR,
+        description="Local directory for parquet exports/cache.",
+        validation_alias=AliasChoices("ANALYTICS_PARQUET_LOCAL_DIR", "ANALYTICS_LOCAL_DIR"),
+    )
+    analytics_use_parquet: bool = Field(
+        default=False,
+        description="Prefer parquet/duckdb for analytics queries when available.",
+        validation_alias=AliasChoices("ANALYTICS_USE_PARQUET", "USE_ANALYTICS_PARQUET"),
+    )
+    analytics_time_zone: str = Field(
+        DEFAULT_ANALYTICS_TIMEZONE,
+        description="Time zone for analytics display (compute in UTC).",
+        validation_alias=AliasChoices("ANALYTICS_TIMEZONE", "ANALYTICS_TIME_ZONE"),
+    )
+    analytics_admin_email_allowlist: str = Field(
+        DEFAULT_ANALYTICS_ADMIN_ALLOWLIST,
+        description="Comma-separated list of admin emails allowed to access analytics.",
+        validation_alias=AliasChoices("ANALYTICS_ADMIN_ALLOWLIST", "ADMIN_ANALYTICS_ALLOWLIST"),
+    )
+
+    @computed_field
+    @property
+    def analytics_admin_emails(self) -> list[str]:
+        emails = [
+            email.strip().lower() for email in self.analytics_admin_email_allowlist.split(",")
+        ]
+        return [email for email in emails if email]
 
     # ---------------------------------------------------------------------
     # External API endpoints

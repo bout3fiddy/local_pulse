@@ -1,13 +1,17 @@
 import { createRoot, createSignal } from 'solid-js';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { useReadyDrafts } from './useReadyDrafts';
+import { ApiError } from '@/lib/api';
+import { resetAuthErrorNotification } from '@/lib/api/authErrors';
 import { decrementModalCount, incrementModalCount, isModalOpen } from '@/stores/modal';
 
 const fetchDraftsMock = vi.fn();
 const getAccessTokenMock = vi.fn();
+const signOutMock = vi.fn();
 
 vi.mock('@/stores/auth', () => ({
   getAccessToken: () => getAccessTokenMock(),
+  signOut: () => signOutMock(),
 }));
 
 describe('useReadyDrafts', () => {
@@ -15,6 +19,8 @@ describe('useReadyDrafts', () => {
     vi.useFakeTimers();
     fetchDraftsMock.mockReset();
     getAccessTokenMock.mockReturnValue('token-123');
+    signOutMock.mockReset();
+    resetAuthErrorNotification();
     while (isModalOpen()) {
       decrementModalCount();
     }
@@ -134,5 +140,26 @@ describe('useReadyDrafts', () => {
     });
 
     decrementModalCount();
+  });
+
+  it('stops polling after an auth error', async () => {
+    fetchDraftsMock.mockRejectedValue(new ApiError('Unauthorized', 401));
+
+    await new Promise<void>((resolve) => {
+      createRoot(async (dispose) => {
+        const [auth] = createSignal(true);
+        useReadyDrafts(auth);
+        await flushMicrotasks();
+
+        expect(fetchDraftsMock).toHaveBeenCalledTimes(1);
+        vi.advanceTimersByTime(31000);
+        await flushMicrotasks();
+        expect(fetchDraftsMock).toHaveBeenCalledTimes(1);
+        expect(signOutMock).toHaveBeenCalled();
+
+        dispose();
+        resolve();
+      });
+    });
   });
 });

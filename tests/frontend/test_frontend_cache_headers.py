@@ -20,9 +20,14 @@ LOCAL_IMG_SRC_TOKEN = "http://127.0.0.1:*"
 LOCALHOST_IMG_SRC_TOKEN = "http://localhost:*"
 
 
-def test_static_asset_cache_control(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Static asset paths should include immutable Cache-Control headers."""
+def _build_frontend_client(
+    monkeypatch: pytest.MonkeyPatch, *, local_mode: bool = False
+) -> TestClient:
     monkeypatch.setenv("SUPABASE_DATABASE_URL", TEST_DATABASE_URL)
+    if local_mode:
+        monkeypatch.setenv("LOCAL_MODE", "true")
+    else:
+        monkeypatch.delenv("LOCAL_MODE", raising=False)
 
     sentry_stub: Any = SimpleNamespace(init=lambda *args, **kwargs: None)
     integration_stub: Any = SimpleNamespace(
@@ -46,7 +51,12 @@ def test_static_asset_cache_control(monkeypatch: pytest.MonkeyPatch) -> None:
 
     frontend_main = importlib.import_module("apps.frontend.main")
 
-    client = TestClient(frontend_main.app)
+    return TestClient(frontend_main.app)
+
+
+def test_static_asset_cache_control(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Static asset paths should include immutable Cache-Control headers."""
+    client = _build_frontend_client(monkeypatch)
     response = client.get(STATIC_ASSET_PATH)
 
     assert response.headers.get("Cache-Control") == route_constants.STATIC_CACHE_CONTROL
@@ -54,34 +64,19 @@ def test_static_asset_cache_control(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_csp_allows_local_images_in_local_mode(monkeypatch: pytest.MonkeyPatch) -> None:
     """LOCAL_MODE should allow http://localhost and http://127.0.0.1 image sources."""
-    monkeypatch.setenv("SUPABASE_DATABASE_URL", TEST_DATABASE_URL)
-    monkeypatch.setenv("LOCAL_MODE", "true")
-
-    sentry_stub: Any = SimpleNamespace(init=lambda *args, **kwargs: None)
-    integration_stub: Any = SimpleNamespace(
-        FastApiIntegration=lambda *args, **kwargs: object(),
-        StarletteIntegration=lambda *args, **kwargs: object(),
-        LoggingIntegration=lambda *args, **kwargs: object(),
-    )
-    monkeypatch.setitem(sys.modules, "sentry_sdk", sentry_stub)
-    monkeypatch.setitem(sys.modules, "sentry_sdk.integrations.fastapi", integration_stub)
-    monkeypatch.setitem(sys.modules, "sentry_sdk.integrations.starlette", integration_stub)
-    monkeypatch.setitem(sys.modules, "sentry_sdk.integrations.logging", integration_stub)
-
-    modules_to_reload = [
-        "apps.shared.sentry_config",
-        "apps.shared.fastapi_app",
-        "apps.frontend.main",
-    ]
-    for mod in modules_to_reload:
-        if mod in sys.modules:
-            monkeypatch.delitem(sys.modules, mod)
-
-    frontend_main = importlib.import_module("apps.frontend.main")
-
-    client = TestClient(frontend_main.app)
+    client = _build_frontend_client(monkeypatch, local_mode=True)
     response = client.get(STATIC_ASSET_PATH)
 
     csp_header = response.headers.get("Content-Security-Policy", "")
     assert LOCAL_IMG_SRC_TOKEN in csp_header
     assert LOCALHOST_IMG_SRC_TOKEN in csp_header
+
+
+def test_csp_allows_media_blobs(monkeypatch: pytest.MonkeyPatch) -> None:
+    """CSP should allow blob media sources for video previews."""
+    client = _build_frontend_client(monkeypatch)
+    response = client.get(STATIC_ASSET_PATH)
+
+    csp_header = response.headers.get("Content-Security-Policy", "")
+    assert "media-src" in csp_header
+    assert "blob:" in csp_header

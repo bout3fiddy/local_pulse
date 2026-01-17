@@ -5,7 +5,7 @@ Last updated: 2026-01-07
 ## Overview
 - Deployment target: Google Cloud Run (managed)
 - Container registry: Artifact Registry (Docker, europe-west1)
-- Services: frontend, ingestion API, enrichment worker, model service
+- Services: frontend, admin analytics, ingestion API, enrichment worker, model service
 - Secrets: Google Secret Manager (per-service)
 - Storage: Google Cloud Storage bucket for posters; Supabase storage bucket name configured
 - Database: Supabase (external) referenced via secrets
@@ -28,6 +28,7 @@ Defaults:
 
 Service accounts (per-service, with fallback to default compute SA if missing):
 - frontend-sa@${PROJECT_ID}.iam.gserviceaccount.com
+- admin-analytics-sa@${PROJECT_ID}.iam.gserviceaccount.com
 - ingestion-sa@${PROJECT_ID}.iam.gserviceaccount.com
 - enrichment-sa@${PROJECT_ID}.iam.gserviceaccount.com
 - model-service-sa@${PROJECT_ID}.iam.gserviceaccount.com
@@ -47,6 +48,7 @@ Service accounts (per-service, with fallback to default compute SA if missing):
 7) Deploy services with the unified script:
    - `./deploy-to-gcp.sh --all`
    - `./deploy-to-gcp.sh --frontend`
+   - `./deploy-to-gcp.sh --admin-analytics`
    - `./deploy-to-gcp.sh --ingestion`
    - `./deploy-to-gcp.sh --enrichment`
    - `./deploy-to-gcp.sh --model-service`
@@ -72,6 +74,7 @@ Service accounts (per-service, with fallback to default compute SA if missing):
 
 ### Service Images
 - Frontend: `deploy/Dockerfile.frontend` (inherits base)
+- Admin analytics: `deploy/Dockerfile.admin_analytics` (inherits base)
 - Ingestion: `deploy/Dockerfile.ingestion` (inherits base)
 - Enrichment: `deploy/Dockerfile.enrichment` (inherits base)
 - Model service: `deploy/Dockerfile.model_service` (separate multi-stage build with ML deps)
@@ -94,6 +97,27 @@ All service images are built with `docker buildx --platform linux/amd64` and pus
   - SUPABASE_SECRET_KEY
   - SENTRY_DSN
 - Notes: Authentication is enforced at the application level (frontend gating); Cloud Run ingress is public by design here.
+
+### Admin Analytics
+- Deploy script: `deploy/admin_analytics.sh`
+- Service name: admin-analytics
+- Auth: public (`--allow-unauthenticated`), gated by Supabase Auth allowlist
+- Resources: 1 vCPU, 512Mi, concurrency 50
+- Scaling: min 0, max 5
+- Env vars:
+  - ADMIN_ANALYTICS_DIST_DIR
+  - ANALYTICS_PARQUET_BUCKET
+  - ANALYTICS_PARQUET_PREFIX
+  - ANALYTICS_PARQUET_LOCAL_DIR
+  - ANALYTICS_USE_PARQUET
+  - ANALYTICS_TIMEZONE
+  - ANALYTICS_ADMIN_ALLOWLIST
+- Secrets:
+  - SUPABASE_DATABASE_URL
+  - SUPABASE_URL
+  - SUPABASE_PUBLISHABLE_KEY
+  - SUPABASE_SECRET_KEY
+  - SENTRY_DSN
 
 ### Ingestion API
 - Deploy script: `deploy/ingestion.sh`
@@ -158,6 +182,7 @@ All service images are built with `docker buildx --platform linux/amd64` and pus
 ## Secrets and Environment Variables
 Required secrets in Secret Manager (by service):
 - Frontend: SUPABASE_DATABASE_URL, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY, SENTRY_DSN
+- Admin analytics: SUPABASE_DATABASE_URL, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY, SENTRY_DSN
 - Ingestion: SUPABASE_DATABASE_URL, SUPABASE_URL, SUPABASE_SECRET_KEY, OPENROUTER_API_KEY, WHITELIST_USERS, MODEL_SERVICE_URL, SENTRY_DSN
 - Enrichment: SUPABASE_DATABASE_URL, BATCH_SIZE, OPENROUTER_API_KEY, GOOGLE_PLACES_API_KEY, SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET, SOUNDCLOUD_CLIENT_ID, SOUNDCLOUD_CLIENT_SECRET, TEXT_MODEL, SCRAPER_MODEL, MULTIMODAL_MODEL (or legacy alias VISION_MODEL), SENTRY_DSN
 - Model service: SUPABASE_DATABASE_URL, SENTRY_DSN

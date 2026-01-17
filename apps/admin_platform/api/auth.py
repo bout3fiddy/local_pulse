@@ -1,0 +1,28 @@
+"""Admin auth dependencies."""
+
+from __future__ import annotations
+
+import logging
+
+from fastapi import Header, HTTPException
+
+from apps.shared.auth import get_current_user
+from apps.shared.settings import settings
+
+logger = logging.getLogger(__name__)
+
+
+async def require_admin_user(
+    authorization: str | None = Header(None, alias="Authorization"),
+) -> dict:
+    user = await get_current_user(authorization)
+    email = str(user.get("email") or "").lower().strip()
+
+    if settings.local_mode and settings.auth_bypass:
+        return user
+
+    if not email or email not in settings.analytics_admin_emails:
+        logger.warning("Admin access denied for email=%s", email)
+        raise HTTPException(status_code=403, detail="Admin access required")
+
+    return user

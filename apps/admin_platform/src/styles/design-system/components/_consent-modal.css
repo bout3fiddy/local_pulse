@@ -1,0 +1,269 @@
+@layer components {
+  /* ==========================================
+     CONSENT MODAL ACTIONS (Footer)
+     Match onboarding-actions pattern with proper
+     padding, border-top, and button alignment
+     ========================================== */
+  .consent-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 16px 20px;
+    border-top: 1px solid var(--color-border);
+  }
+
+  .consent-actions-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .consent-delete-btn {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-error, #dc2626);
+    background: none;
+    border: none;
+    padding: 8px 0;
+    cursor: pointer;
+    transition: opacity 0.15s ease;
+  }
+
+  .consent-delete-btn:hover {
+    opacity: 0.7;
+  }
+
+  .consent-delete-btn:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+
+  /* ==========================================
+     CONSENT MODAL BODY
+     Matches BaseModal px-5 (20px) padding
+     ========================================== */
+  .consent-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    padding: 0 20px 8px;
+  }
+
+  /* ==========================================
+     CONSENT ROW (Each preference item)
+     ========================================== */
+  .consent-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 16px 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .consent-row:first-child {
+    padding-top: 8px;
+  }
+
+  .consent-row:last-child {
+    border-bottom: none;
+    padding-bottom: 8px;
+  }
+
+  /* ==========================================
+     CONSENT ROW CONTENT
+     ========================================== */
+  .consent-row-content {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .consent-title {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--color-fg-primary);
+    margin-bottom: 6px;
+  }
+
+  .consent-description {
+    font-size: 0.85rem;
+    line-height: 1.5;
+    color: var(--color-fg-tertiary);
+  }
+
+  /* ==========================================
+     CHECKBOX STYLING
+     Larger touch target, proper alignment,
+     focus states for accessibility
+     ========================================== */
+  .consent-row input[type='checkbox'] {
+    flex-shrink: 0;
+    width: 24px;
+    height: 24px;
+    margin-top: 0;
+    accent-color: var(--color-control-accent);
+    cursor: pointer;
+    border-radius: 4px;
+  }
+
+  .consent-row input[type='checkbox']:disabled {
+    cursor: not-allowed;
+    opacity: 0.7;
+  }
+
+  .consent-row input[type='checkbox']:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .consent-row input[type='radio'] {
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    margin-top: 2px;
+    accent-color: var(--color-control-accent);
+    cursor: pointer;
+  }
+
+  .consent-row input[type='radio']:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .consent-options {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 12px;
+  }
+
+  .consent-option {
+    display: grid;
+    grid-template-columns: 20px 1fr;
+    gap: 12px;
+    align-items: start;
+    cursor: pointer;
+  }
+
+  .consent-option-label {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--color-fg-primary);
+  }
+
+  .consent-option-help {
+    grid-column: 2;
+    font-size: 0.8rem;
+    line-height: 1.4;
+    color: var(--color-fg-tertiary);
+    margin-top: 2px;
+  }
+
+
+  /* ==========================================
+     RESPONSIVE: TABLET (< 768px)
+     ========================================== */
+  @media (max-width: 768px) {
+    .consent-body {
+      padding: 0 16px 8px;
+    }
+
+    .consent-actions {
+      padding: 16px;
+    }
+
+    .consent-row {
+      gap: 16px;
+    }
+  }
+
+  /* ==========================================
+     RESPONSIVE: MOBILE (< 640px)
+     Stack content and buttons vertically
+     ========================================== */
+  @media (max-width: 640px) {
+    /* Stack checkbox below text on narrow screens */
+    .consent-row {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 12px;
+      padding: 14px 0;
+    }
+
+    /* Checkbox aligned left on its own row */
+    .consent-row input[type='checkbox'] {
+      align-self: flex-start;
+    }
+
+    /* Footer: Stack buttons vertically */
+    .consent-actions {
+      flex-direction: column-reverse; /* Primary action at bottom (thumb zone) */
+      align-items: stretch;
+      gap: 10px;
+      padding: 14px 16px;
+    }
+
+    /* Full-width buttons on mobile */
+    .consent-actions > button {
+      width: 100%;
+      justify-content: center;
+    }
+
+    /* Adjust text sizes */
+    .consent-title {
+      font-size: 0.7rem;
+    }
+
+    .consent-description {
+      font-size: 0.8rem;
+    }
+
+    .consent-option {
+      grid-template-columns: 20px 1fr;
+    }
+  }
+
+  /* ==========================================
+     RESPONSIVE: VERY SMALL SCREENS (< 380px)
+     ========================================== */
+  @media (max-width: 380px) {
+    .consent-body {
+      padding: 0 12px 6px;
+    }
+
+    .consent-actions {
+      padding: 12px;
+      gap: 8px;
+    }
+
+    .consent-row {
+      padding: 12px 0;
+    }
+
+    .consent-title {
+      font-size: 0.65rem;
+      letter-spacing: 0.08em;
+    }
+
+    .consent-description {
+      font-size: 0.75rem;
+    }
+  }
+
+  /* ==========================================
+     REDUCED MOTION
+     ========================================== */
+  @media (prefers-reduced-motion: reduce) {
+    .consent-row input[type='checkbox'],
+    .consent-actions > button {
+      transition: none;
+    }
+  }
+}
