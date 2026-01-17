@@ -28,6 +28,7 @@ interface LandingEventsSectionProps {
   activeTab?: FilterTab;
   onTabChange?: (tab: FilterTab) => void;
   eventTypeTabs?: EventTypeTab[];
+  activePosterId?: string | null;
 }
 
 const SearchMessage: Component<{ message: string }> = (props) => (
@@ -81,6 +82,7 @@ const LandingEventsSection: Component<LandingEventsSectionProps> = (props) => (
               onEventHover={props.onEventHover}
               overlayLoading={props.searchActive && props.searchLoading}
               animate={props.searchAnimating}
+              activePosterId={props.activePosterId}
             />
           </Show>
         )}

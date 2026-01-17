@@ -123,6 +123,7 @@ function Landing() {
   });
 
   const { expandedEvent, handleEventClick, handleCloseExpansion } = useEventExpansion(events);
+  const activePosterId = createMemo(() => expandedEvent()?.poster_id ?? null);
 
   useEventPrefetch({
     events,
@@ -356,6 +357,7 @@ function Landing() {
           activeTab={activeTab()}
           onTabChange={setActiveTab}
           eventTypeTabs={topEventTypeTabs()}
+          activePosterId={activePosterId()}
         />
       </main>
 
