@@ -13,6 +13,7 @@ from apps.admin_platform.analytics_platform.services.analytics_query_service imp
 from apps.admin_platform.analytics_platform.services.parquet_query_service import (
     ParquetAnalyticsQueryService,
 )
+from apps.admin_platform.analytics_platform.services.sync_service import AnalyticsSyncService
 from apps.shared.database import DatabasePool
 from apps.shared.settings import settings
 
@@ -26,6 +27,7 @@ class AnalyticsDatabase:
         self.pool: asyncpg.Pool | None = None
         self._db_pool_manager: DatabasePool | None = None
         self._analytics_service: AnalyticsQueryService | ParquetAnalyticsQueryService | None = None
+        self._sync_service: AnalyticsSyncService | None = None
 
     async def connect(self) -> None:
         if not settings.supabase_database_url:
@@ -41,6 +43,7 @@ class AnalyticsDatabase:
         await self._db_pool_manager.initialize()
         self.pool = self._db_pool_manager.pool
         self._analytics_service = AnalyticsQueryService(self.pool)
+        self._sync_service = AnalyticsSyncService(self.pool)
 
         if settings.analytics_use_parquet:
             parquet_root = Path(settings.analytics_parquet_local_dir)
@@ -61,11 +64,17 @@ class AnalyticsDatabase:
             self._db_pool_manager = None
         self.pool = None
         self._analytics_service = None
+        self._sync_service = None
 
     def analytics(self) -> AnalyticsQueryService | ParquetAnalyticsQueryService:
         if not self._analytics_service:
             raise RuntimeError("Analytics service not initialized")
         return self._analytics_service
+
+    def sync(self) -> AnalyticsSyncService:
+        if not self._sync_service:
+            raise RuntimeError("Analytics sync service not initialized")
+        return self._sync_service
 
 
 db = AnalyticsDatabase()

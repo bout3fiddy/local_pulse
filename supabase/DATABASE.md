@@ -127,6 +127,10 @@ USER UPLOADS POSTER IMAGE
 | `entity_cache` | Cached entity lookups | enrichment | enrichment |
 | `event_types_registry` | Event type definitions | enrichment | enrichment |
 | `search_telemetry` | Product analytics (admin-only) | frontend | admin |
+| `telemetry_rollup_daily` | Daily telemetry rollups (admin-only) | analytics rollup job | admin |
+| `telemetry_rollup_top_queries_daily` | Top queries rollups (admin-only) | analytics rollup job | admin |
+| `telemetry_rollup_top_posters_weekly` | Top posters rollups (admin-only) | analytics rollup job | admin |
+| `telemetry_sync_state` | Analytics sync state (admin-only) | admin analytics service | admin |
 | `consent_records` | Consent audit trail (admin-only) | frontend | admin |
 
 ### Foreign Key Relationships
@@ -460,6 +464,110 @@ user_profiles (id)
 
 ---
 
+### `telemetry_rollup_daily`
+
+> **Daily telemetry rollups (admin-only).** Aggregated counts for dashboards.
+
+**Written by:**
+- Admin analytics sync (`apps/admin_platform`) or `scripts/analytics/run_rollups.py`
+
+**Read by:**
+- Admin analytics API (service role)
+
+**Columns:**
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `day` | DATE (PK) | UTC day for rollup |
+| `active_users` | INTEGER | Distinct anon users per day |
+| `searches` | INTEGER | Total searches per day |
+| `views` | INTEGER | Total poster views per day |
+| `likes` | INTEGER | Total likes per day |
+| `uploads_completed` | INTEGER | Upload completions per day |
+| `auth_completed` | INTEGER | Auth completions per day |
+| `zero_result_searches` | INTEGER | Searches with zero results |
+| `total_searches` | INTEGER | Total searches per day |
+| `created_at` | TIMESTAMPTZ | Row creation timestamp |
+| `updated_at` | TIMESTAMPTZ | Row update timestamp |
+
+---
+
+### `telemetry_rollup_top_queries_daily`
+
+> **Top queries per day (admin-only).** Bounded to top N queries per day.
+
+**Written by:**
+- Admin analytics sync (`apps/admin_platform`) or `scripts/analytics/run_rollups.py`
+
+**Read by:**
+- Admin analytics API (service role)
+
+**Columns:**
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `day` | DATE | UTC day |
+| `query` | TEXT | Search query |
+| `search_count` | INTEGER | Total searches for query |
+| `unique_searchers` | INTEGER | Distinct anon users |
+| `created_at` | TIMESTAMPTZ | Row creation timestamp |
+
+**Primary key:** `(day, query)`
+
+---
+
+### `telemetry_rollup_top_posters_weekly`
+
+> **Top posters per week (admin-only).** Bounded to top N posters per week.
+
+**Written by:**
+- Admin analytics sync (`apps/admin_platform`) or `scripts/analytics/run_rollups.py`
+
+**Read by:**
+- Admin analytics API (service role)
+
+**Columns:**
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `week_start` | DATE | Monday UTC week start |
+| `poster_id` | TEXT | Poster identifier |
+| `views` | INTEGER | Total views |
+| `likes` | INTEGER | Total likes |
+| `unique_viewers` | INTEGER | Distinct anon viewers |
+| `created_at` | TIMESTAMPTZ | Row creation timestamp |
+
+**Primary key:** `(week_start, poster_id)`
+
+---
+
+### `telemetry_sync_state`
+
+> **Analytics sync status (admin-only).** Tracks the last dashboard-triggered sync run.
+
+**Written by:**
+- `apps/admin_platform` sync endpoints
+
+**Read by:**
+- Admin analytics UI (status banner)
+
+**Columns:**
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | INTEGER (PK) | Singleton row (always `1`) |
+| `status` | TEXT | `idle`, `running`, `success`, `failed` |
+| `started_at` | TIMESTAMPTZ | Sync start timestamp |
+| `finished_at` | TIMESTAMPTZ | Sync finish timestamp |
+| `last_success_at` | TIMESTAMPTZ | Last successful sync timestamp |
+| `requested_by` | TEXT | Admin email who triggered sync |
+| `error_message` | TEXT | Error message (if failed) |
+| `rollup_result` | JSONB | Rollup job stats |
+| `parquet_result` | JSONB | Parquet export stats |
+| `updated_at` | TIMESTAMPTZ | Last update timestamp |
+
+---
+
 ### `consent_records`
 
 > **Consent audit trail (admin-only).** Stores consent decisions for compliance.
@@ -623,6 +731,10 @@ Users can only access their own data:
 
 These tables have RLS enabled but no public policies; service_role access only:
 - `search_telemetry`
+- `telemetry_rollup_daily`
+- `telemetry_rollup_top_queries_daily`
+- `telemetry_rollup_top_posters_weekly`
+- `telemetry_sync_state`
 - `consent_records`
 
 **Example Policy:**
@@ -647,7 +759,11 @@ CREATE POLICY "Users can view own drafts" ON poster_drafts
 | `event_likes` | Forever | User can unlike |
 | `user_profiles` | Forever | User-managed profile updates |
 | `api_call_metrics` | Forever | Could add archival |
-| `search_telemetry` | 12 months (raw) | Scheduled purge + manual deletion |
+| `search_telemetry` | 30 days (raw) | Scheduled purge + manual deletion |
+| `telemetry_rollup_daily` | 12 months | Dashboard sync refresh |
+| `telemetry_rollup_top_queries_daily` | 12 months | Dashboard sync refresh |
+| `telemetry_rollup_top_posters_weekly` | 12 months | Dashboard sync refresh |
+| `telemetry_sync_state` | Latest only | Overwritten on each sync |
 | `consent_records` | Forever (audit) | Manual deletion only |
 | `entity_cache` | Refreshed periodically | Based on `last_enriched_at` |
 

@@ -4,20 +4,25 @@ import MetricCard from '@/components/MetricCard';
 import PageHeader from '@/components/PageHeader';
 import PanelMessage from '@/components/PanelMessage';
 import RangeSelector from '@/components/RangeSelector';
+import SyncStatus from '@/components/SyncStatus';
 import LoadingBlock from '@/components/LoadingBlock';
 import { fetchFunnels } from '@/lib/analytics';
+import { analyticsSyncState } from '@/stores/analyticsSync';
 import { formatError } from '@/utils/errors';
 import { formatCompactNumber, formatPercentValue } from '@/utils/format';
 
 const RANGE_OPTIONS = [
   { label: '7D', value: 7 },
   { label: '30D', value: 30 },
-  { label: '90D', value: 90 },
 ];
 
 export default function FunnelsPage() {
   const [range, setRange] = createSignal(30);
-  const [funnels] = createResource(range, fetchFunnels);
+  const sync = analyticsSyncState();
+  const [funnels] = createResource(
+    () => ({ days: range(), sync: sync.syncKey() }),
+    ({ days }) => fetchFunnels(days)
+  );
 
   const searchFunnel = createMemo(() => funnels()?.search_view_like ?? null);
   const uploadFunnel = createMemo(() => funnels()?.upload ?? null);
@@ -40,12 +45,15 @@ export default function FunnelsPage() {
         title="Funnels"
         subtitle="Step-by-step drop-off for the key product journeys."
         actions={
-          <RangeSelector
-            label="Window"
-            value={range()}
-            options={RANGE_OPTIONS}
-            onChange={(value) => setRange(value)}
-          />
+          <>
+            <SyncStatus />
+            <RangeSelector
+              label="Window"
+              value={range()}
+              options={RANGE_OPTIONS}
+              onChange={(value) => setRange(value)}
+            />
+          </>
         }
       />
 
@@ -75,21 +83,25 @@ export default function FunnelsPage() {
                   label="Search -> Like"
                   value={formatPercentValue(searchConversion())}
                   meta="Overall conversion"
+                  tone="primary"
                 />
                 <MetricCard
                   label="Upload Completion"
                   value={formatPercentValue(uploadConversion())}
                   meta="Started -> completed"
+                  tone="green"
                 />
                 <MetricCard
                   label="Searches"
                   value={formatCompactNumber(searchFunnel()?.searched ?? 0)}
                   meta={`Total ${range()} days`}
+                  tone="blue"
                 />
                 <MetricCard
                   label="Uploads Started"
                   value={formatCompactNumber(uploadFunnel()?.started ?? 0)}
                   meta={`Total ${range()} days`}
+                  tone="cyan"
                 />
               </div>
 

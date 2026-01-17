@@ -4,8 +4,10 @@ import MetricCard from '@/components/MetricCard';
 import PageHeader from '@/components/PageHeader';
 import PanelMessage from '@/components/PanelMessage';
 import RangeSelector from '@/components/RangeSelector';
+import SyncStatus from '@/components/SyncStatus';
 import LoadingBlock from '@/components/LoadingBlock';
 import { fetchSearchQuality } from '@/lib/analytics';
+import { analyticsSyncState } from '@/stores/analyticsSync';
 import { formatDayLabel } from '@/utils/date';
 import { formatError } from '@/utils/errors';
 import { formatCompactNumber, formatNumber, formatPercentValue } from '@/utils/format';
@@ -13,12 +15,15 @@ import { formatCompactNumber, formatNumber, formatPercentValue } from '@/utils/f
 const RANGE_OPTIONS = [
   { label: '7D', value: 7 },
   { label: '30D', value: 30 },
-  { label: '90D', value: 90 },
 ];
 
 export default function SearchQualityPage() {
   const [range, setRange] = createSignal(30);
-  const [quality] = createResource(range, fetchSearchQuality);
+  const sync = analyticsSyncState();
+  const [quality] = createResource(
+    () => ({ days: range(), sync: sync.syncKey() }),
+    ({ days }) => fetchSearchQuality(days)
+  );
 
   const daily = createMemo(() => quality()?.daily ?? []);
   const zeroRatePoints = createMemo(() =>
@@ -57,12 +62,15 @@ export default function SearchQualityPage() {
         title="Search Quality"
         subtitle="Zero-result trends and the phrases users are searching for."
         actions={
-          <RangeSelector
-            label="Window"
-            value={range()}
-            options={RANGE_OPTIONS}
-            onChange={(value) => setRange(value)}
-          />
+          <>
+            <SyncStatus />
+            <RangeSelector
+              label="Window"
+              value={range()}
+              options={RANGE_OPTIONS}
+              onChange={(value) => setRange(value)}
+            />
+          </>
         }
       />
 
@@ -92,21 +100,25 @@ export default function SearchQualityPage() {
                   label="Zero-Result Rate"
                   value={formatPercentValue(lastSevenAvg())}
                   meta="7-day average"
+                  tone="red"
                 />
                 <MetricCard
                   label="Total Searches"
                   value={formatCompactNumber(daily().reduce((sum, row) => sum + (row.total_searches ?? 0), 0))}
                   meta={`Total ${range()} days`}
+                  tone="blue"
                 />
                 <MetricCard
                   label="Latest Searches"
                   value={formatCompactNumber(daily().length ? daily()[daily().length - 1].total_searches : 0)}
                   meta="Most recent day"
+                  tone="primary"
                 />
                 <MetricCard
                   label="Zero Results"
                   value={formatCompactNumber(daily().reduce((sum, row) => sum + (row.zero_result_searches ?? 0), 0))}
                   meta={`Total ${range()} days`}
+                  tone="cyan"
                 />
               </div>
 
@@ -116,14 +128,14 @@ export default function SearchQualityPage() {
                     <h3 class="panel-title">Zero-Result Rate</h3>
                     <span class="panel-meta">Percent of searches with no results</span>
                   </div>
-                  <LineChart points={zeroRatePoints()} />
+                  <LineChart points={zeroRatePoints()} tone="red" />
                 </div>
                 <div class="panel-card">
                   <div class="panel-header">
                     <h3 class="panel-title">Search Volume</h3>
                     <span class="panel-meta">Searches per day</span>
                   </div>
-                  <LineChart points={searchPoints()} />
+                  <LineChart points={searchPoints()} tone="blue" />
                 </div>
               </div>
             </>

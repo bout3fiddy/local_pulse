@@ -61,6 +61,14 @@ DEFAULT_FRONTEND_DIST_DIR = "apps/frontend/dist"
 DEFAULT_ADMIN_ANALYTICS_DIST_DIR = "apps/admin_platform/dist"
 DEFAULT_ANALYTICS_PARQUET_PREFIX = "analytics"
 DEFAULT_ANALYTICS_PARQUET_LOCAL_DIR = os.path.join(tempfile.gettempdir(), "localpulse-analytics")
+DEFAULT_ANALYTICS_RAW_RETENTION_DAYS = 30
+DEFAULT_ANALYTICS_DASHBOARD_MIN_DAYS = 7
+DEFAULT_ANALYTICS_DASHBOARD_MAX_DAYS = 30
+DEFAULT_ANALYTICS_CHURN_WINDOW_MAX_DAYS = 15
+DEFAULT_ANALYTICS_ROLLUP_DAYS_BACK = 2
+DEFAULT_ANALYTICS_TOP_QUERIES_LIMIT = 500
+DEFAULT_ANALYTICS_TOP_POSTERS_LIMIT = 200
+DEFAULT_ANALYTICS_SYNC_EXPORT_DAYS = 1
 DEFAULT_MAX_POSTER_MEDIA_FILES = 3
 DEFAULT_MAX_POSTER_VIDEO_FILES = 1
 DEFAULT_MAX_VIDEO_UPLOAD_BYTES = 50 * 1024 * 1024
@@ -117,7 +125,7 @@ DEFAULT_CONSENT_COOKIE_SAMESITE: Literal["lax", "strict", "none"] = "lax"
 DEFAULT_CONSENT_COOKIE_SECURE = True
 DEFAULT_CONSENT_COOKIE_PATH = "/"
 DEFAULT_ANALYTICS_TIMEZONE = "Europe/Amsterdam"
-DEFAULT_ANALYTICS_ADMIN_ALLOWLIST = "fiddyresearch@gmail.com"
+DEFAULT_ANALYTICS_ADMIN_ALLOWLIST = ""
 SECONDS_PER_MINUTE = 60
 MINUTES_PER_HOUR = 60
 HOURS_PER_DAY = 24
@@ -295,6 +303,78 @@ class Settings(BaseSettings):
         DEFAULT_ANALYTICS_PARQUET_LOCAL_DIR,
         description="Local directory for parquet exports/cache.",
         validation_alias=AliasChoices("ANALYTICS_PARQUET_LOCAL_DIR", "ANALYTICS_LOCAL_DIR"),
+    )
+    analytics_raw_retention_days: int = Field(
+        DEFAULT_ANALYTICS_RAW_RETENTION_DAYS,
+        ge=1,
+        description="Retention window for raw telemetry (days).",
+        validation_alias=AliasChoices(
+            "ANALYTICS_RAW_RETENTION_DAYS",
+            "ANALYTICS_RAW_RETENTION",
+        ),
+    )
+    analytics_dashboard_min_days: int = Field(
+        DEFAULT_ANALYTICS_DASHBOARD_MIN_DAYS,
+        ge=1,
+        description="Minimum dashboard window (days).",
+        validation_alias=AliasChoices(
+            "ANALYTICS_DASHBOARD_MIN_DAYS",
+            "ANALYTICS_MIN_DAYS",
+        ),
+    )
+    analytics_dashboard_max_days: int = Field(
+        DEFAULT_ANALYTICS_DASHBOARD_MAX_DAYS,
+        ge=1,
+        description="Maximum dashboard window (days).",
+        validation_alias=AliasChoices(
+            "ANALYTICS_DASHBOARD_MAX_DAYS",
+            "ANALYTICS_MAX_DAYS",
+        ),
+    )
+    analytics_churn_window_max_days: int = Field(
+        DEFAULT_ANALYTICS_CHURN_WINDOW_MAX_DAYS,
+        ge=1,
+        description="Maximum churn comparison window (days).",
+        validation_alias=AliasChoices(
+            "ANALYTICS_CHURN_WINDOW_MAX_DAYS",
+            "ANALYTICS_CHURN_MAX_DAYS",
+        ),
+    )
+    analytics_rollup_days_back: int = Field(
+        DEFAULT_ANALYTICS_ROLLUP_DAYS_BACK,
+        ge=1,
+        description="How many days back to recompute analytics rollups.",
+        validation_alias=AliasChoices(
+            "ANALYTICS_ROLLUP_DAYS_BACK",
+            "ANALYTICS_SYNC_DAYS_BACK",
+        ),
+    )
+    analytics_top_queries_limit: int = Field(
+        DEFAULT_ANALYTICS_TOP_QUERIES_LIMIT,
+        ge=1,
+        description="Top query limit for analytics rollups/exports.",
+        validation_alias=AliasChoices(
+            "ANALYTICS_TOP_QUERIES_LIMIT",
+            "ANALYTICS_TOP_QUERIES_MAX",
+        ),
+    )
+    analytics_top_posters_limit: int = Field(
+        DEFAULT_ANALYTICS_TOP_POSTERS_LIMIT,
+        ge=1,
+        description="Top poster limit for analytics rollups/exports.",
+        validation_alias=AliasChoices(
+            "ANALYTICS_TOP_POSTERS_LIMIT",
+            "ANALYTICS_TOP_POSTERS_MAX",
+        ),
+    )
+    analytics_sync_export_days: int = Field(
+        DEFAULT_ANALYTICS_SYNC_EXPORT_DAYS,
+        ge=1,
+        description="How many recent days to export to parquet during sync.",
+        validation_alias=AliasChoices(
+            "ANALYTICS_SYNC_EXPORT_DAYS",
+            "ANALYTICS_EXPORT_DAYS",
+        ),
     )
     analytics_use_parquet: bool = Field(
         default=False,

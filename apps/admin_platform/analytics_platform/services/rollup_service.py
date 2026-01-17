@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from apps.admin_platform.analytics_platform.repositories.telemetry_rollup_repository import (
     TelemetryRollupRepository,
 )
+from apps.shared.settings import settings
 
 
 @dataclass
@@ -55,7 +56,7 @@ class TelemetryRollupService:
             week_start, limit=top_posters_limit
         )
 
-        purge_before = utc_now - dt.timedelta(days=30)
+        purge_before = utc_now - dt.timedelta(days=settings.analytics_raw_retention_days)
         purged_rows = await self._repository.purge_raw_telemetry(purge_before)
 
         return RollupResult(

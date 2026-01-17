@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+from dataclasses import asdict
 
 from fastapi import APIRouter, Depends, Query
 
@@ -10,6 +11,7 @@ from apps.admin_platform.api.auth import require_admin_user
 from apps.admin_platform.database import db
 from apps.admin_platform.models import (
     AnalyticsSummaryResponse,
+    AnalyticsSyncResponse,
     ChurnResponse,
     ContentResponse,
     EngagementResponse,
@@ -18,9 +20,16 @@ from apps.admin_platform.models import (
     RetentionResponse,
     SearchQualityResponse,
 )
+from apps.shared.settings import settings
 
 router = APIRouter()
 ADMIN_USER_DEP = Depends(require_admin_user)
+DASHBOARD_MIN_DAYS = settings.analytics_dashboard_min_days
+DASHBOARD_MAX_DAYS = settings.analytics_dashboard_max_days
+CHURN_MAX_DAYS = min(
+    settings.analytics_churn_window_max_days,
+    max(3, settings.analytics_raw_retention_days // 2),
+)
 
 
 def _utc_now() -> dt.datetime:
@@ -37,7 +46,7 @@ def _datetime_days_ago(days: int) -> dt.datetime:
 
 @router.get("/api/analytics/overview", response_model=OverviewResponse)
 async def get_overview(
-    days: int = Query(30, ge=7, le=90),
+    days: int = Query(30, ge=DASHBOARD_MIN_DAYS, le=DASHBOARD_MAX_DAYS),
     _user: dict = ADMIN_USER_DEP,
 ) -> OverviewResponse:
     analytics = db.analytics()
@@ -67,7 +76,7 @@ async def get_overview(
 
 @router.get("/api/analytics/engagement", response_model=EngagementResponse)
 async def get_engagement(
-    days: int = Query(30, ge=7, le=90),
+    days: int = Query(30, ge=DASHBOARD_MIN_DAYS, le=DASHBOARD_MAX_DAYS),
     _user: dict = ADMIN_USER_DEP,
 ) -> EngagementResponse:
     analytics = db.analytics()
@@ -84,7 +93,7 @@ async def get_engagement(
 
 @router.get("/api/analytics/search-quality", response_model=SearchQualityResponse)
 async def get_search_quality(
-    days: int = Query(30, ge=7, le=90),
+    days: int = Query(30, ge=DASHBOARD_MIN_DAYS, le=DASHBOARD_MAX_DAYS),
     _user: dict = ADMIN_USER_DEP,
 ) -> SearchQualityResponse:
     analytics = db.analytics()
@@ -110,7 +119,7 @@ async def get_content(
 
 @router.get("/api/analytics/funnels", response_model=FunnelResponse)
 async def get_funnels(
-    days: int = Query(30, ge=7, le=90),
+    days: int = Query(30, ge=DASHBOARD_MIN_DAYS, le=DASHBOARD_MAX_DAYS),
     _user: dict = ADMIN_USER_DEP,
 ) -> FunnelResponse:
     analytics = db.analytics()
@@ -123,7 +132,7 @@ async def get_funnels(
 
 @router.get("/api/analytics/retention", response_model=RetentionResponse)
 async def get_retention(
-    days: int = Query(30, ge=7, le=90),
+    days: int = Query(30, ge=DASHBOARD_MIN_DAYS, le=DASHBOARD_MAX_DAYS),
     _user: dict = ADMIN_USER_DEP,
 ) -> RetentionResponse:
     analytics = db.analytics()
@@ -135,7 +144,7 @@ async def get_retention(
 
 @router.get("/api/analytics/churn", response_model=ChurnResponse)
 async def get_churn(
-    window_days: int = Query(7, ge=3, le=30),
+    window_days: int = Query(7, ge=3, le=CHURN_MAX_DAYS),
     _user: dict = ADMIN_USER_DEP,
 ) -> ChurnResponse:
     analytics = db.analytics()
@@ -148,7 +157,7 @@ async def get_churn(
 
 @router.get("/api/analytics/summary", response_model=AnalyticsSummaryResponse)
 async def get_summary(
-    days: int = Query(30, ge=7, le=90),
+    days: int = Query(30, ge=DASHBOARD_MIN_DAYS, le=DASHBOARD_MAX_DAYS),
     _user: dict = ADMIN_USER_DEP,
 ) -> AnalyticsSummaryResponse:
     analytics = db.analytics()
@@ -187,6 +196,24 @@ async def get_summary(
         top_queries=top_queries,
         top_posters=top_posters,
     )
+
+
+@router.get("/api/analytics/sync", response_model=AnalyticsSyncResponse)
+async def get_sync_status(
+    _user: dict = ADMIN_USER_DEP,
+) -> AnalyticsSyncResponse:
+    sync_service = db.sync()
+    state = await sync_service.get_state()
+    return AnalyticsSyncResponse(**asdict(state))
+
+
+@router.post("/api/analytics/sync", response_model=AnalyticsSyncResponse)
+async def trigger_sync(
+    _user: dict = ADMIN_USER_DEP,
+) -> AnalyticsSyncResponse:
+    sync_service = db.sync()
+    state = await sync_service.trigger_sync(requested_by=_user.get("email"))
+    return AnalyticsSyncResponse(**asdict(state))
 
 
 def _week_start_utc(day: dt.date) -> dt.date:

@@ -4,12 +4,14 @@ import MetricCard from '@/components/MetricCard';
 import PageHeader from '@/components/PageHeader';
 import PanelMessage from '@/components/PanelMessage';
 import RangeSelector from '@/components/RangeSelector';
+import SyncStatus from '@/components/SyncStatus';
 import LoadingBlock from '@/components/LoadingBlock';
 import {
   fetchContent,
   fetchOverview,
   fetchSearchQuality,
 } from '@/lib/analytics';
+import { analyticsSyncState } from '@/stores/analyticsSync';
 import { formatDayLabel, formatFullDate } from '@/utils/date';
 import { formatError } from '@/utils/errors';
 import { formatCompactNumber, formatNumber, formatPercentRatio } from '@/utils/format';
@@ -17,14 +19,20 @@ import { formatCompactNumber, formatNumber, formatPercentRatio } from '@/utils/f
 const RANGE_OPTIONS = [
   { label: '7D', value: 7 },
   { label: '30D', value: 30 },
-  { label: '90D', value: 90 },
 ];
 
 export default function OverviewPage() {
   const [range, setRange] = createSignal(30);
-  const [overview] = createResource(range, fetchOverview);
-  const [searchQuality] = createResource(range, fetchSearchQuality);
-  const [content] = createResource(fetchContent);
+  const sync = analyticsSyncState();
+  const [overview] = createResource(
+    () => ({ days: range(), sync: sync.syncKey() }),
+    ({ days }) => fetchOverview(days)
+  );
+  const [searchQuality] = createResource(
+    () => ({ days: range(), sync: sync.syncKey() }),
+    ({ days }) => fetchSearchQuality(days)
+  );
+  const [content] = createResource(() => sync.syncKey(), () => fetchContent());
 
   const dauSeries = createMemo(() => overview()?.dau_series ?? []);
   const dauPoints = createMemo(() =>
@@ -66,12 +74,15 @@ export default function OverviewPage() {
         title="Overview"
         subtitle="Core health metrics and the freshest signals from user activity."
         actions={
-          <RangeSelector
-            label="Window"
-            value={range()}
-            options={RANGE_OPTIONS}
-            onChange={(value) => setRange(value)}
-          />
+          <>
+            <SyncStatus />
+            <RangeSelector
+              label="Window"
+              value={range()}
+              options={RANGE_OPTIONS}
+              onChange={(value) => setRange(value)}
+            />
+          </>
         }
       />
 
@@ -98,21 +109,29 @@ export default function OverviewPage() {
             {(data) => (
               <>
                 <div class="admin-kpi-grid">
-                  <MetricCard label="DAU" value={formatCompactNumber(latestDau())} meta={latestDay()} />
+                  <MetricCard
+                    label="DAU"
+                    value={formatCompactNumber(latestDau())}
+                    meta={latestDay()}
+                    tone="primary"
+                  />
                   <MetricCard
                     label={mauLabel()}
                     value={formatCompactNumber(data().mau)}
                     meta={mauMeta()}
+                    tone="blue"
                   />
                   <MetricCard
                     label="D7 Retention"
                     value={formatPercentRatio(data().retention_d7)}
                     meta="Cohort average"
+                    tone="green"
                   />
                   <MetricCard
                     label="Churn (7D)"
                     value={formatCompactNumber(data().churned_users)}
                     meta="Users inactive this week"
+                    tone="red"
                   />
                 </div>
 
@@ -122,7 +141,7 @@ export default function OverviewPage() {
                       <h3 class="panel-title">Daily Active Users</h3>
                       <span class="panel-meta">Rolling {range()} days</span>
                     </div>
-                    <LineChart points={dauPoints()} />
+                    <LineChart points={dauPoints()} tone="primary" />
                   </div>
                   <div class="panel-card">
                     <div class="panel-header">
@@ -134,6 +153,7 @@ export default function OverviewPage() {
                         label: formatDayLabel(point.day),
                         value: point.searches ?? 0,
                       }))}
+                      tone="cyan"
                     />
                   </div>
                 </div>

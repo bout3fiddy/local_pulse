@@ -32,34 +32,34 @@ class ParquetAnalyticsQueryService:
     async def fetch_daily_engagement(
         self, start_date: dt.date, end_date: dt.date
     ) -> list[dict[str, Any]]:
-        query = f"""
+        query = """
             SELECT day, active_users, searches, views, likes, total_searches, zero_result_searches
-            FROM read_parquet('{self._daily_rollup_glob}', hive_partitioning=1)
+            FROM read_parquet(?, hive_partitioning=1)
             WHERE day >= ? AND day < ?
             ORDER BY day
         """
-        return await self._query(query, (start_date, end_date))
+        return await self._query(query, (self._daily_rollup_glob, start_date, end_date))
 
     async def fetch_mau(self, start: dt.datetime, end: dt.datetime) -> int:
-        query = f"""
+        query = """
             SELECT COUNT(DISTINCT anon_id) AS mau
-            FROM read_parquet('{self._raw_glob}', hive_partitioning=1)
+            FROM read_parquet(?, hive_partitioning=1)
             WHERE created_at >= ? AND created_at < ?
               AND event_name IN ('search_submitted', 'event_viewed')
               AND anon_id IS NOT NULL
         """
-        return await self._fetch_value(query, (start, end))
+        return await self._fetch_value(query, (self._raw_glob, start, end))
 
     async def fetch_wau_series(
         self, start_date: dt.date, end_date: dt.date
     ) -> list[dict[str, Any]]:
-        query = f"""
+        query = """
             WITH days AS (
                 SELECT generate_series(?::DATE, (?::DATE - INTERVAL '1 day'), INTERVAL '1 day') AS day
             ),
             activity AS (
                 SELECT DISTINCT anon_id, CAST(created_at AS DATE) AS day
-                FROM read_parquet('{self._raw_glob}', hive_partitioning=1)
+                FROM read_parquet(?, hive_partitioning=1)
                 WHERE created_at >= ? AND created_at < ?
                   AND event_name IN ('search_submitted', 'event_viewed')
                   AND anon_id IS NOT NULL
@@ -73,7 +73,10 @@ class ParquetAnalyticsQueryService:
         """
         start_dt = dt.datetime.combine(start_date, dt.time.min, tzinfo=dt.timezone.utc)
         end_dt = dt.datetime.combine(end_date, dt.time.min, tzinfo=dt.timezone.utc)
-        return await self._query(query, (start_date, end_date, start_dt, end_dt))
+        return await self._query(
+            query,
+            (start_date, end_date, self._raw_glob, start_dt, end_dt),
+        )
 
     async def fetch_churn(
         self,
@@ -82,17 +85,17 @@ class ParquetAnalyticsQueryService:
         curr_start: dt.datetime,
         curr_end: dt.datetime,
     ) -> int:
-        query = f"""
+        query = """
             WITH prev AS (
                 SELECT DISTINCT anon_id
-                FROM read_parquet('{self._raw_glob}', hive_partitioning=1)
+                FROM read_parquet(?, hive_partitioning=1)
                 WHERE created_at >= ? AND created_at < ?
                   AND event_name IN ('search_submitted', 'event_viewed')
                   AND anon_id IS NOT NULL
             ),
             curr AS (
                 SELECT DISTINCT anon_id
-                FROM read_parquet('{self._raw_glob}', hive_partitioning=1)
+                FROM read_parquet(?, hive_partitioning=1)
                 WHERE created_at >= ? AND created_at < ?
                   AND event_name IN ('search_submitted', 'event_viewed')
                   AND anon_id IS NOT NULL
@@ -102,19 +105,22 @@ class ParquetAnalyticsQueryService:
             LEFT JOIN curr USING (anon_id)
             WHERE curr.anon_id IS NULL
         """
-        return await self._fetch_value(query, (prev_start, prev_end, curr_start, curr_end))
+        return await self._fetch_value(
+            query,
+            (self._raw_glob, prev_start, prev_end, self._raw_glob, curr_start, curr_end),
+        )
 
     async def fetch_funnel_search_view_like(
         self, start: dt.datetime, end: dt.datetime
     ) -> dict[str, int]:
-        query = f"""
+        query = """
             WITH per_user AS (
                 SELECT
                     anon_id,
                     MIN(created_at) FILTER (WHERE event_name = 'search_submitted') AS t_search,
                     MIN(created_at) FILTER (WHERE event_name = 'event_viewed') AS t_view,
                     MIN(created_at) FILTER (WHERE event_name = 'event_liked') AS t_like
-                FROM read_parquet('{self._raw_glob}', hive_partitioning=1)
+                FROM read_parquet(?, hive_partitioning=1)
                 WHERE created_at >= ? AND created_at < ?
                   AND anon_id IS NOT NULL
                 GROUP BY anon_id
@@ -125,7 +131,7 @@ class ParquetAnalyticsQueryService:
                 COUNT(*) FILTER (WHERE t_like IS NOT NULL AND t_like >= t_view) AS liked
             FROM per_user
         """
-        rows = await self._query(query, (start, end))
+        rows = await self._query(query, (self._raw_glob, start, end))
         row = rows[0] if rows else {}
         return {
             "searched": int(row.get("searched") or 0),
@@ -134,13 +140,13 @@ class ParquetAnalyticsQueryService:
         }
 
     async def fetch_funnel_upload(self, start: dt.datetime, end: dt.datetime) -> dict[str, int]:
-        query = f"""
+        query = """
             WITH per_user AS (
                 SELECT
                     anon_id,
                     MIN(created_at) FILTER (WHERE event_name = 'upload_started') AS t_started,
                     MIN(created_at) FILTER (WHERE event_name = 'upload_completed') AS t_completed
-                FROM read_parquet('{self._raw_glob}', hive_partitioning=1)
+                FROM read_parquet(?, hive_partitioning=1)
                 WHERE created_at >= ? AND created_at < ?
                   AND anon_id IS NOT NULL
                 GROUP BY anon_id
@@ -150,7 +156,7 @@ class ParquetAnalyticsQueryService:
                 COUNT(*) FILTER (WHERE t_completed IS NOT NULL AND t_completed >= t_started) AS completed
             FROM per_user
         """
-        rows = await self._query(query, (start, end))
+        rows = await self._query(query, (self._raw_glob, start, end))
         row = rows[0] if rows else {}
         return {
             "started": int(row.get("started") or 0),
@@ -184,10 +190,10 @@ class ParquetAnalyticsQueryService:
         return await self._query(query, (str(path), limit))
 
     async def fetch_retention(self, start: dt.datetime, end: dt.datetime) -> list[dict[str, Any]]:
-        query = f"""
+        query = """
             WITH first_seen AS (
                 SELECT anon_id, date_trunc('day', MIN(created_at))::DATE AS cohort_day
-                FROM read_parquet('{self._raw_glob}', hive_partitioning=1)
+                FROM read_parquet(?, hive_partitioning=1)
                 WHERE created_at >= ? AND created_at < ?
                   AND event_name IN ('search_submitted', 'event_viewed')
                   AND anon_id IS NOT NULL
@@ -195,7 +201,7 @@ class ParquetAnalyticsQueryService:
             ),
             activity AS (
                 SELECT anon_id, date_trunc('day', created_at)::DATE AS day
-                FROM read_parquet('{self._raw_glob}', hive_partitioning=1)
+                FROM read_parquet(?, hive_partitioning=1)
                 WHERE created_at >= ? AND created_at < ?
                   AND event_name IN ('search_submitted', 'event_viewed')
                   AND anon_id IS NOT NULL
@@ -215,7 +221,10 @@ class ParquetAnalyticsQueryService:
             GROUP BY first_seen.cohort_day
             ORDER BY first_seen.cohort_day
         """
-        return await self._query(query, (start, end, start, end))
+        return await self._query(
+            query,
+            (self._raw_glob, start, end, self._raw_glob, start, end),
+        )
 
     async def _fetch_value(self, query: str, params: tuple[Any, ...]) -> int:
         rows = await self._query(query, params)

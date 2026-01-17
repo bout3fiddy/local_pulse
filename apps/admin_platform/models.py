@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import datetime as dt
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -53,6 +56,19 @@ class AnalyticsSummaryResponse(BaseModel):
     retention_d7: float = Field(0.0, description="D7 retention ratio 0-1")
     top_queries: list[dict] = Field(default_factory=list)
     top_posters: list[dict] = Field(default_factory=list)
+
+
+class AnalyticsSyncResponse(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    status: Literal["idle", "running", "success", "failed"]
+    started_at: dt.datetime | None = None
+    finished_at: dt.datetime | None = None
+    last_success_at: dt.datetime | None = None
+    requested_by: str | None = None
+    error_message: str | None = None
+    rollup_result: dict | None = None
+    parquet_result: dict | None = None
 
 
 class FunnelResponse(BaseModel):

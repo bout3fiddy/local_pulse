@@ -2,13 +2,16 @@ import { For, createMemo, createResource, Show } from 'solid-js';
 import MetricCard from '@/components/MetricCard';
 import PageHeader from '@/components/PageHeader';
 import PanelMessage from '@/components/PanelMessage';
+import SyncStatus from '@/components/SyncStatus';
 import LoadingBlock from '@/components/LoadingBlock';
 import { fetchContent } from '@/lib/analytics';
+import { analyticsSyncState } from '@/stores/analyticsSync';
 import { formatError } from '@/utils/errors';
 import { formatCompactNumber, formatNumber, formatPercentValue } from '@/utils/format';
 
 export default function ContentPage() {
-  const [content] = createResource(fetchContent);
+  const sync = analyticsSyncState();
+  const [content] = createResource(() => sync.syncKey(), () => fetchContent());
 
   const topPosters = createMemo(() => content()?.top_posters ?? []);
   const rawMaxViews = createMemo(() => {
@@ -35,16 +38,33 @@ export default function ContentPage() {
       <PageHeader
         title="Content Performance"
         subtitle="Which posters are getting attention and how they convert to likes."
+        actions={<SyncStatus />}
       />
 
       <div class="admin-kpi-grid">
-        <MetricCard label="Total Views" value={formatCompactNumber(totalViews())} meta="Top posters" />
-        <MetricCard label="Total Likes" value={formatCompactNumber(totalLikes())} meta="Top posters" />
-        <MetricCard label="Like Rate" value={formatPercentValue(likeRate())} meta="Likes / views" />
+        <MetricCard
+          label="Total Views"
+          value={formatCompactNumber(totalViews())}
+          meta="Top posters"
+          tone="blue"
+        />
+        <MetricCard
+          label="Total Likes"
+          value={formatCompactNumber(totalLikes())}
+          meta="Top posters"
+          tone="red"
+        />
+        <MetricCard
+          label="Like Rate"
+          value={formatPercentValue(likeRate())}
+          meta="Likes / views"
+          tone="green"
+        />
         <MetricCard
           label="Top Poster Views"
           value={formatCompactNumber(maxViewsDisplay())}
           meta="Highest single poster"
+          tone="primary"
         />
       </div>
 

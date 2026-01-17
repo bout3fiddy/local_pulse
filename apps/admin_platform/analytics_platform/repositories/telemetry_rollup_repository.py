@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import logging
 
 import asyncpg
 
@@ -138,7 +139,8 @@ class TelemetryRollupRepository:
 
 def _parse_rowcount(status: str) -> int:
     """Parse asyncpg status string to row count."""
-    try:
-        return int(status.split()[-1])
-    except Exception:
-        return 0
+    parts = status.split()
+    if parts and parts[-1].isdigit():
+        return int(parts[-1])
+    logging.getLogger(__name__).warning("Unexpected asyncpg status: %s", status)
+    return 0

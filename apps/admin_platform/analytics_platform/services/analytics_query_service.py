@@ -215,8 +215,7 @@ class AnalyticsQueryService:
 
 def _row_to_dict(row: asyncpg.Record) -> dict[str, Any]:
     result: dict[str, Any] = {}
-    for key in row:
-        value = row.get(key)
+    for key, value in row.items():
         if isinstance(value, (dt.date, dt.datetime)):
             result[key] = value.isoformat()
         else:

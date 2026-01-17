@@ -9,20 +9,12 @@ YELLOW='\033[0;33m'
 CYAN='\033[0;36m'
 MAGENTA='\033[0;35m'
 NC='\033[0m'
-ANALYTICS_ROLLUP_INTERVAL_SECONDS="${ANALYTICS_ROLLUP_INTERVAL_SECONDS:-900}"
 
 prefix_logs() {
     local prefix="$1"
     local color="$2"
     while IFS= read -r line; do
         echo -e "${color}[${prefix}]${NC} $line"
-    done
-}
-
-start_analytics_rollups() {
-    while true; do
-        uv run python scripts/analytics/run_rollups.py 2>&1 | prefix_logs "ANALYTICS" "$CYAN"
-        sleep "$ANALYTICS_ROLLUP_INTERVAL_SECONDS"
     done
 }
 
@@ -220,13 +212,13 @@ export ALLOW_LOCAL_URLS="true"  # Allow localhost URLs for local Supabase storag
 cleanup() {
     echo ""
     echo -e "${YELLOW}🛑 Stopping services...${NC}"
-    for pid in "$SPA_PID" "$ADMIN_SPA_PID" "$API_PID" "$ADMIN_API_PID" "$INGESTION_PID" "$MODEL_PID" "$SUPA_MONITOR_PID" "$ANALYTICS_ROLLUP_PID"; do
+    for pid in "$SPA_PID" "$ADMIN_SPA_PID" "$API_PID" "$ADMIN_API_PID" "$INGESTION_PID" "$MODEL_PID" "$SUPA_MONITOR_PID"; do
         if [ -n "${pid:-}" ]; then
             kill "$pid" 2>/dev/null || true
         fi
     done
     pkill -f "docker logs -f supabase_" 2>/dev/null || true
-    for pid in "$SPA_PID" "$ADMIN_SPA_PID" "$API_PID" "$ADMIN_API_PID" "$INGESTION_PID" "$MODEL_PID" "$ANALYTICS_ROLLUP_PID"; do
+    for pid in "$SPA_PID" "$ADMIN_SPA_PID" "$API_PID" "$ADMIN_API_PID" "$INGESTION_PID" "$MODEL_PID"; do
         if [ -n "${pid:-}" ]; then
             wait "$pid" 2>/dev/null || true
         fi
@@ -289,17 +281,6 @@ if ! kill -0 $ADMIN_API_PID 2>/dev/null; then
     exit 1
 fi
 
-echo -e "${CYAN}📡 Starting analytics rollup worker...${NC}"
-start_analytics_rollups &
-ANALYTICS_ROLLUP_PID=$!
-sleep 2
-
-if ! kill -0 $ANALYTICS_ROLLUP_PID 2>/dev/null; then
-    echo -e "${RED}❌ Analytics rollup worker failed to start${NC}"
-    kill $MODEL_PID $INGESTION_PID $API_PID $ADMIN_API_PID 2>/dev/null || true
-    exit 1
-fi
-
 echo -e "${MAGENTA}🎨 Starting frontend dev server...${NC}"
 if [ ! -d "apps/frontend/node_modules" ]; then
     echo -e "${CYAN}📦 Installing frontend dependencies (bun)...${NC}"
@@ -340,7 +321,7 @@ echo -e "  🎨 Frontend:  ${MAGENTA}http://localhost:3000${NC}"
 echo -e "  📈 Admin UI:  ${MAGENTA}http://localhost:3100${NC}"
 echo -e "  🔌 API:       ${YELLOW}http://localhost:8000${NC}"
 echo -e "  📊 Admin API: ${CYAN}http://localhost:8002${NC}"
-echo -e "  📡 Analytics: ${CYAN}rollup worker running${NC}"
+echo -e "  📡 Analytics: ${CYAN}sync via admin dashboard${NC}"
 echo -e "  📥 Ingestion: ${GREEN}http://localhost:8001${NC}"
 echo -e "  🧠 Model:     ${CYAN}http://localhost:8082${NC}"
 echo ""

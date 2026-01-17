@@ -23,9 +23,9 @@ async def health_check() -> dict[str, str]:
             db_status = "connected"
         else:
             db_status = "no_pool"
-    except Exception as exc:
-        logger.error("Health check database test failed: %s", exc)
-        db_status = f"error: {str(exc)}"
+    except Exception:
+        logger.exception("Health check database test failed")
+        db_status = "error"
 
     return {
         "status": "healthy" if db_status == "connected" else "degraded",

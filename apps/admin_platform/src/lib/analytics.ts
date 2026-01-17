@@ -1,4 +1,4 @@
-import { apiGet } from '@/lib/api';
+import { apiGet, apiPost } from '@/lib/api';
 import { getAccessToken } from '@/stores/adminAuth';
 
 export interface DailyEngagementPoint {
@@ -88,6 +88,28 @@ export interface AnalyticsSummaryResponse {
   top_posters: ContentResponse['top_posters'];
 }
 
+export interface AnalyticsSyncResponse {
+  status: 'idle' | 'running' | 'success' | 'failed';
+  started_at?: string | null;
+  finished_at?: string | null;
+  last_success_at?: string | null;
+  requested_by?: string | null;
+  error_message?: string | null;
+  rollup_result?: {
+    daily_rows: number;
+    top_queries_rows: number;
+    top_posters_rows: number;
+    purged_rows: number;
+  } | null;
+  parquet_result?: {
+    days: string[];
+    raw_events_written: number;
+    daily_rollups_written: number;
+    top_queries_written: number;
+    top_posters_written: number;
+  } | null;
+}
+
 function getToken(): string | null {
   return getAccessToken();
 }
@@ -125,4 +147,12 @@ export async function fetchChurn(windowDays = 7): Promise<ChurnResponse> {
 
 export async function fetchSummary(days = 30): Promise<AnalyticsSummaryResponse> {
   return apiGet<AnalyticsSummaryResponse>(`/api/analytics/summary?days=${days}`, getToken());
+}
+
+export async function fetchSyncStatus(): Promise<AnalyticsSyncResponse> {
+  return apiGet<AnalyticsSyncResponse>('/api/analytics/sync', getToken());
+}
+
+export async function triggerSync(): Promise<AnalyticsSyncResponse> {
+  return apiPost<AnalyticsSyncResponse>('/api/analytics/sync', getToken());
 }

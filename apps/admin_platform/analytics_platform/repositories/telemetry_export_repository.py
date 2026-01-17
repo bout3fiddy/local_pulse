@@ -92,4 +92,4 @@ class TelemetryExportRepository:
 
 
 def _row_to_dict(row: asyncpg.Record) -> dict[str, Any]:
-    return {key: row.get(key) for key in row}
+    return dict(row)

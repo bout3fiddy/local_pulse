@@ -15,9 +15,9 @@ from apps.shared.settings import settings
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Run telemetry rollups")
-    parser.add_argument("--days-back", type=int, default=2)
-    parser.add_argument("--top-queries", type=int, default=500)
-    parser.add_argument("--top-posters", type=int, default=200)
+    parser.add_argument("--days-back", type=int, default=settings.analytics_rollup_days_back)
+    parser.add_argument("--top-queries", type=int, default=settings.analytics_top_queries_limit)
+    parser.add_argument("--top-posters", type=int, default=settings.analytics_top_posters_limit)
     return parser
 
 

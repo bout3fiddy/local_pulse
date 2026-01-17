@@ -4,22 +4,27 @@ import MetricCard from '@/components/MetricCard';
 import PageHeader from '@/components/PageHeader';
 import PanelMessage from '@/components/PanelMessage';
 import RangeSelector from '@/components/RangeSelector';
+import SyncStatus from '@/components/SyncStatus';
 import LoadingBlock from '@/components/LoadingBlock';
 import { fetchChurn, fetchRetention } from '@/lib/analytics';
+import { analyticsSyncState } from '@/stores/analyticsSync';
 import { formatDayLabel } from '@/utils/date';
 import { formatError } from '@/utils/errors';
 import { formatCompactNumber, formatPercentRatio, formatPercentValue } from '@/utils/format';
 
-const RANGE_OPTIONS = [
-  { label: '30D', value: 30 },
-  { label: '60D', value: 60 },
-  { label: '90D', value: 90 },
-];
+const RANGE_OPTIONS = [{ label: '30D', value: 30 }];
 
 export default function RetentionPage() {
   const [range, setRange] = createSignal(30);
-  const [retention] = createResource(range, fetchRetention);
-  const [churn] = createResource(() => fetchChurn(7));
+  const sync = analyticsSyncState();
+  const [retention] = createResource(
+    () => ({ days: range(), sync: sync.syncKey() }),
+    ({ days }) => fetchRetention(days)
+  );
+  const [churn] = createResource(
+    () => sync.syncKey(),
+    () => fetchChurn(7)
+  );
 
   const cohorts = createMemo(() => retention()?.cohorts ?? []);
   const churnedUsers = createMemo(() => churn()?.churned_users ?? 0);
@@ -56,20 +61,43 @@ export default function RetentionPage() {
         title="Retention & Churn"
         subtitle="How cohorts return over time and how many users drop off."
         actions={
-          <RangeSelector
-            label="Cohort window"
-            value={range()}
-            options={RANGE_OPTIONS}
-            onChange={(value) => setRange(value)}
-          />
+          <>
+            <SyncStatus />
+            <RangeSelector
+              label="Cohort window"
+              value={range()}
+              options={RANGE_OPTIONS}
+              onChange={(value) => setRange(value)}
+            />
+          </>
         }
       />
 
       <div class="admin-kpi-grid">
-        <MetricCard label="D7 Retention" value={formatPercentValue(avgD7())} meta="Average cohort" />
-        <MetricCard label="Churned Users" value={formatCompactNumber(churnedUsers())} meta="Last 7 days" />
-        <MetricCard label="Cohorts" value={formatCompactNumber(cohorts().length)} meta="Window size" />
-        <MetricCard label="D30 Retention" value={formatPercentRatio(avgD30())} meta="Average cohort" />
+        <MetricCard
+          label="D7 Retention"
+          value={formatPercentValue(avgD7())}
+          meta="Average cohort"
+          tone="green"
+        />
+        <MetricCard
+          label="Churned Users"
+          value={formatCompactNumber(churnedUsers())}
+          meta="Last 7 days"
+          tone="red"
+        />
+        <MetricCard
+          label="Cohorts"
+          value={formatCompactNumber(cohorts().length)}
+          meta="Window size"
+          tone="blue"
+        />
+        <MetricCard
+          label="D30 Retention"
+          value={formatPercentRatio(avgD30())}
+          meta="Average cohort"
+          tone="cyan"
+        />
       </div>
       <Show when={churn.error}>
         <PanelMessage
@@ -105,7 +133,7 @@ export default function RetentionPage() {
                 <h3 class="panel-title">D7 Retention Trend</h3>
                 <span class="panel-meta">Percent returning after 7 days</span>
               </div>
-              <LineChart points={d7Series()} />
+              <LineChart points={d7Series()} tone="green" />
             </div>
             <div class="panel-card">
               <div class="panel-header">

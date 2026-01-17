@@ -9,7 +9,6 @@ YELLOW='\033[0;33m'
 CYAN='\033[0;36m'
 MAGENTA='\033[0;35m'
 NC='\033[0m'
-ANALYTICS_ROLLUP_INTERVAL_SECONDS="${ANALYTICS_ROLLUP_INTERVAL_SECONDS:-900}"
 
 PORT_FRONTEND=3000
 PORT_API=8000
@@ -26,13 +25,6 @@ prefix_logs() {
     local color="$2"
     while IFS= read -r line; do
         echo -e "${color}[${prefix}]${NC} $line"
-    done
-}
-
-start_analytics_rollups() {
-    while true; do
-        uv run python scripts/analytics/run_rollups.py 2>&1 | prefix_logs "ANALYTICS" "$CYAN"
-        sleep "$ANALYTICS_ROLLUP_INTERVAL_SECONDS"
     done
 }
 
@@ -167,17 +159,6 @@ if ! kill -0 $ADMIN_API_PID 2>/dev/null; then
     exit 1
 fi
 
-echo -e "${CYAN}📡 Starting analytics rollup worker...${NC}"
-start_analytics_rollups &
-ANALYTICS_ROLLUP_PID=$!
-sleep 2
-
-if ! kill -0 $ANALYTICS_ROLLUP_PID 2>/dev/null; then
-    echo -e "${RED}❌ Analytics rollup worker failed to start${NC}"
-    kill $MODEL_PID $INGESTION_PID $API_PID $ADMIN_API_PID 2>/dev/null || true
-    exit 1
-fi
-
 echo -e "${MAGENTA}🎨 Starting frontend dev server...${NC}"
 if [ ! -d "apps/frontend/node_modules" ]; then
     echo -e "${CYAN}📦 Installing frontend dependencies (bun)...${NC}"
@@ -213,8 +194,8 @@ fi
 cleanup() {
     echo ""
     echo -e "${YELLOW}🛑 Stopping services...${NC}"
-    kill $SPA_PID $ADMIN_SPA_PID $API_PID $ADMIN_API_PID $INGESTION_PID $MODEL_PID $ANALYTICS_ROLLUP_PID 2>/dev/null || true
-    wait $SPA_PID $ADMIN_SPA_PID $API_PID $ADMIN_API_PID $INGESTION_PID $MODEL_PID $ANALYTICS_ROLLUP_PID 2>/dev/null || true
+    kill $SPA_PID $ADMIN_SPA_PID $API_PID $ADMIN_API_PID $INGESTION_PID $MODEL_PID 2>/dev/null || true
+    wait $SPA_PID $ADMIN_SPA_PID $API_PID $ADMIN_API_PID $INGESTION_PID $MODEL_PID 2>/dev/null || true
     echo -e "${GREEN}✅ Services stopped${NC}"
     exit
 }
@@ -228,7 +209,7 @@ echo -e "  🎨 Frontend:  ${MAGENTA}http://localhost:${PORT_FRONTEND}${NC}"
 echo -e "  📈 Admin UI:  ${MAGENTA}http://localhost:${PORT_ADMIN_UI}${NC}"
 echo -e "  🔌 API:       ${YELLOW}http://localhost:${PORT_API}${NC}"
 echo -e "  📊 Admin API: ${CYAN}http://localhost:${PORT_ADMIN_API}${NC}"
-echo -e "  📡 Analytics: ${CYAN}rollup worker running${NC}"
+echo -e "  📡 Analytics: ${CYAN}sync via admin dashboard${NC}"
 echo -e "  📥 Ingestion: ${GREEN}http://localhost:${PORT_INGESTION}${NC}"
 echo -e "  🧠 Model:     ${CYAN}http://localhost:${PORT_MODEL}${NC}"
 echo ""

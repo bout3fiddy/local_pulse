@@ -21,6 +21,10 @@ async def require_admin_user(
     if settings.local_mode and settings.auth_bypass:
         return user
 
+    if not settings.analytics_admin_emails:
+        logger.error("Admin allowlist is empty; denying access")
+        raise HTTPException(status_code=403, detail="Admin access required")
+
     if not email or email not in settings.analytics_admin_emails:
         logger.warning("Admin access denied for email=%s", email)
         raise HTTPException(status_code=403, detail="Admin access required")

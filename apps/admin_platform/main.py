@@ -28,7 +28,10 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     ) -> Response:
         response = await call_next(request)
 
-        connect_src = "'self' https://*.supabase.co http://localhost:* ws://localhost:*"
+        connect_sources = ["'self'", "https://*.supabase.co"]
+        if settings.local_mode or settings.environment == "development":
+            connect_sources.extend(["http://localhost:*", "ws://localhost:*"])
+        connect_src = " ".join(connect_sources)
         img_src = "'self' data: https: blob:"
 
         response.headers["Content-Security-Policy"] = (
@@ -52,6 +55,9 @@ logger = logging.getLogger(__name__)
 init_sentry(service_name="admin_platform")
 
 settings = get_settings()
+
+if settings.cloud_run_service and not settings.analytics_admin_emails:
+    raise RuntimeError("ANALYTICS_ADMIN_ALLOWLIST must be configured for admin platform")
 
 dist_dir = Path(settings.admin_analytics_dist_dir)
 ADMIN_ASSET_DIRS = ("assets", "fonts", "icons", "static")
@@ -96,6 +102,14 @@ def _admin_file_response(file_path: Path) -> FileResponse:
     return FileResponse(file_path)
 
 
+def _resolve_admin_asset_path(path: str) -> Path | None:
+    root = dist_dir.resolve()
+    candidate = (dist_dir / path).resolve(strict=False)
+    if not candidate.is_relative_to(root):
+        return None
+    return candidate
+
+
 @app.get("/", include_in_schema=False)
 async def admin_root() -> Response:
     return _admin_file_response(dist_dir / ADMIN_INDEX_FILENAME)
@@ -106,7 +120,7 @@ async def admin_spa_fallback(full_path: str) -> Response:
     if full_path.startswith("api/") or full_path == "api":
         raise HTTPException(status_code=404, detail="Not found")
 
-    candidate = dist_dir / full_path
-    if candidate.is_file():
+    candidate = _resolve_admin_asset_path(full_path)
+    if candidate and candidate.is_file():
         return FileResponse(candidate)
     return _admin_file_response(dist_dir / ADMIN_INDEX_FILENAME)
