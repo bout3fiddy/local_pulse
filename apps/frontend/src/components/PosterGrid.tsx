@@ -30,6 +30,7 @@ interface PosterGridProps {
   skeletonCount?: number;
   onEventClick?: (event: EventSummary) => void;
   onEventHover?: (event: EventSummary) => void;
+  activePosterId?: string | null;
 }
 
 /**
@@ -90,6 +91,7 @@ function PosterGrid(props: PosterGridProps) {
                   event={event}
                   onClick={props.onEventClick}
                   onHover={props.onEventHover}
+                  suppressViewTransition={props.activePosterId === event.poster_id}
                 />
               </MasonryItem>
             )}

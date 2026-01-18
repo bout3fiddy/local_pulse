@@ -1,0 +1,120 @@
+import { createSignal } from 'solid-js';
+import type { AuthChangeEvent, Session, User } from '@supabase/auth-js';
+import { GoTrueClient } from '@supabase/auth-js';
+import { apiGet } from '@/lib/api';
+
+interface AuthConfig {
+  supabase_url?: string | null;
+  supabase_anon_key?: string | null;
+  auth_bypass?: boolean;
+  auth_bypass_user?: { id: string; email: string };
+  auth_bypass_token?: string;
+}
+
+const [user, setUser] = createSignal<User | null>(null);
+const [session, setSession] = createSignal<Session | null>(null);
+const [loading, setLoading] = createSignal(true);
+const [error, setError] = createSignal<string | null>(null);
+let authClient: GoTrueClient | null = null;
+let initPromise: Promise<void> | null = null;
+
+async function getAuthConfig(): Promise<AuthConfig> {
+  return apiGet<AuthConfig>('/api/auth/config');
+}
+
+function buildBypassSession(config: AuthConfig): Session | null {
+  if (!config.auth_bypass || !config.auth_bypass_user || !config.auth_bypass_token) {
+    return null;
+  }
+  return {
+    access_token: config.auth_bypass_token,
+    user: {
+      id: config.auth_bypass_user.id,
+      email: config.auth_bypass_user.email,
+    } as User,
+  } as Session;
+}
+
+function getAuthInitErrorMessage(err: unknown): string {
+  if (err instanceof Error && err.message) {
+    return err.message;
+  }
+  return 'Unable to initialize admin auth';
+}
+
+export async function initAdminAuth(): Promise<void> {
+  if (initPromise) return initPromise;
+
+  initPromise = (async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const config = await getAuthConfig();
+
+      const bypassSession = buildBypassSession(config);
+      if (bypassSession) {
+        setSession(bypassSession);
+        setUser(bypassSession.user ?? null);
+        return;
+      }
+
+      if (!config.supabase_url || !config.supabase_anon_key) {
+        setError('Supabase auth configuration missing');
+        setSession(null);
+        setUser(null);
+        return;
+      }
+
+      authClient = new GoTrueClient({
+        url: `${config.supabase_url}/auth/v1`,
+        headers: { apikey: config.supabase_anon_key },
+        autoRefreshToken: true,
+        persistSession: true,
+        detectSessionInUrl: true,
+      });
+
+      await authClient.initialize();
+      const { data: { session: currentSession } } = await authClient.getSession();
+      setSession(currentSession ?? null);
+      setUser(currentSession?.user ?? null);
+
+      authClient.onAuthStateChange((_event: AuthChangeEvent, newSession: Session | null) => {
+        setSession(newSession);
+        setUser(newSession?.user ?? null);
+      });
+    } catch (err) {
+      setError(getAuthInitErrorMessage(err));
+      setSession(null);
+      setUser(null);
+      authClient = null;
+      initPromise = null;
+    } finally {
+      setLoading(false);
+    }
+  })();
+
+  return initPromise;
+}
+
+export async function signInWithGoogle(): Promise<void> {
+  if (!authClient) return;
+  const redirectTo =
+    typeof window === 'undefined' ? undefined : `${window.location.origin}${window.location.pathname}`;
+  await authClient.signInWithOAuth({
+    provider: 'google',
+    options: redirectTo ? { redirectTo } : undefined,
+  });
+}
+
+export async function signOut(): Promise<void> {
+  if (!authClient) return;
+  await authClient.signOut();
+}
+
+export function authState() {
+  return { user, session, loading, error };
+}
+
+export function getAccessToken(): string | null {
+  return session()?.access_token ?? null;
+}

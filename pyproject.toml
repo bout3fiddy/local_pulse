@@ -56,6 +56,8 @@ dependencies = [
     "python-dotenv>=1.0.0",
     "python-dateutil>=2.8.2",
     "rich>=14.0.0",
+    "duckdb>=1.0.0",
+    "pyarrow>=14.0.0",
     # Monitoring
     "sentry-sdk[fastapi]>=2.48.0",
     "aiofiles>=25.1.0",

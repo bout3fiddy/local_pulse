@@ -98,13 +98,15 @@ function Header(props: HeaderProps) {
                     <button
                       type="button"
                       class="header-publish-btn"
-                      classList={{ 'header-publish-btn--review': readyDrafts.hasReadyDrafts() }}
+                      classList={{
+                        'header-publish-btn--review': readyDrafts.hasReadyDrafts(),
+                        'header-publish-btn--processing': showProcessingBadge(),
+                      }}
+                      aria-busy={showProcessingBadge()}
                     >
-                      {publishButtonText()}
-                      <Show when={showProcessingBadge()}>
-                        <span class="header-publish-badge">
-                          Processing
-                        </span>
+                      <Show when={showProcessingBadge()} fallback={publishButtonText()}>
+                        <span class="header-publish-processing-text">Processing</span>
+                        <span class="header-publish-spinner" aria-hidden="true" />
                       </Show>
                     </button>
                   )}
@@ -115,14 +117,16 @@ function Header(props: HeaderProps) {
               <button
                 type="button"
                 class="header-publish-btn"
-                classList={{ 'header-publish-btn--review': readyDrafts.hasReadyDrafts() }}
+                classList={{
+                  'header-publish-btn--review': readyDrafts.hasReadyDrafts(),
+                  'header-publish-btn--processing': showProcessingBadge(),
+                }}
                 onClick={handlePublishClick}
+                aria-busy={showProcessingBadge()}
               >
-                {publishButtonText()}
-                <Show when={showProcessingBadge()}>
-                  <span class="header-publish-badge">
-                    Processing
-                  </span>
+                <Show when={showProcessingBadge()} fallback={publishButtonText()}>
+                  <span class="header-publish-processing-text">Processing</span>
+                  <span class="header-publish-spinner" aria-hidden="true" />
                 </Show>
               </button>
             </Show>

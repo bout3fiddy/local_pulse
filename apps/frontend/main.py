@@ -78,14 +78,17 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         # connect-src allows Google APIs, Cloud Run services (ingestion API), Supabase, and localhost for dev
         connect_src = "'self' https://*.googleapis.com https://*.run.app https://apis.google.com https://*.supabase.co http://localhost:* ws://localhost:* http://127.0.0.1:*"
         img_src = "'self' data: https: blob:"
+        media_src = "'self' https: blob:"
         if settings.local_mode:
             img_src = f"{img_src} http://localhost:* http://127.0.0.1:*"
+            media_src = f"{media_src} http://localhost:* http://127.0.0.1:*"
 
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; "
             "script-src 'self' https://cdnjs.cloudflare.com https://unpkg.com https://apis.google.com https://maps.googleapis.com https://cdn.jsdelivr.net; "
             "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com; "
             f"img-src {img_src}; "
+            f"media-src {media_src}; "
             "frame-src https://open.spotify.com https://w.soundcloud.com https://soundcloud.com https://accounts.google.com https://*.supabase.co; "
             f"connect-src {connect_src} https://cdnjs.cloudflare.com https://maps.googleapis.com https://cdn.jsdelivr.net; "
             "font-src 'self' https://fonts.gstatic.com;"

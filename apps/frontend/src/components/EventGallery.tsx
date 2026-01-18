@@ -18,6 +18,7 @@ interface EventGalleryProps {
   animate?: boolean;
   overlayLoading?: boolean;
   class?: string;
+  activePosterId?: string | null;
 }
 
 /**
@@ -56,6 +57,7 @@ const EventGallery: Component<EventGalleryProps> = (props) => {
                 skeletonCount={props.skeletonCount}
                 onEventClick={props.onEventClick}
                 onEventHover={props.onEventHover}
+                activePosterId={props.activePosterId}
               />
             )}
           >
@@ -65,6 +67,7 @@ const EventGallery: Component<EventGalleryProps> = (props) => {
               skeletonCount={Math.min(props.skeletonCount ?? 4, 4)}
               onEventClick={props.onEventClick}
               onEventHover={props.onEventHover}
+              activePosterId={props.activePosterId}
             />
           </Show>
           <Show when={props.overlayLoading}>

@@ -10,6 +10,7 @@ Usage: ./deploy/preflight.sh [options]
 
 Options:
   --frontend        Check frontend secrets and service account
+  --admin-analytics Check admin analytics secrets and service account
   --ingestion       Check ingestion secrets and service account
   --enrichment      Check enrichment secrets and service account
   --model-service   Check model service secrets and service account
@@ -34,6 +35,9 @@ while [ $# -gt 0 ]; do
         --frontend)
             add_service "frontend"
             ;;
+        --admin-analytics)
+            add_service "admin-analytics"
+            ;;
         --ingestion)
             add_service "ingestion"
             ;;
@@ -44,7 +48,7 @@ while [ $# -gt 0 ]; do
             add_service "model-service"
             ;;
         --all)
-            selected_services=("frontend" "ingestion" "enrichment" "model-service")
+            selected_services=("frontend" "admin-analytics" "ingestion" "enrichment" "model-service")
             ;;
         -h|--help)
             usage
@@ -60,7 +64,7 @@ while [ $# -gt 0 ]; do
 done
 
 if [ ${#selected_services[@]} -eq 0 ]; then
-    selected_services=("frontend" "ingestion" "enrichment" "model-service")
+    selected_services=("frontend" "admin-analytics" "ingestion" "enrichment" "model-service")
 fi
 
 require_command() {
@@ -169,6 +173,11 @@ if has_service "frontend"; then
         SUPABASE_DATABASE_URL SUPABASE_URL SUPABASE_PUBLISHABLE_KEY SUPABASE_SECRET_KEY SENTRY_DSN
 fi
 
+if has_service "admin-analytics"; then
+    check_secrets_for_service "admin-analytics" \
+        SUPABASE_DATABASE_URL SUPABASE_URL SUPABASE_PUBLISHABLE_KEY SUPABASE_SECRET_KEY SENTRY_DSN
+fi
+
 if has_service "ingestion"; then
     check_secrets_for_service "ingestion" \
         SUPABASE_DATABASE_URL SUPABASE_URL SUPABASE_SECRET_KEY OPENROUTER_API_KEY WHITELIST_USERS MODEL_SERVICE_URL SENTRY_DSN
@@ -193,6 +202,9 @@ fi
 # Service account checks (warn-only: deploy scripts can fall back)
 if has_service "frontend" && ! check_service_account_exists "$FRONTEND_SA"; then
     missing_service_accounts+=("$FRONTEND_SA")
+fi
+if has_service "admin-analytics" && ! check_service_account_exists "$ADMIN_ANALYTICS_SA"; then
+    missing_service_accounts+=("$ADMIN_ANALYTICS_SA")
 fi
 if has_service "ingestion" && ! check_service_account_exists "$INGESTION_SA"; then
     missing_service_accounts+=("$INGESTION_SA")

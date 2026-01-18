@@ -1,0 +1,73 @@
+#!/bin/bash
+set -e
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/config.sh"
+trap cleanup_docker EXIT
+
+if [ -z "${SKIP_PREFLIGHT:-}" ]; then
+  "${SCRIPT_DIR}/preflight.sh" --admin-analytics
+fi
+ensure_artifact_cleanup_policy
+
+SERVICE_NAME="${ADMIN_ANALYTICS_SERVICE}"
+IMAGE_NAME="${REGISTRY}/${SERVICE_NAME}:latest"
+
+ALLOWLIST_VALUE="${ANALYTICS_ADMIN_ALLOWLIST:-${ADMIN_ANALYTICS_ALLOWLIST:-}}"
+ALLOWLIST_ENV_NAME="ANALYTICS_ADMIN_ALLOWLIST"
+if [ -z "${ANALYTICS_ADMIN_ALLOWLIST:-}" ] && [ -n "${ADMIN_ANALYTICS_ALLOWLIST:-}" ]; then
+  ALLOWLIST_ENV_NAME="ADMIN_ANALYTICS_ALLOWLIST"
+fi
+ALLOWLIST_SECRET_NAME="ANALYTICS_ADMIN_ALLOWLIST"
+ALLOWLIST_SECRET_EXISTS=false
+if [ -z "${ALLOWLIST_VALUE}" ]; then
+  if gcloud secrets describe "${ALLOWLIST_SECRET_NAME}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+    ALLOWLIST_SECRET_EXISTS=true
+  fi
+fi
+if [ -z "${ALLOWLIST_VALUE}" ] && [ "${ALLOWLIST_SECRET_EXISTS}" != "true" ]; then
+  echo "ERROR: Analytics admin allowlist not configured."
+  echo "Set ${ALLOWLIST_ENV_NAME} or create Secret Manager secret ${ALLOWLIST_SECRET_NAME}."
+  exit 1
+fi
+
+echo "Building and deploying admin analytics..."
+
+docker buildx build --platform linux/amd64 \
+  -t ${IMAGE_NAME} \
+  -f deploy/Dockerfile.admin_analytics . \
+  --build-arg BASE_IMAGE="${BASE_IMAGE}" \
+  --push --provenance=false
+
+echo "Deploying to Cloud Run..."
+
+ADMIN_ANALYTICS_SA_TO_USE=$(get_service_account "$ADMIN_ANALYTICS_SA")
+ensure_act_as_permission "$ADMIN_ANALYTICS_SA_TO_USE"
+
+ENV_VARS="ADMIN_ANALYTICS_DIST_DIR=apps/admin_platform/dist,ANALYTICS_TIMEZONE=${ANALYTICS_TIMEZONE:-Europe/Amsterdam}"
+if [ -n "${ALLOWLIST_VALUE}" ]; then
+  ENV_VARS="${ENV_VARS},${ALLOWLIST_ENV_NAME}=${ALLOWLIST_VALUE}"
+fi
+
+SECRETS="SUPABASE_DATABASE_URL=SUPABASE_DATABASE_URL:latest,SUPABASE_URL=SUPABASE_URL:latest,SUPABASE_PUBLISHABLE_KEY=SUPABASE_PUBLISHABLE_KEY:latest,SUPABASE_SECRET_KEY=SUPABASE_SECRET_KEY:latest,SENTRY_DSN=SENTRY_DSN:latest"
+if [ "${ALLOWLIST_SECRET_EXISTS}" = "true" ] && [ -z "${ALLOWLIST_VALUE}" ]; then
+  SECRETS="${SECRETS},${ALLOWLIST_SECRET_NAME}=${ALLOWLIST_SECRET_NAME}:latest"
+fi
+
+gcloud run deploy ${SERVICE_NAME} \
+  --image ${IMAGE_NAME} \
+  --region ${REGION} \
+  --allow-unauthenticated \
+  --service-account="${ADMIN_ANALYTICS_SA_TO_USE}" \
+  --set-env-vars="${ENV_VARS}" \
+  --set-secrets="${SECRETS}" \
+  --memory 512Mi \
+  --cpu 1 \
+  --concurrency 50 \
+  --min-instances 0 \
+  --max-instances 5 \
+  --project=${PROJECT_ID}
+
+echo "✅ Admin analytics deployed"
+
+echo ""

@@ -58,6 +58,16 @@ DEFAULT_AVATAR_STORAGE_PREFIX = "avatars"
 DEFAULT_DRAFTS_BUCKET_NAME = "drafts"
 DEFAULT_SUPABASE_STORAGE_CACHE_CONTROL_SECONDS = 31_536_000
 DEFAULT_FRONTEND_DIST_DIR = "apps/frontend/dist"
+DEFAULT_ADMIN_ANALYTICS_DIST_DIR = "apps/admin_platform/dist"
+DEFAULT_ANALYTICS_RAW_RETENTION_DAYS = 90
+DEFAULT_ANALYTICS_ROLLUP_RETENTION_DAYS = 365
+DEFAULT_ANALYTICS_DASHBOARD_MIN_DAYS = 7
+DEFAULT_ANALYTICS_DASHBOARD_MAX_DAYS = 90
+DEFAULT_ANALYTICS_CHURN_WINDOW_MAX_DAYS = 30
+DEFAULT_ANALYTICS_ROLLUP_DAYS_BACK = 2
+DEFAULT_ANALYTICS_TOP_QUERIES_LIMIT = 500
+DEFAULT_ANALYTICS_TOP_POSTERS_LIMIT = 200
+DEFAULT_ANALYTICS_SYNC_STALE_MINUTES = 30
 DEFAULT_MAX_POSTER_MEDIA_FILES = 3
 DEFAULT_MAX_POSTER_VIDEO_FILES = 1
 DEFAULT_MAX_VIDEO_UPLOAD_BYTES = 50 * 1024 * 1024
@@ -113,6 +123,8 @@ DEFAULT_CONSENT_COOKIE_NAME = "localpulse_consent"
 DEFAULT_CONSENT_COOKIE_SAMESITE: Literal["lax", "strict", "none"] = "lax"
 DEFAULT_CONSENT_COOKIE_SECURE = True
 DEFAULT_CONSENT_COOKIE_PATH = "/"
+DEFAULT_ANALYTICS_TIMEZONE = "Europe/Amsterdam"
+DEFAULT_ANALYTICS_ADMIN_ALLOWLIST = ""
 SECONDS_PER_MINUTE = 60
 MINUTES_PER_HOUR = 60
 HOURS_PER_DAY = 24
@@ -227,6 +239,11 @@ class Settings(BaseSettings):
         description="Filesystem path to built frontend assets (Vite dist).",
         validation_alias=AliasChoices("FRONTEND_DIST_DIR", "FRONTEND_DIST_PATH"),
     )
+    admin_analytics_dist_dir: str = Field(
+        DEFAULT_ADMIN_ANALYTICS_DIST_DIR,
+        description="Filesystem path to built admin analytics assets (Vite dist).",
+        validation_alias=AliasChoices("ADMIN_ANALYTICS_DIST_DIR", "ADMIN_ANALYTICS_DIST_PATH"),
+    )
 
     # ---------------------------------------------------------------------
     # Consent cookie configuration
@@ -266,6 +283,110 @@ class Settings(BaseSettings):
         min_length=1,
         validation_alias="CONSENT_COOKIE_PATH",
     )
+
+    # ---------------------------------------------------------------------
+    # Analytics platform settings
+    # ---------------------------------------------------------------------
+
+    analytics_raw_retention_days: int = Field(
+        DEFAULT_ANALYTICS_RAW_RETENTION_DAYS,
+        ge=1,
+        description="Retention window for raw telemetry (days).",
+        validation_alias=AliasChoices(
+            "ANALYTICS_RAW_RETENTION_DAYS",
+            "ANALYTICS_RAW_RETENTION",
+        ),
+    )
+    analytics_dashboard_min_days: int = Field(
+        DEFAULT_ANALYTICS_DASHBOARD_MIN_DAYS,
+        ge=1,
+        description="Minimum dashboard window (days).",
+        validation_alias=AliasChoices(
+            "ANALYTICS_DASHBOARD_MIN_DAYS",
+            "ANALYTICS_MIN_DAYS",
+        ),
+    )
+    analytics_dashboard_max_days: int = Field(
+        DEFAULT_ANALYTICS_DASHBOARD_MAX_DAYS,
+        ge=1,
+        description="Maximum dashboard window (days).",
+        validation_alias=AliasChoices(
+            "ANALYTICS_DASHBOARD_MAX_DAYS",
+            "ANALYTICS_MAX_DAYS",
+        ),
+    )
+    analytics_churn_window_max_days: int = Field(
+        DEFAULT_ANALYTICS_CHURN_WINDOW_MAX_DAYS,
+        ge=1,
+        description="Maximum churn comparison window (days).",
+        validation_alias=AliasChoices(
+            "ANALYTICS_CHURN_WINDOW_MAX_DAYS",
+            "ANALYTICS_CHURN_MAX_DAYS",
+        ),
+    )
+    analytics_rollup_days_back: int = Field(
+        DEFAULT_ANALYTICS_ROLLUP_DAYS_BACK,
+        ge=1,
+        description="How many days back to recompute analytics rollups.",
+        validation_alias=AliasChoices(
+            "ANALYTICS_ROLLUP_DAYS_BACK",
+            "ANALYTICS_SYNC_DAYS_BACK",
+        ),
+    )
+    analytics_sync_stale_minutes: int = Field(
+        DEFAULT_ANALYTICS_SYNC_STALE_MINUTES,
+        ge=1,
+        description="Minutes after which a running analytics sync is treated as stale.",
+        validation_alias=AliasChoices(
+            "ANALYTICS_SYNC_STALE_MINUTES",
+            "ANALYTICS_SYNC_STALE",
+        ),
+    )
+    analytics_top_queries_limit: int = Field(
+        DEFAULT_ANALYTICS_TOP_QUERIES_LIMIT,
+        ge=1,
+        description="Top query limit for analytics rollups/exports.",
+        validation_alias=AliasChoices(
+            "ANALYTICS_TOP_QUERIES_LIMIT",
+            "ANALYTICS_TOP_QUERIES_MAX",
+        ),
+    )
+    analytics_top_posters_limit: int = Field(
+        DEFAULT_ANALYTICS_TOP_POSTERS_LIMIT,
+        ge=1,
+        description="Top poster limit for analytics rollups/exports.",
+        validation_alias=AliasChoices(
+            "ANALYTICS_TOP_POSTERS_LIMIT",
+            "ANALYTICS_TOP_POSTERS_MAX",
+        ),
+    )
+    analytics_rollup_retention_days: int = Field(
+        DEFAULT_ANALYTICS_ROLLUP_RETENTION_DAYS,
+        ge=1,
+        description="Retention window for rollup tables (days).",
+        validation_alias=AliasChoices(
+            "ANALYTICS_ROLLUP_RETENTION_DAYS",
+            "ANALYTICS_ROLLUP_RETENTION",
+        ),
+    )
+    analytics_time_zone: str = Field(
+        DEFAULT_ANALYTICS_TIMEZONE,
+        description="Time zone for analytics display (compute in UTC).",
+        validation_alias=AliasChoices("ANALYTICS_TIMEZONE", "ANALYTICS_TIME_ZONE"),
+    )
+    analytics_admin_email_allowlist: str = Field(
+        DEFAULT_ANALYTICS_ADMIN_ALLOWLIST,
+        description="Comma-separated list of admin emails allowed to access analytics.",
+        validation_alias=AliasChoices("ANALYTICS_ADMIN_ALLOWLIST", "ADMIN_ANALYTICS_ALLOWLIST"),
+    )
+
+    @computed_field
+    @property
+    def analytics_admin_emails(self) -> list[str]:
+        emails = [
+            email.strip().lower() for email in self.analytics_admin_email_allowlist.split(",")
+        ]
+        return [email for email in emails if email]
 
     # ---------------------------------------------------------------------
     # External API endpoints

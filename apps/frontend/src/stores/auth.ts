@@ -183,14 +183,18 @@ export async function initAuth(): Promise<() => void> {
 
     const supabase = await initSupabase();
     const { data: { subscription } } = supabase.auth.onAuthStateChange(handleAuthChange);
-    const { data: { session: currentSession } } = await supabase.auth.getSession();
-    setSession(currentSession);
-    setUser(currentSession?.user ?? null);
-    if (currentSession) {
+    const { data: { session: resolvedSession } } = await supabase.auth.getSession();
+
+    if (resolvedSession) {
+      setSession(resolvedSession);
+      setUser(resolvedSession.user ?? null);
       clearAuthCallbackHash();
+    } else {
+      setSession(null);
+      setUser(null);
     }
 
-    if (currentSession) {
+    if (resolvedSession) {
       const userProfile = await fetchProfile();
       setProfile(userProfile);
       setProfileLoaded(true);
@@ -215,14 +219,14 @@ export async function initAuth(): Promise<() => void> {
 
 export async function refreshProfile(): Promise<void> {
   const userProfile = await fetchProfile();
-    if (userProfile) {
-      setProfile((prev) => {
-        if (!prev) return userProfile;
-        const avatarPathChanged = prev.avatar_path !== userProfile.avatar_path;
-        const avatarUrl = avatarPathChanged ? userProfile.avatar_url : prev.avatar_url ?? userProfile.avatar_url;
-        return { ...userProfile, avatar_url: avatarUrl };
-      });
-    }
+  if (userProfile) {
+    setProfile((prev) => {
+      if (!prev) return userProfile;
+      const avatarPathChanged = prev.avatar_path !== userProfile.avatar_path;
+      const avatarUrl = avatarPathChanged ? userProfile.avatar_url : prev.avatar_url ?? userProfile.avatar_url;
+      return { ...userProfile, avatar_url: avatarUrl };
+    });
+  }
 }
 
 /**

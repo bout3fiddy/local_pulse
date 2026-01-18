@@ -4,7 +4,12 @@ import type { EventSummary } from '@/types/event';
 import PosterCard from './PosterCard';
 
 vi.mock('@/components/PosterImage', () => ({
-  default: () => <div data-testid="poster-image" />,
+  default: (props: { viewTransitionName?: string }) => (
+    <div
+      data-testid="poster-image"
+      data-view-transition-name={props.viewTransitionName}
+    />
+  ),
 }));
 
 const EVENT: EventSummary = {
@@ -80,5 +85,12 @@ describe('PosterCard', () => {
     render(() => <PosterCard event={eventWithPrice} />);
 
     expect(screen.getByText('€12')).toBeInTheDocument();
+  });
+
+  it('omits view transition name when suppressed', () => {
+    render(() => <PosterCard event={EVENT} suppressViewTransition />);
+
+    const image = screen.getByTestId('poster-image');
+    expect(image).not.toHaveAttribute('data-view-transition-name');
   });
 });

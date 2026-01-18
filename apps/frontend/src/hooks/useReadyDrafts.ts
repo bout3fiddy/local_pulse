@@ -1,6 +1,7 @@
 import { createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
 import type { Accessor } from 'solid-js';
 import { fetchDrafts, type Draft } from '@/lib/api/drafts';
+import { handleAuthError } from '@/lib/api/authErrors';
 import { getAccessToken } from '@/stores/auth';
 import { isModalOpen } from '@/stores/modal';
 
@@ -34,11 +35,19 @@ export function useReadyDrafts(
 
   let lastDrafts: DraftWithStatus[] = [];
   let activeRequest = 0;
+  let blockedToken: string | null = null;
 
   const [drafts, setDrafts] = createSignal<DraftWithStatus[]>([]);
   const [draftsLoading, setDraftsLoading] = createSignal(false);
+  const [authBlocked, setAuthBlocked] = createSignal(false);
 
-  const shouldFetch = () => isAuthenticated() && isEnabled() && !!getAccessToken();
+  const shouldFetch = () =>
+    isAuthenticated() && isEnabled() && !!getAccessToken() && !authBlocked();
+
+  const blockAuthRequests = () => {
+    blockedToken = getAccessToken();
+    setAuthBlocked(true);
+  };
 
   const fetchAndStore = async () => {
     if (!shouldFetch()) {
@@ -54,8 +63,14 @@ export function useReadyDrafts(
       const withStatus = allDrafts as DraftWithStatus[];
       lastDrafts = withStatus;
       setDrafts(withStatus);
-    } catch {
+    } catch (error) {
       if (requestId !== activeRequest) return;
+      if (handleAuthError(error, { notify: false })) {
+        lastDrafts = [];
+        setDrafts([]);
+        blockAuthRequests();
+        return;
+      }
       setDrafts(lastDrafts);
     } finally {
       if (requestId === activeRequest) {
@@ -63,6 +78,18 @@ export function useReadyDrafts(
       }
     }
   };
+
+  createEffect(() => {
+    const token = getAccessToken();
+    if (!authBlocked()) {
+      blockedToken = null;
+      return;
+    }
+    if (!token || token !== blockedToken) {
+      blockedToken = null;
+      setAuthBlocked(false);
+    }
+  });
 
   createEffect(() => {
     if (!shouldFetch()) {
@@ -82,9 +109,9 @@ export function useReadyDrafts(
     }
 
     // Only poll if authenticated
-    if (isAuthenticated() && isEnabled() && getAccessToken()) {
+    if (shouldFetch()) {
       pollInterval = setInterval(() => {
-        if (!isAuthenticated() || !isEnabled() || !getAccessToken()) {
+        if (!shouldFetch()) {
           if (pollInterval) {
             clearInterval(pollInterval);
             pollInterval = null;

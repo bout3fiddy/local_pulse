@@ -2,6 +2,7 @@ import { createSignal, createMemo, createEffect, onCleanup, For, Show, on } from
 import type { StepProps, UploadMediaItem, UploadState } from './types';
 import { AutocompleteInput, Button, Input, type AutocompleteSuggestion } from '@/components/ui';
 import { updateDraft, createDraft } from '@/lib/api/drafts';
+import { handleAuthError } from '@/lib/api/authErrors';
 import { showError } from '@/stores/toast';
 import { fetchVenueSuggestions, type VenueSuggestion } from '@/lib/api';
 import { buildDraftPayload } from './draftHelpers';
@@ -50,6 +51,7 @@ function StepMetadata(props: StepMetadataProps) {
   const [urlInput, setUrlInput] = createSignal('');
   const [urlTouched, setUrlTouched] = createSignal(false);
   const [saving, setSaving] = createSignal(false);
+  const [authBlocked, setAuthBlocked] = createSignal(false);
   const [lastSaved, setLastSaved] = createSignal<Date | null>(null);
   const [lastSavedSignature, setLastSavedSignature] = createSignal<string | null>(null);
   const draftStatus = () => props.state.draftStatus;
@@ -92,7 +94,7 @@ function StepMetadata(props: StepMetadataProps) {
   });
 
   const saveDraft = async (options: { refetch?: boolean } = {}) => {
-    if (saving() || !hasDraftChanges()) return;
+    if (authBlocked() || saving() || !hasDraftChanges()) return;
     const isNewDraft = !props.draftId;
 
     setSaving(true);
@@ -116,6 +118,10 @@ function StepMetadata(props: StepMetadataProps) {
         props.onDraftSaved();
       }
     } catch (err) {
+      if (handleAuthError(err)) {
+        setAuthBlocked(true);
+        return;
+      }
       const message = err instanceof Error ? err.message : 'Failed to save draft';
       showError(message);
     } finally {
@@ -124,7 +130,7 @@ function StepMetadata(props: StepMetadataProps) {
   };
 
   const canSave = createMemo(() => {
-    if (saving()) return false;
+    if (saving() || authBlocked()) return false;
     return hasDraftChanges();
   });
 
@@ -138,7 +144,7 @@ function StepMetadata(props: StepMetadataProps) {
   };
 
   createEffect(() => {
-    if (saving() || !hasDraftChanges() || !hasContent()) return;
+    if (authBlocked() || saving() || !hasDraftChanges() || !hasContent()) return;
     scheduleSave();
   });
 
@@ -230,8 +236,8 @@ function StepMetadata(props: StepMetadataProps) {
     <div class="px-6 pt-6 flex flex-col h-full">
       <Show when={draftStatus() === 'failed'}>
         <div class="mb-4 rounded border border-accent-red/40 bg-accent-red/10 px-3 py-2">
-          <p class="font-mono text-xs text-accent-red font-semibold">Processing failed</p>
-          <p class="font-mono text-2xs text-fg-secondary">
+          <p class="font-mono text-sm text-accent-red font-semibold">Processing failed</p>
+          <p class="font-mono text-xs text-fg-secondary">
             {draftError() || 'Fixing issues — your draft is saved.'}
           </p>
           <Show when={props.onRetry}>

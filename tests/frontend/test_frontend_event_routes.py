@@ -157,6 +157,32 @@ async def test_record_product_telemetry_sanitizes_when_anonymous(monkeypatch: py
 
 
 @pytest.mark.asyncio
+async def test_record_product_telemetry_preserves_unknown_results_for_anonymous_search(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    recorded: dict[str, dict] = {}
+
+    async def _capture(payload: dict[str, object]) -> None:
+        recorded["payload"] = payload
+
+    monkeypatch.setattr(event_routes.db, "record_product_telemetry", _capture)
+
+    request = ProductTelemetryRequest(
+        event_name=TelemetryEventName.SEARCH_SUBMITTED,
+        route="/search",
+        anon_id=None,
+    )
+    http_request = SimpleNamespace(headers={})
+
+    response = await event_routes.record_product_telemetry(request, http_request, _user=None)
+
+    assert response.status_code == 204
+    payload = recorded["payload"]
+    assert payload["results_count"] is None
+    assert payload["query"] == ""
+
+
+@pytest.mark.asyncio
 async def test_record_product_telemetry_overrides_non_search_fields(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

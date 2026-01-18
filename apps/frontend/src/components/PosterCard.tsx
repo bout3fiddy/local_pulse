@@ -9,6 +9,7 @@ interface PosterCardProps {
   event: EventSummary;
   onClick?: (event: EventSummary) => void;
   onHover?: (event: EventSummary) => void;
+  suppressViewTransition?: boolean;
 }
 
 function getFirstGenre(event: EventSummary): string | null {
@@ -61,7 +62,11 @@ function PosterCard(props: PosterCardProps) {
         dateBadgeSize="sm"
         showLikeButton
         showCityBadge={false}
-        viewTransitionName={`poster-${props.event.poster_id}`}
+        viewTransitionName={
+          props.suppressViewTransition
+            ? undefined
+            : `poster-${props.event.poster_id}`
+        }
       />
 
       <div class="poster-card-footer">
