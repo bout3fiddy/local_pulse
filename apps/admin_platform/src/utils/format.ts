@@ -1,5 +1,5 @@
-const NUMBER_FORMATTER = new Intl.NumberFormat('nl-NL');
-const COMPACT_FORMATTER = new Intl.NumberFormat('nl-NL', {
+const NUMBER_FORMATTER = new Intl.NumberFormat('en-IN');
+const COMPACT_FORMATTER = new Intl.NumberFormat('en-IN', {
   notation: 'compact',
   maximumFractionDigits: 1,
 });
@@ -22,7 +22,7 @@ export function formatPercentRatio(value?: number | null, digits = 1): string {
   if (value === null || value === undefined || Number.isNaN(value)) {
     return '--';
   }
-  const formatter = new Intl.NumberFormat('nl-NL', {
+  const formatter = new Intl.NumberFormat('en-IN', {
     style: 'percent',
     maximumFractionDigits: digits,
   });

@@ -119,7 +119,13 @@ class AnalyticsQueryService(AnalyticsReader):
             SELECT
                 COUNT(*) FILTER (WHERE t_search IS NOT NULL) AS searched,
                 COUNT(*) FILTER (WHERE t_view IS NOT NULL AND t_view >= t_search) AS viewed,
-                COUNT(*) FILTER (WHERE t_like IS NOT NULL AND t_like >= t_view) AS liked
+                COUNT(*) FILTER (
+                    WHERE t_like IS NOT NULL
+                      AND t_view IS NOT NULL
+                      AND t_search IS NOT NULL
+                      AND t_view >= t_search
+                      AND t_like >= t_view
+                ) AS liked
             FROM per_user
         """
         async with self._pool.acquire() as conn:

@@ -30,7 +30,7 @@ export default function MetricCard(props: MetricCardProps) {
       </div>
       <div class="metric-value">{props.value}</div>
       {props.meta && (
-        <div class="text-fg-tertiary text-xs mt-1">
+        <div class="metric-meta">
           {hasArrow(props.meta) ? (
             <FlowText text={props.meta} arrowClass="size-2.5 text-fg-disabled" />
           ) : (

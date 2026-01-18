@@ -205,12 +205,13 @@ def _build_telemetry_payload(
     request: ProductTelemetryRequest, ip_region: str | None
 ) -> dict[str, Any]:
     anon_id = str(request.anon_id) if request.anon_id else None
+    results_count = request.results_count if request.results_count is not None else None
     payload: dict[str, Any] = {
         "event_name": request.event_name.value,
         "route": request.route,
         "anon_id": anon_id,
         "query": request.query or "",
-        "results_count": request.results_count or 0,
+        "results_count": results_count,
         "status": request.status or "success",
         "error_message": request.error_message,
         "timezone": request.timezone,
@@ -231,7 +232,7 @@ def _build_telemetry_payload(
         payload.update(
             {
                 "query": "",
-                "results_count": 0,
+                "results_count": None,
                 "status": "success",
                 "error_message": None,
                 "timezone": None,

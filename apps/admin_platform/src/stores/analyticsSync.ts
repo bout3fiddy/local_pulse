@@ -7,15 +7,10 @@ const [error, setError] = createSignal<string | null>(null);
 const [syncing, setSyncing] = createSignal(false);
 const [syncKey, setSyncKey] = createSignal<string>('');
 let initPromise: Promise<void> | null = null;
-let pollTimer: number | null = null;
 
 function updateState(next: AnalyticsSyncResponse | null): void {
   setStatus(next);
-  if (!next) {
-    setSyncing(false);
-    return;
-  }
-  setSyncing(next.status === 'running');
+  if (!next) return;
   if (next.status === 'success' && next.last_success_at) {
     setSyncKey(next.last_success_at);
   } else if (next.status === 'success' && next.finished_at) {
@@ -28,51 +23,30 @@ async function refreshStatus(): Promise<void> {
     const next = await fetchSyncStatus();
     setError(null);
     updateState(next);
-    if (next.status === 'running') {
-      startPolling();
-    } else {
-      stopPolling();
-    }
+    setSyncing(next.status === 'running');
   } catch (err) {
     setError(err instanceof Error ? err.message : 'Sync status unavailable');
+    setSyncing(false);
   }
 }
 
 async function runSync(): Promise<void> {
   try {
+    setSyncing(true);
     const next = await triggerSync();
     setError(null);
     updateState(next);
-    if (next.status === 'running') {
-      startPolling();
-    } else {
-      stopPolling();
-    }
   } catch (err) {
     setError(err instanceof Error ? err.message : 'Sync failed');
+  } finally {
     setSyncing(false);
-    stopPolling();
   }
-}
-
-function startPolling(): void {
-  if (pollTimer !== null || typeof window === 'undefined') return;
-  pollTimer = window.setInterval(() => {
-    void refreshStatus();
-  }, 4000);
-}
-
-function stopPolling(): void {
-  if (pollTimer === null || typeof window === 'undefined') return;
-  window.clearInterval(pollTimer);
-  pollTimer = null;
 }
 
 export async function initAnalyticsSync(): Promise<void> {
   if (initPromise) return initPromise;
   initPromise = (async () => {
     await refreshStatus();
-    await runSync();
   })();
   return initPromise;
 }

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
 from typing import Any
 
 import asyncpg
@@ -82,19 +83,43 @@ class TelemetrySyncRepository:
         parquet_result: dict[str, Any] | None = None,
         conn: asyncpg.Connection | None = None,
     ) -> dict[str, Any]:
+        rollup_payload = _serialize_json(rollup_result)
+        parquet_payload = _serialize_json(parquet_result)
         query = """
-            UPDATE telemetry_sync_state
+            INSERT INTO telemetry_sync_state (
+                id,
+                status,
+                finished_at,
+                last_success_at,
+                error_message,
+                rollup_result,
+                parquet_result,
+                updated_at
+            )
+            VALUES (
+                1,
+                $1,
+                $2::timestamptz,
+                CASE
+                    WHEN $1 = 'success' THEN $2::timestamptz
+                    ELSE NULL::timestamptz
+                END,
+                $3,
+                $4::jsonb,
+                $5::jsonb,
+                now()
+            )
+            ON CONFLICT (id) DO UPDATE
             SET status = $1,
-                finished_at = $2,
+                finished_at = $2::timestamptz,
                 last_success_at = CASE
-                    WHEN $1 = 'success' THEN $2
-                    ELSE last_success_at
+                    WHEN $1 = 'success' THEN $2::timestamptz
+                    ELSE telemetry_sync_state.last_success_at
                 END,
                 error_message = $3,
-                rollup_result = $4,
-                parquet_result = $5,
+                rollup_result = $4::jsonb,
+                parquet_result = $5::jsonb,
                 updated_at = now()
-            WHERE id = 1
             RETURNING
                 id,
                 status,
@@ -109,9 +134,11 @@ class TelemetrySyncRepository:
         """
         row = await self._fetchrow(
             query,
-            (status, finished_at, error_message, rollup_result, parquet_result),
+            (status, finished_at, error_message, rollup_payload, parquet_payload),
             conn,
         )
+        if not row:
+            raise RuntimeError("Failed to update telemetry sync state")
         return dict(row)
 
     async def _fetchrow(
@@ -124,3 +151,9 @@ class TelemetrySyncRepository:
             return await conn.fetchrow(query, *params)
         async with self._pool.acquire() as pool_conn:
             return await pool_conn.fetchrow(query, *params)
+
+
+def _serialize_json(payload: dict[str, Any] | None) -> str | None:
+    if payload is None:
+        return None
+    return json.dumps(payload)

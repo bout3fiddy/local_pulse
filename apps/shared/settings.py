@@ -67,6 +67,7 @@ DEFAULT_ANALYTICS_CHURN_WINDOW_MAX_DAYS = 30
 DEFAULT_ANALYTICS_ROLLUP_DAYS_BACK = 2
 DEFAULT_ANALYTICS_TOP_QUERIES_LIMIT = 500
 DEFAULT_ANALYTICS_TOP_POSTERS_LIMIT = 200
+DEFAULT_ANALYTICS_SYNC_STALE_MINUTES = 30
 DEFAULT_MAX_POSTER_MEDIA_FILES = 3
 DEFAULT_MAX_POSTER_VIDEO_FILES = 1
 DEFAULT_MAX_VIDEO_UPLOAD_BYTES = 50 * 1024 * 1024
@@ -330,6 +331,15 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices(
             "ANALYTICS_ROLLUP_DAYS_BACK",
             "ANALYTICS_SYNC_DAYS_BACK",
+        ),
+    )
+    analytics_sync_stale_minutes: int = Field(
+        DEFAULT_ANALYTICS_SYNC_STALE_MINUTES,
+        ge=1,
+        description="Minutes after which a running analytics sync is treated as stale.",
+        validation_alias=AliasChoices(
+            "ANALYTICS_SYNC_STALE_MINUTES",
+            "ANALYTICS_SYNC_STALE",
         ),
     )
     analytics_top_queries_limit: int = Field(
