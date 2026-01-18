@@ -56,7 +56,21 @@ What it does:
 - Deploys to Cloud Run with env vars + secrets.
 - Uses `deploy/config.sh` for project/region defaults.
 
-## 7) Post‑Deploy Verification
+## 7) Domain Mapping & DNS (one‑time or when needed)
+```bash
+./deploy/admin_domain.sh
+```
+
+What it does:
+- Creates the Cloud Run domain mapping **only if missing**.
+- Prints the required DNS records for `admin.localpulse.nl`.
+
+If the mapping exists but routes to a different service, re-run with:
+```bash
+FORCE_UPDATE=1 ./deploy/admin_domain.sh
+```
+
+## 8) Post‑Deploy Verification
 1) Confirm the service is up (Cloud Run console or `gcloud run services describe`).
 2) Hit the health endpoint:
    - `GET <service-url>/health`
@@ -65,7 +79,7 @@ What it does:
 4) Log in with an allowlisted email.
 5) Sync should auto‑start on login; press **Sync now** to rerun.
 
-## 8) How Sync Works in Prod
+## 9) How Sync Works in Prod
 - No cron or scheduled job required.
 - Sync happens when you log into the dashboard and can be triggered manually.
 - The UI shows “Syncing” and keeps the last snapshot until the sync completes.

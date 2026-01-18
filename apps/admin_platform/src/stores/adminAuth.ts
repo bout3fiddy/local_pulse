@@ -35,47 +35,62 @@ function buildBypassSession(config: AuthConfig): Session | null {
   } as Session;
 }
 
+function getAuthInitErrorMessage(err: unknown): string {
+  if (err instanceof Error && err.message) {
+    return err.message;
+  }
+  return 'Unable to initialize admin auth';
+}
+
 export async function initAdminAuth(): Promise<void> {
   if (initPromise) return initPromise;
 
   initPromise = (async () => {
     setLoading(true);
     setError(null);
-    const config = await getAuthConfig();
+    try {
+      const config = await getAuthConfig();
 
-    const bypassSession = buildBypassSession(config);
-    if (bypassSession) {
-      setSession(bypassSession);
-      setUser(bypassSession.user ?? null);
+      const bypassSession = buildBypassSession(config);
+      if (bypassSession) {
+        setSession(bypassSession);
+        setUser(bypassSession.user ?? null);
+        return;
+      }
+
+      if (!config.supabase_url || !config.supabase_anon_key) {
+        setError('Supabase auth configuration missing');
+        setSession(null);
+        setUser(null);
+        return;
+      }
+
+      authClient = new GoTrueClient({
+        url: `${config.supabase_url}/auth/v1`,
+        headers: { apikey: config.supabase_anon_key },
+        autoRefreshToken: true,
+        persistSession: true,
+        detectSessionInUrl: true,
+      });
+
+      await authClient.initialize();
+      const { data: { session: currentSession } } = await authClient.getSession();
+      setSession(currentSession ?? null);
+      setUser(currentSession?.user ?? null);
+
+      authClient.onAuthStateChange((_event: AuthChangeEvent, newSession: Session | null) => {
+        setSession(newSession);
+        setUser(newSession?.user ?? null);
+      });
+    } catch (err) {
+      setError(getAuthInitErrorMessage(err));
+      setSession(null);
+      setUser(null);
+      authClient = null;
+      initPromise = null;
+    } finally {
       setLoading(false);
-      return;
     }
-
-    if (!config.supabase_url || !config.supabase_anon_key) {
-      setError('Supabase auth configuration missing');
-      setLoading(false);
-      return;
-    }
-
-    authClient = new GoTrueClient({
-      url: `${config.supabase_url}/auth/v1`,
-      headers: { apikey: config.supabase_anon_key },
-      autoRefreshToken: true,
-      persistSession: true,
-      detectSessionInUrl: true,
-    });
-
-    await authClient.initialize();
-    const { data: { session: currentSession } } = await authClient.getSession();
-    setSession(currentSession ?? null);
-    setUser(currentSession?.user ?? null);
-
-    authClient.onAuthStateChange((_event: AuthChangeEvent, newSession: Session | null) => {
-      setSession(newSession);
-      setUser(newSession?.user ?? null);
-    });
-
-    setLoading(false);
   })();
 
   return initPromise;
