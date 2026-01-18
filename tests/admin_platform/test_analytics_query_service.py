@@ -24,10 +24,17 @@ class _AsyncContext:
 class _CaptureConn:
     def __init__(self) -> None:
         self.query: str | None = None
+        self.args: tuple[object, ...] = ()
 
     async def fetchrow(self, query: str, *args) -> dict[str, int]:
         self.query = query
+        self.args = args
         return {"searched": 0, "viewed": 0, "liked": 0}
+
+    async def fetch(self, query: str, *args) -> list[dict[str, int]]:
+        self.query = query
+        self.args = args
+        return []
 
 
 class _CapturePool:
@@ -56,3 +63,19 @@ async def test_funnel_like_requires_view_and_search() -> None:
     liked_clause = conn.query[filter_index:liked_index]
     assert "t_view >= t_search" in liked_clause
     assert "t_like >= t_view" in liked_clause
+
+
+@pytest.mark.asyncio
+async def test_retention_activity_window_extends_past_end() -> None:
+    conn = _CaptureConn()
+    service = AnalyticsQueryService(_CapturePool(conn))
+
+    start = dt.datetime(2026, 1, 1, tzinfo=dt.timezone.utc)
+    end = dt.datetime(2026, 1, 31, tzinfo=dt.timezone.utc)
+
+    await service.fetch_retention(start, end)
+
+    assert conn.query is not None
+    normalized = " ".join(conn.query.split())
+    assert "created_at >= $1 AND created_at < $3" in normalized
+    assert conn.args == (start, end, end + dt.timedelta(days=30))

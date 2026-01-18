@@ -57,6 +57,7 @@ Service accounts (per-service, with fallback to default compute SA if missing):
 9) (If needed) Ensure the admin domain mapping + DNS records:
    - `./deploy/admin_domain.sh`
 10) If Pub/Sub is enabled, configure the push subscription to call the enrichment service `/pubsub-push` endpoint and set the required Pub/Sub auth env vars (see Messaging section).
+    - `deploy/enrichment.sh` now runs `deploy/setup-pubsub.sh` by default (set `SKIP_PUBSUB_SETUP=1` to skip).
 
 ## Deploy Script Behavior (Automations)
 - **Artifact Registry cleanup policy:** every deploy checks for a cleanup policy and sets one if missing (via `deploy/cleanup-artifacts.sh`).
@@ -161,6 +162,8 @@ All service images are built with `docker buildx --platform linux/amd64` and pus
   - SCRAPER_MODEL
   - MULTIMODAL_MODEL (or legacy alias VISION_MODEL)
   - SENTRY_DSN
+  - PUBSUB_SERVICE_ACCOUNT_EMAIL (set by `deploy/setup-pubsub.sh`)
+  - PUBSUB_AUDIENCE (set by `deploy/setup-pubsub.sh`)
 
 ### Model Service
 - Deploy script: `deploy/model_service.sh`

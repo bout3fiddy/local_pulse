@@ -185,6 +185,7 @@ class AnalyticsQueryService(AnalyticsReader):
         return [_row_to_dict(row) for row in rows]
 
     async def fetch_retention(self, start: dt.datetime, end: dt.datetime) -> list[dict[str, Any]]:
+        activity_end = end + dt.timedelta(days=30)
         query = """
             WITH first_seen AS (
                 SELECT anon_id, date_trunc('day', MIN(created_at))::date AS cohort_day
@@ -197,7 +198,7 @@ class AnalyticsQueryService(AnalyticsReader):
             activity AS (
                 SELECT anon_id, date_trunc('day', created_at)::date AS day
                 FROM search_telemetry
-                WHERE created_at >= $1 AND created_at < $2
+                WHERE created_at >= $1 AND created_at < $3
                   AND event_name IN ('search_submitted', 'event_viewed')
                   AND anon_id IS NOT NULL
                 GROUP BY anon_id, day
@@ -217,7 +218,7 @@ class AnalyticsQueryService(AnalyticsReader):
             ORDER BY first_seen.cohort_day
         """
         async with self._pool.acquire() as conn:
-            rows = await conn.fetch(query, start, end)
+            rows = await conn.fetch(query, start, end, activity_end)
         return [_row_to_dict(row) for row in rows]
 
 

@@ -56,3 +56,12 @@ gcloud run services add-iam-policy-binding ${SERVICE_NAME} \
   --quiet || echo "Note: IAM binding may already exist"
 
 echo ""
+
+if [ -z "${SKIP_PUBSUB_SETUP:-}" ]; then
+  echo "Configuring Pub/Sub push subscription and auth..."
+  "${SCRIPT_DIR}/setup-pubsub.sh"
+else
+  echo "Skipping Pub/Sub setup (SKIP_PUBSUB_SETUP is set)"
+fi
+
+echo ""
