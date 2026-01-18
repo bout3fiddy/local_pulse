@@ -59,16 +59,14 @@ DEFAULT_DRAFTS_BUCKET_NAME = "drafts"
 DEFAULT_SUPABASE_STORAGE_CACHE_CONTROL_SECONDS = 31_536_000
 DEFAULT_FRONTEND_DIST_DIR = "apps/frontend/dist"
 DEFAULT_ADMIN_ANALYTICS_DIST_DIR = "apps/admin_platform/dist"
-DEFAULT_ANALYTICS_PARQUET_PREFIX = "analytics"
-DEFAULT_ANALYTICS_PARQUET_LOCAL_DIR = os.path.join(tempfile.gettempdir(), "localpulse-analytics")
-DEFAULT_ANALYTICS_RAW_RETENTION_DAYS = 30
+DEFAULT_ANALYTICS_RAW_RETENTION_DAYS = 90
+DEFAULT_ANALYTICS_ROLLUP_RETENTION_DAYS = 365
 DEFAULT_ANALYTICS_DASHBOARD_MIN_DAYS = 7
-DEFAULT_ANALYTICS_DASHBOARD_MAX_DAYS = 30
-DEFAULT_ANALYTICS_CHURN_WINDOW_MAX_DAYS = 15
+DEFAULT_ANALYTICS_DASHBOARD_MAX_DAYS = 90
+DEFAULT_ANALYTICS_CHURN_WINDOW_MAX_DAYS = 30
 DEFAULT_ANALYTICS_ROLLUP_DAYS_BACK = 2
 DEFAULT_ANALYTICS_TOP_QUERIES_LIMIT = 500
 DEFAULT_ANALYTICS_TOP_POSTERS_LIMIT = 200
-DEFAULT_ANALYTICS_SYNC_EXPORT_DAYS = 1
 DEFAULT_MAX_POSTER_MEDIA_FILES = 3
 DEFAULT_MAX_POSTER_VIDEO_FILES = 1
 DEFAULT_MAX_VIDEO_UPLOAD_BYTES = 50 * 1024 * 1024
@@ -289,21 +287,6 @@ class Settings(BaseSettings):
     # Analytics platform settings
     # ---------------------------------------------------------------------
 
-    analytics_parquet_bucket: str | None = Field(
-        default=None,
-        description="GCS bucket for analytics parquet exports.",
-        validation_alias=AliasChoices("ANALYTICS_PARQUET_BUCKET", "ANALYTICS_GCS_BUCKET"),
-    )
-    analytics_parquet_prefix: str = Field(
-        DEFAULT_ANALYTICS_PARQUET_PREFIX,
-        description="Prefix for analytics parquet objects.",
-        validation_alias=AliasChoices("ANALYTICS_PARQUET_PREFIX", "ANALYTICS_PREFIX"),
-    )
-    analytics_parquet_local_dir: str = Field(
-        DEFAULT_ANALYTICS_PARQUET_LOCAL_DIR,
-        description="Local directory for parquet exports/cache.",
-        validation_alias=AliasChoices("ANALYTICS_PARQUET_LOCAL_DIR", "ANALYTICS_LOCAL_DIR"),
-    )
     analytics_raw_retention_days: int = Field(
         DEFAULT_ANALYTICS_RAW_RETENTION_DAYS,
         ge=1,
@@ -367,19 +350,14 @@ class Settings(BaseSettings):
             "ANALYTICS_TOP_POSTERS_MAX",
         ),
     )
-    analytics_sync_export_days: int = Field(
-        DEFAULT_ANALYTICS_SYNC_EXPORT_DAYS,
+    analytics_rollup_retention_days: int = Field(
+        DEFAULT_ANALYTICS_ROLLUP_RETENTION_DAYS,
         ge=1,
-        description="How many recent days to export to parquet during sync.",
+        description="Retention window for rollup tables (days).",
         validation_alias=AliasChoices(
-            "ANALYTICS_SYNC_EXPORT_DAYS",
-            "ANALYTICS_EXPORT_DAYS",
+            "ANALYTICS_ROLLUP_RETENTION_DAYS",
+            "ANALYTICS_ROLLUP_RETENTION",
         ),
-    )
-    analytics_use_parquet: bool = Field(
-        default=False,
-        description="Prefer parquet/duckdb for analytics queries when available.",
-        validation_alias=AliasChoices("ANALYTICS_USE_PARQUET", "USE_ANALYTICS_PARQUET"),
     )
     analytics_time_zone: str = Field(
         DEFAULT_ANALYTICS_TIMEZONE,

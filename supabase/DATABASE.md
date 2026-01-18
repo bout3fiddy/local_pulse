@@ -563,7 +563,7 @@ user_profiles (id)
 | `requested_by` | TEXT | Admin email who triggered sync |
 | `error_message` | TEXT | Error message (if failed) |
 | `rollup_result` | JSONB | Rollup job stats |
-| `parquet_result` | JSONB | Parquet export stats |
+| `parquet_result` | JSONB | Reserved (Parquet export stats, currently unused) |
 | `updated_at` | TIMESTAMPTZ | Last update timestamp |
 
 ---
@@ -759,7 +759,7 @@ CREATE POLICY "Users can view own drafts" ON poster_drafts
 | `event_likes` | Forever | User can unlike |
 | `user_profiles` | Forever | User-managed profile updates |
 | `api_call_metrics` | Forever | Could add archival |
-| `search_telemetry` | 30 days (raw) | Scheduled purge + manual deletion |
+| `search_telemetry` | 90 days (raw) | Scheduled purge + manual deletion |
 | `telemetry_rollup_daily` | 12 months | Dashboard sync refresh |
 | `telemetry_rollup_top_queries_daily` | 12 months | Dashboard sync refresh |
 | `telemetry_rollup_top_posters_weekly` | 12 months | Dashboard sync refresh |

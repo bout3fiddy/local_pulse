@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Awaitable, Callable
 from pathlib import Path
+from urllib.parse import urlparse
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
@@ -28,7 +29,10 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     ) -> Response:
         response = await call_next(request)
 
-        connect_sources = ["'self'", "https://*.supabase.co"]
+        connect_sources = ["'self'"]
+        supabase_origin = _supabase_origin(settings.supabase_url)
+        if supabase_origin:
+            connect_sources.append(supabase_origin)
         if settings.local_mode or settings.environment == "development":
             connect_sources.extend(["http://localhost:*", "ws://localhost:*"])
         connect_src = " ".join(connect_sources)
@@ -37,7 +41,8 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; "
             "script-src 'self'; "
-            "style-src 'self' 'unsafe-inline'; "
+            "style-src 'self'; "
+            "style-src-attr 'unsafe-inline'; "
             f"img-src {img_src}; "
             f"connect-src {connect_src}; "
             "font-src 'self' data:;"
@@ -63,10 +68,14 @@ dist_dir = Path(settings.admin_analytics_dist_dir)
 ADMIN_ASSET_DIRS = ("assets", "fonts", "icons", "static")
 ADMIN_INDEX_FILENAME = "index.html"
 
+docs_enabled = settings.local_mode or settings.environment == "development"
 app = FastAPI(
     title="Local Pulse Admin Platform",
     description="Admin analytics for Local Pulse",
     version="1.0.0",
+    docs_url="/docs" if docs_enabled else None,
+    redoc_url=None,
+    openapi_url="/openapi.json" if docs_enabled else None,
 )
 
 app.add_middleware(SecurityHeadersMiddleware)
@@ -110,6 +119,15 @@ def _resolve_admin_asset_path(path: str) -> Path | None:
     return candidate
 
 
+def _supabase_origin(url: str | None) -> str | None:
+    if not url:
+        return None
+    parsed = urlparse(url)
+    if not parsed.scheme or not parsed.netloc:
+        return None
+    return f"{parsed.scheme}://{parsed.netloc}"
+
+
 @app.get("/", include_in_schema=False)
 async def admin_root() -> Response:
     return _admin_file_response(dist_dir / ADMIN_INDEX_FILENAME)
@@ -117,7 +135,8 @@ async def admin_root() -> Response:
 
 @app.get("/{full_path:path}", include_in_schema=False)
 async def admin_spa_fallback(full_path: str) -> Response:
-    if full_path.startswith("api/") or full_path == "api":
+    normalized = full_path.rstrip("/")
+    if normalized in {"api", "docs", "openapi.json", "redoc"} or full_path.startswith("api/"):
         raise HTTPException(status_code=404, detail="Not found")
 
     candidate = _resolve_admin_asset_path(full_path)

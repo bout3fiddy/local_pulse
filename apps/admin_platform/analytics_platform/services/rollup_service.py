@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from apps.admin_platform.analytics_platform.repositories.telemetry_rollup_repository import (
     TelemetryRollupRepository,
 )
+from apps.admin_platform.analytics_platform.utils.dates import week_start_utc
 from apps.shared.settings import settings
 
 
@@ -17,6 +18,7 @@ class RollupResult:
     top_queries_rows: int
     top_posters_rows: int
     purged_rows: int
+    rollup_purged_rows: int
 
 
 class TelemetryRollupService:
@@ -51,7 +53,7 @@ class TelemetryRollupService:
                 day, limit=top_queries_limit
             )
 
-        week_start = _week_start_utc((utc_now - dt.timedelta(days=1)).date())
+        week_start = week_start_utc((utc_now - dt.timedelta(days=1)).date())
         top_posters_rows = await self._repository.refresh_top_posters_weekly(
             week_start, limit=top_posters_limit
         )
@@ -59,15 +61,18 @@ class TelemetryRollupService:
         purge_before = utc_now - dt.timedelta(days=settings.analytics_raw_retention_days)
         purged_rows = await self._repository.purge_raw_telemetry(purge_before)
 
+        rollup_before = (
+            utc_now - dt.timedelta(days=settings.analytics_rollup_retention_days)
+        ).date()
+        rollup_purged_rows = 0
+        rollup_purged_rows += await self._repository.purge_daily_rollups(rollup_before)
+        rollup_purged_rows += await self._repository.purge_top_queries(rollup_before)
+        rollup_purged_rows += await self._repository.purge_top_posters(rollup_before)
+
         return RollupResult(
             daily_rows=daily_rows,
             top_queries_rows=top_queries_rows,
             top_posters_rows=top_posters_rows,
             purged_rows=purged_rows,
+            rollup_purged_rows=rollup_purged_rows,
         )
-
-
-def _week_start_utc(day: dt.date) -> dt.date:
-    """Return Monday-start week in UTC for a given date."""
-    weekday = day.weekday()  # Monday=0
-    return day - dt.timedelta(days=weekday)

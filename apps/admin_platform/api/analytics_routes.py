@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 from dataclasses import asdict
 
 from fastapi import APIRouter, Depends, Query
 
+from apps.admin_platform.analytics_platform.services.analytics_reader import AnalyticsReader
+from apps.admin_platform.analytics_platform.services.sync_service import AnalyticsSyncService
+from apps.admin_platform.analytics_platform.utils.dates import week_start_utc
 from apps.admin_platform.api.auth import require_admin_user
-from apps.admin_platform.database import db
+from apps.admin_platform.api.dependencies import get_analytics_reader, get_sync_service
 from apps.admin_platform.models import (
     AnalyticsSummaryResponse,
     AnalyticsSyncResponse,
@@ -24,8 +28,12 @@ from apps.shared.settings import settings
 
 router = APIRouter()
 ADMIN_USER_DEP = Depends(require_admin_user)
+ANALYTICS_READER_DEP = Depends(get_analytics_reader)
+SYNC_SERVICE_DEP = Depends(get_sync_service)
 DASHBOARD_MIN_DAYS = settings.analytics_dashboard_min_days
-DASHBOARD_MAX_DAYS = settings.analytics_dashboard_max_days
+DASHBOARD_MAX_DAYS = min(
+    settings.analytics_dashboard_max_days, settings.analytics_raw_retention_days
+)
 CHURN_MAX_DAYS = min(
     settings.analytics_churn_window_max_days,
     max(3, settings.analytics_raw_retention_days // 2),
@@ -48,22 +56,22 @@ def _datetime_days_ago(days: int) -> dt.datetime:
 async def get_overview(
     days: int = Query(30, ge=DASHBOARD_MIN_DAYS, le=DASHBOARD_MAX_DAYS),
     _user: dict = ADMIN_USER_DEP,
+    analytics: AnalyticsReader = ANALYTICS_READER_DEP,
 ) -> OverviewResponse:
-    analytics = db.analytics()
     end = _utc_now()
     start = end - dt.timedelta(days=days)
 
-    dau_series = await analytics.fetch_daily_engagement(start.date(), end.date())
-    mau = await analytics.fetch_mau(start, end)
-
-    churn = await analytics.fetch_churn(
-        prev_start=end - dt.timedelta(days=14),
-        prev_end=end - dt.timedelta(days=7),
-        curr_start=end - dt.timedelta(days=7),
-        curr_end=end,
+    dau_series, mau, churn, retention_rows = await asyncio.gather(
+        analytics.fetch_daily_engagement(start.date(), end.date()),
+        analytics.fetch_mau(start, end),
+        analytics.fetch_churn(
+            prev_start=end - dt.timedelta(days=14),
+            prev_end=end - dt.timedelta(days=7),
+            curr_start=end - dt.timedelta(days=7),
+            curr_end=end,
+        ),
+        analytics.fetch_retention(start, end),
     )
-
-    retention_rows = await analytics.fetch_retention(start, end)
     retention_d7 = _average_retention(retention_rows, "d7")
 
     return OverviewResponse(
@@ -78,8 +86,8 @@ async def get_overview(
 async def get_engagement(
     days: int = Query(30, ge=DASHBOARD_MIN_DAYS, le=DASHBOARD_MAX_DAYS),
     _user: dict = ADMIN_USER_DEP,
+    analytics: AnalyticsReader = ANALYTICS_READER_DEP,
 ) -> EngagementResponse:
-    analytics = db.analytics()
     end = _utc_now().date()
     start = end - dt.timedelta(days=days)
     series = await analytics.fetch_daily_engagement(start, end)
@@ -95,8 +103,8 @@ async def get_engagement(
 async def get_search_quality(
     days: int = Query(30, ge=DASHBOARD_MIN_DAYS, le=DASHBOARD_MAX_DAYS),
     _user: dict = ADMIN_USER_DEP,
+    analytics: AnalyticsReader = ANALYTICS_READER_DEP,
 ) -> SearchQualityResponse:
-    analytics = db.analytics()
     end = _utc_now().date()
     start = end - dt.timedelta(days=days)
     daily = await analytics.fetch_daily_engagement(start, end)
@@ -110,9 +118,9 @@ async def get_search_quality(
 @router.get("/api/analytics/content", response_model=ContentResponse)
 async def get_content(
     _user: dict = ADMIN_USER_DEP,
+    analytics: AnalyticsReader = ANALYTICS_READER_DEP,
 ) -> ContentResponse:
-    analytics = db.analytics()
-    week_start = _week_start_utc(_date_days_ago(1))
+    week_start = week_start_utc(_date_days_ago(1))
     top_posters = await analytics.fetch_top_posters(week_start, limit=50)
     return ContentResponse(top_posters=top_posters)
 
@@ -121,8 +129,8 @@ async def get_content(
 async def get_funnels(
     days: int = Query(30, ge=DASHBOARD_MIN_DAYS, le=DASHBOARD_MAX_DAYS),
     _user: dict = ADMIN_USER_DEP,
+    analytics: AnalyticsReader = ANALYTICS_READER_DEP,
 ) -> FunnelResponse:
-    analytics = db.analytics()
     end = _utc_now()
     start = end - dt.timedelta(days=days)
     search_view_like = await analytics.fetch_funnel_search_view_like(start, end)
@@ -134,8 +142,8 @@ async def get_funnels(
 async def get_retention(
     days: int = Query(30, ge=DASHBOARD_MIN_DAYS, le=DASHBOARD_MAX_DAYS),
     _user: dict = ADMIN_USER_DEP,
+    analytics: AnalyticsReader = ANALYTICS_READER_DEP,
 ) -> RetentionResponse:
-    analytics = db.analytics()
     end = _utc_now()
     start = end - dt.timedelta(days=days)
     cohorts = await analytics.fetch_retention(start, end)
@@ -146,8 +154,8 @@ async def get_retention(
 async def get_churn(
     window_days: int = Query(7, ge=3, le=CHURN_MAX_DAYS),
     _user: dict = ADMIN_USER_DEP,
+    analytics: AnalyticsReader = ANALYTICS_READER_DEP,
 ) -> ChurnResponse:
-    analytics = db.analytics()
     end = _utc_now()
     prev_start = end - dt.timedelta(days=window_days * 2)
     prev_end = end - dt.timedelta(days=window_days)
@@ -159,21 +167,23 @@ async def get_churn(
 async def get_summary(
     days: int = Query(30, ge=DASHBOARD_MIN_DAYS, le=DASHBOARD_MAX_DAYS),
     _user: dict = ADMIN_USER_DEP,
+    analytics: AnalyticsReader = ANALYTICS_READER_DEP,
 ) -> AnalyticsSummaryResponse:
-    analytics = db.analytics()
     end = _utc_now()
     start = end - dt.timedelta(days=days)
 
-    daily = await analytics.fetch_daily_engagement(start.date(), end.date())
-    wau_series = await analytics.fetch_wau_series(start.date(), end.date())
-    mau = await analytics.fetch_mau(start, end)
-    churned = await analytics.fetch_churn(
-        prev_start=end - dt.timedelta(days=14),
-        prev_end=end - dt.timedelta(days=7),
-        curr_start=end - dt.timedelta(days=7),
-        curr_end=end,
+    daily, wau_series, mau, churned, retention_rows = await asyncio.gather(
+        analytics.fetch_daily_engagement(start.date(), end.date()),
+        analytics.fetch_wau_series(start.date(), end.date()),
+        analytics.fetch_mau(start, end),
+        analytics.fetch_churn(
+            prev_start=end - dt.timedelta(days=14),
+            prev_end=end - dt.timedelta(days=7),
+            curr_start=end - dt.timedelta(days=7),
+            curr_end=end,
+        ),
+        analytics.fetch_retention(start, end),
     )
-    retention_rows = await analytics.fetch_retention(start, end)
     retention_d7 = _average_retention(retention_rows, "d7")
 
     latest_day = daily[-1]["day"] if daily else None
@@ -182,7 +192,7 @@ async def get_summary(
 
     top_day = _date_days_ago(1)
     top_queries = await analytics.fetch_top_queries(top_day, limit=10)
-    week_start = _week_start_utc(_date_days_ago(1))
+    week_start = week_start_utc(_date_days_ago(1))
     top_posters = await analytics.fetch_top_posters(week_start, limit=10)
 
     return AnalyticsSummaryResponse(
@@ -201,8 +211,8 @@ async def get_summary(
 @router.get("/api/analytics/sync", response_model=AnalyticsSyncResponse)
 async def get_sync_status(
     _user: dict = ADMIN_USER_DEP,
+    sync_service: AnalyticsSyncService = SYNC_SERVICE_DEP,
 ) -> AnalyticsSyncResponse:
-    sync_service = db.sync()
     state = await sync_service.get_state()
     return AnalyticsSyncResponse(**asdict(state))
 
@@ -210,24 +220,20 @@ async def get_sync_status(
 @router.post("/api/analytics/sync", response_model=AnalyticsSyncResponse)
 async def trigger_sync(
     _user: dict = ADMIN_USER_DEP,
+    sync_service: AnalyticsSyncService = SYNC_SERVICE_DEP,
 ) -> AnalyticsSyncResponse:
-    sync_service = db.sync()
     state = await sync_service.trigger_sync(requested_by=_user.get("email"))
     return AnalyticsSyncResponse(**asdict(state))
 
 
-def _week_start_utc(day: dt.date) -> dt.date:
-    weekday = day.weekday()
-    return day - dt.timedelta(days=weekday)
-
-
 def _average_retention(cohorts: list[dict], key: str) -> float:
-    ratios: list[float] = []
+    total_size = 0
+    total_retained = 0
     for cohort in cohorts:
-        size = cohort.get("cohort_size") or 0
-        retained = cohort.get(key) or 0
-        if size:
-            ratios.append(retained / size)
-    if not ratios:
+        size = int(cohort.get("cohort_size") or 0)
+        retained = int(cohort.get(key) or 0)
+        total_size += size
+        total_retained += retained
+    if total_size == 0:
         return 0.0
-    return sum(ratios) / len(ratios)
+    return total_retained / total_size

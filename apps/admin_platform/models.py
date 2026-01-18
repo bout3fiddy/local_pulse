@@ -68,7 +68,6 @@ class AnalyticsSyncResponse(BaseModel):
     requested_by: str | None = None
     error_message: str | None = None
     rollup_result: dict | None = None
-    parquet_result: dict | None = None
 
 
 class FunnelResponse(BaseModel):

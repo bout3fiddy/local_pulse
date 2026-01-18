@@ -35,17 +35,10 @@ Apply them using your usual Supabase migration workflow (CLI or SQL editor).
 Set these **before** running the deploy script:
 - `ANALYTICS_ADMIN_ALLOWLIST` (comma-separated emails; **required** in prod)
 
-Optional (Parquet export):
-- `ANALYTICS_USE_PARQUET=true`
-- `ANALYTICS_PARQUET_BUCKET=<gcs-bucket>`
-- `ANALYTICS_PARQUET_PREFIX=analytics`
-- `ANALYTICS_PARQUET_LOCAL_DIR=/tmp/localpulse-analytics`
-
 Optional tuning:
 - `ANALYTICS_ROLLUP_DAYS_BACK=2`
 - `ANALYTICS_TOP_QUERIES_LIMIT=500`
 - `ANALYTICS_TOP_POSTERS_LIMIT=200`
-- `ANALYTICS_SYNC_EXPORT_DAYS=1`
 
 ## 5) Build Base Image (if needed)
 If the base image is missing or dependencies changed:
@@ -72,14 +65,7 @@ What it does:
 4) Log in with an allowlisted email.
 5) Sync should auto‑start on login; press **Sync now** to rerun.
 
-## 8) Parquet Export (Optional)
-If you enable Parquet export:
-- Ensure the admin analytics service account has **write access** to the GCS bucket.
-  - Minimum: `roles/storage.objectAdmin` on the analytics bucket.
-- Verify Parquet uploads appear under:
-  - `gs://<bucket>/<prefix>/...`
-
-## 9) How Sync Works in Prod
+## 8) How Sync Works in Prod
 - No cron or scheduled job required.
 - Sync happens when you log into the dashboard and can be triggered manually.
 - The UI shows “Syncing” and keeps the last snapshot until the sync completes.

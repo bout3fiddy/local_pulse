@@ -7,8 +7,10 @@ from typing import Any
 
 import asyncpg
 
+from apps.admin_platform.analytics_platform.services.analytics_reader import AnalyticsReader
 
-class AnalyticsQueryService:
+
+class AnalyticsQueryService(AnalyticsReader):
     """Queries telemetry rollups and raw events for admin analytics."""
 
     def __init__(self, pool: asyncpg.Pool) -> None:

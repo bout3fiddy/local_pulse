@@ -10,18 +10,11 @@ from typing import Any, Literal
 
 import asyncpg
 
-from apps.admin_platform.analytics_platform.repositories.telemetry_export_repository import (
-    TelemetryExportRepository,
-)
 from apps.admin_platform.analytics_platform.repositories.telemetry_rollup_repository import (
     TelemetryRollupRepository,
 )
 from apps.admin_platform.analytics_platform.repositories.telemetry_sync_repository import (
     TelemetrySyncRepository,
-)
-from apps.admin_platform.analytics_platform.services.parquet_exporter import (
-    ParquetExporter,
-    ParquetExportResult,
 )
 from apps.admin_platform.analytics_platform.services.rollup_service import (
     RollupResult,
@@ -49,13 +42,12 @@ class AnalyticsSyncState:
 
 
 class AnalyticsSyncService:
-    """Runs rollups/parquet exports and tracks sync state."""
+    """Runs rollups and tracks sync state."""
 
     def __init__(self, pool: asyncpg.Pool) -> None:
         self._pool = pool
         self._sync_repo = TelemetrySyncRepository(pool)
         self._rollup_repo = TelemetryRollupRepository(pool)
-        self._export_repo = TelemetryExportRepository(pool)
 
     async def get_state(self) -> AnalyticsSyncState:
         state = await self._sync_repo.fetch_state()
@@ -97,9 +89,6 @@ class AnalyticsSyncService:
             )
 
             parquet_result: dict[str, Any] | None = None
-            if settings.analytics_use_parquet:
-                exporter = ParquetExporter(self._export_repo)
-                parquet_result = await self._export_recent_days(exporter)
 
             finished_at = dt.datetime.now(dt.timezone.utc)
             await self._sync_repo.mark_finished(
@@ -127,15 +116,6 @@ class AnalyticsSyncService:
             await self._release_lock(conn)
             await self._pool.release(conn)
 
-    async def _export_recent_days(self, exporter: ParquetExporter) -> dict[str, Any]:
-        utc_now = dt.datetime.now(dt.timezone.utc)
-        days = max(1, settings.analytics_sync_export_days)
-        results: list[ParquetExportResult] = []
-        for offset in range(days):
-            day = (utc_now - dt.timedelta(days=offset + 1)).date()
-            results.append(await exporter.export_day(day))
-        return _parquet_results_payload(results)
-
     async def _release_lock(self, conn: asyncpg.Connection) -> None:
         try:
             await conn.execute("SELECT pg_advisory_unlock($1)", LOCK_KEY)
@@ -159,20 +139,3 @@ def _state_from_row(row: dict[str, Any]) -> AnalyticsSyncState:
 
 def _rollup_result_payload(result: RollupResult) -> dict[str, Any]:
     return asdict(result)
-
-
-def _parquet_results_payload(results: list[ParquetExportResult]) -> dict[str, Any]:
-    payload = {
-        "days": [],
-        "raw_events_written": 0,
-        "daily_rollups_written": 0,
-        "top_queries_written": 0,
-        "top_posters_written": 0,
-    }
-    for result in results:
-        payload["days"].append(str(result.day))
-        payload["raw_events_written"] += result.raw_events_written
-        payload["daily_rollups_written"] += result.daily_rollups_written
-        payload["top_queries_written"] += result.top_queries_written
-        payload["top_posters_written"] += result.top_posters_written
-    return payload

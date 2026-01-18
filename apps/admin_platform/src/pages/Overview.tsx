@@ -12,14 +12,10 @@ import {
   fetchSearchQuality,
 } from '@/lib/analytics';
 import { analyticsSyncState } from '@/stores/analyticsSync';
+import { DASHBOARD_RANGE_OPTIONS } from '@/constants/ranges';
 import { formatDayLabel, formatFullDate } from '@/utils/date';
 import { formatError } from '@/utils/errors';
 import { formatCompactNumber, formatNumber, formatPercentRatio } from '@/utils/format';
-
-const RANGE_OPTIONS = [
-  { label: '7D', value: 7 },
-  { label: '30D', value: 30 },
-];
 
 export default function OverviewPage() {
   const [range, setRange] = createSignal(30);
@@ -79,7 +75,7 @@ export default function OverviewPage() {
             <RangeSelector
               label="Window"
               value={range()}
-              options={RANGE_OPTIONS}
+              options={DASHBOARD_RANGE_OPTIONS}
               onChange={(value) => setRange(value)}
             />
           </>

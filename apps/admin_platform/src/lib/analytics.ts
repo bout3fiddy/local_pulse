@@ -100,13 +100,7 @@ export interface AnalyticsSyncResponse {
     top_queries_rows: number;
     top_posters_rows: number;
     purged_rows: number;
-  } | null;
-  parquet_result?: {
-    days: string[];
-    raw_events_written: number;
-    daily_rollups_written: number;
-    top_queries_written: number;
-    top_posters_written: number;
+    rollup_purged_rows: number;
   } | null;
 }
 

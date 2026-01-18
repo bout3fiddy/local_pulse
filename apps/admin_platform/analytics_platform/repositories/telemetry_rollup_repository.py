@@ -136,11 +136,32 @@ class TelemetryRollupRepository:
             status = await conn.execute(query, before)
         return _parse_rowcount(status)
 
+    async def purge_daily_rollups(self, before: dt.date) -> int:
+        query = "DELETE FROM telemetry_rollup_daily WHERE day < $1"
+        async with self._pool.acquire() as conn:
+            status = await conn.execute(query, before)
+        return _parse_rowcount(status)
+
+    async def purge_top_queries(self, before: dt.date) -> int:
+        query = "DELETE FROM telemetry_rollup_top_queries_daily WHERE day < $1"
+        async with self._pool.acquire() as conn:
+            status = await conn.execute(query, before)
+        return _parse_rowcount(status)
+
+    async def purge_top_posters(self, before: dt.date) -> int:
+        query = "DELETE FROM telemetry_rollup_top_posters_weekly WHERE week_start < $1"
+        async with self._pool.acquire() as conn:
+            status = await conn.execute(query, before)
+        return _parse_rowcount(status)
+
 
 def _parse_rowcount(status: str) -> int:
     """Parse asyncpg status string to row count."""
     parts = status.split()
-    if parts and parts[-1].isdigit():
+    if not parts:
+        raise ValueError(f"Unexpected asyncpg status: {status!r}")
+    try:
         return int(parts[-1])
-    logging.getLogger(__name__).warning("Unexpected asyncpg status: %s", status)
-    return 0
+    except ValueError as exc:
+        logging.getLogger(__name__).warning("Unexpected asyncpg status: %s", status)
+        raise ValueError(f"Unexpected asyncpg status: {status!r}") from exc
