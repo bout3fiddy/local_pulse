@@ -8,23 +8,35 @@ ADMIN_DOMAIN="${ADMIN_DOMAIN:-admin.localpulse.nl}"
 ADMIN_SERVICE="${ADMIN_ANALYTICS_SERVICE}"
 REGION_TO_USE="${REGION}"
 
+GCLOUD_DOMAIN_CMD=()
+GCLOUD_DOMAIN_REGION_FLAGS=()
+if gcloud beta run domain-mappings create --help >/dev/null 2>&1; then
+  GCLOUD_DOMAIN_CMD=(gcloud beta run domain-mappings)
+  GCLOUD_DOMAIN_REGION_FLAGS=(--region "${REGION_TO_USE}")
+else
+  GCLOUD_DOMAIN_CMD=(gcloud run domain-mappings)
+  echo "Warning: gcloud beta run domain-mappings not available."
+  echo "Cloud Run (fully managed) domain mapping requires the beta command."
+  echo "Install with: gcloud components install beta"
+fi
+
 mapping_exists() {
-  gcloud run domain-mappings describe "${ADMIN_DOMAIN}" \
-    --region "${REGION_TO_USE}" \
+  "${GCLOUD_DOMAIN_CMD[@]}" describe "${ADMIN_DOMAIN}" \
+    "${GCLOUD_DOMAIN_REGION_FLAGS[@]}" \
     --project "${PROJECT_ID}" >/dev/null 2>&1
 }
 
 current_route() {
-  gcloud run domain-mappings describe "${ADMIN_DOMAIN}" \
-    --region "${REGION_TO_USE}" \
+  "${GCLOUD_DOMAIN_CMD[@]}" describe "${ADMIN_DOMAIN}" \
+    "${GCLOUD_DOMAIN_REGION_FLAGS[@]}" \
     --project "${PROJECT_ID}" \
     --format="value(spec.routeName)" 2>/dev/null || true
 }
 
 print_dns_records() {
   local records_json
-  records_json=$(gcloud run domain-mappings describe "${ADMIN_DOMAIN}" \
-    --region "${REGION_TO_USE}" \
+  records_json=$("${GCLOUD_DOMAIN_CMD[@]}" describe "${ADMIN_DOMAIN}" \
+    "${GCLOUD_DOMAIN_REGION_FLAGS[@]}" \
     --project "${PROJECT_ID}" \
     --format="json(status.resourceRecords)" 2>/dev/null || true)
 
@@ -66,8 +78,8 @@ if mapping_exists; then
     echo "Set FORCE_UPDATE=1 to replace it, or update manually."
     if [ "${FORCE_UPDATE:-}" = "1" ]; then
       echo "Replacing domain mapping for ${ADMIN_DOMAIN}..."
-      gcloud run domain-mappings delete "${ADMIN_DOMAIN}" \
-        --region "${REGION_TO_USE}" \
+      "${GCLOUD_DOMAIN_CMD[@]}" delete "${ADMIN_DOMAIN}" \
+        "${GCLOUD_DOMAIN_REGION_FLAGS[@]}" \
         --project "${PROJECT_ID}" \
         --quiet
     else
@@ -80,10 +92,10 @@ fi
 
 if ! mapping_exists; then
   echo "Creating domain mapping..."
-  gcloud run domain-mappings create \
+  "${GCLOUD_DOMAIN_CMD[@]}" create \
     --service "${ADMIN_SERVICE}" \
     --domain "${ADMIN_DOMAIN}" \
-    --region "${REGION_TO_USE}" \
+    "${GCLOUD_DOMAIN_REGION_FLAGS[@]}" \
     --project "${PROJECT_ID}"
 fi
 

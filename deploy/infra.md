@@ -45,15 +45,18 @@ Service accounts (per-service, with fallback to default compute SA if missing):
    - Required before the **first** deploy of frontend/ingestion/enrichment if the base image does not exist yet.
 5) Ensure required secrets exist in Secret Manager (see Secrets section). **SENTRY_DSN is mandatory** for all services.
 6) Run `deploy/preflight.sh` to verify required secrets and service accounts (or use the unified script below).
-7) Deploy services with the unified script:
-   - `./deploy-to-gcp.sh --all`
-   - `./deploy-to-gcp.sh --frontend`
-   - `./deploy-to-gcp.sh --admin-analytics`
-   - `./deploy-to-gcp.sh --ingestion`
-   - `./deploy-to-gcp.sh --enrichment`
-   - `./deploy-to-gcp.sh --model-service`
-   - `./deploy-to-gcp.sh --base`
-8) If Pub/Sub is enabled, configure the push subscription to call the enrichment service `/pubsub-push` endpoint and set the required Pub/Sub auth env vars (see Messaging section).
+7) Deploy core services with the unified script (`deploy/gcp.sh` covers frontend/ingestion/enrichment/model/base):
+   - `./deploy/gcp.sh --all`
+   - `./deploy/gcp.sh --frontend`
+   - `./deploy/gcp.sh --ingestion`
+   - `./deploy/gcp.sh --enrichment`
+   - `./deploy/gcp.sh --model-service`
+   - `./deploy/gcp.sh --base`
+8) Deploy admin analytics separately:
+   - `./deploy/admin_analytics.sh`
+9) (If needed) Ensure the admin domain mapping + DNS records:
+   - `./deploy/admin_domain.sh`
+10) If Pub/Sub is enabled, configure the push subscription to call the enrichment service `/pubsub-push` endpoint and set the required Pub/Sub auth env vars (see Messaging section).
 
 ## Deploy Script Behavior (Automations)
 - **Artifact Registry cleanup policy:** every deploy checks for a cleanup policy and sets one if missing (via `deploy/cleanup-artifacts.sh`).
@@ -295,7 +298,9 @@ CI setup outline:
 2) Configure Docker for Artifact Registry:
    - `gcloud auth configure-docker europe-west1-docker.pkg.dev`
 3) Run:
-   - `./deploy-to-gcp.sh --all`
+   - `./deploy/gcp.sh --all`
+4) Deploy admin analytics separately (if needed):
+   - `./deploy/admin_analytics.sh`
 
 Note: The deploy scripts use Secret Manager references and do not expose secret values. Ensure the CI service account has Secret Manager access.
 

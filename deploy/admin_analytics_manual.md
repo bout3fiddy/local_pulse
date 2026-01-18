@@ -31,9 +31,10 @@ Required migrations:
 
 Apply them using your usual Supabase migration workflow (CLI or SQL editor).
 
-## 4) Required Environment Variables
-Set these **before** running the deploy script:
-- `ANALYTICS_ADMIN_ALLOWLIST` (comma-separated emails; **required** in prod)
+## 4) Required Environment Variables / Secrets
+Set one of the following **before** running the deploy script:
+- `ANALYTICS_ADMIN_ALLOWLIST` (comma-separated emails; **required** in prod), **or**
+- Secret Manager secret `ANALYTICS_ADMIN_ALLOWLIST` (used automatically if env var is not set)
 
 Optional tuning:
 - `ANALYTICS_ROLLUP_DAYS_BACK=2`
