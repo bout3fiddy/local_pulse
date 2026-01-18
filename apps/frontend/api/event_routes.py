@@ -68,12 +68,18 @@ class SearchEventsRequest(BaseModel):
 
 class TelemetryEventName(str, Enum):
     SEARCH_SUBMITTED = "search_submitted"
+    SEARCH_RESULT_CLICKED = "search_result_clicked"
     EVENT_VIEWED = "event_viewed"
     EVENT_LIKED = "event_liked"
+    EVENT_DWELL = "event_dwell"
+    FILTER_APPLIED = "filter_applied"
+    SHARE_CLICKED = "share_clicked"
+    COPY_LINK = "copy_link"
     UPLOAD_STARTED = "upload_started"
     UPLOAD_COMPLETED = "upload_completed"
     AUTH_STARTED = "auth_started"
     AUTH_COMPLETED = "auth_completed"
+    OPENROUTER_CALL_COMPLETED = "openrouter_call_completed"
 
 
 BASELINE_EVENT_NAMES = {

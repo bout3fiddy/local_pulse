@@ -22,6 +22,8 @@ vi.mock('@/lib/api/likes', () => ({
 
 vi.mock('@/lib/telemetry', () => ({
   submitSearchTelemetry: vi.fn(),
+  submitSearchResultClickedTelemetry: vi.fn(),
+  submitFilterAppliedTelemetry: vi.fn(),
 }));
 
 vi.mock('@/lib/cache/eventList', () => ({

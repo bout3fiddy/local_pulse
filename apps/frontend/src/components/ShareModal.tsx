@@ -3,6 +3,7 @@ import { BaseModal } from '@/components/ui';
 import type { EventSummary } from '@/types/event';
 import { createEventSlug } from '@/utils/event';
 import { showSuccess, showError } from '@/stores/toast';
+import { submitCopyLinkTelemetry, submitShareClickedTelemetry } from '@/lib/telemetry';
 
 interface ShareModalProps {
   open: boolean;
@@ -38,6 +39,7 @@ function ShareModal(props: ShareModalProps) {
       await navigator.clipboard.writeText(shareUrl());
       setCopied(true);
       showSuccess('Link copied to clipboard');
+      void submitCopyLinkTelemetry(props.event.poster_id);
       setTimeout(() => setCopied(false), 2000);
     } catch {
       showError('Failed to copy link');
@@ -129,6 +131,7 @@ function ShareModal(props: ShareModalProps) {
   ];
 
   const handleShare = (option: ShareOption) => {
+    void submitShareClickedTelemetry(props.event.poster_id, option.id);
     option.action(shareUrl(), props.event.title);
   };
 

@@ -64,7 +64,8 @@ DEFAULT_ANALYTICS_ROLLUP_RETENTION_DAYS = 365
 DEFAULT_ANALYTICS_DASHBOARD_MIN_DAYS = 7
 DEFAULT_ANALYTICS_DASHBOARD_MAX_DAYS = 90
 DEFAULT_ANALYTICS_CHURN_WINDOW_MAX_DAYS = 30
-DEFAULT_ANALYTICS_ROLLUP_DAYS_BACK = 2
+DEFAULT_ANALYTICS_ROLLUP_DAYS_BACK = 30
+DEFAULT_ANALYTICS_USER_DAY_RETENTION_DAYS = 90
 DEFAULT_ANALYTICS_TOP_QUERIES_LIMIT = 500
 DEFAULT_ANALYTICS_TOP_POSTERS_LIMIT = 200
 DEFAULT_ANALYTICS_SYNC_STALE_MINUTES = 30
@@ -367,6 +368,15 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices(
             "ANALYTICS_ROLLUP_RETENTION_DAYS",
             "ANALYTICS_ROLLUP_RETENTION",
+        ),
+    )
+    analytics_user_day_retention_days: int = Field(
+        DEFAULT_ANALYTICS_USER_DAY_RETENTION_DAYS,
+        ge=1,
+        description="Retention window for analytics_user_day (days).",
+        validation_alias=AliasChoices(
+            "ANALYTICS_USER_DAY_RETENTION_DAYS",
+            "ANALYTICS_USER_DAY_RETENTION",
         ),
     )
     analytics_time_zone: str = Field(

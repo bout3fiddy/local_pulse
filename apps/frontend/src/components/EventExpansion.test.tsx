@@ -63,6 +63,7 @@ vi.mock('@/components/ShareModal', () => ({
 
 vi.mock('@/lib/telemetry', () => ({
   submitEventViewTelemetry: vi.fn(),
+  submitEventDwellTelemetry: vi.fn(),
 }));
 
 vi.mock('@/components/ui', () => ({

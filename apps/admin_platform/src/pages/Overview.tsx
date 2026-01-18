@@ -8,6 +8,7 @@ import SyncStatus from '@/components/SyncStatus';
 import LoadingBlock from '@/components/LoadingBlock';
 import {
   fetchContent,
+  fetchEngagement,
   fetchOverview,
   fetchSearchQuality,
 } from '@/lib/analytics';
@@ -27,6 +28,10 @@ export default function OverviewPage() {
   const [searchQuality] = createResource(
     () => ({ days: range(), sync: sync.syncKey() }),
     ({ days }) => fetchSearchQuality(days)
+  );
+  const [engagement] = createResource(
+    () => ({ days: range(), sync: sync.syncKey() }),
+    ({ days }) => fetchEngagement(days)
   );
   const [content] = createResource(() => sync.syncKey(), () => fetchContent());
 
@@ -62,6 +67,27 @@ export default function OverviewPage() {
     const posters = topPosters();
     if (!posters.length) return 1;
     return Math.max(1, ...posters.map((row) => row.views));
+  });
+
+  const sessionSeries = createMemo(() => engagement()?.session_series ?? []);
+  const latestSession = createMemo(() => {
+    const series = sessionSeries();
+    return series.length ? series[series.length - 1] : null;
+  });
+  const avgSessionMinutes = createMemo(() => {
+    const value = latestSession()?.avg_session_length_sec ?? 0;
+    return value ? value / 60 : 0;
+  });
+  const actionsPerSession = createMemo(
+    () => latestSession()?.actions_per_session ?? 0
+  );
+
+  const satisfactionSeries = createMemo(
+    () => searchQuality()?.satisfaction_daily ?? []
+  );
+  const latestSatisfaction = createMemo(() => {
+    const series = satisfactionSeries();
+    return series.length ? series[series.length - 1].satisfaction_score : 0;
   });
 
   return (
@@ -129,6 +155,18 @@ export default function OverviewPage() {
                     meta="Users inactive this week"
                     tone="red"
                   />
+                  <MetricCard
+                    label="Search Satisfaction"
+                    value={latestSatisfaction().toFixed(2)}
+                    meta="Avg score (latest day)"
+                    tone="cyan"
+                  />
+                  <MetricCard
+                    label="Avg Session Length"
+                    value={avgSessionMinutes().toFixed(1)}
+                    meta="Minutes (latest day)"
+                    tone="blue"
+                  />
                 </div>
 
                 <div class="admin-panel-grid">
@@ -150,6 +188,32 @@ export default function OverviewPage() {
                         value: point.searches ?? 0,
                       }))}
                       tone="cyan"
+                    />
+                  </div>
+                  <div class="panel-card">
+                    <div class="panel-header">
+                      <h3 class="panel-title">Actions per Session</h3>
+                      <span class="panel-meta">Session depth trend</span>
+                    </div>
+                    <LineChart
+                      points={sessionSeries().map((point) => ({
+                        label: formatDayLabel(point.day),
+                        value: point.actions_per_session ?? 0,
+                      }))}
+                      tone="blue"
+                    />
+                  </div>
+                  <div class="panel-card">
+                    <div class="panel-header">
+                      <h3 class="panel-title">Search Satisfaction</h3>
+                      <span class="panel-meta">Avg score per search</span>
+                    </div>
+                    <LineChart
+                      points={satisfactionSeries().map((point) => ({
+                        label: formatDayLabel(point.day),
+                        value: point.satisfaction_score ?? 0,
+                      }))}
+                      tone="green"
                     />
                   </div>
                 </div>

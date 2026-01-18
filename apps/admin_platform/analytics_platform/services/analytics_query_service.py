@@ -8,6 +8,10 @@ from typing import Any
 import asyncpg
 
 from apps.admin_platform.analytics_platform.services.analytics_reader import AnalyticsReader
+from apps.admin_platform.analytics_platform.utils.telemetry import (
+    ENGAGED_EVENTS,
+    USER_ACTIVITY_EVENTS,
+)
 
 
 class AnalyticsQueryService(AnalyticsReader):
@@ -29,16 +33,37 @@ class AnalyticsQueryService(AnalyticsReader):
             rows = await conn.fetch(query, start_date, end_date)
         return [_row_to_dict(row) for row in rows]
 
+    async def fetch_session_rollups(
+        self, start_date: dt.date, end_date: dt.date
+    ) -> list[dict[str, Any]]:
+        query = """
+            SELECT
+                day,
+                sessions,
+                avg_session_length_sec,
+                p50_session_length_sec,
+                actions_per_session,
+                searches_per_session,
+                views_per_session,
+                view_to_like_rate
+            FROM analytics_session_rollup_daily
+            WHERE day >= $1 AND day < $2
+            ORDER BY day
+        """
+        async with self._pool.acquire() as conn:
+            rows = await conn.fetch(query, start_date, end_date)
+        return [_row_to_dict(row) for row in rows]
+
     async def fetch_mau(self, start: dt.datetime, end: dt.datetime) -> int:
         query = """
             SELECT COUNT(DISTINCT anon_id) AS mau
             FROM search_telemetry
             WHERE created_at >= $1 AND created_at < $2
-              AND event_name IN ('search_submitted', 'event_viewed')
+              AND event_name = ANY($3)
               AND anon_id IS NOT NULL
         """
         async with self._pool.acquire() as conn:
-            value = await conn.fetchval(query, start, end)
+            value = await conn.fetchval(query, start, end, list(ENGAGED_EVENTS))
         return int(value or 0)
 
     async def fetch_wau_series(
@@ -53,7 +78,7 @@ class AnalyticsQueryService(AnalyticsReader):
                 FROM search_telemetry
                 WHERE created_at >= ($1::date - INTERVAL '6 day')
                   AND created_at < $2::date
-                  AND event_name IN ('search_submitted', 'event_viewed')
+                  AND event_name = ANY($3)
                   AND anon_id IS NOT NULL
                 GROUP BY anon_id, day
             )
@@ -67,7 +92,7 @@ class AnalyticsQueryService(AnalyticsReader):
             ORDER BY days.day
         """
         async with self._pool.acquire() as conn:
-            rows = await conn.fetch(query, start_date, end_date)
+            rows = await conn.fetch(query, start_date, end_date, list(ENGAGED_EVENTS))
         return [_row_to_dict(row) for row in rows]
 
     async def fetch_churn(
@@ -82,14 +107,14 @@ class AnalyticsQueryService(AnalyticsReader):
                 SELECT DISTINCT anon_id
                 FROM search_telemetry
                 WHERE created_at >= $1 AND created_at < $2
-                  AND event_name IN ('search_submitted', 'event_viewed')
+                  AND event_name = ANY($5)
                   AND anon_id IS NOT NULL
             ),
             curr AS (
                 SELECT DISTINCT anon_id
                 FROM search_telemetry
                 WHERE created_at >= $3 AND created_at < $4
-                  AND event_name IN ('search_submitted', 'event_viewed')
+                  AND event_name = ANY($5)
                   AND anon_id IS NOT NULL
             )
             SELECT COUNT(*) AS churned
@@ -98,8 +123,34 @@ class AnalyticsQueryService(AnalyticsReader):
             WHERE curr.anon_id IS NULL
         """
         async with self._pool.acquire() as conn:
-            value = await conn.fetchval(query, prev_start, prev_end, curr_start, curr_end)
+            value = await conn.fetchval(
+                query,
+                prev_start,
+                prev_end,
+                curr_start,
+                curr_end,
+                list(USER_ACTIVITY_EVENTS),
+            )
         return int(value or 0)
+
+    async def fetch_churn_breakdown(
+        self, day: dt.date, window_days: int, limit: int = 25
+    ) -> list[dict[str, Any]]:
+        query = """
+            SELECT
+                day,
+                churn_window_days,
+                last_event_name,
+                last_route,
+                count_users
+            FROM analytics_churn_breakdown_daily
+            WHERE day = $1 AND churn_window_days = $2
+            ORDER BY count_users DESC
+            LIMIT $3
+        """
+        async with self._pool.acquire() as conn:
+            rows = await conn.fetch(query, day, window_days, limit)
+        return [_row_to_dict(row) for row in rows]
 
     async def fetch_funnel_search_view_like(
         self, start: dt.datetime, end: dt.datetime
@@ -184,41 +235,95 @@ class AnalyticsQueryService(AnalyticsReader):
             rows = await conn.fetch(query, week_start, limit)
         return [_row_to_dict(row) for row in rows]
 
-    async def fetch_retention(self, start: dt.datetime, end: dt.datetime) -> list[dict[str, Any]]:
-        activity_end = end + dt.timedelta(days=30)
+    async def fetch_content_daily(self, day: dt.date, limit: int = 50) -> list[dict[str, Any]]:
         query = """
-            WITH first_seen AS (
-                SELECT anon_id, date_trunc('day', MIN(created_at))::date AS cohort_day
-                FROM search_telemetry
-                WHERE created_at >= $1 AND created_at < $2
-                  AND event_name IN ('search_submitted', 'event_viewed')
-                  AND anon_id IS NOT NULL
-                GROUP BY anon_id
-            ),
-            activity AS (
-                SELECT anon_id, date_trunc('day', created_at)::date AS day
-                FROM search_telemetry
-                WHERE created_at >= $1 AND created_at < $3
-                  AND event_name IN ('search_submitted', 'event_viewed')
-                  AND anon_id IS NOT NULL
-                GROUP BY anon_id, day
-            )
             SELECT
-                first_seen.cohort_day,
-                COUNT(DISTINCT first_seen.anon_id) AS cohort_size,
-                COUNT(DISTINCT CASE WHEN activity.day = first_seen.cohort_day + INTERVAL '1 day'
-                    THEN activity.anon_id END) AS d1,
-                COUNT(DISTINCT CASE WHEN activity.day = first_seen.cohort_day + INTERVAL '7 day'
-                    THEN activity.anon_id END) AS d7,
-                COUNT(DISTINCT CASE WHEN activity.day = first_seen.cohort_day + INTERVAL '30 day'
-                    THEN activity.anon_id END) AS d30
-            FROM first_seen
-            LEFT JOIN activity USING (anon_id)
-            GROUP BY first_seen.cohort_day
-            ORDER BY first_seen.cohort_day
+                day,
+                poster_id,
+                views,
+                likes,
+                view_to_like_rate,
+                unique_viewers
+            FROM analytics_content_daily
+            WHERE day = $1
+            ORDER BY views DESC
+            LIMIT $2
         """
         async with self._pool.acquire() as conn:
-            rows = await conn.fetch(query, start, end, activity_end)
+            rows = await conn.fetch(query, day, limit)
+        return [_row_to_dict(row) for row in rows]
+
+    async def fetch_retention(self, start: dt.datetime, end: dt.datetime) -> list[dict[str, Any]]:
+        start_date = start.date()
+        end_date = end.date()
+        activity_end = end_date + dt.timedelta(days=30)
+        query = """
+            WITH cohorts AS (
+                SELECT anon_id, first_seen_day AS cohort_day
+                FROM analytics_user_day
+                WHERE first_seen_day IS NOT NULL
+                  AND first_seen_day >= $1 AND first_seen_day < $2
+                GROUP BY anon_id, first_seen_day
+            ),
+            activity AS (
+                SELECT anon_id, day
+                FROM analytics_user_day
+                WHERE day >= $1 AND day < $3
+            )
+            SELECT
+                cohorts.cohort_day,
+                COUNT(DISTINCT cohorts.anon_id) AS cohort_size,
+                COUNT(DISTINCT CASE WHEN activity.day = cohorts.cohort_day + 1
+                    THEN activity.anon_id END) AS d1,
+                COUNT(DISTINCT CASE WHEN activity.day = cohorts.cohort_day + 7
+                    THEN activity.anon_id END) AS d7,
+                COUNT(DISTINCT CASE WHEN activity.day = cohorts.cohort_day + 30
+                    THEN activity.anon_id END) AS d30
+            FROM cohorts
+            LEFT JOIN activity USING (anon_id)
+            GROUP BY cohorts.cohort_day
+            ORDER BY cohorts.cohort_day
+        """
+        async with self._pool.acquire() as conn:
+            rows = await conn.fetch(query, start_date, end_date, activity_end)
+        return [_row_to_dict(row) for row in rows]
+
+    async def fetch_search_quality_daily(
+        self, start_date: dt.date, end_date: dt.date
+    ) -> list[dict[str, Any]]:
+        query = """
+            SELECT
+                day,
+                total_searches,
+                zero_result_rate,
+                error_rate,
+                search_to_view_conversion,
+                search_repeats_rate,
+                time_to_first_view_p50
+            FROM analytics_search_quality_daily
+            WHERE day >= $1 AND day < $2
+            ORDER BY day
+        """
+        async with self._pool.acquire() as conn:
+            rows = await conn.fetch(query, start_date, end_date)
+        return [_row_to_dict(row) for row in rows]
+
+    async def fetch_search_satisfaction_daily(
+        self, start_date: dt.date, end_date: dt.date
+    ) -> list[dict[str, Any]]:
+        query = """
+            SELECT
+                day,
+                searches_count,
+                views_within_10m,
+                likes_within_10m,
+                satisfaction_score
+            FROM analytics_search_satisfaction_daily
+            WHERE day >= $1 AND day < $2
+            ORDER BY day
+        """
+        async with self._pool.acquire() as conn:
+            rows = await conn.fetch(query, start_date, end_date)
         return [_row_to_dict(row) for row in rows]
 
 

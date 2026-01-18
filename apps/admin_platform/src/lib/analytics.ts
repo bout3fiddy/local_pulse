@@ -16,6 +16,52 @@ export interface WeeklyActivePoint {
   wau: number;
 }
 
+export interface SessionRollupPoint {
+  day: string;
+  sessions: number;
+  avg_session_length_sec: number;
+  p50_session_length_sec: number;
+  actions_per_session: number;
+  searches_per_session: number;
+  views_per_session: number;
+  view_to_like_rate: number;
+}
+
+export interface SearchQualityPoint {
+  day: string;
+  total_searches: number;
+  zero_result_rate: number;
+  error_rate: number;
+  search_to_view_conversion: number;
+  search_repeats_rate: number;
+  time_to_first_view_p50: number;
+}
+
+export interface SearchSatisfactionPoint {
+  day: string;
+  searches_count: number;
+  views_within_10m: number;
+  likes_within_10m: number;
+  satisfaction_score: number;
+}
+
+export interface ContentDailyPoint {
+  day: string;
+  poster_id: string;
+  views: number;
+  likes: number;
+  view_to_like_rate: number;
+  unique_viewers: number;
+}
+
+export interface ChurnBreakdownPoint {
+  day: string;
+  churn_window_days: number;
+  last_event_name: string;
+  last_route: string;
+  count_users: number;
+}
+
 export interface OverviewResponse {
   mau: number;
   churned_users: number;
@@ -27,10 +73,12 @@ export interface EngagementResponse {
   series: DailyEngagementPoint[];
   wau_series: WeeklyActivePoint[];
   mau: number;
+  session_series: SessionRollupPoint[];
 }
 
 export interface SearchQualityResponse {
-  daily: DailyEngagementPoint[];
+  quality_daily: SearchQualityPoint[];
+  satisfaction_daily: SearchSatisfactionPoint[];
   top_queries: {
     day: string;
     query: string;
@@ -40,6 +88,8 @@ export interface SearchQualityResponse {
 }
 
 export interface ContentResponse {
+  day: string | null;
+  daily: ContentDailyPoint[];
   top_posters: {
     week_start: string;
     poster_id: string;
@@ -76,6 +126,12 @@ export interface ChurnResponse {
   window_days: number;
 }
 
+export interface ChurnBreakdownResponse {
+  day: string | null;
+  window_days: number;
+  breakdown: ChurnBreakdownPoint[];
+}
+
 export interface AnalyticsSummaryResponse {
   window_days: number;
   latest_day?: string | null;
@@ -99,8 +155,15 @@ export interface AnalyticsSyncResponse {
     daily_rows: number;
     top_queries_rows: number;
     top_posters_rows: number;
+    session_rows: number;
+    user_day_rows: number;
+    churn_breakdown_rows: number;
+    search_quality_rows: number;
+    search_satisfaction_rows: number;
+    content_rows: number;
     purged_rows: number;
     rollup_purged_rows: number;
+    user_day_purged_rows: number;
   } | null;
 }
 
@@ -123,8 +186,15 @@ export async function fetchSearchQuality(days = 30): Promise<SearchQualityRespon
   );
 }
 
-export async function fetchContent(): Promise<ContentResponse> {
-  return apiGet<ContentResponse>('/api/analytics/content', getToken());
+export async function fetchContent(options?: { day?: string; limit?: number }): Promise<ContentResponse> {
+  const params = new URLSearchParams();
+  if (options?.day) params.set('day', options.day);
+  if (options?.limit) params.set('limit', String(options.limit));
+  const suffix = params.toString();
+  return apiGet<ContentResponse>(
+    `/api/analytics/content${suffix ? `?${suffix}` : ''}`,
+    getToken()
+  );
 }
 
 export async function fetchFunnels(days = 30): Promise<FunnelResponse> {
@@ -137,6 +207,22 @@ export async function fetchRetention(days = 30): Promise<RetentionResponse> {
 
 export async function fetchChurn(windowDays = 7): Promise<ChurnResponse> {
   return apiGet<ChurnResponse>(`/api/analytics/churn?window_days=${windowDays}`, getToken());
+}
+
+export async function fetchChurnBreakdown(
+  windowDays = 7,
+  day?: string,
+  limit = 25
+): Promise<ChurnBreakdownResponse> {
+  const params = new URLSearchParams({
+    window_days: String(windowDays),
+    limit: String(limit),
+  });
+  if (day) params.set('day', day);
+  return apiGet<ChurnBreakdownResponse>(
+    `/api/analytics/churn-breakdown?${params.toString()}`,
+    getToken()
+  );
 }
 
 export async function fetchSummary(days = 30): Promise<AnalyticsSummaryResponse> {

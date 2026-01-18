@@ -83,6 +83,8 @@ vi.mock('@/utils/authIntent', () => ({
 
 vi.mock('@/lib/telemetry', () => ({
   submitSearchTelemetry: vi.fn(),
+  submitSearchResultClickedTelemetry: vi.fn(),
+  submitFilterAppliedTelemetry: vi.fn(),
 }));
 
 vi.mock('./landing/useFeaturedDetails', () => ({

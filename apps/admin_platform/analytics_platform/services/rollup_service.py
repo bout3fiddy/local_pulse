@@ -17,8 +17,15 @@ class RollupResult:
     daily_rows: int
     top_queries_rows: int
     top_posters_rows: int
+    session_rows: int
+    user_day_rows: int
+    churn_breakdown_rows: int
+    search_quality_rows: int
+    search_satisfaction_rows: int
+    content_rows: int
     purged_rows: int
     rollup_purged_rows: int
+    user_day_purged_rows: int
 
 
 class TelemetryRollupService:
@@ -45,13 +52,21 @@ class TelemetryRollupService:
         end = dt.datetime.combine(end_date, dt.time.min, tzinfo=dt.timezone.utc)
 
         daily_rows = await self._repository.upsert_daily_rollups(start, end)
+        session_rows = await self._repository.upsert_session_rollups(start, end)
+        user_day_rows = await self._repository.upsert_user_day(start, end)
+        search_quality_rows = await self._repository.upsert_search_quality(start, end)
+        search_satisfaction_rows = await self._repository.upsert_search_satisfaction(start, end)
+        content_rows = await self._repository.upsert_content_daily(start, end)
 
         top_queries_rows = 0
+        churn_breakdown_rows = 0
         for offset in range(days_back):
             day = (utc_now - dt.timedelta(days=offset + 1)).date()
             top_queries_rows += await self._repository.refresh_top_queries(
                 day, limit=top_queries_limit
             )
+            churn_breakdown_rows += await self._repository.refresh_churn_breakdown(day, 7)
+            churn_breakdown_rows += await self._repository.refresh_churn_breakdown(day, 14)
 
         week_start = week_start_utc((utc_now - dt.timedelta(days=1)).date())
         top_posters_rows = await self._repository.refresh_top_posters_weekly(
@@ -68,11 +83,28 @@ class TelemetryRollupService:
         rollup_purged_rows += await self._repository.purge_daily_rollups(rollup_before)
         rollup_purged_rows += await self._repository.purge_top_queries(rollup_before)
         rollup_purged_rows += await self._repository.purge_top_posters(rollup_before)
+        rollup_purged_rows += await self._repository.purge_session_rollups(rollup_before)
+        rollup_purged_rows += await self._repository.purge_churn_breakdown(rollup_before)
+        rollup_purged_rows += await self._repository.purge_search_quality(rollup_before)
+        rollup_purged_rows += await self._repository.purge_search_satisfaction(rollup_before)
+        rollup_purged_rows += await self._repository.purge_content_daily(rollup_before)
+
+        user_day_before = (
+            utc_now - dt.timedelta(days=settings.analytics_user_day_retention_days)
+        ).date()
+        user_day_purged_rows = await self._repository.purge_user_day(user_day_before)
 
         return RollupResult(
             daily_rows=daily_rows,
             top_queries_rows=top_queries_rows,
             top_posters_rows=top_posters_rows,
+            session_rows=session_rows,
+            user_day_rows=user_day_rows,
+            churn_breakdown_rows=churn_breakdown_rows,
+            search_quality_rows=search_quality_rows,
+            search_satisfaction_rows=search_satisfaction_rows,
+            content_rows=content_rows,
             purged_rows=purged_rows,
             rollup_purged_rows=rollup_purged_rows,
+            user_day_purged_rows=user_day_purged_rows,
         )

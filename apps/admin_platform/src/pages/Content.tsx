@@ -13,9 +13,9 @@ export default function ContentPage() {
   const sync = analyticsSyncState();
   const [content] = createResource(() => sync.syncKey(), () => fetchContent());
 
-  const topPosters = createMemo(() => content()?.top_posters ?? []);
+  const dailyPosters = createMemo(() => content()?.daily ?? []);
   const rawMaxViews = createMemo(() => {
-    const posters = topPosters();
+    const posters = dailyPosters();
     if (!posters.length) return 0;
     return Math.max(...posters.map((row) => row.views));
   });
@@ -23,15 +23,16 @@ export default function ContentPage() {
   const maxViewsDisplay = createMemo(() => rawMaxViews());
 
   const totalViews = createMemo(() =>
-    topPosters().reduce((sum, row) => sum + (row.views ?? 0), 0)
+    dailyPosters().reduce((sum, row) => sum + (row.views ?? 0), 0)
   );
   const totalLikes = createMemo(() =>
-    topPosters().reduce((sum, row) => sum + (row.likes ?? 0), 0)
+    dailyPosters().reduce((sum, row) => sum + (row.likes ?? 0), 0)
   );
   const likeRate = createMemo(() => {
     if (!totalViews()) return 0;
     return (totalLikes() / totalViews()) * 100;
   });
+  const dayLabel = createMemo(() => content()?.day ?? 'Latest day');
 
   return (
     <div class="admin-grid">
@@ -45,13 +46,13 @@ export default function ContentPage() {
         <MetricCard
           label="Total Views"
           value={formatCompactNumber(totalViews())}
-          meta="Top posters"
+          meta={dayLabel()}
           tone="blue"
         />
         <MetricCard
           label="Total Likes"
           value={formatCompactNumber(totalLikes())}
-          meta="Top posters"
+          meta={dayLabel()}
           tone="red"
         />
         <MetricCard
@@ -63,7 +64,7 @@ export default function ContentPage() {
         <MetricCard
           label="Top Poster Views"
           value={formatCompactNumber(maxViewsDisplay())}
-          meta="Highest single poster"
+          meta={dayLabel()}
           tone="primary"
         />
       </div>
@@ -71,7 +72,7 @@ export default function ContentPage() {
       <div class="table-card">
         <div class="panel-header">
           <h3 class="panel-title">Top Posters</h3>
-          <span class="panel-meta">Weekly view ranking</span>
+          <span class="panel-meta">{dayLabel()}</span>
         </div>
         <Show when={!content.loading} fallback={<LoadingBlock />}>
           <Show
@@ -83,33 +84,33 @@ export default function ContentPage() {
                 tone="warn"
               />
             }
-          >
-            <Show
-              when={topPosters().length}
-              fallback={
-                <PanelMessage
-                  title="No poster activity yet"
-                  message="Once posters receive views and likes, they will appear here."
-                />
-              }
             >
-              <table class="table">
-                <thead>
-                  <tr>
+              <Show
+                when={dailyPosters().length}
+                fallback={
+                  <PanelMessage
+                    title="No poster activity yet"
+                    message="Once posters receive views and likes, they will appear here."
+                  />
+                }
+              >
+                <table class="table">
+                  <thead>
+                    <tr>
                     <th>Poster</th>
                     <th>Views</th>
                     <th>Likes</th>
                     <th>Like Rate</th>
                     <th>Unique Viewers</th>
                   </tr>
-                </thead>
-                <tbody>
-                  <For each={topPosters()}>
-                    {(row) => (
-                      <tr>
-                        <td>
-                          <div class="table-query">
-                            <span class="table-code">{row.poster_id}</span>
+                  </thead>
+                  <tbody>
+                    <For each={dailyPosters()}>
+                      {(row) => (
+                        <tr>
+                          <td>
+                            <div class="table-query">
+                              <span class="table-code">{row.poster_id}</span>
                             <div
                               class="table-bar table-bar--accent"
                               style={{ width: `${(row.views / maxViews()) * 100}%` }}

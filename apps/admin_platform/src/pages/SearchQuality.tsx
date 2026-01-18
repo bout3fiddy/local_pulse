@@ -11,7 +11,7 @@ import { analyticsSyncState } from '@/stores/analyticsSync';
 import { DASHBOARD_RANGE_OPTIONS } from '@/constants/ranges';
 import { formatDayLabel } from '@/utils/date';
 import { formatError } from '@/utils/errors';
-import { formatCompactNumber, formatNumber, formatPercentValue } from '@/utils/format';
+import { formatCompactNumber, formatNumber, formatPercentRatio, formatPercentValue } from '@/utils/format';
 
 export default function SearchQualityPage() {
   const [range, setRange] = createSignal(30);
@@ -21,19 +21,36 @@ export default function SearchQualityPage() {
     ({ days }) => fetchSearchQuality(days)
   );
 
-  const daily = createMemo(() => quality()?.daily ?? []);
+  const qualityDaily = createMemo(() => quality()?.quality_daily ?? []);
+  const satisfactionDaily = createMemo(() => quality()?.satisfaction_daily ?? []);
   const zeroRatePoints = createMemo(() =>
-    daily().map((point) => {
-      const total = point.total_searches ?? 0;
-      const zero = point.zero_result_searches ?? 0;
-      const rate = total ? (zero / total) * 100 : 0;
-      return { label: formatDayLabel(point.day), value: rate };
-    })
+    qualityDaily().map((point) => ({
+      label: formatDayLabel(point.day),
+      value: (point.zero_result_rate ?? 0) * 100,
+    }))
   );
   const searchPoints = createMemo(() =>
-    daily().map((point) => ({
+    qualityDaily().map((point) => ({
       label: formatDayLabel(point.day),
       value: point.total_searches ?? 0,
+    }))
+  );
+  const satisfactionPoints = createMemo(() =>
+    satisfactionDaily().map((point) => ({
+      label: formatDayLabel(point.day),
+      value: point.satisfaction_score ?? 0,
+    }))
+  );
+  const conversionPoints = createMemo(() =>
+    qualityDaily().map((point) => ({
+      label: formatDayLabel(point.day),
+      value: (point.search_to_view_conversion ?? 0) * 100,
+    }))
+  );
+  const repeatPoints = createMemo(() =>
+    qualityDaily().map((point) => ({
+      label: formatDayLabel(point.day),
+      value: (point.search_repeats_rate ?? 0) * 100,
     }))
   );
 
@@ -100,21 +117,33 @@ export default function SearchQualityPage() {
                 />
                 <MetricCard
                   label="Total Searches"
-                  value={formatCompactNumber(daily().reduce((sum, row) => sum + (row.total_searches ?? 0), 0))}
+                  value={formatCompactNumber(qualityDaily().reduce((sum, row) => sum + (row.total_searches ?? 0), 0))}
                   meta={`Total ${range()} days`}
                   tone="blue"
                 />
                 <MetricCard
                   label="Latest Searches"
-                  value={formatCompactNumber(daily().length ? daily()[daily().length - 1].total_searches : 0)}
+                  value={formatCompactNumber(qualityDaily().length ? qualityDaily()[qualityDaily().length - 1].total_searches : 0)}
                   meta="Most recent day"
                   tone="primary"
                 />
                 <MetricCard
-                  label="Zero Results"
-                  value={formatCompactNumber(daily().reduce((sum, row) => sum + (row.zero_result_searches ?? 0), 0))}
-                  meta={`Total ${range()} days`}
+                  label="Search Satisfaction"
+                  value={(satisfactionDaily().length ? satisfactionDaily()[satisfactionDaily().length - 1].satisfaction_score : 0).toFixed(2)}
+                  meta="Latest day"
+                  tone="green"
+                />
+                <MetricCard
+                  label="Search → View"
+                  value={formatPercentRatio(qualityDaily().length ? qualityDaily()[qualityDaily().length - 1].search_to_view_conversion : 0)}
+                  meta="Latest day"
                   tone="cyan"
+                />
+                <MetricCard
+                  label="Repeat Rate"
+                  value={formatPercentRatio(qualityDaily().length ? qualityDaily()[qualityDaily().length - 1].search_repeats_rate : 0)}
+                  meta="Latest day"
+                  tone="blue"
                 />
               </div>
 
@@ -132,6 +161,46 @@ export default function SearchQualityPage() {
                     <span class="panel-meta">Searches per day</span>
                   </div>
                   <LineChart points={searchPoints()} tone="blue" />
+                </div>
+              </div>
+
+              <div class="admin-panel-grid">
+                <div class="panel-card">
+                  <div class="panel-header">
+                    <h3 class="panel-title">Search Satisfaction</h3>
+                    <span class="panel-meta">Avg score per search</span>
+                  </div>
+                  <LineChart points={satisfactionPoints()} tone="green" />
+                </div>
+                <div class="panel-card">
+                  <div class="panel-header">
+                    <h3 class="panel-title">Search → View Conversion</h3>
+                    <span class="panel-meta">Percent of searches leading to a view</span>
+                  </div>
+                  <LineChart points={conversionPoints()} tone="cyan" />
+                </div>
+              </div>
+
+              <div class="admin-panel-grid">
+                <div class="panel-card">
+                  <div class="panel-header">
+                    <h3 class="panel-title">Search Repeat Rate</h3>
+                    <span class="panel-meta">Repeated queries within 10 minutes</span>
+                  </div>
+                  <LineChart points={repeatPoints()} tone="blue" />
+                </div>
+                <div class="panel-card">
+                  <div class="panel-header">
+                    <h3 class="panel-title">Time to First View (p50)</h3>
+                    <span class="panel-meta">Seconds from search to first view</span>
+                  </div>
+                  <LineChart
+                    points={qualityDaily().map((point) => ({
+                      label: formatDayLabel(point.day),
+                      value: point.time_to_first_view_p50 ?? 0,
+                    }))}
+                    tone="primary"
+                  />
                 </div>
               </div>
             </>

@@ -23,6 +23,7 @@ export default function EngagementPage() {
 
   const series = createMemo(() => engagement()?.series ?? []);
   const wauSeries = createMemo(() => engagement()?.wau_series ?? []);
+  const sessionSeries = createMemo(() => engagement()?.session_series ?? []);
 
   const dauPoints = createMemo(() =>
     series().map((point) => ({
@@ -48,6 +49,18 @@ export default function EngagementPage() {
       value: point.views ?? 0,
     }))
   );
+  const sessionPoints = createMemo(() =>
+    sessionSeries().map((point) => ({
+      label: formatDayLabel(point.day),
+      value: point.sessions ?? 0,
+    }))
+  );
+  const actionsPerSessionPoints = createMemo(() =>
+    sessionSeries().map((point) => ({
+      label: formatDayLabel(point.day),
+      value: point.actions_per_session ?? 0,
+    }))
+  );
 
   const latestDau = createMemo(() => {
     const list = series();
@@ -59,6 +72,14 @@ export default function EngagementPage() {
   });
   const mauLabel = createMemo(() => (range() === 30 ? 'MAU' : 'Active Users'));
   const mauMeta = createMemo(() => `Rolling ${range()} days`);
+  const latestSessions = createMemo(() => {
+    const list = sessionSeries();
+    return list.length ? list[list.length - 1].sessions : 0;
+  });
+  const latestActionsPerSession = createMemo(() => {
+    const list = sessionSeries();
+    return list.length ? list[list.length - 1].actions_per_session : 0;
+  });
 
   return (
     <div class="admin-grid">
@@ -125,6 +146,18 @@ export default function EngagementPage() {
                     meta={`Total ${range()} days`}
                     tone="green"
                   />
+                  <MetricCard
+                    label="Sessions"
+                    value={formatCompactNumber(latestSessions())}
+                    meta="Latest day"
+                    tone="cyan"
+                  />
+                  <MetricCard
+                    label="Actions / Session"
+                    value={latestActionsPerSession().toFixed(1)}
+                    meta="Latest day"
+                    tone="blue"
+                  />
                 </div>
 
                 <div class="admin-panel-grid">
@@ -158,6 +191,23 @@ export default function EngagementPage() {
                       <span class="panel-meta">View volume</span>
                     </div>
                     <LineChart points={viewPoints()} tone="green" />
+                  </div>
+                </div>
+
+                <div class="admin-panel-grid">
+                  <div class="panel-card">
+                    <div class="panel-header">
+                      <h3 class="panel-title">Sessions per Day</h3>
+                      <span class="panel-meta">Daily sessions</span>
+                    </div>
+                    <LineChart points={sessionPoints()} tone="cyan" />
+                  </div>
+                  <div class="panel-card">
+                    <div class="panel-header">
+                      <h3 class="panel-title">Actions per Session</h3>
+                      <span class="panel-meta">Session depth</span>
+                    </div>
+                    <LineChart points={actionsPerSessionPoints()} tone="blue" />
                   </div>
                 </div>
               </>

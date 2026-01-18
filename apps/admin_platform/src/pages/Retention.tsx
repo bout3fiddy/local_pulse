@@ -6,7 +6,7 @@ import PanelMessage from '@/components/PanelMessage';
 import RangeSelector from '@/components/RangeSelector';
 import SyncStatus from '@/components/SyncStatus';
 import LoadingBlock from '@/components/LoadingBlock';
-import { fetchChurn, fetchRetention } from '@/lib/analytics';
+import { fetchChurn, fetchChurnBreakdown, fetchRetention } from '@/lib/analytics';
 import { analyticsSyncState } from '@/stores/analyticsSync';
 import { DASHBOARD_RANGE_OPTIONS } from '@/constants/ranges';
 import { formatDayLabel } from '@/utils/date';
@@ -15,18 +15,29 @@ import { formatCompactNumber, formatPercentRatio, formatPercentValue } from '@/u
 
 export default function RetentionPage() {
   const [range, setRange] = createSignal(30);
+  const [churnWindow, setChurnWindow] = createSignal(7);
   const sync = analyticsSyncState();
   const [retention] = createResource(
     () => ({ days: range(), sync: sync.syncKey() }),
     ({ days }) => fetchRetention(days)
   );
   const [churn] = createResource(
-    () => sync.syncKey(),
-    () => fetchChurn(7)
+    () => ({ window: churnWindow(), sync: sync.syncKey() }),
+    ({ window }) => fetchChurn(window)
+  );
+  const [churnBreakdown] = createResource(
+    () => ({ window: churnWindow(), sync: sync.syncKey() }),
+    ({ window }) => fetchChurnBreakdown(window)
   );
 
   const cohorts = createMemo(() => retention()?.cohorts ?? []);
   const churnedUsers = createMemo(() => churn()?.churned_users ?? 0);
+  const churnBreakdownRows = createMemo(() => churnBreakdown()?.breakdown ?? []);
+
+  const churnWindowOptions = [
+    { label: '7d', value: 7 },
+    { label: '14d', value: 14 },
+  ];
 
   const d7Series = createMemo(() =>
     cohorts().map((row) => {
@@ -68,6 +79,12 @@ export default function RetentionPage() {
               options={DASHBOARD_RANGE_OPTIONS}
               onChange={(value) => setRange(value)}
             />
+            <RangeSelector
+              label="Churn window"
+              value={churnWindow()}
+              options={churnWindowOptions}
+              onChange={(value) => setChurnWindow(value)}
+            />
           </>
         }
       />
@@ -82,7 +99,7 @@ export default function RetentionPage() {
         <MetricCard
           label="Churned Users"
           value={formatCompactNumber(churnedUsers())}
-          meta="Last 7 days"
+          meta={`Last ${churnWindow()} days`}
           tone="red"
         />
         <MetricCard
@@ -102,6 +119,13 @@ export default function RetentionPage() {
         <PanelMessage
           title="Churn unavailable"
           message={formatError(churn.error)}
+          tone="warn"
+        />
+      </Show>
+      <Show when={churnBreakdown.error}>
+        <PanelMessage
+          title="Churn breakdown unavailable"
+          message={formatError(churnBreakdown.error)}
           tone="warn"
         />
       </Show>
@@ -170,6 +194,56 @@ export default function RetentionPage() {
                 </tbody>
               </table>
             </div>
+          </div>
+
+          <div class="table-card">
+            <div class="panel-header">
+              <h3 class="panel-title">Churn Hotspots</h3>
+              <span class="panel-meta">Last event + route before churn</span>
+            </div>
+            <Show when={!churnBreakdown.loading} fallback={<LoadingBlock />}>
+              <Show
+                when={!churnBreakdown.error}
+                fallback={
+                  <PanelMessage
+                    title="Churn breakdown unavailable"
+                    message={formatError(churnBreakdown.error)}
+                    tone="warn"
+                  />
+                }
+              >
+                <Show
+                  when={churnBreakdownRows().length}
+                  fallback={
+                    <PanelMessage
+                      title="No churn breakdown yet"
+                      message="Churn hotspots will appear after a few days of activity."
+                    />
+                  }
+                >
+                  <table class="table">
+                    <thead>
+                      <tr>
+                        <th>Last Event</th>
+                        <th>Route</th>
+                        <th>Users</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <For each={churnBreakdownRows()}>
+                        {(row) => (
+                          <tr>
+                            <td class="table-code">{row.last_event_name}</td>
+                            <td class="table-code">{row.last_route || '--'}</td>
+                            <td>{formatCompactNumber(row.count_users)}</td>
+                          </tr>
+                        )}
+                      </For>
+                    </tbody>
+                  </table>
+                </Show>
+              </Show>
+            </Show>
           </div>
         </Show>
         </Show>

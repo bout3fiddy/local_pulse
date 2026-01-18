@@ -77,5 +77,6 @@ async def test_retention_activity_window_extends_past_end() -> None:
 
     assert conn.query is not None
     normalized = " ".join(conn.query.split())
-    assert "created_at >= $1 AND created_at < $3" in normalized
-    assert conn.args == (start, end, end + dt.timedelta(days=30))
+    assert "first_seen_day >= $1 AND first_seen_day < $2" in normalized
+    assert "day >= $1 AND day < $3" in normalized
+    assert conn.args == (start.date(), end.date(), end.date() + dt.timedelta(days=30))

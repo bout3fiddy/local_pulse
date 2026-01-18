@@ -1,7 +1,7 @@
 import { batch, createResource, Show, createMemo, onMount, onCleanup, createEffect, lazy, Suspense, createSignal } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import { fetchEvents } from '@/lib/api';
-import type { EventsResponse } from '@/types/event';
+import type { EventSummary, EventsResponse } from '@/types/event';
 import type { FilterTab, EventTypeTab } from '@/components/EventFilterTabs';
 import UploadModal from '@/components/UploadModal';
 import FeaturedCarousel from '@/components/FeaturedCarousel';
@@ -29,6 +29,7 @@ import { useEventPrefetch } from './landing/useEventPrefetch';
 import { usePublishFlow } from './landing/usePublishFlow';
 import { createEventHoverPrefetcher } from '@/lib/prefetch/eventExpansion';
 import { formatEventType } from '@/utils/event';
+import { submitFilterAppliedTelemetry, submitSearchResultClickedTelemetry } from '@/lib/telemetry';
 
 const INITIAL_PREFETCH_COUNT = 8;
 const EVENTS_PAGE_LIMIT = 50;
@@ -263,6 +264,40 @@ function Landing() {
     return events;
   });
 
+  const handleTrackedEventClick = (event: EventSummary) => {
+    if (search.searchActive()) {
+      const query = trimmedQuery();
+      if (query) {
+        const results = search.searchResults();
+        const position = results.findIndex((row) => row.poster_id === event.poster_id) + 1;
+        if (position > 0) {
+          void submitSearchResultClickedTelemetry(
+            {
+              query,
+              posterId: event.poster_id,
+              position,
+              resultsCount: results.length,
+              source: 'search',
+            },
+            consent.consentPreferences()
+          );
+        }
+      }
+    }
+    handleEventClick(event);
+  };
+
+  const handleTabChange = (tab: FilterTab) => {
+    setActiveTab(tab);
+    void submitFilterAppliedTelemetry(
+      {
+        filter: tab,
+        source: search.searchActive() ? 'search' : 'browse',
+      },
+      consent.consentPreferences()
+    );
+  };
+
   const likeBatchPosterIds = createMemo(() =>
     visibleEvents().map((event) => event.poster_id)
   );
@@ -329,7 +364,7 @@ function Landing() {
             <FeaturedCarousel
               events={featuredEvents()}
               details={featuredDetails()}
-              onEventClick={handleEventClick}
+              onEventClick={handleTrackedEventClick}
               onEventHover={handleEventHover}
             />
           </Show>
@@ -350,12 +385,12 @@ function Landing() {
           onClearSearch={search.handleSearchClear}
           emptyMessage={search.searchActive() ? SEARCH_EMPTY_MESSAGE : undefined}
           skeletonCount={GRID_SKELETON_COUNT}
-          onEventClick={handleEventClick}
+          onEventClick={handleTrackedEventClick}
           onRetry={search.searchActive() ? search.handleSearchRetry : refetch}
           onEventHover={handleEventHover}
           isAuthenticated={isAuthenticated()}
           activeTab={activeTab()}
-          onTabChange={setActiveTab}
+          onTabChange={handleTabChange}
           eventTypeTabs={topEventTypeTabs()}
           activePosterId={activePosterId()}
         />

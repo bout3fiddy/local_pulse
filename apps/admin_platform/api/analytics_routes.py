@@ -6,9 +6,13 @@ import asyncio
 import datetime as dt
 from dataclasses import asdict
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from apps.admin_platform.analytics_platform.services.analytics_reader import AnalyticsReader
+from apps.admin_platform.analytics_platform.services.metrics_registry import (
+    MetricNotFoundError,
+    run_metric,
+)
 from apps.admin_platform.analytics_platform.services.sync_service import AnalyticsSyncService
 from apps.admin_platform.analytics_platform.utils.dates import week_start_utc
 from apps.admin_platform.api.auth import require_admin_user
@@ -16,10 +20,13 @@ from apps.admin_platform.api.dependencies import get_analytics_reader, get_sync_
 from apps.admin_platform.models import (
     AnalyticsSummaryResponse,
     AnalyticsSyncResponse,
+    ChurnBreakdownResponse,
     ChurnResponse,
     ContentResponse,
     EngagementResponse,
     FunnelResponse,
+    MetricRunRequest,
+    MetricRunResponse,
     OverviewResponse,
     RetentionResponse,
     SearchQualityResponse,
@@ -38,6 +45,10 @@ CHURN_MAX_DAYS = min(
     settings.analytics_churn_window_max_days,
     max(3, settings.analytics_raw_retention_days // 2),
 )
+CONTENT_DAY_QUERY = Query(None)
+CONTENT_LIMIT_QUERY = Query(50, ge=1, le=200)
+CHURN_BREAKDOWN_DAY_QUERY = Query(None)
+CHURN_BREAKDOWN_LIMIT_QUERY = Query(25, ge=1, le=200)
 
 
 def _utc_now() -> dt.datetime:
@@ -48,8 +59,17 @@ def _date_days_ago(days: int) -> dt.date:
     return (_utc_now() - dt.timedelta(days=days)).date()
 
 
-def _datetime_days_ago(days: int) -> dt.datetime:
-    return _utc_now() - dt.timedelta(days=days)
+def _average_retention(cohorts: list[dict], key: str) -> float:
+    total_size = 0
+    total_retained = 0
+    for cohort in cohorts:
+        size = int(cohort.get("cohort_size") or 0)
+        retained = int(cohort.get(key) or 0)
+        total_size += size
+        total_retained += retained
+    if total_size == 0:
+        return 0.0
+    return total_retained / total_size
 
 
 @router.get("/api/analytics/overview", response_model=OverviewResponse)
@@ -58,28 +78,8 @@ async def get_overview(
     _user: dict = ADMIN_USER_DEP,
     analytics: AnalyticsReader = ANALYTICS_READER_DEP,
 ) -> OverviewResponse:
-    end = _utc_now()
-    start = end - dt.timedelta(days=days)
-
-    dau_series, mau, churn, retention_rows = await asyncio.gather(
-        analytics.fetch_daily_engagement(start.date(), end.date()),
-        analytics.fetch_mau(start, end),
-        analytics.fetch_churn(
-            prev_start=end - dt.timedelta(days=14),
-            prev_end=end - dt.timedelta(days=7),
-            curr_start=end - dt.timedelta(days=7),
-            curr_end=end,
-        ),
-        analytics.fetch_retention(start, end),
-    )
-    retention_d7 = _average_retention(retention_rows, "d7")
-
-    return OverviewResponse(
-        mau=mau,
-        churned_users=churn,
-        retention_d7=retention_d7,
-        dau_series=dau_series,
-    )
+    data = await run_metric("overview", {"days": days}, analytics)
+    return OverviewResponse(**data)
 
 
 @router.get("/api/analytics/engagement", response_model=EngagementResponse)
@@ -88,15 +88,8 @@ async def get_engagement(
     _user: dict = ADMIN_USER_DEP,
     analytics: AnalyticsReader = ANALYTICS_READER_DEP,
 ) -> EngagementResponse:
-    end = _utc_now().date()
-    start = end - dt.timedelta(days=days)
-    series = await analytics.fetch_daily_engagement(start, end)
-    wau_series = await analytics.fetch_wau_series(start, end)
-    mau = await analytics.fetch_mau(
-        dt.datetime.combine(start, dt.time.min, tzinfo=dt.timezone.utc),
-        dt.datetime.combine(end, dt.time.min, tzinfo=dt.timezone.utc),
-    )
-    return EngagementResponse(series=series, wau_series=wau_series, mau=mau)
+    data = await run_metric("engagement", {"days": days}, analytics)
+    return EngagementResponse(**data)
 
 
 @router.get("/api/analytics/search-quality", response_model=SearchQualityResponse)
@@ -105,24 +98,19 @@ async def get_search_quality(
     _user: dict = ADMIN_USER_DEP,
     analytics: AnalyticsReader = ANALYTICS_READER_DEP,
 ) -> SearchQualityResponse:
-    end = _utc_now().date()
-    start = end - dt.timedelta(days=days)
-    daily = await analytics.fetch_daily_engagement(start, end)
-
-    top_day = _date_days_ago(1)
-    top_queries = await analytics.fetch_top_queries(top_day, limit=50)
-
-    return SearchQualityResponse(daily=daily, top_queries=top_queries)
+    data = await run_metric("search_quality", {"days": days}, analytics)
+    return SearchQualityResponse(**data)
 
 
 @router.get("/api/analytics/content", response_model=ContentResponse)
 async def get_content(
+    day: dt.date | None = CONTENT_DAY_QUERY,
+    limit: int = CONTENT_LIMIT_QUERY,
     _user: dict = ADMIN_USER_DEP,
     analytics: AnalyticsReader = ANALYTICS_READER_DEP,
 ) -> ContentResponse:
-    week_start = week_start_utc(_date_days_ago(1))
-    top_posters = await analytics.fetch_top_posters(week_start, limit=50)
-    return ContentResponse(top_posters=top_posters)
+    data = await run_metric("content", {"day": day, "limit": limit}, analytics)
+    return ContentResponse(**data)
 
 
 @router.get("/api/analytics/funnels", response_model=FunnelResponse)
@@ -144,10 +132,8 @@ async def get_retention(
     _user: dict = ADMIN_USER_DEP,
     analytics: AnalyticsReader = ANALYTICS_READER_DEP,
 ) -> RetentionResponse:
-    end = _utc_now()
-    start = end - dt.timedelta(days=days)
-    cohorts = await analytics.fetch_retention(start, end)
-    return RetentionResponse(cohorts=cohorts)
+    data = await run_metric("retention", {"days": days}, analytics)
+    return RetentionResponse(**data)
 
 
 @router.get("/api/analytics/churn", response_model=ChurnResponse)
@@ -156,11 +142,24 @@ async def get_churn(
     _user: dict = ADMIN_USER_DEP,
     analytics: AnalyticsReader = ANALYTICS_READER_DEP,
 ) -> ChurnResponse:
-    end = _utc_now()
-    prev_start = end - dt.timedelta(days=window_days * 2)
-    prev_end = end - dt.timedelta(days=window_days)
-    churned = await analytics.fetch_churn(prev_start, prev_end, prev_end, end)
-    return ChurnResponse(churned_users=churned, window_days=window_days)
+    data = await run_metric("churn", {"window_days": window_days}, analytics)
+    return ChurnResponse(**data)
+
+
+@router.get("/api/analytics/churn-breakdown", response_model=ChurnBreakdownResponse)
+async def get_churn_breakdown(
+    window_days: int = Query(7, ge=3, le=CHURN_MAX_DAYS),
+    day: dt.date | None = CHURN_BREAKDOWN_DAY_QUERY,
+    limit: int = CHURN_BREAKDOWN_LIMIT_QUERY,
+    _user: dict = ADMIN_USER_DEP,
+    analytics: AnalyticsReader = ANALYTICS_READER_DEP,
+) -> ChurnBreakdownResponse:
+    data = await run_metric(
+        "churn_breakdown",
+        {"window_days": window_days, "day": day, "limit": limit},
+        analytics,
+    )
+    return ChurnBreakdownResponse(**data)
 
 
 @router.get("/api/analytics/summary", response_model=AnalyticsSummaryResponse)
@@ -208,6 +207,19 @@ async def get_summary(
     )
 
 
+@router.post("/api/analytics/metrics/run", response_model=MetricRunResponse)
+async def run_metric_route(
+    request: MetricRunRequest,
+    _user: dict = ADMIN_USER_DEP,
+    analytics: AnalyticsReader = ANALYTICS_READER_DEP,
+) -> MetricRunResponse:
+    try:
+        data = await run_metric(request.metric_id, request.params, analytics)
+    except MetricNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=f"Metric not found: {exc.args[0]}") from exc
+    return MetricRunResponse(metric_id=request.metric_id, data=data)
+
+
 @router.get("/api/analytics/sync", response_model=AnalyticsSyncResponse)
 async def get_sync_status(
     _user: dict = ADMIN_USER_DEP,
@@ -224,16 +236,3 @@ async def trigger_sync(
 ) -> AnalyticsSyncResponse:
     state = await sync_service.trigger_sync(requested_by=_user.get("email"))
     return AnalyticsSyncResponse(**asdict(state))
-
-
-def _average_retention(cohorts: list[dict], key: str) -> float:
-    total_size = 0
-    total_retained = 0
-    for cohort in cohorts:
-        size = int(cohort.get("cohort_size") or 0)
-        retained = int(cohort.get(key) or 0)
-        total_size += size
-        total_retained += retained
-    if total_size == 0:
-        return 0.0
-    return total_retained / total_size
