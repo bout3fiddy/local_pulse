@@ -90,6 +90,30 @@ async def test_trigger_sync_runs_inline_and_returns_success(
 
 
 @pytest.mark.asyncio
+async def test_trigger_sync_releases_lock_once_on_mark_running_error() -> None:
+    pool = MagicMock()
+    conn = MagicMock()
+    conn.fetchval = AsyncMock(return_value=True)
+    pool.acquire = AsyncMock(return_value=conn)
+    pool.release = AsyncMock()
+
+    service = AnalyticsSyncService(pool)
+    service._sync_repo.fetch_state = AsyncMock(  # type: ignore[assignment]
+        return_value=None
+    )
+    service._sync_repo.mark_running = AsyncMock(  # type: ignore[assignment]
+        side_effect=RuntimeError("boom")
+    )
+    service._release_lock = AsyncMock()  # type: ignore[assignment]
+
+    with pytest.raises(RuntimeError, match="boom"):
+        await service.trigger_sync()
+
+    service._release_lock.assert_awaited_once_with(conn)
+    pool.release.assert_awaited_once_with(conn)
+
+
+@pytest.mark.asyncio
 async def test_get_state_decodes_rollup_json_payloads() -> None:
     pool = MagicMock()
     service = AnalyticsSyncService(pool)

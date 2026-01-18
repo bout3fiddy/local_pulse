@@ -72,9 +72,10 @@ class AnalyticsSyncService:
         if state.status == "running":
             return state
 
-        conn = await self._pool.acquire()
+        conn: asyncpg.Connection | None = None
         locked = False
         try:
+            conn = await self._pool.acquire()
             locked = await conn.fetchval("SELECT pg_try_advisory_lock($1)", LOCK_KEY)
             if not locked:
                 return await self.get_state()
@@ -111,13 +112,11 @@ class AnalyticsSyncService:
                     conn=conn,
                 )
                 return _state_from_row(failed)
-        except Exception:
-            if locked:
-                await self._release_lock(conn)
-            raise
         finally:
-            await self._release_lock(conn)
-            await self._pool.release(conn)
+            if conn is not None:
+                if locked:
+                    await self._release_lock(conn)
+                await self._pool.release(conn)
 
     async def _release_lock(self, conn: asyncpg.Connection) -> None:
         try:
