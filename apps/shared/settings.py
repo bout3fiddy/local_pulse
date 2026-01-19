@@ -38,6 +38,8 @@ DEFAULT_INGESTION_API_URL = "http://localhost:8001"
 DEFAULT_GOOGLE_PLACES_API_URL = "https://places.googleapis.com/v1/places:searchText"
 DEFAULT_GOOGLE_PLACES_AUTOCOMPLETE_API_URL = "https://places.googleapis.com/v1/places:autocomplete"
 DEFAULT_OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions"
+DEFAULT_SENTRY_API_BASE_URL = "https://sentry.io/api/0"
+DEFAULT_GA4_API_BASE_URL = "https://analyticsdata.googleapis.com/v1beta"
 DEFAULT_SPOTIFY_WEB_BASE_URL = "https://open.spotify.com"
 DEFAULT_SPOTIFY_EMBED_BASE_URL = "https://open.spotify.com/embed"
 DEFAULT_SOUNDCLOUD_WEB_BASE_URL = "https://soundcloud.com"
@@ -68,6 +70,7 @@ DEFAULT_ANALYTICS_ROLLUP_DAYS_BACK = 30
 DEFAULT_ANALYTICS_USER_DAY_RETENTION_DAYS = 90
 DEFAULT_ANALYTICS_TOP_QUERIES_LIMIT = 500
 DEFAULT_ANALYTICS_TOP_POSTERS_LIMIT = 200
+DEFAULT_ANALYTICS_SENTRY_TOP_ISSUES_LIMIT = 20
 DEFAULT_ANALYTICS_SYNC_STALE_MINUTES = 30
 DEFAULT_MAX_POSTER_MEDIA_FILES = 3
 DEFAULT_MAX_POSTER_VIDEO_FILES = 1
@@ -126,6 +129,16 @@ DEFAULT_CONSENT_COOKIE_SECURE = True
 DEFAULT_CONSENT_COOKIE_PATH = "/"
 DEFAULT_ANALYTICS_TIMEZONE = "Europe/Amsterdam"
 DEFAULT_ANALYTICS_ADMIN_ALLOWLIST = ""
+DEFAULT_SENTRY_ORG_SLUG = "sentry-org-placeholder"
+DEFAULT_SENTRY_PROJECT_SLUG = "sentry-project-placeholder"
+DEFAULT_SENTRY_API_TOKEN = "sentry-token-placeholder"
+DEFAULT_GCP_BILLING_PROJECT_ID = "gcp-billing-project-placeholder"
+DEFAULT_GCP_BILLING_DATASET = "gcp_billing_dataset_placeholder"
+DEFAULT_GCP_BILLING_TABLE = "gcp_billing_table_placeholder"
+DEFAULT_GCP_BILLING_ACCOUNT_ID = "gcp_billing_account_placeholder"
+DEFAULT_GCP_BILLING_ACCESS_TOKEN = "gcp-billing-access-token-placeholder"
+DEFAULT_GA4_PROPERTY_ID = "ga4-property-placeholder"
+DEFAULT_GA4_ACCESS_TOKEN = "ga4-access-token-placeholder"
 SECONDS_PER_MINUTE = 60
 MINUTES_PER_HOUR = 60
 HOURS_PER_DAY = 24
@@ -388,6 +401,73 @@ class Settings(BaseSettings):
         DEFAULT_ANALYTICS_ADMIN_ALLOWLIST,
         description="Comma-separated list of admin emails allowed to access analytics.",
         validation_alias=AliasChoices("ANALYTICS_ADMIN_ALLOWLIST", "ADMIN_ANALYTICS_ALLOWLIST"),
+    )
+    sentry_api_base_url: str = Field(
+        DEFAULT_SENTRY_API_BASE_URL,
+        description="Base URL for Sentry API (no trailing slash).",
+        validation_alias=AliasChoices("SENTRY_API_BASE_URL", "SENTRY_BASE_URL"),
+    )
+    sentry_org_slug: str = Field(
+        DEFAULT_SENTRY_ORG_SLUG,
+        description="Sentry organization slug.",
+        validation_alias=AliasChoices("SENTRY_ORG_SLUG", "SENTRY_ORG"),
+    )
+    sentry_project_slug: str = Field(
+        DEFAULT_SENTRY_PROJECT_SLUG,
+        description="Sentry project slug.",
+        validation_alias=AliasChoices("SENTRY_PROJECT_SLUG", "SENTRY_PROJECT"),
+    )
+    sentry_api_token: str | None = Field(
+        default_factory=lambda: get_secret("SENTRY_API_TOKEN") or DEFAULT_SENTRY_API_TOKEN,
+        description="Sentry API token (Secret Manager).",
+    )
+    analytics_sentry_top_issues_limit: int = Field(
+        DEFAULT_ANALYTICS_SENTRY_TOP_ISSUES_LIMIT,
+        ge=1,
+        description="Top issues limit for Sentry daily ingest.",
+        validation_alias=AliasChoices(
+            "ANALYTICS_SENTRY_TOP_ISSUES_LIMIT",
+            "SENTRY_TOP_ISSUES_LIMIT",
+        ),
+    )
+    gcp_billing_project_id: str = Field(
+        DEFAULT_GCP_BILLING_PROJECT_ID,
+        description="GCP project ID for BigQuery billing export.",
+        validation_alias=AliasChoices("GCP_BILLING_PROJECT_ID", "BQ_BILLING_PROJECT_ID"),
+    )
+    gcp_billing_dataset: str = Field(
+        DEFAULT_GCP_BILLING_DATASET,
+        description="BigQuery dataset for billing export.",
+        validation_alias=AliasChoices("GCP_BILLING_DATASET", "BQ_BILLING_DATASET"),
+    )
+    gcp_billing_table: str = Field(
+        DEFAULT_GCP_BILLING_TABLE,
+        description="BigQuery table for billing export.",
+        validation_alias=AliasChoices("GCP_BILLING_TABLE", "BQ_BILLING_TABLE"),
+    )
+    gcp_billing_account_id: str = Field(
+        DEFAULT_GCP_BILLING_ACCOUNT_ID,
+        description="GCP billing account id for export filtering.",
+        validation_alias=AliasChoices("GCP_BILLING_ACCOUNT_ID", "BILLING_ACCOUNT_ID"),
+    )
+    gcp_billing_access_token: str | None = Field(
+        default_factory=lambda: get_secret("GCP_BILLING_ACCESS_TOKEN")
+        or DEFAULT_GCP_BILLING_ACCESS_TOKEN,
+        description="Access token for BigQuery API (placeholder until configured).",
+    )
+    ga4_api_base_url: str = Field(
+        DEFAULT_GA4_API_BASE_URL,
+        description="Base URL for GA4 Data API.",
+        validation_alias=AliasChoices("GA4_API_BASE_URL", "GA4_BASE_URL"),
+    )
+    ga4_property_id: str = Field(
+        DEFAULT_GA4_PROPERTY_ID,
+        description="GA4 property id.",
+        validation_alias=AliasChoices("GA4_PROPERTY_ID", "GA4_PROPERTY"),
+    )
+    ga4_access_token: str | None = Field(
+        default_factory=lambda: get_secret("GA4_ACCESS_TOKEN") or DEFAULT_GA4_ACCESS_TOKEN,
+        description="GA4 Data API access token (placeholder until configured).",
     )
 
     @computed_field

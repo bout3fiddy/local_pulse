@@ -131,6 +131,13 @@ USER UPLOADS POSTER IMAGE
 | `telemetry_rollup_top_queries_daily` | Top queries rollups (admin-only) | analytics rollup job | admin |
 | `telemetry_rollup_top_posters_weekly` | Top posters rollups (admin-only) | analytics rollup job | admin |
 | `telemetry_sync_state` | Analytics sync state (admin-only) | admin analytics service | admin |
+| `ops_sentry_project_stats_daily` | Daily Sentry project stats (admin-only) | analytics ingest job | admin |
+| `ops_sentry_top_issues_daily` | Daily Sentry top issues (admin-only) | analytics ingest job | admin |
+| `finance_costs_daily` | Unified daily costs (admin-only) | analytics ingest job | admin |
+| `finance_gcp_costs_daily` | Daily GCP billing rollups (admin-only) | analytics ingest job | admin |
+| `finance_openrouter_usage_daily` | Daily OpenRouter usage (admin-only) | analytics ingest job | admin |
+| `ga_daily_acquisition` | Daily GA4 acquisition rollups (admin-only) | analytics ingest job | admin |
+| `ga_daily_geo_device` | Daily GA4 geo/device rollups (admin-only) | analytics ingest job | admin |
 | `consent_records` | Consent audit trail (admin-only) | frontend | admin |
 
 ### Foreign Key Relationships
@@ -568,6 +575,201 @@ user_profiles (id)
 
 ---
 
+### `ops_sentry_project_stats_daily`
+
+> **Daily Sentry project stats (admin-only).** Cached reliability counts per day.
+
+**Written by:**
+- Admin analytics ingest job (`apps/admin_platform`)
+
+**Read by:**
+- Admin analytics API (service role)
+
+**Columns:**
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `day` | DATE | UTC day |
+| `project_slug` | TEXT | Sentry project slug |
+| `error_events_count` | INTEGER | Total error events |
+| `transaction_events_count` | INTEGER | Total transactions (optional) |
+| `created_at` | TIMESTAMPTZ | Row creation timestamp |
+| `updated_at` | TIMESTAMPTZ | Row update timestamp |
+
+**Primary key:** `(day, project_slug)`
+
+---
+
+### `ops_sentry_top_issues_daily`
+
+> **Daily Sentry top issues (admin-only).** Bounded list of top issues.
+
+**Written by:**
+- Admin analytics ingest job (`apps/admin_platform`)
+
+**Read by:**
+- Admin analytics API (service role)
+
+**Columns:**
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `day` | DATE | UTC day |
+| `issue_id` | TEXT | Sentry issue id |
+| `project_slug` | TEXT | Sentry project slug |
+| `title` | TEXT | Issue title |
+| `count` | INTEGER | Event count |
+| `first_seen` | TIMESTAMPTZ | First seen timestamp |
+| `last_seen` | TIMESTAMPTZ | Last seen timestamp |
+| `is_unresolved` | BOOLEAN | True if unresolved |
+| `created_at` | TIMESTAMPTZ | Row creation timestamp |
+| `updated_at` | TIMESTAMPTZ | Row update timestamp |
+
+**Primary key:** `(day, issue_id)`
+
+---
+
+### `finance_costs_daily`
+
+> **Unified daily costs (admin-only).** Aggregated spend by vendor and service.
+
+**Written by:**
+- Admin analytics ingest job (`apps/admin_platform`)
+
+**Read by:**
+- Admin analytics API (service role)
+
+**Columns:**
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `day` | DATE | UTC day |
+| `vendor` | TEXT | Vendor id (`gcp`, `openrouter`, etc.) |
+| `service` | TEXT | Service identifier |
+| `cost_usd` | NUMERIC | Total cost in USD |
+| `currency` | TEXT | Currency code |
+| `metadata` | JSONB | Optional metadata |
+| `created_at` | TIMESTAMPTZ | Row creation timestamp |
+| `updated_at` | TIMESTAMPTZ | Row update timestamp |
+
+**Primary key:** `(day, vendor, service)`
+
+---
+
+### `finance_gcp_costs_daily`
+
+> **Daily GCP billing rollups (admin-only).** Cached from BigQuery export.
+
+**Written by:**
+- Admin analytics ingest job (`apps/admin_platform`)
+
+**Read by:**
+- Admin analytics API (service role)
+
+**Columns:**
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `day` | DATE | UTC day |
+| `gcp_service` | TEXT | GCP service name |
+| `sku` | TEXT | Billing SKU |
+| `project_id` | TEXT | GCP project id |
+| `cost_usd` | NUMERIC | Cost in USD |
+| `credits_usd` | NUMERIC | Credits in USD |
+| `labels` | JSONB | Resource labels |
+| `created_at` | TIMESTAMPTZ | Row creation timestamp |
+| `updated_at` | TIMESTAMPTZ | Row update timestamp |
+
+**Primary key:** `(day, gcp_service, sku, project_id)`
+
+---
+
+### `finance_openrouter_usage_daily`
+
+> **Daily OpenRouter usage rollups (admin-only).** Derived from telemetry.
+
+**Written by:**
+- Admin analytics ingest job (`apps/admin_platform`)
+
+**Read by:**
+- Admin analytics API (service role)
+
+**Columns:**
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `day` | DATE | UTC day |
+| `model` | TEXT | OpenRouter model name |
+| `requests` | INTEGER | Request count |
+| `prompt_tokens` | INTEGER | Prompt tokens |
+| `completion_tokens` | INTEGER | Completion tokens |
+| `total_tokens` | INTEGER | Total tokens |
+| `cost_usd` | NUMERIC | Total cost in USD |
+| `cache_hit_rate` | NUMERIC | Cache hit rate (0-1) |
+| `created_at` | TIMESTAMPTZ | Row creation timestamp |
+| `updated_at` | TIMESTAMPTZ | Row update timestamp |
+
+**Primary key:** `(day, model)`
+
+---
+
+### `ga_daily_acquisition`
+
+> **Daily GA4 acquisition rollups (admin-only).** Cached channel metrics.
+
+**Written by:**
+- Admin analytics ingest job (`apps/admin_platform`)
+
+**Read by:**
+- Admin analytics API (service role)
+
+**Columns:**
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `day` | DATE | UTC day |
+| `source` | TEXT | Traffic source |
+| `medium` | TEXT | Traffic medium |
+| `campaign` | TEXT | Campaign name |
+| `sessions` | INTEGER | Session count |
+| `active_users` | INTEGER | Active user count |
+| `new_users` | INTEGER | New users |
+| `engaged_sessions` | INTEGER | Engaged sessions |
+| `avg_session_duration` | NUMERIC | Avg session duration (seconds) |
+| `created_at` | TIMESTAMPTZ | Row creation timestamp |
+| `updated_at` | TIMESTAMPTZ | Row update timestamp |
+
+**Primary key:** `(day, source, medium, campaign)`
+
+---
+
+### `ga_daily_geo_device`
+
+> **Daily GA4 geo/device rollups (admin-only).** Cached geo + device segments.
+
+**Written by:**
+- Admin analytics ingest job (`apps/admin_platform`)
+
+**Read by:**
+- Admin analytics API (service role)
+
+**Columns:**
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `day` | DATE | UTC day |
+| `country` | TEXT | Country |
+| `region` | TEXT | Region |
+| `device_category` | TEXT | Device category |
+| `sessions` | INTEGER | Session count |
+| `active_users` | INTEGER | Active users |
+| `created_at` | TIMESTAMPTZ | Row creation timestamp |
+| `updated_at` | TIMESTAMPTZ | Row update timestamp |
+
+**Primary key:** `(day, country, region, device_category)`
+
+---
+
 ### `consent_records`
 
 > **Consent audit trail (admin-only).** Stores consent decisions for compliance.
@@ -735,6 +937,13 @@ These tables have RLS enabled but no public policies; service_role access only:
 - `telemetry_rollup_top_queries_daily`
 - `telemetry_rollup_top_posters_weekly`
 - `telemetry_sync_state`
+- `ops_sentry_project_stats_daily`
+- `ops_sentry_top_issues_daily`
+- `finance_costs_daily`
+- `finance_gcp_costs_daily`
+- `finance_openrouter_usage_daily`
+- `ga_daily_acquisition`
+- `ga_daily_geo_device`
 - `consent_records`
 
 **Example Policy:**
@@ -764,6 +973,13 @@ CREATE POLICY "Users can view own drafts" ON poster_drafts
 | `telemetry_rollup_top_queries_daily` | 12 months | Dashboard sync refresh |
 | `telemetry_rollup_top_posters_weekly` | 12 months | Dashboard sync refresh |
 | `telemetry_sync_state` | Latest only | Overwritten on each sync |
+| `ops_sentry_project_stats_daily` | 12 months | External ingest refresh |
+| `ops_sentry_top_issues_daily` | 12 months | External ingest refresh |
+| `finance_costs_daily` | 12 months | External ingest refresh |
+| `finance_gcp_costs_daily` | 12 months | External ingest refresh |
+| `finance_openrouter_usage_daily` | 12 months | External ingest refresh |
+| `ga_daily_acquisition` | 12 months | External ingest refresh |
+| `ga_daily_geo_device` | 12 months | External ingest refresh |
 | `consent_records` | Forever (audit) | Manual deletion only |
 | `entity_cache` | Refreshed periodically | Based on `last_enriched_at` |
 

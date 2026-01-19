@@ -45,6 +45,30 @@ class StubAnalyticsReader:
     async def fetch_retention(self, start, end) -> list[dict[str, Any]]:
         return []
 
+    async def fetch_sentry_project_stats(self, start_date, end_date) -> list[dict[str, Any]]:
+        return []
+
+    async def fetch_sentry_top_issues(self, day, limit: int = 20) -> list[dict[str, Any]]:
+        return []
+
+    async def fetch_costs_daily(self, start_date, end_date) -> list[dict[str, Any]]:
+        return []
+
+    async def fetch_costs_breakdown(self, day, limit: int = 50) -> list[dict[str, Any]]:
+        return []
+
+    async def fetch_openrouter_usage(self, day, limit: int = 50) -> list[dict[str, Any]]:
+        return []
+
+    async def fetch_ga_acquisition_daily(self, start_date, end_date) -> list[dict[str, Any]]:
+        return []
+
+    async def fetch_ga_acquisition_channels(self, day, limit: int = 50) -> list[dict[str, Any]]:
+        return []
+
+    async def fetch_ga_geo_device(self, day, limit: int = 50) -> list[dict[str, Any]]:
+        return []
+
 
 def _load_admin_app(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *, local_mode: bool) -> TestClient:
     dist_dir = tmp_path / "dist"

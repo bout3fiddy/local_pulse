@@ -326,6 +326,162 @@ class AnalyticsQueryService(AnalyticsReader):
             rows = await conn.fetch(query, start_date, end_date)
         return [_row_to_dict(row) for row in rows]
 
+    async def fetch_sentry_project_stats(
+        self, start_date: dt.date, end_date: dt.date
+    ) -> list[dict[str, Any]]:
+        query = """
+            SELECT
+                day,
+                SUM(error_events_count) AS error_events_count,
+                SUM(transaction_events_count) AS transaction_events_count
+            FROM ops_sentry_project_stats_daily
+            WHERE day >= $1 AND day < $2
+            GROUP BY day
+            ORDER BY day
+        """
+        async with self._pool.acquire() as conn:
+            rows = await conn.fetch(query, start_date, end_date)
+        return [_row_to_dict(row) for row in rows]
+
+    async def fetch_sentry_top_issues(self, day: dt.date, limit: int = 20) -> list[dict[str, Any]]:
+        query = """
+            SELECT
+                day,
+                issue_id,
+                project_slug,
+                title,
+                count,
+                first_seen,
+                last_seen,
+                is_unresolved
+            FROM ops_sentry_top_issues_daily
+            WHERE day = $1
+            ORDER BY count DESC
+            LIMIT $2
+        """
+        async with self._pool.acquire() as conn:
+            rows = await conn.fetch(query, day, limit)
+        return [_row_to_dict(row) for row in rows]
+
+    async def fetch_costs_daily(
+        self, start_date: dt.date, end_date: dt.date
+    ) -> list[dict[str, Any]]:
+        query = """
+            SELECT
+                day,
+                SUM(cost_usd) AS cost_usd
+            FROM finance_costs_daily
+            WHERE day >= $1 AND day < $2
+            GROUP BY day
+            ORDER BY day
+        """
+        async with self._pool.acquire() as conn:
+            rows = await conn.fetch(query, start_date, end_date)
+        return [_row_to_dict(row) for row in rows]
+
+    async def fetch_costs_breakdown(self, day: dt.date, limit: int = 50) -> list[dict[str, Any]]:
+        query = """
+            SELECT
+                day,
+                vendor,
+                service,
+                cost_usd,
+                currency,
+                metadata
+            FROM finance_costs_daily
+            WHERE day = $1
+            ORDER BY cost_usd DESC
+            LIMIT $2
+        """
+        async with self._pool.acquire() as conn:
+            rows = await conn.fetch(query, day, limit)
+        return [_row_to_dict(row) for row in rows]
+
+    async def fetch_openrouter_usage(self, day: dt.date, limit: int = 50) -> list[dict[str, Any]]:
+        query = """
+            SELECT
+                day,
+                model,
+                requests,
+                prompt_tokens,
+                completion_tokens,
+                total_tokens,
+                cost_usd,
+                cache_hit_rate
+            FROM finance_openrouter_usage_daily
+            WHERE day = $1
+            ORDER BY cost_usd DESC
+            LIMIT $2
+        """
+        async with self._pool.acquire() as conn:
+            rows = await conn.fetch(query, day, limit)
+        return [_row_to_dict(row) for row in rows]
+
+    async def fetch_ga_acquisition_daily(
+        self, start_date: dt.date, end_date: dt.date
+    ) -> list[dict[str, Any]]:
+        query = """
+            SELECT
+                day,
+                SUM(sessions) AS sessions,
+                SUM(active_users) AS active_users,
+                SUM(new_users) AS new_users,
+                SUM(engaged_sessions) AS engaged_sessions,
+                CASE
+                    WHEN SUM(sessions) > 0 THEN
+                        SUM(avg_session_duration * sessions) / SUM(sessions)
+                    ELSE 0
+                END AS avg_session_duration
+            FROM ga_daily_acquisition
+            WHERE day >= $1 AND day < $2
+            GROUP BY day
+            ORDER BY day
+        """
+        async with self._pool.acquire() as conn:
+            rows = await conn.fetch(query, start_date, end_date)
+        return [_row_to_dict(row) for row in rows]
+
+    async def fetch_ga_acquisition_channels(
+        self, day: dt.date, limit: int = 50
+    ) -> list[dict[str, Any]]:
+        query = """
+            SELECT
+                day,
+                source,
+                medium,
+                campaign,
+                sessions,
+                active_users,
+                new_users,
+                engaged_sessions,
+                avg_session_duration
+            FROM ga_daily_acquisition
+            WHERE day = $1
+            ORDER BY sessions DESC
+            LIMIT $2
+        """
+        async with self._pool.acquire() as conn:
+            rows = await conn.fetch(query, day, limit)
+        return [_row_to_dict(row) for row in rows]
+
+    async def fetch_ga_geo_device(self, day: dt.date, limit: int = 50) -> list[dict[str, Any]]:
+        query = """
+            SELECT
+                day,
+                country,
+                region,
+                device_category,
+                sessions,
+                active_users
+            FROM ga_daily_geo_device
+            WHERE day = $1
+            ORDER BY sessions DESC
+            LIMIT $2
+        """
+        async with self._pool.acquire() as conn:
+            rows = await conn.fetch(query, day, limit)
+        return [_row_to_dict(row) for row in rows]
+
 
 def _row_to_dict(row: asyncpg.Record) -> dict[str, Any]:
     result: dict[str, Any] = {}

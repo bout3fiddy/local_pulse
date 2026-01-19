@@ -16,6 +16,9 @@ const NAV_TABS = [
   { href: '/content', label: 'Content' },
   { href: '/funnels', label: 'Funnels' },
   { href: '/retention', label: 'Retention & Churn' },
+  { href: '/reliability', label: 'Reliability' },
+  { href: '/costs', label: 'Costs' },
+  { href: '/acquisition', label: 'Acquisition' },
 ];
 
 export default function AdminShell(props: AdminShellProps) {

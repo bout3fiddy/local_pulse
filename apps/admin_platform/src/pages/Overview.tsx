@@ -8,15 +8,17 @@ import SyncStatus from '@/components/SyncStatus';
 import LoadingBlock from '@/components/LoadingBlock';
 import {
   fetchContent,
+  fetchCosts,
   fetchEngagement,
   fetchOverview,
+  fetchReliability,
   fetchSearchQuality,
 } from '@/lib/analytics';
 import { analyticsSyncState } from '@/stores/analyticsSync';
 import { DASHBOARD_RANGE_OPTIONS } from '@/constants/ranges';
 import { formatDayLabel, formatFullDate } from '@/utils/date';
 import { formatError } from '@/utils/errors';
-import { formatCompactNumber, formatNumber, formatPercentRatio } from '@/utils/format';
+import { formatCompactNumber, formatCurrency, formatNumber, formatPercentRatio } from '@/utils/format';
 
 export default function OverviewPage() {
   const [range, setRange] = createSignal(30);
@@ -28,6 +30,14 @@ export default function OverviewPage() {
   const [searchQuality] = createResource(
     () => ({ days: range(), sync: sync.syncKey() }),
     ({ days }) => fetchSearchQuality(days)
+  );
+  const [reliability] = createResource(
+    () => ({ days: range(), sync: sync.syncKey() }),
+    ({ days }) => fetchReliability(days)
+  );
+  const [costs] = createResource(
+    () => ({ days: range(), sync: sync.syncKey() }),
+    ({ days }) => fetchCosts(days)
   );
   const [engagement] = createResource(
     () => ({ days: range(), sync: sync.syncKey() }),
@@ -88,6 +98,22 @@ export default function OverviewPage() {
   const latestSatisfaction = createMemo(() => {
     const series = satisfactionSeries();
     return series.length ? series[series.length - 1].satisfaction_score : 0;
+  });
+
+  const reliabilitySeries = createMemo(() => reliability()?.series ?? []);
+  const latestErrors = createMemo(() => {
+    const series = reliabilitySeries();
+    return series.length ? series[series.length - 1].error_events_count : 0;
+  });
+
+  const costSeries = createMemo(() => costs()?.series ?? []);
+  const latestCost = createMemo(() => {
+    const series = costSeries();
+    return series.length ? series[series.length - 1].cost_usd : 0;
+  });
+  const latestCostPerDau = createMemo(() => {
+    const series = costSeries();
+    return series.length ? series[series.length - 1].cost_per_dau : 0;
   });
 
   return (
@@ -165,6 +191,24 @@ export default function OverviewPage() {
                     label="Avg Session Length"
                     value={avgSessionMinutes().toFixed(1)}
                     meta="Minutes (latest day)"
+                    tone="blue"
+                  />
+                  <MetricCard
+                    label="Errors / Day"
+                    value={formatCompactNumber(latestErrors())}
+                    meta="Latest day"
+                    tone="red"
+                  />
+                  <MetricCard
+                    label="Cost / Day"
+                    value={formatCurrency(latestCost())}
+                    meta="Latest day"
+                    tone="cyan"
+                  />
+                  <MetricCard
+                    label="Cost / DAU"
+                    value={formatCurrency(latestCostPerDau())}
+                    meta="Latest day"
                     tone="blue"
                   />
                 </div>

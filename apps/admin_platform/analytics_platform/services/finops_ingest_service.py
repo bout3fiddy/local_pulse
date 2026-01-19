@@ -1,0 +1,218 @@
+"""FinOps ingestion service for costs and usage rollups."""
+
+from __future__ import annotations
+
+import datetime as dt
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from typing import Any
+
+import httpx
+
+from apps.admin_platform.analytics_platform.repositories.finops_repository import (
+    FinanceCostRow,
+    FinOpsRepository,
+    GcpCostRow,
+    OpenRouterUsageRow,
+)
+from apps.shared.http_client import async_http_client, handle_http_error
+from apps.shared.settings import settings
+
+
+@dataclass(frozen=True)
+class FinOpsIngestResult:
+    day: dt.date
+    gcp_cost_rows: int
+    openrouter_usage_rows: int
+    finance_cost_rows: int
+
+
+class FinOpsIngestService:
+    """Fetches GCP billing and OpenRouter usage rollups."""
+
+    def __init__(
+        self,
+        repository: FinOpsRepository,
+        *,
+        http_client: httpx.AsyncClient | None = None,
+    ) -> None:
+        self._repository = repository
+        self._http_client = http_client
+
+    async def run_daily_ingest(self, day: dt.date) -> FinOpsIngestResult:
+        self._ensure_configured()
+        gcp_rows: list[GcpCostRow]
+        async with self._client() as client:
+            gcp_rows = await self._fetch_gcp_billing(client, day)
+
+        gcp_cost_rows = await self._repository.upsert_gcp_costs(gcp_rows)
+        openrouter_rows = await self._repository.refresh_openrouter_usage(day)
+
+        finance_rows = _build_finance_cost_rows(day, gcp_rows, openrouter_rows)
+        finance_cost_rows = await self._repository.upsert_finance_costs(finance_rows)
+
+        return FinOpsIngestResult(
+            day=day,
+            gcp_cost_rows=gcp_cost_rows,
+            openrouter_usage_rows=len(openrouter_rows),
+            finance_cost_rows=finance_cost_rows,
+        )
+
+    def _ensure_configured(self) -> None:
+        missing: list[str] = []
+        for name, value in (
+            ("GCP_BILLING_PROJECT_ID", settings.gcp_billing_project_id),
+            ("GCP_BILLING_DATASET", settings.gcp_billing_dataset),
+            ("GCP_BILLING_TABLE", settings.gcp_billing_table),
+            ("GCP_BILLING_ACCOUNT_ID", settings.gcp_billing_account_id),
+            ("GCP_BILLING_ACCESS_TOKEN", settings.gcp_billing_access_token),
+        ):
+            if _is_placeholder(value):
+                missing.append(name)
+        if missing:
+            raise RuntimeError("GCP billing ingest not configured. Set: " + ", ".join(missing))
+
+    @asynccontextmanager
+    async def _client(self) -> AsyncIterator[httpx.AsyncClient]:
+        if self._http_client is not None:
+            yield self._http_client
+            return
+        async with async_http_client(timeout=30.0) as client:
+            yield client
+
+    async def _fetch_gcp_billing(self, client: httpx.AsyncClient, day: dt.date) -> list[GcpCostRow]:
+        query = _build_billing_query(day)
+        url = _bigquery_url()
+        payload = {
+            "query": query,
+            "useLegacySql": False,
+        }
+        headers = {
+            "Authorization": f"Bearer {settings.gcp_billing_access_token}",
+            "Content-Type": "application/json",
+        }
+        try:
+            response = await client.post(url, json=payload, headers=headers)
+            response.raise_for_status()
+        except (httpx.RequestError, httpx.HTTPStatusError) as exc:
+            handle_http_error(exc, "BigQuery billing query", {"url": url})
+        data = response.json()
+        rows = _parse_bq_rows(data)
+        results: list[GcpCostRow] = []
+        for row in rows:
+            try:
+                row_day = dt.date.fromisoformat(str(row.get("day")))
+            except ValueError:
+                continue
+            results.append(
+                GcpCostRow(
+                    day=row_day,
+                    gcp_service=str(row.get("gcp_service") or "unknown"),
+                    sku=str(row.get("sku") or "unknown"),
+                    project_id=str(row.get("project_id") or "unknown"),
+                    cost_usd=float(row.get("cost_usd") or 0),
+                    credits_usd=float(row.get("credits_usd") or 0),
+                    labels={},
+                )
+            )
+        return results
+
+
+def _bigquery_url() -> str:
+    project_id = settings.gcp_billing_project_id
+    return f"https://bigquery.googleapis.com/bigquery/v2/projects/{project_id}/queries"
+
+
+def _build_billing_query(day: dt.date) -> str:
+    table_ref = (
+        f"`{settings.gcp_billing_project_id}.{settings.gcp_billing_dataset}."
+        f"{settings.gcp_billing_table}`"
+    )
+    return f"""
+        SELECT
+            DATE(usage_start_time) AS day,
+            service.description AS gcp_service,
+            sku.description AS sku,
+            project.id AS project_id,
+            SUM(cost) AS cost_usd,
+            SUM(
+                IFNULL(
+                    (SELECT SUM(credit.amount) FROM UNNEST(credits) AS credit),
+                    0
+                )
+            ) AS credits_usd
+        FROM {table_ref}
+        WHERE DATE(usage_start_time) = '{day.isoformat()}'
+          AND billing_account_id = '{settings.gcp_billing_account_id}'
+        GROUP BY day, gcp_service, sku, project_id
+        ORDER BY cost_usd DESC
+    """.strip()
+
+
+def _parse_bq_rows(payload: dict[str, Any]) -> list[dict[str, Any]]:
+    schema = payload.get("schema", {})
+    fields = schema.get("fields", [])
+    rows = payload.get("rows", [])
+    results: list[dict[str, Any]] = []
+    for row in rows:
+        values = row.get("f", [])
+        record: dict[str, Any] = {}
+        for idx, field in enumerate(fields):
+            name = field.get("name")
+            if not name:
+                continue
+            value = values[idx].get("v") if idx < len(values) else None
+            record[name] = value
+        results.append(record)
+    return results
+
+
+def _build_finance_cost_rows(
+    day: dt.date,
+    gcp_rows: list[GcpCostRow],
+    openrouter_rows: list[OpenRouterUsageRow],
+) -> list[FinanceCostRow]:
+    finance_rows: list[FinanceCostRow] = []
+    gcp_totals: dict[str, float] = {}
+    gcp_credits: dict[str, float] = {}
+    for row in gcp_rows:
+        gcp_totals[row.gcp_service] = gcp_totals.get(row.gcp_service, 0.0) + row.cost_usd
+        gcp_credits[row.gcp_service] = gcp_credits.get(row.gcp_service, 0.0) + row.credits_usd
+
+    for service, total_cost in gcp_totals.items():
+        finance_rows.append(
+            FinanceCostRow(
+                day=day,
+                vendor="gcp",
+                service=service,
+                cost_usd=total_cost,
+                currency="USD",
+                metadata={"credits_usd": gcp_credits.get(service, 0.0)},
+            )
+        )
+
+    for row in openrouter_rows:
+        finance_rows.append(
+            FinanceCostRow(
+                day=day,
+                vendor="openrouter",
+                service=row.model,
+                cost_usd=row.cost_usd,
+                currency="USD",
+                metadata={
+                    "requests": row.requests,
+                    "prompt_tokens": row.prompt_tokens,
+                    "completion_tokens": row.completion_tokens,
+                    "total_tokens": row.total_tokens,
+                },
+            )
+        )
+
+    return finance_rows
+
+
+def _is_placeholder(value: str | None) -> bool:
+    if not value:
+        return True
+    return "placeholder" in value.lower()

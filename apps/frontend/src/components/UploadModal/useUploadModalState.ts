@@ -930,6 +930,7 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
   const [lastPublishedPosterId, setLastPublishedPosterId] = createSignal<string | null>(null);
   const [draftsExpanded, setDraftsExpanded] = createSignal(true);
   const [publishedExpanded, setPublishedExpanded] = createSignal(false);
+  let modalCloseHashHandled = false;
 
   const {
     previewEvent,
@@ -962,7 +963,7 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
       refetchPublishedPosters,
     });
 
-  const resetState = () => {
+  const resetState = (options?: { skipPreviewReset?: boolean }) => {
     state().media.forEach(revokeMediaPreview);
     revokeObjectUrl(state().previewUrl);
     batch(() => {
@@ -973,7 +974,9 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
       setSelectedDraftId(null);
       setLastPublishedPosterId(null);
       resetOptimisticDeletedPosters();
-      resetPreview();
+      if (!options?.skipPreviewReset) {
+        resetPreview();
+      }
     });
   };
 
@@ -1100,17 +1103,24 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
   });
 
   const handlePreviewClose = () => {
-    closePreview();
+    if (props.open) {
+      closePreview();
+      return;
+    }
+    resetPreview();
   };
 
   createEffect(() => {
-    if (!props.open) {
-      if (previewEvent()) {
-        return;
-      }
-      closeEventHash();
-      resetState();
+    if (props.open) {
+      modalCloseHashHandled = false;
+      return;
     }
+    if (previewEvent() || modalCloseHashHandled) {
+      return;
+    }
+    modalCloseHashHandled = true;
+    closeEventHash();
+    resetState({ skipPreviewReset: true });
   });
 
   createEffect(() => {

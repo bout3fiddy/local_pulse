@@ -1,5 +1,9 @@
 import { createMemo, Show } from 'solid-js';
-import { analyticsSyncState, triggerAnalyticsSync } from '@/stores/analyticsSync';
+import {
+  analyticsSyncState,
+  triggerAnalyticsExternalIngest,
+  triggerAnalyticsSync,
+} from '@/stores/analyticsSync';
 import { formatRelativeTime } from '@/utils/date';
 
 export default function SyncStatus() {
@@ -9,6 +13,7 @@ export default function SyncStatus() {
   const lastSuccess = createMemo(
     () => syncStatus()?.last_success_at ?? syncStatus()?.finished_at ?? null
   );
+  const externalSyncing = createMemo(() => sync.externalSyncing());
 
   const statusLabel = createMemo(() => {
     if (sync.error()) return 'Sync unavailable';
@@ -35,7 +40,7 @@ export default function SyncStatus() {
           class="sync-status__button"
           type="button"
           onClick={() => void triggerAnalyticsSync()}
-          title="Refresh telemetry data"
+          title="Run all rollups"
         >
           <svg
             xmlns="http://www.w3.org/2000/svg"
@@ -54,6 +59,29 @@ export default function SyncStatus() {
           </svg>
         </button>
       </Show>
+      <button
+        class="sync-status__button"
+        type="button"
+        disabled={sync.syncing() || externalSyncing()}
+        onClick={() => void triggerAnalyticsExternalIngest()}
+        title="Run external ingests (Sentry, GA4, GCP, OpenRouter)"
+      >
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke-width="2"
+          stroke="currentColor"
+          class="size-3.5"
+          aria-hidden="true"
+        >
+          <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            d="M3 15a4 4 0 0 0 4 4h10a4 4 0 0 0 0-8h-.3a5 5 0 0 0-9.4 1.5H7a4 4 0 0 0-4 2.5m9-7v8m0 0-3-3m3 3 3-3"
+          />
+        </svg>
+      </button>
     </div>
   );
 }

@@ -144,6 +144,95 @@ export interface AnalyticsSummaryResponse {
   top_posters: ContentResponse['top_posters'];
 }
 
+export interface ReliabilityResponse {
+  series: {
+    day: string;
+    error_events_count: number;
+    transaction_events_count: number;
+  }[];
+  top_issues: {
+    day: string;
+    issue_id: string;
+    project_slug: string;
+    title: string;
+    count: number;
+    first_seen?: string | null;
+    last_seen?: string | null;
+    is_unresolved: boolean;
+  }[];
+  latest_day?: string | null;
+  latest_errors: number;
+  latest_transactions: number;
+}
+
+export interface CostsResponse {
+  series: {
+    day: string;
+    cost_usd: number;
+    dau: number;
+    cost_per_dau: number;
+  }[];
+  breakdown: {
+    day: string;
+    vendor: string;
+    service: string;
+    cost_usd: number;
+    currency: string;
+    metadata?: Record<string, unknown>;
+  }[];
+  openrouter_usage: {
+    day: string;
+    model: string;
+    requests: number;
+    prompt_tokens: number;
+    completion_tokens: number;
+    total_tokens: number;
+    cost_usd: number;
+    cache_hit_rate: number;
+  }[];
+  latest_day?: string | null;
+}
+
+export interface AcquisitionResponse {
+  series: {
+    day: string;
+    sessions: number;
+    active_users: number;
+    new_users: number;
+    engaged_sessions: number;
+    avg_session_duration: number;
+  }[];
+  top_channels: {
+    day: string;
+    source: string;
+    medium: string;
+    campaign: string;
+    sessions: number;
+    active_users: number;
+    new_users: number;
+    engaged_sessions: number;
+    avg_session_duration: number;
+  }[];
+  geo_device: {
+    day: string;
+    country: string;
+    region: string;
+    device_category: string;
+    sessions: number;
+    active_users: number;
+  }[];
+  latest_day?: string | null;
+}
+
+export interface ExternalIngestResponse {
+  status: 'success' | 'failed';
+  day?: string | null;
+  started_at?: string | null;
+  finished_at?: string | null;
+  result?: Record<string, number>;
+  error_message?: string | null;
+}
+
 export interface AnalyticsSyncResponse {
   status: 'idle' | 'running' | 'success' | 'failed';
   started_at?: string | null;
@@ -229,10 +318,44 @@ export async function fetchSummary(days = 30): Promise<AnalyticsSummaryResponse>
   return apiGet<AnalyticsSummaryResponse>(`/api/analytics/summary?days=${days}`, getToken());
 }
 
+export async function fetchReliability(
+  days = 30,
+  limit = 20
+): Promise<ReliabilityResponse> {
+  return apiGet<ReliabilityResponse>(
+    `/api/analytics/reliability?days=${days}&limit=${limit}`,
+    getToken()
+  );
+}
+
+export async function fetchCosts(days = 30, limit = 50): Promise<CostsResponse> {
+  return apiGet<CostsResponse>(
+    `/api/analytics/costs?days=${days}&limit=${limit}`,
+    getToken()
+  );
+}
+
+export async function fetchAcquisition(
+  days = 30,
+  limit = 50
+): Promise<AcquisitionResponse> {
+  return apiGet<AcquisitionResponse>(
+    `/api/analytics/acquisition?days=${days}&limit=${limit}`,
+    getToken()
+  );
+}
+
 export async function fetchSyncStatus(): Promise<AnalyticsSyncResponse> {
   return apiGet<AnalyticsSyncResponse>('/api/analytics/sync', getToken());
 }
 
 export async function triggerSync(): Promise<AnalyticsSyncResponse> {
   return apiPost<AnalyticsSyncResponse>('/api/analytics/sync', getToken());
+}
+
+export async function triggerExternalIngest(
+  day?: string
+): Promise<ExternalIngestResponse> {
+  const suffix = day ? `?day=${day}` : '';
+  return apiPost<ExternalIngestResponse>(`/api/analytics/ingest${suffix}`, getToken());
 }

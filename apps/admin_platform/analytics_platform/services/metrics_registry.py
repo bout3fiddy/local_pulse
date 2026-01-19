@@ -43,6 +43,21 @@ class ContentParams(BaseModel):
     limit: int = Field(50, ge=1, le=200)
 
 
+class ReliabilityParams(BaseModel):
+    days: int = Field(30, ge=DASHBOARD_MIN_DAYS, le=DASHBOARD_MAX_DAYS)
+    limit: int = Field(20, ge=1, le=200)
+
+
+class CostsParams(BaseModel):
+    days: int = Field(30, ge=DASHBOARD_MIN_DAYS, le=DASHBOARD_MAX_DAYS)
+    limit: int = Field(50, ge=1, le=200)
+
+
+class AcquisitionParams(BaseModel):
+    days: int = Field(30, ge=DASHBOARD_MIN_DAYS, le=DASHBOARD_MAX_DAYS)
+    limit: int = Field(50, ge=1, le=200)
+
+
 class MetricNotFoundError(KeyError):
     """Raised when a metric id is not registered."""
 
@@ -61,6 +76,15 @@ def _utc_now() -> dt.datetime:
 
 def _date_days_ago(days: int) -> dt.date:
     return (_utc_now() - dt.timedelta(days=days)).date()
+
+
+def _parse_iso_date(value: str | None) -> dt.date | None:
+    if not value:
+        return None
+    try:
+        return dt.date.fromisoformat(value)
+    except ValueError:
+        return None
 
 
 def _average_retention(cohorts: list[dict], key: str) -> float:
@@ -185,6 +209,79 @@ async def _metric_sessions(analytics: AnalyticsReader, params: DaysParams) -> di
     return {"session_series": session_series}
 
 
+async def _metric_reliability(
+    analytics: AnalyticsReader, params: ReliabilityParams
+) -> dict[str, Any]:
+    end = _utc_now().date()
+    start = end - dt.timedelta(days=params.days)
+    series = await analytics.fetch_sentry_project_stats(start, end)
+    target_day = _parse_iso_date(series[-1].get("day") if series else None) or _date_days_ago(1)
+    top_issues = await analytics.fetch_sentry_top_issues(target_day, limit=params.limit)
+    latest = series[-1] if series else {"error_events_count": 0, "transaction_events_count": 0}
+    return {
+        "series": series,
+        "top_issues": top_issues,
+        "latest_day": target_day.isoformat(),
+        "latest_errors": latest.get("error_events_count", 0),
+        "latest_transactions": latest.get("transaction_events_count", 0),
+    }
+
+
+async def _metric_costs(analytics: AnalyticsReader, params: CostsParams) -> dict[str, Any]:
+    end = _utc_now().date()
+    start = end - dt.timedelta(days=params.days)
+    costs_daily, engagement = await asyncio.gather(
+        analytics.fetch_costs_daily(start, end),
+        analytics.fetch_daily_engagement(start, end),
+    )
+    engagement_map = {row.get("day"): row.get("active_users", 0) for row in engagement}
+    series = []
+    for row in costs_daily:
+        day = row.get("day")
+        dau = engagement_map.get(day, 0) or 0
+        cost = float(row.get("cost_usd") or 0)
+        series.append(
+            {
+                "day": day,
+                "cost_usd": cost,
+                "dau": dau,
+                "cost_per_dau": cost / dau if dau else 0,
+            }
+        )
+    target_day = _parse_iso_date(
+        costs_daily[-1].get("day") if costs_daily else None
+    ) or _date_days_ago(1)
+    breakdown, openrouter_usage = await asyncio.gather(
+        analytics.fetch_costs_breakdown(target_day, limit=params.limit),
+        analytics.fetch_openrouter_usage(target_day, limit=params.limit),
+    )
+    return {
+        "series": series,
+        "breakdown": breakdown,
+        "openrouter_usage": openrouter_usage,
+        "latest_day": target_day.isoformat(),
+    }
+
+
+async def _metric_acquisition(
+    analytics: AnalyticsReader, params: AcquisitionParams
+) -> dict[str, Any]:
+    end = _utc_now().date()
+    start = end - dt.timedelta(days=params.days)
+    series = await analytics.fetch_ga_acquisition_daily(start, end)
+    target_day = _parse_iso_date(series[-1].get("day") if series else None) or _date_days_ago(1)
+    channels, geo_device = await asyncio.gather(
+        analytics.fetch_ga_acquisition_channels(target_day, limit=params.limit),
+        analytics.fetch_ga_geo_device(target_day, limit=params.limit),
+    )
+    return {
+        "series": series,
+        "top_channels": channels,
+        "geo_device": geo_device,
+        "latest_day": target_day.isoformat(),
+    }
+
+
 METRICS: dict[str, MetricDefinition] = {
     "overview": MetricDefinition(
         metric_id="overview",
@@ -233,6 +330,24 @@ METRICS: dict[str, MetricDefinition] = {
         description="Session rollups",
         params_model=DaysParams,
         handler=_metric_sessions,
+    ),
+    "reliability": MetricDefinition(
+        metric_id="reliability",
+        description="Sentry reliability metrics",
+        params_model=ReliabilityParams,
+        handler=_metric_reliability,
+    ),
+    "costs": MetricDefinition(
+        metric_id="costs",
+        description="FinOps cost metrics",
+        params_model=CostsParams,
+        handler=_metric_costs,
+    ),
+    "acquisition": MetricDefinition(
+        metric_id="acquisition",
+        description="GA4 acquisition metrics",
+        params_model=AcquisitionParams,
+        handler=_metric_acquisition,
     ),
 }
 

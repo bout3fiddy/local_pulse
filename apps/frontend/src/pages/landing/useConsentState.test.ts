@@ -26,6 +26,7 @@ const clearAnonIdMock = vi.hoisted(() => vi.fn());
 const deleteAnalyticsDataMock = vi.hoisted(() => vi.fn());
 const showErrorMock = vi.hoisted(() => vi.fn());
 const showSuccessMock = vi.hoisted(() => vi.fn());
+const syncGaConsentMock = vi.hoisted(() => vi.fn());
 
 vi.mock('@/lib/consent', () => ({
   buildConsentPreferences: (analytics: AnalyticsLevel) => buildConsentPreferencesMock(analytics),
@@ -36,6 +37,10 @@ vi.mock('@/lib/consent', () => ({
 
 vi.mock('@/lib/telemetry', () => ({
   deleteAnalyticsData: (anonId?: string) => deleteAnalyticsDataMock(anonId),
+}));
+
+vi.mock('@/lib/ga4', () => ({
+  syncGaConsent: (prefs: ConsentPreferences | null) => syncGaConsentMock(prefs),
 }));
 
 vi.mock('@/stores/toast', () => ({
@@ -57,6 +62,7 @@ describe('useConsentState', () => {
     deleteAnalyticsDataMock.mockReset();
     showErrorMock.mockClear();
     showSuccessMock.mockClear();
+    syncGaConsentMock.mockClear();
     loadConsentPreferencesMock.mockResolvedValue(null);
     writeConsentPreferencesMock.mockResolvedValue(null);
     deleteAnalyticsDataMock.mockResolvedValue(undefined);
@@ -76,6 +82,7 @@ describe('useConsentState', () => {
 
     expect(state.consentPreferences()?.analytics).toBe('full');
     expect(state.showConsentBanner()).toBe(false);
+    expect(syncGaConsentMock).toHaveBeenCalledWith(makeConsent('full'));
 
     dispose();
   });
@@ -94,6 +101,7 @@ describe('useConsentState', () => {
 
     expect(showErrorMock).toHaveBeenCalled();
     expect(state.showConsentBanner()).toBe(true);
+    expect(syncGaConsentMock).toHaveBeenCalledWith(null);
 
     dispose();
   });
@@ -118,6 +126,7 @@ describe('useConsentState', () => {
     expect(deleteAnalyticsDataMock).toHaveBeenCalledWith('anon-1');
     expect(state.showConsentModal()).toBe(false);
     expect(state.showConsentBanner()).toBe(false);
+    expect(syncGaConsentMock).toHaveBeenCalledWith(makeConsent('none'));
 
     dispose();
   });

@@ -10,6 +10,9 @@ from apps.admin_platform.analytics_platform.services.analytics_query_service imp
     AnalyticsQueryService,
 )
 from apps.admin_platform.analytics_platform.services.analytics_reader import AnalyticsReader
+from apps.admin_platform.analytics_platform.services.external_ingest_service import (
+    ExternalIngestService,
+)
 from apps.admin_platform.analytics_platform.services.sync_service import AnalyticsSyncService
 from apps.shared.database import DatabasePool
 from apps.shared.settings import settings
@@ -25,6 +28,7 @@ class AnalyticsDatabase:
         self._db_pool_manager: DatabasePool | None = None
         self._analytics_service: AnalyticsReader | None = None
         self._sync_service: AnalyticsSyncService | None = None
+        self._external_ingest_service: ExternalIngestService | None = None
 
     async def connect(self) -> None:
         if not settings.supabase_database_url:
@@ -41,6 +45,7 @@ class AnalyticsDatabase:
         self.pool = self._db_pool_manager.pool
         self._analytics_service = AnalyticsQueryService(self.pool)
         self._sync_service = AnalyticsSyncService(self.pool)
+        self._external_ingest_service = ExternalIngestService(self.pool)
         logger.info("✅ Admin platform database connected")
 
     async def disconnect(self) -> None:
@@ -50,6 +55,7 @@ class AnalyticsDatabase:
         self.pool = None
         self._analytics_service = None
         self._sync_service = None
+        self._external_ingest_service = None
 
     def analytics(self) -> AnalyticsReader:
         if not self._analytics_service:
@@ -60,6 +66,11 @@ class AnalyticsDatabase:
         if not self._sync_service:
             raise RuntimeError("Analytics sync service not initialized")
         return self._sync_service
+
+    def external_ingest(self) -> ExternalIngestService:
+        if not self._external_ingest_service:
+            raise RuntimeError("External ingest service not initialized")
+        return self._external_ingest_service
 
 
 db = AnalyticsDatabase()

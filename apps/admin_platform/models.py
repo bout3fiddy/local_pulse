@@ -83,6 +83,96 @@ class ChurnBreakdownPoint(BaseModel):
     count_users: int = 0
 
 
+class SentryProjectStatPoint(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    day: str
+    error_events_count: int = 0
+    transaction_events_count: int = 0
+
+
+class SentryIssuePoint(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    day: str
+    issue_id: str
+    project_slug: str
+    title: str
+    count: int = 0
+    first_seen: str | None = None
+    last_seen: str | None = None
+    is_unresolved: bool = True
+
+
+class CostDailyPoint(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    day: str
+    cost_usd: float = 0.0
+    dau: int = 0
+    cost_per_dau: float = 0.0
+
+
+class CostBreakdownPoint(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    day: str
+    vendor: str
+    service: str
+    cost_usd: float = 0.0
+    currency: str = "USD"
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class OpenRouterUsagePoint(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    day: str
+    model: str
+    requests: int = 0
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    total_tokens: int = 0
+    cost_usd: float = 0.0
+    cache_hit_rate: float = 0.0
+
+
+class AcquisitionDailyPoint(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    day: str
+    sessions: int = 0
+    active_users: int = 0
+    new_users: int = 0
+    engaged_sessions: int = 0
+    avg_session_duration: float = 0.0
+
+
+class AcquisitionChannelPoint(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    day: str
+    source: str
+    medium: str
+    campaign: str
+    sessions: int = 0
+    active_users: int = 0
+    new_users: int = 0
+    engaged_sessions: int = 0
+    avg_session_duration: float = 0.0
+
+
+class AcquisitionGeoDevicePoint(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    day: str
+    country: str
+    region: str
+    device_category: str
+    sessions: int = 0
+    active_users: int = 0
+
+
 class OverviewResponse(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
@@ -157,6 +247,45 @@ class ChurnBreakdownResponse(BaseModel):
     day: str | None
     window_days: int
     breakdown: list[ChurnBreakdownPoint]
+
+
+class ReliabilityResponse(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    series: list[SentryProjectStatPoint]
+    top_issues: list[SentryIssuePoint]
+    latest_day: str | None = None
+    latest_errors: int = 0
+    latest_transactions: int = 0
+
+
+class CostsResponse(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    series: list[CostDailyPoint]
+    breakdown: list[CostBreakdownPoint]
+    openrouter_usage: list[OpenRouterUsagePoint]
+    latest_day: str | None = None
+
+
+class AcquisitionResponse(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    series: list[AcquisitionDailyPoint]
+    top_channels: list[AcquisitionChannelPoint]
+    geo_device: list[AcquisitionGeoDevicePoint]
+    latest_day: str | None = None
+
+
+class ExternalIngestResponse(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    status: Literal["success", "failed"]
+    day: str | None = None
+    started_at: dt.datetime | None = None
+    finished_at: dt.datetime | None = None
+    result: dict[str, Any] | None = None
+    error_message: str | None = None
 
 
 class MetricRunRequest(BaseModel):

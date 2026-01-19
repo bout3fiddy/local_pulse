@@ -9,6 +9,9 @@ from dataclasses import asdict
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from apps.admin_platform.analytics_platform.services.analytics_reader import AnalyticsReader
+from apps.admin_platform.analytics_platform.services.external_ingest_service import (
+    ExternalIngestService,
+)
 from apps.admin_platform.analytics_platform.services.metrics_registry import (
     MetricNotFoundError,
     run_metric,
@@ -16,18 +19,26 @@ from apps.admin_platform.analytics_platform.services.metrics_registry import (
 from apps.admin_platform.analytics_platform.services.sync_service import AnalyticsSyncService
 from apps.admin_platform.analytics_platform.utils.dates import week_start_utc
 from apps.admin_platform.api.auth import require_admin_user
-from apps.admin_platform.api.dependencies import get_analytics_reader, get_sync_service
+from apps.admin_platform.api.dependencies import (
+    get_analytics_reader,
+    get_external_ingest_service,
+    get_sync_service,
+)
 from apps.admin_platform.models import (
+    AcquisitionResponse,
     AnalyticsSummaryResponse,
     AnalyticsSyncResponse,
     ChurnBreakdownResponse,
     ChurnResponse,
     ContentResponse,
+    CostsResponse,
     EngagementResponse,
+    ExternalIngestResponse,
     FunnelResponse,
     MetricRunRequest,
     MetricRunResponse,
     OverviewResponse,
+    ReliabilityResponse,
     RetentionResponse,
     SearchQualityResponse,
 )
@@ -37,6 +48,7 @@ router = APIRouter()
 ADMIN_USER_DEP = Depends(require_admin_user)
 ANALYTICS_READER_DEP = Depends(get_analytics_reader)
 SYNC_SERVICE_DEP = Depends(get_sync_service)
+EXTERNAL_INGEST_DEP = Depends(get_external_ingest_service)
 DASHBOARD_MIN_DAYS = settings.analytics_dashboard_min_days
 DASHBOARD_MAX_DAYS = min(
     settings.analytics_dashboard_max_days, settings.analytics_raw_retention_days
@@ -49,6 +61,10 @@ CONTENT_DAY_QUERY = Query(None)
 CONTENT_LIMIT_QUERY = Query(50, ge=1, le=200)
 CHURN_BREAKDOWN_DAY_QUERY = Query(None)
 CHURN_BREAKDOWN_LIMIT_QUERY = Query(25, ge=1, le=200)
+RELIABILITY_LIMIT_QUERY = Query(20, ge=1, le=200)
+COSTS_LIMIT_QUERY = Query(50, ge=1, le=200)
+ACQUISITION_LIMIT_QUERY = Query(50, ge=1, le=200)
+EXTERNAL_INGEST_DAY_QUERY = Query(None)
 
 
 def _utc_now() -> dt.datetime:
@@ -162,6 +178,39 @@ async def get_churn_breakdown(
     return ChurnBreakdownResponse(**data)
 
 
+@router.get("/api/analytics/reliability", response_model=ReliabilityResponse)
+async def get_reliability(
+    days: int = Query(30, ge=DASHBOARD_MIN_DAYS, le=DASHBOARD_MAX_DAYS),
+    limit: int = RELIABILITY_LIMIT_QUERY,
+    _user: dict = ADMIN_USER_DEP,
+    analytics: AnalyticsReader = ANALYTICS_READER_DEP,
+) -> ReliabilityResponse:
+    data = await run_metric("reliability", {"days": days, "limit": limit}, analytics)
+    return ReliabilityResponse(**data)
+
+
+@router.get("/api/analytics/costs", response_model=CostsResponse)
+async def get_costs(
+    days: int = Query(30, ge=DASHBOARD_MIN_DAYS, le=DASHBOARD_MAX_DAYS),
+    limit: int = COSTS_LIMIT_QUERY,
+    _user: dict = ADMIN_USER_DEP,
+    analytics: AnalyticsReader = ANALYTICS_READER_DEP,
+) -> CostsResponse:
+    data = await run_metric("costs", {"days": days, "limit": limit}, analytics)
+    return CostsResponse(**data)
+
+
+@router.get("/api/analytics/acquisition", response_model=AcquisitionResponse)
+async def get_acquisition(
+    days: int = Query(30, ge=DASHBOARD_MIN_DAYS, le=DASHBOARD_MAX_DAYS),
+    limit: int = ACQUISITION_LIMIT_QUERY,
+    _user: dict = ADMIN_USER_DEP,
+    analytics: AnalyticsReader = ANALYTICS_READER_DEP,
+) -> AcquisitionResponse:
+    data = await run_metric("acquisition", {"days": days, "limit": limit}, analytics)
+    return AcquisitionResponse(**data)
+
+
 @router.get("/api/analytics/summary", response_model=AnalyticsSummaryResponse)
 async def get_summary(
     days: int = Query(30, ge=DASHBOARD_MIN_DAYS, le=DASHBOARD_MAX_DAYS),
@@ -236,3 +285,33 @@ async def trigger_sync(
 ) -> AnalyticsSyncResponse:
     state = await sync_service.trigger_sync(requested_by=_user.get("email"))
     return AnalyticsSyncResponse(**asdict(state))
+
+
+@router.post("/api/analytics/ingest", response_model=ExternalIngestResponse)
+async def trigger_external_ingest(
+    day: dt.date | None = EXTERNAL_INGEST_DAY_QUERY,
+    _user: dict = ADMIN_USER_DEP,
+    ingest_service: ExternalIngestService = EXTERNAL_INGEST_DEP,
+) -> ExternalIngestResponse:
+    started_at = _utc_now()
+    try:
+        result = await ingest_service.run_external_ingests(day)
+    except Exception as exc:  # noqa: BLE001 - surface error to caller
+        finished_at = _utc_now()
+        return ExternalIngestResponse(
+            status="failed",
+            day=day.isoformat() if day else None,
+            started_at=started_at,
+            finished_at=finished_at,
+            error_message=str(exc),
+        )
+    finished_at = _utc_now()
+    result_payload = asdict(result)
+    result_payload.pop("day", None)
+    return ExternalIngestResponse(
+        status="success",
+        day=result.day.isoformat(),
+        started_at=started_at,
+        finished_at=finished_at,
+        result=result_payload,
+    )
