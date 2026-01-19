@@ -199,7 +199,7 @@ describe('EventFilterTabs', () => {
     });
   });
 
-  it('positions the indicator using layout offsets and scrolls active tab into view', () => {
+  it('positions the indicator using layout offsets', () => {
     const onTabChange = vi.fn();
     const rafCallbacks: FrameRequestCallback[] = [];
     const rafSpy = vi
@@ -258,11 +258,8 @@ describe('EventFilterTabs', () => {
 
     expect(indicator.style.transform).toBe('translateX(240px)');
     expect(indicator.style.width).toBe('120px');
-    expect(scrollIntoView).toHaveBeenCalledWith({
-      behavior: 'smooth',
-      block: 'nearest',
-      inline: 'center',
-    });
+    // scrollIntoView should NOT be called on initial mount - only on tab change
+    expect(scrollIntoView).not.toHaveBeenCalled();
 
     rafSpy.mockRestore();
   });

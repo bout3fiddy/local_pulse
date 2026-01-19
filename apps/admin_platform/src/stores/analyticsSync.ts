@@ -68,6 +68,11 @@ async function runExternalIngest(day?: string): Promise<void> {
   }
 }
 
+async function runFullSync(): Promise<void> {
+  await runSync();
+  await runExternalIngest();
+}
+
 export async function initAnalyticsSync(): Promise<void> {
   if (initPromise) return initPromise;
   initPromise = (async () => {
@@ -77,7 +82,7 @@ export async function initAnalyticsSync(): Promise<void> {
 }
 
 export async function triggerAnalyticsSync(): Promise<void> {
-  await runSync();
+  await runFullSync();
 }
 
 export async function triggerAnalyticsExternalIngest(day?: string): Promise<void> {

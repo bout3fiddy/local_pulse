@@ -77,7 +77,7 @@ export default function ReliabilityPage() {
             fallback={
               <PanelMessage
                 title="No Sentry data yet"
-                message="Run the external ingest to populate reliability metrics."
+                message="Run sync to populate reliability metrics."
               />
             }
           >

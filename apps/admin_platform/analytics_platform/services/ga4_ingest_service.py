@@ -15,6 +15,7 @@ from apps.admin_platform.analytics_platform.repositories.ga_repository import (
     GaGeoDeviceRow,
     GaRepository,
 )
+from apps.shared.gcp_auth import build_auth_headers, get_access_token
 from apps.shared.http_client import async_http_client, handle_http_error
 from apps.shared.settings import settings
 
@@ -51,10 +52,7 @@ class Ga4IngestService:
 
     def _ensure_configured(self) -> None:
         missing: list[str] = []
-        for name, value in (
-            ("GA4_PROPERTY_ID", settings.ga4_property_id),
-            ("GA4_ACCESS_TOKEN", settings.ga4_access_token),
-        ):
+        for name, value in (("GA4_PROPERTY_ID", settings.ga4_property_id),):
             if _is_placeholder(value):
                 missing.append(name)
         if missing:
@@ -131,9 +129,11 @@ def _ga_url() -> str:
     return f"{base}/properties/{settings.ga4_property_id}:runReport"
 
 
-def _auth_headers() -> dict[str, str]:
-    token = settings.ga4_access_token or ""
-    return {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+async def _auth_headers() -> dict[str, str]:
+    token = settings.ga4_access_token
+    if _is_placeholder(token):
+        token = await get_access_token(["https://www.googleapis.com/auth/analytics.readonly"])
+    return build_auth_headers(token or "", _quota_project())
 
 
 def _date_range(day: dt.date) -> dict[str, str]:
@@ -194,6 +194,7 @@ async def _run_report(
     metrics: list[str],
 ) -> dict[str, Any]:
     url = _ga_url()
+    headers = await _auth_headers()
     payload = {
         "dateRanges": [_date_range(day)],
         "dimensions": [{"name": name} for name in dimensions],
@@ -201,8 +202,15 @@ async def _run_report(
         "limit": 10000,
     }
     try:
-        response = await client.post(url, json=payload, headers=_auth_headers())
+        response = await client.post(url, json=payload, headers=headers)
         response.raise_for_status()
     except (httpx.RequestError, httpx.HTTPStatusError) as exc:
         handle_http_error(exc, "GA4 report request", {"url": url})
     return response.json()
+
+
+def _quota_project() -> str | None:
+    project_id = settings.gcp_project_id_raw or settings.gcp_billing_project_id
+    if _is_placeholder(project_id):
+        return None
+    return project_id

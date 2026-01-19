@@ -91,7 +91,7 @@ export default function AcquisitionPage() {
             fallback={
               <PanelMessage
                 title="No GA4 data yet"
-                message="Run the external ingest to populate acquisition metrics."
+                message="Run sync to populate acquisition metrics."
               />
             }
           >

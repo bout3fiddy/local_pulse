@@ -29,6 +29,8 @@ async def test_sentry_ingest_fetches_stats_and_issues(monkeypatch: pytest.Monkey
             else:
                 payload = [[1, 10]]
             return httpx.Response(200, json=payload)
+        if request.url.path.endswith("/projects/acme/admin/"):
+            return httpx.Response(200, json={"id": "123"})
         if request.url.path.endswith("/issues/"):
             payload = [
                 {

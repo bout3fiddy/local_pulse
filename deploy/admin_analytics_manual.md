@@ -22,6 +22,11 @@ Notes:
 - Do **not** put secret values in the repo.
 - The deploy script references these secrets automatically.
 
+Phase 2/3 external analytics (optional unless enabled):
+- `SENTRY_API_TOKEN` (Sentry reliability ingest)
+- `GA4_ACCESS_TOKEN` (GA4 Data API ingest)
+- `GCP_BILLING_ACCESS_TOKEN` (BigQuery billing ingest)
+
 ## 3) Apply Database Migrations
 Deploying admin analytics requires the analytics rollup tables **and** the sync state table.
 
@@ -40,6 +45,15 @@ Optional tuning:
 - `ANALYTICS_ROLLUP_DAYS_BACK=2`
 - `ANALYTICS_TOP_QUERIES_LIMIT=500`
 - `ANALYTICS_TOP_POSTERS_LIMIT=200`
+
+Phase 2/3 external analytics (required to enable external ingests):
+- `SENTRY_ORG_SLUG`
+- `SENTRY_PROJECT_SLUG`
+- `GA4_PROPERTY_ID`
+- `GCP_BILLING_PROJECT_ID`
+- `GCP_BILLING_DATASET`
+- `GCP_BILLING_TABLE` (set after the BigQuery export table exists)
+- `GCP_BILLING_ACCOUNT_ID` (set after export is enabled)
 
 ## 5) Build Base Image (if needed)
 If the base image is missing or dependencies changed:

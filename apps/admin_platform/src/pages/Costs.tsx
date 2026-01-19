@@ -84,7 +84,7 @@ export default function CostsPage() {
             fallback={
               <PanelMessage
                 title="No cost data yet"
-                message="Run the external ingest to populate FinOps metrics."
+                message="Run sync to populate FinOps metrics."
               />
             }
           >

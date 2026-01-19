@@ -16,6 +16,7 @@ from apps.admin_platform.analytics_platform.repositories.finops_repository impor
     GcpCostRow,
     OpenRouterUsageRow,
 )
+from apps.shared.gcp_auth import build_auth_headers, get_access_token
 from apps.shared.http_client import async_http_client, handle_http_error
 from apps.shared.settings import settings
 
@@ -66,7 +67,6 @@ class FinOpsIngestService:
             ("GCP_BILLING_DATASET", settings.gcp_billing_dataset),
             ("GCP_BILLING_TABLE", settings.gcp_billing_table),
             ("GCP_BILLING_ACCOUNT_ID", settings.gcp_billing_account_id),
-            ("GCP_BILLING_ACCESS_TOKEN", settings.gcp_billing_access_token),
         ):
             if _is_placeholder(value):
                 missing.append(name)
@@ -88,10 +88,8 @@ class FinOpsIngestService:
             "query": query,
             "useLegacySql": False,
         }
-        headers = {
-            "Authorization": f"Bearer {settings.gcp_billing_access_token}",
-            "Content-Type": "application/json",
-        }
+        token = await _resolve_gcp_token()
+        headers = build_auth_headers(token, _quota_project())
         try:
             response = await client.post(url, json=payload, headers=headers)
             response.raise_for_status()
@@ -216,3 +214,17 @@ def _is_placeholder(value: str | None) -> bool:
     if not value:
         return True
     return "placeholder" in value.lower()
+
+
+async def _resolve_gcp_token() -> str:
+    token = settings.gcp_billing_access_token
+    if token and not _is_placeholder(token):
+        return token
+    return await get_access_token(["https://www.googleapis.com/auth/cloud-platform"])
+
+
+def _quota_project() -> str | None:
+    project_id = settings.gcp_project_id_raw or settings.gcp_billing_project_id
+    if _is_placeholder(project_id):
+        return None
+    return project_id

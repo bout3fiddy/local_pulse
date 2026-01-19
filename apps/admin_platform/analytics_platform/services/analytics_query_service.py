@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
 from typing import Any
 
 import asyncpg
@@ -488,6 +489,11 @@ def _row_to_dict(row: asyncpg.Record) -> dict[str, Any]:
     for key, value in row.items():
         if isinstance(value, (dt.date, dt.datetime)):
             result[key] = value.isoformat()
+        elif key in {"metadata", "labels"} and isinstance(value, str):
+            try:
+                result[key] = json.loads(value)
+            except json.JSONDecodeError:
+                result[key] = value
         else:
             result[key] = value
     return result

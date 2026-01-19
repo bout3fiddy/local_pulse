@@ -49,10 +49,45 @@ if [ -n "${ALLOWLIST_VALUE}" ]; then
   ENV_VARS="${ENV_VARS},${ALLOWLIST_ENV_NAME}=${ALLOWLIST_VALUE}"
 fi
 
+append_env_var() {
+  local name="$1"
+  local value="$2"
+  if [ -n "${value}" ]; then
+    ENV_VARS="${ENV_VARS},${name}=${value}"
+  fi
+}
+
+SENTRY_ORG_SLUG_VALUE="${SENTRY_ORG_SLUG:-${SENTRY_ORG:-}}"
+SENTRY_PROJECT_SLUG_VALUE="${SENTRY_PROJECT_SLUG:-${SENTRY_PROJECT:-}}"
+GA4_PROPERTY_VALUE="${GA4_PROPERTY_ID:-${GA4_PROPERTY:-}}"
+GCP_BILLING_PROJECT_VALUE="${GCP_BILLING_PROJECT_ID:-${BQ_BILLING_PROJECT_ID:-}}"
+GCP_BILLING_DATASET_VALUE="${GCP_BILLING_DATASET:-${BQ_BILLING_DATASET:-}}"
+GCP_BILLING_TABLE_VALUE="${GCP_BILLING_TABLE:-${BQ_BILLING_TABLE:-}}"
+GCP_BILLING_ACCOUNT_VALUE="${GCP_BILLING_ACCOUNT_ID:-${BILLING_ACCOUNT_ID:-}}"
+
+append_env_var "SENTRY_ORG_SLUG" "${SENTRY_ORG_SLUG_VALUE}"
+append_env_var "SENTRY_PROJECT_SLUG" "${SENTRY_PROJECT_SLUG_VALUE}"
+append_env_var "GA4_PROPERTY_ID" "${GA4_PROPERTY_VALUE}"
+append_env_var "GCP_BILLING_PROJECT_ID" "${GCP_BILLING_PROJECT_VALUE}"
+append_env_var "GCP_BILLING_DATASET" "${GCP_BILLING_DATASET_VALUE}"
+append_env_var "GCP_BILLING_TABLE" "${GCP_BILLING_TABLE_VALUE}"
+append_env_var "GCP_BILLING_ACCOUNT_ID" "${GCP_BILLING_ACCOUNT_VALUE}"
+
 SECRETS="SUPABASE_DATABASE_URL=SUPABASE_DATABASE_URL:latest,SUPABASE_URL=SUPABASE_URL:latest,SUPABASE_PUBLISHABLE_KEY=SUPABASE_PUBLISHABLE_KEY:latest,SUPABASE_SECRET_KEY=SUPABASE_SECRET_KEY:latest,SENTRY_DSN=SENTRY_DSN:latest"
 if [ "${ALLOWLIST_SECRET_EXISTS}" = "true" ] && [ -z "${ALLOWLIST_VALUE}" ]; then
   SECRETS="${SECRETS},${ALLOWLIST_SECRET_NAME}=${ALLOWLIST_SECRET_NAME}:latest"
 fi
+
+append_secret_if_exists() {
+  local secret_name="$1"
+  if gcloud secrets describe "${secret_name}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+    SECRETS="${SECRETS},${secret_name}=${secret_name}:latest"
+  fi
+}
+
+append_secret_if_exists "SENTRY_API_TOKEN"
+append_secret_if_exists "GA4_ACCESS_TOKEN"
+append_secret_if_exists "GCP_BILLING_ACCESS_TOKEN"
 
 gcloud run deploy ${SERVICE_NAME} \
   --image ${IMAGE_NAME} \

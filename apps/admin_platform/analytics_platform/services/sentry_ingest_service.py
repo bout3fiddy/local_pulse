@@ -120,15 +120,16 @@ class SentryIngestService:
         *,
         limit: int,
     ) -> list[SentryIssueRow]:
-        start = dt.datetime.combine(day, dt.time.min, tzinfo=dt.timezone.utc)
-        end = start + dt.timedelta(days=1)
+        project_id = await _fetch_project_id(client)
+        if not project_id:
+            return []
         url = _sentry_url(f"/organizations/{settings.sentry_org_slug}/issues/")
         params = {
-            "project": settings.sentry_project_slug,
-            "start": start.isoformat(),
-            "end": end.isoformat(),
+            "project": project_id,
+            "statsPeriod": "1d",
             "sort": "freq",
             "limit": str(limit),
+            "query": "",
         }
         payload = await _get_json(client, url, params)
         if not isinstance(payload, list):
@@ -213,3 +214,14 @@ async def _get_json(client: httpx.AsyncClient, url: str, params: dict[str, Any])
     except (httpx.RequestError, httpx.HTTPStatusError) as exc:
         handle_http_error(exc, "Sentry API request", {"url": url})
     return response.json()
+
+
+async def _fetch_project_id(client: httpx.AsyncClient) -> str | None:
+    url = _sentry_url(f"/projects/{settings.sentry_org_slug}/{settings.sentry_project_slug}/")
+    payload = await _get_json(client, url, {})
+    if not isinstance(payload, dict):
+        return None
+    project_id = payload.get("id")
+    if not project_id:
+        return None
+    return str(project_id)

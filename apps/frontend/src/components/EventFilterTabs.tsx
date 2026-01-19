@@ -57,6 +57,11 @@ const EventFilterTabs: Component<EventFilterTabsProps> = (props) => {
       left: activeButton.offsetLeft,
       width: activeButton.offsetWidth,
     });
+  };
+
+  const scrollActiveTabIntoView = () => {
+    const activeButton = buttonRefs.get(props.activeTab);
+    if (!activeButton || !containerRef) return;
 
     const containerRect = containerRef.getBoundingClientRect();
     const buttonRect = activeButton.getBoundingClientRect();
@@ -96,9 +101,19 @@ const EventFilterTabs: Component<EventFilterTabsProps> = (props) => {
     });
   });
 
+  // Track activeTab changes - scroll into view only on tab change
+  createEffect((prevTab: FilterTab | undefined) => {
+    const currentTab = props.activeTab;
+    scheduleIndicatorUpdate();
+    // Only scroll into view when tab actually changes (user clicked a new tab)
+    if (prevTab !== undefined && prevTab !== currentTab) {
+      scrollActiveTabIntoView();
+    }
+    return currentTab;
+  });
+
+  // Track layout changes that affect indicator position (no scrolling)
   createEffect(() => {
-    // Track activeTab changes
-    props.activeTab;
     props.eventTypeTabs;
     props.showLikesTab;
     scheduleIndicatorUpdate();
