@@ -11,15 +11,26 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@solidjs/router": "^0.15.3",
+    "@radix-ui/react-separator": "^1.1.8",
+    "@radix-ui/react-slot": "^1.0.2",
+    "@radix-ui/react-tabs": "^1.0.4",
     "@supabase/auth-js": "^2.68.0",
-    "solid-js": "^1.9.3"
+    "class-variance-authority": "^0.7.0",
+    "clsx": "^2.1.1",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "react-router-dom": "^6.25.1",
+    "recharts": "^3.6.0",
+    "tailwind-merge": "^2.5.2",
+    "zustand": "^5.0.10"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.0",
+    "@types/react": "^18.2.79",
+    "@types/react-dom": "^18.2.25",
+    "@vitejs/plugin-react": "^4.3.1",
     "typescript": "5.7.2",
     "vite": "^6.0.5",
-    "vite-plugin-solid": "^2.11.0",
     "vitest": "^4.0.17"
   }
 }

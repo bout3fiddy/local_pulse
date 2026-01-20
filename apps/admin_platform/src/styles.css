@@ -15,89 +15,101 @@
 
 @theme {
   /* ============================================
-     COLOR SYSTEM - LIGHT MODE (Warm Editorial)
+     COLOR SYSTEM - Using CSS Variables for Dark Mode
      ============================================ */
 
-  /* Background colors */
-  --color-bg-primary: #fffaf5;
-  --color-bg-secondary: #f7f2ed;
-  --color-bg-tertiary: #ebe6e1;
-  --color-bg-disabled: #e5eaea;
+  /* Geist Gray Scale */
+  --gray-100: #fafafa;
+  --gray-200: #eaeaea;
+  --gray-300: #999999;
+  --gray-400: #888888;
+  --gray-500: #666666;
+  --gray-600: #444444;
+  --gray-700: #333333;
+  --gray-800: #222222;
+  --gray-900: #111111;
+  --gray-1000: #000000;
+
+  /* Reference CSS vars for colors that need to change in dark mode */
+  --color-bg-primary: var(--background);
+  --color-bg-secondary: var(--card);
+  --color-bg-tertiary: var(--muted);
+  --color-bg-disabled: var(--muted);
 
   /* Foreground colors */
-  --color-fg-primary: #000000;
-  --color-fg-secondary: #262626;
-  --color-fg-tertiary: #404040;
-  --color-fg-disabled: #a8a29e;
+  --color-fg-primary: #171717;
+  --color-fg-secondary: #525252;
+  --color-fg-tertiary: #737373;
+  --color-fg-disabled: #a3a3a3;
 
-  /* Primary accent: Blue */
-  --color-accent-primary: #2c75c3;
-  --color-accent-blue: #2c75c3;
-  --color-accent-blue-hover: #1a5fa8;
-  --color-accent-blue-active: #0d4a8d;
-  --color-accent-blue-10: color-mix(in srgb, var(--color-accent-blue) 10%, transparent);
-  --color-accent-blue-20: color-mix(in srgb, var(--color-accent-blue) 20%, transparent);
+  /* Primary accent: Blue (Geist Blue) */
+  --color-accent-primary: #0070f3;
+  --color-accent-blue: #0070f3;
+  --color-accent-blue-hover: #0761d1;
+  --color-accent-blue-active: #0552b5;
+  --color-accent-blue-10: rgba(0, 112, 243, 0.1);
+  --color-accent-blue-20: rgba(0, 112, 243, 0.2);
 
   /* Secondary accent: Cyan */
-  --color-accent-cyan: #0d98ba;
-  --color-accent-cyan-hover: #0a7a95;
-  --color-accent-cyan-active: #086278;
-  --color-accent-cyan-disabled: #a8d4de;
-  --color-accent-cyan-text: #0a7a95;
-  --color-accent-cyan-10: rgba(13, 152, 186, 0.1);
-  --color-accent-cyan-20: rgba(13, 152, 186, 0.2);
+  --color-accent-cyan: #06b6d4;
+  --color-accent-cyan-hover: #0891b2;
+  --color-accent-cyan-active: #0e7490;
+  --color-accent-cyan-disabled: #a5f3fc;
+  --color-accent-cyan-text: #0891b2;
+  --color-accent-cyan-10: rgba(6, 182, 212, 0.1);
+  --color-accent-cyan-20: rgba(6, 182, 212, 0.2);
 
-  /* Semantic: Red (Error/Destructive) */
-  --color-accent-red: #c2182b;
-  --color-accent-red-hover: #a01523;
-  --color-accent-red-active: #7e101b;
-  --color-accent-red-disabled: #e8b0b6;
-  --color-accent-red-text: #a01523;
-  --color-accent-red-10: rgba(194, 24, 43, 0.1);
+  /* Semantic: Red (Error/Destructive) - Geist Red */
+  --color-accent-red: #e5484d;
+  --color-accent-red-hover: #dc3d43;
+  --color-accent-red-active: #cd2b31;
+  --color-accent-red-disabled: #ffcdd2;
+  --color-accent-red-text: #cd2b31;
+  --color-accent-red-10: rgba(229, 72, 77, 0.1);
 
-  /* Semantic: Green (Success) */
-  --color-accent-green: #337b35;
-  --color-accent-green-hover: #2a6429;
-  --color-accent-green-active: #224f21;
-  --color-accent-green-text: #2a6429;
-  --color-accent-green-10: rgba(51, 123, 53, 0.1);
+  /* Semantic: Green (Success) - Geist Green */
+  --color-accent-green: #46a758;
+  --color-accent-green-hover: #3d9a50;
+  --color-accent-green-active: #368c47;
+  --color-accent-green-text: #368c47;
+  --color-accent-green-10: rgba(70, 167, 88, 0.1);
 
-  /* Functional accents (avoid color-named tokens for semantic roles) */
-  --color-label-accent: #8b6914;
-  --color-badge-attention-bg: rgba(200, 137, 26, 0.2);
-  --color-badge-attention-text: #8b6914;
+  /* Functional accents */
+  --color-label-accent: #f5a623;
+  --color-badge-attention-bg: rgba(245, 166, 35, 0.15);
+  --color-badge-attention-text: #ad6200;
 
-  /* Semantic: Warning/Info */
-  --color-warning: #d97706;
-  --color-warning-10: rgba(217, 119, 6, 0.1);
-  --color-info: #0d98ba;
-  --color-info-10: rgba(13, 152, 186, 0.1);
+  /* Semantic: Warning/Info - Geist Amber */
+  --color-warning: #f5a623;
+  --color-warning-10: rgba(245, 166, 35, 0.1);
+  --color-info: #0070f3;
+  --color-info-10: rgba(0, 112, 243, 0.1);
   --color-error: var(--color-accent-red);
   --color-error-10: var(--color-accent-red-10);
 
-  /* Borders */
-  --color-border: #d8cfc2;
-  --color-border-hover: #c8bfb2;
+  /* Borders - Geist subtle borders */
+  --color-border: #eaeaea;
+  --color-border-hover: #d4d4d4;
 
-  /* Tag/Badge palette */
-  --color-tag-blue: #2c75c3;
-  --color-tag-blue-bg: rgba(44, 117, 195, 0.12);
-  --color-tag-red: #c2182b;
-  --color-tag-red-bg: rgba(194, 24, 43, 0.12);
-  --color-tag-green: #337b35;
-  --color-tag-green-bg: rgba(51, 123, 53, 0.12);
-  --color-tag-amber: #d97706;
-  --color-tag-amber-bg: rgba(217, 119, 6, 0.12);
-  --color-tag-teal: #0f766e;
-  --color-tag-teal-bg: rgba(15, 118, 110, 0.12);
+  /* Tag/Badge palette - Geist-inspired */
+  --color-tag-blue: #0070f3;
+  --color-tag-blue-bg: rgba(0, 112, 243, 0.1);
+  --color-tag-red: #e5484d;
+  --color-tag-red-bg: rgba(229, 72, 77, 0.1);
+  --color-tag-green: #46a758;
+  --color-tag-green-bg: rgba(70, 167, 88, 0.1);
+  --color-tag-amber: #f5a623;
+  --color-tag-amber-bg: rgba(245, 166, 35, 0.1);
+  --color-tag-teal: #0d9488;
+  --color-tag-teal-bg: rgba(13, 148, 136, 0.1);
 
   /* Dynamic palette (for event types, tags) */
-  --color-palette-blue: #2c75c3;
-  --color-palette-cyan: #0d98ba;
-  --color-palette-red: #c2182b;
-  --color-palette-green: #337b35;
-  --color-palette-amber: #d97706;
-  --color-palette-teal: #0f766e;
+  --color-palette-blue: #0070f3;
+  --color-palette-cyan: #06b6d4;
+  --color-palette-red: #e5484d;
+  --color-palette-green: #46a758;
+  --color-palette-amber: #f5a623;
+  --color-palette-teal: #0d9488;
   --color-palette-orange: #f97316;
   --color-palette-rose: #f43f5e;
   --color-palette-pink: #ec4899;
@@ -110,17 +122,17 @@
 
   /* Input states */
   --color-input-bg: #ffffff;
-  --color-input-border: #d8cfc2;
-  --color-input-border-hover: #c8bfb2;
-  --color-input-border-focus: #0d98ba;
-  --color-input-border-error: #c2182b;
+  --color-input-border: #eaeaea;
+  --color-input-border-hover: #d4d4d4;
+  --color-input-border-focus: #0070f3;
+  --color-input-border-error: #e5484d;
 
   /* Focus */
-  --color-focus-ring: #0d98ba;
+  --color-focus-ring: #0070f3;
 
   /* Scrollbar */
-  --color-scrollbar-thumb: #2c75c3;
-  --color-scrollbar-thumb-hover: #1a5fa8;
+  --color-scrollbar-thumb: #d4d4d4;
+  --color-scrollbar-thumb-hover: #a3a3a3;
   --color-scrollbar-track: var(--color-bg-tertiary);
 
   /* ============================================
@@ -133,70 +145,65 @@
   --font-logo: 'Chivo', Georgia, serif;
 
   /* ============================================
-     HERO TOKENS
+     HERO TOKENS - Geist Dark Header
      ============================================ */
-  --color-hero-bg: #1f1814;
-  --color-hero-bg-hover: #0f0a08;
-  --color-action-primary: #b2491f;
-  --color-action-primary-hover: #993006;
-  --color-action-primary-active: #7f1600;
+  --color-hero-bg: #000000;
+  --color-hero-bg-hover: #111111;
+  --color-action-primary: #0070f3;
+  --color-action-primary-hover: #0761d1;
+  --color-action-primary-active: #0552b5;
   --color-action-primary-inverse: #ffffff;
-  --color-action-primary-10: rgba(178, 73, 31, 0.1);
-  --color-link-primary: var(--color-action-primary);
-  --color-link-primary-hover: var(--color-action-primary-hover);
-  --color-control-accent: var(--color-accent-cyan);
-  --color-control-accent-hover: var(--color-accent-cyan-hover);
-  --color-control-accent-20: var(--color-accent-cyan-20);
+  --color-action-primary-10: rgba(0, 112, 243, 0.1);
+  --color-link-primary: var(--color-accent-blue);
+  --color-link-primary-hover: var(--color-accent-blue-hover);
+  --color-control-accent: var(--color-accent-blue);
+  --color-control-accent-hover: var(--color-accent-blue-hover);
+  --color-control-accent-20: var(--color-accent-blue-20);
 
   /* ============================================
-     SHADOWS (Soft Editorial)
+     SHADOWS - Geist Minimal
      ============================================ */
-  --shadow-soft-sm: 0 2px 6px rgba(43, 42, 40, 0.08);
-  --shadow-soft-md: 0 8px 20px rgba(43, 42, 40, 0.1);
-  --shadow-soft-lg: 0 12px 28px rgba(43, 42, 40, 0.12);
-  --shadow-soft-inset: inset 0 2px 4px rgba(43, 42, 40, 0.06);
+  --shadow-soft-sm: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-soft-md: 0 4px 8px rgba(0, 0, 0, 0.04);
+  --shadow-soft-lg: 0 8px 16px rgba(0, 0, 0, 0.06);
+  --shadow-soft-inset: inset 0 1px 2px rgba(0, 0, 0, 0.04);
 
   /* ============================================
-     DEPTH SYSTEM (Multi-Layer Shadows)
+     DEPTH SYSTEM - Geist Subtle Shadows
      ============================================ */
-  /* Individual shadow layers */
-  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.05);
-  --shadow-sm: 0 2px 4px rgba(0, 0, 0, 0.06);
-  --shadow-md: 0 4px 8px rgba(0, 0, 0, 0.08);
-  --shadow-lg: 0 8px 16px rgba(0, 0, 0, 0.1);
-  --shadow-xl: 0 16px 32px rgba(0, 0, 0, 0.1);
-  --shadow-2xl: 0 32px 64px rgba(0, 0, 0, 0.12);
+  /* Individual shadow layers - very subtle */
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-sm: 0 2px 4px rgba(0, 0, 0, 0.04);
+  --shadow-md: 0 4px 6px rgba(0, 0, 0, 0.05);
+  --shadow-lg: 0 8px 16px rgba(0, 0, 0, 0.06);
+  --shadow-xl: 0 12px 24px rgba(0, 0, 0, 0.08);
+  --shadow-2xl: 0 20px 40px rgba(0, 0, 0, 0.1);
 
-  /* Inner highlights/shadows */
-  --highlight-top: inset 0 1px 0 rgba(255, 255, 255, 0.25);
-  --highlight-top-strong: inset 0 1px 0 rgba(255, 255, 255, 0.5);
-  --inset-sm: inset 0 1px 2px rgba(0, 0, 0, 0.08);
-  --inset-md: inset 0 2px 4px rgba(0, 0, 0, 0.1);
+  /* Inner highlights/shadows - minimal */
+  --highlight-top: none;
+  --highlight-top-strong: none;
+  --inset-sm: inset 0 1px 2px rgba(0, 0, 0, 0.04);
+  --inset-md: inset 0 2px 4px rgba(0, 0, 0, 0.06);
 
-  /* Composite shadows for buttons */
-  --btn-shadow-rest: 0 1px 2px rgba(0, 0, 0, 0.05), 0 2px 4px rgba(0, 0, 0, 0.06),
-    inset 0 1px 0 rgba(255, 255, 255, 0.25);
-  --btn-shadow-hover: 0 2px 4px rgba(0, 0, 0, 0.06), 0 4px 8px rgba(0, 0, 0, 0.08),
-    0 8px 16px rgba(0, 0, 0, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.4);
-  --btn-shadow-active: 0 1px 2px rgba(0, 0, 0, 0.08), inset 0 1px 2px rgba(0, 0, 0, 0.08);
+  /* Button shadows - Geist flat style */
+  --btn-shadow-rest: none;
+  --btn-shadow-hover: 0 2px 8px rgba(0, 0, 0, 0.08);
+  --btn-shadow-active: none;
 
-  /* Input shadows (recessed) */
-  --input-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.04), inset 0 1px 2px rgba(0, 0, 0, 0.06),
-    0 1px 0 rgba(255, 255, 255, 0.8);
+  /* Input shadows - flat Geist style */
+  --input-shadow: none;
 
-  /* Card shadows - hover uses softer, more diffuse shadows to avoid clipping */
-  --card-shadow-rest: 0 1px 2px rgba(0, 0, 0, 0.05), 0 2px 4px rgba(0, 0, 0, 0.06),
-    0 4px 8px rgba(0, 0, 0, 0.08);
-  --card-shadow-hover: 0 4px 12px rgba(0, 0, 0, 0.06), 0 8px 24px rgba(0, 0, 0, 0.08),
-    0 12px 48px rgba(0, 0, 0, 0.06);
+  /* Card shadows - Geist subtle */
+  --card-shadow-rest: 0 0 0 1px var(--color-border);
+  --card-shadow-hover: 0 0 0 1px var(--color-border-hover), 0 4px 12px rgba(0, 0, 0, 0.05);
 
   /* Modal shadows */
-  --modal-shadow: 0 0 0 1px rgba(0, 0, 0, 0.03), 0 2px 4px rgba(0, 0, 0, 0.04),
-    0 8px 16px rgba(0, 0, 0, 0.06), 0 24px 48px rgba(0, 0, 0, 0.08), 0 48px 96px rgba(0, 0, 0, 0.06);
+  --modal-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 4px 8px rgba(0, 0, 0, 0.04),
+    0 16px 32px rgba(0, 0, 0, 0.08);
 
-  /* Modal/Overlay */
-  --color-modal-backdrop: rgba(255, 248, 240, 0.6);
-  --modal-backdrop-blur: 8px;
+  /* Modal/Overlay - Geist clean backdrop */
+  --color-modal-backdrop: rgba(0, 0, 0, 0.5);
+  --modal-backdrop-blur: 4px;
 
   /* ============================================
      TRANSITIONS
@@ -230,10 +237,11 @@
      COMPONENT TOKENS
      ============================================ */
   --aspect-poster: 2 / 3;
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-default: 10px;
-  --radius-lg: 16px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-default: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
   --radius-full: 9999px;
   --masonry-gap: 16px;
   --masonry-row-height: 8px;
@@ -253,6 +261,117 @@
   --search-backdrop-blur: 8px;
   --z-search-surface: 40;
 }
+
+/* ============================================
+   SHADCN/UI CSS VARIABLE MAPPINGS - LIGHT MODE
+   ============================================ */
+:root {
+  /* Background colors */
+  --background: #ffffff;
+  --foreground: #171717;
+
+  /* Card */
+  --card: #fafafa;
+  --card-foreground: #171717;
+
+  /* Primary (action color) */
+  --primary: #0070f3;
+  --primary-foreground: #ffffff;
+
+  /* Secondary */
+  --secondary: #f5f5f5;
+  --secondary-foreground: #525252;
+
+  /* Muted */
+  --muted: #f5f5f5;
+  --muted-foreground: #737373;
+
+  /* Accent */
+  --accent: #06b6d4;
+  --accent-foreground: #171717;
+
+  /* Destructive */
+  --destructive: #e5484d;
+  --destructive-foreground: #ffffff;
+
+  /* Border & Input */
+  --border: #eaeaea;
+  --input: #eaeaea;
+  --ring: #0070f3;
+
+  /* Radius */
+  --radius: var(--radius-md);
+
+  /* Chart colors - HSL format for use with hsl() */
+  --chart-1: 217 91% 50%;
+  --chart-2: 192 91% 45%;
+  --chart-3: 142 71% 45%;
+  --chart-4: 43 96% 50%;
+  --chart-5: 0 84% 55%;
+}
+
+/* ============================================
+   DARK MODE
+   ============================================ */
+:root.dark, .dark {
+  --background: #0a0a0a;
+  --foreground: #fafafa;
+
+  --card: #171717;
+  --card-foreground: #fafafa;
+
+  --primary: #0070f3;
+  --primary-foreground: #ffffff;
+
+  --secondary: #262626;
+  --secondary-foreground: #a3a3a3;
+
+  --muted: #262626;
+  --muted-foreground: #a3a3a3;
+
+  --accent: #06b6d4;
+  --accent-foreground: #fafafa;
+
+  --destructive: #e5484d;
+  --destructive-foreground: #ffffff;
+
+  --border: #333333;
+  --input: #262626;
+  --ring: #0070f3;
+
+  --chart-1: 217 91% 60%;
+  --chart-2: 192 91% 55%;
+  --chart-3: 142 71% 55%;
+  --chart-4: 43 96% 60%;
+  --chart-5: 0 84% 65%;
+}
+
+/* Dark mode overrides for Tailwind classes */
+.dark .bg-background { background-color: #09090b !important; }
+.dark .bg-card { background-color: #18181b !important; }
+.dark .bg-card\/50 { background-color: rgba(24, 24, 27, 0.5) !important; }
+.dark .bg-muted { background-color: #27272a !important; }
+.dark .bg-muted\/30 { background-color: rgba(39, 39, 42, 0.3) !important; }
+.dark .bg-muted\/50 { background-color: rgba(39, 39, 42, 0.5) !important; }
+.dark .text-foreground { color: #fafafa !important; }
+.dark .text-muted-foreground { color: #a1a1aa !important; }
+.dark .border-border { border-color: #27272a !important; }
+
+/* Chart label visibility in dark mode */
+.dark .fill-muted-foreground { fill: #a1a1aa !important; }
+.dark .stroke-border { stroke: #3f3f46 !important; }
+
+/* Recharts dark mode fixes */
+.dark .recharts-cartesian-axis-tick text { fill: #a1a1aa !important; }
+.dark .recharts-cartesian-grid line { stroke: rgba(63, 63, 70, 0.4) !important; }
+.dark .recharts-tooltip-cursor { stroke: rgba(161, 161, 170, 0.3) !important; }
+.dark .recharts-text { fill: #a1a1aa !important; }
+
+/* Ensure legend text is visible */
+.dark .recharts-legend-item-text { color: #a1a1aa !important; }
+
+/* Area chart gradient visibility */
+.dark .recharts-area-area { opacity: 0.15 !important; }
 
 /* ============================================
    FONTS

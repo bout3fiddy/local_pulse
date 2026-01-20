@@ -1,12 +1,12 @@
 import { defineConfig } from 'vite';
-import solidPlugin from 'vite-plugin-solid';
+import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { fileURLToPath } from 'node:url';
 
 export const LEGACY_BUILD_TARGET = 'es2018';
 
 export default defineConfig({
-  plugins: [solidPlugin(), tailwindcss()],
+  plugins: [react(), tailwindcss()],
   root: '.',
   server: {
     port: 3100,
