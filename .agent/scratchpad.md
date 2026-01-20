@@ -8,7 +8,7 @@
 - [x] Installed `lucide-react` for proper icons (AlertTriangle, AlertCircle, Info)
 - [x] Refactored PanelMessage.tsx to compose shadcn Alert, AlertTitle, AlertDescription
 - [x] Build passes
-- [ ] Commit pending
+- [x] Committed: cae8eac2
 
 **Files modified:**
 - `src/components/ui/alert.tsx` (new - shadcn component with custom warning variant)
