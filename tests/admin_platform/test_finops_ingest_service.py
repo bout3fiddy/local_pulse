@@ -123,11 +123,11 @@ async def test_finops_ingest_uses_openrouter_activity(monkeypatch: pytest.Monkey
     openrouter_payload = {
         "data": [
             {
-                "date": "2026-01-18",
+                "date": "2026-01-18T00:00:00Z",
                 "model": "openrouter/test-model",
                 "requests": 2,
-                "prompt_tokens": 100,
-                "completion_tokens": 200,
+                "input_tokens": 100,
+                "output_tokens": 200,
                 "reasoning_tokens": 0,
                 "usage": 0.42,
             },

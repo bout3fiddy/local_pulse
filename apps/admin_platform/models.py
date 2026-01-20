@@ -102,6 +102,14 @@ class SentryIssuePoint(BaseModel):
     first_seen: str | None = None
     last_seen: str | None = None
     is_unresolved: bool = True
+    # Enhanced fields for better dashboard UX
+    permalink: str | None = None  # Direct link to issue in Sentry
+    short_id: str | None = None  # Human-readable ID (e.g., PROJECT-123)
+    level: str | None = None  # Severity: fatal, error, warning, info
+    culprit: str | None = None  # Function/location causing the error
+    platform: str | None = None  # python, javascript, etc.
+    user_count: int = 0  # Number of affected users
+    type: str | None = None  # Issue type: error, csp, etc.
 
 
 class CostDailyPoint(BaseModel):
@@ -152,6 +160,18 @@ class OpenRouterCallPoint(BaseModel):
     error_message: str | None = None
     poster_id: str | None = None
     run_id: str | None = None
+
+
+class GcpCostPreviewPoint(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    day: str
+    gcp_service: str
+    sku: str
+    project_id: str
+    cost_usd: float = 0.0
+    credits_usd: float = 0.0
+    currency: str = "USD"
 
 
 class AcquisitionDailyPoint(BaseModel):
@@ -283,6 +303,7 @@ class CostsResponse(BaseModel):
     breakdown: list[CostBreakdownPoint]
     openrouter_usage: list[OpenRouterUsagePoint]
     openrouter_calls: list[OpenRouterCallPoint] = Field(default_factory=list)
+    gcp_export_preview: list[GcpCostPreviewPoint] = Field(default_factory=list)
     latest_day: str | None = None
 
 
@@ -315,3 +336,39 @@ class MetricRunResponse(BaseModel):
     metric_id: str
     data: Any
     meta: dict[str, Any] | None = None
+
+
+# Sentry Issue Trace models
+class StacktraceFrameModel(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    filename: str
+    function: str
+    lineno: int | None = None
+    colno: int | None = None
+    context_line: str | None = None
+    pre_context: list[str] = Field(default_factory=list)
+    post_context: list[str] = Field(default_factory=list)
+    in_app: bool = True
+
+
+class ExceptionValueModel(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    type: str
+    value: str
+    frames: list[StacktraceFrameModel] = Field(default_factory=list)
+
+
+class SentryIssueTraceResponse(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    issue_id: str
+    event_id: str
+    title: str
+    message: str | None = None
+    platform: str | None = None
+    timestamp: str | None = None
+    exceptions: list[ExceptionValueModel] = Field(default_factory=list)
+    tags: dict[str, str] = Field(default_factory=dict)
+    contexts: dict[str, Any] = Field(default_factory=dict)

@@ -31,7 +31,7 @@ export default function RangeSelector(props: RangeSelectorProps) {
                 'text-xs font-medium transition-all duration-150',
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1',
                 isActive
-                  ? 'bg-background text-foreground shadow-sm ring-1 ring-black/[0.04] dark:ring-white/[0.06]'
+                  ? 'bg-[var(--foreground)] text-[var(--background)] shadow-sm'
                   : 'text-muted-foreground hover:text-foreground hover:bg-background/50'
               )}
             >

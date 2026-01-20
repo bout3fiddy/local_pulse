@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import FunnelCard from '@/components/FunnelCard';
+import InfoSection from '@/components/InfoSection';
 import MetricCard from '@/components/MetricCard';
 import PageHeader from '@/components/PageHeader';
 import PanelMessage from '@/components/PanelMessage';
@@ -45,12 +46,11 @@ export default function FunnelsPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Funnels"
-        subtitle="Step-by-step drop-off for the key product journeys."
+        subtitle="Track how users progress through key journeys. Each step shows where users drop off, helping identify friction points."
         actions={
           <>
             <SyncStatus />
             <RangeSelector
-              label="Window"
               value={range}
               options={DASHBOARD_RANGE_OPTIONS}
               onChange={setRange}
@@ -74,36 +74,41 @@ export default function FunnelsPage() {
         />
       ) : (
         <>
+          <InfoSection title="Understanding Funnels">
+            Funnels show the percentage of users completing each step in a journey. Big drop-offs between steps indicate friction points. The <strong>Search funnel</strong> tracks discovery-to-engagement. The <strong>Upload funnel</strong> measures content creation completion.
+          </InfoSection>
+
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
             <MetricCard
-              label="Search -> Like"
+              label="Search to Like"
               value={formatPercentValue(searchConversion)}
-              meta="Overall conversion"
+              meta="End-to-end conversion"
               tone="primary"
             />
             <MetricCard
               label="Upload Completion"
               value={formatPercentValue(uploadConversion)}
-              meta="Started -> completed"
+              meta="Started to finished"
               tone="green"
             />
             <MetricCard
               label="Searches"
               value={formatCompactNumber(searchFunnel?.searched ?? 0)}
-              meta={`Total ${range} days`}
+              meta="Funnel entries"
               tone="blue"
             />
             <MetricCard
               label="Uploads Started"
               value={formatCompactNumber(uploadFunnel?.started ?? 0)}
-              meta={`Total ${range} days`}
+              meta="Creation attempts"
               tone="cyan"
             />
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
             <FunnelCard
-              title="Search -> View -> Like"
+              title="Search to View to Like"
+              description="The content discovery journey: from searching, to viewing results, to expressing approval. Low view rates suggest poor search relevance. Low like rates suggest content quality issues."
               steps={[
                 {
                   label: 'Searches',
@@ -122,7 +127,8 @@ export default function FunnelsPage() {
               ]}
             />
             <FunnelCard
-              title="Upload -> Completed"
+              title="Upload Completion"
+              description="Content creation flow: from starting an upload to successfully publishing. High abandonment may indicate UX issues, slow uploads, or confusing forms."
               steps={[
                 {
                   label: 'Uploads Started',

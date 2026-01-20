@@ -55,13 +55,16 @@ class ExternalIngestService:
 
     async def run_external_ingests(self, day: dt.date | None = None) -> ExternalIngestResult:
         target_day = day or _date_days_ago(1)
+        finops_task = (
+            self._safe_finops_backfill() if day is None else self._safe_finops_ingest(target_day)
+        )
         sentry_result, finops_result, ga_result = await asyncio.gather(
             self._safe_sentry_ingest(target_day),
-            self._safe_finops_ingest(target_day),
+            finops_task,
             self._safe_ga_ingest(target_day),
         )
         return ExternalIngestResult(
-            day=target_day,
+            day=finops_result.day if day is None else target_day,
             sentry_project_rows=sentry_result.project_rows,
             sentry_issue_rows=sentry_result.issue_rows,
             gcp_cost_rows=finops_result.gcp_cost_rows,
@@ -85,6 +88,19 @@ class ExternalIngestService:
             _log_external_ingest_failure("finops", exc)
             return FinOpsIngestResult(
                 day=day,
+                gcp_cost_rows=0,
+                openrouter_usage_rows=0,
+                finance_cost_rows=0,
+            )
+
+    async def _safe_finops_backfill(self) -> FinOpsIngestResult:
+        try:
+            return await self._finops_service.run_smart_backfill()
+        except Exception as exc:  # noqa: BLE001 - isolate upstream failures
+            _log_external_ingest_failure("finops", exc)
+            fallback_day = _date_days_ago(1)
+            return FinOpsIngestResult(
+                day=fallback_day,
                 gcp_cost_rows=0,
                 openrouter_usage_rows=0,
                 finance_cost_rows=0,

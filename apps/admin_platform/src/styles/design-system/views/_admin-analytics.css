@@ -1,5 +1,7 @@
 .admin-shell {
   @apply min-h-screen bg-bg-primary text-fg-primary px-4 py-4 sm:px-6 sm:py-6 md:px-10;
+  /* Use Geist Mono for body text, headings override with font-sans */
+  font-family: var(--font-mono);
   /* Prevent any child from causing horizontal scroll */
   max-width: 100%;
   overflow-x: clip;

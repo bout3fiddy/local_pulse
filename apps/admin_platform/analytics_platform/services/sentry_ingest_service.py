@@ -146,6 +146,12 @@ class SentryIngestService:
             except (TypeError, ValueError):
                 count = 0
             status = str(issue.get("status") or "")
+            # Extract user count
+            user_count_raw = issue.get("userCount")
+            try:
+                user_count = int(user_count_raw) if user_count_raw is not None else 0
+            except (TypeError, ValueError):
+                user_count = 0
             issues.append(
                 SentryIssueRow(
                     day=day,
@@ -156,6 +162,13 @@ class SentryIngestService:
                     first_seen=_parse_datetime(issue.get("firstSeen")),
                     last_seen=_parse_datetime(issue.get("lastSeen")),
                     is_unresolved=status == "unresolved",
+                    permalink=str(issue.get("permalink") or "") or None,
+                    short_id=str(issue.get("shortId") or "") or None,
+                    level=str(issue.get("level") or "") or None,
+                    culprit=str(issue.get("culprit") or "") or None,
+                    platform=str(issue.get("platform") or "") or None,
+                    user_count=user_count,
+                    type=str(issue.get("type") or "") or None,
                 )
             )
         return issues
@@ -225,3 +238,127 @@ async def _fetch_project_id(client: httpx.AsyncClient) -> str | None:
     if not project_id:
         return None
     return str(project_id)
+
+
+@dataclass(frozen=True)
+class StacktraceFrame:
+    """A single frame in a stacktrace."""
+
+    filename: str
+    function: str
+    lineno: int | None
+    colno: int | None
+    context_line: str | None
+    pre_context: list[str]
+    post_context: list[str]
+    in_app: bool
+
+
+@dataclass(frozen=True)
+class ExceptionValue:
+    """An exception with its stacktrace."""
+
+    type: str
+    value: str
+    frames: list[StacktraceFrame]
+
+
+@dataclass(frozen=True)
+class SentryIssueTrace:
+    """Trace data for a Sentry issue."""
+
+    issue_id: str
+    event_id: str
+    title: str
+    message: str | None
+    platform: str | None
+    timestamp: str | None
+    exceptions: list[ExceptionValue]
+    tags: dict[str, str]
+    contexts: dict[str, Any]
+
+
+class SentryTraceError(Exception):
+    """Error fetching Sentry issue trace."""
+
+    def __init__(self, message: str, status_code: int | None = None) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
+
+async def fetch_issue_latest_event(issue_id: str) -> SentryIssueTrace:
+    """Fetch the latest event for a Sentry issue including stacktrace."""
+    token = settings.sentry_api_token
+    if not token or _is_placeholder(token):
+        raise SentryTraceError("Sentry API token not configured")
+
+    org_slug = settings.sentry_org_slug
+    # Use organization-scoped endpoint for newer auth tokens
+    url = _sentry_url(f"/organizations/{org_slug}/issues/{issue_id}/events/latest/")
+
+    async with async_http_client(timeout=15.0) as client:
+        try:
+            response = await client.get(url, headers=_auth_headers())
+            response.raise_for_status()
+            payload = response.json()
+        except httpx.HTTPStatusError as exc:
+            raise SentryTraceError(
+                f"Sentry API error: {exc.response.status_code} - {exc.response.text[:200]}",
+                status_code=exc.response.status_code,
+            ) from exc
+        except httpx.RequestError as exc:
+            raise SentryTraceError(f"Network error: {exc}") from exc
+
+    if not isinstance(payload, dict):
+        return None
+
+    # Extract exceptions with stacktraces
+    exceptions: list[ExceptionValue] = []
+    entries = payload.get("entries") or []
+    for entry in entries:
+        if entry.get("type") != "exception":
+            continue
+        data = entry.get("data") or {}
+        values = data.get("values") or []
+        for exc_value in values:
+            exc_type = str(exc_value.get("type") or "Exception")
+            exc_msg = str(exc_value.get("value") or "")
+            stacktrace = exc_value.get("stacktrace") or {}
+            raw_frames = stacktrace.get("frames") or []
+
+            frames: list[StacktraceFrame] = []
+            for frame in raw_frames:
+                frames.append(
+                    StacktraceFrame(
+                        filename=str(frame.get("filename") or frame.get("absPath") or ""),
+                        function=str(frame.get("function") or "<unknown>"),
+                        lineno=frame.get("lineNo") or frame.get("lineno"),
+                        colno=frame.get("colNo") or frame.get("colno"),
+                        context_line=frame.get("contextLine") or frame.get("context_line"),
+                        pre_context=frame.get("preContext") or frame.get("pre_context") or [],
+                        post_context=frame.get("postContext") or frame.get("post_context") or [],
+                        in_app=bool(frame.get("inApp", frame.get("in_app", True))),
+                    )
+                )
+
+            exceptions.append(ExceptionValue(type=exc_type, value=exc_msg, frames=frames))
+
+    # Extract tags
+    tags: dict[str, str] = {}
+    for tag in payload.get("tags") or []:
+        key = tag.get("key")
+        value = tag.get("value")
+        if key and value:
+            tags[str(key)] = str(value)
+
+    return SentryIssueTrace(
+        issue_id=issue_id,
+        event_id=str(payload.get("eventID") or payload.get("id") or ""),
+        title=str(payload.get("title") or ""),
+        message=payload.get("message"),
+        platform=payload.get("platform"),
+        timestamp=payload.get("dateCreated") or payload.get("timestamp"),
+        exceptions=exceptions,
+        tags=tags,
+        contexts=payload.get("contexts") or {},
+    )

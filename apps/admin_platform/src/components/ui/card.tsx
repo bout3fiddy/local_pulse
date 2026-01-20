@@ -6,9 +6,11 @@ const Card = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElemen
     <div
       ref={ref}
       className={cn(
-        'rounded-xl bg-card p-5 transition-all duration-200',
+        'rounded-xl bg-card p-4 sm:p-5 transition-all duration-200',
         'ring-1 ring-black/[0.04] dark:ring-white/[0.06]',
         'shadow-sm dark:shadow-none',
+        // Prevent overflow in flex/grid layouts
+        'min-w-0 max-w-full',
         className
       )}
       {...props}
@@ -48,7 +50,9 @@ const CardDescription = React.forwardRef<
 CardDescription.displayName = 'CardDescription';
 
 const CardContent = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
-  ({ className, ...props }, ref) => <div ref={ref} className={cn(className)} {...props} />
+  ({ className, ...props }, ref) => (
+    <div ref={ref} className={cn('min-w-0', className)} {...props} />
+  )
 );
 CardContent.displayName = 'CardContent';
 

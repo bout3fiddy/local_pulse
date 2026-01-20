@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import InfoSection from '@/components/InfoSection';
 import MetricCard from '@/components/MetricCard';
 import PageHeader from '@/components/PageHeader';
 import PanelMessage from '@/components/PanelMessage';
@@ -69,7 +70,7 @@ export default function RetentionPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Retention & Churn"
-        subtitle="How cohorts return over time and how many users drop off."
+        subtitle="Are users coming back? Retention measures long-term stickiness, while churn identifies users who've gone silent."
         actions={
           <>
             <SyncStatus />
@@ -89,29 +90,33 @@ export default function RetentionPage() {
         }
       />
 
+      <InfoSection title="Retention Basics">
+        A <strong>cohort</strong> is a group of users who joined on the same day. <strong>D7 retention</strong> means "percentage who returned 7 days later." <strong>Churn</strong> counts users who were active but haven't been seen in the selected window. Higher retention = stickier product.
+      </InfoSection>
+
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
         <MetricCard
           label="D7 Retention"
           value={formatPercentValue(avgD7)}
-          meta="Average cohort"
+          meta="Return after 1 week"
           tone="green"
         />
         <MetricCard
           label="Churned Users"
           value={formatCompactNumber(churnedUsers)}
-          meta={`Last ${churnWindow} days`}
+          meta={`Inactive ${churnWindow}+ days`}
           tone="red"
         />
         <MetricCard
           label="Cohorts"
           value={formatCompactNumber(cohorts.length)}
-          meta="Window size"
+          meta="User groups tracked"
           tone="blue"
         />
         <MetricCard
           label="D30 Retention"
           value={formatPercentRatio(avgD30)}
-          meta="Average cohort"
+          meta="Return after 1 month"
           tone="cyan"
         />
       </div>
@@ -146,7 +151,7 @@ export default function RetentionPage() {
             <CardHeader>
               <CardTitle>Retention Curves</CardTitle>
               <CardDescription>
-                Day 1, Day 7, and Day 30 retention rates by cohort
+                How retention evolves over time for each cohort. D1 shows next-day return (habit formation), D7 shows weekly engagement, D30 shows long-term value. Upward trends across cohorts indicate product improvements.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -159,7 +164,7 @@ export default function RetentionPage() {
             <CardHeader>
               <CardTitle>Cohort Breakdown</CardTitle>
               <CardDescription>
-                Detailed retention metrics for {cohorts.length} cohorts
+                Each row is a group of users who joined on that day. Percentages show what fraction returned on Day 1, Day 7, and Day 30. Compare cohorts to spot trends.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -225,7 +230,7 @@ export default function RetentionPage() {
             <CardHeader>
               <CardTitle>Churn Hotspots</CardTitle>
               <CardDescription>
-                Last event and route before users churned
+                What were churned users doing right before they left? This shows the last event and page visited. Patterns here reveal friction points or dead ends in your product.
               </CardDescription>
             </CardHeader>
             <CardContent>

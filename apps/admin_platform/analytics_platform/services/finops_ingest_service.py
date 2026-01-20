@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import AsyncIterator
+from collections import defaultdict
+from collections.abc import AsyncIterator, Iterable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any
@@ -71,6 +72,60 @@ class FinOpsIngestService:
             finance_cost_rows=finance_cost_rows,
         )
 
+    async def run_smart_backfill(self) -> FinOpsIngestResult:
+        """Backfill missing GCP billing days and refresh OpenRouter usage."""
+        self._ensure_configured()
+        async with self._client() as client:
+            min_day, max_day = await _fetch_billing_partition_bounds(client)
+            if not min_day or not max_day:
+                fallback_day = _date_days_ago(1)
+                openrouter_usage = await self._collect_openrouter_usage(client, fallback_day)
+                finance_rows = _build_openrouter_finance_rows(openrouter_usage.all_rows)
+                finance_cost_rows = await self._repository.upsert_finance_costs(finance_rows)
+                return FinOpsIngestResult(
+                    day=fallback_day,
+                    gcp_cost_rows=0,
+                    openrouter_usage_rows=openrouter_usage.count_for_day,
+                    finance_cost_rows=finance_cost_rows,
+                )
+
+            existing_days = await self._repository.fetch_gcp_cost_days()
+            missing_days = _compute_missing_days(min_day, max_day, existing_days)
+
+            gcp_rows: list[GcpCostRow] = []
+            if missing_days:
+                gcp_rows = await self._fetch_gcp_billing_range(
+                    client, min(missing_days), max(missing_days)
+                )
+                gcp_rows = [row for row in gcp_rows if row.day in missing_days]
+
+            openrouter_usage = await self._collect_openrouter_usage(client, max_day)
+
+        gcp_cost_rows = await self._repository.upsert_gcp_costs(gcp_rows)
+
+        gcp_by_day = _group_rows_by_day(gcp_rows)
+        openrouter_by_day = _group_rows_by_day(openrouter_usage.all_rows)
+        all_days = sorted(set(gcp_by_day) | set(openrouter_by_day))
+
+        finance_rows: list[FinanceCostRow] = []
+        for day in all_days:
+            finance_rows.extend(
+                _build_finance_cost_rows(
+                    day,
+                    gcp_by_day.get(day, []),
+                    openrouter_by_day.get(day, []),
+                )
+            )
+
+        finance_cost_rows = await self._repository.upsert_finance_costs(finance_rows)
+
+        return FinOpsIngestResult(
+            day=max_day,
+            gcp_cost_rows=gcp_cost_rows,
+            openrouter_usage_rows=len(openrouter_usage.all_rows),
+            finance_cost_rows=finance_cost_rows,
+        )
+
     def _ensure_configured(self) -> None:
         missing: list[str] = []
         for name, value in (
@@ -106,6 +161,43 @@ class FinOpsIngestService:
             response.raise_for_status()
         except (httpx.RequestError, httpx.HTTPStatusError) as exc:
             handle_http_error(exc, "BigQuery billing query", {"url": url})
+        data = response.json()
+        rows = _parse_bq_rows(data)
+        results: list[GcpCostRow] = []
+        for row in rows:
+            try:
+                row_day = dt.date.fromisoformat(str(row.get("day")))
+            except ValueError:
+                continue
+            results.append(
+                GcpCostRow(
+                    day=row_day,
+                    gcp_service=str(row.get("gcp_service") or "unknown"),
+                    sku=str(row.get("sku") or "unknown"),
+                    project_id=str(row.get("project_id") or "unknown"),
+                    cost_usd=float(row.get("cost_usd") or 0),
+                    credits_usd=float(row.get("credits_usd") or 0),
+                    labels={},
+                )
+            )
+        return results
+
+    async def _fetch_gcp_billing_range(
+        self, client: httpx.AsyncClient, start: dt.date, end: dt.date
+    ) -> list[GcpCostRow]:
+        query = _build_billing_range_query(start, end)
+        url = _bigquery_url()
+        payload = {
+            "query": query,
+            "useLegacySql": False,
+        }
+        token = await _resolve_gcp_token()
+        headers = build_auth_headers(token, _quota_project())
+        try:
+            response = await client.post(url, json=payload, headers=headers)
+            response.raise_for_status()
+        except (httpx.RequestError, httpx.HTTPStatusError) as exc:
+            handle_http_error(exc, "BigQuery billing query (range)", {"url": url})
         data = response.json()
         rows = _parse_bq_rows(data)
         results: list[GcpCostRow] = []
@@ -194,6 +286,67 @@ def _build_billing_query(day: dt.date) -> str:
     """.strip()
 
 
+def _build_billing_range_query(start: dt.date, end: dt.date) -> str:
+    table_ref = (
+        f"`{settings.gcp_billing_project_id}.{settings.gcp_billing_dataset}."
+        f"{settings.gcp_billing_table}`"
+    )
+    return f"""
+        SELECT
+            DATE(usage_start_time) AS day,
+            service.description AS gcp_service,
+            sku.description AS sku,
+            project.id AS project_id,
+            SUM(cost) AS cost_usd,
+            SUM(
+                IFNULL(
+                    (SELECT SUM(credit.amount) FROM UNNEST(credits) AS credit),
+                    0
+                )
+            ) AS credits_usd
+        FROM {table_ref}
+        WHERE DATE(usage_start_time) BETWEEN '{start.isoformat()}' AND '{end.isoformat()}'
+          AND billing_account_id = '{settings.gcp_billing_account_id}'
+        GROUP BY day, gcp_service, sku, project_id
+        ORDER BY day, cost_usd DESC
+    """.strip()
+
+
+async def _fetch_billing_partition_bounds(
+    client: httpx.AsyncClient,
+) -> tuple[dt.date | None, dt.date | None]:
+    table_name = settings.gcp_billing_table
+    table_ref = (
+        f"`{settings.gcp_billing_project_id}.{settings.gcp_billing_dataset}."
+        "INFORMATION_SCHEMA.PARTITIONS`"
+    )
+    query = f"""
+        SELECT
+            MIN(PARSE_DATE('%Y%m%d', partition_id)) AS min_day,
+            MAX(PARSE_DATE('%Y%m%d', partition_id)) AS max_day
+        FROM {table_ref}
+        WHERE table_name = '{table_name}'
+          AND partition_id NOT IN ('__NULL__', '')
+    """.strip()
+    url = _bigquery_url()
+    payload = {
+        "query": query,
+        "useLegacySql": False,
+    }
+    token = await _resolve_gcp_token()
+    headers = build_auth_headers(token, _quota_project())
+    try:
+        response = await client.post(url, json=payload, headers=headers)
+        response.raise_for_status()
+    except (httpx.RequestError, httpx.HTTPStatusError) as exc:
+        handle_http_error(exc, "BigQuery billing partitions query", {"url": url})
+    rows = _parse_bq_rows(response.json())
+    if not rows:
+        return None, None
+    row = rows[0]
+    return _parse_iso_date(row.get("min_day")), _parse_iso_date(row.get("max_day"))
+
+
 def _parse_bq_rows(payload: dict[str, Any]) -> list[dict[str, Any]]:
     schema = payload.get("schema", {})
     fields = schema.get("fields", [])
@@ -210,6 +363,38 @@ def _parse_bq_rows(payload: dict[str, Any]) -> list[dict[str, Any]]:
             record[name] = value
         results.append(record)
     return results
+
+
+def _parse_iso_date(value: Any) -> dt.date | None:
+    if not value:
+        return None
+    try:
+        return dt.date.fromisoformat(str(value))
+    except ValueError:
+        return None
+
+
+def _compute_missing_days(
+    min_day: dt.date, max_day: dt.date, existing: set[dt.date]
+) -> list[dt.date]:
+    missing: list[dt.date] = []
+    current = min_day
+    while current <= max_day:
+        if current not in existing:
+            missing.append(current)
+        current += dt.timedelta(days=1)
+    return missing
+
+
+def _group_rows_by_day(rows: Iterable[Any]) -> dict[dt.date, list[Any]]:
+    grouped: dict[dt.date, list[Any]] = defaultdict(list)
+    for row in rows:
+        grouped[row.day].append(row)
+    return grouped
+
+
+def _date_days_ago(days: int) -> dt.date:
+    return (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=days)).date()
 
 
 def _build_finance_cost_rows(
@@ -321,22 +506,25 @@ def _openrouter_activity_headers() -> dict[str, str]:
 def _parse_openrouter_activity(
     payload: dict[str, Any] | list[dict[str, Any]],
 ) -> list[OpenRouterUsageRow]:
-    items = payload.get("data") if isinstance(payload, dict) else payload
-    if not isinstance(items, list):
+    items = _extract_openrouter_activity_items(payload)
+    if not items:
         return []
 
     aggregates: dict[tuple[dt.date, str], dict[str, float | int]] = {}
     for item in items:
         if not isinstance(item, dict):
             continue
-        day_value = item.get("date") or item.get("day")
-        try:
-            day = dt.date.fromisoformat(str(day_value))
-        except (TypeError, ValueError):
+        day = _parse_activity_day(item.get("date") or item.get("day") or item.get("timestamp"))
+        if not day:
             continue
 
         model = str(
-            item.get("model") or item.get("model_permaslug") or item.get("endpoint") or "unknown"
+            item.get("model")
+            or item.get("model_permaslug")
+            or item.get("model_slug")
+            or item.get("provider_model")
+            or item.get("endpoint")
+            or "unknown"
         )
         key = (day, model)
         if key not in aggregates:
@@ -349,16 +537,16 @@ def _parse_openrouter_activity(
             }
         entry = aggregates[key]
 
-        prompt_tokens = int(item.get("prompt_tokens") or 0)
-        completion_tokens = int(item.get("completion_tokens") or 0)
-        reasoning_tokens = int(item.get("reasoning_tokens") or 0)
+        prompt_tokens = _int_value(item.get("prompt_tokens") or item.get("input_tokens"))
+        completion_tokens = _int_value(item.get("completion_tokens") or item.get("output_tokens"))
+        reasoning_tokens = _int_value(item.get("reasoning_tokens"))
         total_tokens = prompt_tokens + completion_tokens + reasoning_tokens
 
-        entry["requests"] += int(item.get("requests") or 0)
+        entry["requests"] += _int_value(item.get("requests") or item.get("count"))
         entry["prompt_tokens"] += prompt_tokens
         entry["completion_tokens"] += completion_tokens
         entry["total_tokens"] += total_tokens
-        entry["cost_usd"] += float(item.get("usage") or 0)
+        entry["cost_usd"] += _parse_usage_cost(item.get("usage") or item.get("cost"))
 
     rows: list[OpenRouterUsageRow] = []
     for (day, model), entry in aggregates.items():
@@ -375,6 +563,73 @@ def _parse_openrouter_activity(
             )
         )
     return rows
+
+
+def _extract_openrouter_activity_items(
+    payload: dict[str, Any] | list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    if isinstance(payload, list):
+        return payload
+    if not isinstance(payload, dict):
+        return []
+    for key in ("data", "items", "activity", "rows", "results"):
+        value = payload.get(key)
+        if isinstance(value, list):
+            return value
+        if isinstance(value, dict):
+            for child_key in ("items", "activity", "rows", "results"):
+                child = value.get(child_key)
+                if isinstance(child, list):
+                    return child
+    return []
+
+
+def _parse_activity_day(value: Any) -> dt.date | None:
+    if value is None:
+        return None
+    if isinstance(value, (int, float)):
+        try:
+            return dt.datetime.fromtimestamp(float(value), tz=dt.timezone.utc).date()
+        except (OverflowError, OSError, ValueError):
+            return None
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return None
+        if text.endswith("Z"):
+            text = text[:-1] + "+00:00"
+        try:
+            return dt.date.fromisoformat(text[:10])
+        except ValueError:
+            pass
+        try:
+            return dt.datetime.fromisoformat(text).date()
+        except ValueError:
+            return None
+    return None
+
+
+def _int_value(value: Any) -> int:
+    if value is None:
+        return 0
+    try:
+        return int(float(value))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _parse_usage_cost(value: Any) -> float:
+    if isinstance(value, dict):
+        for key in ("cost", "total", "usd", "amount"):
+            if key in value:
+                return _parse_usage_cost(value.get(key))
+        return 0.0
+    if value is None:
+        return 0.0
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return 0.0
 
 
 def _filter_recent_openrouter_rows(

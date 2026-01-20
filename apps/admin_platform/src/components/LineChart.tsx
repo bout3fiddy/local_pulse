@@ -34,6 +34,10 @@ interface LineChartProps {
 const defaultFormat = (value: number) => {
   if (value >= 1000000) return `${(value / 1000000).toFixed(1)}M`;
   if (value >= 1000) return `${(value / 1000).toFixed(1)}K`;
+  // For small values, show appropriate decimal precision
+  if (value === 0) return '0';
+  if (Math.abs(value) < 1) return value.toFixed(2);
+  if (Math.abs(value) < 10) return value.toFixed(1);
   return value.toFixed(0);
 };
 
@@ -105,6 +109,7 @@ export default function LineChart(props: LineChartProps) {
           tick={{ fontSize: 11 }}
           tickFormatter={formatValue}
           width={45}
+          allowDecimals={true}
         />
         <ChartTooltip
           cursor={{ stroke: 'currentColor', strokeWidth: 1, strokeDasharray: '4 4', className: 'stroke-muted-foreground/30' }}

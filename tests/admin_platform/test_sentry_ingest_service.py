@@ -40,6 +40,14 @@ async def test_sentry_ingest_fetches_stats_and_issues(monkeypatch: pytest.Monkey
                     "status": "unresolved",
                     "firstSeen": "2026-01-18T01:00:00Z",
                     "lastSeen": "2026-01-18T12:00:00Z",
+                    # New fields
+                    "permalink": "https://sentry.io/organizations/acme/issues/123/",
+                    "shortId": "ADMIN-123",
+                    "level": "error",
+                    "culprit": "app.api.handlers.process_request",
+                    "platform": "python",
+                    "userCount": 42,
+                    "type": "error",
                 }
             ]
             return httpx.Response(200, json=payload)
@@ -60,5 +68,77 @@ async def test_sentry_ingest_fetches_stats_and_issues(monkeypatch: pytest.Monkey
     assert stats_row.transaction_events_count == 10
 
     repo.replace_top_issues.assert_awaited_once()
+    issues = repo.replace_top_issues.call_args.args[2]
+    assert len(issues) == 1
+    issue = issues[0]
+    assert issue.issue_id == "123"
+    assert issue.title == "Null pointer"
+    assert issue.count == 7
+    assert issue.is_unresolved is True
+    # Verify new fields are captured
+    assert issue.permalink == "https://sentry.io/organizations/acme/issues/123/"
+    assert issue.short_id == "ADMIN-123"
+    assert issue.level == "error"
+    assert issue.culprit == "app.api.handlers.process_request"
+    assert issue.platform == "python"
+    assert issue.user_count == 42
+    assert issue.type == "error"
     assert result.project_rows == 1
+    assert result.issue_rows == 1
+
+
+@pytest.mark.asyncio
+async def test_sentry_ingest_handles_missing_optional_fields(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Test that ingest handles missing optional fields gracefully."""
+    day = dt.date(2026, 1, 18)
+    monkeypatch.setattr(settings, "sentry_org_slug", "acme")
+    monkeypatch.setattr(settings, "sentry_project_slug", "admin")
+    monkeypatch.setattr(settings, "sentry_api_token", "token")
+    monkeypatch.setattr(settings, "sentry_api_base_url", "https://sentry.example/api/0")
+    monkeypatch.setattr(settings, "analytics_sentry_top_issues_limit", 5)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/stats/"):
+            return httpx.Response(200, json=[[1, 1]])
+        if request.url.path.endswith("/projects/acme/admin/"):
+            return httpx.Response(200, json={"id": "123"})
+        if request.url.path.endswith("/issues/"):
+            # Minimal response without optional fields
+            payload = [
+                {
+                    "id": "456",
+                    "title": "Connection error",
+                    "count": "3",
+                    "status": "resolved",
+                    "firstSeen": "2026-01-18T00:00:00Z",
+                    "lastSeen": "2026-01-18T01:00:00Z",
+                    # No optional fields
+                }
+            ]
+            return httpx.Response(200, json=payload)
+        return httpx.Response(404)
+
+    transport = httpx.MockTransport(handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        repo = MagicMock()
+        repo.upsert_project_stats = AsyncMock(return_value=1)
+        repo.replace_top_issues = AsyncMock(return_value=1)
+
+        service = SentryIngestService(repo, http_client=client)
+        result = await service.run_daily_ingest(day)
+
+    issues = repo.replace_top_issues.call_args.args[2]
+    assert len(issues) == 1
+    issue = issues[0]
+    assert issue.issue_id == "456"
+    assert issue.title == "Connection error"
+    assert issue.is_unresolved is False
+    # Verify optional fields default to None/0
+    assert issue.permalink is None
+    assert issue.short_id is None
+    assert issue.level is None
+    assert issue.culprit is None
+    assert issue.platform is None
+    assert issue.user_count == 0
+    assert issue.type is None
     assert result.issue_rows == 1

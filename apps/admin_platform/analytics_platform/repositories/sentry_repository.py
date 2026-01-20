@@ -29,6 +29,14 @@ class SentryIssueRow:
     first_seen: dt.datetime | None
     last_seen: dt.datetime | None
     is_unresolved: bool
+    # New fields for enhanced dashboard
+    permalink: str | None = None
+    short_id: str | None = None
+    level: str | None = None  # fatal, error, warning, info
+    culprit: str | None = None  # Function/location causing the error
+    platform: str | None = None  # python, javascript, etc.
+    user_count: int = 0  # Number of affected users
+    type: str | None = None  # error, csp, etc.
 
 
 class SentryRepository:
@@ -80,9 +88,16 @@ class SentryRepository:
                 first_seen,
                 last_seen,
                 is_unresolved,
+                permalink,
+                short_id,
+                level,
+                culprit,
+                platform,
+                user_count,
+                type,
                 updated_at
             )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, now())
         """
         rows = [
             (
@@ -94,6 +109,13 @@ class SentryRepository:
                 issue.first_seen,
                 issue.last_seen,
                 issue.is_unresolved,
+                issue.permalink,
+                issue.short_id,
+                issue.level,
+                issue.culprit,
+                issue.platform,
+                issue.user_count,
+                issue.type,
             )
             for issue in issues
         ]

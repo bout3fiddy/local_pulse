@@ -79,8 +79,8 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
                   className={cn(
                     'flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm transition-all duration-150',
                     active
-                      ? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 font-medium'
-                      : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+                      ? 'bg-[var(--foreground)] text-[var(--background)] font-medium shadow-sm'
+                      : 'text-muted-foreground hover:text-foreground hover:bg-muted hover:translate-x-1 active:scale-[0.98]'
                   )}
                 >
                   {item.label}
@@ -115,7 +115,7 @@ function ThemeToggle() {
         <button
           type="button"
           onClick={cycleTheme}
-          className="flex items-center justify-center rounded-md p-2 transition-colors hover:bg-muted"
+          className="flex items-center justify-center rounded-md p-2 transition-all duration-150 hover:bg-muted active:scale-95"
           aria-label={`Theme: ${THEME_LABELS[theme]}`}
         >
           {theme === 'light' ? (
@@ -176,7 +176,7 @@ export default function AdminShell(props: AdminShellProps) {
             <ThemeToggle />
             <button
               type="button"
-              className="flex items-center justify-center rounded-md p-2 transition-colors lg:hidden hover:bg-muted"
+              className="flex items-center justify-center rounded-md p-2 transition-all duration-150 lg:hidden hover:bg-muted active:scale-95"
               onClick={toggleMenu}
               aria-label="Toggle menu"
               aria-expanded={menuOpen}
@@ -234,17 +234,19 @@ export default function AdminShell(props: AdminShellProps) {
       ) : null}
 
       {/* Main Layout */}
-      <div className="flex">
+      <div className="flex min-w-0">
         {/* Sidebar - Desktop only */}
-        <aside className="hidden lg:flex w-56 flex-col border-r border-border bg-card/50 min-h-[calc(100vh-3.5rem)]">
+        <aside className="hidden lg:flex w-56 shrink-0 flex-col border-r border-border bg-card/50 min-h-[calc(100vh-3.5rem)]">
           <div className="sticky top-14 p-4">
             <SidebarNav />
           </div>
         </aside>
 
         {/* Main Content */}
-        <main className="flex-1 p-6">
-          {props.children}
+        <main className="flex-1 min-w-0 p-4 sm:p-6 overflow-x-hidden">
+          <div className="max-w-full min-w-0">
+            {props.children}
+          </div>
         </main>
       </div>
     </div>

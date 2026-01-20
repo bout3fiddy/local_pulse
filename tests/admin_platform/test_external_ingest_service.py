@@ -30,6 +30,19 @@ class _FinOpsStub:
         )
 
 
+class _FinOpsBackfillStub:
+    async def run_daily_ingest(self, day: dt.date) -> FinOpsIngestResult:
+        raise AssertionError("run_daily_ingest should not be called for smart backfill")
+
+    async def run_smart_backfill(self) -> FinOpsIngestResult:
+        return FinOpsIngestResult(
+            day=dt.date(2025, 12, 17),
+            gcp_cost_rows=9,
+            openrouter_usage_rows=8,
+            finance_cost_rows=7,
+        )
+
+
 class _GaStub:
     async def run_daily_ingest(self, day: dt.date) -> Ga4IngestResult:
         return Ga4IngestResult(day=day, acquisition_rows=7, geo_rows=8)
@@ -82,3 +95,20 @@ async def test_external_ingest_handles_partial_failures() -> None:
     assert result.finance_cost_rows == 6
     assert result.ga_acquisition_rows == 0
     assert result.ga_geo_rows == 0
+
+
+@pytest.mark.asyncio
+async def test_external_ingest_smart_backfill_when_day_none() -> None:
+    service = ExternalIngestService(
+        MagicMock(),
+        sentry_service=_SentryStub(),
+        finops_service=_FinOpsBackfillStub(),
+        ga_service=_GaStub(),
+    )
+
+    result = await service.run_external_ingests(None)
+
+    assert result.day == dt.date(2025, 12, 17)
+    assert result.gcp_cost_rows == 9
+    assert result.openrouter_usage_rows == 8
+    assert result.finance_cost_rows == 7

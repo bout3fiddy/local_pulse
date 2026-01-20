@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import CardLink from '@/components/CardLink';
+import InfoSection from '@/components/InfoSection';
 import LineChart from '@/components/LineChart';
 import MetricCard from '@/components/MetricCard';
 import PageHeader from '@/components/PageHeader';
@@ -128,12 +129,11 @@ export default function OverviewPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Overview"
-        subtitle="Core health metrics and the freshest signals from user activity."
+        subtitle="A snapshot of your product's vital signs. These metrics give you a quick pulse check on user activity, search quality, reliability, and costs."
         actions={
           <>
             <SyncStatus />
             <RangeSelector
-              label="Window"
               value={range}
               options={DASHBOARD_RANGE_OPTIONS}
               onChange={setRange}
@@ -157,74 +157,78 @@ export default function OverviewPage() {
         />
       ) : (
         <>
+          <InfoSection title="Key Metrics">
+            These are your product's vital signs. <strong>DAU/MAU</strong> measure user activity. <strong>Retention</strong> shows how many users come back. <strong>Session metrics</strong> indicate engagement depth. <strong>Errors</strong> and <strong>costs</strong> track operational health. Click any card to dive deeper.
+          </InfoSection>
+
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
             <MetricCard
               label="DAU"
               value={formatCompactNumber(latestDau)}
-              meta={latestDay}
+              meta="Daily active users"
               tone="primary"
               linkTo="/engagement"
             />
             <MetricCard
               label={mauLabel}
               value={formatCompactNumber(overviewState.data.mau)}
-              meta={mauMeta}
+              meta={`Unique users (${range}d)`}
               tone="blue"
               linkTo="/engagement"
             />
             <MetricCard
               label="D7 Retention"
               value={formatPercentRatio(overviewState.data.retention_d7)}
-              meta="Cohort average"
+              meta="Users returning after 7 days"
               tone="green"
               linkTo="/retention"
             />
             <MetricCard
               label="Churn (7D)"
               value={formatCompactNumber(overviewState.data.churned_users)}
-              meta="Users inactive this week"
+              meta="Users gone silent (7d)"
               tone="red"
               linkTo="/retention"
             />
             <MetricCard
               label="Search Satisfaction"
               value={latestSatisfaction.toFixed(2)}
-              meta="Avg score (latest day)"
+              meta="How happy are searchers"
               tone="cyan"
               linkTo="/search-quality"
             />
             <MetricCard
-              label="Avg Session Length"
+              label="Avg Session"
               value={avgSessionMinutes.toFixed(1)}
-              meta="Minutes (latest day)"
+              meta="Minutes per visit"
               tone="blue"
               linkTo="/engagement"
             />
             <MetricCard
               label="Actions / Session"
               value={actionsPerSession.toFixed(1)}
-              meta="Latest day"
+              meta="Clicks per visit"
               tone="primary"
               linkTo="/engagement"
             />
             <MetricCard
               label="Errors / Day"
               value={formatCompactNumber(latestErrors)}
-              meta="Latest day"
+              meta="Sentry error events"
               tone="red"
               linkTo="/reliability"
             />
             <MetricCard
               label="Cost / Day"
               value={formatCurrency(latestCost)}
-              meta="Latest day"
+              meta="Daily infrastructure spend"
               tone="cyan"
               linkTo="/costs"
             />
             <MetricCard
               label="Cost / DAU"
               value={formatCurrency(latestCostPerDau)}
-              meta="Latest day"
+              meta="Spend per active user"
               tone="blue"
               linkTo="/costs"
             />
@@ -235,7 +239,7 @@ export default function OverviewPage() {
               <CardHeader>
                 <div>
                   <CardTitle>Daily Active Users</CardTitle>
-                  <CardDescription>Rolling {range} days</CardDescription>
+                  <CardDescription>Unique users who performed any action each day. A rising trend indicates growing adoption.</CardDescription>
                 </div>
                 <CardLink to="/engagement" />
               </CardHeader>
@@ -247,7 +251,7 @@ export default function OverviewPage() {
               <CardHeader>
                 <div>
                   <CardTitle>Search Volume</CardTitle>
-                  <CardDescription>Searches per day</CardDescription>
+                  <CardDescription>Total searches per day. High volume with low satisfaction may indicate content gaps.</CardDescription>
                 </div>
                 <CardLink to="/search-quality" />
               </CardHeader>
@@ -265,7 +269,7 @@ export default function OverviewPage() {
               <CardHeader>
                 <div>
                   <CardTitle>Actions per Session</CardTitle>
-                  <CardDescription>Session depth trend</CardDescription>
+                  <CardDescription>Average clicks/interactions per visit. Higher values suggest users are exploring more content.</CardDescription>
                 </div>
                 <CardLink to="/engagement" />
               </CardHeader>
@@ -283,7 +287,7 @@ export default function OverviewPage() {
               <CardHeader>
                 <div>
                   <CardTitle>Search Satisfaction</CardTitle>
-                  <CardDescription>Avg score per search</CardDescription>
+                  <CardDescription>How well search results meet user intent (0-1 scale). Based on click-through and dwell time signals.</CardDescription>
                 </div>
                 <CardLink to="/search-quality" />
               </CardHeader>
@@ -306,7 +310,7 @@ export default function OverviewPage() {
           <CardHeader>
             <div>
               <CardTitle>Top Queries</CardTitle>
-              <CardDescription>Most searched</CardDescription>
+              <CardDescription>Most frequently searched terms. Use this to understand what users are looking for and identify content opportunities.</CardDescription>
             </div>
             <CardLink to="/search-quality" />
           </CardHeader>
@@ -359,7 +363,7 @@ export default function OverviewPage() {
           <CardHeader>
             <div>
               <CardTitle>Top Posters</CardTitle>
-              <CardDescription>Weekly highlights</CardDescription>
+              <CardDescription>Content ranked by views this week. High views with low likes may indicate clickbait or mismatched expectations.</CardDescription>
             </div>
             <CardLink to="/content" />
           </CardHeader>

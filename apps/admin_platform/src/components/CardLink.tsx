@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 
 interface CardLinkProps {
   to: string;
@@ -8,12 +9,11 @@ interface CardLinkProps {
 
 export default function CardLink({ to, label = 'View more' }: CardLinkProps) {
   return (
-    <Link
-      to={to}
-      className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
-    >
-      {label}
-      <ArrowRight className="size-3" />
-    </Link>
+    <Button variant="ghost" size="sm" asChild className="group gap-1.5 text-muted-foreground hover:text-foreground">
+      <Link to={to}>
+        {label}
+        <ArrowRight className="size-3.5 transition-transform duration-150 group-hover:translate-x-0.5" />
+      </Link>
+    </Button>
   );
 }

@@ -251,9 +251,10 @@ async def _metric_costs(analytics: AnalyticsReader, params: CostsParams) -> dict
     target_day = _parse_iso_date(
         costs_daily[-1].get("day") if costs_daily else None
     ) or _date_days_ago(1)
-    breakdown, openrouter_usage = await asyncio.gather(
+    breakdown, openrouter_usage, gcp_export_preview = await asyncio.gather(
         analytics.fetch_costs_breakdown(target_day, limit=params.limit),
         analytics.fetch_openrouter_usage(target_day, limit=params.limit),
+        analytics.fetch_gcp_costs_preview(target_day, limit=params.limit),
     )
     openrouter_calls = await analytics.fetch_openrouter_calls(
         start, end, limit=min(params.limit * 4, 200)
@@ -263,6 +264,7 @@ async def _metric_costs(analytics: AnalyticsReader, params: CostsParams) -> dict
         "breakdown": breakdown,
         "openrouter_usage": openrouter_usage,
         "openrouter_calls": openrouter_calls,
+        "gcp_export_preview": gcp_export_preview,
         "latest_day": target_day.isoformat(),
     }
 

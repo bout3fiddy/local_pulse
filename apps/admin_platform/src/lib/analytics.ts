@@ -144,22 +144,34 @@ export interface AnalyticsSummaryResponse {
   top_posters: ContentResponse['top_posters'];
 }
 
+export type SentryIssueLevel = 'fatal' | 'error' | 'warning' | 'info';
+
+export interface SentryIssue {
+  day: string;
+  issue_id: string;
+  project_slug: string;
+  title: string;
+  count: number;
+  first_seen?: string | null;
+  last_seen?: string | null;
+  is_unresolved: boolean;
+  // Enhanced fields for better dashboard UX
+  permalink?: string | null;  // Direct link to issue in Sentry
+  short_id?: string | null;   // Human-readable ID (e.g., PROJECT-123)
+  level?: SentryIssueLevel | null;  // Severity: fatal, error, warning, info
+  culprit?: string | null;    // Function/location causing the error
+  platform?: string | null;   // python, javascript, etc.
+  user_count?: number;        // Number of affected users
+  type?: string | null;       // Issue type: error, csp, etc.
+}
+
 export interface ReliabilityResponse {
   series: {
     day: string;
     error_events_count: number;
     transaction_events_count: number;
   }[];
-  top_issues: {
-    day: string;
-    issue_id: string;
-    project_slug: string;
-    title: string;
-    count: number;
-    first_seen?: string | null;
-    last_seen?: string | null;
-    is_unresolved: boolean;
-  }[];
+  top_issues: SentryIssue[];
   latest_day?: string | null;
   latest_errors: number;
   latest_transactions: number;
@@ -203,6 +215,15 @@ export interface CostsResponse {
     error_message?: string | null;
     poster_id?: string | null;
     run_id?: string | null;
+  }[];
+  gcp_export_preview: {
+    day: string;
+    gcp_service: string;
+    sku: string;
+    project_id: string;
+    cost_usd: number;
+    credits_usd: number;
+    currency: string;
   }[];
   latest_day?: string | null;
 }
@@ -372,4 +393,43 @@ export async function triggerExternalIngest(
 ): Promise<ExternalIngestResponse> {
   const suffix = day ? `?day=${day}` : '';
   return apiPost<ExternalIngestResponse>(`/api/analytics/ingest${suffix}`, getToken());
+}
+
+// Sentry Issue Trace types
+export interface StacktraceFrame {
+  filename: string;
+  function: string;
+  lineno?: number | null;
+  colno?: number | null;
+  context_line?: string | null;
+  pre_context: string[];
+  post_context: string[];
+  in_app: boolean;
+}
+
+export interface ExceptionValue {
+  type: string;
+  value: string;
+  frames: StacktraceFrame[];
+}
+
+export interface SentryIssueTraceResponse {
+  issue_id: string;
+  event_id: string;
+  title: string;
+  message?: string | null;
+  platform?: string | null;
+  timestamp?: string | null;
+  exceptions: ExceptionValue[];
+  tags: Record<string, string>;
+  contexts: Record<string, unknown>;
+}
+
+export async function fetchSentryIssueTrace(
+  issueId: string
+): Promise<SentryIssueTraceResponse> {
+  return apiGet<SentryIssueTraceResponse>(
+    `/api/analytics/sentry/issue/${issueId}/trace`,
+    getToken()
+  );
 }

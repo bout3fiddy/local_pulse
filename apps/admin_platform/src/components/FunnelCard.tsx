@@ -1,5 +1,5 @@
 import FlowText from './FlowText';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
 interface FunnelStep {
   label: string;
@@ -9,6 +9,7 @@ interface FunnelStep {
 
 interface FunnelCardProps {
   title: string;
+  description?: string;
   steps: FunnelStep[];
 }
 
@@ -19,6 +20,9 @@ export default function FunnelCard(props: FunnelCardProps) {
         <CardTitle>
           <FlowText text={props.title} arrowClass="size-4 text-muted-foreground" />
         </CardTitle>
+        {props.description ? (
+          <CardDescription>{props.description}</CardDescription>
+        ) : null}
       </CardHeader>
       <CardContent className="flex flex-col">
         {props.steps.map((step, index) => (

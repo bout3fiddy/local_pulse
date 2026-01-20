@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import InfoSection from '@/components/InfoSection';
 import LineChart from '@/components/LineChart';
 import MetricCard from '@/components/MetricCard';
 import PageHeader from '@/components/PageHeader';
@@ -99,12 +100,11 @@ export default function EngagementPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Engagement"
-        subtitle="Track daily and weekly active users alongside core engagement actions."
+        subtitle="Understand how actively users interact with your product. These metrics reveal whether users find value and keep coming back."
         actions={
           <>
             <SyncStatus />
             <RangeSelector
-              label="Window"
               value={range}
               options={DASHBOARD_RANGE_OPTIONS}
               onChange={setRange}
@@ -128,41 +128,45 @@ export default function EngagementPage() {
         />
       ) : (
         <>
+          <InfoSection title="Understanding Engagement">
+            <strong>DAU</strong> (Daily Active Users) counts unique users per day. <strong>WAU/MAU</strong> expand this to weekly and monthly windows. <strong>Sessions</strong> count distinct visits, while <strong>Actions/Session</strong> measures how deeply users engage during each visit. Higher values generally indicate a stickier product.
+          </InfoSection>
+
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
             <MetricCard
               label="DAU"
               value={formatCompactNumber(latestDau)}
-              meta="Latest day"
+              meta="Daily active users"
               tone="primary"
             />
             <MetricCard
               label="WAU"
               value={formatCompactNumber(latestWau)}
-              meta="Rolling 7 days"
+              meta="Weekly active users"
               tone="cyan"
             />
             <MetricCard
               label={mauLabel}
               value={formatCompactNumber(engagementState.data.mau)}
-              meta={mauMeta}
+              meta="Monthly active users"
               tone="blue"
             />
             <MetricCard
               label="Searches"
               value={formatCompactNumber(totalSearches)}
-              meta={`Total ${range} days`}
+              meta={`Total in ${range} days`}
               tone="green"
             />
             <MetricCard
               label="Sessions"
               value={formatCompactNumber(latestSessions)}
-              meta="Latest day"
+              meta="Visits today"
               tone="cyan"
             />
             <MetricCard
               label="Actions / Session"
               value={latestActionsPerSession.toFixed(1)}
-              meta="Latest day"
+              meta="Avg clicks per visit"
               tone="blue"
             />
           </div>
@@ -171,7 +175,7 @@ export default function EngagementPage() {
             <Card>
               <CardHeader>
                 <CardTitle>DAU Trend</CardTitle>
-                <CardDescription>Daily active users</CardDescription>
+                <CardDescription>Unique users who performed any action each day. Look for weekly patterns and growth trends.</CardDescription>
               </CardHeader>
               <CardContent>
                 <LineChart points={dauPoints} tone="primary" />
@@ -180,7 +184,7 @@ export default function EngagementPage() {
             <Card>
               <CardHeader>
                 <CardTitle>WAU Trend</CardTitle>
-                <CardDescription>7-day rolling</CardDescription>
+                <CardDescription>Rolling 7-day unique users. Smoother than DAU, better for spotting real growth vs noise.</CardDescription>
               </CardHeader>
               <CardContent>
                 <LineChart points={wauPoints} tone="cyan" />
@@ -192,7 +196,7 @@ export default function EngagementPage() {
             <Card>
               <CardHeader>
                 <CardTitle>Search Activity</CardTitle>
-                <CardDescription>Searches per day</CardDescription>
+                <CardDescription>Total searches per day. A core engagement signal - users search when they have intent.</CardDescription>
               </CardHeader>
               <CardContent>
                 <LineChart points={searchPoints} tone="blue" />
@@ -201,7 +205,7 @@ export default function EngagementPage() {
             <Card>
               <CardHeader>
                 <CardTitle>Poster Views</CardTitle>
-                <CardDescription>View volume</CardDescription>
+                <CardDescription>Content consumption volume. Compare with searches to understand browse-to-view conversion.</CardDescription>
               </CardHeader>
               <CardContent>
                 <LineChart points={viewPoints} tone="green" />
@@ -213,7 +217,7 @@ export default function EngagementPage() {
             <Card>
               <CardHeader>
                 <CardTitle>Sessions per Day</CardTitle>
-                <CardDescription>Daily sessions</CardDescription>
+                <CardDescription>Total visits (a user can have multiple sessions per day). Indicates overall traffic volume.</CardDescription>
               </CardHeader>
               <CardContent>
                 <LineChart points={sessionPoints} tone="cyan" />
@@ -222,7 +226,7 @@ export default function EngagementPage() {
             <Card>
               <CardHeader>
                 <CardTitle>Actions per Session</CardTitle>
-                <CardDescription>Session depth</CardDescription>
+                <CardDescription>Average interactions per visit. Higher values mean users are exploring more before leaving.</CardDescription>
               </CardHeader>
               <CardContent>
                 <LineChart points={actionsPerSessionPoints} tone="blue" />

@@ -65,6 +65,9 @@ class StubAnalyticsReader:
     ) -> list[dict[str, Any]]:
         return []
 
+    async def fetch_gcp_costs_preview(self, day, limit: int = 50) -> list[dict[str, Any]]:
+        return []
+
     async def fetch_ga_acquisition_daily(self, start_date, end_date) -> list[dict[str, Any]]:
         return []
 

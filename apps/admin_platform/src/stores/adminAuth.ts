@@ -141,7 +141,14 @@ export async function signInWithGoogle(): Promise<void> {
 }
 
 export async function signOut(): Promise<void> {
-  if (!authClient) return;
+  // Handle auth bypass mode (no authClient)
+  if (!authClient) {
+    // Clear the bypass session state
+    setState({ session: null, user: null, loading: false, error: null });
+    // Reload to return to login screen
+    window.location.reload();
+    return;
+  }
   await authClient.signOut();
 }
 

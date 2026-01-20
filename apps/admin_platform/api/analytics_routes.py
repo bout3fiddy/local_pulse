@@ -16,6 +16,10 @@ from apps.admin_platform.analytics_platform.services.metrics_registry import (
     MetricNotFoundError,
     run_metric,
 )
+from apps.admin_platform.analytics_platform.services.sentry_ingest_service import (
+    SentryTraceError,
+    fetch_issue_latest_event,
+)
 from apps.admin_platform.analytics_platform.services.sync_service import AnalyticsSyncService
 from apps.admin_platform.analytics_platform.utils.dates import week_start_utc
 from apps.admin_platform.api.auth import require_admin_user
@@ -33,6 +37,7 @@ from apps.admin_platform.models import (
     ContentResponse,
     CostsResponse,
     EngagementResponse,
+    ExceptionValueModel,
     ExternalIngestResponse,
     FunnelResponse,
     MetricRunRequest,
@@ -41,6 +46,8 @@ from apps.admin_platform.models import (
     ReliabilityResponse,
     RetentionResponse,
     SearchQualityResponse,
+    SentryIssueTraceResponse,
+    StacktraceFrameModel,
 )
 from apps.shared.settings import settings
 
@@ -187,6 +194,50 @@ async def get_reliability(
 ) -> ReliabilityResponse:
     data = await run_metric("reliability", {"days": days, "limit": limit}, analytics)
     return ReliabilityResponse(**data)
+
+
+@router.get("/api/analytics/sentry/issue/{issue_id}/trace", response_model=SentryIssueTraceResponse)
+async def get_sentry_issue_trace(
+    issue_id: str,
+    _user: dict = ADMIN_USER_DEP,
+) -> SentryIssueTraceResponse:
+    """Fetch the latest event trace for a Sentry issue."""
+    try:
+        trace = await fetch_issue_latest_event(issue_id)
+    except SentryTraceError as exc:
+        status = exc.status_code or 500
+        raise HTTPException(status_code=status, detail=str(exc)) from exc
+
+    return SentryIssueTraceResponse(
+        issue_id=trace.issue_id,
+        event_id=trace.event_id,
+        title=trace.title,
+        message=trace.message,
+        platform=trace.platform,
+        timestamp=trace.timestamp,
+        exceptions=[
+            ExceptionValueModel(
+                type=exc.type,
+                value=exc.value,
+                frames=[
+                    StacktraceFrameModel(
+                        filename=f.filename,
+                        function=f.function,
+                        lineno=f.lineno,
+                        colno=f.colno,
+                        context_line=f.context_line,
+                        pre_context=f.pre_context,
+                        post_context=f.post_context,
+                        in_app=f.in_app,
+                    )
+                    for f in exc.frames
+                ],
+            )
+            for exc in trace.exceptions
+        ],
+        tags=trace.tags,
+        contexts=trace.contexts,
+    )
 
 
 @router.get("/api/analytics/costs", response_model=CostsResponse)

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import uuid
+from decimal import Decimal
 from typing import Any
 
 import asyncpg
@@ -354,7 +356,14 @@ class AnalyticsQueryService(AnalyticsReader):
                 count,
                 first_seen,
                 last_seen,
-                is_unresolved
+                is_unresolved,
+                permalink,
+                short_id,
+                level,
+                culprit,
+                platform,
+                user_count,
+                type
             FROM ops_sentry_top_issues_daily
             WHERE day = $1
             ORDER BY count DESC
@@ -448,6 +457,38 @@ class AnalyticsQueryService(AnalyticsReader):
             rows = await conn.fetch(query, start_dt, end_dt, limit)
         return [_row_to_dict(row) for row in rows]
 
+    async def fetch_gcp_costs_preview(
+        self, day: dt.date | None, limit: int = 50
+    ) -> list[dict[str, Any]]:
+        query = """
+            SELECT
+                day,
+                gcp_service,
+                sku,
+                project_id,
+                cost_usd,
+                credits_usd
+            FROM finance_gcp_costs_daily
+            WHERE day = $1
+            ORDER BY cost_usd DESC
+            LIMIT $2
+        """
+        async with self._pool.acquire() as conn:
+            target_day = day
+            if target_day is None:
+                target_day = await conn.fetchval("SELECT MAX(day) FROM finance_gcp_costs_daily")
+            if target_day is None:
+                return []
+            rows = await conn.fetch(query, target_day, limit)
+            if not rows and day is not None:
+                fallback_day = await conn.fetchval("SELECT MAX(day) FROM finance_gcp_costs_daily")
+                if fallback_day and fallback_day != target_day:
+                    rows = await conn.fetch(query, fallback_day, limit)
+        results = [_row_to_dict(row) for row in rows]
+        for row in results:
+            row.setdefault("currency", "USD")
+        return results
+
     async def fetch_ga_acquisition_daily(
         self, start_date: dt.date, end_date: dt.date
     ) -> list[dict[str, Any]]:
@@ -519,6 +560,10 @@ def _row_to_dict(row: asyncpg.Record) -> dict[str, Any]:
     for key, value in row.items():
         if isinstance(value, (dt.date, dt.datetime)):
             result[key] = value.isoformat()
+        elif isinstance(value, uuid.UUID):
+            result[key] = str(value)
+        elif isinstance(value, Decimal):
+            result[key] = float(value)
         elif key in {"metadata", "labels"} and isinstance(value, str):
             try:
                 result[key] = json.loads(value)

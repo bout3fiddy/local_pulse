@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import InfoSection from '@/components/InfoSection';
 import MetricCard from '@/components/MetricCard';
 import PageHeader from '@/components/PageHeader';
 import PanelMessage from '@/components/PanelMessage';
@@ -42,33 +43,37 @@ export default function ContentPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Content Performance"
-        subtitle="Which posters are getting attention and how they convert to likes."
+        subtitle="Which content is resonating with users? Track views, likes, and engagement to understand what works."
         actions={<SyncStatus />}
       />
+
+      <InfoSection title="Content Metrics">
+        <strong>Views</strong> count how many times content is seen. <strong>Likes</strong> measure explicit positive feedback. The <strong>Like Rate</strong> (likes/views) indicates content quality - high views with low likes may suggest clickbait or mismatched expectations.
+      </InfoSection>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
         <MetricCard
           label="Total Views"
           value={formatCompactNumber(totalViews)}
-          meta={dayLabel}
+          meta="Content impressions"
           tone="blue"
         />
         <MetricCard
           label="Total Likes"
           value={formatCompactNumber(totalLikes)}
-          meta={dayLabel}
+          meta="Positive signals"
           tone="red"
         />
         <MetricCard
           label="Like Rate"
           value={formatPercentValue(likeRate)}
-          meta="Likes / views"
+          meta="Quality indicator"
           tone="green"
         />
         <MetricCard
           label="Top Poster Views"
           value={formatCompactNumber(maxViewsDisplay)}
-          meta={dayLabel}
+          meta="Most viewed content"
           tone="primary"
         />
       </div>
@@ -76,7 +81,7 @@ export default function ContentPage() {
       <Card>
         <CardHeader>
           <CardTitle>Top Posters</CardTitle>
-          <CardDescription>{dayLabel}</CardDescription>
+          <CardDescription>Content ranked by views. Compare like rates across posters to identify what resonates with your audience.</CardDescription>
         </CardHeader>
         <CardContent>
           {contentState.loading ? (

@@ -22,6 +22,7 @@ class _AnalyticsStub:
         self.fetch_costs_breakdown = AsyncMock(return_value=[])
         self.fetch_openrouter_usage = AsyncMock(return_value=[])
         self.fetch_openrouter_calls = AsyncMock(return_value=[])
+        self.fetch_gcp_costs_preview = AsyncMock(return_value=[])
         self.fetch_ga_acquisition_daily = AsyncMock(
             return_value=[
                 {

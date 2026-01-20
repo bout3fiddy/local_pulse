@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import InfoSection from '@/components/InfoSection';
 import LineChart from '@/components/LineChart';
 import MetricCard from '@/components/MetricCard';
 import PageHeader from '@/components/PageHeader';
@@ -96,12 +97,11 @@ export default function SearchQualityPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Search Quality"
-        subtitle="Zero-result trends and the phrases users are searching for."
+        subtitle="How well does search help users find what they're looking for? These metrics reveal gaps in your content and search relevance."
         actions={
           <>
             <SyncStatus />
             <RangeSelector
-              label="Window"
               value={range}
               options={DASHBOARD_RANGE_OPTIONS}
               onChange={setRange}
@@ -125,41 +125,45 @@ export default function SearchQualityPage() {
         />
       ) : (
         <>
+          <InfoSection title="Search Health Indicators">
+            <strong>Zero-Result Rate</strong> shows how often searches find nothing - high rates mean content gaps. <strong>Satisfaction</strong> measures if users found what they wanted (based on clicks and dwell time). <strong>Repeat Rate</strong> indicates frustration - users re-searching usually means the first results weren't helpful.
+          </InfoSection>
+
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
             <MetricCard
               label="Zero-Result Rate"
               value={formatPercentValue(lastSevenAvg)}
-              meta="7-day average"
+              meta="Searches with no results"
               tone="red"
             />
             <MetricCard
               label="Total Searches"
               value={formatCompactNumber(totalSearches)}
-              meta={`Total ${range} days`}
+              meta={`Volume in ${range} days`}
               tone="blue"
             />
             <MetricCard
               label="Latest Searches"
               value={formatCompactNumber(latestQualityPoint?.total_searches ?? 0)}
-              meta="Most recent day"
+              meta="Today's search volume"
               tone="primary"
             />
             <MetricCard
-              label="Search Satisfaction"
+              label="Satisfaction"
               value={(latestSatisfaction?.satisfaction_score ?? 0).toFixed(2)}
-              meta="Latest day"
+              meta="Did users find it? (0-1)"
               tone="green"
             />
             <MetricCard
               label="Search -> View"
               value={formatPercentRatio(latestQualityPoint?.search_to_view_conversion ?? 0)}
-              meta="Latest day"
+              meta="Searches leading to clicks"
               tone="cyan"
             />
             <MetricCard
               label="Repeat Rate"
               value={formatPercentRatio(latestQualityPoint?.search_repeats_rate ?? 0)}
-              meta="Latest day"
+              meta="Same query within 10min"
               tone="blue"
             />
           </div>
@@ -168,7 +172,7 @@ export default function SearchQualityPage() {
             <Card>
               <CardHeader>
                 <CardTitle>Zero-Result Rate</CardTitle>
-                <CardDescription>Percent of searches with no results</CardDescription>
+                <CardDescription>Percentage of searches returning nothing. Spikes may indicate new content needs or indexing issues.</CardDescription>
               </CardHeader>
               <CardContent>
                 <LineChart points={zeroRatePoints} tone="red" />
@@ -177,7 +181,7 @@ export default function SearchQualityPage() {
             <Card>
               <CardHeader>
                 <CardTitle>Search Volume</CardTitle>
-                <CardDescription>Searches per day</CardDescription>
+                <CardDescription>Total searches per day. High volume is good - it means users trust search to find content.</CardDescription>
               </CardHeader>
               <CardContent>
                 <LineChart points={searchPoints} tone="blue" />
@@ -189,7 +193,7 @@ export default function SearchQualityPage() {
             <Card>
               <CardHeader>
                 <CardTitle>Search Satisfaction</CardTitle>
-                <CardDescription>Avg score per search</CardDescription>
+                <CardDescription>Composite score (0-1) based on whether users clicked results and stayed on the page. Higher is better.</CardDescription>
               </CardHeader>
               <CardContent>
                 <LineChart points={satisfactionPoints} tone="green" />
@@ -197,8 +201,8 @@ export default function SearchQualityPage() {
             </Card>
             <Card>
               <CardHeader>
-                <CardTitle>Search -&gt; View Conversion</CardTitle>
-                <CardDescription>Percent of searches leading to a view</CardDescription>
+                <CardTitle>Search to View Conversion</CardTitle>
+                <CardDescription>How often a search leads to viewing content. Low rates suggest results aren't compelling or relevant.</CardDescription>
               </CardHeader>
               <CardContent>
                 <LineChart points={conversionPoints} tone="cyan" />
@@ -210,7 +214,7 @@ export default function SearchQualityPage() {
             <Card>
               <CardHeader>
                 <CardTitle>Search Repeat Rate</CardTitle>
-                <CardDescription>Repeated queries within 10 minutes</CardDescription>
+                <CardDescription>Users re-searching within 10 minutes. High rates indicate frustration - the first results didn't help.</CardDescription>
               </CardHeader>
               <CardContent>
                 <LineChart points={repeatPoints} tone="blue" />
@@ -219,7 +223,7 @@ export default function SearchQualityPage() {
             <Card>
               <CardHeader>
                 <CardTitle>Time to First View (p50)</CardTitle>
-                <CardDescription>Seconds from search to first view</CardDescription>
+                <CardDescription>Median seconds until a user clicks a result. Faster is better - users shouldn't have to scan long.</CardDescription>
               </CardHeader>
               <CardContent>
                 <LineChart
@@ -238,7 +242,7 @@ export default function SearchQualityPage() {
       <Card>
         <CardHeader>
           <CardTitle>Top Queries</CardTitle>
-          <CardDescription>Ranked by volume</CardDescription>
+          <CardDescription>Most searched terms ranked by volume. Use this to understand user intent and identify content gaps. Queries with high volume but low satisfaction need attention.</CardDescription>
         </CardHeader>
         <CardContent>
           {qualityState.loading ? (

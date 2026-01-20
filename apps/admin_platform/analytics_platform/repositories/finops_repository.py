@@ -202,6 +202,12 @@ class FinOpsRepository:
                 )
         return usage_rows
 
+    async def fetch_gcp_cost_days(self) -> set[dt.date]:
+        query = "SELECT DISTINCT day FROM finance_gcp_costs_daily"
+        async with self._pool.acquire() as conn:
+            rows = await conn.fetch(query)
+        return {row["day"] for row in rows if row.get("day")}
+
     async def upsert_openrouter_usage(self, rows: list[OpenRouterUsageRow]) -> int:
         if not rows:
             return 0
