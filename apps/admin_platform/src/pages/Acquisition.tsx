@@ -1,4 +1,4 @@
-import { For, createMemo, createResource, createSignal, Show } from 'solid-js';
+import { useMemo, useState } from 'react';
 import LineChart from '@/components/LineChart';
 import MetricCard from '@/components/MetricCard';
 import PageHeader from '@/components/PageHeader';
@@ -6,59 +6,64 @@ import PanelMessage from '@/components/PanelMessage';
 import RangeSelector from '@/components/RangeSelector';
 import SyncStatus from '@/components/SyncStatus';
 import LoadingBlock from '@/components/LoadingBlock';
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { fetchAcquisition } from '@/lib/analytics';
-import { analyticsSyncState } from '@/stores/analyticsSync';
+import { useAsyncResource } from '@/lib/useAsyncResource';
+import { useAnalyticsSync } from '@/stores/analyticsSync';
 import { DASHBOARD_RANGE_OPTIONS } from '@/constants/ranges';
 import { formatDayLabel, formatFullDate } from '@/utils/date';
 import { formatError } from '@/utils/errors';
 import { formatCompactNumber, formatPercentRatio } from '@/utils/format';
 
 export default function AcquisitionPage() {
-  const [range, setRange] = createSignal(30);
-  const sync = analyticsSyncState();
-  const [acquisition] = createResource(
-    () => ({ days: range(), sync: sync.syncKey() }),
-    ({ days }) => fetchAcquisition(days)
+  const [range, setRange] = useState(30);
+  const sync = useAnalyticsSync();
+  const acquisitionState = useAsyncResource(() => fetchAcquisition(range), [range, sync.syncKey]);
+
+  const series = useMemo(() => acquisitionState.data?.series ?? [], [acquisitionState.data]);
+  const topChannels = useMemo(
+    () => acquisitionState.data?.top_channels ?? [],
+    [acquisitionState.data]
+  );
+  const geoDevice = useMemo(
+    () => acquisitionState.data?.geo_device ?? [],
+    [acquisitionState.data]
   );
 
-  const series = createMemo(() => acquisition()?.series ?? []);
-  const topChannels = createMemo(() => acquisition()?.top_channels ?? []);
-  const geoDevice = createMemo(() => acquisition()?.geo_device ?? []);
-
-  const sessionPoints = createMemo(() =>
-    series().map((point) => ({
-      label: formatDayLabel(point.day),
-      value: point.sessions ?? 0,
-    }))
+  const sessionPoints = useMemo(
+    () =>
+      series.map((point) => ({
+        label: formatDayLabel(point.day),
+        value: point.sessions ?? 0,
+      })),
+    [series]
   );
-  const engagementPoints = createMemo(() =>
-    series().map((point) => ({
-      label: formatDayLabel(point.day),
-      value: point.sessions ? (point.engaged_sessions ?? 0) / point.sessions : 0,
-    }))
+  const engagementPoints = useMemo(
+    () =>
+      series.map((point) => ({
+        label: formatDayLabel(point.day),
+        value: point.sessions ? (point.engaged_sessions ?? 0) / point.sessions : 0,
+      })),
+    [series]
   );
 
-  const latest = createMemo(() => {
-    const list = series();
-    return list.length ? list[list.length - 1] : null;
-  });
-  const latestDay = createMemo(() => {
-    const list = series();
-    return list.length ? formatFullDate(list[list.length - 1].day) : 'No data';
-  });
-  const latestEngagementRate = createMemo(() => {
-    const row = latest();
-    if (!row || !row.sessions) return 0;
-    return (row.engaged_sessions ?? 0) / row.sessions;
-  });
-  const avgSessionMinutes = createMemo(() => {
-    const row = latest();
-    const duration = row?.avg_session_duration ?? 0;
+  const latest = useMemo(() => {
+    return series.length ? series[series.length - 1] : null;
+  }, [series]);
+  const latestDay = useMemo(() => {
+    return series.length ? formatFullDate(series[series.length - 1].day) : 'No data';
+  }, [series]);
+  const latestEngagementRate = useMemo(() => {
+    if (!latest || !latest.sessions) return 0;
+    return (latest.engaged_sessions ?? 0) / latest.sessions;
+  }, [latest]);
+  const avgSessionMinutes = useMemo(() => {
+    const duration = latest?.avg_session_duration ?? 0;
     return duration / 60;
-  });
+  }, [latest]);
 
   return (
-    <div class="admin-grid">
+    <div className="flex flex-col gap-6">
       <PageHeader
         title="Acquisition"
         subtitle="Track channel performance and engagement quality from GA4."
@@ -67,151 +72,150 @@ export default function AcquisitionPage() {
             <SyncStatus />
             <RangeSelector
               label="Window"
-              value={range()}
+              value={range}
               options={DASHBOARD_RANGE_OPTIONS}
-              onChange={(value) => setRange(value)}
+              onChange={setRange}
             />
           </>
         }
       />
 
-      <Show when={!acquisition.loading} fallback={<LoadingBlock />}>
-        <Show
-          when={!acquisition.error}
-          fallback={
-            <PanelMessage
-              title="Acquisition unavailable"
-              message={formatError(acquisition.error)}
-              tone="warn"
+      {acquisitionState.loading ? (
+        <LoadingBlock />
+      ) : acquisitionState.error ? (
+        <PanelMessage
+          title="Acquisition unavailable"
+          message={formatError(acquisitionState.error)}
+          tone="warn"
+        />
+      ) : series.length ? (
+        <>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-4">
+            <MetricCard
+              label="Sessions"
+              value={formatCompactNumber(latest?.sessions ?? 0)}
+              meta={latestDay}
+              tone="blue"
             />
-          }
-        >
-          <Show
-            when={series().length}
-            fallback={
-              <PanelMessage
-                title="No GA4 data yet"
-                message="Run sync to populate acquisition metrics."
-              />
-            }
-          >
-            <div class="admin-kpi-grid">
-              <MetricCard
-                label="Sessions"
-                value={formatCompactNumber(latest()?.sessions ?? 0)}
-                meta={latestDay()}
-                tone="blue"
-              />
-              <MetricCard
-                label="Active Users"
-                value={formatCompactNumber(latest()?.active_users ?? 0)}
-                meta="Latest day"
-                tone="primary"
-              />
-              <MetricCard
-                label="New Users"
-                value={formatCompactNumber(latest()?.new_users ?? 0)}
-                meta="Latest day"
-                tone="green"
-              />
-              <MetricCard
-                label="Engagement Rate"
-                value={formatPercentRatio(latestEngagementRate())}
-                meta="Latest day"
-                tone="cyan"
-              />
-              <MetricCard
-                label="Avg Session"
-                value={`${avgSessionMinutes().toFixed(1)} min`}
-                meta="Latest day"
-                tone="blue"
-              />
-            </div>
+            <MetricCard
+              label="Active Users"
+              value={formatCompactNumber(latest?.active_users ?? 0)}
+              meta="Latest day"
+              tone="primary"
+            />
+            <MetricCard
+              label="New Users"
+              value={formatCompactNumber(latest?.new_users ?? 0)}
+              meta="Latest day"
+              tone="green"
+            />
+            <MetricCard
+              label="Engagement Rate"
+              value={formatPercentRatio(latestEngagementRate)}
+              meta="Latest day"
+              tone="cyan"
+            />
+            <MetricCard
+              label="Avg Session"
+              value={`${avgSessionMinutes.toFixed(1)} min`}
+              meta="Latest day"
+              tone="blue"
+            />
+          </div>
 
-            <div class="admin-panel-grid">
-              <div class="panel-card">
-                <div class="panel-header">
-                  <h3 class="panel-title">Sessions by Day</h3>
-                  <span class="panel-meta">Rolling {range()} days</span>
-                </div>
-                <LineChart points={sessionPoints()} tone="blue" />
-              </div>
-              <div class="panel-card">
-                <div class="panel-header">
-                  <h3 class="panel-title">Engagement Rate</h3>
-                  <span class="panel-meta">Engaged sessions / sessions</span>
-                </div>
-                <LineChart points={engagementPoints()} tone="green" />
-              </div>
-            </div>
+          <div className="grid gap-4 md:grid-cols-2">
+            <Card>
+              <CardHeader>
+                <CardTitle>Sessions by Day</CardTitle>
+                <CardDescription>Rolling {range} days</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <LineChart points={sessionPoints} tone="blue" />
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle>Engagement Rate</CardTitle>
+                <CardDescription>Engaged sessions / sessions</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <LineChart points={engagementPoints} tone="green" />
+              </CardContent>
+            </Card>
+          </div>
 
-            <div class="admin-panel-grid">
-              <div class="panel-card">
-                <div class="panel-header">
-                  <h3 class="panel-title">Top Channels</h3>
-                  <span class="panel-meta">Latest day</span>
-                </div>
-                <table class="table">
-                  <thead>
-                    <tr>
-                      <th>Source</th>
-                      <th>Medium</th>
-                      <th>Campaign</th>
-                      <th>Sessions</th>
-                      <th>Engagement</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <For each={topChannels()}>
-                      {(row) => (
-                        <tr>
-                          <td class="table-code">{row.source}</td>
-                          <td>{row.medium}</td>
-                          <td>{row.campaign}</td>
-                          <td>{formatCompactNumber(row.sessions)}</td>
-                          <td>
+          <div className="grid gap-4 md:grid-cols-2">
+            <Card>
+              <CardHeader>
+                <CardTitle>Top Channels</CardTitle>
+                <CardDescription>Latest day</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-border">
+                        <th className="text-left py-2 px-1 font-medium text-muted-foreground">Source</th>
+                        <th className="text-left py-2 px-1 font-medium text-muted-foreground">Medium</th>
+                        <th className="text-left py-2 px-1 font-medium text-muted-foreground">Campaign</th>
+                        <th className="text-right py-2 px-1 font-medium text-muted-foreground">Sessions</th>
+                        <th className="text-right py-2 px-1 font-medium text-muted-foreground">Engagement</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {topChannels.map((row, index) => (
+                        <tr key={`${row.source}-${row.medium}-${row.campaign}-${index}`} className="border-b border-border last:border-0">
+                          <td className="py-2 px-1 font-mono text-xs text-foreground">{row.source}</td>
+                          <td className="py-2 px-1 text-foreground">{row.medium}</td>
+                          <td className="py-2 px-1 text-foreground">{row.campaign}</td>
+                          <td className="text-right py-2 px-1 font-mono text-foreground">{formatCompactNumber(row.sessions)}</td>
+                          <td className="text-right py-2 px-1 font-mono text-foreground">
                             {formatPercentRatio(
                               row.sessions ? row.engaged_sessions / row.sessions : 0
                             )}
                           </td>
                         </tr>
-                      )}
-                    </For>
-                  </tbody>
-                </table>
-              </div>
-              <div class="panel-card">
-                <div class="panel-header">
-                  <h3 class="panel-title">Geo + Device</h3>
-                  <span class="panel-meta">Latest day</span>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
-                <table class="table">
-                  <thead>
-                    <tr>
-                      <th>Country</th>
-                      <th>Region</th>
-                      <th>Device</th>
-                      <th>Sessions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <For each={geoDevice()}>
-                      {(row) => (
-                        <tr>
-                          <td class="table-code">{row.country}</td>
-                          <td>{row.region}</td>
-                          <td>{row.device_category}</td>
-                          <td>{formatCompactNumber(row.sessions)}</td>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle>Geo + Device</CardTitle>
+                <CardDescription>Latest day</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-border">
+                        <th className="text-left py-2 px-1 font-medium text-muted-foreground">Country</th>
+                        <th className="text-left py-2 px-1 font-medium text-muted-foreground">Region</th>
+                        <th className="text-left py-2 px-1 font-medium text-muted-foreground">Device</th>
+                        <th className="text-right py-2 px-1 font-medium text-muted-foreground">Sessions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {geoDevice.map((row, index) => (
+                        <tr key={`${row.country}-${row.region}-${row.device_category}-${index}`} className="border-b border-border last:border-0">
+                          <td className="py-2 px-1 font-mono text-xs text-foreground">{row.country}</td>
+                          <td className="py-2 px-1 text-foreground">{row.region}</td>
+                          <td className="py-2 px-1 text-foreground">{row.device_category}</td>
+                          <td className="text-right py-2 px-1 font-mono text-foreground">{formatCompactNumber(row.sessions)}</td>
                         </tr>
-                      )}
-                    </For>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </Show>
-        </Show>
-      </Show>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        </>
+      ) : (
+        <PanelMessage title="No GA4 data yet" message="Run sync to populate acquisition metrics." />
+      )}
     </div>
   );
 }

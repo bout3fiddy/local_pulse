@@ -1,11 +1,11 @@
-import { For, Show } from 'solid-js';
+import { useMemo } from 'react';
 import ArrowRight from './icons/ArrowRight';
 
 interface FlowTextProps {
-  /** Text containing "->" separators to be replaced with arrow icons */
+  /** Text containing "->" separators to be replaced by arrow icons */
   text: string;
   /** CSS class for the container */
-  class?: string;
+  className?: string;
   /** CSS class for arrow icons */
   arrowClass?: string;
 }
@@ -15,20 +15,18 @@ interface FlowTextProps {
  * Example: "Search -> View -> Like" becomes "Search → View → Like" with proper icons
  */
 export default function FlowText(props: FlowTextProps) {
-  const segments = () => props.text.split(/\s*->\s*/);
+  const segments = useMemo(() => props.text.split(/\s*->\s*/), [props.text]);
 
   return (
-    <span class={`inline-flex items-center gap-1.5 ${props.class ?? ''}`}>
-      <For each={segments()}>
-        {(segment, index) => (
-          <>
-            <span>{segment}</span>
-            <Show when={index() < segments().length - 1}>
-              <ArrowRight class={props.arrowClass ?? 'size-3.5 text-fg-tertiary flex-shrink-0'} />
-            </Show>
-          </>
-        )}
-      </For>
+    <span className={`inline-flex items-center gap-1.5 ${props.className ?? ''}`.trim()}>
+      {segments.map((segment, index) => (
+        <span key={`${segment}-${index}`} className="inline-flex items-center gap-1.5">
+          <span>{segment}</span>
+          {index < segments.length - 1 ? (
+            <ArrowRight className={props.arrowClass ?? 'size-3.5 text-fg-tertiary flex-shrink-0'} />
+          ) : null}
+        </span>
+      ))}
     </span>
   );
 }

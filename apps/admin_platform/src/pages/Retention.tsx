@@ -1,72 +1,72 @@
-import { For, createMemo, createResource, createSignal, Show } from 'solid-js';
-import LineChart from '@/components/LineChart';
+import { useMemo, useState } from 'react';
 import MetricCard from '@/components/MetricCard';
 import PageHeader from '@/components/PageHeader';
 import PanelMessage from '@/components/PanelMessage';
 import RangeSelector from '@/components/RangeSelector';
 import SyncStatus from '@/components/SyncStatus';
 import LoadingBlock from '@/components/LoadingBlock';
+import RetentionCurveChart from '@/components/RetentionCurveChart';
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { fetchChurn, fetchChurnBreakdown, fetchRetention } from '@/lib/analytics';
-import { analyticsSyncState } from '@/stores/analyticsSync';
+import { useAsyncResource } from '@/lib/useAsyncResource';
+import { useAnalyticsSync } from '@/stores/analyticsSync';
 import { DASHBOARD_RANGE_OPTIONS } from '@/constants/ranges';
-import { formatDayLabel } from '@/utils/date';
 import { formatError } from '@/utils/errors';
 import { formatCompactNumber, formatPercentRatio, formatPercentValue } from '@/utils/format';
+import { cn } from '@/lib/utils';
 
 export default function RetentionPage() {
-  const [range, setRange] = createSignal(30);
-  const [churnWindow, setChurnWindow] = createSignal(7);
-  const sync = analyticsSyncState();
-  const [retention] = createResource(
-    () => ({ days: range(), sync: sync.syncKey() }),
-    ({ days }) => fetchRetention(days)
-  );
-  const [churn] = createResource(
-    () => ({ window: churnWindow(), sync: sync.syncKey() }),
-    ({ window }) => fetchChurn(window)
-  );
-  const [churnBreakdown] = createResource(
-    () => ({ window: churnWindow(), sync: sync.syncKey() }),
-    ({ window }) => fetchChurnBreakdown(window)
+  const [range, setRange] = useState(30);
+  const [churnWindow, setChurnWindow] = useState(7);
+  const sync = useAnalyticsSync();
+
+  const retentionState = useAsyncResource(() => fetchRetention(range), [range, sync.syncKey]);
+  const churnState = useAsyncResource(() => fetchChurn(churnWindow), [churnWindow, sync.syncKey]);
+  const churnBreakdownState = useAsyncResource(
+    () => fetchChurnBreakdown(churnWindow),
+    [churnWindow, sync.syncKey]
   );
 
-  const cohorts = createMemo(() => retention()?.cohorts ?? []);
-  const churnedUsers = createMemo(() => churn()?.churned_users ?? 0);
-  const churnBreakdownRows = createMemo(() => churnBreakdown()?.breakdown ?? []);
+  const cohorts = useMemo(() => retentionState.data?.cohorts ?? [], [retentionState.data]);
+  const churnedUsers = churnState.data?.churned_users ?? 0;
+  const churnBreakdownRows = useMemo(
+    () => churnBreakdownState.data?.breakdown ?? [],
+    [churnBreakdownState.data]
+  );
 
   const churnWindowOptions = [
     { label: '7d', value: 7 },
     { label: '14d', value: 14 },
   ];
 
-  const d7Series = createMemo(() =>
-    cohorts().map((row) => {
-      const size = row.cohort_size ?? 0;
-      const retained = row.d7 ?? 0;
-      const ratio = size ? (retained / size) * 100 : 0;
-      return { label: formatDayLabel(row.cohort_day), value: ratio };
-    })
-  );
+  const avgD7 = useMemo(() => {
+    if (!cohorts.length) return 0;
+    const sum = cohorts.reduce((acc, row) => {
+      if (!row.cohort_size) return acc;
+      return acc + (row.d7 ?? 0) / row.cohort_size;
+    }, 0);
+    return (sum / cohorts.length) * 100;
+  }, [cohorts]);
 
-  const avgD7 = createMemo(() => {
-    const series = d7Series();
-    if (!series.length) return 0;
-    const sum = series.reduce((acc, point) => acc + point.value, 0);
-    return sum / series.length;
-  });
-
-  const avgD30 = createMemo(() => {
-    const rows = cohorts();
-    if (!rows.length) return 0;
-    const sum = rows.reduce((acc, row) => {
+  const avgD30 = useMemo(() => {
+    if (!cohorts.length) return 0;
+    const sum = cohorts.reduce((acc, row) => {
       if (!row.cohort_size) return acc;
       return acc + (row.d30 ?? 0) / row.cohort_size;
     }, 0);
-    return sum / rows.length;
-  });
+    return sum / cohorts.length;
+  }, [cohorts]);
 
   return (
-    <div class="admin-grid">
+    <div className="flex flex-col gap-6">
       <PageHeader
         title="Retention & Churn"
         subtitle="How cohorts return over time and how many users drop off."
@@ -75,179 +75,211 @@ export default function RetentionPage() {
             <SyncStatus />
             <RangeSelector
               label="Cohort window"
-              value={range()}
+              value={range}
               options={DASHBOARD_RANGE_OPTIONS}
-              onChange={(value) => setRange(value)}
+              onChange={setRange}
             />
             <RangeSelector
               label="Churn window"
-              value={churnWindow()}
+              value={churnWindow}
               options={churnWindowOptions}
-              onChange={(value) => setChurnWindow(value)}
+              onChange={setChurnWindow}
             />
           </>
         }
       />
 
-      <div class="admin-kpi-grid">
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
         <MetricCard
           label="D7 Retention"
-          value={formatPercentValue(avgD7())}
+          value={formatPercentValue(avgD7)}
           meta="Average cohort"
           tone="green"
         />
         <MetricCard
           label="Churned Users"
-          value={formatCompactNumber(churnedUsers())}
-          meta={`Last ${churnWindow()} days`}
+          value={formatCompactNumber(churnedUsers)}
+          meta={`Last ${churnWindow} days`}
           tone="red"
         />
         <MetricCard
           label="Cohorts"
-          value={formatCompactNumber(cohorts().length)}
+          value={formatCompactNumber(cohorts.length)}
           meta="Window size"
           tone="blue"
         />
         <MetricCard
           label="D30 Retention"
-          value={formatPercentRatio(avgD30())}
+          value={formatPercentRatio(avgD30)}
           meta="Average cohort"
           tone="cyan"
         />
       </div>
-      <Show when={churn.error}>
+
+      {churnState.error ? (
         <PanelMessage
           title="Churn unavailable"
-          message={formatError(churn.error)}
+          message={formatError(churnState.error)}
           tone="warn"
         />
-      </Show>
-      <Show when={churnBreakdown.error}>
+      ) : null}
+      {churnBreakdownState.error ? (
         <PanelMessage
           title="Churn breakdown unavailable"
-          message={formatError(churnBreakdown.error)}
+          message={formatError(churnBreakdownState.error)}
           tone="warn"
         />
-      </Show>
+      ) : null}
 
-      <Show when={!retention.loading} fallback={<LoadingBlock />}>
-        <Show
-          when={!retention.error}
-          fallback={
-            <PanelMessage
-              title="Retention unavailable"
-              message={formatError(retention.error)}
-              tone="warn"
-            />
-          }
-        >
-        <Show
-          when={cohorts().length}
-          fallback={
-            <PanelMessage
-              title="No cohorts yet"
-              message="Retention cohorts will appear once users have multiple days of activity."
-            />
-          }
-        >
-          <div class="admin-panel-grid">
-            <div class="panel-card">
-              <div class="panel-header">
-                <h3 class="panel-title">D7 Retention Trend</h3>
-                <span class="panel-meta">Percent returning after 7 days</span>
-              </div>
-              <LineChart points={d7Series()} tone="green" />
-            </div>
-            <div class="panel-card">
-              <div class="panel-header">
-                <h3 class="panel-title">Cohort Retention</h3>
-                <span class="panel-meta">D1 / D7 / D30</span>
-              </div>
-              <table class="table">
-                <thead>
-                  <tr>
-                    <th>Cohort</th>
-                    <th>Size</th>
-                    <th>D1</th>
-                    <th>D7</th>
-                    <th>D30</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <For each={cohorts()}>
-                    {(row) => (
-                      <tr>
-                        <td class="table-code">{row.cohort_day}</td>
-                        <td>{formatCompactNumber(row.cohort_size)}</td>
-                        <td>
-                          {formatPercentRatio(row.cohort_size ? row.d1 / row.cohort_size : 0)}
-                        </td>
-                        <td>
-                          {formatPercentRatio(row.cohort_size ? row.d7 / row.cohort_size : 0)}
-                        </td>
-                        <td>
-                          {formatPercentRatio(row.cohort_size ? row.d30 / row.cohort_size : 0)}
-                        </td>
-                      </tr>
-                    )}
-                  </For>
-                </tbody>
-              </table>
-            </div>
-          </div>
+      {retentionState.loading ? (
+        <LoadingBlock />
+      ) : retentionState.error ? (
+        <PanelMessage
+          title="Retention unavailable"
+          message={formatError(retentionState.error)}
+          tone="warn"
+        />
+      ) : cohorts.length ? (
+        <>
+          {/* Retention Curves - Full Width */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Retention Curves</CardTitle>
+              <CardDescription>
+                Day 1, Day 7, and Day 30 retention rates by cohort
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <RetentionCurveChart cohorts={cohorts} />
+            </CardContent>
+          </Card>
 
-          <div class="table-card">
-            <div class="panel-header">
-              <h3 class="panel-title">Churn Hotspots</h3>
-              <span class="panel-meta">Last event + route before churn</span>
-            </div>
-            <Show when={!churnBreakdown.loading} fallback={<LoadingBlock />}>
-              <Show
-                when={!churnBreakdown.error}
-                fallback={
-                  <PanelMessage
-                    title="Churn breakdown unavailable"
-                    message={formatError(churnBreakdown.error)}
-                    tone="warn"
-                  />
-                }
-              >
-                <Show
-                  when={churnBreakdownRows().length}
-                  fallback={
-                    <PanelMessage
-                      title="No churn breakdown yet"
-                      message="Churn hotspots will appear after a few days of activity."
-                    />
-                  }
-                >
-                  <table class="table">
-                    <thead>
-                      <tr>
-                        <th>Last Event</th>
-                        <th>Route</th>
-                        <th>Users</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <For each={churnBreakdownRows()}>
-                        {(row) => (
-                          <tr>
-                            <td class="table-code">{row.last_event_name}</td>
-                            <td class="table-code">{row.last_route || '--'}</td>
-                            <td>{formatCompactNumber(row.count_users)}</td>
-                          </tr>
-                        )}
-                      </For>
-                    </tbody>
-                  </table>
-                </Show>
-              </Show>
-            </Show>
-          </div>
-        </Show>
-        </Show>
-      </Show>
+          {/* Cohort Table - Full Width Below */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Cohort Breakdown</CardTitle>
+              <CardDescription>
+                Detailed retention metrics for {cohorts.length} cohorts
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="overflow-x-auto -mx-6 px-6">
+                <Table>
+                  <TableHeader>
+                    <TableRow className="hover:bg-transparent">
+                      <TableHead>Cohort</TableHead>
+                      <TableHead className="text-right">Size</TableHead>
+                      <TableHead className="text-right">D1</TableHead>
+                      <TableHead className="text-right">D7</TableHead>
+                      <TableHead className="text-right">D30</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {cohorts.slice(0, 10).map((row) => {
+                      const d1Rate = row.cohort_size ? (row.d1 / row.cohort_size) * 100 : 0;
+                      const d7Rate = row.cohort_size ? (row.d7 / row.cohort_size) * 100 : 0;
+                      const d30Rate = row.cohort_size ? (row.d30 / row.cohort_size) * 100 : 0;
+
+                      return (
+                        <TableRow key={row.cohort_day}>
+                          <TableCell className="font-mono text-[13px]">
+                            {row.cohort_day}
+                          </TableCell>
+                          <TableCell className="text-right font-mono text-[13px] tabular-nums">
+                            {formatCompactNumber(row.cohort_size)}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <span className={cn(
+                              'font-mono text-[13px] tabular-nums',
+                              d1Rate >= 50 ? 'text-green-600 dark:text-green-400 font-medium' : ''
+                            )}>
+                              {formatPercentRatio(row.cohort_size ? row.d1 / row.cohort_size : 0)}
+                            </span>
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <span className={cn(
+                              'font-mono text-[13px] tabular-nums',
+                              d7Rate >= 30 ? 'text-blue-600 dark:text-blue-400 font-medium' : ''
+                            )}>
+                              {formatPercentRatio(row.cohort_size ? row.d7 / row.cohort_size : 0)}
+                            </span>
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <span className={cn(
+                              'font-mono text-[13px] tabular-nums',
+                              d30Rate >= 20 ? 'text-purple-600 dark:text-purple-400 font-medium' : ''
+                            )}>
+                              {formatPercentRatio(row.cohort_size ? row.d30 / row.cohort_size : 0)}
+                            </span>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Churn Hotspots</CardTitle>
+              <CardDescription>
+                Last event and route before users churned
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {churnBreakdownState.loading ? (
+                <LoadingBlock />
+              ) : churnBreakdownState.error ? (
+                <PanelMessage
+                  title="Churn breakdown unavailable"
+                  message={formatError(churnBreakdownState.error)}
+                  tone="warn"
+                />
+              ) : churnBreakdownRows.length ? (
+                <div className="overflow-x-auto -mx-6 px-6">
+                  <Table>
+                    <TableHeader>
+                      <TableRow className="hover:bg-transparent">
+                        <TableHead>Last Event</TableHead>
+                        <TableHead>Route</TableHead>
+                        <TableHead className="text-right">Users</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {churnBreakdownRows.slice(0, 10).map((row, index) => (
+                        <TableRow key={`${row.last_event_name}-${row.last_route}-${index}`}>
+                          <TableCell>
+                            <code className="text-[12px] bg-muted px-1.5 py-0.5 rounded">
+                              {row.last_event_name}
+                            </code>
+                          </TableCell>
+                          <TableCell className="font-mono text-[12px] text-muted-foreground">
+                            {row.last_route || '--'}
+                          </TableCell>
+                          <TableCell className="text-right font-mono text-[13px] tabular-nums">
+                            {formatCompactNumber(row.count_users)}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground text-center py-6">
+                  No churn patterns detected yet
+                </p>
+              )}
+            </CardContent>
+          </Card>
+        </>
+      ) : (
+        <PanelMessage
+          title="No cohorts yet"
+          message="Retention cohorts will appear once users have multiple days of activity."
+        />
+      )}
     </div>
   );
 }

@@ -1,5 +1,5 @@
-import { For } from 'solid-js';
 import FlowText from './FlowText';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
 interface FunnelStep {
   label: string;
@@ -14,25 +14,30 @@ interface FunnelCardProps {
 
 export default function FunnelCard(props: FunnelCardProps) {
   return (
-    <div class="panel-card">
-      <div class="panel-header">
-        <h3 class="panel-title">
-          <FlowText text={props.title} arrowClass="size-4 text-accent-cyan" />
-        </h3>
-      </div>
-      <div class="flex flex-col gap-1">
-        <For each={props.steps}>
-          {(step) => (
-            <div class="funnel-row">
-              <span class="funnel-step">
-                {step.label}
-                {step.rate && <span class="funnel-rate">{step.rate}</span>}
-              </span>
-              <span class="funnel-value">{step.value}</span>
-            </div>
-          )}
-        </For>
-      </div>
-    </div>
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <FlowText text={props.title} arrowClass="size-4 text-muted-foreground" />
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col">
+        {props.steps.map((step, index) => (
+          <div
+            className="flex items-center justify-between py-2.5 border-t border-border/50 first:border-t-0"
+            key={`${step.label}-${index}`}
+          >
+            <span className="text-sm text-foreground flex items-center gap-2">
+              {step.label}
+              {step.rate ? (
+                <span className="text-xs text-muted-foreground">{step.rate}</span>
+              ) : null}
+            </span>
+            <span className="font-mono text-base font-medium text-foreground tabular-nums">
+              {step.value.toLocaleString()}
+            </span>
+          </div>
+        ))}
+      </CardContent>
+    </Card>
   );
 }

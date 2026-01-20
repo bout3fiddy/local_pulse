@@ -1,162 +1,229 @@
-import type { JSX } from 'solid-js';
-import { For, Show, createMemo, createSignal, onMount } from 'solid-js';
-import { A } from '@solidjs/router';
+import { useEffect, useState, type ReactNode } from 'react';
+import { NavLink, useLocation } from 'react-router-dom';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { signOut } from '@/stores/adminAuth';
-import { analyticsSyncState, initAnalyticsSync } from '@/stores/analyticsSync';
+import { initAnalyticsSync, useAnalyticsSync } from '@/stores/analyticsSync';
+import { useThemeStore, applyTheme, initTheme } from '@/stores/theme';
+import { cn } from '@/lib/utils';
 
 interface AdminShellProps {
-  children?: JSX.Element;
+  children?: ReactNode;
   userEmail: string;
 }
 
-const NAV_TABS = [
-  { href: '/', label: 'Overview', exact: true },
-  { href: '/engagement', label: 'Engagement' },
-  { href: '/search-quality', label: 'Search Quality' },
-  { href: '/content', label: 'Content' },
-  { href: '/funnels', label: 'Funnels' },
-  { href: '/retention', label: 'Retention & Churn' },
-  { href: '/reliability', label: 'Reliability' },
-  { href: '/costs', label: 'Costs' },
-  { href: '/acquisition', label: 'Acquisition' },
+interface NavItem {
+  href: string;
+  label: string;
+  exact?: boolean;
+}
+
+interface NavCategory {
+  title: string;
+  items: NavItem[];
+}
+
+const NAV_CATEGORIES: NavCategory[] = [
+  {
+    title: 'Overview',
+    items: [{ href: '/', label: 'Dashboard', exact: true }],
+  },
+  {
+    title: 'User Metrics',
+    items: [
+      { href: '/engagement', label: 'Engagement' },
+      { href: '/search-quality', label: 'Search Quality' },
+      { href: '/content', label: 'Content' },
+      { href: '/funnels', label: 'Funnels' },
+      { href: '/retention', label: 'Retention & Churn' },
+      { href: '/acquisition', label: 'Acquisition' },
+    ],
+  },
+  {
+    title: 'Platform',
+    items: [
+      { href: '/reliability', label: 'Reliability' },
+      { href: '/costs', label: 'Costs' },
+    ],
+  },
 ];
 
+function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
+  const location = useLocation();
+
+  const isActive = (item: NavItem) =>
+    item.exact ? location.pathname === item.href : location.pathname.startsWith(item.href);
+
+  return (
+    <nav className="flex flex-col gap-6">
+      {NAV_CATEGORIES.map((category) => (
+        <div key={category.title}>
+          <div className="text-[10px] uppercase tracking-widest text-muted-foreground mb-2 px-2">
+            {category.title}
+          </div>
+          <div className="flex flex-col gap-0.5">
+            {category.items.map((item) => {
+              const active = isActive(item);
+              return (
+                <NavLink
+                  key={item.href}
+                  to={item.href}
+                  end={item.exact}
+                  onClick={onNavigate}
+                  className={cn(
+                    'flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm transition-all duration-150',
+                    active
+                      ? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 font-medium'
+                      : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+                  )}
+                >
+                  {item.label}
+                </NavLink>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+    </nav>
+  );
+}
+
+function ThemeToggle() {
+  const { theme, setTheme } = useThemeStore();
+
+  const cycleTheme = () => {
+    const next = theme === 'light' ? 'dark' : theme === 'dark' ? 'system' : 'light';
+    setTheme(next);
+    applyTheme(next);
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={cycleTheme}
+      className="flex items-center justify-center rounded-md p-2 transition-colors hover:bg-muted"
+      title={`Theme: ${theme}`}
+    >
+      {theme === 'light' ? (
+        <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+        </svg>
+      ) : theme === 'dark' ? (
+        <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+        </svg>
+      ) : (
+        <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+          <rect x="2" y="3" width="20" height="14" rx="2" />
+          <path d="M8 21h8M12 17v4" />
+        </svg>
+      )}
+    </button>
+  );
+}
+
 export default function AdminShell(props: AdminShellProps) {
-  const [menuOpen, setMenuOpen] = createSignal(false);
-  const sync = analyticsSyncState();
-  const syncStatus = createMemo(() => sync.status());
+  const [menuOpen, setMenuOpen] = useState(false);
+  const sync = useAnalyticsSync();
+  const syncStatus = sync.status;
 
-  onMount(() => {
+  useEffect(() => {
+    initTheme();
     void initAnalyticsSync();
-  });
+  }, []);
 
-  const toggleMenu = () => setMenuOpen(!menuOpen());
+  const toggleMenu = () => setMenuOpen((open) => !open);
   const closeMenu = () => setMenuOpen(false);
 
   return (
-    <div class="admin-shell">
-      <header class="admin-header">
-        <div class="admin-header-row">
-          <h1 class="admin-title">Analytics Command Center</h1>
-          {/* Mobile menu button */}
-          <button
-            type="button"
-            class="admin-menu-btn"
-            onClick={toggleMenu}
-            aria-label="Toggle menu"
-            aria-expanded={menuOpen()}
-          >
-            <svg
-              class="admin-menu-icon"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
+    <div className="min-h-screen bg-background text-foreground">
+      {/* Top Header Bar */}
+      <header className="sticky top-0 z-40 border-b border-border bg-background">
+        <div className="flex h-14 items-center justify-between px-4 sm:px-6">
+          <div className="flex items-center gap-3">
+            <span className="text-sm font-semibold text-foreground">Analytics</span>
+            <Badge className="border-border text-muted-foreground bg-transparent text-[10px]">
+              v1.0
+            </Badge>
+          </div>
+          <div className="flex items-center gap-2">
+            {sync.syncing ? (
+              <span className="text-xs text-muted-foreground">Syncing...</span>
+            ) : syncStatus?.status === 'failed' ? (
+              <span className="text-xs text-red-500">Sync failed</span>
+            ) : null}
+            <ThemeToggle />
+            <button
+              type="button"
+              className="flex items-center justify-center rounded-md p-2 transition-colors lg:hidden hover:bg-muted"
+              onClick={toggleMenu}
+              aria-label="Toggle menu"
+              aria-expanded={menuOpen}
             >
-              <Show when={!menuOpen()} fallback={<path d="M18 6 6 18M6 6l12 12" />}>
-                <path d="M4 6h16M4 12h16M4 18h16" />
-              </Show>
-            </svg>
-          </button>
+              <svg
+                className="size-5 text-foreground"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                {menuOpen ? (
+                  <path d="M18 6 6 18M6 6l12 12" />
+                ) : (
+                  <path d="M4 6h16M4 12h16M4 18h16" />
+                )}
+              </svg>
+            </button>
+            <div className="hidden lg:flex items-center gap-2 text-xs text-muted-foreground">
+              <span className="font-mono truncate max-w-[160px]">{props.userEmail}</span>
+              <Button variant="ghost" size="sm" type="button" onClick={() => void signOut()}>
+                Sign out
+              </Button>
+            </div>
+          </div>
         </div>
-        <Show when={sync.syncing()}>
-          <div class="admin-sync-banner">
-            Sync in progress — showing last synced data until refresh completes.
-          </div>
-        </Show>
-        <Show when={!sync.syncing() && syncStatus()?.status === 'failed'}>
-          <div class="admin-sync-banner admin-sync-banner--error">
-            Sync failed. {syncStatus()?.error_message ?? 'Check logs for details.'}
-          </div>
-        </Show>
       </header>
 
-      {/* Mobile dropdown menu */}
-      <Show when={menuOpen()}>
-        <div class="admin-mobile-menu">
-          <div class="admin-mobile-menu-section">
-            <div class="admin-mobile-menu-label">Signed in as</div>
-            <div class="admin-mobile-menu-email">{props.userEmail}</div>
+      {/* Mobile Menu */}
+      {menuOpen ? (
+        <div className="fixed inset-x-0 top-14 bottom-0 z-30 overflow-y-auto lg:hidden" style={{ backgroundColor: 'var(--background, #ffffff)' }}>
+          <div className="p-4">
+            <SidebarNav onNavigate={closeMenu} />
           </div>
-          <div class="admin-mobile-menu-divider" />
-          <div class="admin-mobile-menu-section">
-            <div class="admin-category-header">
-              <svg
-                class="admin-category-icon"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <path d="M3 3v18h18" />
-                <path d="m19 9-5 5-4-4-3 3" />
-              </svg>
-              <span>User KPIs</span>
+          <div className="p-4 border-t border-border mt-4">
+            <div className="text-[10px] uppercase tracking-widest text-muted-foreground mb-1">
+              Signed in as
             </div>
-          </div>
-          <div class="admin-mobile-menu-divider" />
-          <button
-            class="admin-mobile-menu-btn"
-            type="button"
-            onClick={() => {
-              closeMenu();
-              void signOut();
-            }}
-          >
-            Sign out
-          </button>
-        </div>
-      </Show>
-
-      <div class="admin-layout">
-        {/* Desktop sidebar - hidden on mobile */}
-        <aside class="admin-sidebar">
-          <div class="admin-user-card">
-            <div class="admin-user-label">Signed in</div>
-            <div class="admin-user-email">{props.userEmail}</div>
-            <button class="admin-button admin-button--ghost" type="button" onClick={() => void signOut()}>
+            <div className="font-mono text-sm text-foreground truncate mb-3">{props.userEmail}</div>
+            <Button
+              variant="ghost"
+              size="sm"
+              type="button"
+              onClick={() => {
+                closeMenu();
+                void signOut();
+              }}
+            >
               Sign out
-            </button>
+            </Button>
           </div>
+        </div>
+      ) : null}
 
-          <div class="admin-category-pane">
-            <div class="admin-category-header">
-              <svg
-                class="admin-category-icon"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <path d="M3 3v18h18" />
-                <path d="m19 9-5 5-4-4-3 3" />
-              </svg>
-              <span>User KPIs</span>
-            </div>
+      {/* Main Layout */}
+      <div className="flex">
+        {/* Sidebar - Desktop only */}
+        <aside className="hidden lg:flex w-56 flex-col border-r border-border bg-card/50 min-h-[calc(100vh-3.5rem)]">
+          <div className="sticky top-14 p-4">
+            <SidebarNav />
           </div>
         </aside>
 
-        <main class="admin-content">
-          <nav class="admin-content-tabs">
-            <For each={NAV_TABS}>
-              {(item) => (
-                <A
-                  href={item.href}
-                  class="admin-tab"
-                  activeClass="admin-tab--active"
-                  end={item.exact}
-                >
-                  {item.label}
-                </A>
-              )}
-            </For>
-          </nav>
+        {/* Main Content */}
+        <main className="flex-1 p-6">
           {props.children}
         </main>
       </div>
