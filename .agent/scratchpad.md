@@ -1,30 +1,49 @@
 # Admin Dashboard Design Review - Scratchpad
 
-## Iteration 4 - Table Components Refactoring (2026-01-20)
+## Iteration 6 - Alert Component Integration (2026-01-20)
 
-### 1. Overview.tsx Tables → shadcn Table components
+### Refactored PanelMessage to use shadcn Alert component:
+- [x] Installed shadcn Alert component via `npx shadcn@latest add alert`
+- [x] Added `warning` variant to Alert for amber/yellow tone
+- [x] Installed `lucide-react` for proper icons (AlertTriangle, AlertCircle, Info)
+- [x] Refactored PanelMessage.tsx to compose shadcn Alert, AlertTitle, AlertDescription
+- [x] Build passes
+- [ ] Commit pending
+
+**Files modified:**
+- `src/components/ui/alert.tsx` (new - shadcn component with custom warning variant)
+- `src/components/PanelMessage.tsx` (refactored to use shadcn Alert)
+- `package.json` (added lucide-react dependency)
+
+---
+
+## Iteration 5 - Table Refactoring Complete (2026-01-20)
+
+### All dashboard tables refactored to shadcn Table components:
+- [x] SearchQuality.tsx - 1 table (Top Queries)
+- [x] Costs.tsx - 2 tables (Cost by Service, OpenRouter Usage)
+- [x] Content.tsx - 1 table (Top Posters)
+- [x] Acquisition.tsx - 2 tables (Top Channels, Geo + Device)
+- [x] TypeScript check passed
+- [x] Committed: 37641eef
+
+**Total: 6 tables across 4 files + 2 tables from Overview.tsx = 8 tables total**
+
+---
+
+## Previous Iterations
+
+### Iteration 4 - Overview.tsx Tables → shadcn Table components (COMPLETED)
 **Files:**
 - `apps/admin_platform/src/pages/Overview.tsx` (UPDATED)
 
 **Changes:**
-- [x] Added import for shadcn Table components (Table, TableBody, TableCell, TableHead, TableHeader, TableRow)
+- [x] Added import for shadcn Table components
 - [x] Refactored "Top Queries" table from native HTML to shadcn Table
 - [x] Refactored "Top Posters" table from native HTML to shadcn Table
 - [x] Preserved inline bar chart visual inside TableCell
 - [x] TypeScript check passed
-
-**Why:**
-- Native `<table>` elements lacked consistent styling
-- shadcn Table provides proper hover states, spacing, and border styling
-- Consistent component usage across the codebase
-
-**Remaining tables to refactor:**
-- [ ] SearchQuality.tsx - has native tables
-- [ ] Costs.tsx - has native tables
-- [ ] Content.tsx - has native tables
-- [ ] Acquisition.tsx - has native tables
-
-**Status: READY_TO_COMMIT**
+- [x] Committed: abe1a862
 
 ---
 
