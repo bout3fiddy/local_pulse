@@ -43,7 +43,8 @@ ARG CODEX_VERSION=latest
 # Install common dev tools.
 # Note: we intentionally do NOT install iptables/ipset or ship a firewall script.
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
-  apt-get update && apt-get install -y --no-install-recommends \
+  apt-get update \
+  && apt-get install -y --no-install-recommends \
     ca-certificates \
     curl \
     less \
@@ -63,6 +64,9 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     fd-find \
     gnupg \
     build-essential \
+    gh \
+    lsof \
+    postgresql-client \
     libasound2t64 \
     libatk-bridge2.0-0 \
     libatk1.0-0 \
@@ -81,6 +85,15 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     libxfixes3 \
     libxkbcommon0 \
     libxrandr2 \
+  && docker_compose_pkg="docker-compose-v2" \
+  && if ! apt-cache show "${docker_compose_pkg}" >/dev/null 2>&1; then docker_compose_pkg="docker-compose-plugin"; fi \
+  && docker_buildx_pkg="" \
+  && if apt-cache show docker-buildx >/dev/null 2>&1; then docker_buildx_pkg="docker-buildx"; \
+     elif apt-cache show docker-buildx-plugin >/dev/null 2>&1; then docker_buildx_pkg="docker-buildx-plugin"; fi \
+  && apt-get install -y --no-install-recommends \
+    docker.io \
+    "${docker_compose_pkg}" \
+    ${docker_buildx_pkg:+${docker_buildx_pkg}} \
   && rm -rf /var/lib/apt/lists/*
 RUN if command -v fdfind >/dev/null 2>&1 && [ ! -e /usr/local/bin/fd ]; then \
     ln -s /usr/bin/fdfind /usr/local/bin/fd; \
@@ -148,27 +161,17 @@ RUN echo '. /etc/profile.d/00-commandhistory.sh' >> /etc/bash.bashrc \
 # Helpful marker for shell prompts / scripts.
 ENV DEVCONTAINER=true
 
-# Homebrew (Linuxbrew) setup.
-ENV HOMEBREW_PREFIX=/home/linuxbrew/.linuxbrew \
-    HOMEBREW_CELLAR=/home/linuxbrew/.linuxbrew/Cellar \
-    HOMEBREW_REPOSITORY=/home/linuxbrew/.linuxbrew/Homebrew \
-    HOMEBREW_NO_ANALYTICS=1 \
-    HOMEBREW_NO_ENV_HINTS=1
-
 # Create workspace + agent config dirs and set permissions.
 RUN mkdir -p /workspace /home/node/.claude /home/node/.codex /home/node/.npm /home/node/.config/fish \
   && touch /home/node/.zshrc \
   && chown -R node:node /workspace /home/node/.claude /home/node/.codex /home/node/.npm /home/node/.config /home/node/.zshrc
 
-# Prepare Linuxbrew directory for the node user.
-RUN mkdir -p /home/linuxbrew/.linuxbrew \
-  && chown -R node:node /home/linuxbrew
-
 WORKDIR /workspace
 
 # Install global packages.
 ENV NPM_CONFIG_PREFIX=/usr/local/share/npm-global
-ENV PATH="/home/linuxbrew/.linuxbrew/bin:/home/linuxbrew/.linuxbrew/sbin:/home/linuxbrew/.linuxbrew/opt/libpq/bin:/home/linuxbrew/.linuxbrew/share/google-cloud-sdk/bin:/home/node/.local/bin:${PATH}:/usr/local/share/npm-global/bin"
+ENV BUN_INSTALL=/home/node/.bun
+ENV PATH="/home/node/.bun/bin:/home/node/.local/bin:${PATH}:/usr/local/share/npm-global/bin"
 ENV NPM_CONFIG_FUND=false \
     NPM_CONFIG_AUDIT=false \
     NPM_CONFIG_UPDATE_NOTIFIER=false \
@@ -187,41 +190,31 @@ ENV SHELL=/usr/bin/fish
 ENV EDITOR=vim
 ENV VISUAL=vim
 
-# Install Homebrew (Linuxbrew) + CLI tools.
-RUN NONINTERACTIVE=1 /bin/bash -lc "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" \
-  && brew update --force --quiet \
-  && brew tap oven-sh/bun \
-  && brew tap supabase/tap \
-  && brew install \
-    gh \
-    docker \
-    docker-compose \
-    docker-buildx \
-    bun \
-    uv \
-    lsof \
-    libpq \
-    supabase
-
 # Install agent-browser managed Chromium.
 RUN agent-browser install
+
+# Install uv
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
+
+# Install bun (JS runtime) for the node user.
+RUN curl -fsSL https://bun.sh/install | bash
 
 # Preinstall managed Python for uv.
 RUN uv python install 3.12
 
+# Preinstall uv tools to avoid heavy postCreate installs inside large workspaces.
+RUN uv tool install --python 3.12 ruff \
+  && uv tool install --python 3.12 pytest \
+  && uv tool install --python 3.12 mypy \
+  && uv tool install --python 3.12 prek
+
 # Ensure python3.12 exists on PATH for scripts that require it.
 RUN mkdir -p /home/node/.local/bin \
-  && cat >/home/node/.local/bin/python3.12 <<'EOF'
-#!/usr/bin/env bash
-exec "$(uv python find 3.12)" "$@"
-EOF
-RUN chmod +x /home/node/.local/bin/python3.12
+  && python_path="$(uv python find 3.12)" \
+  && [ -n "${python_path}" ] \
+  && ln -sf "${python_path}" /home/node/.local/bin/python3.12 \
+  && chmod +x /home/node/.local/bin/python3.12
 
-# Preinstall common Python tooling.
-RUN uv tool install ruff \
-  && uv tool install pytest \
-  && uv tool install mypy \
-  && uv tool install prek
 
 # Passwordless sudo for the non-root user (for unattended / automation workflows).
 USER root

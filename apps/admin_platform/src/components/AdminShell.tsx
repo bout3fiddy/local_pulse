@@ -35,11 +35,14 @@ const NAV_CATEGORIES: NavCategory[] = [
     items: [{ href: '/', label: 'Dashboard', exact: true }],
   },
   {
+    title: 'Content',
+    items: [{ href: '/content', label: 'Content Performance' }],
+  },
+  {
     title: 'User Metrics',
     items: [
       { href: '/engagement', label: 'Engagement' },
       { href: '/search-quality', label: 'Search Quality' },
-      { href: '/content', label: 'Content' },
       { href: '/funnels', label: 'Funnels' },
       { href: '/retention', label: 'Retention & Churn' },
       { href: '/acquisition', label: 'Acquisition' },

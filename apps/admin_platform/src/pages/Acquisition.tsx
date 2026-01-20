@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import DataBoundary from '@/components/DataBoundary';
 import InfoSection from '@/components/InfoSection';
-import LineChart from '@/components/LineChart';
+import BarChart from '@/components/BarChart';
 import MetricCard from '@/components/MetricCard';
 import PageHeader from '@/components/PageHeader';
 import PanelMessage from '@/components/PanelMessage';
@@ -150,7 +150,7 @@ export default function AcquisitionPage() {
                 <CardDescription>Total visits over time. Spikes may correlate with marketing campaigns or viral content.</CardDescription>
               </CardHeader>
               <CardContent>
-                <LineChart points={sessionPoints} tone="blue" />
+                <BarChart points={sessionPoints} tone="blue" />
               </CardContent>
             </Card>
             <Card>
@@ -159,7 +159,7 @@ export default function AcquisitionPage() {
                 <CardDescription>Percentage of sessions with meaningful interaction. Low rates from a channel suggest poor targeting or mismatched expectations.</CardDescription>
               </CardHeader>
               <CardContent>
-                <LineChart points={engagementPoints} tone="green" />
+                <BarChart points={engagementPoints} tone="green" />
               </CardContent>
             </Card>
           </div>

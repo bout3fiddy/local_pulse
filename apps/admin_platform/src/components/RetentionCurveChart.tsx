@@ -5,8 +5,6 @@ import {
   XAxis,
   YAxis,
   CartesianGrid,
-  ResponsiveContainer,
-  Legend,
 } from 'recharts';
 import {
   ChartContainer,
@@ -93,11 +91,7 @@ export default function RetentionCurveChart({ cohorts }: RetentionCurveChartProp
             <stop offset="100%" stopColor="hsl(280 65% 60%)" stopOpacity={0} />
           </linearGradient>
         </defs>
-        <CartesianGrid
-          strokeDasharray="3 3"
-          vertical={false}
-          className="stroke-border/50"
-        />
+        <CartesianGrid vertical={false} className="stroke-border/50" />
         <XAxis
           dataKey="name"
           tickLine={false}
@@ -116,7 +110,7 @@ export default function RetentionCurveChart({ cohorts }: RetentionCurveChartProp
           domain={[0, 100]}
         />
         <ChartTooltip
-          cursor={{ stroke: 'currentColor', strokeWidth: 1, strokeDasharray: '4 4', className: 'stroke-muted-foreground/30' }}
+          cursor={{ stroke: 'currentColor', strokeWidth: 1, className: 'stroke-muted-foreground/30' }}
           content={
             <ChartTooltipContent
               formatter={(value, name) => (

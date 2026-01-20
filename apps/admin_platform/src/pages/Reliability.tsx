@@ -1,7 +1,7 @@
 import { useMemo, useState, useCallback, type MouseEvent } from 'react';
 import DataBoundary from '@/components/DataBoundary';
 import InfoSection from '@/components/InfoSection';
-import LineChart from '@/components/LineChart';
+import BarChart from '@/components/BarChart';
 import MetricCard from '@/components/MetricCard';
 import PageHeader from '@/components/PageHeader';
 import RangeSelector from '@/components/RangeSelector';
@@ -216,7 +216,7 @@ export default function ReliabilityPage() {
                 <CardDescription>Rolling {range} days</CardDescription>
               </CardHeader>
               <CardContent>
-                <LineChart
+                <BarChart
                   points={errorPoints}
                   tone="red"
                   formatValue={(v) => formatNumber(v)}

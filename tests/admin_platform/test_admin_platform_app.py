@@ -27,6 +27,15 @@ class StubAnalyticsReader:
     async def fetch_wau_series(self, start_date, end_date) -> list[dict[str, Any]]:
         return []
 
+    async def fetch_session_rollups(self, start_date, end_date) -> list[dict[str, Any]]:
+        return []
+
+    async def fetch_engagement_by_weekday(self, start, end) -> list[dict[str, Any]]:
+        return []
+
+    async def fetch_engagement_by_hour(self, start, end) -> list[dict[str, Any]]:
+        return []
+
     async def fetch_churn(self, prev_start, prev_end, curr_start, curr_end) -> int:
         return 0
 

@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import CardLink from '@/components/CardLink';
 import DataBoundary from '@/components/DataBoundary';
 import InfoSection from '@/components/InfoSection';
-import LineChart from '@/components/LineChart';
+import BarChart from '@/components/BarChart';
 import MetricCard from '@/components/MetricCard';
 import PageHeader from '@/components/PageHeader';
 import RangeSelector from '@/components/RangeSelector';
@@ -229,7 +229,7 @@ export default function OverviewPage() {
                 <CardLink to="/engagement" />
               </CardHeader>
               <CardContent>
-                <LineChart points={dauPoints} tone="primary" />
+                <BarChart points={dauPoints} tone="primary" />
               </CardContent>
             </Card>
             <Card>
@@ -241,7 +241,7 @@ export default function OverviewPage() {
                 <CardLink to="/search-quality" />
               </CardHeader>
               <CardContent>
-                <LineChart
+                <BarChart
                   points={toDayLinePoints(dauSeries, (point) => point.searches ?? 0)}
                   tone="cyan"
                 />
@@ -256,7 +256,7 @@ export default function OverviewPage() {
                 <CardLink to="/engagement" />
               </CardHeader>
               <CardContent>
-                <LineChart
+                <BarChart
                   points={toDayLinePoints(sessionSeries, (point) => point.actions_per_session ?? 0)}
                   tone="blue"
                 />
@@ -271,7 +271,7 @@ export default function OverviewPage() {
                 <CardLink to="/search-quality" />
               </CardHeader>
               <CardContent>
-                <LineChart
+                <BarChart
                   points={toDayLinePoints(satisfactionSeries, (point) => point.satisfaction_score ?? 0)}
                   tone="green"
                 />

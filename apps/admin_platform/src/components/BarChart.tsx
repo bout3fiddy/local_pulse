@@ -1,11 +1,10 @@
 import { useMemo } from 'react';
 import {
-  AreaChart,
-  Area,
+  BarChart as RechartsBarChart,
+  Bar,
   XAxis,
   YAxis,
   CartesianGrid,
-  ResponsiveContainer,
 } from 'recharts';
 import {
   ChartContainer,
@@ -14,13 +13,13 @@ import {
   type ChartConfig,
 } from '@/components/ui/chart';
 
-interface LineChartPoint {
+interface BarChartPoint {
   label: string;
   value: number;
 }
 
-interface LineChartProps {
-  points: LineChartPoint[];
+interface BarChartProps {
+  points: BarChartPoint[];
   height?: number;
   tone?: 'primary' | 'blue' | 'cyan' | 'green' | 'red';
   /** Format function for Y-axis values */
@@ -34,23 +33,24 @@ interface LineChartProps {
 const defaultFormat = (value: number) => {
   if (value >= 1000000) return `${(value / 1000000).toFixed(1)}M`;
   if (value >= 1000) return `${(value / 1000).toFixed(1)}K`;
-  // For small values, show appropriate decimal precision
   if (value === 0) return '0';
   if (Math.abs(value) < 1) return value.toFixed(2);
   if (Math.abs(value) < 10) return value.toFixed(1);
   return value.toFixed(0);
 };
 
-// Colors that work well in both light and dark modes
 const toneColors = {
   primary: 'hsl(var(--chart-1))',
-  blue: 'hsl(217 91% 60%)',    // Brighter blue
-  cyan: 'hsl(192 91% 50%)',    // Brighter cyan
-  green: 'hsl(142 71% 50%)',   // Brighter green
-  red: 'hsl(0 84% 60%)',       // Already bright
+  blue: 'hsl(217 91% 60%)',
+  cyan: 'hsl(192 91% 50%)',
+  green: 'hsl(142 71% 50%)',
+  red: 'hsl(0 84% 60%)',
 } as const;
 
-export default function LineChart(props: LineChartProps) {
+const MAX_BAR_SIZE = 24;
+const MIN_BAR_SIZE = 6;
+
+export default function BarChart(props: BarChartProps) {
   const formatValue = props.formatValue ?? defaultFormat;
   const tone = props.tone ?? 'primary';
 
@@ -69,6 +69,8 @@ export default function LineChart(props: LineChartProps) {
   } satisfies ChartConfig;
 
   const hasPoints = chartData.length > 0;
+  const barRadius = chartData.length > 24 ? 2 : 4;
+  const barSize = Math.max(MIN_BAR_SIZE, Math.round(MAX_BAR_SIZE - chartData.length / 2));
 
   if (!hasPoints) {
     return (
@@ -78,29 +80,33 @@ export default function LineChart(props: LineChartProps) {
     );
   }
 
+  const containerStyle = props.height ? { height: `${props.height}px` } : undefined;
+  const containerClassName = props.height
+    ? 'w-full'
+    : 'h-[140px] sm:h-[180px] md:h-[192px] w-full';
+
   return (
-    <ChartContainer config={chartConfig} className="h-[140px] sm:h-[180px] md:h-[192px] w-full">
-      <AreaChart
+    <ChartContainer
+      config={chartConfig}
+      className={containerClassName}
+      style={containerStyle}
+    >
+      <RechartsBarChart
         data={chartData}
-        margin={{ top: 8, right: 12, left: 0, bottom: 0 }}
+        margin={{ top: 12, right: 12, left: 0, bottom: 0 }}
       >
-        <defs>
-          <linearGradient id={`fill-${tone}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="5%" stopColor={toneColors[tone]} stopOpacity={0.15} />
-            <stop offset="95%" stopColor={toneColors[tone]} stopOpacity={0.01} />
-          </linearGradient>
-        </defs>
-        <CartesianGrid
-          strokeDasharray="3 3"
-          vertical={false}
-        />
+        <CartesianGrid vertical={false} />
         <XAxis
           dataKey="name"
           tickLine={false}
           axisLine={false}
           tickMargin={8}
           tick={{ fontSize: 11 }}
-          interval="preserveStartEnd"
+          interval={
+            props.xLabels
+              ? Math.max(0, Math.ceil(chartData.length / props.xLabels) - 1)
+              : 'preserveStartEnd'
+          }
         />
         <YAxis
           tickLine={false}
@@ -110,9 +116,10 @@ export default function LineChart(props: LineChartProps) {
           tickFormatter={formatValue}
           width={45}
           allowDecimals={true}
+          tickCount={props.yTicks}
         />
         <ChartTooltip
-          cursor={{ stroke: 'currentColor', strokeWidth: 1, strokeDasharray: '4 4', className: 'stroke-muted-foreground/30' }}
+          cursor={{ fill: 'hsl(var(--muted))', opacity: 0.4 }}
           content={
             <ChartTooltipContent
               hideIndicator
@@ -122,21 +129,13 @@ export default function LineChart(props: LineChartProps) {
             />
           }
         />
-        <Area
-          type="monotone"
+        <Bar
           dataKey="value"
-          stroke={toneColors[tone]}
-          strokeWidth={2}
-          fill={`url(#fill-${tone})`}
-          dot={false}
-          activeDot={{
-            r: 4,
-            fill: toneColors[tone],
-            stroke: 'hsl(var(--background))',
-            strokeWidth: 2,
-          }}
+          fill={`var(--color-value)`}
+          radius={[barRadius, barRadius, 0, 0]}
+          maxBarSize={barSize}
         />
-      </AreaChart>
+      </RechartsBarChart>
     </ChartContainer>
   );
 }

@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import DataBoundary from '@/components/DataBoundary';
 import InfoSection from '@/components/InfoSection';
-import LineChart from '@/components/LineChart';
+import BarChart from '@/components/BarChart';
 import MetricCard from '@/components/MetricCard';
 import PageHeader from '@/components/PageHeader';
 import PanelMessage from '@/components/PanelMessage';
@@ -216,7 +216,7 @@ export default function CostsPage() {
                 <CardDescription>Total infrastructure spend per day. Sudden spikes may indicate runaway processes or unexpected traffic.</CardDescription>
               </CardHeader>
               <CardContent>
-                <LineChart points={costPoints} tone="red" formatValue={formatUsdAxis} />
+                <BarChart points={costPoints} tone="red" formatValue={formatUsdAxis} />
               </CardContent>
             </Card>
             <Card>
@@ -225,7 +225,7 @@ export default function CostsPage() {
                 <CardDescription>Spend divided by active users. This should decrease as you scale (economies of scale) or stay flat (linear scaling).</CardDescription>
               </CardHeader>
               <CardContent>
-                <LineChart points={costPerDauPoints} tone="blue" formatValue={formatUsdAxis} />
+                <BarChart points={costPerDauPoints} tone="blue" formatValue={formatUsdAxis} />
               </CardContent>
             </Card>
           </div>
@@ -251,20 +251,23 @@ export default function CostsPage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {breakdownRows.map((row, index) => (
+                    {breakdownRows.map((row, index) => {
+                      const sku = typeof row.metadata?.sku === 'string' ? row.metadata.sku : null;
+                      return (
                         <TableRow key={`${row.vendor}-${row.service}-${index}`}>
                           <TableCell className="font-mono text-xs">{row.vendor}</TableCell>
                           <TableCell>
                             <div>{row.service}</div>
-                            {row.vendor === 'gcp' && row.metadata?.sku ? (
-                              <div className="text-xs text-muted-foreground">{row.metadata.sku}</div>
+                            {row.vendor === 'gcp' && sku ? (
+                              <div className="text-xs text-muted-foreground">{sku}</div>
                             ) : null}
                           </TableCell>
                           <TableCell className="text-right font-mono">
                             {formatCurrencyDetailed(row.cost_usd)}
                           </TableCell>
                         </TableRow>
-                      ))}
+                      );
+                    })}
                     </TableBody>
                   </Table>
                 </div>

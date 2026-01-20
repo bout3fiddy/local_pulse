@@ -173,6 +173,7 @@ extend-exclude = [
     "**/test_*.py",
     "**/*_test.py",
     "scripts",
+    ".devcontainer",
 ]
 
 [tool.ruff.lint]

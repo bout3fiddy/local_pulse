@@ -19,6 +19,11 @@ class _AnalyticsStub:
         self.fetch_daily_engagement = AsyncMock(
             return_value=[{"day": "2026-01-18", "active_users": 5}]
         )
+        self.fetch_wau_series = AsyncMock(return_value=[])
+        self.fetch_session_rollups = AsyncMock(return_value=[])
+        self.fetch_engagement_by_weekday = AsyncMock(return_value=[])
+        self.fetch_engagement_by_hour = AsyncMock(return_value=[])
+        self.fetch_mau = AsyncMock(return_value=0)
         self.fetch_costs_breakdown = AsyncMock(return_value=[])
         self.fetch_openrouter_usage = AsyncMock(return_value=[])
         self.fetch_openrouter_calls = AsyncMock(return_value=[])

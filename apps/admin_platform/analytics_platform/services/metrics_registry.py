@@ -124,20 +124,26 @@ async def _metric_overview(analytics: AnalyticsReader, params: DaysParams) -> di
 async def _metric_engagement(analytics: AnalyticsReader, params: DaysParams) -> dict[str, Any]:
     end = utc_now().date()
     start = end - dt.timedelta(days=params.days)
-    series, wau_series, session_series = await asyncio.gather(
+    start_dt = dt.datetime.combine(start, dt.time.min, tzinfo=dt.timezone.utc)
+    end_dt = dt.datetime.combine(end, dt.time.min, tzinfo=dt.timezone.utc)
+    series, wau_series, session_series, weekday_series, hour_series = await asyncio.gather(
         analytics.fetch_daily_engagement(start, end),
         analytics.fetch_wau_series(start, end),
         analytics.fetch_session_rollups(start, end),
+        analytics.fetch_engagement_by_weekday(start_dt, end_dt),
+        analytics.fetch_engagement_by_hour(start_dt, end_dt),
     )
     mau = await analytics.fetch_mau(
-        dt.datetime.combine(start, dt.time.min, tzinfo=dt.timezone.utc),
-        dt.datetime.combine(end, dt.time.min, tzinfo=dt.timezone.utc),
+        start_dt,
+        end_dt,
     )
     return {
         "series": series,
         "wau_series": wau_series,
         "mau": mau,
         "session_series": session_series,
+        "engagement_by_weekday": weekday_series,
+        "engagement_by_hour": hour_series,
     }
 
 

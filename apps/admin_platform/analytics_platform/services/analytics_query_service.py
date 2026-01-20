@@ -98,6 +98,66 @@ class AnalyticsQueryService(AnalyticsReader):
             rows = await conn.fetch(query, start_date, end_date, list(ENGAGED_EVENTS))
         return [_row_to_dict(row) for row in rows]
 
+    async def fetch_engagement_by_weekday(
+        self, start: dt.datetime, end: dt.datetime
+    ) -> list[dict[str, Any]]:
+        query = """
+            WITH weekdays AS (
+                SELECT generate_series(1, 7) AS weekday
+            ),
+            agg AS (
+                SELECT
+                    EXTRACT(ISODOW FROM created_at)::int AS weekday,
+                    COUNT(*) FILTER (WHERE event_name = ANY($3)) AS engagements,
+                    COUNT(DISTINCT anon_id) FILTER (
+                        WHERE event_name = ANY($3) AND anon_id IS NOT NULL
+                    ) AS active_users
+                FROM search_telemetry
+                WHERE created_at >= $1 AND created_at < $2
+                GROUP BY 1
+            )
+            SELECT
+                weekdays.weekday,
+                COALESCE(agg.active_users, 0) AS active_users,
+                COALESCE(agg.engagements, 0) AS engagements
+            FROM weekdays
+            LEFT JOIN agg ON agg.weekday = weekdays.weekday
+            ORDER BY weekdays.weekday
+        """
+        async with self._pool.acquire() as conn:
+            rows = await conn.fetch(query, start, end, list(ENGAGED_EVENTS))
+        return [_row_to_dict(row) for row in rows]
+
+    async def fetch_engagement_by_hour(
+        self, start: dt.datetime, end: dt.datetime
+    ) -> list[dict[str, Any]]:
+        query = """
+            WITH hours AS (
+                SELECT generate_series(0, 23) AS hour
+            ),
+            agg AS (
+                SELECT
+                    EXTRACT(HOUR FROM created_at)::int AS hour,
+                    COUNT(*) FILTER (WHERE event_name = ANY($3)) AS engagements,
+                    COUNT(DISTINCT anon_id) FILTER (
+                        WHERE event_name = ANY($3) AND anon_id IS NOT NULL
+                    ) AS active_users
+                FROM search_telemetry
+                WHERE created_at >= $1 AND created_at < $2
+                GROUP BY 1
+            )
+            SELECT
+                hours.hour,
+                COALESCE(agg.active_users, 0) AS active_users,
+                COALESCE(agg.engagements, 0) AS engagements
+            FROM hours
+            LEFT JOIN agg ON agg.hour = hours.hour
+            ORDER BY hours.hour
+        """
+        async with self._pool.acquire() as conn:
+            rows = await conn.fetch(query, start, end, list(ENGAGED_EVENTS))
+        return [_row_to_dict(row) for row in rows]
+
     async def fetch_churn(
         self,
         prev_start: dt.datetime,
@@ -228,10 +288,37 @@ class AnalyticsQueryService(AnalyticsReader):
 
     async def fetch_top_posters(self, week_start: dt.date, limit: int = 50) -> list[dict[str, Any]]:
         query = """
-            SELECT week_start, poster_id, views, likes, unique_viewers
-            FROM telemetry_rollup_top_posters_weekly
-            WHERE week_start = $1
-            ORDER BY views DESC
+            SELECT
+                weekly.week_start,
+                weekly.poster_id,
+                weekly.views,
+                weekly.likes,
+                weekly.unique_viewers,
+                events.title,
+                events.description,
+                events.event_datetime,
+                events.event_datetimes,
+                events.location,
+                events.event_page_url,
+                events.is_cancelled,
+                events.is_sold_out,
+                events.is_postponed,
+                posters.website_url,
+                posters.user_provided_url,
+                posters.ticketing_url,
+                posters.poster_text,
+                posters.status AS poster_status,
+                posters.overall_theme,
+                posters.visual_style,
+                posters.atmosphere,
+                posters.region
+            FROM telemetry_rollup_top_posters_weekly AS weekly
+            LEFT JOIN posters
+              ON posters.poster_id::text = weekly.poster_id
+            LEFT JOIN events
+              ON events.poster_id = posters.poster_id
+            WHERE weekly.week_start = $1
+            ORDER BY weekly.views DESC
             LIMIT $2
         """
         async with self._pool.acquire() as conn:
@@ -241,15 +328,37 @@ class AnalyticsQueryService(AnalyticsReader):
     async def fetch_content_daily(self, day: dt.date, limit: int = 50) -> list[dict[str, Any]]:
         query = """
             SELECT
-                day,
-                poster_id,
-                views,
-                likes,
-                view_to_like_rate,
-                unique_viewers
-            FROM analytics_content_daily
-            WHERE day = $1
-            ORDER BY views DESC
+                daily.day,
+                daily.poster_id,
+                daily.views,
+                daily.likes,
+                daily.view_to_like_rate,
+                daily.unique_viewers,
+                events.title,
+                events.description,
+                events.event_datetime,
+                events.event_datetimes,
+                events.location,
+                events.event_page_url,
+                events.is_cancelled,
+                events.is_sold_out,
+                events.is_postponed,
+                posters.website_url,
+                posters.user_provided_url,
+                posters.ticketing_url,
+                posters.poster_text,
+                posters.status AS poster_status,
+                posters.overall_theme,
+                posters.visual_style,
+                posters.atmosphere,
+                posters.region
+            FROM analytics_content_daily AS daily
+            LEFT JOIN posters
+              ON posters.poster_id::text = daily.poster_id
+            LEFT JOIN events
+              ON events.poster_id = posters.poster_id
+            WHERE daily.day = $1
+            ORDER BY daily.views DESC
             LIMIT $2
         """
         async with self._pool.acquire() as conn:

@@ -40,6 +40,22 @@ class SessionRollupPoint(BaseModel):
     view_to_like_rate: float = 0.0
 
 
+class EngagementWeekdayPoint(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    weekday: int
+    active_users: int = 0
+    engagements: int = 0
+
+
+class EngagementHourPoint(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    hour: int
+    active_users: int = 0
+    engagements: int = 0
+
+
 class SearchQualityPoint(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
@@ -62,14 +78,43 @@ class SearchSatisfactionPoint(BaseModel):
     satisfaction_score: float = 0.0
 
 
-class ContentDailyPoint(BaseModel):
+class ContentEventMetadata(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
+    title: str | None = None
+    description: str | None = None
+    event_datetime: dt.datetime | None = None
+    event_datetimes: list[dt.datetime] | None = None
+    location: str | None = None
+    event_page_url: str | None = None
+    website_url: str | None = None
+    ticketing_url: str | None = None
+    user_provided_url: str | None = None
+    poster_text: str | None = None
+    poster_status: str | None = None
+    overall_theme: str | None = None
+    visual_style: str | None = None
+    atmosphere: str | None = None
+    region: str | None = None
+    is_cancelled: bool = False
+    is_sold_out: bool = False
+    is_postponed: bool = False
+
+
+class ContentDailyPoint(ContentEventMetadata):
     day: str
     poster_id: str
     views: int = 0
     likes: int = 0
     view_to_like_rate: float = 0.0
+    unique_viewers: int = 0
+
+
+class ContentTopPosterPoint(ContentEventMetadata):
+    week_start: str
+    poster_id: str
+    views: int = 0
+    likes: int = 0
     unique_viewers: int = 0
 
 
@@ -226,6 +271,8 @@ class EngagementResponse(BaseModel):
     wau_series: list[WeeklyActivePoint]
     mau: int
     session_series: list[SessionRollupPoint] = Field(default_factory=list)
+    engagement_by_weekday: list[EngagementWeekdayPoint] = Field(default_factory=list)
+    engagement_by_hour: list[EngagementHourPoint] = Field(default_factory=list)
 
 
 class AnalyticsSummaryResponse(BaseModel):
@@ -268,7 +315,7 @@ class SearchQualityResponse(BaseModel):
 class ContentResponse(BaseModel):
     day: str | None = None
     daily: list[ContentDailyPoint] = Field(default_factory=list)
-    top_posters: list[dict] = Field(default_factory=list)
+    top_posters: list[ContentTopPosterPoint] = Field(default_factory=list)
 
 
 class RetentionResponse(BaseModel):

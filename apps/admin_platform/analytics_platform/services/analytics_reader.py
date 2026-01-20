@@ -17,6 +17,14 @@ class AnalyticsReader(Protocol):
 
     async def fetch_wau_series(self, start_date: dt.date, end_date: dt.date) -> list[dict]: ...
 
+    async def fetch_engagement_by_weekday(
+        self, start: dt.datetime, end: dt.datetime
+    ) -> list[dict]: ...
+
+    async def fetch_engagement_by_hour(
+        self, start: dt.datetime, end: dt.datetime
+    ) -> list[dict]: ...
+
     async def fetch_churn(
         self,
         prev_start: dt.datetime,

@@ -75,7 +75,7 @@ def log(message: str) -> None:
     print(f"post-install: {message}", file=sys.stderr)
 
 
-def run_git(args: list[str], cwd: Path, *, check: bool = False) -> subprocess.CompletedProcess[str]:
+def run_git(args: list[str], cwd: Path, check: bool = False) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["git", "-C", str(cwd), *args],
         check=check,
@@ -95,7 +95,10 @@ def run_sudo(args: list[str]) -> subprocess.CompletedProcess[str]:
 
 def resolve_workspace() -> Path:
     env_workspace = os.environ.get("WORKSPACE_FOLDER")
-    workspace = Path(env_workspace) if env_workspace else Path("/workspace")
+    if env_workspace:
+        workspace = Path(env_workspace)
+    else:
+        workspace = Path("/workspace")
     if workspace.exists():
         return workspace
     return Path.cwd()
@@ -349,6 +352,29 @@ def ensure_fish_history() -> None:
     log(f"linked fish history to {target}")
 
 
+def ensure_uv_tools() -> None:
+    tools = ("ruff", "pytest", "mypy", "prek")
+    missing = [tool for tool in tools if shutil.which(tool) is None]
+    if not missing:
+        log("uv tools already installed")
+        return
+    if shutil.which("uv") is None:
+        log("uv not found; skipping uv tool install")
+        return
+    log(f"installing uv tools: {', '.join(missing)}")
+    result = subprocess.run(
+        ["uv", "tool", "install", *missing],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        detail = result.stderr.strip() or result.stdout.strip()
+        log(f"uv tool install failed: {detail}")
+        return
+    log("uv tools installed")
+
+
 def ensure_dir_ownership(path: Path) -> None:
     path.mkdir(parents=True, exist_ok=True)
     try:
@@ -399,6 +425,7 @@ def main() -> None:
     ensure_claude_config()
     ensure_fish_config()
     ensure_shell_aliases()
+    ensure_uv_tools()
     log("configured defaults for container use")
 
 

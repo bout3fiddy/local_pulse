@@ -45,12 +45,41 @@ export interface SearchSatisfactionPoint {
   satisfaction_score: number;
 }
 
-export interface ContentDailyPoint {
+export interface ContentEventMetadata {
+  title?: string | null;
+  description?: string | null;
+  event_datetime?: string | null;
+  event_datetimes?: string[] | null;
+  location?: string | null;
+  event_page_url?: string | null;
+  website_url?: string | null;
+  ticketing_url?: string | null;
+  user_provided_url?: string | null;
+  poster_text?: string | null;
+  poster_status?: string | null;
+  overall_theme?: string | null;
+  visual_style?: string | null;
+  atmosphere?: string | null;
+  region?: string | null;
+  is_cancelled?: boolean;
+  is_sold_out?: boolean;
+  is_postponed?: boolean;
+}
+
+export interface ContentDailyPoint extends ContentEventMetadata {
   day: string;
   poster_id: string;
   views: number;
   likes: number;
   view_to_like_rate: number;
+  unique_viewers: number;
+}
+
+export interface ContentTopPosterPoint extends ContentEventMetadata {
+  week_start: string;
+  poster_id: string;
+  views: number;
+  likes: number;
   unique_viewers: number;
 }
 
@@ -74,6 +103,16 @@ export interface EngagementResponse {
   wau_series: WeeklyActivePoint[];
   mau: number;
   session_series: SessionRollupPoint[];
+  engagement_by_weekday?: {
+    weekday: number;
+    active_users: number;
+    engagements: number;
+  }[];
+  engagement_by_hour?: {
+    hour: number;
+    active_users: number;
+    engagements: number;
+  }[];
 }
 
 export interface SearchQualityResponse {
@@ -90,13 +129,7 @@ export interface SearchQualityResponse {
 export interface ContentResponse {
   day: string | null;
   daily: ContentDailyPoint[];
-  top_posters: {
-    week_start: string;
-    poster_id: string;
-    views: number;
-    likes: number;
-    unique_viewers: number;
-  }[];
+  top_posters: ContentTopPosterPoint[];
 }
 
 export interface FunnelResponse {

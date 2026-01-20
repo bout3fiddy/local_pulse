@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import DataBoundary from '@/components/DataBoundary';
 import InfoSection from '@/components/InfoSection';
-import LineChart from '@/components/LineChart';
+import BarChart from '@/components/BarChart';
 import MetricCard from '@/components/MetricCard';
 import PageHeader from '@/components/PageHeader';
 import RangeSelector from '@/components/RangeSelector';
@@ -15,6 +15,7 @@ import { useAnalyticsSync } from '@/stores/analyticsSync';
 import { toDayLinePoints } from '@/utils/charts';
 import { getLatest } from '@/utils/series';
 import { formatCompactNumber } from '@/utils/format';
+import { formatFullDate, formatHourLabel, formatWeekdayLabel } from '@/utils/date';
 
 export default function EngagementPage() {
   const { range, setRange, rangeOptions } = useDashboardRange();
@@ -26,6 +27,14 @@ export default function EngagementPage() {
   const wauSeries = useMemo(() => engagement?.wau_series ?? [], [engagement]);
   const sessionSeries = useMemo(
     () => engagement?.session_series ?? [],
+    [engagement]
+  );
+  const engagementByWeekday = useMemo(
+    () => engagement?.engagement_by_weekday ?? [],
+    [engagement]
+  );
+  const engagementByHour = useMemo(
+    () => engagement?.engagement_by_hour ?? [],
     [engagement]
   );
 
@@ -53,6 +62,22 @@ export default function EngagementPage() {
     () => toDayLinePoints(sessionSeries, (point) => point.actions_per_session ?? 0),
     [sessionSeries]
   );
+  const weekdayPoints = useMemo(
+    () =>
+      engagementByWeekday.map((point) => ({
+        label: formatWeekdayLabel(point.weekday),
+        value: point.active_users ?? 0,
+      })),
+    [engagementByWeekday]
+  );
+  const hourPoints = useMemo(
+    () =>
+      engagementByHour.map((point) => ({
+        label: formatHourLabel(point.hour),
+        value: point.active_users ?? 0,
+      })),
+    [engagementByHour]
+  );
 
   const latestDau = useMemo(
     () => getLatest(series)?.active_users ?? 0,
@@ -73,6 +98,25 @@ export default function EngagementPage() {
   );
   const totalSearches = useMemo(
     () => series.reduce((sum, row) => sum + (row.searches ?? 0), 0),
+    [series]
+  );
+  const peakDate = useMemo(() => {
+    if (!series.length) return null;
+    return [...series].sort((a, b) => (b.active_users ?? 0) - (a.active_users ?? 0))[0];
+  }, [series]);
+  const peakWeekday = useMemo(() => {
+    if (!engagementByWeekday.length) return null;
+    return [...engagementByWeekday].sort((a, b) => b.active_users - a.active_users)[0];
+  }, [engagementByWeekday]);
+  const peakHour = useMemo(() => {
+    if (!engagementByHour.length) return null;
+    return [...engagementByHour].sort((a, b) => b.active_users - a.active_users)[0];
+  }, [engagementByHour]);
+  const topEngagementDates = useMemo(
+    () =>
+      [...series]
+        .sort((a, b) => (b.active_users ?? 0) - (a.active_users ?? 0))
+        .slice(0, 5),
     [series]
   );
 
@@ -141,6 +185,84 @@ export default function EngagementPage() {
             />
           </div>
 
+          <div className="grid gap-4 md:grid-cols-3">
+            <MetricCard
+              label="Peak Day"
+              value={peakDate ? formatFullDate(peakDate.day) : '—'}
+              meta={
+                peakDate
+                  ? `${formatCompactNumber(peakDate.active_users ?? 0)} active users`
+                  : 'No engagement yet'
+              }
+              tone="primary"
+            />
+            <MetricCard
+              label="Best Weekday"
+              value={peakWeekday ? formatWeekdayLabel(peakWeekday.weekday) : '—'}
+              meta={
+                peakWeekday
+                  ? `${formatCompactNumber(peakWeekday.active_users)} active users`
+                  : 'No weekday signal yet'
+              }
+              tone="cyan"
+            />
+            <MetricCard
+              label="Peak Hour (UTC)"
+              value={peakHour ? formatHourLabel(peakHour.hour) : '—'}
+              meta={
+                peakHour
+                  ? `${formatCompactNumber(peakHour.active_users)} active users`
+                  : 'No hourly signal yet'
+              }
+              tone="blue"
+            />
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Card>
+              <CardHeader>
+                <CardTitle>Engagement by Weekday</CardTitle>
+                <CardDescription>Active users by day of week (UTC). Spot weekday vs weekend patterns.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <BarChart points={weekdayPoints} tone="cyan" />
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle>Engagement by Hour</CardTitle>
+                <CardDescription>Active users by hour (UTC). Use this to time announcements.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <BarChart points={hourPoints} tone="blue" xLabels={6} />
+              </CardContent>
+            </Card>
+          </div>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Peak Engagement Dates</CardTitle>
+              <CardDescription>Top days ranked by daily active users.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {topEngagementDates.length ? (
+                  topEngagementDates.map((row) => (
+                    <div
+                      key={row.day}
+                      className="flex items-center justify-between gap-3 rounded-lg border border-border/60 bg-background px-3 py-2"
+                    >
+                      <div className="text-sm text-foreground">{formatFullDate(row.day)}</div>
+                      <div className="font-mono text-sm">{formatCompactNumber(row.active_users ?? 0)}</div>
+                    </div>
+                  ))
+                ) : (
+                  <div className="text-sm text-muted-foreground">No engagement yet.</div>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+
           <div className="grid gap-4 md:grid-cols-2">
             <Card>
               <CardHeader>
@@ -148,7 +270,7 @@ export default function EngagementPage() {
                 <CardDescription>Unique users who performed any action each day. Look for weekly patterns and growth trends.</CardDescription>
               </CardHeader>
               <CardContent>
-                <LineChart points={dauPoints} tone="primary" />
+                <BarChart points={dauPoints} tone="primary" />
               </CardContent>
             </Card>
             <Card>
@@ -157,7 +279,7 @@ export default function EngagementPage() {
                 <CardDescription>Rolling 7-day unique users. Smoother than DAU, better for spotting real growth vs noise.</CardDescription>
               </CardHeader>
               <CardContent>
-                <LineChart points={wauPoints} tone="cyan" />
+                <BarChart points={wauPoints} tone="cyan" />
               </CardContent>
             </Card>
           </div>
@@ -169,7 +291,7 @@ export default function EngagementPage() {
                 <CardDescription>Total searches per day. A core engagement signal - users search when they have intent.</CardDescription>
               </CardHeader>
               <CardContent>
-                <LineChart points={searchPoints} tone="blue" />
+                <BarChart points={searchPoints} tone="blue" />
               </CardContent>
             </Card>
             <Card>
@@ -178,7 +300,7 @@ export default function EngagementPage() {
                 <CardDescription>Content consumption volume. Compare with searches to understand browse-to-view conversion.</CardDescription>
               </CardHeader>
               <CardContent>
-                <LineChart points={viewPoints} tone="green" />
+                <BarChart points={viewPoints} tone="green" />
               </CardContent>
             </Card>
           </div>
@@ -190,7 +312,7 @@ export default function EngagementPage() {
                 <CardDescription>Total visits (a user can have multiple sessions per day). Indicates overall traffic volume.</CardDescription>
               </CardHeader>
               <CardContent>
-                <LineChart points={sessionPoints} tone="cyan" />
+                <BarChart points={sessionPoints} tone="cyan" />
               </CardContent>
             </Card>
             <Card>
@@ -199,7 +321,7 @@ export default function EngagementPage() {
                 <CardDescription>Average interactions per visit. Higher values mean users are exploring more before leaving.</CardDescription>
               </CardHeader>
               <CardContent>
-                <LineChart points={actionsPerSessionPoints} tone="blue" />
+                <BarChart points={actionsPerSessionPoints} tone="blue" />
               </CardContent>
             </Card>
           </div>

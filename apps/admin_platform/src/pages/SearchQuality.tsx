@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import DataBoundary from '@/components/DataBoundary';
 import InfoSection from '@/components/InfoSection';
-import LineChart from '@/components/LineChart';
+import BarChart from '@/components/BarChart';
 import MetricCard from '@/components/MetricCard';
 import PageHeader from '@/components/PageHeader';
 import RangeSelector from '@/components/RangeSelector';
@@ -143,7 +143,7 @@ export default function SearchQualityPage() {
                 <CardDescription>Percentage of searches returning nothing. Spikes may indicate new content needs or indexing issues.</CardDescription>
               </CardHeader>
               <CardContent>
-                <LineChart points={zeroRatePoints} tone="red" />
+                <BarChart points={zeroRatePoints} tone="red" />
               </CardContent>
             </Card>
             <Card>
@@ -152,7 +152,7 @@ export default function SearchQualityPage() {
                 <CardDescription>Total searches per day. High volume is good - it means users trust search to find content.</CardDescription>
               </CardHeader>
               <CardContent>
-                <LineChart points={searchPoints} tone="blue" />
+                <BarChart points={searchPoints} tone="blue" />
               </CardContent>
             </Card>
           </div>
@@ -164,7 +164,7 @@ export default function SearchQualityPage() {
                 <CardDescription>Composite score (0-1) based on whether users clicked results and stayed on the page. Higher is better.</CardDescription>
               </CardHeader>
               <CardContent>
-                <LineChart points={satisfactionPoints} tone="green" />
+                <BarChart points={satisfactionPoints} tone="green" />
               </CardContent>
             </Card>
             <Card>
@@ -173,7 +173,7 @@ export default function SearchQualityPage() {
                 <CardDescription>How often a search leads to viewing content. Low rates suggest results aren't compelling or relevant.</CardDescription>
               </CardHeader>
               <CardContent>
-                <LineChart points={conversionPoints} tone="cyan" />
+                <BarChart points={conversionPoints} tone="cyan" />
               </CardContent>
             </Card>
           </div>
@@ -185,7 +185,7 @@ export default function SearchQualityPage() {
                 <CardDescription>Users re-searching within 10 minutes. High rates indicate frustration - the first results didn't help.</CardDescription>
               </CardHeader>
               <CardContent>
-                <LineChart points={repeatPoints} tone="blue" />
+                <BarChart points={repeatPoints} tone="blue" />
               </CardContent>
             </Card>
             <Card>
@@ -194,7 +194,7 @@ export default function SearchQualityPage() {
                 <CardDescription>Median seconds until a user clicks a result. Faster is better - users shouldn't have to scan long.</CardDescription>
               </CardHeader>
               <CardContent>
-                <LineChart
+                <BarChart
                   points={toDayLinePoints(
                     qualityDaily,
                     (point) => point.time_to_first_view_p50 ?? 0
