@@ -177,7 +177,8 @@ if has_service "admin-analytics"; then
     check_secrets_for_service "admin-analytics" \
         SUPABASE_DATABASE_URL SUPABASE_URL SUPABASE_PUBLISHABLE_KEY SUPABASE_SECRET_KEY SENTRY_DSN
     check_optional_secrets "admin-analytics" \
-        SENTRY_API_TOKEN GA4_ACCESS_TOKEN GCP_BILLING_ACCESS_TOKEN
+        SENTRY_API_TOKEN GA4_ACCESS_TOKEN GCP_BILLING_ACCESS_TOKEN OPENROUTER_API_KEY \
+        OPENROUTER_PROVISIONING_KEY OPENROUTER_ANALYTICS_API_KEY
 fi
 
 if has_service "ingestion"; then

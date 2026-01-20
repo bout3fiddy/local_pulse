@@ -35,6 +35,11 @@ class _GaStub:
         return Ga4IngestResult(day=day, acquisition_rows=7, geo_rows=8)
 
 
+class _FailingGaStub:
+    async def run_daily_ingest(self, day: dt.date) -> Ga4IngestResult:
+        raise RuntimeError("GA4 down")
+
+
 @pytest.mark.asyncio
 async def test_external_ingest_aggregates_results() -> None:
     day = dt.date(2026, 1, 18)
@@ -55,3 +60,25 @@ async def test_external_ingest_aggregates_results() -> None:
     assert result.finance_cost_rows == 6
     assert result.ga_acquisition_rows == 7
     assert result.ga_geo_rows == 8
+
+
+@pytest.mark.asyncio
+async def test_external_ingest_handles_partial_failures() -> None:
+    day = dt.date(2026, 1, 18)
+    service = ExternalIngestService(
+        MagicMock(),
+        sentry_service=_SentryStub(),
+        finops_service=_FinOpsStub(),
+        ga_service=_FailingGaStub(),
+    )
+
+    result = await service.run_external_ingests(day)
+
+    assert result.day == day
+    assert result.sentry_project_rows == 2
+    assert result.sentry_issue_rows == 3
+    assert result.gcp_cost_rows == 4
+    assert result.openrouter_usage_rows == 5
+    assert result.finance_cost_rows == 6
+    assert result.ga_acquisition_rows == 0
+    assert result.ga_geo_rows == 0

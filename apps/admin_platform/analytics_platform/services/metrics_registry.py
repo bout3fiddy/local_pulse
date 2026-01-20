@@ -255,10 +255,14 @@ async def _metric_costs(analytics: AnalyticsReader, params: CostsParams) -> dict
         analytics.fetch_costs_breakdown(target_day, limit=params.limit),
         analytics.fetch_openrouter_usage(target_day, limit=params.limit),
     )
+    openrouter_calls = await analytics.fetch_openrouter_calls(
+        start, end, limit=min(params.limit * 4, 200)
+    )
     return {
         "series": series,
         "breakdown": breakdown,
         "openrouter_usage": openrouter_usage,
+        "openrouter_calls": openrouter_calls,
         "latest_day": target_day.isoformat(),
     }
 

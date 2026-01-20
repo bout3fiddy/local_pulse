@@ -38,6 +38,8 @@ DEFAULT_INGESTION_API_URL = "http://localhost:8001"
 DEFAULT_GOOGLE_PLACES_API_URL = "https://places.googleapis.com/v1/places:searchText"
 DEFAULT_GOOGLE_PLACES_AUTOCOMPLETE_API_URL = "https://places.googleapis.com/v1/places:autocomplete"
 DEFAULT_OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions"
+DEFAULT_OPENROUTER_ANALYTICS_BASE_URL = "https://openrouter.ai/api/v1"
+DEFAULT_OPENROUTER_ANALYTICS_DAYS = 30
 DEFAULT_SENTRY_API_BASE_URL = "https://sentry.io/api/0"
 DEFAULT_GA4_API_BASE_URL = "https://analyticsdata.googleapis.com/v1beta"
 DEFAULT_SPOTIFY_WEB_BASE_URL = "https://open.spotify.com"
@@ -655,6 +657,27 @@ class Settings(BaseSettings):
     openrouter_api_key: str | None = Field(
         default_factory=lambda: get_secret("OPENROUTER_API_KEY"),
         description="OpenRouter API key for LLM calls.",
+    )
+    openrouter_analytics_api_key: str | None = Field(
+        default_factory=lambda: get_secret("OPENROUTER_ANALYTICS_API_KEY")
+        or get_secret("OPENROUTER_PROVISIONING_KEY")
+        or get_secret("OPENROUTER_API_KEY"),
+        description=(
+            "OpenRouter analytics provisioning key for activity API "
+            "(falls back to OPENROUTER_API_KEY)."
+        ),
+    )
+    openrouter_analytics_base_url: str = Field(
+        DEFAULT_OPENROUTER_ANALYTICS_BASE_URL,
+        description="OpenRouter analytics API base URL.",
+        validation_alias=AliasChoices("OPENROUTER_ANALYTICS_BASE_URL", "OPENROUTER_ACTIVITY_URL"),
+    )
+    openrouter_analytics_days: int = Field(
+        DEFAULT_OPENROUTER_ANALYTICS_DAYS,
+        ge=1,
+        le=30,
+        description="Days of OpenRouter activity to ingest (max 30).",
+        validation_alias=AliasChoices("OPENROUTER_ANALYTICS_DAYS", "OPENROUTER_ACTIVITY_DAYS"),
     )
     text_model: str | None = Field(
         default_factory=lambda: get_secret("TEXT_MODEL") or DEFAULT_TEXT_MODEL,

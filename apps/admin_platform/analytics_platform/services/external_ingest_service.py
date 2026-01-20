@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
+import logging
 from dataclasses import dataclass
 
 import asyncpg
@@ -12,12 +13,15 @@ from apps.admin_platform.analytics_platform.repositories.finops_repository impor
 from apps.admin_platform.analytics_platform.repositories.ga_repository import GaRepository
 from apps.admin_platform.analytics_platform.repositories.sentry_repository import SentryRepository
 from apps.admin_platform.analytics_platform.services.finops_ingest_service import (
+    FinOpsIngestResult,
     FinOpsIngestService,
 )
 from apps.admin_platform.analytics_platform.services.ga4_ingest_service import (
+    Ga4IngestResult,
     Ga4IngestService,
 )
 from apps.admin_platform.analytics_platform.services.sentry_ingest_service import (
+    SentryIngestResult,
     SentryIngestService,
 )
 
@@ -52,9 +56,9 @@ class ExternalIngestService:
     async def run_external_ingests(self, day: dt.date | None = None) -> ExternalIngestResult:
         target_day = day or _date_days_ago(1)
         sentry_result, finops_result, ga_result = await asyncio.gather(
-            self._sentry_service.run_daily_ingest(target_day),
-            self._finops_service.run_daily_ingest(target_day),
-            self._ga_service.run_daily_ingest(target_day),
+            self._safe_sentry_ingest(target_day),
+            self._safe_finops_ingest(target_day),
+            self._safe_ga_ingest(target_day),
         )
         return ExternalIngestResult(
             day=target_day,
@@ -67,6 +71,39 @@ class ExternalIngestService:
             ga_geo_rows=ga_result.geo_rows,
         )
 
+    async def _safe_sentry_ingest(self, day: dt.date) -> SentryIngestResult:
+        try:
+            return await self._sentry_service.run_daily_ingest(day)
+        except Exception as exc:  # noqa: BLE001 - isolate upstream failures
+            _log_external_ingest_failure("sentry", exc)
+            return SentryIngestResult(day=day, project_rows=0, issue_rows=0)
+
+    async def _safe_finops_ingest(self, day: dt.date) -> FinOpsIngestResult:
+        try:
+            return await self._finops_service.run_daily_ingest(day)
+        except Exception as exc:  # noqa: BLE001 - isolate upstream failures
+            _log_external_ingest_failure("finops", exc)
+            return FinOpsIngestResult(
+                day=day,
+                gcp_cost_rows=0,
+                openrouter_usage_rows=0,
+                finance_cost_rows=0,
+            )
+
+    async def _safe_ga_ingest(self, day: dt.date) -> Ga4IngestResult:
+        try:
+            return await self._ga_service.run_daily_ingest(day)
+        except Exception as exc:  # noqa: BLE001 - isolate upstream failures
+            _log_external_ingest_failure("ga4", exc)
+            return Ga4IngestResult(day=day, acquisition_rows=0, geo_rows=0)
+
 
 def _date_days_ago(days: int) -> dt.date:
     return (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=days)).date()
+
+
+logger = logging.getLogger(__name__)
+
+
+def _log_external_ingest_failure(service: str, exc: Exception) -> None:
+    logger.warning("External ingest failed for %s: %s", service, exc)

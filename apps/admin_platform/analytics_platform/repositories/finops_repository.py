@@ -201,3 +201,46 @@ class FinOpsRepository:
                     ],
                 )
         return usage_rows
+
+    async def upsert_openrouter_usage(self, rows: list[OpenRouterUsageRow]) -> int:
+        if not rows:
+            return 0
+        query = """
+            INSERT INTO finance_openrouter_usage_daily (
+                day,
+                model,
+                requests,
+                prompt_tokens,
+                completion_tokens,
+                total_tokens,
+                cost_usd,
+                cache_hit_rate,
+                updated_at
+            )
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())
+            ON CONFLICT (day, model) DO UPDATE
+            SET
+                requests = EXCLUDED.requests,
+                prompt_tokens = EXCLUDED.prompt_tokens,
+                completion_tokens = EXCLUDED.completion_tokens,
+                total_tokens = EXCLUDED.total_tokens,
+                cost_usd = EXCLUDED.cost_usd,
+                cache_hit_rate = EXCLUDED.cache_hit_rate,
+                updated_at = EXCLUDED.updated_at
+        """
+        values = [
+            (
+                row.day,
+                row.model,
+                int(row.requests),
+                int(row.prompt_tokens),
+                int(row.completion_tokens),
+                int(row.total_tokens),
+                float(row.cost_usd),
+                float(row.cache_hit_rate),
+            )
+            for row in rows
+        ]
+        async with self._pool.acquire() as conn:
+            await conn.executemany(query, values)
+        return len(values)

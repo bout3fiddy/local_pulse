@@ -418,6 +418,36 @@ class AnalyticsQueryService(AnalyticsReader):
             rows = await conn.fetch(query, day, limit)
         return [_row_to_dict(row) for row in rows]
 
+    async def fetch_openrouter_calls(
+        self, start_date: dt.date, end_date: dt.date, limit: int = 50
+    ) -> list[dict[str, Any]]:
+        start_dt = dt.datetime.combine(start_date, dt.time.min, tzinfo=dt.timezone.utc)
+        end_dt = dt.datetime.combine(end_date, dt.time.min, tzinfo=dt.timezone.utc)
+        query = """
+            SELECT
+                created_at,
+                model,
+                operation,
+                stage,
+                tokens_input,
+                tokens_output,
+                cost_usd,
+                duration_ms,
+                success,
+                error_message,
+                poster_id,
+                run_id
+            FROM api_call_metrics
+            WHERE provider = 'openrouter'
+              AND created_at >= $1
+              AND created_at < $2
+            ORDER BY created_at DESC
+            LIMIT $3
+        """
+        async with self._pool.acquire() as conn:
+            rows = await conn.fetch(query, start_dt, end_dt, limit)
+        return [_row_to_dict(row) for row in rows]
+
     async def fetch_ga_acquisition_daily(
         self, start_date: dt.date, end_date: dt.date
     ) -> list[dict[str, Any]]:

@@ -137,6 +137,23 @@ class OpenRouterUsagePoint(BaseModel):
     cache_hit_rate: float = 0.0
 
 
+class OpenRouterCallPoint(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    created_at: str
+    model: str | None = None
+    operation: str | None = None
+    stage: str | None = None
+    tokens_input: int = 0
+    tokens_output: int = 0
+    cost_usd: float = 0.0
+    duration_ms: float | None = None
+    success: bool = True
+    error_message: str | None = None
+    poster_id: str | None = None
+    run_id: str | None = None
+
+
 class AcquisitionDailyPoint(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
@@ -265,6 +282,7 @@ class CostsResponse(BaseModel):
     series: list[CostDailyPoint]
     breakdown: list[CostBreakdownPoint]
     openrouter_usage: list[OpenRouterUsagePoint]
+    openrouter_calls: list[OpenRouterCallPoint] = Field(default_factory=list)
     latest_day: str | None = None
 
 

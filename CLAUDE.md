@@ -194,8 +194,78 @@ Every bug fix MUST include a test that:
 
 - `apps/` - Application modules
 - `apps/frontend/` - Frontend (Jinja2 + SolidJS + Tailwind)
+- `apps/admin_platform/` - Admin Analytics Dashboard (React + Vite)
 - `apps/shared/` - Shared utilities
 - `.cursor/rules/` - Detailed coding standards (reference these for specifics)
+
+## Local Development
+
+### Full Stack (Recommended)
+
+Run `scripts/local/start.sh` to start all services:
+- Frontend: http://localhost:3000
+- Admin UI: http://localhost:3100
+- API: http://localhost:8000
+- Admin API: http://localhost:8002
+- Ingestion: http://localhost:8001
+- Model Service: http://localhost:8082
+
+Requires Docker (for Supabase), bun, and uv.
+
+### Admin Platform Only (Frontend Dev)
+
+To run just the admin analytics frontend:
+
+```bash
+cd apps/admin_platform
+npm install  # or bun install
+npm run dev  # serves on http://localhost:3100
+```
+
+The frontend proxies `/api` requests to `localhost:8002` (admin API).
+
+### Auth Bypass for Local Development
+
+The admin platform supports auth bypass for local development without Supabase.
+
+**Backend requirements** (set these env vars when running the admin API):
+- `LOCAL_MODE=true` - Required for auth bypass to work
+- `AUTH_BYPASS=true` - Enables bypass mode
+
+**How it works:**
+1. Frontend calls `/api/auth/config` on load
+2. If backend returns `auth_bypass: true`, frontend skips Google OAuth
+3. User is automatically signed in as `local-dev@example.com`
+
+**Mock server for frontend-only dev:**
+
+If you only need the frontend without the full backend, create a minimal mock:
+
+```python
+# /tmp/mock_auth.py
+from http.server import HTTPServer, BaseHTTPRequestHandler
+import json
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == '/api/auth/config':
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.end_headers()
+            config = {
+                "auth_bypass": True,
+                "auth_bypass_user": {"id": "00000000-0000-0000-0000-000000000000", "email": "local-dev@example.com"},
+                "auth_bypass_token": "local-auth-bypass-token"
+            }
+            self.wfile.write(json.dumps(config).encode())
+        else:
+            self.send_response(404)
+            self.end_headers()
+
+HTTPServer(('0.0.0.0', 8002), Handler).serve_forever()
+```
+
+Run with `python3 /tmp/mock_auth.py` to bypass auth without the full backend.
 
 ## Tech Stack
 

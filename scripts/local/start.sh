@@ -107,9 +107,56 @@ check_supabase_cli() {
 
 check_bun() {
     if ! command -v bun &> /dev/null; then
+        if [ -x "$HOME/.bun/bin/bun" ]; then
+            export PATH="$HOME/.bun/bin:$PATH"
+        fi
+    fi
+    if ! command -v bun &> /dev/null; then
         echo -e "${RED}❌ Bun not found. Install it:${NC}"
         echo "   curl -fsSL https://bun.sh/install | bash"
         exit 1
+    fi
+}
+
+check_uv_python() {
+    if [ -n "${UV_PYTHON:-}" ]; then
+        return 0
+    fi
+
+    local candidate=""
+    for candidate in python3.12 python3.11 python3.10; do
+        if command -v "$candidate" &> /dev/null; then
+            export UV_PYTHON="$candidate"
+            echo -e "${GREEN}✅ Using ${candidate} for uv run${NC}"
+            return 0
+        fi
+    done
+
+    echo -e "${RED}❌ Compatible Python not found (3.10–3.12).${NC}"
+    echo -e "${YELLOW}   Install Python 3.12 to avoid scipy build failures:${NC}"
+    echo "   brew install python@3.12"
+    echo "   uv python install 3.12"
+    exit 1
+}
+
+ensure_bun_install() {
+    local app_dir="$1"
+    local label="$2"
+    local needs_install="false"
+
+    if [ ! -d "$app_dir/node_modules" ]; then
+        needs_install="true"
+    fi
+    if [ -f "$app_dir/bun.lock" ] && [ "$app_dir/bun.lock" -nt "$app_dir/node_modules" ]; then
+        needs_install="true"
+    fi
+    if [ -f "$app_dir/package.json" ] && [ "$app_dir/package.json" -nt "$app_dir/node_modules" ]; then
+        needs_install="true"
+    fi
+
+    if [ "$needs_install" = "true" ]; then
+        echo -e "${CYAN}📦 Installing ${label} dependencies (bun)...${NC}"
+        (cd "$app_dir" && bun install)
     fi
 }
 
@@ -194,6 +241,7 @@ fi
 
 check_supabase_cli
 check_bun
+check_uv_python
 check_docker
 start_local_supabase
 ensure_storage_buckets
@@ -282,10 +330,7 @@ if ! kill -0 $ADMIN_API_PID 2>/dev/null; then
 fi
 
 echo -e "${MAGENTA}🎨 Starting frontend dev server...${NC}"
-if [ ! -d "apps/frontend/node_modules" ]; then
-    echo -e "${CYAN}📦 Installing frontend dependencies (bun)...${NC}"
-    (cd apps/frontend && bun install)
-fi
+ensure_bun_install "apps/frontend" "frontend"
 cd apps/frontend && bun run dev 2>&1 | prefix_logs "FRONT" "$MAGENTA" &
 SPA_PID=$!
 cd - > /dev/null
@@ -298,10 +343,7 @@ if ! kill -0 $SPA_PID 2>/dev/null; then
 fi
 
 echo -e "${MAGENTA}📈 Starting admin analytics dev server...${NC}"
-if [ ! -d "apps/admin_platform/node_modules" ]; then
-    echo -e "${CYAN}📦 Installing admin analytics dependencies (bun)...${NC}"
-    (cd apps/admin_platform && bun install)
-fi
+ensure_bun_install "apps/admin_platform" "admin analytics"
 cd apps/admin_platform && bun run dev 2>&1 | prefix_logs "ADMIN" "$MAGENTA" &
 ADMIN_SPA_PID=$!
 cd - > /dev/null

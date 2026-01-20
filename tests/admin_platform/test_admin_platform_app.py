@@ -60,6 +60,11 @@ class StubAnalyticsReader:
     async def fetch_openrouter_usage(self, day, limit: int = 50) -> list[dict[str, Any]]:
         return []
 
+    async def fetch_openrouter_calls(
+        self, start_date, end_date, limit: int = 50
+    ) -> list[dict[str, Any]]:
+        return []
+
     async def fetch_ga_acquisition_daily(self, start_date, end_date) -> list[dict[str, Any]]:
         return []
 

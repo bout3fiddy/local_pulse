@@ -1,5 +1,35 @@
 # Admin Dashboard Design Review - Scratchpad
 
+## Iteration 7 - OpenRouter Activity & Fault Tolerance (2026-01-20)
+
+### OpenRouter call-level tracking feature:
+- [x] Added `fetch_openrouter_calls()` to AnalyticsQueryService - queries `api_call_metrics` for individual calls
+- [x] Added `OpenRouterCallPoint` Pydantic model
+- [x] Extended `CostsResponse` to include `openrouter_calls` array
+- [x] Updated frontend analytics.ts types
+- [x] Added OpenRouter Activity section to Costs.tsx with summary stats + detailed table
+
+### Fault-tolerant external ingests:
+- [x] Wrapped Sentry, FinOps, GA4 ingests in safe error handlers
+- [x] Individual service failures no longer block other ingests
+- [x] Added logging for failures
+
+### OpenRouter Activity API integration:
+- [x] Added `upsert_openrouter_usage()` to FinOpsRepository
+- [x] Added OpenRouter activity API fetching to FinOpsIngestService
+- [x] Added settings: `openrouter_analytics_api_key`, `openrouter_analytics_base_url`, `openrouter_analytics_days`
+- [x] Added tests for new FinOps functionality
+
+### Documentation:
+- [x] Updated CLAUDE.md with admin platform local dev instructions and auth bypass docs
+
+### Design improvements:
+- [x] Wrapped ThemeToggle in Tooltip component
+- [x] TypeScript passes
+- [x] Build passes
+
+---
+
 ## Iteration 6 - Alert Component Integration (2026-01-20)
 
 ### Refactored PanelMessage to use shadcn Alert component:

@@ -2,6 +2,12 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { signOut } from '@/stores/adminAuth';
 import { initAnalyticsSync, useAnalyticsSync } from '@/stores/analyticsSync';
 import { useThemeStore, applyTheme, initTheme } from '@/stores/theme';
@@ -88,6 +94,12 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
+const THEME_LABELS = {
+  light: 'Light',
+  dark: 'Dark',
+  system: 'System',
+} as const;
+
 function ThemeToggle() {
   const { theme, setTheme } = useThemeStore();
 
@@ -98,28 +110,35 @@ function ThemeToggle() {
   };
 
   return (
-    <button
-      type="button"
-      onClick={cycleTheme}
-      className="flex items-center justify-center rounded-md p-2 transition-colors hover:bg-muted"
-      title={`Theme: ${theme}`}
-    >
-      {theme === 'light' ? (
-        <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-          <circle cx="12" cy="12" r="4" />
-          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
-        </svg>
-      ) : theme === 'dark' ? (
-        <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-        </svg>
-      ) : (
-        <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-          <rect x="2" y="3" width="20" height="14" rx="2" />
-          <path d="M8 21h8M12 17v4" />
-        </svg>
-      )}
-    </button>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          onClick={cycleTheme}
+          className="flex items-center justify-center rounded-md p-2 transition-colors hover:bg-muted"
+          aria-label={`Theme: ${THEME_LABELS[theme]}`}
+        >
+          {theme === 'light' ? (
+            <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+            </svg>
+          ) : theme === 'dark' ? (
+            <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+            </svg>
+          ) : (
+            <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+              <rect x="2" y="3" width="20" height="14" rx="2" />
+              <path d="M8 21h8M12 17v4" />
+            </svg>
+          )}
+        </button>
+      </TooltipTrigger>
+      <TooltipContent>
+        <p>Theme: {THEME_LABELS[theme]}</p>
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -137,6 +156,7 @@ export default function AdminShell(props: AdminShellProps) {
   const closeMenu = () => setMenuOpen(false);
 
   return (
+    <TooltipProvider>
     <div className="min-h-screen bg-background text-foreground">
       {/* Top Header Bar */}
       <header className="sticky top-0 z-40 border-b border-border bg-background">
@@ -228,5 +248,6 @@ export default function AdminShell(props: AdminShellProps) {
         </main>
       </div>
     </div>
+    </TooltipProvider>
   );
 }

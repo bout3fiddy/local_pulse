@@ -26,6 +26,9 @@ Phase 2/3 external analytics (optional unless enabled):
 - `SENTRY_API_TOKEN` (Sentry reliability ingest)
 - `GA4_ACCESS_TOKEN` (GA4 Data API ingest)
 - `GCP_BILLING_ACCESS_TOKEN` (BigQuery billing ingest)
+- `OPENROUTER_PROVISIONING_KEY` (OpenRouter activity ingest; preferred)
+- `OPENROUTER_ANALYTICS_API_KEY` (OpenRouter activity ingest; alternate name)
+- `OPENROUTER_API_KEY` (fallback if analytics/provisioning key is not set)
 
 ## 3) Apply Database Migrations
 Deploying admin analytics requires the analytics rollup tables **and** the sync state table.
@@ -54,6 +57,8 @@ Phase 2/3 external analytics (required to enable external ingests):
 - `GCP_BILLING_DATASET`
 - `GCP_BILLING_TABLE` (set after the BigQuery export table exists)
 - `GCP_BILLING_ACCOUNT_ID` (set after export is enabled)
+Optional OpenRouter analytics tuning:
+- `OPENROUTER_ANALYTICS_DAYS` (max 30, defaults to 30)
 
 ## 5) Build Base Image (if needed)
 If the base image is missing or dependencies changed:

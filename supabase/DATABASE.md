@@ -686,7 +686,7 @@ user_profiles (id)
 
 ### `finance_openrouter_usage_daily`
 
-> **Daily OpenRouter usage rollups (admin-only).** Derived from telemetry.
+> **Daily OpenRouter usage rollups (admin-only).** Derived from telemetry or OpenRouter activity API.
 
 **Written by:**
 - Admin analytics ingest job (`apps/admin_platform`)

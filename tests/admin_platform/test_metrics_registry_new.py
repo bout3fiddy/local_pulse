@@ -21,6 +21,7 @@ class _AnalyticsStub:
         )
         self.fetch_costs_breakdown = AsyncMock(return_value=[])
         self.fetch_openrouter_usage = AsyncMock(return_value=[])
+        self.fetch_openrouter_calls = AsyncMock(return_value=[])
         self.fetch_ga_acquisition_daily = AsyncMock(
             return_value=[
                 {
@@ -54,6 +55,7 @@ async def test_costs_metric_builds_cost_per_dau() -> None:
 
     data = await run_metric("costs", {"days": 7, "limit": 10}, analytics)
 
+    analytics.fetch_openrouter_calls.assert_awaited_once()
     assert data["series"][0]["cost_per_dau"] == 2
 
 

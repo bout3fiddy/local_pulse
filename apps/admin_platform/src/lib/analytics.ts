@@ -190,6 +190,20 @@ export interface CostsResponse {
     cost_usd: number;
     cache_hit_rate: number;
   }[];
+  openrouter_calls: {
+    created_at: string;
+    model?: string | null;
+    operation?: string | null;
+    stage?: string | null;
+    tokens_input: number;
+    tokens_output: number;
+    cost_usd: number;
+    duration_ms?: number | null;
+    success: boolean;
+    error_message?: string | null;
+    poster_id?: string | null;
+    run_id?: string | null;
+  }[];
   latest_day?: string | null;
 }
 

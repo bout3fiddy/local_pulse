@@ -29,6 +29,13 @@ class FinOpsIngestResult:
     finance_cost_rows: int
 
 
+@dataclass(frozen=True)
+class OpenRouterUsageBundle:
+    rows_for_day: list[OpenRouterUsageRow]
+    all_rows: list[OpenRouterUsageRow]
+    count_for_day: int
+
+
 class FinOpsIngestService:
     """Fetches GCP billing and OpenRouter usage rollups."""
 
@@ -44,19 +51,23 @@ class FinOpsIngestService:
     async def run_daily_ingest(self, day: dt.date) -> FinOpsIngestResult:
         self._ensure_configured()
         gcp_rows: list[GcpCostRow]
+        openrouter_usage: OpenRouterUsageBundle
         async with self._client() as client:
             gcp_rows = await self._fetch_gcp_billing(client, day)
+            openrouter_usage = await self._collect_openrouter_usage(client, day)
 
         gcp_cost_rows = await self._repository.upsert_gcp_costs(gcp_rows)
-        openrouter_rows = await self._repository.refresh_openrouter_usage(day)
 
-        finance_rows = _build_finance_cost_rows(day, gcp_rows, openrouter_rows)
+        finance_rows = _build_finance_cost_rows(day, gcp_rows, openrouter_usage.rows_for_day)
+        if openrouter_usage.all_rows:
+            extra_rows = [row for row in openrouter_usage.all_rows if row.day != day]
+            finance_rows.extend(_build_openrouter_finance_rows(extra_rows))
         finance_cost_rows = await self._repository.upsert_finance_costs(finance_rows)
 
         return FinOpsIngestResult(
             day=day,
             gcp_cost_rows=gcp_cost_rows,
-            openrouter_usage_rows=len(openrouter_rows),
+            openrouter_usage_rows=openrouter_usage.count_for_day,
             finance_cost_rows=finance_cost_rows,
         )
 
@@ -115,6 +126,41 @@ class FinOpsIngestService:
                 )
             )
         return results
+
+    async def _collect_openrouter_usage(
+        self, client: httpx.AsyncClient, day: dt.date
+    ) -> OpenRouterUsageBundle:
+        if _use_openrouter_activity():
+            activity_rows = await self._fetch_openrouter_activity(client)
+            if activity_rows:
+                await self._repository.upsert_openrouter_usage(activity_rows)
+            rows_for_day = [row for row in activity_rows if row.day == day]
+            return OpenRouterUsageBundle(
+                rows_for_day=rows_for_day,
+                all_rows=activity_rows,
+                count_for_day=len(rows_for_day),
+            )
+
+        rows_for_day = await self._repository.refresh_openrouter_usage(day)
+        return OpenRouterUsageBundle(
+            rows_for_day=rows_for_day,
+            all_rows=rows_for_day,
+            count_for_day=len(rows_for_day),
+        )
+
+    async def _fetch_openrouter_activity(
+        self, client: httpx.AsyncClient
+    ) -> list[OpenRouterUsageRow]:
+        url = _openrouter_activity_url()
+        headers = _openrouter_activity_headers()
+        try:
+            response = await client.get(url, headers=headers)
+            response.raise_for_status()
+        except (httpx.RequestError, httpx.HTTPStatusError) as exc:
+            handle_http_error(exc, "OpenRouter activity request", {"url": url})
+        payload = response.json()
+        rows = _parse_openrouter_activity(payload)
+        return _filter_recent_openrouter_rows(rows, settings.openrouter_analytics_days)
 
 
 def _bigquery_url() -> str:
@@ -210,6 +256,27 @@ def _build_finance_cost_rows(
     return finance_rows
 
 
+def _build_openrouter_finance_rows(rows: list[OpenRouterUsageRow]) -> list[FinanceCostRow]:
+    finance_rows: list[FinanceCostRow] = []
+    for row in rows:
+        finance_rows.append(
+            FinanceCostRow(
+                day=row.day,
+                vendor="openrouter",
+                service=row.model,
+                cost_usd=row.cost_usd,
+                currency="USD",
+                metadata={
+                    "requests": row.requests,
+                    "prompt_tokens": row.prompt_tokens,
+                    "completion_tokens": row.completion_tokens,
+                    "total_tokens": row.total_tokens,
+                },
+            )
+        )
+    return finance_rows
+
+
 def _is_placeholder(value: str | None) -> bool:
     if not value:
         return True
@@ -228,3 +295,95 @@ def _quota_project() -> str | None:
     if _is_placeholder(project_id):
         return None
     return project_id
+
+
+def _use_openrouter_activity() -> bool:
+    return not _is_placeholder(settings.openrouter_analytics_api_key)
+
+
+def _openrouter_activity_url() -> str:
+    base = settings.openrouter_analytics_base_url.rstrip("/")
+    return f"{base}/activity"
+
+
+def _openrouter_activity_headers() -> dict[str, str]:
+    api_key = settings.openrouter_analytics_api_key
+    if _is_placeholder(api_key):
+        raise RuntimeError(
+            "OpenRouter analytics key not configured. Set OPENROUTER_ANALYTICS_API_KEY."
+        )
+    return {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+    }
+
+
+def _parse_openrouter_activity(
+    payload: dict[str, Any] | list[dict[str, Any]],
+) -> list[OpenRouterUsageRow]:
+    items = payload.get("data") if isinstance(payload, dict) else payload
+    if not isinstance(items, list):
+        return []
+
+    aggregates: dict[tuple[dt.date, str], dict[str, float | int]] = {}
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        day_value = item.get("date") or item.get("day")
+        try:
+            day = dt.date.fromisoformat(str(day_value))
+        except (TypeError, ValueError):
+            continue
+
+        model = str(
+            item.get("model") or item.get("model_permaslug") or item.get("endpoint") or "unknown"
+        )
+        key = (day, model)
+        if key not in aggregates:
+            aggregates[key] = {
+                "requests": 0,
+                "prompt_tokens": 0,
+                "completion_tokens": 0,
+                "total_tokens": 0,
+                "cost_usd": 0.0,
+            }
+        entry = aggregates[key]
+
+        prompt_tokens = int(item.get("prompt_tokens") or 0)
+        completion_tokens = int(item.get("completion_tokens") or 0)
+        reasoning_tokens = int(item.get("reasoning_tokens") or 0)
+        total_tokens = prompt_tokens + completion_tokens + reasoning_tokens
+
+        entry["requests"] += int(item.get("requests") or 0)
+        entry["prompt_tokens"] += prompt_tokens
+        entry["completion_tokens"] += completion_tokens
+        entry["total_tokens"] += total_tokens
+        entry["cost_usd"] += float(item.get("usage") or 0)
+
+    rows: list[OpenRouterUsageRow] = []
+    for (day, model), entry in aggregates.items():
+        rows.append(
+            OpenRouterUsageRow(
+                day=day,
+                model=model,
+                requests=int(entry["requests"]),
+                prompt_tokens=int(entry["prompt_tokens"]),
+                completion_tokens=int(entry["completion_tokens"]),
+                total_tokens=int(entry["total_tokens"]),
+                cost_usd=float(entry["cost_usd"]),
+                cache_hit_rate=0.0,
+            )
+        )
+    return rows
+
+
+def _filter_recent_openrouter_rows(
+    rows: list[OpenRouterUsageRow], days: int
+) -> list[OpenRouterUsageRow]:
+    if not rows:
+        return []
+    if days <= 0:
+        return rows
+    latest_day = max(row.day for row in rows)
+    cutoff = latest_day - dt.timedelta(days=days - 1)
+    return [row for row in rows if row.day >= cutoff]
