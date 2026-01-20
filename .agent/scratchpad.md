@@ -1,5 +1,27 @@
 # Admin Dashboard Design Review - Scratchpad
 
+## Iteration 8 - Cross-Links for Drilldown Navigation (2026-01-20)
+
+### Added cross-link navigation between dashboard pages:
+- [x] Added `linkTo` prop to MetricCard component - renders as React Router Link when provided
+- [x] Created CardLink component for "View more →" links in card headers
+- [x] Updated Overview page with cross-links:
+  - All 10 metric cards now link to their detailed pages (Engagement, Retention, Search Quality, Reliability, Costs)
+  - All 6 chart/table cards now have "View more →" links in their headers
+- [x] TypeScript passes
+- [x] Build passes
+
+**Files modified:**
+- `src/components/MetricCard.tsx` (added optional linkTo prop)
+- `src/components/CardLink.tsx` (new - reusable arrow link component)
+- `src/pages/Overview.tsx` (added all cross-links)
+
+**From spec (10-dashboards-command-center.md):**
+- [x] Add cross-links between pages for drilldown
+- [x] Add freshness indicators on each panel (already implemented - SyncStatus component)
+
+---
+
 ## Iteration 7 - OpenRouter Activity & Fault Tolerance (2026-01-20)
 
 ### OpenRouter call-level tracking feature:

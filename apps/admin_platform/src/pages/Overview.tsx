@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import CardLink from '@/components/CardLink';
 import LineChart from '@/components/LineChart';
 import MetricCard from '@/components/MetricCard';
 import PageHeader from '@/components/PageHeader';
@@ -162,68 +163,81 @@ export default function OverviewPage() {
               value={formatCompactNumber(latestDau)}
               meta={latestDay}
               tone="primary"
+              linkTo="/engagement"
             />
             <MetricCard
               label={mauLabel}
               value={formatCompactNumber(overviewState.data.mau)}
               meta={mauMeta}
               tone="blue"
+              linkTo="/engagement"
             />
             <MetricCard
               label="D7 Retention"
               value={formatPercentRatio(overviewState.data.retention_d7)}
               meta="Cohort average"
               tone="green"
+              linkTo="/retention"
             />
             <MetricCard
               label="Churn (7D)"
               value={formatCompactNumber(overviewState.data.churned_users)}
               meta="Users inactive this week"
               tone="red"
+              linkTo="/retention"
             />
             <MetricCard
               label="Search Satisfaction"
               value={latestSatisfaction.toFixed(2)}
               meta="Avg score (latest day)"
               tone="cyan"
+              linkTo="/search-quality"
             />
             <MetricCard
               label="Avg Session Length"
               value={avgSessionMinutes.toFixed(1)}
               meta="Minutes (latest day)"
               tone="blue"
+              linkTo="/engagement"
             />
             <MetricCard
               label="Actions / Session"
               value={actionsPerSession.toFixed(1)}
               meta="Latest day"
               tone="primary"
+              linkTo="/engagement"
             />
             <MetricCard
               label="Errors / Day"
               value={formatCompactNumber(latestErrors)}
               meta="Latest day"
               tone="red"
+              linkTo="/reliability"
             />
             <MetricCard
               label="Cost / Day"
               value={formatCurrency(latestCost)}
               meta="Latest day"
               tone="cyan"
+              linkTo="/costs"
             />
             <MetricCard
               label="Cost / DAU"
               value={formatCurrency(latestCostPerDau)}
               meta="Latest day"
               tone="blue"
+              linkTo="/costs"
             />
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
             <Card>
               <CardHeader>
-                <CardTitle>Daily Active Users</CardTitle>
-                <CardDescription>Rolling {range} days</CardDescription>
+                <div>
+                  <CardTitle>Daily Active Users</CardTitle>
+                  <CardDescription>Rolling {range} days</CardDescription>
+                </div>
+                <CardLink to="/engagement" />
               </CardHeader>
               <CardContent>
                 <LineChart points={dauPoints} tone="primary" />
@@ -231,8 +245,11 @@ export default function OverviewPage() {
             </Card>
             <Card>
               <CardHeader>
-                <CardTitle>Search Volume</CardTitle>
-                <CardDescription>Searches per day</CardDescription>
+                <div>
+                  <CardTitle>Search Volume</CardTitle>
+                  <CardDescription>Searches per day</CardDescription>
+                </div>
+                <CardLink to="/search-quality" />
               </CardHeader>
               <CardContent>
                 <LineChart
@@ -246,8 +263,11 @@ export default function OverviewPage() {
             </Card>
             <Card>
               <CardHeader>
-                <CardTitle>Actions per Session</CardTitle>
-                <CardDescription>Session depth trend</CardDescription>
+                <div>
+                  <CardTitle>Actions per Session</CardTitle>
+                  <CardDescription>Session depth trend</CardDescription>
+                </div>
+                <CardLink to="/engagement" />
               </CardHeader>
               <CardContent>
                 <LineChart
@@ -261,8 +281,11 @@ export default function OverviewPage() {
             </Card>
             <Card>
               <CardHeader>
-                <CardTitle>Search Satisfaction</CardTitle>
-                <CardDescription>Avg score per search</CardDescription>
+                <div>
+                  <CardTitle>Search Satisfaction</CardTitle>
+                  <CardDescription>Avg score per search</CardDescription>
+                </div>
+                <CardLink to="/search-quality" />
               </CardHeader>
               <CardContent>
                 <LineChart
@@ -281,8 +304,11 @@ export default function OverviewPage() {
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle>Top Queries</CardTitle>
-            <CardDescription>Most searched</CardDescription>
+            <div>
+              <CardTitle>Top Queries</CardTitle>
+              <CardDescription>Most searched</CardDescription>
+            </div>
+            <CardLink to="/search-quality" />
           </CardHeader>
           <CardContent>
             {searchQualityState.loading ? (
@@ -331,8 +357,11 @@ export default function OverviewPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Top Posters</CardTitle>
-            <CardDescription>Weekly highlights</CardDescription>
+            <div>
+              <CardTitle>Top Posters</CardTitle>
+              <CardDescription>Weekly highlights</CardDescription>
+            </div>
+            <CardLink to="/content" />
           </CardHeader>
           <CardContent>
             {contentState.loading ? (

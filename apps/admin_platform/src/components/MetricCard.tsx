@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import FlowText from './FlowText';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
@@ -9,22 +10,24 @@ interface MetricCardProps {
   meta?: string;
   badge?: { label: string; tone: 'success' | 'warning' | 'info' };
   tone?: 'primary' | 'blue' | 'cyan' | 'green' | 'red';
+  linkTo?: string;
   children?: ReactNode;
 }
 
 const hasArrow = (text: string) => text.includes('->');
 
 export default function MetricCard(props: MetricCardProps) {
-  return (
-    <div
-      className={cn(
-        'rounded-xl bg-card p-4 transition-all duration-200',
-        'ring-1 ring-black/[0.04] dark:ring-white/[0.06]',
-        'shadow-sm dark:shadow-none',
-        'hover:ring-black/[0.08] dark:hover:ring-white/[0.12]',
-        'hover:shadow-md dark:hover:shadow-none'
-      )}
-    >
+  const baseClasses = cn(
+    'rounded-xl bg-card p-4 transition-all duration-200',
+    'ring-1 ring-black/[0.04] dark:ring-white/[0.06]',
+    'shadow-sm dark:shadow-none',
+    'hover:ring-black/[0.08] dark:hover:ring-white/[0.12]',
+    'hover:shadow-md dark:hover:shadow-none',
+    props.linkTo && 'cursor-pointer'
+  );
+
+  const cardContent = (
+    <>
       <div className="flex items-center justify-between">
         <span className="text-xs font-medium text-muted-foreground">
           {hasArrow(props.label) ? (
@@ -46,6 +49,16 @@ export default function MetricCard(props: MetricCardProps) {
         </div>
       ) : null}
       {props.children}
-    </div>
+    </>
   );
+
+  if (props.linkTo) {
+    return (
+      <Link to={props.linkTo} className={cn(baseClasses, 'block no-underline')}>
+        {cardContent}
+      </Link>
+    );
+  }
+
+  return <div className={baseClasses}>{cardContent}</div>;
 }
