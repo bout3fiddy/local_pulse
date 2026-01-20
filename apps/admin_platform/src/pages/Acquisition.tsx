@@ -7,6 +7,7 @@ import RangeSelector from '@/components/RangeSelector';
 import SyncStatus from '@/components/SyncStatus';
 import LoadingBlock from '@/components/LoadingBlock';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { fetchAcquisition } from '@/lib/analytics';
 import { useAsyncResource } from '@/lib/useAsyncResource';
 import { useAnalyticsSync } from '@/stores/analyticsSync';
@@ -151,34 +152,32 @@ export default function AcquisitionPage() {
                 <CardDescription>Latest day</CardDescription>
               </CardHeader>
               <CardContent>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-border">
-                        <th className="text-left py-2 px-1 font-medium text-muted-foreground">Source</th>
-                        <th className="text-left py-2 px-1 font-medium text-muted-foreground">Medium</th>
-                        <th className="text-left py-2 px-1 font-medium text-muted-foreground">Campaign</th>
-                        <th className="text-right py-2 px-1 font-medium text-muted-foreground">Sessions</th>
-                        <th className="text-right py-2 px-1 font-medium text-muted-foreground">Engagement</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {topChannels.map((row, index) => (
-                        <tr key={`${row.source}-${row.medium}-${row.campaign}-${index}`} className="border-b border-border last:border-0">
-                          <td className="py-2 px-1 font-mono text-xs text-foreground">{row.source}</td>
-                          <td className="py-2 px-1 text-foreground">{row.medium}</td>
-                          <td className="py-2 px-1 text-foreground">{row.campaign}</td>
-                          <td className="text-right py-2 px-1 font-mono text-foreground">{formatCompactNumber(row.sessions)}</td>
-                          <td className="text-right py-2 px-1 font-mono text-foreground">
-                            {formatPercentRatio(
-                              row.sessions ? row.engaged_sessions / row.sessions : 0
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Source</TableHead>
+                      <TableHead>Medium</TableHead>
+                      <TableHead>Campaign</TableHead>
+                      <TableHead className="text-right">Sessions</TableHead>
+                      <TableHead className="text-right">Engagement</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {topChannels.map((row, index) => (
+                      <TableRow key={`${row.source}-${row.medium}-${row.campaign}-${index}`}>
+                        <TableCell className="font-mono text-xs">{row.source}</TableCell>
+                        <TableCell>{row.medium}</TableCell>
+                        <TableCell>{row.campaign}</TableCell>
+                        <TableCell className="text-right font-mono">{formatCompactNumber(row.sessions)}</TableCell>
+                        <TableCell className="text-right font-mono">
+                          {formatPercentRatio(
+                            row.sessions ? row.engaged_sessions / row.sessions : 0
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
               </CardContent>
             </Card>
             <Card>
@@ -187,28 +186,26 @@ export default function AcquisitionPage() {
                 <CardDescription>Latest day</CardDescription>
               </CardHeader>
               <CardContent>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-border">
-                        <th className="text-left py-2 px-1 font-medium text-muted-foreground">Country</th>
-                        <th className="text-left py-2 px-1 font-medium text-muted-foreground">Region</th>
-                        <th className="text-left py-2 px-1 font-medium text-muted-foreground">Device</th>
-                        <th className="text-right py-2 px-1 font-medium text-muted-foreground">Sessions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {geoDevice.map((row, index) => (
-                        <tr key={`${row.country}-${row.region}-${row.device_category}-${index}`} className="border-b border-border last:border-0">
-                          <td className="py-2 px-1 font-mono text-xs text-foreground">{row.country}</td>
-                          <td className="py-2 px-1 text-foreground">{row.region}</td>
-                          <td className="py-2 px-1 text-foreground">{row.device_category}</td>
-                          <td className="text-right py-2 px-1 font-mono text-foreground">{formatCompactNumber(row.sessions)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Country</TableHead>
+                      <TableHead>Region</TableHead>
+                      <TableHead>Device</TableHead>
+                      <TableHead className="text-right">Sessions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {geoDevice.map((row, index) => (
+                      <TableRow key={`${row.country}-${row.region}-${row.device_category}-${index}`}>
+                        <TableCell className="font-mono text-xs">{row.country}</TableCell>
+                        <TableCell>{row.region}</TableCell>
+                        <TableCell>{row.device_category}</TableCell>
+                        <TableCell className="text-right font-mono">{formatCompactNumber(row.sessions)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
               </CardContent>
             </Card>
           </div>

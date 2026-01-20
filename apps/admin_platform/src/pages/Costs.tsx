@@ -7,6 +7,7 @@ import RangeSelector from '@/components/RangeSelector';
 import SyncStatus from '@/components/SyncStatus';
 import LoadingBlock from '@/components/LoadingBlock';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { fetchCosts } from '@/lib/analytics';
 import { useAsyncResource } from '@/lib/useAsyncResource';
 import { useAnalyticsSync } from '@/stores/analyticsSync';
@@ -138,26 +139,24 @@ export default function CostsPage() {
                 <CardDescription>Latest day</CardDescription>
               </CardHeader>
               <CardContent>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-border">
-                        <th className="text-left py-2 px-1 font-medium text-muted-foreground">Vendor</th>
-                        <th className="text-left py-2 px-1 font-medium text-muted-foreground">Service</th>
-                        <th className="text-right py-2 px-1 font-medium text-muted-foreground">Cost</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {breakdown.map((row, index) => (
-                        <tr key={`${row.vendor}-${row.service}-${index}`} className="border-b border-border last:border-0">
-                          <td className="py-2 px-1 font-mono text-xs text-foreground">{row.vendor}</td>
-                          <td className="py-2 px-1 text-foreground">{row.service}</td>
-                          <td className="text-right py-2 px-1 font-mono text-foreground">{formatCurrency(row.cost_usd)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Vendor</TableHead>
+                      <TableHead>Service</TableHead>
+                      <TableHead className="text-right">Cost</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {breakdown.map((row, index) => (
+                      <TableRow key={`${row.vendor}-${row.service}-${index}`}>
+                        <TableCell className="font-mono text-xs">{row.vendor}</TableCell>
+                        <TableCell>{row.service}</TableCell>
+                        <TableCell className="text-right font-mono">{formatCurrency(row.cost_usd)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
               </CardContent>
             </Card>
             <Card>
@@ -166,28 +165,26 @@ export default function CostsPage() {
                 <CardDescription>Latest day</CardDescription>
               </CardHeader>
               <CardContent>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-border">
-                        <th className="text-left py-2 px-1 font-medium text-muted-foreground">Model</th>
-                        <th className="text-right py-2 px-1 font-medium text-muted-foreground">Requests</th>
-                        <th className="text-right py-2 px-1 font-medium text-muted-foreground">Tokens</th>
-                        <th className="text-right py-2 px-1 font-medium text-muted-foreground">Cost</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {openrouter.map((row, index) => (
-                        <tr key={`${row.model}-${row.day}-${index}`} className="border-b border-border last:border-0">
-                          <td className="py-2 px-1 font-mono text-xs text-foreground">{row.model}</td>
-                          <td className="text-right py-2 px-1 font-mono text-foreground">{formatCompactNumber(row.requests)}</td>
-                          <td className="text-right py-2 px-1 font-mono text-foreground">{formatCompactNumber(row.total_tokens)}</td>
-                          <td className="text-right py-2 px-1 font-mono text-foreground">{formatCurrency(row.cost_usd)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Model</TableHead>
+                      <TableHead className="text-right">Requests</TableHead>
+                      <TableHead className="text-right">Tokens</TableHead>
+                      <TableHead className="text-right">Cost</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {openrouter.map((row, index) => (
+                      <TableRow key={`${row.model}-${row.day}-${index}`}>
+                        <TableCell className="font-mono text-xs">{row.model}</TableCell>
+                        <TableCell className="text-right font-mono">{formatCompactNumber(row.requests)}</TableCell>
+                        <TableCell className="text-right font-mono">{formatCompactNumber(row.total_tokens)}</TableCell>
+                        <TableCell className="text-right font-mono">{formatCurrency(row.cost_usd)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
               </CardContent>
             </Card>
           </div>

@@ -7,6 +7,7 @@ import RangeSelector from '@/components/RangeSelector';
 import SyncStatus from '@/components/SyncStatus';
 import LoadingBlock from '@/components/LoadingBlock';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { fetchSearchQuality } from '@/lib/analytics';
 import { useAsyncResource } from '@/lib/useAsyncResource';
 import { useAnalyticsSync } from '@/stores/analyticsSync';
@@ -249,34 +250,32 @@ export default function SearchQualityPage() {
               tone="warn"
             />
           ) : topQueries.length ? (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border">
-                    <th className="text-left py-2 px-1 font-medium text-muted-foreground">Query</th>
-                    <th className="text-right py-2 px-1 font-medium text-muted-foreground">Searches</th>
-                    <th className="text-right py-2 px-1 font-medium text-muted-foreground">Unique</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {topQueries.map((row) => (
-                    <tr key={`${row.query}-${row.day}`} className="border-b border-border last:border-0">
-                      <td className="py-2 px-1">
-                        <div className="relative">
-                          <span className="text-foreground">{row.query}</span>
-                          <div
-                            className="absolute bottom-0 left-0 h-0.5 bg-primary/40 rounded"
-                            style={{ width: `${(row.search_count / topQueryMax) * 100}%` }}
-                          />
-                        </div>
-                      </td>
-                      <td className="text-right py-2 px-1 font-mono text-foreground">{formatNumber(row.search_count)}</td>
-                      <td className="text-right py-2 px-1 font-mono text-foreground">{formatNumber(row.unique_searchers)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Query</TableHead>
+                  <TableHead className="text-right">Searches</TableHead>
+                  <TableHead className="text-right">Unique</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {topQueries.map((row) => (
+                  <TableRow key={`${row.query}-${row.day}`}>
+                    <TableCell>
+                      <div className="relative">
+                        <span className="relative z-10">{row.query}</span>
+                        <div
+                          className="absolute left-0 top-1/2 -translate-y-1/2 h-6 bg-primary/10 rounded"
+                          style={{ width: `${(row.search_count / topQueryMax) * 100}%` }}
+                        />
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-right font-mono">{formatNumber(row.search_count)}</TableCell>
+                    <TableCell className="text-right font-mono">{formatNumber(row.unique_searchers)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           ) : (
             <PanelMessage
               title="No top queries yet"

@@ -5,6 +5,7 @@ import PanelMessage from '@/components/PanelMessage';
 import SyncStatus from '@/components/SyncStatus';
 import LoadingBlock from '@/components/LoadingBlock';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { fetchContent } from '@/lib/analytics';
 import { useAsyncResource } from '@/lib/useAsyncResource';
 import { useAnalyticsSync } from '@/stores/analyticsSync';
@@ -87,40 +88,38 @@ export default function ContentPage() {
               tone="warn"
             />
           ) : dailyPosters.length ? (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border">
-                    <th className="text-left py-2 px-1 font-medium text-muted-foreground">Poster</th>
-                    <th className="text-right py-2 px-1 font-medium text-muted-foreground">Views</th>
-                    <th className="text-right py-2 px-1 font-medium text-muted-foreground">Likes</th>
-                    <th className="text-right py-2 px-1 font-medium text-muted-foreground">Like Rate</th>
-                    <th className="text-right py-2 px-1 font-medium text-muted-foreground">Unique Viewers</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {dailyPosters.map((row) => (
-                    <tr key={`${row.poster_id}-${row.day}`} className="border-b border-border last:border-0">
-                      <td className="py-2 px-1">
-                        <div className="relative">
-                          <span className="font-mono text-xs text-foreground">{row.poster_id}</span>
-                          <div
-                            className="absolute bottom-0 left-0 h-0.5 bg-accent rounded"
-                            style={{ width: `${(row.views / maxViews) * 100}%` }}
-                          />
-                        </div>
-                      </td>
-                      <td className="text-right py-2 px-1 font-mono text-foreground">{formatNumber(row.views)}</td>
-                      <td className="text-right py-2 px-1 font-mono text-foreground">{formatNumber(row.likes)}</td>
-                      <td className="text-right py-2 px-1 font-mono text-foreground">
-                        {formatPercentValue(row.views ? (row.likes / row.views) * 100 : 0)}
-                      </td>
-                      <td className="text-right py-2 px-1 font-mono text-foreground">{formatNumber(row.unique_viewers)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Poster</TableHead>
+                  <TableHead className="text-right">Views</TableHead>
+                  <TableHead className="text-right">Likes</TableHead>
+                  <TableHead className="text-right">Like Rate</TableHead>
+                  <TableHead className="text-right">Unique Viewers</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {dailyPosters.map((row) => (
+                  <TableRow key={`${row.poster_id}-${row.day}`}>
+                    <TableCell>
+                      <div className="relative">
+                        <span className="relative z-10 font-mono text-xs">{row.poster_id}</span>
+                        <div
+                          className="absolute left-0 top-1/2 -translate-y-1/2 h-6 bg-accent/20 rounded"
+                          style={{ width: `${(row.views / maxViews) * 100}%` }}
+                        />
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-right font-mono">{formatNumber(row.views)}</TableCell>
+                    <TableCell className="text-right font-mono">{formatNumber(row.likes)}</TableCell>
+                    <TableCell className="text-right font-mono">
+                      {formatPercentValue(row.views ? (row.likes / row.views) * 100 : 0)}
+                    </TableCell>
+                    <TableCell className="text-right font-mono">{formatNumber(row.unique_viewers)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           ) : (
             <PanelMessage
               title="No poster activity yet"
