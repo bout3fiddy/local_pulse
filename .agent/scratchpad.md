@@ -27,6 +27,7 @@
 - [x] Wrapped ThemeToggle in Tooltip component
 - [x] TypeScript passes
 - [x] Build passes
+- [x] Committed: 2ea7447b
 
 ---
 
@@ -85,5 +86,5 @@
 - [x] Added proper aria-label for accessibility
 
 ### Remaining P2 Items
-- [ ] Consider breadcrumbs for deep navigation
-- [ ] Add empty state illustrations
+- [~] Consider breadcrumbs for deep navigation - N/A: flat navigation structure, no nested routes
+- [~] Add empty state illustrations - Deferred: current PanelMessage empty states are sufficient
