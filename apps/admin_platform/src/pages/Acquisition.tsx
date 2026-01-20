@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
+import DataBoundary from '@/components/DataBoundary';
 import InfoSection from '@/components/InfoSection';
 import LineChart from '@/components/LineChart';
 import MetricCard from '@/components/MetricCard';
@@ -6,19 +7,18 @@ import PageHeader from '@/components/PageHeader';
 import PanelMessage from '@/components/PanelMessage';
 import RangeSelector from '@/components/RangeSelector';
 import SyncStatus from '@/components/SyncStatus';
-import LoadingBlock from '@/components/LoadingBlock';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { fetchAcquisition } from '@/lib/analytics';
 import { useAsyncResource } from '@/lib/useAsyncResource';
+import { useDashboardRange } from '@/lib/useDashboardRange';
 import { useAnalyticsSync } from '@/stores/analyticsSync';
-import { DASHBOARD_RANGE_OPTIONS } from '@/constants/ranges';
-import { formatDayLabel, formatFullDate } from '@/utils/date';
-import { formatError } from '@/utils/errors';
+import { toDayLinePoints } from '@/utils/charts';
+import { getLatest } from '@/utils/series';
 import { formatCompactNumber, formatPercentRatio } from '@/utils/format';
 
 export default function AcquisitionPage() {
-  const [range, setRange] = useState(30);
+  const { range, setRange, rangeOptions } = useDashboardRange();
   const sync = useAnalyticsSync();
   const acquisitionState = useAsyncResource(() => fetchAcquisition(range), [range, sync.syncKey]);
 
@@ -56,28 +56,19 @@ export default function AcquisitionPage() {
   }, [displayTopChannels]);
 
   const sessionPoints = useMemo(
-    () =>
-      displaySeries.map((point) => ({
-        label: formatDayLabel(point.day),
-        value: point.sessions ?? 0,
-      })),
+    () => toDayLinePoints(displaySeries, (point) => point.sessions ?? 0),
     [displaySeries]
   );
   const engagementPoints = useMemo(
     () =>
-      displaySeries.map((point) => ({
-        label: formatDayLabel(point.day),
-        value: point.sessions ? (point.engaged_sessions ?? 0) / point.sessions : 0,
-      })),
+      toDayLinePoints(
+        displaySeries,
+        (point) => (point.sessions ? (point.engaged_sessions ?? 0) / point.sessions : 0)
+      ),
     [displaySeries]
   );
 
-  const latest = useMemo(() => {
-    return displaySeries.length ? displaySeries[displaySeries.length - 1] : null;
-  }, [displaySeries]);
-  const latestDay = useMemo(() => {
-    return displaySeries.length ? formatFullDate(displaySeries[displaySeries.length - 1].day) : 'No data';
-  }, [displaySeries]);
+  const latest = useMemo(() => getLatest(displaySeries), [displaySeries]);
   const latestEngagementRate = useMemo(() => {
     if (!latest || !latest.sessions) return 0;
     return (latest.engaged_sessions ?? 0) / latest.sessions;
@@ -95,24 +86,19 @@ export default function AcquisitionPage() {
         actions={
           <>
             <SyncStatus />
-            <RangeSelector
-              value={range}
-              options={DASHBOARD_RANGE_OPTIONS}
-              onChange={setRange}
-            />
+            <RangeSelector value={range} options={rangeOptions} onChange={setRange} />
           </>
         }
       />
 
-      {acquisitionState.loading ? (
-        <LoadingBlock />
-      ) : acquisitionState.error ? (
-        <PanelMessage
-          title="Acquisition unavailable"
-          message={formatError(acquisitionState.error)}
-          tone="warn"
-        />
-      ) : hasData ? (
+      <DataBoundary
+        state={acquisitionState}
+        errorTitle="Acquisition unavailable"
+        errorTone="warn"
+        empty={!hasData}
+        emptyTitle="No GA4 data yet"
+        emptyMessage="Run sync to populate acquisition metrics."
+      >
         <>
           {useMockData ? (
             <PanelMessage
@@ -243,9 +229,7 @@ export default function AcquisitionPage() {
             </Card>
           </div>
         </>
-      ) : (
-        <PanelMessage title="No GA4 data yet" message="Run sync to populate acquisition metrics." />
-      )}
+      </DataBoundary>
     </div>
   );
 }

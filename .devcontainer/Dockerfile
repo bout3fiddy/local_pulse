@@ -53,7 +53,6 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     fish \
     unzip \
     openssh-client \
-    gh \
     jq \
     vim \
     tmux \
@@ -62,6 +61,8 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     ripgrep \
     zoxide \
     fd-find \
+    gnupg \
+    build-essential \
     libasound2t64 \
     libatk-bridge2.0-0 \
     libatk1.0-0 \
@@ -84,6 +85,21 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 RUN if command -v fdfind >/dev/null 2>&1 && [ ! -e /usr/local/bin/fd ]; then \
     ln -s /usr/bin/fdfind /usr/local/bin/fd; \
   fi
+
+# Install Google Cloud CLI via the official apt repo (Linuxbrew cask is not supported).
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+  apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    curl \
+    gnupg \
+  && mkdir -p /etc/apt/keyrings \
+  && curl -fsSL https://packages.cloud.google.com/apt/doc/apt-key.gpg \
+    | gpg --dearmor -o /etc/apt/keyrings/cloud.google.gpg \
+  && echo "deb [signed-by=/etc/apt/keyrings/cloud.google.gpg] https://packages.cloud.google.com/apt cloud-sdk main" \
+    > /etc/apt/sources.list.d/google-cloud-sdk.list \
+  && apt-get update && apt-get install -y --no-install-recommends \
+    google-cloud-cli \
+  && rm -rf /var/lib/apt/lists/*
 
 # Bring in node + npm from the official node image (fast, no apt deps).
 COPY --from=node /usr/local/ /usr/local/
@@ -132,16 +148,27 @@ RUN echo '. /etc/profile.d/00-commandhistory.sh' >> /etc/bash.bashrc \
 # Helpful marker for shell prompts / scripts.
 ENV DEVCONTAINER=true
 
+# Homebrew (Linuxbrew) setup.
+ENV HOMEBREW_PREFIX=/home/linuxbrew/.linuxbrew \
+    HOMEBREW_CELLAR=/home/linuxbrew/.linuxbrew/Cellar \
+    HOMEBREW_REPOSITORY=/home/linuxbrew/.linuxbrew/Homebrew \
+    HOMEBREW_NO_ANALYTICS=1 \
+    HOMEBREW_NO_ENV_HINTS=1
+
 # Create workspace + agent config dirs and set permissions.
 RUN mkdir -p /workspace /home/node/.claude /home/node/.codex /home/node/.npm /home/node/.config/fish \
   && touch /home/node/.zshrc \
   && chown -R node:node /workspace /home/node/.claude /home/node/.codex /home/node/.npm /home/node/.config /home/node/.zshrc
 
+# Prepare Linuxbrew directory for the node user.
+RUN mkdir -p /home/linuxbrew/.linuxbrew \
+  && chown -R node:node /home/linuxbrew
+
 WORKDIR /workspace
 
 # Install global packages.
 ENV NPM_CONFIG_PREFIX=/usr/local/share/npm-global
-ENV PATH="${PATH}:/usr/local/share/npm-global/bin"
+ENV PATH="/home/linuxbrew/.linuxbrew/bin:/home/linuxbrew/.linuxbrew/sbin:/home/linuxbrew/.linuxbrew/opt/libpq/bin:/home/linuxbrew/.linuxbrew/share/google-cloud-sdk/bin:/home/node/.local/bin:${PATH}:/usr/local/share/npm-global/bin"
 ENV NPM_CONFIG_FUND=false \
     NPM_CONFIG_AUDIT=false \
     NPM_CONFIG_UPDATE_NOTIFIER=false \
@@ -160,17 +187,41 @@ ENV SHELL=/usr/bin/fish
 ENV EDITOR=vim
 ENV VISUAL=vim
 
+# Install Homebrew (Linuxbrew) + CLI tools.
+RUN NONINTERACTIVE=1 /bin/bash -lc "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" \
+  && brew update --force --quiet \
+  && brew tap oven-sh/bun \
+  && brew tap supabase/tap \
+  && brew install \
+    gh \
+    docker \
+    docker-compose \
+    docker-buildx \
+    bun \
+    uv \
+    lsof \
+    libpq \
+    supabase
+
 # Install agent-browser managed Chromium.
 RUN agent-browser install
 
-# Install uv
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
-
-# Ensure uv is on PATH for the node user.
-ENV PATH="/home/node/.local/bin:${PATH}"
-
 # Preinstall managed Python for uv.
-RUN uv python install 3.14
+RUN uv python install 3.12
+
+# Ensure python3.12 exists on PATH for scripts that require it.
+RUN mkdir -p /home/node/.local/bin \
+  && cat >/home/node/.local/bin/python3.12 <<'EOF'
+#!/usr/bin/env bash
+exec "$(uv python find 3.12)" "$@"
+EOF
+RUN chmod +x /home/node/.local/bin/python3.12
+
+# Preinstall common Python tooling.
+RUN uv tool install ruff \
+  && uv tool install pytest \
+  && uv tool install mypy \
+  && uv tool install prek
 
 # Passwordless sudo for the non-root user (for unattended / automation workflows).
 USER root

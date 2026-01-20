@@ -1,8 +1,8 @@
 import { useMemo } from 'react';
+import DataBoundary from '@/components/DataBoundary';
 import InfoSection from '@/components/InfoSection';
 import MetricCard from '@/components/MetricCard';
 import PageHeader from '@/components/PageHeader';
-import PanelMessage from '@/components/PanelMessage';
 import SyncStatus from '@/components/SyncStatus';
 import LoadingBlock from '@/components/LoadingBlock';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
@@ -10,7 +10,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { fetchContent } from '@/lib/analytics';
 import { useAsyncResource } from '@/lib/useAsyncResource';
 import { useAnalyticsSync } from '@/stores/analyticsSync';
-import { formatError } from '@/utils/errors';
 import { formatCompactNumber, formatNumber, formatPercentValue } from '@/utils/format';
 
 export default function ContentPage() {
@@ -84,15 +83,15 @@ export default function ContentPage() {
           <CardDescription>Content ranked by views. Compare like rates across posters to identify what resonates with your audience.</CardDescription>
         </CardHeader>
         <CardContent>
-          {contentState.loading ? (
-            <LoadingBlock />
-          ) : contentState.error ? (
-            <PanelMessage
-              title="Content unavailable"
-              message={formatError(contentState.error)}
-              tone="warn"
-            />
-          ) : dailyPosters.length ? (
+          <DataBoundary
+            state={contentState}
+            loading={<LoadingBlock />}
+            errorTitle="Content unavailable"
+            errorTone="warn"
+            empty={!dailyPosters.length}
+            emptyTitle="No poster activity yet"
+            emptyMessage="Once posters receive views and likes, they will appear here."
+          >
             <Table>
               <TableHeader>
                 <TableRow>
@@ -125,12 +124,7 @@ export default function ContentPage() {
                 ))}
               </TableBody>
             </Table>
-          ) : (
-            <PanelMessage
-              title="No poster activity yet"
-              message="Once posters receive views and likes, they will appear here."
-            />
-          )}
+          </DataBoundary>
         </CardContent>
       </Card>
     </div>

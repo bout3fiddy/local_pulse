@@ -11,7 +11,11 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from apps.admin_platform.analytics_platform.services.analytics_reader import AnalyticsReader
-from apps.admin_platform.analytics_platform.utils.dates import week_start_utc
+from apps.admin_platform.analytics_platform.utils.dates import (
+    date_days_ago,
+    utc_now,
+    week_start_utc,
+)
 from apps.shared.settings import settings
 
 DASHBOARD_MIN_DAYS = settings.analytics_dashboard_min_days
@@ -70,14 +74,6 @@ class MetricDefinition:
     handler: Callable[[AnalyticsReader, BaseModel], Awaitable[Any]]
 
 
-def _utc_now() -> dt.datetime:
-    return dt.datetime.now(dt.timezone.utc)
-
-
-def _date_days_ago(days: int) -> dt.date:
-    return (_utc_now() - dt.timedelta(days=days)).date()
-
-
 def _parse_iso_date(value: str | None) -> dt.date | None:
     if not value:
         return None
@@ -87,7 +83,7 @@ def _parse_iso_date(value: str | None) -> dt.date | None:
         return None
 
 
-def _average_retention(cohorts: list[dict], key: str) -> float:
+def average_retention(cohorts: list[dict], key: str) -> float:
     total_size = 0
     total_retained = 0
     for cohort in cohorts:
@@ -101,7 +97,7 @@ def _average_retention(cohorts: list[dict], key: str) -> float:
 
 
 async def _metric_overview(analytics: AnalyticsReader, params: DaysParams) -> dict[str, Any]:
-    end = _utc_now()
+    end = utc_now()
     start = end - dt.timedelta(days=params.days)
 
     dau_series, mau, churn, retention_rows = await asyncio.gather(
@@ -115,7 +111,7 @@ async def _metric_overview(analytics: AnalyticsReader, params: DaysParams) -> di
         ),
         analytics.fetch_retention(start, end),
     )
-    retention_d7 = _average_retention(retention_rows, "d7")
+    retention_d7 = average_retention(retention_rows, "d7")
 
     return {
         "mau": mau,
@@ -126,7 +122,7 @@ async def _metric_overview(analytics: AnalyticsReader, params: DaysParams) -> di
 
 
 async def _metric_engagement(analytics: AnalyticsReader, params: DaysParams) -> dict[str, Any]:
-    end = _utc_now().date()
+    end = utc_now().date()
     start = end - dt.timedelta(days=params.days)
     series, wau_series, session_series = await asyncio.gather(
         analytics.fetch_daily_engagement(start, end),
@@ -146,13 +142,13 @@ async def _metric_engagement(analytics: AnalyticsReader, params: DaysParams) -> 
 
 
 async def _metric_search_quality(analytics: AnalyticsReader, params: DaysParams) -> dict[str, Any]:
-    end = _utc_now().date()
+    end = utc_now().date()
     start = end - dt.timedelta(days=params.days)
     quality_daily, satisfaction_daily = await asyncio.gather(
         analytics.fetch_search_quality_daily(start, end),
         analytics.fetch_search_satisfaction_daily(start, end),
     )
-    top_day = _date_days_ago(1)
+    top_day = date_days_ago(1)
     top_queries = await analytics.fetch_top_queries(top_day, limit=50)
     return {
         "quality_daily": quality_daily,
@@ -162,7 +158,7 @@ async def _metric_search_quality(analytics: AnalyticsReader, params: DaysParams)
 
 
 async def _metric_content(analytics: AnalyticsReader, params: ContentParams) -> dict[str, Any]:
-    target_day = params.day or _date_days_ago(1)
+    target_day = params.day or date_days_ago(1)
     daily = await analytics.fetch_content_daily(target_day, limit=params.limit)
     week_start = week_start_utc(target_day)
     top_posters = await analytics.fetch_top_posters(week_start, limit=params.limit)
@@ -174,14 +170,14 @@ async def _metric_content(analytics: AnalyticsReader, params: ContentParams) -> 
 
 
 async def _metric_retention(analytics: AnalyticsReader, params: DaysParams) -> dict[str, Any]:
-    end = _utc_now()
+    end = utc_now()
     start = end - dt.timedelta(days=params.days)
     cohorts = await analytics.fetch_retention(start, end)
     return {"cohorts": cohorts}
 
 
 async def _metric_churn(analytics: AnalyticsReader, params: ChurnParams) -> dict[str, Any]:
-    end = _utc_now()
+    end = utc_now()
     prev_start = end - dt.timedelta(days=params.window_days * 2)
     prev_end = end - dt.timedelta(days=params.window_days)
     churned = await analytics.fetch_churn(prev_start, prev_end, prev_end, end)
@@ -191,7 +187,7 @@ async def _metric_churn(analytics: AnalyticsReader, params: ChurnParams) -> dict
 async def _metric_churn_breakdown(
     analytics: AnalyticsReader, params: ChurnBreakdownParams
 ) -> dict[str, Any]:
-    target_day = params.day or _date_days_ago(1)
+    target_day = params.day or date_days_ago(1)
     breakdown = await analytics.fetch_churn_breakdown(
         target_day, params.window_days, limit=params.limit
     )
@@ -203,7 +199,7 @@ async def _metric_churn_breakdown(
 
 
 async def _metric_sessions(analytics: AnalyticsReader, params: DaysParams) -> dict[str, Any]:
-    end = _utc_now().date()
+    end = utc_now().date()
     start = end - dt.timedelta(days=params.days)
     session_series = await analytics.fetch_session_rollups(start, end)
     return {"session_series": session_series}
@@ -212,10 +208,10 @@ async def _metric_sessions(analytics: AnalyticsReader, params: DaysParams) -> di
 async def _metric_reliability(
     analytics: AnalyticsReader, params: ReliabilityParams
 ) -> dict[str, Any]:
-    end = _utc_now().date()
+    end = utc_now().date()
     start = end - dt.timedelta(days=params.days)
     series = await analytics.fetch_sentry_project_stats(start, end)
-    target_day = _parse_iso_date(series[-1].get("day") if series else None) or _date_days_ago(1)
+    target_day = _parse_iso_date(series[-1].get("day") if series else None) or date_days_ago(1)
     top_issues = await analytics.fetch_sentry_top_issues(target_day, limit=params.limit)
     latest = series[-1] if series else {"error_events_count": 0, "transaction_events_count": 0}
     return {
@@ -228,7 +224,7 @@ async def _metric_reliability(
 
 
 async def _metric_costs(analytics: AnalyticsReader, params: CostsParams) -> dict[str, Any]:
-    end = _utc_now().date()
+    end = utc_now().date()
     start = end - dt.timedelta(days=params.days)
     costs_daily, engagement = await asyncio.gather(
         analytics.fetch_costs_daily(start, end),
@@ -250,7 +246,7 @@ async def _metric_costs(analytics: AnalyticsReader, params: CostsParams) -> dict
         )
     target_day = _parse_iso_date(
         costs_daily[-1].get("day") if costs_daily else None
-    ) or _date_days_ago(1)
+    ) or date_days_ago(1)
     breakdown, openrouter_usage, gcp_export_preview = await asyncio.gather(
         analytics.fetch_costs_breakdown(target_day, limit=params.limit),
         analytics.fetch_openrouter_usage(target_day, limit=params.limit),
@@ -272,10 +268,10 @@ async def _metric_costs(analytics: AnalyticsReader, params: CostsParams) -> dict
 async def _metric_acquisition(
     analytics: AnalyticsReader, params: AcquisitionParams
 ) -> dict[str, Any]:
-    end = _utc_now().date()
+    end = utc_now().date()
     start = end - dt.timedelta(days=params.days)
     series = await analytics.fetch_ga_acquisition_daily(start, end)
-    target_day = _parse_iso_date(series[-1].get("day") if series else None) or _date_days_ago(1)
+    target_day = _parse_iso_date(series[-1].get("day") if series else None) or date_days_ago(1)
     channels, geo_device = await asyncio.gather(
         analytics.fetch_ga_acquisition_channels(target_day, limit=params.limit),
         analytics.fetch_ga_geo_device(target_day, limit=params.limit),

@@ -5,15 +5,21 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 from dataclasses import asdict
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import ValidationError
 
 from apps.admin_platform.analytics_platform.services.analytics_reader import AnalyticsReader
 from apps.admin_platform.analytics_platform.services.external_ingest_service import (
     ExternalIngestService,
 )
 from apps.admin_platform.analytics_platform.services.metrics_registry import (
+    CHURN_MAX_DAYS,
+    DASHBOARD_MAX_DAYS,
+    DASHBOARD_MIN_DAYS,
     MetricNotFoundError,
+    average_retention,
     run_metric,
 )
 from apps.admin_platform.analytics_platform.services.sentry_ingest_service import (
@@ -21,7 +27,11 @@ from apps.admin_platform.analytics_platform.services.sentry_ingest_service impor
     fetch_issue_latest_event,
 )
 from apps.admin_platform.analytics_platform.services.sync_service import AnalyticsSyncService
-from apps.admin_platform.analytics_platform.utils.dates import week_start_utc
+from apps.admin_platform.analytics_platform.utils.dates import (
+    date_days_ago,
+    utc_now,
+    week_start_utc,
+)
 from apps.admin_platform.api.auth import require_admin_user
 from apps.admin_platform.api.dependencies import (
     get_analytics_reader,
@@ -49,21 +59,12 @@ from apps.admin_platform.models import (
     SentryIssueTraceResponse,
     StacktraceFrameModel,
 )
-from apps.shared.settings import settings
 
 router = APIRouter()
 ADMIN_USER_DEP = Depends(require_admin_user)
 ANALYTICS_READER_DEP = Depends(get_analytics_reader)
 SYNC_SERVICE_DEP = Depends(get_sync_service)
 EXTERNAL_INGEST_DEP = Depends(get_external_ingest_service)
-DASHBOARD_MIN_DAYS = settings.analytics_dashboard_min_days
-DASHBOARD_MAX_DAYS = min(
-    settings.analytics_dashboard_max_days, settings.analytics_raw_retention_days
-)
-CHURN_MAX_DAYS = min(
-    settings.analytics_churn_window_max_days,
-    max(3, settings.analytics_raw_retention_days // 2),
-)
 CONTENT_DAY_QUERY = Query(None)
 CONTENT_LIMIT_QUERY = Query(50, ge=1, le=200)
 CHURN_BREAKDOWN_DAY_QUERY = Query(None)
@@ -74,25 +75,15 @@ ACQUISITION_LIMIT_QUERY = Query(50, ge=1, le=200)
 EXTERNAL_INGEST_DAY_QUERY = Query(None)
 
 
-def _utc_now() -> dt.datetime:
-    return dt.datetime.now(dt.timezone.utc)
-
-
-def _date_days_ago(days: int) -> dt.date:
-    return (_utc_now() - dt.timedelta(days=days)).date()
-
-
-def _average_retention(cohorts: list[dict], key: str) -> float:
-    total_size = 0
-    total_retained = 0
-    for cohort in cohorts:
-        size = int(cohort.get("cohort_size") or 0)
-        retained = int(cohort.get(key) or 0)
-        total_size += size
-        total_retained += retained
-    if total_size == 0:
-        return 0.0
-    return total_retained / total_size
+async def _run_metric_or_422(
+    metric_id: str,
+    params: dict[str, Any],
+    analytics: AnalyticsReader,
+) -> Any:
+    try:
+        return await run_metric(metric_id, params, analytics)
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail=exc.errors()) from exc
 
 
 @router.get("/api/analytics/overview", response_model=OverviewResponse)
@@ -101,7 +92,7 @@ async def get_overview(
     _user: dict = ADMIN_USER_DEP,
     analytics: AnalyticsReader = ANALYTICS_READER_DEP,
 ) -> OverviewResponse:
-    data = await run_metric("overview", {"days": days}, analytics)
+    data = await _run_metric_or_422("overview", {"days": days}, analytics)
     return OverviewResponse(**data)
 
 
@@ -111,7 +102,7 @@ async def get_engagement(
     _user: dict = ADMIN_USER_DEP,
     analytics: AnalyticsReader = ANALYTICS_READER_DEP,
 ) -> EngagementResponse:
-    data = await run_metric("engagement", {"days": days}, analytics)
+    data = await _run_metric_or_422("engagement", {"days": days}, analytics)
     return EngagementResponse(**data)
 
 
@@ -121,7 +112,7 @@ async def get_search_quality(
     _user: dict = ADMIN_USER_DEP,
     analytics: AnalyticsReader = ANALYTICS_READER_DEP,
 ) -> SearchQualityResponse:
-    data = await run_metric("search_quality", {"days": days}, analytics)
+    data = await _run_metric_or_422("search_quality", {"days": days}, analytics)
     return SearchQualityResponse(**data)
 
 
@@ -132,7 +123,7 @@ async def get_content(
     _user: dict = ADMIN_USER_DEP,
     analytics: AnalyticsReader = ANALYTICS_READER_DEP,
 ) -> ContentResponse:
-    data = await run_metric("content", {"day": day, "limit": limit}, analytics)
+    data = await _run_metric_or_422("content", {"day": day, "limit": limit}, analytics)
     return ContentResponse(**data)
 
 
@@ -142,7 +133,7 @@ async def get_funnels(
     _user: dict = ADMIN_USER_DEP,
     analytics: AnalyticsReader = ANALYTICS_READER_DEP,
 ) -> FunnelResponse:
-    end = _utc_now()
+    end = utc_now()
     start = end - dt.timedelta(days=days)
     search_view_like = await analytics.fetch_funnel_search_view_like(start, end)
     upload = await analytics.fetch_funnel_upload(start, end)
@@ -155,7 +146,7 @@ async def get_retention(
     _user: dict = ADMIN_USER_DEP,
     analytics: AnalyticsReader = ANALYTICS_READER_DEP,
 ) -> RetentionResponse:
-    data = await run_metric("retention", {"days": days}, analytics)
+    data = await _run_metric_or_422("retention", {"days": days}, analytics)
     return RetentionResponse(**data)
 
 
@@ -165,7 +156,7 @@ async def get_churn(
     _user: dict = ADMIN_USER_DEP,
     analytics: AnalyticsReader = ANALYTICS_READER_DEP,
 ) -> ChurnResponse:
-    data = await run_metric("churn", {"window_days": window_days}, analytics)
+    data = await _run_metric_or_422("churn", {"window_days": window_days}, analytics)
     return ChurnResponse(**data)
 
 
@@ -177,7 +168,7 @@ async def get_churn_breakdown(
     _user: dict = ADMIN_USER_DEP,
     analytics: AnalyticsReader = ANALYTICS_READER_DEP,
 ) -> ChurnBreakdownResponse:
-    data = await run_metric(
+    data = await _run_metric_or_422(
         "churn_breakdown",
         {"window_days": window_days, "day": day, "limit": limit},
         analytics,
@@ -192,7 +183,7 @@ async def get_reliability(
     _user: dict = ADMIN_USER_DEP,
     analytics: AnalyticsReader = ANALYTICS_READER_DEP,
 ) -> ReliabilityResponse:
-    data = await run_metric("reliability", {"days": days, "limit": limit}, analytics)
+    data = await _run_metric_or_422("reliability", {"days": days, "limit": limit}, analytics)
     return ReliabilityResponse(**data)
 
 
@@ -247,7 +238,7 @@ async def get_costs(
     _user: dict = ADMIN_USER_DEP,
     analytics: AnalyticsReader = ANALYTICS_READER_DEP,
 ) -> CostsResponse:
-    data = await run_metric("costs", {"days": days, "limit": limit}, analytics)
+    data = await _run_metric_or_422("costs", {"days": days, "limit": limit}, analytics)
     return CostsResponse(**data)
 
 
@@ -258,7 +249,7 @@ async def get_acquisition(
     _user: dict = ADMIN_USER_DEP,
     analytics: AnalyticsReader = ANALYTICS_READER_DEP,
 ) -> AcquisitionResponse:
-    data = await run_metric("acquisition", {"days": days, "limit": limit}, analytics)
+    data = await _run_metric_or_422("acquisition", {"days": days, "limit": limit}, analytics)
     return AcquisitionResponse(**data)
 
 
@@ -268,7 +259,7 @@ async def get_summary(
     _user: dict = ADMIN_USER_DEP,
     analytics: AnalyticsReader = ANALYTICS_READER_DEP,
 ) -> AnalyticsSummaryResponse:
-    end = _utc_now()
+    end = utc_now()
     start = end - dt.timedelta(days=days)
 
     daily, wau_series, mau, churned, retention_rows = await asyncio.gather(
@@ -283,15 +274,15 @@ async def get_summary(
         ),
         analytics.fetch_retention(start, end),
     )
-    retention_d7 = _average_retention(retention_rows, "d7")
+    retention_d7 = average_retention(retention_rows, "d7")
 
     latest_day = daily[-1]["day"] if daily else None
     dau_value = daily[-1]["active_users"] if daily else 0
     wau_value = wau_series[-1]["wau"] if wau_series else 0
 
-    top_day = _date_days_ago(1)
+    top_day = date_days_ago(1)
     top_queries = await analytics.fetch_top_queries(top_day, limit=10)
-    week_start = week_start_utc(_date_days_ago(1))
+    week_start = week_start_utc(date_days_ago(1))
     top_posters = await analytics.fetch_top_posters(week_start, limit=10)
 
     return AnalyticsSummaryResponse(
@@ -314,7 +305,7 @@ async def run_metric_route(
     analytics: AnalyticsReader = ANALYTICS_READER_DEP,
 ) -> MetricRunResponse:
     try:
-        data = await run_metric(request.metric_id, request.params, analytics)
+        data = await _run_metric_or_422(request.metric_id, request.params, analytics)
     except MetricNotFoundError as exc:
         raise HTTPException(status_code=404, detail=f"Metric not found: {exc.args[0]}") from exc
     return MetricRunResponse(metric_id=request.metric_id, data=data)
@@ -344,11 +335,11 @@ async def trigger_external_ingest(
     _user: dict = ADMIN_USER_DEP,
     ingest_service: ExternalIngestService = EXTERNAL_INGEST_DEP,
 ) -> ExternalIngestResponse:
-    started_at = _utc_now()
+    started_at = utc_now()
     try:
         result = await ingest_service.run_external_ingests(day)
     except Exception as exc:  # noqa: BLE001 - surface error to caller
-        finished_at = _utc_now()
+        finished_at = utc_now()
         return ExternalIngestResponse(
             status="failed",
             day=day.isoformat() if day else None,
@@ -356,7 +347,7 @@ async def trigger_external_ingest(
             finished_at=finished_at,
             error_message=str(exc),
         )
-    finished_at = _utc_now()
+    finished_at = utc_now()
     result_payload = asdict(result)
     result_payload.pop("day", None)
     return ExternalIngestResponse(

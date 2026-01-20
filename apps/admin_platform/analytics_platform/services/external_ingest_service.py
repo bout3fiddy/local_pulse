@@ -24,6 +24,7 @@ from apps.admin_platform.analytics_platform.services.sentry_ingest_service impor
     SentryIngestResult,
     SentryIngestService,
 )
+from apps.admin_platform.analytics_platform.utils.dates import date_days_ago
 
 
 @dataclass(frozen=True)
@@ -54,7 +55,7 @@ class ExternalIngestService:
         self._ga_service = ga_service or Ga4IngestService(GaRepository(pool))
 
     async def run_external_ingests(self, day: dt.date | None = None) -> ExternalIngestResult:
-        target_day = day or _date_days_ago(1)
+        target_day = day or date_days_ago(1)
         finops_task = (
             self._safe_finops_backfill() if day is None else self._safe_finops_ingest(target_day)
         )
@@ -98,7 +99,7 @@ class ExternalIngestService:
             return await self._finops_service.run_smart_backfill()
         except Exception as exc:  # noqa: BLE001 - isolate upstream failures
             _log_external_ingest_failure("finops", exc)
-            fallback_day = _date_days_ago(1)
+            fallback_day = date_days_ago(1)
             return FinOpsIngestResult(
                 day=fallback_day,
                 gcp_cost_rows=0,
@@ -112,10 +113,6 @@ class ExternalIngestService:
         except Exception as exc:  # noqa: BLE001 - isolate upstream failures
             _log_external_ingest_failure("ga4", exc)
             return Ga4IngestResult(day=day, acquisition_rows=0, geo_rows=0)
-
-
-def _date_days_ago(days: int) -> dt.date:
-    return (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=days)).date()
 
 
 logger = logging.getLogger(__name__)

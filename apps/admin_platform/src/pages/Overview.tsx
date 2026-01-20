@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import CardLink from '@/components/CardLink';
+import DataBoundary from '@/components/DataBoundary';
 import InfoSection from '@/components/InfoSection';
 import LineChart from '@/components/LineChart';
 import MetricCard from '@/components/MetricCard';
 import PageHeader from '@/components/PageHeader';
-import PanelMessage from '@/components/PanelMessage';
 import RangeSelector from '@/components/RangeSelector';
 import SyncStatus from '@/components/SyncStatus';
 import LoadingBlock from '@/components/LoadingBlock';
@@ -19,14 +19,14 @@ import {
   fetchSearchQuality,
 } from '@/lib/analytics';
 import { useAsyncResource } from '@/lib/useAsyncResource';
+import { useDashboardRange } from '@/lib/useDashboardRange';
 import { useAnalyticsSync } from '@/stores/analyticsSync';
-import { DASHBOARD_RANGE_OPTIONS } from '@/constants/ranges';
-import { formatDayLabel, formatFullDate } from '@/utils/date';
-import { formatError } from '@/utils/errors';
+import { toDayLinePoints } from '@/utils/charts';
+import { getLatest } from '@/utils/series';
 import { formatCompactNumber, formatCurrency, formatNumber, formatPercentRatio } from '@/utils/format';
 
 export default function OverviewPage() {
-  const [range, setRange] = useState(30);
+  const { range, setRange, rangeOptions } = useDashboardRange();
   const sync = useAnalyticsSync();
 
   const overviewState = useAsyncResource(() => fetchOverview(range), [range, sync.syncKey]);
@@ -45,23 +45,17 @@ export default function OverviewPage() {
   );
   const contentState = useAsyncResource(() => fetchContent(), [sync.syncKey]);
 
-  const dauSeries = useMemo(() => overviewState.data?.dau_series ?? [], [overviewState.data]);
+  const overview = overviewState.data;
+  const dauSeries = useMemo(() => overview?.dau_series ?? [], [overview]);
   const dauPoints = useMemo(
-    () =>
-      dauSeries.map((point) => ({
-        label: formatDayLabel(point.day),
-        value: point.active_users ?? 0,
-      })),
+    () => toDayLinePoints(dauSeries, (point) => point.active_users ?? 0),
     [dauSeries]
   );
-  const latestDau = useMemo(() => {
-    return dauSeries.length ? dauSeries[dauSeries.length - 1].active_users : 0;
-  }, [dauSeries]);
-  const latestDay = useMemo(() => {
-    return dauSeries.length ? formatFullDate(dauSeries[dauSeries.length - 1].day) : 'No data';
-  }, [dauSeries]);
+  const latestDau = useMemo(
+    () => getLatest(dauSeries)?.active_users ?? 0,
+    [dauSeries]
+  );
   const mauLabel = useMemo(() => (range === 30 ? 'MAU' : 'Active Users'), [range]);
-  const mauMeta = useMemo(() => `Last ${range} days`, [range]);
 
   const topQueries = useMemo(
     () => searchQualityState.data?.top_queries?.slice(0, 8) ?? [],
@@ -85,9 +79,10 @@ export default function OverviewPage() {
     () => engagementState.data?.session_series ?? [],
     [engagementState.data]
   );
-  const latestSession = useMemo(() => {
-    return sessionSeries.length ? sessionSeries[sessionSeries.length - 1] : null;
-  }, [sessionSeries]);
+  const latestSession = useMemo(
+    () => getLatest(sessionSeries),
+    [sessionSeries]
+  );
   const avgSessionMinutes = useMemo(() => {
     const value = latestSession?.avg_session_length_sec ?? 0;
     return value ? value / 60 : 0;
@@ -101,29 +96,29 @@ export default function OverviewPage() {
     () => searchQualityState.data?.satisfaction_daily ?? [],
     [searchQualityState.data]
   );
-  const latestSatisfaction = useMemo(() => {
-    return satisfactionSeries.length
-      ? satisfactionSeries[satisfactionSeries.length - 1].satisfaction_score
-      : 0;
-  }, [satisfactionSeries]);
+  const latestSatisfaction = useMemo(
+    () => getLatest(satisfactionSeries)?.satisfaction_score ?? 0,
+    [satisfactionSeries]
+  );
 
   const reliabilitySeries = useMemo(
     () => reliabilityState.data?.series ?? [],
     [reliabilityState.data]
   );
-  const latestErrors = useMemo(() => {
-    return reliabilitySeries.length
-      ? reliabilitySeries[reliabilitySeries.length - 1].error_events_count
-      : 0;
-  }, [reliabilitySeries]);
+  const latestErrors = useMemo(
+    () => getLatest(reliabilitySeries)?.error_events_count ?? 0,
+    [reliabilitySeries]
+  );
 
   const costSeries = useMemo(() => costsState.data?.series ?? [], [costsState.data]);
-  const latestCost = useMemo(() => {
-    return costSeries.length ? costSeries[costSeries.length - 1].cost_usd : 0;
-  }, [costSeries]);
-  const latestCostPerDau = useMemo(() => {
-    return costSeries.length ? costSeries[costSeries.length - 1].cost_per_dau : 0;
-  }, [costSeries]);
+  const latestCost = useMemo(
+    () => getLatest(costSeries)?.cost_usd ?? 0,
+    [costSeries]
+  );
+  const latestCostPerDau = useMemo(
+    () => getLatest(costSeries)?.cost_per_dau ?? 0,
+    [costSeries]
+  );
 
   return (
     <div className="flex flex-col gap-6">
@@ -133,29 +128,19 @@ export default function OverviewPage() {
         actions={
           <>
             <SyncStatus />
-            <RangeSelector
-              value={range}
-              options={DASHBOARD_RANGE_OPTIONS}
-              onChange={setRange}
-            />
+            <RangeSelector value={range} options={rangeOptions} onChange={setRange} />
           </>
         }
       />
 
-      {overviewState.loading ? (
-        <LoadingBlock />
-      ) : overviewState.error ? (
-        <PanelMessage
-          title="Overview unavailable"
-          message={formatError(overviewState.error)}
-          tone="warn"
-        />
-      ) : !overviewState.data ? (
-        <PanelMessage
-          title="No telemetry yet"
-          message="Collect a few searches or views to populate the overview."
-        />
-      ) : (
+      <DataBoundary
+        state={overviewState}
+        errorTitle="Overview unavailable"
+        errorTone="warn"
+        empty={!overviewState.data}
+        emptyTitle="No telemetry yet"
+        emptyMessage="Collect a few searches or views to populate the overview."
+      >
         <>
           <InfoSection title="Key Metrics">
             These are your product's vital signs. <strong>DAU/MAU</strong> measure user activity. <strong>Retention</strong> shows how many users come back. <strong>Session metrics</strong> indicate engagement depth. <strong>Errors</strong> and <strong>costs</strong> track operational health. Click any card to dive deeper.
@@ -171,21 +156,21 @@ export default function OverviewPage() {
             />
             <MetricCard
               label={mauLabel}
-              value={formatCompactNumber(overviewState.data.mau)}
+              value={formatCompactNumber(overview?.mau)}
               meta={`Unique users (${range}d)`}
               tone="blue"
               linkTo="/engagement"
             />
             <MetricCard
               label="D7 Retention"
-              value={formatPercentRatio(overviewState.data.retention_d7)}
+              value={formatPercentRatio(overview?.retention_d7)}
               meta="Users returning after 7 days"
               tone="green"
               linkTo="/retention"
             />
             <MetricCard
               label="Churn (7D)"
-              value={formatCompactNumber(overviewState.data.churned_users)}
+              value={formatCompactNumber(overview?.churned_users)}
               meta="Users gone silent (7d)"
               tone="red"
               linkTo="/retention"
@@ -257,10 +242,7 @@ export default function OverviewPage() {
               </CardHeader>
               <CardContent>
                 <LineChart
-                  points={dauSeries.map((point) => ({
-                    label: formatDayLabel(point.day),
-                    value: point.searches ?? 0,
-                  }))}
+                  points={toDayLinePoints(dauSeries, (point) => point.searches ?? 0)}
                   tone="cyan"
                 />
               </CardContent>
@@ -275,10 +257,7 @@ export default function OverviewPage() {
               </CardHeader>
               <CardContent>
                 <LineChart
-                  points={sessionSeries.map((point) => ({
-                    label: formatDayLabel(point.day),
-                    value: point.actions_per_session ?? 0,
-                  }))}
+                  points={toDayLinePoints(sessionSeries, (point) => point.actions_per_session ?? 0)}
                   tone="blue"
                 />
               </CardContent>
@@ -293,17 +272,14 @@ export default function OverviewPage() {
               </CardHeader>
               <CardContent>
                 <LineChart
-                  points={satisfactionSeries.map((point) => ({
-                    label: formatDayLabel(point.day),
-                    value: point.satisfaction_score ?? 0,
-                  }))}
+                  points={toDayLinePoints(satisfactionSeries, (point) => point.satisfaction_score ?? 0)}
                   tone="green"
                 />
               </CardContent>
             </Card>
           </div>
         </>
-      )}
+      </DataBoundary>
 
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
@@ -315,15 +291,15 @@ export default function OverviewPage() {
             <CardLink to="/search-quality" />
           </CardHeader>
           <CardContent>
-            {searchQualityState.loading ? (
-              <LoadingBlock />
-            ) : searchQualityState.error ? (
-              <PanelMessage
-                title="Queries unavailable"
-                message={formatError(searchQualityState.error)}
-                tone="warn"
-              />
-            ) : topQueries.length ? (
+            <DataBoundary
+              state={searchQualityState}
+              loading={<LoadingBlock />}
+              errorTitle="Queries unavailable"
+              errorTone="warn"
+              empty={!topQueries.length}
+              emptyTitle="No queries yet"
+              emptyMessage="Search telemetry will surface once users start searching."
+            >
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -344,18 +320,17 @@ export default function OverviewPage() {
                           />
                         </div>
                       </TableCell>
-                      <TableCell className="text-right font-mono">{formatNumber(row.search_count)}</TableCell>
-                      <TableCell className="text-right font-mono">{formatNumber(row.unique_searchers)}</TableCell>
+                      <TableCell className="text-right font-mono">
+                        {formatNumber(row.search_count)}
+                      </TableCell>
+                      <TableCell className="text-right font-mono">
+                        {formatNumber(row.unique_searchers)}
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
               </Table>
-            ) : (
-              <PanelMessage
-                title="No queries yet"
-                message="Search telemetry will surface once users start searching."
-              />
-            )}
+            </DataBoundary>
           </CardContent>
         </Card>
 
@@ -368,15 +343,15 @@ export default function OverviewPage() {
             <CardLink to="/content" />
           </CardHeader>
           <CardContent>
-            {contentState.loading ? (
-              <LoadingBlock />
-            ) : contentState.error ? (
-              <PanelMessage
-                title="Content unavailable"
-                message={formatError(contentState.error)}
-                tone="warn"
-              />
-            ) : topPosters.length ? (
+            <DataBoundary
+              state={contentState}
+              loading={<LoadingBlock />}
+              errorTitle="Content unavailable"
+              errorTone="warn"
+              empty={!topPosters.length}
+              emptyTitle="No poster activity yet"
+              emptyMessage="Poster views and likes will populate once traffic grows."
+            >
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -403,12 +378,7 @@ export default function OverviewPage() {
                   ))}
                 </TableBody>
               </Table>
-            ) : (
-              <PanelMessage
-                title="No poster activity yet"
-                message="Poster views and likes will populate once traffic grows."
-              />
-            )}
+            </DataBoundary>
           </CardContent>
         </Card>
       </div>

@@ -1,21 +1,19 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
+import DataBoundary from '@/components/DataBoundary';
 import FunnelCard from '@/components/FunnelCard';
 import InfoSection from '@/components/InfoSection';
 import MetricCard from '@/components/MetricCard';
 import PageHeader from '@/components/PageHeader';
-import PanelMessage from '@/components/PanelMessage';
 import RangeSelector from '@/components/RangeSelector';
 import SyncStatus from '@/components/SyncStatus';
-import LoadingBlock from '@/components/LoadingBlock';
 import { fetchFunnels } from '@/lib/analytics';
 import { useAsyncResource } from '@/lib/useAsyncResource';
+import { useDashboardRange } from '@/lib/useDashboardRange';
 import { useAnalyticsSync } from '@/stores/analyticsSync';
-import { DASHBOARD_RANGE_OPTIONS } from '@/constants/ranges';
-import { formatError } from '@/utils/errors';
 import { formatCompactNumber, formatPercentValue } from '@/utils/format';
 
 export default function FunnelsPage() {
-  const [range, setRange] = useState(30);
+  const { range, setRange, rangeOptions } = useDashboardRange();
   const sync = useAnalyticsSync();
   const funnelsState = useAsyncResource(() => fetchFunnels(range), [range, sync.syncKey]);
 
@@ -50,29 +48,19 @@ export default function FunnelsPage() {
         actions={
           <>
             <SyncStatus />
-            <RangeSelector
-              value={range}
-              options={DASHBOARD_RANGE_OPTIONS}
-              onChange={setRange}
-            />
+            <RangeSelector value={range} options={rangeOptions} onChange={setRange} />
           </>
         }
       />
 
-      {funnelsState.loading ? (
-        <LoadingBlock />
-      ) : funnelsState.error ? (
-        <PanelMessage
-          title="Funnels unavailable"
-          message={formatError(funnelsState.error)}
-          tone="warn"
-        />
-      ) : !funnelsState.data ? (
-        <PanelMessage
-          title="No funnel data yet"
-          message="Funnels will populate once searches, views, likes, and uploads are recorded."
-        />
-      ) : (
+      <DataBoundary
+        state={funnelsState}
+        errorTitle="Funnels unavailable"
+        errorTone="warn"
+        empty={!funnelsState.data}
+        emptyTitle="No funnel data yet"
+        emptyMessage="Funnels will populate once searches, views, likes, and uploads are recorded."
+      >
         <>
           <InfoSection title="Understanding Funnels">
             Funnels show the percentage of users completing each step in a journey. Big drop-offs between steps indicate friction points. The <strong>Search funnel</strong> tracks discovery-to-engagement. The <strong>Upload funnel</strong> measures content creation completion.
@@ -143,7 +131,7 @@ export default function FunnelsPage() {
             />
           </div>
         </>
-      )}
+      </DataBoundary>
     </div>
   );
 }

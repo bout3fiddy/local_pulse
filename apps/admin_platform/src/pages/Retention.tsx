@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import DataBoundary from '@/components/DataBoundary';
 import InfoSection from '@/components/InfoSection';
 import MetricCard from '@/components/MetricCard';
 import PageHeader from '@/components/PageHeader';
@@ -18,14 +19,14 @@ import {
 } from '@/components/ui/table';
 import { fetchChurn, fetchChurnBreakdown, fetchRetention } from '@/lib/analytics';
 import { useAsyncResource } from '@/lib/useAsyncResource';
+import { useDashboardRange } from '@/lib/useDashboardRange';
 import { useAnalyticsSync } from '@/stores/analyticsSync';
-import { DASHBOARD_RANGE_OPTIONS } from '@/constants/ranges';
 import { formatError } from '@/utils/errors';
 import { formatCompactNumber, formatPercentRatio, formatPercentValue } from '@/utils/format';
 import { cn } from '@/lib/utils';
 
 export default function RetentionPage() {
-  const [range, setRange] = useState(30);
+  const { range, setRange, rangeOptions } = useDashboardRange();
   const [churnWindow, setChurnWindow] = useState(7);
   const sync = useAnalyticsSync();
 
@@ -77,7 +78,7 @@ export default function RetentionPage() {
             <RangeSelector
               label="Cohort window"
               value={range}
-              options={DASHBOARD_RANGE_OPTIONS}
+              options={rangeOptions}
               onChange={setRange}
             />
             <RangeSelector
@@ -136,15 +137,14 @@ export default function RetentionPage() {
         />
       ) : null}
 
-      {retentionState.loading ? (
-        <LoadingBlock />
-      ) : retentionState.error ? (
-        <PanelMessage
-          title="Retention unavailable"
-          message={formatError(retentionState.error)}
-          tone="warn"
-        />
-      ) : cohorts.length ? (
+      <DataBoundary
+        state={retentionState}
+        errorTitle="Retention unavailable"
+        errorTone="warn"
+        empty={!cohorts.length}
+        emptyTitle="No cohorts yet"
+        emptyMessage="Retention cohorts will appear once users have multiple days of activity."
+      >
         <>
           {/* Retention Curves - Full Width */}
           <Card>
@@ -279,12 +279,7 @@ export default function RetentionPage() {
             </CardContent>
           </Card>
         </>
-      ) : (
-        <PanelMessage
-          title="No cohorts yet"
-          message="Retention cohorts will appear once users have multiple days of activity."
-        />
-      )}
+      </DataBoundary>
     </div>
   );
 }

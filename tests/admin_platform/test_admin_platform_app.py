@@ -13,7 +13,7 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from apps.admin_platform.api import auth as auth_module
-from apps.admin_platform.api.analytics_routes import _average_retention
+from apps.admin_platform.analytics_platform.services.metrics_registry import average_retention
 from apps.admin_platform.api.dependencies import get_analytics_reader
 
 
@@ -102,9 +102,13 @@ def _load_admin_app(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *, local_mo
     for module_name in (
         "apps.admin_platform.main",
         "apps.admin_platform.config",
+        "apps.admin_platform.api",
         "apps.admin_platform.api.analytics_routes",
         "apps.admin_platform.api.dependencies",
         "apps.admin_platform.api.auth",
+        "apps.admin_platform.api.health_routes",
+        "apps.admin_platform.api.auth_routes",
+        "apps.admin_platform.analytics_platform.services.metrics_registry",
         "apps.shared.settings",
     ):
         sys.modules.pop(module_name, None)
@@ -163,7 +167,9 @@ def test_overview_rejects_days_over_max(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     client = _load_admin_app(monkeypatch, tmp_path, local_mode=True)
-    client.app.dependency_overrides[get_analytics_reader] = lambda: StubAnalyticsReader()
+    # Import fresh after module reload to get the correct function reference
+    from apps.admin_platform.api.dependencies import get_analytics_reader as fresh_dep
+    client.app.dependency_overrides[fresh_dep] = lambda: StubAnalyticsReader()
     response = client.get("/api/analytics/overview?days=91")
     assert response.status_code == 422
 
@@ -173,7 +179,7 @@ def test_weighted_retention_average() -> None:
         {"cohort_size": 10, "d7": 5},
         {"cohort_size": 100, "d7": 30},
     ]
-    assert _average_retention(cohorts, "d7") == pytest.approx(35 / 110)
+    assert average_retention(cohorts, "d7") == pytest.approx(35 / 110)
 
 
 @pytest.mark.asyncio

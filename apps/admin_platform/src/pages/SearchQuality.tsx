@@ -1,9 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
+import DataBoundary from '@/components/DataBoundary';
 import InfoSection from '@/components/InfoSection';
 import LineChart from '@/components/LineChart';
 import MetricCard from '@/components/MetricCard';
 import PageHeader from '@/components/PageHeader';
-import PanelMessage from '@/components/PanelMessage';
 import RangeSelector from '@/components/RangeSelector';
 import SyncStatus from '@/components/SyncStatus';
 import LoadingBlock from '@/components/LoadingBlock';
@@ -11,14 +11,14 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { fetchSearchQuality } from '@/lib/analytics';
 import { useAsyncResource } from '@/lib/useAsyncResource';
+import { useDashboardRange } from '@/lib/useDashboardRange';
 import { useAnalyticsSync } from '@/stores/analyticsSync';
-import { DASHBOARD_RANGE_OPTIONS } from '@/constants/ranges';
-import { formatDayLabel } from '@/utils/date';
-import { formatError } from '@/utils/errors';
+import { toDayLinePoints } from '@/utils/charts';
+import { getLatest } from '@/utils/series';
 import { formatCompactNumber, formatNumber, formatPercentRatio, formatPercentValue } from '@/utils/format';
 
 export default function SearchQualityPage() {
-  const [range, setRange] = useState(30);
+  const { range, setRange, rangeOptions } = useDashboardRange();
   const sync = useAnalyticsSync();
   const qualityState = useAsyncResource(() => fetchSearchQuality(range), [range, sync.syncKey]);
 
@@ -31,43 +31,23 @@ export default function SearchQualityPage() {
     [qualityState.data]
   );
   const zeroRatePoints = useMemo(
-    () =>
-      qualityDaily.map((point) => ({
-        label: formatDayLabel(point.day),
-        value: (point.zero_result_rate ?? 0) * 100,
-      })),
+    () => toDayLinePoints(qualityDaily, (point) => (point.zero_result_rate ?? 0) * 100),
     [qualityDaily]
   );
   const searchPoints = useMemo(
-    () =>
-      qualityDaily.map((point) => ({
-        label: formatDayLabel(point.day),
-        value: point.total_searches ?? 0,
-      })),
+    () => toDayLinePoints(qualityDaily, (point) => point.total_searches ?? 0),
     [qualityDaily]
   );
   const satisfactionPoints = useMemo(
-    () =>
-      satisfactionDaily.map((point) => ({
-        label: formatDayLabel(point.day),
-        value: point.satisfaction_score ?? 0,
-      })),
+    () => toDayLinePoints(satisfactionDaily, (point) => point.satisfaction_score ?? 0),
     [satisfactionDaily]
   );
   const conversionPoints = useMemo(
-    () =>
-      qualityDaily.map((point) => ({
-        label: formatDayLabel(point.day),
-        value: (point.search_to_view_conversion ?? 0) * 100,
-      })),
+    () => toDayLinePoints(qualityDaily, (point) => (point.search_to_view_conversion ?? 0) * 100),
     [qualityDaily]
   );
   const repeatPoints = useMemo(
-    () =>
-      qualityDaily.map((point) => ({
-        label: formatDayLabel(point.day),
-        value: (point.search_repeats_rate ?? 0) * 100,
-      })),
+    () => toDayLinePoints(qualityDaily, (point) => (point.search_repeats_rate ?? 0) * 100),
     [qualityDaily]
   );
 
@@ -84,10 +64,8 @@ export default function SearchQualityPage() {
     return Math.max(1, ...topQueries.map((row) => row.search_count));
   }, [topQueries]);
 
-  const latestQualityPoint = qualityDaily.length ? qualityDaily[qualityDaily.length - 1] : null;
-  const latestSatisfaction = satisfactionDaily.length
-    ? satisfactionDaily[satisfactionDaily.length - 1]
-    : null;
+  const latestQualityPoint = useMemo(() => getLatest(qualityDaily), [qualityDaily]);
+  const latestSatisfaction = useMemo(() => getLatest(satisfactionDaily), [satisfactionDaily]);
   const totalSearches = useMemo(
     () => qualityDaily.reduce((sum, row) => sum + (row.total_searches ?? 0), 0),
     [qualityDaily]
@@ -101,29 +79,19 @@ export default function SearchQualityPage() {
         actions={
           <>
             <SyncStatus />
-            <RangeSelector
-              value={range}
-              options={DASHBOARD_RANGE_OPTIONS}
-              onChange={setRange}
-            />
+            <RangeSelector value={range} options={rangeOptions} onChange={setRange} />
           </>
         }
       />
 
-      {qualityState.loading ? (
-        <LoadingBlock />
-      ) : qualityState.error ? (
-        <PanelMessage
-          title="Search quality unavailable"
-          message={formatError(qualityState.error)}
-          tone="warn"
-        />
-      ) : !qualityState.data ? (
-        <PanelMessage
-          title="No search telemetry yet"
-          message="Search quality metrics will appear after a few searches."
-        />
-      ) : (
+      <DataBoundary
+        state={qualityState}
+        errorTitle="Search quality unavailable"
+        errorTone="warn"
+        empty={!qualityState.data}
+        emptyTitle="No search telemetry yet"
+        emptyMessage="Search quality metrics will appear after a few searches."
+      >
         <>
           <InfoSection title="Search Health Indicators">
             <strong>Zero-Result Rate</strong> shows how often searches find nothing - high rates mean content gaps. <strong>Satisfaction</strong> measures if users found what they wanted (based on clicks and dwell time). <strong>Repeat Rate</strong> indicates frustration - users re-searching usually means the first results weren't helpful.
@@ -227,17 +195,17 @@ export default function SearchQualityPage() {
               </CardHeader>
               <CardContent>
                 <LineChart
-                  points={qualityDaily.map((point) => ({
-                    label: formatDayLabel(point.day),
-                    value: point.time_to_first_view_p50 ?? 0,
-                  }))}
+                  points={toDayLinePoints(
+                    qualityDaily,
+                    (point) => point.time_to_first_view_p50 ?? 0
+                  )}
                   tone="primary"
                 />
               </CardContent>
             </Card>
           </div>
         </>
-      )}
+      </DataBoundary>
 
       <Card>
         <CardHeader>
@@ -245,15 +213,15 @@ export default function SearchQualityPage() {
           <CardDescription>Most searched terms ranked by volume. Use this to understand user intent and identify content gaps. Queries with high volume but low satisfaction need attention.</CardDescription>
         </CardHeader>
         <CardContent>
-          {qualityState.loading ? (
-            <LoadingBlock />
-          ) : qualityState.error ? (
-            <PanelMessage
-              title="Queries unavailable"
-              message={formatError(qualityState.error)}
-              tone="warn"
-            />
-          ) : topQueries.length ? (
+          <DataBoundary
+            state={qualityState}
+            loading={<LoadingBlock />}
+            errorTitle="Queries unavailable"
+            errorTone="warn"
+            empty={!topQueries.length}
+            emptyTitle="No top queries yet"
+            emptyMessage="This list will appear once searches are recorded."
+          >
             <Table>
               <TableHeader>
                 <TableRow>
@@ -280,12 +248,7 @@ export default function SearchQualityPage() {
                 ))}
               </TableBody>
             </Table>
-          ) : (
-            <PanelMessage
-              title="No top queries yet"
-              message="This list will appear once searches are recorded."
-            />
-          )}
+          </DataBoundary>
         </CardContent>
       </Card>
     </div>

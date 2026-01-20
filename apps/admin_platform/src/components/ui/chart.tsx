@@ -44,7 +44,7 @@ const ChartContainer = React.forwardRef<
         data-chart={chartId}
         ref={ref}
         className={cn(
-          "flex aspect-video justify-center text-xs",
+          "flex w-full min-w-0 min-h-0 justify-center text-xs",
           // Axis tick labels - ensure visible in both modes
           "[&_.recharts-cartesian-axis-tick_text]:!fill-[hsl(var(--muted-foreground))]",
           // Grid lines - subtle
@@ -65,7 +65,9 @@ const ChartContainer = React.forwardRef<
         {...props}
       >
         <ChartStyle id={chartId} config={config} />
-        <RechartsPrimitive.ResponsiveContainer>{children}</RechartsPrimitive.ResponsiveContainer>
+        <RechartsPrimitive.ResponsiveContainer minWidth={0} minHeight={0}>
+          {children}
+        </RechartsPrimitive.ResponsiveContainer>
       </div>
     </ChartContext.Provider>
   );

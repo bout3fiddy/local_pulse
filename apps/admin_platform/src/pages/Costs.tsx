@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
+import DataBoundary from '@/components/DataBoundary';
 import InfoSection from '@/components/InfoSection';
 import LineChart from '@/components/LineChart';
 import MetricCard from '@/components/MetricCard';
@@ -6,20 +7,20 @@ import PageHeader from '@/components/PageHeader';
 import PanelMessage from '@/components/PanelMessage';
 import RangeSelector from '@/components/RangeSelector';
 import SyncStatus from '@/components/SyncStatus';
-import LoadingBlock from '@/components/LoadingBlock';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { fetchCosts } from '@/lib/analytics';
 import { useAsyncResource } from '@/lib/useAsyncResource';
+import { useDashboardRange } from '@/lib/useDashboardRange';
 import { useAnalyticsSync } from '@/stores/analyticsSync';
-import { DASHBOARD_RANGE_OPTIONS } from '@/constants/ranges';
-import { formatDayLabel, formatDateTime, formatFullDate } from '@/utils/date';
-import { formatError } from '@/utils/errors';
+import { toDayLinePoints } from '@/utils/charts';
+import { formatDateTime, formatFullDate } from '@/utils/date';
+import { getLatest } from '@/utils/series';
 import { formatCompactNumber, formatCurrency } from '@/utils/format';
 
 export default function CostsPage() {
-  const [range, setRange] = useState(30);
+  const { range, setRange, rangeOptions } = useDashboardRange();
   const sync = useAnalyticsSync();
   const costsState = useAsyncResource(() => fetchCosts(range), [range, sync.syncKey]);
 
@@ -78,28 +79,15 @@ export default function CostsPage() {
   }, [breakdown, gcpExportPreview]);
 
   const costPoints = useMemo(
-    () =>
-      series.map((point) => ({
-        label: formatDayLabel(point.day),
-        value: point.cost_usd ?? 0,
-      })),
+    () => toDayLinePoints(series, (point) => point.cost_usd ?? 0),
     [series]
   );
   const costPerDauPoints = useMemo(
-    () =>
-      series.map((point) => ({
-        label: formatDayLabel(point.day),
-        value: point.cost_per_dau ?? 0,
-      })),
+    () => toDayLinePoints(series, (point) => point.cost_per_dau ?? 0),
     [series]
   );
 
-  const latest = useMemo(() => {
-    return series.length ? series[series.length - 1] : null;
-  }, [series]);
-  const latestDay = useMemo(() => {
-    return series.length ? formatFullDate(series[series.length - 1].day) : 'No data';
-  }, [series]);
+  const latest = useMemo(() => getLatest(series), [series]);
   const totalCost = useMemo(
     () => series.reduce((sum, row) => sum + (row.cost_usd ?? 0), 0),
     [series]
@@ -176,24 +164,19 @@ export default function CostsPage() {
         actions={
           <>
             <SyncStatus />
-            <RangeSelector
-              value={range}
-              options={DASHBOARD_RANGE_OPTIONS}
-              onChange={setRange}
-            />
+            <RangeSelector value={range} options={rangeOptions} onChange={setRange} />
           </>
         }
       />
 
-      {costsState.loading ? (
-        <LoadingBlock />
-      ) : costsState.error ? (
-        <PanelMessage
-          title="Costs unavailable"
-          message={formatError(costsState.error)}
-          tone="warn"
-        />
-      ) : series.length ? (
+      <DataBoundary
+        state={costsState}
+        errorTitle="Costs unavailable"
+        errorTone="warn"
+        empty={!series.length}
+        emptyTitle="No cost data yet"
+        emptyMessage="Run sync to populate FinOps metrics."
+      >
         <>
           <InfoSection title="Cost Management">
             <strong>Daily Burn</strong> is your total infrastructure spend per day. <strong>Cost/DAU</strong> shows unit economics - how much each active user costs you. Watch this ratio as you scale. OpenRouter costs track AI/LLM usage specifically.
@@ -482,9 +465,7 @@ export default function CostsPage() {
             </Tabs>
           </Card>
         </>
-      ) : (
-        <PanelMessage title="No cost data yet" message="Run sync to populate FinOps metrics." />
-      )}
+      </DataBoundary>
     </div>
   );
 }

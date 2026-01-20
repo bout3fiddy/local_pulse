@@ -51,7 +51,15 @@ class URLValidationError(Exception):
     """Raised when URL validation fails."""
 
 
-def _is_local_urls_allowed() -> bool:
+def _is_local_urls_allowed(*, allow_local_override: bool | None = None) -> bool:
+    if allow_local_override is not None:
+        if is_cloud_run() and allow_local_override:
+            logger.warning(
+                "SECURITY: allow_local_urls override ignored in Cloud Run. "
+                "Localhost URLs are ALWAYS blocked in production."
+            )
+            return False
+        return allow_local_override
     if is_cloud_run():
         if settings.allow_local_urls:
             logger.warning(
@@ -60,9 +68,6 @@ def _is_local_urls_allowed() -> bool:
             )
         return False
     return settings.allow_local_urls
-
-
-ALLOW_LOCAL_URLS = _is_local_urls_allowed()
 
 
 def extract_url_domain(url: str) -> str:
@@ -128,35 +133,37 @@ def _validate_hostname(hostname: str) -> None:
         raise URLValidationError("URL hostname is not allowed")
 
 
-def _allow_localhost_ip(ip_str: str) -> bool:
-    return ALLOW_LOCAL_URLS and ip_str.startswith("127.")
+def _allow_localhost_ip(ip_str: str, *, allow_local_urls: bool) -> bool:
+    return allow_local_urls and ip_str.startswith("127.")
 
 
-def _validate_ip_address(ip_str: str) -> None:
+def _validate_ip_address(ip_str: str, *, allow_local_urls: bool) -> None:
     if not _is_ip_blocked(ip_str):
         return
-    if _allow_localhost_ip(ip_str):
+    if _allow_localhost_ip(ip_str, allow_local_urls=allow_local_urls):
         logger.debug("Allowing localhost IP in dev mode: %s", ip_str)
         return
     logger.warning("Blocked IP address in URL: %s", ip_str)
     raise URLValidationError("URL points to a restricted IP address")
 
 
-def _validate_resolved_ips(hostname: str, resolved_ips: list[str]) -> None:
+def _validate_resolved_ips(
+    hostname: str, resolved_ips: list[str], *, allow_local_urls: bool
+) -> None:
     if not resolved_ips:
         raise URLValidationError(f"Could not resolve hostname: {hostname}")
 
     for ip in resolved_ips:
         if not _is_ip_blocked(ip):
             continue
-        if _allow_localhost_ip(ip):
+        if _allow_localhost_ip(ip, allow_local_urls=allow_local_urls):
             logger.debug("Allowing localhost resolution in dev mode: %s -> %s", hostname, ip)
             continue
         logger.warning("Hostname %s resolves to blocked IP: %s", hostname, ip)
         raise URLValidationError("URL resolves to a restricted IP address")
 
 
-def validate_url_safe(url: str) -> str:
+def validate_url_safe(url: str, *, allow_local_urls: bool | None = None) -> str:
     if not url or not isinstance(url, str):
         raise URLValidationError("URL must be a non-empty string")
 
@@ -169,16 +176,17 @@ def validate_url_safe(url: str) -> str:
         raise URLValidationError("URL must have a valid hostname")
 
     _validate_hostname(hostname)
+    allow_local = _is_local_urls_allowed(allow_local_override=allow_local_urls)
 
     try:
         ipaddress.ip_address(hostname)
-        _validate_ip_address(hostname)
+        _validate_ip_address(hostname, allow_local_urls=allow_local)
         return url
     except ValueError:
         pass
 
     resolved_ips = _resolve_hostname(hostname)
-    _validate_resolved_ips(hostname, resolved_ips)
+    _validate_resolved_ips(hostname, resolved_ips, allow_local_urls=allow_local)
     logger.debug("URL validated as safe: %s", url[:100])
     return url
 

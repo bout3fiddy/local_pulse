@@ -1,96 +1,76 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
+import DataBoundary from '@/components/DataBoundary';
 import InfoSection from '@/components/InfoSection';
 import LineChart from '@/components/LineChart';
 import MetricCard from '@/components/MetricCard';
 import PageHeader from '@/components/PageHeader';
-import PanelMessage from '@/components/PanelMessage';
 import RangeSelector from '@/components/RangeSelector';
 import SyncStatus from '@/components/SyncStatus';
 import LoadingBlock from '@/components/LoadingBlock';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { fetchEngagement } from '@/lib/analytics';
 import { useAsyncResource } from '@/lib/useAsyncResource';
+import { useDashboardRange } from '@/lib/useDashboardRange';
 import { useAnalyticsSync } from '@/stores/analyticsSync';
-import { DASHBOARD_RANGE_OPTIONS } from '@/constants/ranges';
-import { formatDayLabel } from '@/utils/date';
-import { formatError } from '@/utils/errors';
+import { toDayLinePoints } from '@/utils/charts';
+import { getLatest } from '@/utils/series';
 import { formatCompactNumber } from '@/utils/format';
 
 export default function EngagementPage() {
-  const [range, setRange] = useState(30);
+  const { range, setRange, rangeOptions } = useDashboardRange();
   const sync = useAnalyticsSync();
   const engagementState = useAsyncResource(() => fetchEngagement(range), [range, sync.syncKey]);
+  const engagement = engagementState.data;
 
-  const series = useMemo(() => engagementState.data?.series ?? [], [engagementState.data]);
-  const wauSeries = useMemo(() => engagementState.data?.wau_series ?? [], [engagementState.data]);
+  const series = useMemo(() => engagement?.series ?? [], [engagement]);
+  const wauSeries = useMemo(() => engagement?.wau_series ?? [], [engagement]);
   const sessionSeries = useMemo(
-    () => engagementState.data?.session_series ?? [],
-    [engagementState.data]
+    () => engagement?.session_series ?? [],
+    [engagement]
   );
 
   const dauPoints = useMemo(
-    () =>
-      series.map((point) => ({
-        label: formatDayLabel(point.day),
-        value: point.active_users ?? 0,
-      })),
+    () => toDayLinePoints(series, (point) => point.active_users ?? 0),
     [series]
   );
   const wauPoints = useMemo(
-    () =>
-      wauSeries.map((point) => ({
-        label: formatDayLabel(point.day),
-        value: point.wau ?? 0,
-      })),
+    () => toDayLinePoints(wauSeries, (point) => point.wau ?? 0),
     [wauSeries]
   );
   const searchPoints = useMemo(
-    () =>
-      series.map((point) => ({
-        label: formatDayLabel(point.day),
-        value: point.searches ?? 0,
-      })),
+    () => toDayLinePoints(series, (point) => point.searches ?? 0),
     [series]
   );
   const viewPoints = useMemo(
-    () =>
-      series.map((point) => ({
-        label: formatDayLabel(point.day),
-        value: point.views ?? 0,
-      })),
+    () => toDayLinePoints(series, (point) => point.views ?? 0),
     [series]
   );
   const sessionPoints = useMemo(
-    () =>
-      sessionSeries.map((point) => ({
-        label: formatDayLabel(point.day),
-        value: point.sessions ?? 0,
-      })),
+    () => toDayLinePoints(sessionSeries, (point) => point.sessions ?? 0),
     [sessionSeries]
   );
   const actionsPerSessionPoints = useMemo(
-    () =>
-      sessionSeries.map((point) => ({
-        label: formatDayLabel(point.day),
-        value: point.actions_per_session ?? 0,
-      })),
+    () => toDayLinePoints(sessionSeries, (point) => point.actions_per_session ?? 0),
     [sessionSeries]
   );
 
-  const latestDau = useMemo(() => {
-    return series.length ? series[series.length - 1].active_users : 0;
-  }, [series]);
-  const latestWau = useMemo(() => {
-    return wauSeries.length ? wauSeries[wauSeries.length - 1].wau : 0;
-  }, [wauSeries]);
+  const latestDau = useMemo(
+    () => getLatest(series)?.active_users ?? 0,
+    [series]
+  );
+  const latestWau = useMemo(
+    () => getLatest(wauSeries)?.wau ?? 0,
+    [wauSeries]
+  );
   const mauLabel = useMemo(() => (range === 30 ? 'MAU' : 'Active Users'), [range]);
-  const mauMeta = useMemo(() => `Rolling ${range} days`, [range]);
-  const latestSessions = useMemo(() => {
-    return sessionSeries.length ? sessionSeries[sessionSeries.length - 1].sessions : 0;
-  }, [sessionSeries]);
-  const latestActionsPerSession = useMemo(() => {
-    return sessionSeries.length ? sessionSeries[sessionSeries.length - 1].actions_per_session : 0;
-  }, [sessionSeries]);
+  const latestSessions = useMemo(
+    () => getLatest(sessionSeries)?.sessions ?? 0,
+    [sessionSeries]
+  );
+  const latestActionsPerSession = useMemo(
+    () => getLatest(sessionSeries)?.actions_per_session ?? 0,
+    [sessionSeries]
+  );
   const totalSearches = useMemo(
     () => series.reduce((sum, row) => sum + (row.searches ?? 0), 0),
     [series]
@@ -104,29 +84,19 @@ export default function EngagementPage() {
         actions={
           <>
             <SyncStatus />
-            <RangeSelector
-              value={range}
-              options={DASHBOARD_RANGE_OPTIONS}
-              onChange={setRange}
-            />
+            <RangeSelector value={range} options={rangeOptions} onChange={setRange} />
           </>
         }
       />
 
-      {engagementState.loading ? (
-        <LoadingBlock />
-      ) : engagementState.error ? (
-        <PanelMessage
-          title="Engagement unavailable"
-          message={formatError(engagementState.error)}
-          tone="warn"
-        />
-      ) : !engagementState.data ? (
-        <PanelMessage
-          title="No engagement yet"
-          message="Once users search or view posters, engagement metrics will appear here."
-        />
-      ) : (
+      <DataBoundary
+        state={engagementState}
+        errorTitle="Engagement unavailable"
+        errorTone="warn"
+        empty={!engagementState.data}
+        emptyTitle="No engagement yet"
+        emptyMessage="Once users search or view posters, engagement metrics will appear here."
+      >
         <>
           <InfoSection title="Understanding Engagement">
             <strong>DAU</strong> (Daily Active Users) counts unique users per day. <strong>WAU/MAU</strong> expand this to weekly and monthly windows. <strong>Sessions</strong> count distinct visits, while <strong>Actions/Session</strong> measures how deeply users engage during each visit. Higher values generally indicate a stickier product.
@@ -147,7 +117,7 @@ export default function EngagementPage() {
             />
             <MetricCard
               label={mauLabel}
-              value={formatCompactNumber(engagementState.data.mau)}
+              value={formatCompactNumber(engagement?.mau)}
               meta="Monthly active users"
               tone="blue"
             />
@@ -234,7 +204,7 @@ export default function EngagementPage() {
             </Card>
           </div>
         </>
-      )}
+      </DataBoundary>
     </div>
   );
 }
