@@ -659,13 +659,9 @@ class Settings(BaseSettings):
         description="OpenRouter API key for LLM calls.",
     )
     openrouter_analytics_api_key: str | None = Field(
-        default_factory=lambda: get_secret("OPENROUTER_ANALYTICS_API_KEY")
-        or get_secret("OPENROUTER_PROVISIONING_KEY")
-        or get_secret("OPENROUTER_API_KEY"),
-        description=(
-            "OpenRouter analytics provisioning key for activity API "
-            "(falls back to OPENROUTER_API_KEY)."
-        ),
+        default_factory=lambda: get_secret("OPENROUTER_PROVISIONING_KEY"),
+        description=("OpenRouter provisioning key for activity API (OPENROUTER_PROVISIONING_KEY)."),
+        validation_alias="OPENROUTER_PROVISIONING_KEY",
     )
     openrouter_analytics_base_url: str = Field(
         DEFAULT_OPENROUTER_ANALYTICS_BASE_URL,

@@ -1,15 +1,15 @@
 import * as React from 'react';
 import * as RechartsPrimitive from 'recharts';
 import { cn } from '@/lib/utils';
+import { getEffectiveTheme, useThemeStore } from '@/stores/theme';
 
-// Format: { THEME_NAME: CSS_SELECTOR }
-const THEMES = { light: '', dark: '.dark' } as const;
+type ChartTheme = 'light' | 'dark';
 
 export type ChartConfig = {
   [k in string]: {
     label?: React.ReactNode;
     icon?: React.ComponentType;
-  } & ({ color?: string; theme?: never } | { color?: never; theme: Record<keyof typeof THEMES, string> });
+  } & ({ color?: string; theme?: never } | { color?: never; theme: Record<ChartTheme, string> });
 };
 
 type ChartContextProps = {
@@ -37,6 +37,22 @@ const ChartContainer = React.forwardRef<
 >(({ id, className, children, config, ...props }, ref) => {
   const uniqueId = React.useId();
   const chartId = `chart-${id || uniqueId.replace(/:/g, '')}`;
+  const theme = useThemeStore((state) => state.theme);
+  const effectiveTheme = getEffectiveTheme(theme);
+  const styleVars = React.useMemo<React.CSSProperties>(() => {
+    const vars: React.CSSProperties = {};
+    Object.entries(config).forEach(([key, itemConfig]) => {
+      const color =
+        'theme' in itemConfig && itemConfig.theme
+          ? itemConfig.theme[effectiveTheme]
+          : itemConfig.color;
+      if (color) {
+        (vars as Record<string, string>)[`--color-${key}`] = color;
+      }
+    });
+    return vars;
+  }, [config, effectiveTheme]);
+  const mergedStyle = props.style ? { ...styleVars, ...props.style } : styleVars;
 
   return (
     <ChartContext.Provider value={{ config }}>
@@ -63,8 +79,8 @@ const ChartContainer = React.forwardRef<
           className
         )}
         {...props}
+        style={mergedStyle}
       >
-        <ChartStyle id={chartId} config={config} />
         <RechartsPrimitive.ResponsiveContainer minWidth={0} minHeight={0}>
           {children}
         </RechartsPrimitive.ResponsiveContainer>
@@ -73,36 +89,6 @@ const ChartContainer = React.forwardRef<
   );
 });
 ChartContainer.displayName = 'Chart';
-
-const ChartStyle = ({ id, config }: { id: string; config: ChartConfig }) => {
-  const colorConfig = Object.entries(config).filter(([, config]) => config.theme || config.color);
-
-  if (!colorConfig.length) {
-    return null;
-  }
-
-  return (
-    <style
-      dangerouslySetInnerHTML={{
-        __html: Object.entries(THEMES)
-          .map(
-            ([theme, prefix]) => `
-${prefix} [data-chart=${id}] {
-${colorConfig
-  .map(([key, itemConfig]) => {
-    const color = itemConfig.theme?.[theme as keyof typeof THEMES] || itemConfig.color;
-    return color ? `  --color-${key}: ${color};` : null;
-  })
-  .filter(Boolean)
-  .join('\n')}
-}
-`
-          )
-          .join('\n'),
-      }}
-    />
-  );
-};
 
 const ChartTooltip = RechartsPrimitive.Tooltip;
 
@@ -350,5 +336,4 @@ export {
   ChartTooltipContent,
   ChartLegend,
   ChartLegendContent,
-  ChartStyle,
 };

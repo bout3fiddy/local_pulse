@@ -5,6 +5,14 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/config.sh"
 trap cleanup_docker EXIT
 
+ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+if [ -f "${ROOT_DIR}/.env" ]; then
+  set -a
+  # shellcheck disable=SC1091
+  source "${ROOT_DIR}/.env"
+  set +a
+fi
+
 if [ -z "${SKIP_PREFLIGHT:-}" ]; then
   "${SCRIPT_DIR}/preflight.sh" --admin-analytics
 fi
@@ -34,6 +42,7 @@ fi
 echo "Building and deploying admin analytics..."
 
 docker buildx build --platform linux/amd64 \
+  --label "${DOCKER_DEPLOY_LABEL}" \
   -t ${IMAGE_NAME} \
   -f deploy/Dockerfile.admin_analytics . \
   --build-arg BASE_IMAGE="${BASE_IMAGE}" \
@@ -61,16 +70,35 @@ SENTRY_ORG_SLUG_VALUE="${SENTRY_ORG_SLUG:-${SENTRY_ORG:-}}"
 SENTRY_PROJECT_SLUG_VALUE="${SENTRY_PROJECT_SLUG:-${SENTRY_PROJECT:-}}"
 GA4_PROPERTY_VALUE="${GA4_PROPERTY_ID:-${GA4_PROPERTY:-}}"
 GCP_BILLING_PROJECT_VALUE="${GCP_BILLING_PROJECT_ID:-${BQ_BILLING_PROJECT_ID:-}}"
+GCP_PROJECT_VALUE="${GCP_PROJECT_ID:-${GCP_PROJECT:-${GCLOUD_PROJECT:-${GOOGLE_CLOUD_PROJECT:-}}}}"
 GCP_BILLING_DATASET_VALUE="${GCP_BILLING_DATASET:-${BQ_BILLING_DATASET:-}}"
 GCP_BILLING_TABLE_VALUE="${GCP_BILLING_TABLE:-${BQ_BILLING_TABLE:-}}"
 GCP_BILLING_ACCOUNT_VALUE="${GCP_BILLING_ACCOUNT_ID:-${BILLING_ACCOUNT_ID:-}}"
 OPENROUTER_ANALYTICS_DAYS_VALUE="${OPENROUTER_ANALYTICS_DAYS:-${OPENROUTER_ACTIVITY_DAYS:-}}"
 OPENROUTER_ANALYTICS_BASE_VALUE="${OPENROUTER_ANALYTICS_BASE_URL:-${OPENROUTER_ACTIVITY_URL:-}}"
 
+require_env_var() {
+  local name="$1"
+  local value="$2"
+  if [ -z "${value}" ]; then
+    echo "ERROR: ${name} is required for admin analytics external ingest."
+    exit 1
+  fi
+}
+
+require_env_var "SENTRY_ORG_SLUG" "${SENTRY_ORG_SLUG_VALUE}"
+require_env_var "SENTRY_PROJECT_SLUG" "${SENTRY_PROJECT_SLUG_VALUE}"
+require_env_var "GA4_PROPERTY_ID" "${GA4_PROPERTY_VALUE}"
+require_env_var "GCP_BILLING_PROJECT_ID" "${GCP_BILLING_PROJECT_VALUE}"
+require_env_var "GCP_BILLING_DATASET" "${GCP_BILLING_DATASET_VALUE}"
+require_env_var "GCP_BILLING_TABLE" "${GCP_BILLING_TABLE_VALUE}"
+require_env_var "GCP_BILLING_ACCOUNT_ID" "${GCP_BILLING_ACCOUNT_VALUE}"
+
 append_env_var "SENTRY_ORG_SLUG" "${SENTRY_ORG_SLUG_VALUE}"
 append_env_var "SENTRY_PROJECT_SLUG" "${SENTRY_PROJECT_SLUG_VALUE}"
 append_env_var "GA4_PROPERTY_ID" "${GA4_PROPERTY_VALUE}"
 append_env_var "GCP_BILLING_PROJECT_ID" "${GCP_BILLING_PROJECT_VALUE}"
+append_env_var "GCP_PROJECT_ID" "${GCP_PROJECT_VALUE}"
 append_env_var "GCP_BILLING_DATASET" "${GCP_BILLING_DATASET_VALUE}"
 append_env_var "GCP_BILLING_TABLE" "${GCP_BILLING_TABLE_VALUE}"
 append_env_var "GCP_BILLING_ACCOUNT_ID" "${GCP_BILLING_ACCOUNT_VALUE}"
@@ -92,9 +120,7 @@ append_secret_if_exists() {
 append_secret_if_exists "SENTRY_API_TOKEN"
 append_secret_if_exists "GA4_ACCESS_TOKEN"
 append_secret_if_exists "GCP_BILLING_ACCESS_TOKEN"
-append_secret_if_exists "OPENROUTER_API_KEY"
 append_secret_if_exists "OPENROUTER_PROVISIONING_KEY"
-append_secret_if_exists "OPENROUTER_ANALYTICS_API_KEY"
 
 gcloud run deploy ${SERVICE_NAME} \
   --image ${IMAGE_NAME} \

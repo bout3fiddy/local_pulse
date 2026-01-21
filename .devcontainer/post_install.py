@@ -4,9 +4,9 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
+import shutil
 from pathlib import Path
 
 FISH_CONFIG = """\
@@ -75,7 +75,9 @@ def log(message: str) -> None:
     print(f"post-install: {message}", file=sys.stderr)
 
 
-def run_git(args: list[str], cwd: Path, check: bool = False) -> subprocess.CompletedProcess[str]:
+def run_git(
+    args: list[str], cwd: Path, check: bool = False
+) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["git", "-C", str(cwd), *args],
         check=check,
@@ -130,7 +132,9 @@ def ensure_global_gitignore(workspace: Path) -> None:
 
     source = workspace / ".devcontainer" / ".gitignore_global"
     if not source.exists():
-        log(f"global core.excludesfile missing at {excludes_path} and no template copy found")
+        log(
+            f"global core.excludesfile missing at {excludes_path} and no template copy found"
+        )
         return
 
     excludes_path.parent.mkdir(parents=True, exist_ok=True)
@@ -165,7 +169,7 @@ def rewrite_mcp_urls(text: str) -> tuple[str, bool]:
         match = CODEX_MCP_URL_RE.match(line)
         if match:
             new_line = (
-                f"{match.group('prefix')}{match.group('scheme')}://"
+                f'{match.group("prefix")}{match.group("scheme")}://'
                 f"{CODEX_MCP_HOST}{match.group('rest')}{match.group('suffix')}"
             )
             if new_line != line:

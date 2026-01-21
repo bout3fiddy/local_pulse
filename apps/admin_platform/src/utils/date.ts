@@ -20,6 +20,14 @@ export function formatFullDate(value: string): string {
   }).format(date);
 }
 
+export function formatWeekdayName(value: string, style: 'short' | 'long' = 'short'): string {
+  const date = new Date(value);
+  return new Intl.DateTimeFormat('nl-NL', {
+    timeZone: AMS_TIMEZONE,
+    weekday: style,
+  }).format(date);
+}
+
 export function formatDateTime(value: string): string {
   const date = new Date(value);
   return new Intl.DateTimeFormat('nl-NL', {

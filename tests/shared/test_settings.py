@@ -30,3 +30,26 @@ def test_multimodal_model_accepts_vision_model_alias() -> None:
     with patch.dict(os.environ, {"VISION_MODEL": "vision-alias-model"}, clear=True):
         settings = get_settings()
         assert settings.multimodal_model == "vision-alias-model"
+
+
+def test_openrouter_analytics_key_uses_provisioning_only() -> None:
+    with patch.dict(
+        os.environ,
+        {
+            "OPENROUTER_API_KEY": "or-api-key",
+            "OPENROUTER_ANALYTICS_API_KEY": "or-analytics-key",
+        },
+        clear=True,
+    ):
+        settings = get_settings()
+        assert settings.openrouter_analytics_api_key is None
+
+
+def test_openrouter_analytics_key_uses_provisioning_key() -> None:
+    with patch.dict(
+        os.environ,
+        {"OPENROUTER_PROVISIONING_KEY": "or-provisioning-key"},
+        clear=True,
+    ):
+        settings = get_settings()
+        assert settings.openrouter_analytics_api_key == "or-provisioning-key"

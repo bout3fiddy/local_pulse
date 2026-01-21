@@ -22,13 +22,11 @@ Notes:
 - Do **not** put secret values in the repo.
 - The deploy script references these secrets automatically.
 
-Phase 2/3 external analytics (optional unless enabled):
+External analytics secrets (optional unless enabled):
 - `SENTRY_API_TOKEN` (Sentry reliability ingest)
 - `GA4_ACCESS_TOKEN` (GA4 Data API ingest)
 - `GCP_BILLING_ACCESS_TOKEN` (BigQuery billing ingest)
-- `OPENROUTER_PROVISIONING_KEY` (OpenRouter activity ingest; preferred)
-- `OPENROUTER_ANALYTICS_API_KEY` (OpenRouter activity ingest; alternate name)
-- `OPENROUTER_API_KEY` (fallback if analytics/provisioning key is not set)
+- `OPENROUTER_PROVISIONING_KEY` (OpenRouter activity ingest)
 
 ## 3) Apply Database Migrations
 Deploying admin analytics requires the analytics rollup tables **and** the sync state table.
@@ -49,7 +47,7 @@ Optional tuning:
 - `ANALYTICS_TOP_QUERIES_LIMIT=500`
 - `ANALYTICS_TOP_POSTERS_LIMIT=200`
 
-Phase 2/3 external analytics (required to enable external ingests):
+External analytics (required to enable Reliability/Costs/Acquisition ingests):
 - `SENTRY_ORG_SLUG`
 - `SENTRY_PROJECT_SLUG`
 - `GA4_PROPERTY_ID`
@@ -59,6 +57,14 @@ Phase 2/3 external analytics (required to enable external ingests):
 - `GCP_BILLING_ACCOUNT_ID` (set after export is enabled)
 Optional OpenRouter analytics tuning:
 - `OPENROUTER_ANALYTICS_DAYS` (max 30, defaults to 30)
+Note: the values above are **plain env vars** that must be set on the
+Cloud Run service. They are **not** pulled from Secret Manager by default.
+The deploy script will load `.env` from the repo root if present and fail fast
+if any required external analytics env vars are missing.
+Secrets are only used for tokens/keys (e.g. `SENTRY_API_TOKEN`, `GA4_ACCESS_TOKEN`,
+`GCP_BILLING_ACCESS_TOKEN` if you use it, `OPENROUTER_PROVISIONING_KEY`).
+If these env vars are missing, external ingests will log warnings and the UI will
+show "No data yet" for Reliability/Costs/Acquisition.
 
 ## 5) Build Base Image (if needed)
 If the base image is missing or dependencies changed:

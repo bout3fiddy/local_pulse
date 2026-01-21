@@ -495,7 +495,7 @@ def _openrouter_activity_headers() -> dict[str, str]:
     api_key = settings.openrouter_analytics_api_key
     if _is_placeholder(api_key):
         raise RuntimeError(
-            "OpenRouter analytics key not configured. Set OPENROUTER_ANALYTICS_API_KEY."
+            "OpenRouter activity key not configured. Set OPENROUTER_PROVISIONING_KEY."
         )
     return {
         "Authorization": f"Bearer {api_key}",

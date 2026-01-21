@@ -18,6 +18,11 @@ export REGISTRY="${REGISTRY:-europe-west1-docker.pkg.dev/${PROJECT_ID}/localpuls
 export BASE_IMAGE="${REGISTRY}/base:python-3.11"
 
 # =============================================================================
+# Docker image labeling (used for deploy cleanup)
+# =============================================================================
+export DOCKER_DEPLOY_LABEL="${DOCKER_DEPLOY_LABEL:-localpulse.deploy=true}"
+
+# =============================================================================
 # Service Names
 # =============================================================================
 export FRONTEND_SERVICE="frontend"
@@ -119,20 +124,14 @@ print_config() {
 }
 
 # =============================================================================
-# Aggressive Docker cleanup (always run after deploy scripts)
+# Label-scoped Docker cleanup (always run after deploy scripts)
 # =============================================================================
 cleanup_docker() {
     set +e
     echo ""
-    echo "🧹 Cleaning up local Docker resources..."
+    echo "🧹 Cleaning up local Docker images (label-scoped)..."
     if command -v docker >/dev/null 2>&1; then
-        containers=$(docker ps -aq 2>/dev/null)
-        if [ -n "$containers" ]; then
-            docker rm -f $containers >/dev/null 2>&1
-        fi
-        docker image prune -af --filter "label!=keep" >/dev/null 2>&1
-        docker builder prune -af >/dev/null 2>&1
-        docker buildx prune -af >/dev/null 2>&1
+        docker image prune -af --filter "label=${DOCKER_DEPLOY_LABEL}" >/dev/null 2>&1
     fi
 }
 
