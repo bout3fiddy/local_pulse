@@ -55,6 +55,8 @@ class ReliabilityParams(BaseModel):
 class CostsParams(BaseModel):
     days: int = Field(30, ge=DASHBOARD_MIN_DAYS, le=DASHBOARD_MAX_DAYS)
     limit: int = Field(50, ge=1, le=200)
+    gcp_preview_days: int | None = Field(None, ge=1, le=DASHBOARD_MAX_DAYS)
+    openrouter_preview_days: int | None = Field(None, ge=1, le=DASHBOARD_MAX_DAYS)
 
 
 class AcquisitionParams(BaseModel):
@@ -253,13 +255,40 @@ async def _metric_costs(analytics: AnalyticsReader, params: CostsParams) -> dict
     target_day = _parse_iso_date(
         costs_daily[-1].get("day") if costs_daily else None
     ) or date_days_ago(1)
+    preview_days = params.gcp_preview_days
+    if preview_days and preview_days > 1:
+        preview_end = target_day
+        preview_start = preview_end - dt.timedelta(days=preview_days - 1)
+        gcp_export_preview_task = analytics.fetch_gcp_costs_preview_range(
+            preview_start, preview_end, limit=params.limit
+        )
+    else:
+        gcp_export_preview_task = analytics.fetch_gcp_costs_preview(target_day, limit=params.limit)
+
+    if params.openrouter_preview_days and params.openrouter_preview_days > 1:
+        openrouter_start = target_day - dt.timedelta(days=params.openrouter_preview_days - 1)
+        openrouter_end = target_day
+        openrouter_usage_task = analytics.fetch_openrouter_usage_range(
+            openrouter_start, openrouter_end, limit=params.limit
+        )
+    else:
+        openrouter_usage_task = analytics.fetch_openrouter_usage(target_day, limit=params.limit)
+
     breakdown, openrouter_usage, gcp_export_preview = await asyncio.gather(
         analytics.fetch_costs_breakdown(target_day, limit=params.limit),
-        analytics.fetch_openrouter_usage(target_day, limit=params.limit),
-        analytics.fetch_gcp_costs_preview(target_day, limit=params.limit),
+        openrouter_usage_task,
+        gcp_export_preview_task,
     )
+    openrouter_start = start
+    openrouter_end = end
+    if params.openrouter_preview_days and params.openrouter_preview_days > 0:
+        preview_end = target_day
+        preview_start = preview_end - dt.timedelta(days=params.openrouter_preview_days - 1)
+        openrouter_start = preview_start
+        openrouter_end = preview_end + dt.timedelta(days=1)
+
     openrouter_calls = await analytics.fetch_openrouter_calls(
-        start, end, limit=min(params.limit * 4, 200)
+        openrouter_start, openrouter_end, limit=min(params.limit * 4, 200)
     )
     return {
         "series": series,

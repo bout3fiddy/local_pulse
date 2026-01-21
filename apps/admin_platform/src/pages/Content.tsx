@@ -157,14 +157,13 @@ export default function ContentPage() {
         emptyMessage="Once posters receive views and likes, they will appear here."
       >
         <>
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
             <Card>
               <CardHeader>
-                <CardTitle>Event Previews</CardTitle>
-                <CardDescription>Richer context for the top content from {dayLabel}. Open links to verify metadata or ticketing.</CardDescription>
+                <CardTitle>Top Events · {dayLabel}</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="grid gap-4 md:grid-cols-2">
+                <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
                   {topContent.map((item) => (
                     <ContentEventCard key={`${item.poster_id}-${item.day}`} item={item} />
                   ))}
@@ -172,11 +171,10 @@ export default function ContentPage() {
               </CardContent>
             </Card>
 
-            <div className="grid gap-4">
+            <div className="grid gap-3">
               <Card>
                 <CardHeader>
-                  <CardTitle>Top Content by Views</CardTitle>
-                  <CardDescription>Highest performers for the day. Use this to spot breakout events.</CardDescription>
+                  <CardTitle>Views by Event</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <BarChart points={viewsChartPoints} tone="blue" xLabels={4} />
@@ -185,7 +183,6 @@ export default function ContentPage() {
               <Card>
                 <CardHeader>
                   <CardTitle>Like Rate by Event</CardTitle>
-                  <CardDescription>Percentage of viewers who liked each event.</CardDescription>
                 </CardHeader>
                 <CardContent>
                   <BarChart points={likeRateChartPoints} tone="green" xLabels={4} formatValue={formatPercentValue} />
@@ -196,8 +193,7 @@ export default function ContentPage() {
 
           <Card>
             <CardHeader>
-              <CardTitle>Top Posters</CardTitle>
-              <CardDescription>Content ranked by views. Compare like rates across posters to identify what resonates with your audience.</CardDescription>
+              <CardTitle>All Content</CardTitle>
             </CardHeader>
             <CardContent>
             <Table>

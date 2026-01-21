@@ -396,11 +396,22 @@ export async function fetchReliability(
   );
 }
 
-export async function fetchCosts(days = 30, limit = 50): Promise<CostsResponse> {
-  return apiGet<CostsResponse>(
-    `/api/analytics/costs?days=${days}&limit=${limit}`,
-    getToken()
-  );
+export async function fetchCosts(
+  days = 30,
+  limit = 50,
+  options?: { gcpPreviewDays?: number; openrouterPreviewDays?: number }
+): Promise<CostsResponse> {
+  const params = new URLSearchParams({
+    days: String(days),
+    limit: String(limit),
+  });
+  if (options?.gcpPreviewDays) {
+    params.set('gcp_preview_days', String(options.gcpPreviewDays));
+  }
+  if (options?.openrouterPreviewDays) {
+    params.set('openrouter_preview_days', String(options.openrouterPreviewDays));
+  }
+  return apiGet<CostsResponse>(`/api/analytics/costs?${params.toString()}`, getToken());
 }
 
 export async function fetchAcquisition(

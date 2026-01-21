@@ -38,6 +38,11 @@ export function formatPercentValue(value?: number | null, digits = 1): string {
   if (value === null || value === undefined || Number.isNaN(value)) {
     return '--';
   }
+  // For clean integer percentages, omit decimal
+  const rounded = Math.round(value * 10) / 10;
+  if (Number.isInteger(rounded)) {
+    return `${Math.round(value)}%`;
+  }
   return `${value.toFixed(digits)}%`;
 }
 

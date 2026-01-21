@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import DataBoundary from '@/components/DataBoundary';
 import InfoSection from '@/components/InfoSection';
 import BarChart from '@/components/BarChart';
@@ -7,6 +7,12 @@ import PageHeader from '@/components/PageHeader';
 import PanelMessage from '@/components/PanelMessage';
 import RangeSelector from '@/components/RangeSelector';
 import SyncStatus from '@/components/SyncStatus';
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from '@/components/ui/accordion';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -22,7 +28,29 @@ import { formatCompactNumber, formatCurrency } from '@/utils/format';
 export default function CostsPage() {
   const { range, setRange, rangeOptions } = useDashboardRange();
   const sync = useAnalyticsSync();
-  const costsState = useAsyncResource(() => fetchCosts(range), [range, sync.syncKey]);
+  const [gcpPreviewRange, setGcpPreviewRange] = useState(1);
+  const [gcpPreviewDay, setGcpPreviewDay] = useState('latest');
+  const [openrouterPreviewRange, setOpenrouterPreviewRange] = useState(1);
+  const [openrouterPreviewDay, setOpenrouterPreviewDay] = useState('latest');
+
+  const gcpPreviewRangeOptions = useMemo(
+    () => [
+      { label: 'Latest', value: 1 },
+      { label: '7D', value: 7 },
+      { label: '30D', value: 30 },
+      { label: '90D', value: 90 },
+    ],
+    []
+  );
+
+  const costsState = useAsyncResource(
+    () =>
+      fetchCosts(range, 50, {
+        gcpPreviewDays: gcpPreviewRange,
+        openrouterPreviewDays: openrouterPreviewRange,
+      }),
+    [range, sync.syncKey, gcpPreviewRange, openrouterPreviewRange]
+  );
 
   const series = useMemo(() => costsState.data?.series ?? [], [costsState.data]);
   const breakdown = useMemo(() => costsState.data?.breakdown ?? [], [costsState.data]);
@@ -38,28 +66,91 @@ export default function CostsPage() {
     () => costsState.data?.gcp_export_preview ?? [],
     [costsState.data]
   );
-  const gcpPreviewDay = useMemo(() => gcpExportPreview[0]?.day ?? null, [gcpExportPreview]);
-  const gcpPreviewDayLabel = useMemo(
-    () => (gcpPreviewDay ? formatFullDate(gcpPreviewDay) : null),
-    [gcpPreviewDay]
-  );
-  const gcpPreviewRows = useMemo(() => {
-    return gcpExportPreview.map((row) => {
-      const start = new Date(`${row.day}T00:00:00Z`);
-      const end = new Date(start);
-      end.setUTCDate(start.getUTCDate() + 1);
-      return {
-        usage_start_time: start.toISOString(),
-        usage_end_time: end.toISOString(),
-        service_description: row.gcp_service,
-        sku_description: row.sku,
-        project_id: row.project_id,
-        cost_usd: row.cost_usd,
-        credits_usd: row.credits_usd,
-        currency: row.currency,
-      };
+  const gcpPreviewGroups = useMemo(() => {
+    const byDay = new Map<
+      string,
+      {
+        day: string;
+        totalCost: number;
+        services: Map<string, { service: string; cost: number; skus: Set<string> }>;
+      }
+    >();
+
+    gcpExportPreview.forEach((row) => {
+      const day = row.day;
+      if (!byDay.has(day)) {
+        byDay.set(day, {
+          day,
+          totalCost: 0,
+          services: new Map(),
+        });
+      }
+      const entry = byDay.get(day);
+      if (!entry) return;
+      entry.totalCost += row.cost_usd ?? 0;
+
+      const serviceKey = row.gcp_service || 'unknown';
+      if (!entry.services.has(serviceKey)) {
+        entry.services.set(serviceKey, {
+          service: serviceKey,
+          cost: 0,
+          skus: new Set(),
+        });
+      }
+      const serviceEntry = entry.services.get(serviceKey);
+      if (!serviceEntry) return;
+      serviceEntry.cost += row.cost_usd ?? 0;
+      if (row.sku) {
+        serviceEntry.skus.add(row.sku);
+      }
     });
+
+    return Array.from(byDay.values())
+      .map((entry) => {
+        const services = Array.from(entry.services.values()).map((service) => ({
+          service: service.service,
+          cost: service.cost,
+          skus: Array.from(service.skus.values()),
+        }));
+        services.sort((a, b) => b.cost - a.cost);
+        return {
+          day: entry.day,
+          totalCost: entry.totalCost,
+          services,
+        };
+      })
+      .sort((a, b) => b.day.localeCompare(a.day));
   }, [gcpExportPreview]);
+  const gcpLatestPreviewDay = useMemo(
+    () => gcpPreviewGroups[0]?.day ?? null,
+    [gcpPreviewGroups]
+  );
+  const gcpLatestPreviewDayLabel = useMemo(
+    () => (gcpLatestPreviewDay ? formatFullDate(gcpLatestPreviewDay) : null),
+    [gcpLatestPreviewDay]
+  );
+
+  const gcpPreviewDayOptions = useMemo(
+    () => gcpPreviewGroups.map((group) => group.day),
+    [gcpPreviewGroups]
+  );
+
+  useEffect(() => {
+    if (!gcpPreviewDayOptions.length) return;
+    if (gcpPreviewDay === 'latest' || !gcpPreviewDayOptions.includes(gcpPreviewDay)) {
+      setGcpPreviewDay(gcpPreviewDayOptions[0]);
+    }
+  }, [gcpPreviewDay, gcpPreviewDayOptions]);
+
+  const filteredGcpPreviewGroups = useMemo(() => {
+    if (gcpPreviewDay === 'all') {
+      return gcpPreviewGroups;
+    }
+    if (!gcpPreviewDay || gcpPreviewDay === 'latest') {
+      return gcpPreviewGroups;
+    }
+    return gcpPreviewGroups.filter((group) => group.day === gcpPreviewDay);
+  }, [gcpPreviewDay, gcpPreviewGroups]);
   const breakdownRows = useMemo(() => {
     const rows = [...breakdown];
     const hasGcp = rows.some((row) => row.vendor === 'gcp');
@@ -131,8 +222,93 @@ export default function CostsPage() {
       }).format(value);
     };
   }, []);
+  const openrouterUsageGroups = useMemo(() => {
+    const byDay = new Map<
+      string,
+      {
+        day: string;
+        totalCost: number;
+        models: {
+          model: string;
+          requests: number;
+          totalTokens: number;
+          cost: number;
+        }[];
+      }
+    >();
+
+    openrouter.forEach((row) => {
+      const day = row.day;
+      if (!day) return;
+      if (!byDay.has(day)) {
+        byDay.set(day, { day, totalCost: 0, models: [] });
+      }
+      const entry = byDay.get(day);
+      if (!entry) return;
+      entry.totalCost += row.cost_usd ?? 0;
+      entry.models.push({
+        model: row.model,
+        requests: row.requests ?? 0,
+        totalTokens: row.total_tokens ?? 0,
+        cost: row.cost_usd ?? 0,
+      });
+    });
+
+    return Array.from(byDay.values())
+      .map((entry) => ({
+        ...entry,
+        models: entry.models.sort((a, b) => b.cost - a.cost),
+      }))
+      .sort((a, b) => b.day.localeCompare(a.day));
+  }, [openrouter]);
+
+  const openrouterDayOptions = useMemo(() => {
+    const uniqueDays = new Set<string>();
+    openrouterCalls.forEach((row) => {
+      if (!row.created_at) return;
+      const day = new Date(row.created_at).toISOString().slice(0, 10);
+      uniqueDays.add(day);
+    });
+    openrouterUsageGroups.forEach((group) => uniqueDays.add(group.day));
+    return Array.from(uniqueDays.values()).sort((a, b) => b.localeCompare(a));
+  }, [openrouterCalls, openrouterUsageGroups]);
+
+  useEffect(() => {
+    if (!openrouterDayOptions.length) return;
+    if (
+      openrouterPreviewDay === 'latest' ||
+      !openrouterDayOptions.includes(openrouterPreviewDay)
+    ) {
+      setOpenrouterPreviewDay(openrouterDayOptions[0]);
+    }
+  }, [openrouterDayOptions, openrouterPreviewDay]);
+
+  const filteredOpenrouterCalls = useMemo(() => {
+    if (openrouterPreviewDay === 'all') {
+      return openrouterCalls;
+    }
+    if (!openrouterPreviewDay || openrouterPreviewDay === 'latest') {
+      return openrouterCalls;
+    }
+    return openrouterCalls.filter((row) => {
+      if (!row.created_at) return false;
+      const day = new Date(row.created_at).toISOString().slice(0, 10);
+      return day === openrouterPreviewDay;
+    });
+  }, [openrouterCalls, openrouterPreviewDay]);
+
+  const filteredOpenrouterUsageGroups = useMemo(() => {
+    if (openrouterPreviewDay === 'all') {
+      return openrouterUsageGroups;
+    }
+    if (!openrouterPreviewDay || openrouterPreviewDay === 'latest') {
+      return openrouterUsageGroups;
+    }
+    return openrouterUsageGroups.filter((group) => group.day === openrouterPreviewDay);
+  }, [openrouterPreviewDay, openrouterUsageGroups]);
+
   const openrouterTotals = useMemo(() => {
-    return openrouterCalls.reduce(
+    return filteredOpenrouterCalls.reduce(
       (acc, row) => {
         const inputTokens = row.tokens_input ?? 0;
         const outputTokens = row.tokens_output ?? 0;
@@ -148,13 +324,15 @@ export default function CostsPage() {
       },
       { requests: 0, tokens: 0, cost: 0, tps: 0, tpsCount: 0 }
     );
-  }, [openrouterCalls]);
+  }, [filteredOpenrouterCalls]);
   const avgTps = useMemo(() => {
     if (!openrouterTotals.tpsCount) return null;
     return openrouterTotals.tps / openrouterTotals.tpsCount;
   }, [openrouterTotals]);
-  const hasOpenRouterCalls = openrouterCalls.length > 0;
-  const showBillingPreview = gcpPreviewRows.length > 0;
+  const hasOpenRouterCalls = filteredOpenrouterCalls.length > 0;
+  const hasOpenRouterUsage = filteredOpenrouterUsageGroups.length > 0;
+  const showOpenrouterControls = hasOpenRouterCalls || hasOpenRouterUsage;
+  const showBillingPreview = filteredGcpPreviewGroups.length > 0;
 
   return (
     <div className="flex flex-col gap-6">
@@ -237,7 +415,9 @@ export default function CostsPage() {
                 <CardDescription>
                   Breakdown by vendor and service. Identify which services drive the most
                   cost and where optimization is possible.
-                  {gcpPreviewDayLabel ? ` (Latest GCP export: ${gcpPreviewDayLabel})` : ''}
+                  {gcpLatestPreviewDayLabel
+                    ? ` (Latest GCP export: ${gcpLatestPreviewDayLabel})`
+                    : ''}
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -276,12 +456,17 @@ export default function CostsPage() {
             <Card>
               <CardHeader>
                 <CardTitle>OpenRouter Usage</CardTitle>
-                <CardDescription>Latest day</CardDescription>
+                <CardDescription>
+                  {openrouterUsageGroups.length > 1 ? 'Preview range' : 'Latest day'}
+                </CardDescription>
               </CardHeader>
               <CardContent>
                 <Table>
                   <TableHeader>
                     <TableRow>
+                      {openrouterUsageGroups.length > 1 ? (
+                        <TableHead>Day</TableHead>
+                      ) : null}
                       <TableHead>Model</TableHead>
                       <TableHead className="text-right">Requests</TableHead>
                       <TableHead className="text-right">Tokens</TableHead>
@@ -291,6 +476,11 @@ export default function CostsPage() {
                   <TableBody>
                     {openrouter.map((row, index) => (
                       <TableRow key={`${row.model}-${row.day}-${index}`}>
+                        {openrouterUsageGroups.length > 1 ? (
+                          <TableCell className="text-xs text-muted-foreground">
+                            {formatFullDate(row.day)}
+                          </TableCell>
+                        ) : null}
                         <TableCell className="font-mono text-xs">{row.model}</TableCell>
                         <TableCell className="text-right font-mono">{formatCompactNumber(row.requests)}</TableCell>
                         <TableCell className="text-right font-mono">{formatCompactNumber(row.total_tokens)}</TableCell>
@@ -319,6 +509,31 @@ export default function CostsPage() {
               </CardHeader>
               <CardContent>
                 <TabsContent value="openrouter" className="mt-0">
+                  {showOpenrouterControls ? (
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <RangeSelector
+                        label="Preview range"
+                        value={openrouterPreviewRange}
+                        options={gcpPreviewRangeOptions}
+                        onChange={setOpenrouterPreviewRange}
+                      />
+                      <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                        Day
+                        <select
+                          className="h-8 rounded-md border border-border/60 bg-muted/30 px-2 text-xs text-foreground"
+                          value={openrouterPreviewDay}
+                          onChange={(event) => setOpenrouterPreviewDay(event.target.value)}
+                        >
+                          <option value="all">All days</option>
+                          {openrouterDayOptions.map((day) => (
+                            <option key={day} value={day}>
+                              {formatFullDate(day)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                  ) : null}
                   {hasOpenRouterCalls ? (
                     <div className="space-y-4">
                       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -361,7 +576,7 @@ export default function CostsPage() {
                           </TableRow>
                         </TableHeader>
                         <TableBody>
-                          {openrouterCalls.map((row, index) => {
+                          {filteredOpenrouterCalls.map((row, index) => {
                             const inputTokens = row.tokens_input ?? 0;
                             const outputTokens = row.tokens_output ?? 0;
                             const totalTokens = inputTokens + outputTokens;
@@ -399,6 +614,71 @@ export default function CostsPage() {
                         </TableBody>
                       </Table>
                     </div>
+                  ) : hasOpenRouterUsage ? (
+                    <div className="space-y-3">
+                      <PanelMessage
+                        title="OpenRouter usage (aggregated)"
+                        message="Per-call logs are not available for this window. Showing aggregated activity instead."
+                      />
+                      <Accordion
+                        type="single"
+                        collapsible
+                        defaultValue={filteredOpenrouterUsageGroups[0]?.day}
+                        className="space-y-2"
+                      >
+                        {filteredOpenrouterUsageGroups.map((group) => (
+                          <AccordionItem key={group.day} value={group.day}>
+                            <AccordionTrigger className="rounded-md border border-border/60 bg-muted/20 px-4 py-3 text-left">
+                              <div className="flex w-full flex-col gap-2 text-left sm:flex-row sm:items-center sm:justify-between">
+                                <div>
+                                  <div className="text-sm font-semibold text-foreground">
+                                    {formatFullDate(group.day)}
+                                  </div>
+                                  <div className="text-xs text-muted-foreground">
+                                    {group.models.length} models
+                                  </div>
+                                </div>
+                                <div className="text-sm font-mono text-foreground">
+                                  {formatCurrencyDetailed(group.totalCost)}
+                                </div>
+                              </div>
+                            </AccordionTrigger>
+                            <AccordionContent className="pt-3">
+                              <div className="overflow-x-auto">
+                                <Table>
+                                  <TableHeader>
+                                    <TableRow>
+                                      <TableHead>Model</TableHead>
+                                      <TableHead className="text-right">Requests</TableHead>
+                                      <TableHead className="text-right">Tokens</TableHead>
+                                      <TableHead className="text-right">Cost</TableHead>
+                                    </TableRow>
+                                  </TableHeader>
+                                  <TableBody>
+                                    {group.models.map((model) => (
+                                      <TableRow key={`${group.day}-${model.model}`}>
+                                        <TableCell className="font-mono text-xs">
+                                          {model.model}
+                                        </TableCell>
+                                        <TableCell className="text-right font-mono">
+                                          {formatCompactNumber(model.requests)}
+                                        </TableCell>
+                                        <TableCell className="text-right font-mono">
+                                          {formatCompactNumber(model.totalTokens)}
+                                        </TableCell>
+                                        <TableCell className="text-right font-mono">
+                                          {formatCurrencyDetailed(model.cost)}
+                                        </TableCell>
+                                      </TableRow>
+                                    ))}
+                                  </TableBody>
+                                </Table>
+                              </div>
+                            </AccordionContent>
+                          </AccordionItem>
+                        ))}
+                      </Accordion>
+                    </div>
                   ) : (
                     <PanelMessage
                       title="No OpenRouter call logs"
@@ -409,53 +689,99 @@ export default function CostsPage() {
                 <TabsContent value="bigquery" className="mt-0">
                   {showBillingPreview ? (
                     <div className="space-y-3">
-                      <PanelMessage
-                        title="BigQuery billing export (latest day)"
-                        message="Pulled from the daily Cloud Billing export rollup (finance_gcp_costs_daily)."
-                      />
-                      <div className="overflow-x-auto">
-                        <Table>
-                          <TableHeader>
-                            <TableRow>
-                              <TableHead>Usage Window</TableHead>
-                              <TableHead>Service</TableHead>
-                              <TableHead>SKU</TableHead>
-                              <TableHead>Project ID</TableHead>
-                              <TableHead className="text-right">Cost</TableHead>
-                              <TableHead className="text-right">Credits</TableHead>
-                              <TableHead className="text-right">Currency</TableHead>
-                            </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            {gcpPreviewRows.map((row, index) => (
-                              <TableRow
-                                key={`${row.project_id}-${row.service_description}-${index}`}
-                              >
-                                <TableCell>
-                                  {formatDateTime(row.usage_start_time)} →{' '}
-                                  {formatDateTime(row.usage_end_time)}
-                                </TableCell>
-                                <TableCell>{row.service_description}</TableCell>
-                                <TableCell>{row.sku_description}</TableCell>
-                                <TableCell className="font-mono text-xs">
-                                  {row.project_id}
-                                </TableCell>
-                                <TableCell className="text-right font-mono">
-                                  {formatCurrencyDetailed(row.cost_usd)}
-                                </TableCell>
-                                <TableCell className="text-right font-mono">
-                                  {row.credits_usd
-                                    ? `-${formatCurrencyDetailed(row.credits_usd)}`
-                                    : '—'}
-                                </TableCell>
-                                <TableCell className="text-right font-mono">
-                                  {row.currency}
-                                </TableCell>
-                              </TableRow>
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <RangeSelector
+                          label="Preview range"
+                          value={gcpPreviewRange}
+                          options={gcpPreviewRangeOptions}
+                          onChange={setGcpPreviewRange}
+                        />
+                        <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                          Day
+                          <select
+                            className="h-8 rounded-md border border-border/60 bg-muted/30 px-2 text-xs text-foreground"
+                            value={gcpPreviewDay}
+                            onChange={(event) => setGcpPreviewDay(event.target.value)}
+                          >
+                            <option value="all">All days</option>
+                            {gcpPreviewDayOptions.map((day) => (
+                              <option key={day} value={day}>
+                                {formatFullDate(day)}
+                              </option>
                             ))}
-                          </TableBody>
-                        </Table>
+                          </select>
+                        </label>
                       </div>
+                      <PanelMessage
+                        title="BigQuery billing export"
+                        message={`Pulled from the daily Cloud Billing export rollup (finance_gcp_costs_daily).${
+                          gcpLatestPreviewDayLabel
+                            ? ` Latest day: ${gcpLatestPreviewDayLabel}.`
+                            : ''
+                        }`}
+                      />
+                      <Accordion
+                        type="single"
+                        collapsible
+                        defaultValue={filteredGcpPreviewGroups[0]?.day}
+                        className="space-y-2"
+                      >
+                        {filteredGcpPreviewGroups.map((group) => (
+                          <AccordionItem key={group.day} value={group.day}>
+                            <AccordionTrigger className="rounded-md border border-border/60 bg-muted/20 px-4 py-3 text-left">
+                              <div className="flex w-full flex-col gap-2 text-left sm:flex-row sm:items-center sm:justify-between">
+                                <div>
+                                  <div className="text-sm font-semibold text-foreground">
+                                    {formatFullDate(group.day)}
+                                  </div>
+                                  <div className="text-xs text-muted-foreground">
+                                    {group.services.length} services
+                                  </div>
+                                </div>
+                                <div className="text-sm font-mono text-foreground">
+                                  {formatCurrencyDetailed(group.totalCost)}
+                                </div>
+                              </div>
+                            </AccordionTrigger>
+                            <AccordionContent className="pt-3">
+                              <div className="overflow-x-auto">
+                                <Table>
+                                  <TableHeader>
+                                    <TableRow>
+                                      <TableHead>Service</TableHead>
+                                      <TableHead>SKUs</TableHead>
+                                      <TableHead className="text-right">Cost</TableHead>
+                                    </TableRow>
+                                  </TableHeader>
+                                  <TableBody>
+                                    {group.services.map((service, index) => {
+                                      const skuPreview = service.skus.length
+                                        ? service.skus.slice(0, 3).join(', ')
+                                        : '—';
+                                      const skuOverflow =
+                                        service.skus.length > 3
+                                          ? ` +${service.skus.length - 3} more`
+                                          : '';
+                                      return (
+                                        <TableRow key={`${group.day}-${service.service}-${index}`}>
+                                          <TableCell>{service.service}</TableCell>
+                                          <TableCell className="text-xs text-muted-foreground">
+                                            {skuPreview}
+                                            {skuOverflow}
+                                          </TableCell>
+                                          <TableCell className="text-right font-mono">
+                                            {formatCurrencyDetailed(service.cost)}
+                                          </TableCell>
+                                        </TableRow>
+                                      );
+                                    })}
+                                  </TableBody>
+                                </Table>
+                              </div>
+                            </AccordionContent>
+                          </AccordionItem>
+                        ))}
+                      </Accordion>
                     </div>
                   ) : (
                     <PanelMessage

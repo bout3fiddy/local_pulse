@@ -7,7 +7,7 @@ const Card = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElemen
       ref={ref}
       className={cn(
         'rounded-xl bg-card p-4 sm:p-5 transition-all duration-200',
-        'ring-1 ring-black/[0.04] dark:ring-white/[0.06]',
+        'border border-border/40',
         'shadow-sm dark:shadow-none',
         // Prevent overflow in flex/grid layouts
         'min-w-0 max-w-full',

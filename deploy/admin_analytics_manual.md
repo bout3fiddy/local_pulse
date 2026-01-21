@@ -110,6 +110,85 @@ FORCE_UPDATE=1 ./deploy/admin_domain.sh
 - Sync happens when you log into the dashboard and can be triggered manually.
 - The UI shows “Syncing” and keeps the last snapshot until the sync completes.
 
+## 10) Troubleshooting: Sync shows no Reliability/Costs data
+Use this checklist when the dashboard sync runs but Reliability/Costs stay empty.
+
+### A) Confirm required env vars are set on Cloud Run
+- Reliability (Sentry):
+  - `SENTRY_ORG_SLUG`
+  - `SENTRY_PROJECT_SLUG`
+- Costs (FinOps / BigQuery):
+  - `GCP_BILLING_PROJECT_ID`
+  - `GCP_BILLING_DATASET`
+  - `GCP_BILLING_TABLE`
+  - `GCP_BILLING_ACCOUNT_ID`
+- OpenRouter usage (optional costs detail):
+  - `OPENROUTER_PROVISIONING_KEY` (Secret)
+
+### B) Confirm secrets exist and are valid
+- `SENTRY_API_TOKEN` must be valid and scoped to the Sentry org/project.
+  - If you update the secret, **redeploy** admin‑analytics so the new value is picked up.
+- `GA4_ACCESS_TOKEN` is optional; if present it must be valid. If absent, GA4 should use ADC.
+- `GCP_BILLING_ACCESS_TOKEN` is optional; if absent, BigQuery should use ADC.
+
+### C) Ensure Cloud Run service account has the right IAM
+For `admin-analytics-sa@<PROJECT_ID>.iam.gserviceaccount.com`:
+- BigQuery:
+  - `roles/bigquery.dataViewer`
+  - `roles/bigquery.jobUser`
+- Service usage:
+  - `roles/serviceusage.serviceUsageConsumer`
+
+Example:
+```bash
+gcloud projects add-iam-policy-binding <PROJECT_ID> \
+  --member="serviceAccount:admin-analytics-sa@<PROJECT_ID>.iam.gserviceaccount.com" \
+  --role="roles/bigquery.dataViewer"
+
+gcloud projects add-iam-policy-binding <PROJECT_ID> \
+  --member="serviceAccount:admin-analytics-sa@<PROJECT_ID>.iam.gserviceaccount.com" \
+  --role="roles/bigquery.jobUser"
+
+gcloud projects add-iam-policy-binding <PROJECT_ID> \
+  --member="serviceAccount:admin-analytics-sa@<PROJECT_ID>.iam.gserviceaccount.com" \
+  --role="roles/serviceusage.serviceUsageConsumer"
+```
+
+### D) Dataset ACLs (billing export datasets often use legacy ACLs)
+If the `finops` dataset uses legacy ACLs, you must explicitly add the service account
+as a dataset reader.
+
+```bash
+DATASET="<PROJECT_ID>:finops"
+SA_EMAIL="admin-analytics-sa@<PROJECT_ID>.iam.gserviceaccount.com"
+
+bq show --format=prettyjson "$DATASET" > /tmp/finops_dataset.json
+
+jq --arg sa "$SA_EMAIL" '
+  .access = (.access // []) |
+  if any(.access[]?; .userByEmail == $sa) then .
+  else .access += [{"role":"READER","userByEmail":$sa}] end
+' /tmp/finops_dataset.json > /tmp/finops_dataset_updated.json
+
+bq update --source=/tmp/finops_dataset_updated.json "$DATASET"
+```
+
+### E) GA4 access
+The GA4 property must grant access to the Cloud Run service account used by admin‑analytics.
+Add `admin-analytics-sa@<PROJECT_ID>.iam.gserviceaccount.com` as **Analyst** on the GA4 property.
+
+### F) Where to check errors
+Cloud Run logs will show the external ingest failures:
+- `External ingest failed for sentry: ...`
+- `External ingest failed for finops: ...`
+- `External ingest failed for ga4: ...`
+
+You can also call:
+```
+POST /api/analytics/ingest
+```
+and inspect per‑service row counts.
+
 ---
 
 If you want a production checklist that includes other services (frontend/ingestion/enrichment/model), say the word and I’ll add it.

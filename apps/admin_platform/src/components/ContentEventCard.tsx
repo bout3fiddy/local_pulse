@@ -5,19 +5,13 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/com
 import type { ContentDailyPoint } from '@/lib/analytics';
 import { formatCompactNumber, formatPercentValue } from '@/utils/format';
 import { formatDateTime } from '@/utils/date';
-import { EXTERNAL_LINK_REL, sanitizeUrl } from '@/utils/url';
+import { EXTERNAL_LINK_REL } from '@/utils/url';
 
-const PREVIEW_LIMIT = 160;
 const POSTER_ID_SLICE = 8;
-const TAG_LIMIT = 3;
+const TAG_LIMIT = 2;
 
 interface ContentEventCardProps {
   item: ContentDailyPoint;
-}
-
-function truncateText(value: string, limit: number): string {
-  if (value.length <= limit) return value;
-  return `${value.slice(0, Math.max(0, limit - 1)).trim()}…`;
 }
 
 function formatEventDate(item: ContentDailyPoint): string | null {
@@ -31,106 +25,72 @@ function formatEventDate(item: ContentDailyPoint): string | null {
   return null;
 }
 
-function buildLinks(item: ContentDailyPoint): Array<{ label: string; url: string }> {
-  const primaryWebsite = item.website_url ?? item.user_provided_url ?? null;
-  const candidates = [
-    { label: 'Event Page', url: item.event_page_url ?? null },
-    { label: 'Tickets', url: item.ticketing_url ?? null },
-    { label: 'Website', url: primaryWebsite },
-  ].filter((link): link is { label: string; url: string } => Boolean(link.url));
-
-  const seen = new Set<string>();
-  const results: Array<{ label: string; url: string }> = [];
-  for (const link of candidates) {
-    const safeUrl = sanitizeUrl(link.url);
-    if (!safeUrl) continue;
-    if (seen.has(safeUrl)) continue;
-    seen.add(safeUrl);
-    results.push({ label: link.label, url: safeUrl });
-  }
-  return results;
+function buildPosterUrl(posterId: string): string {
+  return `/posters/${posterId}`;
 }
 
 export default function ContentEventCard({ item }: ContentEventCardProps) {
   const title = item.title?.trim() || `Event ${item.poster_id.slice(0, POSTER_ID_SLICE)}`;
   const dateLine = formatEventDate(item);
   const location = item.location?.trim();
-  const previewSource = item.description?.trim() || item.poster_text?.trim() || '';
-  const preview = previewSource ? truncateText(previewSource, PREVIEW_LIMIT) : 'No summary available yet.';
-  const links = useMemo(() => buildLinks(item), [item]);
-  const statusTag = item.poster_status && item.poster_status !== 'compiled' ? item.poster_status : null;
+  const posterUrl = buildPosterUrl(item.poster_id);
   const tags = useMemo(() => {
-    const values = [item.overall_theme, item.visual_style, item.atmosphere]
+    const values = [item.overall_theme, item.visual_style]
       .map((value) => value?.trim())
       .filter(Boolean) as string[];
     return values.slice(0, TAG_LIMIT);
-  }, [item.atmosphere, item.overall_theme, item.visual_style]);
+  }, [item.overall_theme, item.visual_style]);
+
+  const likeRate = item.views ? (item.likes / item.views) * 100 : 0;
 
   return (
     <Card className="flex h-full flex-col">
-      <CardHeader className="space-y-2">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="space-y-1">
-            <CardTitle className="text-base leading-tight">{title}</CardTitle>
-            <CardDescription className="text-xs">
-              {dateLine ? dateLine : 'Date TBD'}
-              {location ? ` • ${location}` : ''}
+      <CardHeader className="pb-3">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <CardTitle className="text-sm font-semibold leading-tight line-clamp-2">{title}</CardTitle>
+            <CardDescription className="mt-1 text-xs">
+              {dateLine ?? 'Date TBD'}
+              {location ? ` · ${location}` : ''}
             </CardDescription>
           </div>
-          <Badge variant="secondary" className="text-[10px] font-mono">
-            {formatCompactNumber(item.views)} views
-          </Badge>
+          <div className="flex flex-col items-end gap-1 shrink-0">
+            {item.is_sold_out && <Badge variant="warning" className="text-[10px]">Sold out</Badge>}
+            {item.is_cancelled && <Badge variant="destructive" className="text-[10px]">Cancelled</Badge>}
+            {item.is_postponed && <Badge variant="warning" className="text-[10px]">Postponed</Badge>}
+          </div>
         </div>
-
-        <div className="flex flex-wrap gap-2">
-          {item.is_cancelled ? <Badge variant="destructive">Cancelled</Badge> : null}
-          {item.is_sold_out ? <Badge variant="warning">Sold out</Badge> : null}
-          {item.is_postponed ? <Badge variant="warning">Postponed</Badge> : null}
-          {statusTag ? <Badge variant="info">{statusTag}</Badge> : null}
-          {tags.map((tag) => (
-            <Badge key={tag} variant="default">
-              {tag}
-            </Badge>
-          ))}
-        </div>
+        {tags.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 mt-2">
+            {tags.map((tag) => (
+              <Badge key={tag} variant="secondary" className="text-[10px] font-normal">
+                {tag}
+              </Badge>
+            ))}
+          </div>
+        )}
       </CardHeader>
-      <CardContent className="flex flex-1 flex-col gap-4">
-        <p className="text-sm text-muted-foreground leading-relaxed line-clamp-3">{preview}</p>
-
-        <div className="grid grid-cols-2 gap-3 text-xs text-muted-foreground">
-          <div className="space-y-1">
-            <div className="font-medium text-foreground">Likes</div>
-            <div className="font-mono">{formatCompactNumber(item.likes)}</div>
+      <CardContent className="pt-0 flex flex-col gap-3">
+        <div className="grid grid-cols-3 gap-2 text-xs">
+          <div>
+            <div className="text-muted-foreground">Views</div>
+            <div className="font-mono font-medium">{formatCompactNumber(item.views)}</div>
           </div>
-          <div className="space-y-1">
-            <div className="font-medium text-foreground">Like rate</div>
-            <div className="font-mono">{formatPercentValue(item.views ? (item.likes / item.views) * 100 : 0)}</div>
+          <div>
+            <div className="text-muted-foreground">Likes</div>
+            <div className="font-mono font-medium">{formatCompactNumber(item.likes)}</div>
           </div>
-          <div className="space-y-1">
-            <div className="font-medium text-foreground">Unique viewers</div>
-            <div className="font-mono">{formatCompactNumber(item.unique_viewers)}</div>
-          </div>
-          <div className="space-y-1">
-            <div className="font-medium text-foreground">Poster ID</div>
-            <div className="font-mono">{item.poster_id.slice(0, POSTER_ID_SLICE)}</div>
+          <div>
+            <div className="text-muted-foreground">Like rate</div>
+            <div className="font-mono font-medium">{formatPercentValue(likeRate)}</div>
           </div>
         </div>
 
-        <div className="mt-auto flex flex-wrap gap-2">
-          {links.length ? (
-            links.map((link) => (
-              <Button key={link.url} variant="outline" size="sm" asChild>
-                <a href={link.url} target="_blank" rel={EXTERNAL_LINK_REL}>
-                  {link.label}
-                </a>
-              </Button>
-            ))
-          ) : (
-            <Badge variant="secondary" className="text-[10px]">
-              No links captured
-            </Badge>
-          )}
-        </div>
+        <Button variant="outline" size="sm" className="w-full mt-auto" asChild>
+          <a href={posterUrl}>
+            View poster
+          </a>
+        </Button>
       </CardContent>
     </Card>
   );

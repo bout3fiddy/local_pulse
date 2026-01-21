@@ -93,7 +93,7 @@ export default function BarChart(props: BarChartProps) {
     >
       <RechartsBarChart
         data={chartData}
-        margin={{ top: 12, right: 12, left: 0, bottom: 0 }}
+        margin={{ top: 12, right: 12, left: 4, bottom: 0 }}
       >
         <CartesianGrid vertical={false} />
         <XAxis
@@ -111,10 +111,10 @@ export default function BarChart(props: BarChartProps) {
         <YAxis
           tickLine={false}
           axisLine={false}
-          tickMargin={8}
-          tick={{ fontSize: 11 }}
+          tickMargin={4}
+          tick={{ fontSize: 10 }}
           tickFormatter={formatValue}
-          width={45}
+          width={56}
           allowDecimals={true}
           tickCount={props.yTicks}
         />

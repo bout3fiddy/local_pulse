@@ -234,11 +234,22 @@ async def get_sentry_issue_trace(
 @router.get("/api/analytics/costs", response_model=CostsResponse)
 async def get_costs(
     days: int = Query(30, ge=DASHBOARD_MIN_DAYS, le=DASHBOARD_MAX_DAYS),
+    gcp_preview_days: int | None = Query(None, ge=1, le=DASHBOARD_MAX_DAYS),
+    openrouter_preview_days: int | None = Query(None, ge=1, le=DASHBOARD_MAX_DAYS),
     limit: int = COSTS_LIMIT_QUERY,
     _user: dict = ADMIN_USER_DEP,
     analytics: AnalyticsReader = ANALYTICS_READER_DEP,
 ) -> CostsResponse:
-    data = await _run_metric_or_422("costs", {"days": days, "limit": limit}, analytics)
+    data = await _run_metric_or_422(
+        "costs",
+        {
+            "days": days,
+            "limit": limit,
+            "gcp_preview_days": gcp_preview_days,
+            "openrouter_preview_days": openrouter_preview_days,
+        },
+        analytics,
+    )
     return CostsResponse(**data)
 
 

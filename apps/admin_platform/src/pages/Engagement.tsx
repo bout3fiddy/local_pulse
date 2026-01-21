@@ -2,12 +2,13 @@ import { useMemo } from 'react';
 import DataBoundary from '@/components/DataBoundary';
 import InfoSection from '@/components/InfoSection';
 import BarChart from '@/components/BarChart';
+import HorizontalBarList from '@/components/HorizontalBarList';
 import MetricCard from '@/components/MetricCard';
 import PageHeader from '@/components/PageHeader';
 import RangeSelector from '@/components/RangeSelector';
 import SyncStatus from '@/components/SyncStatus';
 import LoadingBlock from '@/components/LoadingBlock';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
+import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { fetchEngagement } from '@/lib/analytics';
 import { useAsyncResource } from '@/lib/useAsyncResource';
 import { useDashboardRange } from '@/lib/useDashboardRange';
@@ -221,8 +222,7 @@ export default function EngagementPage() {
           <div className="grid gap-4 lg:grid-cols-2">
             <Card>
               <CardHeader>
-                <CardTitle>Engagement by Weekday</CardTitle>
-                <CardDescription>Active users by day of week (UTC). Spot weekday vs weekend patterns.</CardDescription>
+                <CardTitle>By Weekday</CardTitle>
               </CardHeader>
               <CardContent>
                 <BarChart points={weekdayPoints} tone="cyan" />
@@ -230,8 +230,7 @@ export default function EngagementPage() {
             </Card>
             <Card>
               <CardHeader>
-                <CardTitle>Engagement by Hour</CardTitle>
-                <CardDescription>Active users by hour (UTC). Use this to time announcements.</CardDescription>
+                <CardTitle>By Hour (UTC)</CardTitle>
               </CardHeader>
               <CardContent>
                 <BarChart points={hourPoints} tone="blue" xLabels={6} />
@@ -239,35 +238,29 @@ export default function EngagementPage() {
             </Card>
           </div>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>Peak Engagement Dates</CardTitle>
-              <CardDescription>Top days ranked by daily active users.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {topEngagementDates.length ? (
-                  topEngagementDates.map((row) => (
-                    <div
-                      key={row.day}
-                      className="flex items-center justify-between gap-3 rounded-lg border border-border/60 bg-background px-3 py-2"
-                    >
-                      <div className="text-sm text-foreground">{formatFullDate(row.day)}</div>
-                      <div className="font-mono text-sm">{formatCompactNumber(row.active_users ?? 0)}</div>
-                    </div>
-                  ))
-                ) : (
-                  <div className="text-sm text-muted-foreground">No engagement yet.</div>
-                )}
-              </div>
-            </CardContent>
-          </Card>
+          <div className="grid gap-4 md:grid-cols-2">
+            <Card>
+              <CardHeader>
+                <CardTitle>Peak Engagement Dates</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <HorizontalBarList
+                  items={topEngagementDates.map((row) => ({
+                    label: formatFullDate(row.day),
+                    value: row.active_users ?? 0,
+                    meta: 'users',
+                  }))}
+                  tone="primary"
+                  limit={5}
+                />
+              </CardContent>
+            </Card>
+          </div>
 
           <div className="grid gap-4 md:grid-cols-2">
             <Card>
               <CardHeader>
                 <CardTitle>DAU Trend</CardTitle>
-                <CardDescription>Unique users who performed any action each day. Look for weekly patterns and growth trends.</CardDescription>
               </CardHeader>
               <CardContent>
                 <BarChart points={dauPoints} tone="primary" />
@@ -276,7 +269,6 @@ export default function EngagementPage() {
             <Card>
               <CardHeader>
                 <CardTitle>WAU Trend</CardTitle>
-                <CardDescription>Rolling 7-day unique users. Smoother than DAU, better for spotting real growth vs noise.</CardDescription>
               </CardHeader>
               <CardContent>
                 <BarChart points={wauPoints} tone="cyan" />
@@ -288,7 +280,6 @@ export default function EngagementPage() {
             <Card>
               <CardHeader>
                 <CardTitle>Search Activity</CardTitle>
-                <CardDescription>Total searches per day. A core engagement signal - users search when they have intent.</CardDescription>
               </CardHeader>
               <CardContent>
                 <BarChart points={searchPoints} tone="blue" />
@@ -297,7 +288,6 @@ export default function EngagementPage() {
             <Card>
               <CardHeader>
                 <CardTitle>Poster Views</CardTitle>
-                <CardDescription>Content consumption volume. Compare with searches to understand browse-to-view conversion.</CardDescription>
               </CardHeader>
               <CardContent>
                 <BarChart points={viewPoints} tone="green" />
@@ -309,7 +299,6 @@ export default function EngagementPage() {
             <Card>
               <CardHeader>
                 <CardTitle>Sessions per Day</CardTitle>
-                <CardDescription>Total visits (a user can have multiple sessions per day). Indicates overall traffic volume.</CardDescription>
               </CardHeader>
               <CardContent>
                 <BarChart points={sessionPoints} tone="cyan" />
@@ -318,7 +307,6 @@ export default function EngagementPage() {
             <Card>
               <CardHeader>
                 <CardTitle>Actions per Session</CardTitle>
-                <CardDescription>Average interactions per visit. Higher values mean users are exploring more before leaving.</CardDescription>
               </CardHeader>
               <CardContent>
                 <BarChart points={actionsPerSessionPoints} tone="blue" />

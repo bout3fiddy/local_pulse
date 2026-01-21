@@ -71,11 +71,19 @@ class AnalyticsReader(Protocol):
 
     async def fetch_openrouter_usage(self, day: dt.date, limit: int = 50) -> list[dict]: ...
 
+    async def fetch_openrouter_usage_range(
+        self, start_date: dt.date, end_date: dt.date, limit: int = 50
+    ) -> list[dict]: ...
+
     async def fetch_openrouter_calls(
         self, start_date: dt.date, end_date: dt.date, limit: int = 50
     ) -> list[dict]: ...
 
     async def fetch_gcp_costs_preview(self, day: dt.date | None, limit: int = 50) -> list[dict]: ...
+
+    async def fetch_gcp_costs_preview_range(
+        self, start_date: dt.date, end_date: dt.date, limit: int = 50
+    ) -> list[dict]: ...
 
     async def fetch_ga_acquisition_daily(
         self, start_date: dt.date, end_date: dt.date

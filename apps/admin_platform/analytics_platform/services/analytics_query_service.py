@@ -536,6 +536,40 @@ class AnalyticsQueryService(AnalyticsReader):
             rows = await conn.fetch(query, day, limit)
         return [_row_to_dict(row) for row in rows]
 
+    async def fetch_openrouter_usage_range(
+        self, start_date: dt.date, end_date: dt.date, limit: int = 50
+    ) -> list[dict[str, Any]]:
+        query = """
+            SELECT
+                day,
+                model,
+                requests,
+                prompt_tokens,
+                completion_tokens,
+                total_tokens,
+                cost_usd,
+                cache_hit_rate
+            FROM (
+                SELECT
+                    day,
+                    model,
+                    requests,
+                    prompt_tokens,
+                    completion_tokens,
+                    total_tokens,
+                    cost_usd,
+                    cache_hit_rate,
+                    ROW_NUMBER() OVER (PARTITION BY day ORDER BY cost_usd DESC) AS rn
+                FROM finance_openrouter_usage_daily
+                WHERE day >= $1 AND day <= $2
+            ) ranked
+            WHERE rn <= $3
+            ORDER BY day DESC, cost_usd DESC
+        """
+        async with self._pool.acquire() as conn:
+            rows = await conn.fetch(query, start_date, end_date, limit)
+        return [_row_to_dict(row) for row in rows]
+
     async def fetch_openrouter_calls(
         self, start_date: dt.date, end_date: dt.date, limit: int = 50
     ) -> list[dict[str, Any]]:
@@ -593,6 +627,39 @@ class AnalyticsQueryService(AnalyticsReader):
                 fallback_day = await conn.fetchval("SELECT MAX(day) FROM finance_gcp_costs_daily")
                 if fallback_day and fallback_day != target_day:
                     rows = await conn.fetch(query, fallback_day, limit)
+        results = [_row_to_dict(row) for row in rows]
+        for row in results:
+            row.setdefault("currency", "USD")
+        return results
+
+    async def fetch_gcp_costs_preview_range(
+        self, start_date: dt.date, end_date: dt.date, limit: int = 50
+    ) -> list[dict[str, Any]]:
+        query = """
+            SELECT
+                day,
+                gcp_service,
+                sku,
+                project_id,
+                cost_usd,
+                credits_usd
+            FROM (
+                SELECT
+                    day,
+                    gcp_service,
+                    sku,
+                    project_id,
+                    cost_usd,
+                    credits_usd,
+                    ROW_NUMBER() OVER (PARTITION BY day ORDER BY cost_usd DESC) AS rn
+                FROM finance_gcp_costs_daily
+                WHERE day >= $1 AND day <= $2
+            ) ranked
+            WHERE rn <= $3
+            ORDER BY day DESC, cost_usd DESC
+        """
+        async with self._pool.acquire() as conn:
+            rows = await conn.fetch(query, start_date, end_date, limit)
         results = [_row_to_dict(row) for row in rows]
         for row in results:
             row.setdefault("currency", "USD")
