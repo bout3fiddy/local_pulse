@@ -28,15 +28,16 @@ if [ -z "${ANALYTICS_ADMIN_ALLOWLIST:-}" ] && [ -n "${ADMIN_ANALYTICS_ALLOWLIST:
 fi
 ALLOWLIST_SECRET_NAME="ANALYTICS_ADMIN_ALLOWLIST"
 ALLOWLIST_SECRET_EXISTS=false
-if [ -z "${ALLOWLIST_VALUE}" ]; then
-  if gcloud secrets describe "${ALLOWLIST_SECRET_NAME}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
-    ALLOWLIST_SECRET_EXISTS=true
-  fi
+if gcloud secrets describe "${ALLOWLIST_SECRET_NAME}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+  ALLOWLIST_SECRET_EXISTS=true
 fi
 if [ -z "${ALLOWLIST_VALUE}" ] && [ "${ALLOWLIST_SECRET_EXISTS}" != "true" ]; then
   echo "ERROR: Analytics admin allowlist not configured."
   echo "Set ${ALLOWLIST_ENV_NAME} or create Secret Manager secret ${ALLOWLIST_SECRET_NAME}."
   exit 1
+fi
+if [ "${ALLOWLIST_SECRET_EXISTS}" = "true" ]; then
+  ALLOWLIST_VALUE=""
 fi
 
 echo "Building and deploying admin analytics..."
