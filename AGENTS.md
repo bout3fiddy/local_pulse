@@ -23,3 +23,7 @@
 
 ## Docs
 - `docs/` is gitignored; new files under `docs/specs/` won't appear in git status unless unignored.
+
+## Frontend analytics + CSP
+- Frontend CSP is set in `apps/frontend/main.py`; allowlisting new external scripts (e.g., GA4 `googletagmanager.com`) or beacons (e.g., `google-analytics.com`) must be added to `script-src`/`connect-src`.
+- GA4 measurement ID is hardcoded in `apps/frontend/src/lib/ga4.ts` (`GA_TAG_ID`), not env-configurable.
