@@ -10,12 +10,12 @@ describe('initAdminAuth', () => {
   it('clears loading and surfaces the error when auth config fetch fails', async () => {
     apiGet.mockRejectedValue(new Error('Auth config unavailable'));
 
-    const { initAdminAuth, authState } = await import('./adminAuth');
+    const { initAdminAuth, getAdminAuthState } = await import('./adminAuth');
 
     await initAdminAuth();
 
-    const state = authState();
-    expect(state.loading()).toBe(false);
-    expect(state.error()).toBe('Auth config unavailable');
+    const state = getAdminAuthState();
+    expect(state.loading).toBe(false);
+    expect(state.error).toBe('Auth config unavailable');
   });
 });

@@ -19,11 +19,10 @@ class DummyResponse:
 
 
 def test_validate_url_safe_blocks_encoded_private_ip(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(url_validator, "ALLOW_LOCAL_URLS", False)
     monkeypatch.setattr(url_validator, "_resolve_hostname", lambda _hostname: ["127.0.0.1"])
 
     with pytest.raises(URLValidationError, match="restricted IP"):
-        validate_url_safe("http://%31%32%37.0.0.1")
+        validate_url_safe("http://%31%32%37.0.0.1", allow_local_urls=False)
 
 
 def test_validate_url_safe_blocks_metadata_hostname() -> None:
@@ -34,17 +33,19 @@ def test_validate_url_safe_blocks_metadata_hostname() -> None:
 def test_validate_url_safe_allows_public_https(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(url_validator, "_resolve_hostname", lambda _hostname: ["93.184.216.34"])
 
-    assert validate_url_safe("https://example.com") == "https://example.com"
+    assert (
+        validate_url_safe("https://example.com", allow_local_urls=False) == "https://example.com"
+    )
 
 
 def test_validate_url_safe_rejects_invalid_scheme() -> None:
     with pytest.raises(URLValidationError, match="scheme"):
-        validate_url_safe("ftp://example.com")
+        validate_url_safe("ftp://example.com", allow_local_urls=False)
 
 
 def test_validate_url_safe_requires_hostname() -> None:
     with pytest.raises(URLValidationError, match="hostname"):
-        validate_url_safe("http:///path")
+        validate_url_safe("http:///path", allow_local_urls=False)
 
 
 def test_validate_url_safe_allows_public_ip(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -53,23 +54,24 @@ def test_validate_url_safe_allows_public_ip(monkeypatch: pytest.MonkeyPatch) -> 
 
     monkeypatch.setattr(url_validator, "_resolve_hostname", _fail_resolution)
 
-    assert validate_url_safe("http://8.8.8.8") == "http://8.8.8.8"
+    assert validate_url_safe("http://8.8.8.8", allow_local_urls=False) == "http://8.8.8.8"
 
 
 def test_validate_url_safe_blocks_private_resolution(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(url_validator, "_resolve_hostname", lambda _hostname: ["10.0.0.1"])
 
     with pytest.raises(URLValidationError, match="restricted IP"):
-        validate_url_safe("http://example.com")
+        validate_url_safe("http://example.com", allow_local_urls=False)
 
 
 def test_validate_url_safe_allows_localhost_when_enabled(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(url_validator, "ALLOW_LOCAL_URLS", True)
     monkeypatch.setattr(url_validator, "_resolve_hostname", lambda _hostname: ["127.0.0.1"])
 
-    assert validate_url_safe("http://localhost") == "http://localhost"
+    assert (
+        validate_url_safe("http://localhost", allow_local_urls=True) == "http://localhost"
+    )
 
 
 def test_safe_fetch_follows_relative_redirect(monkeypatch: pytest.MonkeyPatch) -> None:

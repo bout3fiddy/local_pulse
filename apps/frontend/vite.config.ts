@@ -15,6 +15,7 @@ export default defineConfig({
 
   server: {
     port: 3000,
+    allowedHosts: ['host.docker.internal'],
     // Proxy API requests to FastAPI backend
     proxy: {
       '/api': {

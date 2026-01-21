@@ -22,6 +22,8 @@ vi.mock('@/lib/api/likes', () => ({
 
 vi.mock('@/lib/telemetry', () => ({
   submitSearchTelemetry: vi.fn(),
+  submitSearchResultClickedTelemetry: vi.fn(),
+  submitFilterAppliedTelemetry: vi.fn(),
 }));
 
 vi.mock('@/lib/cache/eventList', () => ({
@@ -107,8 +109,22 @@ vi.mock('@/components/OnboardingModal', () => ({
 }));
 
 vi.mock('./landing/LandingEventsSection', () => ({
-  default: (props: { events: EventSummary[] }) => (
+  default: (props: { events: EventSummary[]; onTabChange?: (tab: string) => void }) => (
     <section>
+      <button
+        type="button"
+        data-testid="show-all-events"
+        onClick={() => props.onTabChange?.('all')}
+      >
+        Show all events
+      </button>
+      <button
+        type="button"
+        data-testid="show-past-events"
+        onClick={() => props.onTabChange?.('past')}
+      >
+        Show past events
+      </button>
       <ul>
         {props.events.map((event) => (
           <li>{event.title}</li>
@@ -132,11 +148,11 @@ vi.mock('@/stores/auth', () => {
   };
 });
 
-const buildEvent = (posterId: string, title: string): EventSummary => ({
+const buildEvent = (posterId: string, title: string, eventDate: string | null = null): EventSummary => ({
   poster_id: posterId,
   title,
   schedule: null,
-  event_datetime: null,
+  event_datetime: eventDate,
   event_datetimes: null,
   location: null,
   venue_name: null,
@@ -243,5 +259,33 @@ describe('Landing', () => {
     await waitFor(() => {
       expect(screen.queryByText('Event One')).not.toBeInTheDocument();
     });
+  });
+
+  it('hides past events by default and shows them when Past Events is selected', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 0, 15));
+
+    const response: EventsResponse = {
+      events: [
+        buildEvent('1', 'Past Event', '2026-01-10'),
+        buildEvent('2', 'Upcoming Event', '2026-01-20'),
+        buildEvent('3', 'Undated Event', null),
+      ],
+      count: 3,
+      has_more: false,
+    };
+    mockFetchEvents.mockResolvedValue(response);
+
+    render(() => <Landing />);
+
+    expect(await screen.findByText('Upcoming Event')).toBeInTheDocument();
+    expect(screen.getByText('Undated Event')).toBeInTheDocument();
+    expect(screen.queryByText('Past Event')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('show-past-events'));
+
+    expect(await screen.findByText('Past Event')).toBeInTheDocument();
+    expect(screen.queryByText('Upcoming Event')).not.toBeInTheDocument();
+    expect(screen.queryByText('Undated Event')).not.toBeInTheDocument();
   });
 });

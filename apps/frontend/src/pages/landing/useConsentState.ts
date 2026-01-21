@@ -7,6 +7,7 @@ import {
   type AnalyticsLevel,
   type ConsentPreferences,
 } from '@/lib/consent';
+import { syncGaConsent } from '@/lib/ga4';
 import { deleteAnalyticsData } from '@/lib/telemetry';
 import { showError, showSuccess } from '@/stores/toast';
 
@@ -38,6 +39,7 @@ export function useConsentState(): ConsentState {
     try {
       const clearedAnonId = await writeConsentPreferences(preferences);
       setConsentPreferences(preferences);
+      syncGaConsent(preferences);
 
       // If downgrading from full analytics, delete server-side telemetry data
       // using the anon_id that was just cleared from localStorage
@@ -89,7 +91,9 @@ export function useConsentState(): ConsentState {
         const stored = await loadConsentPreferences();
         if (stored) {
           setConsentPreferences(stored);
+          syncGaConsent(stored);
         } else {
+          syncGaConsent(null);
           setShowConsentBanner(true);
         }
       } catch (err) {
@@ -97,6 +101,7 @@ export function useConsentState(): ConsentState {
         const message =
           err instanceof Error ? err.message : 'Failed to load consent preferences';
         showError(message);
+        syncGaConsent(null);
         setShowConsentBanner(true);
       }
     };

@@ -143,6 +143,7 @@ describe('LandingEventsSection', () => {
 
       expect(screen.getByRole('tablist')).toBeInTheDocument();
       expect(screen.getByRole('tab', { name: /all/i })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: /past events/i })).toBeInTheDocument();
       expect(screen.queryByRole('tab', { name: /my likes/i })).toBeNull();
     });
 
@@ -158,13 +159,15 @@ describe('LandingEventsSection', () => {
 
       expect(screen.getByRole('tablist')).toBeInTheDocument();
       expect(screen.getByRole('tab', { name: /all/i })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: /past events/i })).toBeInTheDocument();
       expect(screen.getByRole('tab', { name: /my likes/i })).toBeInTheDocument();
     });
 
-    it('does not render tabs during search view even if authenticated', () => {
+    it('renders tabs during search results when search is active', () => {
       render(() => (
         <LandingEventsSection
           {...baseProps}
+          searchActive
           searchView
           isAuthenticated
           activeTab="all"
@@ -172,7 +175,8 @@ describe('LandingEventsSection', () => {
         />
       ));
 
-      expect(screen.queryByRole('tablist')).toBeNull();
+      expect(screen.getByRole('tablist')).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: /past events/i })).toBeInTheDocument();
     });
 
     it('calls onTabChange when clicking a tab', () => {

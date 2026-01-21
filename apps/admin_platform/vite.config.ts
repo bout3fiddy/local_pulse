@@ -1,15 +1,16 @@
 import { defineConfig } from 'vite';
-import solidPlugin from 'vite-plugin-solid';
+import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
-import { resolve } from 'path';
+import { fileURLToPath } from 'node:url';
 
 export const LEGACY_BUILD_TARGET = 'es2018';
 
 export default defineConfig({
-  plugins: [solidPlugin(), tailwindcss()],
+  plugins: [react(), tailwindcss()],
   root: '.',
   server: {
     port: 3100,
+    allowedHosts: ['host.docker.internal'],
     proxy: {
       '/api': {
         target: 'http://localhost:8002',
@@ -23,13 +24,13 @@ export default defineConfig({
     emptyOutDir: true,
     rollupOptions: {
       input: {
-        main: resolve(__dirname, 'index.html'),
+        main: fileURLToPath(new URL('./index.html', import.meta.url)),
       },
     },
   },
   resolve: {
     alias: {
-      '@': resolve(__dirname, 'src'),
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
   },
 });

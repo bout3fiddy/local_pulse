@@ -1,201 +1,256 @@
-import { For, createMemo, createResource, createSignal, Show } from 'solid-js';
-import LineChart from '@/components/LineChart';
+import { useMemo } from 'react';
+import DataBoundary from '@/components/DataBoundary';
+import InfoSection from '@/components/InfoSection';
+import BarChart from '@/components/BarChart';
 import MetricCard from '@/components/MetricCard';
 import PageHeader from '@/components/PageHeader';
-import PanelMessage from '@/components/PanelMessage';
 import RangeSelector from '@/components/RangeSelector';
 import SyncStatus from '@/components/SyncStatus';
 import LoadingBlock from '@/components/LoadingBlock';
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { fetchSearchQuality } from '@/lib/analytics';
-import { analyticsSyncState } from '@/stores/analyticsSync';
-import { DASHBOARD_RANGE_OPTIONS } from '@/constants/ranges';
-import { formatDayLabel } from '@/utils/date';
-import { formatError } from '@/utils/errors';
-import { formatCompactNumber, formatNumber, formatPercentValue } from '@/utils/format';
+import { useAsyncResource } from '@/lib/useAsyncResource';
+import { useDashboardRange } from '@/lib/useDashboardRange';
+import { useAnalyticsSync } from '@/stores/analyticsSync';
+import { toDayLinePoints } from '@/utils/charts';
+import { getLatest } from '@/utils/series';
+import { formatCompactNumber, formatNumber, formatPercentRatio, formatPercentValue } from '@/utils/format';
 
 export default function SearchQualityPage() {
-  const [range, setRange] = createSignal(30);
-  const sync = analyticsSyncState();
-  const [quality] = createResource(
-    () => ({ days: range(), sync: sync.syncKey() }),
-    ({ days }) => fetchSearchQuality(days)
+  const { range, setRange, rangeOptions } = useDashboardRange();
+  const sync = useAnalyticsSync();
+  const qualityState = useAsyncResource(() => fetchSearchQuality(range), [range, sync.syncKey]);
+
+  const qualityDaily = useMemo(
+    () => qualityState.data?.quality_daily ?? [],
+    [qualityState.data]
+  );
+  const satisfactionDaily = useMemo(
+    () => qualityState.data?.satisfaction_daily ?? [],
+    [qualityState.data]
+  );
+  const zeroRatePoints = useMemo(
+    () => toDayLinePoints(qualityDaily, (point) => (point.zero_result_rate ?? 0) * 100),
+    [qualityDaily]
+  );
+  const searchPoints = useMemo(
+    () => toDayLinePoints(qualityDaily, (point) => point.total_searches ?? 0),
+    [qualityDaily]
+  );
+  const satisfactionPoints = useMemo(
+    () => toDayLinePoints(satisfactionDaily, (point) => point.satisfaction_score ?? 0),
+    [satisfactionDaily]
+  );
+  const conversionPoints = useMemo(
+    () => toDayLinePoints(qualityDaily, (point) => (point.search_to_view_conversion ?? 0) * 100),
+    [qualityDaily]
+  );
+  const repeatPoints = useMemo(
+    () => toDayLinePoints(qualityDaily, (point) => (point.search_repeats_rate ?? 0) * 100),
+    [qualityDaily]
   );
 
-  const daily = createMemo(() => quality()?.daily ?? []);
-  const zeroRatePoints = createMemo(() =>
-    daily().map((point) => {
-      const total = point.total_searches ?? 0;
-      const zero = point.zero_result_searches ?? 0;
-      const rate = total ? (zero / total) * 100 : 0;
-      return { label: formatDayLabel(point.day), value: rate };
-    })
-  );
-  const searchPoints = createMemo(() =>
-    daily().map((point) => ({
-      label: formatDayLabel(point.day),
-      value: point.total_searches ?? 0,
-    }))
-  );
-
-  const lastSevenAvg = createMemo(() => {
-    const points = zeroRatePoints();
-    if (!points.length) return 0;
-    const recent = points.slice(-7);
+  const lastSevenAvg = useMemo(() => {
+    if (!zeroRatePoints.length) return 0;
+    const recent = zeroRatePoints.slice(-7);
     const sum = recent.reduce((acc, point) => acc + point.value, 0);
     return sum / recent.length;
-  });
+  }, [zeroRatePoints]);
 
-  const topQueries = createMemo(() => quality()?.top_queries ?? []);
-  const topQueryMax = createMemo(() => {
-    const queries = topQueries();
-    if (!queries.length) return 1;
-    return Math.max(1, ...queries.map((row) => row.search_count));
-  });
+  const topQueries = useMemo(() => qualityState.data?.top_queries ?? [], [qualityState.data]);
+  const topQueryMax = useMemo(() => {
+    if (!topQueries.length) return 1;
+    return Math.max(1, ...topQueries.map((row) => row.search_count));
+  }, [topQueries]);
+
+  const latestQualityPoint = useMemo(() => getLatest(qualityDaily), [qualityDaily]);
+  const latestSatisfaction = useMemo(() => getLatest(satisfactionDaily), [satisfactionDaily]);
+  const totalSearches = useMemo(
+    () => qualityDaily.reduce((sum, row) => sum + (row.total_searches ?? 0), 0),
+    [qualityDaily]
+  );
 
   return (
-    <div class="admin-grid">
+    <div className="flex flex-col gap-6">
       <PageHeader
         title="Search Quality"
-        subtitle="Zero-result trends and the phrases users are searching for."
+        subtitle="How well does search help users find what they're looking for? These metrics reveal gaps in your content and search relevance."
         actions={
           <>
             <SyncStatus />
-            <RangeSelector
-              label="Window"
-              value={range()}
-              options={DASHBOARD_RANGE_OPTIONS}
-              onChange={(value) => setRange(value)}
-            />
+            <RangeSelector value={range} options={rangeOptions} onChange={setRange} />
           </>
         }
       />
 
-      <Show when={!quality.loading} fallback={<LoadingBlock />}>
-        <Show
-          when={!quality.error}
-          fallback={
-            <PanelMessage
-              title="Search quality unavailable"
-              message={formatError(quality.error)}
-              tone="warn"
+      <DataBoundary
+        state={qualityState}
+        errorTitle="Search quality unavailable"
+        errorTone="warn"
+        empty={!qualityState.data}
+        emptyTitle="No search telemetry yet"
+        emptyMessage="Search quality metrics will appear after a few searches."
+      >
+        <>
+          <InfoSection title="Search Health Indicators">
+            <strong>Zero-Result Rate</strong> shows how often searches find nothing - high rates mean content gaps. <strong>Satisfaction</strong> measures if users found what they wanted (based on clicks and dwell time). <strong>Repeat Rate</strong> indicates frustration - users re-searching usually means the first results weren't helpful.
+          </InfoSection>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+            <MetricCard
+              label="Zero-Result Rate"
+              value={formatPercentValue(lastSevenAvg)}
+              meta="Searches with no results"
+              tone="red"
             />
-          }
-        >
-          <Show
-            when={quality()}
-            fallback={
-              <PanelMessage
-                title="No search telemetry yet"
-                message="Search quality metrics will appear after a few searches."
-              />
-            }
-          >
-            <>
-              <div class="admin-kpi-grid">
-                <MetricCard
-                  label="Zero-Result Rate"
-                  value={formatPercentValue(lastSevenAvg())}
-                  meta="7-day average"
-                  tone="red"
-                />
-                <MetricCard
-                  label="Total Searches"
-                  value={formatCompactNumber(daily().reduce((sum, row) => sum + (row.total_searches ?? 0), 0))}
-                  meta={`Total ${range()} days`}
-                  tone="blue"
-                />
-                <MetricCard
-                  label="Latest Searches"
-                  value={formatCompactNumber(daily().length ? daily()[daily().length - 1].total_searches : 0)}
-                  meta="Most recent day"
+            <MetricCard
+              label="Total Searches"
+              value={formatCompactNumber(totalSearches)}
+              meta={`Volume in ${range} days`}
+              tone="blue"
+            />
+            <MetricCard
+              label="Latest Searches"
+              value={formatCompactNumber(latestQualityPoint?.total_searches ?? 0)}
+              meta="Today's search volume"
+              tone="primary"
+            />
+            <MetricCard
+              label="Satisfaction"
+              value={(latestSatisfaction?.satisfaction_score ?? 0).toFixed(2)}
+              meta="Did users find it? (0-1)"
+              tone="green"
+            />
+            <MetricCard
+              label="Search -> View"
+              value={formatPercentRatio(latestQualityPoint?.search_to_view_conversion ?? 0)}
+              meta="Searches leading to clicks"
+              tone="cyan"
+            />
+            <MetricCard
+              label="Repeat Rate"
+              value={formatPercentRatio(latestQualityPoint?.search_repeats_rate ?? 0)}
+              meta="Same query within 10min"
+              tone="blue"
+            />
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <Card>
+              <CardHeader>
+                <CardTitle>Zero-Result Rate</CardTitle>
+                <CardDescription>Percentage of searches returning nothing. Spikes may indicate new content needs or indexing issues.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <BarChart points={zeroRatePoints} tone="red" />
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle>Search Volume</CardTitle>
+                <CardDescription>Total searches per day. High volume is good - it means users trust search to find content.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <BarChart points={searchPoints} tone="blue" />
+              </CardContent>
+            </Card>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <Card>
+              <CardHeader>
+                <CardTitle>Search Satisfaction</CardTitle>
+                <CardDescription>Composite score (0-1) based on whether users clicked results and stayed on the page. Higher is better.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <BarChart points={satisfactionPoints} tone="green" />
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle>Search to View Conversion</CardTitle>
+                <CardDescription>How often a search leads to viewing content. Low rates suggest results aren't compelling or relevant.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <BarChart points={conversionPoints} tone="cyan" />
+              </CardContent>
+            </Card>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <Card>
+              <CardHeader>
+                <CardTitle>Search Repeat Rate</CardTitle>
+                <CardDescription>Users re-searching within 10 minutes. High rates indicate frustration - the first results didn't help.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <BarChart points={repeatPoints} tone="blue" />
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle>Time to First View (p50)</CardTitle>
+                <CardDescription>Median seconds until a user clicks a result. Faster is better - users shouldn't have to scan long.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <BarChart
+                  points={toDayLinePoints(
+                    qualityDaily,
+                    (point) => point.time_to_first_view_p50 ?? 0
+                  )}
                   tone="primary"
                 />
-                <MetricCard
-                  label="Zero Results"
-                  value={formatCompactNumber(daily().reduce((sum, row) => sum + (row.zero_result_searches ?? 0), 0))}
-                  meta={`Total ${range()} days`}
-                  tone="cyan"
-                />
-              </div>
+              </CardContent>
+            </Card>
+          </div>
+        </>
+      </DataBoundary>
 
-              <div class="admin-panel-grid">
-                <div class="panel-card">
-                  <div class="panel-header">
-                    <h3 class="panel-title">Zero-Result Rate</h3>
-                    <span class="panel-meta">Percent of searches with no results</span>
-                  </div>
-                  <LineChart points={zeroRatePoints()} tone="red" />
-                </div>
-                <div class="panel-card">
-                  <div class="panel-header">
-                    <h3 class="panel-title">Search Volume</h3>
-                    <span class="panel-meta">Searches per day</span>
-                  </div>
-                  <LineChart points={searchPoints()} tone="blue" />
-                </div>
-              </div>
-            </>
-          </Show>
-        </Show>
-      </Show>
-
-      <div class="table-card">
-        <div class="panel-header">
-          <h3 class="panel-title">Top Queries</h3>
-          <span class="panel-meta">Ranked by volume</span>
-        </div>
-        <Show when={!quality.loading} fallback={<LoadingBlock />}>
-          <Show
-            when={!quality.error}
-            fallback={
-              <PanelMessage
-                title="Queries unavailable"
-                message={formatError(quality.error)}
-                tone="warn"
-              />
-            }
+      <Card>
+        <CardHeader>
+          <CardTitle>Top Queries</CardTitle>
+          <CardDescription>Most searched terms ranked by volume. Use this to understand user intent and identify content gaps. Queries with high volume but low satisfaction need attention.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <DataBoundary
+            state={qualityState}
+            loading={<LoadingBlock />}
+            errorTitle="Queries unavailable"
+            errorTone="warn"
+            empty={!topQueries.length}
+            emptyTitle="No top queries yet"
+            emptyMessage="This list will appear once searches are recorded."
           >
-            <Show
-              when={topQueries().length}
-              fallback={
-                <PanelMessage
-                  title="No top queries yet"
-                  message="This list will appear once searches are recorded."
-                />
-              }
-            >
-              <table class="table">
-                <thead>
-                  <tr>
-                    <th>Query</th>
-                    <th>Searches</th>
-                    <th>Unique</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <For each={topQueries()}>
-                    {(row) => (
-                      <tr>
-                        <td>
-                          <div class="table-query">
-                            <span>{row.query}</span>
-                            <div
-                              class="table-bar"
-                              style={{ width: `${(row.search_count / topQueryMax()) * 100}%` }}
-                            />
-                          </div>
-                        </td>
-                        <td>{formatNumber(row.search_count)}</td>
-                        <td>{formatNumber(row.unique_searchers)}</td>
-                      </tr>
-                    )}
-                  </For>
-                </tbody>
-              </table>
-            </Show>
-          </Show>
-        </Show>
-      </div>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Query</TableHead>
+                  <TableHead className="text-right">Searches</TableHead>
+                  <TableHead className="text-right">Unique</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {topQueries.map((row) => (
+                  <TableRow key={`${row.query}-${row.day}`}>
+                    <TableCell>
+                      <div className="relative">
+                        <span className="relative z-10">{row.query}</span>
+                        <div
+                          className="absolute left-0 top-1/2 -translate-y-1/2 h-6 bg-primary/10 rounded"
+                          style={{ width: `${(row.search_count / topQueryMax) * 100}%` }}
+                        />
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-right font-mono">{formatNumber(row.search_count)}</TableCell>
+                    <TableCell className="text-right font-mono">{formatNumber(row.unique_searchers)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </DataBoundary>
+        </CardContent>
+      </Card>
     </div>
   );
 }

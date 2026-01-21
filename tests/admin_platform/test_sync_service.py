@@ -56,8 +56,15 @@ async def test_trigger_sync_runs_inline_and_returns_success(
         daily_rows=1,
         top_queries_rows=2,
         top_posters_rows=3,
+        session_rows=4,
+        user_day_rows=5,
+        churn_breakdown_rows=6,
+        search_quality_rows=7,
+        search_satisfaction_rows=8,
+        content_rows=9,
         purged_rows=4,
         rollup_purged_rows=5,
+        user_day_purged_rows=6,
     )
     monkeypatch.setattr(
         sync_module.TelemetryRollupService,

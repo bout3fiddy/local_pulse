@@ -145,7 +145,7 @@ class TestParseUploadMetadata:
         from apps.ingestion.api.routes import _parse_upload_metadata
 
         # Mock the URL validation to avoid DNS resolution
-        with patch("apps.ingestion.api.requests.validate_url_safe", side_effect=lambda x: x):
+        with patch("apps.ingestion.api.requests.validate_url_safe", side_effect=lambda x, **kw: x):
             result = _parse_upload_metadata(
                 user_provided_urls='["https://example.com", "https://test.org"]',
                 location_hint="New York",

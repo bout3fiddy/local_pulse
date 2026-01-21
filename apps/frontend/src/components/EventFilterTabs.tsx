@@ -1,7 +1,8 @@
 import { For, Show, createSignal, createEffect, onMount, onCleanup } from 'solid-js';
 import type { Component } from 'solid-js';
 
-export type FilterTab = 'all' | 'likes' | string;
+export const PAST_EVENTS_TAB = 'past';
+export type FilterTab = 'all' | 'likes' | typeof PAST_EVENTS_TAB | string;
 
 export interface EventTypeTab {
   type: string;
@@ -57,6 +58,11 @@ const EventFilterTabs: Component<EventFilterTabsProps> = (props) => {
       left: activeButton.offsetLeft,
       width: activeButton.offsetWidth,
     });
+  };
+
+  const scrollActiveTabIntoView = () => {
+    const activeButton = buttonRefs.get(props.activeTab);
+    if (!activeButton || !containerRef) return;
 
     const containerRect = containerRef.getBoundingClientRect();
     const buttonRect = activeButton.getBoundingClientRect();
@@ -96,9 +102,19 @@ const EventFilterTabs: Component<EventFilterTabsProps> = (props) => {
     });
   });
 
+  // Track activeTab changes - scroll into view only on tab change
+  createEffect((prevTab: FilterTab | undefined) => {
+    const currentTab = props.activeTab;
+    scheduleIndicatorUpdate();
+    // Only scroll into view when tab actually changes (user clicked a new tab)
+    if (prevTab !== undefined && prevTab !== currentTab) {
+      scrollActiveTabIntoView();
+    }
+    return currentTab;
+  });
+
+  // Track layout changes that affect indicator position (no scrolling)
   createEffect(() => {
-    // Track activeTab changes
-    props.activeTab;
     props.eventTypeTabs;
     props.showLikesTab;
     scheduleIndicatorUpdate();
@@ -135,6 +151,17 @@ const EventFilterTabs: Component<EventFilterTabsProps> = (props) => {
         onClick={() => props.onTabChange('all')}
       >
         All
+      </button>
+      <button
+        ref={setButtonRef(PAST_EVENTS_TAB)}
+        type="button"
+        role="tab"
+        aria-selected={isActive(PAST_EVENTS_TAB)}
+        class="event-filter-tab"
+        classList={{ 'event-filter-tab--active': isActive(PAST_EVENTS_TAB) }}
+        onClick={() => props.onTabChange(PAST_EVENTS_TAB)}
+      >
+        Past Events
       </button>
       <Show when={props.showLikesTab}>
         <button

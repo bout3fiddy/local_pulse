@@ -173,6 +173,7 @@ extend-exclude = [
     "**/test_*.py",
     "**/*_test.py",
     "scripts",
+    ".devcontainer",
 ]
 
 [tool.ruff.lint]
@@ -219,6 +220,7 @@ ignore_names = ["_*", "test_*", "setUp", "tearDown"]
 # MyPy configuration
 [tool.mypy]
 python_version = "3.10"
+exclude = "(^\\.devcontainer/)"
 check_untyped_defs = true
 disallow_any_generics = true
 disallow_incomplete_defs = true
@@ -242,5 +244,5 @@ ignore_missing_imports = true
 
 # Bandit configuration (security linter)
 [tool.bandit]
-exclude_dirs = ["tests", "scripts", ".venv", "migrations"]
+exclude_dirs = ["tests", "scripts", ".venv", "migrations", ".devcontainer"]
 skips = ["B101"]  # Skip assert warnings (used in tests)

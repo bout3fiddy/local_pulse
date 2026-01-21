@@ -1,6 +1,6 @@
 import { render, screen, fireEvent } from '@solidjs/testing-library';
 import { describe, expect, it, vi } from 'vitest';
-import EventFilterTabs, { type FilterTab, type EventTypeTab } from './EventFilterTabs';
+import EventFilterTabs, { PAST_EVENTS_TAB, type EventTypeTab } from './EventFilterTabs';
 
 describe('EventFilterTabs', () => {
   it('renders All tab by default', () => {
@@ -10,6 +10,7 @@ describe('EventFilterTabs', () => {
     ));
 
     expect(screen.getByRole('tab', { name: /all/i })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /past events/i })).toBeInTheDocument();
   });
 
   it('does not render My Likes tab when showLikesTab is false', () => {
@@ -19,6 +20,7 @@ describe('EventFilterTabs', () => {
     ));
 
     expect(screen.getByRole('tab', { name: /all/i })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /past events/i })).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: /my likes/i })).toBeNull();
   });
 
@@ -29,6 +31,7 @@ describe('EventFilterTabs', () => {
     ));
 
     expect(screen.getByRole('tab', { name: /all/i })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /past events/i })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /my likes/i })).toBeInTheDocument();
   });
 
@@ -39,11 +42,14 @@ describe('EventFilterTabs', () => {
     ));
 
     const allTab = screen.getByRole('tab', { name: /all/i });
+    const pastTab = screen.getByRole('tab', { name: /past events/i });
     const likesTab = screen.getByRole('tab', { name: /my likes/i });
 
     expect(allTab).toHaveAttribute('aria-selected', 'true');
+    expect(pastTab).toHaveAttribute('aria-selected', 'false');
     expect(likesTab).toHaveAttribute('aria-selected', 'false');
     expect(allTab.className).toContain('event-filter-tab--active');
+    expect(pastTab.className).not.toContain('event-filter-tab--active');
     expect(likesTab.className).not.toContain('event-filter-tab--active');
   });
 
@@ -54,11 +60,14 @@ describe('EventFilterTabs', () => {
     ));
 
     const allTab = screen.getByRole('tab', { name: /all/i });
+    const pastTab = screen.getByRole('tab', { name: /past events/i });
     const likesTab = screen.getByRole('tab', { name: /my likes/i });
 
     expect(allTab).toHaveAttribute('aria-selected', 'false');
+    expect(pastTab).toHaveAttribute('aria-selected', 'false');
     expect(likesTab).toHaveAttribute('aria-selected', 'true');
     expect(allTab.className).not.toContain('event-filter-tab--active');
+    expect(pastTab.className).not.toContain('event-filter-tab--active');
     expect(likesTab.className).toContain('event-filter-tab--active');
   });
 
@@ -75,6 +84,19 @@ describe('EventFilterTabs', () => {
     expect(onTabChange).toHaveBeenCalledWith('all');
   });
 
+  it('calls onTabChange with "past" when clicking Past Events tab', () => {
+    const onTabChange = vi.fn();
+    render(() => (
+      <EventFilterTabs activeTab="all" onTabChange={onTabChange} showLikesTab />
+    ));
+
+    const pastTab = screen.getByRole('tab', { name: /past events/i });
+    fireEvent.click(pastTab);
+
+    expect(onTabChange).toHaveBeenCalledTimes(1);
+    expect(onTabChange).toHaveBeenCalledWith(PAST_EVENTS_TAB);
+  });
+
   it('calls onTabChange with "likes" when clicking My Likes tab', () => {
     const onTabChange = vi.fn();
     render(() => (
@@ -86,6 +108,21 @@ describe('EventFilterTabs', () => {
 
     expect(onTabChange).toHaveBeenCalledTimes(1);
     expect(onTabChange).toHaveBeenCalledWith('likes');
+  });
+
+  it('marks "Past Events" tab as active when activeTab is "past"', () => {
+    const onTabChange = vi.fn();
+    render(() => (
+      <EventFilterTabs activeTab={PAST_EVENTS_TAB} onTabChange={onTabChange} showLikesTab />
+    ));
+
+    const allTab = screen.getByRole('tab', { name: /all/i });
+    const pastTab = screen.getByRole('tab', { name: /past events/i });
+
+    expect(allTab).toHaveAttribute('aria-selected', 'false');
+    expect(pastTab).toHaveAttribute('aria-selected', 'true');
+    expect(allTab.className).not.toContain('event-filter-tab--active');
+    expect(pastTab.className).toContain('event-filter-tab--active');
   });
 
   it('renders heart icon in My Likes tab', () => {
@@ -186,20 +223,20 @@ describe('EventFilterTabs', () => {
 
     it('does not render event type tabs when empty array provided', () => {
       const onTabChange = vi.fn();
-      render(() => (
-        <EventFilterTabs
-          activeTab="all"
-          onTabChange={onTabChange}
-          eventTypeTabs={[]}
-        />
-      ));
+    render(() => (
+      <EventFilterTabs
+        activeTab="all"
+        onTabChange={onTabChange}
+        eventTypeTabs={[]}
+      />
+    ));
 
-      const tabs = screen.getAllByRole('tab');
-      expect(tabs).toHaveLength(1); // Only "All" tab
-    });
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs).toHaveLength(2); // "All" + "Past Events"
+  });
   });
 
-  it('positions the indicator using layout offsets and scrolls active tab into view', () => {
+  it('positions the indicator using layout offsets', () => {
     const onTabChange = vi.fn();
     const rafCallbacks: FrameRequestCallback[] = [];
     const rafSpy = vi
@@ -258,11 +295,8 @@ describe('EventFilterTabs', () => {
 
     expect(indicator.style.transform).toBe('translateX(240px)');
     expect(indicator.style.width).toBe('120px');
-    expect(scrollIntoView).toHaveBeenCalledWith({
-      behavior: 'smooth',
-      block: 'nearest',
-      inline: 'center',
-    });
+    // scrollIntoView should NOT be called on initial mount - only on tab change
+    expect(scrollIntoView).not.toHaveBeenCalled();
 
     rafSpy.mockRestore();
   });

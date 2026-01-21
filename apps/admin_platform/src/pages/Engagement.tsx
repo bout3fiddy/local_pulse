@@ -1,170 +1,320 @@
-import { createMemo, createResource, createSignal, Show } from 'solid-js';
-import LineChart from '@/components/LineChart';
+import { useMemo } from 'react';
+import DataBoundary from '@/components/DataBoundary';
+import InfoSection from '@/components/InfoSection';
+import BarChart from '@/components/BarChart';
+import HorizontalBarList from '@/components/HorizontalBarList';
 import MetricCard from '@/components/MetricCard';
 import PageHeader from '@/components/PageHeader';
-import PanelMessage from '@/components/PanelMessage';
 import RangeSelector from '@/components/RangeSelector';
 import SyncStatus from '@/components/SyncStatus';
 import LoadingBlock from '@/components/LoadingBlock';
+import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { fetchEngagement } from '@/lib/analytics';
-import { analyticsSyncState } from '@/stores/analyticsSync';
-import { DASHBOARD_RANGE_OPTIONS } from '@/constants/ranges';
-import { formatDayLabel } from '@/utils/date';
-import { formatError } from '@/utils/errors';
+import { useAsyncResource } from '@/lib/useAsyncResource';
+import { useDashboardRange } from '@/lib/useDashboardRange';
+import { useAnalyticsSync } from '@/stores/analyticsSync';
+import { toDayLinePoints } from '@/utils/charts';
+import { getLatest } from '@/utils/series';
 import { formatCompactNumber } from '@/utils/format';
+import { formatFullDate, formatHourLabel, formatWeekdayLabel } from '@/utils/date';
 
 export default function EngagementPage() {
-  const [range, setRange] = createSignal(30);
-  const sync = analyticsSyncState();
-  const [engagement] = createResource(
-    () => ({ days: range(), sync: sync.syncKey() }),
-    ({ days }) => fetchEngagement(days)
+  const { range, setRange, rangeOptions } = useDashboardRange();
+  const sync = useAnalyticsSync();
+  const engagementState = useAsyncResource(() => fetchEngagement(range), [range, sync.syncKey]);
+  const engagement = engagementState.data;
+
+  const series = useMemo(() => engagement?.series ?? [], [engagement]);
+  const wauSeries = useMemo(() => engagement?.wau_series ?? [], [engagement]);
+  const sessionSeries = useMemo(
+    () => engagement?.session_series ?? [],
+    [engagement]
+  );
+  const engagementByWeekday = useMemo(
+    () => engagement?.engagement_by_weekday ?? [],
+    [engagement]
+  );
+  const engagementByHour = useMemo(
+    () => engagement?.engagement_by_hour ?? [],
+    [engagement]
   );
 
-  const series = createMemo(() => engagement()?.series ?? []);
-  const wauSeries = createMemo(() => engagement()?.wau_series ?? []);
+  const dauPoints = useMemo(
+    () => toDayLinePoints(series, (point) => point.active_users ?? 0),
+    [series]
+  );
+  const wauPoints = useMemo(
+    () => toDayLinePoints(wauSeries, (point) => point.wau ?? 0),
+    [wauSeries]
+  );
+  const searchPoints = useMemo(
+    () => toDayLinePoints(series, (point) => point.searches ?? 0),
+    [series]
+  );
+  const viewPoints = useMemo(
+    () => toDayLinePoints(series, (point) => point.views ?? 0),
+    [series]
+  );
+  const sessionPoints = useMemo(
+    () => toDayLinePoints(sessionSeries, (point) => point.sessions ?? 0),
+    [sessionSeries]
+  );
+  const actionsPerSessionPoints = useMemo(
+    () => toDayLinePoints(sessionSeries, (point) => point.actions_per_session ?? 0),
+    [sessionSeries]
+  );
+  const weekdayPoints = useMemo(
+    () =>
+      engagementByWeekday.map((point) => ({
+        label: formatWeekdayLabel(point.weekday),
+        value: point.active_users ?? 0,
+      })),
+    [engagementByWeekday]
+  );
+  const hourPoints = useMemo(
+    () =>
+      engagementByHour.map((point) => ({
+        label: formatHourLabel(point.hour),
+        value: point.active_users ?? 0,
+      })),
+    [engagementByHour]
+  );
 
-  const dauPoints = createMemo(() =>
-    series().map((point) => ({
-      label: formatDayLabel(point.day),
-      value: point.active_users ?? 0,
-    }))
+  const latestDau = useMemo(
+    () => getLatest(series)?.active_users ?? 0,
+    [series]
   );
-  const wauPoints = createMemo(() =>
-    wauSeries().map((point) => ({
-      label: formatDayLabel(point.day),
-      value: point.wau ?? 0,
-    }))
+  const latestWau = useMemo(
+    () => getLatest(wauSeries)?.wau ?? 0,
+    [wauSeries]
   );
-  const searchPoints = createMemo(() =>
-    series().map((point) => ({
-      label: formatDayLabel(point.day),
-      value: point.searches ?? 0,
-    }))
+  const mauLabel = useMemo(() => (range === 30 ? 'MAU' : 'Active Users'), [range]);
+  const latestSessions = useMemo(
+    () => getLatest(sessionSeries)?.sessions ?? 0,
+    [sessionSeries]
   );
-  const viewPoints = createMemo(() =>
-    series().map((point) => ({
-      label: formatDayLabel(point.day),
-      value: point.views ?? 0,
-    }))
+  const latestActionsPerSession = useMemo(
+    () => getLatest(sessionSeries)?.actions_per_session ?? 0,
+    [sessionSeries]
   );
-
-  const latestDau = createMemo(() => {
-    const list = series();
-    return list.length ? list[list.length - 1].active_users : 0;
-  });
-  const latestWau = createMemo(() => {
-    const list = wauSeries();
-    return list.length ? list[list.length - 1].wau : 0;
-  });
-  const mauLabel = createMemo(() => (range() === 30 ? 'MAU' : 'Active Users'));
-  const mauMeta = createMemo(() => `Rolling ${range()} days`);
+  const totalSearches = useMemo(
+    () => series.reduce((sum, row) => sum + (row.searches ?? 0), 0),
+    [series]
+  );
+  const peakDate = useMemo(() => {
+    if (!series.length) return null;
+    return [...series].sort((a, b) => (b.active_users ?? 0) - (a.active_users ?? 0))[0];
+  }, [series]);
+  const peakWeekday = useMemo(() => {
+    if (!engagementByWeekday.length) return null;
+    return [...engagementByWeekday].sort((a, b) => b.active_users - a.active_users)[0];
+  }, [engagementByWeekday]);
+  const peakHour = useMemo(() => {
+    if (!engagementByHour.length) return null;
+    return [...engagementByHour].sort((a, b) => b.active_users - a.active_users)[0];
+  }, [engagementByHour]);
+  const topEngagementDates = useMemo(
+    () =>
+      [...series]
+        .sort((a, b) => (b.active_users ?? 0) - (a.active_users ?? 0))
+        .slice(0, 5),
+    [series]
+  );
 
   return (
-    <div class="admin-grid">
+    <div className="flex flex-col gap-6">
       <PageHeader
         title="Engagement"
-        subtitle="Track daily and weekly active users alongside core engagement actions."
+        subtitle="Understand how actively users interact with your product. These metrics reveal whether users find value and keep coming back."
         actions={
           <>
             <SyncStatus />
-            <RangeSelector
-              label="Window"
-              value={range()}
-              options={DASHBOARD_RANGE_OPTIONS}
-              onChange={(value) => setRange(value)}
-            />
+            <RangeSelector value={range} options={rangeOptions} onChange={setRange} />
           </>
         }
       />
 
-      <Show when={!engagement.loading} fallback={<LoadingBlock />}>
-        <Show
-          when={!engagement.error}
-          fallback={
-            <PanelMessage
-              title="Engagement unavailable"
-              message={formatError(engagement.error)}
-              tone="warn"
+      <DataBoundary
+        state={engagementState}
+        errorTitle="Engagement unavailable"
+        errorTone="warn"
+        empty={!engagementState.data}
+        emptyTitle="No engagement yet"
+        emptyMessage="Once users search or view posters, engagement metrics will appear here."
+      >
+        <>
+          <InfoSection title="Understanding Engagement">
+            <strong>DAU</strong> (Daily Active Users) counts unique users per day. <strong>WAU/MAU</strong> expand this to weekly and monthly windows. <strong>Sessions</strong> count distinct visits, while <strong>Actions/Session</strong> measures how deeply users engage during each visit. Higher values generally indicate a stickier product.
+          </InfoSection>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
+            <MetricCard
+              label="DAU"
+              value={formatCompactNumber(latestDau)}
+              meta="Daily active users"
+              tone="primary"
             />
-          }
-        >
-          <Show
-            when={engagement()}
-            fallback={
-              <PanelMessage
-                title="No engagement yet"
-                message="Once users search or view posters, engagement metrics will appear here."
-              />
-            }
-          >
-            {(data) => (
-              <>
-                <div class="admin-kpi-grid">
-                  <MetricCard
-                    label="DAU"
-                    value={formatCompactNumber(latestDau())}
-                    meta="Latest day"
-                    tone="primary"
-                  />
-                  <MetricCard
-                    label="WAU"
-                    value={formatCompactNumber(latestWau())}
-                    meta="Rolling 7 days"
-                    tone="cyan"
-                  />
-                  <MetricCard
-                    label={mauLabel()}
-                    value={formatCompactNumber(data().mau)}
-                    meta={mauMeta()}
-                    tone="blue"
-                  />
-                  <MetricCard
-                    label="Searches"
-                    value={formatCompactNumber(series().reduce((sum, row) => sum + (row.searches ?? 0), 0))}
-                    meta={`Total ${range()} days`}
-                    tone="green"
-                  />
-                </div>
+            <MetricCard
+              label="WAU"
+              value={formatCompactNumber(latestWau)}
+              meta="Weekly active users"
+              tone="cyan"
+            />
+            <MetricCard
+              label={mauLabel}
+              value={formatCompactNumber(engagement?.mau)}
+              meta="Monthly active users"
+              tone="blue"
+            />
+            <MetricCard
+              label="Searches"
+              value={formatCompactNumber(totalSearches)}
+              meta={`Total in ${range} days`}
+              tone="green"
+            />
+            <MetricCard
+              label="Sessions"
+              value={formatCompactNumber(latestSessions)}
+              meta="Visits today"
+              tone="cyan"
+            />
+            <MetricCard
+              label="Actions / Session"
+              value={latestActionsPerSession.toFixed(1)}
+              meta="Avg clicks per visit"
+              tone="blue"
+            />
+          </div>
 
-                <div class="admin-panel-grid">
-                  <div class="panel-card">
-                    <div class="panel-header">
-                      <h3 class="panel-title">DAU Trend</h3>
-                      <span class="panel-meta">Daily active users</span>
-                    </div>
-                    <LineChart points={dauPoints()} tone="primary" />
-                  </div>
-                  <div class="panel-card">
-                    <div class="panel-header">
-                      <h3 class="panel-title">WAU Trend</h3>
-                      <span class="panel-meta">7-day rolling</span>
-                    </div>
-                    <LineChart points={wauPoints()} tone="cyan" />
-                  </div>
-                </div>
+          <div className="grid gap-4 md:grid-cols-3">
+            <MetricCard
+              label="Peak Day"
+              value={peakDate ? formatFullDate(peakDate.day) : '—'}
+              meta={
+                peakDate
+                  ? `${formatCompactNumber(peakDate.active_users ?? 0)} active users`
+                  : 'No engagement yet'
+              }
+              tone="primary"
+            />
+            <MetricCard
+              label="Best Weekday"
+              value={peakWeekday ? formatWeekdayLabel(peakWeekday.weekday) : '—'}
+              meta={
+                peakWeekday
+                  ? `${formatCompactNumber(peakWeekday.active_users)} active users`
+                  : 'No weekday signal yet'
+              }
+              tone="cyan"
+            />
+            <MetricCard
+              label="Peak Hour (UTC)"
+              value={peakHour ? formatHourLabel(peakHour.hour) : '—'}
+              meta={
+                peakHour
+                  ? `${formatCompactNumber(peakHour.active_users)} active users`
+                  : 'No hourly signal yet'
+              }
+              tone="blue"
+            />
+          </div>
 
-                <div class="admin-panel-grid">
-                  <div class="panel-card">
-                    <div class="panel-header">
-                      <h3 class="panel-title">Search Activity</h3>
-                      <span class="panel-meta">Searches per day</span>
-                    </div>
-                    <LineChart points={searchPoints()} tone="blue" />
-                  </div>
-                  <div class="panel-card">
-                    <div class="panel-header">
-                      <h3 class="panel-title">Poster Views</h3>
-                      <span class="panel-meta">View volume</span>
-                    </div>
-                    <LineChart points={viewPoints()} tone="green" />
-                  </div>
-                </div>
-              </>
-            )}
-          </Show>
-        </Show>
-      </Show>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Card>
+              <CardHeader>
+                <CardTitle>By Weekday</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <BarChart points={weekdayPoints} tone="cyan" />
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle>By Hour (UTC)</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <BarChart points={hourPoints} tone="blue" xLabels={6} />
+              </CardContent>
+            </Card>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <Card>
+              <CardHeader>
+                <CardTitle>Peak Engagement Dates</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <HorizontalBarList
+                  items={topEngagementDates.map((row) => ({
+                    label: formatFullDate(row.day),
+                    value: row.active_users ?? 0,
+                    meta: 'users',
+                  }))}
+                  tone="primary"
+                  limit={5}
+                />
+              </CardContent>
+            </Card>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <Card>
+              <CardHeader>
+                <CardTitle>DAU Trend</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <BarChart points={dauPoints} tone="primary" />
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle>WAU Trend</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <BarChart points={wauPoints} tone="cyan" />
+              </CardContent>
+            </Card>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <Card>
+              <CardHeader>
+                <CardTitle>Search Activity</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <BarChart points={searchPoints} tone="blue" />
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle>Poster Views</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <BarChart points={viewPoints} tone="green" />
+              </CardContent>
+            </Card>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <Card>
+              <CardHeader>
+                <CardTitle>Sessions per Day</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <BarChart points={sessionPoints} tone="cyan" />
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle>Actions per Session</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <BarChart points={actionsPerSessionPoints} tone="blue" />
+              </CardContent>
+            </Card>
+          </div>
+        </>
+      </DataBoundary>
     </div>
   );
 }

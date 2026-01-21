@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import datetime as dt
+from decimal import Decimal
+from uuid import uuid4
 import pytest
 
 from apps.admin_platform.analytics_platform.services.analytics_query_service import (
     AnalyticsQueryService,
+    _row_to_dict,
 )
 
 
@@ -77,5 +80,24 @@ async def test_retention_activity_window_extends_past_end() -> None:
 
     assert conn.query is not None
     normalized = " ".join(conn.query.split())
-    assert "created_at >= $1 AND created_at < $3" in normalized
-    assert conn.args == (start, end, end + dt.timedelta(days=30))
+    assert "first_seen_day >= $1 AND first_seen_day < $2" in normalized
+    assert "day >= $1 AND day < $3" in normalized
+    assert conn.args == (start.date(), end.date(), end.date() + dt.timedelta(days=30))
+
+
+def test_row_to_dict_coerces_uuid_and_decimal() -> None:
+    now = dt.datetime(2026, 1, 1, tzinfo=dt.timezone.utc)
+    call_id = uuid4()
+    row = {
+        "created_at": now,
+        "poster_id": call_id,
+        "cost_usd": Decimal("12.34"),
+        "metadata": '{"status": "ok"}',
+    }
+
+    result = _row_to_dict(row)
+
+    assert result["created_at"] == now.isoformat()
+    assert result["poster_id"] == str(call_id)
+    assert result["cost_usd"] == 12.34
+    assert result["metadata"] == {"status": "ok"}

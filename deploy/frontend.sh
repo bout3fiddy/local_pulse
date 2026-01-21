@@ -16,6 +16,7 @@ IMAGE_NAME="${REGISTRY}/${SERVICE_NAME}:latest"
 echo "Building and deploying frontend..."
 
 docker buildx build --platform linux/amd64 \
+  --label "${DOCKER_DEPLOY_LABEL}" \
   -t ${IMAGE_NAME} \
   -f deploy/Dockerfile.frontend . \
   --build-arg BASE_IMAGE="${BASE_IMAGE}" \

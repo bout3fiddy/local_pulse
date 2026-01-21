@@ -62,7 +62,7 @@ Service accounts (per-service, with fallback to default compute SA if missing):
 ## Deploy Script Behavior (Automations)
 - **Artifact Registry cleanup policy:** every deploy checks for a cleanup policy and sets one if missing (via `deploy/cleanup-artifacts.sh`).
 - **Service account actAs:** deploy scripts attempt to grant the active gcloud user `roles/iam.serviceAccountUser` on the service account used by the deploy. If your user lacks IAM admin permissions, this step logs a warning and you must grant it manually.
-- **Docker cleanup:** deploy scripts always prune local Docker containers/images/build cache on exit (success or failure) to prevent disk bloat.
+- **Docker cleanup:** deploy scripts prune only images labeled `localpulse.deploy=true` on exit (success or failure) to prevent disk bloat without touching unrelated containers/images.
 - **gcloud config access (macOS):** if gcloud cannot write to `~/.config/gcloud` (permission error), run deploy commands with `CLOUDSDK_CONFIG=/tmp/gcloud` or grant Full Disk Access to your terminal.
   - If you use `CLOUDSDK_CONFIG=/tmp/gcloud`, you must authenticate **in that config**:
     - `CLOUDSDK_CONFIG=/tmp/gcloud gcloud auth login`
@@ -84,7 +84,7 @@ Service accounts (per-service, with fallback to default compute SA if missing):
 - Model service: `deploy/Dockerfile.model_service` (separate multi-stage build with ML deps)
 - Optional/experimental: `deploy/Dockerfile.frontend.distroless` (distroless variant, Python 3.11). Not recommended for default deploys; use standard frontend image for easier debugging/log access.
 
-All service images are built with `docker buildx --platform linux/amd64` and pushed to Artifact Registry.
+All service images are built with `docker buildx --platform linux/amd64`, labeled `localpulse.deploy=true` (configurable via `DOCKER_DEPLOY_LABEL`), and pushed to Artifact Registry.
 
 ## Cloud Run Services
 ### Frontend
@@ -112,6 +112,8 @@ All service images are built with `docker buildx --platform linux/amd64` and pus
   - ADMIN_ANALYTICS_DIST_DIR
   - ANALYTICS_TIMEZONE
   - ANALYTICS_ADMIN_ALLOWLIST
+  - FIXED_COST_CURSOR_BUGBOT_MONTHLY_USD
+  - FIXED_COST_OPENAI_CODEX_MONTHLY_EUR
 - Secrets:
   - SUPABASE_DATABASE_URL
   - SUPABASE_URL

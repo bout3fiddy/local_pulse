@@ -1,4 +1,4 @@
-import { For } from 'solid-js';
+import { cn } from '@/lib/utils';
 
 interface RangeOption {
   label: string;
@@ -14,20 +14,31 @@ interface RangeSelectorProps {
 
 export default function RangeSelector(props: RangeSelectorProps) {
   return (
-    <div class="range-selector">
-      {props.label && <span class="range-label">{props.label}</span>}
-      <div class="range-options">
-        <For each={props.options}>
-          {(option) => (
+    <div className="flex flex-wrap items-center gap-2">
+      {props.label ? (
+        <span className="text-xs font-medium text-muted-foreground">{props.label}</span>
+      ) : null}
+      <div className="inline-flex items-center rounded-lg bg-muted p-1 gap-0.5">
+        {props.options.map((option) => {
+          const isActive = option.value === props.value;
+          return (
             <button
-              class={`range-pill ${option.value === props.value ? 'range-pill--active' : ''}`}
+              key={option.value}
               type="button"
               onClick={() => props.onChange(option.value)}
+              className={cn(
+                'inline-flex h-7 items-center justify-center rounded-md px-3',
+                'text-xs font-medium transition-all duration-150',
+                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1',
+                isActive
+                  ? 'bg-[var(--foreground)] text-[var(--background)] shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground hover:bg-background/50'
+              )}
             >
               {option.label}
             </button>
-          )}
-        </For>
+          );
+        })}
       </div>
     </div>
   );

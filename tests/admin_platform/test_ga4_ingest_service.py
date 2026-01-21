@@ -1,0 +1,97 @@
+"""Tests for GA4 ingestion service."""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+from unittest.mock import AsyncMock, MagicMock
+
+import httpx
+import pytest
+
+from apps.admin_platform.analytics_platform.services.ga4_ingest_service import Ga4IngestService
+from apps.shared.settings import settings
+
+
+@pytest.mark.asyncio
+async def test_ga4_ingest_runs_reports(monkeypatch: pytest.MonkeyPatch) -> None:
+    day = dt.date(2026, 1, 18)
+    monkeypatch.setattr(settings, "ga4_property_id", "123456")
+    monkeypatch.setattr(settings, "ga4_access_token", "token")
+    monkeypatch.setattr(settings, "ga4_api_base_url", "https://analyticsdata.example/v1beta")
+
+    acquisition_payload = {
+        "dimensionHeaders": [
+            {"name": "sessionSource"},
+            {"name": "sessionMedium"},
+            {"name": "sessionCampaignName"},
+        ],
+        "metricHeaders": [
+            {"name": "sessions"},
+            {"name": "activeUsers"},
+            {"name": "newUsers"},
+            {"name": "engagedSessions"},
+            {"name": "averageSessionDuration"},
+        ],
+        "rows": [
+            {
+                "dimensionValues": [
+                    {"value": "google"},
+                    {"value": "organic"},
+                    {"value": "(not set)"},
+                ],
+                "metricValues": [
+                    {"value": "100"},
+                    {"value": "80"},
+                    {"value": "50"},
+                    {"value": "60"},
+                    {"value": "120"},
+                ],
+            }
+        ],
+    }
+    geo_payload = {
+        "dimensionHeaders": [
+            {"name": "country"},
+            {"name": "region"},
+            {"name": "deviceCategory"},
+        ],
+        "metricHeaders": [
+            {"name": "sessions"},
+            {"name": "activeUsers"},
+        ],
+        "rows": [
+            {
+                "dimensionValues": [
+                    {"value": "Netherlands"},
+                    {"value": "North Holland"},
+                    {"value": "mobile"},
+                ],
+                "metricValues": [
+                    {"value": "40"},
+                    {"value": "35"},
+                ],
+            }
+        ],
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode())
+        dimensions = [d["name"] for d in body.get("dimensions", [])]
+        if "sessionSource" in dimensions:
+            return httpx.Response(200, json=acquisition_payload)
+        return httpx.Response(200, json=geo_payload)
+
+    transport = httpx.MockTransport(handler)
+    repo = MagicMock()
+    repo.replace_acquisition = AsyncMock(return_value=1)
+    repo.replace_geo_device = AsyncMock(return_value=1)
+
+    async with httpx.AsyncClient(transport=transport) as client:
+        service = Ga4IngestService(repo, http_client=client)
+        result = await service.run_daily_ingest(day)
+
+    repo.replace_acquisition.assert_awaited_once()
+    repo.replace_geo_device.assert_awaited_once()
+    assert result.acquisition_rows == 1
+    assert result.geo_rows == 1

@@ -38,6 +38,10 @@ DEFAULT_INGESTION_API_URL = "http://localhost:8001"
 DEFAULT_GOOGLE_PLACES_API_URL = "https://places.googleapis.com/v1/places:searchText"
 DEFAULT_GOOGLE_PLACES_AUTOCOMPLETE_API_URL = "https://places.googleapis.com/v1/places:autocomplete"
 DEFAULT_OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions"
+DEFAULT_OPENROUTER_ANALYTICS_BASE_URL = "https://openrouter.ai/api/v1"
+DEFAULT_OPENROUTER_ANALYTICS_DAYS = 30
+DEFAULT_SENTRY_API_BASE_URL = "https://sentry.io/api/0"
+DEFAULT_GA4_API_BASE_URL = "https://analyticsdata.googleapis.com/v1beta"
 DEFAULT_SPOTIFY_WEB_BASE_URL = "https://open.spotify.com"
 DEFAULT_SPOTIFY_EMBED_BASE_URL = "https://open.spotify.com/embed"
 DEFAULT_SOUNDCLOUD_WEB_BASE_URL = "https://soundcloud.com"
@@ -48,6 +52,8 @@ DEFAULT_GOOGLE_MAPS_BASE_URL = "https://maps.google.com/maps"
 DEFAULT_GOOGLE_MAPS_SEARCH_BASE_URL = "https://www.google.com/maps/search"
 DEFAULT_GOOGLE_MAPS_API_BASE_URL = "https://maps.googleapis.com/maps/api"
 DEFAULT_WIKIPEDIA_API_URL = "https://en.wikipedia.org/api/rest_v1/page/summary"
+DEFAULT_SUPABASE_MANAGEMENT_API_URL = "https://api.supabase.com"
+DEFAULT_ECB_FX_RATES_URL = "https://api.frankfurter.app/latest?from=EUR&to=USD"
 
 # Storage defaults.
 DEFAULT_POSTER_STORAGE_DIR_LOCAL = "storage/posters"
@@ -57,6 +63,7 @@ DEFAULT_AVATAR_BUCKET_NAME = "user-avatars"
 DEFAULT_AVATAR_STORAGE_PREFIX = "avatars"
 DEFAULT_DRAFTS_BUCKET_NAME = "drafts"
 DEFAULT_SUPABASE_STORAGE_CACHE_CONTROL_SECONDS = 31_536_000
+DEFAULT_SUPABASE_PLAN = "pro"
 DEFAULT_FRONTEND_DIST_DIR = "apps/frontend/dist"
 DEFAULT_ADMIN_ANALYTICS_DIST_DIR = "apps/admin_platform/dist"
 DEFAULT_ANALYTICS_RAW_RETENTION_DAYS = 90
@@ -64,9 +71,11 @@ DEFAULT_ANALYTICS_ROLLUP_RETENTION_DAYS = 365
 DEFAULT_ANALYTICS_DASHBOARD_MIN_DAYS = 7
 DEFAULT_ANALYTICS_DASHBOARD_MAX_DAYS = 90
 DEFAULT_ANALYTICS_CHURN_WINDOW_MAX_DAYS = 30
-DEFAULT_ANALYTICS_ROLLUP_DAYS_BACK = 2
+DEFAULT_ANALYTICS_ROLLUP_DAYS_BACK = 30
+DEFAULT_ANALYTICS_USER_DAY_RETENTION_DAYS = 90
 DEFAULT_ANALYTICS_TOP_QUERIES_LIMIT = 500
 DEFAULT_ANALYTICS_TOP_POSTERS_LIMIT = 200
+DEFAULT_ANALYTICS_SENTRY_TOP_ISSUES_LIMIT = 20
 DEFAULT_ANALYTICS_SYNC_STALE_MINUTES = 30
 DEFAULT_MAX_POSTER_MEDIA_FILES = 3
 DEFAULT_MAX_POSTER_VIDEO_FILES = 1
@@ -125,6 +134,18 @@ DEFAULT_CONSENT_COOKIE_SECURE = True
 DEFAULT_CONSENT_COOKIE_PATH = "/"
 DEFAULT_ANALYTICS_TIMEZONE = "Europe/Amsterdam"
 DEFAULT_ANALYTICS_ADMIN_ALLOWLIST = ""
+DEFAULT_SENTRY_ORG_SLUG = "sentry-org-placeholder"
+DEFAULT_SENTRY_PROJECT_SLUG = "sentry-project-placeholder"
+DEFAULT_SENTRY_API_TOKEN = "sentry-token-placeholder"  # nosec B105
+DEFAULT_GCP_BILLING_PROJECT_ID = "gcp-billing-project-placeholder"
+DEFAULT_GCP_BILLING_DATASET = "gcp_billing_dataset_placeholder"
+DEFAULT_GCP_BILLING_TABLE = "gcp_billing_table_placeholder"
+DEFAULT_GCP_BILLING_ACCOUNT_ID = "gcp_billing_account_placeholder"
+DEFAULT_GCP_BILLING_ACCESS_TOKEN = "gcp-billing-access-token-placeholder"  # nosec B105
+DEFAULT_GA4_PROPERTY_ID = "ga4-property-placeholder"
+DEFAULT_GA4_ACCESS_TOKEN = "ga4-access-token-placeholder"  # nosec B105
+DEFAULT_FIXED_COST_OPENAI_CODEX_MONTHLY_EUR = 229.0
+DEFAULT_FIXED_COST_CURSOR_BUGBOT_MONTHLY_USD = 60.0
 SECONDS_PER_MINUTE = 60
 MINUTES_PER_HOUR = 60
 HOURS_PER_DAY = 24
@@ -369,6 +390,15 @@ class Settings(BaseSettings):
             "ANALYTICS_ROLLUP_RETENTION",
         ),
     )
+    analytics_user_day_retention_days: int = Field(
+        DEFAULT_ANALYTICS_USER_DAY_RETENTION_DAYS,
+        ge=1,
+        description="Retention window for analytics_user_day (days).",
+        validation_alias=AliasChoices(
+            "ANALYTICS_USER_DAY_RETENTION_DAYS",
+            "ANALYTICS_USER_DAY_RETENTION",
+        ),
+    )
     analytics_time_zone: str = Field(
         DEFAULT_ANALYTICS_TIMEZONE,
         description="Time zone for analytics display (compute in UTC).",
@@ -378,6 +408,73 @@ class Settings(BaseSettings):
         DEFAULT_ANALYTICS_ADMIN_ALLOWLIST,
         description="Comma-separated list of admin emails allowed to access analytics.",
         validation_alias=AliasChoices("ANALYTICS_ADMIN_ALLOWLIST", "ADMIN_ANALYTICS_ALLOWLIST"),
+    )
+    sentry_api_base_url: str = Field(
+        DEFAULT_SENTRY_API_BASE_URL,
+        description="Base URL for Sentry API (no trailing slash).",
+        validation_alias=AliasChoices("SENTRY_API_BASE_URL", "SENTRY_BASE_URL"),
+    )
+    sentry_org_slug: str = Field(
+        DEFAULT_SENTRY_ORG_SLUG,
+        description="Sentry organization slug.",
+        validation_alias=AliasChoices("SENTRY_ORG_SLUG", "SENTRY_ORG"),
+    )
+    sentry_project_slug: str = Field(
+        DEFAULT_SENTRY_PROJECT_SLUG,
+        description="Sentry project slug.",
+        validation_alias=AliasChoices("SENTRY_PROJECT_SLUG", "SENTRY_PROJECT"),
+    )
+    sentry_api_token: str | None = Field(
+        default_factory=lambda: get_secret("SENTRY_API_TOKEN") or DEFAULT_SENTRY_API_TOKEN,
+        description="Sentry API token (Secret Manager).",
+    )
+    analytics_sentry_top_issues_limit: int = Field(
+        DEFAULT_ANALYTICS_SENTRY_TOP_ISSUES_LIMIT,
+        ge=1,
+        description="Top issues limit for Sentry daily ingest.",
+        validation_alias=AliasChoices(
+            "ANALYTICS_SENTRY_TOP_ISSUES_LIMIT",
+            "SENTRY_TOP_ISSUES_LIMIT",
+        ),
+    )
+    gcp_billing_project_id: str = Field(
+        DEFAULT_GCP_BILLING_PROJECT_ID,
+        description="GCP project ID for BigQuery billing export.",
+        validation_alias=AliasChoices("GCP_BILLING_PROJECT_ID", "BQ_BILLING_PROJECT_ID"),
+    )
+    gcp_billing_dataset: str = Field(
+        DEFAULT_GCP_BILLING_DATASET,
+        description="BigQuery dataset for billing export.",
+        validation_alias=AliasChoices("GCP_BILLING_DATASET", "BQ_BILLING_DATASET"),
+    )
+    gcp_billing_table: str = Field(
+        DEFAULT_GCP_BILLING_TABLE,
+        description="BigQuery table for billing export.",
+        validation_alias=AliasChoices("GCP_BILLING_TABLE", "BQ_BILLING_TABLE"),
+    )
+    gcp_billing_account_id: str = Field(
+        DEFAULT_GCP_BILLING_ACCOUNT_ID,
+        description="GCP billing account id for export filtering.",
+        validation_alias=AliasChoices("GCP_BILLING_ACCOUNT_ID", "BILLING_ACCOUNT_ID"),
+    )
+    gcp_billing_access_token: str | None = Field(
+        default_factory=lambda: get_secret("GCP_BILLING_ACCESS_TOKEN")
+        or DEFAULT_GCP_BILLING_ACCESS_TOKEN,
+        description="Access token for BigQuery API (placeholder until configured).",
+    )
+    ga4_api_base_url: str = Field(
+        DEFAULT_GA4_API_BASE_URL,
+        description="Base URL for GA4 Data API.",
+        validation_alias=AliasChoices("GA4_API_BASE_URL", "GA4_BASE_URL"),
+    )
+    ga4_property_id: str = Field(
+        DEFAULT_GA4_PROPERTY_ID,
+        description="GA4 property id.",
+        validation_alias=AliasChoices("GA4_PROPERTY_ID", "GA4_PROPERTY"),
+    )
+    ga4_access_token: str | None = Field(
+        default_factory=lambda: get_secret("GA4_ACCESS_TOKEN") or DEFAULT_GA4_ACCESS_TOKEN,
+        description="GA4 Data API access token (placeholder until configured).",
     )
 
     @computed_field
@@ -403,6 +500,11 @@ class Settings(BaseSettings):
     openrouter_api_url: str = Field(
         DEFAULT_OPENROUTER_API_URL,
         description="OpenRouter chat completions endpoint.",
+    )
+    ecb_fx_rates_url: str = Field(
+        DEFAULT_ECB_FX_RATES_URL,
+        validation_alias="ECB_FX_RATES_URL",
+        description="ECB daily FX rates feed for EUR->USD conversions.",
     )
     spotify_web_base_url: str = Field(
         DEFAULT_SPOTIFY_WEB_BASE_URL,
@@ -494,6 +596,20 @@ class Settings(BaseSettings):
         default_factory=lambda: get_secret("SUPABASE_SECRET_KEY"),
         description="Supabase service role key used by backend.",
     )
+    supabase_management_api_url: str = Field(
+        DEFAULT_SUPABASE_MANAGEMENT_API_URL,
+        validation_alias="SUPABASE_MANAGEMENT_API_URL",
+        description="Supabase Management API base URL.",
+    )
+    supabase_management_project_ref: str | None = Field(
+        default=None,
+        validation_alias="SUPABASE_MANAGEMENT_PROJECT_REF",
+        description="Supabase project ref for Management API billing lookups.",
+    )
+    supabase_management_api_key: str | None = Field(
+        default_factory=lambda: get_secret("SUPABASE_MANAGEMENT_API_KEY"),
+        description="Supabase Management API access token.",
+    )
     supabase_storage_bucket: str | None = Field(
         default=None,
         description="Supabase Storage bucket name for posters/avatars.",
@@ -503,6 +619,23 @@ class Settings(BaseSettings):
         validation_alias="SUPABASE_STORAGE_CACHE_CONTROL_SECONDS",
         description="Cache-Control max-age (seconds) for Supabase Storage uploads.",
         ge=0,
+    )
+    supabase_plan: str = Field(
+        DEFAULT_SUPABASE_PLAN,
+        validation_alias="SUPABASE_PLAN",
+        description="Supabase plan for usage defaults (free, pro, team, enterprise).",
+    )
+    supabase_database_limit_mb: int | None = Field(
+        default=None,
+        validation_alias="SUPABASE_DATABASE_LIMIT_MB",
+        description="Override database disk limit in MB for admin analytics.",
+        ge=1,
+    )
+    supabase_storage_limit_gb: int | None = Field(
+        default=None,
+        validation_alias="SUPABASE_STORAGE_LIMIT_GB",
+        description="Override storage limit in GB for admin analytics.",
+        ge=1,
     )
 
     # ---------------------------------------------------------------------
@@ -565,6 +698,23 @@ class Settings(BaseSettings):
     openrouter_api_key: str | None = Field(
         default_factory=lambda: get_secret("OPENROUTER_API_KEY"),
         description="OpenRouter API key for LLM calls.",
+    )
+    openrouter_analytics_api_key: str | None = Field(
+        default_factory=lambda: get_secret("OPENROUTER_PROVISIONING_KEY"),
+        description=("OpenRouter provisioning key for activity API (OPENROUTER_PROVISIONING_KEY)."),
+        validation_alias="OPENROUTER_PROVISIONING_KEY",
+    )
+    openrouter_analytics_base_url: str = Field(
+        DEFAULT_OPENROUTER_ANALYTICS_BASE_URL,
+        description="OpenRouter analytics API base URL.",
+        validation_alias=AliasChoices("OPENROUTER_ANALYTICS_BASE_URL", "OPENROUTER_ACTIVITY_URL"),
+    )
+    openrouter_analytics_days: int = Field(
+        DEFAULT_OPENROUTER_ANALYTICS_DAYS,
+        ge=1,
+        le=30,
+        description="Days of OpenRouter activity to ingest (max 30).",
+        validation_alias=AliasChoices("OPENROUTER_ANALYTICS_DAYS", "OPENROUTER_ACTIVITY_DAYS"),
     )
     text_model: str | None = Field(
         default_factory=lambda: get_secret("TEXT_MODEL") or DEFAULT_TEXT_MODEL,
@@ -747,6 +897,18 @@ class Settings(BaseSettings):
         description="Default currency code for pricing (ISO 4217, 3 letters).",
         min_length=3,
         max_length=3,
+    )
+    fixed_cost_openai_codex_monthly_eur: float = Field(
+        DEFAULT_FIXED_COST_OPENAI_CODEX_MONTHLY_EUR,
+        validation_alias="FIXED_COST_OPENAI_CODEX_MONTHLY_EUR",
+        description="Monthly EUR cost for the OpenAI Codex subscription.",
+        ge=0,
+    )
+    fixed_cost_cursor_bugbot_monthly_usd: float = Field(
+        DEFAULT_FIXED_COST_CURSOR_BUGBOT_MONTHLY_USD,
+        validation_alias="FIXED_COST_CURSOR_BUGBOT_MONTHLY_USD",
+        description="Monthly USD cost for the Cursor Bugbot subscription.",
+        ge=0,
     )
 
     # ---------------------------------------------------------------------

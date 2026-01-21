@@ -18,7 +18,7 @@ import {
   subscribeEventDetailInvalidation,
 } from '@/lib/cache/eventDetails';
 import LikeButton from '@/components/LikeButton';
-import { submitEventViewTelemetry } from '@/lib/telemetry';
+import { submitEventDwellTelemetry, submitEventViewTelemetry } from '@/lib/telemetry';
 
 interface EventExpansionProps {
   event: EventSummary;
@@ -205,10 +205,29 @@ function useEventExpansionUi(event: Accessor<EventSummary>, canEdit: Accessor<bo
 }
 
 function useEventExpansionTelemetry(event: Accessor<EventSummary>) {
+  let currentPosterId: string | null = null;
+  let openedAt = 0;
+
+  const recordDwell = (posterId: string | null, startMs: number) => {
+    if (!posterId || startMs <= 0) return;
+    const dwellMs = Date.now() - startMs;
+    if (dwellMs <= 0) return;
+    void submitEventDwellTelemetry(posterId, dwellMs);
+  };
+
   createEffect(() => {
     const posterId = event().poster_id;
     if (!posterId) return;
+    if (currentPosterId && currentPosterId !== posterId) {
+      recordDwell(currentPosterId, openedAt);
+    }
+    currentPosterId = posterId;
+    openedAt = Date.now();
     void submitEventViewTelemetry(posterId);
+  });
+
+  onCleanup(() => {
+    recordDwell(currentPosterId, openedAt);
   });
 }
 

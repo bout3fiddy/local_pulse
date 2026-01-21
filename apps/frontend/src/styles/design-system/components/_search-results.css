@@ -7,6 +7,21 @@
     margin-bottom: 1.5rem;
   }
 
+  .search-results-toolbar {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .search-results-toolbar .search-results-header {
+    margin-bottom: 0;
+  }
+
+  .search-results-toolbar .event-filter-tabs {
+    margin-top: 0;
+  }
+
   .search-results-title {
     font-family: var(--font-mono);
     font-size: 0.85rem;

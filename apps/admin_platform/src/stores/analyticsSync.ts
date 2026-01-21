@@ -1,46 +1,115 @@
-import { createSignal } from 'solid-js';
-import type { AnalyticsSyncResponse } from '@/lib/analytics';
-import { fetchSyncStatus, triggerSync } from '@/lib/analytics';
+import { useSyncExternalStore } from 'react';
+import type { AnalyticsSyncResponse, ExternalIngestResponse } from '@/lib/analytics';
+import { fetchSyncStatus, triggerExternalIngest, triggerSync } from '@/lib/analytics';
 
-const [status, setStatus] = createSignal<AnalyticsSyncResponse | null>(null);
-const [error, setError] = createSignal<string | null>(null);
-const [syncing, setSyncing] = createSignal(false);
-const [syncKey, setSyncKey] = createSignal<string>('');
+export interface AnalyticsSyncState {
+  status: AnalyticsSyncResponse | null;
+  error: string | null;
+  syncing: boolean;
+  syncKey: string;
+  externalStatus: ExternalIngestResponse | null;
+  externalError: string | null;
+  externalSyncing: boolean;
+}
+
+const listeners = new Set<() => void>();
+let state: AnalyticsSyncState = {
+  status: null,
+  error: null,
+  syncing: false,
+  syncKey: '',
+  externalStatus: null,
+  externalError: null,
+  externalSyncing: false,
+};
 let initPromise: Promise<void> | null = null;
 
+function emitChange(): void {
+  listeners.forEach((listener) => listener());
+}
+
+function setState(next: Partial<AnalyticsSyncState>): void {
+  state = { ...state, ...next };
+  emitChange();
+}
+
+export function getAnalyticsSyncState(): AnalyticsSyncState {
+  return state;
+}
+
+export function subscribeAnalyticsSync(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export function useAnalyticsSync(): AnalyticsSyncState {
+  return useSyncExternalStore(subscribeAnalyticsSync, getAnalyticsSyncState, getAnalyticsSyncState);
+}
+
 function updateState(next: AnalyticsSyncResponse | null): void {
-  setStatus(next);
+  setState({ status: next });
   if (!next) return;
   if (next.status === 'success' && next.last_success_at) {
-    setSyncKey(next.last_success_at);
+    setState({ syncKey: next.last_success_at });
   } else if (next.status === 'success' && next.finished_at) {
-    setSyncKey(next.finished_at);
+    setState({ syncKey: next.finished_at });
   }
 }
 
 async function refreshStatus(): Promise<void> {
   try {
     const next = await fetchSyncStatus();
-    setError(null);
+    setState({ error: null });
     updateState(next);
-    setSyncing(next.status === 'running');
+    setState({ syncing: next.status === 'running' });
   } catch (err) {
-    setError(err instanceof Error ? err.message : 'Sync status unavailable');
-    setSyncing(false);
+    setState({
+      error: err instanceof Error ? err.message : 'Sync status unavailable',
+      syncing: false,
+    });
   }
 }
 
 async function runSync(): Promise<void> {
   try {
-    setSyncing(true);
+    setState({ syncing: true });
     const next = await triggerSync();
-    setError(null);
+    setState({ error: null });
     updateState(next);
   } catch (err) {
-    setError(err instanceof Error ? err.message : 'Sync failed');
+    setState({ error: err instanceof Error ? err.message : 'Sync failed' });
   } finally {
-    setSyncing(false);
+    setState({ syncing: false });
   }
+}
+
+async function runExternalIngest(day?: string): Promise<void> {
+  try {
+    setState({ externalSyncing: true });
+    const next = await triggerExternalIngest(day);
+    setState({ externalStatus: next });
+    if (next.status === 'failed') {
+      setState({ externalError: next.error_message ?? 'External ingest failed' });
+    } else {
+      setState({ externalError: null });
+      if (next.finished_at) {
+        setState({ syncKey: next.finished_at });
+      } else {
+        setState({ syncKey: new Date().toISOString() });
+      }
+    }
+  } catch (err) {
+    setState({
+      externalError: err instanceof Error ? err.message : 'External ingest failed',
+    });
+  } finally {
+    setState({ externalSyncing: false });
+  }
+}
+
+async function runFullSync(): Promise<void> {
+  await runSync();
+  await runExternalIngest();
 }
 
 export async function initAnalyticsSync(): Promise<void> {
@@ -52,13 +121,13 @@ export async function initAnalyticsSync(): Promise<void> {
 }
 
 export async function triggerAnalyticsSync(): Promise<void> {
-  await runSync();
+  await runFullSync();
+}
+
+export async function triggerAnalyticsExternalIngest(day?: string): Promise<void> {
+  await runExternalIngest(day);
 }
 
 export async function refreshAnalyticsSync(): Promise<void> {
   await refreshStatus();
-}
-
-export function analyticsSyncState() {
-  return { status, error, syncing, syncKey };
 }

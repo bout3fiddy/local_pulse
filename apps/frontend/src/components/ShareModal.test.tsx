@@ -64,6 +64,11 @@ vi.mock('@/stores/toast', () => ({
   showError: (msg: string) => mockShowError(msg),
 }));
 
+vi.mock('@/lib/telemetry', () => ({
+  submitCopyLinkTelemetry: vi.fn(),
+  submitShareClickedTelemetry: vi.fn(),
+}));
+
 vi.mock('@/utils/event', () => ({
   createEventSlug: (event: EventSummary) => `${event.poster_id}-${event.title.toLowerCase().replace(/\s+/g, '-')}`,
 }));

@@ -1,15 +1,21 @@
-import { A } from '@solidjs/router';
+import { Link } from 'react-router-dom';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
 export default function NotFoundPage() {
   return (
-    <div class="panel-card">
-      <div class="panel-header">
-        <h3 class="panel-title">Page not found</h3>
-      </div>
-      <p class="text-fg-tertiary text-sm mb-4">The analytics view you requested does not exist.</p>
-      <A href="/" class="admin-button admin-button--primary">
-        Back to overview
-      </A>
-    </div>
+    <Card>
+      <CardHeader>
+        <CardTitle>Page not found</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <p className="text-fg-tertiary text-sm mb-4">
+          The analytics view you requested does not exist.
+        </p>
+        <Button asChild>
+          <Link to="/">Back to overview</Link>
+        </Button>
+      </CardContent>
+    </Card>
   );
 }

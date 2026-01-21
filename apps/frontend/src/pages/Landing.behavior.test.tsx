@@ -73,17 +73,21 @@ vi.mock('@/hooks/useReadyDrafts', () => ({
   useReadyDrafts: (...args: unknown[]) => useReadyDraftsMock(...args),
 }));
 
-vi.mock('@/utils/event', () => ({
-  createEventSlug: (event: EventSummary) => `slug-${event.poster_id}`,
-  getUrlHash: () => 'slug-1',
-  findEventBySlug: (_events: EventSummary[], slug: string) =>
-    slug === 'slug-1' ? _events[0] : null,
-  getDisplayLocation: () => '',
-  openEventHash: vi.fn(),
-  closeEventHash: vi.fn(),
-  getPosterIdFromSlug: (slug: string) => slug,
-  createEventSummaryFromDetail: (detail: unknown) => detail,
-}));
+vi.mock('@/utils/event', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/utils/event')>();
+  return {
+    ...actual,
+    createEventSlug: (event: EventSummary) => `slug-${event.poster_id}`,
+    getUrlHash: () => 'slug-1',
+    findEventBySlug: (_events: EventSummary[], slug: string) =>
+      slug === 'slug-1' ? _events[0] : null,
+    getDisplayLocation: () => '',
+    openEventHash: vi.fn(),
+    closeEventHash: vi.fn(),
+    getPosterIdFromSlug: (slug: string) => slug,
+    createEventSummaryFromDetail: (detail: unknown) => detail,
+  };
+});
 
 vi.mock('./landing/useFeaturedDetails', () => ({
   useFeaturedDetails: () => ({

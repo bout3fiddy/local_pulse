@@ -15,7 +15,10 @@ IMAGE_NAME="${REGISTRY}/${SERVICE_NAME}:latest"
 
 echo "Building and deploying Ingestion API..."
 
-docker buildx build --platform linux/amd64 -t ${IMAGE_NAME} -f deploy/Dockerfile.ingestion . \
+docker buildx build --platform linux/amd64 \
+  --label "${DOCKER_DEPLOY_LABEL}" \
+  -t ${IMAGE_NAME} \
+  -f deploy/Dockerfile.ingestion . \
   --build-arg BASE_IMAGE="${BASE_IMAGE}" \
   --push --provenance=false
 

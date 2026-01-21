@@ -1,4 +1,5 @@
 const AMS_TIMEZONE = 'Europe/Amsterdam';
+const ISO_WEEKDAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 export function formatDayLabel(value: string): string {
   const date = new Date(value);
@@ -16,6 +17,14 @@ export function formatFullDate(value: string): string {
     year: 'numeric',
     month: 'short',
     day: '2-digit',
+  }).format(date);
+}
+
+export function formatWeekdayName(value: string, style: 'short' | 'long' = 'short'): string {
+  const date = new Date(value);
+  return new Intl.DateTimeFormat('nl-NL', {
+    timeZone: AMS_TIMEZONE,
+    weekday: style,
   }).format(date);
 }
 
@@ -51,4 +60,14 @@ export function formatRelativeTime(value: string): string {
   }
   const diffDays = Math.round(diffHours / 24);
   return rtf.format(diffDays, 'day');
+}
+
+export function formatWeekdayLabel(weekday: number): string {
+  const index = Math.max(1, Math.min(7, Math.round(weekday))) - 1;
+  return ISO_WEEKDAY_LABELS[index] ?? '—';
+}
+
+export function formatHourLabel(hour: number): string {
+  const normalized = Math.max(0, Math.min(23, Math.round(hour)));
+  return `${String(normalized).padStart(2, '0')}:00`;
 }

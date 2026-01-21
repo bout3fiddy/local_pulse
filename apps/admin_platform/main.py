@@ -12,7 +12,12 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import FileResponse, Response
 
-from apps.admin_platform.api import analytics_routes, auth_routes, health_routes
+from apps.admin_platform.api import (
+    analytics_routes,
+    auth_routes,
+    health_routes,
+    poster_inspector_routes,
+)
 from apps.admin_platform.config import get_settings
 from apps.admin_platform.database import db
 from apps.shared.fastapi_app import configure_logging
@@ -83,6 +88,7 @@ app.add_middleware(SecurityHeadersMiddleware)
 app.include_router(auth_routes.router)
 app.include_router(analytics_routes.router)
 app.include_router(health_routes.router)
+app.include_router(poster_inspector_routes.router)
 
 if dist_dir.exists():
     for asset_dir in ADMIN_ASSET_DIRS:

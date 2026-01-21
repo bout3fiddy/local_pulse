@@ -8,6 +8,7 @@ import {
   findEventBySlug,
   getEarliestEventDate,
   getEventLocationLine,
+  isEventPast,
   isEventUpcoming,
   pickRandomEvents,
   sortEventsByDate,
@@ -114,6 +115,32 @@ describe('isEventUpcoming', () => {
       event_datetimes: ['2025-12-30', '2025-12-31'],
     };
     expect(isEventUpcoming(event, referenceDate)).toBe(false);
+  });
+});
+
+describe('isEventPast', () => {
+  const referenceDate = new Date(2026, 0, 1);
+
+  it('returns true when all event dates are before today', () => {
+    const event = { ...BASE_EVENT, event_datetime: '2025-12-31' };
+    expect(isEventPast(event, referenceDate)).toBe(true);
+  });
+
+  it('returns false for events on or after today', () => {
+    const event = { ...BASE_EVENT, event_datetime: '2026-01-01' };
+    expect(isEventPast(event, referenceDate)).toBe(false);
+  });
+
+  it('returns false when any event date is upcoming', () => {
+    const event = {
+      ...BASE_EVENT,
+      event_datetimes: ['2025-12-31', '2026-01-02'],
+    };
+    expect(isEventPast(event, referenceDate)).toBe(false);
+  });
+
+  it('returns false when no dates are available', () => {
+    expect(isEventPast(BASE_EVENT, referenceDate)).toBe(false);
   });
 });
 

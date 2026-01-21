@@ -52,7 +52,7 @@ class UploadRequest(BaseModel):
         if len(url) > MAX_URL_LENGTH:
             raise ValueError("URL must be 2000 characters or less")
         try:
-            return validate_url_safe(url)
+            return validate_url_safe(url, allow_local_urls=False)
         except URLValidationError as e:
             raise ValueError(str(e)) from e
 
