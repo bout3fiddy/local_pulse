@@ -419,3 +419,103 @@ class SentryIssueTraceResponse(BaseModel):
     exceptions: list[ExceptionValueModel] = Field(default_factory=list)
     tags: dict[str, str] = Field(default_factory=dict)
     contexts: dict[str, Any] = Field(default_factory=dict)
+
+
+# Poster Inspector models
+
+
+class PosterListItem(BaseModel):
+    """Summary item for poster list view."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    poster_id: str
+    user_email: str | None = None
+    status: str | None = None
+    vision_status: str | None = None
+    created_at: dt.datetime | None = None
+    image_url: str | None = None
+
+
+class PosterListResponse(BaseModel):
+    """Paginated list of posters."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    items: list[PosterListItem]
+    total: int
+    page: int
+    page_size: int
+    total_pages: int
+
+
+class PosterUserInputs(BaseModel):
+    """User-provided inputs from poster draft."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    user_email: str | None = None
+    uploaded_at: dt.datetime | None = None
+    draft_status: str | None = None
+    location_hint: str | None = None
+    extra_context: str | None = None
+    urls: list[str] = Field(default_factory=list)
+    ticket_url: str | None = None
+    metadata: dict[str, Any] = Field(default_factory=dict)
+    error_message: str | None = None
+
+
+class PosterContextDocument(BaseModel):
+    """Vision analysis and context document data."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    vision_model: str | None = None
+    is_safe: bool | None = None
+    rejection_reason: str | None = None
+    overall_theme: str | None = None
+    visual_style: str | None = None
+    target_audience: str | None = None
+    atmosphere: str | None = None
+    event_type: str | None = None
+    notable_clues: list[str] = Field(default_factory=list)
+    atmosphere_tags: list[str] = Field(default_factory=list)
+    audience_tags: list[str] = Field(default_factory=list)
+    poster_text: str | None = None
+    text_hash: str | None = None
+    context_document_text: str | None = None
+    vision_result_raw: dict[str, Any] | None = None
+    extracted_events: list[dict[str, Any]] = Field(default_factory=list)
+    extracted_entities: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class PosterCompiledOutput(BaseModel):
+    """Compiled pulse script and enrichment data."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    compiled_at: dt.datetime | None = None
+    compiled_pulse_script: str | None = None
+    search_blob: dict[str, Any] | None = None
+    enrichment_providers: list[str] = Field(default_factory=list)
+    venue_data: dict[str, Any] | None = None
+    cost_summary: dict[str, Any] | None = None
+    extracted_text: str | None = None
+    word_count: int | None = None
+    ocr_confidence: float | None = None
+
+
+class PosterDetailResponse(BaseModel):
+    """Full poster detail with all processing data."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    poster_id: str
+    created_at: dt.datetime | None = None
+    status: str | None = None
+    vision_status: str | None = None
+    image_url: str | None = None
+
+    user_inputs: PosterUserInputs | None = None
+    context_document: PosterContextDocument | None = None
+    compiled_output: PosterCompiledOutput | None = None

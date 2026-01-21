@@ -10,6 +10,7 @@ export default defineConfig({
   root: '.',
   server: {
     port: 3100,
+    allowedHosts: ['host.docker.internal'],
     proxy: {
       '/api': {
         target: 'http://localhost:8002',

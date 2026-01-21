@@ -13,6 +13,9 @@ from apps.admin_platform.analytics_platform.services.analytics_reader import Ana
 from apps.admin_platform.analytics_platform.services.external_ingest_service import (
     ExternalIngestService,
 )
+from apps.admin_platform.analytics_platform.services.poster_inspector_service import (
+    PosterInspectorService,
+)
 from apps.admin_platform.analytics_platform.services.sync_service import AnalyticsSyncService
 from apps.shared.database import DatabasePool
 from apps.shared.settings import settings
@@ -29,6 +32,7 @@ class AnalyticsDatabase:
         self._analytics_service: AnalyticsReader | None = None
         self._sync_service: AnalyticsSyncService | None = None
         self._external_ingest_service: ExternalIngestService | None = None
+        self._poster_inspector_service: PosterInspectorService | None = None
 
     async def connect(self) -> None:
         if not settings.supabase_database_url:
@@ -46,6 +50,7 @@ class AnalyticsDatabase:
         self._analytics_service = AnalyticsQueryService(self.pool)
         self._sync_service = AnalyticsSyncService(self.pool)
         self._external_ingest_service = ExternalIngestService(self.pool)
+        self._poster_inspector_service = PosterInspectorService(self.pool)
         logger.info("✅ Admin platform database connected")
 
     async def disconnect(self) -> None:
@@ -56,6 +61,7 @@ class AnalyticsDatabase:
         self._analytics_service = None
         self._sync_service = None
         self._external_ingest_service = None
+        self._poster_inspector_service = None
 
     def analytics(self) -> AnalyticsReader:
         if not self._analytics_service:
@@ -71,6 +77,11 @@ class AnalyticsDatabase:
         if not self._external_ingest_service:
             raise RuntimeError("External ingest service not initialized")
         return self._external_ingest_service
+
+    def poster_inspector(self) -> PosterInspectorService:
+        if not self._poster_inspector_service:
+            raise RuntimeError("Poster inspector service not initialized")
+        return self._poster_inspector_service
 
 
 db = AnalyticsDatabase()

@@ -3,6 +3,7 @@ import { BrowserRouter, Route, Routes, Outlet } from 'react-router-dom';
 import AdminShell from '@/components/AdminShell';
 import LoadingBlock from '@/components/LoadingBlock';
 import { initAdminAuth, useAdminAuth } from '@/stores/adminAuth';
+import AcquisitionPage from '@/pages/Acquisition';
 import ContentPage from '@/pages/Content';
 import CostsPage from '@/pages/Costs';
 import EngagementPage from '@/pages/Engagement';
@@ -10,10 +11,10 @@ import FunnelsPage from '@/pages/Funnels';
 import LoginPage from '@/pages/Login';
 import NotFoundPage from '@/pages/NotFound';
 import OverviewPage from '@/pages/Overview';
+import PosterInspectorPage from '@/pages/PosterInspector';
 import ReliabilityPage from '@/pages/Reliability';
 import RetentionPage from '@/pages/Retention';
 import SearchQualityPage from '@/pages/SearchQuality';
-import AcquisitionPage from '@/pages/Acquisition';
 
 function AdminLayout() {
   const { loading, user, error } = useAdminAuth();
@@ -55,6 +56,7 @@ export default function App() {
           <Route path="/engagement" element={<EngagementPage />} />
           <Route path="/search-quality" element={<SearchQualityPage />} />
           <Route path="/content" element={<ContentPage />} />
+          <Route path="/content/inspector" element={<PosterInspectorPage />} />
           <Route path="/funnels" element={<FunnelsPage />} />
           <Route path="/retention" element={<RetentionPage />} />
           <Route path="/reliability" element={<ReliabilityPage />} />

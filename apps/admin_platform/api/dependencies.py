@@ -6,6 +6,9 @@ from apps.admin_platform.analytics_platform.services.analytics_reader import Ana
 from apps.admin_platform.analytics_platform.services.external_ingest_service import (
     ExternalIngestService,
 )
+from apps.admin_platform.analytics_platform.services.poster_inspector_service import (
+    PosterInspectorService,
+)
 from apps.admin_platform.analytics_platform.services.sync_service import AnalyticsSyncService
 from apps.admin_platform.database import db
 
@@ -20,3 +23,7 @@ def get_sync_service() -> AnalyticsSyncService:
 
 def get_external_ingest_service() -> ExternalIngestService:
     return db.external_ingest()
+
+
+def get_poster_inspector_service() -> PosterInspectorService:
+    return db.poster_inspector()

@@ -36,7 +36,10 @@ const NAV_CATEGORIES: NavCategory[] = [
   },
   {
     title: 'Content',
-    items: [{ href: '/content', label: 'Content Performance' }],
+    items: [
+      { href: '/content', label: 'Content Performance', exact: true },
+      { href: '/content/inspector', label: 'Poster Inspector' },
+    ],
   },
   {
     title: 'User Metrics',

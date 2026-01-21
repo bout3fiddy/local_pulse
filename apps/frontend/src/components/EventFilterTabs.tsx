@@ -1,7 +1,8 @@
 import { For, Show, createSignal, createEffect, onMount, onCleanup } from 'solid-js';
 import type { Component } from 'solid-js';
 
-export type FilterTab = 'all' | 'likes' | string;
+export const PAST_EVENTS_TAB = 'past';
+export type FilterTab = 'all' | 'likes' | typeof PAST_EVENTS_TAB | string;
 
 export interface EventTypeTab {
   type: string;
@@ -150,6 +151,17 @@ const EventFilterTabs: Component<EventFilterTabsProps> = (props) => {
         onClick={() => props.onTabChange('all')}
       >
         All
+      </button>
+      <button
+        ref={setButtonRef(PAST_EVENTS_TAB)}
+        type="button"
+        role="tab"
+        aria-selected={isActive(PAST_EVENTS_TAB)}
+        class="event-filter-tab"
+        classList={{ 'event-filter-tab--active': isActive(PAST_EVENTS_TAB) }}
+        onClick={() => props.onTabChange(PAST_EVENTS_TAB)}
+      >
+        Past Events
       </button>
       <Show when={props.showLikesTab}>
         <button

@@ -211,19 +211,33 @@ function collectEventDates(event: EventSummary): Date[] {
   return dates;
 }
 
-export function isEventUpcoming(
-  event: EventSummary,
-  referenceDate: Date = new Date()
-): boolean {
-  const today = new Date(
+function getReferenceDay(referenceDate: Date): Date {
+  return new Date(
     referenceDate.getFullYear(),
     referenceDate.getMonth(),
     referenceDate.getDate()
   );
+}
+
+export function isEventUpcoming(
+  event: EventSummary,
+  referenceDate: Date = new Date()
+): boolean {
+  const today = getReferenceDay(referenceDate);
 
   const dates = collectEventDates(event);
   if (dates.length === 0) return false;
   return dates.some((date) => date >= today);
+}
+
+export function isEventPast(
+  event: EventSummary,
+  referenceDate: Date = new Date()
+): boolean {
+  const today = getReferenceDay(referenceDate);
+  const dates = collectEventDates(event);
+  if (dates.length === 0) return false;
+  return dates.every((date) => date < today);
 }
 
 export function filterUpcomingEvents(
@@ -231,6 +245,13 @@ export function filterUpcomingEvents(
   referenceDate: Date = new Date()
 ): EventSummary[] {
   return events.filter((event) => isEventUpcoming(event, referenceDate));
+}
+
+export function filterPastEvents(
+  events: EventSummary[],
+  referenceDate: Date = new Date()
+): EventSummary[] {
+  return events.filter((event) => isEventPast(event, referenceDate));
 }
 
 export function pickRandomEvents(

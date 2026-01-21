@@ -2,7 +2,7 @@ import { batch, createResource, Show, createMemo, onMount, onCleanup, createEffe
 import { createStore, reconcile } from 'solid-js/store';
 import { fetchEvents } from '@/lib/api';
 import type { EventSummary, EventsResponse } from '@/types/event';
-import type { FilterTab, EventTypeTab } from '@/components/EventFilterTabs';
+import { PAST_EVENTS_TAB, type FilterTab, type EventTypeTab } from '@/components/EventFilterTabs';
 import UploadModal from '@/components/UploadModal';
 import FeaturedCarousel from '@/components/FeaturedCarousel';
 import ConsentModal from '@/components/ConsentModal';
@@ -28,7 +28,7 @@ import { useEventExpansion } from './landing/useEventExpansion';
 import { useEventPrefetch } from './landing/useEventPrefetch';
 import { usePublishFlow } from './landing/usePublishFlow';
 import { createEventHoverPrefetcher } from '@/lib/prefetch/eventExpansion';
-import { formatEventType } from '@/utils/event';
+import { filterPastEvents, formatEventType, isEventPast } from '@/utils/event';
 import { submitFilterAppliedTelemetry, submitSearchResultClickedTelemetry } from '@/lib/telemetry';
 
 const INITIAL_PREFETCH_COUNT = 8;
@@ -237,8 +237,18 @@ function Landing() {
   const searchView = createMemo(() => search.searchActive() || search.searchFocus());
   const baselineEvents = createMemo(() => events());
 
+  const sourceEvents = createMemo(() =>
+    search.searchActive() ? search.searchResults() : baselineEvents()
+  );
+
+  const nonPastEvents = createMemo(() =>
+    sourceEvents().filter((event) => !isEventPast(event))
+  );
+
+  const pastEvents = createMemo(() => filterPastEvents(sourceEvents()));
+
   const topEventTypeTabs = createMemo((): EventTypeTab[] => {
-    return buildEventTypeTabs(baselineEvents(), MAX_EVENT_TYPE_TABS);
+    return buildEventTypeTabs(nonPastEvents(), MAX_EVENT_TYPE_TABS);
   });
 
   const baselineLoading = createMemo(() => isLoading());
@@ -246,29 +256,30 @@ function Landing() {
   const searchErrorMessage = createMemo(() => search.searchError());
 
   const visibleEvents = createMemo(() => {
-    const events = search.searchActive() ? search.searchResults() : baselineEvents();
-
     const tab = activeTab();
+    if (tab === PAST_EVENTS_TAB) {
+      return pastEvents();
+    }
 
     // Apply likes filter when "My Likes" tab is active
     if (tab === 'likes') {
       const likedIds = likedPosterIds();
-      return events.filter((e) => likedIds.has(e.poster_id));
+      return nonPastEvents().filter((e) => likedIds.has(e.poster_id));
     }
 
     // Apply event type filter when an event type tab is active
     if (tab !== 'all') {
-      return events.filter((e) => e.event_type === tab);
+      return nonPastEvents().filter((e) => e.event_type === tab);
     }
 
-    return events;
+    return nonPastEvents();
   });
 
   const handleTrackedEventClick = (event: EventSummary) => {
     if (search.searchActive()) {
       const query = trimmedQuery();
       if (query) {
-        const results = search.searchResults();
+        const results = visibleEvents();
         const position = results.findIndex((row) => row.poster_id === event.poster_id) + 1;
         if (position > 0) {
           void submitSearchResultClickedTelemetry(
@@ -322,13 +333,16 @@ function Landing() {
   const showEmptyState = createMemo(() => {
     if (!search.searchActive()) {
       if (baselineLoading() || baselineErrorMessage()) return false;
-      return baselineEvents().length === 0;
+      return visibleEvents().length === 0;
     }
     if (search.searchLoading() || search.searchError()) return false;
-    return search.searchResults().length === 0;
+    return visibleEvents().length === 0;
   });
 
   const trimmedQuery = createMemo(() => search.searchQuery().trim());
+  const visibleSearchCount = createMemo(() =>
+    search.searchActive() ? visibleEvents().length : 0
+  );
   const showHero = createMemo(() => !searchView());
 
   return (
@@ -381,7 +395,7 @@ function Landing() {
           searchLoading={search.searchLoading()}
           searchAnimating={search.searchAnimating()}
           searchQuery={trimmedQuery()}
-          searchCount={search.searchResults().length}
+          searchCount={visibleSearchCount()}
           onClearSearch={search.handleSearchClear}
           emptyMessage={search.searchActive() ? SEARCH_EMPTY_MESSAGE : undefined}
           skeletonCount={GRID_SKELETON_COUNT}

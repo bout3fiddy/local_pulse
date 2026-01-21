@@ -317,7 +317,7 @@ async def fetch_issue_latest_event(issue_id: str) -> SentryIssueTrace:
             raise SentryTraceError(f"Network error: {exc}") from exc
 
     if not isinstance(payload, dict):
-        return None
+        raise SentryTraceError("Invalid response format from Sentry API")
 
     # Extract exceptions with stacktraces
     exceptions: list[ExceptionValue] = []

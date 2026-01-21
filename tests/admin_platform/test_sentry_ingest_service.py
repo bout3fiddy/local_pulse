@@ -3,12 +3,18 @@
 from __future__ import annotations
 
 import datetime as dt
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock, MagicMock
 
 import httpx
 import pytest
 
-from apps.admin_platform.analytics_platform.services.sentry_ingest_service import SentryIngestService
+from apps.admin_platform.analytics_platform.services import sentry_ingest_service
+from apps.admin_platform.analytics_platform.services.sentry_ingest_service import (
+    SentryIngestService,
+    SentryTraceError,
+)
 from apps.shared.settings import settings
 
 
@@ -152,3 +158,30 @@ async def test_sentry_ingest_handles_missing_optional_fields(monkeypatch: pytest
     assert issue.user_count == 0
     assert issue.type is None
     assert result.issue_rows == 1
+
+
+@pytest.mark.asyncio
+async def test_fetch_issue_latest_event_rejects_invalid_payload(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "sentry_org_slug", "acme")
+    monkeypatch.setattr(settings, "sentry_api_token", "token")
+    monkeypatch.setattr(settings, "sentry_api_base_url", "https://sentry.example/api/0")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=[{"unexpected": "list"}])
+
+    @asynccontextmanager
+    async def mock_async_http_client(
+        *,
+        timeout: float | httpx.Timeout | None = None,
+        follow_redirects: bool = True,
+    ) -> AsyncIterator[httpx.AsyncClient]:
+        transport = httpx.MockTransport(handler)
+        async with httpx.AsyncClient(transport=transport) as client:
+            yield client
+
+    monkeypatch.setattr(sentry_ingest_service, "async_http_client", mock_async_http_client)
+
+    with pytest.raises(SentryTraceError, match="Invalid response format"):
+        await sentry_ingest_service.fetch_issue_latest_event("issue-123")
