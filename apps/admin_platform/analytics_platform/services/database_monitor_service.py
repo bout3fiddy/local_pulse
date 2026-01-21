@@ -1,0 +1,270 @@
+"""Database monitoring service for Supabase-backed admin analytics."""
+
+from __future__ import annotations
+
+import datetime as dt
+import logging
+from dataclasses import dataclass
+from typing import Any
+
+import asyncpg
+
+from apps.shared.settings import settings
+
+logger = logging.getLogger(__name__)
+
+MB = 1024 * 1024
+GB = 1024 * 1024 * 1024
+
+DEFAULT_CACHE_TTL_SECONDS = 300
+MAX_TABLE_STATS = 2000
+MAX_LARGEST_TABLES = 10
+MAX_EMPTY_TABLES = 25
+MAX_BUCKETS = 200
+
+PLAN_LIMITS = {
+    "free": {"database_limit_bytes": 500 * MB, "storage_limit_bytes": 1 * GB},
+    "pro": {"database_limit_bytes": 8 * GB, "storage_limit_bytes": 100 * GB},
+    "team": {"database_limit_bytes": 8 * GB, "storage_limit_bytes": 100 * GB},
+    "enterprise": {"database_limit_bytes": None, "storage_limit_bytes": None},
+}
+
+CORE_TABLES = {
+    "posters",
+    "events",
+    "entities",
+    "vision_analysis",
+    "poster_drafts",
+    "event_likes",
+    "user_profiles",
+    "consent_records",
+    "api_call_metrics",
+    "poster_costs",
+    "entity_cache",
+    "event_types_registry",
+}
+
+SYSTEM_SCHEMAS = {"pg_catalog", "information_schema", "pg_toast"}
+
+TABLE_STATS_QUERY = """
+    SELECT
+        n.nspname AS schema,
+        c.relname AS table,
+        pg_total_relation_size(c.oid) AS total_bytes,
+        pg_table_size(c.oid) AS table_bytes,
+        pg_indexes_size(c.oid) AS index_bytes,
+        COALESCE(s.n_live_tup, c.reltuples::bigint, 0) AS row_estimate
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    LEFT JOIN pg_stat_user_tables s ON s.relid = c.oid
+    WHERE c.relkind = 'r'
+      AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
+    ORDER BY n.nspname, c.relname
+    LIMIT $1
+"""
+
+DB_SIZE_QUERY = "SELECT pg_database_size(current_database()) AS database_size_bytes"
+WAL_SIZE_QUERY = "SELECT COALESCE(SUM(size), 0)::bigint AS wal_size_bytes FROM pg_ls_waldir()"
+
+STORAGE_BUCKETS_QUERY = """
+    SELECT
+        bucket_id,
+        COUNT(*) AS object_count,
+        COALESCE(SUM(COALESCE((metadata->>'size')::bigint, 0)), 0)::bigint AS size_bytes
+    FROM storage.objects
+    GROUP BY bucket_id
+    ORDER BY size_bytes DESC
+    LIMIT $1
+"""
+
+
+@dataclass
+class _CacheEntry:
+    expires_at: dt.datetime
+    payload: dict[str, Any]
+
+
+class DatabaseMonitorService:
+    """Collect database size and usage metadata for the admin dashboard."""
+
+    def __init__(
+        self,
+        pool: asyncpg.Pool,
+        cache_ttl_seconds: int = DEFAULT_CACHE_TTL_SECONDS,
+    ) -> None:
+        self._pool = pool
+        self._cache_ttl_seconds = cache_ttl_seconds
+        self._cache: _CacheEntry | None = None
+
+    async def fetch_summary(self, *, force_refresh: bool = False) -> dict[str, Any]:
+        now = _now_utc()
+        if not force_refresh and self._cache and now < self._cache.expires_at:
+            return self._cache.payload
+
+        summary = await self._build_summary(now)
+        self._cache = _CacheEntry(
+            expires_at=now + dt.timedelta(seconds=self._cache_ttl_seconds),
+            payload=summary,
+        )
+        return summary
+
+    async def _build_summary(self, now: dt.datetime) -> dict[str, Any]:
+        async with self._pool.acquire() as conn:
+            database_size = await conn.fetchval(DB_SIZE_QUERY)
+            wal_size = await _fetch_wal_size(conn)
+            table_stats = await _fetch_table_stats(conn)
+            storage_buckets = await _fetch_storage_buckets(conn)
+
+        table_count = len(table_stats)
+        categories = _build_categories(table_stats)
+        largest_tables = sorted(table_stats, key=lambda row: row["size_bytes"], reverse=True)[
+            :MAX_LARGEST_TABLES
+        ]
+        empty_tables = [
+            row
+            for row in sorted(table_stats, key=lambda row: row["size_bytes"], reverse=True)
+            if row["row_estimate"] == 0
+        ][:MAX_EMPTY_TABLES]
+
+        limits = _resolve_limits()
+        disk_usage = None
+        if wal_size is not None:
+            disk_usage = int(database_size or 0) + int(wal_size or 0)
+
+        return {
+            "generated_at": now,
+            "database": {
+                "size_bytes": int(database_size or 0),
+                "wal_size_bytes": wal_size,
+                "disk_usage_bytes": disk_usage,
+                "table_count": table_count,
+            },
+            "limits": limits,
+            "categories": categories,
+            "largest_tables": largest_tables,
+            "empty_tables": empty_tables,
+            "storage_buckets": storage_buckets,
+        }
+
+
+def _now_utc() -> dt.datetime:
+    return dt.datetime.now(dt.timezone.utc)
+
+
+async def _fetch_table_stats(conn: asyncpg.Connection) -> list[dict[str, Any]]:
+    rows = await conn.fetch(TABLE_STATS_QUERY, MAX_TABLE_STATS)
+    stats: list[dict[str, Any]] = []
+    for row in rows:
+        stats.append(
+            {
+                "schema": row["schema"],
+                "table": row["table"],
+                "size_bytes": int(row["total_bytes"] or 0),
+                "table_bytes": int(row["table_bytes"] or 0),
+                "index_bytes": int(row["index_bytes"] or 0),
+                "row_estimate": int(row["row_estimate"] or 0),
+            }
+        )
+    return stats
+
+
+async def _fetch_wal_size(conn: asyncpg.Connection) -> int | None:
+    try:
+        value = await conn.fetchval(WAL_SIZE_QUERY)
+        return int(value or 0)
+    except Exception:
+        logger.warning("WAL size query not permitted in this environment.", exc_info=True)
+        return None
+
+
+async def _fetch_storage_buckets(conn: asyncpg.Connection) -> list[dict[str, Any]]:
+    try:
+        rows = await conn.fetch(STORAGE_BUCKETS_QUERY, MAX_BUCKETS)
+    except Exception:
+        logger.warning(
+            "Storage buckets query failed; storage schema may be unavailable.",
+            exc_info=True,
+        )
+        return []
+
+    buckets: list[dict[str, Any]] = []
+    for row in rows:
+        buckets.append(
+            {
+                "bucket_id": row["bucket_id"],
+                "object_count": int(row["object_count"] or 0),
+                "size_bytes": int(row["size_bytes"] or 0),
+            }
+        )
+    return buckets
+
+
+def _build_categories(table_stats: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    categories: dict[str, dict[str, Any]] = {}
+    for row in table_stats:
+        schema = row["schema"]
+        table = row["table"]
+        category = _classify_table(schema, table)
+        entry = categories.setdefault(
+            category,
+            {"name": category, "table_count": 0, "size_bytes": 0, "row_estimate": 0},
+        )
+        entry["table_count"] += 1
+        entry["size_bytes"] += row["size_bytes"]
+        entry["row_estimate"] += row["row_estimate"]
+
+    return sorted(categories.values(), key=lambda item: item["size_bytes"], reverse=True)
+
+
+def _classify_table(schema: str, table: str) -> str:
+    if schema in SYSTEM_SCHEMAS:
+        return "System"
+    if schema == "auth":
+        return "Auth"
+    if schema == "storage":
+        return "Storage"
+    if schema == "realtime":
+        return "Realtime"
+    if schema in {"supabase_migrations", "extensions", "graphql_public"}:
+        return "Supabase System"
+    if schema != "public":
+        return f"{schema.title()} Schema"
+
+    if table in CORE_TABLES:
+        return "Core"
+    if (
+        table == "search_telemetry"
+        or table.startswith("telemetry_")
+        or table.startswith("analytics_")
+    ):
+        return "Analytics"
+    if table.startswith("ops_") or table.startswith("sentry_"):
+        return "Ops"
+    if table.startswith("finance_"):
+        return "FinOps"
+    if table.startswith("ga_"):
+        return "Acquisition"
+
+    return "Other"
+
+
+def _resolve_limits() -> dict[str, Any]:
+    plan = (settings.supabase_plan or "pro").lower()
+    defaults = PLAN_LIMITS.get(plan, {"database_limit_bytes": None, "storage_limit_bytes": None})
+    database_limit_bytes = defaults["database_limit_bytes"]
+    storage_limit_bytes = defaults["storage_limit_bytes"]
+    source = "default"
+
+    if settings.supabase_database_limit_mb:
+        database_limit_bytes = int(settings.supabase_database_limit_mb) * MB
+        source = "config"
+    if settings.supabase_storage_limit_gb:
+        storage_limit_bytes = int(settings.supabase_storage_limit_gb) * GB
+        source = "config"
+
+    return {
+        "plan": plan,
+        "database_limit_bytes": database_limit_bytes,
+        "storage_limit_bytes": storage_limit_bytes,
+        "source": source,
+    }

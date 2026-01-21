@@ -217,6 +217,13 @@ export interface CostsResponse {
     dau: number;
     cost_per_dau: number;
   }[];
+  series_by_type: {
+    day: string;
+    dau: number;
+    dev_cost_usd: number;
+    infra_cost_usd: number;
+    other_cost_usd: number;
+  }[];
   breakdown: {
     day: string;
     vendor: string;
@@ -290,6 +297,48 @@ export interface AcquisitionResponse {
     active_users: number;
   }[];
   latest_day?: string | null;
+}
+
+export interface DatabaseTableStat {
+  schema: string;
+  table: string;
+  size_bytes: number;
+  table_bytes: number;
+  index_bytes: number;
+  row_estimate: number;
+}
+
+export interface DatabaseCategoryStat {
+  name: string;
+  table_count: number;
+  size_bytes: number;
+  row_estimate: number;
+}
+
+export interface StorageBucketStat {
+  bucket_id: string;
+  object_count: number;
+  size_bytes: number;
+}
+
+export interface DatabaseSummaryResponse {
+  generated_at: string;
+  database: {
+    size_bytes: number;
+    wal_size_bytes?: number | null;
+    disk_usage_bytes?: number | null;
+    table_count: number;
+  };
+  limits: {
+    plan: string;
+    database_limit_bytes?: number | null;
+    storage_limit_bytes?: number | null;
+    source?: string | null;
+  };
+  categories: DatabaseCategoryStat[];
+  largest_tables: DatabaseTableStat[];
+  empty_tables: DatabaseTableStat[];
+  storage_buckets: StorageBucketStat[];
 }
 
 export interface ExternalIngestResponse {
@@ -422,6 +471,11 @@ export async function fetchAcquisition(
     `/api/analytics/acquisition?days=${days}&limit=${limit}`,
     getToken()
   );
+}
+
+export async function fetchDatabaseSummary(force = false): Promise<DatabaseSummaryResponse> {
+  const suffix = force ? '?force=true' : '';
+  return apiGet<DatabaseSummaryResponse>(`/api/analytics/database/summary${suffix}`, getToken());
 }
 
 export async function fetchSyncStatus(): Promise<AnalyticsSyncResponse> {

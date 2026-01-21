@@ -234,22 +234,47 @@ async def _metric_reliability(
 async def _metric_costs(analytics: AnalyticsReader, params: CostsParams) -> dict[str, Any]:
     end = utc_now().date()
     start = end - dt.timedelta(days=params.days)
-    costs_daily, engagement = await asyncio.gather(
+    costs_daily, costs_by_vendor, engagement = await asyncio.gather(
         analytics.fetch_costs_daily(start, end),
+        analytics.fetch_costs_daily_by_vendor(start, end),
         analytics.fetch_daily_engagement(start, end),
     )
     engagement_map = {row.get("day"): row.get("active_users", 0) for row in engagement}
+    costs_by_day_vendor: dict[str, dict[str, float]] = {}
+    for row in costs_by_vendor:
+        day = row.get("day")
+        vendor = row.get("vendor")
+        if not day or not vendor:
+            continue
+        costs_by_day_vendor.setdefault(day, {})
+        costs_by_day_vendor[day][vendor] = costs_by_day_vendor[day].get(vendor, 0.0) + float(
+            row.get("cost_usd") or 0.0
+        )
     series = []
+    series_by_type = []
     for row in costs_daily:
         day = row.get("day")
         dau = engagement_map.get(day, 0) or 0
         cost = float(row.get("cost_usd") or 0)
+        vendor_costs = costs_by_day_vendor.get(day, {})
+        dev_cost = _sum_costs_for_vendors(vendor_costs, {"openai", "cursor"})
+        infra_cost = _sum_costs_for_vendors(vendor_costs, {"supabase", "openrouter", "gcp"})
+        other_cost = max(0.0, sum(vendor_costs.values()) - dev_cost - infra_cost)
         series.append(
             {
                 "day": day,
                 "cost_usd": cost,
                 "dau": dau,
                 "cost_per_dau": cost / dau if dau else 0,
+            }
+        )
+        series_by_type.append(
+            {
+                "day": day,
+                "dau": dau,
+                "dev_cost_usd": dev_cost,
+                "infra_cost_usd": infra_cost,
+                "other_cost_usd": other_cost,
             }
         )
     target_day = _parse_iso_date(
@@ -292,12 +317,20 @@ async def _metric_costs(analytics: AnalyticsReader, params: CostsParams) -> dict
     )
     return {
         "series": series,
+        "series_by_type": series_by_type,
         "breakdown": breakdown,
         "openrouter_usage": openrouter_usage,
         "openrouter_calls": openrouter_calls,
         "gcp_export_preview": gcp_export_preview,
         "latest_day": target_day.isoformat(),
     }
+
+
+def _sum_costs_for_vendors(vendor_costs: dict[str, float], vendors: set[str]) -> float:
+    total = 0.0
+    for vendor in vendors:
+        total += float(vendor_costs.get(vendor, 0.0) or 0.0)
+    return total
 
 
 async def _metric_acquisition(

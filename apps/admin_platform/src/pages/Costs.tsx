@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import DataBoundary from '@/components/DataBoundary';
 import InfoSection from '@/components/InfoSection';
-import BarChart from '@/components/BarChart';
 import MetricCard from '@/components/MetricCard';
 import PageHeader from '@/components/PageHeader';
 import PanelMessage from '@/components/PanelMessage';
 import RangeSelector from '@/components/RangeSelector';
+import StackedBarChart from '@/components/StackedBarChart';
 import SyncStatus from '@/components/SyncStatus';
 import {
   Accordion,
@@ -20,8 +20,7 @@ import { fetchCosts } from '@/lib/analytics';
 import { useAsyncResource } from '@/lib/useAsyncResource';
 import { useDashboardRange } from '@/lib/useDashboardRange';
 import { useAnalyticsSync } from '@/stores/analyticsSync';
-import { toDayLinePoints } from '@/utils/charts';
-import { formatDateTime, formatFullDate } from '@/utils/date';
+import { formatDateTime, formatDayLabel, formatFullDate } from '@/utils/date';
 import { getLatest } from '@/utils/series';
 import { formatCompactNumber, formatCurrency } from '@/utils/format';
 
@@ -53,6 +52,10 @@ export default function CostsPage() {
   );
 
   const series = useMemo(() => costsState.data?.series ?? [], [costsState.data]);
+  const seriesByType = useMemo(
+    () => costsState.data?.series_by_type ?? [],
+    [costsState.data]
+  );
   const breakdown = useMemo(() => costsState.data?.breakdown ?? [], [costsState.data]);
   const openrouter = useMemo(
     () => costsState.data?.openrouter_usage ?? [],
@@ -169,14 +172,37 @@ export default function CostsPage() {
     return rows;
   }, [breakdown, gcpExportPreview]);
 
-  const costPoints = useMemo(
-    () => toDayLinePoints(series, (point) => point.cost_usd ?? 0),
-    [series]
+  const costTypeSeries = useMemo(
+    () => [
+      { key: 'dev', label: 'Dev (OpenAI, Cursor)', color: 'hsl(217 91% 60%)' },
+      { key: 'infra', label: 'Infra (Supabase, OpenRouter, GCP)', color: 'hsl(24 94% 56%)' },
+      { key: 'other', label: 'Other', color: 'hsl(142 71% 45%)' },
+    ],
+    []
   );
-  const costPerDauPoints = useMemo(
-    () => toDayLinePoints(series, (point) => point.cost_per_dau ?? 0),
-    [series]
-  );
+  const costTypePoints = useMemo(() => {
+    return seriesByType.map((point) => ({
+      label: formatDayLabel(point.day),
+      values: {
+        dev: point.dev_cost_usd ?? 0,
+        infra: point.infra_cost_usd ?? 0,
+        other: point.other_cost_usd ?? 0,
+      },
+    }));
+  }, [seriesByType]);
+  const costTypePerDauPoints = useMemo(() => {
+    return seriesByType.map((point) => {
+      const dau = point.dau ?? 0;
+      return {
+        label: formatDayLabel(point.day),
+        values: {
+          dev: dau ? (point.dev_cost_usd ?? 0) / dau : 0,
+          infra: dau ? (point.infra_cost_usd ?? 0) / dau : 0,
+          other: dau ? (point.other_cost_usd ?? 0) / dau : 0,
+        },
+      };
+    });
+  }, [seriesByType]);
 
   const latest = useMemo(() => getLatest(series), [series]);
   const totalCost = useMemo(
@@ -390,20 +416,28 @@ export default function CostsPage() {
           <div className="grid gap-4 md:grid-cols-2">
             <Card>
               <CardHeader>
-                <CardTitle>Daily Burn</CardTitle>
-                <CardDescription>Total infrastructure spend per day. Sudden spikes may indicate runaway processes or unexpected traffic.</CardDescription>
+                <CardTitle>Daily Burn by Cost Type</CardTitle>
+                <CardDescription>Breakdown of daily spend across dev tools vs infrastructure.</CardDescription>
               </CardHeader>
               <CardContent>
-                <BarChart points={costPoints} tone="red" formatValue={formatUsdAxis} />
+                <StackedBarChart
+                  points={costTypePoints}
+                  series={costTypeSeries}
+                  formatValue={formatUsdAxis}
+                />
               </CardContent>
             </Card>
             <Card>
               <CardHeader>
-                <CardTitle>Cost per DAU</CardTitle>
-                <CardDescription>Spend divided by active users. This should decrease as you scale (economies of scale) or stay flat (linear scaling).</CardDescription>
+                <CardTitle>Cost per DAU by Cost Type</CardTitle>
+                <CardDescription>Unit economics by cost category. Track whether dev costs or infra costs dominate.</CardDescription>
               </CardHeader>
               <CardContent>
-                <BarChart points={costPerDauPoints} tone="blue" formatValue={formatUsdAxis} />
+                <StackedBarChart
+                  points={costTypePerDauPoints}
+                  series={costTypeSeries}
+                  formatValue={formatUsdAxis}
+                />
               </CardContent>
             </Card>
           </div>

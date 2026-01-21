@@ -37,43 +37,30 @@ class PosterInspectorService:
         allowed_sort_columns = {"created_at", "status", "vision_status", "uploaded_by"}
         if sort_by not in allowed_sort_columns:
             sort_by = "created_at"
-        if sort_order.lower() not in ("asc", "desc"):
+        sort_order = sort_order.lower()
+        if sort_order not in ("asc", "desc"):
             sort_order = "desc"
 
         offset = (page - 1) * page_size
 
-        # Build WHERE clauses
-        conditions = []
-        params: list[Any] = []
-        param_idx = 1
-
-        if status and status != "all":
-            conditions.append(f"p.status = ${param_idx}")
-            params.append(status)
-            param_idx += 1
-
-        if search:
-            # Search in poster_id, uploaded_by email, and extracted_text
-            conditions.append(
-                f"(p.poster_id::text ILIKE ${param_idx} "
-                f"OR p.uploaded_by ILIKE ${param_idx} "
-                f"OR p.extracted_text ILIKE ${param_idx})"
-            )
-            params.append(f"%{search}%")
-            param_idx += 1
-
-        where_clause = ""
-        if conditions:
-            where_clause = "WHERE " + " AND ".join(conditions)
+        status_filter = status if status and status != "all" else None
+        search_filter = f"%{search}%" if search else None
+        params: list[Any] = [status_filter, search_filter]
 
         # Count query
-        count_query = f"""
+        count_query = """
             SELECT COUNT(*) FROM posters p
-            {where_clause}
+            WHERE ($1::text IS NULL OR p.status = $1)
+              AND (
+                $2::text IS NULL
+                OR p.poster_id::text ILIKE $2
+                OR p.uploaded_by ILIKE $2
+                OR p.extracted_text ILIKE $2
+              )
         """
 
         # List query
-        list_query = f"""
+        list_query = """
             SELECT
                 p.poster_id,
                 p.uploaded_by as user_email,
@@ -82,14 +69,28 @@ class PosterInspectorService:
                 p.created_at,
                 p.file_path
             FROM posters p
-            {where_clause}
-            ORDER BY p.{sort_by} {sort_order}
-            LIMIT ${param_idx} OFFSET ${param_idx + 1}
+            WHERE ($1::text IS NULL OR p.status = $1)
+              AND (
+                $2::text IS NULL
+                OR p.poster_id::text ILIKE $2
+                OR p.uploaded_by ILIKE $2
+                OR p.extracted_text ILIKE $2
+              )
+            ORDER BY
+              CASE WHEN $3 = 'created_at' AND $4 = 'asc' THEN p.created_at END ASC,
+              CASE WHEN $3 = 'created_at' AND $4 = 'desc' THEN p.created_at END DESC,
+              CASE WHEN $3 = 'status' AND $4 = 'asc' THEN p.status END ASC,
+              CASE WHEN $3 = 'status' AND $4 = 'desc' THEN p.status END DESC,
+              CASE WHEN $3 = 'vision_status' AND $4 = 'asc' THEN p.vision_status END ASC,
+              CASE WHEN $3 = 'vision_status' AND $4 = 'desc' THEN p.vision_status END DESC,
+              CASE WHEN $3 = 'uploaded_by' AND $4 = 'asc' THEN p.uploaded_by END ASC,
+              CASE WHEN $3 = 'uploaded_by' AND $4 = 'desc' THEN p.uploaded_by END DESC
+            LIMIT $5 OFFSET $6
         """
-        params.extend([page_size, offset])
+        params.extend([sort_by, sort_order, page_size, offset])
 
         async with self._pool.acquire() as conn:
-            total = await conn.fetchval(count_query, *params[:-2]) or 0
+            total = await conn.fetchval(count_query, *params[:2]) or 0
             rows = await conn.fetch(list_query, *params)
 
         items = [

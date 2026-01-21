@@ -10,3 +10,16 @@
 - pre-commit is no longer used in this repo. Use `prek` with the existing `.pre-commit-config.yaml`.
 - Install hooks with `uv run prek install -f` (especially if pre-commit hooks were installed previously).
 - Run hooks with `uv run prek run --all-files` or `uv run prek run --files <paths>`.
+- If `uv run` cannot write `.venv-container` due to permissions, set `UV_PROJECT_ENVIRONMENT=.venv`.
+
+## Python tooling
+- The repo pins Python 3.12 via `.python-version` so `uv run` defaults to 3.12.
+
+## Frontend tests
+- Frontend app lives in `apps/frontend`; run Vitest via `cd apps/frontend && bun run test:coverage`.
+
+## Admin analytics deploy
+- Admin analytics Cloud Run deploy is via `deploy/admin_analytics.sh` (preflight: `./deploy/preflight.sh --admin-analytics`) and requires Secret Manager entries plus Sentry/GA4/Billing env vars.
+
+## Docs
+- `docs/` is gitignored; new files under `docs/specs/` won't appear in git status unless unignored.

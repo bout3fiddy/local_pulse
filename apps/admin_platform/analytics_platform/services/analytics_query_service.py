@@ -516,6 +516,23 @@ class AnalyticsQueryService(AnalyticsReader):
             rows = await conn.fetch(query, day, limit)
         return [_row_to_dict(row) for row in rows]
 
+    async def fetch_costs_daily_by_vendor(
+        self, start_date: dt.date, end_date: dt.date
+    ) -> list[dict[str, Any]]:
+        query = """
+            SELECT
+                day,
+                vendor,
+                SUM(cost_usd) AS cost_usd
+            FROM finance_costs_daily
+            WHERE day >= $1 AND day < $2
+            GROUP BY day, vendor
+            ORDER BY day, vendor
+        """
+        async with self._pool.acquire() as conn:
+            rows = await conn.fetch(query, start_date, end_date)
+        return [_row_to_dict(row) for row in rows]
+
     async def fetch_openrouter_usage(self, day: dt.date, limit: int = 50) -> list[dict[str, Any]]:
         query = """
             SELECT

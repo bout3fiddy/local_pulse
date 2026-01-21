@@ -177,6 +177,16 @@ class CostBreakdownPoint(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
+class CostTypeDailyPoint(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    day: str
+    dau: int = 0
+    dev_cost_usd: float = 0.0
+    infra_cost_usd: float = 0.0
+    other_cost_usd: float = 0.0
+
+
 class OpenRouterUsagePoint(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
@@ -347,6 +357,7 @@ class CostsResponse(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     series: list[CostDailyPoint]
+    series_by_type: list[CostTypeDailyPoint] = Field(default_factory=list)
     breakdown: list[CostBreakdownPoint]
     openrouter_usage: list[OpenRouterUsagePoint]
     openrouter_calls: list[OpenRouterCallPoint] = Field(default_factory=list)
@@ -361,6 +372,52 @@ class AcquisitionResponse(BaseModel):
     top_channels: list[AcquisitionChannelPoint]
     geo_device: list[AcquisitionGeoDevicePoint]
     latest_day: str | None = None
+
+
+class DatabaseSizeInfo(BaseModel):
+    size_bytes: int = 0
+    wal_size_bytes: int | None = None
+    disk_usage_bytes: int | None = None
+    table_count: int = 0
+
+
+class DatabaseLimitInfo(BaseModel):
+    plan: str
+    database_limit_bytes: int | None = None
+    storage_limit_bytes: int | None = None
+    source: str = "default"
+
+
+class DatabaseCategoryStat(BaseModel):
+    name: str
+    table_count: int = 0
+    size_bytes: int = 0
+    row_estimate: int = 0
+
+
+class DatabaseTableStat(BaseModel):
+    schema: str
+    table: str
+    size_bytes: int = 0
+    table_bytes: int = 0
+    index_bytes: int = 0
+    row_estimate: int = 0
+
+
+class StorageBucketStat(BaseModel):
+    bucket_id: str
+    object_count: int = 0
+    size_bytes: int = 0
+
+
+class DatabaseSummaryResponse(BaseModel):
+    generated_at: dt.datetime
+    database: DatabaseSizeInfo
+    limits: DatabaseLimitInfo
+    categories: list[DatabaseCategoryStat] = Field(default_factory=list)
+    largest_tables: list[DatabaseTableStat] = Field(default_factory=list)
+    empty_tables: list[DatabaseTableStat] = Field(default_factory=list)
+    storage_buckets: list[StorageBucketStat] = Field(default_factory=list)
 
 
 class ExternalIngestResponse(BaseModel):

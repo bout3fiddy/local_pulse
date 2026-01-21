@@ -3,16 +3,14 @@
 from __future__ import annotations
 
 import datetime as dt
-import logging
 
 import asyncpg
 
+from apps.admin_platform.analytics_platform.utils.db import parse_rowcount
 from apps.admin_platform.analytics_platform.utils.telemetry import (
     ENGAGED_EVENTS,
     USER_ACTIVITY_EVENTS,
 )
-
-logger = logging.getLogger(__name__)
 
 SESSION_GAP_MINUTES = 30
 SEARCH_VIEW_WINDOW_MINUTES = 10
@@ -70,7 +68,7 @@ class TelemetryRollupRepository:
         """
         async with self._pool.acquire() as conn:
             status = await conn.execute(query, start, end, list(ENGAGED_EVENTS))
-        return _parse_rowcount(status)
+        return parse_rowcount(status)
 
     async def refresh_top_queries(self, day: dt.date, limit: int = 500) -> int:
         start = dt.datetime.combine(day, dt.time.min, tzinfo=dt.timezone.utc)
@@ -100,7 +98,7 @@ class TelemetryRollupRepository:
         async with self._pool.acquire() as conn, conn.transaction():
             await conn.execute(delete_query, day)
             status = await conn.execute(insert_query, day, start, end, limit)
-        return _parse_rowcount(status)
+        return parse_rowcount(status)
 
     async def refresh_top_posters_weekly(self, week_start: dt.date, limit: int = 200) -> int:
         start = dt.datetime.combine(week_start, dt.time.min, tzinfo=dt.timezone.utc)
@@ -138,7 +136,7 @@ class TelemetryRollupRepository:
         async with self._pool.acquire() as conn, conn.transaction():
             await conn.execute(delete_query, week_start)
             status = await conn.execute(insert_query, week_start, start, end, limit)
-        return _parse_rowcount(status)
+        return parse_rowcount(status)
 
     async def upsert_session_rollups(self, start: dt.datetime, end: dt.datetime) -> int:
         query = """
@@ -238,7 +236,7 @@ class TelemetryRollupRepository:
         """
         async with self._pool.acquire() as conn:
             status = await conn.execute(query, start, end, SESSION_GAP_MINUTES)
-        return _parse_rowcount(status)
+        return parse_rowcount(status)
 
     async def upsert_user_day(self, start: dt.datetime, end: dt.datetime) -> int:
         query = """
@@ -301,7 +299,7 @@ class TelemetryRollupRepository:
         """
         async with self._pool.acquire() as conn:
             status = await conn.execute(query, start, end)
-        return _parse_rowcount(status)
+        return parse_rowcount(status)
 
     async def refresh_churn_breakdown(self, day: dt.date, window_days: int) -> int:
         start_prev = dt.datetime.combine(
@@ -382,7 +380,7 @@ class TelemetryRollupRepository:
                 end_curr,
                 list(USER_ACTIVITY_EVENTS),
             )
-        return _parse_rowcount(status)
+        return parse_rowcount(status)
 
     async def upsert_search_quality(self, start: dt.datetime, end: dt.datetime) -> int:
         query = """
@@ -530,7 +528,7 @@ class TelemetryRollupRepository:
         """
         async with self._pool.acquire() as conn:
             status = await conn.execute(query, start, end, SEARCH_VIEW_WINDOW_MINUTES)
-        return _parse_rowcount(status)
+        return parse_rowcount(status)
 
     async def upsert_search_satisfaction(self, start: dt.datetime, end: dt.datetime) -> int:
         query = """
@@ -627,7 +625,7 @@ class TelemetryRollupRepository:
         """
         async with self._pool.acquire() as conn:
             status = await conn.execute(query, start, end, SEARCH_VIEW_WINDOW_MINUTES)
-        return _parse_rowcount(status)
+        return parse_rowcount(status)
 
     async def upsert_content_daily(self, start: dt.datetime, end: dt.datetime) -> int:
         query = """
@@ -668,76 +666,64 @@ class TelemetryRollupRepository:
         """
         async with self._pool.acquire() as conn:
             status = await conn.execute(query, start, end)
-        return _parse_rowcount(status)
+        return parse_rowcount(status)
 
     async def purge_raw_telemetry(self, before: dt.datetime) -> int:
         query = "DELETE FROM search_telemetry WHERE created_at < $1"
         async with self._pool.acquire() as conn:
             status = await conn.execute(query, before)
-        return _parse_rowcount(status)
+        return parse_rowcount(status)
 
     async def purge_daily_rollups(self, before: dt.date) -> int:
         query = "DELETE FROM telemetry_rollup_daily WHERE day < $1"
         async with self._pool.acquire() as conn:
             status = await conn.execute(query, before)
-        return _parse_rowcount(status)
+        return parse_rowcount(status)
 
     async def purge_top_queries(self, before: dt.date) -> int:
         query = "DELETE FROM telemetry_rollup_top_queries_daily WHERE day < $1"
         async with self._pool.acquire() as conn:
             status = await conn.execute(query, before)
-        return _parse_rowcount(status)
+        return parse_rowcount(status)
 
     async def purge_top_posters(self, before: dt.date) -> int:
         query = "DELETE FROM telemetry_rollup_top_posters_weekly WHERE week_start < $1"
         async with self._pool.acquire() as conn:
             status = await conn.execute(query, before)
-        return _parse_rowcount(status)
+        return parse_rowcount(status)
 
     async def purge_session_rollups(self, before: dt.date) -> int:
         query = "DELETE FROM analytics_session_rollup_daily WHERE day < $1"
         async with self._pool.acquire() as conn:
             status = await conn.execute(query, before)
-        return _parse_rowcount(status)
+        return parse_rowcount(status)
 
     async def purge_user_day(self, before: dt.date) -> int:
         query = "DELETE FROM analytics_user_day WHERE day < $1"
         async with self._pool.acquire() as conn:
             status = await conn.execute(query, before)
-        return _parse_rowcount(status)
+        return parse_rowcount(status)
 
     async def purge_churn_breakdown(self, before: dt.date) -> int:
         query = "DELETE FROM analytics_churn_breakdown_daily WHERE day < $1"
         async with self._pool.acquire() as conn:
             status = await conn.execute(query, before)
-        return _parse_rowcount(status)
+        return parse_rowcount(status)
 
     async def purge_search_quality(self, before: dt.date) -> int:
         query = "DELETE FROM analytics_search_quality_daily WHERE day < $1"
         async with self._pool.acquire() as conn:
             status = await conn.execute(query, before)
-        return _parse_rowcount(status)
+        return parse_rowcount(status)
 
     async def purge_search_satisfaction(self, before: dt.date) -> int:
         query = "DELETE FROM analytics_search_satisfaction_daily WHERE day < $1"
         async with self._pool.acquire() as conn:
             status = await conn.execute(query, before)
-        return _parse_rowcount(status)
+        return parse_rowcount(status)
 
     async def purge_content_daily(self, before: dt.date) -> int:
         query = "DELETE FROM analytics_content_daily WHERE day < $1"
         async with self._pool.acquire() as conn:
             status = await conn.execute(query, before)
-        return _parse_rowcount(status)
-
-
-def _parse_rowcount(status: str) -> int:
-    """Parse asyncpg status string to row count."""
-    parts = status.split()
-    if not parts:
-        raise ValueError(f"Unexpected asyncpg status: {status!r}")
-    try:
-        return int(parts[-1])
-    except ValueError as exc:
-        logger.warning("Unexpected asyncpg status: %s", status)
-        raise ValueError(f"Unexpected asyncpg status: {status!r}") from exc
+        return parse_rowcount(status)

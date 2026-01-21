@@ -6,6 +6,7 @@ import { initAdminAuth, useAdminAuth } from '@/stores/adminAuth';
 import AcquisitionPage from '@/pages/Acquisition';
 import ContentPage from '@/pages/Content';
 import CostsPage from '@/pages/Costs';
+import DatabasePage from '@/pages/Database';
 import EngagementPage from '@/pages/Engagement';
 import FunnelsPage from '@/pages/Funnels';
 import LoginPage from '@/pages/Login';
@@ -61,6 +62,7 @@ export default function App() {
           <Route path="/retention" element={<RetentionPage />} />
           <Route path="/reliability" element={<ReliabilityPage />} />
           <Route path="/costs" element={<CostsPage />} />
+          <Route path="/database" element={<DatabasePage />} />
           <Route path="/acquisition" element={<AcquisitionPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>

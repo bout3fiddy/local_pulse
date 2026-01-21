@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import calendar
 import datetime as dt
+import logging
 import re
 from collections import defaultdict
 from collections.abc import AsyncIterator, Iterable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import Any
+from dataclasses import field as dataclass_field
+from typing import Any, Literal
 
 import httpx
+from pydantic import BaseModel, ValidationError
 
 from apps.admin_platform.analytics_platform.repositories.finops_repository import (
     FinanceCostRow,
@@ -18,9 +22,12 @@ from apps.admin_platform.analytics_platform.repositories.finops_repository impor
     GcpCostRow,
     OpenRouterUsageRow,
 )
+from apps.admin_platform.analytics_platform.utils.dates import date_days_ago
 from apps.shared.gcp_auth import build_auth_headers, get_access_token
 from apps.shared.http_client import async_http_client, handle_http_error
 from apps.shared.settings import settings
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -36,6 +43,38 @@ class OpenRouterUsageBundle:
     rows_for_day: list[OpenRouterUsageRow]
     all_rows: list[OpenRouterUsageRow]
     count_for_day: int
+
+
+@dataclass(frozen=True)
+class FixedCostDefinition:
+    vendor: str
+    service: str
+    amount: float
+    currency: str
+    interval: Literal["monthly", "hourly"]
+    metadata: dict[str, Any] = dataclass_field(default_factory=dict)
+
+
+class SupabasePrice(BaseModel):
+    description: str
+    type: Literal["fixed", "usage"]
+    interval: Literal["monthly", "hourly"]
+    amount: float
+
+
+class SupabaseVariant(BaseModel):
+    id: str | None = None
+    name: str
+    price: SupabasePrice
+
+
+class SupabaseAddon(BaseModel):
+    type: str
+    variant: SupabaseVariant
+
+
+class SupabaseAddonsResponse(BaseModel):
+    selected_addons: list[SupabaseAddon] = []
 
 
 class FinOpsIngestService:
@@ -54,13 +93,17 @@ class FinOpsIngestService:
         self._ensure_configured()
         gcp_rows: list[GcpCostRow]
         openrouter_usage: OpenRouterUsageBundle
+        fixed_costs: list[FixedCostDefinition]
+        fx_rates: dict[str, float]
         async with self._client() as client:
             gcp_rows = await self._fetch_gcp_billing(client, day)
             openrouter_usage = await self._collect_openrouter_usage(client, day)
+            fixed_costs, fx_rates = await self._resolve_fixed_costs(client)
 
         gcp_cost_rows = await self._repository.upsert_gcp_costs(gcp_rows)
 
         finance_rows = _build_finance_cost_rows(day, gcp_rows, openrouter_usage.rows_for_day)
+        finance_rows.extend(_build_fixed_cost_rows(day, fixed_costs, fx_rates))
         if openrouter_usage.all_rows:
             extra_rows = [row for row in openrouter_usage.all_rows if row.day != day]
             finance_rows.extend(_build_openrouter_finance_rows(extra_rows))
@@ -76,12 +119,16 @@ class FinOpsIngestService:
     async def run_smart_backfill(self) -> FinOpsIngestResult:
         """Backfill missing GCP billing days and refresh OpenRouter usage."""
         self._ensure_configured()
+        fixed_costs: list[FixedCostDefinition] = []
+        fx_rates: dict[str, float] = {}
         async with self._client() as client:
             min_day, max_day = await _fetch_billing_partition_bounds(client)
             if not min_day or not max_day:
-                fallback_day = _date_days_ago(1)
+                fallback_day = date_days_ago(1)
                 openrouter_usage = await self._collect_openrouter_usage(client, fallback_day)
+                fixed_costs, fx_rates = await self._resolve_fixed_costs(client)
                 finance_rows = _build_openrouter_finance_rows(openrouter_usage.all_rows)
+                finance_rows.extend(_build_fixed_cost_rows(fallback_day, fixed_costs, fx_rates))
                 finance_cost_rows = await self._repository.upsert_finance_costs(finance_rows)
                 return FinOpsIngestResult(
                     day=fallback_day,
@@ -101,6 +148,7 @@ class FinOpsIngestService:
                 gcp_rows = [row for row in gcp_rows if row.day in missing_days]
 
             openrouter_usage = await self._collect_openrouter_usage(client, max_day)
+            fixed_costs, fx_rates = await self._resolve_fixed_costs(client)
 
         gcp_cost_rows = await self._repository.upsert_gcp_costs(gcp_rows)
 
@@ -117,6 +165,7 @@ class FinOpsIngestService:
                     openrouter_by_day.get(day, []),
                 )
             )
+            finance_rows.extend(_build_fixed_cost_rows(day, fixed_costs, fx_rates))
 
         finance_cost_rows = await self._repository.upsert_finance_costs(finance_rows)
 
@@ -261,6 +310,195 @@ class FinOpsIngestService:
         payload = response.json()
         rows = _parse_openrouter_activity(payload)
         return _filter_recent_openrouter_rows(rows, settings.openrouter_analytics_days)
+
+    async def _resolve_fixed_costs(
+        self, client: httpx.AsyncClient
+    ) -> tuple[list[FixedCostDefinition], dict[str, float]]:
+        fixed_costs = _build_manual_fixed_costs()
+        supabase_costs = await self._fetch_supabase_billing_addons(client)
+        if supabase_costs:
+            fixed_costs.extend(supabase_costs)
+        fx_rates = await _resolve_fx_rates(client, fixed_costs)
+        return fixed_costs, fx_rates
+
+    async def _fetch_supabase_billing_addons(
+        self, client: httpx.AsyncClient
+    ) -> list[FixedCostDefinition]:
+        if not _use_supabase_billing():
+            return []
+        url = _supabase_billing_addons_url()
+        headers = _supabase_billing_headers()
+        try:
+            response = await client.get(url, headers=headers)
+            response.raise_for_status()
+        except (httpx.RequestError, httpx.HTTPStatusError) as exc:
+            handle_http_error(exc, "Supabase billing addons request", {"url": url})
+        payload = response.json()
+        return _parse_supabase_addons(payload)
+
+
+def _build_manual_fixed_costs() -> list[FixedCostDefinition]:
+    fixed_costs: list[FixedCostDefinition] = []
+    codex_cost = settings.fixed_cost_openai_codex_monthly_eur
+    if codex_cost and codex_cost > 0:
+        fixed_costs.append(
+            FixedCostDefinition(
+                vendor="openai",
+                service="codex subscription",
+                amount=float(codex_cost),
+                currency="EUR",
+                interval="monthly",
+                metadata={"source": "manual"},
+            )
+        )
+    cursor_cost = settings.fixed_cost_cursor_bugbot_monthly_usd
+    if cursor_cost and cursor_cost > 0:
+        fixed_costs.append(
+            FixedCostDefinition(
+                vendor="cursor",
+                service="bugbot subscription",
+                amount=float(cursor_cost),
+                currency="USD",
+                interval="monthly",
+                metadata={"source": "manual"},
+            )
+        )
+    return fixed_costs
+
+
+def _parse_supabase_addons(payload: dict[str, Any]) -> list[FixedCostDefinition]:
+    try:
+        parsed = SupabaseAddonsResponse.model_validate(payload)
+    except ValidationError as exc:
+        raise ValueError("Supabase billing addons response validation failed.") from exc
+    fixed_costs: list[FixedCostDefinition] = []
+    for addon in parsed.selected_addons:
+        price = addon.variant.price
+        if price.type != "fixed":
+            continue
+        amount = float(price.amount or 0)
+        if amount <= 0:
+            continue
+        addon_type = addon.type or "addon"
+        variant_id = addon.variant.id or addon.variant.name
+        service = f"{addon_type}:{variant_id}"
+        fixed_costs.append(
+            FixedCostDefinition(
+                vendor="supabase",
+                service=service,
+                amount=amount,
+                currency="USD",
+                interval=price.interval,
+                metadata={
+                    "source": "supabase_management_api",
+                    "addon_type": addon_type,
+                    "variant_id": addon.variant.id,
+                    "variant_name": addon.variant.name,
+                    "price_description": price.description,
+                    "price_interval": price.interval,
+                },
+            )
+        )
+    return fixed_costs
+
+
+async def _resolve_fx_rates(
+    client: httpx.AsyncClient, fixed_costs: list[FixedCostDefinition]
+) -> dict[str, float]:
+    currencies = {cost.currency.upper() for cost in fixed_costs if cost.currency.upper() != "USD"}
+    if not currencies:
+        return {}
+    fx_rates: dict[str, float] = {}
+    if "EUR" in currencies:
+        fx_rates["EUR"] = await _fetch_ecb_eur_usd_rate(client)
+    for currency in currencies - {"EUR"}:
+        logger.warning("Unsupported fixed cost currency: %s", currency)
+    return fx_rates
+
+
+async def _fetch_ecb_eur_usd_rate(client: httpx.AsyncClient) -> float:
+    url = settings.ecb_fx_rates_url
+    try:
+        response = await client.get(url)
+        response.raise_for_status()
+    except (httpx.RequestError, httpx.HTTPStatusError) as exc:
+        handle_http_error(exc, "ECB FX rates request", {"url": url})
+    payload = response.json()
+    rate = payload.get("rates", {}).get("USD")
+    if not rate:
+        raise ValueError("FX rate response missing USD rate.")
+    return float(rate)
+
+
+def _build_fixed_cost_rows(
+    day: dt.date, fixed_costs: list[FixedCostDefinition], fx_rates: dict[str, float]
+) -> list[FinanceCostRow]:
+    rows: list[FinanceCostRow] = []
+    for cost in fixed_costs:
+        amount_usd, fx_rate = _convert_amount_to_usd(cost.amount, cost.currency, fx_rates)
+        if amount_usd is None:
+            logger.warning(
+                "Skipping fixed cost without FX rate: vendor=%s service=%s currency=%s",
+                cost.vendor,
+                cost.service,
+                cost.currency,
+            )
+            continue
+        try:
+            daily_amount = _daily_fixed_cost_amount(day, amount_usd, cost.interval)
+        except ValueError:
+            logger.warning(
+                "Skipping fixed cost with unsupported interval: vendor=%s service=%s interval=%s",
+                cost.vendor,
+                cost.service,
+                cost.interval,
+            )
+            continue
+        metadata = dict(cost.metadata)
+        metadata.update(
+            {
+                "billing_interval": cost.interval,
+                "source_currency": cost.currency,
+                "source_amount": cost.amount,
+            }
+        )
+        if fx_rate and cost.currency.upper() != "USD":
+            metadata["fx_rate"] = fx_rate
+        rows.append(
+            FinanceCostRow(
+                day=day,
+                vendor=cost.vendor,
+                service=cost.service,
+                cost_usd=daily_amount,
+                currency="USD",
+                metadata=metadata,
+            )
+        )
+    return rows
+
+
+def _daily_fixed_cost_amount(day: dt.date, amount_usd: float, interval: str) -> float:
+    if interval == "monthly":
+        return amount_usd / _days_in_month(day)
+    if interval == "hourly":
+        return amount_usd * 24
+    raise ValueError(f"Unsupported billing interval: {interval}")
+
+
+def _convert_amount_to_usd(
+    amount: float, currency: str, fx_rates: dict[str, float]
+) -> tuple[float | None, float | None]:
+    currency_code = currency.upper()
+    if currency_code == "USD":
+        return amount, None
+    rate = fx_rates.get(currency_code)
+    if not rate:
+        return None, None
+    return amount * rate, rate
+
+
+def _days_in_month(day: dt.date) -> int:
+    return calendar.monthrange(day.year, day.month)[1]
 
 
 def _bigquery_url() -> str:
@@ -443,10 +681,6 @@ def _group_rows_by_day(rows: Iterable[Any]) -> dict[dt.date, list[Any]]:
     return grouped
 
 
-def _date_days_ago(days: int) -> dt.date:
-    return (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=days)).date()
-
-
 def _build_finance_cost_rows(
     day: dt.date,
     gcp_rows: list[GcpCostRow],
@@ -516,6 +750,30 @@ def _is_placeholder(value: str | None) -> bool:
     if not value:
         return True
     return "placeholder" in value.lower()
+
+
+def _use_supabase_billing() -> bool:
+    return not _is_placeholder(settings.supabase_management_api_key) and not _is_placeholder(
+        settings.supabase_management_project_ref
+    )
+
+
+def _supabase_billing_addons_url() -> str:
+    base_url = settings.supabase_management_api_url.rstrip("/")
+    project_ref = settings.supabase_management_project_ref
+    if _is_placeholder(project_ref):
+        raise RuntimeError("Supabase management project ref not configured.")
+    return f"{base_url}/v1/projects/{project_ref}/billing/addons"
+
+
+def _supabase_billing_headers() -> dict[str, str]:
+    api_key = settings.supabase_management_api_key
+    if _is_placeholder(api_key):
+        raise RuntimeError("Supabase management API key not configured.")
+    return {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+    }
 
 
 async def _resolve_gcp_token() -> str:

@@ -16,6 +16,12 @@ class _AnalyticsStub:
         )
         self.fetch_sentry_top_issues = AsyncMock(return_value=[{"issue_id": "1"}])
         self.fetch_costs_daily = AsyncMock(return_value=[{"day": "2026-01-18", "cost_usd": 10}])
+        self.fetch_costs_daily_by_vendor = AsyncMock(
+            return_value=[
+                {"day": "2026-01-18", "vendor": "openai", "cost_usd": 4},
+                {"day": "2026-01-18", "vendor": "gcp", "cost_usd": 6},
+            ]
+        )
         self.fetch_daily_engagement = AsyncMock(
             return_value=[{"day": "2026-01-18", "active_users": 5}]
         )
@@ -63,6 +69,8 @@ async def test_costs_metric_builds_cost_per_dau() -> None:
 
     analytics.fetch_openrouter_calls.assert_awaited_once()
     assert data["series"][0]["cost_per_dau"] == 2
+    assert data["series_by_type"][0]["dev_cost_usd"] == 4
+    assert data["series_by_type"][0]["infra_cost_usd"] == 6
 
 
 @pytest.mark.asyncio

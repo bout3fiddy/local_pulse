@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import datetime as dt
-import logging
 from dataclasses import dataclass
 
 import asyncpg
 
-logger = logging.getLogger(__name__)
+from apps.admin_platform.analytics_platform.utils.db import parse_rowcount
 
 
 @dataclass(frozen=True)
@@ -69,7 +68,7 @@ class SentryRepository:
                 row.error_events_count,
                 row.transaction_events_count,
             )
-        return _parse_rowcount(status)
+        return parse_rowcount(status)
 
     async def replace_top_issues(
         self, day: dt.date, project_slug: str, issues: list[SentryIssueRow]
@@ -124,15 +123,3 @@ class SentryRepository:
             if rows:
                 await conn.executemany(insert_query, rows)
         return len(rows)
-
-
-def _parse_rowcount(status: str) -> int:
-    """Parse asyncpg status string to row count."""
-    parts = status.split()
-    if not parts:
-        raise ValueError(f"Unexpected asyncpg status: {status!r}")
-    try:
-        return int(parts[-1])
-    except ValueError as exc:
-        logger.warning("Unexpected asyncpg status: %s", status)
-        raise ValueError(f"Unexpected asyncpg status: {status!r}") from exc

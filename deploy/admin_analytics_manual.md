@@ -57,6 +57,9 @@ External analytics (required to enable Reliability/Costs/Acquisition ingests):
 - `GCP_BILLING_ACCOUNT_ID` (set after export is enabled)
 Optional OpenRouter analytics tuning:
 - `OPENROUTER_ANALYTICS_DAYS` (max 30, defaults to 30)
+Fixed costs (used for cost-type breakdowns):
+- `FIXED_COST_CURSOR_BUGBOT_MONTHLY_USD` (defaults to 60)
+- `FIXED_COST_OPENAI_CODEX_MONTHLY_EUR` (defaults to 229)
 Note: the values above are **plain env vars** that must be set on the
 Cloud Run service. They are **not** pulled from Secret Manager by default.
 The deploy script will load `.env` from the repo root if present and fail fast

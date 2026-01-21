@@ -11,6 +11,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import ValidationError
 
 from apps.admin_platform.analytics_platform.services.analytics_reader import AnalyticsReader
+from apps.admin_platform.analytics_platform.services.database_monitor_service import (
+    DatabaseMonitorService,
+)
 from apps.admin_platform.analytics_platform.services.external_ingest_service import (
     ExternalIngestService,
 )
@@ -35,6 +38,7 @@ from apps.admin_platform.analytics_platform.utils.dates import (
 from apps.admin_platform.api.auth import require_admin_user
 from apps.admin_platform.api.dependencies import (
     get_analytics_reader,
+    get_database_monitor_service,
     get_external_ingest_service,
     get_sync_service,
 )
@@ -46,6 +50,7 @@ from apps.admin_platform.models import (
     ChurnResponse,
     ContentResponse,
     CostsResponse,
+    DatabaseSummaryResponse,
     EngagementResponse,
     ExceptionValueModel,
     ExternalIngestResponse,
@@ -65,6 +70,7 @@ ADMIN_USER_DEP = Depends(require_admin_user)
 ANALYTICS_READER_DEP = Depends(get_analytics_reader)
 SYNC_SERVICE_DEP = Depends(get_sync_service)
 EXTERNAL_INGEST_DEP = Depends(get_external_ingest_service)
+DATABASE_MONITOR_DEP = Depends(get_database_monitor_service)
 CONTENT_DAY_QUERY = Query(None)
 CONTENT_LIMIT_QUERY = Query(50, ge=1, le=200)
 CHURN_BREAKDOWN_DAY_QUERY = Query(None)
@@ -251,6 +257,17 @@ async def get_costs(
         analytics,
     )
     return CostsResponse(**data)
+
+
+@router.get("/api/analytics/database/summary", response_model=DatabaseSummaryResponse)
+async def get_database_summary(
+    *,
+    force: bool = Query(default=False),
+    _user: dict = ADMIN_USER_DEP,
+    database_monitor: DatabaseMonitorService = DATABASE_MONITOR_DEP,
+) -> DatabaseSummaryResponse:
+    data = await database_monitor.fetch_summary(force_refresh=force)
+    return DatabaseSummaryResponse(**data)
 
 
 @router.get("/api/analytics/acquisition", response_model=AcquisitionResponse)

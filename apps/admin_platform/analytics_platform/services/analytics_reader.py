@@ -69,6 +69,10 @@ class AnalyticsReader(Protocol):
 
     async def fetch_costs_breakdown(self, day: dt.date, limit: int = 50) -> list[dict]: ...
 
+    async def fetch_costs_daily_by_vendor(
+        self, start_date: dt.date, end_date: dt.date
+    ) -> list[dict]: ...
+
     async def fetch_openrouter_usage(self, day: dt.date, limit: int = 50) -> list[dict]: ...
 
     async def fetch_openrouter_usage_range(

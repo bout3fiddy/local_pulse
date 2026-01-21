@@ -13,6 +13,8 @@ import pytest
 from apps.admin_platform.analytics_platform.repositories.finops_repository import OpenRouterUsageRow
 from apps.admin_platform.analytics_platform.services.finops_ingest_service import (
     FinOpsIngestService,
+    FixedCostDefinition,
+    _build_fixed_cost_rows,
     _fetch_billing_partition_bounds,
 )
 from apps.shared.settings import settings
@@ -27,6 +29,10 @@ async def test_finops_ingest_runs_gcp_and_openrouter(monkeypatch: pytest.MonkeyP
     monkeypatch.setattr(settings, "gcp_billing_account_id", "0000-0000-0000")
     monkeypatch.setattr(settings, "gcp_billing_access_token", "token")
     monkeypatch.setattr(settings, "openrouter_analytics_api_key", None)
+    monkeypatch.setattr(settings, "supabase_management_api_key", "placeholder")
+    monkeypatch.setattr(settings, "supabase_management_project_ref", "placeholder")
+    monkeypatch.setattr(settings, "fixed_cost_openai_codex_monthly_eur", 229.0)
+    monkeypatch.setattr(settings, "fixed_cost_cursor_bugbot_monthly_usd", 0.0)
 
     payload = {
         "schema": {
@@ -54,6 +60,12 @@ async def test_finops_ingest_runs_gcp_and_openrouter(monkeypatch: pytest.MonkeyP
     }
 
     def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if "api.frankfurter.app" in url:
+            return httpx.Response(
+                200,
+                json={"amount": 1, "base": "EUR", "date": "2026-01-18", "rates": {"USD": 1.1}},
+            )
         return httpx.Response(200, json=payload)
 
     transport = httpx.MockTransport(handler)
@@ -73,7 +85,7 @@ async def test_finops_ingest_runs_gcp_and_openrouter(monkeypatch: pytest.MonkeyP
     repo = MagicMock()
     repo.upsert_gcp_costs = AsyncMock(return_value=1)
     repo.refresh_openrouter_usage = AsyncMock(return_value=openrouter_rows)
-    repo.upsert_finance_costs = AsyncMock(return_value=2)
+    repo.upsert_finance_costs = AsyncMock(return_value=3)
 
     async with httpx.AsyncClient(transport=transport) as client:
         service = FinOpsIngestService(repo, http_client=client)
@@ -85,7 +97,7 @@ async def test_finops_ingest_runs_gcp_and_openrouter(monkeypatch: pytest.MonkeyP
 
     assert result.gcp_cost_rows == 1
     assert result.openrouter_usage_rows == 1
-    assert result.finance_cost_rows == 2
+    assert result.finance_cost_rows == 3
 
 
 @pytest.mark.asyncio
@@ -99,6 +111,10 @@ async def test_finops_ingest_uses_openrouter_activity(monkeypatch: pytest.Monkey
     monkeypatch.setattr(settings, "openrouter_analytics_api_key", "or-analytics-key")
     monkeypatch.setattr(settings, "openrouter_analytics_base_url", "https://openrouter.ai/api/v1")
     monkeypatch.setattr(settings, "openrouter_analytics_days", 30)
+    monkeypatch.setattr(settings, "supabase_management_api_key", "placeholder")
+    monkeypatch.setattr(settings, "supabase_management_project_ref", "placeholder")
+    monkeypatch.setattr(settings, "fixed_cost_openai_codex_monthly_eur", 229.0)
+    monkeypatch.setattr(settings, "fixed_cost_cursor_bugbot_monthly_usd", 0.0)
 
     billing_payload = {
         "schema": {
@@ -154,6 +170,11 @@ async def test_finops_ingest_uses_openrouter_activity(monkeypatch: pytest.Monkey
             return httpx.Response(200, json=billing_payload)
         if "openrouter.ai" in url:
             return httpx.Response(200, json=openrouter_payload)
+        if "api.frankfurter.app" in url:
+            return httpx.Response(
+                200,
+                json={"amount": 1, "base": "EUR", "date": "2026-01-18", "rates": {"USD": 1.1}},
+            )
         raise AssertionError(f"Unexpected URL: {url}")
 
     transport = httpx.MockTransport(handler)
@@ -162,7 +183,7 @@ async def test_finops_ingest_uses_openrouter_activity(monkeypatch: pytest.Monkey
     repo.upsert_gcp_costs = AsyncMock(return_value=1)
     repo.upsert_openrouter_usage = AsyncMock(return_value=2)
     repo.refresh_openrouter_usage = AsyncMock()
-    repo.upsert_finance_costs = AsyncMock(return_value=2)
+    repo.upsert_finance_costs = AsyncMock(return_value=3)
 
     async with httpx.AsyncClient(transport=transport) as client:
         service = FinOpsIngestService(repo, http_client=client)
@@ -175,7 +196,7 @@ async def test_finops_ingest_uses_openrouter_activity(monkeypatch: pytest.Monkey
 
     assert result.gcp_cost_rows == 1
     assert result.openrouter_usage_rows == 1
-    assert result.finance_cost_rows == 2
+    assert result.finance_cost_rows == 3
 
 
 @pytest.mark.asyncio
@@ -211,3 +232,36 @@ async def test_finops_partition_bounds_uses_query_parameters(
     assert "billing_table" not in captured_payload["query"]
     assert min_day == dt.date(2026, 1, 1)
     assert max_day == dt.date(2026, 1, 2)
+
+
+def test_build_fixed_cost_rows_handles_intervals_and_fx() -> None:
+    day = dt.date(2026, 1, 18)
+    fixed_costs = [
+        FixedCostDefinition(
+            vendor="openai",
+            service="codex subscription",
+            amount=31,
+            currency="USD",
+            interval="monthly",
+        ),
+        FixedCostDefinition(
+            vendor="supabase",
+            service="compute:ci_small",
+            amount=1,
+            currency="USD",
+            interval="hourly",
+        ),
+        FixedCostDefinition(
+            vendor="openai",
+            service="codex eur",
+            amount=10,
+            currency="EUR",
+            interval="monthly",
+        ),
+    ]
+
+    rows = _build_fixed_cost_rows(day, fixed_costs, {"EUR": 2.0})
+
+    assert rows[0].cost_usd == pytest.approx(1.0)
+    assert rows[1].cost_usd == pytest.approx(24.0)
+    assert rows[2].cost_usd == pytest.approx(20 / 31)

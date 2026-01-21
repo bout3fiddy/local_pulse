@@ -56,6 +56,7 @@ const NAV_CATEGORIES: NavCategory[] = [
     items: [
       { href: '/reliability', label: 'Reliability' },
       { href: '/costs', label: 'Costs' },
+      { href: '/database', label: 'Database' },
     ],
   },
 ];

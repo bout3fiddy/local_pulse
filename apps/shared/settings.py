@@ -52,6 +52,8 @@ DEFAULT_GOOGLE_MAPS_BASE_URL = "https://maps.google.com/maps"
 DEFAULT_GOOGLE_MAPS_SEARCH_BASE_URL = "https://www.google.com/maps/search"
 DEFAULT_GOOGLE_MAPS_API_BASE_URL = "https://maps.googleapis.com/maps/api"
 DEFAULT_WIKIPEDIA_API_URL = "https://en.wikipedia.org/api/rest_v1/page/summary"
+DEFAULT_SUPABASE_MANAGEMENT_API_URL = "https://api.supabase.com"
+DEFAULT_ECB_FX_RATES_URL = "https://api.frankfurter.app/latest?from=EUR&to=USD"
 
 # Storage defaults.
 DEFAULT_POSTER_STORAGE_DIR_LOCAL = "storage/posters"
@@ -61,6 +63,7 @@ DEFAULT_AVATAR_BUCKET_NAME = "user-avatars"
 DEFAULT_AVATAR_STORAGE_PREFIX = "avatars"
 DEFAULT_DRAFTS_BUCKET_NAME = "drafts"
 DEFAULT_SUPABASE_STORAGE_CACHE_CONTROL_SECONDS = 31_536_000
+DEFAULT_SUPABASE_PLAN = "pro"
 DEFAULT_FRONTEND_DIST_DIR = "apps/frontend/dist"
 DEFAULT_ADMIN_ANALYTICS_DIST_DIR = "apps/admin_platform/dist"
 DEFAULT_ANALYTICS_RAW_RETENTION_DAYS = 90
@@ -141,6 +144,8 @@ DEFAULT_GCP_BILLING_ACCOUNT_ID = "gcp_billing_account_placeholder"
 DEFAULT_GCP_BILLING_ACCESS_TOKEN = "gcp-billing-access-token-placeholder"  # nosec B105
 DEFAULT_GA4_PROPERTY_ID = "ga4-property-placeholder"
 DEFAULT_GA4_ACCESS_TOKEN = "ga4-access-token-placeholder"  # nosec B105
+DEFAULT_FIXED_COST_OPENAI_CODEX_MONTHLY_EUR = 229.0
+DEFAULT_FIXED_COST_CURSOR_BUGBOT_MONTHLY_USD = 60.0
 SECONDS_PER_MINUTE = 60
 MINUTES_PER_HOUR = 60
 HOURS_PER_DAY = 24
@@ -496,6 +501,11 @@ class Settings(BaseSettings):
         DEFAULT_OPENROUTER_API_URL,
         description="OpenRouter chat completions endpoint.",
     )
+    ecb_fx_rates_url: str = Field(
+        DEFAULT_ECB_FX_RATES_URL,
+        validation_alias="ECB_FX_RATES_URL",
+        description="ECB daily FX rates feed for EUR->USD conversions.",
+    )
     spotify_web_base_url: str = Field(
         DEFAULT_SPOTIFY_WEB_BASE_URL,
         description="Spotify web base URL used for link generation.",
@@ -586,6 +596,20 @@ class Settings(BaseSettings):
         default_factory=lambda: get_secret("SUPABASE_SECRET_KEY"),
         description="Supabase service role key used by backend.",
     )
+    supabase_management_api_url: str = Field(
+        DEFAULT_SUPABASE_MANAGEMENT_API_URL,
+        validation_alias="SUPABASE_MANAGEMENT_API_URL",
+        description="Supabase Management API base URL.",
+    )
+    supabase_management_project_ref: str | None = Field(
+        default=None,
+        validation_alias="SUPABASE_MANAGEMENT_PROJECT_REF",
+        description="Supabase project ref for Management API billing lookups.",
+    )
+    supabase_management_api_key: str | None = Field(
+        default_factory=lambda: get_secret("SUPABASE_MANAGEMENT_API_KEY"),
+        description="Supabase Management API access token.",
+    )
     supabase_storage_bucket: str | None = Field(
         default=None,
         description="Supabase Storage bucket name for posters/avatars.",
@@ -595,6 +619,23 @@ class Settings(BaseSettings):
         validation_alias="SUPABASE_STORAGE_CACHE_CONTROL_SECONDS",
         description="Cache-Control max-age (seconds) for Supabase Storage uploads.",
         ge=0,
+    )
+    supabase_plan: str = Field(
+        DEFAULT_SUPABASE_PLAN,
+        validation_alias="SUPABASE_PLAN",
+        description="Supabase plan for usage defaults (free, pro, team, enterprise).",
+    )
+    supabase_database_limit_mb: int | None = Field(
+        default=None,
+        validation_alias="SUPABASE_DATABASE_LIMIT_MB",
+        description="Override database disk limit in MB for admin analytics.",
+        ge=1,
+    )
+    supabase_storage_limit_gb: int | None = Field(
+        default=None,
+        validation_alias="SUPABASE_STORAGE_LIMIT_GB",
+        description="Override storage limit in GB for admin analytics.",
+        ge=1,
     )
 
     # ---------------------------------------------------------------------
@@ -856,6 +897,18 @@ class Settings(BaseSettings):
         description="Default currency code for pricing (ISO 4217, 3 letters).",
         min_length=3,
         max_length=3,
+    )
+    fixed_cost_openai_codex_monthly_eur: float = Field(
+        DEFAULT_FIXED_COST_OPENAI_CODEX_MONTHLY_EUR,
+        validation_alias="FIXED_COST_OPENAI_CODEX_MONTHLY_EUR",
+        description="Monthly EUR cost for the OpenAI Codex subscription.",
+        ge=0,
+    )
+    fixed_cost_cursor_bugbot_monthly_usd: float = Field(
+        DEFAULT_FIXED_COST_CURSOR_BUGBOT_MONTHLY_USD,
+        validation_alias="FIXED_COST_CURSOR_BUGBOT_MONTHLY_USD",
+        description="Monthly USD cost for the Cursor Bugbot subscription.",
+        ge=0,
     )
 
     # ---------------------------------------------------------------------

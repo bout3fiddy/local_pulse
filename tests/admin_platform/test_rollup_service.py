@@ -7,21 +7,19 @@ from unittest.mock import AsyncMock, MagicMock, call
 
 import pytest
 
-from apps.admin_platform.analytics_platform.repositories.telemetry_rollup_repository import (
-    _parse_rowcount,
-)
+from apps.admin_platform.analytics_platform.utils.db import parse_rowcount
 from apps.admin_platform.analytics_platform.services.rollup_service import (
     TelemetryRollupService,
 )
 
 
 def test_parse_rowcount_valid() -> None:
-    assert _parse_rowcount("DELETE 12") == 12
+    assert parse_rowcount("DELETE 12") == 12
 
 
 def test_parse_rowcount_invalid() -> None:
     with pytest.raises(ValueError):
-        _parse_rowcount("UNKNOWN")
+        parse_rowcount("UNKNOWN")
 
 
 @pytest.mark.asyncio

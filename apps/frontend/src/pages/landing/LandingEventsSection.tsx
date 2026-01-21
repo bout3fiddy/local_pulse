@@ -62,13 +62,15 @@ const LandingEventsSection: Component<LandingEventsSectionProps> = (props) => {
             {renderFilterTabs()}
           </header>
         </Show>
-        <Show when={props.searchActive && props.searchQuery}>
+        <Show when={props.searchActive}>
           <div class="search-results-toolbar">
-            <SearchResultsHeader
-              query={props.searchQuery ?? ''}
-              count={props.searchCount ?? 0}
-              onClear={props.onClearSearch}
-            />
+            <Show when={props.searchQuery}>
+              <SearchResultsHeader
+                query={props.searchQuery ?? ''}
+                count={props.searchCount ?? 0}
+                onClear={props.onClearSearch}
+              />
+            </Show>
             {renderFilterTabs()}
           </div>
         </Show>

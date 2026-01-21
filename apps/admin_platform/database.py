@@ -10,6 +10,9 @@ from apps.admin_platform.analytics_platform.services.analytics_query_service imp
     AnalyticsQueryService,
 )
 from apps.admin_platform.analytics_platform.services.analytics_reader import AnalyticsReader
+from apps.admin_platform.analytics_platform.services.database_monitor_service import (
+    DatabaseMonitorService,
+)
 from apps.admin_platform.analytics_platform.services.external_ingest_service import (
     ExternalIngestService,
 )
@@ -33,6 +36,7 @@ class AnalyticsDatabase:
         self._sync_service: AnalyticsSyncService | None = None
         self._external_ingest_service: ExternalIngestService | None = None
         self._poster_inspector_service: PosterInspectorService | None = None
+        self._database_monitor_service: DatabaseMonitorService | None = None
 
     async def connect(self) -> None:
         if not settings.supabase_database_url:
@@ -51,6 +55,7 @@ class AnalyticsDatabase:
         self._sync_service = AnalyticsSyncService(self.pool)
         self._external_ingest_service = ExternalIngestService(self.pool)
         self._poster_inspector_service = PosterInspectorService(self.pool)
+        self._database_monitor_service = DatabaseMonitorService(self.pool)
         logger.info("✅ Admin platform database connected")
 
     async def disconnect(self) -> None:
@@ -62,6 +67,7 @@ class AnalyticsDatabase:
         self._sync_service = None
         self._external_ingest_service = None
         self._poster_inspector_service = None
+        self._database_monitor_service = None
 
     def analytics(self) -> AnalyticsReader:
         if not self._analytics_service:
@@ -82,6 +88,11 @@ class AnalyticsDatabase:
         if not self._poster_inspector_service:
             raise RuntimeError("Poster inspector service not initialized")
         return self._poster_inspector_service
+
+    def database_monitor(self) -> DatabaseMonitorService:
+        if not self._database_monitor_service:
+            raise RuntimeError("Database monitor service not initialized")
+        return self._database_monitor_service
 
 
 db = AnalyticsDatabase()

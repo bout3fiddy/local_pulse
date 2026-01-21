@@ -64,7 +64,7 @@ export default function RetentionPage() {
       if (!row.cohort_size) return acc;
       return acc + (row.d30 ?? 0) / row.cohort_size;
     }, 0);
-    return sum / cohorts.length;
+    return (sum / cohorts.length) * 100;
   }, [cohorts]);
 
   return (
@@ -116,7 +116,7 @@ export default function RetentionPage() {
         />
         <MetricCard
           label="D30 Retention"
-          value={formatPercentRatio(avgD30)}
+          value={formatPercentValue(avgD30)}
           meta="Return after 1 month"
           tone="cyan"
         />
