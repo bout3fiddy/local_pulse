@@ -5,6 +5,7 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/com
 import type { ContentDailyPoint } from '@/lib/analytics';
 import { formatCompactNumber, formatPercentValue } from '@/utils/format';
 import { formatDateTime } from '@/utils/date';
+import { EXTERNAL_LINK_REL, sanitizeUrl } from '@/utils/url';
 
 const PREVIEW_LIMIT = 160;
 const POSTER_ID_SLICE = 8;
@@ -39,11 +40,15 @@ function buildLinks(item: ContentDailyPoint): Array<{ label: string; url: string
   ].filter((link): link is { label: string; url: string } => Boolean(link.url));
 
   const seen = new Set<string>();
-  return candidates.filter((link) => {
-    if (seen.has(link.url)) return false;
-    seen.add(link.url);
-    return true;
-  });
+  const results: Array<{ label: string; url: string }> = [];
+  for (const link of candidates) {
+    const safeUrl = sanitizeUrl(link.url);
+    if (!safeUrl) continue;
+    if (seen.has(safeUrl)) continue;
+    seen.add(safeUrl);
+    results.push({ label: link.label, url: safeUrl });
+  }
+  return results;
 }
 
 export default function ContentEventCard({ item }: ContentEventCardProps) {
@@ -115,7 +120,7 @@ export default function ContentEventCard({ item }: ContentEventCardProps) {
           {links.length ? (
             links.map((link) => (
               <Button key={link.url} variant="outline" size="sm" asChild>
-                <a href={link.url} target="_blank" rel="noreferrer">
+                <a href={link.url} target="_blank" rel={EXTERNAL_LINK_REL}>
                   {link.label}
                 </a>
               </Button>

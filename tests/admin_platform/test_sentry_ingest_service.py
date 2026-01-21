@@ -20,6 +20,8 @@ async def test_sentry_ingest_fetches_stats_and_issues(monkeypatch: pytest.Monkey
     monkeypatch.setattr(settings, "sentry_api_token", "token")
     monkeypatch.setattr(settings, "sentry_api_base_url", "https://sentry.example/api/0")
     monkeypatch.setattr(settings, "analytics_sentry_top_issues_limit", 5)
+    start = dt.datetime.combine(day, dt.time.min, tzinfo=dt.timezone.utc).isoformat()
+    end = (dt.datetime.combine(day, dt.time.min, tzinfo=dt.timezone.utc) + dt.timedelta(days=1)).isoformat()
 
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path.endswith("/stats/"):
@@ -32,6 +34,9 @@ async def test_sentry_ingest_fetches_stats_and_issues(monkeypatch: pytest.Monkey
         if request.url.path.endswith("/projects/acme/admin/"):
             return httpx.Response(200, json={"id": "123"})
         if request.url.path.endswith("/issues/"):
+            assert request.url.params.get("start") == start
+            assert request.url.params.get("end") == end
+            assert "statsPeriod" not in request.url.params
             payload = [
                 {
                     "id": "123",
@@ -96,6 +101,8 @@ async def test_sentry_ingest_handles_missing_optional_fields(monkeypatch: pytest
     monkeypatch.setattr(settings, "sentry_api_token", "token")
     monkeypatch.setattr(settings, "sentry_api_base_url", "https://sentry.example/api/0")
     monkeypatch.setattr(settings, "analytics_sentry_top_issues_limit", 5)
+    start = dt.datetime.combine(day, dt.time.min, tzinfo=dt.timezone.utc).isoformat()
+    end = (dt.datetime.combine(day, dt.time.min, tzinfo=dt.timezone.utc) + dt.timedelta(days=1)).isoformat()
 
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path.endswith("/stats/"):
@@ -103,6 +110,9 @@ async def test_sentry_ingest_handles_missing_optional_fields(monkeypatch: pytest
         if request.url.path.endswith("/projects/acme/admin/"):
             return httpx.Response(200, json={"id": "123"})
         if request.url.path.endswith("/issues/"):
+            assert request.url.params.get("start") == start
+            assert request.url.params.get("end") == end
+            assert "statsPeriod" not in request.url.params
             # Minimal response without optional fields
             payload = [
                 {

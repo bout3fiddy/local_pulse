@@ -104,7 +104,8 @@ repos:
             tests/|
             scripts/|
             \.venv/|
-            migrations/
+            migrations/|
+            \.devcontainer/
           )
 
 

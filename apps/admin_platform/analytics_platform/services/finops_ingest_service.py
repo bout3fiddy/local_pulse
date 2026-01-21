@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import re
 from collections import defaultdict
 from collections.abc import AsyncIterator, Iterable
 from contextlib import asynccontextmanager
@@ -148,12 +149,15 @@ class FinOpsIngestService:
             yield client
 
     async def _fetch_gcp_billing(self, client: httpx.AsyncClient, day: dt.date) -> list[GcpCostRow]:
-        query = _build_billing_query(day)
+        query = _build_billing_query()
+        payload = _build_query_payload(
+            query,
+            [
+                _query_param("target_day", "DATE", day.isoformat()),
+                _query_param("billing_account_id", "STRING", settings.gcp_billing_account_id),
+            ],
+        )
         url = _bigquery_url()
-        payload = {
-            "query": query,
-            "useLegacySql": False,
-        }
         token = await _resolve_gcp_token()
         headers = build_auth_headers(token, _quota_project())
         try:
@@ -185,12 +189,16 @@ class FinOpsIngestService:
     async def _fetch_gcp_billing_range(
         self, client: httpx.AsyncClient, start: dt.date, end: dt.date
     ) -> list[GcpCostRow]:
-        query = _build_billing_range_query(start, end)
+        query = _build_billing_range_query()
+        payload = _build_query_payload(
+            query,
+            [
+                _query_param("start_day", "DATE", start.isoformat()),
+                _query_param("end_day", "DATE", end.isoformat()),
+                _query_param("billing_account_id", "STRING", settings.gcp_billing_account_id),
+            ],
+        )
         url = _bigquery_url()
-        payload = {
-            "query": query,
-            "useLegacySql": False,
-        }
         token = await _resolve_gcp_token()
         headers = build_auth_headers(token, _quota_project())
         try:
@@ -260,12 +268,53 @@ def _bigquery_url() -> str:
     return f"https://bigquery.googleapis.com/bigquery/v2/projects/{project_id}/queries"
 
 
-def _build_billing_query(day: dt.date) -> str:
-    table_ref = (
-        f"`{settings.gcp_billing_project_id}.{settings.gcp_billing_dataset}."
-        f"{settings.gcp_billing_table}`"
-    )
-    return f"""
+_BQ_PROJECT_RE = re.compile(r"^[A-Za-z0-9-]+$")
+_BQ_IDENTIFIER_RE = re.compile(r"^[A-Za-z0-9_]+$")
+
+
+def _validate_bq_project_id(value: str) -> str:
+    if not value or not _BQ_PROJECT_RE.match(value):
+        raise ValueError("Invalid BigQuery project id")
+    return value
+
+
+def _validate_bq_identifier(value: str, label: str) -> str:
+    if not value or not _BQ_IDENTIFIER_RE.match(value):
+        raise ValueError(f"Invalid BigQuery {label}")
+    return value
+
+
+def _build_billing_table_ref() -> str:
+    project_id = _validate_bq_project_id(settings.gcp_billing_project_id)
+    dataset = _validate_bq_identifier(settings.gcp_billing_dataset, "dataset")
+    table = _validate_bq_identifier(settings.gcp_billing_table, "table")
+    return f"`{project_id}.{dataset}.{table}`"
+
+
+def _query_param(name: str, param_type: str, value: str) -> dict[str, Any]:
+    return {
+        "name": name,
+        "parameterType": {"type": param_type},
+        "parameterValue": {"value": value},
+    }
+
+
+def _build_query_payload(
+    query: str, parameters: list[dict[str, Any]] | None = None
+) -> dict[str, Any]:
+    payload: dict[str, Any] = {
+        "query": query,
+        "useLegacySql": False,
+    }
+    if parameters:
+        payload["parameterMode"] = "NAMED"
+        payload["queryParameters"] = parameters
+    return payload
+
+
+def _build_billing_query() -> str:
+    table_ref = _build_billing_table_ref()
+    query_template = """
         SELECT
             DATE(usage_start_time) AS day,
             service.description AS gcp_service,
@@ -279,19 +328,17 @@ def _build_billing_query(day: dt.date) -> str:
                 )
             ) AS credits_usd
         FROM {table_ref}
-        WHERE DATE(usage_start_time) = '{day.isoformat()}'
-          AND billing_account_id = '{settings.gcp_billing_account_id}'
+        WHERE DATE(usage_start_time) = @target_day
+          AND billing_account_id = @billing_account_id
         GROUP BY day, gcp_service, sku, project_id
         ORDER BY cost_usd DESC
-    """.strip()
+    """
+    return query_template.format(table_ref=table_ref).strip()
 
 
-def _build_billing_range_query(start: dt.date, end: dt.date) -> str:
-    table_ref = (
-        f"`{settings.gcp_billing_project_id}.{settings.gcp_billing_dataset}."
-        f"{settings.gcp_billing_table}`"
-    )
-    return f"""
+def _build_billing_range_query() -> str:
+    table_ref = _build_billing_table_ref()
+    query_template = """
         SELECT
             DATE(usage_start_time) AS day,
             service.description AS gcp_service,
@@ -305,34 +352,37 @@ def _build_billing_range_query(start: dt.date, end: dt.date) -> str:
                 )
             ) AS credits_usd
         FROM {table_ref}
-        WHERE DATE(usage_start_time) BETWEEN '{start.isoformat()}' AND '{end.isoformat()}'
-          AND billing_account_id = '{settings.gcp_billing_account_id}'
+        WHERE DATE(usage_start_time) BETWEEN @start_day AND @end_day
+          AND billing_account_id = @billing_account_id
         GROUP BY day, gcp_service, sku, project_id
         ORDER BY day, cost_usd DESC
-    """.strip()
+    """
+    return query_template.format(table_ref=table_ref).strip()
 
 
 async def _fetch_billing_partition_bounds(
     client: httpx.AsyncClient,
 ) -> tuple[dt.date | None, dt.date | None]:
     table_name = settings.gcp_billing_table
-    table_ref = (
-        f"`{settings.gcp_billing_project_id}.{settings.gcp_billing_dataset}."
-        "INFORMATION_SCHEMA.PARTITIONS`"
-    )
-    query = f"""
+    project_id = _validate_bq_project_id(settings.gcp_billing_project_id)
+    dataset = _validate_bq_identifier(settings.gcp_billing_dataset, "dataset")
+    table_ref = f"`{project_id}.{dataset}.INFORMATION_SCHEMA.PARTITIONS`"
+    query_template = """
         SELECT
             MIN(PARSE_DATE('%Y%m%d', partition_id)) AS min_day,
             MAX(PARSE_DATE('%Y%m%d', partition_id)) AS max_day
         FROM {table_ref}
-        WHERE table_name = '{table_name}'
+        WHERE table_name = @table_name
           AND partition_id NOT IN ('__NULL__', '')
-    """.strip()
+    """
+    query = query_template.format(table_ref=table_ref).strip()
+    payload = _build_query_payload(
+        query,
+        [
+            _query_param("table_name", "STRING", table_name),
+        ],
+    )
     url = _bigquery_url()
-    payload = {
-        "query": query,
-        "useLegacySql": False,
-    }
     token = await _resolve_gcp_token()
     headers = build_auth_headers(token, _quota_project())
     try:

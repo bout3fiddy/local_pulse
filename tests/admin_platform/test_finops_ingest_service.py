@@ -3,13 +3,18 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import httpx
 import pytest
 
 from apps.admin_platform.analytics_platform.repositories.finops_repository import OpenRouterUsageRow
-from apps.admin_platform.analytics_platform.services.finops_ingest_service import FinOpsIngestService
+from apps.admin_platform.analytics_platform.services.finops_ingest_service import (
+    FinOpsIngestService,
+    _fetch_billing_partition_bounds,
+)
 from apps.shared.settings import settings
 
 
@@ -171,3 +176,38 @@ async def test_finops_ingest_uses_openrouter_activity(monkeypatch: pytest.Monkey
     assert result.gcp_cost_rows == 1
     assert result.openrouter_usage_rows == 1
     assert result.finance_cost_rows == 2
+
+
+@pytest.mark.asyncio
+async def test_finops_partition_bounds_uses_query_parameters(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "gcp_billing_project_id", "billing-project")
+    monkeypatch.setattr(settings, "gcp_billing_dataset", "billing_dataset")
+    monkeypatch.setattr(settings, "gcp_billing_table", "billing_table")
+    monkeypatch.setattr(settings, "gcp_billing_access_token", "token")
+
+    captured_payload: dict[str, Any] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal captured_payload
+        captured_payload = json.loads(request.content.decode())
+        return httpx.Response(
+            200,
+            json={
+                "schema": {"fields": [{"name": "min_day"}, {"name": "max_day"}]},
+                "rows": [{"f": [{"v": "2026-01-01"}, {"v": "2026-01-02"}]}],
+            },
+        )
+
+    transport = httpx.MockTransport(handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        min_day, max_day = await _fetch_billing_partition_bounds(client)
+
+    assert captured_payload["parameterMode"] == "NAMED"
+    query_params = {param["name"]: param for param in captured_payload["queryParameters"]}
+    assert query_params["table_name"]["parameterValue"]["value"] == "billing_table"
+    assert "@table_name" in captured_payload["query"]
+    assert "billing_table" not in captured_payload["query"]
+    assert min_day == dt.date(2026, 1, 1)
+    assert max_day == dt.date(2026, 1, 2)

@@ -141,7 +141,7 @@ class TelemetryRollupRepository:
         return _parse_rowcount(status)
 
     async def upsert_session_rollups(self, start: dt.datetime, end: dt.datetime) -> int:
-        query = f"""
+        query = """
             WITH ordered AS (
                 SELECT
                     anon_id,
@@ -159,7 +159,7 @@ class TelemetryRollupRepository:
                 SELECT *,
                     CASE
                         WHEN prev_ts IS NULL THEN 1
-                        WHEN created_at - prev_ts > INTERVAL '{SESSION_GAP_MINUTES} minutes' THEN 1
+                        WHEN created_at - prev_ts > ($3::int * INTERVAL '1 minute') THEN 1
                         ELSE 0
                     END AS is_new_session
                 FROM ordered
@@ -237,7 +237,7 @@ class TelemetryRollupRepository:
                 updated_at = EXCLUDED.updated_at
         """
         async with self._pool.acquire() as conn:
-            status = await conn.execute(query, start, end)
+            status = await conn.execute(query, start, end, SESSION_GAP_MINUTES)
         return _parse_rowcount(status)
 
     async def upsert_user_day(self, start: dt.datetime, end: dt.datetime) -> int:
@@ -385,7 +385,7 @@ class TelemetryRollupRepository:
         return _parse_rowcount(status)
 
     async def upsert_search_quality(self, start: dt.datetime, end: dt.datetime) -> int:
-        query = f"""
+        query = """
             WITH searches AS (
                 SELECT
                     anon_id,
@@ -424,7 +424,7 @@ class TelemetryRollupRepository:
                             FROM views v
                             WHERE v.anon_id = s.anon_id
                               AND v.created_at >= s.created_at
-                              AND v.created_at <= s.created_at + INTERVAL '{SEARCH_VIEW_WINDOW_MINUTES} minutes'
+                              AND v.created_at <= s.created_at + ($3::int * INTERVAL '1 minute')
                         )
                     ) AS searches_with_view
                 FROM searches s
@@ -435,7 +435,7 @@ class TelemetryRollupRepository:
                     day,
                     COUNT(*) FILTER (
                         WHERE prev_ts IS NOT NULL
-                          AND created_at - prev_ts <= INTERVAL '{SEARCH_VIEW_WINDOW_MINUTES} minutes'
+                          AND created_at - prev_ts <= ($3::int * INTERVAL '1 minute')
                     ) AS repeat_searches,
                     COUNT(*) AS total_searches
                 FROM (
@@ -457,7 +457,7 @@ class TelemetryRollupRepository:
                 JOIN views v
                   ON v.anon_id = s.anon_id
                  AND v.created_at >= s.created_at
-                 AND v.created_at <= s.created_at + INTERVAL '{SEARCH_VIEW_WINDOW_MINUTES} minutes'
+                 AND v.created_at <= s.created_at + ($3::int * INTERVAL '1 minute')
                 GROUP BY s.day, s.anon_id, s.created_at
             ),
             p50 AS (
@@ -529,11 +529,11 @@ class TelemetryRollupRepository:
                 updated_at = EXCLUDED.updated_at
         """
         async with self._pool.acquire() as conn:
-            status = await conn.execute(query, start, end)
+            status = await conn.execute(query, start, end, SEARCH_VIEW_WINDOW_MINUTES)
         return _parse_rowcount(status)
 
     async def upsert_search_satisfaction(self, start: dt.datetime, end: dt.datetime) -> int:
-        query = f"""
+        query = """
             WITH searches AS (
                 SELECT
                     anon_id,
@@ -566,7 +566,7 @@ class TelemetryRollupRepository:
                             SELECT 1 FROM views v
                             WHERE v.anon_id = s.anon_id
                               AND v.created_at >= s.created_at
-                              AND v.created_at <= s.created_at + INTERVAL '{SEARCH_VIEW_WINDOW_MINUTES} minutes'
+                              AND v.created_at <= s.created_at + ($3::int * INTERVAL '1 minute')
                         ) THEN 1 ELSE 0
                     END AS view_score,
                     CASE
@@ -574,7 +574,7 @@ class TelemetryRollupRepository:
                             SELECT 1 FROM likes l
                             WHERE l.anon_id = s.anon_id
                               AND l.created_at >= s.created_at
-                              AND l.created_at <= s.created_at + INTERVAL '{SEARCH_VIEW_WINDOW_MINUTES} minutes'
+                              AND l.created_at <= s.created_at + ($3::int * INTERVAL '1 minute')
                         ) THEN 2 ELSE 0
                     END AS like_score
                 FROM searches s
@@ -626,7 +626,7 @@ class TelemetryRollupRepository:
                 updated_at = EXCLUDED.updated_at
         """
         async with self._pool.acquire() as conn:
-            status = await conn.execute(query, start, end)
+            status = await conn.execute(query, start, end, SEARCH_VIEW_WINDOW_MINUTES)
         return _parse_rowcount(status)
 
     async def upsert_content_daily(self, start: dt.datetime, end: dt.datetime) -> int:

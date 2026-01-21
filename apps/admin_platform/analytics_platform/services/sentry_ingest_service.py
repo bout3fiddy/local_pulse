@@ -96,8 +96,7 @@ class SentryIngestService:
         *,
         event_type: str,
     ) -> int:
-        start = dt.datetime.combine(day, dt.time.min, tzinfo=dt.timezone.utc)
-        end = start + dt.timedelta(days=1)
+        start, end = _day_bounds(day)
         url = _sentry_url(
             f"/projects/{settings.sentry_org_slug}/{settings.sentry_project_slug}/stats/"
         )
@@ -123,10 +122,12 @@ class SentryIngestService:
         project_id = await _fetch_project_id(client)
         if not project_id:
             return []
+        start, end = _day_bounds(day)
         url = _sentry_url(f"/organizations/{settings.sentry_org_slug}/issues/")
         params = {
             "project": project_id,
-            "statsPeriod": "1d",
+            "start": start.isoformat(),
+            "end": end.isoformat(),
             "sort": "freq",
             "limit": str(limit),
             "query": "",
@@ -182,6 +183,12 @@ def _sentry_url(path: str) -> str:
 def _auth_headers() -> dict[str, str]:
     token = settings.sentry_api_token or ""
     return {"Authorization": f"Bearer {token}"}
+
+
+def _day_bounds(day: dt.date) -> tuple[dt.datetime, dt.datetime]:
+    start = dt.datetime.combine(day, dt.time.min, tzinfo=dt.timezone.utc)
+    end = start + dt.timedelta(days=1)
+    return start, end
 
 
 def _is_placeholder(value: str | None) -> bool:

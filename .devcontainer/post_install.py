@@ -4,7 +4,8 @@ from __future__ import annotations
 import json
 import os
 import re
-import subprocess
+# devcontainer utility uses subprocess with fixed commands.
+import subprocess  # nosec B404
 import sys
 import shutil
 from pathlib import Path
@@ -78,7 +79,7 @@ def log(message: str) -> None:
 def run_git(
     args: list[str], cwd: Path, check: bool = False
 ) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
+    return subprocess.run(  # nosec
         ["git", "-C", str(cwd), *args],
         check=check,
         capture_output=True,
@@ -87,7 +88,7 @@ def run_git(
 
 
 def run_sudo(args: list[str]) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
+    return subprocess.run(  # nosec
         ["sudo", *args],
         check=False,
         capture_output=True,
@@ -366,7 +367,7 @@ def ensure_uv_tools() -> None:
         log("uv not found; skipping uv tool install")
         return
     log(f"installing uv tools: {', '.join(missing)}")
-    result = subprocess.run(
+    result = subprocess.run(  # nosec
         ["uv", "tool", "install", *missing],
         check=False,
         capture_output=True,
