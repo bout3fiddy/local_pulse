@@ -404,7 +404,7 @@ async def upload_poster(
     Requires Supabase authentication. Non-admin users are limited to a maximum
     number of uploads; admin allowlist users can upload without limits.
 
-    Stage 1 Pipeline: SSCD Dedupe → QR Decode → Store (no vision)
+    Stage 1 Pipeline: SSCD Dedupe → Store (no vision)
 
     - **Authorization**: Bearer <supabase_jwt_token>
     - **file**: Primary media file (JPEG, PNG, WebP, or MP4)

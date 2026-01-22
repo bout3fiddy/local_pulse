@@ -1,6 +1,7 @@
 """Authentication utilities for FastAPI services."""
 
 import logging
+import os
 from typing import Any
 
 from fastapi import Header, HTTPException
@@ -73,6 +74,8 @@ def get_gcp_identity_token(audience: str) -> str | None:
     @param audience: Target service URL (e.g., model service URL)
     @return: Identity token or None if not in Cloud Run
     """
+    if os.getenv("K_SERVICE") is None:
+        return None
     try:
         default()
         request = Request()

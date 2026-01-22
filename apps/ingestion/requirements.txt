@@ -37,5 +37,5 @@ supabase>=2.0.0,<3.0.0
 sentry-sdk[fastapi]>=1.40.0,<3.0.0
 
 # Note: torch/torchvision REMOVED - ML processing moved to model_service
-# Note: qreader/opencv REMOVED - QR detection moved to model_service
+# Note: QR decoding removed from ingestion pipeline
 # Note: google-cloud-storage REMOVED - using Supabase Storage instead

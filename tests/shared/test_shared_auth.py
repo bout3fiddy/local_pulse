@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -21,6 +22,7 @@ def test_get_gcp_identity_token_returns_token() -> None:
     token_value = "token-value"
 
     with (
+        patch.dict(os.environ, {"K_SERVICE": "test-service"}, clear=False),
         patch("apps.shared.auth.default", return_value=(None, None)),
         patch("apps.shared.auth.id_token.fetch_id_token", return_value=token_value) as mock_fetch,
     ):

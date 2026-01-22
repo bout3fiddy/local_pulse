@@ -42,7 +42,6 @@ Local Pulse uses a multi-stage pipeline architecture with clear separation betwe
 
 **Ingestion Service** (`apps/ingestion`)
 - SSCD deduplication with visual similarity detection
-- QR code decoding for event URLs
 - Poster storage to GCS
 - Triggers downstream enrichment
 
@@ -52,7 +51,7 @@ Local Pulse uses a multi-stage pipeline architecture with clear separation betwe
 - Endpoints: `/embed`, `/health`
 
 **Enrichment Service** (`apps/enrichment`)
-- Website scraping from QR codes
+- Website scraping from provided URLs
 - Smart query generation with context
 - Multi-provider API enrichment (Spotify, Google Places, Google KG)
 - LLM-based relevance filtering and consolidation
@@ -181,7 +180,7 @@ Image Upload (API)
         |
         v
 +---------------------------+
-|  Stage 1: Ingestion       |  SSCD deduplication, QR decode
+|  Stage 1: Ingestion       |  SSCD deduplication
 |  (Cloud Run)              |  Store in GCS, save to DB
 |  Status: pending          |
 +------------+--------------+
@@ -547,7 +546,7 @@ local_pulse/
 │   │   ├── main.py             # FastAPI application entry point
 │   │   ├── api/                # Web layer (routes, models, dependencies)
 │   │   ├── core/               # Business logic (pipeline, database, storage)
-│   │   └── extractors/         # SSCD deduplication, QR decoding
+│   │   └── extractors/         # Stage 1 helpers
 │   │
 │   ├── model_service/          # ML Embedding Service (Cloud Run)
 │   │   ├── main.py             # FastAPI entry point

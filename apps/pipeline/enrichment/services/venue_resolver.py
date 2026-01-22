@@ -217,7 +217,7 @@ class VenueResolver:
 
         @param poster_text: Extracted poster text
         @param user_urls: List of user-provided URLs
-        @param website_url: QR-detected website URL
+        @param website_url: Website URL to consider for fallback
         @param location_hint: User-provided location hint
         @return: Venue entity dict or None
         """

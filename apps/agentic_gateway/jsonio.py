@@ -1,0 +1,37 @@
+from __future__ import annotations
+
+import json
+import sys
+from datetime import date, datetime
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+
+def _json_default(value: Any) -> Any:
+    if isinstance(value, (datetime, date)):
+        return value.isoformat()
+    if isinstance(value, Decimal):
+        return float(value)
+    return str(value)
+
+
+def json_dumps(data: Any, *, indent: int | None = 2) -> str:
+    return json.dumps(data, ensure_ascii=False, indent=indent, default=_json_default)
+
+
+def print_json(data: Any, *, indent: int | None = 2) -> None:
+    sys.stdout.write(json_dumps(data, indent=indent))
+    sys.stdout.write("\n")
+
+
+def read_json_file(path: str | Path) -> Any:
+    p = Path(path)
+    return json.loads(p.read_text(encoding="utf-8"))
+
+
+def read_json_stdin() -> Any:
+    raw = sys.stdin.read()
+    if not raw.strip():
+        raise ValueError("stdin is empty")
+    return json.loads(raw)

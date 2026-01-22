@@ -12,8 +12,8 @@ Purpose:
     - Preview Card data (NO entity descriptions - that's Stage 3)
 
 Architecture:
-    1. Load poster metadata (user_url, qr_url, location_hint, extra_context)
-    2. Build Context Doc from websites (user URL + QR URL)
+    1. Load poster metadata (user_url, location_hint, extra_context)
+    2. Build Context Doc from websites (user URL + website URL)
     3. Run vision analysis with Context Doc in prompt
     4. Infer location dynamically (NO hardcoded city lists)
     5. Store venue entity without external provider lookup
@@ -255,7 +255,7 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         # Step 2: Scrape website content from URLs
         scrape_result = await self._scrape_website_content(
             user_urls=user_urls,
-            qr_url=metadata.get("website_url"),
+            website_url=metadata.get("website_url"),
             poster_id=poster_id,
             run_id=run_id,
             stage=stage,
@@ -364,7 +364,7 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
             logger.info(f"   User URLs ({len(user_urls)}): {', '.join(user_urls)}")
         else:
             logger.info("   User URLs: None")
-        logger.info(f"   QR URL: {metadata.get('website_url', 'None')}")
+        logger.info(f"   Website URL: {metadata.get('website_url', 'None')}")
         logger.info(f"   Location hint: {metadata.get('location_hint', 'None')}")
 
         return metadata
@@ -532,7 +532,7 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
     async def _scrape_website_content(
         self,
         user_urls: list[str] | None,
-        qr_url: str | None,
+        website_url: str | None,
         poster_id: str | None = None,
         run_id: str | None = None,
         stage: str | None = None,
@@ -551,8 +551,8 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
                 if url and url.strip():
                     all_urls.append(url.strip())
 
-        if qr_url and qr_url.strip():
-            all_urls.append(qr_url.strip())
+        if website_url and website_url.strip():
+            all_urls.append(website_url.strip())
 
         if not all_urls:
             return ScrapeBatchResult(summary="", structured_content="", urls=[], used_llm=False)
@@ -604,7 +604,7 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
             logger.info("🔁 Retrying scrape with vision-derived poster text")
             retry_scrape = await self._scrape_website_content(
                 user_urls=user_urls,
-                qr_url=metadata.get("website_url"),
+                website_url=metadata.get("website_url"),
                 poster_id=poster_id,
                 run_id=run_id,
                 stage=stage,

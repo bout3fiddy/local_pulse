@@ -19,7 +19,7 @@ Defaults:
 - PROJECT_ID: localpulse-469114
 - REGION: europe-west1
 - REGISTRY: europe-west1-docker.pkg.dev/${PROJECT_ID}/localpulse
-- BASE_IMAGE: ${REGISTRY}/base:python-3.11
+- BASE_IMAGE: ${REGISTRY}/base:python-3.14
 - SITE_URL: https://localpulse.nl
 - GCS_BUCKET_NAME: localpulse-posters
 - SUPABASE_STORAGE_BUCKET: posters
@@ -73,8 +73,8 @@ Service accounts (per-service, with fallback to default compute SA if missing):
 ### Base Image
 - Dockerfile: `deploy/Dockerfile.base`
 - Build script: `deploy/base.sh`
-- Tag: ${REGISTRY}/base:python-3.11
-- Purpose: shared Python 3.11 image with common libs for frontend/ingestion/enrichment
+- Tag: ${REGISTRY}/base:python-3.14
+- Purpose: shared Python 3.14 image with common libs for frontend/ingestion/enrichment
 
 ### Service Images
 - Frontend: `deploy/Dockerfile.frontend` (inherits base)
@@ -82,7 +82,6 @@ Service accounts (per-service, with fallback to default compute SA if missing):
 - Ingestion: `deploy/Dockerfile.ingestion` (inherits base)
 - Enrichment: `deploy/Dockerfile.enrichment` (inherits base)
 - Model service: `deploy/Dockerfile.model_service` (separate multi-stage build with ML deps)
-- Optional/experimental: `deploy/Dockerfile.frontend.distroless` (distroless variant, Python 3.11). Not recommended for default deploys; use standard frontend image for easier debugging/log access.
 
 All service images are built with `docker buildx --platform linux/amd64`, labeled `localpulse.deploy=true` (configurable via `DOCKER_DEPLOY_LABEL`), and pushed to Artifact Registry.
 

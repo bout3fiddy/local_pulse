@@ -4,7 +4,7 @@
 # Build: docker buildx build -f deploy/Dockerfile.enrichment .
 # Requires: Base image must be built first (./deploy/base.sh)
 
-ARG BASE_IMAGE=gcr.io/localpulse-469114/base:python-3.11
+ARG BASE_IMAGE=gcr.io/localpulse-469114/base:python-3.14
 FROM ${BASE_IMAGE}
 
 # Install enrichment-specific Python dependencies

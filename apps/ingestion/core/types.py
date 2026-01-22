@@ -28,7 +28,6 @@ class ProcessingResult:
     duplicate_similarity: float | None = None
     existing_event_url: str | None = None
     processing_time: float = 0.0
-    qr_url: str | None = None
     event_title: str | None = None
     venue_name: str | None = None
     vision_completed: bool = False

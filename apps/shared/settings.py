@@ -873,12 +873,6 @@ class Settings(BaseSettings):
         gt=0,
         validation_alias="MODEL_SERVICE_TIMEOUT",
     )
-    qr_decode_timeout_seconds: float = Field(
-        30.0,
-        description="QR decode timeout in seconds (>0).",
-        gt=0,
-        validation_alias="QR_DECODE_TIMEOUT",
-    )
 
     # ---------------------------------------------------------------------
     # Locale and misc defaults

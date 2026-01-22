@@ -1,5 +1,5 @@
 # Model Service Dependencies
-# Heavy ML processing with MobileNetV3 Large + QR Detection
+# Heavy ML processing with MobileNetV3 Large (embeddings)
 
 # Core Python packages
 numpy>=1.24.3,<2.0.0
@@ -18,10 +18,6 @@ google-cloud-secret-manager>=2.16.0,<3.0.0
 # Machine Learning - MobileNetV3 Large for embeddings
 torch==2.6.0
 torchvision==0.21.0
-
-# QR Code detection (QReader uses YOLOv8 + pyzbar)
-qreader>=3.16
-opencv-python-headless>=4.8.1,<5.0.0
 
 # Database (PostgreSQL async driver + pgvector)
 asyncpg>=0.30.0,<1.0.0

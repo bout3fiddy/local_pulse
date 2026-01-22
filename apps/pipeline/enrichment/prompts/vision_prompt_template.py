@@ -273,7 +273,7 @@ Guidelines:
 
 Common event types if creating new:
   * "music" - Concerts, festivals, band names, music venues, musical instruments
-  * "activism" - Protests, demonstrations, political messaging, QR codes, activist organizations
+  * "activism" - Protests, demonstrations, political messaging, activist organizations
   * "art" - Exhibitions, galleries, artist names, illustration markets, art fairs, visual art, design markets
   * "educational" - Workshops, seminars, talks, classes, lectures
   * "general" - If unclear or doesn't fit above categories
@@ -330,13 +330,11 @@ CRITICAL: DO NOT extract these as entities (metadata only):
 - Prices, costs
 - Website URLs, emails, phone numbers
 
-QR CODE AND WEBSITE DETECTION:
-- Look carefully for QR code patterns (black and white square grids, typically in corners or bottom of poster)
-- If QR code is visible, READ and DECODE it to extract the full URL
-- If explicit URL found in poster text (without QR), extract it directly
+WEBSITE DETECTION:
+- If explicit URL found in poster text, extract it directly
 - Return the URL in website.url field
-- Set source to "qr_code" if from QR code, "poster_text" if from visible text
-- If no QR code and no URL visible, leave both url and source as empty strings
+- Set source to "poster_text" if found in visible text
+- If no URL visible, leave both url and source as empty strings
 
 CONTENT MODERATION (CRITICAL):
 Evaluate if this poster promotes content that should be rejected:

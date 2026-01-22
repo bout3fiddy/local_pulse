@@ -1,12 +1,12 @@
 """
-Sophisticated Website Scraper - QR URL and Entity Website Scraping
+Sophisticated Website Scraper - Website and Entity Scraping
 
 Purpose:
     Advanced website scraping with URL shortener handling, dead link recovery,
     and LLM-based content synthesis for event context enrichment.
 
     Used by:
-    - detection_vision_worker: Scrape QR-detected websites
+    - detection_vision_worker: Scrape poster-linked websites
     - enrichment providers: Scrape entity-specific websites
 
 Critical Features:
@@ -134,7 +134,7 @@ async def scrape_and_synthesize_websites(
     This is the preferred entry point for batched URL processing.
     Reduces LLM calls from N to 1 for N URLs (significant cost savings).
 
-    @param urls: List of website URLs to scrape (user URLs + QR URL)
+    @param urls: List of website URLs to scrape (user URLs + website URL)
     @type urls: List[str]
     @param api_key: OpenRouter API key for LLM synthesis
     @type api_key: str

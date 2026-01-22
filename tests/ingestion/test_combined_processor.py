@@ -51,9 +51,6 @@ def processor(mock_config: MagicMock, mock_storage_backend: MagicMock) -> Combin
     enrichment_trigger = MagicMock()
     enrichment_trigger.trigger = AsyncMock()
 
-    qr_decoder = MagicMock()
-    qr_decoder.decode = AsyncMock()
-
     return CombinedProcessor(
         db_pool=MagicMock(),
         config=mock_config,
@@ -63,7 +60,6 @@ def processor(mock_config: MagicMock, mock_storage_backend: MagicMock) -> Combin
         storage_writer=storage_writer,
         poster_repository=poster_repository,
         enrichment_trigger=enrichment_trigger,
-        qr_decoder=qr_decoder,
     )
 
 
@@ -84,7 +80,6 @@ async def test_process_image_success(processor: CombinedProcessor, sample_model_
     processor.embedding_service.fetch_embedding.return_value = sample_model_result
     processor.duplicate_checker.find_best_match.return_value = None
     processor.storage_writer.store.return_value = "https://storage.example.com/poster.jpg"
-    processor.qr_decoder.decode.return_value = "https://qr.example.com"
     processor.poster_repository.insert_poster.return_value = InsertPosterResult(
         poster_id="poster-123",
         status="pending",
@@ -98,7 +93,6 @@ async def test_process_image_success(processor: CombinedProcessor, sample_model_
     assert result.accepted is True
     assert result.poster_id == "poster-123"
     assert result.is_duplicate is False
-    assert result.qr_url == "https://qr.example.com"
     assert "success" in result.message.lower()
 
 
@@ -166,7 +160,6 @@ async def test_process_image_enrichment_failure_deletes_poster(
     processor.embedding_service.fetch_embedding.return_value = sample_model_result
     processor.duplicate_checker.find_best_match.return_value = None
     processor.storage_writer.store.return_value = "https://storage.example.com/poster.jpg"
-    processor.qr_decoder.decode.return_value = None
     processor.poster_repository.insert_poster.return_value = InsertPosterResult(
         poster_id="poster-123",
         status="pending",
@@ -193,7 +186,6 @@ async def test_process_image_skips_enrichment_on_hash_duplicate(
     processor.embedding_service.fetch_embedding.return_value = sample_model_result
     processor.duplicate_checker.find_best_match.return_value = None
     processor.storage_writer.store.return_value = "https://storage.example.com/poster.jpg"
-    processor.qr_decoder.decode.return_value = None
     processor.poster_repository.insert_poster.return_value = InsertPosterResult(
         poster_id="poster-123",
         status="compiled",
@@ -215,7 +207,6 @@ def test_get_stats_returns_copy(processor: CombinedProcessor) -> None:
         "total_processed": 5,
         "accepted": 3,
         "duplicates_found": 1,
-        "qr_detected": 2,
     }
 
     stats = processor.get_stats()

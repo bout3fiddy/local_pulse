@@ -1,6 +1,6 @@
 # Enrichment Worker Dependencies
 # Core dependencies for poster enrichment pipeline
-# NOTE: Image processing (opencv, imagehash) belongs in ingestion service, NOT here
+# NOTE: Image processing (opencv, imagehash) is not used in this service
 
 # Core Python packages
 pillow>=10.0.0,<11.0.0
@@ -41,7 +41,7 @@ google-api-python-client>=2.100.0,<3.0.0
 tavily-python>=0.7.12,<1.0.0
 
 # Image processing: Only Pillow needed (declared above)
-# opencv-python-headless and imagehash belong in ingestion service, NOT here
+# opencv-python-headless and imagehash are intentionally not included here
 # pytesseract removed - using vision model for text extraction
 
 # Text processing
@@ -56,4 +56,4 @@ rich>=13.0.0,<14.0.0
 # Error tracking and monitoring
 sentry-sdk[fastapi]>=1.40.0,<3.0.0
 
-# QR code detection belongs in ingestion service, NOT here
+# QR code decoding is not part of this service

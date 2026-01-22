@@ -3,9 +3,9 @@
 # Model Service stays separate (heavy ML deps)
 #
 # Build: ./deploy/base.sh
-# Usage: FROM gcr.io/localpulse-469114/base:python-3.11
+# Usage: FROM gcr.io/localpulse-469114/base:python-3.14
 
-FROM python:3.11-slim
+FROM python:3.14-slim
 
 # Environment configuration
 ENV PYTHONDONTWRITEBYTECODE=1 \

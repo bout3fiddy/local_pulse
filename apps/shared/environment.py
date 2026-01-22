@@ -7,6 +7,7 @@ Eliminates duplicated _is_cloud_run() functions across the codebase.
 @summary: Environment detection utilities for Cloud Run and local development
 """
 
+import os
 from functools import lru_cache
 
 from apps.shared.settings import settings
@@ -23,7 +24,8 @@ def is_cloud_run() -> bool:
     @return: True if running in Cloud Run, False otherwise
     @rtype: bool
     """
-    return settings.is_cloud_run
+    # Avoid instantiating Settings (which can trigger secret lookups) for this check.
+    return os.getenv("K_SERVICE") is not None
 
 
 @lru_cache(maxsize=1)
