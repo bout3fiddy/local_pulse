@@ -199,3 +199,4 @@ session-*.md
 *.patch
 .agentic_runs/
 incoming/
+!apps/agentic_gateway/storage

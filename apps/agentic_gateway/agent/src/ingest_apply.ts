@@ -1,14 +1,9 @@
-import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 
 import { loadConfig } from './config.js';
 import { ensureDir, readJson, writeJson } from './lib/files.js';
+import { repoRoot } from './lib/repo_root.js';
 import { gatewayApplyPacket, gatewayCreatePoster } from './tools/gateway.js';
-
-function repoRoot(): string {
-  if (process.env.REPO_ROOT && process.env.REPO_ROOT.trim().length > 0) return process.env.REPO_ROOT.trim();
-  return resolve(fileURLToPath(new URL('../../../../', import.meta.url)));
-}
 
 function parseArgs(argv: string[]): {
   runId: string | null;
@@ -64,7 +59,7 @@ async function main() {
     process.exit(2);
   }
 
-  const cfg = loadConfig();
+  const cfg = loadConfig({ requireGemini: false });
   const root = repoRoot();
   const runRoot = join(root, cfg.runDirRoot);
   const runDir = join(runRoot, runId);
@@ -91,6 +86,7 @@ async function main() {
     uploadedBy: cfg.adminEmail,
     publish: false,
     forceNew: !!forceNew,
+    visionModel: cfg.geminiModel,
     databaseUrl: targetDb
   });
   await writeJson(join(runDir, '15_create_poster.json'), created);

@@ -9,9 +9,16 @@ from typing import Any
 from apps.pipeline.enrichment.extractors.soundcloud_extractor import SoundCloudExtractor
 from apps.pipeline.enrichment.extractors.spotify_extractor import SpotifyExtractor
 from apps.pipeline.enrichment.protocols import EnrichmentProviderRegistry
+from apps.pipeline.enrichment.services.entity_cache import EntityCache
 from apps.pipeline.enrichment.services.entity_enrichment_runner import EntityEnrichmentRunner
 from apps.pipeline.enrichment.services.entity_ranker import EntityRanker
 from apps.pipeline.enrichment.services.entity_validator import EntityValidator
+from apps.pipeline.enrichment.services.non_music_providers import (
+    EventPlatformEnrichmentProvider,
+    InstagramEnrichmentProvider,
+    WebsiteMetadataEnrichmentProvider,
+    WikipediaEnrichmentProvider,
+)
 from apps.pipeline.enrichment.services.soundcloud_provider import SoundCloudEnrichmentProvider
 from apps.pipeline.enrichment.services.spotify_provider import SpotifyEnrichmentProvider
 from apps.shared.constants import ENTITY_CACHE_TTL_DAYS
@@ -113,9 +120,10 @@ def _extract_event_context(
     return search_context, event_location, event_title, performers_list
 
 
-def build_provider_registry(allowed: set[str] | None = None) -> EnrichmentProviderRegistry:
+def build_provider_registry(
+    entity_validator: EntityValidator, allowed: set[str] | None = None
+) -> EnrichmentProviderRegistry:
     registry = EnrichmentProviderRegistry()
-    entity_validator = EntityValidator()
 
     allowed_lower = {p.lower() for p in allowed} if allowed is not None else None
 
@@ -152,6 +160,18 @@ def build_provider_registry(allowed: set[str] | None = None) -> EnrichmentProvid
             )
         )
 
+    if allowed_lower is None or "instagram" in allowed_lower:
+        registry.register(InstagramEnrichmentProvider())
+
+    if allowed_lower is None or "event_platform" in allowed_lower:
+        registry.register(EventPlatformEnrichmentProvider())
+
+    if allowed_lower is None or "website_metadata" in allowed_lower:
+        registry.register(WebsiteMetadataEnrichmentProvider())
+
+    if allowed_lower is None or "wikipedia" in allowed_lower:
+        registry.register(WikipediaEnrichmentProvider())
+
     return registry
 
 
@@ -164,6 +184,8 @@ async def enrich_entities_from_vision(
     max_entities: int | None = None,
     providers: set[str] | None = None,
     run_id: str | None = None,
+    use_db_cache: bool = False,
+    database_url: str | None = None,
 ) -> list[dict[str, Any]]:
     entities = _normalize_entities(vision.get("entities", []))
     if not entities:
@@ -173,12 +195,12 @@ async def enrich_entities_from_vision(
     resolved_location = location_hint or event_location
     resolved_region = region or "unknown"
 
-    registry = build_provider_registry(providers)
+    entity_validator = EntityValidator()
+    registry = build_provider_registry(entity_validator, providers)
     if not registry:
         logger.info("No enrichment providers configured - skipping entity enrichment")
         return []
 
-    entity_validator = EntityValidator()
     ranker = EntityRanker(entity_validator)
     top_entities = ranker.get_top_entities(
         entities,
@@ -191,20 +213,31 @@ async def enrich_entities_from_vision(
         return []
 
     cache = InMemoryEntityCache()
-    runner = EntityEnrichmentRunner(
-        entity_cache=cache,
-        entity_validator=entity_validator,
-        provider_registry=registry,
-    )
+    pool = None
+    try:
+        if use_db_cache:
+            from apps.agentic_gateway.storage.db import get_pool
 
-    enriched_entities, _, _ = await runner.enrich_entities(
-        top_entities,
-        region=resolved_region,
-        location_hint=resolved_location,
-        user_provided_urls=list(user_provided_urls) if user_provided_urls else None,
-        poster_id=None,
-        run_id=run_id,
-        stage="agentic_prepare",
-        search_context=search_context,
-    )
-    return enriched_entities
+            pool = await get_pool(database_url=database_url)
+            cache = EntityCache(pool, settings.entity_cache_ttl_days)
+
+        runner = EntityEnrichmentRunner(
+            entity_cache=cache,
+            entity_validator=entity_validator,
+            provider_registry=registry,
+        )
+
+        enriched_entities, _, _ = await runner.enrich_entities(
+            top_entities,
+            region=resolved_region,
+            location_hint=resolved_location,
+            user_provided_urls=list(user_provided_urls) if user_provided_urls else None,
+            poster_id=None,
+            run_id=run_id,
+            stage="agentic_prepare",
+            search_context=search_context,
+        )
+        return enriched_entities
+    finally:
+        if pool is not None:
+            await pool.close()

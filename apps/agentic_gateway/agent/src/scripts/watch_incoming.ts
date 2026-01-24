@@ -3,9 +3,9 @@ import { createHash } from 'node:crypto';
 import { existsSync, watch } from 'node:fs';
 import { mkdir, stat, writeFile } from 'node:fs/promises';
 import { basename, extname, isAbsolute, join, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { loadRootEnv } from '../lib/env.js';
+import { repoRoot } from '../lib/repo_root.js';
 
 type WatchConfig = {
   incomingDir: string;
@@ -16,12 +16,6 @@ type WatchConfig = {
 };
 
 const IMAGE_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.heic', '.heif', '.tif', '.tiff']);
-
-function repoRoot(): string {
-  const envRoot = process.env.REPO_ROOT?.trim();
-  if (envRoot) return envRoot;
-  return resolve(fileURLToPath(new URL('../../../../../', import.meta.url)));
-}
 
 function parseArgs(argv: string[], root: string): WatchConfig {
   let incomingDir = process.env.INCOMING_DIR?.trim() || 'incoming';

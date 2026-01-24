@@ -8,8 +8,9 @@ from pathlib import Path
 from typing import Any
 
 import aiofiles
+import asyncpg
 
-from apps.agentic_gateway.errors import ExternalToolError
+from apps.agentic_gateway.util.errors import ExternalToolError
 from apps.ingestion.core.duplicate_checker import DuplicateChecker
 from apps.ingestion.core.embedding_service import EmbeddingService, EmbeddingServiceConfig
 from apps.ingestion.core.poster_media_repository import PosterMediaInsert, PosterMediaRepository
@@ -56,14 +57,44 @@ def _try_get_image_dimensions(image_path: str) -> tuple[int | None, int | None]:
         return None, None
 
 
+async def _build_duplicate_result(
+    poster_repo: PosterRepository,
+    *,
+    existing_poster_id: str | None,
+    similarity: float | None,
+    similar_posters: list[dict[str, Any]] | None,
+    status: str | None,
+    qr_url: str | None = None,
+) -> CreatePosterResult:
+    poster_url = (
+        await poster_repo.get_public_url(existing_poster_id) if existing_poster_id else None
+    )
+    return CreatePosterResult(
+        poster_id=None,
+        duplicate=True,
+        existing_poster_id=existing_poster_id,
+        similarity=similarity,
+        poster_url=poster_url,
+        qr_url=qr_url,
+        similar_posters=similar_posters,
+        status=status,
+    )
+
+
 async def create_poster_from_image(
     *,
-    pool,
+    pool: asyncpg.Pool,
     image_path: str,
     uploaded_by: str,
     published: bool = False,
     similarity_threshold: float | None = None,
     force_new: bool = False,
+    user_provided_urls: list[str] | None = None,
+    location_hint: str | None = None,
+    venue_place_id: str | None = None,
+    extra_context: str | None = None,
+    ticketing_url: str | None = None,
+    vision_model: str | None = None,
 ) -> CreatePosterResult:
     """Create a poster row + primary poster_media entry *without* triggering enrichment.
 
@@ -78,11 +109,12 @@ async def create_poster_from_image(
     """
 
     start_time = time.time()
-    image_path = str(Path(image_path))
-    if not Path(image_path).exists():
+    image_path_obj = Path(image_path)
+    if not image_path_obj.exists():
         raise FileNotFoundError(f"Image not found: {image_path}")
 
-    async with aiofiles.open(image_path, "rb") as handle:
+    image_path = str(image_path_obj)
+    async with aiofiles.open(image_path_obj, "rb") as handle:
         image_bytes = await handle.read()
     content_hash = _sha256_hex(image_bytes)
 
@@ -116,14 +148,10 @@ async def create_poster_from_image(
             "Duplicate poster detected (agentic gateway) - skipping insert",
             extra={"existing_poster_id": match.poster_id, "similarity": match.similarity},
         )
-        poster_url = await poster_repo.get_public_url(match.poster_id)
-        return CreatePosterResult(
-            poster_id=None,
-            duplicate=True,
+        return await _build_duplicate_result(
+            poster_repo,
             existing_poster_id=match.poster_id,
             similarity=match.similarity,
-            poster_url=poster_url,
-            qr_url=None,
             similar_posters=model_result.similar_posters,
             status=None,
         )
@@ -136,29 +164,33 @@ async def create_poster_from_image(
     qr_url = None
 
     # 4) insert posters
-    metadata = IngestionMetadata(uploaded_by=uploaded_by)
+    metadata = IngestionMetadata(
+        user_provided_urls=user_provided_urls,
+        location_hint=location_hint,
+        venue_place_id=venue_place_id,
+        extra_context=extra_context,
+        ticketing_url=ticketing_url,
+        uploaded_by=uploaded_by,
+    )
     insert_result = await poster_repo.insert_poster(
         stored_path=stored_path,
         embedding=model_result.embedding,
         qr_url=qr_url,
         metadata=metadata,
         processing_time=time.time() - start_time,
-        vision_model="agentic_gateway",
+        vision_model=vision_model or "agentic_gateway",
         embedding_model=settings.model_name,
         published=published,
     )
 
     if insert_result.should_skip_enrichment and not force_new:
-        poster_url = await poster_repo.get_public_url(insert_result.poster_id)
-        return CreatePosterResult(
-            poster_id=None,
-            duplicate=True,
+        return await _build_duplicate_result(
+            poster_repo,
             existing_poster_id=insert_result.poster_id,
             similarity=None,
-            poster_url=poster_url,
-            qr_url=qr_url,
             similar_posters=model_result.similar_posters,
             status=insert_result.status,
+            qr_url=qr_url,
         )
 
     # 5) insert poster_media (only if new)

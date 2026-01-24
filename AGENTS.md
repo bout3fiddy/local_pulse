@@ -34,14 +34,22 @@
 - GA4 measurement ID is hardcoded in `apps/frontend/src/lib/ga4.ts` (`GA_TAG_ID`), not env-configurable.
 
 ## Agentic gateway (admin-only)
-- `apps/agentic_gateway/` contains a self-contained agentic ingestion path; entrypoint is `python -m apps.agentic_gateway.cli` (create-poster/apply/validate-pulse/scrape-url/get-bundle).
+- `apps/agentic_gateway/` contains a self-contained agentic ingestion path; entrypoint is `python -m apps.agentic_gateway.cli` (create-poster/apply/scrape-websites/build-context/update-context/validate-pulse/enrich-entities/event-types).
+- Agentic gateway Python code is organized as `gateway/` (ops + helpers), `storage/` (DB pools/stores), `models/` (schemas), and `util/` (shared helpers).
+- Schema changes in core ingestion/enrichment DB tables must be reflected in `apps/agentic_gateway/models/schemas.py` to keep agentic apply/create payloads aligned.
 - Local runner lives in `apps/agentic_gateway/agent` and runs `bun run ingest -- <poster.jpg>` with outputs under `.agentic_runs/<poster_id>`.
 - Approval-gated flow uses `bun run ingest:prepare -- <poster.jpg>` (Codex CLI orchestrates, no DB writes) and `bun run ingest:apply -- <run_id> --db local|prod`; `bun run watch:incoming` auto-prepares new files from `incoming/`.
 - `watch:incoming` auto-loads the repo root `.env` if present before spawning `ingest:prepare`.
 - Agentic prepare can call `python -m apps.agentic_gateway.cli enrich-entities` to add Spotify/SoundCloud data without DB writes.
+- Agentic CLI supports optional metadata flags: `--user-urls`, `--location-hint`, `--extra-context`, `--ticketing-url`, `--venue-place-id` (both `bun run ingest` and `ingest:prepare`).
+- `python -m apps.agentic_gateway.cli enrich-entities` supports `--use-db-cache` to opt into DB-backed entity_cache when a database URL is available.
 - Codex CLI defaults for prepare: `CODEX_MODEL=gpt-5.2` and `CODEX_REASONING_EFFORT=low` (override via env).
 - Context docs can be built from `apps/pipeline/enrichment/context/context_document.py` using poster_text, vision_context, events, entities, and optional website/ticketing/event_page content inputs.
+- Static model-service only exposes `/embed` (no QR decode); ingestion pipeline sets `qr_url=None` in `apps/ingestion/core/combined_processor.py`.
+- Static pre-enrichment builds `context_document` via `scrape_and_synthesize_websites` (summary + structured_content) before vision analysis in `apps/pipeline/enrichment/pre_enrichment.py`.
+- Deep enrichment registers non-music providers by default (Instagram, EventPlatform, WebsiteMetadata, Wikipedia) plus Spotify/SoundCloud if credentials are set (`apps/pipeline/enrichment/deep_enrichment.py`).
+- Agentic gateway scraping is batch-only via `scrape-websites` to mirror static pre-enrichment behavior.
 
 ## Admin analytics auth
 - Admin analytics frontend auth state is managed in `apps/admin_platform/src/stores/adminAuth.ts` and pulls config from `/api/auth/config`.
-- Takopi integration notes live in `apps/agentic_gateway/takopi.md`; `/ingest` command definition is in `apps/agentic_gateway/claude_commands/ingest.md` (symlink into `.claude/commands/`).
+- Takopi integration notes live in `apps/agentic_gateway/docs/takopi.md`.

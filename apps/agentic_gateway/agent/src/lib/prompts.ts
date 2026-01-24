@@ -1,13 +1,6 @@
-import { execSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-
-function repoRoot(): string {
-  if (process.env.REPO_ROOT && process.env.REPO_ROOT.trim().length > 0) {
-    return process.env.REPO_ROOT.trim();
-  }
-  return execSync('git rev-parse --show-toplevel', { encoding: 'utf8' }).trim();
-}
+import { repoRoot } from './repo_root.js';
 
 export async function loadCompilerPrompt(): Promise<string> {
   const root = repoRoot();

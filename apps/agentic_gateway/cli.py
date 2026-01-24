@@ -6,7 +6,13 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from apps.agentic_gateway.jsonio import json_dumps, print_json, read_json_file, read_json_stdin
+from apps.agentic_gateway.util.jsonio import (
+    json_dumps,
+    parse_optional_string_list,
+    print_json,
+    read_json_file,
+    read_json_stdin,
+)
 
 
 def _parse_args(argv: list[str]) -> argparse.Namespace:
@@ -42,6 +48,36 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     p_create.add_argument(
         "--force-new", action="store_true", help="Force insert even if duplicate is detected"
     )
+    p_create.add_argument(
+        "--user-urls",
+        default=None,
+        help="Optional JSON file containing user-provided URLs or a comma-separated list",
+    )
+    p_create.add_argument(
+        "--location-hint",
+        default=None,
+        help="Optional location hint for venue/region derivation",
+    )
+    p_create.add_argument(
+        "--venue-place-id",
+        default=None,
+        help="Optional Google Places place_id (used for venue_data)",
+    )
+    p_create.add_argument(
+        "--extra-context",
+        default=None,
+        help="Optional extra context to store on the poster",
+    )
+    p_create.add_argument(
+        "--ticketing-url",
+        default=None,
+        help="Optional ticketing URL to store on the poster",
+    )
+    p_create.add_argument(
+        "--vision-model",
+        default=None,
+        help="Optional vision model label to store on posters.vision_model",
+    )
 
     # apply
     p_apply = sub.add_parser("apply", help="Apply an AgenticPacket JSON to the DB")
@@ -49,15 +85,32 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     g.add_argument("--packet", help="Path to AgenticPacket JSON")
     g.add_argument("--stdin", action="store_true", help="Read AgenticPacket JSON from stdin")
 
-    # get-bundle
-    p_get = sub.add_parser(
-        "get-bundle", help="Dump posters + poster_media + vision + events + entities"
+    # scrape-websites
+    p_scrape_batch = sub.add_parser(
+        "scrape-websites", help="Batch scrape URLs and synthesize context content"
     )
-    p_get.add_argument("--poster-id", required=True)
+    p_scrape_batch.add_argument(
+        "--urls",
+        required=True,
+        help="JSON file containing a list of URLs, or a comma-separated string",
+    )
+    p_scrape_batch.add_argument("--poster-text", default=None, help="Optional poster text")
+    p_scrape_batch.add_argument("--poster-id", default=None, help="Optional poster ID for tracking")
+    p_scrape_batch.add_argument("--run-id", default=None, help="Optional run ID for tracking")
+    p_scrape_batch.add_argument("--stage", default=None, help="Optional stage label")
 
-    # scrape-url
-    p_scrape = sub.add_parser("scrape-url", help="Fetch + extract a URL deterministically")
-    p_scrape.add_argument("--url", required=True)
+    # update-context
+    p_update = sub.add_parser(
+        "update-context", help="Append enrichment sections to a context document"
+    )
+    g3 = p_update.add_mutually_exclusive_group(required=True)
+    g3.add_argument("--context", help="Context document as a literal string")
+    g3.add_argument("--context-file", help="Path to context document markdown file")
+    p_update.add_argument("--entities", required=True, help="Path to enriched entities JSON")
+    p_update.add_argument("--out", default=None, help="Write updated context document to file")
+
+    # event-types
+    sub.add_parser("event-types", help="List known event types from vision_analysis")
 
     # validate-pulse
     p_val = sub.add_parser(
@@ -88,6 +141,11 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
         default=None,
         help="Comma-separated provider list (spotify,soundcloud) or 'none'",
     )
+    p_enrich.add_argument(
+        "--use-db-cache",
+        action="store_true",
+        help="Use DB-backed entity_cache (apply-mode parity; requires database URL)",
+    )
     p_enrich.add_argument("--run-id", default=None, help="Optional run identifier for logging")
     p_enrich.add_argument("--out", default=None, help="Write JSON output to file")
 
@@ -95,11 +153,13 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
 
 
 async def _cmd_create(args: argparse.Namespace) -> None:
-    from apps.agentic_gateway.create_poster import create_poster_from_image
-    from apps.agentic_gateway.db import get_pool
+    from apps.agentic_gateway.gateway.create_poster import create_poster_from_image
+    from apps.agentic_gateway.storage.db import get_pool
 
     pool = await get_pool(database_url=args.database_url)
     try:
+        user_urls = parse_optional_string_list(args.user_urls)
+
         result = await create_poster_from_image(
             pool=pool,
             image_path=args.image,
@@ -107,6 +167,12 @@ async def _cmd_create(args: argparse.Namespace) -> None:
             published=bool(args.published),
             similarity_threshold=args.similarity_threshold,
             force_new=bool(args.force_new),
+            user_provided_urls=user_urls,
+            location_hint=args.location_hint,
+            venue_place_id=args.venue_place_id,
+            extra_context=args.extra_context,
+            ticketing_url=args.ticketing_url,
+            vision_model=args.vision_model,
         )
         print_json(
             {
@@ -125,9 +191,9 @@ async def _cmd_create(args: argparse.Namespace) -> None:
 
 
 async def _cmd_apply(args: argparse.Namespace) -> None:
-    from apps.agentic_gateway.apply_packet import apply_agentic_packet
-    from apps.agentic_gateway.db import get_pool
-    from apps.agentic_gateway.schemas import AgenticPacket
+    from apps.agentic_gateway.gateway.apply_packet import apply_agentic_packet
+    from apps.agentic_gateway.models.schemas import AgenticPacket
+    from apps.agentic_gateway.storage.db import get_pool
 
     payload = read_json_stdin() if args.stdin else read_json_file(args.packet)
     packet = AgenticPacket.model_validate(payload)
@@ -140,27 +206,23 @@ async def _cmd_apply(args: argparse.Namespace) -> None:
         await pool.close()
 
 
-async def _cmd_get_bundle(args: argparse.Namespace) -> None:
-    from apps.agentic_gateway.db import get_pool
-    from apps.agentic_gateway.read_bundle import read_poster_bundle
+async def _cmd_scrape_websites(args: argparse.Namespace) -> None:
+    from apps.agentic_gateway.gateway.scrape_websites import scrape_websites
 
-    pool = await get_pool(database_url=args.database_url)
-    try:
-        bundle = await read_poster_bundle(pool, poster_id=args.poster_id)
-        print_json(bundle)
-    finally:
-        await pool.close()
+    urls = parse_optional_string_list(args.urls) or []
 
-
-async def _cmd_scrape_url(args: argparse.Namespace) -> None:
-    from apps.agentic_gateway.scrape_url import scrape_url
-
-    result = await scrape_url(args.url)
+    result = await scrape_websites(
+        urls,
+        poster_text=args.poster_text,
+        poster_id=args.poster_id,
+        run_id=args.run_id,
+        stage=args.stage,
+    )
     print_json(result)
 
 
 def _cmd_validate_pulse(args: argparse.Namespace) -> None:
-    from apps.agentic_gateway.validate_pulse import validate_pulse_script
+    from apps.agentic_gateway.gateway.validate_pulse import validate_pulse_script
 
     script = args.script
     if args.script_file:
@@ -178,18 +240,36 @@ def _cmd_validate_pulse(args: argparse.Namespace) -> None:
 
 
 def _cmd_build_context(args: argparse.Namespace) -> None:
-    from apps.agentic_gateway.context_doc import build_context_doc_from_inputs
+    from apps.agentic_gateway.gateway.context_doc import build_context_doc_from_inputs
 
     payload: dict[str, Any] = read_json_file(args.input)
     doc = build_context_doc_from_inputs(**payload)
     print_json({"context_document": doc})
 
 
+async def _cmd_update_context(args: argparse.Namespace) -> None:
+    from apps.agentic_gateway.gateway.context_doc import update_context_doc_with_enrichment_async
+
+    context_doc = args.context
+    if args.context_file:
+        context_doc = Path(args.context_file).read_text(encoding="utf-8")
+
+    entities_payload = read_json_file(args.entities)
+    entities = entities_payload if isinstance(entities_payload, list) else []
+
+    updated = await update_context_doc_with_enrichment_async(context_doc or "", entities)
+
+    if args.out:
+        Path(args.out).write_text(updated, encoding="utf-8")
+    else:
+        print_json({"context_document": updated})
+
+
 async def _cmd_enrich_entities(args: argparse.Namespace) -> None:
-    from apps.agentic_gateway.enrich_entities import enrich_entities_from_vision
+    from apps.agentic_gateway.gateway.enrich_entities import enrich_entities_from_vision
 
     vision_payload = read_json_file(args.vision)
-    urls_payload = read_json_file(args.urls) if args.urls else None
+    urls_payload = parse_optional_string_list(args.urls) if args.urls else None
 
     providers: set[str] | None = None
     if args.providers is not None:
@@ -201,18 +281,33 @@ async def _cmd_enrich_entities(args: argparse.Namespace) -> None:
 
     enriched = await enrich_entities_from_vision(
         vision_payload,
-        user_provided_urls=urls_payload if isinstance(urls_payload, list) else None,
+        user_provided_urls=urls_payload,
         region=args.region,
         location_hint=args.location_hint,
         max_entities=args.max_entities,
         providers=providers,
         run_id=args.run_id,
+        use_db_cache=bool(args.use_db_cache),
+        database_url=args.database_url,
     )
 
     if args.out:
         Path(args.out).write_text(json_dumps(enriched), encoding="utf-8")
     else:
         print_json(enriched)
+
+
+async def _cmd_event_types(args: argparse.Namespace) -> None:
+    from apps.agentic_gateway.storage.db import get_pool
+    from apps.pipeline.enrichment.services.vision_storage import VisionResultStorage
+
+    pool = await get_pool(database_url=args.database_url)
+    try:
+        storage = VisionResultStorage(pool)
+        types = await storage.get_existing_event_types()
+        print_json(types)
+    finally:
+        await pool.close()
 
 
 async def main_async(argv: list[str]) -> None:
@@ -224,11 +319,8 @@ async def main_async(argv: list[str]) -> None:
     if args.cmd == "apply":
         await _cmd_apply(args)
         return
-    if args.cmd == "get-bundle":
-        await _cmd_get_bundle(args)
-        return
-    if args.cmd == "scrape-url":
-        await _cmd_scrape_url(args)
+    if args.cmd == "scrape-websites":
+        await _cmd_scrape_websites(args)
         return
     if args.cmd == "validate-pulse":
         _cmd_validate_pulse(args)
@@ -236,8 +328,14 @@ async def main_async(argv: list[str]) -> None:
     if args.cmd == "build-context":
         _cmd_build_context(args)
         return
+    if args.cmd == "update-context":
+        await _cmd_update_context(args)
+        return
     if args.cmd == "enrich-entities":
         await _cmd_enrich_entities(args)
+        return
+    if args.cmd == "event-types":
+        await _cmd_event_types(args)
         return
     raise SystemExit(f"Unknown command: {args.cmd}")
 

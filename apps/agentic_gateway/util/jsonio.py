@@ -35,3 +35,17 @@ def read_json_stdin() -> Any:
     if not raw.strip():
         raise ValueError("stdin is empty")
     return json.loads(raw)
+
+
+def parse_optional_string_list(value: str | Path | None) -> list[str] | None:
+    if value is None:
+        return None
+    if isinstance(value, Path) or Path(value).exists():
+        payload = read_json_file(value)
+        if isinstance(payload, list):
+            items = [str(item).strip() for item in payload if str(item).strip()]
+            return items if items else None
+        return None
+    raw = str(value)
+    items = [part.strip() for part in raw.split(",") if part.strip()]
+    return items if items else None
