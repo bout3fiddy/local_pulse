@@ -1,11 +1,11 @@
-import { execSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { loadConfig } from './config.js';
 import { ensureDir, writeJson } from './lib/files.js';
 import { makeClaudeModel } from './lib/llm.js';
-import { gatewayApplyPacket, gatewayCreatePoster, gatewayMoondreamExtract, gatewayScrapeUrl, gatewayValidatePulse } from './tools/gateway.js';
+import { gatewayApplyPacket, gatewayCreatePoster, gatewayScrapeUrl, gatewayValidatePulse } from './tools/gateway.js';
 import { runVisionNormalizer } from './subagents/vision.js';
 import { selectEventPage } from './subagents/event_page.js';
 import { resolveVenue } from './subagents/venue.js';
@@ -15,19 +15,7 @@ import { fixPulseScript } from './subagents/fix_pulse.js';
 
 function repoRoot(): string {
   if (process.env.REPO_ROOT && process.env.REPO_ROOT.trim().length > 0) return process.env.REPO_ROOT.trim();
-  return execSync('git rev-parse --show-toplevel', { encoding: 'utf8' }).trim();
-}
-
-function uniq<T>(arr: T[]): T[] {
-  const seen = new Set<string>();
-  const out: T[] = [];
-  for (const a of arr) {
-    const k = JSON.stringify(a);
-    if (seen.has(k)) continue;
-    seen.add(k);
-    out.push(a);
-  }
-  return out;
+  return resolve(fileURLToPath(new URL('../../../../', import.meta.url)));
 }
 
 function uniqUrls(urls: Array<string | null | undefined>): string[] {
@@ -65,27 +53,32 @@ function inferRegion(venueAddress?: string | null, cityHint?: string | null): st
   return process.env.DEFAULT_REGION?.trim() || 'unknown';
 }
 
-function pickSignals(vision: any, moondream: any) {
+function pickSignals(vision: any) {
   const firstEvent = Array.isArray(vision?.events) ? vision.events[0] : undefined;
-  const answers = moondream?.answers ?? {};
-  const eventTitle = firstEvent?.title || answers?.title || undefined;
-  const venueName = firstEvent?.location || answers?.venue || undefined;
+  const eventTitle = firstEvent?.title || firstEvent?.name || undefined;
+  const venueName = firstEvent?.location || firstEvent?.venue || undefined;
   const cityHint =
-    typeof answers?.venue === 'string' && answers.venue.includes(',')
-      ? answers.venue.split(',').slice(-1)[0].trim()
+    typeof venueName === 'string' && venueName.includes(',')
+      ? venueName.split(',').slice(-1)[0].trim()
       : undefined;
   const city = cityHint || undefined;
   let performers = (firstEvent?.performers || []).map((x: any) => (typeof x === 'string' ? x : x?.name)).filter(Boolean);
-  if (performers.length === 0 && typeof answers?.lineup === 'string') {
-    performers = answers.lineup
-      .split(/,|\n/)
-      .map((p: string) => p.trim())
+  if (performers.length === 0 && Array.isArray(vision?.entities)) {
+    performers = vision.entities
+      .filter((e: any) => ['musical_performer', 'visual_artist'].includes(String(e?.entity_type)))
+      .map((e: any) => e?.name)
       .filter(Boolean);
   }
   const dateHints: string[] = [];
   if (firstEvent?.datetime) dateHints.push(String(firstEvent.datetime));
-  if (answers?.date_time) dateHints.push(String(answers.date_time));
+  if (Array.isArray(firstEvent?.datetimes)) dateHints.push(...firstEvent.datetimes.map((d: any) => String(d)));
   return { eventTitle, venueName, city, performers, dateHints };
+}
+
+function extractUrlsFromText(text?: string | null): string[] {
+  if (!text) return [];
+  const matches = text.match(/https?:\/\/[^\s)\]}>"']+/gi) ?? [];
+  return matches.map((u) => u.replace(/[.,;:)\]}>"'\n\r\t]+$/g, ''));
 }
 
 function parseArgs(argv: string[]): { imagePath: string | null; adminEmail?: string } {
@@ -161,41 +154,21 @@ async function main() {
     return;
   }
 
-  // STEP 2: Local vision/OCR with Moondream Station
-  const moondream = await gatewayMoondreamExtract({ imagePath, endpoint: cfg.moondreamEndpoint });
-  await writeJson(join(runDir, '01_moondream.json'), moondream);
-
-  // STEP 3: Quick scrape of website URL (if any)
-  const qrUrl: string | null = created.qr_url ?? null;
-  let qrScrape: any | null = null;
-  if (qrUrl) {
-    try {
-      qrScrape = await gatewayScrapeUrl({ url: qrUrl });
-      await writeJson(join(runDir, '02_qr_scrape.json'), qrScrape);
-    } catch (e: any) {
-      await writeJson(join(runDir, '02_qr_scrape_error.json'), { error: String(e) });
-    }
-  }
-
-  // STEP 4: Normalize vision output into the expected JSON shape
+  // STEP 2: Normalize vision output from the poster image (Claude vision)
   const vision = await runVisionNormalizer({
     model,
-    inputs: {
-      moondream,
-      qrUrl,
-      scrapedSummaries: qrScrape?.excerpt ? [{ url: qrUrl, excerpt: qrScrape.excerpt }] : []
-    }
+    inputs: { imagePath }
   });
-  await writeJson(join(runDir, '03_vision_normalized.json'), vision);
+  await writeJson(join(runDir, '01_vision_normalized.json'), vision);
 
-  // STEP 5: Persist vision/events/entities early (so poster becomes editable as owner)
+  // STEP 3: Persist vision/events/entities early (so poster becomes editable as owner)
   const firstApplyPacket = {
     poster_id: posterId,
     actor_email: cfg.adminEmail,
     run_id: runId,
     mode: 'merge',
     vision: {
-      vision_model: 'moondream+claude',
+      vision_model: 'claude-vision',
       vision_result: vision,
       processing_time: 0.0,
       is_safe: vision.moderation?.is_safe ?? true,
@@ -206,36 +179,36 @@ async function main() {
     entities: vision.entities ?? [],
     notes: 'agentic-gateway: initial vision normalization'
   };
-  await writeJson(join(runDir, '04_apply_packet_initial.json'), firstApplyPacket);
+  await writeJson(join(runDir, '02_apply_packet_initial.json'), firstApplyPacket);
   const firstApplyRes = await gatewayApplyPacket({ packet: firstApplyPacket, runDir });
-  await writeJson(join(runDir, '05_apply_result_initial.json'), firstApplyRes);
+  await writeJson(join(runDir, '03_apply_result_initial.json'), firstApplyRes);
 
-  // STEP 6: Build candidate URLs for event page selection
-  const detectedUrls: string[] = Array.isArray(moondream?.urls) ? moondream.urls : [];
-  const candidateUrls = uniqUrls([
-    qrUrl,
-    ...detectedUrls,
-    ...(qrScrape?.extraction?.ticket_urls ?? [])
-  ]).slice(0, cfg.maxCandidateUrls);
+  // STEP 4: Build candidate URLs for event page selection
+  const detectedUrls = uniqUrls([
+    vision?.website?.url,
+    ...(vision?.website?.other_urls ?? []),
+    ...extractUrlsFromText(vision?.poster_text)
+  ]);
+  const candidateUrls = uniqUrls(detectedUrls).slice(0, cfg.maxCandidateUrls);
 
   // Optional search expansion via Tavily
   let tavilyUrls: string[] = [];
   if (cfg.tavilyApiKey) {
-    const signals = pickSignals(vision, moondream);
+    const signals = pickSignals(vision);
     const q = `${signals.eventTitle ?? ''} ${signals.venueName ?? ''} ${signals.city ?? ''} tickets`.trim();
     try {
       const { tavilySearch } = await import('./tools/tavily.js');
       const r = await tavilySearch(cfg.tavilyApiKey, q, { maxResults: 8, searchDepth: 'advanced', timeoutMs: 12_000 });
       tavilyUrls = (r.results ?? []).map((x: any) => x.url).filter(Boolean);
-      await writeJson(join(runDir, '06_tavily_event_search.json'), { query: q, response: r });
+      await writeJson(join(runDir, '04_tavily_event_search.json'), { query: q, response: r });
     } catch (e: any) {
-      await writeJson(join(runDir, '06_tavily_event_search_error.json'), { error: String(e) });
+      await writeJson(join(runDir, '04_tavily_event_search_error.json'), { error: String(e) });
     }
   }
 
   const allUrls = uniqUrls([...candidateUrls, ...tavilyUrls]).slice(0, cfg.maxScrapeUrls);
 
-  // STEP 7: Scrape candidate pages deterministically
+  // STEP 5: Scrape candidate pages deterministically
   const scrapedPages: any[] = [];
   for (let i = 0; i < allUrls.length; i += 1) {
     const u = allUrls[i];
@@ -243,30 +216,30 @@ async function main() {
     try {
       const s = await gatewayScrapeUrl({ url: u });
       scrapedPages.push(s);
-      await writeJson(join(runDir, `07_scrape_${idx}.json`), s);
+      await writeJson(join(runDir, `05_scrape_${idx}.json`), s);
     } catch (e: any) {
-      await writeJson(join(runDir, `07_scrape_error_${idx}.json`), { url: u, error: String(e) });
+      await writeJson(join(runDir, `05_scrape_error_${idx}.json`), { url: u, error: String(e) });
     }
   }
 
-  // STEP 8: Select canonical event page + ticketing
-  const signals = pickSignals(vision, moondream);
+  // STEP 6: Select canonical event page + ticketing
+  const signals = pickSignals(vision);
   const selection = await selectEventPage({
     model,
     candidates: scrapedPages.map((p) => ({ url: p.url, excerpt: p.excerpt, extraction: p.extraction })),
     signals
   });
-  await writeJson(join(runDir, '08_event_page_selection.json'), selection);
+  await writeJson(join(runDir, '06_event_page_selection.json'), selection);
 
-  // STEP 9: Resolve venue (prefer Places API)
+  // STEP 7: Resolve venue (prefer Places API)
   const venueData = await resolveVenue({
     googlePlacesApiKey: cfg.googlePlacesApiKey,
     venueName: signals.venueName,
     city: signals.city
   });
-  await writeJson(join(runDir, '09_venue.json'), venueData);
+  await writeJson(join(runDir, '07_venue.json'), venueData);
 
-  // STEP 10: Enrich entities
+  // STEP 8: Enrich entities
   const enrichedEntities = await enrichEntities({
     model,
     baseEntities: vision.entities ?? [],
@@ -274,28 +247,26 @@ async function main() {
     localeHint: signals.city ?? undefined,
     maxEntities: 12
   });
-  await writeJson(join(runDir, '10_enriched_entities.json'), enrichedEntities);
+  await writeJson(join(runDir, '08_enriched_entities.json'), enrichedEntities);
 
-  // STEP 11: Compile pulse script
+  // STEP 9: Compile pulse script
   const contextForCompiler = {
     poster_id: posterId,
-    qr_url: qrUrl,
     event_page_selection: selection,
     venue_data: venueData,
     vision,
-    moondream,
     enriched_entities: enrichedEntities,
     scraped_pages: scrapedPages.map((p) => ({ url: p.url, excerpt: p.excerpt, extraction: p.extraction }))
   };
 
   let pulse = await compilePulseScript({ model, context: contextForCompiler });
-  await writeJson(join(runDir, '11_pulse_raw.json'), { pulse });
+  await writeJson(join(runDir, '09_pulse_raw.json'), { pulse });
 
-  // STEP 12: Validate + repair loop (max 2 fixes)
+  // STEP 10: Validate + repair loop (max 2 fixes)
   const region = inferRegion(venueData?.address ?? null, signals.city ?? null);
 
   let validation = await gatewayValidatePulse({ script: pulse, region, runDir });
-  await writeJson(join(runDir, '12_validate_0.json'), validation);
+  await writeJson(join(runDir, '10_validate_0.json'), validation);
 
   for (let i = 0; i < 2 && !validation.valid; i++) {
     pulse = await fixPulseScript({
@@ -304,12 +275,12 @@ async function main() {
       validationErrors: validation.errors ?? [],
       context: contextForCompiler
     });
-    await writeJson(join(runDir, `11_pulse_fixed_${i + 1}.json`), { pulse });
+    await writeJson(join(runDir, `09_pulse_fixed_${i + 1}.json`), { pulse });
     validation = await gatewayValidatePulse({ script: pulse, region, runDir });
-    await writeJson(join(runDir, `12_validate_${i + 1}.json`), validation);
+    await writeJson(join(runDir, `10_validate_${i + 1}.json`), validation);
   }
 
-  // STEP 13: Final DB apply
+  // STEP 11: Final DB apply
   const finalPacket = {
     poster_id: posterId,
     actor_email: cfg.adminEmail,
@@ -319,11 +290,10 @@ async function main() {
       uploaded_by: cfg.adminEmail,
       region,
       venue_data: venueData,
-      website_url: selection.event_page_url ?? qrUrl,
-      website_source: selection.event_page_url ? 'agentic:event_page' : qrUrl ? 'qr' : undefined,
+      website_url: selection.event_page_url ?? undefined,
+      website_source: selection.event_page_url ? 'agentic:event_page' : undefined,
       ticketing_url: selection.ticketing_url ?? undefined,
       user_provided_urls: uniqUrls([
-        qrUrl,
         selection.event_page_url,
         selection.ticketing_url,
         ...(detectedUrls ?? []),
@@ -338,9 +308,9 @@ async function main() {
     },
     notes: 'agentic-gateway: final compilation'
   };
-  await writeJson(join(runDir, '13_apply_packet_final.json'), finalPacket);
+  await writeJson(join(runDir, '11_apply_packet_final.json'), finalPacket);
   const finalApply = await gatewayApplyPacket({ packet: finalPacket, runDir });
-  await writeJson(join(runDir, '14_apply_result_final.json'), finalApply);
+  await writeJson(join(runDir, '12_apply_result_final.json'), finalApply);
 
   console.log(
     JSON.stringify(

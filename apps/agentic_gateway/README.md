@@ -12,7 +12,8 @@ It adds deterministic entrypoints that let a local agentic runner (Claude Code /
 - This gateway lives alongside the static pipeline and only exposes:
   - `create-poster`: insert poster + media (no enrichment trigger)
   - `apply`: apply a single JSON packet containing enrichment + compilation results
-  - helpers: `scrape-url`, `moondream-extract`, `validate-pulse`, `get-bundle`
+  - helpers: `scrape-url`, `validate-pulse`, `get-bundle`
+  - enrichment helper: `enrich-entities` (Spotify/SoundCloud, no DB writes)
 
 ## Quickstart (manual)
 
@@ -47,8 +48,8 @@ Uses the same deterministic extractor used by the static pipeline to fetch a URL
 ### `validate-pulse`
 Sanitizes and extracts a `search_blob` using the same logic as production.
 
-### `moondream-extract`
-Runs a local Moondream Station endpoint for OCR-ish extraction.
+### `enrich-entities`
+Enriches top entities using Spotify/SoundCloud APIs (no DB writes). Intended for agentic prepare.
 
 ## JSON schema
 

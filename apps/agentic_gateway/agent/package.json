@@ -4,7 +4,12 @@
   "type": "module",
   "scripts": {
     "ingest": "tsx src/ingest.ts",
-    "ingest:debug": "NODE_OPTIONS=--trace-warnings tsx src/ingest.ts"
+    "ingest:debug": "NODE_OPTIONS=--trace-warnings tsx src/ingest.ts",
+    "ingest:prepare": "tsx src/ingest_prepare.ts",
+    "ingest:apply": "tsx src/ingest_apply.ts",
+    "watch:incoming": "tsx src/scripts/watch_incoming.ts",
+    "tavily:search": "tsx src/scripts/tavily_search.ts",
+    "google-places:search": "tsx src/scripts/google_places_search.ts"
   },
   "dependencies": {
     "ai": "^6.0.0",

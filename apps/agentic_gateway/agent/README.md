@@ -1,10 +1,9 @@
-# Agentic runner (AI SDK + Claude Code)
+# Agentic runner (Codex CLI + gateway)
 
 This is the **local** orchestrator that drives the admin-only ingestion workflow end-to-end.
 
 It uses:
-- **AI SDK v6** (`ai`) for structured calls.
-- **Claude Code Provider** (`ai-sdk-provider-claude-code`) so you can use your **Claude Pro/Max subscription** (no API keys).
+- **Codex CLI** (OAuth via ChatGPT login) for vision + reasoning.
 - The deterministic Python gateway in `apps/agentic_gateway/cli.py` to write to the DB.
 
 ## One-time setup
@@ -13,29 +12,55 @@ It uses:
 cd apps/agentic_gateway/agent
 bun install
 
-# install claude CLI + login
-npm install -g @anthropic-ai/claude-code
-claude login
+# install codex CLI + login
+npm install -g @openai/codex
+codex login
 ```
 
-## Run
+## Approval-gated flow (prepare + apply)
+
+Prepare runs **without DB writes** and emits a quality report for approval:
 
 ```bash
 cd apps/agentic_gateway/agent
-bun run ingest -- \
+bun run ingest:prepare -- \
   --image ../../../../incoming/poster.jpg \
   --admin-email you@example.com
 ```
 
-The runner:
-1. `create-poster` (DB insert + storage)
-2. Moondream extraction (`moondream-extract`)
-3. URL discovery + scraping (`scrape-url`)
-4. Vision normalization (Opus)
-5. Venue resolve (Google Places if key present)
-6. Entity enrichment (Tavily if key present)
-7. Compilation (uses existing compiler prompt)
-8. Validation + repair loop
-9. `apply` to persist compiled pulse script + search_blob + entities + events
+This writes `.agentic_runs/<run_id>/agentic_packet.json` and `quality_report.json`.
 
-Outputs are persisted to a per-run folder under `.agentic_runs/<poster_id>/<run_id>/` at repo root.
+Apply runs the DB insert + packet apply once approved:
+
+```bash
+cd apps/agentic_gateway/agent
+bun run ingest:apply -- <run_id> --db local
+```
+
+DB selection:
+- `--db local` → `DATABASE_URL`
+- `--db prod` → `DATABASE_URL_PROD` or `PROD_DATABASE_URL`
+
+## Model selection (Codex CLI)
+
+Prepare defaults to **gpt-5.2** with **low** reasoning effort for speed.
+Override with:
+
+- `CODEX_MODEL` (e.g., `gpt-5.2`)
+- `CODEX_REASONING_EFFORT` (e.g., `low`, `medium`, `high`)
+
+## One-step watcher (Takopi auto-put)
+
+If Takopi auto-saves images to `incoming/`, run a watcher to auto-prepare:
+
+```bash
+cd apps/agentic_gateway/agent
+bun run watch:incoming -- --dir ../../../../incoming
+```
+
+## Optional enrichment providers
+
+If you want Spotify/SoundCloud enrichment during prepare, set:
+
+- `SPOTIFY_CLIENT_ID` + `SPOTIFY_CLIENT_SECRET`
+- `SOUNDCLOUD_CLIENT_ID` + `SOUNDCLOUD_CLIENT_SECRET`

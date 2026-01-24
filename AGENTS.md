@@ -18,6 +18,7 @@
 ## Python tooling
 - The repo pins Python 3.12 via `.python-version` so `uv run` defaults to 3.12.
 - Deploy Dockerfiles and deploy scripts currently target Python 3.11 base images (including `base:python-3.11` and model_service), and `scripts/local/start.sh` only probes python3.12/3.11/3.10.
+- Local model service default is `http://localhost:8082` (`scripts/local/start.sh` exports `MODEL_SERVICE_URL`; embedding service logs when missing).
 
 ## Frontend tests
 - Frontend app lives in `apps/frontend`; run Vitest via `cd apps/frontend && bun run test:coverage`.
@@ -33,8 +34,13 @@
 - GA4 measurement ID is hardcoded in `apps/frontend/src/lib/ga4.ts` (`GA_TAG_ID`), not env-configurable.
 
 ## Agentic gateway (admin-only)
-- `apps/agentic_gateway/` contains a self-contained agentic ingestion path; entrypoint is `python -m apps.agentic_gateway.cli` (create-poster/apply/validate-pulse/scrape-url/moondream-extract/get-bundle).
-- Local runner lives in `apps/agentic_gateway/agent` and runs `npm run ingest -- <poster.jpg>` with outputs under `.agentic_runs/<poster_id>`.
+- `apps/agentic_gateway/` contains a self-contained agentic ingestion path; entrypoint is `python -m apps.agentic_gateway.cli` (create-poster/apply/validate-pulse/scrape-url/get-bundle).
+- Local runner lives in `apps/agentic_gateway/agent` and runs `bun run ingest -- <poster.jpg>` with outputs under `.agentic_runs/<poster_id>`.
+- Approval-gated flow uses `bun run ingest:prepare -- <poster.jpg>` (Codex CLI orchestrates, no DB writes) and `bun run ingest:apply -- <run_id> --db local|prod`; `bun run watch:incoming` auto-prepares new files from `incoming/`.
+- `watch:incoming` auto-loads the repo root `.env` if present before spawning `ingest:prepare`.
+- Agentic prepare can call `python -m apps.agentic_gateway.cli enrich-entities` to add Spotify/SoundCloud data without DB writes.
+- Codex CLI defaults for prepare: `CODEX_MODEL=gpt-5.2` and `CODEX_REASONING_EFFORT=low` (override via env).
+- Context docs can be built from `apps/pipeline/enrichment/context/context_document.py` using poster_text, vision_context, events, entities, and optional website/ticketing/event_page content inputs.
 
 ## Admin analytics auth
 - Admin analytics frontend auth state is managed in `apps/admin_platform/src/stores/adminAuth.ts` and pulls config from `/api/auth/config`.

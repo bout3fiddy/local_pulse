@@ -6,16 +6,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from apps.agentic_gateway.apply_packet import apply_agentic_packet
-from apps.agentic_gateway.context_doc import build_context_doc_from_inputs
-from apps.agentic_gateway.create_poster import create_poster_from_image
-from apps.agentic_gateway.db import get_pool
-from apps.agentic_gateway.jsonio import print_json, read_json_file, read_json_stdin
-from apps.agentic_gateway.moondream_extract import moondream_extract
-from apps.agentic_gateway.read_bundle import read_poster_bundle
-from apps.agentic_gateway.schemas import AgenticPacket
-from apps.agentic_gateway.scrape_url import scrape_url
-from apps.agentic_gateway.validate_pulse import validate_pulse_script
+from apps.agentic_gateway.jsonio import json_dumps, print_json, read_json_file, read_json_stdin
 
 
 def _parse_args(argv: list[str]) -> argparse.Namespace:
@@ -81,19 +72,32 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     p_ctx = sub.add_parser("build-context", help="Build the canonical context_document markdown")
     p_ctx.add_argument("--input", required=True, help="JSON file containing context doc inputs")
 
-    # moondream-extract
-    p_md = sub.add_parser("moondream-extract", help="Run local moondream queries against an image")
-    p_md.add_argument("--image", required=True)
-    p_md.add_argument(
-        "--endpoint",
-        default="http://localhost:2020/v1",
-        help="Moondream Station endpoint (default http://localhost:2020/v1)",
+    # enrich-entities
+    p_enrich = sub.add_parser(
+        "enrich-entities", help="Enrich entities with Spotify/SoundCloud (no DB writes)"
     )
+    p_enrich.add_argument(
+        "--vision", required=True, help="Path to vision JSON (01_vision_normalized)"
+    )
+    p_enrich.add_argument("--urls", default=None, help="Optional JSON file of candidate URLs")
+    p_enrich.add_argument("--region", default=None, help="Region code override")
+    p_enrich.add_argument("--location-hint", default=None, help="Location hint override")
+    p_enrich.add_argument("--max-entities", type=int, default=None, help="Max entities to enrich")
+    p_enrich.add_argument(
+        "--providers",
+        default=None,
+        help="Comma-separated provider list (spotify,soundcloud) or 'none'",
+    )
+    p_enrich.add_argument("--run-id", default=None, help="Optional run identifier for logging")
+    p_enrich.add_argument("--out", default=None, help="Write JSON output to file")
 
     return parser.parse_args(argv)
 
 
 async def _cmd_create(args: argparse.Namespace) -> None:
+    from apps.agentic_gateway.create_poster import create_poster_from_image
+    from apps.agentic_gateway.db import get_pool
+
     pool = await get_pool(database_url=args.database_url)
     try:
         result = await create_poster_from_image(
@@ -121,6 +125,10 @@ async def _cmd_create(args: argparse.Namespace) -> None:
 
 
 async def _cmd_apply(args: argparse.Namespace) -> None:
+    from apps.agentic_gateway.apply_packet import apply_agentic_packet
+    from apps.agentic_gateway.db import get_pool
+    from apps.agentic_gateway.schemas import AgenticPacket
+
     payload = read_json_stdin() if args.stdin else read_json_file(args.packet)
     packet = AgenticPacket.model_validate(payload)
 
@@ -133,6 +141,9 @@ async def _cmd_apply(args: argparse.Namespace) -> None:
 
 
 async def _cmd_get_bundle(args: argparse.Namespace) -> None:
+    from apps.agentic_gateway.db import get_pool
+    from apps.agentic_gateway.read_bundle import read_poster_bundle
+
     pool = await get_pool(database_url=args.database_url)
     try:
         bundle = await read_poster_bundle(pool, poster_id=args.poster_id)
@@ -142,11 +153,15 @@ async def _cmd_get_bundle(args: argparse.Namespace) -> None:
 
 
 async def _cmd_scrape_url(args: argparse.Namespace) -> None:
+    from apps.agentic_gateway.scrape_url import scrape_url
+
     result = await scrape_url(args.url)
     print_json(result)
 
 
 def _cmd_validate_pulse(args: argparse.Namespace) -> None:
+    from apps.agentic_gateway.validate_pulse import validate_pulse_script
+
     script = args.script
     if args.script_file:
         script = Path(args.script_file).read_text(encoding="utf-8")
@@ -163,14 +178,41 @@ def _cmd_validate_pulse(args: argparse.Namespace) -> None:
 
 
 def _cmd_build_context(args: argparse.Namespace) -> None:
+    from apps.agentic_gateway.context_doc import build_context_doc_from_inputs
+
     payload: dict[str, Any] = read_json_file(args.input)
     doc = build_context_doc_from_inputs(**payload)
     print_json({"context_document": doc})
 
 
-def _cmd_moondream(args: argparse.Namespace) -> None:
-    out = moondream_extract(image_path=args.image, endpoint=args.endpoint)
-    print_json(out)
+async def _cmd_enrich_entities(args: argparse.Namespace) -> None:
+    from apps.agentic_gateway.enrich_entities import enrich_entities_from_vision
+
+    vision_payload = read_json_file(args.vision)
+    urls_payload = read_json_file(args.urls) if args.urls else None
+
+    providers: set[str] | None = None
+    if args.providers is not None:
+        raw = str(args.providers).strip().lower()
+        if raw in {"", "none", "false", "0"}:
+            providers = set()
+        else:
+            providers = {p.strip() for p in raw.split(",") if p.strip()}
+
+    enriched = await enrich_entities_from_vision(
+        vision_payload,
+        user_provided_urls=urls_payload if isinstance(urls_payload, list) else None,
+        region=args.region,
+        location_hint=args.location_hint,
+        max_entities=args.max_entities,
+        providers=providers,
+        run_id=args.run_id,
+    )
+
+    if args.out:
+        Path(args.out).write_text(json_dumps(enriched), encoding="utf-8")
+    else:
+        print_json(enriched)
 
 
 async def main_async(argv: list[str]) -> None:
@@ -194,10 +236,9 @@ async def main_async(argv: list[str]) -> None:
     if args.cmd == "build-context":
         _cmd_build_context(args)
         return
-    if args.cmd == "moondream-extract":
-        _cmd_moondream(args)
+    if args.cmd == "enrich-entities":
+        await _cmd_enrich_entities(args)
         return
-
     raise SystemExit(f"Unknown command: {args.cmd}")
 
 

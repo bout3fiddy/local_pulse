@@ -197,3 +197,5 @@ session-*.md
 *.gitbundle
 *.bundle
 *.patch
+.agentic_runs/
+incoming/

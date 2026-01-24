@@ -43,12 +43,6 @@ export async function gatewayScrapeUrl(opts: { url: string }): Promise<any> {
   return await execGateway(cmd, { timeoutMs: 120_000 });
 }
 
-export async function gatewayMoondreamExtract(opts: { imagePath: string; endpoint?: string }): Promise<any> {
-  const cmd: string[] = [PY, '-m', PY_MODULE, 'moondream-extract', '--image', opts.imagePath];
-  if (opts.endpoint) cmd.push('--endpoint', opts.endpoint);
-  return await execGateway(cmd, { timeoutMs: 120_000 });
-}
-
 export async function gatewayValidatePulse(opts: { script: string; region?: string; runDir?: string }): Promise<any> {
   const runDir = opts.runDir ?? tmpdir();
   const scriptPath = join(runDir, `agentic_pulse_${randomUUID()}.md`);

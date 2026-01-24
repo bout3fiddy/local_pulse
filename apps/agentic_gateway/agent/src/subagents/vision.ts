@@ -1,12 +1,13 @@
 import { generateObject } from 'ai';
+import { readFile } from 'node:fs/promises';
+import { extname } from 'node:path';
 import { z } from 'zod';
 
 import { VisionNormalizedSchema } from '../schemas/vision.js';
 import { loadVisionPromptTemplate } from '../lib/prompts.js';
 
 export type VisionInputs = {
-  moondream: any;
-  qrUrl?: string | null;
+  imagePath: string;
   scrapedSummaries?: Array<{ url: string; excerpt: string }>;
 };
 
@@ -24,12 +25,7 @@ export async function runVisionNormalizer(opts: {
   const entityTypes = ['musical_performer', 'visual_artist', 'venue', 'organization', 'event'].join(', ');
   const existingTypes = 'music, art, activism, educational, general';
 
-  const contextLines: string[] = [];
-  if (opts.inputs.qrUrl) {
-    contextLines.push(`WEBSITE_URL: ${opts.inputs.qrUrl}`);
-  }
-  contextLines.push('---\nMOONDREAM_EXTRACT (local vision):');
-  contextLines.push(JSON.stringify(opts.inputs.moondream, null, 2));
+  const contextLines: string[] = ['POSTER_IMAGE: provided below'];
 
   if (opts.inputs.scrapedSummaries && opts.inputs.scrapedSummaries.length > 0) {
     contextLines.push('---\nSCRAPED_URL_EXCERPTS:');
@@ -43,18 +39,43 @@ export async function runVisionNormalizer(opts: {
   const contextSection = contextLines.join('\n');
 
   const prompt =
-    `IMPORTANT: You do NOT see the poster image. You only have OCR/transcription and extracted hints from a local vision model (Moondream).\n` +
-    `Treat that as the source of truth. If something is missing, leave it blank/unknown rather than hallucinating.\n\n` +
+    `IMPORTANT: You are given the poster image. Extract text, dates, venue, performers, and URLs directly from the image.\n` +
+    `If something is missing or illegible, leave it blank/unknown rather than hallucinating.\n\n` +
     template
       .replace(/<<CONTEXT_SECTION>>/g, contextSection)
       .replace(/<<CURRENT_DATE>>/g, currentDate)
       .replace(/<<ENTITY_TYPES_LIST>>/g, entityTypes)
       .replace(/<<EXISTING_TYPES_STR>>/g, existingTypes);
 
+  const imageBytes = await readFile(opts.inputs.imagePath);
+  const ext = extname(opts.inputs.imagePath).toLowerCase();
+  const mimeType =
+    ext === '.png'
+      ? 'image/png'
+      : ext === '.webp'
+        ? 'image/webp'
+        : ext === '.gif'
+          ? 'image/gif'
+          : ext === '.tif' || ext === '.tiff'
+            ? 'image/tiff'
+            : ext === '.heic'
+              ? 'image/heic'
+              : ext === '.heif'
+                ? 'image/heif'
+                : 'image/jpeg';
+
   const { object } = await generateObject({
     model: opts.model,
     schema: VisionNormalizedSchema,
-    prompt
+    messages: [
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: prompt },
+          { type: 'image', image: imageBytes, mimeType }
+        ]
+      }
+    ] as any
   });
 
   return object;
