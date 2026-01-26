@@ -13,14 +13,13 @@ from apps.agentic_gateway.util.jsonio import (
     parse_optional_string_list,
     print_json,
     read_json_file,
-    read_json_stdin,
 )
 
 
 def _parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="python -m apps.agentic_gateway.cli",
-        description="Agentic Gateway: deterministic entrypoints for an admin-only agentic ingestion pipeline.",
+        description="Agentic Gateway: legacy utilities for debugging and batch helpers (prefer /api/agentic/ingest).",
     )
     parser.add_argument(
         "--database-url",
@@ -29,63 +28,6 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     )
 
     sub = parser.add_subparsers(dest="cmd", required=True)
-
-    # create-poster
-    p_create = sub.add_parser(
-        "create-poster", help="Insert poster + poster_media without triggering enrichment"
-    )
-    p_create.add_argument("--image", required=True, help="Path to poster image")
-    p_create.add_argument(
-        "--uploaded-by", required=True, help="Admin email (used for ownership in prod UI)"
-    )
-    p_create.add_argument(
-        "--published", action="store_true", help="Set posters.published = TRUE (if column exists)"
-    )
-    p_create.add_argument(
-        "--similarity-threshold",
-        type=float,
-        default=None,
-        help="Override similarity threshold for duplicate detection (default from settings)",
-    )
-    p_create.add_argument(
-        "--force-new", action="store_true", help="Force insert even if duplicate is detected"
-    )
-    p_create.add_argument(
-        "--user-urls",
-        default=None,
-        help="Optional JSON file containing user-provided URLs or a comma-separated list",
-    )
-    p_create.add_argument(
-        "--location-hint",
-        default=None,
-        help="Optional location hint for venue/region derivation",
-    )
-    p_create.add_argument(
-        "--venue-place-id",
-        default=None,
-        help="Optional Google Places place_id (used for venue_data)",
-    )
-    p_create.add_argument(
-        "--extra-context",
-        default=None,
-        help="Optional extra context to store on the poster",
-    )
-    p_create.add_argument(
-        "--ticketing-url",
-        default=None,
-        help="Optional ticketing URL to store on the poster",
-    )
-    p_create.add_argument(
-        "--vision-model",
-        default=None,
-        help="Optional vision model label to store on posters.vision_model",
-    )
-
-    # apply
-    p_apply = sub.add_parser("apply", help="Apply an AgenticPacket JSON to the DB")
-    g = p_apply.add_mutually_exclusive_group(required=True)
-    g.add_argument("--packet", help="Path to AgenticPacket JSON")
-    g.add_argument("--stdin", action="store_true", help="Read AgenticPacket JSON from stdin")
 
     # scrape-websites
     p_scrape_batch = sub.add_parser(
@@ -164,60 +106,6 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     p_enrich.add_argument("--out", default=None, help="Write JSON output to file")
 
     return parser.parse_args(argv)
-
-
-async def _cmd_create(args: argparse.Namespace) -> None:
-    from apps.agentic_gateway.gateway.create_poster import create_poster_from_image
-    from apps.agentic_gateway.storage.db import get_pool
-
-    pool = await get_pool(database_url=args.database_url)
-    try:
-        user_urls = parse_optional_string_list(args.user_urls)
-
-        result = await create_poster_from_image(
-            pool=pool,
-            image_path=args.image,
-            uploaded_by=args.uploaded_by,
-            published=bool(args.published),
-            similarity_threshold=args.similarity_threshold,
-            force_new=bool(args.force_new),
-            user_provided_urls=user_urls,
-            location_hint=args.location_hint,
-            venue_place_id=args.venue_place_id,
-            extra_context=args.extra_context,
-            ticketing_url=args.ticketing_url,
-            vision_model=args.vision_model,
-        )
-        print_json(
-            {
-                "poster_id": result.poster_id,
-                "duplicate": result.duplicate,
-                "existing_poster_id": result.existing_poster_id,
-                "similarity": result.similarity,
-                "poster_url": result.poster_url,
-                "qr_url": result.qr_url,
-                "similar_posters": result.similar_posters,
-                "status": result.status,
-            }
-        )
-    finally:
-        await pool.close()
-
-
-async def _cmd_apply(args: argparse.Namespace) -> None:
-    from apps.agentic_gateway.gateway.apply_packet import apply_agentic_packet
-    from apps.agentic_gateway.models.schemas import AgenticPacket
-    from apps.agentic_gateway.storage.db import get_pool
-
-    payload = read_json_stdin() if args.stdin else read_json_file(args.packet)
-    packet = AgenticPacket.model_validate(payload)
-
-    pool = await get_pool(database_url=args.database_url)
-    try:
-        out = await apply_agentic_packet(pool, packet)
-        print_json(out)
-    finally:
-        await pool.close()
 
 
 async def _cmd_scrape_websites(args: argparse.Namespace) -> None:
@@ -405,12 +293,6 @@ def _cmd_aggregate_run_metrics(args: argparse.Namespace) -> None:
 async def main_async(argv: list[str]) -> None:
     args = _parse_args(argv)
 
-    if args.cmd == "create-poster":
-        await _cmd_create(args)
-        return
-    if args.cmd == "apply":
-        await _cmd_apply(args)
-        return
     if args.cmd == "scrape-websites":
         await _cmd_scrape_websites(args)
         return

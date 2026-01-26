@@ -1,144 +1,68 @@
-# Agentic Gateway (admin-only)
+# Agentic Gateway
 
-This folder is intentionally self-contained.
-
-It adds deterministic entrypoints that let a local agentic runner (Gemini Interactions / Takopi / CLI)
-**write directly into the LocalPulse DB** without invoking the production/static enrichment pipeline.
+This folder is intentionally self-contained. It provides the **agentic input layer**
+for Local Pulse: search-backed, extension-driven ingestion that feeds the **existing
+static pipeline** unchanged.
 
 ## What this is for
 
-- You (admin) want frictionless ingestion: **upload a poster image and the agent does everything else**.
-- You **do not want destructive changes** to the production/static pipeline.
-- This gateway lives alongside the static pipeline and only exposes:
-  - `create-poster`: insert poster + media (no enrichment trigger)
-  - `apply`: apply a single JSON packet containing enrichment + compilation results
-  - helpers: `scrape-websites`, `build-context`, `update-context`, `validate-pulse`
-  - enrichment helper: `enrich-entities` (Spotify/SoundCloud + non-music providers, no DB writes)
-  - metadata helper: `event-types`
+- Extension-first ingestion: **poster image + Instagram metadata → draft ready for review**.
+- Keep the static pipeline stable while automating user inputs (event URL, ticketing, entity sites).
+- Generate run artifacts (queries, candidates, evidence) for debugging and tuning.
+
+Primary entrypoint:
+- **Agentic API service** (`apps/agentic_gateway/main.py`) with `/api/agentic/ingest`.
 
 ## Components
 
-- **Python gateway CLI** (`apps/agentic_gateway/cli.py`) for deterministic DB writes and helpers.
-- **Agent runner** (`apps/agentic_gateway/agent`) that orchestrates Gemini Interactions + tool calls.
+- **Agentic API service** (`apps/agentic_gateway/main.py`) for extension ingestion.
+- **Search utilities** (`apps/agentic_gateway/search`) for Exa search + evidence.
+- **Gateway helpers** (`apps/agentic_gateway/gateway`) for input synthesis and scraping.
+- **Legacy CLI** (`apps/agentic_gateway/cli.py`) for helper utilities (deprecated; use `/api/agentic/ingest`).
 
 ## Layout
 
-- `gateway/` — core gateway operations (create/apply/scrape/context/enrich/validate).
+- `gateway/` — core gateway operations (input synthesis, scraping, context helpers).
 - `storage/` — DB pools + entity storage helpers.
 - `models/` — Pydantic schemas for gateway payloads.
 - `util/` — shared utilities (errors, JSON helpers).
-- `agent/` — TypeScript orchestrator + tools (Gemini Interactions).
-- `docs/` — integration notes.
+- `docs/` — integration notes (if present).
 
 ## Prerequisites
 
 - **Python 3.12 + uv** (repo uses `uv.lock`).
-- **Bun** for the agent runner.
-- **Postgres** for `DATABASE_URL` (local or prod).
-- **Model service** for embeddings (Local Pulse model service).
-- **Storage backend** (local filesystem, Supabase Storage, or GCS).
+- **Ingestion API** reachable at `settings.ingestion_api_url`.
+- **Supabase JWT** from the web app for authenticated uploads.
+- **EXA_API_KEY** for search (required).
 
 ## Environment variables
 
-### Required (agent runner)
+Required:
+- `EXA_API_KEY` — Exa Search + Contents (search input automation).
 
-- `GEMINI_API_KEY` — Gemini API key.
-- `ADMIN_EMAIL` — poster ownership (used by agent runner).
+Optional:
+- `ALLOW_LOCAL_URLS=true` — allow localhost/LAN URL scraping in local mode.
 
-Optional agent runner overrides:
-- `GEMINI_MODEL` (default: `gemini-3-flash-preview`)
-- `GEMINI_MAX_STEPS` / `AGENTIC_MAX_STEPS`
-- `DEFAULT_REGION`
-
-### Required (gateway create/apply)
-
-- `DATABASE_URL` — Postgres connection string (or pass `--database-url`).
-- `MODEL_SERVICE_URL` — embeddings endpoint (default local is typically `http://localhost:8082` if using repo scripts).
-
-### Storage backend selection
-
-The storage backend is auto-selected in this order:
-1. `LOCAL_MODE=true` → local filesystem storage
-2. `SUPABASE_STORAGE_BUCKET` set → Supabase Storage
-3. `GCS_BUCKET_NAME` set → Google Cloud Storage
-4. default → local filesystem storage
-
-Common storage variables:
-- `POSTER_STORAGE_DIR` or `STORAGE_DIR` — local storage path (when using local storage)
-- `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SUPABASE_STORAGE_BUCKET`
-- `GCS_BUCKET_NAME` (+ standard GCP auth, e.g. `GOOGLE_APPLICATION_CREDENTIALS`)
-
-### Optional enrichment + scraping
-
-- `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`
-- `SOUNDCLOUD_CLIENT_ID`, `SOUNDCLOUD_CLIENT_SECRET`
-- `OPENROUTER_API_KEY` — required for `scrape-websites` LLM summarization and matcher gate
-- `MATCHER_MODEL` — enables entity matcher gate (OpenRouter)
-- `ALLOW_LOCAL_URLS=true` — allow localhost/LAN URL scraping in local mode
+Non-secret defaults (region, result counts, livecrawl, etc.) live in
+`apps/agentic_gateway/settings.py` to avoid env fatigue.
 
 ## Setup
 
 ```bash
 # Python deps
 uv sync
-
-# Agent runner deps
-cd apps/agentic_gateway/agent
-bun install
 ```
 
-## Quickstart (agent runner)
-
-Prepare (no DB writes, produces quality report):
+## Quickstart (agentic API)
 
 ```bash
-cd apps/agentic_gateway/agent
-bun run ingest:prepare -- \
-  --image ../../../../incoming/poster.jpg \
-  --admin-email you@example.com
+# Run the agentic gateway service
+uv run uvicorn apps.agentic_gateway.main:app --reload --port 8003
 ```
 
-Apply to DB after review:
+Then POST to `/api/agentic/ingest` with a Supabase JWT and a poster image.
 
-```bash
-cd apps/agentic_gateway/agent
-bun run ingest:apply -- <run_id> --db local
-```
-
-Watch incoming folder:
-
-```bash
-cd apps/agentic_gateway/agent
-bun run watch:incoming -- --dir ../../../../incoming
-```
-
-## Quickstart (manual gateway)
-
-```bash
-# 1) create poster row + primary media
-uv run python -m apps.agentic_gateway.cli create-poster \
-  --image ./poster.jpg \
-  --uploaded-by you@example.com
-
-# 2) apply an AgenticPacket
-uv run python -m apps.agentic_gateway.cli apply --packet ./packet.json
-```
-
-## Commands
-
-### `create-poster`
-- Inserts:
-  - `posters` row (embedding, hashes, uploaded_by)
-  - `poster_media` row (primary image)
-- Optional metadata flags: `--user-urls`, `--location-hint`, `--venue-place-id`, `--extra-context`, `--ticketing-url`, `--vision-model`
-
-### `apply`
-Applies a single idempotent `AgenticPacket` to DB:
-- `posters`: patch website_url, ticketing_url, venue_data, region, extra_context, published, ...
-- `vision_analysis`: upsert raw vision_result + context_document
-- `events`: replace all events for this poster
-- `entities`: replace all entities for this poster
-- `compiled_pulse_script` + derived `search_blob`: validated + stored, status set to `compiled`
+## Legacy CLI (Deprecated)
 
 ### `scrape-websites`
 Batch scrape URLs and synthesize a summary + structured content (mirrors static pre-enrichment scraping behavior).
@@ -158,6 +82,9 @@ Use `--use-db-cache` with `--database-url` to enable DB-backed entity_cache (app
 
 ### `event-types`
 Returns known event types from `vision_analysis` to support dynamic prompt injection.
+
+### `aggregate-run-metrics`
+Aggregates per-run metrics into a daily JSON summary (local-only).
 
 ## JSON schema
 

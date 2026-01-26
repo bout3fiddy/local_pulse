@@ -13,8 +13,13 @@ from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Uploa
 from fastapi.responses import StreamingResponse
 
 from apps.agentic_gateway.api.models import IngestResponse, RunMode, RunStatusResponse
+from apps.agentic_gateway.api.rate_limiter import RateLimiter
 from apps.agentic_gateway.api.run_registry import RunRegistry
-from apps.agentic_gateway.api.state import get_run_registry
+from apps.agentic_gateway.api.state import (
+    get_ingest_rate_limiter,
+    get_run_registry,
+    get_status_rate_limiter,
+)
 from apps.agentic_gateway.gateway.agentic_input_service import collect_agentic_inputs
 from apps.agentic_gateway.gateway.context_builder import build_search_context
 from apps.agentic_gateway.search.overrides import SearchOverrides
@@ -27,6 +32,14 @@ from apps.shared.url_validator import URLValidationError, validate_url_safe
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+
+async def _enforce_rate_limit(limiter: RateLimiter, *, key: str) -> None:
+    retry_after = await limiter.check(key)
+    if retry_after is None:
+        return
+    headers = {"Retry-After": str(int(retry_after))}
+    raise HTTPException(status_code=429, detail="Rate limit exceeded", headers=headers)
 
 
 def _parse_urls(raw: str | None) -> list[str] | None:
@@ -124,6 +137,31 @@ def _build_draft_metadata(
     if instagram:
         payload["instagram"] = instagram
     return payload
+
+
+def _redact_metadata_for_artifacts(metadata: dict[str, Any] | None) -> dict[str, Any] | None:
+    if not metadata:
+        return None
+    redacted: dict[str, Any] = {}
+    for key in (
+        "post_url",
+        "account_handle",
+        "account_url",
+        "post_id",
+        "timestamp_iso",
+        "location_name",
+        "location_url",
+    ):
+        value = metadata.get(key)
+        if value:
+            redacted[key] = value
+    hashtags = metadata.get("hashtags")
+    if isinstance(hashtags, list):
+        redacted["hashtags_count"] = len([tag for tag in hashtags if tag])
+    mentions = metadata.get("mentions")
+    if isinstance(mentions, list):
+        redacted["mentions_count"] = len([mention for mention in mentions if mention])
+    return redacted or None
 
 
 async def _create_draft(
@@ -343,8 +381,10 @@ async def ingest(
     ticketing_url: str | None = Form(None),  # noqa: B008
     authorization: str | None = Header(None, alias="Authorization"),  # noqa: B008
     registry: RunRegistry = Depends(get_run_registry),  # noqa: B008
+    limiter: RateLimiter = Depends(get_ingest_rate_limiter),  # noqa: B008
     _user_email: str = Depends(verify_upload_token),  # noqa: B008
 ) -> IngestResponse:
+    await _enforce_rate_limit(limiter, key=_user_email)
     urls, invalid_urls = _filter_valid_urls(_parse_urls(user_provided_urls))
     metadata_payload = _parse_metadata(metadata)
     overrides = _parse_search_overrides(search_overrides)
@@ -368,7 +408,7 @@ async def ingest(
             "draft_id": draft_id,
             "user_provided_urls": urls or [],
             "invalid_user_provided_urls": invalid_urls,
-            "metadata": metadata_payload,
+            "metadata": _redact_metadata_for_artifacts(metadata_payload),
             "search_overrides": overrides.model_dump() if overrides else None,
             "location_hint": location_hint,
             "venue_place_id": venue_place_id,
@@ -413,8 +453,10 @@ async def ingest(
 async def get_run_status(
     run_id: UUID,
     registry: RunRegistry = Depends(get_run_registry),  # noqa: B008
+    limiter: RateLimiter = Depends(get_status_rate_limiter),  # noqa: B008
     _user_email: str = Depends(verify_upload_token),  # noqa: B008
 ) -> RunStatusResponse:
+    await _enforce_rate_limit(limiter, key=_user_email)
     record = await registry.get(str(run_id))
     if not record:
         raise HTTPException(status_code=404, detail="Run not found")
@@ -425,8 +467,10 @@ async def get_run_status(
 async def stream_events(
     run_id: UUID,
     registry: RunRegistry = Depends(get_run_registry),  # noqa: B008
+    limiter: RateLimiter = Depends(get_status_rate_limiter),  # noqa: B008
     _user_email: str = Depends(verify_upload_token),  # noqa: B008
 ) -> StreamingResponse:
+    await _enforce_rate_limit(limiter, key=_user_email)
     record = await registry.get(str(run_id))
     if not record or not record.run_dir:
         raise HTTPException(status_code=404, detail="Run not found")

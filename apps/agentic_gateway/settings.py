@@ -36,6 +36,8 @@ class AgenticGatewaySettings(BaseSettings):
     exa_contents_include_summary: bool = False
     exa_cost_per_search_unit: float = 1.0
     exa_cost_per_contents_unit: float = 1.0
+    ingest_rate_limit_per_minute: int = 12
+    status_rate_limit_per_minute: int = 120
 
 
 @lru_cache
