@@ -187,7 +187,6 @@ services:
       ENRICHMENT_TOPIC: poster-enrichment
       PUBSUB_EMULATOR_HOST: pubsub-emulator:8085
       SSCD_THRESHOLD: ${SSCD_THRESHOLD:-0.90}
-      WHITELIST_USERS: ${WHITELIST_USERS:-}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/api/v1/health')"]
@@ -213,7 +212,6 @@ services:
       ENRICHMENT_TOPIC: poster-enrichment
       PUBSUB_EMULATOR_HOST: pubsub-emulator:8085
       SSCD_THRESHOLD: "0.90"
-      WHITELIST_USERS: ${WHITELIST_USERS:-}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/api/v1/health')"]

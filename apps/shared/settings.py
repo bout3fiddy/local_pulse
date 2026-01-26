@@ -909,10 +909,6 @@ class Settings(BaseSettings):
     # Upload/auth configuration
     # ---------------------------------------------------------------------
 
-    whitelist_users_raw: str | None = Field(
-        default_factory=lambda: get_secret("WHITELIST_USERS"),
-        description="Admin users allowed unlimited uploads (JSON array or comma-separated string).",
-    )
     auth_bypass: bool = Field(
         default=False,
         description="Bypass auth in local mode only (unsafe; requires LOCAL_MODE=true).",

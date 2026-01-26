@@ -1,0 +1,61 @@
+from __future__ import annotations
+
+import pytest
+
+from apps.agentic_gateway.gateway.input_mapping import build_upload_request_payload
+from apps.agentic_gateway.search.models import SearchCandidate, SearchContext
+
+
+def test_build_upload_request_payload(monkeypatch: pytest.MonkeyPatch) -> None:
+    def _noop_validate(url: str, *, allow_local_urls: bool = False) -> str:
+        return url
+
+    monkeypatch.setattr(
+        "apps.agentic_gateway.gateway.input_mapping.validate_url_safe",
+        _noop_validate,
+    )
+
+    context = SearchContext(
+        event_name="Dance Night",
+        venue_name="Paradiso",
+        city="Amsterdam",
+        country="NL",
+        instagram_caption="Join us for a night of house music",
+        instagram_post_url="https://instagram.com/p/abc",
+        hashtags=["#dance", "#amsterdam"],
+        mentions=["@paradiso"]
+    )
+
+    event_candidate = SearchCandidate(
+        candidate_type="event",
+        url="https://paradiso.nl/events/dance-night",
+        title="Dance Night at Paradiso",
+    )
+    ticketing_candidate = SearchCandidate(
+        candidate_type="ticketing",
+        url="https://ticketswap.com/event/dance-night",
+        title="Tickets",
+    )
+    entity_candidate = SearchCandidate(
+        candidate_type="entity",
+        url="https://artist.example.com",
+        title="Artist",
+    )
+
+    result = build_upload_request_payload(
+        context=context,
+        event_candidate=event_candidate,
+        ticketing_candidate=ticketing_candidate,
+        entity_candidates=[entity_candidate],
+        venue_place_id="place-123",
+        evidence_highlights=["Dance Night tickets available now"],
+    )
+    payload = result.payload
+
+    assert payload["ticketing_url"] == "https://ticketswap.com/event/dance-night"
+    assert "https://paradiso.nl/events/dance-night" in payload["user_provided_urls"]
+    assert "https://artist.example.com" in payload["user_provided_urls"]
+    assert payload["location_hint"] == "Paradiso, Amsterdam, NL"
+    assert "Caption:" in payload["extra_context"]
+    assert "Highlights:" in payload["extra_context"]
+    assert result.invalid_urls == []

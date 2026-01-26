@@ -4,6 +4,8 @@ import asyncio
 import logging
 from typing import Any
 
+from apps.agentic_gateway.search import exa_get_contents
+from apps.agentic_gateway.settings import get_agentic_settings
 from apps.pipeline.enrichment.scrapers.website_scraper import (
     ScrapeBatchResult,
     scrape_and_synthesize_websites,
@@ -74,6 +76,72 @@ async def _scrape_structured_only(urls: list[str]) -> ScrapeBatchResult:
     )
 
 
+def _truncate_text(text: str, max_chars: int) -> str:
+    if len(text) <= max_chars:
+        return text
+    return text[: max_chars - 3].rstrip() + "..."
+
+
+async def _scrape_with_exa(
+    urls: list[str],
+    *,
+    poster_text: str | None,
+) -> ScrapeBatchResult | None:
+    agentic_settings = get_agentic_settings()
+    if not agentic_settings.exa_api_key:
+        return None
+
+    highlights_query = None
+    if poster_text:
+        highlights_query = _truncate_text(poster_text.strip(), 160)
+
+    try:
+        response = await exa_get_contents(
+            urls,
+            settings=agentic_settings,
+            highlights_query=highlights_query,
+            include_text=False,
+        )
+    except Exception as exc:
+        logger.warning("Exa contents fallback failed: %s", exc)
+        return None
+
+    sections: list[str] = []
+    resolved_urls: list[str] = []
+    used_llm = False
+    for result in response.results:
+        content = ""
+        if result.highlights:
+            content = "\n".join(result.highlights)
+        elif result.text:
+            content = result.text
+        elif result.summary:
+            content = result.summary
+            used_llm = True
+        if not content:
+            continue
+        source = result.url or result.id or "unknown"
+        resolved_urls.append(source)
+        sections.append(f"=== FROM: {source} ===\n{content}")
+
+    for status in response.statuses:
+        if status.status == "error":
+            logger.warning("Exa contents error: %s (%s)", status.url or status.id, status.error)
+
+    if not sections:
+        return None
+
+    structured_content = "\n\n".join(sections)
+    structured_content = _truncate_text(structured_content, agentic_settings.exa_context_max_chars)
+
+    return ScrapeBatchResult(
+        summary=structured_content,
+        structured_content=structured_content,
+        urls=resolved_urls or urls,
+        used_llm=used_llm,
+    )
+
+
 async def scrape_websites(
     urls: list[str],
     *,
@@ -95,20 +163,29 @@ async def scrape_websites(
     api_key = settings.openrouter_api_key or ""
     model = settings.scraper_model or settings.text_model or "google/gemini-3-flash-preview"
 
-    try:
-        result = await scrape_and_synthesize_websites(
-            urls=normalized,
-            api_key=api_key,
-            model=model,
-            max_tokens=settings.scraper_max_tokens,
-            poster_id=poster_id,
-            run_id=run_id,
-            stage=stage,
-            poster_text=poster_text,
-        )
-    except Exception as exc:
-        logger.warning("Batch scrape failed; falling back to structured-only scrape: %s", exc)
-        result = await _scrape_structured_only(normalized)
+    if api_key:
+        try:
+            result = await scrape_and_synthesize_websites(
+                urls=normalized,
+                api_key=api_key,
+                model=model,
+                max_tokens=settings.scraper_max_tokens,
+                poster_id=poster_id,
+                run_id=run_id,
+                stage=stage,
+                poster_text=poster_text,
+            )
+        except Exception as exc:
+            logger.warning("Batch scrape failed; trying Exa contents fallback: %s", exc)
+            result = await _scrape_with_exa(normalized, poster_text=poster_text)
+            if not result:
+                logger.warning("Exa fallback unavailable; using structured-only scrape.")
+                result = await _scrape_structured_only(normalized)
+    else:
+        logger.info("OpenRouter API key missing; using Exa contents fallback.")
+        result = await _scrape_with_exa(normalized, poster_text=poster_text)
+        if not result:
+            result = await _scrape_structured_only(normalized)
 
     return {
         "summary": result.summary,

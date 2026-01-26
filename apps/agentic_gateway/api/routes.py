@@ -1,0 +1,448 @@
+"""Agentic gateway API routes."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+from typing import Any
+from uuid import UUID
+
+import httpx
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile
+from fastapi.responses import StreamingResponse
+
+from apps.agentic_gateway.api.models import IngestResponse, RunMode, RunStatusResponse
+from apps.agentic_gateway.api.run_registry import RunRegistry
+from apps.agentic_gateway.api.state import get_run_registry
+from apps.agentic_gateway.gateway.agentic_input_service import collect_agentic_inputs
+from apps.agentic_gateway.gateway.context_builder import build_search_context
+from apps.agentic_gateway.search.overrides import SearchOverrides
+from apps.agentic_gateway.util.run_artifacts import append_event, ensure_run_dir_async, write_json
+from apps.ingestion.api.auth import verify_upload_token
+from apps.shared.http_client import async_http_client, handle_http_error
+from apps.shared.settings import settings
+from apps.shared.url_validator import URLValidationError, validate_url_safe
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter()
+
+
+def _parse_urls(raw: str | None) -> list[str] | None:
+    if not raw:
+        return None
+    try:
+        payload = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise HTTPException(
+            status_code=400, detail=f"Invalid JSON in user_provided_urls: {exc}"
+        ) from exc
+    if not isinstance(payload, list):
+        raise HTTPException(status_code=400, detail="user_provided_urls must be a JSON array")
+    urls = [str(item).strip() for item in payload if str(item).strip()]
+    return urls or None
+
+
+def _parse_search_overrides(raw: str | None) -> SearchOverrides | None:
+    if not raw:
+        return None
+    try:
+        payload = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise HTTPException(
+            status_code=400, detail=f"Invalid JSON in search_overrides: {exc}"
+        ) from exc
+    try:
+        return SearchOverrides.model_validate(payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid search_overrides: {exc}") from exc
+
+
+def _parse_metadata(raw: str | None) -> dict[str, Any] | None:
+    if not raw:
+        return None
+    try:
+        payload = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid JSON in metadata: {exc}") from exc
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="metadata must be a JSON object")
+    return payload
+
+
+def _filter_valid_urls(urls: list[str] | None) -> tuple[list[str] | None, list[str]]:
+    if not urls:
+        return None, []
+    valid: list[str] = []
+    invalid: list[str] = []
+    for url in urls:
+        try:
+            valid.append(validate_url_safe(url, allow_local_urls=False))
+        except URLValidationError as exc:
+            invalid.append(url)
+            logger.warning("Rejected URL from agentic input: %s (%s)", url, exc)
+    return valid or None, invalid
+
+
+def _build_ingestion_url() -> str:
+    base = settings.ingestion_api_url.rstrip("/")
+    prefix = settings.ingestion_path_prefix.strip("/") if settings.ingestion_path_prefix else ""
+    path = f"/{prefix}/api/v1/upload" if prefix else "/api/v1/upload"
+    return f"{base}{path}"
+
+
+def _build_frontend_url(path: str) -> str:
+    base = settings.site_url.rstrip("/")
+    path = path if path.startswith("/") else f"/{path}"
+    return f"{base}{path}"
+
+
+def _build_draft_metadata(
+    metadata: dict[str, Any] | None,
+    *,
+    mode: RunMode,
+) -> dict[str, Any]:
+    payload: dict[str, Any] = {"source": "agentic_gateway", "mode": mode}
+    if not metadata:
+        return payload
+
+    instagram: dict[str, Any] = {}
+    for key in (
+        "post_url",
+        "account_handle",
+        "account_url",
+        "post_id",
+        "timestamp_iso",
+        "location_name",
+        "location_url",
+    ):
+        value = metadata.get(key)
+        if value:
+            instagram[key] = value
+
+    if instagram:
+        payload["instagram"] = instagram
+    return payload
+
+
+async def _create_draft(
+    *,
+    metadata: dict[str, Any] | None,
+    authorization: str | None,
+) -> str:
+    url = _build_frontend_url("/api/drafts")
+    body: dict[str, Any] = {"status": "uploading"}
+    if metadata:
+        body["metadata"] = metadata
+    headers = {}
+    if authorization:
+        headers["Authorization"] = authorization
+    try:
+        async with async_http_client(timeout=20.0) as client:
+            response = await client.post(url, json=body, headers=headers)
+            response.raise_for_status()
+            payload = response.json()
+    except (httpx.RequestError, httpx.HTTPStatusError) as exc:
+        handle_http_error(exc, "Create draft", {"url": url})
+        raise
+    draft_id = payload.get("id")
+    if not draft_id:
+        raise HTTPException(status_code=502, detail="Draft creation failed: missing id")
+    return str(draft_id)
+
+
+async def _update_draft(
+    *,
+    draft_id: str,
+    status: str | None = None,
+    error_message: str | None = None,
+    metadata: dict[str, Any] | None = None,
+    authorization: str | None,
+) -> None:
+    url = _build_frontend_url(f"/api/drafts/{draft_id}")
+    body: dict[str, Any] = {}
+    if status is not None:
+        body["status"] = status
+    if error_message is not None:
+        body["error_message"] = error_message
+    if metadata is not None:
+        body["metadata"] = metadata
+    if not body:
+        return
+    headers = {}
+    if authorization:
+        headers["Authorization"] = authorization
+    try:
+        async with async_http_client(timeout=20.0) as client:
+            response = await client.patch(url, json=body, headers=headers)
+            response.raise_for_status()
+    except (httpx.RequestError, httpx.HTTPStatusError) as exc:
+        handle_http_error(exc, "Update draft", {"url": url, "draft_id": draft_id})
+        raise
+
+
+async def _post_upload(
+    *,
+    file_bytes: bytes,
+    filename: str,
+    content_type: str,
+    user_provided_urls: list[str] | None,
+    location_hint: str | None,
+    venue_place_id: str | None,
+    extra_context: str | None,
+    ticketing_url: str | None,
+    draft_id: str | None,
+    authorization: str | None,
+) -> dict[str, Any]:
+    data: dict[str, Any] = {}
+    if user_provided_urls:
+        data["user_provided_urls"] = json.dumps(user_provided_urls)
+    if location_hint:
+        data["location_hint"] = location_hint
+    if venue_place_id:
+        data["venue_place_id"] = venue_place_id
+    if extra_context:
+        data["extra_context"] = extra_context
+    if ticketing_url:
+        data["ticketing_url"] = ticketing_url
+    if draft_id:
+        data["draft_id"] = draft_id
+
+    files = {"file": (filename, file_bytes, content_type)}
+    headers = {}
+    if authorization:
+        headers["Authorization"] = authorization
+
+    upload_url = _build_ingestion_url()
+
+    try:
+        async with async_http_client(timeout=60.0) as client:
+            response = await client.post(upload_url, data=data, files=files, headers=headers)
+            response.raise_for_status()
+            return response.json()
+    except (httpx.RequestError, httpx.HTTPStatusError) as exc:
+        handle_http_error(exc, "Ingestion upload", {"url": upload_url})
+        raise
+
+
+async def _run_ingest(
+    *,
+    registry: RunRegistry,
+    run_id: str,
+    file_bytes: bytes,
+    filename: str,
+    content_type: str,
+    mode: RunMode,
+    user_provided_urls: list[str] | None,
+    metadata: dict[str, Any] | None,
+    overrides: SearchOverrides | None,
+    location_hint: str | None,
+    venue_place_id: str | None,
+    extra_context: str | None,
+    ticketing_url: str | None,
+    draft_id: str | None,
+    draft_metadata: dict[str, Any] | None,
+    authorization: str | None,
+) -> None:
+    await registry.update(run_id, status="processing")
+    run_dir = await ensure_run_dir_async(run_id)
+    await append_event(run_dir, {"type": "upload_started"})
+
+    agentic_payload: dict[str, Any] = {}
+    if mode == "agentic" and metadata:
+        try:
+            context = build_search_context(metadata)
+            agentic_result = await collect_agentic_inputs(
+                context=context,
+                overrides=overrides,
+                run_id=run_id,
+            )
+            agentic_payload = agentic_result.payload
+            await append_event(run_dir, {"type": "agentic_inputs_ready"})
+        except Exception as exc:
+            logger.warning("Agentic input generation failed: %s", exc)
+            await append_event(
+                run_dir,
+                {"type": "agentic_inputs_failed", "payload": {"error": str(exc)}},
+            )
+
+    final_user_urls = user_provided_urls or agentic_payload.get("user_provided_urls")
+    final_ticketing_url = ticketing_url or agentic_payload.get("ticketing_url")
+    final_location_hint = location_hint or agentic_payload.get("location_hint")
+    final_venue_place_id = venue_place_id or agentic_payload.get("venue_place_id")
+    final_extra_context = extra_context or agentic_payload.get("extra_context")
+
+    try:
+        response = await _post_upload(
+            file_bytes=file_bytes,
+            filename=filename,
+            content_type=content_type,
+            user_provided_urls=final_user_urls,
+            location_hint=final_location_hint,
+            venue_place_id=final_venue_place_id,
+            extra_context=final_extra_context,
+            ticketing_url=final_ticketing_url,
+            draft_id=draft_id,
+            authorization=authorization,
+        )
+    except Exception as exc:
+        await registry.update(run_id, status="failed", error_message=str(exc))
+        await append_event(run_dir, {"type": "upload_failed", "payload": {"error": str(exc)}})
+        if draft_id:
+            try:
+                await _update_draft(
+                    draft_id=draft_id,
+                    status="failed",
+                    error_message=str(exc),
+                    authorization=authorization,
+                )
+            except Exception as draft_exc:
+                logger.warning("Failed to update draft status: %s", draft_exc)
+        return
+
+    poster_id = response.get("poster_id")
+    await write_json(run_dir / "upload_response.json", response)
+    await registry.update(
+        run_id,
+        status="compiling",
+        poster_id=poster_id,
+        ingestion_response=response,
+    )
+    await append_event(run_dir, {"type": "upload_completed", "payload": response})
+
+    if draft_id and poster_id:
+        merged_metadata = dict(draft_metadata or {})
+        merged_metadata["poster_id"] = poster_id
+        merged_metadata["run_id"] = run_id
+        try:
+            await _update_draft(
+                draft_id=draft_id,
+                metadata=merged_metadata,
+                authorization=authorization,
+            )
+            await append_event(
+                run_dir,
+                {"type": "draft_linked", "payload": {"draft_id": draft_id}},
+            )
+        except Exception as exc:
+            logger.warning("Failed to link draft metadata: %s", exc)
+
+
+@router.post("/api/agentic/ingest", response_model=IngestResponse)
+async def ingest(
+    file: UploadFile = File(...),  # noqa: B008
+    mode: RunMode = Form("agentic"),  # noqa: B008
+    draft_id: str | None = Form(None),  # noqa: B008
+    user_provided_urls: str | None = Form(None),  # noqa: B008
+    metadata: str | None = Form(None),  # noqa: B008
+    search_overrides: str | None = Form(None),  # noqa: B008
+    location_hint: str | None = Form(None),  # noqa: B008
+    venue_place_id: str | None = Form(None),  # noqa: B008
+    extra_context: str | None = Form(None),  # noqa: B008
+    ticketing_url: str | None = Form(None),  # noqa: B008
+    authorization: str | None = Header(None, alias="Authorization"),  # noqa: B008
+    registry: RunRegistry = Depends(get_run_registry),  # noqa: B008
+    _user_email: str = Depends(verify_upload_token),  # noqa: B008
+) -> IngestResponse:
+    urls, invalid_urls = _filter_valid_urls(_parse_urls(user_provided_urls))
+    metadata_payload = _parse_metadata(metadata)
+    overrides = _parse_search_overrides(search_overrides)
+    file_bytes = await file.read()
+    filename = file.filename or "poster"
+    content_type = file.content_type or "application/octet-stream"
+
+    draft_metadata = _build_draft_metadata(metadata_payload, mode=mode)
+    if not draft_id:
+        draft_id = await _create_draft(
+            metadata=draft_metadata,
+            authorization=authorization,
+        )
+
+    record = await registry.create_run(mode=mode, draft_id=draft_id)
+    run_dir = await ensure_run_dir_async(record.run_id)
+    await write_json(
+        run_dir / "ingest_request.json",
+        {
+            "mode": mode,
+            "draft_id": draft_id,
+            "user_provided_urls": urls or [],
+            "invalid_user_provided_urls": invalid_urls,
+            "metadata": metadata_payload,
+            "search_overrides": overrides.model_dump() if overrides else None,
+            "location_hint": location_hint,
+            "venue_place_id": venue_place_id,
+            "extra_context": extra_context,
+            "ticketing_url": ticketing_url,
+        },
+    )
+    if invalid_urls:
+        await append_event(
+            run_dir,
+            {
+                "type": "input_url_validation_failed",
+                "payload": {"invalid_urls": invalid_urls},
+            },
+        )
+
+    asyncio.create_task(
+        _run_ingest(
+            registry=registry,
+            run_id=record.run_id,
+            file_bytes=file_bytes,
+            filename=filename,
+            content_type=content_type,
+            mode=mode,
+            user_provided_urls=urls,
+            metadata=metadata_payload,
+            overrides=overrides,
+            location_hint=location_hint,
+            venue_place_id=venue_place_id,
+            extra_context=extra_context,
+            ticketing_url=ticketing_url,
+            draft_id=draft_id,
+            draft_metadata=draft_metadata,
+            authorization=authorization,
+        )
+    )
+
+    return IngestResponse(run_id=record.run_id, status=record.status, draft_id=draft_id, mode=mode)
+
+
+@router.get("/api/agentic/runs/{run_id}", response_model=RunStatusResponse)
+async def get_run_status(
+    run_id: UUID,
+    registry: RunRegistry = Depends(get_run_registry),  # noqa: B008
+    _user_email: str = Depends(verify_upload_token),  # noqa: B008
+) -> RunStatusResponse:
+    record = await registry.get(str(run_id))
+    if not record:
+        raise HTTPException(status_code=404, detail="Run not found")
+    return RunStatusResponse(**record.to_dict())
+
+
+@router.get("/api/agentic/runs/{run_id}/events")
+async def stream_events(
+    run_id: UUID,
+    registry: RunRegistry = Depends(get_run_registry),  # noqa: B008
+    _user_email: str = Depends(verify_upload_token),  # noqa: B008
+) -> StreamingResponse:
+    record = await registry.get(str(run_id))
+    if not record or not record.run_dir:
+        raise HTTPException(status_code=404, detail="Run not found")
+
+    async def event_stream() -> Any:
+        last_status: str | None = None
+        while True:
+            current = await registry.get(str(run_id))
+            if not current:
+                break
+            if current.status != last_status:
+                payload = json.dumps({"status": current.status, "run_id": current.run_id})
+                yield f"data: {payload}\n\n"
+                last_status = current.status
+            if current.status in {"compiled", "failed"}:
+                break
+            await asyncio.sleep(1)
+
+    return StreamingResponse(event_stream(), media_type="text/event-stream")

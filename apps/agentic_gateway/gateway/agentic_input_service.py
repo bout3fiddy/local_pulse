@@ -1,0 +1,209 @@
+"""Agentic input orchestration for search + scrape + synthesis."""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from typing import Any
+
+from apps.agentic_gateway.gateway.input_mapping import build_upload_request_payload
+from apps.agentic_gateway.gateway.scrape_websites import scrape_websites
+from apps.agentic_gateway.search import (
+    SearchCandidate,
+    SearchContext,
+    SearchOverrides,
+    build_entity_queries,
+    build_event_queries,
+    build_ticketing_queries,
+    candidates_from_exa,
+    exa_search,
+    rank_candidates,
+)
+from apps.agentic_gateway.util.run_artifacts import append_event, ensure_run_dir_async, write_json
+
+SearchFn = Callable[..., Awaitable[Any]]
+ScrapeFn = Callable[..., Awaitable[dict[str, Any]]]
+
+MAX_EVENT_QUERIES = 2
+MAX_TICKET_QUERIES = 2
+MAX_ENTITY_QUERIES = 2
+MAX_ENTITY_RESULTS = 3
+
+
+@dataclass(frozen=True)
+class AgenticInputResult:
+    payload: dict[str, Any]
+    event_candidate: SearchCandidate | None
+    ticketing_candidate: SearchCandidate | None
+    entity_candidates: list[SearchCandidate]
+    scrape_result: dict[str, Any] | None
+
+
+def _dedupe_candidates(candidates: list[SearchCandidate]) -> list[SearchCandidate]:
+    seen: set[str] = set()
+    unique: list[SearchCandidate] = []
+    for candidate in candidates:
+        key = candidate.url.strip().lower()
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        unique.append(candidate)
+    return unique
+
+
+def _collect_highlights(candidates: list[SearchCandidate]) -> list[str]:
+    highlights: list[str] = []
+    for candidate in candidates:
+        if candidate.highlights:
+            highlights.extend(candidate.highlights[:2])
+    return highlights
+
+
+async def _run_queries(
+    queries: list[str],
+    *,
+    candidate_type: str,
+    overrides: SearchOverrides | None,
+    run_id: str | None,
+    search_fn: SearchFn,
+    stage: str,
+    limit: int,
+) -> list[SearchCandidate]:
+    collected: list[SearchCandidate] = []
+    for query in queries[:limit]:
+        response = await search_fn(
+            query,
+            run_id=run_id,
+            stage=stage,
+            overrides=overrides,
+        )
+        results = candidates_from_exa(response.results, candidate_type)
+        collected.extend(results)
+    return _dedupe_candidates(collected)
+
+
+async def collect_agentic_inputs(
+    *,
+    context: SearchContext,
+    overrides: SearchOverrides | None = None,
+    run_id: str | None = None,
+    search_fn: SearchFn = exa_search,
+    scrape_fn: ScrapeFn = scrape_websites,
+) -> AgenticInputResult:
+    """Run search + ranking + scrape and produce upload payload."""
+
+    event_queries = build_event_queries(context)
+    ticket_queries = build_ticketing_queries(context)
+    entity_queries = build_entity_queries(context)
+
+    event_candidates = await _run_queries(
+        event_queries,
+        candidate_type="event",
+        overrides=overrides,
+        run_id=run_id,
+        search_fn=search_fn,
+        stage="search_event",
+        limit=MAX_EVENT_QUERIES,
+    )
+    ticket_candidates = await _run_queries(
+        ticket_queries,
+        candidate_type="ticketing",
+        overrides=overrides,
+        run_id=run_id,
+        search_fn=search_fn,
+        stage="search_ticketing",
+        limit=MAX_TICKET_QUERIES,
+    )
+    entity_candidates = await _run_queries(
+        entity_queries,
+        candidate_type="entity",
+        overrides=overrides,
+        run_id=run_id,
+        search_fn=search_fn,
+        stage="search_entity",
+        limit=MAX_ENTITY_QUERIES,
+    )
+
+    ranked_events = rank_candidates(event_candidates, context, candidate_type="event")
+    ranked_tickets = rank_candidates(ticket_candidates, context, candidate_type="ticketing")
+    ranked_entities = rank_candidates(entity_candidates, context, candidate_type="entity")
+
+    event_candidate = ranked_events[0] if ranked_events else None
+    ticketing_candidate = ranked_tickets[0] if ranked_tickets else None
+    top_entities = ranked_entities[:MAX_ENTITY_RESULTS]
+
+    urls_to_scrape: list[str] = []
+    if event_candidate:
+        urls_to_scrape.append(event_candidate.url)
+    if ticketing_candidate:
+        urls_to_scrape.append(ticketing_candidate.url)
+    urls_to_scrape.extend([candidate.url for candidate in top_entities])
+    urls_to_scrape = list(dict.fromkeys(urls_to_scrape))
+
+    scrape_result = None
+    if urls_to_scrape:
+        scrape_result = await scrape_fn(
+            urls_to_scrape,
+            poster_text=context.instagram_caption,
+            run_id=run_id,
+            stage="scrape",
+        )
+
+    evidence_highlights = _collect_highlights(
+        [candidate for candidate in [event_candidate, ticketing_candidate] if candidate]
+        + top_entities
+    )
+
+    payload_result = build_upload_request_payload(
+        context=context,
+        event_candidate=event_candidate,
+        ticketing_candidate=ticketing_candidate,
+        entity_candidates=top_entities,
+        venue_place_id=None,
+        evidence_highlights=evidence_highlights,
+    )
+    payload = payload_result.payload
+
+    if run_id:
+        run_dir = await ensure_run_dir_async(run_id)
+        await write_json(
+            run_dir / "search_candidates.json",
+            {
+                "event": [candidate.model_dump() for candidate in ranked_events],
+                "ticketing": [candidate.model_dump() for candidate in ranked_tickets],
+                "entity": [candidate.model_dump() for candidate in ranked_entities],
+            },
+        )
+        if scrape_result:
+            await write_json(run_dir / "scrape_results.json", scrape_result)
+        await write_json(run_dir / "inputs.json", payload)
+        if payload_result.invalid_urls:
+            await write_json(run_dir / "invalid_urls.json", payload_result.invalid_urls)
+            await append_event(
+                run_dir,
+                {
+                    "type": "input_url_validation_failed",
+                    "payload": {"invalid_urls": payload_result.invalid_urls},
+                },
+            )
+        await append_event(
+            run_dir,
+            {
+                "type": "agentic_inputs_compiled",
+                "payload": {
+                    "event_url": event_candidate.url if event_candidate else None,
+                    "ticketing_url": ticketing_candidate.url if ticketing_candidate else None,
+                },
+            },
+        )
+
+    return AgenticInputResult(
+        payload=payload,
+        event_candidate=event_candidate,
+        ticketing_candidate=ticketing_candidate,
+        entity_candidates=top_entities,
+        scrape_result=scrape_result,
+    )
+
+
+__all__ = ["AgenticInputResult", "collect_agentic_inputs"]

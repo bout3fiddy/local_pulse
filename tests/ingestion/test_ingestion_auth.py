@@ -209,43 +209,6 @@ def test_authorize_upload_allows_any_email() -> None:
     authorize_upload("allowed@example.com")
 
 
-def test_get_admin_allowlist_parses_json_list() -> None:
-    from apps.ingestion.api import auth as auth_module
-
-    with patch(
-        "apps.ingestion.api.auth.settings.whitelist_users_raw",
-        '["Admin@Example.com", "user@example.com"]',
-    ):
-        auth_module._admin_allowlist_cache = None
-        assert auth_module.get_admin_allowlist() == ["admin@example.com", "user@example.com"]
-        auth_module._admin_allowlist_cache = None
-
-
-def test_get_admin_allowlist_parses_comma_separated() -> None:
-    from apps.ingestion.api import auth as auth_module
-
-    with patch(
-        "apps.ingestion.api.auth.settings.whitelist_users_raw",
-        "admin@example.com, other@example.com",
-    ):
-        auth_module._admin_allowlist_cache = None
-        assert auth_module.get_admin_allowlist() == ["admin@example.com", "other@example.com"]
-        auth_module._admin_allowlist_cache = None
-
-
-def test_is_admin_uploader_matches_allowlist() -> None:
-    from apps.ingestion.api import auth as auth_module
-
-    with patch(
-        "apps.ingestion.api.auth.settings.whitelist_users_raw",
-        '["admin@example.com"]',
-    ):
-        auth_module._admin_allowlist_cache = None
-        assert auth_module.is_admin_uploader("Admin@Example.com") is True
-        assert auth_module.is_admin_uploader("other@example.com") is False
-        auth_module._admin_allowlist_cache = None
-
-
 # =============================================================================
 # Shared auth helpers (apps.shared.auth)
 # =============================================================================

@@ -23,7 +23,6 @@ import aiofiles
 from asyncpg import Pool
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
-from apps.ingestion.api.auth import is_admin_uploader
 from apps.ingestion.api.dependencies import (
     get_combined_processor,
     get_database_pool,
@@ -363,10 +362,7 @@ def _build_upload_response(
 
 
 async def _enforce_upload_quota(user_email: str, db_pool: Pool) -> None:
-    """Enforce per-user upload quota unless user is an admin."""
-    if is_admin_uploader(user_email):
-        return
-
+    """Enforce per-user upload quota for all authenticated users."""
     async with db_pool.acquire() as conn:
         count = await conn.fetchval(
             "SELECT COUNT(*) FROM posters WHERE uploaded_by = $1",
@@ -401,8 +397,8 @@ async def upload_poster(
     """
     Upload and process a poster through Stage 1 ingestion pipeline.
 
-    Requires Supabase authentication. Non-admin users are limited to a maximum
-    number of uploads; admin allowlist users can upload without limits.
+    Requires Supabase authentication. All users are limited to a maximum
+    number of uploads.
 
     Stage 1 Pipeline: SSCD Dedupe → Store (no vision)
 

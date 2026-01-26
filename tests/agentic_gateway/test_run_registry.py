@@ -1,0 +1,46 @@
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+
+from apps.agentic_gateway.api.run_registry import RunRegistry
+from apps.agentic_gateway.util.run_artifacts import run_root
+
+
+@pytest.mark.asyncio
+async def test_run_registry_create_and_update() -> None:
+    registry = RunRegistry()
+    record = await registry.create_run(mode="manual", draft_id="draft-1")
+    assert record.run_id
+    assert record.status == "queued"
+    assert record.draft_id == "draft-1"
+
+    updated = await registry.update(record.run_id, status="processing", poster_id="poster-1")
+    assert updated
+    assert updated.status == "processing"
+    assert updated.poster_id == "poster-1"
+
+    completed = await registry.update(record.run_id, status="compiled")
+    assert completed
+    assert completed.status == "compiled"
+
+    run_dir = Path(record.run_dir or "")
+    assert run_dir.exists()
+    assert (run_dir / "run.json").exists()
+    events_path = run_dir / "events.jsonl"
+    assert events_path.exists()
+    events = [json.loads(line) for line in events_path.read_text(encoding="utf-8").splitlines()]
+    assert any(event.get("type") == "run_completed" for event in events)
+    metrics_path = run_dir / "run_metrics.json"
+    assert metrics_path.exists()
+    metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
+    assert metrics["status"] == "compiled"
+
+    # cleanup
+    shutil.rmtree(run_dir, ignore_errors=True)
+    root = run_root()
+    if root.exists() and not any(root.iterdir()):
+        root.rmdir()

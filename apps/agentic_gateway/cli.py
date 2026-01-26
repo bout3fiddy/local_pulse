@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import sys
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -111,6 +113,18 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
 
     # event-types
     sub.add_parser("event-types", help="List known event types from vision_analysis")
+
+    # aggregate-run-metrics
+    p_metrics = sub.add_parser(
+        "aggregate-run-metrics",
+        help="Aggregate run_metrics.json into a daily summary (local-only)",
+    )
+    p_metrics.add_argument("--date", required=True, help="Date in YYYY-MM-DD format")
+    p_metrics.add_argument(
+        "--out-dir",
+        default="docs/agentic_gateway_metrics",
+        help="Output directory for daily summaries",
+    )
 
     # validate-pulse
     p_val = sub.add_parser(
@@ -310,6 +324,84 @@ async def _cmd_event_types(args: argparse.Namespace) -> None:
         await pool.close()
 
 
+def _parse_date(value: str) -> date:
+    try:
+        return date.fromisoformat(value)
+    except ValueError as exc:
+        raise ValueError("Invalid date format (expected YYYY-MM-DD)") from exc
+
+
+def _cmd_aggregate_run_metrics(args: argparse.Namespace) -> None:
+    from apps.agentic_gateway.util.run_artifacts import run_root
+
+    target_date = _parse_date(args.date)
+    run_dir = run_root()
+    totals = {
+        "total_runs": 0,
+        "compiled_runs": 0,
+        "failed_runs": 0,
+        "total_duration_seconds": 0.0,
+        "total_search_units": 0,
+        "total_contents_units": 0,
+        "total_estimated_cost_units": 0.0,
+    }
+
+    if run_dir.exists():
+        for run_path in run_dir.iterdir():
+            metrics_path = run_path / "run_metrics.json"
+            if not metrics_path.exists():
+                continue
+            try:
+                payload = json.loads(metrics_path.read_text(encoding="utf-8"))
+            except json.JSONDecodeError:
+                continue
+            created_at = payload.get("created_at")
+            if not created_at:
+                continue
+            try:
+                created_date = date.fromisoformat(created_at.split("T", 1)[0])
+            except ValueError:
+                continue
+            if created_date != target_date:
+                continue
+
+            totals["total_runs"] += 1
+            status = payload.get("status")
+            if status == "compiled":
+                totals["compiled_runs"] += 1
+            elif status == "failed":
+                totals["failed_runs"] += 1
+
+            totals["total_duration_seconds"] += float(payload.get("duration_seconds") or 0.0)
+            metrics = payload.get("metrics") or {}
+            totals["total_search_units"] += int(metrics.get("search_units") or 0)
+            totals["total_contents_units"] += int(metrics.get("contents_units") or 0)
+            totals["total_estimated_cost_units"] += float(
+                metrics.get("estimated_cost_units") or 0.0
+            )
+
+    average_duration = 0.0
+    if totals["total_runs"] > 0:
+        average_duration = totals["total_duration_seconds"] / totals["total_runs"]
+
+    summary = {
+        "date": target_date.isoformat(),
+        "total_runs": totals["total_runs"],
+        "compiled_runs": totals["compiled_runs"],
+        "failed_runs": totals["failed_runs"],
+        "avg_duration_seconds": round(average_duration, 2),
+        "total_search_units": totals["total_search_units"],
+        "total_contents_units": totals["total_contents_units"],
+        "total_estimated_cost_units": round(totals["total_estimated_cost_units"], 2),
+    }
+
+    output_dir = Path(args.out_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    output_path = output_dir / f"{target_date.isoformat()}.json"
+    output_path.write_text(json_dumps(summary), encoding="utf-8")
+    print_json(summary)
+
+
 async def main_async(argv: list[str]) -> None:
     args = _parse_args(argv)
 
@@ -336,6 +428,9 @@ async def main_async(argv: list[str]) -> None:
         return
     if args.cmd == "event-types":
         await _cmd_event_types(args)
+        return
+    if args.cmd == "aggregate-run-metrics":
+        _cmd_aggregate_run_metrics(args)
         return
     raise SystemExit(f"Unknown command: {args.cmd}")
 
