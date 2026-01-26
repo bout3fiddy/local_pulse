@@ -11,8 +11,15 @@ from uuid import UUID
 import httpx
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
+from pydantic import ValidationError
 
-from apps.agentic_gateway.api.models import IngestResponse, RunMode, RunStatusResponse
+from apps.agentic_gateway.api.models import (
+    AgenticIngestPayload,
+    IngestResponse,
+    InstagramMetadata,
+    RunMode,
+    RunStatusResponse,
+)
 from apps.agentic_gateway.api.rate_limiter import RateLimiter
 from apps.agentic_gateway.api.run_registry import RunRegistry
 from apps.agentic_gateway.api.state import (
@@ -25,6 +32,8 @@ from apps.agentic_gateway.gateway.context_builder import build_search_context
 from apps.agentic_gateway.search.overrides import SearchOverrides
 from apps.agentic_gateway.util.run_artifacts import append_event, ensure_run_dir_async, write_json
 from apps.ingestion.api.auth import verify_upload_token
+from apps.ingestion.api.requests import UploadRequest
+from apps.shared.constants import MAX_URL_LENGTH
 from apps.shared.http_client import async_http_client, handle_http_error
 from apps.shared.settings import settings
 from apps.shared.url_validator import URLValidationError, validate_url_safe
@@ -81,7 +90,8 @@ def _parse_metadata(raw: str | None) -> dict[str, Any] | None:
         raise HTTPException(status_code=400, detail=f"Invalid JSON in metadata: {exc}") from exc
     if not isinstance(payload, dict):
         raise HTTPException(status_code=400, detail="metadata must be a JSON object")
-    return payload
+    metadata = InstagramMetadata.model_validate(payload)
+    return metadata.model_dump(exclude_none=True)
 
 
 def _filter_valid_urls(urls: list[str] | None) -> tuple[list[str] | None, list[str]]:
@@ -90,12 +100,26 @@ def _filter_valid_urls(urls: list[str] | None) -> tuple[list[str] | None, list[s
     valid: list[str] = []
     invalid: list[str] = []
     for url in urls:
+        if url and len(url) > MAX_URL_LENGTH:
+            invalid.append(url)
+            continue
         try:
             valid.append(validate_url_safe(url, allow_local_urls=False))
         except URLValidationError as exc:
             invalid.append(url)
             logger.warning("Rejected URL from agentic input: %s (%s)", url, exc)
     return valid or None, invalid
+
+
+def _validate_upload_payload(payload: dict[str, Any]) -> list[dict[str, Any]]:
+    try:
+        UploadRequest.model_validate(payload)
+    except ValidationError as exc:
+        return [
+            {"loc": error.get("loc", ()), "msg": error.get("msg", "Invalid value")}
+            for error in exc.errors()
+        ]
+    return []
 
 
 def _build_ingestion_url() -> str:
@@ -311,6 +335,33 @@ async def _run_ingest(
     final_venue_place_id = venue_place_id or agentic_payload.get("venue_place_id")
     final_extra_context = extra_context or agentic_payload.get("extra_context")
 
+    upload_payload = {
+        "user_provided_urls": final_user_urls,
+        "location_hint": final_location_hint,
+        "venue_place_id": final_venue_place_id,
+        "extra_context": final_extra_context,
+        "ticketing_url": final_ticketing_url,
+    }
+    validation_errors = _validate_upload_payload(upload_payload)
+    if validation_errors:
+        error_message = "Invalid upload fields"
+        await registry.update(run_id, status="failed", error_message=error_message)
+        await append_event(
+            run_dir,
+            {"type": "upload_validation_failed", "payload": {"errors": validation_errors}},
+        )
+        if draft_id:
+            try:
+                await _update_draft(
+                    draft_id=draft_id,
+                    status="failed",
+                    error_message=error_message,
+                    authorization=authorization,
+                )
+            except Exception as draft_exc:
+                logger.warning("Failed to update draft status: %s", draft_exc)
+        return
+
     try:
         response = await _post_upload(
             file_bytes=file_bytes,
@@ -388,6 +439,19 @@ async def ingest(
     urls, invalid_urls = _filter_valid_urls(_parse_urls(user_provided_urls))
     metadata_payload = _parse_metadata(metadata)
     overrides = _parse_search_overrides(search_overrides)
+    ingest_payload = AgenticIngestPayload(
+        mode=mode,
+        draft_id=draft_id,
+        metadata=metadata_payload,
+        user_provided_urls=urls,
+        location_hint=location_hint,
+        venue_place_id=venue_place_id,
+        extra_context=extra_context,
+        ticketing_url=ticketing_url,
+        search_overrides=overrides.model_dump() if overrides else None,
+    )
+    if ingest_payload.metadata:
+        metadata_payload = ingest_payload.metadata.model_dump(exclude_none=True)
     file_bytes = await file.read()
     filename = file.filename or "poster"
     content_type = file.content_type or "application/octet-stream"

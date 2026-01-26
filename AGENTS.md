@@ -59,6 +59,7 @@
 - Agentic gateway README is now extension-first; legacy CLI is marked deprecated in favor of `/api/agentic/ingest`.
 - Ingestion service `/upload` accepts user input fields (`user_provided_urls`, `ticketing_url`, `location_hint`, `venue_place_id`, `extra_context`) via multipart form and applies per-user upload quotas for all users.
 - Ingestion `/upload` accepts `draft_id` to update `poster_drafts.status` (`processing` → `ready`/`failed`), and drafts become ready when poster status is `compiled` or `enriched` (`DRAFT_READY_POSTER_STATUSES`); upload quotas apply to all users (no allowlist bypass).
+- Ingestion `/upload` supports optional `primary_media_type`, `media_files`, `media_types`, and `media_order` for multi-media uploads; agentic ingest currently sends only a single image.
 - Legacy agentic gateway CLI only provides helper utilities (scrape/context/validate/enrich/metrics); direct DB create/apply flows are removed in favor of `/api/agentic/ingest`.
 - Agentic search utilities live in `apps/agentic_gateway/search` (Exa client, query builders, ranking/evidence), and `/upload` payload synthesis is in `apps/agentic_gateway/gateway/input_mapping.py`.
 - `apps/agentic_gateway/gateway/scrape_websites.py` falls back to Exa Contents when OpenRouter credentials are missing or a batch scrape fails.
