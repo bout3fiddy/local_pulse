@@ -123,6 +123,8 @@ class RunStatusResponse(BaseModel):
     created_at: str
     updated_at: str
     draft_id: str | None = None
+    draft_status: str | None = None
+    draft_metadata: dict[str, Any] | None = None
     poster_id: str | None = None
     error_message: str | None = None
     session_id: str | None = None

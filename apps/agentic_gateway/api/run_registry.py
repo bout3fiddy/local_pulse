@@ -32,6 +32,7 @@ class RunRecord:
     run_dir: str | None = None
     ingestion_response: dict[str, Any] | None = None
     session_id: str | None = None
+    idempotency_key: str | None = None
     events: list[dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
@@ -47,6 +48,7 @@ class RunRecord:
             "run_dir": self.run_dir,
             "ingestion_response": self.ingestion_response,
             "session_id": self.session_id,
+            "idempotency_key": self.idempotency_key,
         }
 
 
@@ -55,9 +57,16 @@ class RunRegistry:
 
     def __init__(self) -> None:
         self._runs: dict[str, RunRecord] = {}
+        self._idempotency: dict[str, str] = {}
         self._lock = asyncio.Lock()
 
-    async def create_run(self, *, mode: RunMode, draft_id: str | None) -> RunRecord:
+    async def create_run(
+        self,
+        *,
+        mode: RunMode,
+        draft_id: str | None,
+        idempotency_key: str | None = None,
+    ) -> RunRecord:
         run_id = str(uuid4())
         now = datetime.utcnow().isoformat()
         record = RunRecord(
@@ -67,6 +76,7 @@ class RunRegistry:
             created_at=now,
             updated_at=now,
             draft_id=draft_id,
+            idempotency_key=idempotency_key,
         )
 
         run_dir = await ensure_run_dir_async(run_id)
@@ -76,8 +86,38 @@ class RunRegistry:
 
         async with self._lock:
             self._runs[run_id] = record
+            if idempotency_key:
+                self._idempotency[idempotency_key] = run_id
 
         return record
+
+    async def create_or_get_run(
+        self,
+        *,
+        mode: RunMode,
+        draft_id: str | None,
+        idempotency_key: str | None,
+    ) -> tuple[RunRecord, bool]:
+        if not idempotency_key:
+            return await self.create_run(mode=mode, draft_id=draft_id), True
+
+        async with self._lock:
+            existing_id = self._idempotency.get(idempotency_key)
+            if existing_id:
+                record = self._runs.get(existing_id)
+                if record and record.status != "failed":
+                    return record, False
+                if record and record.status == "failed":
+                    self._idempotency.pop(idempotency_key, None)
+                if not record:
+                    self._idempotency.pop(idempotency_key, None)
+
+        record = await self.create_run(
+            mode=mode,
+            draft_id=draft_id,
+            idempotency_key=idempotency_key,
+        )
+        return record, True
 
     async def get(self, run_id: str) -> RunRecord | None:
         async with self._lock:

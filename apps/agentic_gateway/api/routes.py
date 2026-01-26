@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
+from pathlib import Path
 from typing import Any
 from uuid import UUID
 
@@ -135,6 +137,26 @@ def _build_frontend_url(path: str) -> str:
     return f"{base}{path}"
 
 
+async def _fetch_draft_status(
+    *,
+    draft_id: str,
+    authorization: str | None,
+) -> tuple[str | None, dict[str, Any] | None]:
+    url = _build_frontend_url(f"/api/drafts/{draft_id}")
+    headers = {}
+    if authorization:
+        headers["Authorization"] = authorization
+    try:
+        async with async_http_client(timeout=10.0) as client:
+            response = await client.get(url, headers=headers)
+            response.raise_for_status()
+            payload = response.json()
+    except (httpx.RequestError, httpx.HTTPStatusError) as exc:
+        handle_http_error(exc, "Fetch draft status", {"url": url, "draft_id": draft_id})
+        return None, None
+    return payload.get("status"), payload.get("metadata")
+
+
 def _build_draft_metadata(
     metadata: dict[str, Any] | None,
     *,
@@ -186,6 +208,20 @@ def _redact_metadata_for_artifacts(metadata: dict[str, Any] | None) -> dict[str,
     if isinstance(mentions, list):
         redacted["mentions_count"] = len([mention for mention in mentions if mention])
     return redacted or None
+
+
+def _compute_idempotency_key(
+    *,
+    metadata: dict[str, Any] | None,
+    file_bytes: bytes,
+) -> str:
+    post_url = (metadata or {}).get("post_url") if metadata else None
+    account_handle = (metadata or {}).get("account_handle") if metadata else None
+    if post_url:
+        seed = f"{str(post_url).strip().lower()}|{str(account_handle or '').strip().lower()}"
+    else:
+        seed = hashlib.sha256(file_bytes).hexdigest()
+    return hashlib.sha256(seed.encode("utf-8")).hexdigest()
 
 
 async def _create_draft(
@@ -404,6 +440,18 @@ async def _run_ingest(
         merged_metadata = dict(draft_metadata or {})
         merged_metadata["poster_id"] = poster_id
         merged_metadata["run_id"] = run_id
+        for key in (
+            "poster_url",
+            "event_title",
+            "venue_name",
+            "existing_event_url",
+            "duplicate_similarity",
+            "processing_time",
+            "is_duplicate",
+        ):
+            value = response.get(key)
+            if value is not None:
+                merged_metadata[key] = value
         try:
             await _update_draft(
                 draft_id=draft_id,
@@ -463,13 +511,34 @@ async def ingest(
             authorization=authorization,
         )
 
-    record = await registry.create_run(mode=mode, draft_id=draft_id)
+    idempotency_key = _compute_idempotency_key(
+        metadata=metadata_payload,
+        file_bytes=file_bytes,
+    )
+    record, created = await registry.create_or_get_run(
+        mode=mode,
+        draft_id=draft_id,
+        idempotency_key=idempotency_key,
+    )
+    if not created:
+        if record.run_dir:
+            await append_event(
+                Path(record.run_dir),
+                {"type": "idempotency_hit", "payload": {"run_id": record.run_id}},
+            )
+        return IngestResponse(
+            run_id=record.run_id,
+            status=record.status,
+            draft_id=record.draft_id,
+            mode=record.mode,
+        )
     run_dir = await ensure_run_dir_async(record.run_id)
     await write_json(
         run_dir / "ingest_request.json",
         {
             "mode": mode,
             "draft_id": draft_id,
+            "idempotency_key": idempotency_key,
             "user_provided_urls": urls or [],
             "invalid_user_provided_urls": invalid_urls,
             "metadata": _redact_metadata_for_artifacts(metadata_payload),
@@ -518,13 +587,24 @@ async def get_run_status(
     run_id: UUID,
     registry: RunRegistry = Depends(get_run_registry),  # noqa: B008
     limiter: RateLimiter = Depends(get_status_rate_limiter),  # noqa: B008
+    authorization: str | None = Header(None, alias="Authorization"),  # noqa: B008
     _user_email: str = Depends(verify_upload_token),  # noqa: B008
 ) -> RunStatusResponse:
     await _enforce_rate_limit(limiter, key=_user_email)
     record = await registry.get(str(run_id))
     if not record:
         raise HTTPException(status_code=404, detail="Run not found")
-    return RunStatusResponse(**record.to_dict())
+    draft_status = None
+    draft_metadata = None
+    if record.draft_id:
+        draft_status, draft_metadata = await _fetch_draft_status(
+            draft_id=record.draft_id,
+            authorization=authorization,
+        )
+    payload = record.to_dict()
+    payload["draft_status"] = draft_status
+    payload["draft_metadata"] = draft_metadata
+    return RunStatusResponse(**payload)
 
 
 @router.get("/api/agentic/runs/{run_id}/events")

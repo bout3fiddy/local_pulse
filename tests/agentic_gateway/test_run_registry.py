@@ -44,3 +44,38 @@ async def test_run_registry_create_and_update() -> None:
     root = run_root()
     if root.exists() and not any(root.iterdir()):
         root.rmdir()
+
+
+@pytest.mark.asyncio
+async def test_run_registry_idempotency_reuse() -> None:
+    registry = RunRegistry()
+    record, created = await registry.create_or_get_run(
+        mode="agentic",
+        draft_id="draft-1",
+        idempotency_key="key-1",
+    )
+    assert created is True
+    record_again, created_again = await registry.create_or_get_run(
+        mode="agentic",
+        draft_id="draft-2",
+        idempotency_key="key-1",
+    )
+    assert created_again is False
+    assert record_again.run_id == record.run_id
+    assert record_again.draft_id == "draft-1"
+
+    await registry.update(record.run_id, status="failed")
+    record_retry, created_retry = await registry.create_or_get_run(
+        mode="agentic",
+        draft_id="draft-3",
+        idempotency_key="key-1",
+    )
+    assert created_retry is True
+    assert record_retry.run_id != record.run_id
+
+    for run_dir in (record.run_dir, record_retry.run_dir):
+        if run_dir:
+            shutil.rmtree(run_dir, ignore_errors=True)
+    root = run_root()
+    if root.exists() and not any(root.iterdir()):
+        root.rmdir()
