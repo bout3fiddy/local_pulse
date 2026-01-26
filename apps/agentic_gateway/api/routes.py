@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import http
 import json
 import logging
 from pathlib import Path
@@ -36,6 +37,7 @@ from apps.agentic_gateway.util.run_artifacts import append_event, ensure_run_dir
 from apps.ingestion.api.auth import verify_upload_token
 from apps.ingestion.api.requests import UploadRequest
 from apps.shared.constants import MAX_URL_LENGTH
+from apps.shared.error_messages import AuthErrorMessages
 from apps.shared.http_client import async_http_client, handle_http_error
 from apps.shared.settings import settings
 from apps.shared.url_validator import URLValidationError, validate_url_safe
@@ -43,6 +45,10 @@ from apps.shared.url_validator import URLValidationError, validate_url_safe
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+
+class UploadQuotaError(Exception):
+    """Raised when ingestion upload quota is exceeded."""
 
 
 async def _enforce_rate_limit(limiter: RateLimiter, *, key: str) -> None:
@@ -122,6 +128,19 @@ def _validate_upload_payload(payload: dict[str, Any]) -> list[dict[str, Any]]:
             for error in exc.errors()
         ]
     return []
+
+
+def _extract_quota_error(response: httpx.Response) -> str | None:
+    if response.status_code != http.HTTPStatus.FORBIDDEN:
+        return None
+    try:
+        payload = response.json()
+    except ValueError:
+        return None
+    detail = payload.get("detail")
+    if detail == AuthErrorMessages.UPLOAD_LIMIT_REACHED:
+        return detail
+    return None
 
 
 def _build_ingestion_url() -> str:
@@ -319,7 +338,13 @@ async def _post_upload(
             response = await client.post(upload_url, data=data, files=files, headers=headers)
             response.raise_for_status()
             return response.json()
-    except (httpx.RequestError, httpx.HTTPStatusError) as exc:
+    except httpx.HTTPStatusError as exc:
+        quota_detail = _extract_quota_error(exc.response)
+        if quota_detail:
+            raise UploadQuotaError(quota_detail) from exc
+        handle_http_error(exc, "Ingestion upload", {"url": upload_url})
+        raise
+    except httpx.RequestError as exc:
         handle_http_error(exc, "Ingestion upload", {"url": upload_url})
         raise
 
@@ -411,6 +436,24 @@ async def _run_ingest(
             draft_id=draft_id,
             authorization=authorization,
         )
+    except UploadQuotaError as exc:
+        error_message = str(exc)
+        await registry.update(run_id, status="failed", error_message=error_message)
+        await append_event(
+            run_dir,
+            {"type": "upload_quota_exceeded", "payload": {"error": error_message}},
+        )
+        if draft_id:
+            try:
+                await _update_draft(
+                    draft_id=draft_id,
+                    status="failed",
+                    error_message=error_message,
+                    authorization=authorization,
+                )
+            except Exception as draft_exc:
+                logger.warning("Failed to update draft status: %s", draft_exc)
+        return
     except Exception as exc:
         await registry.update(run_id, status="failed", error_message=str(exc))
         await append_event(run_dir, {"type": "upload_failed", "payload": {"error": str(exc)}})
