@@ -4,6 +4,13 @@ const AUTH_STORAGE_KEY = 'lpAuth';
 const RUNS_STORAGE_KEY = 'lpRuns';
 const MAX_RUNS = 20;
 const FINAL_RUN_STATUSES = ['compiled', 'failed'];
+const PROGRESS_BY_STATUS = {
+  queued: 5,
+  processing: 20,
+  compiling: 70,
+  compiled: 100,
+  failed: 100,
+};
 
 let pendingAuth = null;
 
@@ -51,6 +58,15 @@ async function updateRun(nextRun) {
   const runs = await getRuns();
   const updated = runs.filter((run) => run.runId !== nextRun.runId);
   updated.unshift(nextRun);
+  await setRuns(updated.slice(0, MAX_RUNS));
+}
+
+async function updateRunFields(runId, updates) {
+  const runs = await getRuns();
+  const updated = runs.map((run) => {
+    if (run.runId !== runId) return run;
+    return { ...run, ...updates };
+  });
   await setRuns(updated.slice(0, MAX_RUNS));
 }
 
@@ -203,6 +219,7 @@ async function ingestPoster(payload) {
     createdAt: new Date().toISOString(),
     draftStatus: null,
     draftMetadata: null,
+    progress: PROGRESS_BY_STATUS[data.status] ?? null,
   };
   await updateRun(runEntry);
   return { ok: true, run: runEntry };
@@ -231,6 +248,7 @@ async function refreshRuns() {
       const nextRun = {
         ...run,
         status: data.status,
+        progress: data.progress ?? run.progress ?? null,
         draftId: data.draft_id ?? run.draftId,
         draftStatus: data.draft_status ?? null,
         draftMetadata: data.draft_metadata ?? null,
@@ -279,6 +297,16 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message.type === 'runs:refresh') {
     void refreshRuns().then(sendResponse);
     return true;
+  }
+
+  if (message.type === 'runs:update') {
+    const payload = message.payload || {};
+    if (payload.runId && payload.updates) {
+      void updateRunFields(payload.runId, payload.updates).then(() => sendResponse({ ok: true }));
+      return true;
+    }
+    sendResponse({ ok: false, error: 'Missing run update payload' });
+    return false;
   }
 
   if (message.type === 'ingest') {

@@ -122,6 +122,7 @@ class RunStatusResponse(BaseModel):
     mode: RunMode
     created_at: str
     updated_at: str
+    progress: int | None = None
     draft_id: str | None = None
     draft_status: str | None = None
     draft_metadata: dict[str, Any] | None = None

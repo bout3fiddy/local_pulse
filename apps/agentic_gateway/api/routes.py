@@ -21,6 +21,7 @@ from apps.agentic_gateway.api.models import (
     IngestResponse,
     InstagramMetadata,
     RunMode,
+    RunStatus,
     RunStatusResponse,
 )
 from apps.agentic_gateway.api.rate_limiter import RateLimiter
@@ -36,6 +37,7 @@ from apps.agentic_gateway.search.overrides import SearchOverrides
 from apps.agentic_gateway.util.run_artifacts import (
     append_event,
     ensure_run_dir_async,
+    read_events,
     write_artifact,
 )
 from apps.ingestion.api.auth import verify_upload_token
@@ -145,6 +147,31 @@ def _extract_quota_error(response: httpx.Response) -> str | None:
     if detail == AuthErrorMessages.UPLOAD_LIMIT_REACHED:
         return detail
     return None
+
+
+def _compute_progress(status: RunStatus, events: list[dict[str, Any]] | None) -> int:
+    base_progress = {
+        "queued": 5,
+        "processing": 20,
+        "compiling": 70,
+        "compiled": 100,
+        "failed": 100,
+    }
+    event_progress = {
+        "agentic_inputs_ready": 45,
+        "agentic_inputs_failed": 35,
+        "upload_started": 60,
+        "upload_validation_failed": 65,
+        "upload_completed": 80,
+        "draft_linked": 90,
+        "run_completed": 100,
+    }
+    progress = base_progress.get(status, 0)
+    for event in events or []:
+        event_type = event.get("type")
+        if event_type in event_progress:
+            progress = max(progress, event_progress[event_type])
+    return progress
 
 
 def _build_ingestion_url() -> str:
@@ -655,7 +682,12 @@ async def get_run_status(
             draft_id=record.draft_id,
             authorization=authorization,
         )
+    progress = None
+    if record.run_dir:
+        events = await read_events(Path(record.run_dir))
+        progress = _compute_progress(record.status, events)
     payload = record.to_dict()
+    payload["progress"] = progress if progress is not None else _compute_progress(record.status, [])
     payload["draft_status"] = draft_status
     payload["draft_metadata"] = draft_metadata
     return RunStatusResponse(**payload)
@@ -675,15 +707,35 @@ async def stream_events(
 
     async def event_stream() -> Any:
         last_status: str | None = None
+        sent_events = 0
+        run_dir = Path(record.run_dir)
         while True:
             current = await registry.get(str(run_id))
             if not current:
                 break
+            events = await read_events(run_dir)
+            if sent_events < len(events):
+                for event in events[sent_events:]:
+                    payload = {
+                        "type": "run_event",
+                        "run_id": current.run_id,
+                        "event": event,
+                        "progress": _compute_progress(current.status, events[: sent_events + 1]),
+                    }
+                    yield f"data: {json.dumps(payload)}\n\n"
+                sent_events = len(events)
             if current.status != last_status:
-                payload = json.dumps({"status": current.status, "run_id": current.run_id})
+                payload = json.dumps(
+                    {
+                        "type": "status",
+                        "run_id": current.run_id,
+                        "status": current.status,
+                        "progress": _compute_progress(current.status, events),
+                    }
+                )
                 yield f"data: {payload}\n\n"
                 last_status = current.status
-            if current.status in {"compiled", "failed"}:
+            if current.status in {"compiled", "failed"} and sent_events >= len(events):
                 break
             await asyncio.sleep(1)
 

@@ -30,7 +30,8 @@ function buildRunCard(run, webAppOrigin) {
 
   const meta = document.createElement('div');
   meta.className = 'muted';
-  meta.textContent = run.postUrl ? run.postUrl : `Run ${run.runId.slice(0, 8)}`;
+  const progress = typeof run.progress === 'number' ? ` · ${run.progress}%` : '';
+  meta.textContent = run.postUrl ? `${run.postUrl}${progress}` : `Run ${run.runId.slice(0, 8)}${progress}`;
 
   const actions = document.createElement('div');
   actions.className = 'run-actions';
@@ -77,11 +78,85 @@ async function renderRuns() {
   runs.forEach((run) => {
     runsList.appendChild(buildRunCard(run, settings.webAppOrigin));
   });
+  runs.forEach(startEventStream);
 }
 
 async function refreshRuns() {
   await sendMessage({ type: 'runs:refresh' });
   await renderRuns();
+}
+
+const streamControllers = new Map();
+
+async function startEventStream(run) {
+  if (!run || streamControllers.has(run.runId)) return;
+  if (run.status === 'compiled' || run.status === 'failed') return;
+  const auth = await sendMessage({ type: 'auth:get' });
+  const token = auth?.auth?.accessToken;
+  if (!token) return;
+  const settings = await loadSettings();
+  const controller = new AbortController();
+  streamControllers.set(run.runId, controller);
+
+  fetch(`${settings.apiBaseUrl}/api/agentic/runs/${run.runId}/events`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'text/event-stream',
+    },
+    signal: controller.signal,
+  })
+    .then((response) => {
+      if (!response.ok || !response.body) {
+        streamControllers.delete(run.runId);
+        return;
+      }
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      const readChunk = () =>
+        reader.read().then(({ done, value }) => {
+          if (done) {
+            streamControllers.delete(run.runId);
+            return;
+          }
+          buffer += decoder.decode(value, { stream: true });
+          const parts = buffer.split('\n\n');
+          buffer = parts.pop() || '';
+          parts.forEach((part) => {
+            const lines = part.split('\n');
+            const dataLine = lines.find((line) => line.startsWith('data:'));
+            if (!dataLine) return;
+            const jsonPayload = dataLine.replace(/^data:\\s*/, '');
+            try {
+              const event = JSON.parse(jsonPayload);
+              const updates = {};
+              if (event.type === 'status') {
+                updates.status = event.status;
+                updates.progress = event.progress ?? null;
+              }
+              if (event.type === 'run_event' && event.event?.type === 'run_completed') {
+                updates.status = event.event.payload?.status || run.status;
+                updates.progress = 100;
+              }
+              if (Object.keys(updates).length > 0) {
+                sendMessage({
+                  type: 'runs:update',
+                  payload: { runId: run.runId, updates },
+                }).then(renderRuns);
+              }
+            } catch {
+              // Ignore malformed events.
+            }
+          });
+          return readChunk();
+        });
+
+      return readChunk();
+    })
+    .catch(() => {
+      streamControllers.delete(run.runId);
+    });
 }
 
 async function renderAuth() {
@@ -145,6 +220,8 @@ async function init() {
 
   await renderAuth();
   await refreshRuns();
+  const response = await sendMessage({ type: 'runs:list' });
+  (response?.runs || []).forEach(startEventStream);
 }
 
 document.addEventListener('DOMContentLoaded', () => {

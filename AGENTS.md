@@ -77,6 +77,7 @@
 - Chrome extension MVP lives in `apps/agentic_gateway/chrome_extension/` (manifest + background/content/popup/options) and uses `/?upload=1&draftId=` deep-links to open the upload modal for review.
 - Agentic gateway emits `artifact_written` events in `.agentic_runs/<run_id>/events.jsonl` whenever run artifacts are saved (ingest_request, search_candidates, inputs, etc.).
 - Agentic gateway scraping now prefers Exa contents only; OpenRouter-based scraping is disabled, and Spotify/SoundCloud enrichment is opt-in via explicit provider lists.
+- Agentic gateway run events stream via SSE at `/api/agentic/runs/{run_id}/events`, and the extension popup uses a fetch-based SSE client with auth headers to update progress.
 
 ## Admin analytics auth
 - Admin analytics frontend auth state is managed in `apps/admin_platform/src/stores/adminAuth.ts` and pulls config from `/api/auth/config`.
