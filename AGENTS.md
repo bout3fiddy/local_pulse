@@ -81,6 +81,7 @@
 - Agentic gateway run events stream via SSE at `/api/agentic/runs/{run_id}/events`, and the extension popup uses a fetch-based SSE client with auth headers to update progress.
 - Extension manual mode now creates a draft and uploads media via the frontend draft APIs before opening the upload modal (`/?upload=1&draftId=`).
 - Agentic ingest responses include `idempotency_hit` to allow extension UI to show “already ingested” status.
+- Debug bundles for run artifacts are available locally at `/api/agentic/runs/{run_id}/debug-bundle` (disabled in production).
 
 ## Admin analytics auth
 - Admin analytics frontend auth state is managed in `apps/admin_platform/src/stores/adminAuth.ts` and pulls config from `/api/auth/config`.

@@ -1,5 +1,7 @@
 """Vision prompt template sections."""
 
+VISION_SCHEMA_VERSION = "vision_schema_v1"
+
 PROMPT_TEMPLATE = """
 You are an expert poster analyst combining computer vision, OCR, and entity reasoning.
 <<CONTEXT_SECTION>>

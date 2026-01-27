@@ -20,6 +20,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from apps.pipeline.enrichment.enrichment.response_parser import ResponseParseError, ResponseParser
+from apps.pipeline.enrichment.prompts.vision_prompt_template import VISION_SCHEMA_VERSION
 from apps.pipeline.enrichment.services.vision_processor import (
     GCS_PUBLIC_URL_PREFIX,
     GCS_URI_PREFIX,
@@ -161,7 +162,10 @@ class TestVisionProcessorAnalyze:
             result = await processor.analyze("path.jpg", context_doc="")
 
         assert result.success is True
-        assert result.vision_result == expected
+        assert result.vision_result is not None
+        assert result.vision_result["entities"] == expected["entities"]
+        assert result.vision_result["events"] == expected["events"]
+        assert result.vision_result["schema_version"] == VISION_SCHEMA_VERSION
 
     def test_error_result_construction(self):
         """Should construct error result."""

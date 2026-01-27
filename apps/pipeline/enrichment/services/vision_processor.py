@@ -32,6 +32,7 @@ from apps.pipeline.enrichment.config import (
 )
 from apps.pipeline.enrichment.enrichment.response_parser import ResponseParseError, ResponseParser
 from apps.pipeline.enrichment.prompts.vision_prompt import build_vision_prompt
+from apps.pipeline.enrichment.prompts.vision_prompt_template import VISION_SCHEMA_VERSION
 from apps.shared.image_ingestor import ImageIngestor
 
 logger = logging.getLogger(__name__)
@@ -145,6 +146,7 @@ class VisionProcessor:
 
             # Parse the response
             vision_json = self._parse_vision_response(response)
+            vision_json.setdefault("schema_version", VISION_SCHEMA_VERSION)
             processing_time = time.time() - vision_start
 
             logger.info(f"   Vision analysis took {processing_time:.2f}s")

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import http
+import io
 import json
 import logging
 from pathlib import Path
@@ -36,6 +37,7 @@ from apps.agentic_gateway.gateway.context_builder import build_search_context
 from apps.agentic_gateway.search.overrides import SearchOverrides
 from apps.agentic_gateway.util.run_artifacts import (
     append_event,
+    build_debug_bundle,
     ensure_run_dir_async,
     read_events,
     write_artifact,
@@ -747,3 +749,25 @@ async def stream_events(
             await asyncio.sleep(1)
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")
+
+
+@router.get("/api/agentic/runs/{run_id}/debug-bundle")
+async def download_debug_bundle(
+    run_id: UUID,
+    registry: Annotated[RunRegistry, Depends(get_run_registry)],
+    limiter: Annotated[RateLimiter, Depends(get_status_rate_limiter)],
+    _user_email: Annotated[str, Depends(verify_upload_token)],
+) -> StreamingResponse:
+    await _enforce_rate_limit(limiter, key=_user_email)
+    if settings.environment.lower() == "production":
+        raise HTTPException(status_code=403, detail="Debug bundles are disabled in production")
+    record = await registry.get(str(run_id))
+    if not record or not record.run_dir:
+        raise HTTPException(status_code=404, detail="Run not found")
+    bundle_bytes = await asyncio.to_thread(build_debug_bundle, Path(record.run_dir))
+    headers = {"Content-Disposition": f'attachment; filename="agentic-run-{run_id}.zip"'}
+    return StreamingResponse(
+        io.BytesIO(bundle_bytes),
+        media_type="application/zip",
+        headers=headers,
+    )

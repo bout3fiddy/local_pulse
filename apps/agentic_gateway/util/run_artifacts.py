@@ -3,15 +3,21 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import json
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+from zipfile import ZIP_DEFLATED, ZipFile
 
 import aiofiles
 
 from apps.agentic_gateway.util.jsonio import json_dumps
 from apps.shared.path_utils import validate_path_component
+
+ALLOWED_DEBUG_BUNDLE_EXTENSIONS = {".json", ".jsonl", ".txt"}
+MAX_DEBUG_BUNDLE_FILE_BYTES = 5 * 1024 * 1024
+MAX_DEBUG_BUNDLE_TOTAL_BYTES = 25 * 1024 * 1024
 
 
 def repo_root() -> Path:
@@ -24,6 +30,47 @@ def run_root() -> Path:
     """Return the root directory for agentic run artifacts."""
 
     return repo_root() / ".agentic_runs"
+
+
+def _resolve_run_dir(run_dir: Path) -> Path:
+    resolved = run_dir.resolve()
+    root = run_root().resolve()
+    if not resolved.is_relative_to(root):
+        raise ValueError("Run directory is outside the run root")
+    return resolved
+
+
+def collect_debug_artifacts(run_dir: Path) -> list[Path]:
+    """Collect artifact files to include in debug bundles."""
+
+    resolved = _resolve_run_dir(run_dir)
+    if not resolved.exists():
+        raise FileNotFoundError(f"Run directory not found: {resolved}")
+    candidates = [
+        path
+        for path in resolved.iterdir()
+        if path.is_file() and path.suffix in ALLOWED_DEBUG_BUNDLE_EXTENSIONS
+    ]
+    return sorted(candidates, key=lambda item: item.name)
+
+
+def build_debug_bundle(run_dir: Path) -> bytes:
+    """Build an in-memory zip bundle of run artifacts."""
+
+    buffer = io.BytesIO()
+    total_bytes = 0
+    with ZipFile(buffer, mode="w", compression=ZIP_DEFLATED) as zip_file:
+        for path in collect_debug_artifacts(run_dir):
+            size = path.stat().st_size
+            if size > MAX_DEBUG_BUNDLE_FILE_BYTES:
+                continue
+            if total_bytes + size > MAX_DEBUG_BUNDLE_TOTAL_BYTES:
+                break
+            zip_file.write(path, arcname=path.name)
+            total_bytes += size
+
+    buffer.seek(0)
+    return buffer.read()
 
 
 def ensure_run_dir(run_id: str) -> Path:
@@ -130,7 +177,12 @@ async def summarize_search_metrics(run_dir: Path) -> dict[str, Any]:
 
 
 __all__ = [
+    "ALLOWED_DEBUG_BUNDLE_EXTENSIONS",
+    "MAX_DEBUG_BUNDLE_FILE_BYTES",
+    "MAX_DEBUG_BUNDLE_TOTAL_BYTES",
     "append_event",
+    "build_debug_bundle",
+    "collect_debug_artifacts",
     "ensure_run_dir",
     "ensure_run_dir_async",
     "read_events",
