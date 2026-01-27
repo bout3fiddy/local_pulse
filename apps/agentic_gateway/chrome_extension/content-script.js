@@ -2,6 +2,67 @@ const OVERLAY_CLASS = 'lp-overlay-root';
 const BUTTON_CLASS = 'lp-overlay-button';
 const STATUS_CLASS = 'lp-overlay-status';
 const MIN_IMAGE_SIZE = 200;
+const MAX_SNAPSHOT_CHARS = 12000;
+const MAX_SNAPSHOTS = 5;
+
+let debugSettingPromise = null;
+
+function loadDebugSetting() {
+  if (!debugSettingPromise) {
+    debugSettingPromise = new Promise((resolve) => {
+      chrome.storage.sync.get({ debugDomSnapshot: false }, (items) => {
+        resolve(Boolean(items.debugDomSnapshot));
+      });
+    });
+  }
+  return debugSettingPromise;
+}
+
+function sanitizeSnapshot(article) {
+  const clone = article.cloneNode(true);
+  const walker = document.createTreeWalker(clone, NodeFilter.SHOW_TEXT);
+  const textNodes = [];
+  while (walker.nextNode()) {
+    textNodes.push(walker.currentNode);
+  }
+  textNodes.forEach((node) => {
+    node.textContent = '';
+  });
+  clone.querySelectorAll('img').forEach((img) => {
+    img.removeAttribute('src');
+    img.removeAttribute('srcset');
+    img.removeAttribute('alt');
+  });
+  const html = clone.outerHTML || '';
+  if (html.length <= MAX_SNAPSHOT_CHARS) {
+    return html;
+  }
+  return `${html.slice(0, MAX_SNAPSHOT_CHARS)}…`;
+}
+
+function storeDomSnapshot(snapshot) {
+  return new Promise((resolve) => {
+    chrome.storage.local.get({ domSnapshots: [] }, (items) => {
+      const existing = Array.isArray(items.domSnapshots) ? items.domSnapshots : [];
+      const nextSnapshots = [snapshot, ...existing].slice(0, MAX_SNAPSHOTS);
+      chrome.storage.local.set({ domSnapshots: nextSnapshots }, () => resolve());
+    });
+  });
+}
+
+async function recordDomSnapshot(article, metadata) {
+  const enabled = await loadDebugSetting();
+  if (!enabled) return;
+  const snapshot = {
+    captured_at: new Date().toISOString(),
+    page_url: window.location.href,
+    post_url: metadata?.post_url || null,
+    post_id: metadata?.post_id || null,
+    account_handle: metadata?.account_handle || null,
+    html: sanitizeSnapshot(article),
+  };
+  await storeDomSnapshot(snapshot);
+}
 
 function isVisible(element) {
   if (!element) return false;
@@ -199,6 +260,7 @@ async function handleIngest(article, button) {
     return;
   }
   const metadata = await extractMetadata(article);
+  await recordDomSnapshot(article, metadata);
   if (metadata?.post_id) {
     imagePayload.filename = `poster-${metadata.post_id}.jpg`;
   }

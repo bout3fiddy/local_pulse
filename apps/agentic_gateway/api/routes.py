@@ -8,7 +8,7 @@ import http
 import json
 import logging
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID
 
 import httpx
@@ -547,20 +547,20 @@ async def _run_ingest(
 
 @router.post("/api/agentic/ingest", response_model=IngestResponse)
 async def ingest(
-    file: UploadFile = File(...),  # noqa: B008
-    mode: RunMode = Form("agentic"),  # noqa: B008
-    draft_id: str | None = Form(None),  # noqa: B008
-    user_provided_urls: str | None = Form(None),  # noqa: B008
-    metadata: str | None = Form(None),  # noqa: B008
-    search_overrides: str | None = Form(None),  # noqa: B008
-    location_hint: str | None = Form(None),  # noqa: B008
-    venue_place_id: str | None = Form(None),  # noqa: B008
-    extra_context: str | None = Form(None),  # noqa: B008
-    ticketing_url: str | None = Form(None),  # noqa: B008
-    authorization: str | None = Header(None, alias="Authorization"),  # noqa: B008
-    registry: RunRegistry = Depends(get_run_registry),  # noqa: B008
-    limiter: RateLimiter = Depends(get_ingest_rate_limiter),  # noqa: B008
-    _user_email: str = Depends(verify_upload_token),  # noqa: B008
+    file: Annotated[UploadFile, File(...)],
+    registry: Annotated[RunRegistry, Depends(get_run_registry)],
+    limiter: Annotated[RateLimiter, Depends(get_ingest_rate_limiter)],
+    _user_email: Annotated[str, Depends(verify_upload_token)],
+    mode: Annotated[RunMode, Form()] = "agentic",
+    draft_id: Annotated[str | None, Form()] = None,
+    user_provided_urls: Annotated[str | None, Form()] = None,
+    metadata: Annotated[str | None, Form()] = None,
+    search_overrides: Annotated[str | None, Form()] = None,
+    location_hint: Annotated[str | None, Form()] = None,
+    venue_place_id: Annotated[str | None, Form()] = None,
+    extra_context: Annotated[str | None, Form()] = None,
+    ticketing_url: Annotated[str | None, Form()] = None,
+    authorization: Annotated[str | None, Header(alias="Authorization")] = None,
 ) -> IngestResponse:
     await _enforce_rate_limit(limiter, key=_user_email)
     urls, invalid_urls = _filter_valid_urls(_parse_urls(user_provided_urls))
@@ -673,10 +673,10 @@ async def ingest(
 @router.get("/api/agentic/runs/{run_id}", response_model=RunStatusResponse)
 async def get_run_status(
     run_id: UUID,
-    registry: RunRegistry = Depends(get_run_registry),  # noqa: B008
-    limiter: RateLimiter = Depends(get_status_rate_limiter),  # noqa: B008
-    authorization: str | None = Header(None, alias="Authorization"),  # noqa: B008
-    _user_email: str = Depends(verify_upload_token),  # noqa: B008
+    registry: Annotated[RunRegistry, Depends(get_run_registry)],
+    limiter: Annotated[RateLimiter, Depends(get_status_rate_limiter)],
+    _user_email: Annotated[str, Depends(verify_upload_token)],
+    authorization: Annotated[str | None, Header(alias="Authorization")] = None,
 ) -> RunStatusResponse:
     await _enforce_rate_limit(limiter, key=_user_email)
     record = await registry.get(str(run_id))
@@ -703,9 +703,9 @@ async def get_run_status(
 @router.get("/api/agentic/runs/{run_id}/events")
 async def stream_events(
     run_id: UUID,
-    registry: RunRegistry = Depends(get_run_registry),  # noqa: B008
-    limiter: RateLimiter = Depends(get_status_rate_limiter),  # noqa: B008
-    _user_email: str = Depends(verify_upload_token),  # noqa: B008
+    registry: Annotated[RunRegistry, Depends(get_run_registry)],
+    limiter: Annotated[RateLimiter, Depends(get_status_rate_limiter)],
+    _user_email: Annotated[str, Depends(verify_upload_token)],
 ) -> StreamingResponse:
     await _enforce_rate_limit(limiter, key=_user_email)
     record = await registry.get(str(run_id))

@@ -71,6 +71,18 @@ input {
   font-size: 14px;
 }
 
+input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border-radius: 4px;
+}
+
+label.checkbox {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+
 button.primary {
   justify-self: flex-start;
   background: var(--accent);

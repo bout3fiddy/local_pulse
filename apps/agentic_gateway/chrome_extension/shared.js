@@ -2,6 +2,7 @@ const DEFAULT_SETTINGS = {
   apiBaseUrl: 'http://localhost:8003',
   webAppOrigin: 'http://localhost:3000',
   ingestMode: 'agentic',
+  debugDomSnapshot: false,
 };
 
 function normalizeOrigin(value) {

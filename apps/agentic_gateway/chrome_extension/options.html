@@ -25,6 +25,13 @@
           <span>Web app origin</span>
           <input id="web-origin" type="url" placeholder="http://localhost:3000" required />
         </label>
+        <label class="checkbox">
+          <span>Enable DOM snapshot logging (dev-only)</span>
+          <input id="debug-dom" type="checkbox" />
+        </label>
+        <p class="hint">
+          Stores redacted DOM snapshots in extension storage to debug selector drift.
+        </p>
         <p class="hint">
           Tip: if you change the web app origin, re-open the popup and reconnect
           to grant permissions for the new domain.
