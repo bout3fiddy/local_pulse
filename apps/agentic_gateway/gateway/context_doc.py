@@ -9,9 +9,7 @@ from apps.pipeline.enrichment.context.appenders import (
     append_spotify_section,
 )
 from apps.pipeline.enrichment.context.context_document import build_context_document
-from apps.pipeline.enrichment.services.context_matcher_gate import ContextMatcherGate
 from apps.shared.entity_types import EntityType
-from apps.shared.settings import settings
 
 HEADLINER_SECTION_PATTERN = re.compile(r"\n\n=== HEADLINER ===.*?(?=\n\n===|\Z)", re.DOTALL)
 SPOTIFY_SECTION_PATTERN = re.compile(r"\n\n=== SPOTIFY: .*?(?=\n\n===|\Z)", re.DOTALL)
@@ -75,14 +73,9 @@ async def update_context_doc_with_enrichment_async(
     poster_id: str | None = None,
     use_matcher: bool = True,
 ) -> str:
-    """Append enrichment sections with optional matcher-gate filtering."""
-    if not use_matcher:
-        return update_context_doc_with_enrichment(context_document, enriched_entities)
-
-    matcher_gate = _build_matcher_gate()
-    if matcher_gate is None:
-        return update_context_doc_with_enrichment(context_document, enriched_entities)
-
+    """Append enrichment sections without external matcher dependencies."""
+    _ = poster_id
+    _ = use_matcher
     state = _init_context_update_state(context_document, enriched_entities)
     for entity in enriched_entities:
         spotify_candidates = (
@@ -96,45 +89,13 @@ async def update_context_doc_with_enrichment_async(
             else []
         )
 
-        allowed_indexes: list[int] | None = None
-        if spotify_candidates and soundcloud_candidates:
-            try:
-                candidate_bundle = [
-                    {"provider": "spotify", "payload": c} for c in spotify_candidates
-                ] + [{"provider": "soundcloud", "payload": c} for c in soundcloud_candidates]
-                allowed_indexes = await matcher_gate.match_candidates(
-                    context_document=state.updated,
-                    entity=entity,
-                    candidates=candidate_bundle,
-                    poster_id=poster_id,
-                )
-            except Exception:
-                allowed_indexes = []
-
-        use_candidates = allowed_indexes is not None
-        allowed_spotify: list[dict[str, Any]] = []
-        allowed_soundcloud: list[dict[str, Any]] = []
-        if use_candidates:
-            for idx in allowed_indexes or []:
-                if idx < 0:
-                    continue
-                if idx < len(spotify_candidates):
-                    candidate = spotify_candidates[idx]
-                    if isinstance(candidate, dict):
-                        allowed_spotify.append(candidate)
-                else:
-                    sc_index = idx - len(spotify_candidates)
-                    if 0 <= sc_index < len(soundcloud_candidates):
-                        candidate = soundcloud_candidates[sc_index]
-                        if isinstance(candidate, dict):
-                            allowed_soundcloud.append(candidate)
-
+        has_candidates = bool(spotify_candidates or soundcloud_candidates)
         _apply_entity_sections(
             state,
             entity,
-            use_candidates=use_candidates,
-            spotify_candidates=allowed_spotify,
-            soundcloud_candidates=allowed_soundcloud,
+            use_candidates=has_candidates,
+            spotify_candidates=[c for c in spotify_candidates if isinstance(c, dict)],
+            soundcloud_candidates=[c for c in soundcloud_candidates if isinstance(c, dict)],
         )
 
     return _finalize_context_update(state)
@@ -233,13 +194,4 @@ def _apply_entity_sections(
             state.headliner_spotify_url = spotify_url
 
 
-def _build_matcher_gate() -> ContextMatcherGate | None:
-    if not settings.openrouter_api_key or not settings.matcher_model:
-        return None
-    from apps.integrations.openrouter.client import OpenRouterClient
-
-    matcher_client = OpenRouterClient(
-        api_key=settings.openrouter_api_key,
-        model=settings.matcher_model,
-    )
-    return ContextMatcherGate(matcher_client)
+# OpenRouter matcher gate removed for agentic input layer simplicity.

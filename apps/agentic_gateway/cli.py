@@ -83,7 +83,7 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
 
     # enrich-entities
     p_enrich = sub.add_parser(
-        "enrich-entities", help="Enrich entities with Spotify/SoundCloud (no DB writes)"
+        "enrich-entities", help="Enrich entities with optional providers (no DB writes)"
     )
     p_enrich.add_argument(
         "--vision", required=True, help="Path to vision JSON (01_vision_normalized)"
@@ -95,7 +95,10 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     p_enrich.add_argument(
         "--providers",
         default=None,
-        help="Comma-separated provider list (spotify,soundcloud) or 'none'",
+        help=(
+            "Comma-separated provider list (spotify,soundcloud,instagram,event_platform,"
+            "website_metadata,wikipedia) or 'none'. Defaults to non-music providers."
+        ),
     )
     p_enrich.add_argument(
         "--use-db-cache",

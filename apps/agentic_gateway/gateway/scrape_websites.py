@@ -6,16 +6,12 @@ from typing import Any
 
 from apps.agentic_gateway.search import exa_get_contents
 from apps.agentic_gateway.settings import get_agentic_settings
-from apps.pipeline.enrichment.scrapers.website_scraper import (
-    ScrapeBatchResult,
-    scrape_and_synthesize_websites,
-)
+from apps.pipeline.enrichment.scrapers.website_scraper import ScrapeBatchResult
 from apps.pipeline.enrichment.scrapers.website_scraper_extract import (
     _build_summary_from_structured,
     _extract_structured_page,
     _has_meaningful_extraction,
 )
-from apps.shared.settings import settings
 from apps.shared.url_validator import URLValidationError, async_safe_fetch
 
 logger = logging.getLogger(__name__)
@@ -150,6 +146,9 @@ async def scrape_websites(
     run_id: str | None = None,
     stage: str | None = None,
 ) -> dict[str, Any]:
+    _ = poster_id
+    _ = run_id
+    _ = stage
     normalized = _normalize_urls(urls)
     if not normalized:
         result = ScrapeBatchResult(summary="", structured_content="", urls=[], used_llm=False)
@@ -160,32 +159,10 @@ async def scrape_websites(
             "used_llm": result.used_llm,
         }
 
-    api_key = settings.openrouter_api_key or ""
-    model = settings.scraper_model or settings.text_model or "google/gemini-3-flash-preview"
-
-    if api_key:
-        try:
-            result = await scrape_and_synthesize_websites(
-                urls=normalized,
-                api_key=api_key,
-                model=model,
-                max_tokens=settings.scraper_max_tokens,
-                poster_id=poster_id,
-                run_id=run_id,
-                stage=stage,
-                poster_text=poster_text,
-            )
-        except Exception as exc:
-            logger.warning("Batch scrape failed; trying Exa contents fallback: %s", exc)
-            result = await _scrape_with_exa(normalized, poster_text=poster_text)
-            if not result:
-                logger.warning("Exa fallback unavailable; using structured-only scrape.")
-                result = await _scrape_structured_only(normalized)
-    else:
-        logger.info("OpenRouter API key missing; using Exa contents fallback.")
-        result = await _scrape_with_exa(normalized, poster_text=poster_text)
-        if not result:
-            result = await _scrape_structured_only(normalized)
+    result = await _scrape_with_exa(normalized, poster_text=poster_text)
+    if not result:
+        logger.info("Exa contents unavailable; using structured-only scrape.")
+        result = await _scrape_structured_only(normalized)
 
     return {
         "summary": result.summary,

@@ -125,10 +125,18 @@ def build_provider_registry(
 ) -> EnrichmentProviderRegistry:
     registry = EnrichmentProviderRegistry()
 
-    allowed_lower = {p.lower() for p in allowed} if allowed is not None else None
+    if allowed is None:
+        allowed_lower: set[str] | None = {
+            "instagram",
+            "event_platform",
+            "website_metadata",
+            "wikipedia",
+        }
+    else:
+        allowed_lower = {p.lower() for p in allowed}
 
     if (
-        (allowed_lower is None or "spotify" in allowed_lower)
+        (allowed_lower and "spotify" in allowed_lower)
         and settings.spotify_client_id
         and settings.spotify_client_secret
     ):
@@ -144,7 +152,7 @@ def build_provider_registry(
         )
 
     if (
-        (allowed_lower is None or "soundcloud" in allowed_lower)
+        (allowed_lower and "soundcloud" in allowed_lower)
         and settings.soundcloud_client_id
         and settings.soundcloud_client_secret
     ):
