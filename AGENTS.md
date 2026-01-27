@@ -75,6 +75,7 @@
 - Agentic gateway `/api/agentic/ingest` now auto-creates drafts via the frontend `/api/drafts` API when `draft_id` is missing and patches draft metadata with `poster_id` + `run_id` after upload.
 - Agentic gateway rate limits are enforced in-memory per user (`ingest_rate_limit_per_minute`, `status_rate_limit_per_minute`) via `apps/agentic_gateway/api/rate_limiter.py`.
 - Chrome extension MVP lives in `apps/agentic_gateway/chrome_extension/` (manifest + background/content/popup/options) and uses `/?upload=1&draftId=` deep-links to open the upload modal for review.
+- Agentic gateway emits `artifact_written` events in `.agentic_runs/<run_id>/events.jsonl` whenever run artifacts are saved (ingest_request, search_candidates, inputs, etc.).
 
 ## Admin analytics auth
 - Admin analytics frontend auth state is managed in `apps/admin_platform/src/stores/adminAuth.ts` and pulls config from `/api/auth/config`.

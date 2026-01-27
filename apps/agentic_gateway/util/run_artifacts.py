@@ -52,6 +52,31 @@ async def write_json(path: Path, payload: Any) -> None:
         await handle.write(json_dumps(payload))
 
 
+async def write_artifact(
+    run_dir: Path,
+    filename: str,
+    payload: Any,
+    *,
+    artifact_kind: str | None = None,
+    event_type: str = "artifact_written",
+) -> Path:
+    """Write an artifact and record it in the run event stream."""
+
+    if not validate_path_component(filename):
+        raise ValueError("Invalid artifact filename")
+
+    path = run_dir / filename
+    await write_json(path, payload)
+    await append_event(
+        run_dir,
+        {
+            "type": event_type,
+            "payload": {"name": filename, "kind": artifact_kind},
+        },
+    )
+    return path
+
+
 async def append_event(run_dir: Path, event: dict[str, Any]) -> None:
     """Append a JSONL event to the run events log (async)."""
 
@@ -112,5 +137,6 @@ __all__ = [
     "repo_root",
     "run_root",
     "summarize_search_metrics",
+    "write_artifact",
     "write_json",
 ]

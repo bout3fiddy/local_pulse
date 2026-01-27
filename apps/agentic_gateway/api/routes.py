@@ -33,7 +33,11 @@ from apps.agentic_gateway.api.state import (
 from apps.agentic_gateway.gateway.agentic_input_service import collect_agentic_inputs
 from apps.agentic_gateway.gateway.context_builder import build_search_context
 from apps.agentic_gateway.search.overrides import SearchOverrides
-from apps.agentic_gateway.util.run_artifacts import append_event, ensure_run_dir_async, write_json
+from apps.agentic_gateway.util.run_artifacts import (
+    append_event,
+    ensure_run_dir_async,
+    write_artifact,
+)
 from apps.ingestion.api.auth import verify_upload_token
 from apps.ingestion.api.requests import UploadRequest
 from apps.shared.constants import MAX_URL_LENGTH
@@ -470,7 +474,12 @@ async def _run_ingest(
         return
 
     poster_id = response.get("poster_id")
-    await write_json(run_dir / "upload_response.json", response)
+    await write_artifact(
+        run_dir,
+        "upload_response.json",
+        response,
+        artifact_kind="upload_response",
+    )
     await registry.update(
         run_id,
         status="compiling",
@@ -576,8 +585,9 @@ async def ingest(
             mode=record.mode,
         )
     run_dir = await ensure_run_dir_async(record.run_id)
-    await write_json(
-        run_dir / "ingest_request.json",
+    await write_artifact(
+        run_dir,
+        "ingest_request.json",
         {
             "mode": mode,
             "draft_id": draft_id,
@@ -591,6 +601,7 @@ async def ingest(
             "extra_context": extra_context,
             "ticketing_url": ticketing_url,
         },
+        artifact_kind="ingest_request",
     )
     if invalid_urls:
         await append_event(

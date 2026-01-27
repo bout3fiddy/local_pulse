@@ -19,7 +19,11 @@ from apps.agentic_gateway.search import (
     exa_search,
     rank_candidates,
 )
-from apps.agentic_gateway.util.run_artifacts import append_event, ensure_run_dir_async, write_json
+from apps.agentic_gateway.util.run_artifacts import (
+    append_event,
+    ensure_run_dir_async,
+    write_artifact,
+)
 
 SearchFn = Callable[..., Awaitable[Any]]
 ScrapeFn = Callable[..., Awaitable[dict[str, Any]]]
@@ -166,19 +170,37 @@ async def collect_agentic_inputs(
 
     if run_id:
         run_dir = await ensure_run_dir_async(run_id)
-        await write_json(
-            run_dir / "search_candidates.json",
+        await write_artifact(
+            run_dir,
+            "search_candidates.json",
             {
                 "event": [candidate.model_dump() for candidate in ranked_events],
                 "ticketing": [candidate.model_dump() for candidate in ranked_tickets],
                 "entity": [candidate.model_dump() for candidate in ranked_entities],
             },
+            artifact_kind="search_candidates",
         )
         if scrape_result:
-            await write_json(run_dir / "scrape_results.json", scrape_result)
-        await write_json(run_dir / "inputs.json", payload)
+            await write_artifact(
+                run_dir,
+                "scrape_results.json",
+                scrape_result,
+                artifact_kind="scrape_results",
+            )
+        await write_artifact(
+            run_dir,
+            "inputs.json",
+            payload,
+            artifact_kind="inputs",
+        )
         if payload_result.invalid_urls:
-            await write_json(run_dir / "invalid_urls.json", payload_result.invalid_urls)
+            await write_artifact(
+                run_dir,
+                "invalid_urls.json",
+                payload_result.invalid_urls,
+                artifact_kind="invalid_urls",
+                event_type="artifact_written",
+            )
             await append_event(
                 run_dir,
                 {
