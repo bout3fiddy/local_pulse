@@ -224,6 +224,12 @@ async function handleIngest(article, button) {
     return;
   }
 
+  if (response.run?.idempotencyHit) {
+    setButtonState(button, 'duplicate', 'Already ingested');
+    button.disabled = false;
+    return;
+  }
+
   setButtonState(button, 'queued', 'Queued');
   button.disabled = false;
 }

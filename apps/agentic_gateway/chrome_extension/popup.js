@@ -31,7 +31,10 @@ function buildRunCard(run, webAppOrigin) {
   const meta = document.createElement('div');
   meta.className = 'muted';
   const progress = typeof run.progress === 'number' ? ` · ${run.progress}%` : '';
-  meta.textContent = run.postUrl ? `${run.postUrl}${progress}` : `Run ${run.runId.slice(0, 8)}${progress}`;
+  const duplicate = run.idempotencyHit ? ' · already ingested' : '';
+  meta.textContent = run.postUrl
+    ? `${run.postUrl}${progress}${duplicate}`
+    : `Run ${run.runId.slice(0, 8)}${progress}${duplicate}`;
 
   const actions = document.createElement('div');
   actions.className = 'run-actions';

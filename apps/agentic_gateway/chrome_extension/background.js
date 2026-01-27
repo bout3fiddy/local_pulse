@@ -164,6 +164,75 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   void handleAuthTabUpdate(tabId, tab);
 });
 
+function buildDraftMetadata(metadata) {
+  if (!metadata) return null;
+  const allowed = [
+    'post_url',
+    'account_handle',
+    'account_url',
+    'post_id',
+    'timestamp_iso',
+    'location_name',
+    'location_url',
+  ];
+  const result = {};
+  allowed.forEach((key) => {
+    if (metadata[key]) result[key] = metadata[key];
+  });
+  if (Array.isArray(metadata.hashtags)) {
+    result.hashtags_count = metadata.hashtags.filter(Boolean).length;
+  }
+  if (Array.isArray(metadata.mentions)) {
+    result.mentions_count = metadata.mentions.filter(Boolean).length;
+  }
+  return Object.keys(result).length ? result : null;
+}
+
+async function createDraftWithMedia({ file, metadata, token, webAppOrigin }) {
+  if (!file) {
+    throw new Error('Missing draft media');
+  }
+  const draftResponse = await fetch(`${webAppOrigin}/api/drafts`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      status: 'uploading',
+      metadata: buildDraftMetadata(metadata),
+    }),
+  });
+
+  if (!draftResponse.ok) {
+    throw new Error(`Draft creation failed (${draftResponse.status})`);
+  }
+  const draftPayload = await draftResponse.json();
+  const draftId = draftPayload.id;
+  if (!draftId) {
+    throw new Error('Draft creation missing id');
+  }
+
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('media_type', 'image');
+  formData.append('sort_order', '0');
+  formData.append('is_primary', 'true');
+
+  const uploadResponse = await fetch(`${webAppOrigin}/api/drafts/${draftId}/media`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+    body: formData,
+  });
+
+  if (!uploadResponse.ok) {
+    throw new Error(`Draft media upload failed (${uploadResponse.status})`);
+  }
+  return draftId;
+}
+
 async function ingestPoster(payload) {
   const settings = await loadSettings();
   const token = await getAccessToken();
@@ -171,21 +240,48 @@ async function ingestPoster(payload) {
     return { ok: false, error: 'Not authenticated' };
   }
 
+  const { buffer, contentType, filename, metadata } = payload;
+  const fileBlob = buffer
+    ? new Blob([buffer], { type: contentType || 'image/jpeg' })
+    : null;
+  const file = fileBlob
+    ? new File([fileBlob], filename || 'poster.jpg', { type: fileBlob.type })
+    : null;
+
   if (settings.ingestMode === 'manual') {
-    const targetUrl = `${settings.webAppOrigin}/?upload=1`;
-    await withChrome((resolve) => {
-      chrome.tabs.create({ url: targetUrl, active: true }, resolve);
-    });
-    return { ok: true, manualOpened: true };
+    try {
+      const draftId = await createDraftWithMedia({
+        file,
+        metadata,
+        token,
+        webAppOrigin: settings.webAppOrigin,
+      });
+      const targetUrl = `${settings.webAppOrigin}/?upload=1&draftId=${encodeURIComponent(
+        draftId
+      )}`;
+      await withChrome((resolve) => {
+        chrome.tabs.create({ url: targetUrl, active: true }, resolve);
+      });
+      return { ok: true, manualOpened: true, draftId };
+    } catch (error) {
+      if (String(error).includes('401')) {
+        await clearAuthState();
+      }
+      const targetUrl = `${settings.webAppOrigin}/?upload=1`;
+      await withChrome((resolve) => {
+        chrome.tabs.create({ url: targetUrl, active: true }, resolve);
+      });
+      return { ok: true, manualOpened: true, draftId: null };
+    }
   }
 
-  const { buffer, contentType, filename, metadata } = payload;
   if (!buffer) {
     return { ok: false, error: 'Missing image data' };
   }
 
-  const fileBlob = new Blob([buffer], { type: contentType || 'image/jpeg' });
-  const file = new File([fileBlob], filename || 'poster.jpg', { type: fileBlob.type });
+  if (!file) {
+    return { ok: false, error: 'Missing image data' };
+  }
   const formData = new FormData();
   formData.append('file', file);
   formData.append('mode', 'agentic');
@@ -215,6 +311,7 @@ async function ingestPoster(payload) {
     status: data.status,
     mode: data.mode,
     draftId: data.draft_id ?? null,
+    idempotencyHit: data.idempotency_hit ?? false,
     postUrl: metadata?.post_url ?? null,
     createdAt: new Date().toISOString(),
     draftStatus: null,

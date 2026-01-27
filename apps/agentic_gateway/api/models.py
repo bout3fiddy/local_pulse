@@ -137,6 +137,7 @@ class IngestResponse(BaseModel):
     status: RunStatus
     draft_id: str | None = None
     mode: RunMode
+    idempotency_hit: bool | None = None
 
 
 class ErrorResponse(BaseModel):

@@ -610,6 +610,7 @@ async def ingest(
             status=record.status,
             draft_id=record.draft_id,
             mode=record.mode,
+            idempotency_hit=True,
         )
     run_dir = await ensure_run_dir_async(record.run_id)
     await write_artifact(
@@ -660,7 +661,13 @@ async def ingest(
         )
     )
 
-    return IngestResponse(run_id=record.run_id, status=record.status, draft_id=draft_id, mode=mode)
+    return IngestResponse(
+        run_id=record.run_id,
+        status=record.status,
+        draft_id=draft_id,
+        mode=mode,
+        idempotency_hit=False,
+    )
 
 
 @router.get("/api/agentic/runs/{run_id}", response_model=RunStatusResponse)
