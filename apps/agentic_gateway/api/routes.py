@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import http
 import io
@@ -13,7 +14,17 @@ from typing import Annotated, Any
 from uuid import UUID
 
 import httpx
-from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    Header,
+    HTTPException,
+    UploadFile,
+    WebSocket,
+    WebSocketDisconnect,
+)
 from fastapi.responses import StreamingResponse
 from pydantic import ValidationError
 
@@ -42,7 +53,7 @@ from apps.agentic_gateway.util.run_artifacts import (
     read_events,
     write_artifact,
 )
-from apps.ingestion.api.auth import verify_upload_token
+from apps.ingestion.api.auth import authenticate_token, verify_upload_token
 from apps.ingestion.api.requests import UploadRequest
 from apps.shared.constants import MAX_URL_LENGTH
 from apps.shared.error_messages import AuthErrorMessages
@@ -65,6 +76,14 @@ async def _enforce_rate_limit(limiter: RateLimiter, *, key: str) -> None:
         return
     headers = {"Retry-After": str(int(retry_after))}
     raise HTTPException(status_code=429, detail="Rate limit exceeded", headers=headers)
+
+
+async def _authenticate_websocket(websocket: WebSocket) -> str:
+    authorization = websocket.headers.get("authorization")
+    token = websocket.query_params.get("token")
+    if token and not authorization:
+        authorization = f"Bearer {token}"
+    return await authenticate_token(authorization)
 
 
 def _parse_urls(raw: str | None) -> list[str] | None:
@@ -749,6 +768,88 @@ async def stream_events(
             await asyncio.sleep(1)
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")
+
+
+@router.websocket("/api/agentic/runs/{run_id}/events/ws")
+async def stream_events_ws(
+    websocket: WebSocket,
+    run_id: UUID,
+    registry: Annotated[RunRegistry, Depends(get_run_registry)],
+    limiter: Annotated[RateLimiter, Depends(get_status_rate_limiter)],
+) -> None:
+    try:
+        user_email = await _authenticate_websocket(websocket)
+        await _enforce_rate_limit(limiter, key=user_email)
+    except HTTPException:
+        await websocket.close(code=1008)
+        return
+    except Exception:
+        await websocket.close(code=1011)
+        return
+
+    record = await registry.get(str(run_id))
+    if not record or not record.run_dir:
+        await websocket.close(code=1008)
+        return
+
+    await websocket.accept()
+    run_dir = Path(record.run_dir)
+    sent_events = 0
+    last_status: str | None = None
+
+    async def receive_commands() -> None:
+        while True:
+            try:
+                message = await websocket.receive_text()
+            except WebSocketDisconnect:
+                break
+            try:
+                payload = json.loads(message)
+            except json.JSONDecodeError:
+                continue
+            cmd_type = payload.get("type")
+            if cmd_type in {"cancel", "steer"}:
+                await append_event(
+                    run_dir,
+                    {"type": "ws_command", "payload": payload},
+                )
+
+    command_task = asyncio.create_task(receive_commands())
+
+    try:
+        while True:
+            current = await registry.get(str(run_id))
+            if not current:
+                break
+            events = await read_events(run_dir)
+            if sent_events < len(events):
+                for event in events[sent_events:]:
+                    payload = {
+                        "type": "run_event",
+                        "run_id": current.run_id,
+                        "event": event,
+                        "progress": _compute_progress(current.status, events[: sent_events + 1]),
+                    }
+                    await websocket.send_json(payload)
+                sent_events = len(events)
+            if current.status != last_status:
+                await websocket.send_json(
+                    {
+                        "type": "status",
+                        "run_id": current.run_id,
+                        "status": current.status,
+                        "progress": _compute_progress(current.status, events),
+                    }
+                )
+                last_status = current.status
+            if current.status in {"compiled", "failed"} and sent_events >= len(events):
+                break
+            await asyncio.sleep(1)
+    finally:
+        command_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await command_task
+        await websocket.close()
 
 
 @router.get("/api/agentic/runs/{run_id}/debug-bundle")

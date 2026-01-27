@@ -108,6 +108,81 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     p_enrich.add_argument("--run-id", default=None, help="Optional run identifier for logging")
     p_enrich.add_argument("--out", default=None, help="Write JSON output to file")
 
+    # vision-prompt
+    p_vision = sub.add_parser("vision-prompt", help="Build the shared vision prompt template")
+    p_vision.add_argument("--context-doc", default="", help="Optional context document")
+    p_vision.add_argument("--location-hint", default="", help="Optional location hint")
+    p_vision.add_argument("--extra-context", default="", help="Optional extra context")
+    p_vision.add_argument(
+        "--existing-event-types",
+        default="",
+        help="Comma-separated existing event types",
+    )
+    p_vision.add_argument(
+        "--current-date",
+        default="",
+        help="Override current date string",
+    )
+
+    # search-exa
+    p_search = sub.add_parser("search-exa", help="Run Exa search and emit candidates JSON")
+    p_search.add_argument("--query", required=True, help="Search query string")
+    p_search.add_argument(
+        "--candidate-type",
+        default="event",
+        choices=["event", "ticketing", "entity"],
+        help="Candidate type label for ranking",
+    )
+    p_search.add_argument(
+        "--overrides",
+        default=None,
+        help="Optional JSON file or literal JSON for search overrides",
+    )
+    p_search.add_argument("--run-id", default=None, help="Optional run identifier for logging")
+    p_search.add_argument("--stage", default=None, help="Optional stage label")
+
+    # rank-candidates
+    p_rank = sub.add_parser("rank-candidates", help="Rank search candidates with evidence")
+    p_rank.add_argument(
+        "--context",
+        required=True,
+        help="JSON file containing SearchContext payload",
+    )
+    p_rank.add_argument(
+        "--candidates",
+        required=True,
+        help="JSON file containing candidate list",
+    )
+    p_rank.add_argument(
+        "--candidate-type",
+        default="event",
+        choices=["event", "ticketing", "entity"],
+        help="Candidate type for scoring rules",
+    )
+
+    # build-inputs
+    p_inputs = sub.add_parser("build-inputs", help="Build upload payload from context + candidates")
+    p_inputs.add_argument(
+        "--context",
+        required=True,
+        help="JSON file containing SearchContext payload",
+    )
+    p_inputs.add_argument(
+        "--event",
+        default=None,
+        help="Optional JSON file for the selected event candidate",
+    )
+    p_inputs.add_argument(
+        "--ticketing",
+        default=None,
+        help="Optional JSON file for the selected ticketing candidate",
+    )
+    p_inputs.add_argument(
+        "--entities",
+        default=None,
+        help="Optional JSON file for selected entity candidates",
+    )
+
     return parser.parse_args(argv)
 
 
@@ -200,6 +275,102 @@ async def _cmd_enrich_entities(args: argparse.Namespace) -> None:
         Path(args.out).write_text(json_dumps(enriched), encoding="utf-8")
     else:
         print_json(enriched)
+
+
+def _parse_optional_json(value: str | None) -> Any | None:
+    if value is None:
+        return None
+    raw = value.strip()
+    if not raw:
+        return None
+    path = Path(raw)
+    if path.exists():
+        return read_json_file(str(path))
+    return json.loads(raw)
+
+
+async def _cmd_search_exa(args: argparse.Namespace) -> None:
+    from apps.agentic_gateway.search import candidates_from_exa, exa_search
+    from apps.agentic_gateway.search.overrides import SearchOverrides
+
+    overrides_payload = _parse_optional_json(args.overrides)
+    overrides = (
+        SearchOverrides.model_validate(overrides_payload) if overrides_payload is not None else None
+    )
+    response = await exa_search(
+        args.query,
+        run_id=args.run_id,
+        stage=args.stage,
+        overrides=overrides,
+    )
+    candidates = candidates_from_exa(response.results, args.candidate_type)
+    print_json([candidate.model_dump() for candidate in candidates])
+
+
+def _cmd_rank_candidates(args: argparse.Namespace) -> None:
+    from apps.agentic_gateway.search import SearchCandidate, SearchContext, rank_candidates
+
+    context_payload = read_json_file(args.context)
+    candidates_payload = read_json_file(args.candidates)
+    context = SearchContext.model_validate(context_payload)
+    candidates = [
+        SearchCandidate.model_validate(item) for item in candidates_payload if item is not None
+    ]
+    ranked = rank_candidates(candidates, context, candidate_type=args.candidate_type)
+    print_json([candidate.model_dump() for candidate in ranked])
+
+
+def _parse_candidate_file(path_value: str | None) -> Any | None:
+    if not path_value:
+        return None
+    payload = read_json_file(path_value)
+    return payload
+
+
+def _cmd_build_inputs(args: argparse.Namespace) -> None:
+    from apps.agentic_gateway.gateway.input_mapping import build_upload_request_payload
+    from apps.agentic_gateway.search import SearchCandidate, SearchContext
+
+    context_payload = read_json_file(args.context)
+    context = SearchContext.model_validate(context_payload)
+    event_payload = _parse_candidate_file(args.event)
+    ticket_payload = _parse_candidate_file(args.ticketing)
+    entities_payload = _parse_candidate_file(args.entities) or []
+
+    event_candidate = (
+        SearchCandidate.model_validate(event_payload) if event_payload is not None else None
+    )
+    ticketing_candidate = (
+        SearchCandidate.model_validate(ticket_payload) if ticket_payload is not None else None
+    )
+    entity_candidates = [
+        SearchCandidate.model_validate(item) for item in entities_payload if item is not None
+    ]
+
+    result = build_upload_request_payload(
+        context=context,
+        event_candidate=event_candidate,
+        ticketing_candidate=ticketing_candidate,
+        entity_candidates=entity_candidates,
+        venue_place_id=None,
+    )
+    print_json(result.payload)
+
+
+def _cmd_vision_prompt(args: argparse.Namespace) -> None:
+    from apps.pipeline.enrichment.prompts.vision_prompt import build_vision_prompt
+
+    existing_event_types = [
+        item.strip() for item in str(args.existing_event_types or "").split(",") if item.strip()
+    ]
+    prompt = build_vision_prompt(
+        context_doc=args.context_doc or "",
+        location_hint=args.location_hint or "",
+        extra_context=args.extra_context or "",
+        current_date=args.current_date or "",
+        existing_event_types=existing_event_types or None,
+    )
+    print_json({"prompt": prompt})
 
 
 async def _cmd_event_types(args: argparse.Namespace) -> None:
@@ -310,6 +481,18 @@ async def main_async(argv: list[str]) -> None:
         return
     if args.cmd == "enrich-entities":
         await _cmd_enrich_entities(args)
+        return
+    if args.cmd == "search-exa":
+        await _cmd_search_exa(args)
+        return
+    if args.cmd == "rank-candidates":
+        _cmd_rank_candidates(args)
+        return
+    if args.cmd == "build-inputs":
+        _cmd_build_inputs(args)
+        return
+    if args.cmd == "vision-prompt":
+        _cmd_vision_prompt(args)
         return
     if args.cmd == "event-types":
         await _cmd_event_types(args)

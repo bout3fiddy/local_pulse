@@ -16,6 +16,7 @@ Primary entrypoint:
 ## Components
 
 - **Agentic API service** (`apps/agentic_gateway/main.py`) for extension ingestion.
+- **Agent runtime scaffold** (`apps/agentic_gateway/agent`) for pi-agent-core tools + event normalization.
 - **Search utilities** (`apps/agentic_gateway/search`) for Exa search + evidence.
 - **Gateway helpers** (`apps/agentic_gateway/gateway`) for input synthesis and scraping.
 - **Legacy CLI** (`apps/agentic_gateway/cli.py`) for helper utilities (deprecated; use `/api/agentic/ingest`).
@@ -62,6 +63,10 @@ uv run uvicorn apps.agentic_gateway.main:app --reload --port 8003
 
 Then POST to `/api/agentic/ingest` with a Supabase JWT and a poster image.
 
+Run event stream:
+- SSE: `/api/agentic/runs/{run_id}/events`
+- Websocket (optional): `/api/agentic/runs/{run_id}/events/ws?token=...`
+
 ## Legacy CLI (Deprecated)
 
 ### `scrape-websites`
@@ -82,6 +87,15 @@ Use `--use-db-cache` with `--database-url` to enable DB-backed entity_cache (app
 
 ### `event-types`
 Returns known event types from `vision_analysis` to support dynamic prompt injection.
+
+### `search-exa`
+Runs Exa search and returns normalized candidates (used by the agent runtime tool registry).
+
+### `rank-candidates`
+Scores candidates against a search context and returns ranked results with evidence.
+
+### `build-inputs`
+Builds the `/upload` payload from context + selected candidates.
 
 ### `aggregate-run-metrics`
 Aggregates per-run metrics into a daily JSON summary (local-only).
