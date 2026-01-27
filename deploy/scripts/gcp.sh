@@ -1,12 +1,12 @@
 #!/bin/bash
 set -e
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-DEPLOY_DIR="${ROOT_DIR}/deploy"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DEPLOY_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 usage() {
     cat <<'EOM'
-Usage: ./deploy/gcp.sh [options]
+Usage: ./deploy/scripts/gcp.sh [options]
 
 Options:
   --frontend        Deploy frontend service
@@ -81,26 +81,26 @@ if $DO_MODEL; then
 fi
 
 if [ ${#preflight_args[@]} -gt 0 ]; then
-    "${DEPLOY_DIR}/preflight.sh" "${preflight_args[@]}"
+    "${SCRIPT_DIR}/preflight.sh" "${preflight_args[@]}"
     export SKIP_PREFLIGHT=1
 fi
 
 if $DO_BASE; then
-    "${DEPLOY_DIR}/base.sh"
+    "${SCRIPT_DIR}/base.sh"
 fi
 
 if $DO_MODEL; then
-    "${DEPLOY_DIR}/model_service.sh"
+    "${SCRIPT_DIR}/model_service.sh"
 fi
 
 if $DO_ENRICHMENT; then
-    "${DEPLOY_DIR}/enrichment.sh"
+    "${SCRIPT_DIR}/enrichment.sh"
 fi
 
 if $DO_INGESTION; then
-    "${DEPLOY_DIR}/ingestion.sh"
+    "${SCRIPT_DIR}/ingestion.sh"
 fi
 
 if $DO_FRONTEND; then
-    "${DEPLOY_DIR}/frontend.sh"
+    "${SCRIPT_DIR}/frontend.sh"
 fi

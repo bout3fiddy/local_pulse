@@ -33,7 +33,10 @@
 - Full suite: `UV_PROJECT_ENVIRONMENT=.venv bun run tests` (runs `uv run pytest` then `cd apps/frontend && bun run test:coverage`).
 
 ## Admin analytics deploy
-- Admin analytics Cloud Run deploy is via `deploy/admin_analytics.sh` (preflight: `./deploy/preflight.sh --admin-analytics`) and requires Secret Manager entries plus Sentry/GA4/Billing env vars.
+- Admin analytics Cloud Run deploy is via `deploy/scripts/admin_analytics.sh` (preflight: `./deploy/scripts/preflight.sh --admin-analytics`) and requires Secret Manager entries plus Sentry/GA4/Billing env vars.
+
+## Deploy layout
+- Deployment assets are grouped under `deploy/`: scripts in `deploy/scripts/`, Dockerfiles in `deploy/dockerfiles/`, and guides in `deploy/guides/`.
 
 ## Docs
 - `docs/` is gitignored; new files under `docs/specs/` won't appear in git status unless unignored.

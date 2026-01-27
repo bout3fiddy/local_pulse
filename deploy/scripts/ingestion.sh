@@ -18,7 +18,7 @@ echo "Building and deploying Ingestion API..."
 docker buildx build --platform linux/amd64 \
   --label "${DOCKER_DEPLOY_LABEL}" \
   -t ${IMAGE_NAME} \
-  -f deploy/Dockerfile.ingestion . \
+  -f deploy/dockerfiles/Dockerfile.ingestion . \
   --build-arg BASE_IMAGE="${BASE_IMAGE}" \
   --push --provenance=false
 

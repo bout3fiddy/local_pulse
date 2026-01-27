@@ -1,8 +1,8 @@
 # Enrichment Service - AI-powered poster enrichment pipeline
 # Inherits from shared base image for consistency and faster builds
 #
-# Build: docker buildx build -f deploy/Dockerfile.enrichment .
-# Requires: Base image must be built first (./deploy/base.sh)
+# Build: docker buildx build -f deploy/dockerfiles/Dockerfile.enrichment .
+# Requires: Base image must be built first (./deploy/scripts/base.sh)
 
 ARG BASE_IMAGE=gcr.io/localpulse-469114/base:python-3.14
 FROM ${BASE_IMAGE}

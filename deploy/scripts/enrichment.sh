@@ -18,7 +18,7 @@ echo "Building and deploying Enrichment Worker..."
 docker buildx build --platform linux/amd64 \
   --label "${DOCKER_DEPLOY_LABEL}" \
   -t ${IMAGE_NAME} \
-  -f deploy/Dockerfile.enrichment . \
+  -f deploy/dockerfiles/Dockerfile.enrichment . \
   --build-arg BASE_IMAGE="${BASE_IMAGE}" \
   --push --provenance=false
 

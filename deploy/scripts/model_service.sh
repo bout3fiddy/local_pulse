@@ -19,7 +19,7 @@ echo "   Build may take 5-10 minutes due to torch/torchvision"
 docker buildx build --platform linux/amd64 \
   --label "${DOCKER_DEPLOY_LABEL}" \
   -t ${IMAGE_NAME} \
-  -f deploy/Dockerfile.model_service . \
+  -f deploy/dockerfiles/Dockerfile.model_service . \
   --push --provenance=false
 
 echo "Deploying to Cloud Run..."

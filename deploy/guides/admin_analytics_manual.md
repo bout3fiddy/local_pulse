@@ -72,22 +72,22 @@ show "No data yet" for Reliability/Costs/Acquisition.
 ## 5) Build Base Image (if needed)
 If the base image is missing or dependencies changed:
 ```bash
-./deploy/base.sh
+./deploy/scripts/base.sh
 ```
 
 ## 6) Deploy Admin Analytics Service
 ```bash
-./deploy/admin_analytics.sh
+./deploy/scripts/admin_analytics.sh
 ```
 
 What it does:
 - Builds and pushes the admin analytics image.
 - Deploys to Cloud Run with env vars + secrets.
-- Uses `deploy/config.sh` for project/region defaults.
+- Uses `deploy/scripts/config.sh` for project/region defaults.
 
 ## 7) Domain Mapping & DNS (one‑time or when needed)
 ```bash
-./deploy/admin_domain.sh
+./deploy/scripts/admin_domain.sh
 ```
 
 What it does:
@@ -96,7 +96,7 @@ What it does:
 
 If the mapping exists but routes to a different service, re-run with:
 ```bash
-FORCE_UPDATE=1 ./deploy/admin_domain.sh
+FORCE_UPDATE=1 ./deploy/scripts/admin_domain.sh
 ```
 
 ## 8) Post‑Deploy Verification

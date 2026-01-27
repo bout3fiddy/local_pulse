@@ -18,7 +18,7 @@ echo "Building and deploying frontend..."
 docker buildx build --platform linux/amd64 \
   --label "${DOCKER_DEPLOY_LABEL}" \
   -t ${IMAGE_NAME} \
-  -f deploy/Dockerfile.frontend . \
+  -f deploy/dockerfiles/Dockerfile.frontend . \
   --build-arg BASE_IMAGE="${BASE_IMAGE}" \
   --push --provenance=false
 

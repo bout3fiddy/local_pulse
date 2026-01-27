@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/config.sh"
 trap cleanup_docker EXIT
 
-ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 if [ -f "${ROOT_DIR}/.env" ]; then
   set -a
   # shellcheck disable=SC1091
@@ -45,7 +45,7 @@ echo "Building and deploying admin analytics..."
 docker buildx build --platform linux/amd64 \
   --label "${DOCKER_DEPLOY_LABEL}" \
   -t ${IMAGE_NAME} \
-  -f deploy/Dockerfile.admin_analytics . \
+  -f deploy/dockerfiles/Dockerfile.admin_analytics . \
   --build-arg BASE_IMAGE="${BASE_IMAGE}" \
   --push --provenance=false
 

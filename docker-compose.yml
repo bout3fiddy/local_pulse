@@ -166,7 +166,7 @@ services:
   ingestion:
     build:
       context: .
-      dockerfile: deploy/Dockerfile.ingestion
+      dockerfile: deploy/dockerfiles/Dockerfile.ingestion
     ports:
       - "8001:8080"
     depends_on:
@@ -198,7 +198,7 @@ services:
   model-service:
     build:
       context: .
-      dockerfile: deploy/Dockerfile.model_service
+      dockerfile: deploy/dockerfiles/Dockerfile.model_service
     ports:
       - "8082:8080"
     environment:
@@ -223,7 +223,7 @@ services:
   enrichment:
     build:
       context: .
-      dockerfile: deploy/Dockerfile.enrichment
+      dockerfile: deploy/dockerfiles/Dockerfile.enrichment
     ports:
       - "8083:8080"
     depends_on:
@@ -255,7 +255,7 @@ services:
   frontend:
     build:
       context: .
-      dockerfile: deploy/Dockerfile.frontend
+      dockerfile: deploy/dockerfiles/Dockerfile.frontend
     ports:
       - "8000:8080"
     depends_on:

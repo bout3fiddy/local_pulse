@@ -3,7 +3,7 @@
 # Source this file in all deploy scripts: source "$(dirname "$0")/config.sh"
 #
 # All values can be overridden via environment variables:
-#   PROJECT_ID=my-project ./deploy/frontend.sh
+#   PROJECT_ID=my-project ./deploy/scripts/frontend.sh
 
 # =============================================================================
 # GCP Configuration

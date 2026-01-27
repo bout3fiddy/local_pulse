@@ -6,7 +6,7 @@ source "${SCRIPT_DIR}/config.sh"
 
 usage() {
     cat <<EOF
-Usage: ./deploy/preflight.sh [options]
+Usage: ./deploy/scripts/preflight.sh [options]
 
 Options:
   --frontend        Check frontend secrets and service account
@@ -244,7 +244,7 @@ if [ ${#missing_service_accounts[@]} -gt 0 ]; then
     for item in "${missing_service_accounts[@]}"; do
         echo "  - $item"
     done
-    echo "Run deploy/setup-service-accounts.sh if you want dedicated SAs."
+    echo "Run deploy/scripts/setup-service-accounts.sh if you want dedicated SAs."
 fi
 
 echo "✅ Preflight complete."
