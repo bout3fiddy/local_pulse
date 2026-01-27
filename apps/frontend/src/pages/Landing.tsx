@@ -451,7 +451,11 @@ function Landing() {
         open={onboarding.showOnboardingModal()}
         onOpenChange={onboarding.handleOnboardingOpenChange}
       />
-      <UploadModal open={publishFlow.showUploadModal()} onOpenChange={publishFlow.setShowUploadModal} />
+      <UploadModal
+        open={publishFlow.showUploadModal()}
+        onOpenChange={publishFlow.setShowUploadModal}
+        initialDraftId={publishFlow.initialDraftId()}
+      />
     </div>
   );
 }

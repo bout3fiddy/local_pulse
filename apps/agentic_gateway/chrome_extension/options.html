@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Local Pulse Extension Settings</title>
+    <link rel="stylesheet" href="options.css" />
+    <script src="shared.js"></script>
+    <script src="options.js" defer></script>
+  </head>
+  <body>
+    <main class="options">
+      <header>
+        <p class="eyebrow">Local Pulse</p>
+        <h1>Extension Settings</h1>
+        <p class="muted">Configure API endpoints for the ingest service.</p>
+      </header>
+
+      <form id="settings-form" class="card">
+        <label>
+          <span>Agentic Gateway API</span>
+          <input id="api-base" type="url" placeholder="http://localhost:8003" required />
+        </label>
+        <label>
+          <span>Web app origin</span>
+          <input id="web-origin" type="url" placeholder="http://localhost:3000" required />
+        </label>
+        <p class="hint">
+          Tip: if you change the web app origin, re-open the popup and reconnect
+          to grant permissions for the new domain.
+        </p>
+        <button type="submit" class="primary">Save settings</button>
+        <p id="status" class="muted"></p>
+      </form>
+    </main>
+  </body>
+</html>

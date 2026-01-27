@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Local Pulse Ingest</title>
+    <link rel="stylesheet" href="popup.css" />
+    <script src="shared.js"></script>
+    <script src="popup.js" defer></script>
+  </head>
+  <body>
+    <main class="popup">
+      <header class="popup-header">
+        <div>
+          <p class="eyebrow">Local Pulse</p>
+          <h1>Ingest Console</h1>
+        </div>
+        <button id="open-settings" class="ghost">Settings</button>
+      </header>
+
+      <section class="card auth-card">
+        <div>
+          <p class="label">Auth</p>
+          <p id="auth-status" class="value">Not connected</p>
+        </div>
+        <button id="auth-action" class="primary">Connect</button>
+      </section>
+
+      <section class="card">
+        <div class="section-header">
+          <h2>Mode</h2>
+          <p class="muted">Choose how inputs are gathered.</p>
+        </div>
+        <div class="mode-toggle">
+          <label class="mode-option">
+            <input type="radio" name="mode" value="agentic" />
+            <span>Agentic</span>
+            <small>Auto-searches event details</small>
+          </label>
+          <label class="mode-option">
+            <input type="radio" name="mode" value="manual" />
+            <span>Manual</span>
+            <small>Opens the web upload flow</small>
+          </label>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="section-header row">
+          <div>
+            <h2>Recent runs</h2>
+            <p class="muted">Latest agentic ingests.</p>
+          </div>
+          <button id="refresh-runs" class="ghost">Refresh</button>
+        </div>
+        <div id="runs-list" class="runs-list">
+          <p class="muted empty">No runs yet.</p>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>
