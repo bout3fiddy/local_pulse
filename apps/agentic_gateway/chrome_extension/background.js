@@ -3,19 +3,26 @@ importScripts('shared.js');
 const AUTH_STORAGE_KEY = 'lpAuth';
 const RUNS_STORAGE_KEY = 'lpRuns';
 const MAX_RUNS = 20;
-const FINAL_RUN_STATUSES = ['compiled', 'failed'];
+const FINAL_RUN_STATUSES = ['compiled', 'failed', 'missing'];
+const AUTH_POLL_ATTEMPTS = 20;
+const AUTH_POLL_INTERVAL_MS = 1000;
 const PROGRESS_BY_STATUS = {
   queued: 5,
   processing: 20,
   compiling: 70,
   compiled: 100,
   failed: 100,
+  missing: 100,
 };
 
 let pendingAuth = null;
 
 function nowSeconds() {
   return Math.floor(Date.now() / 1000);
+}
+
+function delay(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function withChrome(callback) {
@@ -70,6 +77,12 @@ async function updateRunFields(runId, updates) {
   await setRuns(updated.slice(0, MAX_RUNS));
 }
 
+async function removeRun(runId) {
+  const runs = await getRuns();
+  const updated = runs.filter((run) => run.runId !== runId);
+  await setRuns(updated.slice(0, MAX_RUNS));
+}
+
 async function getAccessToken() {
   const auth = await getAuthState();
   if (!auth || !auth.accessToken) {
@@ -86,12 +99,6 @@ async function beginAuthFlow() {
   const origin = settings.webAppOrigin;
   if (!origin) {
     return { ok: false, error: 'Missing web app origin' };
-  }
-  const permissionGranted = await new Promise((resolve) => {
-    chrome.permissions.request({ origins: [`${origin}/*`] }, resolve);
-  });
-  if (!permissionGranted) {
-    return { ok: false, error: 'Permission denied' };
   }
 
   const tab = await withChrome((resolve) => {
@@ -143,20 +150,31 @@ async function extractSessionFromTab(tabId) {
 async function handleAuthTabUpdate(tabId, tab) {
   if (!pendingAuth || tabId !== pendingAuth.tabId) return;
   if (!tab.url || !tab.url.startsWith(pendingAuth.origin)) return;
+  if (pendingAuth.polling) return;
+  pendingAuth.polling = true;
+  void pollForSession(tabId);
+}
 
-  const session = await extractSessionFromTab(tabId);
-  if (!session || !session.access_token) return;
-
-  await setAuthState({
-    accessToken: session.access_token,
-    refreshToken: session.refresh_token || null,
-    expiresAt: session.expires_at || null,
-    tokenType: session.token_type || 'bearer',
-    userEmail: session.user?.email || null,
-    capturedAt: new Date().toISOString(),
-  });
-
-  pendingAuth = null;
+async function pollForSession(tabId) {
+  for (let attempt = 0; attempt < AUTH_POLL_ATTEMPTS; attempt += 1) {
+    if (!pendingAuth || tabId !== pendingAuth.tabId) {
+      return;
+    }
+    const session = await extractSessionFromTab(tabId);
+    if (session && session.access_token) {
+      await setAuthState({
+        accessToken: session.access_token,
+        refreshToken: session.refresh_token || null,
+        expiresAt: session.expires_at || null,
+        tokenType: session.token_type || 'bearer',
+        userEmail: session.user?.email || null,
+        capturedAt: new Date().toISOString(),
+      });
+      pendingAuth = null;
+      return;
+    }
+    await delay(AUTH_POLL_INTERVAL_MS);
+  }
 }
 
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
@@ -240,7 +258,22 @@ async function ingestPoster(payload) {
     return { ok: false, error: 'Not authenticated' };
   }
 
-  const { buffer, contentType, filename, metadata } = payload;
+  let { buffer, contentType, filename } = payload;
+  const { metadata, imageUrl } = payload;
+
+  if (!buffer && imageUrl) {
+    try {
+      const response = await fetch(imageUrl, { credentials: 'omit', cache: 'no-store' });
+      if (response.ok) {
+        const blob = await response.blob();
+        buffer = await blob.arrayBuffer();
+        contentType = blob.type || contentType || 'image/jpeg';
+      }
+    } catch {
+      // Ignore fetch failures and fall through to missing image error.
+    }
+  }
+
   const fileBlob = buffer
     ? new Blob([buffer], { type: contentType || 'image/jpeg' })
     : null;
@@ -289,13 +322,19 @@ async function ingestPoster(payload) {
     formData.append('metadata', JSON.stringify(metadata));
   }
 
-  const response = await fetch(`${settings.apiBaseUrl}/api/agentic/ingest`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
-    body: formData,
-  });
+  let response;
+  try {
+    response = await fetch(`${settings.apiBaseUrl}/api/agentic/ingest`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+      body: formData,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { ok: false, error: `Ingest request failed: ${message}` };
+  }
 
   if (!response.ok) {
     if (response.status === 401) {
@@ -338,6 +377,23 @@ async function refreshRuns() {
       const response = await fetch(`${settings.apiBaseUrl}/api/agentic/runs/${run.runId}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
+      if (response.status === 401) {
+        await clearAuthState();
+        continue;
+      }
+      if (response.status === 404) {
+        const index = updated.findIndex((entry) => entry.runId === run.runId);
+        if (index >= 0) {
+          updated[index] = {
+            ...run,
+            status: 'missing',
+            progress: 100,
+            errorMessage: 'Run not found (server restarted)',
+            updatedAt: new Date().toISOString(),
+          };
+        }
+        continue;
+      }
       if (!response.ok) {
         continue;
       }
@@ -365,10 +421,64 @@ async function refreshRuns() {
   return { ok: true };
 }
 
+async function deleteRun(payload) {
+  const runId = payload?.runId;
+  if (!runId) {
+    return { ok: false, error: 'Missing run id' };
+  }
+  const deleteDraft = payload?.deleteDraft !== false;
+  const runs = await getRuns();
+  const run = runs.find((entry) => entry.runId === runId);
+  if (!run) {
+    return { ok: false, error: 'Run not found' };
+  }
+
+  if (deleteDraft && run.draftId) {
+    const settings = await loadSettings();
+    const token = await getAccessToken();
+    if (!token) {
+      return { ok: false, error: 'Not authenticated' };
+    }
+    try {
+      const response = await fetch(`${settings.webAppOrigin}/api/drafts/${run.draftId}`, {
+        method: 'DELETE',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      if (response.status === 401) {
+        await clearAuthState();
+      }
+    } catch {
+      // Ignore delete failures; we still clear the run locally.
+    }
+  }
+
+  await removeRun(runId);
+  return { ok: true };
+}
+
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (!message || typeof message.type !== 'string') {
     sendResponse({ ok: false, error: 'Unknown message' });
     return false;
+  }
+
+  if (message.type === 'auth:capture') {
+    const session = message.payload || {};
+    if (!session.access_token) {
+      sendResponse({ ok: false, error: 'Missing access token' });
+      return false;
+    }
+    void setAuthState({
+      accessToken: session.access_token,
+      refreshToken: session.refresh_token || null,
+      expiresAt: session.expires_at || null,
+      tokenType: session.token_type || 'bearer',
+      userEmail: session.user?.email || null,
+      capturedAt: new Date().toISOString(),
+    }).then(() => sendResponse({ ok: true }));
+    return true;
   }
 
   if (message.type === 'auth:connect') {
@@ -393,6 +503,11 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
   if (message.type === 'runs:refresh') {
     void refreshRuns().then(sendResponse);
+    return true;
+  }
+
+  if (message.type === 'runs:delete') {
+    void deleteRun(message.payload || {}).then(sendResponse);
     return true;
   }
 

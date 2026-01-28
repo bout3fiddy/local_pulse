@@ -22,9 +22,10 @@
 - If `uv run` cannot write `.venv-container` due to permissions, set `UV_PROJECT_ENVIRONMENT=.venv`.
 
 ## Python tooling
-- The repo pins Python 3.12 via `.python-version` so `uv run` defaults to 3.12.
-- Deploy Dockerfiles and deploy scripts currently target Python 3.11 base images (including `base:python-3.11` and model_service), and `scripts/local/start.sh` only probes python3.12/3.11/3.10.
+- The repo pins Python 3.14 via `.python-version` so `uv run` defaults to 3.14.
+- Deploy Dockerfiles and deploy scripts currently target Python 3.11 base images (including `base:python-3.11` and model_service), and `scripts/local/start.sh` probes python3.14/3.12/3.11/3.10.
 - Local model service default is `http://localhost:8082` (`scripts/local/start.sh` exports `MODEL_SERVICE_URL`; embedding service logs when missing).
+- `scripts/local/start.sh` prefers the `.python-version` value when present; otherwise it selects the first available Python in its probe list (python3.14, then 3.12/3.11/3.10) and sets `UV_PYTHON`.
 
 ## Frontend tests
 - Frontend app lives in `apps/frontend`; run Vitest via `cd apps/frontend && bun run test:coverage`.
@@ -86,6 +87,12 @@
 - Agentic ingest responses include `idempotency_hit` to allow extension UI to show “already ingested” status.
 - Debug bundles for run artifacts are available locally at `/api/agentic/runs/{run_id}/debug-bundle` (disabled in production).
 - Agent runtime scaffold lives in `apps/agentic_gateway/agent` with a pi-agent-core tool registry that shells out to new CLI helpers (`search-exa`, `rank-candidates`, `build-inputs`).
+- Pi agent runs against OpenRouter using `OPENROUTER_LOCAL_AGENT_KEY` (model `moonshotai/kimi-k2.5`) and requires a local pi-ai patch (`apps/agentic_gateway/agent/scripts/patch-pi-ai.js` via postinstall) to inject `reasoning_content` for tool calls.
+- `/api/agentic/ingest` now invokes the pi agent runner via `apps/agentic_gateway/gateway/pi_orchestrator.py`, which writes `pi_events.jsonl` and `inputs.json` artifacts and streams pi events alongside run events.
+- Pi agent STATUS log lines are written to `.agentic_runs/<run_id>/pi_log.jsonl` and also appended as `agent_log_line` entries in `pi_events.jsonl`.
+- `scripts/local/start_extension.sh` starts the agentic gateway API and streams prettified pi logs from `.agentic_runs/*/pi_events.jsonl` using `scripts/local/stream_pi_logs.py`.
+- Agentic vision tool now lives in `apps/agentic_gateway/gateway/vision_tool.py` and calls OpenRouter directly using `OPENROUTER_LOCAL_AGENT_KEY` with the same model as the pi agent (`pi_model`) and the shared prompt template copied into `apps/agentic_gateway/prompts/vision_prompt*.py`.
+- Agentic vision integration test (`tests/agentic_gateway/test_vision_tool_integration.py`) is gated by `RUN_AGENTIC_VISION_INTEGRATION=1` and `OPENROUTER_LOCAL_AGENT_KEY` (skips otherwise).
 - Agentic run events can also be streamed over websocket at `/api/agentic/runs/{run_id}/events/ws` (token query param supported).
 
 ## Admin analytics auth

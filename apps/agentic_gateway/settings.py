@@ -10,12 +10,13 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ExaSearchType = Literal["auto", "fast"]
 ExaLivecrawlMode = Literal["never", "fallback", "preferred", "always"]
+PiThinkingLevel = Literal["off", "minimal", "low", "medium", "high", "xhigh"]
 
 
 class AgenticGatewaySettings(BaseSettings):
     """Settings for the agentic gateway service."""
 
-    model_config = SettingsConfigDict(env_prefix="", extra="ignore")
+    model_config = SettingsConfigDict(env_prefix="", extra="ignore", populate_by_name=True)
 
     exa_api_key: str | None = Field(default=None, validation_alias="EXA_API_KEY")
     exa_base_url: str = "https://api.exa.ai"
@@ -36,6 +37,19 @@ class AgenticGatewaySettings(BaseSettings):
     exa_contents_include_summary: bool = False
     exa_cost_per_search_unit: float = 1.0
     exa_cost_per_contents_unit: float = 1.0
+    openrouter_local_agent_key: str | None = Field(
+        default=None, validation_alias="OPENROUTER_LOCAL_AGENT_KEY"
+    )
+    pi_provider: str = Field(default="openrouter", validation_alias="PI_PROVIDER")
+    pi_model: str = Field(default="moonshotai/kimi-k2.5", validation_alias="PI_MODEL")
+    pi_thinking_level: PiThinkingLevel = Field(default="low", validation_alias="PI_THINKING_LEVEL")
+    pi_agent_timeout_seconds: float = Field(
+        default=180.0, validation_alias="PI_AGENT_TIMEOUT_SECONDS"
+    )
+    pi_agent_bin: str = Field(default="node", validation_alias="PI_AGENT_BIN")
+    pi_agent_script: str = Field(
+        default="apps/agentic_gateway/agent/src/runner.js", validation_alias="PI_AGENT_SCRIPT"
+    )
     ingest_rate_limit_per_minute: int = 12
     status_rate_limit_per_minute: int = 120
 
@@ -47,4 +61,10 @@ def get_agentic_settings() -> AgenticGatewaySettings:
     return AgenticGatewaySettings()
 
 
-__all__ = ["AgenticGatewaySettings", "ExaSearchType", "ExaLivecrawlMode", "get_agentic_settings"]
+__all__ = [
+    "AgenticGatewaySettings",
+    "ExaSearchType",
+    "ExaLivecrawlMode",
+    "PiThinkingLevel",
+    "get_agentic_settings",
+]

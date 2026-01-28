@@ -40,6 +40,8 @@ def read_json_stdin() -> Any:
 def parse_optional_string_list(value: str | Path | None) -> list[str] | None:
     if value is None:
         return None
+    if isinstance(value, str) and not value.strip():
+        return None
     if isinstance(value, Path) or Path(value).exists():
         payload = read_json_file(value)
         if isinstance(payload, list):

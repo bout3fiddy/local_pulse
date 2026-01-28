@@ -5,11 +5,11 @@ from pathlib import Path
 PROMPT_PATH = Path("apps/agentic_gateway/prompts/agentic_input_instructions.txt")
 BANNED_KEYWORDS = ("compile", "apply", "validate")
 REQUIRED_TOOL_NAMES = (
+    "vision_analyze",
     "search_exa",
     "rank_candidates",
     "scrape_websites",
     "build_inputs",
-    "vision_prompt",
 )
 
 

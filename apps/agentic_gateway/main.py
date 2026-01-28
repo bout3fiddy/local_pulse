@@ -6,12 +6,13 @@ import sys
 
 from dotenv import load_dotenv
 
-from apps.agentic_gateway.api.routes import router
-from apps.shared.fastapi_app import configure_logging, create_app
-
-# Load environment variables (skip during tests)
+# Load environment variables (skip during tests) before importing modules
+# that read settings at import time.
 if "pytest" not in sys.modules:
     load_dotenv()
+
+from apps.agentic_gateway.api.routes import router
+from apps.shared.fastapi_app import configure_logging, create_app
 
 configure_logging()
 

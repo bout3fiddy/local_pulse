@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Annotated, Any
 from uuid import UUID
 
+import aiofiles
 import httpx
 from fastapi import (
     APIRouter,
@@ -43,8 +44,11 @@ from apps.agentic_gateway.api.state import (
     get_run_registry,
     get_status_rate_limiter,
 )
-from apps.agentic_gateway.gateway.agentic_input_service import collect_agentic_inputs
-from apps.agentic_gateway.gateway.context_builder import build_search_context
+from apps.agentic_gateway.gateway.pi_orchestrator import (
+    PiAgentError,
+    PiAgentTimeoutError,
+    run_pi_agent,
+)
 from apps.agentic_gateway.search.overrides import SearchOverrides
 from apps.agentic_gateway.util.run_artifacts import (
     append_event,
@@ -179,6 +183,7 @@ def _compute_progress(status: RunStatus, events: list[dict[str, Any]] | None) ->
         "failed": 100,
     }
     event_progress = {
+        "agentic_inputs_started": 30,
         "agentic_inputs_ready": 45,
         "agentic_inputs_failed": 35,
         "upload_started": 60,
@@ -206,6 +211,23 @@ def _build_frontend_url(path: str) -> str:
     base = settings.site_url.rstrip("/")
     path = path if path.startswith("/") else f"/{path}"
     return f"{base}{path}"
+
+
+async def _read_pi_events(run_dir: Path) -> list[dict[str, Any]]:
+    path = run_dir / "pi_events.jsonl"
+    if not path.exists():
+        return []
+    events: list[dict[str, Any]] = []
+    async with aiofiles.open(path, encoding="utf-8") as handle:
+        async for line in handle:
+            raw = line.strip()
+            if not raw:
+                continue
+            try:
+                events.append(json.loads(raw))
+            except json.JSONDecodeError:
+                continue
+    return events
 
 
 async def _fetch_draft_status(
@@ -425,22 +447,63 @@ async def _run_ingest(
     await append_event(run_dir, {"type": "upload_started"})
 
     agentic_payload: dict[str, Any] = {}
-    if mode == "agentic" and metadata:
+    if mode == "agentic":
         try:
-            context = build_search_context(metadata)
-            agentic_result = await collect_agentic_inputs(
-                context=context,
-                overrides=overrides,
+            agentic_result = await run_pi_agent(
                 run_id=run_id,
+                file_bytes=file_bytes,
+                filename=filename,
+                content_type=content_type,
+                metadata=metadata,
+                user_provided_urls=user_provided_urls,
+                location_hint=location_hint,
+                venue_place_id=venue_place_id,
+                extra_context=extra_context,
+                ticketing_url=ticketing_url,
+                overrides=overrides,
             )
             agentic_payload = agentic_result.payload
+            if agentic_result.session_id:
+                await registry.update(run_id, session_id=agentic_result.session_id)
             await append_event(run_dir, {"type": "agentic_inputs_ready"})
-        except Exception as exc:
-            logger.warning("Agentic input generation failed: %s", exc)
+        except (PiAgentTimeoutError, PiAgentError) as exc:
+            error_message = f"Agentic input generation failed: {exc}"
+            logger.warning(error_message)
+            await registry.update(run_id, status="failed", error_message=error_message)
             await append_event(
                 run_dir,
-                {"type": "agentic_inputs_failed", "payload": {"error": str(exc)}},
+                {"type": "agentic_inputs_failed", "payload": {"error": error_message}},
             )
+            if draft_id:
+                try:
+                    await _update_draft(
+                        draft_id=draft_id,
+                        status="failed",
+                        error_message=error_message,
+                        authorization=authorization,
+                    )
+                except Exception as draft_exc:
+                    logger.warning("Failed to update draft status: %s", draft_exc)
+            return
+        except Exception as exc:
+            error_message = f"Agentic input generation failed: {exc}"
+            logger.warning(error_message)
+            await registry.update(run_id, status="failed", error_message=error_message)
+            await append_event(
+                run_dir,
+                {"type": "agentic_inputs_failed", "payload": {"error": error_message}},
+            )
+            if draft_id:
+                try:
+                    await _update_draft(
+                        draft_id=draft_id,
+                        status="failed",
+                        error_message=error_message,
+                        authorization=authorization,
+                    )
+                except Exception as draft_exc:
+                    logger.warning("Failed to update draft status: %s", draft_exc)
+            return
 
     final_user_urls = user_provided_urls or agentic_payload.get("user_provided_urls")
     final_ticketing_url = ticketing_url or agentic_payload.get("ticketing_url")
@@ -736,12 +799,14 @@ async def stream_events(
     async def event_stream() -> Any:
         last_status: str | None = None
         sent_events = 0
+        sent_pi_events = 0
         run_dir = Path(record.run_dir)
         while True:
             current = await registry.get(str(run_id))
             if not current:
                 break
             events = await read_events(run_dir)
+            pi_events = await _read_pi_events(run_dir)
             if sent_events < len(events):
                 for event in events[sent_events:]:
                     payload = {
@@ -752,6 +817,16 @@ async def stream_events(
                     }
                     yield f"data: {json.dumps(payload)}\n\n"
                 sent_events = len(events)
+            if sent_pi_events < len(pi_events):
+                for event in pi_events[sent_pi_events:]:
+                    payload = {
+                        "type": "pi_event",
+                        "run_id": current.run_id,
+                        "event": event,
+                        "progress": _compute_progress(current.status, events),
+                    }
+                    yield f"data: {json.dumps(payload)}\n\n"
+                sent_pi_events = len(pi_events)
             if current.status != last_status:
                 payload = json.dumps(
                     {
@@ -763,7 +838,11 @@ async def stream_events(
                 )
                 yield f"data: {payload}\n\n"
                 last_status = current.status
-            if current.status in {"compiled", "failed"} and sent_events >= len(events):
+            if (
+                current.status in {"compiled", "failed"}
+                and sent_events >= len(events)
+                and sent_pi_events >= len(pi_events)
+            ):
                 break
             await asyncio.sleep(1)
 
@@ -795,6 +874,7 @@ async def stream_events_ws(
     await websocket.accept()
     run_dir = Path(record.run_dir)
     sent_events = 0
+    sent_pi_events = 0
     last_status: str | None = None
 
     async def receive_commands() -> None:
@@ -822,6 +902,7 @@ async def stream_events_ws(
             if not current:
                 break
             events = await read_events(run_dir)
+            pi_events = await _read_pi_events(run_dir)
             if sent_events < len(events):
                 for event in events[sent_events:]:
                     payload = {
@@ -832,6 +913,17 @@ async def stream_events_ws(
                     }
                     await websocket.send_json(payload)
                 sent_events = len(events)
+            if sent_pi_events < len(pi_events):
+                for event in pi_events[sent_pi_events:]:
+                    await websocket.send_json(
+                        {
+                            "type": "pi_event",
+                            "run_id": current.run_id,
+                            "event": event,
+                            "progress": _compute_progress(current.status, events),
+                        }
+                    )
+                sent_pi_events = len(pi_events)
             if current.status != last_status:
                 await websocket.send_json(
                     {
@@ -842,7 +934,11 @@ async def stream_events_ws(
                     }
                 )
                 last_status = current.status
-            if current.status in {"compiled", "failed"} and sent_events >= len(events):
+            if (
+                current.status in {"compiled", "failed"}
+                and sent_events >= len(events)
+                and sent_pi_events >= len(pi_events)
+            ):
                 break
             await asyncio.sleep(1)
     finally:

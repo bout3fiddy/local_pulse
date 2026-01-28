@@ -124,6 +124,35 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
         help="Override current date string",
     )
 
+    # vision-analyze
+    p_vision_analyze = sub.add_parser(
+        "vision-analyze",
+        help="Run vision analysis with the shared prompt template",
+    )
+    p_vision_analyze.add_argument(
+        "--image",
+        required=True,
+        help="Image path or URL to analyze",
+    )
+    p_vision_analyze.add_argument("--context-doc", default="", help="Optional context document")
+    p_vision_analyze.add_argument("--location-hint", default="", help="Optional location hint")
+    p_vision_analyze.add_argument("--extra-context", default="", help="Optional extra context")
+    p_vision_analyze.add_argument(
+        "--existing-event-types",
+        default="",
+        help="Comma-separated existing event types",
+    )
+    p_vision_analyze.add_argument(
+        "--max-tokens",
+        type=int,
+        default=None,
+        help="Optional max tokens override",
+    )
+    p_vision_analyze.add_argument("--poster-id", default=None, help="Optional poster ID")
+    p_vision_analyze.add_argument("--run-id", default=None, help="Optional run ID for logging")
+    p_vision_analyze.add_argument("--stage", default=None, help="Optional stage label")
+    p_vision_analyze.add_argument("--out", default=None, help="Write JSON output to file")
+
     # search-exa
     p_search = sub.add_parser("search-exa", help="Run Exa search and emit candidates JSON")
     p_search.add_argument("--query", required=True, help="Search query string")
@@ -313,9 +342,10 @@ def _cmd_rank_candidates(args: argparse.Namespace) -> None:
     context_payload = read_json_file(args.context)
     candidates_payload = read_json_file(args.candidates)
     context = SearchContext.model_validate(context_payload)
-    candidates = [
-        SearchCandidate.model_validate(item) for item in candidates_payload if item is not None
-    ]
+    normalized_candidates = _normalize_candidates_payload(
+        candidates_payload, candidate_type=args.candidate_type
+    )
+    candidates = [SearchCandidate.model_validate(item) for item in normalized_candidates]
     ranked = rank_candidates(candidates, context, candidate_type=args.candidate_type)
     print_json([candidate.model_dump() for candidate in ranked])
 
@@ -325,6 +355,23 @@ def _parse_candidate_file(path_value: str | None) -> Any | None:
         return None
     payload = read_json_file(path_value)
     return payload
+
+
+def _normalize_candidates_payload(
+    candidates_payload: Any, *, candidate_type: str
+) -> list[dict[str, Any]]:
+    if not isinstance(candidates_payload, list):
+        raise ValueError("Candidates payload must be a list")
+    normalized: list[dict[str, Any]] = []
+    for item in candidates_payload:
+        if item is None:
+            continue
+        if not isinstance(item, dict):
+            raise ValueError("Candidate entries must be objects")
+        if not item.get("candidate_type"):
+            item = {**item, "candidate_type": candidate_type}
+        normalized.append(item)
+    return normalized
 
 
 def _cmd_build_inputs(args: argparse.Namespace) -> None:
@@ -371,6 +418,66 @@ def _cmd_vision_prompt(args: argparse.Namespace) -> None:
         existing_event_types=existing_event_types or None,
     )
     print_json({"prompt": prompt})
+
+
+async def _cmd_vision_analyze(args: argparse.Namespace) -> None:
+    from apps.agentic_gateway.gateway.vision_tool import run_vision_analysis
+    from apps.agentic_gateway.util.run_artifacts import (
+        append_event,
+        ensure_run_dir_async,
+        write_artifact,
+    )
+
+    image_path = str(args.image or "").strip()
+    if not image_path:
+        raise ValueError("Image path is required")
+
+    existing_event_types = await asyncio.to_thread(
+        parse_optional_string_list, args.existing_event_types
+    )
+    existing_event_types = existing_event_types or []
+    result = await run_vision_analysis(
+        image_path=image_path,
+        context_doc=args.context_doc or "",
+        location_hint=args.location_hint or None,
+        extra_context=args.extra_context or None,
+        existing_event_types=existing_event_types or None,
+        max_tokens=args.max_tokens,
+        poster_id=args.poster_id,
+        run_id=args.run_id,
+        stage=args.stage,
+    )
+
+    payload = {
+        "success": result.success,
+        "vision_result": result.vision_result,
+        "processing_time": result.processing_time,
+        "error": result.error,
+    }
+
+    if args.run_id:
+        run_dir = await ensure_run_dir_async(args.run_id)
+        if result.vision_result is not None:
+            await write_artifact(
+                run_dir,
+                "vision.json",
+                result.vision_result,
+                artifact_kind="vision",
+            )
+            await append_event(
+                run_dir,
+                {"type": "vision_analyzed", "payload": {"processing_time": result.processing_time}},
+            )
+        else:
+            await append_event(
+                run_dir,
+                {"type": "vision_failed", "payload": {"error": result.error}},
+            )
+
+    if args.out:
+        await asyncio.to_thread(Path(args.out).write_text, json_dumps(payload), encoding="utf-8")
+        return
+    print_json(payload)
 
 
 async def _cmd_event_types(args: argparse.Namespace) -> None:
@@ -493,6 +600,9 @@ async def main_async(argv: list[str]) -> None:
         return
     if args.cmd == "vision-prompt":
         _cmd_vision_prompt(args)
+        return
+    if args.cmd == "vision-analyze":
+        await _cmd_vision_analyze(args)
         return
     if args.cmd == "event-types":
         await _cmd_event_types(args)

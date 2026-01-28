@@ -301,6 +301,38 @@ async def list_drafts(
     return [_serialize_draft_row(dict(row)) for row in rows]
 
 
+@router.get("/api/drafts/{draft_id}")
+async def get_draft(
+    draft_id: UUID,
+    user: dict = Depends(get_current_user),  # noqa: B008
+) -> dict[str, Any]:
+    """Fetch a single draft for the current user."""
+    user_email = _require_user_email(user)
+
+    if not db.pool:
+        raise HTTPException(status_code=500, detail="Database unavailable")
+
+    async with db.pool.acquire() as conn:
+        row = await conn.fetchrow(
+            """
+            SELECT id, user_email, image_storage_path, urls, ticket_url,
+                   location_hint, extra_context, status, error_message, metadata,
+                   created_at, updated_at
+            FROM poster_drafts
+            WHERE id = $1
+              AND user_email = $2
+            LIMIT 1
+            """,
+            draft_id,
+            user_email,
+        )
+
+    if not row:
+        raise HTTPException(status_code=404, detail="Draft not found")
+
+    return _serialize_draft_row(dict(row))
+
+
 @router.post("/api/drafts")
 async def create_draft(
     request: DraftRequest,

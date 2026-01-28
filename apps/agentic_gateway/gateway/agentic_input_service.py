@@ -32,6 +32,7 @@ MAX_EVENT_QUERIES = 2
 MAX_TICKET_QUERIES = 2
 MAX_ENTITY_QUERIES = 2
 MAX_ENTITY_RESULTS = 3
+MAX_TRACE_HIGHLIGHTS = 3
 
 
 @dataclass(frozen=True)
@@ -61,6 +62,31 @@ def _collect_highlights(candidates: list[SearchCandidate]) -> list[str]:
         if candidate.highlights:
             highlights.extend(candidate.highlights[:2])
     return highlights
+
+
+def _candidate_trace(candidate: SearchCandidate | None) -> dict[str, Any] | None:
+    if not candidate:
+        return None
+    evidence = candidate.evidence
+    highlights: list[str] = []
+    if evidence and evidence.highlights:
+        highlights = evidence.highlights[:MAX_TRACE_HIGHLIGHTS]
+    elif candidate.highlights:
+        highlights = candidate.highlights[:MAX_TRACE_HIGHLIGHTS]
+    return {
+        "url": candidate.url,
+        "title": candidate.title,
+        "domain": candidate.domain,
+        "score": candidate.score,
+        "evidence": {
+            "matched_fields": evidence.matched_fields if evidence else [],
+            "score_components": evidence.score_components if evidence else {},
+            "confidence": evidence.confidence if evidence else candidate.score,
+            "low_confidence": evidence.low_confidence if evidence else True,
+            "notes": evidence.notes if evidence else [],
+            "highlights": highlights,
+        },
+    }
 
 
 async def _run_queries(
@@ -172,6 +198,25 @@ async def collect_agentic_inputs(
         run_dir = await ensure_run_dir_async(run_id)
         await write_artifact(
             run_dir,
+            "agentic_trace.json",
+            {
+                "queries": {
+                    "event": event_queries[:MAX_EVENT_QUERIES],
+                    "ticketing": ticket_queries[:MAX_TICKET_QUERIES],
+                    "entity": entity_queries[:MAX_ENTITY_QUERIES],
+                },
+                "selected": {
+                    "event": _candidate_trace(event_candidate),
+                    "ticketing": _candidate_trace(ticketing_candidate),
+                    "entities": [_candidate_trace(candidate) for candidate in top_entities],
+                },
+                "scrape_urls": urls_to_scrape,
+                "evidence_highlights": evidence_highlights[: MAX_TRACE_HIGHLIGHTS * 2],
+            },
+            artifact_kind="agentic_trace",
+        )
+        await write_artifact(
+            run_dir,
             "search_candidates.json",
             {
                 "event": [candidate.model_dump() for candidate in ranked_events],
@@ -215,6 +260,24 @@ async def collect_agentic_inputs(
                 "payload": {
                     "event_url": event_candidate.url if event_candidate else None,
                     "ticketing_url": ticketing_candidate.url if ticketing_candidate else None,
+                },
+            },
+        )
+        await append_event(
+            run_dir,
+            {
+                "type": "agentic_trace",
+                "payload": {
+                    "queries": {
+                        "event": event_queries[:MAX_EVENT_QUERIES],
+                        "ticketing": ticket_queries[:MAX_TICKET_QUERIES],
+                        "entity": entity_queries[:MAX_ENTITY_QUERIES],
+                    },
+                    "selected": {
+                        "event": _candidate_trace(event_candidate),
+                        "ticketing": _candidate_trace(ticketing_candidate),
+                        "entities": [_candidate_trace(candidate) for candidate in top_entities],
+                    },
                 },
             },
         )

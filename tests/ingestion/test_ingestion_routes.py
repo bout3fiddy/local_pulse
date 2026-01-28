@@ -596,6 +596,35 @@ class TestUploadPoster:
         assert response.json()["detail"] == AuthErrorMessages.UPLOAD_LIMIT_REACHED
         mock_processor.process_image.assert_not_called()
 
+    def test_upload_poster_upload_limit_ignored_in_local_mode(
+        self,
+        client_with_mocked_auth: TestClient,
+        mock_db_pool: MagicMock,
+        mock_processor: MagicMock,
+        valid_image_bytes: bytes,
+    ) -> None:
+        """Skips upload quota enforcement in LOCAL_MODE."""
+        from apps.shared.constants import MAX_POSTERS_PER_USER
+        from apps.ingestion.api.routes import EnrichmentResult
+
+        conn = mock_db_pool.acquire.return_value.__aenter__.return_value
+        conn.fetchval = AsyncMock(return_value=MAX_POSTERS_PER_USER)
+        mock_processor.process_image = AsyncMock(return_value=MockProcessingResult())
+
+        with patch.dict(os.environ, {"LOCAL_MODE": "true"}, clear=False), patch(
+            "apps.ingestion.api.routes._poll_enrichment_if_local_mode",
+            new=AsyncMock(return_value=EnrichmentResult(event_title="Test Event", venue_name="Test Venue")),
+        ):
+            response = client_with_mocked_auth.post(
+                "/api/v1/upload",
+                files={"file": ("test.jpg", valid_image_bytes, "image/jpeg")},
+                headers={"Authorization": "Bearer valid-token"},
+            )
+
+        assert response.status_code == HTTPStatus.OK
+        assert response.json()["accepted"] is True
+        mock_processor.process_image.assert_called_once()
+
     def test_upload_poster_invalid_image_type(self, client_with_mocked_auth: TestClient) -> None:
         """Returns 400 for non-image files."""
         response = client_with_mocked_auth.post(

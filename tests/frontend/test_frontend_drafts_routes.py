@@ -25,6 +25,7 @@ from apps.frontend.api.draft_routes import (
     create_draft,
     delete_draft,
     delete_draft_media,
+    get_draft,
     get_draft_image_url,
     list_draft_media,
     list_drafts,
@@ -95,6 +96,47 @@ async def test_list_drafts_raises_when_db_unavailable() -> None:
         await list_drafts(user={"email": USER_EMAIL, "id": USER_ID})
 
     assert exc_info.value.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
+
+
+@pytest.mark.asyncio
+async def test_get_draft_returns_row() -> None:
+    draft_id = uuid4()
+    conn = AsyncMock()
+    conn.fetchrow.return_value = {
+        "id": str(draft_id),
+        "user_email": USER_EMAIL,
+        "image_storage_path": None,
+        "urls": json.dumps(URL_LIST),
+        "ticket_url": None,
+        "location_hint": None,
+        "extra_context": None,
+        "metadata": json.dumps({"poster_id": "poster-1"}),
+        "created_at": "2025-01-01",
+        "updated_at": "2025-01-01",
+    }
+
+    with patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)):
+        result = await get_draft(draft_id=draft_id, user={"email": USER_EMAIL, "id": USER_ID})
+
+    assert result["id"] == str(draft_id)
+    assert result["user_email"] == USER_EMAIL
+    assert result["urls"] == URL_LIST
+    assert result["metadata"] == {"poster_id": "poster-1"}
+
+
+@pytest.mark.asyncio
+async def test_get_draft_returns_not_found() -> None:
+    draft_id = uuid4()
+    conn = AsyncMock()
+    conn.fetchrow.return_value = None
+
+    with (
+        patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)),
+        pytest.raises(HTTPException) as exc_info,
+    ):
+        await get_draft(draft_id=draft_id, user={"email": USER_EMAIL, "id": USER_ID})
+
+    assert exc_info.value.status_code == HTTPStatus.NOT_FOUND
 
 
 def test_normalize_draft_urls_returns_strings() -> None:

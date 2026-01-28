@@ -123,8 +123,17 @@ check_uv_python() {
         return 0
     fi
 
+    if [ -f ".python-version" ]; then
+        local pinned_version=""
+        pinned_version=$(tr -d '[:space:]' < .python-version)
+        if [ -n "$pinned_version" ]; then
+            echo -e "${GREEN}✅ Using .python-version (${pinned_version}) for uv run${NC}"
+            return 0
+        fi
+    fi
+
     local candidate=""
-    for candidate in python3.12 python3.11 python3.10; do
+    for candidate in python3.14 python3.12 python3.11 python3.10; do
         if command -v "$candidate" &> /dev/null; then
             export UV_PYTHON="$candidate"
             echo -e "${GREEN}✅ Using ${candidate} for uv run${NC}"
@@ -132,10 +141,10 @@ check_uv_python() {
         fi
     done
 
-    echo -e "${RED}❌ Compatible Python not found (3.10–3.12).${NC}"
-    echo -e "${YELLOW}   Install Python 3.12 to avoid scipy build failures:${NC}"
-    echo "   brew install python@3.12"
-    echo "   uv python install 3.12"
+    echo -e "${RED}❌ Compatible Python not found (3.10–3.14).${NC}"
+    echo -e "${YELLOW}   Install Python 3.14 (or 3.12 for scipy compatibility):${NC}"
+    echo "   brew install python@3.14"
+    echo "   uv python install 3.14"
     exit 1
 }
 

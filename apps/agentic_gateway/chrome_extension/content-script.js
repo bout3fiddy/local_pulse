@@ -7,11 +7,38 @@ const MAX_SNAPSHOTS = 5;
 
 let debugSettingPromise = null;
 
+function getChromeApi() {
+  return globalThis.chrome || null;
+}
+
+function getRuntimeApi() {
+  const chromeApi = getChromeApi();
+  if (chromeApi?.runtime?.sendMessage) {
+    return chromeApi.runtime;
+  }
+  const browserApi = globalThis.browser;
+  if (browserApi?.runtime?.sendMessage) {
+    return browserApi.runtime;
+  }
+  return null;
+}
+
+function getStorageArea() {
+  const chromeApi = getChromeApi();
+  if (!chromeApi?.storage) return null;
+  return chromeApi.storage.sync || chromeApi.storage.local || null;
+}
+
 function loadDebugSetting() {
   if (!debugSettingPromise) {
     debugSettingPromise = new Promise((resolve) => {
-      chrome.storage.sync.get({ debugDomSnapshot: false }, (items) => {
-        resolve(Boolean(items.debugDomSnapshot));
+      const storage = getStorageArea();
+      if (!storage) {
+        resolve(false);
+        return;
+      }
+      storage.get({ debugDomSnapshot: false }, (items) => {
+        resolve(Boolean(items?.debugDomSnapshot));
       });
     });
   }
@@ -42,10 +69,15 @@ function sanitizeSnapshot(article) {
 
 function storeDomSnapshot(snapshot) {
   return new Promise((resolve) => {
-    chrome.storage.local.get({ domSnapshots: [] }, (items) => {
-      const existing = Array.isArray(items.domSnapshots) ? items.domSnapshots : [];
+    const chromeApi = getChromeApi();
+    if (!chromeApi?.storage?.local) {
+      resolve();
+      return;
+    }
+    chromeApi.storage.local.get({ domSnapshots: [] }, (items) => {
+      const existing = Array.isArray(items?.domSnapshots) ? items.domSnapshots : [];
       const nextSnapshots = [snapshot, ...existing].slice(0, MAX_SNAPSHOTS);
-      chrome.storage.local.set({ domSnapshots: nextSnapshots }, () => resolve());
+      chromeApi.storage.local.set({ domSnapshots: nextSnapshots }, () => resolve());
     });
   });
 }
@@ -213,28 +245,30 @@ async function extractMetadata(article) {
   };
 }
 
-async function fetchImagePayload(imageEl) {
+function fetchImagePayload(imageEl) {
   if (!imageEl) return null;
   const src = imageEl.currentSrc || imageEl.src;
   if (!src) return null;
-  try {
-    const response = await fetch(src, { credentials: 'include', cache: 'no-store' });
-    if (!response.ok) return null;
-    const blob = await response.blob();
-    const buffer = await blob.arrayBuffer();
-    return {
-      buffer,
-      contentType: blob.type || 'image/jpeg',
-      filename: 'poster.jpg',
-    };
-  } catch {
-    return null;
-  }
+  return {
+    imageUrl: src,
+    filename: 'poster.jpg',
+  };
 }
 
 function sendMessage(message) {
   return new Promise((resolve) => {
-    chrome.runtime.sendMessage(message, (response) => resolve(response));
+    const runtime = getRuntimeApi();
+    if (!runtime) {
+      resolve({ ok: false, error: 'Extension runtime unavailable' });
+      return;
+    }
+    runtime.sendMessage(message, (response) => {
+      if (runtime.lastError) {
+        resolve({ ok: false, error: runtime.lastError.message });
+        return;
+      }
+      resolve(response);
+    });
   });
 }
 
@@ -274,7 +308,9 @@ async function handleIngest(article, button) {
   });
 
   if (!response || !response.ok) {
-    const errorLabel = response?.error ? 'Sign in' : 'Failed';
+    const errorLabel = response?.error
+      ? response.error.slice(0, 24)
+      : 'Failed';
     setButtonState(button, 'error', errorLabel);
     button.disabled = false;
     return;

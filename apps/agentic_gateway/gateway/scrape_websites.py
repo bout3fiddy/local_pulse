@@ -43,8 +43,9 @@ async def _scrape_structured_only(urls: list[str]) -> ScrapeBatchResult:
     async def _scrape(url: str) -> Any | None:
         async with semaphore:
             try:
-                final_url, html_bytes = await async_safe_fetch(url)
-                page = _extract_structured_page(final_url, html_bytes)
+                response = await async_safe_fetch(url)
+                final_url = str(response.url)
+                page = _extract_structured_page(final_url, response.content)
                 if not _has_meaningful_extraction(page.extraction):
                     return None
                 return page

@@ -210,6 +210,11 @@ button.ghost {
   color: var(--warning);
 }
 
+.run-status.missing {
+  background: rgba(87, 87, 107, 0.15);
+  color: var(--muted);
+}
+
 .run-actions {
   display: flex;
   justify-content: space-between;
@@ -225,4 +230,9 @@ button.ghost {
   text-transform: uppercase;
   letter-spacing: 0.1em;
   padding: 0;
+}
+
+.run-actions button.danger {
+  border-bottom-color: var(--warning);
+  color: var(--warning);
 }

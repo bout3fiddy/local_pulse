@@ -4,6 +4,9 @@ function sendMessage(message) {
   });
 }
 
+let cachedSettings = null;
+let cachedAuth = null;
+
 function setText(id, text) {
   const el = document.getElementById(id);
   if (el) {
@@ -51,9 +54,33 @@ function buildRunCard(run, webAppOrigin) {
   } else {
     const note = document.createElement('span');
     note.className = 'muted';
-    note.textContent = run.draftStatus ? `Draft: ${run.draftStatus}` : 'Draft pending';
+    if (run.status === 'missing' || run.status === 'failed') {
+      const fallback = run.status === 'failed' ? 'Run failed' : 'Run missing';
+      note.textContent = run.errorMessage || fallback;
+    } else {
+      note.textContent = run.draftStatus ? `Draft: ${run.draftStatus}` : 'Draft pending';
+    }
     actions.appendChild(note);
   }
+
+  const deleteButton = document.createElement('button');
+  deleteButton.className = 'danger';
+  deleteButton.textContent = run.draftId ? 'Delete draft' : 'Clear run';
+  deleteButton.addEventListener('click', async () => {
+    const confirmText = run.draftId
+      ? 'Delete this draft and remove the run from the extension? This cannot be undone.'
+      : 'Remove this run from the extension?';
+    if (!window.confirm(confirmText)) return;
+    if (run.runId) {
+      await sendMessage({
+        type: 'runs:delete',
+        payload: { runId: run.runId, deleteDraft: Boolean(run.draftId) },
+      });
+      stopEventStream(run.runId);
+      void renderRuns();
+    }
+  });
+  actions.appendChild(deleteButton);
 
   card.appendChild(header);
   card.appendChild(meta);
@@ -91,6 +118,14 @@ async function refreshRuns() {
 
 const streamControllers = new Map();
 
+function stopEventStream(runId) {
+  const controller = streamControllers.get(runId);
+  if (controller) {
+    controller.abort();
+    streamControllers.delete(runId);
+  }
+}
+
 async function startEventStream(run) {
   if (!run || streamControllers.has(run.runId)) return;
   if (run.status === 'compiled' || run.status === 'failed') return;
@@ -111,6 +146,19 @@ async function startEventStream(run) {
     .then((response) => {
       if (!response.ok || !response.body) {
         streamControllers.delete(run.runId);
+        if (response.status === 404) {
+          sendMessage({
+            type: 'runs:update',
+            payload: {
+              runId: run.runId,
+              updates: {
+                status: 'missing',
+                progress: 100,
+                errorMessage: 'Run not found (server restarted)',
+              },
+            },
+          }).then(renderRuns);
+        }
         return;
       }
       const reader = response.body.getReader();
@@ -165,6 +213,7 @@ async function startEventStream(run) {
 async function renderAuth() {
   const response = await sendMessage({ type: 'auth:get' });
   const auth = response?.auth || null;
+  cachedAuth = auth;
   const authAction = document.getElementById('auth-action');
   if (!authAction) return;
 
@@ -184,6 +233,7 @@ async function renderAuth() {
 
 async function init() {
   const settings = await loadSettings();
+  cachedSettings = settings;
   const modeInputs = document.querySelectorAll('input[name="mode"]');
   modeInputs.forEach((input) => {
     input.checked = input.value === settings.ingestMode;
@@ -196,13 +246,15 @@ async function init() {
   const authAction = document.getElementById('auth-action');
   if (authAction) {
     authAction.addEventListener('click', async () => {
-      const auth = await sendMessage({ type: 'auth:get' });
-      if (auth?.auth?.accessToken) {
+      if (cachedAuth?.accessToken) {
         await sendMessage({ type: 'auth:clear' });
         await renderAuth();
         return;
       }
-      await sendMessage({ type: 'auth:connect' });
+      const response = await sendMessage({ type: 'auth:connect' });
+      if (response?.error) {
+        setText('auth-status', response.error);
+      }
     });
   }
 
@@ -217,6 +269,9 @@ async function init() {
   }
 
   chrome.storage.onChanged.addListener(() => {
+    void loadSettings().then((next) => {
+      cachedSettings = next;
+    });
     void renderAuth();
     void renderRuns();
   });

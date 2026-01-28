@@ -363,6 +363,8 @@ def _build_upload_response(
 
 async def _enforce_upload_quota(user_email: str, db_pool: Pool) -> None:
     """Enforce per-user upload quota for all authenticated users."""
+    if settings.local_mode:
+        return
     async with db_pool.acquire() as conn:
         count = await conn.fetchval(
             "SELECT COUNT(*) FROM posters WHERE uploaded_by = $1",

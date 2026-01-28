@@ -35,14 +35,19 @@ Primary entrypoint:
 - **Ingestion API** reachable at `settings.ingestion_api_url`.
 - **Supabase JWT** from the web app for authenticated uploads.
 - **EXA_API_KEY** for search (required).
+- **OPENROUTER_LOCAL_AGENT_KEY** for the pi agent runtime (required for agentic mode).
 
 ## Environment variables
 
 Required:
 - `EXA_API_KEY` — Exa Search + Contents (search input automation).
+- `OPENROUTER_LOCAL_AGENT_KEY` — OpenRouter key used by the pi agent runtime.
 
 Optional:
 - `ALLOW_LOCAL_URLS=true` — allow localhost/LAN URL scraping in local mode.
+- `PI_PROVIDER`, `PI_MODEL`, `PI_THINKING_LEVEL`, `PI_AGENT_BIN`, `PI_AGENT_SCRIPT`,
+  `PI_AGENT_TIMEOUT_SECONDS` — override agent runtime defaults (defaults live in
+  `apps/agentic_gateway/settings.py`).
 
 Non-secret defaults (region, result counts, livecrawl, etc.) live in
 `apps/agentic_gateway/settings.py` to avoid env fatigue.

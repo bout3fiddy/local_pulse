@@ -3,48 +3,90 @@ import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { z } from 'zod';
+import { Type } from '@sinclair/typebox';
+import { Value } from '@sinclair/typebox/value';
 
 const repoRoot = process.env.LP_REPO_ROOT || process.cwd();
 const pythonBin = process.env.PYTHON_BIN || 'python';
 
-const searchOverridesSchema = z.record(z.any()).optional();
+const searchOverridesSchema = Type.Optional(Type.Record(Type.String(), Type.Any()));
 
-const searchSchema = z.object({
-  query: z.string().min(1),
-  candidateType: z.enum(['event', 'ticketing', 'entity']).default('event'),
+const searchSchema = Type.Object({
+  query: Type.String({ minLength: 1 }),
+  candidateType: Type.Optional(
+    Type.Union([Type.Literal('event'), Type.Literal('ticketing'), Type.Literal('entity')])
+  ),
   overrides: searchOverridesSchema,
-  runId: z.string().optional(),
-  stage: z.string().optional(),
+  runId: Type.Optional(Type.String()),
+  stage: Type.Optional(Type.String()),
 });
 
-const rankSchema = z.object({
-  context: z.record(z.any()),
-  candidates: z.array(z.record(z.any())),
-  candidateType: z.enum(['event', 'ticketing', 'entity']).default('event'),
+const rankSchema = Type.Object({
+  context: Type.Record(Type.String(), Type.Any()),
+  candidates: Type.Array(Type.Record(Type.String(), Type.Any())),
+  candidateType: Type.Optional(
+    Type.Union([Type.Literal('event'), Type.Literal('ticketing'), Type.Literal('entity')])
+  ),
 });
 
-const buildInputsSchema = z.object({
-  context: z.record(z.any()),
-  eventCandidate: z.record(z.any()).nullable().optional(),
-  ticketingCandidate: z.record(z.any()).nullable().optional(),
-  entityCandidates: z.array(z.record(z.any())).optional(),
+const buildInputsSchema = Type.Object({
+  context: Type.Record(Type.String(), Type.Any()),
+  eventCandidate: Type.Optional(Type.Union([Type.Record(Type.String(), Type.Any()), Type.Null()])),
+  ticketingCandidate: Type.Optional(Type.Union([Type.Record(Type.String(), Type.Any()), Type.Null()])),
+  entityCandidates: Type.Optional(Type.Array(Type.Record(Type.String(), Type.Any()))),
 });
 
-const scrapeSchema = z.object({
-  urls: z.array(z.string().url()).min(1),
-  posterText: z.string().optional(),
-  runId: z.string().optional(),
-  stage: z.string().optional(),
+const scrapeSchema = Type.Object({
+  urls: Type.Array(Type.String(), { minItems: 1 }),
+  posterText: Type.Optional(Type.String()),
+  runId: Type.Optional(Type.String()),
+  stage: Type.Optional(Type.String()),
 });
 
-const visionPromptSchema = z.object({
-  contextDoc: z.string().optional(),
-  locationHint: z.string().optional(),
-  extraContext: z.string().optional(),
-  existingEventTypes: z.array(z.string()).optional(),
-  currentDate: z.string().optional(),
+const visionAnalyzeSchema = Type.Object({
+  imagePath: Type.String({ minLength: 1 }),
+  contextDoc: Type.Optional(Type.String()),
+  locationHint: Type.Optional(Type.String()),
+  extraContext: Type.Optional(Type.String()),
+  existingEventTypes: Type.Optional(Type.Array(Type.String())),
+  maxTokens: Type.Optional(Type.Integer({ minimum: 1 })),
+  posterId: Type.Optional(Type.String()),
+  runId: Type.Optional(Type.String()),
+  stage: Type.Optional(Type.String()),
 });
+
+const searchSchemaJson = searchSchema;
+const rankSchemaJson = rankSchema;
+const buildInputsSchemaJson = buildInputsSchema;
+const scrapeSchemaJson = scrapeSchema;
+const visionAnalyzeSchemaJson = visionAnalyzeSchema;
+
+function formatErrors(errors) {
+  return errors.map((error) => {
+    const received = Array.isArray(error.value)
+      ? 'array'
+      : error.value === null
+        ? 'null'
+        : typeof error.value;
+    return {
+      code: 'invalid_type',
+      expected: error.schema?.type ?? 'unknown',
+      received,
+      path: error.path ? error.path.split('/').filter(Boolean) : [],
+      message: error.message,
+    };
+  });
+}
+
+function parseWithSchema(schema, args) {
+  const errors = [...Value.Errors(schema, args)];
+  if (errors.length > 0) {
+    const error = new Error(JSON.stringify(formatErrors(errors)));
+    error.name = 'SchemaValidationError';
+    throw error;
+  }
+  return args;
+}
 
 async function writeTempJson(payload) {
   const filename = `agentic-${randomUUID()}.json`;
@@ -86,7 +128,10 @@ function runPythonCli(args) {
 }
 
 async function searchExa(args) {
-  const payload = searchSchema.parse(args);
+  const payload = parseWithSchema(searchSchema, args);
+  if (!payload.candidateType) {
+    payload.candidateType = 'event';
+  }
   const overridesPath = payload.overrides ? await writeTempJson(payload.overrides) : null;
   const cliArgs = ['search-exa', '--query', payload.query, '--candidate-type', payload.candidateType];
   if (payload.runId) {
@@ -102,7 +147,10 @@ async function searchExa(args) {
 }
 
 async function rankCandidates(args) {
-  const payload = rankSchema.parse(args);
+  const payload = parseWithSchema(rankSchema, args);
+  if (!payload.candidateType) {
+    payload.candidateType = 'event';
+  }
   const contextPath = await writeTempJson(payload.context);
   const candidatesPath = await writeTempJson(payload.candidates);
   const cliArgs = [
@@ -118,7 +166,7 @@ async function rankCandidates(args) {
 }
 
 async function buildInputs(args) {
-  const payload = buildInputsSchema.parse(args);
+  const payload = parseWithSchema(buildInputsSchema, args);
   const contextPath = await writeTempJson(payload.context);
   const cliArgs = ['build-inputs', '--context', contextPath];
   if (payload.eventCandidate) {
@@ -134,7 +182,7 @@ async function buildInputs(args) {
 }
 
 async function scrapeWebsites(args) {
-  const payload = scrapeSchema.parse(args);
+  const payload = parseWithSchema(scrapeSchema, args);
   const urlsPath = await writeTempJson(payload.urls);
   const cliArgs = ['scrape-websites', '--urls', urlsPath];
   if (payload.posterText) {
@@ -149,9 +197,9 @@ async function scrapeWebsites(args) {
   return runPythonCli(cliArgs);
 }
 
-async function buildVisionPrompt(args) {
-  const payload = visionPromptSchema.parse(args);
-  const cliArgs = ['vision-prompt'];
+async function runVisionAnalyze(args) {
+  const payload = parseWithSchema(visionAnalyzeSchema, args);
+  const cliArgs = ['vision-analyze', '--image', payload.imagePath];
   if (payload.contextDoc) {
     cliArgs.push('--context-doc', payload.contextDoc);
   }
@@ -164,8 +212,17 @@ async function buildVisionPrompt(args) {
   if (payload.existingEventTypes && payload.existingEventTypes.length > 0) {
     cliArgs.push('--existing-event-types', payload.existingEventTypes.join(','));
   }
-  if (payload.currentDate) {
-    cliArgs.push('--current-date', payload.currentDate);
+  if (payload.maxTokens) {
+    cliArgs.push('--max-tokens', String(payload.maxTokens));
+  }
+  if (payload.posterId) {
+    cliArgs.push('--poster-id', payload.posterId);
+  }
+  if (payload.runId) {
+    cliArgs.push('--run-id', payload.runId);
+  }
+  if (payload.stage) {
+    cliArgs.push('--stage', payload.stage);
   }
   return runPythonCli(cliArgs);
 }
@@ -174,32 +231,32 @@ export const toolRegistry = {
   search_exa: {
     name: 'search_exa',
     description: 'Search Exa and return candidate URLs with highlights.',
-    schema: searchSchema,
+    parameters: searchSchemaJson,
     execute: searchExa,
   },
   rank_candidates: {
     name: 'rank_candidates',
     description: 'Rank search candidates with evidence scores.',
-    schema: rankSchema,
+    parameters: rankSchemaJson,
     execute: rankCandidates,
   },
   scrape_websites: {
     name: 'scrape_websites',
     description: 'Scrape a list of URLs for structured content.',
-    schema: scrapeSchema,
+    parameters: scrapeSchemaJson,
     execute: scrapeWebsites,
   },
   build_inputs: {
     name: 'build_inputs',
     description: 'Build /upload payload from context + selected candidates.',
-    schema: buildInputsSchema,
+    parameters: buildInputsSchemaJson,
     execute: buildInputs,
   },
-  vision_prompt: {
-    name: 'vision_prompt',
-    description: 'Build the shared vision prompt template used by the static pipeline.',
-    schema: visionPromptSchema,
-    execute: buildVisionPrompt,
+  vision_analyze: {
+    name: 'vision_analyze',
+    description: 'Run vision analysis on a poster image using the shared prompt template.',
+    parameters: visionAnalyzeSchemaJson,
+    execute: runVisionAnalyze,
   },
 };
 
@@ -208,5 +265,5 @@ export const toolSchemas = {
   rankSchema,
   scrapeSchema,
   buildInputsSchema,
-  visionPromptSchema,
+  visionAnalyzeSchema,
 };
