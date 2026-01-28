@@ -49,6 +49,11 @@ def test_publish_to_pubsub_returns_false_on_failure() -> None:
 def test_use_pubsub_requires_project_and_topic() -> None:
     trigger = _build_trigger()
 
+    with patch("apps.ingestion.core.enrichment_trigger.settings.local_mode", True):
+        with patch("apps.ingestion.core.enrichment_trigger.settings.gcp_project_id_raw", "proj"):
+            with patch("apps.ingestion.core.enrichment_trigger.settings.enrichment_topic", "topic"):
+                assert trigger._use_pubsub() is False
+
     with patch("apps.ingestion.core.enrichment_trigger.settings.gcp_project_id_raw", None):
         assert trigger._use_pubsub() is False
 
