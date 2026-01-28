@@ -23,7 +23,8 @@ def test_build_upload_request_payload(monkeypatch: pytest.MonkeyPatch) -> None:
         instagram_caption="Join us for a night of house music",
         instagram_post_url="https://instagram.com/p/abc",
         hashtags=["#dance", "#amsterdam"],
-        mentions=["@paradiso"]
+        mentions=["@paradiso"],
+        tagged_accounts=["@artist1", "@artist2"],
     )
 
     event_candidate = SearchCandidate(
@@ -58,4 +59,5 @@ def test_build_upload_request_payload(monkeypatch: pytest.MonkeyPatch) -> None:
     assert payload["location_hint"] == "Paradiso, Amsterdam, NL"
     assert "Caption:" in payload["extra_context"]
     assert "Highlights:" in payload["extra_context"]
+    assert "Tagged:" in payload["extra_context"]
     assert result.invalid_urls == []

@@ -30,6 +30,7 @@ def build_search_context(metadata: dict[str, Any]) -> SearchContext:
         instagram_post_url=metadata.get("post_url"),
         hashtags=_get_list(metadata, "hashtags"),
         mentions=_get_list(metadata, "mentions"),
+        tagged_accounts=_get_list(metadata, "tagged_accounts"),
     )
 
 

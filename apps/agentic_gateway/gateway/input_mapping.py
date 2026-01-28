@@ -95,6 +95,8 @@ def _build_extra_context(
         lines.append(f"Hashtags: {' '.join(context.hashtags)}")
     if context.mentions:
         lines.append(f"Mentions: {' '.join(context.mentions)}")
+    if context.tagged_accounts:
+        lines.append(f"Tagged: {' '.join(context.tagged_accounts)}")
     if context.instagram_post_url:
         lines.append(f"Post: {context.instagram_post_url}")
     if evidence_highlights:

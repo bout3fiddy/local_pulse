@@ -24,6 +24,7 @@ class SearchContext(BaseModel):
     instagram_post_url: str | None = None
     hashtags: list[str] = Field(default_factory=list)
     mentions: list[str] = Field(default_factory=list)
+    tagged_accounts: list[str] = Field(default_factory=list)
 
 
 class SearchEvidence(BaseModel):
