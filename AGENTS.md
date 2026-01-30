@@ -6,6 +6,107 @@
 - All observed issues from coding agent are located at docs/observed-coding-agent-issues.md. Use that doc to avoid repeating behaviours and issues.
 - VERY VERY IMPORTANT: We do not want to hardcode specificity in this infra. The idea is that we are building a general-purpose infra, not specific to any language, event type, location, etc. Whatever we build must be applicable anywhere, for any type of event. Therefore, do not hardcode logic that is too specific. For anything that is just impossible to work around: LLM Agents are a perfect match. For this, look at how we've handled working around specificity in our various prompts: We choose to anonymise, sanitise our prompts and infra such that our business logic is not bound to one particular city, language, state, event type, or whatever it may be.
 
+## Pipeline tooling map (static)
+### Stage 1: Ingestion (Upload, Dedupe, Storage, Trigger)
+Primary modules:
+- `apps/ingestion/api/routes.py`: `/upload` endpoint orchestrates Stage 1.
+- `apps/ingestion/core/combined_processor.py`: core orchestration.
+- `apps/ingestion/core/embedding_service.py`: calls model_service `/embed`.
+- `apps/ingestion/core/duplicate_checker.py`: picks best duplicate match.
+- `apps/ingestion/core/storage_writer.py`: stores poster + derivatives.
+- `apps/ingestion/core/storage.py`: storage backend selection (local/GCS/Supabase).
+- `apps/ingestion/core/storage_utils.py`: storage key normalization/validation.
+- `apps/ingestion/core/poster_repository.py`: inserts `posters` row and metadata.
+- `apps/ingestion/core/poster_media_repository.py`: inserts `poster_media` rows.
+- `apps/ingestion/core/video_processor.py`: transcode video + poster frame + metadata.
+- `apps/shared/image_validator.py`: image validation rules.
+- `apps/shared/video_validator.py`: video validation rules.
+- `apps/ingestion/core/enrichment_trigger.py`: triggers Stage 2-4 (Pub/Sub or local).
+- `apps/ingestion/api/auth.py`: Supabase JWT verification (`verify_upload_token`).
+
+Key behaviors:
+- Embedding + similarity search via model service to detect duplicates.
+- Text hash dedupe for identical uploads.
+- Validate image/video MIME types, size, and basic integrity before processing.
+- For video: transcode to mp4, extract a poster frame, probe metadata, store preview + video URLs.
+- Storage of primary poster + derivatives.
+- Writes `posters` row (status `pending`), with metadata and embeddings.
+- Optional `poster_media` inserts for multi-media uploads.
+- `qr_url` is currently `None` in ingestion (no QR decode in model service).
+- `published` flag is set to false for draft uploads; true for direct publish.
+- Enforce max media counts (`max_poster_media_files`, `max_poster_video_files`).
+- Record `uploaded_by` from Supabase JWT for quota enforcement and attribution.
+- Triggers enrichment pipeline (Stage 2-4).
+- Enrichment trigger uses Pub/Sub in production and synchronous runner in local mode.
+- Updates `poster_drafts` when `draft_id` provided.
+- Draft uploads set `poster_drafts.status=processing` before ingestion; errors set `failed`.
+- Respect `primary_media_type`, `primary_sort_order`, `media_types`, and `media_order` for multi-media uploads.
+
+### Stage 2: Pre-Enrichment (Vision + Context)
+Primary modules:
+- `apps/pipeline/enrichment/pre_enrichment.py`: stage 2 orchestration.
+- `apps/pipeline/enrichment/services/vision_processor.py`: runs multimodal vision.
+- `apps/shared/image_ingestor.py`: OpenRouter multimodal request.
+- `apps/pipeline/enrichment/prompts/vision_prompt_template.py`: vision schema prompt.
+- `apps/pipeline/enrichment/scrapers/website_scraper.py`: scrape + LLM synthesis.
+- `apps/pipeline/enrichment/context/context_document.py`: context doc builder.
+- `apps/pipeline/enrichment/services/vision_storage.py`: writes `vision_analysis`.
+- `apps/pipeline/enrichment/repositories/event_repository.py`: writes `events`.
+- `apps/pipeline/enrichment/services/venue_resolver.py`: venue entity storage (no external lookup by default).
+- `apps/pipeline/enrichment/services/content_moderator.py`: moderation gate.
+
+Key behaviors:
+- Scrape user-provided/event URLs and synthesize a factual summary.
+- Run vision analysis (poster OCR + structured JSON) with context injected.
+- Fetch existing event types and inject them into the vision prompt for taxonomy consistency.
+- Validate moderation flag; reject if unsafe.
+- Build a context document from poster + scrape + metadata.
+- Insert `events` rows with normalized datetime + pricing parsing, then `vision_analysis` row.
+- Store venue entity (as an entity record) using venue resolver even when external lookup is disabled.
+- Register any new `event_type` extracted from vision results.
+- Update poster status to `pending_enrichment`.
+
+### Stage 3: Deep Enrichment (Entities)
+Primary modules:
+- `apps/pipeline/enrichment/deep_enrichment.py`: stage 3 orchestration.
+- `apps/pipeline/enrichment/services/entity_enrichment_runner.py`: enrichment runner.
+- `apps/pipeline/enrichment/services/entity_ranker.py`: top entity selection.
+- `apps/pipeline/enrichment/services/entity_cache.py`: cache hits/misses.
+- `apps/pipeline/enrichment/services/non_music_providers.py`: Instagram/Website/etc.
+- `apps/pipeline/enrichment/extractors/spotify_extractor.py`: Spotify API.
+- `apps/pipeline/enrichment/extractors/soundcloud_extractor.py`: SoundCloud API.
+- `apps/pipeline/enrichment/services/context_document_updater.py`: append enrichment.
+- `apps/pipeline/enrichment/services/enriched_entity_store.py`: writes `entities`.
+- `apps/pipeline/enrichment/services/context_matcher_gate.py`: optional LLM gate.
+
+Key behaviors:
+- Rank entities by importance (vision). Take top 5 (non-venue).
+- Enrich via provider registry (Spotify, SoundCloud, Instagram, etc.).
+- Cache entities by region and type to avoid repeated enrichment.
+- Append enrichment sections to context doc (Spotify/SoundCloud sections).
+- Write enriched entities to `entities` table.
+- Update poster status to `enriched`.
+
+### Stage 4: Compiler (Pulse Script)
+Primary modules:
+- `apps/pipeline/enrichment/compiler/pulse_compiler.py`: compiler logic.
+- `apps/pipeline/enrichment/compiler/prompts/compiler_agent_prompt.md`: prompt.
+- `apps/pipeline/compiler/search_blob_extractor.py`: extract search_blob.
+- `apps/pipeline/enrichment/repositories/compiler_repository.py`: DB writes.
+- `apps/shared/html_sanitizer.py`: sanitation for pulse script.
+
+Key behaviors:
+- Load `context_document` from `vision_analysis`.
+- Call text LLM with compiler prompt to produce Pulse Script.
+- Clean output + dedupe headliner Spotify embed.
+- Extract search_blob and store it alongside compiled script.
+- Merge venue data into search_blob and ensure a maps URL fallback if missing.
+- Update poster status to `compiled` and set `compiled_at`.
+
+### Orchestration
+- `apps/pipeline/enrichment/services/enrichment_service.py` (stage ordering + compile cost flush).
+- `apps/pipeline/enrichment/local_runner.py` (local sync run).
+
 # Changes outside current work/task
 - If you notice changes outside your current work: ignore them. That's an adjacent agent or the user/dev working on changes.
 

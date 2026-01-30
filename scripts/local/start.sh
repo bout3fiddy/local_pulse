@@ -269,13 +269,13 @@ export ALLOW_LOCAL_URLS="true"  # Allow localhost URLs for local Supabase storag
 cleanup() {
     echo ""
     echo -e "${YELLOW}🛑 Stopping services...${NC}"
-    for pid in "$SPA_PID" "$ADMIN_SPA_PID" "$API_PID" "$ADMIN_API_PID" "$INGESTION_PID" "$MODEL_PID" "$SUPA_MONITOR_PID"; do
+    for pid in "$SPA_PID" "$ADMIN_SPA_PID" "$API_PID" "$ADMIN_API_PID" "$AGENTIC_PID" "$INGESTION_PID" "$MODEL_PID" "$SUPA_MONITOR_PID"; do
         if [ -n "${pid:-}" ]; then
             kill "$pid" 2>/dev/null || true
         fi
     done
     pkill -f "docker logs -f supabase_" 2>/dev/null || true
-    for pid in "$SPA_PID" "$ADMIN_SPA_PID" "$API_PID" "$ADMIN_API_PID" "$INGESTION_PID" "$MODEL_PID"; do
+    for pid in "$SPA_PID" "$ADMIN_SPA_PID" "$API_PID" "$ADMIN_API_PID" "$AGENTIC_PID" "$INGESTION_PID" "$MODEL_PID"; do
         if [ -n "${pid:-}" ]; then
             wait "$pid" 2>/dev/null || true
         fi
@@ -291,6 +291,7 @@ clear_port 3100
 clear_port 8000
 clear_port 8002
 clear_port 8001
+clear_port 8003
 clear_port 8082
 
 echo ""
@@ -338,6 +339,17 @@ if ! kill -0 $ADMIN_API_PID 2>/dev/null; then
     exit 1
 fi
 
+echo -e "${CYAN}🧩 Starting agentic gateway (extension API)...${NC}"
+bash scripts/local/start_extension.sh 2>&1 | prefix_logs "AGENTIC" "$CYAN" &
+AGENTIC_PID=$!
+sleep 2
+
+if ! kill -0 $AGENTIC_PID 2>/dev/null; then
+    echo -e "${RED}❌ Agentic gateway failed to start${NC}"
+    kill $MODEL_PID $INGESTION_PID $API_PID $ADMIN_API_PID 2>/dev/null || true
+    exit 1
+fi
+
 echo -e "${MAGENTA}🎨 Starting frontend dev server...${NC}"
 ensure_bun_install "apps/frontend" "frontend"
 cd apps/frontend && bun run dev 2>&1 | prefix_logs "FRONT" "$MAGENTA" &
@@ -371,6 +383,7 @@ echo "════════════════════════�
 echo -e "  🎨 Frontend:  ${MAGENTA}http://localhost:3000${NC}"
 echo -e "  📈 Admin UI:  ${MAGENTA}http://localhost:3100${NC}"
 echo -e "  🔌 API:       ${YELLOW}http://localhost:8000${NC}"
+echo -e "  🧩 Agentic:   ${CYAN}http://localhost:8003${NC}"
 echo -e "  📊 Admin API: ${CYAN}http://localhost:8002${NC}"
 echo -e "  📡 Analytics: ${CYAN}sync via admin dashboard${NC}"
 echo -e "  📥 Ingestion: ${GREEN}http://localhost:8001${NC}"
