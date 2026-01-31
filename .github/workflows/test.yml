@@ -93,6 +93,7 @@ jobs:
       - name: Set up Python 3.11
         uses: actions/setup-python@v5
         with:
+          # CI targets deploy images (Python 3.11); devcontainers may use 3.14 locally.
           python-version: "3.11"
 
       - name: Install uv

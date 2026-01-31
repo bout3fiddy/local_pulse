@@ -5,11 +5,9 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import hashlib
-import http
 import io
 import json
 import logging
-import time
 from pathlib import Path
 from typing import Annotated, Any
 from uuid import UUID
@@ -30,6 +28,7 @@ from fastapi import (
 )
 from fastapi.responses import StreamingResponse
 from pydantic import ValidationError
+from starlette.websockets import WebSocketState
 
 from apps.agent.api.models import (
     AgenticIngestPayload,
@@ -71,23 +70,15 @@ from apps.ingestion.api.auth import authenticate_token, verify_upload_token
 from apps.ingestion.api.requests import UploadRequest
 from apps.shared.constants import (
     MAX_URL_LENGTH,
-    POSTER_STATUS_COMPILED,
-    POSTER_STATUS_ENRICHED,
-    POSTER_STATUS_FAILED,
-    POSTER_STATUS_REJECTED,
 )
-from apps.shared.error_messages import AuthErrorMessages
 from apps.shared.http_client import async_http_client, handle_http_error
+from apps.shared.image_validator import MAX_IMAGE_SIZE
 from apps.shared.settings import settings
 from apps.shared.url_validator import URLValidationError, validate_url_safe
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
-
-
-class UploadQuotaError(Exception):
-    """Raised when ingestion upload quota is exceeded."""
 
 
 async def _enforce_rate_limit(limiter: RateLimiter, *, key: str) -> None:
@@ -132,7 +123,7 @@ def _parse_search_overrides(raw: str | None) -> SearchOverrides | None:
         ) from exc
     try:
         return SearchOverrides.model_validate(payload)
-    except ValueError as exc:
+    except ValidationError as exc:
         raise HTTPException(status_code=400, detail=f"Invalid search_overrides: {exc}") from exc
 
 
@@ -200,6 +191,29 @@ def _infer_media_type(file: UploadFile) -> str:
     return "image"
 
 
+async def _read_upload_file(file: UploadFile) -> bytes:
+    media_type = _infer_media_type(file)
+    max_bytes = MAX_IMAGE_SIZE
+    if media_type == "video":
+        max_bytes = settings.max_video_upload_bytes
+
+    chunk_size = 1024 * 1024
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await file.read(chunk_size)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(
+                status_code=413,
+                detail=f"Upload exceeds limit of {max_bytes // (1024 * 1024)}MB",
+            )
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
 def _filter_valid_urls(urls: list[str] | None) -> tuple[list[str] | None, list[str]]:
     if not urls:
         return None, []
@@ -226,19 +240,6 @@ def _validate_upload_payload(payload: dict[str, Any]) -> list[dict[str, Any]]:
             for error in exc.errors()
         ]
     return []
-
-
-def _extract_quota_error(response: httpx.Response) -> str | None:
-    if response.status_code != http.HTTPStatus.FORBIDDEN:
-        return None
-    try:
-        payload = response.json()
-    except ValueError:
-        return None
-    detail = payload.get("detail")
-    if detail == AuthErrorMessages.UPLOAD_LIMIT_REACHED:
-        return detail
-    return None
 
 
 def _compute_progress(status: RunStatus, events: list[dict[str, Any]] | None) -> int:
@@ -276,13 +277,6 @@ def _compute_progress(status: RunStatus, events: list[dict[str, Any]] | None) ->
         if event_type in event_progress:
             progress = max(progress, event_progress[event_type])
     return progress
-
-
-def _build_ingestion_url() -> str:
-    base = settings.ingestion_api_url.rstrip("/")
-    prefix = settings.ingestion_path_prefix.strip("/") if settings.ingestion_path_prefix else ""
-    path = f"/{prefix}/api/v1/upload" if prefix else "/api/v1/upload"
-    return f"{base}{path}"
 
 
 def _build_frontend_url(path: str) -> str:
@@ -326,28 +320,6 @@ async def _fetch_draft_status(
         handle_http_error(exc, "Fetch draft status", {"url": url, "draft_id": draft_id})
         return None, None
     return payload.get("status"), payload.get("metadata")
-
-
-async def _poll_poster_completion(poster_id: str) -> RunStatus | None:
-    db_pool = await get_db_pool()
-    poll_interval = settings.enrichment_poll_interval_seconds
-    timeout = settings.enrichment_timeout_seconds
-    start = time.monotonic()
-
-    async with db_pool.acquire() as conn:
-        while time.monotonic() - start < timeout:
-            status = await conn.fetchval(
-                "SELECT status FROM posters WHERE poster_id = $1 LIMIT 1",
-                poster_id,
-            )
-            if status in {POSTER_STATUS_COMPILED, POSTER_STATUS_ENRICHED}:
-                return "compiled"
-            if status == POSTER_STATUS_REJECTED:
-                return "rejected"
-            if status == POSTER_STATUS_FAILED:
-                return "failed"
-            await asyncio.sleep(poll_interval)
-    return None
 
 
 def _build_draft_metadata(
@@ -473,56 +445,6 @@ async def _update_draft(
         raise
 
 
-async def _post_upload(
-    *,
-    file_bytes: bytes,
-    filename: str,
-    content_type: str,
-    user_provided_urls: list[str] | None,
-    location_hint: str | None,
-    venue_place_id: str | None,
-    extra_context: str | None,
-    ticketing_url: str | None,
-    draft_id: str | None,
-    authorization: str | None,
-) -> dict[str, Any]:
-    data: dict[str, Any] = {}
-    if user_provided_urls:
-        data["user_provided_urls"] = json.dumps(user_provided_urls)
-    if location_hint:
-        data["location_hint"] = location_hint
-    if venue_place_id:
-        data["venue_place_id"] = venue_place_id
-    if extra_context:
-        data["extra_context"] = extra_context
-    if ticketing_url:
-        data["ticketing_url"] = ticketing_url
-    if draft_id:
-        data["draft_id"] = draft_id
-
-    files = {"file": (filename, file_bytes, content_type)}
-    headers = {}
-    if authorization:
-        headers["Authorization"] = authorization
-
-    upload_url = _build_ingestion_url()
-
-    try:
-        async with async_http_client(timeout=60.0) as client:
-            response = await client.post(upload_url, data=data, files=files, headers=headers)
-            response.raise_for_status()
-            return response.json()
-    except httpx.HTTPStatusError as exc:
-        quota_detail = _extract_quota_error(exc.response)
-        if quota_detail:
-            raise UploadQuotaError(quota_detail) from exc
-        handle_http_error(exc, "Ingestion upload", {"url": upload_url})
-        raise
-    except httpx.RequestError as exc:
-        handle_http_error(exc, "Ingestion upload", {"url": upload_url})
-        raise
-
-
 async def _run_ingest(
     *,
     registry: RunRegistry,
@@ -530,6 +452,7 @@ async def _run_ingest(
     file_bytes: bytes,
     filename: str,
     content_type: str,
+    media_type: str,
     mode: RunMode,
     user_provided_urls: list[str] | None,
     metadata: dict[str, Any] | None,
@@ -541,6 +464,8 @@ async def _run_ingest(
     draft_id: str | None,
     draft_metadata: dict[str, Any] | None,
     authorization: str | None,
+    db_pool: Pool,
+    user_email: str,
 ) -> None:
     run_dir: Path | None = None
 
@@ -570,11 +495,22 @@ async def _run_ingest(
     try:
         await registry.update(run_id, status="processing")
         run_dir = await ensure_run_dir_async(run_id)
-        await append_event(run_dir, {"type": "upload_started"})
+        await append_event(run_dir, {"type": "prepare_started"})
+        if draft_id:
+            try:
+                await _update_draft(
+                    draft_id=draft_id,
+                    status="processing",
+                    authorization=authorization,
+                )
+            except Exception as exc:
+                logger.warning("Failed to set draft processing status: %s", exc)
 
         agentic_payload: dict[str, Any] = {}
+        pre_input_outputs: dict[str, Any] | None = None
         if mode == "agentic":
             try:
+                await append_event(run_dir, {"type": "agentic_inputs_started"})
                 agentic_result = await run_pi_agent(
                     run_id=run_id,
                     file_bytes=file_bytes,
@@ -589,6 +525,7 @@ async def _run_ingest(
                     overrides=overrides,
                 )
                 agentic_payload = agentic_result.payload
+                pre_input_outputs = agentic_payload
                 if agentic_result.session_id:
                     await registry.update(run_id, session_id=agentic_result.session_id)
                 await append_event(run_dir, {"type": "agentic_inputs_ready"})
@@ -615,107 +552,236 @@ async def _run_ingest(
         if validation_errors:
             await _fail_run(
                 "Invalid upload fields",
-                event_type="upload_validation_failed",
+                event_type="prepare_failed",
                 payload={"errors": validation_errors},
             )
             return
 
-        try:
-            response = await _post_upload(
-                file_bytes=file_bytes,
-                filename=filename,
-                content_type=content_type,
-                user_provided_urls=final_user_urls,
-                location_hint=final_location_hint,
-                venue_place_id=final_venue_place_id,
-                extra_context=final_extra_context,
-                ticketing_url=final_ticketing_url,
-                draft_id=draft_id,
-                authorization=authorization,
+        valid_urls, invalid_urls = _filter_valid_urls(final_user_urls)
+        ticketing_validated, invalid_ticketing = _parse_optional_url(final_ticketing_url)
+
+        warnings: list[str] = []
+        if invalid_urls:
+            warnings.append(f"Filtered invalid URLs: {', '.join(invalid_urls)}")
+            await append_event(
+                run_dir,
+                {"type": "input_url_validation_failed", "payload": {"invalid_urls": invalid_urls}},
             )
-        except UploadQuotaError as exc:
-            await _fail_run(str(exc), event_type="upload_quota_exceeded")
-            return
-        except Exception as exc:
-            await _fail_run(str(exc), event_type="upload_failed")
+        if invalid_ticketing:
+            warnings.append(f"Filtered invalid ticketing URL: {invalid_ticketing}")
+
+        primary_media = IncomingMedia(
+            filename=filename,
+            content_type=content_type,
+            media_type=media_type,
+            content=file_bytes,
+            sort_order=0,
+            is_primary=True,
+        )
+
+        result: PrepareResult = await prepare_prepared_bundle(
+            run_id=run_id,
+            primary_media=primary_media,
+            additional_media=[],
+            user_provided_urls=valid_urls,
+            ticketing_url=ticketing_validated,
+            location_hint=final_location_hint,
+            venue_place_id=final_venue_place_id,
+            extra_context=final_extra_context,
+            metadata=metadata,
+            pre_input_outputs=pre_input_outputs,
+            budgets=None,
+            scraper_mode="exa",
+            enrichment_providers=None,
+            force_prepare=False,
+            db_pool=db_pool,
+        )
+
+        warnings.extend(result.warnings)
+        if result.status == "compiled" and result.prepared_bundle is None:
+            await _fail_run("Prepared bundle missing", event_type="prepare_failed")
             return
 
-        poster_id = response.get("poster_id")
-        await write_artifact(
-            run_dir,
-            "upload_response.json",
-            response,
-            artifact_kind="upload_response",
+        if result.prepared_bundle is not None:
+            await write_artifact(
+                run_dir,
+                "prepared_bundle.json",
+                result.prepared_bundle,
+                artifact_kind="prepared_bundle",
+            )
+        if result.prepared_bundle_summary is not None:
+            await write_artifact(
+                run_dir,
+                "prepared_bundle_summary.json",
+                result.prepared_bundle_summary,
+                artifact_kind="prepared_bundle_summary",
+            )
+
+        status = (
+            result.status
+            if result.status in {"compiled", "duplicate", "rejected", "failed"}
+            else "failed"
         )
-        accepted = response.get("accepted", True)
-        is_duplicate = bool(response.get("is_duplicate"))
-        if not accepted:
+        event_type = {
+            "compiled": "prepare_compiled",
+            "duplicate": "prepare_duplicate",
+            "rejected": "prepare_rejected",
+            "failed": "prepare_failed",
+        }.get(status, "prepare_failed")
+        payload: dict[str, Any] = {}
+        if result.duplicate_of:
+            payload["duplicate_of"] = result.duplicate_of
+        if warnings:
+            payload["warnings"] = warnings
+        if result.error_message:
+            payload["error"] = result.error_message
+        await append_event(run_dir, {"type": event_type, "payload": payload or None})
+
+        if status != "compiled":
+            poster_id = None
+            if isinstance(result.duplicate_of, dict):
+                poster_id = result.duplicate_of.get("poster_id")
+            error_message = result.error_message
+            if not error_message:
+                error_message = {
+                    "duplicate": "Duplicate poster detected",
+                    "rejected": "Content rejected",
+                    "failed": "Prepare failed",
+                }.get(status, "Prepare failed")
             await registry.update(
                 run_id,
-                status="rejected",
+                status=status,
                 poster_id=poster_id,
-                ingestion_response=response,
+                error_message=error_message,
             )
-        elif is_duplicate:
+            if draft_id:
+                merged_metadata = dict(draft_metadata or {})
+                merged_metadata["run_id"] = run_id
+                if poster_id:
+                    merged_metadata["poster_id"] = poster_id
+                if result.duplicate_of:
+                    merged_metadata["duplicate_of"] = result.duplicate_of
+                try:
+                    await _update_draft(
+                        draft_id=draft_id,
+                        status="failed",
+                        error_message=error_message,
+                        metadata=merged_metadata,
+                        authorization=authorization,
+                    )
+                except Exception as exc:
+                    logger.warning("Failed to update draft after prepare failure: %s", exc)
+            return
+
+        await registry.update(run_id, status="compiling")
+        await append_event(run_dir, {"type": "apply_started"})
+        apply_result: ApplyResult = await apply_prepared_bundle(
+            prepared_bundle=result.prepared_bundle or {},
+            run_id=run_id,
+            user_email=user_email,
+            publish=False,
+            force_create=False,
+            final_pulse_script=None,
+            final_overrides=None,
+            db_pool=db_pool,
+        )
+
+        if apply_result.status == "applied":
+            await registry.update(
+                run_id,
+                status="compiled",
+                poster_id=apply_result.poster_id,
+            )
+            await append_event(run_dir, {"type": "apply_completed"})
+            if draft_id:
+                merged_metadata = dict(draft_metadata or {})
+                merged_metadata["run_id"] = run_id
+                if apply_result.poster_id:
+                    merged_metadata["poster_id"] = apply_result.poster_id
+                if apply_result.event_url:
+                    merged_metadata["event_url"] = apply_result.event_url
+                if result.prepared_bundle_summary:
+                    merged_metadata.update(
+                        {
+                            "event_title": result.prepared_bundle_summary.get("title"),
+                            "venue_name": result.prepared_bundle_summary.get("venue_name"),
+                        }
+                    )
+                try:
+                    await _update_draft(
+                        draft_id=draft_id,
+                        status="ready",
+                        metadata=merged_metadata,
+                        authorization=authorization,
+                    )
+                    await append_event(
+                        run_dir, {"type": "draft_linked", "payload": {"draft_id": draft_id}}
+                    )
+                except Exception as exc:
+                    logger.warning("Failed to update draft after apply: %s", exc)
+        elif apply_result.status == "duplicate_existing":
             await registry.update(
                 run_id,
                 status="duplicate",
-                poster_id=poster_id,
-                ingestion_response=response,
+                poster_id=apply_result.existing_poster_id,
             )
+            await append_event(
+                run_dir,
+                {
+                    "type": "apply_duplicate",
+                    "payload": {"poster_id": apply_result.existing_poster_id},
+                },
+            )
+            if draft_id:
+                merged_metadata = dict(draft_metadata or {})
+                merged_metadata["run_id"] = run_id
+                if apply_result.existing_poster_id:
+                    merged_metadata["poster_id"] = apply_result.existing_poster_id
+                if apply_result.event_url:
+                    merged_metadata["event_url"] = apply_result.event_url
+                try:
+                    await _update_draft(
+                        draft_id=draft_id,
+                        status="failed",
+                        error_message="Duplicate poster detected",
+                        metadata=merged_metadata,
+                        authorization=authorization,
+                    )
+                except Exception as exc:
+                    logger.warning("Failed to update draft after duplicate apply: %s", exc)
         else:
-            await registry.update(
-                run_id,
-                status="compiling",
-                poster_id=poster_id,
-                ingestion_response=response,
+            error_message = "Apply failed"
+            if apply_result.errors:
+                error_message = "; ".join([str(error) for error in apply_result.errors])
+            await registry.update(run_id, status="failed", error_message=error_message)
+            await append_event(
+                run_dir,
+                {"type": "apply_failed", "payload": {"errors": apply_result.errors}},
             )
-        await append_event(run_dir, {"type": "upload_completed", "payload": response})
+            if draft_id:
+                try:
+                    await _update_draft(
+                        draft_id=draft_id,
+                        status="failed",
+                        error_message=error_message,
+                        authorization=authorization,
+                    )
+                except Exception as exc:
+                    logger.warning("Failed to update draft after apply failure: %s", exc)
 
-        if draft_id and poster_id:
-            merged_metadata = dict(draft_metadata or {})
-            merged_metadata["poster_id"] = poster_id
-            merged_metadata["run_id"] = run_id
-            for key in (
-                "poster_url",
-                "event_title",
-                "venue_name",
-                "existing_event_url",
-                "duplicate_similarity",
-                "processing_time",
-                "is_duplicate",
-            ):
-                value = response.get(key)
-                if value is not None:
-                    merged_metadata[key] = value
-            try:
-                await _update_draft(
-                    draft_id=draft_id,
-                    metadata=merged_metadata,
-                    authorization=authorization,
-                )
-                await append_event(
-                    run_dir,
-                    {"type": "draft_linked", "payload": {"draft_id": draft_id}},
-                )
-            except Exception as exc:
-                logger.warning("Failed to link draft metadata: %s", exc)
-
-        if poster_id and accepted and not is_duplicate:
-            final_status = await _poll_poster_completion(poster_id)
-            if final_status:
-                await registry.update(run_id, status=final_status)
-            else:
-                timeout_message = "Timed out waiting for poster compilation"
-                await registry.update(
-                    run_id,
-                    status="failed",
-                    error_message=timeout_message,
-                )
-                await append_event(
-                    run_dir,
-                    {"type": "compile_timeout", "payload": {"error": timeout_message}},
-                )
+        await write_artifact(
+            run_dir,
+            "apply_result.json",
+            {
+                "status": apply_result.status,
+                "poster_id": apply_result.poster_id,
+                "event_url": apply_result.event_url,
+                "existing_poster_id": apply_result.existing_poster_id,
+                "applied_at": apply_result.applied_at,
+                "errors": apply_result.errors,
+            },
+            artifact_kind="apply_result",
+        )
     except Exception as exc:
         error_message = f"Ingest run failed: {exc}"
         logger.exception("Unhandled ingest failure", exc_info=exc)
@@ -727,6 +793,7 @@ async def ingest(
     file: Annotated[UploadFile, File(...)],
     registry: Annotated[RunRegistry, Depends(get_run_registry)],
     limiter: Annotated[RateLimiter, Depends(get_ingest_rate_limiter)],
+    db_pool: Annotated[Pool, Depends(get_db_pool)],
     _user_email: Annotated[str, Depends(verify_upload_token)],
     mode: Annotated[RunMode, Form()] = "agentic",
     draft_id: Annotated[str | None, Form()] = None,
@@ -756,7 +823,8 @@ async def ingest(
     )
     if ingest_payload.metadata:
         metadata_payload = ingest_payload.metadata.model_dump(exclude_none=True)
-    file_bytes = await file.read()
+    media_type = _infer_media_type(file)
+    file_bytes = await _read_upload_file(file)
     filename = file.filename or "poster"
     content_type = file.content_type or "application/octet-stream"
 
@@ -840,6 +908,7 @@ async def ingest(
             file_bytes=file_bytes,
             filename=filename,
             content_type=content_type,
+            media_type=media_type,
             mode=mode,
             user_provided_urls=urls,
             metadata=metadata_payload,
@@ -851,6 +920,8 @@ async def ingest(
             draft_id=draft_id,
             draft_metadata=draft_metadata,
             authorization=authorization,
+            db_pool=db_pool,
+            user_email=_user_email,
         )
     )
 
@@ -886,7 +957,7 @@ async def prepare(
     ticketing_url: Annotated[str | None, Form()] = None,
 ) -> PrepareResponse:
     await _enforce_rate_limit(limiter, key=_user_email)
-    urls = _parse_urls(user_provided_urls)
+    urls, initial_invalid_urls = _filter_valid_urls(_parse_urls(user_provided_urls))
     metadata_payload = _parse_metadata(metadata)
     overrides = _parse_search_overrides(search_overrides)
     pre_input_payload = _parse_json_object(pre_input, field_name="pre_input")
@@ -897,7 +968,7 @@ async def prepare(
     if resolved_scraper_mode not in ALLOWED_SCRAPER_MODES:
         raise HTTPException(status_code=400, detail="Invalid scraper_mode")
 
-    file_bytes = await file.read()
+    file_bytes = await _read_upload_file(file)
     if not file_bytes:
         raise HTTPException(status_code=400, detail="File is required")
     filename = file.filename or "poster"
@@ -982,11 +1053,15 @@ async def prepare(
     ticketing_validated, invalid_ticketing = _parse_optional_url(final_ticketing_url)
 
     warnings: list[str] = []
-    if invalid_urls:
-        warnings.append(f"Filtered invalid URLs: {', '.join(invalid_urls)}")
+    all_invalid_urls = list({*(invalid_urls or []), *(initial_invalid_urls or [])})
+    if all_invalid_urls:
+        warnings.append(f"Filtered invalid URLs: {', '.join(all_invalid_urls)}")
         await append_event(
             run_dir,
-            {"type": "input_url_validation_failed", "payload": {"invalid_urls": invalid_urls}},
+            {
+                "type": "input_url_validation_failed",
+                "payload": {"invalid_urls": all_invalid_urls},
+            },
         )
     if invalid_ticketing:
         warnings.append(f"Filtered invalid ticketing URL: {invalid_ticketing}")
@@ -1072,6 +1147,11 @@ async def apply(
 ) -> ApplyResponse:
     await _enforce_rate_limit(limiter, key=_user_email)
     run_id = payload.run_id
+    record = await registry.get(run_id)
+    if not record:
+        raise HTTPException(status_code=404, detail="Run not found")
+    if record.owner_email != _user_email:
+        raise HTTPException(status_code=403, detail="Run access forbidden")
     try:
         run_dir = await ensure_run_dir_async(run_id)
     except ValueError as exc:
@@ -1337,7 +1417,12 @@ async def stream_events_ws(
         command_task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await command_task
-        await websocket.close()
+        if {
+            websocket.application_state,
+            websocket.client_state,
+        }.isdisjoint({WebSocketState.DISCONNECTED}):
+            with contextlib.suppress(RuntimeError):
+                await websocket.close()
 
 
 @router.get("/api/agentic/runs/{run_id}/debug-bundle")

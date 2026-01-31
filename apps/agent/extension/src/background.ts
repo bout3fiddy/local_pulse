@@ -338,9 +338,6 @@ async function createDraftWithMedia({
 async function ingestPoster(payload: IngestPayload): Promise<Record<string, unknown>> {
   const settings = await loadSettings();
   const token = await getAccessToken();
-  if (!token) {
-    return { ok: false, error: 'Not authenticated' };
-  }
 
   let { buffer, contentType, filename } = payload;
   const { metadata, imageUrl } = payload;
@@ -366,6 +363,13 @@ async function ingestPoster(payload: IngestPayload): Promise<Record<string, unkn
     : null;
 
   if (settings.ingestMode === 'manual') {
+    if (!token) {
+      const targetUrl = `${settings.webAppOrigin}/?upload=1`;
+      await withChrome((resolve) => {
+        chrome.tabs.create({ url: targetUrl, active: true }, resolve);
+      });
+      return { ok: true, manualOpened: true, draftId: null };
+    }
     try {
       const draftId = await createDraftWithMedia({
         file: file as File,
@@ -404,11 +408,13 @@ async function ingestPoster(payload: IngestPayload): Promise<Record<string, unkn
 
   let response: Response;
   try {
+    const headers: HeadersInit = {};
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
     response = await fetch(`${settings.apiBaseUrl}/api/agentic/ingest`, {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
+      headers,
       body: formData,
     });
   } catch (error) {
@@ -418,10 +424,16 @@ async function ingestPoster(payload: IngestPayload): Promise<Record<string, unkn
 
   if (!response.ok) {
     if (response.status === 401) {
-      await clearAuthState();
+      if (token) {
+        await clearAuthState();
+      }
     }
     const detail = await response.text();
-    return { ok: false, error: `Ingest failed (${response.status})`, detail };
+    return {
+      ok: false,
+      error: response.status === 401 ? 'Not authenticated' : `Ingest failed (${response.status})`,
+      detail,
+    };
   }
 
   const data = (await response.json()) as {
@@ -450,9 +462,6 @@ async function ingestPoster(payload: IngestPayload): Promise<Record<string, unkn
 async function refreshRuns(): Promise<Record<string, unknown>> {
   const settings = await loadSettings();
   const token = await getAccessToken();
-  if (!token) {
-    return { ok: false, error: 'Not authenticated' };
-  }
 
   const runs = await getRuns();
   const pending = runs.filter((run) => !FINAL_RUN_STATUSES.includes(run.status));
@@ -460,11 +469,17 @@ async function refreshRuns(): Promise<Record<string, unknown>> {
 
   for (const run of pending) {
     try {
+      const headers: HeadersInit = {};
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
       const response = await fetch(`${settings.apiBaseUrl}/api/agentic/runs/${run.runId}`, {
-        headers: { Authorization: `Bearer ${token}` },
+        headers,
       });
       if (response.status === 401) {
-        await clearAuthState();
+        if (token) {
+          await clearAuthState();
+        }
         continue;
       }
       if (response.status === 404) {
@@ -528,21 +543,20 @@ async function deleteRun(payload: { runId?: string; deleteDraft?: boolean }): Pr
   if (deleteDraft && run.draftId) {
     const settings = await loadSettings();
     const token = await getAccessToken();
-    if (!token) {
-      return { ok: false, error: 'Not authenticated' };
-    }
-    try {
-      const response = await fetch(`${settings.webAppOrigin}/api/drafts/${run.draftId}`, {
-        method: 'DELETE',
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
-      if (response.status === 401) {
-        await clearAuthState();
+    if (token) {
+      try {
+        const response = await fetch(`${settings.webAppOrigin}/api/drafts/${run.draftId}`, {
+          method: 'DELETE',
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
+        if (response.status === 401) {
+          await clearAuthState();
+        }
+      } catch {
+        // Ignore delete failures; we still clear the run locally.
       }
-    } catch {
-      // Ignore delete failures; we still clear the run locally.
     }
   }
 

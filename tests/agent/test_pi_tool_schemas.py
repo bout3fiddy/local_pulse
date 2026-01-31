@@ -10,7 +10,7 @@ def test_pi_tool_schemas_are_json_schema() -> None:
     assert node_bin, "node is required to validate pi agent tool schemas"
 
     repo_root = Path(__file__).resolve().parents[2]
-    script = repo_root / "apps" / "agent" / "runtime" / "scripts" / "validate-tool-schemas.js"
+    script = repo_root / "apps" / "agent" / "runtime" / "dist" / "scripts" / "validate-tool-schemas.js"
     result = subprocess.run(
         [node_bin, str(script)],
         cwd=repo_root,

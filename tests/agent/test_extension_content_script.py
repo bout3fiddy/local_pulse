@@ -9,6 +9,7 @@ def test_content_script_send_message_guard() -> None:
         / "apps"
         / "agent"
         / "extension"
+        / "dist"
         / "content-script.js"
     )
     source = content_script.read_text(encoding="utf-8")

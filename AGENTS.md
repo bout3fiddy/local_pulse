@@ -178,7 +178,7 @@ Key behaviors:
 - `python -m apps.agent.cli aggregate-run-metrics --date YYYY-MM-DD` writes daily run metrics summaries to `docs/agent_metrics/`.
 - Agentic run artifacts may include `invalid_urls.json` and `input_url_validation_failed` events when input URL validation drops unsafe URLs.
 - Run artifacts store **redacted** Instagram metadata (URLs + counts) rather than raw captions/mentions.
-- Agent `/api/agentic/ingest` now auto-creates drafts via the frontend `/api/drafts` API when `draft_id` is missing and patches draft metadata with `poster_id` + `run_id` after upload.
+- Agent `/api/agentic/ingest` now runs the agentic prepare/apply pipeline directly (no static ingestion/enrichment), auto-creates drafts via the frontend `/api/drafts` API when `draft_id` is missing, and updates draft status/metadata after apply.
 - Agent rate limits are enforced in-memory per user (`ingest_rate_limit_per_minute`, `status_rate_limit_per_minute`) via `apps/agent/api/rate_limiter.py`.
 - Chrome extension MVP lives in `apps/agent/extension/` (manifest + background/content/popup/options) and uses `/?upload=1&draftId=` deep-links to open the upload modal for review.
 - Extension popup/options UI is now SolidJS + Vite; build output lives in `apps/agent/extension/dist` and the manifest points there (`apps/agent/extension/vite.config.ts`).
@@ -202,6 +202,7 @@ Key behaviors:
 - Agent vision prompt/template helpers now re-export the static pipeline prompt builders (`apps/pipeline/enrichment/prompts`) to prevent drift.
 - Agent enrichment defaults include Spotify/SoundCloud when credentials exist; pass an allowlist to restrict providers.
 - Extension scripts now live in `apps/agent/extension/src` (TypeScript) and are built to `apps/agent/extension/dist`; the side panel UI is `dist/sidepanel.html`.
+- Extension UI primitives (Button/IconButton + Heroicons) live in `apps/agent/extension/ui/components`, with panel styling in `apps/agent/extension/ui/styles.css`.
 - Agent runtime TypeScript is bundled via `bun run build` to `apps/agent/runtime/dist/runner.js` (default `PI_AGENT_SCRIPT`).
 - `scripts/local/start.sh` now auto-builds the agent runtime and starts watch builds for the extension (disable with `LP_AGENT_RUNTIME_BUILD=0` or `LP_EXTENSION_WATCH=0`).
 - Pulse Script verifier prompt guidance lives in `apps/agent/prompts/pulse_script_verifier_instructions.txt`.

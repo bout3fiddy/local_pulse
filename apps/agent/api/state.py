@@ -57,8 +57,9 @@ async def get_db_pool() -> Pool:
     if _db_pool is None:
         async with _db_lock:
             if _db_pool is None:
-                _db_pool = DatabasePool(application_name="local_pulse_agent")
-                await _db_pool.initialize()
+                pool = DatabasePool(application_name="local_pulse_agent")
+                await pool.initialize()
+                _db_pool = pool
     return _db_pool.pool
 
 

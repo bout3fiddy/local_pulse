@@ -4,6 +4,6 @@ from pathlib import Path
 
 
 def test_runner_tool_execute_signature() -> None:
-    runner_path = Path(__file__).resolve().parents[2] / "apps/agent/runtime/src/runner.js"
+    runner_path = Path(__file__).resolve().parents[2] / "apps/agent/runtime/dist/runner.js"
     source = runner_path.read_text(encoding="utf-8")
     assert "execute: async (_toolCallId, input)" in source

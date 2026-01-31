@@ -24,6 +24,7 @@ from apps.agent.prompts.vision_json_schema import (
 from apps.agent.prompts.vision_prompt import build_vision_prompt
 from apps.agent.prompts.vision_prompt_template import VISION_SCHEMA_VERSION
 from apps.agent.settings import AgenticGatewaySettings, get_agentic_settings
+from apps.shared.url_validator import URLValidationError, async_safe_fetch, validate_url_safe
 
 logger = logging.getLogger(__name__)
 
@@ -98,10 +99,17 @@ def _encode_image_to_base64(image: Image.Image) -> str:
 
 async def _load_image(image_path: str) -> Image.Image:
     if image_path.startswith("http://") or image_path.startswith("https://"):
-        async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT_SECONDS) as client:
-            response = await client.get(image_path)
-            response.raise_for_status()
-            return Image.open(io.BytesIO(response.content))
+        try:
+            response = await async_safe_fetch(
+                image_path,
+                timeout=DEFAULT_TIMEOUT_SECONDS,
+                validator=lambda url: validate_url_safe(url, allow_local_urls=False),
+            )
+        except URLValidationError as exc:
+            raise VisionToolError(f"Image URL blocked: {exc}") from exc
+        if len(response.content) > DEFAULT_MAX_IMAGE_SIZE_BYTES:
+            raise VisionToolError("Remote image exceeds size limit")
+        return Image.open(io.BytesIO(response.content))
 
     path = Path(image_path)
     exists = await asyncio.to_thread(path.exists)

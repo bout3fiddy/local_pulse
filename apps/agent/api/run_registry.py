@@ -5,20 +5,16 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any
 from uuid import uuid4
 
+from apps.agent.api.models import RunMode, RunStatus
 from apps.agent.util.run_artifacts import (
     append_event,
     ensure_run_dir_async,
     summarize_search_metrics,
     write_json,
 )
-
-RunStatus = Literal[
-    "queued", "processing", "compiling", "compiled", "failed", "duplicate", "rejected"
-]
-RunMode = Literal["agentic", "manual"]
 
 
 @dataclass
@@ -142,10 +138,10 @@ class RunRegistry:
                 draft_id=draft_id,
                 idempotency_key=idempotency_key,
             )
+            await self._initialize_run_record(record)
             self._runs[run_id] = record
             self._idempotency[key] = run_id
 
-        await self._initialize_run_record(record)
         return record, True
 
     async def get(self, run_id: str) -> RunRecord | None:

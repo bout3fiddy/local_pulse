@@ -17,7 +17,7 @@ def test_pi_tool_input_normalization() -> None:
     if shutil.which(NODE_BIN) is None:
         pytest.skip(f"Node binary not found: {NODE_BIN}")
 
-    runner_path = REPO_ROOT / "apps" / "agent" / "runtime" / "src" / "runner.js"
+    runner_path = REPO_ROOT / "apps" / "agent" / "runtime" / "dist" / "runner.js"
     runner_url = runner_path.as_uri()
     script = (
         "import { normalizeToolInput } from "

@@ -127,13 +127,46 @@ async function recordDomSnapshot(article: HTMLElement, metadata: Metadata | null
 function isVisible(element: HTMLElement | null): boolean {
   if (!element) return false;
   const rect = element.getBoundingClientRect();
-  return rect.width >= MIN_IMAGE_SIZE && rect.height >= MIN_IMAGE_SIZE;
+  const fallbackWidth =
+    element instanceof HTMLImageElement
+      ? element.naturalWidth
+      : element instanceof HTMLVideoElement
+      ? element.videoWidth
+      : 0;
+  const fallbackHeight =
+    element instanceof HTMLImageElement
+      ? element.naturalHeight
+      : element instanceof HTMLVideoElement
+      ? element.videoHeight
+      : 0;
+  const width = rect.width || fallbackWidth;
+  const height = rect.height || fallbackHeight;
+  return width >= MIN_IMAGE_SIZE && height >= MIN_IMAGE_SIZE;
 }
+
+function resolveSrcset(srcset: string): string | null {
+  if (!srcset) return null;
+  const candidate = srcset.split(',')[0]?.trim().split(' ')[0]?.trim();
+  return candidate || null;
+}
+
+function resolveImageSource(image: HTMLImageElement): string | null {
+  return (
+    image.currentSrc ||
+    image.src ||
+    resolveSrcset(image.srcset) ||
+    image.getAttribute('src')
+  );
+}
+
+type MediaElement = HTMLImageElement | HTMLVideoElement;
 
 function findPrimaryImage(article: HTMLElement): HTMLImageElement | null {
   const images = Array.from(article.querySelectorAll('img'));
   const candidates = images.filter((img) => {
-    if (!img || !img.src) return false;
+    if (!img) return false;
+    const source = resolveImageSource(img);
+    if (!source) return false;
     if (img.alt && img.alt.toLowerCase().includes('profile')) return false;
     return isVisible(img);
   });
@@ -147,8 +180,20 @@ function findPrimaryImage(article: HTMLElement): HTMLImageElement | null {
   });
 }
 
-function getOverlayContainer(imageEl: HTMLImageElement): HTMLElement | null {
-  const container = imageEl.closest('div') as HTMLElement | null;
+function findPrimaryMedia(article: HTMLElement): MediaElement | null {
+  const image = findPrimaryImage(article);
+  if (image) return image;
+  const videos = Array.from(article.querySelectorAll('video'));
+  const candidate = videos.find((video) => {
+    if (!video) return false;
+    if (!video.poster && !video.currentSrc && !video.src) return false;
+    return isVisible(video);
+  });
+  return candidate || null;
+}
+
+function getOverlayContainer(element: MediaElement, article: HTMLElement): HTMLElement | null {
+  const container = (element.closest('div') || article) as HTMLElement | null;
   if (!container) return null;
   const style = window.getComputedStyle(container);
   if (style.position === 'static') {
@@ -277,9 +322,12 @@ async function extractMetadata(article: HTMLElement): Promise<Metadata> {
   };
 }
 
-function fetchImagePayload(imageEl: HTMLImageElement | null): ImagePayload | null {
-  if (!imageEl) return null;
-  const src = imageEl.currentSrc || imageEl.src;
+function fetchImagePayload(mediaEl: MediaElement | null): ImagePayload | null {
+  if (!mediaEl) return null;
+  const src =
+    mediaEl instanceof HTMLVideoElement
+      ? mediaEl.poster || mediaEl.currentSrc || mediaEl.src
+      : resolveImageSource(mediaEl);
   if (!src) return null;
   return {
     imageUrl: src,
@@ -324,8 +372,8 @@ async function handleIngest(
   if (button) {
     button.disabled = true;
   }
-  const imageEl = findPrimaryImage(article);
-  const imagePayload = fetchImagePayload(imageEl);
+  const mediaEl = findPrimaryMedia(article);
+  const imagePayload = fetchImagePayload(mediaEl);
   if (!imagePayload) {
     setButtonState(button || null, 'error', 'No image');
     if (button) {
@@ -380,11 +428,10 @@ async function handleIngest(
 }
 
 function createOverlay(article: HTMLElement): void {
-  const imageEl = findPrimaryImage(article);
-  if (!imageEl) return;
-  const container = getOverlayContainer(imageEl);
+  if (article.querySelector(`.${OVERLAY_CLASS}`)) return;
+  const mediaEl = findPrimaryMedia(article);
+  const container = mediaEl ? getOverlayContainer(mediaEl, article) : article;
   if (!container) return;
-  if (container.querySelector(`.${OVERLAY_CLASS}`)) return;
 
   const overlay = document.createElement('div');
   overlay.className = OVERLAY_CLASS;
@@ -409,7 +456,9 @@ function createOverlay(article: HTMLElement): void {
 }
 
 function createOverlays(): void {
-  const articles = Array.from(document.querySelectorAll('article')) as HTMLElement[];
+  const articles = Array.from(
+    document.querySelectorAll('article, div[role="article"]')
+  ) as HTMLElement[];
   articles.forEach((article) => createOverlay(article));
 }
 
@@ -418,7 +467,23 @@ function observeFeed(): void {
   const observer = new MutationObserver(() => {
     createOverlays();
   });
-  observer.observe(document.body, { childList: true, subtree: true });
+  observer.observe(document.body, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['src', 'srcset', 'style', 'class'],
+  });
+  const refreshInterval = window.setInterval(() => {
+    createOverlays();
+  }, 1500);
+  window.addEventListener(
+    'beforeunload',
+    () => {
+      window.clearInterval(refreshInterval);
+      observer.disconnect();
+    },
+    { once: true }
+  );
 }
 
 async function ingestActivePost(): Promise<IngestResponse> {
