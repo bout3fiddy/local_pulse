@@ -65,7 +65,7 @@ class SearchOverrides(BaseModel):
 class ResolvedSearchConfig:
     search_type: ExaSearchType
     num_results: int
-    user_location: str
+    user_location: str | None
     highlight_sentences: int
     highlights_per_url: int
     livecrawl: ExaLivecrawlMode

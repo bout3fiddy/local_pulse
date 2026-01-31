@@ -2,8 +2,10 @@ import pytest
 
 from apps.agent.pipeline.prepared_bundle import (
     PREPARED_BUNDLE_SCHEMA_VERSION,
+    _extract_script_urls,
     _validate_media_items,
     _resolve_primary_image_source,
+    _validate_script_url_provenance,
     apply_prepared_bundle,
 )
 from apps.shared.settings import settings
@@ -117,6 +119,42 @@ def test_validate_media_items_rejects_negative_sort_order() -> None:
         )
 
 
+def test_extract_script_urls_strips_trailing_punctuation() -> None:
+    script = "Tickets: https://example.com/event)."
+    assert _extract_script_urls(script) == {"https://example.com/event"}
+
+
+def test_validate_script_url_provenance_allows_evidence_url() -> None:
+    script = "- **Ticketing:** https://known.example.com"
+    prepared_bundle = {
+        "evidence": {"sources": [{"url": "https://known.example.com", "snippets": []}]},
+        "inputs": {},
+    }
+    payload = {"vision_result": {}, "enriched_entities": [], "ingestion_metadata": {}}
+    assert (
+        _validate_script_url_provenance(
+            pulse_script=script,
+            prepared_bundle=prepared_bundle,
+            payload=payload,
+        )
+        == []
+    )
+
+
+def test_validate_script_url_provenance_flags_unknown_url() -> None:
+    script = "https://unknown.example.com"
+    prepared_bundle = {
+        "evidence": {"sources": [{"url": "https://known.example.com", "snippets": []}]},
+        "inputs": {},
+    }
+    payload = {"vision_result": {}, "enriched_entities": [], "ingestion_metadata": {}}
+    assert _validate_script_url_provenance(
+        pulse_script=script,
+        prepared_bundle=prepared_bundle,
+        payload=payload,
+    ) == ["https://unknown.example.com"]
+
+
 @pytest.mark.asyncio
 async def test_apply_rejects_overrides_without_script(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "local_mode", True)
@@ -169,6 +207,7 @@ async def test_apply_rejects_embedding_dim_mismatch(monkeypatch: pytest.MonkeyPa
         prepared_bundle={
             "schema_version": PREPARED_BUNDLE_SCHEMA_VERSION,
             "run_id": "run-1",
+            "inputs": {"ticketing_url": "https://tickets.tivolivredenburg.nl/event/123"},
             "apply_payload": {
                 "compiled_pulse_script": VALID_PULSE_SCRIPT,
                 "embedding_vector": [0.1, 0.2],
@@ -196,6 +235,7 @@ async def test_apply_rejects_text_hash_mismatch(monkeypatch: pytest.MonkeyPatch)
         prepared_bundle={
             "schema_version": PREPARED_BUNDLE_SCHEMA_VERSION,
             "run_id": "run-1",
+            "inputs": {"ticketing_url": "https://tickets.tivolivredenburg.nl/event/123"},
             "apply_payload": {
                 "compiled_pulse_script": VALID_PULSE_SCRIPT,
                 "embedding_vector": [0.1, 0.2, 0.3],

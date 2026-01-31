@@ -13,7 +13,11 @@ from apps.agent.util.run_artifacts import run_root
 @pytest.mark.asyncio
 async def test_run_registry_create_and_update() -> None:
     registry = RunRegistry()
-    record = await registry.create_run(mode="manual", draft_id="draft-1")
+    record = await registry.create_run(
+        mode="manual",
+        draft_id="draft-1",
+        owner_email="user@example.com",
+    )
     assert record.run_id
     assert record.status == "queued"
     assert record.draft_id == "draft-1"
@@ -52,12 +56,14 @@ async def test_run_registry_idempotency_reuse() -> None:
     record, created = await registry.create_or_get_run(
         mode="agentic",
         draft_id="draft-1",
+        owner_email="user@example.com",
         idempotency_key="key-1",
     )
     assert created is True
     record_again, created_again = await registry.create_or_get_run(
         mode="agentic",
         draft_id="draft-2",
+        owner_email="user@example.com",
         idempotency_key="key-1",
     )
     assert created_again is False
@@ -68,6 +74,7 @@ async def test_run_registry_idempotency_reuse() -> None:
     record_retry, created_retry = await registry.create_or_get_run(
         mode="agentic",
         draft_id="draft-3",
+        owner_email="user@example.com",
         idempotency_key="key-1",
     )
     assert created_retry is True

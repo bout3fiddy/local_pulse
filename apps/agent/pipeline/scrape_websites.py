@@ -4,14 +4,20 @@ import asyncio
 import logging
 from typing import Any
 
+from bs4 import BeautifulSoup
+
 from apps.agent.search import exa_get_contents
 from apps.agent.settings import get_agentic_settings
 from apps.pipeline.enrichment.scrapers.website_scraper import ScrapeBatchResult
 from apps.pipeline.enrichment.scrapers.website_scraper_extract import (
+    StructuredExtraction,
+    StructuredPageContent,
     _build_summary_from_structured,
     _extract_structured_page,
+    _format_structured_excerpt,
     _has_meaningful_extraction,
 )
+from apps.shared.constants import WEBSITE_SCRAPER_MAX_PARAGRAPH_CHARS
 from apps.shared.url_validator import URLValidationError, async_safe_fetch
 
 logger = logging.getLogger(__name__)
@@ -34,6 +40,15 @@ def _normalize_urls(urls: list[str]) -> list[str]:
     return unique
 
 
+def _extract_minimal_text(html_content: bytes) -> str | None:
+    soup = BeautifulSoup(html_content, "html.parser")
+    text = soup.get_text(" ", strip=True)
+    if not text:
+        return None
+    cleaned = " ".join(text.split())
+    return cleaned or None
+
+
 async def _scrape_structured_only(urls: list[str]) -> ScrapeBatchResult:
     if not urls:
         return ScrapeBatchResult(summary="", structured_content="", urls=[], used_llm=False)
@@ -46,9 +61,29 @@ async def _scrape_structured_only(urls: list[str]) -> ScrapeBatchResult:
                 response = await async_safe_fetch(url)
                 final_url = str(response.url)
                 page = _extract_structured_page(final_url, response.content)
-                if not _has_meaningful_extraction(page.extraction):
+                if _has_meaningful_extraction(page.extraction):
+                    return page
+
+                fallback_text = _extract_minimal_text(response.content)
+                if not fallback_text:
                     return None
-                return page
+                trimmed = fallback_text[:WEBSITE_SCRAPER_MAX_PARAGRAPH_CHARS]
+                extraction = StructuredExtraction(
+                    title="",
+                    meta_description="",
+                    json_ld_events=[],
+                    time_tags=[],
+                    date_snippets=[],
+                    price_snippets=[],
+                    ticket_urls=[],
+                    paragraphs=[trimmed],
+                )
+                excerpt = _format_structured_excerpt(final_url, extraction)
+                return StructuredPageContent(
+                    url=final_url,
+                    excerpt=excerpt,
+                    extraction=extraction,
+                )
             except URLValidationError as exc:
                 logger.warning("URL blocked by security policy: %s (%s)", url, exc)
                 return None

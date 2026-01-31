@@ -22,7 +22,7 @@ class AgenticGatewaySettings(BaseSettings):
     exa_base_url: str = "https://api.exa.ai"
     exa_search_type: ExaSearchType = "auto"
     exa_num_results: int = 8
-    exa_user_location: str = "NL"
+    exa_user_location: str | None = None
     exa_highlight_sentences: int = 3
     exa_highlights_per_url: int = 3
     exa_livecrawl: ExaLivecrawlMode = "always"

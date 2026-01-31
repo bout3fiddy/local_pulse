@@ -190,6 +190,7 @@ Key behaviors:
 - Debug bundles for run artifacts are available locally at `/api/agentic/runs/{run_id}/debug-bundle` (disabled in production).
 - Agent run status is tracked in-memory via `apps/agent/api/run_registry.py` and persisted for debugging in `.agentic_runs/<run_id>/`.
 - Agent runtime scaffold lives in `apps/agent/runtime` with a pi-agent-core tool registry that shells out to new CLI helpers (`search-exa`, `rank-candidates`, `build-inputs`).
+- Node-based agent runtime tests expect `apps/agent/runtime` dependencies installed via `bun install --frozen-lockfile` (bun.lock lives in that directory).
 - Pi agent runs against OpenRouter using `OPENROUTER_LOCAL_AGENT_KEY` (model `moonshotai/kimi-k2.5`) and requires a local pi-ai patch (`apps/agent/runtime/scripts/patch-pi-ai.js` via postinstall) to inject `reasoning_content` for tool calls.
 - `/api/agentic/ingest` now invokes the pi agent runner via `apps/agent/pipeline/pi_orchestrator.py`, which writes `pi_events.jsonl` and `inputs.json` artifacts and streams pi events alongside run events.
 - Pi agent STATUS log lines are written to `.agentic_runs/<run_id>/pi_log.jsonl` and also appended as `agent_log_line` entries in `pi_events.jsonl`.

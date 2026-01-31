@@ -25,7 +25,12 @@ class PosterMediaInsert:
 class PosterMediaRepository:
     db_pool: asyncpg.Pool
 
-    async def insert_media(self, items: Iterable[PosterMediaInsert]) -> None:
+    async def insert_media(
+        self,
+        items: Iterable[PosterMediaInsert],
+        *,
+        conn: asyncpg.Connection | None = None,
+    ) -> None:
         rows = list(items)
         if not rows:
             return
@@ -59,5 +64,9 @@ class PosterMediaRepository:
             for item in rows
         ]
 
-        async with self.db_pool.acquire() as conn:
-            await conn.executemany(query, values)
+        if conn is None:
+            async with self.db_pool.acquire() as conn_ctx:
+                await conn_ctx.executemany(query, values)
+            return
+
+        await conn.executemany(query, values)

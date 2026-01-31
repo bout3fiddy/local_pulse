@@ -81,6 +81,15 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install agent runtime dependencies
+        run: bun install --frozen-lockfile
+        working-directory: apps/agent/runtime
+
       - name: Set up Python 3.11
         uses: actions/setup-python@v5
         with:

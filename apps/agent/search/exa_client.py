@@ -115,8 +115,11 @@ def build_search_payload(
         "query": query.strip(),
         "type": search_type or settings.exa_search_type,
         "numResults": num_results or settings.exa_num_results,
-        "userLocation": user_location or settings.exa_user_location,
     }
+
+    resolved_user_location = user_location or settings.exa_user_location
+    if resolved_user_location:
+        payload["userLocation"] = resolved_user_location
 
     if include_domains:
         payload["includeDomains"] = include_domains

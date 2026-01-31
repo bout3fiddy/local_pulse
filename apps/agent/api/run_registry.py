@@ -28,6 +28,7 @@ class RunRecord:
     status: RunStatus
     created_at: str
     updated_at: str
+    owner_email: str
     draft_id: str | None = None
     poster_id: str | None = None
     error_message: str | None = None
@@ -44,6 +45,7 @@ class RunRecord:
             "status": self.status,
             "created_at": self.created_at,
             "updated_at": self.updated_at,
+            "owner_email": self.owner_email,
             "draft_id": self.draft_id,
             "poster_id": self.poster_id,
             "error_message": self.error_message,
@@ -59,14 +61,21 @@ class RunRegistry:
 
     def __init__(self) -> None:
         self._runs: dict[str, RunRecord] = {}
-        self._idempotency: dict[str, str] = {}
+        self._idempotency: dict[tuple[str, str], str] = {}
         self._lock = asyncio.Lock()
+
+    async def _initialize_run_record(self, record: RunRecord) -> None:
+        run_dir = await ensure_run_dir_async(record.run_id)
+        record.run_dir = str(run_dir)
+        await write_json(run_dir / "run.json", record.to_dict())
+        await append_event(run_dir, {"type": "run_created", "payload": record.to_dict()})
 
     async def create_run(
         self,
         *,
         mode: RunMode,
         draft_id: str | None,
+        owner_email: str,
         idempotency_key: str | None = None,
     ) -> RunRecord:
         run_id = str(uuid4())
@@ -77,19 +86,17 @@ class RunRegistry:
             status="queued",
             created_at=now,
             updated_at=now,
+            owner_email=owner_email,
             draft_id=draft_id,
             idempotency_key=idempotency_key,
         )
 
-        run_dir = await ensure_run_dir_async(run_id)
-        record.run_dir = str(run_dir)
-        await write_json(run_dir / "run.json", record.to_dict())
-        await append_event(run_dir, {"type": "run_created", "payload": record.to_dict()})
+        await self._initialize_run_record(record)
 
         async with self._lock:
             self._runs[run_id] = record
             if idempotency_key:
-                self._idempotency[idempotency_key] = run_id
+                self._idempotency[(owner_email, idempotency_key)] = run_id
 
         return record
 
@@ -98,38 +105,66 @@ class RunRegistry:
         *,
         mode: RunMode,
         draft_id: str | None,
+        owner_email: str,
         idempotency_key: str | None,
     ) -> tuple[RunRecord, bool]:
         if not idempotency_key:
-            return await self.create_run(mode=mode, draft_id=draft_id), True
+            return (
+                await self.create_run(
+                    mode=mode,
+                    draft_id=draft_id,
+                    owner_email=owner_email,
+                ),
+                True,
+            )
 
+        key = (owner_email, idempotency_key)
         async with self._lock:
-            existing_id = self._idempotency.get(idempotency_key)
+            existing_id = self._idempotency.get(key)
             if existing_id:
                 record = self._runs.get(existing_id)
                 if record and record.status != "failed":
                     return record, False
                 if record and record.status == "failed":
-                    self._idempotency.pop(idempotency_key, None)
+                    self._idempotency.pop(key, None)
                 if not record:
-                    self._idempotency.pop(idempotency_key, None)
+                    self._idempotency.pop(key, None)
 
-        record = await self.create_run(
-            mode=mode,
-            draft_id=draft_id,
-            idempotency_key=idempotency_key,
-        )
+            run_id = str(uuid4())
+            now = datetime.utcnow().isoformat()
+            record = RunRecord(
+                run_id=run_id,
+                mode=mode,
+                status="queued",
+                created_at=now,
+                updated_at=now,
+                owner_email=owner_email,
+                draft_id=draft_id,
+                idempotency_key=idempotency_key,
+            )
+            self._runs[run_id] = record
+            self._idempotency[key] = run_id
+
+        await self._initialize_run_record(record)
         return record, True
 
     async def get(self, run_id: str) -> RunRecord | None:
         async with self._lock:
             return self._runs.get(run_id)
 
+    async def get_for_owner(self, run_id: str, owner_email: str) -> RunRecord | None:
+        async with self._lock:
+            record = self._runs.get(run_id)
+            if record and record.owner_email == owner_email:
+                return record
+            return None
+
     async def update(
         self,
         run_id: str,
         *,
         status: RunStatus | None = None,
+        draft_id: str | None = None,
         poster_id: str | None = None,
         error_message: str | None = None,
         ingestion_response: dict[str, Any] | None = None,
@@ -144,6 +179,8 @@ class RunRegistry:
             record.updated_at = now
             if status:
                 record.status = status
+            if draft_id is not None:
+                record.draft_id = draft_id
             if poster_id is not None:
                 record.poster_id = poster_id
             if error_message is not None:

@@ -169,7 +169,3 @@ class ApplyResponse(BaseModel):
     existing_poster_id: str | None = None
     applied_at: str | None = None
     errors: list[str] | None = None
-
-
-class ErrorResponse(BaseModel):
-    detail: str = Field(..., description="Error message")

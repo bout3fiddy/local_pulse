@@ -7,6 +7,7 @@ import hashlib
 import io
 import logging
 import os
+import re
 import shutil
 import tempfile
 from collections.abc import Iterable
@@ -71,11 +72,9 @@ from apps.pipeline.enrichment.compiler.spotify_dedupe import (
 )
 from apps.pipeline.enrichment.config import COMPILER_TEMPERATURE, load_config
 from apps.pipeline.enrichment.enrichment.response_parser import ResponseParseError
+from apps.pipeline.enrichment.repositories.base_repository import StatusUpdater
 from apps.pipeline.enrichment.repositories.compiler_repository import CompilerRepository
 from apps.pipeline.enrichment.repositories.event_repository import EventRepository
-from apps.pipeline.enrichment.repositories.poster_repository import (
-    PosterRepository as EnrichmentPosterRepo,
-)
 from apps.pipeline.enrichment.scrapers.website_scraper import (
     ScrapeBatchResult,
     scrape_and_synthesize_websites,
@@ -117,6 +116,8 @@ SCRAPER_MODE_LLM = "llm"
 SCRAPER_MODE_HYBRID = "hybrid"
 ALLOWED_SCRAPER_MODES = {SCRAPER_MODE_EXA, SCRAPER_MODE_LLM, SCRAPER_MODE_HYBRID}
 MAX_VERIFIER_ATTEMPTS = 2
+URL_EXTRACT_PATTERN = re.compile(r"https?://[^\s)]+", re.IGNORECASE)
+TRAILING_URL_PUNCTUATION = ".,;:!?)\\\"]'>"
 
 
 @dataclass(frozen=True)
@@ -196,6 +197,12 @@ def _normalize_urls(urls: Iterable[str] | None) -> list[str]:
         seen.add(key)
         unique.append(normalized)
     return unique
+
+
+class _ApplyAbortError(Exception):
+    def __init__(self, result: ApplyResult) -> None:
+        super().__init__(result.status)
+        self.result = result
 
 
 def _parse_structured_sections(structured_content: str) -> dict[str, str]:
@@ -382,6 +389,18 @@ async def _remove_dir(path: str | None) -> None:
             shutil.rmtree(target, ignore_errors=True)
 
     await asyncio.to_thread(_cleanup)
+
+
+async def _cleanup_storage_paths(
+    storage_backend: StorageBackendProtocol,
+    paths: Iterable[str],
+) -> None:
+    unique = [path for path in dict.fromkeys(paths) if path]
+    for path in unique:
+        try:
+            await asyncio.to_thread(storage_backend.delete_file, path)
+        except Exception as exc:
+            logger.warning("Failed to cleanup storage path %s: %s", path, exc)
 
 
 def _staging_backend() -> tuple[StorageBackendProtocol, str]:
@@ -572,6 +591,94 @@ def _extract_region(location_hint: str | None) -> str:
     return fallback or UNKNOWN_REGION
 
 
+def _normalize_url(value: str) -> str:
+    cleaned = value.strip()
+    while cleaned and cleaned[-1] in TRAILING_URL_PUNCTUATION:
+        cleaned = cleaned[:-1]
+    return cleaned
+
+
+def _extract_script_urls(pulse_script: str) -> set[str]:
+    if not pulse_script:
+        return set()
+    matches = URL_EXTRACT_PATTERN.findall(pulse_script)
+    return {_normalize_url(match) for match in matches if match}
+
+
+def _collect_urls_from_value(value: Any, *, urls: set[str]) -> None:
+    if isinstance(value, str):
+        if value.startswith("http://") or value.startswith("https://"):
+            urls.add(_normalize_url(value))
+        return
+    if isinstance(value, dict):
+        for item in value.values():
+            _collect_urls_from_value(item, urls=urls)
+        return
+    if isinstance(value, (list, tuple, set)):
+        for item in value:
+            _collect_urls_from_value(item, urls=urls)
+
+
+def _collect_allowed_urls(
+    *,
+    prepared_bundle: dict[str, Any],
+    payload: dict[str, Any],
+) -> set[str]:
+    allowed: set[str] = set()
+
+    evidence_sources = prepared_bundle.get("evidence", {}).get("sources", [])
+    if isinstance(evidence_sources, list):
+        for item in evidence_sources:
+            if isinstance(item, dict):
+                url = item.get("url")
+                if isinstance(url, str) and url:
+                    allowed.add(_normalize_url(url))
+
+    vision_result = payload.get("vision_result") or {}
+    if not isinstance(vision_result, dict):
+        vision_result = {}
+    if isinstance(vision_result, dict):
+        entities = vision_result.get("entities") or []
+        if isinstance(entities, list):
+            for entity in entities:
+                if not isinstance(entity, dict):
+                    continue
+                known_urls = entity.get("known_urls")
+                _collect_urls_from_value(known_urls, urls=allowed)
+
+    enriched_entities = payload.get("enriched_entities") or []
+    if isinstance(enriched_entities, list):
+        for entity in enriched_entities:
+            _collect_urls_from_value(entity, urls=allowed)
+
+    ingestion_metadata = payload.get("ingestion_metadata") or {}
+    if isinstance(ingestion_metadata, dict):
+        ticketing_url = ingestion_metadata.get("ticketing_url")
+        if isinstance(ticketing_url, str) and ticketing_url:
+            allowed.add(_normalize_url(ticketing_url))
+
+    bundle_ticketing = prepared_bundle.get("inputs", {}).get("ticketing_url")
+    if isinstance(bundle_ticketing, str) and bundle_ticketing:
+        allowed.add(_normalize_url(bundle_ticketing))
+
+    return allowed
+
+
+def _validate_script_url_provenance(
+    *,
+    pulse_script: str,
+    prepared_bundle: dict[str, Any],
+    payload: dict[str, Any],
+) -> list[str]:
+    script_urls = _extract_script_urls(pulse_script)
+    if not script_urls:
+        return []
+    allowed = _collect_allowed_urls(prepared_bundle=prepared_bundle, payload=payload)
+    if not allowed:
+        return sorted(script_urls)
+    return sorted(url for url in script_urls if _normalize_url(url) not in allowed)
+
+
 def _build_compiler_prompt(
     *,
     system_prompt: str,
@@ -627,6 +734,7 @@ async def _update_context_document(
     *,
     poster_id: str,
     context_document: str,
+    conn: asyncpg.Connection | None = None,
 ) -> None:
     query = """
         UPDATE vision_analysis
@@ -634,8 +742,12 @@ async def _update_context_document(
             updated_at = NOW()
         WHERE poster_id = $2
     """
-    async with db_pool.acquire() as conn:
-        await conn.execute(query, context_document, poster_id)
+    if conn is None:
+        async with db_pool.acquire() as conn_ctx:
+            await conn_ctx.execute(query, context_document, poster_id)
+        return
+
+    await conn.execute(query, context_document, poster_id)
 
 
 async def prepare_prepared_bundle(
@@ -1599,6 +1711,19 @@ async def apply_prepared_bundle(
             errors=[f"Missing required fields: {', '.join(missing_fields)}"],
         )
 
+    hallucinated_urls = _validate_script_url_provenance(
+        pulse_script=sanitized_script,
+        prepared_bundle=prepared_bundle,
+        payload=payload,
+    )
+    if hallucinated_urls:
+        return ApplyResult(
+            status="failed",
+            poster_id=None,
+            event_url=None,
+            errors=[f"hallucinated_url: {url}" for url in hallucinated_urls],
+        )
+
     embedding_vector = payload.get("embedding_vector")
     if not isinstance(embedding_vector, list):
         return ApplyResult(
@@ -1684,6 +1809,9 @@ async def apply_prepared_bundle(
     storage_backend = get_storage_backend()
     storage_writer = StorageWriter(storage_backend)
     poster_repo = PosterRepository(db_pool, storage_backend)
+    poster_media_repo = PosterMediaRepository(db_pool)
+    status_updater = StatusUpdater(db_pool)
+    stored_paths: list[str] = []
 
     try:
         primary_source_path, primary_suffix = _resolve_primary_image_source(primary_item)
@@ -1705,6 +1833,8 @@ async def apply_prepared_bundle(
         if downloaded_primary != primary_source_path:
             await _remove_temp_file(downloaded_primary)
 
+    stored_paths.append(poster_url)
+
     ingestion_metadata_payload = payload.get("ingestion_metadata") or {}
     ingestion_metadata = IngestionMetadata(
         user_provided_urls=ingestion_metadata_payload.get("user_provided_urls"),
@@ -1717,241 +1847,279 @@ async def apply_prepared_bundle(
 
     processing_time = float(payload.get("processing_time_seconds") or 0.0)
 
-    insert_result = await poster_repo.insert_poster(
-        stored_path=poster_url,
-        embedding=embedding,
-        qr_url=None,
-        metadata=ingestion_metadata,
-        processing_time=processing_time,
-        vision_model=payload.get("vision_model"),
-        embedding_model=payload.get("embedding_model"),
-        published=publish,
-    )
-
-    if insert_result.should_skip_enrichment:
-        event_url = f"{settings.site_url.rstrip('/')}/event/{insert_result.poster_id}/"
-        return ApplyResult(
-            status="duplicate_existing",
-            poster_id=None,
-            event_url=event_url,
-            existing_poster_id=insert_result.poster_id,
-        )
-
-    poster_id = insert_result.poster_id
-
-    poster_media_repo = PosterMediaRepository(db_pool)
-    media_inserts: list[PosterMediaInsert] = []
-
-    if primary_item.get("media_type") == "video":
-        try:
-            video_source = _validated_staged_media_path(
-                primary_item.get("storage_path"),
-                field_name="primary video storage_path",
-            )
-        except ValueError as exc:
-            return ApplyResult(
-                status="failed",
-                poster_id=None,
-                event_url=None,
-                errors=[str(exc)],
-            )
-        downloaded_video = await _download_to_temp(video_source, suffix=".mp4")
-        try:
-            video_key = _build_media_storage_key(poster_id, ".mp4")
-            video_url = await asyncio.to_thread(
-                storage_backend.store_file, downloaded_video, video_key
-            )
-        finally:
-            if downloaded_video != video_source:
-                await _remove_temp_file(downloaded_video)
-        media_inserts.append(
-            PosterMediaInsert(
-                poster_id=poster_id,
-                media_type="video",
-                storage_path=video_url,
-                preview_path=poster_url,
-                sort_order=primary_item.get("sort_order") or 0,
-                is_primary=True,
-                width=primary_item.get("width"),
-                height=primary_item.get("height"),
-                duration_seconds=primary_item.get("duration_seconds"),
-            )
-        )
-    else:
-        media_inserts.append(
-            PosterMediaInsert(
-                poster_id=poster_id,
-                media_type="image",
-                storage_path=poster_url,
-                preview_path=None,
-                sort_order=primary_item.get("sort_order") or 0,
-                is_primary=True,
-                width=primary_item.get("width"),
-                height=primary_item.get("height"),
-                duration_seconds=None,
-            )
-        )
-
-    for item in media_items:
-        if not isinstance(item, dict) or item.get("is_primary"):
-            continue
-        media_type = item.get("media_type")
-        storage_path = item.get("storage_path")
-        preview_path = item.get("preview_path")
-        sort_order = item.get("sort_order") or 0
-        if media_type == "video" and storage_path:
-            try:
-                storage_path = _validated_staged_media_path(
-                    storage_path,
-                    field_name="video storage_path",
-                )
-                preview_path = (
-                    _validated_staged_media_path(preview_path, field_name="video preview_path")
-                    if preview_path
-                    else None
-                )
-            except ValueError as exc:
-                return ApplyResult(
-                    status="failed",
-                    poster_id=None,
-                    event_url=None,
-                    errors=[str(exc)],
-                )
-            downloaded_video = await _download_to_temp(storage_path, suffix=".mp4")
-            downloaded_preview = None
-            try:
-                video_key = _build_media_storage_key(poster_id, ".mp4")
-                video_url = await asyncio.to_thread(
-                    storage_backend.store_file, downloaded_video, video_key
-                )
-                if preview_path:
-                    downloaded_preview = await _download_to_temp(preview_path, suffix=".jpg")
-                    preview_key = _build_media_storage_key(poster_id, ".jpg")
-                    preview_url = await asyncio.to_thread(
-                        storage_backend.store_file, downloaded_preview, preview_key
-                    )
-                else:
-                    preview_url = None
-            finally:
-                if downloaded_video != storage_path:
-                    await _remove_temp_file(downloaded_video)
-                if downloaded_preview and downloaded_preview != preview_path:
-                    await _remove_temp_file(downloaded_preview)
-            media_inserts.append(
-                PosterMediaInsert(
-                    poster_id=poster_id,
-                    media_type="video",
-                    storage_path=video_url,
-                    preview_path=preview_url,
-                    sort_order=sort_order,
-                    is_primary=False,
-                    width=item.get("width"),
-                    height=item.get("height"),
-                    duration_seconds=item.get("duration_seconds"),
-                )
-            )
-        elif media_type == "image" and storage_path:
-            try:
-                storage_path = _validated_staged_media_path(
-                    storage_path,
-                    field_name="image storage_path",
-                )
-            except ValueError as exc:
-                return ApplyResult(
-                    status="failed",
-                    poster_id=None,
-                    event_url=None,
-                    errors=[str(exc)],
-                )
-            image_suffix = item.get("suffix") or Path(storage_path).suffix or ".jpg"
-            downloaded_image = await _download_to_temp(storage_path, suffix=image_suffix)
-            try:
-                image_key = _build_media_storage_key(poster_id, image_suffix)
-                image_url = await asyncio.to_thread(
-                    storage_backend.store_file, downloaded_image, image_key
-                )
-            finally:
-                if downloaded_image != storage_path:
-                    await _remove_temp_file(downloaded_image)
-            media_inserts.append(
-                PosterMediaInsert(
-                    poster_id=poster_id,
-                    media_type="image",
-                    storage_path=image_url,
-                    preview_path=None,
-                    sort_order=sort_order,
-                    is_primary=False,
-                    width=item.get("width"),
-                    height=item.get("height"),
-                    duration_seconds=None,
-                )
-            )
-
-    if media_inserts:
-        await poster_media_repo.insert_media(media_inserts)
-
-    # Stage 2 apply
     vision_result = payload.get("vision_result") or {}
     context_doc_stage2 = payload.get("context_document_stage2") or ""
     venue_entity = payload.get("venue_entity")
     venue_data = payload.get("venue_data")
     vision_model = payload.get("vision_model") or settings.multimodal_model
+    vision_context = (
+        vision_result.get("vision_context", {}) if isinstance(vision_result, dict) else {}
+    )
+    event_type = vision_context.get("event_type") if isinstance(vision_context, dict) else None
 
-    event_repo = EventRepository(db_pool)
-    vision_storage = VisionResultStorage(db_pool)
-    venue_resolver = VenueResolver(db_pool)
-    async with db_pool.acquire() as conn, conn.transaction():
-        await event_repo.store_events(poster_id, vision_result.get("events", []), conn=conn)
-        if venue_entity:
-            await venue_resolver.store_venue_entity(
-                poster_id,
-                venue_entity,
-                venue_data,
-                location_hint=ingestion_metadata.location_hint,
+    poster_id: str | None = None
+    try:
+        async with db_pool.acquire() as conn, conn.transaction():
+            insert_result = await poster_repo.insert_poster(
+                stored_path=poster_url,
+                embedding=embedding,
+                qr_url=None,
+                metadata=ingestion_metadata,
+                processing_time=processing_time,
+                vision_model=payload.get("vision_model"),
+                embedding_model=payload.get("embedding_model"),
+                published=publish,
                 conn=conn,
             )
-        storage_input = VisionStorageInput(
-            poster_id=poster_id,
-            vision_model=vision_model,
-            vision_result=vision_result,
-            context_doc=context_doc_stage2,
-            processing_time=processing_time,
-            is_safe=True,
-        )
-        await vision_storage.store(storage_input, conn=conn)
 
-    vision_context = vision_result.get("vision_context", {})
-    event_type = vision_context.get("event_type")
-    if event_type:
-        await vision_storage.register_event_type(event_type)
+            if insert_result.should_skip_enrichment:
+                event_url = f"{settings.site_url.rstrip('/')}/event/{insert_result.poster_id}/"
+                raise _ApplyAbortError(
+                    ApplyResult(
+                        status="duplicate_existing",
+                        poster_id=None,
+                        event_url=event_url,
+                        existing_poster_id=insert_result.poster_id,
+                    )
+                )
 
-    poster_status_repo = EnrichmentPosterRepo(db_pool)
-    await poster_status_repo.update_status(poster_id, "pending_enrichment")
+            poster_id = insert_result.poster_id
 
-    # Stage 3 apply
-    enriched_entities = payload.get("enriched_entities") or []
-    if isinstance(enriched_entities, list) and enriched_entities:
-        entity_store = EnrichedEntityStore(db_pool)
-        await entity_store.store_entities(poster_id, enriched_entities)
+            media_inserts: list[PosterMediaInsert] = []
 
-        context_doc_final = payload.get("context_document_final") or context_doc_stage2
-        if context_doc_final:
-            await _update_context_document(
-                db_pool,
+            if primary_item.get("media_type") == "video":
+                try:
+                    video_source = _validated_staged_media_path(
+                        primary_item.get("storage_path"),
+                        field_name="primary video storage_path",
+                    )
+                except ValueError as exc:
+                    raise _ApplyAbortError(
+                        ApplyResult(
+                            status="failed",
+                            poster_id=None,
+                            event_url=None,
+                            errors=[str(exc)],
+                        )
+                    ) from exc
+                downloaded_video = await _download_to_temp(video_source, suffix=".mp4")
+                try:
+                    video_key = _build_media_storage_key(poster_id, ".mp4")
+                    video_url = await asyncio.to_thread(
+                        storage_backend.store_file, downloaded_video, video_key
+                    )
+                    stored_paths.append(video_url)
+                finally:
+                    if downloaded_video != video_source:
+                        await _remove_temp_file(downloaded_video)
+                media_inserts.append(
+                    PosterMediaInsert(
+                        poster_id=poster_id,
+                        media_type="video",
+                        storage_path=video_url,
+                        preview_path=poster_url,
+                        sort_order=primary_item.get("sort_order") or 0,
+                        is_primary=True,
+                        width=primary_item.get("width"),
+                        height=primary_item.get("height"),
+                        duration_seconds=primary_item.get("duration_seconds"),
+                    )
+                )
+            else:
+                media_inserts.append(
+                    PosterMediaInsert(
+                        poster_id=poster_id,
+                        media_type="image",
+                        storage_path=poster_url,
+                        preview_path=None,
+                        sort_order=primary_item.get("sort_order") or 0,
+                        is_primary=True,
+                        width=primary_item.get("width"),
+                        height=primary_item.get("height"),
+                        duration_seconds=None,
+                    )
+                )
+
+            for item in media_items:
+                if not isinstance(item, dict) or item.get("is_primary"):
+                    continue
+                media_type = item.get("media_type")
+                storage_path = item.get("storage_path")
+                preview_path = item.get("preview_path")
+                sort_order = item.get("sort_order") or 0
+                if media_type == "video" and storage_path:
+                    try:
+                        storage_path = _validated_staged_media_path(
+                            storage_path,
+                            field_name="video storage_path",
+                        )
+                        preview_path = (
+                            _validated_staged_media_path(
+                                preview_path,
+                                field_name="video preview_path",
+                            )
+                            if preview_path
+                            else None
+                        )
+                    except ValueError as exc:
+                        raise _ApplyAbortError(
+                            ApplyResult(
+                                status="failed",
+                                poster_id=None,
+                                event_url=None,
+                                errors=[str(exc)],
+                            )
+                        ) from exc
+                    downloaded_video = await _download_to_temp(storage_path, suffix=".mp4")
+                    downloaded_preview = None
+                    try:
+                        video_key = _build_media_storage_key(poster_id, ".mp4")
+                        video_url = await asyncio.to_thread(
+                            storage_backend.store_file, downloaded_video, video_key
+                        )
+                        stored_paths.append(video_url)
+                        if preview_path:
+                            downloaded_preview = await _download_to_temp(
+                                preview_path, suffix=".jpg"
+                            )
+                            preview_key = _build_media_storage_key(poster_id, ".jpg")
+                            preview_url = await asyncio.to_thread(
+                                storage_backend.store_file, downloaded_preview, preview_key
+                            )
+                            stored_paths.append(preview_url)
+                        else:
+                            preview_url = None
+                    finally:
+                        if downloaded_video != storage_path:
+                            await _remove_temp_file(downloaded_video)
+                        if downloaded_preview and downloaded_preview != preview_path:
+                            await _remove_temp_file(downloaded_preview)
+                    media_inserts.append(
+                        PosterMediaInsert(
+                            poster_id=poster_id,
+                            media_type="video",
+                            storage_path=video_url,
+                            preview_path=preview_url,
+                            sort_order=sort_order,
+                            is_primary=False,
+                            width=item.get("width"),
+                            height=item.get("height"),
+                            duration_seconds=item.get("duration_seconds"),
+                        )
+                    )
+                elif media_type == "image" and storage_path:
+                    try:
+                        storage_path = _validated_staged_media_path(
+                            storage_path,
+                            field_name="image storage_path",
+                        )
+                    except ValueError as exc:
+                        raise _ApplyAbortError(
+                            ApplyResult(
+                                status="failed",
+                                poster_id=None,
+                                event_url=None,
+                                errors=[str(exc)],
+                            )
+                        ) from exc
+                    image_suffix = item.get("suffix") or Path(storage_path).suffix or ".jpg"
+                    downloaded_image = await _download_to_temp(storage_path, suffix=image_suffix)
+                    try:
+                        image_key = _build_media_storage_key(poster_id, image_suffix)
+                        image_url = await asyncio.to_thread(
+                            storage_backend.store_file, downloaded_image, image_key
+                        )
+                        stored_paths.append(image_url)
+                    finally:
+                        if downloaded_image != storage_path:
+                            await _remove_temp_file(downloaded_image)
+                    media_inserts.append(
+                        PosterMediaInsert(
+                            poster_id=poster_id,
+                            media_type="image",
+                            storage_path=image_url,
+                            preview_path=None,
+                            sort_order=sort_order,
+                            is_primary=False,
+                            width=item.get("width"),
+                            height=item.get("height"),
+                            duration_seconds=None,
+                        )
+                    )
+
+            if media_inserts:
+                await poster_media_repo.insert_media(media_inserts, conn=conn)
+
+            event_repo = EventRepository(db_pool)
+            vision_storage = VisionResultStorage(db_pool)
+            venue_resolver = VenueResolver(db_pool)
+            await event_repo.store_events(poster_id, vision_result.get("events", []), conn=conn)
+            if venue_entity:
+                await venue_resolver.store_venue_entity(
+                    poster_id,
+                    venue_entity,
+                    venue_data,
+                    location_hint=ingestion_metadata.location_hint,
+                    conn=conn,
+                )
+            storage_input = VisionStorageInput(
                 poster_id=poster_id,
-                context_document=context_doc_final,
+                vision_model=vision_model,
+                vision_result=vision_result,
+                context_doc=context_doc_stage2,
+                processing_time=processing_time,
+                is_safe=True,
+            )
+            await vision_storage.store(storage_input, conn=conn)
+
+            await status_updater.update_poster_status_with_conn(
+                conn,
+                poster_id,
+                "pending_enrichment",
             )
 
-    await poster_status_repo.update_status(poster_id, "enriched")
+            enriched_entities = payload.get("enriched_entities") or []
+            if isinstance(enriched_entities, list) and enriched_entities:
+                entity_store = EnrichedEntityStore(db_pool)
+                await entity_store.store_entities(poster_id, enriched_entities, conn=conn)
 
-    # Stage 4 apply
-    compiler_repo = CompilerRepository(db_pool)
-    await compiler_repo.store_compilation_result(
-        poster_id,
-        sanitized_script or "",
-        search_blob,
-        status="compiled",
-    )
+                context_doc_final = payload.get("context_document_final") or context_doc_stage2
+                if context_doc_final:
+                    await _update_context_document(
+                        db_pool,
+                        poster_id=poster_id,
+                        context_document=context_doc_final,
+                        conn=conn,
+                    )
+
+            await status_updater.update_poster_status_with_conn(conn, poster_id, "enriched")
+
+            compiler_repo = CompilerRepository(db_pool)
+            await compiler_repo.store_compilation_result(
+                poster_id,
+                sanitized_script or "",
+                search_blob,
+                status="compiled",
+                conn=conn,
+            )
+    except _ApplyAbortError as exc:
+        await _cleanup_storage_paths(storage_backend, stored_paths)
+        return exc.result
+    except Exception as exc:
+        await _cleanup_storage_paths(storage_backend, stored_paths)
+        return ApplyResult(
+            status="failed",
+            poster_id=None,
+            event_url=None,
+            errors=[str(exc)],
+        )
+
+    if event_type:
+        try:
+            vision_storage = VisionResultStorage(db_pool)
+            await vision_storage.register_event_type(event_type)
+        except Exception as exc:
+            logger.warning("Failed to register event type: %s", exc)
 
     event_url = f"{settings.site_url.rstrip('/')}/event/{poster_id}/"
     return ApplyResult(

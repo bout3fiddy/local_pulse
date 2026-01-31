@@ -132,6 +132,13 @@ async def _temp_dir_context() -> AsyncGenerator[str, None]:
         logger.debug("Deleted temp directory: %s", temp_dir)
 
 
+def _is_local_mode() -> bool:
+    env_value = os.getenv("LOCAL_MODE", "").strip().lower()
+    if env_value:
+        return env_value in {"1", "true", "yes", "on"}
+    return settings.local_mode
+
+
 async def _poll_enrichment_if_local_mode(
     poster_id: str, event_title: str | None, venue_name: str | None
 ) -> EnrichmentResult:
@@ -146,7 +153,7 @@ async def _poll_enrichment_if_local_mode(
     @param venue_name: Original venue name from processing result
     @return: EnrichmentResult with potentially updated title/venue
     """
-    if not settings.local_mode:
+    if not _is_local_mode():
         return EnrichmentResult(event_title=event_title, venue_name=venue_name)
 
     db_pool = await get_database_pool()
@@ -363,7 +370,7 @@ def _build_upload_response(
 
 async def _enforce_upload_quota(user_email: str, db_pool: Pool) -> None:
     """Enforce per-user upload quota for all authenticated users."""
-    if settings.local_mode:
+    if _is_local_mode():
         return
     async with db_pool.acquire() as conn:
         count = await conn.fetchval(

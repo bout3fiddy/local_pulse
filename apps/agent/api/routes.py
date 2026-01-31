@@ -9,6 +9,7 @@ import http
 import io
 import json
 import logging
+import time
 from pathlib import Path
 from typing import Annotated, Any
 from uuid import UUID
@@ -49,11 +50,7 @@ from apps.agent.api.state import (
     get_run_registry,
     get_status_rate_limiter,
 )
-from apps.agent.pipeline.pi_orchestrator import (
-    PiAgentError,
-    PiAgentTimeoutError,
-    run_pi_agent,
-)
+from apps.agent.pipeline.pi_orchestrator import run_pi_agent
 from apps.agent.pipeline.prepared_bundle import (
     ALLOWED_SCRAPER_MODES,
     ApplyResult,
@@ -72,7 +69,13 @@ from apps.agent.util.run_artifacts import (
 )
 from apps.ingestion.api.auth import authenticate_token, verify_upload_token
 from apps.ingestion.api.requests import UploadRequest
-from apps.shared.constants import MAX_URL_LENGTH
+from apps.shared.constants import (
+    MAX_URL_LENGTH,
+    POSTER_STATUS_COMPILED,
+    POSTER_STATUS_ENRICHED,
+    POSTER_STATUS_FAILED,
+    POSTER_STATUS_REJECTED,
+)
 from apps.shared.error_messages import AuthErrorMessages
 from apps.shared.http_client import async_http_client, handle_http_error
 from apps.shared.settings import settings
@@ -325,6 +328,28 @@ async def _fetch_draft_status(
     return payload.get("status"), payload.get("metadata")
 
 
+async def _poll_poster_completion(poster_id: str) -> RunStatus | None:
+    db_pool = await get_db_pool()
+    poll_interval = settings.enrichment_poll_interval_seconds
+    timeout = settings.enrichment_timeout_seconds
+    start = time.monotonic()
+
+    async with db_pool.acquire() as conn:
+        while time.monotonic() - start < timeout:
+            status = await conn.fetchval(
+                "SELECT status FROM posters WHERE poster_id = $1 LIMIT 1",
+                poster_id,
+            )
+            if status in {POSTER_STATUS_COMPILED, POSTER_STATUS_ENRICHED}:
+                return "compiled"
+            if status == POSTER_STATUS_REJECTED:
+                return "rejected"
+            if status == POSTER_STATUS_FAILED:
+                return "failed"
+            await asyncio.sleep(poll_interval)
+    return None
+
+
 def _build_draft_metadata(
     metadata: dict[str, Any] | None,
     *,
@@ -517,191 +542,184 @@ async def _run_ingest(
     draft_metadata: dict[str, Any] | None,
     authorization: str | None,
 ) -> None:
-    await registry.update(run_id, status="processing")
-    run_dir = await ensure_run_dir_async(run_id)
-    await append_event(run_dir, {"type": "upload_started"})
+    run_dir: Path | None = None
 
-    agentic_payload: dict[str, Any] = {}
-    if mode == "agentic":
+    async def _fail_run(
+        error_message: str,
+        *,
+        event_type: str,
+        payload: dict[str, Any] | None = None,
+    ) -> None:
+        await registry.update(run_id, status="failed", error_message=error_message)
+        if run_dir:
+            await append_event(
+                run_dir,
+                {"type": event_type, "payload": payload or {"error": error_message}},
+            )
+        if draft_id:
+            try:
+                await _update_draft(
+                    draft_id=draft_id,
+                    status="failed",
+                    error_message=error_message,
+                    authorization=authorization,
+                )
+            except Exception as draft_exc:
+                logger.warning("Failed to update draft status: %s", draft_exc)
+
+    try:
+        await registry.update(run_id, status="processing")
+        run_dir = await ensure_run_dir_async(run_id)
+        await append_event(run_dir, {"type": "upload_started"})
+
+        agentic_payload: dict[str, Any] = {}
+        if mode == "agentic":
+            try:
+                agentic_result = await run_pi_agent(
+                    run_id=run_id,
+                    file_bytes=file_bytes,
+                    filename=filename,
+                    content_type=content_type,
+                    metadata=metadata,
+                    user_provided_urls=user_provided_urls,
+                    location_hint=location_hint,
+                    venue_place_id=venue_place_id,
+                    extra_context=extra_context,
+                    ticketing_url=ticketing_url,
+                    overrides=overrides,
+                )
+                agentic_payload = agentic_result.payload
+                if agentic_result.session_id:
+                    await registry.update(run_id, session_id=agentic_result.session_id)
+                await append_event(run_dir, {"type": "agentic_inputs_ready"})
+            except Exception as exc:
+                error_message = f"Agentic input generation failed: {exc}"
+                logger.warning(error_message)
+                await _fail_run(error_message, event_type="agentic_inputs_failed")
+                return
+
+        final_user_urls = user_provided_urls or agentic_payload.get("user_provided_urls")
+        final_ticketing_url = ticketing_url or agentic_payload.get("ticketing_url")
+        final_location_hint = location_hint or agentic_payload.get("location_hint")
+        final_venue_place_id = venue_place_id or agentic_payload.get("venue_place_id")
+        final_extra_context = extra_context or agentic_payload.get("extra_context")
+
+        upload_payload = {
+            "user_provided_urls": final_user_urls,
+            "location_hint": final_location_hint,
+            "venue_place_id": final_venue_place_id,
+            "extra_context": final_extra_context,
+            "ticketing_url": final_ticketing_url,
+        }
+        validation_errors = _validate_upload_payload(upload_payload)
+        if validation_errors:
+            await _fail_run(
+                "Invalid upload fields",
+                event_type="upload_validation_failed",
+                payload={"errors": validation_errors},
+            )
+            return
+
         try:
-            agentic_result = await run_pi_agent(
-                run_id=run_id,
+            response = await _post_upload(
                 file_bytes=file_bytes,
                 filename=filename,
                 content_type=content_type,
-                metadata=metadata,
-                user_provided_urls=user_provided_urls,
-                location_hint=location_hint,
-                venue_place_id=venue_place_id,
-                extra_context=extra_context,
-                ticketing_url=ticketing_url,
-                overrides=overrides,
-            )
-            agentic_payload = agentic_result.payload
-            if agentic_result.session_id:
-                await registry.update(run_id, session_id=agentic_result.session_id)
-            await append_event(run_dir, {"type": "agentic_inputs_ready"})
-        except (PiAgentTimeoutError, PiAgentError) as exc:
-            error_message = f"Agentic input generation failed: {exc}"
-            logger.warning(error_message)
-            await registry.update(run_id, status="failed", error_message=error_message)
-            await append_event(
-                run_dir,
-                {"type": "agentic_inputs_failed", "payload": {"error": error_message}},
-            )
-            if draft_id:
-                try:
-                    await _update_draft(
-                        draft_id=draft_id,
-                        status="failed",
-                        error_message=error_message,
-                        authorization=authorization,
-                    )
-                except Exception as draft_exc:
-                    logger.warning("Failed to update draft status: %s", draft_exc)
-            return
-        except Exception as exc:
-            error_message = f"Agentic input generation failed: {exc}"
-            logger.warning(error_message)
-            await registry.update(run_id, status="failed", error_message=error_message)
-            await append_event(
-                run_dir,
-                {"type": "agentic_inputs_failed", "payload": {"error": error_message}},
-            )
-            if draft_id:
-                try:
-                    await _update_draft(
-                        draft_id=draft_id,
-                        status="failed",
-                        error_message=error_message,
-                        authorization=authorization,
-                    )
-                except Exception as draft_exc:
-                    logger.warning("Failed to update draft status: %s", draft_exc)
-            return
-
-    final_user_urls = user_provided_urls or agentic_payload.get("user_provided_urls")
-    final_ticketing_url = ticketing_url or agentic_payload.get("ticketing_url")
-    final_location_hint = location_hint or agentic_payload.get("location_hint")
-    final_venue_place_id = venue_place_id or agentic_payload.get("venue_place_id")
-    final_extra_context = extra_context or agentic_payload.get("extra_context")
-
-    upload_payload = {
-        "user_provided_urls": final_user_urls,
-        "location_hint": final_location_hint,
-        "venue_place_id": final_venue_place_id,
-        "extra_context": final_extra_context,
-        "ticketing_url": final_ticketing_url,
-    }
-    validation_errors = _validate_upload_payload(upload_payload)
-    if validation_errors:
-        error_message = "Invalid upload fields"
-        await registry.update(run_id, status="failed", error_message=error_message)
-        await append_event(
-            run_dir,
-            {"type": "upload_validation_failed", "payload": {"errors": validation_errors}},
-        )
-        if draft_id:
-            try:
-                await _update_draft(
-                    draft_id=draft_id,
-                    status="failed",
-                    error_message=error_message,
-                    authorization=authorization,
-                )
-            except Exception as draft_exc:
-                logger.warning("Failed to update draft status: %s", draft_exc)
-        return
-
-    try:
-        response = await _post_upload(
-            file_bytes=file_bytes,
-            filename=filename,
-            content_type=content_type,
-            user_provided_urls=final_user_urls,
-            location_hint=final_location_hint,
-            venue_place_id=final_venue_place_id,
-            extra_context=final_extra_context,
-            ticketing_url=final_ticketing_url,
-            draft_id=draft_id,
-            authorization=authorization,
-        )
-    except UploadQuotaError as exc:
-        error_message = str(exc)
-        await registry.update(run_id, status="failed", error_message=error_message)
-        await append_event(
-            run_dir,
-            {"type": "upload_quota_exceeded", "payload": {"error": error_message}},
-        )
-        if draft_id:
-            try:
-                await _update_draft(
-                    draft_id=draft_id,
-                    status="failed",
-                    error_message=error_message,
-                    authorization=authorization,
-                )
-            except Exception as draft_exc:
-                logger.warning("Failed to update draft status: %s", draft_exc)
-        return
-    except Exception as exc:
-        await registry.update(run_id, status="failed", error_message=str(exc))
-        await append_event(run_dir, {"type": "upload_failed", "payload": {"error": str(exc)}})
-        if draft_id:
-            try:
-                await _update_draft(
-                    draft_id=draft_id,
-                    status="failed",
-                    error_message=str(exc),
-                    authorization=authorization,
-                )
-            except Exception as draft_exc:
-                logger.warning("Failed to update draft status: %s", draft_exc)
-        return
-
-    poster_id = response.get("poster_id")
-    await write_artifact(
-        run_dir,
-        "upload_response.json",
-        response,
-        artifact_kind="upload_response",
-    )
-    await registry.update(
-        run_id,
-        status="compiling",
-        poster_id=poster_id,
-        ingestion_response=response,
-    )
-    await append_event(run_dir, {"type": "upload_completed", "payload": response})
-
-    if draft_id and poster_id:
-        merged_metadata = dict(draft_metadata or {})
-        merged_metadata["poster_id"] = poster_id
-        merged_metadata["run_id"] = run_id
-        for key in (
-            "poster_url",
-            "event_title",
-            "venue_name",
-            "existing_event_url",
-            "duplicate_similarity",
-            "processing_time",
-            "is_duplicate",
-        ):
-            value = response.get(key)
-            if value is not None:
-                merged_metadata[key] = value
-        try:
-            await _update_draft(
+                user_provided_urls=final_user_urls,
+                location_hint=final_location_hint,
+                venue_place_id=final_venue_place_id,
+                extra_context=final_extra_context,
+                ticketing_url=final_ticketing_url,
                 draft_id=draft_id,
-                metadata=merged_metadata,
                 authorization=authorization,
             )
-            await append_event(
-                run_dir,
-                {"type": "draft_linked", "payload": {"draft_id": draft_id}},
-            )
+        except UploadQuotaError as exc:
+            await _fail_run(str(exc), event_type="upload_quota_exceeded")
+            return
         except Exception as exc:
-            logger.warning("Failed to link draft metadata: %s", exc)
+            await _fail_run(str(exc), event_type="upload_failed")
+            return
+
+        poster_id = response.get("poster_id")
+        await write_artifact(
+            run_dir,
+            "upload_response.json",
+            response,
+            artifact_kind="upload_response",
+        )
+        accepted = response.get("accepted", True)
+        is_duplicate = bool(response.get("is_duplicate"))
+        if not accepted:
+            await registry.update(
+                run_id,
+                status="rejected",
+                poster_id=poster_id,
+                ingestion_response=response,
+            )
+        elif is_duplicate:
+            await registry.update(
+                run_id,
+                status="duplicate",
+                poster_id=poster_id,
+                ingestion_response=response,
+            )
+        else:
+            await registry.update(
+                run_id,
+                status="compiling",
+                poster_id=poster_id,
+                ingestion_response=response,
+            )
+        await append_event(run_dir, {"type": "upload_completed", "payload": response})
+
+        if draft_id and poster_id:
+            merged_metadata = dict(draft_metadata or {})
+            merged_metadata["poster_id"] = poster_id
+            merged_metadata["run_id"] = run_id
+            for key in (
+                "poster_url",
+                "event_title",
+                "venue_name",
+                "existing_event_url",
+                "duplicate_similarity",
+                "processing_time",
+                "is_duplicate",
+            ):
+                value = response.get(key)
+                if value is not None:
+                    merged_metadata[key] = value
+            try:
+                await _update_draft(
+                    draft_id=draft_id,
+                    metadata=merged_metadata,
+                    authorization=authorization,
+                )
+                await append_event(
+                    run_dir,
+                    {"type": "draft_linked", "payload": {"draft_id": draft_id}},
+                )
+            except Exception as exc:
+                logger.warning("Failed to link draft metadata: %s", exc)
+
+        if poster_id and accepted and not is_duplicate:
+            final_status = await _poll_poster_completion(poster_id)
+            if final_status:
+                await registry.update(run_id, status=final_status)
+            else:
+                timeout_message = "Timed out waiting for poster compilation"
+                await registry.update(
+                    run_id,
+                    status="failed",
+                    error_message=timeout_message,
+                )
+                await append_event(
+                    run_dir,
+                    {"type": "compile_timeout", "payload": {"error": timeout_message}},
+                )
+    except Exception as exc:
+        error_message = f"Ingest run failed: {exc}"
+        logger.exception("Unhandled ingest failure", exc_info=exc)
+        await _fail_run(error_message, event_type="run_failed")
 
 
 @router.post("/api/agentic/ingest", response_model=IngestResponse)
@@ -743,11 +761,6 @@ async def ingest(
     content_type = file.content_type or "application/octet-stream"
 
     draft_metadata = _build_draft_metadata(metadata_payload, mode=mode)
-    if not draft_id:
-        draft_id = await _create_draft(
-            metadata=draft_metadata,
-            authorization=authorization,
-        )
 
     idempotency_key = _compute_idempotency_key(
         metadata=metadata_payload,
@@ -756,6 +769,7 @@ async def ingest(
     record, created = await registry.create_or_get_run(
         mode=mode,
         draft_id=draft_id,
+        owner_email=_user_email,
         idempotency_key=idempotency_key,
     )
     if not created:
@@ -764,13 +778,33 @@ async def ingest(
                 Path(record.run_dir),
                 {"type": "idempotency_hit", "payload": {"run_id": record.run_id}},
             )
+        if draft_id:
+            merged_metadata = dict(draft_metadata)
+            merged_metadata["run_id"] = record.run_id
+            if record.poster_id:
+                merged_metadata["poster_id"] = record.poster_id
+            try:
+                await _update_draft(
+                    draft_id=draft_id,
+                    metadata=merged_metadata,
+                    authorization=authorization,
+                )
+            except Exception as exc:
+                logger.warning("Failed to update draft after idempotency hit: %s", exc)
         return IngestResponse(
             run_id=record.run_id,
             status=record.status,
-            draft_id=record.draft_id,
+            draft_id=record.draft_id or draft_id,
             mode=record.mode,
             idempotency_hit=True,
         )
+
+    if not draft_id:
+        draft_id = await _create_draft(
+            metadata=draft_metadata,
+            authorization=authorization,
+        )
+        await registry.update(record.run_id, draft_id=draft_id)
     run_dir = await ensure_run_dir_async(record.run_id)
     await write_artifact(
         run_dir,
@@ -869,7 +903,7 @@ async def prepare(
     filename = file.filename or "poster"
     content_type = file.content_type or "application/octet-stream"
 
-    record = await registry.create_run(mode=mode, draft_id=None)
+    record = await registry.create_run(mode=mode, draft_id=None, owner_email=_user_email)
     run_id = record.run_id
     run_dir = await ensure_run_dir_async(run_id)
     await write_artifact(
@@ -917,26 +951,6 @@ async def prepare(
             if agentic_result.session_id:
                 await registry.update(run_id, session_id=agentic_result.session_id)
             await append_event(run_dir, {"type": "agentic_inputs_ready"})
-        except (PiAgentTimeoutError, PiAgentError) as exc:
-            error_message = f"Agentic input generation failed: {exc}"
-            await registry.update(run_id, status="failed", error_message=error_message)
-            await append_event(
-                run_dir,
-                {"type": "agentic_inputs_failed", "payload": {"error": error_message}},
-            )
-            await append_event(
-                run_dir, {"type": "prepare_failed", "payload": {"error": error_message}}
-            )
-            return PrepareResponse(
-                run_id=run_id,
-                status="failed",
-                duplicate_of=None,
-                prepared_bundle=None,
-                prepared_bundle_summary=None,
-                staged_media_path=None,
-                warnings=[],
-                error_message=error_message,
-            )
         except Exception as exc:
             error_message = f"Agentic input generation failed: {exc}"
             await registry.update(run_id, status="failed", error_message=error_message)
@@ -1136,6 +1150,8 @@ async def get_run_status(
     record = await registry.get(str(run_id))
     if not record:
         raise HTTPException(status_code=404, detail="Run not found")
+    if record.owner_email != _user_email:
+        raise HTTPException(status_code=403, detail="Run access forbidden")
     draft_status = None
     draft_metadata = None
     if record.draft_id:
@@ -1148,6 +1164,7 @@ async def get_run_status(
         events = await read_events(Path(record.run_dir))
         progress = _compute_progress(record.status, events)
     payload = record.to_dict()
+    payload.pop("owner_email", None)
     payload["progress"] = progress if progress is not None else _compute_progress(record.status, [])
     payload["draft_status"] = draft_status
     payload["draft_metadata"] = draft_metadata
@@ -1165,6 +1182,8 @@ async def stream_events(
     record = await registry.get(str(run_id))
     if not record or not record.run_dir:
         raise HTTPException(status_code=404, detail="Run not found")
+    if record.owner_email != _user_email:
+        raise HTTPException(status_code=403, detail="Run access forbidden")
 
     async def event_stream() -> Any:
         last_status: str | None = None
@@ -1209,7 +1228,7 @@ async def stream_events(
                 yield f"data: {payload}\n\n"
                 last_status = current.status
             if (
-                current.status in {"compiled", "failed"}
+                current.status in {"compiled", "failed", "duplicate", "rejected"}
                 and sent_events >= len(events)
                 and sent_pi_events >= len(pi_events)
             ):
@@ -1238,6 +1257,9 @@ async def stream_events_ws(
 
     record = await registry.get(str(run_id))
     if not record or not record.run_dir:
+        await websocket.close(code=1008)
+        return
+    if record.owner_email != user_email:
         await websocket.close(code=1008)
         return
 
@@ -1305,7 +1327,7 @@ async def stream_events_ws(
                 )
                 last_status = current.status
             if (
-                current.status in {"compiled", "failed"}
+                current.status in {"compiled", "failed", "duplicate", "rejected"}
                 and sent_events >= len(events)
                 and sent_pi_events >= len(pi_events)
             ):
@@ -1331,6 +1353,8 @@ async def download_debug_bundle(
     record = await registry.get(str(run_id))
     if not record or not record.run_dir:
         raise HTTPException(status_code=404, detail="Run not found")
+    if record.owner_email != _user_email:
+        raise HTTPException(status_code=403, detail="Run access forbidden")
     bundle_bytes = await asyncio.to_thread(build_debug_bundle, Path(record.run_dir))
     headers = {"Content-Disposition": f'attachment; filename="agentic-run-{run_id}.zip"'}
     return StreamingResponse(

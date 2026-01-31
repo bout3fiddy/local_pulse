@@ -3,7 +3,7 @@ importScripts('shared.js');
 const AUTH_STORAGE_KEY = 'lpAuth';
 const RUNS_STORAGE_KEY = 'lpRuns';
 const MAX_RUNS = 20;
-const FINAL_RUN_STATUSES = ['compiled', 'failed', 'missing'];
+const FINAL_RUN_STATUSES = ['compiled', 'failed', 'duplicate', 'rejected', 'missing'];
 const AUTH_POLL_ATTEMPTS = 20;
 const AUTH_POLL_INTERVAL_MS = 1000;
 const PROGRESS_BY_STATUS = {
@@ -11,6 +11,8 @@ const PROGRESS_BY_STATUS = {
   processing: 20,
   compiling: 70,
   compiled: 100,
+  duplicate: 100,
+  rejected: 100,
   failed: 100,
   missing: 100,
 };
