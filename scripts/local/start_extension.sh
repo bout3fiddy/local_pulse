@@ -28,7 +28,7 @@ echo "▶ Streaming pi agent logs from ${RUN_DIR}"
 "$PYTHON_BIN" "$LOG_STREAMER" --run-dir "$RUN_DIR" &
 STREAM_PID="$!"
 
-echo "▶ Starting agentic gateway API on http://127.0.0.1:8003"
+echo "▶ Starting agent service API on http://127.0.0.1:8003"
 
 cd "$ROOT_DIR"
 if [[ -d "${ROOT_DIR}/.venv" ]]; then
@@ -40,4 +40,4 @@ if [[ -d "${ROOT_DIR}/.venv" ]]; then
     rm -rf "${ROOT_DIR}/.venv"
   fi
 fi
-uv run uvicorn apps.agentic_gateway.main:app --reload --port 8003
+uv run uvicorn apps.agent.main:app --reload --port 8003

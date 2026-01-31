@@ -339,13 +339,13 @@ if ! kill -0 $ADMIN_API_PID 2>/dev/null; then
     exit 1
 fi
 
-echo -e "${CYAN}🧩 Starting agentic gateway (extension API)...${NC}"
+echo -e "${CYAN}🧩 Starting agent service (extension API)...${NC}"
 bash scripts/local/start_extension.sh 2>&1 | prefix_logs "AGENTIC" "$CYAN" &
 AGENTIC_PID=$!
 sleep 2
 
 if ! kill -0 $AGENTIC_PID 2>/dev/null; then
-    echo -e "${RED}❌ Agentic gateway failed to start${NC}"
+    echo -e "${RED}❌ Agent service failed to start${NC}"
     kill $MODEL_PID $INGESTION_PID $API_PID $ADMIN_API_PID 2>/dev/null || true
     exit 1
 fi
