@@ -1,6 +1,36 @@
-const TERMINAL_PI_EVENTS = new Set(['agent_end', 'turn_end']);
+type PiMessageContent = {
+  type?: string;
+  text?: string;
+  [key: string]: unknown;
+};
 
-function redactUserMessage(message) {
+type PiMessage = {
+  role?: string;
+  content?: PiMessageContent[];
+  [key: string]: unknown;
+};
+
+type PiEvent = {
+  type?: string;
+  id?: string;
+  message?: PiMessage;
+  messages?: PiMessage[];
+  [key: string]: unknown;
+};
+
+type NormalizedEvent = {
+  type: string;
+  sessionId?: string | null;
+  payload: PiEvent;
+};
+
+const TERMINAL_PI_EVENTS = new Set<string>(['agent_end', 'turn_end']);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function redactUserMessage(message: PiMessage | null | undefined): PiMessage | null | undefined {
   if (!message || message.role !== 'user') return message;
   return {
     ...message,
@@ -8,27 +38,26 @@ function redactUserMessage(message) {
   };
 }
 
-function sanitizeMessage(message) {
+function sanitizeMessage(message: PiMessage | null | undefined): PiMessage | null | undefined {
   if (!message) return message;
-  const redacted = redactUserMessage(message);
-  return redacted;
+  return redactUserMessage(message);
 }
 
-function sanitizeEventPayload(event) {
-  if (!event || typeof event !== 'object') return event;
-  const cloned = { ...event };
+function sanitizeEventPayload(event: unknown): PiEvent | null {
+  if (!isRecord(event)) return null;
+  const cloned = { ...event } as PiEvent;
   if (cloned.message?.content) {
     cloned.message = sanitizeMessage(cloned.message);
   }
   if (Array.isArray(cloned.messages)) {
-    cloned.messages = cloned.messages.map(sanitizeMessage);
+    cloned.messages = cloned.messages.map((entry) => sanitizeMessage(entry));
   }
   return cloned;
 }
 
-function normalizePiEvent(event) {
-  if (!event || typeof event !== 'object') return null;
+function normalizePiEvent(event: unknown): NormalizedEvent | null {
   const sanitized = sanitizeEventPayload(event);
+  if (!sanitized) return null;
   const eventType = sanitized.type;
   switch (eventType) {
     case 'session':
@@ -64,15 +93,15 @@ function normalizePiEvent(event) {
   }
 }
 
-function parsePiJsonl(input) {
+function parsePiJsonl(input: string): { sessionId: string | null; events: NormalizedEvent[] } {
   const lines = input.split(/\r?\n/).filter(Boolean);
-  const events = [];
-  let sessionId = null;
+  const events: NormalizedEvent[] = [];
+  let sessionId: string | null = null;
 
   for (const line of lines) {
-    let payload = null;
+    let payload: PiEvent | null = null;
     try {
-      payload = JSON.parse(line);
+      payload = JSON.parse(line) as PiEvent;
     } catch {
       continue;
     }

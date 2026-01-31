@@ -6,6 +6,42 @@ import { toolRegistry } from './tools/registry.js';
 import { normalizePiEvent } from './events/normalizer.js';
 import { applyEventToStatus } from './events/state_machine.js';
 
+type ToolResult = {
+  content: Array<{ type: 'text'; text: string }>;
+  details: unknown;
+};
+
+type Candidate = {
+  url?: string;
+  title?: string;
+  domain?: string;
+  score?: number;
+  evidence?: {
+    matched_fields?: string[];
+    score_components?: Record<string, unknown>;
+    confidence?: number;
+    low_confidence?: boolean;
+    notes?: string[];
+    highlights?: string[];
+  };
+  highlights?: string[];
+};
+
+type Trace = {
+  queries: Record<string, string[]>;
+  selected: {
+    event: Record<string, unknown> | null;
+    ticketing: Record<string, unknown> | null;
+    entities: Array<Record<string, unknown> | null>;
+  };
+  scrape_urls: string[];
+  evidence_highlights: string[];
+};
+
+type RunResult = {
+  status: string;
+};
+
 const repoRoot = process.env.LP_REPO_ROOT || process.cwd();
 const DEFAULT_PROVIDER = 'openrouter';
 const DEFAULT_MODEL = 'google/gemini-3-flash-preview';
@@ -14,7 +50,7 @@ const ALLOWED_THINKING = new Set(['off', 'minimal', 'low', 'medium', 'high', 'xh
 const LOG_PREFIX = 'STATUS:';
 const MAX_LOG_LINE_LENGTH = 400;
 
-function stringifyToolResult(result) {
+function stringifyToolResult(result: unknown): string {
   try {
     return JSON.stringify(result);
   } catch {
@@ -22,19 +58,19 @@ function stringifyToolResult(result) {
   }
 }
 
-export function formatToolResult(result) {
+export function formatToolResult(result: unknown): ToolResult {
   return {
     content: [{ type: 'text', text: stringifyToolResult(result) }],
     details: result ?? {},
   };
 }
 
-export function normalizeToolInput(input) {
+export function normalizeToolInput(input: unknown): unknown {
   if (typeof input !== 'string') {
     return input;
   }
   try {
-    const parsed = JSON.parse(input);
+    const parsed = JSON.parse(input) as Record<string, unknown>;
     if (parsed && typeof parsed === 'object') {
       return parsed;
     }
@@ -44,30 +80,24 @@ export function normalizeToolInput(input) {
   throw new Error('Tool arguments must be a JSON object.');
 }
 
-async function ensureRunDir(runId) {
+async function ensureRunDir(runId: string): Promise<string> {
   const runDir = join(repoRoot, '.agentic_runs', runId);
   await fs.mkdir(runDir, { recursive: true });
   return runDir;
 }
 
-async function loadSystemPrompt() {
-  const path = join(
-    repoRoot,
-    'apps',
-    'agent',
-    'prompts',
-    'agentic_input_instructions.txt'
-  );
+async function loadSystemPrompt(): Promise<string> {
+  const path = join(repoRoot, 'apps', 'agent', 'prompts', 'agentic_input_instructions.txt');
   return fs.readFile(path, 'utf-8');
 }
 
-function normalizeThinking(value) {
+function normalizeThinking(value: string | undefined | null): string {
   if (!value) return DEFAULT_THINKING;
   const lowered = String(value).toLowerCase();
   return ALLOWED_THINKING.has(lowered) ? lowered : DEFAULT_THINKING;
 }
 
-function extractHighlights(candidate) {
+function extractHighlights(candidate: Candidate | null | undefined): string[] {
   if (!candidate) return [];
   const evidence = candidate.evidence;
   if (evidence?.highlights?.length) {
@@ -79,7 +109,7 @@ function extractHighlights(candidate) {
   return [];
 }
 
-function candidateTrace(candidate) {
+function candidateTrace(candidate: Candidate | null | undefined): Record<string, unknown> | null {
   if (!candidate) return null;
   const evidence = candidate.evidence || {};
   return {
@@ -98,7 +128,13 @@ function candidateTrace(candidate) {
   };
 }
 
-async function runAgenticInput({ runId, userMessage }) {
+async function runAgenticInput({
+  runId,
+  userMessage,
+}: {
+  runId: string;
+  userMessage: string;
+}): Promise<RunResult> {
   if (!runId) {
     throw new Error('runId is required');
   }
@@ -126,19 +162,19 @@ async function runAgenticInput({ runId, userMessage }) {
     };
   }
 
-  const trace = {
+  const trace: Trace = {
     queries: { event: [], ticketing: [], entity: [] },
     selected: { event: null, ticketing: null, entities: [] },
     scrape_urls: [],
     evidence_highlights: [],
   };
-  let latestInputs = null;
+  let latestInputs: unknown = null;
   const normalizedPath = join(runDir, 'pi_events.jsonl');
   const logPath = join(runDir, 'pi_log.jsonl');
-  let writeChain = Promise.resolve();
+  let writeChain: Promise<void> = Promise.resolve();
   let logBuffer = '';
 
-  const recordTraceQuery = (candidateType, query) => {
+  const recordTraceQuery = (candidateType: string | null | undefined, query: string) => {
     const key = candidateType || 'event';
     if (!trace.queries[key]) {
       trace.queries[key] = [];
@@ -150,41 +186,45 @@ async function runAgenticInput({ runId, userMessage }) {
     name: tool.name,
     description: tool.description,
     parameters: tool.parameters,
-    execute: async (_toolCallId, input) => {
+    execute: async (_toolCallId: string, input: unknown) => {
       try {
-        const normalizedInput = normalizeToolInput(input);
+        const normalizedInput = normalizeToolInput(input) as Record<string, unknown>;
         if (tool.name === 'search_exa' && normalizedInput?.query) {
-          recordTraceQuery(normalizedInput.candidateType, normalizedInput.query);
+          recordTraceQuery(
+            normalizedInput.candidateType as string | null | undefined,
+            String(normalizedInput.query)
+          );
         }
         if (tool.name === 'scrape_websites' && Array.isArray(normalizedInput?.urls)) {
           trace.scrape_urls = Array.from(
-            new Set([...trace.scrape_urls, ...normalizedInput.urls])
+            new Set([...trace.scrape_urls, ...(normalizedInput.urls as string[])])
           );
         }
         const result = await tool.execute(normalizedInput);
         if (tool.name === 'build_inputs') {
           latestInputs = result;
           trace.selected = {
-            event: candidateTrace(normalizedInput?.eventCandidate ?? null),
-            ticketing: candidateTrace(normalizedInput?.ticketingCandidate ?? null),
-            entities: (normalizedInput?.entityCandidates || [])
+            event: candidateTrace((normalizedInput?.eventCandidate as Candidate) ?? null),
+            ticketing: candidateTrace((normalizedInput?.ticketingCandidate as Candidate) ?? null),
+            entities: ((normalizedInput?.entityCandidates as Candidate[]) || [])
               .map(candidateTrace)
               .filter(Boolean),
           };
           const highlights = [
-            extractHighlights(normalizedInput?.eventCandidate),
-            extractHighlights(normalizedInput?.ticketingCandidate),
-            ...(normalizedInput?.entityCandidates || []).map(extractHighlights),
+            extractHighlights((normalizedInput?.eventCandidate as Candidate) ?? null),
+            extractHighlights((normalizedInput?.ticketingCandidate as Candidate) ?? null),
+            ...(((normalizedInput?.entityCandidates as Candidate[]) || []).map(extractHighlights)),
           ].flat();
           trace.evidence_highlights = highlights.filter(Boolean).slice(0, 6);
         }
         return formatToolResult(result);
       } catch (error) {
-        const isValidation = error?.name === 'SchemaValidationError';
+        const typedError = error as Error | undefined;
+        const isValidation = typedError?.name === 'SchemaValidationError';
         const payload = {
           type: isValidation ? 'tool_validation_error' : 'tool_execution_error',
           tool: tool.name,
-          error: String(error),
+          error: String(typedError ?? error),
           timestamp: new Date().toISOString(),
         };
         writeChain = writeChain.then(() =>
@@ -194,12 +234,6 @@ async function runAgenticInput({ runId, userMessage }) {
       }
     },
   }));
-
-  const context = {
-    systemPrompt,
-    messages: [],
-    tools,
-  };
 
   const agent = new Agent({
     initialState: {
@@ -211,7 +245,7 @@ async function runAgenticInput({ runId, userMessage }) {
   });
 
   let status = 'queued';
-  const emitLogLine = (line) => {
+  const emitLogLine = (line: string) => {
     const trimmed = line.trim();
     if (!trimmed.startsWith(LOG_PREFIX)) {
       return;
@@ -239,7 +273,7 @@ async function runAgenticInput({ runId, userMessage }) {
     logBuffer = '';
   };
 
-  const handleLogDelta = (delta) => {
+  const handleLogDelta = (delta: unknown) => {
     if (typeof delta !== 'string' || !delta) return;
     logBuffer += delta;
     const parts = logBuffer.split(/\r?\n/);
@@ -249,9 +283,11 @@ async function runAgenticInput({ runId, userMessage }) {
     }
   };
 
-  const handleAssistantEvent = (normalized) => {
-    const messageEvent = normalized?.payload?.assistantMessageEvent;
-    if (!messageEvent || typeof messageEvent !== 'object') return;
+  const handleAssistantEvent = (normalized: Record<string, unknown> | null) => {
+    const messageEvent = normalized?.payload?.assistantMessageEvent as
+      | Record<string, unknown>
+      | undefined;
+    if (!messageEvent) return;
     if (messageEvent.type === 'text_delta') {
       handleLogDelta(messageEvent.delta);
     } else if (messageEvent.type === 'text_end') {
@@ -259,13 +295,13 @@ async function runAgenticInput({ runId, userMessage }) {
     }
   };
 
-  agent.subscribe((event) => {
+  agent.subscribe((event: unknown) => {
     const normalized = normalizePiEvent(event);
     if (!normalized) {
       return;
     }
     status = applyEventToStatus(status, normalized);
-    handleAssistantEvent(normalized);
+    handleAssistantEvent(normalized as Record<string, unknown>);
     const payload = {
       ...normalized,
       status,
@@ -290,11 +326,7 @@ async function runAgenticInput({ runId, userMessage }) {
   await writeChain;
 
   if (latestInputs) {
-    await fs.writeFile(
-      join(runDir, 'inputs.json'),
-      JSON.stringify(latestInputs, null, 2),
-      'utf-8'
-    );
+    await fs.writeFile(join(runDir, 'inputs.json'), JSON.stringify(latestInputs, null, 2), 'utf-8');
   }
   const hasTrace =
     trace.queries.event.length ||
@@ -302,7 +334,11 @@ async function runAgenticInput({ runId, userMessage }) {
     trace.queries.entity.length ||
     trace.scrape_urls.length;
   if (hasTrace) {
-    await fs.writeFile(join(runDir, 'agentic_trace.json'), JSON.stringify(trace, null, 2), 'utf-8');
+    await fs.writeFile(
+      join(runDir, 'agentic_trace.json'),
+      JSON.stringify(trace, null, 2),
+      'utf-8'
+    );
   }
 
   return { status };
@@ -313,6 +349,10 @@ export { runAgenticInput };
 if (process.argv[1] === new URL(import.meta.url).pathname) {
   const runId = process.env.RUN_ID;
   const message = process.env.USER_MESSAGE || 'Process the poster.';
+  if (!runId) {
+    console.error('RUN_ID is required');
+    process.exit(1);
+  }
   runAgenticInput({ runId, userMessage: message })
     .then((result) => {
       console.log(JSON.stringify(result));

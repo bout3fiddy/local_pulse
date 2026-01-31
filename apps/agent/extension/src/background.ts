@@ -1,4 +1,43 @@
-importScripts('shared.js');
+import { loadSettings } from './shared';
+
+type AuthState = {
+  accessToken?: string | null;
+  refreshToken?: string | null;
+  expiresAt?: number | null;
+  tokenType?: string | null;
+  userEmail?: string | null;
+  capturedAt?: string | null;
+};
+
+type PendingAuth = {
+  tabId: number;
+  origin: string;
+  startedAt: number;
+  polling?: boolean;
+  injected?: boolean;
+};
+
+type RunEntry = {
+  runId: string;
+  status: string;
+  mode: 'agentic' | 'manual';
+  draftId: string | null;
+  idempotencyHit?: boolean;
+  postUrl?: string | null;
+  createdAt?: string | null;
+  draftStatus?: string | null;
+  draftMetadata?: Record<string, unknown> | null;
+  progress?: number | null;
+  errorMessage?: string | null;
+};
+
+type IngestPayload = {
+  buffer?: ArrayBuffer;
+  contentType?: string;
+  filename?: string;
+  metadata?: Record<string, unknown>;
+  imageUrl?: string;
+};
 
 const AUTH_STORAGE_KEY = 'lpAuth';
 const RUNS_STORAGE_KEY = 'lpRuns';
@@ -6,7 +45,7 @@ const MAX_RUNS = 20;
 const FINAL_RUN_STATUSES = ['compiled', 'failed', 'duplicate', 'rejected', 'missing'];
 const AUTH_POLL_ATTEMPTS = 20;
 const AUTH_POLL_INTERVAL_MS = 1000;
-const PROGRESS_BY_STATUS = {
+const PROGRESS_BY_STATUS: Record<string, number> = {
   queued: 5,
   processing: 20,
   compiling: 70,
@@ -17,60 +56,72 @@ const PROGRESS_BY_STATUS = {
   missing: 100,
 };
 
-let pendingAuth = null;
+let pendingAuth: PendingAuth | null = null;
 
-function nowSeconds() {
+const sidePanelApi = chrome.sidePanel?.setPanelBehavior;
+if (sidePanelApi) {
+  sidePanelApi({ openPanelOnActionClick: true }).catch(() => {});
+}
+
+if (chrome.action?.onClicked && chrome.sidePanel?.open) {
+  chrome.action.onClicked.addListener((tab) => {
+    if (!tab?.windowId) return;
+    chrome.sidePanel.open({ windowId: tab.windowId }).catch(() => {});
+  });
+}
+
+function nowSeconds(): number {
   return Math.floor(Date.now() / 1000);
 }
 
-function delay(ms) {
+function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function withChrome(callback) {
+function withChrome<T>(callback: (resolve: (value: T) => void) => void): Promise<T> {
   return new Promise((resolve) => callback(resolve));
 }
 
-async function getAuthState() {
-  const data = await withChrome((resolve) => {
+async function getAuthState(): Promise<AuthState | null> {
+  const data = await withChrome<Record<string, AuthState | null>>((resolve) => {
     chrome.storage.local.get({ [AUTH_STORAGE_KEY]: null }, resolve);
   });
-  return data[AUTH_STORAGE_KEY];
+  return data[AUTH_STORAGE_KEY] || null;
 }
 
-async function setAuthState(authState) {
+async function setAuthState(authState: AuthState): Promise<void> {
   await withChrome((resolve) => {
     chrome.storage.local.set({ [AUTH_STORAGE_KEY]: authState }, resolve);
   });
 }
 
-async function clearAuthState() {
+async function clearAuthState(): Promise<void> {
   await withChrome((resolve) => {
     chrome.storage.local.remove(AUTH_STORAGE_KEY, resolve);
   });
 }
 
-async function getRuns() {
-  const data = await withChrome((resolve) => {
+async function getRuns(): Promise<RunEntry[]> {
+  const data = await withChrome<Record<string, RunEntry[]>>((resolve) => {
     chrome.storage.local.get({ [RUNS_STORAGE_KEY]: [] }, resolve);
   });
-  return data[RUNS_STORAGE_KEY];
+  return data[RUNS_STORAGE_KEY] || [];
 }
 
-async function setRuns(runs) {
+async function setRuns(runs: RunEntry[]): Promise<void> {
   await withChrome((resolve) => {
     chrome.storage.local.set({ [RUNS_STORAGE_KEY]: runs }, resolve);
   });
 }
 
-async function updateRun(nextRun) {
+async function updateRun(nextRun: RunEntry): Promise<void> {
   const runs = await getRuns();
   const updated = runs.filter((run) => run.runId !== nextRun.runId);
   updated.unshift(nextRun);
   await setRuns(updated.slice(0, MAX_RUNS));
 }
 
-async function updateRunFields(runId, updates) {
+async function updateRunFields(runId: string, updates: Partial<RunEntry>): Promise<void> {
   const runs = await getRuns();
   const updated = runs.map((run) => {
     if (run.runId !== runId) return run;
@@ -79,13 +130,13 @@ async function updateRunFields(runId, updates) {
   await setRuns(updated.slice(0, MAX_RUNS));
 }
 
-async function removeRun(runId) {
+async function removeRun(runId: string): Promise<void> {
   const runs = await getRuns();
   const updated = runs.filter((run) => run.runId !== runId);
   await setRuns(updated.slice(0, MAX_RUNS));
 }
 
-async function getAccessToken() {
+async function getAccessToken(): Promise<string | null> {
   const auth = await getAuthState();
   if (!auth || !auth.accessToken) {
     return null;
@@ -96,26 +147,46 @@ async function getAccessToken() {
   return auth.accessToken;
 }
 
-async function beginAuthFlow() {
+async function injectAuthBridge(tabId: number): Promise<void> {
+  if (!pendingAuth || pendingAuth.tabId !== tabId) return;
+  if (pendingAuth.injected) return;
+  try {
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      files: ['dist/auth-bridge.js'],
+    });
+    pendingAuth.injected = true;
+  } catch {
+    // Ignore injection failures; polling still attempts localStorage capture.
+  }
+}
+
+async function beginAuthFlow(): Promise<{ ok: boolean; error?: string }> {
   const settings = await loadSettings();
   const origin = settings.webAppOrigin;
   if (!origin) {
     return { ok: false, error: 'Missing web app origin' };
   }
 
-  const tab = await withChrome((resolve) => {
+  const tab = await withChrome<chrome.tabs.Tab>((resolve) => {
     chrome.tabs.create({ url: `${origin}/?extension_auth=1`, active: true }, resolve);
   });
+
+  if (!tab.id) {
+    return { ok: false, error: 'Unable to open auth tab' };
+  }
 
   pendingAuth = {
     tabId: tab.id,
     origin,
     startedAt: Date.now(),
+    injected: false,
   };
+  await injectAuthBridge(tab.id);
   return { ok: true };
 }
 
-async function extractSessionFromTab(tabId) {
+async function extractSessionFromTab(tabId: number): Promise<Record<string, unknown> | null> {
   try {
     const results = await chrome.scripting.executeScript({
       target: { tabId },
@@ -143,33 +214,37 @@ async function extractSessionFromTab(tabId) {
       },
     });
     if (!results || results.length === 0) return null;
-    return results[0].result ?? null;
+    return (results[0].result as Record<string, unknown>) ?? null;
   } catch {
     return null;
   }
 }
 
-async function handleAuthTabUpdate(tabId, tab) {
+async function handleAuthTabUpdate(tabId: number, tab: chrome.tabs.Tab): Promise<void> {
   if (!pendingAuth || tabId !== pendingAuth.tabId) return;
   if (!tab.url || !tab.url.startsWith(pendingAuth.origin)) return;
+  await injectAuthBridge(tabId);
   if (pendingAuth.polling) return;
   pendingAuth.polling = true;
   void pollForSession(tabId);
 }
 
-async function pollForSession(tabId) {
+async function pollForSession(tabId: number): Promise<void> {
   for (let attempt = 0; attempt < AUTH_POLL_ATTEMPTS; attempt += 1) {
     if (!pendingAuth || tabId !== pendingAuth.tabId) {
       return;
     }
     const session = await extractSessionFromTab(tabId);
     if (session && session.access_token) {
+      const accessToken = String(session.access_token);
       await setAuthState({
-        accessToken: session.access_token,
-        refreshToken: session.refresh_token || null,
-        expiresAt: session.expires_at || null,
-        tokenType: session.token_type || 'bearer',
-        userEmail: session.user?.email || null,
+        accessToken,
+        refreshToken: session.refresh_token ? String(session.refresh_token) : null,
+        expiresAt: session.expires_at ? Number(session.expires_at) : null,
+        tokenType: session.token_type ? String(session.token_type) : 'bearer',
+        userEmail: session.user && typeof session.user === 'object'
+          ? String((session.user as { email?: string }).email ?? '')
+          : null,
         capturedAt: new Date().toISOString(),
       });
       pendingAuth = null;
@@ -184,7 +259,7 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   void handleAuthTabUpdate(tabId, tab);
 });
 
-function buildDraftMetadata(metadata) {
+function buildDraftMetadata(metadata: Record<string, unknown> | null | undefined): Record<string, unknown> | null {
   if (!metadata) return null;
   const allowed = [
     'post_url',
@@ -195,7 +270,7 @@ function buildDraftMetadata(metadata) {
     'location_name',
     'location_url',
   ];
-  const result = {};
+  const result: Record<string, unknown> = {};
   allowed.forEach((key) => {
     if (metadata[key]) result[key] = metadata[key];
   });
@@ -208,10 +283,17 @@ function buildDraftMetadata(metadata) {
   return Object.keys(result).length ? result : null;
 }
 
-async function createDraftWithMedia({ file, metadata, token, webAppOrigin }) {
-  if (!file) {
-    throw new Error('Missing draft media');
-  }
+async function createDraftWithMedia({
+  file,
+  metadata,
+  token,
+  webAppOrigin,
+}: {
+  file: File;
+  metadata: Record<string, unknown> | null | undefined;
+  token: string;
+  webAppOrigin: string;
+}): Promise<string> {
   const draftResponse = await fetch(`${webAppOrigin}/api/drafts`, {
     method: 'POST',
     headers: {
@@ -227,7 +309,7 @@ async function createDraftWithMedia({ file, metadata, token, webAppOrigin }) {
   if (!draftResponse.ok) {
     throw new Error(`Draft creation failed (${draftResponse.status})`);
   }
-  const draftPayload = await draftResponse.json();
+  const draftPayload = (await draftResponse.json()) as { id?: string };
   const draftId = draftPayload.id;
   if (!draftId) {
     throw new Error('Draft creation missing id');
@@ -253,7 +335,7 @@ async function createDraftWithMedia({ file, metadata, token, webAppOrigin }) {
   return draftId;
 }
 
-async function ingestPoster(payload) {
+async function ingestPoster(payload: IngestPayload): Promise<Record<string, unknown>> {
   const settings = await loadSettings();
   const token = await getAccessToken();
   if (!token) {
@@ -286,7 +368,7 @@ async function ingestPoster(payload) {
   if (settings.ingestMode === 'manual') {
     try {
       const draftId = await createDraftWithMedia({
-        file,
+        file: file as File,
         metadata,
         token,
         webAppOrigin: settings.webAppOrigin,
@@ -310,11 +392,7 @@ async function ingestPoster(payload) {
     }
   }
 
-  if (!buffer) {
-    return { ok: false, error: 'Missing image data' };
-  }
-
-  if (!file) {
+  if (!buffer || !file) {
     return { ok: false, error: 'Missing image data' };
   }
   const formData = new FormData();
@@ -324,7 +402,7 @@ async function ingestPoster(payload) {
     formData.append('metadata', JSON.stringify(metadata));
   }
 
-  let response;
+  let response: Response;
   try {
     response = await fetch(`${settings.apiBaseUrl}/api/agentic/ingest`, {
       method: 'POST',
@@ -346,14 +424,20 @@ async function ingestPoster(payload) {
     return { ok: false, error: `Ingest failed (${response.status})`, detail };
   }
 
-  const data = await response.json();
-  const runEntry = {
+  const data = (await response.json()) as {
+    run_id: string;
+    status: string;
+    mode: 'agentic' | 'manual';
+    draft_id?: string | null;
+    idempotency_hit?: boolean;
+  };
+  const runEntry: RunEntry = {
     runId: data.run_id,
     status: data.status,
     mode: data.mode,
     draftId: data.draft_id ?? null,
     idempotencyHit: data.idempotency_hit ?? false,
-    postUrl: metadata?.post_url ?? null,
+    postUrl: metadata?.post_url as string | null,
     createdAt: new Date().toISOString(),
     draftStatus: null,
     draftMetadata: null,
@@ -363,7 +447,7 @@ async function ingestPoster(payload) {
   return { ok: true, run: runEntry };
 }
 
-async function refreshRuns() {
+async function refreshRuns(): Promise<Record<string, unknown>> {
   const settings = await loadSettings();
   const token = await getAccessToken();
   if (!token) {
@@ -399,34 +483,40 @@ async function refreshRuns() {
       if (!response.ok) {
         continue;
       }
-      const data = await response.json();
-      const nextRun = {
-        ...run,
-        status: data.status,
-        progress: data.progress ?? run.progress ?? null,
-        draftId: data.draft_id ?? run.draftId,
-        draftStatus: data.draft_status ?? null,
-        draftMetadata: data.draft_metadata ?? null,
-        errorMessage: data.error_message ?? null,
-        updatedAt: new Date().toISOString(),
+      const payload = (await response.json()) as {
+        status?: string;
+        progress?: number | null;
+        draft_status?: string | null;
+        draft_metadata?: Record<string, unknown> | null;
+        poster_id?: string | null;
+        error_message?: string | null;
       };
       const index = updated.findIndex((entry) => entry.runId === run.runId);
       if (index >= 0) {
-        updated[index] = nextRun;
+        updated[index] = {
+          ...run,
+          status: payload.status || run.status,
+          progress: payload.progress ?? run.progress,
+          draftStatus: payload.draft_status ?? run.draftStatus,
+          draftMetadata: payload.draft_metadata ?? run.draftMetadata,
+          posterId: payload.poster_id ?? (run as Record<string, unknown>).posterId,
+          errorMessage: payload.error_message ?? run.errorMessage,
+          updatedAt: new Date().toISOString(),
+        } as RunEntry & { posterId?: string | null };
       }
     } catch {
-      // Ignore refresh errors.
+      // Ignore failures; try next run.
     }
   }
 
   await setRuns(updated.slice(0, MAX_RUNS));
-  return { ok: true };
+  return { ok: true, runs: updated.slice(0, MAX_RUNS) };
 }
 
-async function deleteRun(payload) {
+async function deleteRun(payload: { runId?: string; deleteDraft?: boolean }): Promise<Record<string, unknown>> {
   const runId = payload?.runId;
   if (!runId) {
-    return { ok: false, error: 'Missing run id' };
+    return { ok: false, error: 'Missing runId' };
   }
   const deleteDraft = payload?.deleteDraft !== false;
   const runs = await getRuns();
@@ -473,11 +563,11 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       return false;
     }
     void setAuthState({
-      accessToken: session.access_token,
-      refreshToken: session.refresh_token || null,
-      expiresAt: session.expires_at || null,
-      tokenType: session.token_type || 'bearer',
-      userEmail: session.user?.email || null,
+      accessToken: String(session.access_token),
+      refreshToken: session.refresh_token ? String(session.refresh_token) : null,
+      expiresAt: session.expires_at ? Number(session.expires_at) : null,
+      tokenType: session.token_type ? String(session.token_type) : 'bearer',
+      userEmail: session.user?.email ? String(session.user.email) : null,
       capturedAt: new Date().toISOString(),
     }).then(() => sendResponse({ ok: true }));
     return true;

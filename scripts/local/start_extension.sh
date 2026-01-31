@@ -31,6 +31,17 @@ STREAM_PID="$!"
 echo "▶ Starting agent service API on http://127.0.0.1:8003"
 
 cd "$ROOT_DIR"
+if [[ "${LP_AGENT_RUNTIME_BUILD:-1}" != "0" ]]; then
+  if command -v bun >/dev/null 2>&1; then
+    if [[ -f "${ROOT_DIR}/apps/agent/runtime/package.json" ]]; then
+      echo "▶ Building agent runtime"
+      (cd "${ROOT_DIR}/apps/agent/runtime" && bun run build)
+    fi
+  else
+    echo "⚠️  Bun not found; skipping runtime build (ensure dist is up to date)."
+  fi
+fi
+
 if [[ -d "${ROOT_DIR}/.venv" ]]; then
   if [[ -L "${ROOT_DIR}/.venv/bin/python3" && ! -e "${ROOT_DIR}/.venv/bin/python3" ]]; then
     echo "⚠️  Removing stale .venv (broken python symlink)"

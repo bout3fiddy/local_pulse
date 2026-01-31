@@ -16,7 +16,7 @@ Primary entrypoint:
 ## Components
 
 - **Agent API service** (`apps/agent/main.py`) for extension ingestion.
-- **Runtime scaffold** (`apps/agent/runtime`) for pi-agent-core tools + event normalization.
+- **Runtime scaffold** (`apps/agent/runtime`) for pi-agent-core tools + event normalization (TypeScript → `dist/`).
 - **Search utilities** (`apps/agent/search`) for Exa search + evidence.
 - **Pipeline helpers** (`apps/agent/pipeline`) for input synthesis and scraping.
 - **Legacy CLI** (`apps/agent/cli.py`) for helper utilities (deprecated; use `/api/agentic/ingest`).
@@ -51,6 +51,14 @@ Optional:
 
 Non-secret defaults (region, result counts, livecrawl, etc.) live in
 `apps/agent/settings.py` to avoid env fatigue.
+
+## Runtime build
+
+```bash
+cd apps/agent/runtime
+bun install
+bun run build
+```
 
 ## Setup
 

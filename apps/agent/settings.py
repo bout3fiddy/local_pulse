@@ -48,7 +48,7 @@ class AgenticGatewaySettings(BaseSettings):
     )
     pi_agent_bin: str = Field(default="node", validation_alias="PI_AGENT_BIN")
     pi_agent_script: str = Field(
-        default="apps/agent/runtime/src/runner.js", validation_alias="PI_AGENT_SCRIPT"
+        default="apps/agent/runtime/dist/runner.js", validation_alias="PI_AGENT_SCRIPT"
     )
     ingest_rate_limit_per_minute: int = 12
     status_rate_limit_per_minute: int = 120

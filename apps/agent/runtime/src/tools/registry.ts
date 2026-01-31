@@ -6,6 +6,25 @@ import { join } from 'node:path';
 import { Type } from '@sinclair/typebox';
 import { Value } from '@sinclair/typebox/value';
 
+type ToolSchema = unknown;
+
+type ToolExecute = (args: unknown) => Promise<unknown>;
+
+type ToolDefinition = {
+  name: string;
+  description: string;
+  parameters: ToolSchema;
+  schema: ToolSchema;
+  execute: ToolExecute;
+};
+
+type ValueErrorLike = {
+  value: unknown;
+  schema?: { type?: string };
+  path?: string;
+  message?: string;
+};
+
 const repoRoot = process.env.LP_REPO_ROOT || process.cwd();
 const pythonBin = process.env.PYTHON_BIN || 'python';
 
@@ -61,7 +80,7 @@ const buildInputsSchemaJson = buildInputsSchema;
 const scrapeSchemaJson = scrapeSchema;
 const visionAnalyzeSchemaJson = visionAnalyzeSchema;
 
-function formatErrors(errors) {
+function formatErrors(errors: ValueErrorLike[]) {
   return errors.map((error) => {
     const received = Array.isArray(error.value)
       ? 'array'
@@ -78,8 +97,8 @@ function formatErrors(errors) {
   });
 }
 
-function parseWithSchema(schema, args) {
-  const errors = [...Value.Errors(schema, args)];
+function parseWithSchema<T>(schema: ToolSchema, args: T): T {
+  const errors = [...Value.Errors(schema as never, args)] as ValueErrorLike[];
   if (errors.length > 0) {
     const error = new Error(JSON.stringify(formatErrors(errors)));
     error.name = 'SchemaValidationError';
@@ -88,14 +107,14 @@ function parseWithSchema(schema, args) {
   return args;
 }
 
-async function writeTempJson(payload) {
+async function writeTempJson(payload: unknown): Promise<string> {
   const filename = `agentic-${randomUUID()}.json`;
   const filepath = join(tmpdir(), filename);
   await fs.writeFile(filepath, JSON.stringify(payload), 'utf-8');
   return filepath;
 }
 
-function runPythonCli(args) {
+function runPythonCli(args: string[]): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const child = spawn(pythonBin, ['-m', 'apps.agent.cli', ...args], {
       cwd: repoRoot,
@@ -127,8 +146,8 @@ function runPythonCli(args) {
   });
 }
 
-async function searchExa(args) {
-  const payload = parseWithSchema(searchSchema, args);
+async function searchExa(args: unknown): Promise<unknown> {
+  const payload = parseWithSchema(searchSchema, args as Record<string, unknown>);
   if (!payload.candidateType) {
     payload.candidateType = 'event';
   }
@@ -146,8 +165,8 @@ async function searchExa(args) {
   return runPythonCli(cliArgs);
 }
 
-async function rankCandidates(args) {
-  const payload = parseWithSchema(rankSchema, args);
+async function rankCandidates(args: unknown): Promise<unknown> {
+  const payload = parseWithSchema(rankSchema, args as Record<string, unknown>);
   if (!payload.candidateType) {
     payload.candidateType = 'event';
   }
@@ -165,8 +184,8 @@ async function rankCandidates(args) {
   return runPythonCli(cliArgs);
 }
 
-async function buildInputs(args) {
-  const payload = parseWithSchema(buildInputsSchema, args);
+async function buildInputs(args: unknown): Promise<unknown> {
+  const payload = parseWithSchema(buildInputsSchema, args as Record<string, unknown>);
   const contextPath = await writeTempJson(payload.context);
   const cliArgs = ['build-inputs', '--context', contextPath];
   if (payload.eventCandidate) {
@@ -181,8 +200,8 @@ async function buildInputs(args) {
   return runPythonCli(cliArgs);
 }
 
-async function scrapeWebsites(args) {
-  const payload = parseWithSchema(scrapeSchema, args);
+async function scrapeWebsites(args: unknown): Promise<unknown> {
+  const payload = parseWithSchema(scrapeSchema, args as Record<string, unknown>);
   const urlsPath = await writeTempJson(payload.urls);
   const cliArgs = ['scrape-websites', '--urls', urlsPath];
   if (payload.posterText) {
@@ -197,8 +216,8 @@ async function scrapeWebsites(args) {
   return runPythonCli(cliArgs);
 }
 
-async function runVisionAnalyze(args) {
-  const payload = parseWithSchema(visionAnalyzeSchema, args);
+async function runVisionAnalyze(args: unknown): Promise<unknown> {
+  const payload = parseWithSchema(visionAnalyzeSchema, args as Record<string, unknown>);
   const cliArgs = ['vision-analyze', '--image', payload.imagePath];
   if (payload.contextDoc) {
     cliArgs.push('--context-doc', payload.contextDoc);
@@ -227,7 +246,7 @@ async function runVisionAnalyze(args) {
   return runPythonCli(cliArgs);
 }
 
-export const toolRegistry = {
+export const toolRegistry: Record<string, ToolDefinition> = {
   search_exa: {
     name: 'search_exa',
     description: 'Search Exa and return candidate URLs with highlights.',
@@ -272,3 +291,5 @@ export const toolSchemas = {
   buildInputsSchema,
   visionAnalyzeSchema,
 };
+
+export type { ToolDefinition };

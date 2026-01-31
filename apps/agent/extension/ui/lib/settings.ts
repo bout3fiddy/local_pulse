@@ -1,21 +1,26 @@
-const DEFAULT_SETTINGS = {
+export type Settings = {
+  apiBaseUrl: string;
+  webAppOrigin: string;
+  ingestMode: 'agentic' | 'manual';
+  debugDomSnapshot: boolean;
+};
+
+export const DEFAULT_SETTINGS: Settings = {
   apiBaseUrl: 'http://localhost:8003',
   webAppOrigin: 'http://localhost:3000',
   ingestMode: 'agentic',
   debugDomSnapshot: false,
 };
 
-function normalizeOrigin(value) {
-  if (!value) return value;
+function normalizeOrigin(value: string): string {
   return value.trim().replace(/\/$/, '');
 }
 
-function normalizeApiBase(value) {
-  if (!value) return value;
+function normalizeApiBase(value: string): string {
   return value.trim().replace(/\/$/, '');
 }
 
-function loadSettings() {
+export function loadSettings(): Promise<Settings> {
   return new Promise((resolve) => {
     chrome.storage.sync.get(DEFAULT_SETTINGS, (items) => {
       resolve({
@@ -28,8 +33,8 @@ function loadSettings() {
   });
 }
 
-function saveSettings(settings) {
-  const payload = { ...settings };
+export function saveSettings(next: Partial<Settings>): Promise<void> {
+  const payload: Partial<Settings> = { ...next };
   if (typeof payload.apiBaseUrl === 'string') {
     payload.apiBaseUrl = normalizeApiBase(payload.apiBaseUrl);
   }

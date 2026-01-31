@@ -1,3 +1,29 @@
+type IngestResponse = {
+  ok?: boolean;
+  error?: string;
+  run?: { idempotencyHit?: boolean };
+  manualOpened?: boolean;
+};
+
+type ImagePayload = {
+  imageUrl: string;
+  filename: string;
+};
+
+type Metadata = {
+  post_url: string | null;
+  post_id: string | null;
+  account_handle: string | null;
+  account_url: string | null;
+  timestamp_iso: string | null;
+  location_name: string | null;
+  location_url: string | null;
+  caption_text: string | null;
+  hashtags: string[] | null;
+  mentions: string[] | null;
+  tagged_accounts: string[] | null;
+};
+
 const OVERLAY_CLASS = 'lp-overlay-root';
 const BUTTON_CLASS = 'lp-overlay-button';
 const STATUS_CLASS = 'lp-overlay-status';
@@ -5,7 +31,7 @@ const MIN_IMAGE_SIZE = 200;
 const MAX_SNAPSHOT_CHARS = 12000;
 const MAX_SNAPSHOTS = 5;
 
-let debugSettingPromise = null;
+let debugSettingPromise: Promise<boolean> | null = null;
 
 function getChromeApi() {
   return globalThis.chrome || null;
@@ -16,7 +42,7 @@ function getRuntimeApi() {
   if (chromeApi?.runtime?.sendMessage) {
     return chromeApi.runtime;
   }
-  const browserApi = globalThis.browser;
+  const browserApi = (globalThis as { browser?: typeof chrome }).browser;
   if (browserApi?.runtime?.sendMessage) {
     return browserApi.runtime;
   }
@@ -29,7 +55,7 @@ function getStorageArea() {
   return chromeApi.storage.sync || chromeApi.storage.local || null;
 }
 
-function loadDebugSetting() {
+function loadDebugSetting(): Promise<boolean> {
   if (!debugSettingPromise) {
     debugSettingPromise = new Promise((resolve) => {
       const storage = getStorageArea();
@@ -38,17 +64,17 @@ function loadDebugSetting() {
         return;
       }
       storage.get({ debugDomSnapshot: false }, (items) => {
-        resolve(Boolean(items?.debugDomSnapshot));
+        resolve(Boolean((items as { debugDomSnapshot?: boolean })?.debugDomSnapshot));
       });
     });
   }
   return debugSettingPromise;
 }
 
-function sanitizeSnapshot(article) {
-  const clone = article.cloneNode(true);
+function sanitizeSnapshot(article: HTMLElement): string {
+  const clone = article.cloneNode(true) as HTMLElement;
   const walker = document.createTreeWalker(clone, NodeFilter.SHOW_TEXT);
-  const textNodes = [];
+  const textNodes: Node[] = [];
   while (walker.nextNode()) {
     textNodes.push(walker.currentNode);
   }
@@ -67,7 +93,7 @@ function sanitizeSnapshot(article) {
   return `${html.slice(0, MAX_SNAPSHOT_CHARS)}…`;
 }
 
-function storeDomSnapshot(snapshot) {
+function storeDomSnapshot(snapshot: Record<string, unknown>): Promise<void> {
   return new Promise((resolve) => {
     const chromeApi = getChromeApi();
     if (!chromeApi?.storage?.local) {
@@ -75,14 +101,16 @@ function storeDomSnapshot(snapshot) {
       return;
     }
     chromeApi.storage.local.get({ domSnapshots: [] }, (items) => {
-      const existing = Array.isArray(items?.domSnapshots) ? items.domSnapshots : [];
+      const existing = Array.isArray((items as { domSnapshots?: unknown[] })?.domSnapshots)
+        ? (items as { domSnapshots?: unknown[] }).domSnapshots || []
+        : [];
       const nextSnapshots = [snapshot, ...existing].slice(0, MAX_SNAPSHOTS);
       chromeApi.storage.local.set({ domSnapshots: nextSnapshots }, () => resolve());
     });
   });
 }
 
-async function recordDomSnapshot(article, metadata) {
+async function recordDomSnapshot(article: HTMLElement, metadata: Metadata | null): Promise<void> {
   const enabled = await loadDebugSetting();
   if (!enabled) return;
   const snapshot = {
@@ -96,13 +124,13 @@ async function recordDomSnapshot(article, metadata) {
   await storeDomSnapshot(snapshot);
 }
 
-function isVisible(element) {
+function isVisible(element: HTMLElement | null): boolean {
   if (!element) return false;
   const rect = element.getBoundingClientRect();
   return rect.width >= MIN_IMAGE_SIZE && rect.height >= MIN_IMAGE_SIZE;
 }
 
-function findPrimaryImage(article) {
+function findPrimaryImage(article: HTMLElement): HTMLImageElement | null {
   const images = Array.from(article.querySelectorAll('img'));
   const candidates = images.filter((img) => {
     if (!img || !img.src) return false;
@@ -119,8 +147,8 @@ function findPrimaryImage(article) {
   });
 }
 
-function getOverlayContainer(imageEl) {
-  const container = imageEl.closest('div');
+function getOverlayContainer(imageEl: HTMLImageElement): HTMLElement | null {
+  const container = imageEl.closest('div') as HTMLElement | null;
   if (!container) return null;
   const style = window.getComputedStyle(container);
   if (style.position === 'static') {
@@ -129,12 +157,13 @@ function getOverlayContainer(imageEl) {
   return container;
 }
 
-function extractPostUrl(article) {
-  const link = article.querySelector('a[href*="/p/"]') || article.querySelector('a[href*="/reel/"]');
-  return link ? link.href : null;
+function extractPostUrl(article: HTMLElement): string | null {
+  const link =
+    article.querySelector('a[href*="/p/"]') || article.querySelector('a[href*="/reel/"]');
+  return link ? (link as HTMLAnchorElement).href : null;
 }
 
-function extractPostId(postUrl) {
+function extractPostId(postUrl: string | null): string | null {
   if (!postUrl) return null;
   try {
     const url = new URL(postUrl);
@@ -145,32 +174,32 @@ function extractPostId(postUrl) {
   }
 }
 
-function extractAccount(article) {
+function extractAccount(article: HTMLElement): { handle: string | null; url: string | null } {
   const header = article.querySelector('header');
   if (!header) return { handle: null, url: null };
   const link = Array.from(header.querySelectorAll('a')).find((anchor) => {
     if (!anchor.href) return false;
     const href = anchor.getAttribute('href') || '';
     return href.startsWith('/') && !href.includes('/p/') && !href.includes('/reel/');
-  });
+  }) as HTMLAnchorElement | undefined;
   if (!link) return { handle: null, url: null };
   const url = link.href;
   const handle = link.getAttribute('href')?.split('/').filter(Boolean)[0] || null;
   return { handle, url };
 }
 
-function expandCaption(article) {
+function expandCaption(article: HTMLElement): void {
   const moreButtons = Array.from(article.querySelectorAll('button, span'));
   const target = moreButtons.find((el) => {
     const text = el.textContent?.trim().toLowerCase();
     return text === 'more' || text === 'see more';
   });
   if (target) {
-    target.click();
+    (target as HTMLElement).click();
   }
 }
 
-function extractCaption(article) {
+function extractCaption(article: HTMLElement): string | null {
   const commentList = article.querySelector('ul');
   if (!commentList) return null;
   const firstItem = commentList.querySelector('li');
@@ -180,26 +209,29 @@ function extractCaption(article) {
   return text || null;
 }
 
-function extractHashtags(text) {
+function extractHashtags(text: string | null): string[] | null {
   if (!text) return null;
   const tags = Array.from(text.matchAll(/#([\p{L}\p{N}_]+)/gu)).map((match) => match[1]);
   return tags.length ? Array.from(new Set(tags)) : null;
 }
 
-function extractMentions(text) {
+function extractMentions(text: string | null): string[] | null {
   if (!text) return null;
   const tags = Array.from(text.matchAll(/@([\p{L}\p{N}._]+)/gu)).map((match) => match[1]);
   return tags.length ? Array.from(new Set(tags)) : null;
 }
 
-async function extractTaggedAccounts(article, accountHandle) {
+async function extractTaggedAccounts(
+  article: HTMLElement,
+  accountHandle: string | null
+): Promise<string[] | null> {
   const tagButton = Array.from(article.querySelectorAll('button')).find((button) => {
     const label = button.getAttribute('aria-label') || '';
     return label.toLowerCase().includes('tag');
   });
   if (tagButton) {
     try {
-      tagButton.click();
+      (tagButton as HTMLElement).click();
       await new Promise((resolve) => setTimeout(resolve, 250));
     } catch {
       // Ignore tag toggle failures.
@@ -215,14 +247,14 @@ async function extractTaggedAccounts(article, accountHandle) {
   return tags.length ? Array.from(new Set(tags)) : null;
 }
 
-async function extractMetadata(article) {
+async function extractMetadata(article: HTMLElement): Promise<Metadata> {
   expandCaption(article);
   const postUrl = extractPostUrl(article);
   const postId = extractPostId(postUrl);
   const { handle, url } = extractAccount(article);
   const timeEl = article.querySelector('time');
   const timestampIso = timeEl?.getAttribute('datetime') || null;
-  const locationLink = article.querySelector('a[href*="/locations/"]');
+  const locationLink = article.querySelector('a[href*="/locations/"]') as HTMLAnchorElement | null;
   const locationName = locationLink?.textContent?.trim() || null;
   const locationUrl = locationLink?.href || null;
   const captionText = extractCaption(article);
@@ -245,7 +277,7 @@ async function extractMetadata(article) {
   };
 }
 
-function fetchImagePayload(imageEl) {
+function fetchImagePayload(imageEl: HTMLImageElement | null): ImagePayload | null {
   if (!imageEl) return null;
   const src = imageEl.currentSrc || imageEl.src;
   if (!src) return null;
@@ -255,24 +287,25 @@ function fetchImagePayload(imageEl) {
   };
 }
 
-function sendMessage(message) {
+function sendMessage<T = unknown>(message: Record<string, unknown>): Promise<T> {
   return new Promise((resolve) => {
     const runtime = getRuntimeApi();
     if (!runtime) {
-      resolve({ ok: false, error: 'Extension runtime unavailable' });
+      resolve({ ok: false, error: 'Extension runtime unavailable' } as T);
       return;
     }
     runtime.sendMessage(message, (response) => {
       if (runtime.lastError) {
-        resolve({ ok: false, error: runtime.lastError.message });
+        resolve({ ok: false, error: runtime.lastError.message } as T);
         return;
       }
-      resolve(response);
+      resolve(response as T);
     });
   });
 }
 
-function setButtonState(button, state, label) {
+function setButtonState(button: HTMLButtonElement | null, state?: string, label?: string): void {
+  if (!button) return;
   if (state) {
     button.dataset.state = state;
   } else {
@@ -283,15 +316,22 @@ function setButtonState(button, state, label) {
   }
 }
 
-async function handleIngest(article, button) {
-  setButtonState(button, 'loading', 'Ingesting…');
-  button.disabled = true;
+async function handleIngest(
+  article: HTMLElement,
+  button?: HTMLButtonElement | null
+): Promise<IngestResponse> {
+  setButtonState(button || null, 'loading', 'Ingesting…');
+  if (button) {
+    button.disabled = true;
+  }
   const imageEl = findPrimaryImage(article);
-  const imagePayload = await fetchImagePayload(imageEl);
+  const imagePayload = fetchImagePayload(imageEl);
   if (!imagePayload) {
-    setButtonState(button, 'error', 'No image');
-    button.disabled = false;
-    return;
+    setButtonState(button || null, 'error', 'No image');
+    if (button) {
+      button.disabled = false;
+    }
+    return { ok: false, error: 'No image found' };
   }
   const metadata = await extractMetadata(article);
   await recordDomSnapshot(article, metadata);
@@ -299,7 +339,7 @@ async function handleIngest(article, button) {
     imagePayload.filename = `poster-${metadata.post_id}.jpg`;
   }
 
-  const response = await sendMessage({
+  const response = await sendMessage<IngestResponse>({
     type: 'ingest',
     payload: {
       ...imagePayload,
@@ -308,31 +348,38 @@ async function handleIngest(article, button) {
   });
 
   if (!response || !response.ok) {
-    const errorLabel = response?.error
-      ? response.error.slice(0, 24)
-      : 'Failed';
-    setButtonState(button, 'error', errorLabel);
-    button.disabled = false;
-    return;
+    const errorLabel = response?.error ? response.error.slice(0, 24) : 'Failed';
+    setButtonState(button || null, 'error', errorLabel);
+    if (button) {
+      button.disabled = false;
+    }
+    return response || { ok: false, error: errorLabel };
   }
 
   if (response.manualOpened) {
-    setButtonState(button, 'success', 'Opened');
-    button.disabled = false;
-    return;
+    setButtonState(button || null, 'success', 'Opened');
+    if (button) {
+      button.disabled = false;
+    }
+    return response;
   }
 
   if (response.run?.idempotencyHit) {
-    setButtonState(button, 'duplicate', 'Already ingested');
-    button.disabled = false;
-    return;
+    setButtonState(button || null, 'duplicate', 'Already ingested');
+    if (button) {
+      button.disabled = false;
+    }
+    return response;
   }
 
-  setButtonState(button, 'queued', 'Queued');
-  button.disabled = false;
+  setButtonState(button || null, 'queued', 'Queued');
+  if (button) {
+    button.disabled = false;
+  }
+  return response;
 }
 
-function createOverlay(article) {
+function createOverlay(article: HTMLElement): void {
   const imageEl = findPrimaryImage(article);
   if (!imageEl) return;
   const container = getOverlayContainer(imageEl);
@@ -361,14 +408,33 @@ function createOverlay(article) {
   });
 }
 
-function scanArticles() {
-  const articles = document.querySelectorAll('article');
+function createOverlays(): void {
+  const articles = Array.from(document.querySelectorAll('article')) as HTMLElement[];
   articles.forEach((article) => createOverlay(article));
 }
 
-const observer = new MutationObserver(() => {
-  window.requestAnimationFrame(scanArticles);
+function observeFeed(): void {
+  createOverlays();
+  const observer = new MutationObserver(() => {
+    createOverlays();
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+}
+
+async function ingestActivePost(): Promise<IngestResponse> {
+  const article = document.querySelector('article') as HTMLElement | null;
+  if (!article) {
+    return { ok: false, error: 'No post found on this page.' };
+  }
+  return handleIngest(article, null);
+}
+
+chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (message?.type === 'ingest:active') {
+    void ingestActivePost().then(sendResponse);
+    return true;
+  }
+  return false;
 });
 
-observer.observe(document.body, { childList: true, subtree: true });
-scanArticles();
+observeFeed();

@@ -181,6 +181,7 @@ Key behaviors:
 - Agent `/api/agentic/ingest` now auto-creates drafts via the frontend `/api/drafts` API when `draft_id` is missing and patches draft metadata with `poster_id` + `run_id` after upload.
 - Agent rate limits are enforced in-memory per user (`ingest_rate_limit_per_minute`, `status_rate_limit_per_minute`) via `apps/agent/api/rate_limiter.py`.
 - Chrome extension MVP lives in `apps/agent/extension/` (manifest + background/content/popup/options) and uses `/?upload=1&draftId=` deep-links to open the upload modal for review.
+- Extension popup/options UI is now SolidJS + Vite; build output lives in `apps/agent/extension/dist` and the manifest points there (`apps/agent/extension/vite.config.ts`).
 - Extension options include a dev-only DOM snapshot logging toggle; content script stores redacted HTML snapshots in `chrome.storage.local` for selector debugging.
 - Agent emits `artifact_written` events in `.agentic_runs/<run_id>/events.jsonl` whenever run artifacts are saved (ingest_request, search_candidates, inputs, etc.).
 - Agent scraping now prefers Exa contents only; OpenRouter-based scraping is disabled, and Spotify/SoundCloud enrichment is opt-in via explicit provider lists.
@@ -200,6 +201,9 @@ Key behaviors:
 - Agentic run events can also be streamed over websocket at `/api/agentic/runs/{run_id}/events/ws` (token query param supported).
 - Agent vision prompt/template helpers now re-export the static pipeline prompt builders (`apps/pipeline/enrichment/prompts`) to prevent drift.
 - Agent enrichment defaults include Spotify/SoundCloud when credentials exist; pass an allowlist to restrict providers.
+- Extension scripts now live in `apps/agent/extension/src` (TypeScript) and are built to `apps/agent/extension/dist`; the side panel UI is `dist/sidepanel.html`.
+- Agent runtime TypeScript is bundled via `bun run build` to `apps/agent/runtime/dist/runner.js` (default `PI_AGENT_SCRIPT`).
+- `scripts/local/start.sh` now auto-builds the agent runtime and starts watch builds for the extension (disable with `LP_AGENT_RUNTIME_BUILD=0` or `LP_EXTENSION_WATCH=0`).
 - Pulse Script verifier prompt guidance lives in `apps/agent/prompts/pulse_script_verifier_instructions.txt`.
 
 ## Admin analytics auth

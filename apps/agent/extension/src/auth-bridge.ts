@@ -1,4 +1,13 @@
-function extractSessionFromStorage() {
+type SupabaseSession = {
+  access_token?: string;
+  refresh_token?: string;
+  expires_at?: number;
+  token_type?: string;
+  user?: { email?: string };
+  currentSession?: SupabaseSession;
+};
+
+function extractSessionFromStorage(): SupabaseSession | null {
   const keys = Object.keys(localStorage || {});
   for (const key of keys) {
     if (!key.startsWith('sb-') || !key.endsWith('-auth-token')) {
@@ -7,7 +16,7 @@ function extractSessionFromStorage() {
     try {
       const raw = localStorage.getItem(key);
       if (!raw) continue;
-      const value = JSON.parse(raw);
+      const value = JSON.parse(raw) as SupabaseSession;
       if (value && value.access_token) {
         return value;
       }
@@ -21,12 +30,19 @@ function extractSessionFromStorage() {
   return null;
 }
 
-function hasExtensionAuthFlag() {
+function hasExtensionAuthFlag(): boolean {
   const params = new URLSearchParams(window.location.search);
   return params.get('extension_auth') === '1';
 }
 
-async function fetchBypassConfig() {
+async function fetchBypassConfig(): Promise<
+  | {
+      auth_bypass?: boolean;
+      auth_bypass_token?: string;
+      auth_bypass_user?: { id?: string; email?: string };
+    }
+  | null
+> {
   try {
     const response = await fetch(`${window.location.origin}/api/auth/config`, {
       credentials: 'same-origin',
@@ -34,7 +50,11 @@ async function fetchBypassConfig() {
     if (!response.ok) {
       return null;
     }
-    const payload = await response.json();
+    const payload = (await response.json()) as {
+      auth_bypass?: boolean;
+      auth_bypass_token?: string;
+      auth_bypass_user?: { id?: string; email?: string };
+    };
     if (!payload || !payload.auth_bypass || !payload.auth_bypass_token) {
       return null;
     }
@@ -44,7 +64,10 @@ async function fetchBypassConfig() {
   }
 }
 
-function captureBypassSession(config) {
+function captureBypassSession(config: {
+  auth_bypass_token?: string;
+  auth_bypass_user?: { id?: string; email?: string };
+}): boolean {
   if (!config || !config.auth_bypass_token) {
     return false;
   }
@@ -64,7 +87,7 @@ function captureBypassSession(config) {
   return true;
 }
 
-function captureSessionIfAvailable() {
+function captureSessionIfAvailable(): boolean {
   const session = extractSessionFromStorage();
   if (!session || !session.access_token) {
     return false;
@@ -73,7 +96,7 @@ function captureSessionIfAvailable() {
   return true;
 }
 
-function beginAuthCapture() {
+function beginAuthCapture(): void {
   if (!hasExtensionAuthFlag()) {
     return;
   }

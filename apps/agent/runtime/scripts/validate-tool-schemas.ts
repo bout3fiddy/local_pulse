@@ -1,13 +1,22 @@
 import { toolRegistry } from '../src/tools/registry.js';
 
-const invalid = [];
+type InvalidSchema = {
+  name: string;
+  schemaType: string;
+  looksLikeZod: boolean;
+};
+
+const invalid: InvalidSchema[] = [];
 
 for (const tool of Object.values(toolRegistry)) {
-  const schema = tool.schema;
+  const schema = tool.schema as unknown;
   const schemaType = typeof schema;
-  const isJsonSchema = schemaType === 'object' || schemaType === 'boolean';
   const looksLikeZod =
-    schemaType === 'object' && (typeof schema.safeParse === 'function' || schema._def);
+    schemaType === 'object' &&
+    schema !== null &&
+    (typeof (schema as { safeParse?: unknown }).safeParse === 'function' ||
+      Boolean((schema as { _def?: unknown })._def));
+  const isJsonSchema = schemaType === 'object' || schemaType === 'boolean';
 
   if (!isJsonSchema || looksLikeZod) {
     invalid.push({ name: tool.name, schemaType, looksLikeZod });

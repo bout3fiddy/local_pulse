@@ -169,6 +169,29 @@ ensure_bun_install() {
     fi
 }
 
+start_extension_build_watch() {
+    if [ "${LP_EXTENSION_WATCH:-1}" != "1" ]; then
+        return 0
+    fi
+
+    ensure_bun_install "apps/agent/extension" "agent extension"
+    echo -e "${MAGENTA}🧩 Watching extension builds...${NC}"
+    (cd "apps/agent/extension" && bun run build:ui -- --watch 2>&1 | prefix_logs "EXT-UI" "$MAGENTA") &
+    EXT_UI_PID=$!
+    (cd "apps/agent/extension" && bun run build:scripts -- --watch 2>&1 | prefix_logs "EXT-SCRIPTS" "$MAGENTA") &
+    EXT_SCRIPTS_PID=$!
+}
+
+build_agent_runtime() {
+    if [ "${LP_AGENT_RUNTIME_BUILD:-1}" != "1" ]; then
+        return 0
+    fi
+
+    ensure_bun_install "apps/agent/runtime" "agent runtime"
+    echo -e "${MAGENTA}🧩 Building agent runtime...${NC}"
+    (cd "apps/agent/runtime" && bun run build 2>&1 | prefix_logs "RUNTIME" "$MAGENTA")
+}
+
 check_docker() {
     if ! docker info &> /dev/null; then
         echo -e "${RED}❌ Docker is not running. Please start Docker Desktop.${NC}"
@@ -255,6 +278,8 @@ check_docker
 start_local_supabase
 ensure_storage_buckets
 get_local_supabase_env
+build_agent_runtime
+start_extension_build_watch
 
 echo -e "${CYAN}📋 Streaming Supabase error logs...${NC}"
 stream_supabase_logs
@@ -269,7 +294,7 @@ export ALLOW_LOCAL_URLS="true"  # Allow localhost URLs for local Supabase storag
 cleanup() {
     echo ""
     echo -e "${YELLOW}🛑 Stopping services...${NC}"
-    for pid in "$SPA_PID" "$ADMIN_SPA_PID" "$API_PID" "$ADMIN_API_PID" "$AGENTIC_PID" "$INGESTION_PID" "$MODEL_PID" "$SUPA_MONITOR_PID"; do
+    for pid in "$SPA_PID" "$ADMIN_SPA_PID" "$API_PID" "$ADMIN_API_PID" "$AGENTIC_PID" "$INGESTION_PID" "$MODEL_PID" "$SUPA_MONITOR_PID" "$EXT_UI_PID" "$EXT_SCRIPTS_PID" "$RUNTIME_BUILD_PID"; do
         if [ -n "${pid:-}" ]; then
             kill "$pid" 2>/dev/null || true
         fi
