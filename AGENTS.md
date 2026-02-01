@@ -179,6 +179,7 @@ Key behaviors:
 - Agentic run artifacts may include `invalid_urls.json` and `input_url_validation_failed` events when input URL validation drops unsafe URLs.
 - Run artifacts store **redacted** Instagram metadata (URLs + counts) rather than raw captions/mentions.
 - Agent `/api/agentic/ingest` now runs the agentic prepare/apply pipeline directly (no static ingestion/enrichment), auto-creates drafts via the frontend `/api/drafts` API when `draft_id` is missing, and updates draft status/metadata after apply.
+- `/api/agentic/ingest` (apps/agent/api/routes.py) always runs prepare_prepared_bundle then apply_prepared_bundle with no skip flag; `/api/agentic/prepare` + `/api/agentic/apply` expose the split flow, and the extension background posts to `/api/agentic/ingest` when ingestMode=agentic (default/enforced in sidepanel), so there is no UI toggle for manual apply yet.
 - Agent rate limits are enforced in-memory per user (`ingest_rate_limit_per_minute`, `status_rate_limit_per_minute`) via `apps/agent/api/rate_limiter.py`.
 - Chrome extension MVP lives in `apps/agent/extension/` (manifest + background/content/popup/options) and uses `/?upload=1&draftId=` deep-links to open the upload modal for review.
 - Extension popup/options UI is now SolidJS + Vite; build output lives in `apps/agent/extension/dist` and the manifest points there (`apps/agent/extension/vite.config.ts`).

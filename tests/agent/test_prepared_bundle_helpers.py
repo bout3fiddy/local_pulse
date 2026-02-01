@@ -238,6 +238,28 @@ def test_validate_script_url_provenance_flags_unknown_url() -> None:
     ) == ["https://unknown.example.com"]
 
 
+def test_validate_script_url_provenance_allows_user_provided_urls() -> None:
+    script = "https://www.instagram.com/littlekimchiproject/"
+    prepared_bundle = {
+        "evidence": {"sources": []},
+        "inputs": {
+            "user_provided_urls": [
+                "https://www.instagram.com/littlekimchiproject/",
+                "https://desering.org/",
+            ]
+        },
+    }
+    payload = {"vision_result": {}, "enriched_entities": [], "ingestion_metadata": {}}
+    assert (
+        _validate_script_url_provenance(
+            pulse_script=script,
+            prepared_bundle=prepared_bundle,
+            payload=payload,
+        )
+        == []
+    )
+
+
 @pytest.mark.asyncio
 async def test_apply_rejects_overrides_without_script(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "local_mode", True)

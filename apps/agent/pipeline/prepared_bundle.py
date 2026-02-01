@@ -747,10 +747,22 @@ def _collect_allowed_urls(
         ticketing_url = ingestion_metadata.get("ticketing_url")
         if isinstance(ticketing_url, str) and ticketing_url:
             allowed.add(_normalize_url(ticketing_url))
+        user_urls = ingestion_metadata.get("user_provided_urls")
+        if isinstance(user_urls, list):
+            for url in user_urls:
+                if isinstance(url, str) and url:
+                    allowed.add(_normalize_url(url))
 
-    bundle_ticketing = prepared_bundle.get("inputs", {}).get("ticketing_url")
-    if isinstance(bundle_ticketing, str) and bundle_ticketing:
-        allowed.add(_normalize_url(bundle_ticketing))
+    inputs = prepared_bundle.get("inputs", {})
+    if isinstance(inputs, dict):
+        bundle_ticketing = inputs.get("ticketing_url")
+        if isinstance(bundle_ticketing, str) and bundle_ticketing:
+            allowed.add(_normalize_url(bundle_ticketing))
+        bundle_user_urls = inputs.get("user_provided_urls")
+        if isinstance(bundle_user_urls, list):
+            for url in bundle_user_urls:
+                if isinstance(url, str) and url:
+                    allowed.add(_normalize_url(url))
 
     return allowed
 
