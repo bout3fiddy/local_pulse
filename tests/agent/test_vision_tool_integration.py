@@ -7,6 +7,7 @@ import pytest
 from dotenv import load_dotenv
 
 from apps.agent.pipeline.vision_tool import run_vision_analysis
+from apps.agent.settings import AgenticGatewaySettings
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_TEST_DIR = REPO_ROOT / "storage" / "posters" / "test"
@@ -34,6 +35,11 @@ async def test_agentic_vision_tool_with_local_image() -> None:
     if not image_path:
         pytest.skip(f"No test images found in {test_dir}")
 
+    settings = AgenticGatewaySettings(
+        pi_provider="openrouter",
+        pi_model=os.getenv("OPENROUTER_VISION_MODEL", "google/gemini-3-flash-preview"),
+    )
+
     result = await run_vision_analysis(
         image_path=str(image_path),
         context_doc="",
@@ -44,6 +50,7 @@ async def test_agentic_vision_tool_with_local_image() -> None:
         poster_id=None,
         run_id=None,
         stage="integration_test",
+        settings=settings,
     )
 
     assert result.success is True

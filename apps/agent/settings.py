@@ -40,8 +40,9 @@ class AgenticGatewaySettings(BaseSettings):
     openrouter_local_agent_key: str | None = Field(
         default=None, validation_alias="OPENROUTER_LOCAL_AGENT_KEY"
     )
-    pi_provider: str = Field(default="openrouter", validation_alias="PI_PROVIDER")
-    pi_model: str = Field(default="google/gemini-3-flash-preview", validation_alias="PI_MODEL")
+    codex_auth_path: str | None = Field(default="~/.codex", validation_alias="CODEX_AUTH_PATH")
+    pi_provider: str = Field(default="openai-codex", validation_alias="PI_PROVIDER")
+    pi_model: str = Field(default="gpt-5.2", validation_alias="PI_MODEL")
     pi_thinking_level: PiThinkingLevel = Field(default="low", validation_alias="PI_THINKING_LEVEL")
     pi_agent_timeout_seconds: float = Field(
         default=180.0, validation_alias="PI_AGENT_TIMEOUT_SECONDS"

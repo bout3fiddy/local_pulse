@@ -189,6 +189,7 @@ Key behaviors:
 - Agent run events stream via SSE at `/api/agentic/runs/{run_id}/events`, and the extension popup uses a fetch-based SSE client with auth headers to update progress.
 - Extension manual mode now creates a draft and uploads media via the frontend draft APIs before opening the upload modal (`/?upload=1&draftId=`).
 - Agentic ingest responses include `idempotency_hit` to allow extension UI to show “already ingested” status.
+- Agentic ingest rate limiting uses an in-memory `RateLimiter` keyed by user email (`ingest_rate_limit_per_minute` default 12/min), and `/api/agentic/ingest` reads uploads into memory before spawning `_run_ingest` via `asyncio.create_task` (parallel runs share the same process).
 - Debug bundles for run artifacts are available locally at `/api/agentic/runs/{run_id}/debug-bundle` (disabled in production).
 - Agent run status is tracked in-memory via `apps/agent/api/run_registry.py` and persisted for debugging in `.agentic_runs/<run_id>/`.
 - Agentic run triage: get `run_id` from `/api/agentic/ingest` response or extension; inspect `.agentic_runs/<run_id>/` (`events.jsonl`, `pi_events.jsonl`, `pi_log.jsonl`, `ingest_request.json`, `inputs.json`, `search_candidates.json`, `agentic_trace.json`, `prepared_bundle*.json`, `apply_result.json`, `run_metrics.json`, `invalid_urls.json`), and stream live events via `/api/agentic/runs/{run_id}/events` (SSE) or `/api/agentic/runs/{run_id}/events/ws`.
@@ -196,11 +197,11 @@ Key behaviors:
 - Agentic prepare stages media in storage (SupabaseStorageBackend) and now stores Supabase staging paths as `supabase://<bucket>/<object_key>` so apply downloads via the service role key without relying on public URLs; vision uses local temp files.
 - Agent runtime scaffold lives in `apps/agent/runtime` with a pi-agent-core tool registry that shells out to new CLI helpers (`search-exa`, `rank-candidates`, `build-inputs`).
 - Node-based agent runtime tests expect `apps/agent/runtime` dependencies installed via `bun install --frozen-lockfile` (bun.lock lives in that directory).
-- Pi agent runs against OpenRouter using `OPENROUTER_LOCAL_AGENT_KEY` (model `moonshotai/kimi-k2.5`) and requires a local pi-ai patch (`apps/agent/runtime/scripts/patch-pi-ai.js` via postinstall) to inject `reasoning_content` for tool calls.
+- Pi agent defaults to Codex (`PI_PROVIDER=openai-codex`, model `gpt-5.2`, thinking `low`) using `~/.codex/auth.json` (`CODEX_AUTH_PATH` override) and `tokens.access_token`. `PI_PROVIDER=openai` requires `OPENAI_API_KEY`; `PI_PROVIDER=openrouter` uses `OPENROUTER_LOCAL_AGENT_KEY`/`OPENROUTER_API_KEY`. The local pi-ai patch (`apps/agent/runtime/scripts/patch-pi-ai.js` via postinstall) is still required for tool-call reasoning content.
 - `/api/agentic/ingest` now invokes the pi agent runner via `apps/agent/pipeline/pi_orchestrator.py`, which writes `pi_events.jsonl` and `inputs.json` artifacts and streams pi events alongside run events.
 - Pi agent STATUS log lines are written to `.agentic_runs/<run_id>/pi_log.jsonl` and also appended as `agent_log_line` entries in `pi_events.jsonl`.
 - `scripts/local/start_extension.sh` starts the agent API and streams prettified pi logs from `.agentic_runs/*/pi_events.jsonl` using `scripts/local/stream_pi_logs.py`.
-- Agentic vision tool now lives in `apps/agent/pipeline/vision_tool.py` and calls OpenRouter directly using `OPENROUTER_LOCAL_AGENT_KEY` with the same model as the pi agent (`pi_model`) and the shared prompt template copied into `apps/agent/prompts/vision_prompt*.py`.
+- Agentic vision tool lives in `apps/agent/pipeline/vision_tool.py` and calls OpenRouter or OpenAI depending on `PI_PROVIDER`, using the same `pi_model` and shared prompt template copied into `apps/agent/prompts/vision_prompt*.py`.
 - Agentic vision integration test (`tests/agent/test_vision_tool_integration.py`) is gated by `RUN_AGENTIC_VISION_INTEGRATION=1` and `OPENROUTER_LOCAL_AGENT_KEY` (skips otherwise).
 - Agentic run events can also be streamed over websocket at `/api/agentic/runs/{run_id}/events/ws` (token query param supported).
 - Agent vision prompt/template helpers now re-export the static pipeline prompt builders (`apps/pipeline/enrichment/prompts`) to prevent drift.

@@ -44,6 +44,7 @@ async def test_run_pi_agent_writes_inputs(tmp_path: Path, monkeypatch: pytest.Mo
 
     settings = AgenticGatewaySettings(
         openrouter_local_agent_key="test-key",
+        pi_provider="openrouter",
         pi_agent_bin=sys.executable,
         pi_agent_script=str(stub_runner),
     )

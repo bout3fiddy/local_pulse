@@ -43,8 +43,8 @@ type RunResult = {
 };
 
 const repoRoot = process.env.LP_REPO_ROOT || process.cwd();
-const DEFAULT_PROVIDER = 'openrouter';
-const DEFAULT_MODEL = 'google/gemini-3-flash-preview';
+const DEFAULT_PROVIDER = 'openai-codex';
+const DEFAULT_MODEL = 'gpt-5.2';
 const DEFAULT_THINKING = 'low';
 const ALLOWED_THINKING = new Set(['off', 'minimal', 'low', 'medium', 'high', 'xhigh']);
 const LOG_PREFIX = 'STATUS:';
@@ -235,6 +235,14 @@ async function runAgenticInput({
     },
   }));
 
+  const codexToken = process.env.OPENAI_CODEX_ACCESS_TOKEN || process.env.CODEX_ACCESS_TOKEN;
+  const getApiKey = (providerName: string) => {
+    if (providerName === 'openai-codex') {
+      return codexToken || undefined;
+    }
+    return undefined;
+  };
+
   const agent = new Agent({
     initialState: {
       systemPrompt,
@@ -242,6 +250,7 @@ async function runAgenticInput({
       thinkingLevel,
       tools,
     },
+    getApiKey,
   });
 
   let status = 'queued';

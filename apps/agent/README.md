@@ -35,19 +35,30 @@ Primary entrypoint:
 - **Ingestion API** reachable at `settings.ingestion_api_url`.
 - **Supabase JWT** from the web app for authenticated uploads.
 - **EXA_API_KEY** for search (required).
-- **OPENROUTER_LOCAL_AGENT_KEY** for the pi agent runtime (required for agentic mode).
+- **PI_PROVIDER=openai-codex** (default): `~/.codex/auth.json` (or `CODEX_AUTH_PATH`) with
+  `tokens.access_token`.
+- **PI_PROVIDER=openai**: **OPENAI_API_KEY** (or `OPENAI_API_KEY` in `~/.codex/auth.json`).
+- **PI_PROVIDER=openrouter**: **OPENROUTER_LOCAL_AGENT_KEY** or **OPENROUTER_API_KEY**.
 
 ## Environment variables
 
 Required:
 - `EXA_API_KEY` — Exa Search + Contents (search input automation).
-- `OPENROUTER_LOCAL_AGENT_KEY` — OpenRouter key used by the pi agent runtime.
+
+Provider-specific:
+- `OPENAI_CODEX_ACCESS_TOKEN` (or `CODEX_ACCESS_TOKEN`) — optional override when
+  `PI_PROVIDER=openai-codex`.
+- `OPENROUTER_LOCAL_AGENT_KEY` or `OPENROUTER_API_KEY` — required when `PI_PROVIDER=openrouter`.
+- `OPENAI_API_KEY` — required when `PI_PROVIDER=openai`.
+- `CODEX_AUTH_PATH` — optional path to codex auth file or directory
+  (defaults to `~/.codex`, uses `~/.codex/auth.json` if a directory).
 
 Optional:
 - `ALLOW_LOCAL_URLS=true` — allow localhost/LAN URL scraping in local mode.
 - `PI_PROVIDER`, `PI_MODEL`, `PI_THINKING_LEVEL`, `PI_AGENT_BIN`, `PI_AGENT_SCRIPT`,
   `PI_AGENT_TIMEOUT_SECONDS` — override agent runtime defaults (defaults live in
   `apps/agent/settings.py`).
+  Example: `PI_PROVIDER=openai-codex`, `PI_MODEL=gpt-5.2`, `PI_THINKING_LEVEL=low`.
 
 Non-secret defaults (region, result counts, livecrawl, etc.) live in
 `apps/agent/settings.py` to avoid env fatigue.

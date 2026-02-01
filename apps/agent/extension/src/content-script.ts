@@ -335,6 +335,22 @@ function fetchImagePayload(mediaEl: MediaElement | null): ImagePayload | null {
   };
 }
 
+function normalizeRuntimeError(error: unknown): string {
+  const message =
+    error instanceof Error
+      ? error.message
+      : typeof error === 'object' && error && 'message' in error
+        ? String((error as { message?: unknown }).message)
+        : String(error);
+  if (message.includes('Extension context invalidated')) {
+    return 'Extension reloaded. Refresh the page.';
+  }
+  if (message.toLowerCase().includes('message port closed')) {
+    return 'Extension disconnected. Refresh the page.';
+  }
+  return message;
+}
+
 function sendMessage<T = unknown>(message: Record<string, unknown>): Promise<T> {
   return new Promise((resolve) => {
     const runtime = getRuntimeApi();
@@ -342,13 +358,17 @@ function sendMessage<T = unknown>(message: Record<string, unknown>): Promise<T> 
       resolve({ ok: false, error: 'Extension runtime unavailable' } as T);
       return;
     }
-    runtime.sendMessage(message, (response) => {
-      if (runtime.lastError) {
-        resolve({ ok: false, error: runtime.lastError.message } as T);
-        return;
-      }
-      resolve(response as T);
-    });
+    try {
+      runtime.sendMessage(message, (response) => {
+        if (runtime.lastError) {
+          resolve({ ok: false, error: normalizeRuntimeError(runtime.lastError) } as T);
+          return;
+        }
+        resolve(response as T);
+      });
+    } catch (error) {
+      resolve({ ok: false, error: normalizeRuntimeError(error) } as T);
+    }
   });
 }
 
@@ -372,59 +392,68 @@ async function handleIngest(
   if (button) {
     button.disabled = true;
   }
-  const mediaEl = findPrimaryMedia(article);
-  const imagePayload = fetchImagePayload(mediaEl);
-  if (!imagePayload) {
-    setButtonState(button || null, 'error', 'No image');
+  try {
+    const mediaEl = findPrimaryMedia(article);
+    const imagePayload = fetchImagePayload(mediaEl);
+    if (!imagePayload) {
+      setButtonState(button || null, 'error', 'No image');
+      if (button) {
+        button.disabled = false;
+      }
+      return { ok: false, error: 'No image found' };
+    }
+    const metadata = await extractMetadata(article);
+    await recordDomSnapshot(article, metadata);
+    if (metadata?.post_id) {
+      imagePayload.filename = `poster-${metadata.post_id}.jpg`;
+    }
+
+    const response = await sendMessage<IngestResponse>({
+      type: 'ingest',
+      payload: {
+        ...imagePayload,
+        metadata,
+      },
+    });
+
+    if (!response || !response.ok) {
+      const errorLabel = response?.error ? response.error.slice(0, 24) : 'Failed';
+      setButtonState(button || null, 'error', errorLabel);
+      if (button) {
+        button.disabled = false;
+      }
+      return response || { ok: false, error: errorLabel };
+    }
+
+    if (response.manualOpened) {
+      setButtonState(button || null, 'success', 'Opened');
+      if (button) {
+        button.disabled = false;
+      }
+      return response;
+    }
+
+    if (response.run?.idempotencyHit) {
+      setButtonState(button || null, 'duplicate', 'Already ingested');
+      if (button) {
+        button.disabled = false;
+      }
+      return response;
+    }
+
+    setButtonState(button || null, 'queued', 'Queued');
     if (button) {
       button.disabled = false;
     }
-    return { ok: false, error: 'No image found' };
-  }
-  const metadata = await extractMetadata(article);
-  await recordDomSnapshot(article, metadata);
-  if (metadata?.post_id) {
-    imagePayload.filename = `poster-${metadata.post_id}.jpg`;
-  }
-
-  const response = await sendMessage<IngestResponse>({
-    type: 'ingest',
-    payload: {
-      ...imagePayload,
-      metadata,
-    },
-  });
-
-  if (!response || !response.ok) {
-    const errorLabel = response?.error ? response.error.slice(0, 24) : 'Failed';
+    return response;
+  } catch (error) {
+    const errorLabel = normalizeRuntimeError(error).slice(0, 24) || 'Failed';
     setButtonState(button || null, 'error', errorLabel);
     if (button) {
       button.disabled = false;
     }
-    return response || { ok: false, error: errorLabel };
+    return { ok: false, error: errorLabel };
   }
-
-  if (response.manualOpened) {
-    setButtonState(button || null, 'success', 'Opened');
-    if (button) {
-      button.disabled = false;
-    }
-    return response;
-  }
-
-  if (response.run?.idempotencyHit) {
-    setButtonState(button || null, 'duplicate', 'Already ingested');
-    if (button) {
-      button.disabled = false;
-    }
-    return response;
-  }
-
-  setButtonState(button || null, 'queued', 'Queued');
-  if (button) {
-    button.disabled = false;
-  }
-  return response;
 }
 
 function createOverlay(article: HTMLElement): void {

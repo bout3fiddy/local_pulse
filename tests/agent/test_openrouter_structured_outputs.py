@@ -11,7 +11,7 @@ from apps.agent.prompts.vision_json_schema import (
     VISION_JSON_SCHEMA,
     VISION_JSON_SCHEMA_NAME,
 )
-from apps.agent.settings import get_agentic_settings
+from apps.agent.settings import AgenticGatewaySettings
 
 OPENROUTER_CHAT_URL = "https://openrouter.ai/api/v1/chat/completions"
 
@@ -24,7 +24,10 @@ async def test_openrouter_structured_outputs_manual() -> None:
     if os.getenv("RUN_OPENROUTER_STRUCTURED_OUTPUTS") != "1":
         pytest.skip("Set RUN_OPENROUTER_STRUCTURED_OUTPUTS=1 to run paid schema test.")
 
-    settings = get_agentic_settings()
+    settings = AgenticGatewaySettings(
+        pi_provider="openrouter",
+        pi_model=os.getenv("OPENROUTER_STRUCTURED_OUTPUTS_MODEL", "google/gemini-3-flash-preview"),
+    )
     if not settings.openrouter_local_agent_key:
         pytest.skip("OPENROUTER_LOCAL_AGENT_KEY not set.")
 

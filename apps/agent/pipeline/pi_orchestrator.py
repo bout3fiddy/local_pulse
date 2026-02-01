@@ -13,6 +13,11 @@ from typing import Any
 
 import aiofiles
 
+from apps.agent.auth import (
+    resolve_codex_credentials,
+    resolve_openai_api_key,
+    resolve_openrouter_api_key,
+)
 from apps.agent.search.overrides import SearchOverrides
 from apps.agent.settings import AgenticGatewaySettings, get_agentic_settings
 from apps.agent.util import run_artifacts
@@ -163,8 +168,33 @@ async def run_pi_agent(
         raise PiAgentError("Invalid run_id")
 
     resolved_settings = settings or get_agentic_settings()
-    if not resolved_settings.openrouter_local_agent_key:
-        raise PiAgentError("OPENROUTER_LOCAL_AGENT_KEY is required for agent runtime")
+    provider = resolved_settings.pi_provider
+    api_key: str | None
+    if provider == "openai-codex":
+        codex_credentials = await resolve_codex_credentials(resolved_settings)
+        if not codex_credentials:
+            raise PiAgentError(
+                "Codex access token is required for PI_PROVIDER=openai-codex. "
+                "Ensure ~/.codex/auth.json contains tokens.access_token or set "
+                "OPENAI_CODEX_ACCESS_TOKEN (CODEX_ACCESS_TOKEN)."
+            )
+        api_key = codex_credentials.access_token
+    elif provider == "openai":
+        api_key = await resolve_openai_api_key(resolved_settings)
+        if not api_key:
+            raise PiAgentError(
+                "OpenAI API key is required for PI_PROVIDER=openai. "
+                "Set OPENAI_API_KEY or provide OPENAI_API_KEY in ~/.codex/auth.json."
+            )
+    elif provider == "openrouter":
+        api_key = resolve_openrouter_api_key(resolved_settings)
+        if not api_key:
+            raise PiAgentError(
+                "OPENROUTER_LOCAL_AGENT_KEY or OPENROUTER_API_KEY "
+                "is required for PI_PROVIDER=openrouter."
+            )
+    else:
+        api_key = None
 
     run_dir = await ensure_run_dir_async(run_id)
     extension = _guess_extension(filename, content_type)
@@ -187,9 +217,12 @@ async def run_pi_agent(
     env["RUN_ID"] = run_id
     env["USER_MESSAGE"] = user_message
     env["LP_REPO_ROOT"] = str(run_artifacts.repo_root())
-    env["OPENROUTER_API_KEY"] = resolved_settings.openrouter_local_agent_key
-    if not env.get("OPENROUTER_API_KEY"):
-        env["OPENROUTER_API_KEY"] = resolved_settings.openrouter_local_agent_key
+    if provider == "openai-codex" and api_key:
+        env["OPENAI_CODEX_ACCESS_TOKEN"] = api_key
+    elif provider == "openai" and api_key:
+        env["OPENAI_API_KEY"] = api_key
+    elif provider == "openrouter" and api_key:
+        env["OPENROUTER_API_KEY"] = api_key
     env["PI_PROVIDER"] = resolved_settings.pi_provider
     env["PI_MODEL"] = resolved_settings.pi_model
     env["PI_THINKING_LEVEL"] = resolved_settings.pi_thinking_level
