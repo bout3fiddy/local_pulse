@@ -8,6 +8,7 @@ import hashlib
 import io
 import json
 import logging
+from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Annotated, Any
 from uuid import UUID
@@ -71,6 +72,7 @@ from apps.ingestion.api.requests import UploadRequest
 from apps.shared.constants import (
     MAX_URL_LENGTH,
 )
+from apps.shared.error_messages import AuthErrorMessages
 from apps.shared.http_client import async_http_client, handle_http_error
 from apps.shared.image_validator import MAX_IMAGE_SIZE
 from apps.shared.settings import settings
@@ -177,6 +179,21 @@ def _parse_optional_url(raw: str | None) -> tuple[str | None, str | None]:
         return validate_url_safe(value, allow_local_urls=False), None
     except URLValidationError:
         return None, value
+
+
+def _extract_quota_error(response: httpx.Response) -> str | None:
+    if response.status_code != httpx.codes.FORBIDDEN:
+        return None
+    try:
+        payload = response.json()
+    except ValueError:
+        return None
+    if not isinstance(payload, dict):
+        return None
+    detail = payload.get("detail")
+    if detail == AuthErrorMessages.UPLOAD_LIMIT_REACHED:
+        return detail
+    return None
 
 
 def _infer_media_type(file: UploadFile) -> str:
@@ -300,6 +317,56 @@ async def _read_pi_events(run_dir: Path) -> list[dict[str, Any]]:
             except json.JSONDecodeError:
                 continue
     return events
+
+
+async def _poll_run_events(
+    *,
+    registry: RunRegistry,
+    run_id: str,
+    run_dir: Path,
+) -> AsyncIterator[dict[str, Any]]:
+    last_status: str | None = None
+    sent_events = 0
+    sent_pi_events = 0
+    while True:
+        current = await registry.get(run_id)
+        if not current:
+            break
+        events = await read_events(run_dir)
+        pi_events = await _read_pi_events(run_dir)
+        if sent_events < len(events):
+            for event in events[sent_events:]:
+                sent_events += 1
+                yield {
+                    "type": "run_event",
+                    "run_id": current.run_id,
+                    "event": event,
+                    "progress": _compute_progress(current.status, events[:sent_events]),
+                }
+        if sent_pi_events < len(pi_events):
+            for event in pi_events[sent_pi_events:]:
+                sent_pi_events += 1
+                yield {
+                    "type": "pi_event",
+                    "run_id": current.run_id,
+                    "event": event,
+                    "progress": _compute_progress(current.status, events),
+                }
+        if current.status != last_status:
+            yield {
+                "type": "status",
+                "run_id": current.run_id,
+                "status": current.status,
+                "progress": _compute_progress(current.status, events),
+            }
+            last_status = current.status
+        if (
+            current.status in {"compiled", "failed", "duplicate", "rejected"}
+            and sent_events >= len(events)
+            and sent_pi_events >= len(pi_events)
+        ):
+            break
+        await asyncio.sleep(1)
 
 
 async def _fetch_draft_status(
@@ -1266,54 +1333,13 @@ async def stream_events(
         raise HTTPException(status_code=403, detail="Run access forbidden")
 
     async def event_stream() -> Any:
-        last_status: str | None = None
-        sent_events = 0
-        sent_pi_events = 0
         run_dir = Path(record.run_dir)
-        while True:
-            current = await registry.get(str(run_id))
-            if not current:
-                break
-            events = await read_events(run_dir)
-            pi_events = await _read_pi_events(run_dir)
-            if sent_events < len(events):
-                for event in events[sent_events:]:
-                    payload = {
-                        "type": "run_event",
-                        "run_id": current.run_id,
-                        "event": event,
-                        "progress": _compute_progress(current.status, events[: sent_events + 1]),
-                    }
-                    yield f"data: {json.dumps(payload)}\n\n"
-                sent_events = len(events)
-            if sent_pi_events < len(pi_events):
-                for event in pi_events[sent_pi_events:]:
-                    payload = {
-                        "type": "pi_event",
-                        "run_id": current.run_id,
-                        "event": event,
-                        "progress": _compute_progress(current.status, events),
-                    }
-                    yield f"data: {json.dumps(payload)}\n\n"
-                sent_pi_events = len(pi_events)
-            if current.status != last_status:
-                payload = json.dumps(
-                    {
-                        "type": "status",
-                        "run_id": current.run_id,
-                        "status": current.status,
-                        "progress": _compute_progress(current.status, events),
-                    }
-                )
-                yield f"data: {payload}\n\n"
-                last_status = current.status
-            if (
-                current.status in {"compiled", "failed", "duplicate", "rejected"}
-                and sent_events >= len(events)
-                and sent_pi_events >= len(pi_events)
-            ):
-                break
-            await asyncio.sleep(1)
+        async for payload in _poll_run_events(
+            registry=registry,
+            run_id=str(run_id),
+            run_dir=run_dir,
+        ):
+            yield f"data: {json.dumps(payload)}\n\n"
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")
 
@@ -1345,9 +1371,6 @@ async def stream_events_ws(
 
     await websocket.accept()
     run_dir = Path(record.run_dir)
-    sent_events = 0
-    sent_pi_events = 0
-    last_status: str | None = None
 
     async def receive_commands() -> None:
         while True:
@@ -1369,50 +1392,12 @@ async def stream_events_ws(
     command_task = asyncio.create_task(receive_commands())
 
     try:
-        while True:
-            current = await registry.get(str(run_id))
-            if not current:
-                break
-            events = await read_events(run_dir)
-            pi_events = await _read_pi_events(run_dir)
-            if sent_events < len(events):
-                for event in events[sent_events:]:
-                    payload = {
-                        "type": "run_event",
-                        "run_id": current.run_id,
-                        "event": event,
-                        "progress": _compute_progress(current.status, events[: sent_events + 1]),
-                    }
-                    await websocket.send_json(payload)
-                sent_events = len(events)
-            if sent_pi_events < len(pi_events):
-                for event in pi_events[sent_pi_events:]:
-                    await websocket.send_json(
-                        {
-                            "type": "pi_event",
-                            "run_id": current.run_id,
-                            "event": event,
-                            "progress": _compute_progress(current.status, events),
-                        }
-                    )
-                sent_pi_events = len(pi_events)
-            if current.status != last_status:
-                await websocket.send_json(
-                    {
-                        "type": "status",
-                        "run_id": current.run_id,
-                        "status": current.status,
-                        "progress": _compute_progress(current.status, events),
-                    }
-                )
-                last_status = current.status
-            if (
-                current.status in {"compiled", "failed", "duplicate", "rejected"}
-                and sent_events >= len(events)
-                and sent_pi_events >= len(pi_events)
-            ):
-                break
-            await asyncio.sleep(1)
+        async for payload in _poll_run_events(
+            registry=registry,
+            run_id=str(run_id),
+            run_dir=run_dir,
+        ):
+            await websocket.send_json(payload)
     finally:
         command_task.cancel()
         with contextlib.suppress(asyncio.CancelledError):

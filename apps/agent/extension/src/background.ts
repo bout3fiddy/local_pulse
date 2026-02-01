@@ -42,6 +42,9 @@ type IngestPayload = {
 const AUTH_STORAGE_KEY = 'lpAuth';
 const RUNS_STORAGE_KEY = 'lpRuns';
 const MAX_RUNS = 20;
+const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
+const ALLOWED_IMAGE_PROTOCOLS = new Set(['http:', 'https:']);
+const BLOCKED_HOST_SUFFIXES = ['.local', '.internal'];
 const FINAL_RUN_STATUSES = ['compiled', 'failed', 'duplicate', 'rejected', 'missing'];
 const AUTH_POLL_ATTEMPTS = 20;
 const AUTH_POLL_INTERVAL_MS = 1000;
@@ -80,6 +83,114 @@ function delay(ms: number): Promise<void> {
 
 function withChrome<T>(callback: (resolve: (value: T) => void) => void): Promise<T> {
   return new Promise((resolve) => callback(resolve));
+}
+
+function isIpv4(hostname: string): boolean {
+  const parts = hostname.split('.');
+  if (parts.length !== 4) return false;
+  return parts.every((part) => {
+    if (!/^\d+$/.test(part)) return false;
+    const value = Number(part);
+    return value >= 0 && value <= 255;
+  });
+}
+
+function isPrivateIpv4(hostname: string): boolean {
+  if (!isIpv4(hostname)) return false;
+  const [first, second] = hostname.split('.').map((part) => Number(part));
+  if (first === 10) return true;
+  if (first === 127) return true;
+  if (first === 0) return true;
+  if (first === 169 && second === 254) return true;
+  if (first === 192 && second === 168) return true;
+  if (first === 172 && second >= 16 && second <= 31) return true;
+  return false;
+}
+
+function isPrivateIpv6(hostname: string): boolean {
+  const lower = hostname.toLowerCase();
+  return (
+    lower === '::1' ||
+    lower.startsWith('fe80:') ||
+    lower.startsWith('fc') ||
+    lower.startsWith('fd')
+  );
+}
+
+function isPrivateHostname(hostname: string): boolean {
+  const lower = hostname.toLowerCase();
+  if (lower === 'localhost') return true;
+  if (BLOCKED_HOST_SUFFIXES.some((suffix) => lower.endsWith(suffix))) return true;
+  if (isPrivateIpv4(lower)) return true;
+  if (lower.includes(':') && isPrivateIpv6(lower)) return true;
+  return false;
+}
+
+function parseImageUrl(imageUrl: string): URL | null {
+  try {
+    const parsed = new URL(imageUrl);
+    if (!ALLOWED_IMAGE_PROTOCOLS.has(parsed.protocol)) return null;
+    if (isPrivateHostname(parsed.hostname)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+async function readResponseBuffer(response: Response, maxBytes: number): Promise<ArrayBuffer> {
+  const reader = response.body?.getReader();
+  if (!reader) {
+    const blob = await response.blob();
+    if (blob.size > maxBytes) {
+      throw new Error('Image too large');
+    }
+    return blob.arrayBuffer();
+  }
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (!value) continue;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      throw new Error('Image too large');
+    }
+    chunks.push(value);
+  }
+  const buffer = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    buffer.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return buffer.buffer;
+}
+
+async function fetchImageBuffer(
+  imageUrl: string
+): Promise<{ buffer: ArrayBuffer; contentType?: string } | null> {
+  const parsed = parseImageUrl(imageUrl);
+  if (!parsed) return null;
+  const response = await fetch(parsed.toString(), {
+    credentials: 'omit',
+    cache: 'no-store',
+    redirect: 'error',
+  });
+  if (!response.ok) {
+    return null;
+  }
+  const contentLength = response.headers.get('content-length');
+  if (contentLength) {
+    const length = Number(contentLength);
+    if (!Number.isNaN(length) && length > MAX_IMAGE_BYTES) {
+      throw new Error('Image too large');
+    }
+  }
+  const buffer = await readResponseBuffer(response, MAX_IMAGE_BYTES);
+  const contentType = response.headers.get('content-type')?.split(';')[0]?.trim() || undefined;
+  return { buffer, contentType };
 }
 
 async function getAuthState(): Promise<AuthState | null> {
@@ -344,11 +455,10 @@ async function ingestPoster(payload: IngestPayload): Promise<Record<string, unkn
 
   if (!buffer && imageUrl) {
     try {
-      const response = await fetch(imageUrl, { credentials: 'omit', cache: 'no-store' });
-      if (response.ok) {
-        const blob = await response.blob();
-        buffer = await blob.arrayBuffer();
-        contentType = blob.type || contentType || 'image/jpeg';
+      const fetched = await fetchImageBuffer(imageUrl);
+      if (fetched) {
+        buffer = fetched.buffer;
+        contentType = fetched.contentType || contentType || 'image/jpeg';
       }
     } catch {
       // Ignore fetch failures and fall through to missing image error.
