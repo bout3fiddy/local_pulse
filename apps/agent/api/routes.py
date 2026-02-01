@@ -369,6 +369,24 @@ async def _poll_run_events(
         await asyncio.sleep(1)
 
 
+async def _send_ws_events(
+    *,
+    websocket: WebSocket,
+    registry: RunRegistry,
+    run_id: str,
+    run_dir: Path,
+) -> None:
+    async for payload in _poll_run_events(
+        registry=registry,
+        run_id=run_id,
+        run_dir=run_dir,
+    ):
+        try:
+            await websocket.send_json(payload)
+        except (WebSocketDisconnect, RuntimeError):
+            break
+
+
 async def _fetch_draft_status(
     *,
     draft_id: str,
@@ -1392,12 +1410,12 @@ async def stream_events_ws(
     command_task = asyncio.create_task(receive_commands())
 
     try:
-        async for payload in _poll_run_events(
+        await _send_ws_events(
+            websocket=websocket,
             registry=registry,
             run_id=str(run_id),
             run_dir=run_dir,
-        ):
-            await websocket.send_json(payload)
+        )
     finally:
         command_task.cancel()
         with contextlib.suppress(asyncio.CancelledError):

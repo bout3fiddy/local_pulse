@@ -1,13 +1,20 @@
+import httpx
 import pytest
+from pathlib import Path
 
+from apps.agent.pipeline import prepared_bundle
 from apps.agent.pipeline.prepared_bundle import (
     PREPARED_BUNDLE_SCHEMA_VERSION,
+    _download_to_temp,
     _extract_script_urls,
-    _validate_media_items,
+    _provider_names,
     _resolve_primary_image_source,
+    _validate_media_items,
     _validate_script_url_provenance,
+    _validated_staged_media_path,
     apply_prepared_bundle,
 )
+from apps.pipeline.enrichment.protocols import EnrichmentProviderRegistry
 from apps.shared.settings import settings
 
 VALID_PULSE_SCRIPT = """# Jazz Night at TivoliVredenburg
@@ -25,6 +32,82 @@ Featuring:
 
 An evening of smooth jazz in the heart of Utrecht.
 """
+
+
+class DummyProvider:
+    def __init__(self, name: str) -> None:
+        self._name = name
+
+    @property
+    def provider_name(self) -> str:
+        return self._name
+
+    def can_enrich(self, entity_type: str) -> bool:
+        return True
+
+    async def enrich(self, entity: dict[str, str], **_: object) -> None:  # pragma: no cover - unused
+        return None
+
+    def get_extractor(self) -> None:  # pragma: no cover - unused
+        return None
+
+
+def test_provider_names_handles_registry() -> None:
+    registry = EnrichmentProviderRegistry()
+    registry.register(DummyProvider("spotify"))
+    registry.register(DummyProvider("soundcloud"))
+
+    assert _provider_names(registry) == ["soundcloud", "spotify"]
+    assert _provider_names(None) == []
+
+
+def test_validated_staged_media_path_allows_local_url_in_local_mode(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "local_mode", True)
+    monkeypatch.setattr(settings, "allow_local_urls", False)
+    monkeypatch.setattr(settings, "supabase_url", "http://127.0.0.1:54321")
+    monkeypatch.setattr(settings, "drafts_bucket_name", "drafts")
+    monkeypatch.setattr(settings, "supabase_storage_bucket", "drafts")
+
+    url = "http://127.0.0.1:54321/storage/v1/object/public/drafts/agentic/test.jpg"
+    assert (
+        _validated_staged_media_path(url, field_name="primary media path") == url
+    )
+
+
+@pytest.mark.asyncio
+async def test_download_to_temp_uses_supabase_service_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "supabase_url", "http://127.0.0.1:54321")
+    monkeypatch.setattr(settings, "supabase_secret_key", "secret")
+    monkeypatch.setattr(settings, "drafts_bucket_name", "drafts")
+    monkeypatch.setattr(settings, "supabase_storage_bucket", "drafts")
+
+    calls: list[tuple[str, dict[str, str] | None]] = []
+
+    class DummyClient:
+        async def __aenter__(self) -> "DummyClient":
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb) -> None:  # type: ignore[override]
+            return None
+
+        async def get(self, url: str, headers: dict[str, str] | None = None) -> httpx.Response:
+            calls.append((url, headers))
+            request = httpx.Request("GET", url)
+            return httpx.Response(200, request=request, content=b"ok")
+
+    monkeypatch.setattr(prepared_bundle.httpx, "AsyncClient", lambda timeout=30.0: DummyClient())
+
+    supabase_path = "supabase://drafts/agentic/test.jpg"
+    temp_path = await _download_to_temp(supabase_path, suffix=".jpg")
+
+    assert calls[0][0] == "http://127.0.0.1:54321/storage/v1/object/drafts/agentic/test.jpg"
+    assert calls[0][1] is not None
+    assert calls[0][1]["Authorization"] == "Bearer secret"
+    assert Path(temp_path).read_bytes() == b"ok"
 
 
 def test_resolve_primary_image_source_video_uses_preview(monkeypatch: pytest.MonkeyPatch) -> None:

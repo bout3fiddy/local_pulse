@@ -6,8 +6,9 @@ import json
 import sys
 from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
+from apps.agent.search.models import CandidateType
 from apps.agent.util.jsonio import (
     json_dumps,
     parse_optional_string_list,
@@ -364,12 +365,14 @@ def _normalize_candidates_payload(
     if not isinstance(candidates_payload, list):
         raise ValueError("Candidates payload must be a list")
     normalized: list[dict[str, Any]] = []
+    allowed_types = set(get_args(CandidateType))
     for item in candidates_payload:
         if item is None:
             continue
         if not isinstance(item, dict):
             raise ValueError("Candidate entries must be objects")
-        if not item.get("candidate_type"):
+        item_type = item.get("candidate_type")
+        if not item_type or item_type not in allowed_types:
             item = {**item, "candidate_type": candidate_type}
         normalized.append(item)
     return normalized

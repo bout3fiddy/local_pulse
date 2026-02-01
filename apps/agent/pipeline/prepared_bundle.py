@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 from uuid import uuid4
 
 import aiofiles
@@ -72,6 +72,7 @@ from apps.pipeline.enrichment.compiler.spotify_dedupe import (
 )
 from apps.pipeline.enrichment.config import COMPILER_TEMPERATURE, load_config
 from apps.pipeline.enrichment.enrichment.response_parser import ResponseParseError
+from apps.pipeline.enrichment.protocols import EnrichmentProviderRegistry
 from apps.pipeline.enrichment.repositories.base_repository import StatusUpdater
 from apps.pipeline.enrichment.repositories.compiler_repository import CompilerRepository
 from apps.pipeline.enrichment.repositories.event_repository import EventRepository
@@ -98,6 +99,7 @@ from apps.shared.image_validator import (
 )
 from apps.shared.locale_data import get_country_code
 from apps.shared.maps_url_builder import build_google_maps_url
+from apps.shared.path_utils import normalize_storage_key
 from apps.shared.settings import settings
 from apps.shared.url_validator import URLValidationError, validate_url_safe
 from apps.shared.video_validator import (
@@ -118,6 +120,7 @@ ALLOWED_SCRAPER_MODES = {SCRAPER_MODE_EXA, SCRAPER_MODE_LLM, SCRAPER_MODE_HYBRID
 MAX_VERIFIER_ATTEMPTS = 2
 URL_EXTRACT_PATTERN = re.compile(r"https?://[^\s)]+", re.IGNORECASE)
 TRAILING_URL_PUNCTUATION = ".,;:!?)\\\"]'>"
+SUPABASE_STAGED_PATH_PREFIX = "supabase://"
 
 
 @dataclass(frozen=True)
@@ -263,6 +266,48 @@ def _build_duplicate_info(match: DuplicateMatch | None, *, reason: str) -> dict[
         "reason": reason,
         "confidence": match.similarity,
     }
+
+
+def _provider_names(registry: EnrichmentProviderRegistry | None) -> list[str]:
+    if not registry:
+        return []
+    return sorted(
+        {
+            provider.provider_name
+            for provider in registry.get_all_providers()
+            if provider.provider_name
+        }
+    )
+
+
+def _allow_local_staging_urls() -> bool:
+    return settings.local_mode or settings.allow_local_urls
+
+
+def _allowed_supabase_buckets() -> set[str]:
+    return {
+        bucket_name
+        for bucket_name in (settings.drafts_bucket_name, settings.supabase_storage_bucket)
+        if bucket_name
+    }
+
+
+def _build_supabase_staged_path(bucket: str, object_path: str) -> str:
+    safe_path = normalize_storage_key(object_path)
+    return f"{SUPABASE_STAGED_PATH_PREFIX}{bucket}/{safe_path}"
+
+
+def _parse_supabase_staged_path(path: str) -> tuple[str, str]:
+    if not path.startswith(SUPABASE_STAGED_PATH_PREFIX):
+        raise ValueError("Supabase staged path missing supabase:// prefix")
+    remainder = path[len(SUPABASE_STAGED_PATH_PREFIX) :]
+    if not remainder or "/" not in remainder:
+        raise ValueError("Supabase staged path missing bucket or object key")
+    bucket, object_path = remainder.split("/", 1)
+    if not bucket:
+        raise ValueError("Supabase staged path bucket missing")
+    safe_path = normalize_storage_key(object_path)
+    return bucket, safe_path
 
 
 def _extract_required_fields(search_blob: dict[str, Any] | None) -> list[str]:
@@ -424,6 +469,14 @@ def _staging_backend() -> tuple[StorageBackendProtocol, str]:
 def _validate_staged_media_path(path: str) -> str:
     if not isinstance(path, str) or not path:
         raise ValueError("Staged media path missing")
+    if path.startswith(SUPABASE_STAGED_PATH_PREFIX):
+        try:
+            bucket, _object_path = _parse_supabase_staged_path(path)
+        except ValueError as exc:
+            raise ValueError("Supabase staged path invalid") from exc
+        if bucket not in _allowed_supabase_buckets():
+            raise ValueError("Supabase staged path bucket is not configured")
+        return path
     if path.startswith("gs://"):
         bucket = settings.gcs_bucket_name
         if bucket and path.startswith(f"gs://{bucket}/"):
@@ -432,23 +485,15 @@ def _validate_staged_media_path(path: str) -> str:
 
     if path.startswith("http://") or path.startswith("https://"):
         try:
-            validated = validate_url_safe(path, allow_local_urls=False)
+            validated = validate_url_safe(path, allow_local_urls=_allow_local_staging_urls())
         except URLValidationError as exc:
             raise ValueError("Staged media URL failed validation") from exc
         parsed = urlparse(validated)
         supabase_host = (
             urlparse(settings.supabase_url or "").netloc if settings.supabase_url else ""
         )
-        allowed_buckets = {
-            bucket
-            for bucket in (
-                settings.drafts_bucket_name,
-                settings.supabase_storage_bucket,
-            )
-            if bucket
-        }
         if supabase_host and parsed.netloc == supabase_host:
-            for bucket in allowed_buckets:
+            for bucket in _allowed_supabase_buckets():
                 if f"/storage/v1/object/public/{bucket}/" in parsed.path:
                     return validated
         if (
@@ -487,7 +532,31 @@ def _stage_key(prefix: str, run_id: str, suffix: str) -> str:
     return validate_destination_key(raw_key)
 
 
+def _is_supabase_backend(storage_backend: StorageBackendProtocol) -> bool:
+    try:
+        from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
+    except Exception:
+        return False
+    return isinstance(storage_backend, SupabaseStorageBackend)
+
+
+def _staged_storage_path(
+    storage_backend: StorageBackendProtocol,
+    *,
+    destination_key: str,
+    stored_path: str,
+) -> str:
+    if _is_supabase_backend(storage_backend):
+        bucket = getattr(storage_backend, "bucket_name", None)
+        if not bucket:
+            raise ValueError("Supabase storage backend missing bucket name")
+        return _build_supabase_staged_path(bucket, destination_key)
+    return stored_path
+
+
 async def _download_to_temp(path_or_url: str, *, suffix: str) -> str:
+    if path_or_url.startswith(SUPABASE_STAGED_PATH_PREFIX):
+        return await _download_supabase(path_or_url, suffix=suffix)
     if path_or_url.startswith("gs://"):
         return await _download_gcs(path_or_url, suffix=suffix)
     if path_or_url.startswith("http://") or path_or_url.startswith("https://"):
@@ -501,6 +570,28 @@ async def _download_to_temp(path_or_url: str, *, suffix: str) -> str:
 async def _download_http(url: str, *, suffix: str) -> str:
     async with httpx.AsyncClient(timeout=30.0) as client:
         response = await client.get(url)
+        response.raise_for_status()
+        content = response.content
+    temp_path = await _write_temp_file(suffix, content)
+    return temp_path
+
+
+async def _download_supabase(path_or_url: str, *, suffix: str) -> str:
+    bucket, object_path = _parse_supabase_staged_path(path_or_url)
+    if bucket not in _allowed_supabase_buckets():
+        raise ValueError("Supabase staged path bucket is not configured")
+    base_url = settings.supabase_url
+    secret_key = settings.supabase_secret_key
+    if not base_url or not secret_key:
+        raise ValueError("Supabase URL or secret key missing")
+    encoded_path = quote(object_path, safe="/")
+    url = f"{base_url.rstrip('/')}/storage/v1/object/{bucket}/{encoded_path}"
+    headers = {
+        "apikey": secret_key,
+        "Authorization": f"Bearer {secret_key}",
+    }
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        response = await client.get(url, headers=headers)
         response.raise_for_status()
         content = response.content
     temp_path = await _write_temp_file(suffix, content)
@@ -960,21 +1051,31 @@ async def prepare_prepared_bundle(
                     error_message="Transcoded video missing",
                 )
             video_key = _stage_key(prefix, run_id, ".mp4")
-            video_storage_path = await asyncio.to_thread(
+            stored_video_path = await asyncio.to_thread(
                 backend.store_file, transcoded_primary_path, video_key
             )
+            video_storage_path = _staged_storage_path(
+                backend,
+                destination_key=video_key,
+                stored_path=str(stored_video_path),
+            )
             preview_key = _stage_key(prefix, run_id, ".jpg")
-            preview_storage_path = await asyncio.to_thread(
+            stored_preview_path = await asyncio.to_thread(
                 backend.store_file,
                 poster_frame_path,
                 preview_key,  # type: ignore[arg-type]
+            )
+            preview_storage_path = _staged_storage_path(
+                backend,
+                destination_key=preview_key,
+                stored_path=str(stored_preview_path),
             )
 
             staged_items.append(
                 StagedMedia(
                     media_type="video",
-                    storage_path=str(video_storage_path),
-                    preview_path=str(preview_storage_path),
+                    storage_path=video_storage_path,
+                    preview_path=preview_storage_path,
                     sort_order=primary_media.sort_order,
                     is_primary=True,
                     width=video_metadata.get("width") if isinstance(video_metadata, dict) else None,
@@ -989,14 +1090,19 @@ async def prepare_prepared_bundle(
             )
         else:
             primary_key = _stage_key(prefix, run_id, embedding_source_suffix)
-            primary_storage_path = await asyncio.to_thread(
+            stored_primary_path = await asyncio.to_thread(
                 backend.store_file, temp_primary_path, primary_key
+            )
+            primary_storage_path = _staged_storage_path(
+                backend,
+                destination_key=primary_key,
+                stored_path=str(stored_primary_path),
             )
             width, height = _image_dimensions(primary_media.content)
             staged_items.append(
                 StagedMedia(
                     media_type="image",
-                    storage_path=str(primary_storage_path),
+                    storage_path=primary_storage_path,
                     preview_path=None,
                     sort_order=primary_media.sort_order,
                     is_primary=True,
@@ -1031,17 +1137,27 @@ async def prepare_prepared_bundle(
                     metadata_payload = await probe_video_metadata(transcoded_path)
                     video_key = _stage_key(prefix, run_id, ".mp4")
                     preview_key = _stage_key(prefix, run_id, ".jpg")
-                    video_storage_path = await asyncio.to_thread(
+                    stored_video_path = await asyncio.to_thread(
                         backend.store_file, transcoded_path, video_key
                     )
-                    preview_storage_path = await asyncio.to_thread(
+                    stored_preview_path = await asyncio.to_thread(
                         backend.store_file, poster_frame, preview_key
+                    )
+                    video_storage_path = _staged_storage_path(
+                        backend,
+                        destination_key=video_key,
+                        stored_path=str(stored_video_path),
+                    )
+                    preview_storage_path = _staged_storage_path(
+                        backend,
+                        destination_key=preview_key,
+                        stored_path=str(stored_preview_path),
                     )
                     staged_items.append(
                         StagedMedia(
                             media_type="video",
-                            storage_path=str(video_storage_path),
-                            preview_path=str(preview_storage_path),
+                            storage_path=video_storage_path,
+                            preview_path=preview_storage_path,
                             sort_order=media.sort_order,
                             is_primary=False,
                             width=metadata_payload.get("width")
@@ -1077,11 +1193,16 @@ async def prepare_prepared_bundle(
                 try:
                     img_key = _stage_key(prefix, run_id, Path(media.filename).suffix or ".jpg")
                     stored_path = await asyncio.to_thread(backend.store_file, temp_path, img_key)
+                    image_storage_path = _staged_storage_path(
+                        backend,
+                        destination_key=img_key,
+                        stored_path=str(stored_path),
+                    )
                     width, height = _image_dimensions(media.content)
                     staged_items.append(
                         StagedMedia(
                             media_type="image",
-                            storage_path=str(stored_path),
+                            storage_path=image_storage_path,
                             preview_path=None,
                             sort_order=media.sort_order,
                             is_primary=False,
@@ -1176,8 +1297,24 @@ async def prepare_prepared_bundle(
         )
 
     try:
+        vision_temp_path = await _write_temp_file(
+            embedding_source_suffix,
+            embedding_input_bytes,
+        )
+    except Exception as exc:
+        return PrepareResult(
+            status="failed",
+            prepared_bundle=None,
+            prepared_bundle_summary=None,
+            staged_media_path=staged_media_path,
+            duplicate_of=None,
+            warnings=warnings,
+            error_message=f"Failed to stage vision image: {exc}",
+        )
+
+    try:
         vision_analysis = await vision_processor.analyze(
-            image_path=staged_media_path,
+            image_path=vision_temp_path,
             context_doc=scrape_result.summary,
             location_hint=location_hint,
             extra_context=extra_context,
@@ -1207,6 +1344,8 @@ async def prepare_prepared_bundle(
             warnings=warnings,
             error_message=str(exc),
         )
+    finally:
+        await _remove_temp_file(vision_temp_path)
 
     if not vision_analysis.success or not vision_analysis.vision_result:
         return PrepareResult(
@@ -1538,7 +1677,7 @@ async def prepare_prepared_bundle(
                 "ranked_entities": top_entities,
                 "enriched_entities": enriched_entities,
                 "cache_stats": {"hits": cache_hits, "misses": cache_misses},
-                "providers": sorted({p.name for p in registry.providers}) if registry else [],
+                "providers": _provider_names(registry),
             },
             "compile": {
                 "compiled_pulse_script": cleaned_script,
