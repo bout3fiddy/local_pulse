@@ -62,18 +62,6 @@ const PROGRESS_BY_STATUS: Record<string, number> = {
 
 let pendingAuth: PendingAuth | null = null;
 
-const sidePanelApi = chrome.sidePanel?.setPanelBehavior;
-if (sidePanelApi) {
-  sidePanelApi({ openPanelOnActionClick: true }).catch(() => {});
-}
-
-if (chrome.action?.onClicked && chrome.sidePanel?.open) {
-  chrome.action.onClicked.addListener((tab) => {
-    if (!tab?.windowId) return;
-    chrome.sidePanel.open({ windowId: tab.windowId }).catch(() => {});
-  });
-}
-
 function nowSeconds(): number {
   return Math.floor(Date.now() / 1000);
 }
