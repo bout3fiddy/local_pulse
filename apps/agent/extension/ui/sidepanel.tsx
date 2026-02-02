@@ -17,7 +17,14 @@ import {
 } from './components/icons';
 
 type RunsResponse = { ok?: boolean; runs?: RunEntry[] };
-type AuthResponse = { ok?: boolean; auth?: AuthState | null; error?: string };
+type AuthResponse = { ok?: boolean; auth?: AuthState | null; warning?: string | null; error?: string };
+type BulkIngestResponse = {
+  ok?: boolean;
+  total?: number;
+  failed?: number;
+  errors?: string[];
+  error?: string;
+};
 
 type TraceTone = 'neutral' | 'info' | 'warn' | 'error' | 'success';
 type TraceKind = 'agent' | 'tool' | 'status' | 'error' | 'user' | 'system';
@@ -53,9 +60,9 @@ function makeId(): string {
   return `trace-${Math.random().toString(36).slice(2)}`;
 }
 
-async function fetchAuth(): Promise<AuthState | null> {
+async function fetchAuth(): Promise<{ auth: AuthState | null; warning: string | null }> {
   const response = (await sendMessage<AuthResponse>({ type: 'auth:get' })) || {};
-  return response.auth ?? null;
+  return { auth: response.auth ?? null, warning: response.warning ?? null };
 }
 
 async function fetchRuns(): Promise<RunEntry[]> {
@@ -230,7 +237,9 @@ function SidePanelApp() {
       loaded.ingestMode = 'agentic';
     }
     setSettings(loaded);
-    setAuth(await fetchAuth());
+    const authResult = await fetchAuth();
+    setAuth(authResult.auth);
+    setAuthMessage(authResult.warning);
     setRuns(await fetchRuns());
   };
 
@@ -246,7 +255,9 @@ function SidePanelApp() {
     setAuthMessage(null);
     if (auth()?.accessToken) {
       await sendMessage({ type: 'auth:clear' });
-      setAuth(await fetchAuth());
+      const authResult = await fetchAuth();
+      setAuth(authResult.auth);
+      setAuthMessage(authResult.warning);
       return;
     }
     const response = (await sendMessage<AuthResponse>({ type: 'auth:connect' })) || {};
@@ -298,6 +309,39 @@ function SidePanelApp() {
           return;
         }
         setIngestStatus('Ingest queued.');
+        void refreshRuns();
+      }
+    );
+  };
+
+  const handleIngestVisible = async () => {
+    setIngestStatus('Queueing visible posts…');
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab?.id) {
+      setIngestStatus('No active tab');
+      return;
+    }
+    chrome.tabs.sendMessage(
+      tab.id,
+      { type: 'ingest:visible' },
+      (response: BulkIngestResponse | undefined) => {
+        if (chrome.runtime.lastError) {
+          setIngestStatus('Unable to reach the page.');
+          return;
+        }
+        if (!response?.ok) {
+          const error = response?.error || response?.errors?.[0] || 'Ingest failed';
+          setIngestStatus(error);
+          return;
+        }
+        const total = response?.total ?? 0;
+        const failed = response?.failed ?? 0;
+        const successCount = Math.max(0, total - failed);
+        if (failed > 0) {
+          setIngestStatus(`Queued ${successCount}/${total} posts (failed ${failed}).`);
+        } else {
+          setIngestStatus(`Queued ${total} posts.`);
+        }
         void refreshRuns();
       }
     );
@@ -646,7 +690,7 @@ function SidePanelApp() {
           <section class="drawer-section">
             <div>
               <h3>Ingest</h3>
-              <p class="muted">Trigger ingest for the active Instagram post.</p>
+              <p class="muted">Trigger ingest for the active or visible Instagram posts.</p>
             </div>
             <Button
               variant="primary"
@@ -657,6 +701,16 @@ function SidePanelApp() {
             >
               <IconArrowUpTray class="icon" />
               Ingest active
+            </Button>
+            <Button
+              variant="outline"
+              size="md"
+              onClick={handleIngestVisible}
+              disabled={!auth()?.accessToken}
+              class="button-with-icon"
+            >
+              <IconArrowUpTray class="icon" />
+              Ingest visible
             </Button>
             <Show when={ingestStatus()}>
               <span class="muted">{ingestStatus()}</span>

@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 CandidateType = Literal["event", "ticketing", "entity"]
 
@@ -40,6 +40,36 @@ class SearchEvidence(BaseModel):
     low_confidence: bool = True
     notes: list[str] = Field(default_factory=list)
 
+    @field_validator("matched_fields", "highlights", "notes", mode="before")
+    @classmethod
+    def _normalize_list_fields(cls, value: Any) -> Any:
+        if value is None:
+            return []
+        if isinstance(value, str):
+            return [value]
+        return value
+
+    @field_validator("score_components", mode="before")
+    @classmethod
+    def _normalize_score_components(cls, value: Any) -> Any:
+        if value is None:
+            return {}
+        return value
+
+    @field_validator("confidence", mode="before")
+    @classmethod
+    def _normalize_confidence(cls, value: Any) -> Any:
+        if value is None:
+            return 0.0
+        return value
+
+    @field_validator("low_confidence", mode="before")
+    @classmethod
+    def _normalize_low_confidence(cls, value: Any) -> Any:
+        if value is None:
+            return True
+        return value
+
 
 class SearchCandidate(BaseModel):
     """Ranked candidate result."""
@@ -55,3 +85,19 @@ class SearchCandidate(BaseModel):
     score: float = 0.0
     evidence: SearchEvidence | None = None
     source: str | None = None
+
+    @field_validator("highlights", mode="before")
+    @classmethod
+    def _normalize_highlights(cls, value: Any) -> Any:
+        if value is None:
+            return []
+        if isinstance(value, str):
+            return [value]
+        return value
+
+    @field_validator("score", mode="before")
+    @classmethod
+    def _normalize_score(cls, value: float | int | str | None) -> float:
+        if value is None:
+            return 0.0
+        return float(value)

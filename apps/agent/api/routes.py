@@ -72,7 +72,6 @@ from apps.ingestion.api.requests import UploadRequest
 from apps.shared.constants import (
     MAX_URL_LENGTH,
 )
-from apps.shared.error_messages import AuthErrorMessages
 from apps.shared.http_client import async_http_client, handle_http_error
 from apps.shared.image_validator import MAX_IMAGE_SIZE
 from apps.shared.settings import settings
@@ -83,7 +82,47 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-async def _enforce_rate_limit(limiter: RateLimiter, *, key: str) -> None:
+INSTAGRAM_METADATA_KEYS = (
+    "post_url",
+    "account_handle",
+    "account_url",
+    "post_id",
+    "timestamp_iso",
+    "location_name",
+    "location_url",
+)
+
+_INGEST_TASKS: set[asyncio.Task[None]] = set()
+
+
+def _track_ingest_task(task: asyncio.Task[None]) -> None:
+    _INGEST_TASKS.add(task)
+
+    def _handle_task_done(completed: asyncio.Task[None]) -> None:
+        _INGEST_TASKS.discard(completed)
+        try:
+            completed.result()
+        except Exception as exc:
+            logger.exception("Ingest task failed", exc_info=exc)
+
+    task.add_done_callback(_handle_task_done)
+
+
+def _is_admin_user_email(email: str | None) -> bool:
+    normalized = str(email or "").lower().strip()
+    if not normalized:
+        return False
+    return normalized in settings.analytics_admin_emails
+
+
+async def _enforce_rate_limit(
+    limiter: RateLimiter,
+    *,
+    key: str,
+    is_admin: bool = False,
+) -> None:
+    if is_admin:
+        return
     retry_after = await limiter.check(key)
     if retry_after is None:
         return
@@ -179,21 +218,6 @@ def _parse_optional_url(raw: str | None) -> tuple[str | None, str | None]:
         return validate_url_safe(value, allow_local_urls=False), None
     except URLValidationError:
         return None, value
-
-
-def _extract_quota_error(response: httpx.Response) -> str | None:
-    if response.status_code != httpx.codes.FORBIDDEN:
-        return None
-    try:
-        payload = response.json()
-    except ValueError:
-        return None
-    if not isinstance(payload, dict):
-        return None
-    detail = payload.get("detail")
-    if detail == AuthErrorMessages.UPLOAD_LIMIT_REACHED:
-        return detail
-    return None
 
 
 def _infer_media_type(file: UploadFile) -> str:
@@ -417,15 +441,7 @@ def _build_draft_metadata(
         return payload
 
     instagram: dict[str, Any] = {}
-    for key in (
-        "post_url",
-        "account_handle",
-        "account_url",
-        "post_id",
-        "timestamp_iso",
-        "location_name",
-        "location_url",
-    ):
+    for key in INSTAGRAM_METADATA_KEYS:
         value = metadata.get(key)
         if value:
             instagram[key] = value
@@ -439,15 +455,7 @@ def _redact_metadata_for_artifacts(metadata: dict[str, Any] | None) -> dict[str,
     if not metadata:
         return None
     redacted: dict[str, Any] = {}
-    for key in (
-        "post_url",
-        "account_handle",
-        "account_url",
-        "post_id",
-        "timestamp_iso",
-        "location_name",
-        "location_url",
-    ):
+    for key in INSTAGRAM_METADATA_KEYS:
         value = metadata.get(key)
         if value:
             redacted[key] = value
@@ -530,6 +538,175 @@ async def _update_draft(
         raise
 
 
+def _build_prepare_event_payload(
+    result: PrepareResult,
+    warnings: list[str],
+) -> tuple[str, str, dict[str, Any] | None]:
+    status = (
+        result.status
+        if result.status in {"compiled", "duplicate", "rejected", "failed"}
+        else "failed"
+    )
+    event_type = {
+        "compiled": "prepare_compiled",
+        "duplicate": "prepare_duplicate",
+        "rejected": "prepare_rejected",
+        "failed": "prepare_failed",
+    }.get(status, "prepare_failed")
+    payload: dict[str, Any] = {}
+    if result.duplicate_of:
+        payload["duplicate_of"] = result.duplicate_of
+    if warnings:
+        payload["warnings"] = warnings
+    if result.error_message:
+        payload["error"] = result.error_message
+    return status, event_type, payload or None
+
+
+async def _handle_prepare_failure(
+    *,
+    registry: RunRegistry,
+    run_id: str,
+    status: str,
+    result: PrepareResult,
+    draft_id: str | None,
+    draft_metadata: dict[str, Any] | None,
+    authorization: str | None,
+) -> None:
+    poster_id = None
+    if isinstance(result.duplicate_of, dict):
+        poster_id = result.duplicate_of.get("poster_id")
+    error_message = result.error_message
+    if not error_message:
+        error_message = {
+            "duplicate": "Duplicate poster detected",
+            "rejected": "Content rejected",
+            "failed": "Prepare failed",
+        }.get(status, "Prepare failed")
+    await registry.update(
+        run_id,
+        status=status,
+        poster_id=poster_id,
+        error_message=error_message,
+    )
+    if not draft_id:
+        return
+    merged_metadata = dict(draft_metadata or {})
+    merged_metadata["run_id"] = run_id
+    if poster_id:
+        merged_metadata["poster_id"] = poster_id
+    if result.duplicate_of:
+        merged_metadata["duplicate_of"] = result.duplicate_of
+    try:
+        await _update_draft(
+            draft_id=draft_id,
+            status="failed",
+            error_message=error_message,
+            metadata=merged_metadata,
+            authorization=authorization,
+        )
+    except Exception as exc:
+        logger.warning("Failed to update draft after prepare failure: %s", exc)
+
+
+async def _handle_apply_result(
+    *,
+    registry: RunRegistry,
+    run_id: str,
+    apply_result: ApplyResult,
+    run_dir: Path,
+    draft_id: str | None,
+    draft_metadata: dict[str, Any] | None,
+    prepared_bundle_summary: dict[str, Any] | None,
+    authorization: str | None,
+) -> None:
+    if apply_result.status == "applied":
+        await registry.update(
+            run_id,
+            status="compiled",
+            poster_id=apply_result.poster_id,
+        )
+        await append_event(run_dir, {"type": "apply_completed"})
+        if draft_id:
+            merged_metadata = dict(draft_metadata or {})
+            merged_metadata["run_id"] = run_id
+            if apply_result.poster_id:
+                merged_metadata["poster_id"] = apply_result.poster_id
+            if apply_result.event_url:
+                merged_metadata["event_url"] = apply_result.event_url
+            if prepared_bundle_summary:
+                merged_metadata.update(
+                    {
+                        "event_title": prepared_bundle_summary.get("title"),
+                        "venue_name": prepared_bundle_summary.get("venue_name"),
+                    }
+                )
+            try:
+                await _update_draft(
+                    draft_id=draft_id,
+                    status="ready",
+                    metadata=merged_metadata,
+                    authorization=authorization,
+                )
+                await append_event(
+                    run_dir, {"type": "draft_linked", "payload": {"draft_id": draft_id}}
+                )
+            except Exception as exc:
+                logger.warning("Failed to update draft after apply: %s", exc)
+        return
+
+    if apply_result.status == "duplicate_existing":
+        await registry.update(
+            run_id,
+            status="duplicate",
+            poster_id=apply_result.existing_poster_id,
+        )
+        await append_event(
+            run_dir,
+            {
+                "type": "apply_duplicate",
+                "payload": {"poster_id": apply_result.existing_poster_id},
+            },
+        )
+        if draft_id:
+            merged_metadata = dict(draft_metadata or {})
+            merged_metadata["run_id"] = run_id
+            if apply_result.existing_poster_id:
+                merged_metadata["poster_id"] = apply_result.existing_poster_id
+            if apply_result.event_url:
+                merged_metadata["event_url"] = apply_result.event_url
+            try:
+                await _update_draft(
+                    draft_id=draft_id,
+                    status="failed",
+                    error_message="Duplicate poster detected",
+                    metadata=merged_metadata,
+                    authorization=authorization,
+                )
+            except Exception as exc:
+                logger.warning("Failed to update draft after duplicate apply: %s", exc)
+        return
+
+    error_message = "Apply failed"
+    if apply_result.errors:
+        error_message = "; ".join([str(error) for error in apply_result.errors])
+    await registry.update(run_id, status="failed", error_message=error_message)
+    await append_event(
+        run_dir,
+        {"type": "apply_failed", "payload": {"errors": apply_result.errors}},
+    )
+    if draft_id:
+        try:
+            await _update_draft(
+                draft_id=draft_id,
+                status="failed",
+                error_message=error_message,
+                authorization=authorization,
+            )
+        except Exception as exc:
+            logger.warning("Failed to update draft after apply failure: %s", exc)
+
+
 async def _run_ingest(
     *,
     registry: RunRegistry,
@@ -560,12 +737,18 @@ async def _run_ingest(
         event_type: str,
         payload: dict[str, Any] | None = None,
     ) -> None:
-        await registry.update(run_id, status="failed", error_message=error_message)
+        try:
+            await registry.update(run_id, status="failed", error_message=error_message)
+        except Exception as exc:
+            logger.warning("Failed to update run status: %s", exc)
         if run_dir:
-            await append_event(
-                run_dir,
-                {"type": event_type, "payload": payload or {"error": error_message}},
-            )
+            try:
+                await append_event(
+                    run_dir,
+                    {"type": event_type, "payload": payload or {"error": error_message}},
+                )
+            except Exception as exc:
+                logger.warning("Failed to append failure event: %s", exc)
         if draft_id:
             try:
                 await _update_draft(
@@ -702,60 +885,19 @@ async def _run_ingest(
                 artifact_kind="prepared_bundle_summary",
             )
 
-        status = (
-            result.status
-            if result.status in {"compiled", "duplicate", "rejected", "failed"}
-            else "failed"
-        )
-        event_type = {
-            "compiled": "prepare_compiled",
-            "duplicate": "prepare_duplicate",
-            "rejected": "prepare_rejected",
-            "failed": "prepare_failed",
-        }.get(status, "prepare_failed")
-        payload: dict[str, Any] = {}
-        if result.duplicate_of:
-            payload["duplicate_of"] = result.duplicate_of
-        if warnings:
-            payload["warnings"] = warnings
-        if result.error_message:
-            payload["error"] = result.error_message
-        await append_event(run_dir, {"type": event_type, "payload": payload or None})
+        status, event_type, payload = _build_prepare_event_payload(result, warnings)
+        await append_event(run_dir, {"type": event_type, "payload": payload})
 
         if status != "compiled":
-            poster_id = None
-            if isinstance(result.duplicate_of, dict):
-                poster_id = result.duplicate_of.get("poster_id")
-            error_message = result.error_message
-            if not error_message:
-                error_message = {
-                    "duplicate": "Duplicate poster detected",
-                    "rejected": "Content rejected",
-                    "failed": "Prepare failed",
-                }.get(status, "Prepare failed")
-            await registry.update(
-                run_id,
+            await _handle_prepare_failure(
+                registry=registry,
+                run_id=run_id,
                 status=status,
-                poster_id=poster_id,
-                error_message=error_message,
+                result=result,
+                draft_id=draft_id,
+                draft_metadata=draft_metadata,
+                authorization=authorization,
             )
-            if draft_id:
-                merged_metadata = dict(draft_metadata or {})
-                merged_metadata["run_id"] = run_id
-                if poster_id:
-                    merged_metadata["poster_id"] = poster_id
-                if result.duplicate_of:
-                    merged_metadata["duplicate_of"] = result.duplicate_of
-                try:
-                    await _update_draft(
-                        draft_id=draft_id,
-                        status="failed",
-                        error_message=error_message,
-                        metadata=merged_metadata,
-                        authorization=authorization,
-                    )
-                except Exception as exc:
-                    logger.warning("Failed to update draft after prepare failure: %s", exc)
             return
 
         await registry.update(run_id, status="compiling")
@@ -771,88 +913,16 @@ async def _run_ingest(
             db_pool=db_pool,
         )
 
-        if apply_result.status == "applied":
-            await registry.update(
-                run_id,
-                status="compiled",
-                poster_id=apply_result.poster_id,
-            )
-            await append_event(run_dir, {"type": "apply_completed"})
-            if draft_id:
-                merged_metadata = dict(draft_metadata or {})
-                merged_metadata["run_id"] = run_id
-                if apply_result.poster_id:
-                    merged_metadata["poster_id"] = apply_result.poster_id
-                if apply_result.event_url:
-                    merged_metadata["event_url"] = apply_result.event_url
-                if result.prepared_bundle_summary:
-                    merged_metadata.update(
-                        {
-                            "event_title": result.prepared_bundle_summary.get("title"),
-                            "venue_name": result.prepared_bundle_summary.get("venue_name"),
-                        }
-                    )
-                try:
-                    await _update_draft(
-                        draft_id=draft_id,
-                        status="ready",
-                        metadata=merged_metadata,
-                        authorization=authorization,
-                    )
-                    await append_event(
-                        run_dir, {"type": "draft_linked", "payload": {"draft_id": draft_id}}
-                    )
-                except Exception as exc:
-                    logger.warning("Failed to update draft after apply: %s", exc)
-        elif apply_result.status == "duplicate_existing":
-            await registry.update(
-                run_id,
-                status="duplicate",
-                poster_id=apply_result.existing_poster_id,
-            )
-            await append_event(
-                run_dir,
-                {
-                    "type": "apply_duplicate",
-                    "payload": {"poster_id": apply_result.existing_poster_id},
-                },
-            )
-            if draft_id:
-                merged_metadata = dict(draft_metadata or {})
-                merged_metadata["run_id"] = run_id
-                if apply_result.existing_poster_id:
-                    merged_metadata["poster_id"] = apply_result.existing_poster_id
-                if apply_result.event_url:
-                    merged_metadata["event_url"] = apply_result.event_url
-                try:
-                    await _update_draft(
-                        draft_id=draft_id,
-                        status="failed",
-                        error_message="Duplicate poster detected",
-                        metadata=merged_metadata,
-                        authorization=authorization,
-                    )
-                except Exception as exc:
-                    logger.warning("Failed to update draft after duplicate apply: %s", exc)
-        else:
-            error_message = "Apply failed"
-            if apply_result.errors:
-                error_message = "; ".join([str(error) for error in apply_result.errors])
-            await registry.update(run_id, status="failed", error_message=error_message)
-            await append_event(
-                run_dir,
-                {"type": "apply_failed", "payload": {"errors": apply_result.errors}},
-            )
-            if draft_id:
-                try:
-                    await _update_draft(
-                        draft_id=draft_id,
-                        status="failed",
-                        error_message=error_message,
-                        authorization=authorization,
-                    )
-                except Exception as exc:
-                    logger.warning("Failed to update draft after apply failure: %s", exc)
+        await _handle_apply_result(
+            registry=registry,
+            run_id=run_id,
+            apply_result=apply_result,
+            run_dir=run_dir,
+            draft_id=draft_id,
+            draft_metadata=draft_metadata,
+            prepared_bundle_summary=result.prepared_bundle_summary,
+            authorization=authorization,
+        )
 
         await write_artifact(
             run_dir,
@@ -891,7 +961,11 @@ async def ingest(
     ticketing_url: Annotated[str | None, Form()] = None,
     authorization: Annotated[str | None, Header(alias="Authorization")] = None,
 ) -> IngestResponse:
-    await _enforce_rate_limit(limiter, key=_user_email)
+    await _enforce_rate_limit(
+        limiter,
+        key=_user_email,
+        is_admin=_is_admin_user_email(_user_email),
+    )
     urls, invalid_urls = _filter_valid_urls(_parse_urls(user_provided_urls))
     metadata_payload = _parse_metadata(metadata)
     overrides = _parse_search_overrides(search_overrides)
@@ -910,6 +984,8 @@ async def ingest(
         metadata_payload = ingest_payload.metadata.model_dump(exclude_none=True)
     media_type = _infer_media_type(file)
     file_bytes = await _read_upload_file(file)
+    if not file_bytes:
+        raise HTTPException(status_code=400, detail="File is required")
     filename = file.filename or "poster"
     content_type = file.content_type or "application/octet-stream"
 
@@ -986,7 +1062,7 @@ async def ingest(
             },
         )
 
-    asyncio.create_task(
+    task = asyncio.create_task(
         _run_ingest(
             registry=registry,
             run_id=record.run_id,
@@ -1009,6 +1085,7 @@ async def ingest(
             user_email=_user_email,
         )
     )
+    _track_ingest_task(task)
 
     return IngestResponse(
         run_id=record.run_id,
@@ -1041,7 +1118,11 @@ async def prepare(
     extra_context: Annotated[str | None, Form()] = None,
     ticketing_url: Annotated[str | None, Form()] = None,
 ) -> PrepareResponse:
-    await _enforce_rate_limit(limiter, key=_user_email)
+    await _enforce_rate_limit(
+        limiter,
+        key=_user_email,
+        is_admin=_is_admin_user_email(_user_email),
+    )
     urls, initial_invalid_urls = _filter_valid_urls(_parse_urls(user_provided_urls))
     metadata_payload = _parse_metadata(metadata)
     overrides = _parse_search_overrides(search_overrides)
@@ -1230,7 +1311,11 @@ async def apply(
     db_pool: Annotated[Pool, Depends(get_db_pool)],
     _user_email: Annotated[str, Depends(verify_upload_token)],
 ) -> ApplyResponse:
-    await _enforce_rate_limit(limiter, key=_user_email)
+    await _enforce_rate_limit(
+        limiter,
+        key=_user_email,
+        is_admin=_is_admin_user_email(_user_email),
+    )
     run_id = payload.run_id
     record = await registry.get(run_id)
     if not record:
@@ -1311,7 +1396,11 @@ async def get_run_status(
     _user_email: Annotated[str, Depends(verify_upload_token)],
     authorization: Annotated[str | None, Header(alias="Authorization")] = None,
 ) -> RunStatusResponse:
-    await _enforce_rate_limit(limiter, key=_user_email)
+    await _enforce_rate_limit(
+        limiter,
+        key=_user_email,
+        is_admin=_is_admin_user_email(_user_email),
+    )
     record = await registry.get(str(run_id))
     if not record:
         raise HTTPException(status_code=404, detail="Run not found")
@@ -1343,7 +1432,11 @@ async def stream_events(
     limiter: Annotated[RateLimiter, Depends(get_status_rate_limiter)],
     _user_email: Annotated[str, Depends(verify_upload_token)],
 ) -> StreamingResponse:
-    await _enforce_rate_limit(limiter, key=_user_email)
+    await _enforce_rate_limit(
+        limiter,
+        key=_user_email,
+        is_admin=_is_admin_user_email(_user_email),
+    )
     record = await registry.get(str(run_id))
     if not record or not record.run_dir:
         raise HTTPException(status_code=404, detail="Run not found")
@@ -1371,7 +1464,11 @@ async def stream_events_ws(
 ) -> None:
     try:
         user_email = await _authenticate_websocket(websocket)
-        await _enforce_rate_limit(limiter, key=user_email)
+        await _enforce_rate_limit(
+            limiter,
+            key=user_email,
+            is_admin=_is_admin_user_email(user_email),
+        )
     except HTTPException:
         await websocket.close(code=1008)
         return
@@ -1435,7 +1532,11 @@ async def download_debug_bundle(
     limiter: Annotated[RateLimiter, Depends(get_status_rate_limiter)],
     _user_email: Annotated[str, Depends(verify_upload_token)],
 ) -> StreamingResponse:
-    await _enforce_rate_limit(limiter, key=_user_email)
+    await _enforce_rate_limit(
+        limiter,
+        key=_user_email,
+        is_admin=_is_admin_user_email(_user_email),
+    )
     if settings.environment.lower() == "production":
         raise HTTPException(status_code=403, detail="Debug bundles are disabled in production")
     record = await registry.get(str(run_id))

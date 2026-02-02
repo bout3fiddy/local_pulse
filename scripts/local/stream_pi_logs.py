@@ -32,7 +32,19 @@ def _c(code: str, text: str) -> str:
     return f"{code}{text}{ANSI_RESET}"
 
 
-def _wrap(text: str, width: int = 120) -> str:
+def _wrap(text: str, width: int = 120, prefix: str | None = None) -> str:
+    if prefix:
+        indent = f"{prefix} "
+        return "\n".join(
+            textwrap.fill(
+                line,
+                width=width,
+                initial_indent=indent,
+                subsequent_indent=indent,
+            )
+            for line in text.splitlines()
+            if line
+        )
     return "\n".join(textwrap.fill(line, width=width) for line in text.splitlines() if line)
 
 
@@ -56,6 +68,13 @@ def _format_thinking(line: str) -> str:
 
 def _format_meta(line: str) -> str:
     return _c(ANSI_DIM, line)
+
+
+def _format_prefix(run_id: str, event: dict[str, object]) -> str:
+    timestamp = event.get("timestamp")
+    if not isinstance(timestamp, str) or not timestamp:
+        timestamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    return _c(ANSI_DIM, f"[{timestamp}] [{run_id}]")
 
 
 def _extract_tool_name(payload: dict[str, object]) -> str | None:
@@ -387,9 +406,10 @@ def _stream_file(
                 if not run_state.printed_header:
                     print(_format_header(run_state.run_id))
                     run_state.printed_header = True
+                prefix = _format_prefix(run_state.run_id, event)
                 for formatted in formatter(event):
                     if formatted:
-                        print(_wrap(formatted))
+                        print(_wrap(formatted, prefix=prefix))
             file_state.position = handle.tell()
     except Exception:
         return

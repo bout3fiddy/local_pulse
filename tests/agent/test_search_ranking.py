@@ -50,3 +50,52 @@ def test_low_confidence_when_no_match() -> None:
     scored = score_candidate(candidate, context, candidate_type="event")
     assert scored.evidence
     assert scored.evidence.low_confidence is True
+
+
+def test_search_candidate_score_none_defaults_to_zero() -> None:
+    candidate = SearchCandidate.model_validate(
+        {
+            "candidate_type": "event",
+            "url": "https://example.com/event",
+            "score": None,
+        }
+    )
+
+    assert candidate.score == 0.0
+
+
+def test_search_candidate_highlights_none_defaults_to_empty() -> None:
+    candidate = SearchCandidate.model_validate(
+        {
+            "candidate_type": "event",
+            "url": "https://example.com/event",
+            "highlights": None,
+        }
+    )
+
+    assert candidate.highlights == []
+
+
+def test_search_candidate_evidence_null_fields_default() -> None:
+    candidate = SearchCandidate.model_validate(
+        {
+            "candidate_type": "event",
+            "url": "https://example.com/event",
+            "evidence": {
+                "matched_fields": None,
+                "highlights": None,
+                "score_components": None,
+                "confidence": None,
+                "low_confidence": None,
+                "notes": None,
+            },
+        }
+    )
+
+    assert candidate.evidence
+    assert candidate.evidence.matched_fields == []
+    assert candidate.evidence.highlights == []
+    assert candidate.evidence.score_components == {}
+    assert candidate.evidence.confidence == 0.0
+    assert candidate.evidence.low_confidence is True
+    assert candidate.evidence.notes == []

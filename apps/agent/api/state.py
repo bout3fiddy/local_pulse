@@ -54,29 +54,25 @@ def get_status_rate_limiter() -> RateLimiter:
 
 async def get_db_pool() -> Pool:
     global _db_pool
-    if _db_pool is None:
+    pool = _db_pool
+    if pool is None:
         async with _db_lock:
-            if _db_pool is None:
+            pool = _db_pool
+            if pool is None:
                 pool = DatabasePool(application_name="local_pulse_agent")
                 await pool.initialize()
                 _db_pool = pool
-    return _db_pool.pool
+    return pool.pool
 
 
 async def close_db_pool() -> None:
     global _db_pool
-    if _db_pool is None:
+    async with _db_lock:
+        pool = _db_pool
+        _db_pool = None
+    if pool is None:
         return
-    await _db_pool.close()
-    _db_pool = None
-
-
-def _reset_state_for_tests() -> None:
-    global _settings, _ingest_rate_limiter, _status_rate_limiter, _db_pool
-    _settings = None
-    _ingest_rate_limiter = None
-    _status_rate_limiter = None
-    _db_pool = None
+    await pool.close()
 
 
 __all__ = [

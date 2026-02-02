@@ -68,21 +68,28 @@ def _extract_codex_credentials(payload: dict[str, Any]) -> CodexCredentials | No
     return CodexCredentials(access_token=access_token, account_id=account_id)
 
 
+async def _load_codex_auth_payload(
+    settings: AgenticGatewaySettings,
+) -> dict[str, Any] | None:
+    path = _resolve_codex_path(settings)
+    if not path:
+        return None
+    try:
+        is_dir = await asyncio.to_thread(path.is_dir)
+    except OSError:
+        is_dir = False
+    auth_path = path / "auth.json" if is_dir else path
+    return await _read_json(auth_path)
+
+
 async def resolve_openai_api_key(settings: AgenticGatewaySettings) -> str | None:
     """Resolve OpenAI credentials with auth file override."""
 
-    path = _resolve_codex_path(settings)
-    if path:
-        try:
-            is_dir = await asyncio.to_thread(path.is_dir)
-        except OSError:
-            is_dir = False
-        auth_path = path / "auth.json" if is_dir else path
-        payload = await _read_json(auth_path)
-        if payload:
-            key = _extract_openai_key(payload)
-            if key:
-                return key
+    payload = await _load_codex_auth_payload(settings)
+    if payload:
+        key = _extract_openai_key(payload)
+        if key:
+            return key
     return _normalize_str(os.getenv("OPENAI_API_KEY"))
 
 
@@ -91,18 +98,11 @@ async def resolve_codex_credentials(
 ) -> CodexCredentials | None:
     """Resolve ChatGPT Codex credentials from ~/.codex/auth.json or env."""
 
-    path = _resolve_codex_path(settings)
-    if path:
-        try:
-            is_dir = await asyncio.to_thread(path.is_dir)
-        except OSError:
-            is_dir = False
-        auth_path = path / "auth.json" if is_dir else path
-        payload = await _read_json(auth_path)
-        if payload:
-            creds = _extract_codex_credentials(payload)
-            if creds:
-                return creds
+    payload = await _load_codex_auth_payload(settings)
+    if payload:
+        creds = _extract_codex_credentials(payload)
+        if creds:
+            return creds
     access_token = _normalize_str(
         os.getenv("OPENAI_CODEX_ACCESS_TOKEN") or os.getenv("CODEX_ACCESS_TOKEN")
     )

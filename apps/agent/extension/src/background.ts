@@ -40,6 +40,7 @@ type IngestPayload = {
 };
 
 const AUTH_STORAGE_KEY = 'lpAuth';
+const AUTH_WARNING_KEY = 'lpAuthWarning';
 const RUNS_STORAGE_KEY = 'lpRuns';
 const MAX_RUNS = 20;
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
@@ -212,6 +213,25 @@ async function clearAuthState(): Promise<void> {
   });
 }
 
+async function setAuthWarning(message: string): Promise<void> {
+  await withChrome((resolve) => {
+    chrome.storage.local.set({ [AUTH_WARNING_KEY]: message }, resolve);
+  });
+}
+
+async function getAuthWarning(): Promise<string | null> {
+  const data = await withChrome<Record<string, string | null>>((resolve) => {
+    chrome.storage.local.get({ [AUTH_WARNING_KEY]: null }, resolve);
+  });
+  return data[AUTH_WARNING_KEY] || null;
+}
+
+async function clearAuthWarning(): Promise<void> {
+  await withChrome((resolve) => {
+    chrome.storage.local.remove(AUTH_WARNING_KEY, resolve);
+  });
+}
+
 async function getRuns(): Promise<RunEntry[]> {
   const data = await withChrome<Record<string, RunEntry[]>>((resolve) => {
     chrome.storage.local.get({ [RUNS_STORAGE_KEY]: [] }, resolve);
@@ -267,8 +287,9 @@ async function injectAuthBridge(tabId: number): Promise<void> {
       files: ['dist/auth-bridge.js'],
     });
     pendingAuth.injected = true;
+    await clearAuthWarning();
   } catch {
-    // Ignore injection failures; polling still attempts localStorage capture.
+    await setAuthWarning('Auth bridge injection failed. Please reload and try again.');
   }
 }
 
@@ -278,6 +299,8 @@ async function beginAuthFlow(): Promise<{ ok: boolean; error?: string }> {
   if (!origin) {
     return { ok: false, error: 'Missing web app origin' };
   }
+
+  await clearAuthWarning();
 
   const tab = await withChrome<chrome.tabs.Tab>((resolve) => {
     chrome.tabs.create({ url: `${origin}/?extension_auth=1`, active: true }, resolve);
@@ -301,24 +324,62 @@ async function extractSessionFromTab(tabId: number): Promise<Record<string, unkn
   try {
     const results = await chrome.scripting.executeScript({
       target: { tabId },
-      func: () => {
-        const keys = Object.keys(localStorage || {});
-        for (const key of keys) {
-          if (!key.startsWith('sb-') || !key.endsWith('-auth-token')) {
-            continue;
-          }
+      func: async () => {
+        const readSessionFromValue = (value: unknown) => {
+          if (!value || typeof value !== 'object') return null;
+          const record = value as Record<string, unknown>;
+          if (record.access_token) return record;
+          const current = record.currentSession as Record<string, unknown> | undefined;
+          if (current && current.access_token) return current;
+          const session = record.session as Record<string, unknown> | undefined;
+          if (session && session.access_token) return session;
+          return null;
+        };
+
+        const readSessionFromStorage = (key: string) => {
           try {
             const raw = localStorage.getItem(key);
-            if (!raw) continue;
-            const value = JSON.parse(raw);
-            if (value && value.access_token) {
-              return value;
-            }
-            if (value && value.currentSession && value.currentSession.access_token) {
-              return value.currentSession;
-            }
+            if (!raw) return null;
+            return readSessionFromValue(JSON.parse(raw));
           } catch {
-            // Ignore malformed auth entries.
+            return null;
+          }
+        };
+
+        const globalWindow = window as unknown as Record<string, unknown>;
+        const candidates = [globalWindow.supabase, globalWindow.__supabase].filter(Boolean);
+        for (const candidate of candidates) {
+          const client = candidate as { auth?: { getSession?: () => Promise<unknown>; storageKey?: string } };
+          if (client?.auth?.getSession) {
+            try {
+              const result = (await client.auth.getSession()) as Record<string, unknown> | null;
+              const data = result?.data as Record<string, unknown> | undefined;
+              const session = readSessionFromValue(data?.session);
+              if (session) return session;
+            } catch {
+              // Ignore auth client failures.
+            }
+          }
+        }
+
+        const storageKey = candidates
+          .map((candidate) =>
+            (candidate as { auth?: { storageKey?: string } } | null)?.auth?.storageKey || null
+          )
+          .find((key) => typeof key === 'string');
+        if (storageKey) {
+          const session = readSessionFromStorage(storageKey as string);
+          if (session) return session;
+        }
+
+        const keys = Object.keys(localStorage || {});
+        for (const key of keys) {
+          if (!key.includes('auth-token')) {
+            continue;
+          }
+          const session = readSessionFromStorage(key);
+          if (session) {
+            return session;
           }
         }
         return null;
@@ -686,14 +747,17 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       sendResponse({ ok: false, error: 'Missing access token' });
       return false;
     }
-    void setAuthState({
-      accessToken: String(session.access_token),
-      refreshToken: session.refresh_token ? String(session.refresh_token) : null,
-      expiresAt: session.expires_at ? Number(session.expires_at) : null,
-      tokenType: session.token_type ? String(session.token_type) : 'bearer',
-      userEmail: session.user?.email ? String(session.user.email) : null,
-      capturedAt: new Date().toISOString(),
-    }).then(() => sendResponse({ ok: true }));
+    void Promise.all([
+      setAuthState({
+        accessToken: String(session.access_token),
+        refreshToken: session.refresh_token ? String(session.refresh_token) : null,
+        expiresAt: session.expires_at ? Number(session.expires_at) : null,
+        tokenType: session.token_type ? String(session.token_type) : 'bearer',
+        userEmail: session.user?.email ? String(session.user.email) : null,
+        capturedAt: new Date().toISOString(),
+      }),
+      clearAuthWarning(),
+    ]).then(() => sendResponse({ ok: true }));
     return true;
   }
 
@@ -703,12 +767,16 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
 
   if (message.type === 'auth:clear') {
-    void clearAuthState().then(() => sendResponse({ ok: true }));
+    void Promise.all([clearAuthState(), clearAuthWarning()]).then(() =>
+      sendResponse({ ok: true })
+    );
     return true;
   }
 
   if (message.type === 'auth:get') {
-    void getAuthState().then((auth) => sendResponse({ ok: true, auth }));
+    void Promise.all([getAuthState(), getAuthWarning()]).then(([auth, warning]) =>
+      sendResponse({ ok: true, auth, warning })
+    );
     return true;
   }
 

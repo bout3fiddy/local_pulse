@@ -213,9 +213,12 @@ async def run_pi_agent(
         overrides=overrides,
     )
 
+    user_message_path = run_dir / "user_message.txt"
+    await _write_text(user_message_path, user_message)
+
     env = os.environ.copy()
     env["RUN_ID"] = run_id
-    env["USER_MESSAGE"] = user_message
+    env["USER_MESSAGE_PATH"] = str(user_message_path)
     env["LP_REPO_ROOT"] = str(run_artifacts.repo_root())
     if provider == "openai-codex" and api_key:
         env["OPENAI_CODEX_ACCESS_TOKEN"] = api_key

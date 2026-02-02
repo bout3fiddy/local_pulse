@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass, field
+import logging
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any
 from uuid import uuid4
@@ -15,6 +16,8 @@ from apps.agent.util.run_artifacts import (
     summarize_search_metrics,
     write_json,
 )
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -32,7 +35,6 @@ class RunRecord:
     ingestion_response: dict[str, Any] | None = None
     session_id: str | None = None
     idempotency_key: str | None = None
-    events: list[dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -58,6 +60,7 @@ class RunRegistry:
     def __init__(self) -> None:
         self._runs: dict[str, RunRecord] = {}
         self._idempotency: dict[tuple[str, str], str] = {}
+        self._pending_inits: dict[str, asyncio.Event] = {}
         self._lock = asyncio.Lock()
 
     async def _initialize_run_record(self, record: RunRecord) -> None:
@@ -115,45 +118,78 @@ class RunRegistry:
             )
 
         key = (owner_email, idempotency_key)
-        async with self._lock:
-            existing_id = self._idempotency.get(key)
-            if existing_id:
-                record = self._runs.get(existing_id)
-                if record and record.status != "failed":
-                    return record, False
-                if record and record.status == "failed":
-                    self._idempotency.pop(key, None)
-                if not record:
-                    self._idempotency.pop(key, None)
+        run_id: str | None = None
+        record: RunRecord | None = None
+        init_event: asyncio.Event | None = None
 
-            run_id = str(uuid4())
-            now = datetime.utcnow().isoformat()
-            record = RunRecord(
-                run_id=run_id,
-                mode=mode,
-                status="queued",
-                created_at=now,
-                updated_at=now,
-                owner_email=owner_email,
-                draft_id=draft_id,
-                idempotency_key=idempotency_key,
-            )
+        while True:
+            pending_event: asyncio.Event | None = None
+            pending_run_id: str | None = None
+            async with self._lock:
+                existing_id = self._idempotency.get(key)
+                if existing_id:
+                    existing_record = self._runs.get(existing_id)
+                    if existing_record and existing_record.status != "failed":
+                        return existing_record, False
+                    if existing_record and existing_record.status == "failed":
+                        self._idempotency.pop(key, None)
+                    elif existing_id in self._pending_inits:
+                        pending_event = self._pending_inits[existing_id]
+                        pending_run_id = existing_id
+                    else:
+                        self._idempotency.pop(key, None)
+
+                if pending_event is None:
+                    run_id = str(uuid4())
+                    now = datetime.utcnow().isoformat()
+                    record = RunRecord(
+                        run_id=run_id,
+                        mode=mode,
+                        status="queued",
+                        created_at=now,
+                        updated_at=now,
+                        owner_email=owner_email,
+                        draft_id=draft_id,
+                        idempotency_key=idempotency_key,
+                    )
+                    init_event = asyncio.Event()
+                    self._pending_inits[run_id] = init_event
+                    self._idempotency[key] = run_id
+                    break
+
+            if pending_event is not None and pending_run_id is not None:
+                await pending_event.wait()
+                async with self._lock:
+                    pending_record = self._runs.get(pending_run_id)
+                    if pending_record and pending_record.status != "failed":
+                        return pending_record, False
+                    if self._idempotency.get(key) == pending_run_id:
+                        self._idempotency.pop(key, None)
+                continue
+
+        if record is None or run_id is None or init_event is None:
+            raise RuntimeError("Failed to initialize run record")
+
+        try:
             await self._initialize_run_record(record)
+        except Exception:
+            async with self._lock:
+                if self._idempotency.get(key) == run_id:
+                    self._idempotency.pop(key, None)
+                self._pending_inits.pop(run_id, None)
+            init_event.set()
+            raise
+
+        async with self._lock:
             self._runs[run_id] = record
-            self._idempotency[key] = run_id
+            self._pending_inits.pop(run_id, None)
+        init_event.set()
 
         return record, True
 
     async def get(self, run_id: str) -> RunRecord | None:
         async with self._lock:
             return self._runs.get(run_id)
-
-    async def get_for_owner(self, run_id: str, owner_email: str) -> RunRecord | None:
-        async with self._lock:
-            record = self._runs.get(run_id)
-            if record and record.owner_email == owner_email:
-                return record
-            return None
 
     async def update(
         self,
@@ -185,50 +221,48 @@ class RunRegistry:
                 record.ingestion_response = ingestion_response
             if session_id is not None:
                 record.session_id = session_id
+            snapshot = replace(record)
 
-        if record.run_dir:
-            run_dir = await ensure_run_dir_async(record.run_id)
-            await write_json(run_dir / "run.json", record.to_dict())
-            await append_event(
-                run_dir,
-                {
-                    "type": "run_updated",
-                    "payload": {
-                        "status": record.status,
-                        "poster_id": record.poster_id,
-                        "error_message": record.error_message,
-                    },
-                },
-            )
-
-            if (
-                record.status in {"compiled", "failed", "duplicate", "rejected"}
-                and previous_status != record.status
-            ):
-                metrics = await summarize_search_metrics(run_dir)
-                run_metrics = _build_run_metrics(record, metrics)
-                await write_json(run_dir / "run_metrics.json", run_metrics)
+        if snapshot.run_dir:
+            run_dir = await ensure_run_dir_async(snapshot.run_id)
+            try:
+                await write_json(run_dir / "run.json", snapshot.to_dict())
                 await append_event(
                     run_dir,
                     {
-                        "type": "run_completed",
+                        "type": "run_updated",
                         "payload": {
-                            "status": record.status,
-                            "duration_seconds": _duration_seconds(record),
-                            "error_message": record.error_message,
-                            "metrics": metrics,
+                            "status": snapshot.status,
+                            "poster_id": snapshot.poster_id,
+                            "error_message": snapshot.error_message,
                         },
                     },
                 )
 
-        return record
+                if (
+                    snapshot.status in {"compiled", "failed", "duplicate", "rejected"}
+                    and previous_status != snapshot.status
+                ):
+                    metrics = await summarize_search_metrics(run_dir)
+                    run_metrics = _build_run_metrics(snapshot, metrics)
+                    await write_json(run_dir / "run_metrics.json", run_metrics)
+                    await append_event(
+                        run_dir,
+                        {
+                            "type": "run_completed",
+                            "payload": {
+                                "status": snapshot.status,
+                                "duration_seconds": _duration_seconds(snapshot),
+                                "error_message": snapshot.error_message,
+                                "metrics": metrics,
+                            },
+                        },
+                    )
+            except Exception as exc:
+                logger.exception("Failed to persist run update", exc_info=exc)
+                raise
 
-    async def append_event(self, run_id: str, event: dict[str, Any]) -> None:
-        record = await self.get(run_id)
-        if not record or not record.run_dir:
-            return
-        run_dir = await ensure_run_dir_async(record.run_id)
-        await append_event(run_dir, event)
+        return record
 
 
 __all__ = ["RunRecord", "RunRegistry", "RunMode", "RunStatus"]

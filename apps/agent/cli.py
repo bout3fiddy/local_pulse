@@ -469,17 +469,50 @@ def _normalize_candidates_payload(
 ) -> list[dict[str, Any]]:
     if not isinstance(candidates_payload, list):
         raise ValueError("Candidates payload must be a list")
-    normalized: list[dict[str, Any]] = []
     allowed_types = set(get_args(CandidateType))
+    if candidate_type not in allowed_types:
+        raise ValueError(f"Invalid candidate_type: {candidate_type}")
+    normalized: list[dict[str, Any]] = []
     for item in candidates_payload:
         if item is None:
             continue
         if not isinstance(item, dict):
             raise ValueError("Candidate entries must be objects")
+        url = item.get("url")
+        if not isinstance(url, str) or not url.strip():
+            continue
         item_type = item.get("candidate_type")
         if not item_type or item_type not in allowed_types:
             item = {**item, "candidate_type": candidate_type}
-        normalized.append(item)
+        normalized.append({**item, "url": url.strip()})
+    return normalized
+
+
+def _normalize_candidate_payload(
+    payload: Any | None, *, candidate_type: str
+) -> dict[str, Any] | None:
+    if payload is None:
+        return None
+    if not isinstance(payload, dict):
+        return None
+    allowed_types = set(get_args(CandidateType))
+    if candidate_type not in allowed_types:
+        raise ValueError(f"Invalid candidate_type: {candidate_type}")
+    url = payload.get("url")
+    if not isinstance(url, str) or not url.strip():
+        return None
+    normalized = {**payload, "candidate_type": candidate_type, "url": url.strip()}
+    return normalized
+
+
+def _normalize_candidate_list(payload: Any | None, *, candidate_type: str) -> list[dict[str, Any]]:
+    if not isinstance(payload, list):
+        return []
+    normalized: list[dict[str, Any]] = []
+    for item in payload:
+        normalized_item = _normalize_candidate_payload(item, candidate_type=candidate_type)
+        if normalized_item is not None:
+            normalized.append(normalized_item)
     return normalized
 
 
@@ -489,9 +522,19 @@ def _cmd_build_inputs(args: argparse.Namespace) -> None:
 
     context_payload = read_json_file(args.context)
     context = SearchContext.model_validate(context_payload)
-    event_payload = _parse_candidate_file(args.event)
-    ticket_payload = _parse_candidate_file(args.ticketing)
-    entities_payload = _parse_candidate_file(args.entities) or []
+    event_payload = _normalize_candidate_payload(
+        _parse_candidate_file(args.event),
+        candidate_type="event",
+    )
+    ticket_payload = _normalize_candidate_payload(
+        _parse_candidate_file(args.ticketing),
+        candidate_type="ticketing",
+    )
+    entities_payload = _parse_candidate_file(args.entities)
+    normalized_entities = _normalize_candidate_list(
+        entities_payload,
+        candidate_type="entity",
+    )
 
     event_candidate = (
         SearchCandidate.model_validate(event_payload) if event_payload is not None else None
@@ -499,9 +542,7 @@ def _cmd_build_inputs(args: argparse.Namespace) -> None:
     ticketing_candidate = (
         SearchCandidate.model_validate(ticket_payload) if ticket_payload is not None else None
     )
-    entity_candidates = [
-        SearchCandidate.model_validate(item) for item in entities_payload if item is not None
-    ]
+    entity_candidates = [SearchCandidate.model_validate(item) for item in normalized_entities]
 
     result = build_upload_request_payload(
         context=context,

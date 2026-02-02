@@ -25,16 +25,24 @@ type ValueErrorLike = {
   message?: string;
 };
 
+type CandidateTypeValue = 'event' | 'ticketing' | 'entity';
+
 const repoRoot = process.env.LP_REPO_ROOT || process.cwd();
 const pythonBin = process.env.PYTHON_BIN || 'python';
 
 const searchOverridesSchema = Type.Optional(Type.Record(Type.String(), Type.Any()));
 
+const candidateTypeSchema = Type.Union([
+  Type.Literal('event'),
+  Type.Literal('ticketing'),
+  Type.Literal('entity'),
+]);
+
+const candidateTypeValues = new Set<CandidateTypeValue>(['event', 'ticketing', 'entity']);
+
 const searchSchema = Type.Object({
   query: Type.String({ minLength: 1 }),
-  candidateType: Type.Optional(
-    Type.Union([Type.Literal('event'), Type.Literal('ticketing'), Type.Literal('entity')])
-  ),
+  candidateType: Type.Optional(candidateTypeSchema),
   overrides: searchOverridesSchema,
   runId: Type.Optional(Type.String()),
   stage: Type.Optional(Type.String()),
@@ -44,9 +52,7 @@ const searchBatchSchema = Type.Object({
   queries: Type.Array(
     Type.Object({
       query: Type.String({ minLength: 1 }),
-      candidateType: Type.Optional(
-        Type.Union([Type.Literal('event'), Type.Literal('ticketing'), Type.Literal('entity')])
-      ),
+      candidateType: Type.Optional(candidateTypeSchema),
       stage: Type.Optional(Type.String()),
     }),
     { minItems: 1 }
@@ -58,16 +64,46 @@ const searchBatchSchema = Type.Object({
 const rankSchema = Type.Object({
   context: Type.Record(Type.String(), Type.Any()),
   candidates: Type.Array(Type.Record(Type.String(), Type.Any())),
-  candidateType: Type.Optional(
-    Type.Union([Type.Literal('event'), Type.Literal('ticketing'), Type.Literal('entity')])
-  ),
+  candidateType: Type.Optional(candidateTypeSchema),
 });
+
+const candidateEvidenceSchema = Type.Object(
+  {
+    matched_fields: Type.Optional(Type.Union([Type.Array(Type.String()), Type.Null()])),
+    domain: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+    highlights: Type.Optional(Type.Union([Type.Array(Type.String()), Type.Null()])),
+    score_components: Type.Optional(
+      Type.Union([Type.Record(Type.String(), Type.Number()), Type.Null()])
+    ),
+    confidence: Type.Optional(Type.Union([Type.Number(), Type.Null()])),
+    low_confidence: Type.Optional(Type.Union([Type.Boolean(), Type.Null()])),
+    notes: Type.Optional(Type.Union([Type.Array(Type.String()), Type.Null()])),
+  },
+  { additionalProperties: true }
+);
+
+const candidateSchema = Type.Object(
+  {
+    candidate_type: Type.Optional(candidateTypeSchema),
+    candidateType: Type.Optional(candidateTypeSchema),
+    url: Type.String({ minLength: 1 }),
+    title: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+    domain: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+    published_at: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+    publishedDate: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+    highlights: Type.Optional(Type.Union([Type.Array(Type.String()), Type.Null()])),
+    score: Type.Optional(Type.Union([Type.Number(), Type.Null()])),
+    evidence: Type.Optional(Type.Union([candidateEvidenceSchema, Type.Null()])),
+    source: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+  },
+  { additionalProperties: true }
+);
 
 const buildInputsSchema = Type.Object({
   context: Type.Optional(Type.Record(Type.String(), Type.Any())),
-  eventCandidate: Type.Optional(Type.Union([Type.Record(Type.String(), Type.Any()), Type.Null()])),
-  ticketingCandidate: Type.Optional(Type.Union([Type.Record(Type.String(), Type.Any()), Type.Null()])),
-  entityCandidates: Type.Optional(Type.Array(Type.Record(Type.String(), Type.Any()))),
+  eventCandidate: Type.Optional(Type.Union([candidateSchema, Type.Null()])),
+  ticketingCandidate: Type.Optional(Type.Union([candidateSchema, Type.Null()])),
+  entityCandidates: Type.Optional(Type.Array(candidateSchema)),
 });
 
 const scrapeSchema = Type.Object({
@@ -121,6 +157,67 @@ function parseWithSchema<T>(schema: ToolSchema, args: T): T {
     throw error;
   }
   return args;
+}
+
+function normalizeCandidateInput(
+  candidate: unknown,
+  fallbackType: CandidateTypeValue
+): Record<string, unknown> | null {
+  if (!candidate || typeof candidate !== 'object') {
+    return null;
+  }
+  const raw = candidate as Record<string, unknown>;
+  const url = typeof raw.url === 'string' ? raw.url.trim() : '';
+  if (!url) {
+    return null;
+  }
+  const rawType =
+    typeof raw.candidate_type === 'string'
+      ? raw.candidate_type
+      : typeof raw.candidateType === 'string'
+        ? raw.candidateType
+        : null;
+  const candidateType =
+    rawType && candidateTypeValues.has(rawType as CandidateTypeValue)
+      ? (rawType as CandidateTypeValue)
+      : fallbackType;
+  return {
+    ...raw,
+    candidate_type: candidateType,
+    url,
+  };
+}
+
+function normalizeCandidateArray(
+  candidates: unknown,
+  fallbackType: CandidateTypeValue
+): Array<Record<string, unknown>> {
+  if (!Array.isArray(candidates)) {
+    return [];
+  }
+  return candidates
+    .map((candidate) => normalizeCandidateInput(candidate, fallbackType))
+    .filter((candidate): candidate is Record<string, unknown> => Boolean(candidate));
+}
+
+function normalizeBuildInputsArgs(args: Record<string, unknown>): Record<string, unknown> {
+  const normalized: Record<string, unknown> = { ...args };
+  if ('eventCandidate' in normalized) {
+    normalized.eventCandidate = normalizeCandidateInput(normalized.eventCandidate, 'event');
+  }
+  if ('ticketingCandidate' in normalized) {
+    normalized.ticketingCandidate = normalizeCandidateInput(
+      normalized.ticketingCandidate,
+      'ticketing'
+    );
+  }
+  if ('entityCandidates' in normalized) {
+    normalized.entityCandidates = normalizeCandidateArray(
+      normalized.entityCandidates,
+      'entity'
+    );
+  }
+  return normalized;
 }
 
 async function writeTempJson(payload: unknown): Promise<string> {
@@ -219,7 +316,10 @@ async function rankCandidates(args: unknown): Promise<unknown> {
 }
 
 async function buildInputs(args: unknown): Promise<unknown> {
-  const payload = parseWithSchema(buildInputsSchema, args as Record<string, unknown>);
+  const normalizedArgs = normalizeBuildInputsArgs(
+    args && typeof args === 'object' ? (args as Record<string, unknown>) : {}
+  );
+  const payload = parseWithSchema(buildInputsSchema, normalizedArgs);
   const context =
     payload.context && typeof payload.context === 'object' ? payload.context : {};
   const contextPath = await writeTempJson(context);

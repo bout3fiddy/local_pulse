@@ -364,6 +364,44 @@ async function runAgenticInput({
     );
   };
 
+  const redactSensitiveText = (value: string): string => {
+    let sanitized = value;
+    const patterns: RegExp[] = [
+      /(api[_-]?key|access[_-]?token|token|secret|password)\s*[:=]\s*[^\s,;]+/gi,
+      /Bearer\s+[A-Za-z0-9\-._~+/]+=*/gi,
+    ];
+    for (const pattern of patterns) {
+      sanitized = sanitized.replace(pattern, (_match, label) =>
+        label ? `${label}=[redacted]` : '[redacted]'
+      );
+    }
+    return sanitized;
+  };
+
+  const sanitizeValue = (value: unknown, depth = 0): unknown => {
+    if (typeof value === 'string') {
+      return redactSensitiveText(value);
+    }
+    if (Array.isArray(value)) {
+      return value.map((entry) => sanitizeValue(entry, depth + 1));
+    }
+    if (value && typeof value === 'object' && depth < 5) {
+      const record = value as Record<string, unknown>;
+      const next: Record<string, unknown> = {};
+      Object.entries(record).forEach(([key, entry]) => {
+        next[key] = sanitizeValue(entry, depth + 1);
+      });
+      return next;
+    }
+    return value;
+  };
+
+  const sanitizeToolError = (classification: ToolErrorClassification): ToolErrorClassification => ({
+    ...classification,
+    message: redactSensitiveText(classification.message),
+    details: sanitizeValue(classification.details),
+  });
+
   const buildToolErrorPayload = (
     toolName: string,
     classification: ToolErrorClassification,
@@ -403,20 +441,21 @@ async function runAgenticInput({
         return { ok: true, result, retries };
       } catch (error) {
         const classification = classifyToolError(error);
+        const sanitized = sanitizeToolError(classification);
         if (classification.type === 'tool_validation_error') {
           recordToolEvent({
             type: 'tool_validation_error',
             tool: tool.name,
-            error: classification.message,
-            details: classification.details,
+            error: sanitized.message,
+            details: sanitized.details,
             retries,
             max_retries: MAX_TOOL_RETRIES,
-            status_code: classification.statusCode,
-            reason: classification.reason,
+            status_code: sanitized.statusCode,
+            reason: sanitized.reason,
           });
           return {
             ok: false,
-            error: buildToolErrorPayload(tool.name, classification, normalizedInput, retries),
+            error: buildToolErrorPayload(tool.name, sanitized, normalizedInput, retries),
             retries,
           };
         }
@@ -425,11 +464,11 @@ async function runAgenticInput({
           recordToolEvent({
             type: 'tool_execution_error',
             tool: tool.name,
-            error: classification.message,
+            error: sanitized.message,
             retries,
             max_retries: MAX_TOOL_RETRIES,
-            status_code: classification.statusCode,
-            reason: classification.reason,
+            status_code: sanitized.statusCode,
+            reason: sanitized.reason,
           });
           throw error;
         }
@@ -438,17 +477,17 @@ async function runAgenticInput({
           recordToolEvent({
             type: 'tool_retry_exhausted',
             tool: tool.name,
-            error: classification.message,
+            error: sanitized.message,
             retries,
             max_retries: MAX_TOOL_RETRIES,
-            status_code: classification.statusCode,
-            reason: classification.reason,
+            status_code: sanitized.statusCode,
+            reason: sanitized.reason,
           });
           return {
             ok: false,
             error: buildToolErrorPayload(
               tool.name,
-              classification,
+              sanitized,
               normalizedInput,
               retries,
               'tool_retry_exhausted',
@@ -463,12 +502,12 @@ async function runAgenticInput({
         recordToolEvent({
           type: 'tool_retry',
           tool: tool.name,
-          error: classification.message,
+          error: sanitized.message,
           retry: nextRetry,
           max_retries: MAX_TOOL_RETRIES,
           delay_ms: delayMs,
-          status_code: classification.statusCode,
-          reason: classification.reason,
+          status_code: sanitized.statusCode,
+          reason: sanitized.reason,
         });
         await sleepMs(delayMs);
         retries = nextRetry;
@@ -666,12 +705,29 @@ export { runAgenticInput };
 
 if (process.argv[1] === new URL(import.meta.url).pathname) {
   const runId = process.env.RUN_ID;
-  const message = process.env.USER_MESSAGE || 'Process the poster.';
+  const messagePath = process.env.USER_MESSAGE_PATH;
+  const messageEnv = process.env.USER_MESSAGE;
   if (!runId) {
     console.error('RUN_ID is required');
     process.exit(1);
   }
-  runAgenticInput({ runId, userMessage: message })
+
+  const loadMessage = async () => {
+    if (messagePath) {
+      try {
+        const raw = await fs.readFile(messagePath, 'utf-8');
+        if (raw.trim()) {
+          return raw;
+        }
+      } catch {
+        // Fall back to env or default.
+      }
+    }
+    return messageEnv || 'Process the poster.';
+  };
+
+  loadMessage()
+    .then((message) => runAgenticInput({ runId, userMessage: message }))
     .then((result) => {
       console.log(JSON.stringify(result));
     })

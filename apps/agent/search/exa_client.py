@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from typing import Any
 
@@ -21,6 +22,10 @@ from apps.agent.settings import (
     get_agentic_settings,
 )
 from apps.shared.http_client import async_http_client, handle_http_error
+
+logger = logging.getLogger(__name__)
+
+EXA_BAD_REQUEST_STATUS = 400
 
 
 class ExaSearchResult(BaseModel):
@@ -148,6 +153,25 @@ def build_search_payload(
     return payload
 
 
+def build_minimal_search_payload(
+    query: str,
+    *,
+    num_results: int,
+    search_type: ExaSearchType | None = None,
+) -> dict[str, Any]:
+    """Build a minimal Exa search payload for fallback retries."""
+
+    if not query or not query.strip():
+        raise ValueError("query must be a non-empty string")
+
+    payload: dict[str, Any] = {"query": query.strip()}
+    if search_type:
+        payload["type"] = search_type
+    if num_results:
+        payload["numResults"] = num_results
+    return payload
+
+
 def build_contents_payload(
     urls: list[str],
     *,
@@ -192,6 +216,17 @@ def build_contents_payload(
     return payload
 
 
+async def _post_json(
+    client: httpx.AsyncClient,
+    url: str,
+    payload: dict[str, Any],
+    headers: dict[str, str],
+) -> dict[str, Any]:
+    response = await client.post(url, json=payload, headers=headers)
+    response.raise_for_status()
+    return response.json()
+
+
 async def exa_search(
     query: str,
     *,
@@ -234,27 +269,53 @@ async def exa_search(
 
     url = f"{resolved.exa_base_url.rstrip('/')}/search"
     headers = _build_headers(resolved.exa_api_key)
+    used_payload = payload
+    fallback_used = False
 
-    try:
-        async with async_http_client(timeout=resolved.exa_timeout_seconds) as client:
-            response = await client.post(url, json=payload, headers=headers)
-            response.raise_for_status()
-            data = response.json()
-    except (httpx.RequestError, httpx.HTTPStatusError) as exc:
-        handle_http_error(exc, "Exa search", {"query": query})
-        raise
+    async with async_http_client(timeout=resolved.exa_timeout_seconds) as client:
+        try:
+            data = await _post_json(client, url, payload, headers)
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == EXA_BAD_REQUEST_STATUS:
+                minimal_payload = build_minimal_search_payload(
+                    query,
+                    num_results=resolved_overrides.num_results,
+                    search_type="auto",
+                )
+                if minimal_payload != payload:
+                    logger.warning(
+                        "Exa search returned 400; retrying with minimal payload",
+                        extra={"query_preview": query.strip()[:160]},
+                    )
+                    try:
+                        data = await _post_json(client, url, minimal_payload, headers)
+                    except (httpx.RequestError, httpx.HTTPStatusError) as retry_exc:
+                        handle_http_error(retry_exc, "Exa search", {"query": query})
+                        raise
+                    used_payload = minimal_payload
+                    fallback_used = True
+                else:
+                    handle_http_error(exc, "Exa search", {"query": query})
+                    raise
+            else:
+                handle_http_error(exc, "Exa search", {"query": query})
+                raise
+        except httpx.RequestError as exc:
+            handle_http_error(exc, "Exa search", {"query": query})
+            raise
 
     await record_search_metrics(
         run_id=run_id,
         operation="search",
-        units=estimate_search_units(num_results=payload.get("numResults", 0)),
+        units=estimate_search_units(num_results=used_payload.get("numResults", 0)),
         settings=resolved,
         stage=stage,
         payload={
             "query_preview": query.strip()[:160],
-            "num_results": payload.get("numResults"),
-            "user_location": payload.get("userLocation"),
-            "livecrawl": payload.get("livecrawl"),
+            "num_results": used_payload.get("numResults"),
+            "user_location": used_payload.get("userLocation"),
+            "livecrawl": used_payload.get("livecrawl"),
+            "fallback": fallback_used,
         },
     )
 
@@ -335,6 +396,7 @@ __all__ = [
     "ExaSearchResponse",
     "ExaSearchResult",
     "build_contents_payload",
+    "build_minimal_search_payload",
     "build_search_payload",
     "exa_get_contents",
     "exa_search",

@@ -23,3 +23,16 @@ def test_normalize_candidates_payload_overrides_invalid_candidate_type() -> None
 
     assert normalized[0]["candidate_type"] == "entity"
     assert normalized[1]["candidate_type"] == "entity"
+
+
+def test_normalize_candidates_payload_drops_missing_urls() -> None:
+    candidates = [
+        {"url": "https://example.com/event"},
+        {"url": " "},
+        {"title": "Missing"},
+    ]
+
+    normalized = _normalize_candidates_payload(candidates, candidate_type="event")
+
+    assert len(normalized) == 1
+    assert normalized[0]["url"] == "https://example.com/event"
