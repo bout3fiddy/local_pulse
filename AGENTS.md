@@ -133,6 +133,8 @@ Key behaviors:
 
 ## Repo-wide tests
 - Full suite: `UV_PROJECT_ENVIRONMENT=.venv bun run tests` (runs `uv run pytest` then `cd apps/frontend && bun run test:coverage`).
+- GitHub Actions CI runs via `.github/workflows/test.yml` (“Code Quality & Tests”) and should execute for all PRs to keep lint/tests consistent across feature branches.
+- CI `test-python` does not build the extension bundle; tests should read `apps/agent/extension/src` when `dist/` is absent.
 
 ## Admin analytics deploy
 - Admin analytics Cloud Run deploy is via `deploy/scripts/admin_analytics.sh` (preflight: `./deploy/scripts/preflight.sh --admin-analytics`) and requires Secret Manager entries plus Sentry/GA4/Billing env vars.

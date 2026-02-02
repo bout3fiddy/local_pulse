@@ -396,7 +396,7 @@ class DatabaseCategoryStat(BaseModel):
 
 
 class DatabaseTableStat(BaseModel):
-    model_config = ConfigDict(populate_by_name=True)
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
 
     schema_name: str = Field(alias="schema")
     table: str
