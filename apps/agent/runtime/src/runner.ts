@@ -42,6 +42,37 @@ type RunResult = {
   status: string;
 };
 
+type ToolErrorClassification = {
+  type: 'tool_validation_error' | 'tool_retryable_error' | 'tool_fatal_error';
+  retryable: boolean;
+  message: string;
+  statusCode?: number;
+  details?: unknown;
+  reason?: string;
+};
+
+type ToolErrorPayload = {
+  type: 'tool_validation_error' | 'tool_retry_exhausted';
+  tool: string;
+  retryable: boolean;
+  retries: number;
+  max_retries: number;
+  message: string;
+  status_code?: number;
+  details?: unknown;
+  received_args?: unknown;
+  reason?: string;
+};
+
+type ToolExecutionResult =
+  | { ok: true; result: unknown; retries: number }
+  | { ok: false; error: ToolErrorPayload; retries: number };
+
+type ToolDefinitionLike = {
+  name: string;
+  execute: (args: Record<string, unknown>) => Promise<unknown>;
+};
+
 const repoRoot = process.env.LP_REPO_ROOT || process.cwd();
 const DEFAULT_PROVIDER = 'openai-codex';
 const DEFAULT_MODEL = 'gpt-5.2';
@@ -49,6 +80,26 @@ const DEFAULT_THINKING = 'low';
 const ALLOWED_THINKING = new Set(['off', 'minimal', 'low', 'medium', 'high', 'xhigh']);
 const LOG_PREFIX = 'STATUS:';
 const MAX_LOG_LINE_LENGTH = 400;
+const MAX_TOOL_RETRIES = 5;
+const RETRY_BACKOFF_BASE_MS = 200;
+const RETRY_BACKOFF_MAX_MS = 5000;
+const RETRY_BACKOFF_JITTER = 0.2;
+const RETRYABLE_STATUS_CODES = new Set([408, 429, 500, 502, 503, 504]);
+const RETRYABLE_ERROR_SNIPPETS = [
+  'HttpRequestError',
+  'APIRequestError',
+  'SpotifyRequestError',
+  'SoundCloudRequestError',
+];
+const RETRYABLE_ERROR_PATTERNS = [
+  /httpx\.RequestError/i,
+  /httpx\.TimeoutException/i,
+  /requests\.exceptions\.RequestException/i,
+  /requests\.exceptions\.Timeout/i,
+  /ETIMEDOUT/i,
+  /ECONNRESET/i,
+  /ECONNREFUSED/i,
+];
 
 function stringifyToolResult(result: unknown): string {
   try {
@@ -95,6 +146,127 @@ function normalizeThinking(value: string | undefined | null): string {
   if (!value) return DEFAULT_THINKING;
   const lowered = String(value).toLowerCase();
   return ALLOWED_THINKING.has(lowered) ? lowered : DEFAULT_THINKING;
+}
+
+function parseJsonPayload(value: string): unknown | null {
+  if (!value) return null;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return null;
+  }
+}
+
+function extractStatusCode(message: string): number | null {
+  if (!message) return null;
+  const patterns = [/\bHTTP\s+(\d{3})\b/i, /\bstatus(?: code)?\s+(\d{3})\b/i];
+  for (const pattern of patterns) {
+    const match = message.match(pattern);
+    if (match) {
+      const parsed = Number.parseInt(match[1] ?? '', 10);
+      return Number.isNaN(parsed) ? null : parsed;
+    }
+  }
+  return null;
+}
+
+function computeBackoffMs(attempt: number): number {
+  if (attempt <= 0) return 0;
+  const baseDelay = Math.min(RETRY_BACKOFF_BASE_MS * 2 ** (attempt - 1), RETRY_BACKOFF_MAX_MS);
+  const jitter = baseDelay * RETRY_BACKOFF_JITTER * Math.random();
+  return Math.round(baseDelay + jitter);
+}
+
+async function sleepMs(durationMs: number): Promise<void> {
+  if (durationMs <= 0) return;
+  await new Promise((resolve) => setTimeout(resolve, durationMs));
+}
+
+export function classifyToolError(error: unknown): ToolErrorClassification {
+  const errorName =
+    error instanceof Error
+      ? error.name
+      : typeof error === 'object' && error && 'name' in error
+        ? String((error as { name?: unknown }).name)
+        : undefined;
+  const message =
+    error instanceof Error
+      ? error.message
+      : typeof error === 'object' && error && 'message' in error
+        ? String((error as { message?: unknown }).message)
+        : String(error);
+  const statusCode = extractStatusCode(message);
+
+  if (errorName === 'SchemaValidationError') {
+    return {
+      type: 'tool_validation_error',
+      retryable: true,
+      message,
+      statusCode,
+      details: parseJsonPayload(message),
+      reason: 'schema_error',
+    };
+  }
+
+  if (/OpenRouterConfigurationError/i.test(message)) {
+    return {
+      type: 'tool_fatal_error',
+      retryable: false,
+      message,
+      statusCode,
+      reason: 'openrouter_config',
+    };
+  }
+
+  if (
+    statusCode !== null &&
+    RETRYABLE_STATUS_CODES.has(statusCode) &&
+    /HttpStatusError|HTTP\s+\d{3}|status(?: code)?\s+\d{3}/i.test(message)
+  ) {
+    return {
+      type: 'tool_retryable_error',
+      retryable: true,
+      message,
+      statusCode,
+      reason: 'http_status',
+    };
+  }
+
+  if (
+    RETRYABLE_ERROR_SNIPPETS.some((snippet) => message.includes(snippet)) ||
+    RETRYABLE_ERROR_PATTERNS.some((pattern) => pattern.test(message))
+  ) {
+    return {
+      type: 'tool_retryable_error',
+      retryable: true,
+      message,
+      statusCode,
+      reason: 'transient_error',
+    };
+  }
+
+  if (/OpenRouterAPIError|OpenRouter error/i.test(message)) {
+    const isRetryable =
+      (statusCode !== null && RETRYABLE_STATUS_CODES.has(statusCode)) ||
+      /timeout|timed out|request failed|request timeout/i.test(message);
+    if (isRetryable) {
+      return {
+        type: 'tool_retryable_error',
+        retryable: true,
+        message,
+        statusCode,
+        reason: 'openrouter_api',
+      };
+    }
+  }
+
+  return {
+    type: 'tool_fatal_error',
+    retryable: false,
+    message,
+    statusCode,
+    reason: 'fatal',
+  };
 }
 
 function extractHighlights(candidate: Candidate | null | undefined): string[] {
@@ -182,56 +354,184 @@ async function runAgenticInput({
     trace.queries[key].push(query);
   };
 
+  const recordToolEvent = (payload: Record<string, unknown>) => {
+    writeChain = writeChain.then(() =>
+      fs.appendFile(
+        normalizedPath,
+        `${JSON.stringify({ ...payload, timestamp: new Date().toISOString() })}\n`,
+        'utf-8'
+      )
+    );
+  };
+
+  const buildToolErrorPayload = (
+    toolName: string,
+    classification: ToolErrorClassification,
+    input: Record<string, unknown>,
+    retries: number,
+    typeOverride?: ToolErrorPayload['type'],
+    retryableOverride?: boolean
+  ): ToolErrorPayload => ({
+    type:
+      typeOverride ??
+      (classification.type === 'tool_validation_error'
+        ? 'tool_validation_error'
+        : 'tool_retry_exhausted'),
+    tool: toolName,
+    retryable:
+      retryableOverride ??
+      (classification.type === 'tool_validation_error'
+        ? true
+        : false),
+    retries,
+    max_retries: MAX_TOOL_RETRIES,
+    message: classification.message,
+    status_code: classification.statusCode,
+    details: classification.details,
+    received_args: input,
+    reason: classification.reason,
+  });
+
+  const executeToolWithRetry = async (
+    tool: ToolDefinitionLike,
+    normalizedInput: Record<string, unknown>
+  ): Promise<ToolExecutionResult> => {
+    let retries = 0;
+    while (true) {
+      try {
+        const result = await tool.execute(normalizedInput);
+        return { ok: true, result, retries };
+      } catch (error) {
+        const classification = classifyToolError(error);
+        if (classification.type === 'tool_validation_error') {
+          recordToolEvent({
+            type: 'tool_validation_error',
+            tool: tool.name,
+            error: classification.message,
+            details: classification.details,
+            retries,
+            max_retries: MAX_TOOL_RETRIES,
+            status_code: classification.statusCode,
+            reason: classification.reason,
+          });
+          return {
+            ok: false,
+            error: buildToolErrorPayload(tool.name, classification, normalizedInput, retries),
+            retries,
+          };
+        }
+
+        if (!classification.retryable) {
+          recordToolEvent({
+            type: 'tool_execution_error',
+            tool: tool.name,
+            error: classification.message,
+            retries,
+            max_retries: MAX_TOOL_RETRIES,
+            status_code: classification.statusCode,
+            reason: classification.reason,
+          });
+          throw error;
+        }
+
+        if (retries >= MAX_TOOL_RETRIES) {
+          recordToolEvent({
+            type: 'tool_retry_exhausted',
+            tool: tool.name,
+            error: classification.message,
+            retries,
+            max_retries: MAX_TOOL_RETRIES,
+            status_code: classification.statusCode,
+            reason: classification.reason,
+          });
+          return {
+            ok: false,
+            error: buildToolErrorPayload(
+              tool.name,
+              classification,
+              normalizedInput,
+              retries,
+              'tool_retry_exhausted',
+              false
+            ),
+            retries,
+          };
+        }
+
+        const nextRetry = retries + 1;
+        const delayMs = computeBackoffMs(nextRetry);
+        recordToolEvent({
+          type: 'tool_retry',
+          tool: tool.name,
+          error: classification.message,
+          retry: nextRetry,
+          max_retries: MAX_TOOL_RETRIES,
+          delay_ms: delayMs,
+          status_code: classification.statusCode,
+          reason: classification.reason,
+        });
+        await sleepMs(delayMs);
+        retries = nextRetry;
+      }
+    }
+  };
+
   const tools = Object.values(toolRegistry).map((tool) => ({
     name: tool.name,
     description: tool.description,
     parameters: tool.parameters,
     execute: async (_toolCallId: string, input: unknown) => {
+      let normalizedInput: Record<string, unknown>;
       try {
-        const normalizedInput = normalizeToolInput(input) as Record<string, unknown>;
-        if (tool.name === 'search_exa' && normalizedInput?.query) {
-          recordTraceQuery(
-            normalizedInput.candidateType as string | null | undefined,
-            String(normalizedInput.query)
-          );
-        }
-        if (tool.name === 'scrape_websites' && Array.isArray(normalizedInput?.urls)) {
-          trace.scrape_urls = Array.from(
-            new Set([...trace.scrape_urls, ...(normalizedInput.urls as string[])])
-          );
-        }
-        const result = await tool.execute(normalizedInput);
-        if (tool.name === 'build_inputs') {
-          latestInputs = result;
-          trace.selected = {
-            event: candidateTrace((normalizedInput?.eventCandidate as Candidate) ?? null),
-            ticketing: candidateTrace((normalizedInput?.ticketingCandidate as Candidate) ?? null),
-            entities: ((normalizedInput?.entityCandidates as Candidate[]) || [])
-              .map(candidateTrace)
-              .filter(Boolean),
-          };
-          const highlights = [
-            extractHighlights((normalizedInput?.eventCandidate as Candidate) ?? null),
-            extractHighlights((normalizedInput?.ticketingCandidate as Candidate) ?? null),
-            ...(((normalizedInput?.entityCandidates as Candidate[]) || []).map(extractHighlights)),
-          ].flat();
-          trace.evidence_highlights = highlights.filter(Boolean).slice(0, 6);
-        }
-        return formatToolResult(result);
+        normalizedInput = normalizeToolInput(input) as Record<string, unknown>;
       } catch (error) {
-        const typedError = error as Error | undefined;
-        const isValidation = typedError?.name === 'SchemaValidationError';
-        const payload = {
-          type: isValidation ? 'tool_validation_error' : 'tool_execution_error',
+        const classification = classifyToolError(error);
+        recordToolEvent({
+          type: 'tool_execution_error',
           tool: tool.name,
-          error: String(typedError ?? error),
-          timestamp: new Date().toISOString(),
-        };
-        writeChain = writeChain.then(() =>
-          fs.appendFile(normalizedPath, `${JSON.stringify(payload)}\n`, 'utf-8')
-        );
+          error: classification.message,
+          retries: 0,
+          max_retries: MAX_TOOL_RETRIES,
+          status_code: classification.statusCode,
+          reason: classification.reason,
+        });
         throw error;
       }
+
+      if (tool.name === 'search_exa' && normalizedInput?.query) {
+        recordTraceQuery(
+          normalizedInput.candidateType as string | null | undefined,
+          String(normalizedInput.query)
+        );
+      }
+      if (tool.name === 'scrape_websites' && Array.isArray(normalizedInput?.urls)) {
+        trace.scrape_urls = Array.from(
+          new Set([...trace.scrape_urls, ...(normalizedInput.urls as string[])])
+        );
+      }
+
+      const toolResult = await executeToolWithRetry(tool, normalizedInput);
+
+      if (tool.name === 'build_inputs') {
+        trace.selected = {
+          event: candidateTrace((normalizedInput?.eventCandidate as Candidate) ?? null),
+          ticketing: candidateTrace((normalizedInput?.ticketingCandidate as Candidate) ?? null),
+          entities: ((normalizedInput?.entityCandidates as Candidate[]) || [])
+            .map(candidateTrace)
+            .filter(Boolean),
+        };
+        const highlights = [
+          extractHighlights((normalizedInput?.eventCandidate as Candidate) ?? null),
+          extractHighlights((normalizedInput?.ticketingCandidate as Candidate) ?? null),
+          ...(((normalizedInput?.entityCandidates as Candidate[]) || []).map(extractHighlights)),
+        ].flat();
+        trace.evidence_highlights = highlights.filter(Boolean).slice(0, 6);
+        if (toolResult.ok) {
+          latestInputs = toolResult.result;
+        }
+      }
+
+      return formatToolResult(toolResult.ok ? toolResult.result : toolResult.error);
     },
   }));
 

@@ -49,6 +49,9 @@ Rules
 - Never invent URLs or facts; only use inputs and tool outputs.
 - If no ticketing page is found, set ticketing_url to null.
 - Always include evidence for every URL you choose.
+- Tool error handling:
+  - If a tool returns {"type":"tool_validation_error","retryable":true}, fix the arguments and retry that tool (no more than 5 retries total).
+  - If a tool returns {"type":"tool_retry_exhausted","retryable":false}, continue with the best available data and keep evidence low-confidence when needed.
 
 Tools (only these)
 1) vision_analyze

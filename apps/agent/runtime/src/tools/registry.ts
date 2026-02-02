@@ -49,7 +49,7 @@ const rankSchema = Type.Object({
 });
 
 const buildInputsSchema = Type.Object({
-  context: Type.Record(Type.String(), Type.Any()),
+  context: Type.Optional(Type.Record(Type.String(), Type.Any())),
   eventCandidate: Type.Optional(Type.Union([Type.Record(Type.String(), Type.Any()), Type.Null()])),
   ticketingCandidate: Type.Optional(Type.Union([Type.Record(Type.String(), Type.Any()), Type.Null()])),
   entityCandidates: Type.Optional(Type.Array(Type.Record(Type.String(), Type.Any()))),
@@ -186,7 +186,9 @@ async function rankCandidates(args: unknown): Promise<unknown> {
 
 async function buildInputs(args: unknown): Promise<unknown> {
   const payload = parseWithSchema(buildInputsSchema, args as Record<string, unknown>);
-  const contextPath = await writeTempJson(payload.context);
+  const context =
+    payload.context && typeof payload.context === 'object' ? payload.context : {};
+  const contextPath = await writeTempJson(context);
   const cliArgs = ['build-inputs', '--context', contextPath];
   if (payload.eventCandidate) {
     cliArgs.push('--event', await writeTempJson(payload.eventCandidate));

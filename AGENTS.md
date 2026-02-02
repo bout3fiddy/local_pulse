@@ -153,6 +153,8 @@ Key behaviors:
 ## Agent service
 - `apps/agent/` contains a self-contained agentic ingestion path; entrypoint is the FastAPI service at `apps/agent/main.py` (`/api/agentic/ingest`).
 - Agentic prepare/apply endpoints live in `apps/agent/api/routes.py`: `/api/agentic/prepare` (compute-only bundle) and `/api/agentic/apply` (deterministic writes).
+- Agentic pipeline follows Prepare→Review→Apply: Prepare avoids canonical DB writes and Apply is deterministic; static pipeline remains for parity until agentic quality wins.
+- Pre-input chain (search→rank→scrape→build_inputs/build_context) should remain unchanged unless fixing a concrete bug; optimize via parallelized search/scrape.
 - Agent code is organized as `pipeline/` (ops + helpers), `storage/` (DB pools/stores), `models/` (schemas), `util/` (shared helpers), `runtime/` (pi-agent), and `extension/` (browser extension).
 - Schema changes in core ingestion/enrichment DB tables must be reflected in `apps/agent/models/schemas.py` to keep agentic apply/create payloads aligned.
 - Agentic prepare can call `python -m apps.agent.cli enrich-entities` to add Spotify/SoundCloud data without DB writes.
