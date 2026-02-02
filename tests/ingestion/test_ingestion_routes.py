@@ -145,7 +145,7 @@ class TestParseUploadMetadata:
         from apps.ingestion.api.routes import _parse_upload_metadata
 
         # Mock the URL validation to avoid DNS resolution
-        with patch("apps.ingestion.api.requests.validate_url_safe", side_effect=lambda x, **kw: x):
+        with patch("apps.ingestion.api.requests.validate_url_safe", side_effect=lambda x, **_kw: x):
             result = _parse_upload_metadata(
                 user_provided_urls='["https://example.com", "https://test.org"]',
                 location_hint="New York",
@@ -407,7 +407,10 @@ class TestPollEnrichmentIfLocalMode:
         from apps.ingestion.api.routes import _poll_enrichment_if_local_mode
 
         # Ensure LOCAL_MODE is not "true"
-        with patch.dict(os.environ, {}, clear=False):
+        with (
+            patch.dict(os.environ, {}, clear=False),
+            patch("apps.ingestion.api.routes.settings.local_mode", new=False),
+        ):
             os.environ.pop("LOCAL_MODE", None)
             result = await _poll_enrichment_if_local_mode(
                 poster_id="test-id",
@@ -604,16 +607,21 @@ class TestUploadPoster:
         valid_image_bytes: bytes,
     ) -> None:
         """Skips upload quota enforcement in LOCAL_MODE."""
-        from apps.shared.constants import MAX_POSTERS_PER_USER
         from apps.ingestion.api.routes import EnrichmentResult
+        from apps.shared.constants import MAX_POSTERS_PER_USER
 
         conn = mock_db_pool.acquire.return_value.__aenter__.return_value
         conn.fetchval = AsyncMock(return_value=MAX_POSTERS_PER_USER)
         mock_processor.process_image = AsyncMock(return_value=MockProcessingResult())
 
-        with patch.dict(os.environ, {"LOCAL_MODE": "true"}, clear=False), patch(
-            "apps.ingestion.api.routes._poll_enrichment_if_local_mode",
-            new=AsyncMock(return_value=EnrichmentResult(event_title="Test Event", venue_name="Test Venue")),
+        with (
+            patch.dict(os.environ, {"LOCAL_MODE": "true"}, clear=False),
+            patch(
+                "apps.ingestion.api.routes._poll_enrichment_if_local_mode",
+                new=AsyncMock(
+                    return_value=EnrichmentResult(event_title="Test Event", venue_name="Test Venue")
+                ),
+            ),
         ):
             response = client_with_mocked_auth.post(
                 "/api/v1/upload",

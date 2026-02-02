@@ -478,13 +478,15 @@ def _normalize_candidates_payload(
             continue
         if not isinstance(item, dict):
             raise ValueError("Candidate entries must be objects")
-        url = item.get("url")
-        if not isinstance(url, str) or not url.strip():
-            continue
         item_type = item.get("candidate_type")
-        if not item_type or item_type not in allowed_types:
-            item = {**item, "candidate_type": candidate_type}
-        normalized.append({**item, "url": url.strip()})
+        resolved_type = (
+            item_type
+            if isinstance(item_type, str) and item_type in allowed_types
+            else candidate_type
+        )
+        normalized_item = _normalize_candidate_payload(item, candidate_type=resolved_type)
+        if normalized_item is not None:
+            normalized.append(normalized_item)
     return normalized
 
 

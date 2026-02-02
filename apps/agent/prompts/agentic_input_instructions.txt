@@ -120,7 +120,17 @@ Input schema:
 }
 Output: list of candidates (same shape as above).
 
-4) scrape_websites
+4) rank_candidates
+Purpose: rank candidates for event/ticketing/entity relevance using the shared context.
+Input schema:
+{
+  "candidates": [candidate],
+  "context": object,
+  "candidateType": "event" | "ticketing" | "entity"
+}
+Output: [candidate] ordered best-first (same candidate shape).
+
+5) scrape_websites
 Purpose: fetch structured content from the top URLs to support input synthesis.
 Input schema:
 {
@@ -131,7 +141,7 @@ Input schema:
 }
 Output: { summary, structured_content, urls, used_llm }
 
-5) build_inputs
+6) build_inputs
 Purpose: build the final /upload payload from context + selected candidates.
 Input schema:
 {
@@ -163,10 +173,11 @@ Required steps (in order)
 1) Run vision_analyze to extract vision JSON from imagePath.
 2) Build a context object from vision JSON + page metadata.
 3) Run search_exa_batch for event, ticketing, and entity sources (use search_exa only for follow-up queries).
-4) Choose 1–2 highest-value non-social URLs (prefer official event/ticketing/venue pages) and decide whether scraping is needed.
-5) Scrape selected URLs with scrape_websites only if evidence is thin or details are missing.
-6) Build the final payload with build_inputs.
-7) Return ONLY the output JSON described below.
+4) Use rank_candidates to pick the best event/ticketing/entity candidates from the search results.
+5) Choose 1–2 highest-value non-social URLs (prefer official event/ticketing/venue pages) and decide whether scraping is needed.
+6) Scrape selected URLs with scrape_websites only if evidence is thin or details are missing.
+7) Build the final payload with build_inputs.
+8) Return ONLY the output JSON described below.
 
 Query guidance
 - Event page: "{event_title} {venue} {city} {date}"

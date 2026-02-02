@@ -9,10 +9,32 @@ export interface DateBadgeData {
   dates: FormattedDate[];
 }
 
+function parseIsoDateParts(isoString: string): { year: number; month: number; day: number } | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(isoString);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (!Number.isFinite(year) || !Number.isFinite(month) || !Number.isFinite(day)) return null;
+  if (month < 1 || month > 12) return null;
+  if (day < 1 || day > 31) return null;
+  return { year, month, day };
+}
+
+function toUtcDateForDisplay(isoString: string): Date {
+  const parts = parseIsoDateParts(isoString);
+  if (parts) {
+    return new Date(Date.UTC(parts.year, parts.month - 1, parts.day));
+  }
+  return new Date(isoString);
+}
+
 export function formatSingleDate(isoString: string): FormattedDate {
-  const date = new Date(isoString);
-  const month = date.toLocaleDateString('en-US', { month: 'short' }).toUpperCase();
-  const day = date.getDate();
+  const date = toUtcDateForDisplay(isoString);
+  const month = date
+    .toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' })
+    .toUpperCase();
+  const day = date.getUTCDate();
   return { month, day };
 }
 
@@ -59,22 +81,24 @@ export function getDateBadgeData(
 }
 
 export function formatFullDate(isoString: string): string {
-  const date = new Date(isoString);
+  const date = toUtcDateForDisplay(isoString);
   return date.toLocaleDateString('en-US', {
     weekday: 'long',
     year: 'numeric',
     month: 'long',
     day: 'numeric',
+    timeZone: 'UTC',
   });
 }
 
 export function formatCompactDate(isoString: string): string {
-  const date = new Date(isoString);
+  const date = toUtcDateForDisplay(isoString);
   return date.toLocaleDateString('en-US', {
     weekday: 'short',
     month: 'short',
     day: 'numeric',
     year: 'numeric',
+    timeZone: 'UTC',
   });
 }
 
@@ -96,6 +120,6 @@ export function formatTime2Digit(isoString: string): string {
 
 export function formatShortDate(dateStr: string | null): string {
   if (!dateStr) return '';
-  const date = new Date(dateStr);
-  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const date = toUtcDateForDisplay(dateStr);
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 }

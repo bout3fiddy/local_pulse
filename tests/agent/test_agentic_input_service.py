@@ -1,16 +1,16 @@
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import pytest
 
-import json
-
 from apps.agent.pipeline.agentic_input_service import collect_agentic_inputs
-from apps.agent.util.run_artifacts import run_root
 from apps.agent.search.exa_client import ExaSearchResult
 from apps.agent.search.models import SearchContext
 from apps.agent.search.overrides import SearchOverrides
+from apps.agent.util.run_artifacts import run_root
+from apps.shared import url_validator
 
 
 class _StubResponse:
@@ -19,7 +19,10 @@ class _StubResponse:
 
 
 @pytest.mark.asyncio
-async def test_collect_agentic_inputs_selects_best_candidates() -> None:
+async def test_collect_agentic_inputs_selects_best_candidates(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(url_validator, "_resolve_hostname", lambda _hostname: ["93.184.216.34"])
     calls: list[dict[str, Any]] = []
 
     async def _search_fn(query: str, **kwargs: Any) -> _StubResponse:
@@ -55,6 +58,7 @@ async def test_collect_agentic_inputs_selects_best_candidates() -> None:
         )
 
     async def _scrape_fn(urls: list[str], **kwargs: Any) -> dict[str, Any]:
+        _ = kwargs
         return {
             "summary": "scraped",
             "structured_content": "content",

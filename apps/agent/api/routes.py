@@ -8,6 +8,7 @@ import hashlib
 import io
 import json
 import logging
+import os
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Annotated, Any
@@ -112,6 +113,19 @@ def _is_admin_user_email(email: str | None) -> bool:
     normalized = str(email or "").lower().strip()
     if not normalized:
         return False
+    env_admin_email = os.getenv("ADMIN_EMAIL", "").strip().lower()
+    if env_admin_email and normalized == env_admin_email:
+        return True
+    allowlist_raw = (
+        os.getenv("ADMIN_ANALYTICS_ALLOWLIST") or os.getenv("ANALYTICS_ADMIN_ALLOWLIST") or ""
+    )
+    allowlist = {
+        item.strip().lower()
+        for item in allowlist_raw.split(",")
+        if isinstance(item, str) and item.strip()
+    }
+    if normalized in allowlist:
+        return True
     return normalized in settings.analytics_admin_emails
 
 
@@ -324,6 +338,19 @@ def _build_frontend_url(path: str) -> str:
     base = settings.site_url.rstrip("/")
     path = path if path.startswith("/") else f"/{path}"
     return f"{base}{path}"
+
+
+def _parse_ws_command_message(message: str) -> dict[str, Any] | None:
+    try:
+        payload = json.loads(message)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(payload, dict):
+        return None
+    cmd_type = payload.get("type")
+    if cmd_type not in {"cancel", "steer"}:
+        return None
+    return payload
 
 
 async def _read_pi_events(run_dir: Path) -> list[dict[str, Any]]:
@@ -1007,14 +1034,15 @@ async def ingest(
                 Path(record.run_dir),
                 {"type": "idempotency_hit", "payload": {"run_id": record.run_id}},
             )
-        if draft_id:
+        response_draft_id = record.draft_id or draft_id
+        if response_draft_id:
             merged_metadata = dict(draft_metadata)
             merged_metadata["run_id"] = record.run_id
             if record.poster_id:
                 merged_metadata["poster_id"] = record.poster_id
             try:
                 await _update_draft(
-                    draft_id=draft_id,
+                    draft_id=response_draft_id,
                     metadata=merged_metadata,
                     authorization=authorization,
                 )
@@ -1023,44 +1051,50 @@ async def ingest(
         return IngestResponse(
             run_id=record.run_id,
             status=record.status,
-            draft_id=record.draft_id or draft_id,
+            draft_id=response_draft_id,
             mode=record.mode,
             idempotency_hit=True,
         )
 
-    if not draft_id:
-        draft_id = await _create_draft(
-            metadata=draft_metadata,
-            authorization=authorization,
-        )
-        await registry.update(record.run_id, draft_id=draft_id)
-    run_dir = await ensure_run_dir_async(record.run_id)
-    await write_artifact(
-        run_dir,
-        "ingest_request.json",
-        {
-            "mode": mode,
-            "draft_id": draft_id,
-            "idempotency_key": idempotency_key,
-            "user_provided_urls": urls or [],
-            "invalid_user_provided_urls": invalid_urls,
-            "metadata": _redact_metadata_for_artifacts(metadata_payload),
-            "search_overrides": overrides.model_dump() if overrides else None,
-            "location_hint": location_hint,
-            "venue_place_id": venue_place_id,
-            "extra_context": extra_context,
-            "ticketing_url": ticketing_url,
-        },
-        artifact_kind="ingest_request",
-    )
-    if invalid_urls:
-        await append_event(
+    try:
+        if not draft_id:
+            draft_id = await _create_draft(
+                metadata=draft_metadata,
+                authorization=authorization,
+            )
+            await registry.update(record.run_id, draft_id=draft_id)
+        run_dir = await ensure_run_dir_async(record.run_id)
+        await write_artifact(
             run_dir,
+            "ingest_request.json",
             {
-                "type": "input_url_validation_failed",
-                "payload": {"invalid_urls": invalid_urls},
+                "mode": mode,
+                "draft_id": draft_id,
+                "idempotency_key": idempotency_key,
+                "user_provided_urls": urls or [],
+                "invalid_user_provided_urls": invalid_urls,
+                "metadata": _redact_metadata_for_artifacts(metadata_payload),
+                "search_overrides": overrides.model_dump() if overrides else None,
+                "location_hint": location_hint,
+                "venue_place_id": venue_place_id,
+                "extra_context": extra_context,
+                "ticketing_url": ticketing_url,
             },
+            artifact_kind="ingest_request",
         )
+        if invalid_urls:
+            await append_event(
+                run_dir,
+                {
+                    "type": "input_url_validation_failed",
+                    "payload": {"invalid_urls": invalid_urls},
+                },
+            )
+    except Exception as exc:
+        error_message = f"Ingest initialization failed: {exc}"
+        logger.exception("Failed to initialize ingest run", exc_info=exc)
+        await registry.update(record.run_id, status="failed", error_message=error_message)
+        raise HTTPException(status_code=500, detail="Failed to start ingest run") from exc
 
     task = asyncio.create_task(
         _run_ingest(
@@ -1493,16 +1527,16 @@ async def stream_events_ws(
                 message = await websocket.receive_text()
             except WebSocketDisconnect:
                 break
-            try:
-                payload = json.loads(message)
-            except json.JSONDecodeError:
+            payload = _parse_ws_command_message(message)
+            if payload is None:
                 continue
-            cmd_type = payload.get("type")
-            if cmd_type in {"cancel", "steer"}:
+            try:
                 await append_event(
                     run_dir,
                     {"type": "ws_command", "payload": payload},
                 )
+            except Exception as exc:
+                logger.warning("Failed to append websocket command event: %s", exc)
 
     command_task = asyncio.create_task(receive_commands())
 
@@ -1515,8 +1549,12 @@ async def stream_events_ws(
         )
     finally:
         command_task.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
+        try:
             await command_task
+        except asyncio.CancelledError:
+            pass
+        except Exception as exc:
+            logger.exception("Websocket command task crashed", exc_info=exc)
         if {
             websocket.application_state,
             websocket.client_state,

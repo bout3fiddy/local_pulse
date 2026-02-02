@@ -5,9 +5,9 @@ import ast
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
-import shutil
 from pathlib import Path
 
 FISH_CONFIG = """\
@@ -76,9 +76,7 @@ def log(message: str) -> None:
     print(f"post-install: {message}", file=sys.stderr)
 
 
-def run_git(
-    args: list[str], cwd: Path, check: bool = False
-) -> subprocess.CompletedProcess[str]:
+def run_git(args: list[str], cwd: Path, *, check: bool = False) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["git", "-C", str(cwd), *args],
         check=check,
@@ -98,10 +96,7 @@ def run_sudo(args: list[str]) -> subprocess.CompletedProcess[str]:
 
 def resolve_workspace() -> Path:
     env_workspace = os.environ.get("WORKSPACE_FOLDER")
-    if env_workspace:
-        workspace = Path(env_workspace)
-    else:
-        workspace = Path("/workspace")
+    workspace = Path(env_workspace) if env_workspace else Path("/workspace")
     if workspace.exists():
         return workspace
     return Path.cwd()
@@ -133,9 +128,7 @@ def ensure_global_gitignore(workspace: Path) -> None:
 
     source = workspace / ".devcontainer" / ".gitignore_global"
     if not source.exists():
-        log(
-            f"global core.excludesfile missing at {excludes_path} and no template copy found"
-        )
+        log(f"global core.excludesfile missing at {excludes_path} and no template copy found")
         return
 
     excludes_path.parent.mkdir(parents=True, exist_ok=True)
@@ -170,7 +163,7 @@ def rewrite_mcp_urls(text: str) -> tuple[str, bool]:
         match = CODEX_MCP_URL_RE.match(line)
         if match:
             new_line = (
-                f'{match.group("prefix")}{match.group("scheme")}://'
+                f"{match.group('prefix')}{match.group('scheme')}://"
                 f"{CODEX_MCP_HOST}{match.group('rest')}{match.group('suffix')}"
             )
             if new_line != line:
@@ -430,6 +423,7 @@ def _bun_install_args(path: Path) -> list[str]:
         return ["--frozen-lockfile"]
     return []
 
+
 def _read_workspaces_from_package_json(workspace: Path) -> list[str]:
     package_json = workspace / "package.json"
     if not package_json.exists():
@@ -456,19 +450,31 @@ def _read_workspaces_from_pnpm(path: Path) -> list[str]:
     except OSError:
         return []
 
+    def _strip_inline_yaml_comment(value: str) -> str:
+        in_single = False
+        in_double = False
+        for idx, char in enumerate(value):
+            if char == "'" and not in_double:
+                in_single = not in_single
+            elif char == '"' and not in_single:
+                in_double = not in_double
+            elif char == "#" and not in_single and not in_double:
+                return value[:idx].rstrip()
+        return value
+
     patterns: list[str] = []
     in_packages = False
     base_indent = 0
 
     for line in lines:
-        stripped = line.strip()
+        stripped = _strip_inline_yaml_comment(line).strip()
         if not stripped or stripped.startswith("#"):
             continue
         if not in_packages:
             if stripped.startswith("packages:"):
                 in_packages = True
                 base_indent = len(line) - len(line.lstrip())
-                inline = stripped[len("packages:"):].strip()
+                inline = _strip_inline_yaml_comment(stripped[len("packages:") :].strip())
                 if inline:
                     if inline.startswith("[") and inline.endswith("]"):
                         try:
@@ -492,7 +498,7 @@ def _read_workspaces_from_pnpm(path: Path) -> list[str]:
                 in_packages = False
                 continue
             if stripped.startswith("-"):
-                item = stripped[1:].strip()
+                item = _strip_inline_yaml_comment(stripped[1:].strip()).strip()
                 if (item.startswith("'") and item.endswith("'")) or (
                     item.startswith('"') and item.endswith('"')
                 ):

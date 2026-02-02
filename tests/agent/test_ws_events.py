@@ -1,5 +1,6 @@
-import pytest
 from unittest.mock import MagicMock
+
+import pytest
 
 from apps.agent.api import routes
 
@@ -35,3 +36,21 @@ async def test_send_ws_events_stops_on_send_error(
     )
 
     assert websocket.payloads == [{"type": "status"}]
+
+
+def test_parse_ws_command_message_rejects_non_dict_json() -> None:
+    assert routes._parse_ws_command_message('"test"') is None
+    assert routes._parse_ws_command_message("123") is None
+    assert routes._parse_ws_command_message("[]") is None
+
+
+def test_parse_ws_command_message_accepts_known_commands() -> None:
+    assert routes._parse_ws_command_message('{"type":"cancel"}') == {"type": "cancel"}
+    assert routes._parse_ws_command_message('{"type":"steer","payload":{"x":1}}') == {
+        "type": "steer",
+        "payload": {"x": 1},
+    }
+
+
+def test_parse_ws_command_message_rejects_unknown_command_type() -> None:
+    assert routes._parse_ws_command_message('{"type":"noop"}') is None

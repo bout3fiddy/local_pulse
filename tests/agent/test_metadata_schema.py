@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+import pytest
+
 from apps.agent.api.models import InstagramMetadata
+from apps.shared import url_validator
 
 
-def test_instagram_metadata_normalization() -> None:
+def test_instagram_metadata_normalization(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(url_validator, "_resolve_hostname", lambda _hostname: ["93.184.216.34"])
     payload = InstagramMetadata.model_validate(
         {
             "post_url": "ftp://not-allowed.example",

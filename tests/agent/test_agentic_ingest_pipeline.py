@@ -9,16 +9,20 @@ from apps.agent.api import routes
 from apps.agent.api.run_registry import RunRegistry
 from apps.agent.pipeline.pi_orchestrator import PiAgentResult
 from apps.agent.pipeline.prepared_bundle import (
+    PREPARED_BUNDLE_SCHEMA_VERSION,
     ApplyResult,
     PrepareResult,
-    PREPARED_BUNDLE_SCHEMA_VERSION,
 )
+from apps.shared import url_validator
 
 
 @pytest.mark.asyncio
 async def test_run_ingest_uses_prepare_and_apply(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(url_validator, "_resolve_hostname", lambda _hostname: ["93.184.216.34"])
     registry = RunRegistry()
-    record = await registry.create_run(mode="agentic", draft_id=None, owner_email="test@example.com")
+    record = await registry.create_run(
+        mode="agentic", draft_id=None, owner_email="test@example.com"
+    )
     called: dict[str, Any] = {}
 
     async def fake_run_pi_agent(**kwargs: Any) -> PiAgentResult:

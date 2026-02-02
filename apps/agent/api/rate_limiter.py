@@ -36,4 +36,4 @@ class RateLimiter:
         return None
 
 
-__all__ = ["RateLimitConfig", "RateLimiter"]
+__all__ = ["RateLimiter"]
