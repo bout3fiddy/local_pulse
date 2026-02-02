@@ -419,6 +419,8 @@ async def _call_openai_codex(
     temperature: float,
     timeout_seconds: float,
 ) -> str:
+    _ = max_tokens
+    _ = temperature
     resolved_account_id = _extract_codex_account_id(api_key, account_id)
     if not resolved_account_id:
         raise VisionToolError("Failed to resolve Codex account id from token.")
@@ -444,19 +446,7 @@ async def _call_openai_codex(
         "include": ["reasoning.encrypted_content"],
         "tool_choice": "auto",
         "parallel_tool_calls": True,
-        "response_format": {
-            "type": "json_schema",
-            "json_schema": {
-                "name": VISION_JSON_SCHEMA_NAME,
-                "strict": True,
-                "schema": VISION_JSON_SCHEMA,
-            },
-        },
     }
-    if max_tokens is not None:
-        payload["max_output_tokens"] = max_tokens
-    if temperature is not None:
-        payload["temperature"] = temperature
 
     headers = {
         "Authorization": f"Bearer {api_key}",
@@ -469,55 +459,42 @@ async def _call_openai_codex(
     }
 
     async with httpx.AsyncClient(timeout=timeout_seconds) as client:
-        response_formats = [
-            payload.get("response_format"),
-            {"type": "json_object"},
-            None,
-        ]
-        for response_format in response_formats:
-            if response_format is None:
-                payload.pop("response_format", None)
-            else:
-                payload["response_format"] = response_format
-
-            async with client.stream(
-                "POST", OPENAI_CODEX_RESPONSES_URL, json=payload, headers=headers
-            ) as response:
-                if response.is_error:
-                    await response.aread()
-                    response_text = _extract_error_text(response)
-                    if _image_not_supported(response_text):
-                        raise VisionToolError(
-                            f"PI_MODEL does not support image input: {model}. "
-                            "Choose a multimodal model for PI_MODEL."
-                        )
-                    if response_format is not None and _should_fallback_schema(response_text):
-                        continue
+        async with client.stream(
+            "POST", OPENAI_CODEX_RESPONSES_URL, json=payload, headers=headers
+        ) as response:
+            if response.is_error:
+                await response.aread()
+                response_text = _extract_error_text(response)
+                if _image_not_supported(response_text):
                     raise VisionToolError(
-                        f"OpenAI Codex error {response.status_code}: {response_text[:200]}"
+                        f"PI_MODEL does not support image input: {model}. "
+                        "Choose a multimodal model for PI_MODEL."
                     )
+                raise VisionToolError(
+                    f"OpenAI Codex error {response.status_code}: {response_text[:200]}"
+                )
 
-                events = await _iter_sse_events(response)
+            events = await _iter_sse_events(response)
 
-            response_payload: dict[str, Any] | None = None
-            for event in events:
-                event_type = event.get("type")
-                if event_type == "error":
-                    raise VisionToolError(
-                        f"OpenAI Codex error: {event.get('message', 'unknown error')}"
-                    )
-                if event_type == "response.failed":
-                    error_message = None
-                    response_error = event.get("response", {}).get("error")
-                    if isinstance(response_error, dict):
-                        error_message = response_error.get("message")
-                    raise VisionToolError(error_message or "Codex response failed")
-                if event_type in {"response.done", "response.completed"}:
-                    response_payload = event.get("response")
-                    break
+        response_payload: dict[str, Any] | None = None
+        for event in events:
+            event_type = event.get("type")
+            if event_type == "error":
+                raise VisionToolError(
+                    f"OpenAI Codex error: {event.get('message', 'unknown error')}"
+                )
+            if event_type == "response.failed":
+                error_message = None
+                response_error = event.get("response", {}).get("error")
+                if isinstance(response_error, dict):
+                    error_message = response_error.get("message")
+                raise VisionToolError(error_message or "Codex response failed")
+            if event_type in {"response.done", "response.completed"}:
+                response_payload = event.get("response")
+                break
 
-            if response_payload:
-                return _extract_openai_output_text(response_payload)
+        if response_payload:
+            return _extract_openai_output_text(response_payload)
 
     raise VisionToolError("Codex response did not include output text")
 

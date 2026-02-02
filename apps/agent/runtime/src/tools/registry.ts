@@ -40,6 +40,21 @@ const searchSchema = Type.Object({
   stage: Type.Optional(Type.String()),
 });
 
+const searchBatchSchema = Type.Object({
+  queries: Type.Array(
+    Type.Object({
+      query: Type.String({ minLength: 1 }),
+      candidateType: Type.Optional(
+        Type.Union([Type.Literal('event'), Type.Literal('ticketing'), Type.Literal('entity')])
+      ),
+      stage: Type.Optional(Type.String()),
+    }),
+    { minItems: 1 }
+  ),
+  overrides: searchOverridesSchema,
+  runId: Type.Optional(Type.String()),
+});
+
 const rankSchema = Type.Object({
   context: Type.Record(Type.String(), Type.Any()),
   candidates: Type.Array(Type.Record(Type.String(), Type.Any())),
@@ -75,6 +90,7 @@ const visionAnalyzeSchema = Type.Object({
 });
 
 const searchSchemaJson = searchSchema;
+const searchBatchSchemaJson = searchBatchSchema;
 const rankSchemaJson = rankSchema;
 const buildInputsSchemaJson = buildInputsSchema;
 const scrapeSchemaJson = scrapeSchema;
@@ -158,6 +174,24 @@ async function searchExa(args: unknown): Promise<unknown> {
   }
   if (payload.stage) {
     cliArgs.push('--stage', payload.stage);
+  }
+  if (overridesPath) {
+    cliArgs.push('--overrides', overridesPath);
+  }
+  return runPythonCli(cliArgs);
+}
+
+async function searchExaBatch(args: unknown): Promise<unknown> {
+  const payload = parseWithSchema(searchBatchSchema, args as Record<string, unknown>);
+  const normalizedQueries = payload.queries.map((query) => ({
+    ...query,
+    candidateType: query.candidateType ?? 'event',
+  }));
+  const queriesPath = await writeTempJson(normalizedQueries);
+  const overridesPath = payload.overrides ? await writeTempJson(payload.overrides) : null;
+  const cliArgs = ['search-exa-batch', '--queries', queriesPath];
+  if (payload.runId) {
+    cliArgs.push('--run-id', payload.runId);
   }
   if (overridesPath) {
     cliArgs.push('--overrides', overridesPath);
@@ -249,19 +283,19 @@ async function runVisionAnalyze(args: unknown): Promise<unknown> {
 }
 
 export const toolRegistry: Record<string, ToolDefinition> = {
+  search_exa_batch: {
+    name: 'search_exa_batch',
+    description: 'Search Exa in parallel and return grouped candidates.',
+    parameters: searchBatchSchemaJson,
+    schema: searchBatchSchemaJson,
+    execute: searchExaBatch,
+  },
   search_exa: {
     name: 'search_exa',
     description: 'Search Exa and return candidate URLs with highlights.',
     parameters: searchSchemaJson,
     schema: searchSchemaJson,
     execute: searchExa,
-  },
-  rank_candidates: {
-    name: 'rank_candidates',
-    description: 'Rank search candidates with evidence scores.',
-    parameters: rankSchemaJson,
-    schema: rankSchemaJson,
-    execute: rankCandidates,
   },
   scrape_websites: {
     name: 'scrape_websites',
@@ -288,7 +322,7 @@ export const toolRegistry: Record<string, ToolDefinition> = {
 
 export const toolSchemas = {
   searchSchema,
-  rankSchema,
+  searchBatchSchema,
   scrapeSchema,
   buildInputsSchema,
   visionAnalyzeSchema,

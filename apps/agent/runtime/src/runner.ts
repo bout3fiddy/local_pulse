@@ -504,6 +504,15 @@ async function runAgenticInput({
           String(normalizedInput.query)
         );
       }
+      if (tool.name === 'search_exa_batch' && Array.isArray(normalizedInput?.queries)) {
+        for (const query of normalizedInput.queries as Array<Record<string, unknown>>) {
+          recordTraceQuery(
+            (query.candidateType as string | null | undefined) ||
+              (query.candidate_type as string | null | undefined),
+            String(query.query ?? '')
+          );
+        }
+      }
       if (tool.name === 'scrape_websites' && Array.isArray(normalizedInput?.urls)) {
         trace.scrape_urls = Array.from(
           new Set([...trace.scrape_urls, ...(normalizedInput.urls as string[])])

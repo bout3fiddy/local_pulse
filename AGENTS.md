@@ -201,9 +201,11 @@ Key behaviors:
 - Node-based agent runtime tests expect `apps/agent/runtime` dependencies installed via `bun install --frozen-lockfile` (bun.lock lives in that directory).
 - Pi agent defaults to Codex (`PI_PROVIDER=openai-codex`, model `gpt-5.2`, thinking `low`) using `~/.codex/auth.json` (`CODEX_AUTH_PATH` override) and `tokens.access_token`. `PI_PROVIDER=openai` requires `OPENAI_API_KEY`; `PI_PROVIDER=openrouter` uses `OPENROUTER_LOCAL_AGENT_KEY`/`OPENROUTER_API_KEY`. The local pi-ai patch (`apps/agent/runtime/scripts/patch-pi-ai.js` via postinstall) is still required for tool-call reasoning content.
 - `/api/agentic/ingest` now invokes the pi agent runner via `apps/agent/pipeline/pi_orchestrator.py`, which writes `pi_events.jsonl` and `inputs.json` artifacts and streams pi events alongside run events.
+- Pi agent runtime (`apps/agent/runtime/src/runner.ts`) does not set a `sessionId` on the pi-agent-core `Agent`; session IDs are only captured from pi events into `.agentic_runs/<run_id>/session.json` and stored on the run registry.
 - Pi agent STATUS log lines are written to `.agentic_runs/<run_id>/pi_log.jsonl` and also appended as `agent_log_line` entries in `pi_events.jsonl`.
 - `scripts/local/start_extension.sh` starts the agent API and streams prettified pi logs from `.agentic_runs/*/pi_events.jsonl` using `scripts/local/stream_pi_logs.py`.
 - Agentic vision tool lives in `apps/agent/pipeline/vision_tool.py` and calls OpenRouter or OpenAI depending on `PI_PROVIDER`, using the same `pi_model` and shared prompt template copied into `apps/agent/prompts/vision_prompt*.py`.
+- Agentic prepare pipeline (`apps/agent/pipeline/prepared_bundle.py`) uses `PiTextClient` + `run_vision_analysis` (PI_PROVIDER/PI_MODEL) for vision, compiler/verifier prompts, and LLM scrape synthesis (OpenRouter only if PI_PROVIDER=openrouter).
 - Agentic vision integration test (`tests/agent/test_vision_tool_integration.py`) is gated by `RUN_AGENTIC_VISION_INTEGRATION=1` and `OPENROUTER_LOCAL_AGENT_KEY` (skips otherwise).
 - Agentic run events can also be streamed over websocket at `/api/agentic/runs/{run_id}/events/ws` (token query param supported).
 - Agent vision prompt/template helpers now re-export the static pipeline prompt builders (`apps/pipeline/enrichment/prompts`) to prevent drift.

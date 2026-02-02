@@ -32,6 +32,7 @@ from apps.agent.pipeline.enrich_entities import (
     InMemoryEntityCache,
     build_provider_registry,
 )
+from apps.agent.pipeline.pi_text_client import PiTextClient
 from apps.agent.pipeline.pulse_script_verifier import (
     VerifierResult,
     build_verifier_guidance,
@@ -39,6 +40,8 @@ from apps.agent.pipeline.pulse_script_verifier import (
 )
 from apps.agent.pipeline.scrape_websites import scrape_websites as scrape_websites_exa
 from apps.agent.pipeline.validate_pulse import validate_pulse_script
+from apps.agent.pipeline.vision_tool import run_vision_analysis
+from apps.agent.settings import get_agentic_settings
 from apps.ingestion.core.duplicate_checker import DuplicateChecker, DuplicateMatch
 from apps.ingestion.core.embedding_service import EmbeddingService, EmbeddingServiceConfig
 from apps.ingestion.core.poster_media_repository import PosterMediaInsert, PosterMediaRepository
@@ -56,7 +59,6 @@ from apps.ingestion.core.video_processor import (
     probe_video_metadata,
     transcode_video,
 )
-from apps.integrations.openrouter.client import OpenRouterClient
 from apps.pipeline.enrichment.compiler.pulse_compiler import (
     ENTITY_SEPARATOR,
     HEADLINER_SECTION_PATTERN,
@@ -71,7 +73,6 @@ from apps.pipeline.enrichment.compiler.spotify_dedupe import (
     strip_non_headliner_spotify,
 )
 from apps.pipeline.enrichment.config import COMPILER_TEMPERATURE, load_config
-from apps.pipeline.enrichment.enrichment.response_parser import ResponseParseError
 from apps.pipeline.enrichment.protocols import EnrichmentProviderRegistry
 from apps.pipeline.enrichment.repositories.base_repository import StatusUpdater
 from apps.pipeline.enrichment.repositories.compiler_repository import CompilerRepository
@@ -86,7 +87,6 @@ from apps.pipeline.enrichment.services.entity_enrichment_runner import EntityEnr
 from apps.pipeline.enrichment.services.entity_ranker import EntityRanker
 from apps.pipeline.enrichment.services.entity_validator import EntityValidator
 from apps.pipeline.enrichment.services.venue_resolver import VenueResolver
-from apps.pipeline.enrichment.services.vision_processor import VisionProcessor
 from apps.pipeline.enrichment.services.vision_storage import VisionResultStorage, VisionStorageInput
 from apps.pipeline.enrichment.utils.llm_schema import normalize_vision_response
 from apps.pipeline.enrichment.utils.metrics import increment_metric
@@ -97,6 +97,7 @@ from apps.shared.image_validator import (
     validate_extension,
     verify_image_content,
 )
+from apps.shared.llm_client import TextGenerationClient
 from apps.shared.locale_data import get_country_code
 from apps.shared.maps_url_builder import build_google_maps_url
 from apps.shared.path_utils import normalize_storage_key
@@ -618,6 +619,7 @@ async def _scrape_urls(
     mode: str,
     poster_text: str | None,
     run_id: str,
+    text_client: TextGenerationClient | None = None,
 ) -> ScrapeBatchResult:
     if not urls:
         return ScrapeBatchResult(summary="", structured_content="", urls=[], used_llm=False)
@@ -661,6 +663,7 @@ async def _scrape_urls(
             run_id=run_id,
             stage="scrape",
             poster_text=poster_text,
+            text_client=text_client,
         )
         return result
     except Exception as exc:
@@ -873,6 +876,8 @@ async def prepare_prepared_bundle(
 ) -> PrepareResult:
     warnings: list[str] = []
     config = load_config()
+    pi_settings = get_agentic_settings()
+    pi_text_client = PiTextClient(settings=pi_settings)
     duplicate_checker = DuplicateChecker()
 
     # Validate + prepare primary media
@@ -1274,25 +1279,8 @@ async def prepare_prepared_bundle(
         mode=scraper_mode,
         poster_text=None,
         run_id=run_id,
+        text_client=pi_text_client,
     )
-    try:
-        from apps.shared.image_ingestor import ImageIngestor
-
-        image_ingestor = ImageIngestor(
-            api_key=config.openrouter_api_key, model=config.multimodal_model
-        )
-        vision_processor = VisionProcessor(image_ingestor)
-    except Exception as exc:
-        return PrepareResult(
-            status="failed",
-            prepared_bundle=None,
-            prepared_bundle_summary=None,
-            staged_media_path=staged_media_path,
-            duplicate_of=None,
-            warnings=warnings,
-            error_message=str(exc),
-        )
-
     # Fetch existing event types for prompt injection
     vision_storage = VisionResultStorage(db_pool)
     existing_event_types = await vision_storage.get_existing_event_types()
@@ -1325,7 +1313,7 @@ async def prepare_prepared_bundle(
         )
 
     try:
-        vision_analysis = await vision_processor.analyze(
+        vision_analysis = await run_vision_analysis(
             image_path=vision_temp_path,
             context_doc=scrape_result.summary,
             location_hint=location_hint,
@@ -1335,16 +1323,7 @@ async def prepare_prepared_bundle(
             poster_id=None,
             run_id=run_id,
             stage="pre_enrichment",
-        )
-    except ResponseParseError as exc:
-        return PrepareResult(
-            status="failed",
-            prepared_bundle=None,
-            prepared_bundle_summary=None,
-            staged_media_path=staged_media_path,
-            duplicate_of=None,
-            warnings=warnings,
-            error_message=f"Vision JSON parse failed: {exc}",
+            settings=pi_settings,
         )
     except Exception as exc:
         return PrepareResult(
@@ -1414,7 +1393,7 @@ async def prepare_prepared_bundle(
                     "structured_content": scrape_result.structured_content,
                 },
                 "vision": {
-                    "vision_model": config.multimodal_model,
+                    "vision_model": pi_settings.pi_model,
                     "vision_result": vision_result,
                     "moderation": {
                         "is_safe": moderation.is_safe,
@@ -1451,6 +1430,7 @@ async def prepare_prepared_bundle(
             mode=scraper_mode,
             poster_text=vision_result.get("poster_text"),
             run_id=run_id,
+            text_client=pi_text_client,
         )
         if retry_scrape.summary or retry_scrape.structured_content:
             scrape_result = retry_scrape
@@ -1548,14 +1528,6 @@ async def prepare_prepared_bundle(
             if url_match:
                 headliner_spotify_url = url_match.group(1).strip()
 
-    openrouter_client = OpenRouterClient(
-        api_key=config.openrouter_api_key,
-        model=config.text_model,
-        max_retries=config.openrouter_max_retries,
-        retry_backoff_base_seconds=config.openrouter_retry_backoff_base_seconds,
-        retry_backoff_max_seconds=config.openrouter_retry_backoff_max_seconds,
-    )
-
     cleaned_script = ""
     sanitized_script = ""
     search_blob: dict[str, Any] | None = None
@@ -1574,7 +1546,7 @@ async def prepare_prepared_bundle(
                 context_doc=context_doc_stage3,
                 verifier_guidance=verifier_guidance,
             )
-            raw_script = await openrouter_client.generate_text_async(
+            raw_script = await pi_text_client.generate_text_async(
                 query=full_prompt,
                 max_tokens=config.compiler_max_tokens,
                 temperature=COMPILER_TEMPERATURE,
@@ -1609,7 +1581,7 @@ async def prepare_prepared_bundle(
                 ticketing_url=ticketing_url,
                 schema_version=PREPARED_BUNDLE_SCHEMA_VERSION,
                 run_id=run_id,
-                client=openrouter_client,
+                client=pi_text_client,
             )
             if verifier_result.approved:
                 break
@@ -1672,7 +1644,7 @@ async def prepare_prepared_bundle(
                 "structured_content": scrape_result.structured_content,
             },
             "vision": {
-                "vision_model": config.multimodal_model,
+                "vision_model": pi_settings.pi_model,
                 "vision_result": vision_result,
                 "moderation": {
                     "is_safe": moderation.is_safe,
@@ -1730,7 +1702,7 @@ async def prepare_prepared_bundle(
             "embedding_model": settings.model_name or settings.default_embedding_model,
             "text_hash": text_hash,
             "similarity_matches": model_result.similar_posters,
-            "vision_model": config.multimodal_model,
+            "vision_model": pi_settings.pi_model,
             "vision_result": vision_result,
             "context_document_stage2": context_doc_stage2,
             "context_document_final": context_doc_stage3,
@@ -2002,7 +1974,8 @@ async def apply_prepared_bundle(
     context_doc_stage2 = payload.get("context_document_stage2") or ""
     venue_entity = payload.get("venue_entity")
     venue_data = payload.get("venue_data")
-    vision_model = payload.get("vision_model") or settings.multimodal_model
+    pi_settings = get_agentic_settings()
+    vision_model = payload.get("vision_model") or pi_settings.pi_model
     vision_context = (
         vision_result.get("vision_context", {}) if isinstance(vision_result, dict) else {}
     )
@@ -2017,7 +1990,7 @@ async def apply_prepared_bundle(
                 qr_url=None,
                 metadata=ingestion_metadata,
                 processing_time=processing_time,
-                vision_model=payload.get("vision_model"),
+                vision_model=vision_model,
                 embedding_model=payload.get("embedding_model"),
                 published=publish,
                 conn=conn,

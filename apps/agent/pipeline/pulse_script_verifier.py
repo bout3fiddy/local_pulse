@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from apps.agent.util.jsonio import json_dumps
-from apps.integrations.openrouter.client import OpenRouterClient
+from apps.shared.llm_client import TextGenerationClient
 
 logger = logging.getLogger(__name__)
 
@@ -223,7 +223,7 @@ async def verify_pulse_script(
     ticketing_url: str | None,
     schema_version: str,
     run_id: str | None,
-    client: OpenRouterClient,
+    client: TextGenerationClient,
 ) -> VerifierResult:
     prompt = _load_prompt()
     payload = _build_input(

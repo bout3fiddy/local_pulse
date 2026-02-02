@@ -172,6 +172,29 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     p_search.add_argument("--run-id", default=None, help="Optional run identifier for logging")
     p_search.add_argument("--stage", default=None, help="Optional stage label")
 
+    # search-exa-batch
+    p_search_batch = sub.add_parser(
+        "search-exa-batch", help="Run multiple Exa searches in parallel"
+    )
+    p_search_batch.add_argument(
+        "--queries",
+        required=True,
+        help="JSON file or literal JSON list of query objects",
+    )
+    p_search_batch.add_argument(
+        "--overrides",
+        default=None,
+        help="Optional JSON file or literal JSON for search overrides",
+    )
+    p_search_batch.add_argument(
+        "--run-id", default=None, help="Optional run identifier for logging"
+    )
+    p_search_batch.add_argument(
+        "--stage",
+        default=None,
+        help="Optional default stage label for queries without an explicit stage",
+    )
+
     # rank-candidates
     p_rank = sub.add_parser("rank-candidates", help="Rank search candidates with evidence")
     p_rank.add_argument(
@@ -320,6 +343,16 @@ def _parse_optional_json(value: str | None) -> Any | None:
     return json.loads(raw)
 
 
+def _parse_required_json(value: str) -> Any:
+    raw = value.strip()
+    if not raw:
+        raise ValueError("JSON payload is required")
+    path = Path(raw)
+    if path.exists():
+        return read_json_file(str(path))
+    return json.loads(raw)
+
+
 async def _cmd_search_exa(args: argparse.Namespace) -> None:
     from apps.agent.search import candidates_from_exa, exa_search
     from apps.agent.search.overrides import SearchOverrides
@@ -336,6 +369,78 @@ async def _cmd_search_exa(args: argparse.Namespace) -> None:
     )
     candidates = candidates_from_exa(response.results, args.candidate_type)
     print_json([candidate.model_dump() for candidate in candidates])
+
+
+async def _cmd_search_exa_batch(args: argparse.Namespace) -> None:
+    from apps.agent.search import candidates_from_exa, exa_search
+    from apps.agent.search.overrides import SearchOverrides
+
+    queries_payload = _parse_required_json(args.queries)
+    if not isinstance(queries_payload, list):
+        raise ValueError("Queries payload must be a list")
+
+    overrides_payload = _parse_optional_json(args.overrides)
+    overrides = (
+        SearchOverrides.model_validate(overrides_payload) if overrides_payload is not None else None
+    )
+
+    semaphore = asyncio.Semaphore(4)
+
+    async def _run_query(item: Any) -> tuple[str, list[Any], dict[str, Any]]:
+        if not isinstance(item, dict):
+            raise ValueError("Each query entry must be an object")
+        query = str(item.get("query") or "").strip()
+        if not query:
+            raise ValueError("Each query entry must include a non-empty 'query'")
+        candidate_type = item.get("candidate_type") or item.get("candidateType") or "event"
+        if candidate_type not in {"event", "ticketing", "entity"}:
+            raise ValueError(f"Invalid candidate_type: {candidate_type}")
+        stage = item.get("stage") or args.stage
+        async with semaphore:
+            response = await exa_search(
+                query,
+                run_id=args.run_id,
+                stage=stage,
+                overrides=overrides,
+            )
+        candidates = candidates_from_exa(response.results, candidate_type)
+        return (
+            candidate_type,
+            candidates,
+            {
+                "query": query,
+                "candidate_type": candidate_type,
+                "stage": stage,
+            },
+        )
+
+    results = await asyncio.gather(*[_run_query(item) for item in queries_payload])
+    grouped: dict[str, list[Any]] = {"event": [], "ticketing": [], "entity": []}
+    query_meta: list[dict[str, Any]] = []
+
+    for candidate_type, candidates, meta in results:
+        grouped[candidate_type].extend(candidates)
+        query_meta.append(meta)
+
+    def _dedupe(candidates: list[Any]) -> list[Any]:
+        seen: set[str] = set()
+        unique: list[Any] = []
+        for candidate in candidates:
+            url = getattr(candidate, "url", "")
+            key = url.strip().lower() if isinstance(url, str) else ""
+            if not key or key in seen:
+                continue
+            seen.add(key)
+            unique.append(candidate)
+        return unique
+
+    output = {
+        "event": [candidate.model_dump() for candidate in _dedupe(grouped["event"])],
+        "ticketing": [candidate.model_dump() for candidate in _dedupe(grouped["ticketing"])],
+        "entity": [candidate.model_dump() for candidate in _dedupe(grouped["entity"])],
+        "queries": query_meta,
+    }
+    print_json(output)
 
 
 def _cmd_rank_candidates(args: argparse.Namespace) -> None:
@@ -592,6 +697,9 @@ async def main_async(argv: list[str]) -> None:
         return
     if args.cmd == "enrich-entities":
         await _cmd_enrich_entities(args)
+        return
+    if args.cmd == "search-exa-batch":
+        await _cmd_search_exa_batch(args)
         return
     if args.cmd == "search-exa":
         await _cmd_search_exa(args)
