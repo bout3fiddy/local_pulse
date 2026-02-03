@@ -4,6 +4,7 @@
 - Local Pulse is an event poster ingestion/analysis platform; core services live in `apps/ingestion`, `apps/model_service`, `apps/enrichment`, and the user-facing app in `apps/frontend`.
 - README documents the pipeline flow (ingestion -> model_service -> enrichment -> frontend) and that the frontend pairs a FastAPI JSON API with a SolidJS SPA.
 - All observed issues from coding agent are located at docs/observed-coding-agent-issues.md. Use that doc to avoid repeating behaviours and issues.
+- Agentic input orchestration (search → rank → scrape → payload) lives in `apps/agent/pipeline/agentic_input_service.py`.
 - VERY VERY IMPORTANT: We do not want to hardcode specificity in this infra. The idea is that we are building a general-purpose infra, not specific to any language, event type, location, etc. Whatever we build must be applicable anywhere, for any type of event. Therefore, do not hardcode logic that is too specific. For anything that is just impossible to work around: LLM Agents are a perfect match. For this, look at how we've handled working around specificity in our various prompts: We choose to anonymise, sanitise our prompts and infra such that our business logic is not bound to one particular city, language, state, event type, or whatever it may be.
 
 ## Pipeline tooling map (static)
@@ -169,7 +170,7 @@ Key behaviors:
 - Agent README is now extension-first; legacy CLI is marked deprecated in favor of `/api/agentic/ingest`.
 - Ingestion service `/upload` accepts user input fields (`user_provided_urls`, `ticketing_url`, `location_hint`, `venue_place_id`, `extra_context`) via multipart form and applies per-user upload quotas for all users.
 - Ingestion `/upload` accepts `draft_id` to update `poster_drafts.status` (`processing` → `ready`/`failed`), and drafts become ready when poster status is `compiled` or `enriched` (`DRAFT_READY_POSTER_STATUSES`); upload quotas apply to all users (no allowlist bypass).
-- Ingestion `/upload` supports optional `primary_media_type`, `media_files`, `media_types`, and `media_order` for multi-media uploads; agentic ingest currently sends only a single image.
+- Ingestion `/upload` supports optional `primary_media_type`, `media_files`, `media_types`, and `media_order` for multi-media uploads; agentic ingest currently sends only a single media file (image or video).
 - Legacy agent CLI only provides helper utilities (scrape/context/validate/enrich/metrics); direct DB create/apply flows are removed in favor of `/api/agentic/ingest`.
 - Agentic search utilities live in `apps/agent/search` (Exa client, query builders, ranking/evidence), and `/upload` payload synthesis is in `apps/agent/pipeline/input_mapping.py`.
 - `apps/agent/pipeline/scrape_websites.py` falls back to Exa Contents when OpenRouter credentials are missing or a batch scrape fails.
@@ -188,12 +189,15 @@ Key behaviors:
 - Chrome extension MVP lives in `apps/agent/extension/` (manifest + background/content/popup/options) and uses `/?upload=1&draftId=` deep-links to open the upload modal for review.
 - Extension popup/options UI is now SolidJS + Vite; build output lives in `apps/agent/extension/dist` and the manifest points there (`apps/agent/extension/vite.config.ts`).
 - Extension options include a dev-only DOM snapshot logging toggle; content script stores redacted HTML snapshots in `chrome.storage.local` for selector debugging.
+- Extension media fetch diagnostics are toggled via `debugMediaFetch` (stored in `chrome.storage.sync`) and written to `lpMediaDiagnostics` in `chrome.storage.local`.
+- Instagram extension fallback can use the Info API (`https://i.instagram.com/api/v1/media/<id>/info/`) with `X-IG-App-ID` and browser cookies (`credentials: include`) to resolve video URLs.
 - Agent emits `artifact_written` events in `.agentic_runs/<run_id>/events.jsonl` whenever run artifacts are saved (ingest_request, search_candidates, inputs, etc.).
 - Agent scraping now prefers Exa contents only; OpenRouter-based scraping is disabled, and Spotify/SoundCloud enrichment is opt-in via explicit provider lists.
 - Agent run events stream via SSE at `/api/agentic/runs/{run_id}/events`, and the extension popup uses a fetch-based SSE client with auth headers to update progress.
 - Extension manual mode now creates a draft and uploads media via the frontend draft APIs before opening the upload modal (`/?upload=1&draftId=`).
 - Agentic ingest responses include `idempotency_hit` to allow extension UI to show “already ingested” status.
 - Agentic ingest rate limiting uses an in-memory `RateLimiter` keyed by user email (`ingest_rate_limit_per_minute` default 12/min), and `/api/agentic/ingest` reads uploads into memory before spawning `_run_ingest` via `asyncio.create_task` (parallel runs share the same process).
+- Agentic ingest infers `media_type` from upload filename/content-type in `apps/agent/api/routes.py` (`_infer_media_type`).
 - Debug bundles for run artifacts are available locally at `/api/agentic/runs/{run_id}/debug-bundle` (disabled in production).
 - Agent run status is tracked in-memory via `apps/agent/api/run_registry.py` and persisted for debugging in `.agentic_runs/<run_id>/`.
 - Agentic run triage: get `run_id` from `/api/agentic/ingest` response or extension; inspect `.agentic_runs/<run_id>/` (`events.jsonl`, `pi_events.jsonl`, `pi_log.jsonl`, `ingest_request.json`, `inputs.json`, `search_candidates.json`, `agentic_trace.json`, `prepared_bundle*.json`, `apply_result.json`, `run_metrics.json`, `invalid_urls.json`), and stream live events via `/api/agentic/runs/{run_id}/events` (SSE) or `/api/agentic/runs/{run_id}/events/ws`.

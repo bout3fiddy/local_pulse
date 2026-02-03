@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
@@ -99,16 +100,20 @@ async def _run_queries(
     stage: str,
     limit: int,
 ) -> list[SearchCandidate]:
-    collected: list[SearchCandidate] = []
-    for query in queries[:limit]:
+    async def _run_query(query: str) -> list[SearchCandidate]:
         response = await search_fn(
             query,
             run_id=run_id,
             stage=stage,
             overrides=overrides,
         )
-        results = candidates_from_exa(response.results, candidate_type)
-        collected.extend(results)
+        return candidates_from_exa(response.results, candidate_type)
+
+    tasks = [_run_query(query) for query in queries[:limit]]
+    if not tasks:
+        return []
+    results = await asyncio.gather(*tasks)
+    collected = [candidate for batch in results for candidate in batch]
     return _dedupe_candidates(collected)
 
 
@@ -126,32 +131,34 @@ async def collect_agentic_inputs(
     ticket_queries = build_ticketing_queries(context)
     entity_queries = build_entity_queries(context)
 
-    event_candidates = await _run_queries(
-        event_queries,
-        candidate_type="event",
-        overrides=overrides,
-        run_id=run_id,
-        search_fn=search_fn,
-        stage="search_event",
-        limit=MAX_EVENT_QUERIES,
-    )
-    ticket_candidates = await _run_queries(
-        ticket_queries,
-        candidate_type="ticketing",
-        overrides=overrides,
-        run_id=run_id,
-        search_fn=search_fn,
-        stage="search_ticketing",
-        limit=MAX_TICKET_QUERIES,
-    )
-    entity_candidates = await _run_queries(
-        entity_queries,
-        candidate_type="entity",
-        overrides=overrides,
-        run_id=run_id,
-        search_fn=search_fn,
-        stage="search_entity",
-        limit=MAX_ENTITY_QUERIES,
+    event_candidates, ticket_candidates, entity_candidates = await asyncio.gather(
+        _run_queries(
+            event_queries,
+            candidate_type="event",
+            overrides=overrides,
+            run_id=run_id,
+            search_fn=search_fn,
+            stage="search_event",
+            limit=MAX_EVENT_QUERIES,
+        ),
+        _run_queries(
+            ticket_queries,
+            candidate_type="ticketing",
+            overrides=overrides,
+            run_id=run_id,
+            search_fn=search_fn,
+            stage="search_ticketing",
+            limit=MAX_TICKET_QUERIES,
+        ),
+        _run_queries(
+            entity_queries,
+            candidate_type="entity",
+            overrides=overrides,
+            run_id=run_id,
+            search_fn=search_fn,
+            stage="search_entity",
+            limit=MAX_ENTITY_QUERIES,
+        ),
     )
 
     ranked_events = rank_candidates(event_candidates, context, candidate_type="event")

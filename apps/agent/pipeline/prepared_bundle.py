@@ -107,7 +107,7 @@ from apps.shared.video_validator import (
     VideoValidationError,
     _validate_mime_type,
     _validate_video_size,
-    _verify_mp4_signature,
+    _verify_video_signature,
     validate_video_extension,
 )
 
@@ -394,7 +394,7 @@ def _validate_video_bytes(
     ext = validate_video_extension(safe_name)
     _validate_mime_type(content_type)
     _validate_video_size(content)
-    _verify_mp4_signature(content)
+    _verify_video_signature(content)
     return ext
 
 

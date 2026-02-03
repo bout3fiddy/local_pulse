@@ -1,3 +1,4 @@
+import { looksLikeVideoBytes } from './media-utils';
 import { loadSettings } from './shared';
 
 type AuthState = {
@@ -36,15 +37,22 @@ type IngestPayload = {
   contentType?: string;
   filename?: string;
   metadata?: Record<string, unknown>;
-  imageUrl?: string;
+  mediaUrl?: string;
+  posterUrl?: string;
+  mediaType?: 'image' | 'video';
+  fallbackMediaUrl?: string;
 };
 
 const AUTH_STORAGE_KEY = 'lpAuth';
 const AUTH_WARNING_KEY = 'lpAuthWarning';
 const RUNS_STORAGE_KEY = 'lpRuns';
+const MEDIA_DIAGNOSTICS_KEY = 'lpMediaDiagnostics';
 const MAX_RUNS = 20;
+const MAX_MEDIA_DIAGNOSTICS = 10;
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
-const ALLOWED_IMAGE_PROTOCOLS = new Set(['http:', 'https:']);
+const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
+const ALLOWED_MEDIA_PROTOCOLS = new Set(['http:', 'https:']);
+const CREDENTIALS_HOST_SUFFIXES = ['.instagram.com', '.cdninstagram.com', '.fbcdn.net'];
 const BLOCKED_HOST_SUFFIXES = ['.local', '.internal'];
 const FINAL_RUN_STATUSES = ['compiled', 'failed', 'duplicate', 'rejected', 'missing'];
 const AUTH_POLL_ATTEMPTS = 20;
@@ -64,6 +72,13 @@ let pendingAuth: PendingAuth | null = null;
 
 function nowSeconds(): number {
   return Math.floor(Date.now() / 1000);
+}
+
+function inferMediaType(file: File | null): 'image' | 'video' {
+  if (!file) return 'image';
+  if (file.type && file.type.startsWith('video/')) return 'video';
+  if (file.name && file.name.toLowerCase().endsWith('.mp4')) return 'video';
+  return 'image';
 }
 
 function delay(ms: number): Promise<void> {
@@ -115,10 +130,16 @@ function isPrivateHostname(hostname: string): boolean {
   return false;
 }
 
-function parseImageUrl(imageUrl: string): URL | null {
+function shouldIncludeCredentials(hostname: string): boolean {
+  const lower = hostname.toLowerCase();
+  if (lower === 'instagram.com') return true;
+  return CREDENTIALS_HOST_SUFFIXES.some((suffix) => lower.endsWith(suffix));
+}
+
+function parseMediaUrl(mediaUrl: string): URL | null {
   try {
-    const parsed = new URL(imageUrl);
-    if (!ALLOWED_IMAGE_PROTOCOLS.has(parsed.protocol)) return null;
+    const parsed = new URL(mediaUrl);
+    if (!ALLOWED_MEDIA_PROTOCOLS.has(parsed.protocol)) return null;
     if (isPrivateHostname(parsed.hostname)) return null;
     return parsed;
   } catch {
@@ -131,7 +152,7 @@ async function readResponseBuffer(response: Response, maxBytes: number): Promise
   if (!reader) {
     const blob = await response.blob();
     if (blob.size > maxBytes) {
-      throw new Error('Image too large');
+      throw new Error('Media too large');
     }
     return blob.arrayBuffer();
   }
@@ -144,7 +165,7 @@ async function readResponseBuffer(response: Response, maxBytes: number): Promise
     total += value.byteLength;
     if (total > maxBytes) {
       await reader.cancel();
-      throw new Error('Image too large');
+      throw new Error('Media too large');
     }
     chunks.push(value);
   }
@@ -157,29 +178,122 @@ async function readResponseBuffer(response: Response, maxBytes: number): Promise
   return buffer.buffer;
 }
 
-async function fetchImageBuffer(
-  imageUrl: string
+async function fetchMediaBuffer(
+  mediaUrl: string,
+  maxBytes: number
 ): Promise<{ buffer: ArrayBuffer; contentType?: string } | null> {
-  const parsed = parseImageUrl(imageUrl);
-  if (!parsed) return null;
+  const parsed = parseMediaUrl(mediaUrl);
+  if (!parsed) {
+    throw new Error('Unsupported media URL');
+  }
+  const credentials = shouldIncludeCredentials(parsed.hostname) ? 'include' : 'omit';
   const response = await fetch(parsed.toString(), {
-    credentials: 'omit',
+    credentials,
     cache: 'no-store',
-    redirect: 'error',
   });
   if (!response.ok) {
-    return null;
+    throw new Error(`HTTP ${response.status}`);
   }
   const contentLength = response.headers.get('content-length');
   if (contentLength) {
     const length = Number(contentLength);
-    if (!Number.isNaN(length) && length > MAX_IMAGE_BYTES) {
-      throw new Error('Image too large');
+    if (!Number.isNaN(length) && length > maxBytes) {
+      throw new Error('Media too large');
     }
   }
-  const buffer = await readResponseBuffer(response, MAX_IMAGE_BYTES);
+  const buffer = await readResponseBuffer(response, maxBytes);
   const contentType = response.headers.get('content-type')?.split(';')[0]?.trim() || undefined;
   return { buffer, contentType };
+}
+
+type MediaDiagnosticResult = {
+  label: string;
+  url: string;
+  status?: number;
+  contentType?: string | null;
+  bytesLength?: number;
+  videoSignature?: boolean;
+  error?: string;
+};
+
+async function probeMediaUrl(
+  candidate: { label: string; url: string },
+  maxBytes = 256
+): Promise<MediaDiagnosticResult> {
+  const parsed = parseMediaUrl(candidate.url);
+  if (!parsed) {
+    return { label: candidate.label, url: candidate.url, error: 'Unsupported media URL' };
+  }
+  const credentials = shouldIncludeCredentials(parsed.hostname) ? 'include' : 'omit';
+  try {
+    const response = await fetch(parsed.toString(), {
+      credentials,
+      cache: 'no-store',
+      headers: {
+        Range: `bytes=0-${maxBytes - 1}`,
+      },
+    });
+    const status = response.status;
+    const contentType = response.headers.get('content-type')?.split(';')[0]?.trim() || null;
+    if (!response.ok) {
+      return {
+        label: candidate.label,
+        url: candidate.url,
+        status,
+        contentType,
+        error: `HTTP ${status}`,
+      };
+    }
+    const buffer = await readResponseBuffer(response, maxBytes);
+    const bytesLength = buffer.byteLength;
+    const videoSignature = looksLikeVideoBytes(buffer);
+    return {
+      label: candidate.label,
+      url: candidate.url,
+      status,
+      contentType,
+      bytesLength,
+      videoSignature,
+    };
+  } catch (error) {
+    return {
+      label: candidate.label,
+      url: candidate.url,
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
+async function storeMediaDiagnostics(entry: Record<string, unknown>): Promise<void> {
+  await withChrome((resolve) => {
+    chrome.storage.local.get({ [MEDIA_DIAGNOSTICS_KEY]: [] }, (items) => {
+      const existing = Array.isArray(items[MEDIA_DIAGNOSTICS_KEY])
+        ? (items[MEDIA_DIAGNOSTICS_KEY] as unknown[])
+        : [];
+      const next = [entry, ...existing].slice(0, MAX_MEDIA_DIAGNOSTICS);
+      chrome.storage.local.set({ [MEDIA_DIAGNOSTICS_KEY]: next }, resolve);
+    });
+  });
+}
+
+async function diagnoseMediaFetch(payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const candidates = Array.isArray(payload.candidates)
+    ? (payload.candidates as { label: string; url: string }[])
+    : [];
+  if (!candidates.length) {
+    return { ok: false, error: 'No candidates provided' };
+  }
+  const results = await Promise.all(candidates.map((candidate) => probeMediaUrl(candidate)));
+  const entry = {
+    timestamp: new Date().toISOString(),
+    postUrl: payload.postUrl || null,
+    postId: payload.postId || null,
+    mediaType: payload.mediaType || null,
+    selected: payload.selected || null,
+    results,
+  };
+  await storeMediaDiagnostics(entry);
+  return { ok: true, results };
 }
 
 async function getAuthState(): Promise<AuthState | null> {
@@ -477,7 +591,7 @@ async function createDraftWithMedia({
 
   const formData = new FormData();
   formData.append('file', file);
-  formData.append('media_type', 'image');
+  formData.append('media_type', inferMediaType(file));
   formData.append('sort_order', '0');
   formData.append('is_primary', 'true');
 
@@ -500,25 +614,98 @@ async function ingestPoster(payload: IngestPayload): Promise<Record<string, unkn
   const token = await getAccessToken();
 
   let { buffer, contentType, filename } = payload;
-  const { metadata, imageUrl } = payload;
+  const { metadata, mediaUrl, posterUrl, fallbackMediaUrl } = payload;
+  let fetchError: string | null = null;
+  let mediaType: 'image' | 'video' =
+    payload.mediaType ||
+    (contentType && contentType.startsWith('video/') ? 'video' : 'image');
+  const validateVideoBuffer = (
+    candidate: { buffer: ArrayBuffer; contentType?: string } | null,
+    sourceLabel: string
+  ): boolean => {
+    if (!candidate) return false;
+    if (!looksLikeVideoBytes(candidate.buffer)) {
+      fetchError = fetchError || `Video fetch returned non-video bytes (${sourceLabel})`;
+      return false;
+    }
+    buffer = candidate.buffer;
+    if (!candidate.contentType || !candidate.contentType.toLowerCase().startsWith('video/')) {
+      contentType = 'video/mp4';
+    } else {
+      contentType = candidate.contentType;
+    }
+    return true;
+  };
 
-  if (!buffer && imageUrl) {
+  if (!buffer && mediaUrl) {
     try {
-      const fetched = await fetchImageBuffer(imageUrl);
+      const fetched = await fetchMediaBuffer(
+        mediaUrl,
+        mediaType === 'video' ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES
+      );
+      if (fetched) {
+        if (mediaType === 'video') {
+          validateVideoBuffer(fetched, 'primary');
+        } else {
+          buffer = fetched.buffer;
+          contentType = fetched.contentType || contentType || 'image/jpeg';
+        }
+      }
+    } catch (error) {
+      fetchError = error instanceof Error ? error.message : String(error);
+      // Ignore fetch failures and fall through to missing image error.
+    }
+  }
+  if (!buffer && fallbackMediaUrl) {
+    try {
+      const fetched = await fetchMediaBuffer(
+        fallbackMediaUrl,
+        mediaType === 'video' ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES
+      );
+      if (fetched) {
+        if (mediaType === 'video') {
+          validateVideoBuffer(fetched, 'fallback');
+        } else {
+          buffer = fetched.buffer;
+          contentType = fetched.contentType || contentType || 'image/jpeg';
+        }
+      }
+    } catch (error) {
+      if (!fetchError) {
+        fetchError = error instanceof Error ? error.message : String(error);
+      }
+      // Ignore fallback failures.
+    }
+  }
+
+  if (!buffer && mediaType === 'video' && posterUrl) {
+    try {
+      const fetched = await fetchMediaBuffer(posterUrl, MAX_IMAGE_BYTES);
       if (fetched) {
         buffer = fetched.buffer;
-        contentType = fetched.contentType || contentType || 'image/jpeg';
+        contentType = fetched.contentType || 'image/jpeg';
+        mediaType = 'image';
+        if (!filename || filename.endsWith('.mp4')) {
+          filename = filename?.replace(/\.mp4$/i, '.jpg') || 'poster.jpg';
+        }
       }
-    } catch {
-      // Ignore fetch failures and fall through to missing image error.
+    } catch (error) {
+      if (!fetchError) {
+        fetchError = error instanceof Error ? error.message : String(error);
+      }
+      // Ignore fallback failures.
     }
   }
 
   const fileBlob = buffer
-    ? new Blob([buffer], { type: contentType || 'image/jpeg' })
+    ? new Blob([buffer], {
+        type: contentType || (mediaType === 'video' ? 'video/mp4' : 'image/jpeg'),
+      })
     : null;
   const file = fileBlob
-    ? new File([fileBlob], filename || 'poster.jpg', { type: fileBlob.type })
+    ? new File([fileBlob], filename || (mediaType === 'video' ? 'poster.mp4' : 'poster.jpg'), {
+        type: fileBlob.type,
+      })
     : null;
 
   if (settings.ingestMode === 'manual') {
@@ -556,7 +743,10 @@ async function ingestPoster(payload: IngestPayload): Promise<Record<string, unkn
   }
 
   if (!buffer || !file) {
-    return { ok: false, error: 'Missing image data' };
+    return {
+      ok: false,
+      error: fetchError ? `Media fetch failed (${fetchError})` : 'Missing media data',
+    };
   }
   const formData = new FormData();
   formData.append('file', file);
@@ -795,6 +985,11 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
   if (message.type === 'ingest') {
     void ingestPoster(message.payload || {}).then(sendResponse);
+    return true;
+  }
+
+  if (message.type === 'media:diagnose') {
+    void diagnoseMediaFetch(message.payload || {}).then(sendResponse);
     return true;
   }
 

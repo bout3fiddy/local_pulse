@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 from typing import Any
 
@@ -99,3 +100,58 @@ async def test_collect_agentic_inputs_selects_best_candidates(
     run_dir.rmdir()
     if run_root().exists() and not any(run_root().iterdir()):
         run_root().rmdir()
+
+
+@pytest.mark.asyncio
+async def test_collect_agentic_inputs_runs_searches_concurrently(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(url_validator, "_resolve_hostname", lambda _hostname: ["93.184.216.34"])
+
+    required_stages = {"search_event", "search_ticketing", "search_entity"}
+    seen_stages: set[str] = set()
+    gate = asyncio.Event()
+    lock = asyncio.Lock()
+
+    async def _search_fn(query: str, **kwargs: Any) -> _StubResponse:
+        _ = query
+        stage = kwargs.get("stage")
+        async with lock:
+            if isinstance(stage, str):
+                seen_stages.add(stage)
+            if required_stages.issubset(seen_stages):
+                gate.set()
+        await asyncio.wait_for(gate.wait(), timeout=1.0)
+        return _StubResponse(
+            [
+                ExaSearchResult(
+                    url=f"https://example.com/{stage or 'event'}",
+                    title="Example",
+                    highlights=["Example highlight"],
+                )
+            ]
+        )
+
+    async def _scrape_fn(urls: list[str], **kwargs: Any) -> dict[str, Any]:
+        _ = kwargs
+        return {
+            "summary": "scraped",
+            "structured_content": "content",
+            "urls": urls,
+            "used_llm": False,
+        }
+
+    await collect_agentic_inputs(
+        context=SearchContext(
+            event_name="Test Event",
+            venue_name="Test Venue",
+            city="Austin",
+            event_date="2026-02-03",
+            artists=["Test Artist"],
+            instagram_caption="Join us",
+        ),
+        search_fn=_search_fn,
+        scrape_fn=_scrape_fn,
+    )
+
+    assert required_stages.issubset(seen_stages)

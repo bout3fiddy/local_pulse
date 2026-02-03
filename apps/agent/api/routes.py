@@ -57,6 +57,10 @@ from apps.agent.pipeline.prepared_bundle import (
     ApplyResult,
     IncomingMedia,
     PrepareResult,
+    _remove_dir,
+    _remove_temp_file,
+    _temp_dir,
+    _write_temp_file,
     apply_prepared_bundle,
     prepare_prepared_bundle,
 )
@@ -70,6 +74,7 @@ from apps.agent.util.run_artifacts import (
 )
 from apps.ingestion.api.auth import authenticate_token, verify_upload_token
 from apps.ingestion.api.requests import UploadRequest
+from apps.ingestion.core.video_processor import extract_poster_frame, transcode_video
 from apps.shared.constants import (
     MAX_URL_LENGTH,
 )
@@ -77,6 +82,7 @@ from apps.shared.http_client import async_http_client, handle_http_error
 from apps.shared.image_validator import MAX_IMAGE_SIZE
 from apps.shared.settings import settings
 from apps.shared.url_validator import URLValidationError, validate_url_safe
+from apps.shared.video_validator import ALLOWED_VIDEO_EXTENSIONS
 
 logger = logging.getLogger(__name__)
 
@@ -115,16 +121,6 @@ def _is_admin_user_email(email: str | None) -> bool:
         return False
     env_admin_email = os.getenv("ADMIN_EMAIL", "").strip().lower()
     if env_admin_email and normalized == env_admin_email:
-        return True
-    allowlist_raw = (
-        os.getenv("ADMIN_ANALYTICS_ALLOWLIST") or os.getenv("ANALYTICS_ADMIN_ALLOWLIST") or ""
-    )
-    allowlist = {
-        item.strip().lower()
-        for item in allowlist_raw.split(",")
-        if isinstance(item, str) and item.strip()
-    }
-    if normalized in allowlist:
         return True
     return normalized in settings.analytics_admin_emails
 
@@ -235,14 +231,14 @@ def _parse_optional_url(raw: str | None) -> tuple[str | None, str | None]:
 
 
 def _infer_media_type(file: UploadFile) -> str:
+    filename = (file.filename or "").lower()
+    if Path(filename).suffix in ALLOWED_VIDEO_EXTENSIONS:
+        return "video"
     content_type = (file.content_type or "").lower()
     if content_type.startswith("video/"):
         return "video"
     if content_type.startswith("image/"):
         return "image"
-    filename = (file.filename or "").lower()
-    if filename.endswith(".mp4"):
-        return "video"
     return "image"
 
 
@@ -267,6 +263,37 @@ async def _read_upload_file(file: UploadFile) -> bytes:
             )
         chunks.append(chunk)
     return b"".join(chunks)
+
+
+def _poster_frame_filename(filename: str | None) -> str:
+    stem = Path(filename or "poster").stem or "poster"
+    return f"{stem}.jpg"
+
+
+async def _prepare_pi_agent_media(
+    *,
+    file_bytes: bytes,
+    filename: str,
+    content_type: str,
+    media_type: str,
+) -> tuple[bytes, str, str]:
+    if media_type != "video":
+        return file_bytes, filename, content_type
+
+    temp_video_path: str | None = None
+    temp_dir: str | None = None
+    try:
+        temp_dir = await _temp_dir()
+        temp_video_path = await _write_temp_file(Path(filename).suffix or ".mp4", file_bytes)
+        transcoded_path = await transcode_video(temp_video_path, temp_dir)
+        poster_frame_path = await extract_poster_frame(transcoded_path, temp_dir)
+        async with aiofiles.open(poster_frame_path, "rb") as handle:
+            poster_bytes = await handle.read()
+    finally:
+        await _remove_temp_file(temp_video_path)
+        await _remove_dir(temp_dir)
+
+    return poster_bytes, _poster_frame_filename(filename), "image/jpeg"
 
 
 def _filter_valid_urls(urls: list[str] | None) -> tuple[list[str] | None, list[str]]:
@@ -805,12 +832,21 @@ async def _run_ingest(
         pre_input_outputs: dict[str, Any] | None = None
         if mode == "agentic":
             try:
-                await append_event(run_dir, {"type": "agentic_inputs_started"})
-                agentic_result = await run_pi_agent(
-                    run_id=run_id,
+                (
+                    agentic_file_bytes,
+                    agentic_filename,
+                    agentic_content_type,
+                ) = await _prepare_pi_agent_media(
                     file_bytes=file_bytes,
                     filename=filename,
                     content_type=content_type,
+                    media_type=media_type,
+                )
+                agentic_result = await run_pi_agent(
+                    run_id=run_id,
+                    file_bytes=agentic_file_bytes,
+                    filename=agentic_filename,
+                    content_type=agentic_content_type,
                     metadata=metadata,
                     user_provided_urls=user_provided_urls,
                     location_hint=location_hint,
@@ -1204,11 +1240,22 @@ async def prepare(
     pre_input_outputs: dict[str, Any] | None = pre_input_payload
     if mode == "agentic" and pre_input_payload is None:
         try:
-            agentic_result = await run_pi_agent(
-                run_id=run_id,
+            media_type = _infer_media_type(file)
+            (
+                agentic_file_bytes,
+                agentic_filename,
+                agentic_content_type,
+            ) = await _prepare_pi_agent_media(
                 file_bytes=file_bytes,
                 filename=filename,
                 content_type=content_type,
+                media_type=media_type,
+            )
+            agentic_result = await run_pi_agent(
+                run_id=run_id,
+                file_bytes=agentic_file_bytes,
+                filename=agentic_filename,
+                content_type=agentic_content_type,
                 metadata=metadata_payload,
                 user_provided_urls=urls,
                 location_hint=location_hint,

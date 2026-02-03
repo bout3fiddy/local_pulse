@@ -3,6 +3,7 @@ export type Settings = {
   webAppOrigin: string;
   ingestMode: 'agentic' | 'manual';
   debugDomSnapshot: boolean;
+  debugMediaFetch: boolean;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -10,6 +11,7 @@ export const DEFAULT_SETTINGS: Settings = {
   webAppOrigin: 'http://localhost:3000',
   ingestMode: 'agentic',
   debugDomSnapshot: false,
+  debugMediaFetch: false,
 };
 
 function normalizeOrigin(value: string): string {

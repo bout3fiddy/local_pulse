@@ -43,6 +43,10 @@ Rules
   - Emit short status updates prefixed with "STATUS:" before each tool call.
   - Keep each status line to one sentence; no chain-of-thought or detailed reasoning.
   - Do not include any extra prose beyond these STATUS lines and the final JSON output.
+- Performance:
+  - Minimize tool calls. Use `search_exa_batch` exactly once; include all queries (event/ticketing/entity + any follow-ups) in that single batch call.
+  - Use `search_exa` only if an essential category has zero viable candidates after the batch, and call it at most once.
+  - Choose all URLs first and call `scrape_websites` at most once; do not interleave search and scrape loops.
 - Location rule:
   - Use location hints that are explicitly provided in the inputs (poster text, vision JSON, or page metadata like location_name).
   - If no explicit location hint exists, do not guess a location.
@@ -172,10 +176,10 @@ Why each step exists
 Required steps (in order)
 1) Run vision_analyze to extract vision JSON from imagePath.
 2) Build a context object from vision JSON + page metadata.
-3) Run search_exa_batch for event, ticketing, and entity sources (use search_exa only for follow-up queries).
+3) Run one search_exa_batch for event, ticketing, and entity sources (include any follow-up queries in this same batch).
 4) Use rank_candidates to pick the best event/ticketing/entity candidates from the search results.
 5) Choose 1–2 highest-value non-social URLs (prefer official event/ticketing/venue pages) and decide whether scraping is needed.
-6) Scrape selected URLs with scrape_websites only if evidence is thin or details are missing.
+6) Scrape selected URLs with scrape_websites once (only if evidence is thin or details are missing).
 7) Build the final payload with build_inputs.
 8) Return ONLY the output JSON described below.
 

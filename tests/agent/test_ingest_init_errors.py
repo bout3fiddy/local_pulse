@@ -78,6 +78,16 @@ async def test_ingest_marks_run_failed_when_draft_creation_fails(
         root.rmdir()
 
 
+def test_infer_media_type_prefers_video_extension() -> None:
+    file = UploadFile(
+        io.BytesIO(b"video-bytes"),
+        filename="poster.mp4",
+        headers=Headers({"content-type": "image/jpeg"}),
+    )
+
+    assert routes._infer_media_type(file) == "video"
+
+
 @pytest.mark.asyncio
 async def test_ingest_idempotency_hit_updates_returned_draft(
     monkeypatch: pytest.MonkeyPatch,

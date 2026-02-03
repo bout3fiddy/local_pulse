@@ -101,6 +101,27 @@ async def extract_poster_frame(input_path: str, output_dir: str) -> str:
     ]
 
     await _run_command(args)
+    if not Path(output_path).exists():
+        logger.warning(
+            "Poster frame not generated at %ss; retrying at 0s",
+            settings.video_poster_frame_offset_seconds,
+        )
+        retry_args = [
+            settings.ffmpeg_path,
+            "-y",
+            "-ss",
+            "0",
+            "-i",
+            input_path,
+            "-frames:v",
+            "1",
+            "-q:v",
+            "2",
+            output_path,
+        ]
+        await _run_command(retry_args)
+        if not Path(output_path).exists():
+            raise VideoProcessingError("Failed to extract poster frame")
     return output_path
 
 

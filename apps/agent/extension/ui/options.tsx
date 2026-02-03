@@ -16,6 +16,7 @@ function OptionsApp() {
   const [apiBaseUrl, setApiBaseUrl] = createSignal(DEFAULT_SETTINGS.apiBaseUrl);
   const [webAppOrigin, setWebAppOrigin] = createSignal(DEFAULT_SETTINGS.webAppOrigin);
   const [debugDomSnapshot, setDebugDomSnapshot] = createSignal(false);
+  const [debugMediaFetch, setDebugMediaFetch] = createSignal(false);
   const [configStatus, setConfigStatus] = createSignal<string | null>(null);
   const [auth, setAuth] = createSignal<AuthState | null>(null);
   const [authWarning, setAuthWarning] = createSignal<string | null>(null);
@@ -33,6 +34,7 @@ function OptionsApp() {
     setApiBaseUrl(settings.apiBaseUrl);
     setWebAppOrigin(settings.webAppOrigin);
     setDebugDomSnapshot(settings.debugDomSnapshot);
+    setDebugMediaFetch(settings.debugMediaFetch);
     if (settings.ingestMode !== 'agentic') {
       await saveSettings({ ingestMode: 'agentic' });
     }
@@ -76,6 +78,7 @@ function OptionsApp() {
       apiBaseUrl: apiBaseUrl(),
       webAppOrigin: webAppOrigin(),
       debugDomSnapshot: debugDomSnapshot(),
+      debugMediaFetch: debugMediaFetch(),
       ingestMode: 'agentic',
     });
     setConfigStatus('Saved.');
@@ -151,6 +154,14 @@ function OptionsApp() {
               type="checkbox"
               checked={debugDomSnapshot()}
               onChange={(event) => setDebugDomSnapshot(event.currentTarget.checked)}
+            />
+          </label>
+          <label class="field checkbox-field">
+            <span>Debug media fetch diagnostics</span>
+            <input
+              type="checkbox"
+              checked={debugMediaFetch()}
+              onChange={(event) => setDebugMediaFetch(event.currentTarget.checked)}
             />
           </label>
           <div class="drawer-actions">
