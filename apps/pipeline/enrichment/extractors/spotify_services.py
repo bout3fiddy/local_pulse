@@ -17,6 +17,7 @@ from apps.pipeline.enrichment.extractors.spotify_result_parser import SpotifyRes
 from apps.shared.constants import (
     HTTP_NOT_FOUND,
     SPOTIFY_DEFAULT_MARKET,
+    SPOTIFY_MAX_BATCH_IDS,
     SPOTIFY_MAX_RELATED_ARTISTS,
     SPOTIFY_OBSCURE_FOLLOWERS,
     SPOTIFY_OBSCURE_POPULARITY,
@@ -56,6 +57,11 @@ class SpotifySearchResponsePayload(BaseModel):
     artists: SpotifyArtistsPagePayload
 
 
+class SpotifyArtistsResponsePayload(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    artists: list[SpotifyArtistPayload | None] = Field(default_factory=list)
+
+
 class SpotifyAlbumsResponsePayload(BaseModel):
     model_config = ConfigDict(extra="ignore")
     items: list[dict[str, Any]] = Field(default_factory=list)
@@ -80,6 +86,9 @@ class SpotifyClient:
 
     def get_artist(self, artist_id: str) -> dict[str, Any]:
         return self.client.artist(artist_id)
+
+    def get_artists(self, artist_ids: Sequence[str]) -> dict[str, Any]:
+        return self.client.artists(list(artist_ids))
 
     def get_artist_albums(
         self,
@@ -167,10 +176,40 @@ class SpotifyQueryService:
             logger.exception("Unexpected error during artist search: %s", exc)
             raise SpotifyAPIError(f"Unexpected error during artist search: {exc}") from exc
 
+    def get_artists_batch_payloads(
+        self,
+        artist_ids: Sequence[str],
+    ) -> list[SpotifyArtistPayload]:
+        cleaned_ids = self._normalize_artist_ids(artist_ids)
+        if not cleaned_ids:
+            return []
+        try:
+            results = self.client.get_artists(cleaned_ids)
+            parsed = self._validate_response(
+                SpotifyArtistsResponsePayload,
+                results,
+                context="artists batch",
+            )
+            payloads: list[SpotifyArtistPayload] = []
+            for artist in parsed.artists:
+                if artist is None or not artist.id:
+                    continue
+                payloads.append(artist)
+            return payloads
+        except SpotifyException as exc:
+            logger.error("Spotify API artists batch failed: %s", exc)
+            raise SpotifyAPIError(f"Failed to fetch artists batch: {exc}") from exc
+        except SpotifyResponseError:
+            raise
+        except Exception as exc:
+            logger.exception("Unexpected error during artists batch: %s", exc)
+            raise SpotifyAPIError(f"Unexpected error during artists batch: {exc}") from exc
+
     def get_artist_details(
         self,
         artist_id: str,
         *,
+        artist_payload: SpotifyArtistPayload | dict[str, Any] | None = None,
         include_albums: bool,
         include_top_tracks: bool,
         include_related_artists: bool,
@@ -179,9 +218,20 @@ class SpotifyQueryService:
         max_tracks: int,
     ) -> tuple[dict[str, Any], int]:
         try:
-            artist_payload = self._fetch_artist_payload(artist_id, context="artist detail")
-            artist_details = self._build_artist_details(
+            resolved_payload, is_prefetched = self._resolve_artist_payload(
+                artist_id,
                 artist_payload,
+                context="artist detail",
+            )
+            if resolved_payload is None:
+                resolved_payload = self._fetch_artist_payload(
+                    artist_id,
+                    context="artist detail",
+                )
+                is_prefetched = False
+
+            artist_details = self._build_artist_details(
+                resolved_payload,
                 market=market,
                 include_albums=include_albums,
                 include_top_tracks=include_top_tracks,
@@ -189,10 +239,11 @@ class SpotifyQueryService:
                 max_albums=max_albums,
                 max_tracks=max_tracks,
             )
-            api_calls = 1
+            api_calls = 0 if is_prefetched else 1
             api_calls += self._append_optional_sections(
                 artist_details=artist_details,
                 artist_id=artist_id,
+                artist_payload=resolved_payload,
                 include_albums=include_albums,
                 include_top_tracks=include_top_tracks,
                 include_related_artists=include_related_artists,
@@ -282,9 +333,17 @@ class SpotifyQueryService:
         except SpotifyResponseError:
             raise
 
-    def get_related_artists(self, artist_id: str) -> dict[str, Any]:
+    def get_related_artists(
+        self,
+        artist_id: str,
+        *,
+        artist_payload: SpotifyArtistPayload | dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         try:
-            validation = self._validate_artist_for_recommendations(artist_id)
+            validation = self._validate_artist_for_recommendations(
+                artist_id,
+                artist_payload=artist_payload,
+            )
             if validation is not None:
                 return validation
 
@@ -306,6 +365,54 @@ class SpotifyQueryService:
             raise SpotifyAPIError(f"Failed to get related artists: {exc}") from exc
         except SpotifyResponseError:
             raise
+
+    def _normalize_artist_ids(self, artist_ids: Sequence[str]) -> list[str]:
+        cleaned: list[str] = []
+        seen: set[str] = set()
+        for artist_id in artist_ids:
+            if not isinstance(artist_id, str):
+                continue
+            trimmed = artist_id.strip()
+            if not trimmed or trimmed in seen:
+                continue
+            cleaned.append(trimmed)
+            seen.add(trimmed)
+            if len(cleaned) >= SPOTIFY_MAX_BATCH_IDS:
+                break
+        return cleaned
+
+    def _parse_artist_payload(
+        self,
+        payload: SpotifyArtistPayload | dict[str, Any],
+        *,
+        context: str,
+    ) -> SpotifyArtistPayload:
+        if isinstance(payload, SpotifyArtistPayload):
+            return payload
+        return self._validate_response(
+            SpotifyArtistPayload,
+            payload,
+            context=context,
+        )
+
+    def _resolve_artist_payload(
+        self,
+        artist_id: str,
+        payload: SpotifyArtistPayload | dict[str, Any] | None,
+        *,
+        context: str,
+    ) -> tuple[SpotifyArtistPayload | None, bool]:
+        if payload is None:
+            return None, False
+        parsed = self._parse_artist_payload(payload, context=context)
+        if parsed.id and parsed.id != artist_id:
+            logger.debug(
+                "Provided artist payload id mismatch for %s (got %s)",
+                artist_id,
+                parsed.id,
+            )
+            return None, False
+        return parsed, True
 
     def _build_metadata(
         self,
@@ -357,6 +464,7 @@ class SpotifyQueryService:
         *,
         artist_details: dict[str, Any],
         artist_id: str,
+        artist_payload: SpotifyArtistPayload | None = None,
         include_albums: bool,
         include_top_tracks: bool,
         include_related_artists: bool,
@@ -384,7 +492,10 @@ class SpotifyQueryService:
 
         if include_related_artists:
             api_calls += 1
-            artist_details["related_artists"] = self._safe_fetch_related_artists(artist_id)
+            artist_details["related_artists"] = self._safe_fetch_related_artists(
+                artist_id,
+                artist_payload=artist_payload,
+            )
 
         return api_calls
 
@@ -410,9 +521,14 @@ class SpotifyQueryService:
             logger.warning("Failed to fetch top tracks for artist %s: %s", artist_id, exc)
             return {"error": str(exc), "tracks": []}
 
-    def _safe_fetch_related_artists(self, artist_id: str) -> dict[str, Any]:
+    def _safe_fetch_related_artists(
+        self,
+        artist_id: str,
+        *,
+        artist_payload: SpotifyArtistPayload | None = None,
+    ) -> dict[str, Any]:
         try:
-            return self.get_related_artists(artist_id)
+            return self.get_related_artists(artist_id, artist_payload=artist_payload)
         except SpotifyAPIError as exc:
             # Safe fallback: related artists are optional enrichment.
             logger.warning("Failed to fetch related artists for artist %s: %s", artist_id, exc)
@@ -430,16 +546,27 @@ class SpotifyQueryService:
                 "error_type": "GeneralException",
             }
 
-    def _validate_artist_for_recommendations(self, artist_id: str) -> dict[str, Any] | None:
+    def _validate_artist_for_recommendations(
+        self,
+        artist_id: str,
+        *,
+        artist_payload: SpotifyArtistPayload | dict[str, Any] | None = None,
+    ) -> dict[str, Any] | None:
         try:
-            artist_payload = self._fetch_artist_payload(
+            resolved_payload, _ = self._resolve_artist_payload(
                 artist_id,
+                artist_payload,
                 context="recommendations artist",
             )
-            popularity = artist_payload.popularity
+            if resolved_payload is None:
+                resolved_payload = self._fetch_artist_payload(
+                    artist_id,
+                    context="recommendations artist",
+                )
             followers = (
-                artist_payload.followers.total if artist_payload.followers is not None else 0
+                resolved_payload.followers.total if resolved_payload.followers is not None else 0
             )
+            popularity = resolved_payload.popularity
 
             if followers < SPOTIFY_OBSCURE_FOLLOWERS or popularity < SPOTIFY_OBSCURE_POPULARITY:
                 logger.info(

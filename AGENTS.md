@@ -83,6 +83,8 @@ Primary modules:
 Key behaviors:
 - Rank entities by importance (vision). Take top 5 (non-venue).
 - Enrich via provider registry (Spotify, SoundCloud, Instagram, etc.).
+- Entity enrichment runs entities sequentially; Spotify candidate detail fetches are also sequential per entity.
+- Providers within a single entity are invoked via `asyncio.gather`, but Spotify uses blocking spotipy calls (sync) in its provider/extractor.
 - Cache entities by region and type to avoid repeated enrichment.
 - Append enrichment sections to context doc (Spotify/SoundCloud sections).
 - Write enriched entities to `entities` table.
@@ -179,6 +181,8 @@ Key behaviors:
 - Run-level metrics summary is stored in `.agentic_runs/<run_id>/run_metrics.json`.
 - Agentic ingest accepts `search_overrides` JSON (optional) to tune Exa search/contents per run.
 - Agentic input orchestration lives in `apps/agent/pipeline/agentic_input_service.py` and writes search_candidates + inputs artifacts.
+- Agentic input search runs event/ticket/entity queries concurrently via `asyncio.gather`, then scrapes URLs after ranking; agentic scraping uses Exa contents when available and a structured fallback with a local semaphore of 5 (`apps/agent/pipeline/agentic_input_service.py`, `apps/agent/pipeline/scrape_websites.py`).
+- Agentic prepare (`apps/agent/pipeline/prepared_bundle.py`) now overlaps user-URL scraping with vision using a short timeout, then uses a context hint when scrape is slow.
 - `apps/agent/pipeline/context_builder.py` maps extension metadata into SearchContext for agentic runs.
 - `python -m apps.agent.cli aggregate-run-metrics --date YYYY-MM-DD` writes daily run metrics summaries to `docs/agent_metrics/`.
 - Agentic run artifacts may include `invalid_urls.json` and `input_url_validation_failed` events when input URL validation drops unsafe URLs.
@@ -204,6 +208,7 @@ Key behaviors:
 - Local-only cleanup (dedupe reset): use `psql "$SUPABASE_DATABASE_URL"` (localhost) to find the latest poster with embeddings (`SELECT poster_id, status, created_at FROM posters WHERE embedding_mobilenet IS NOT NULL AND status NOT IN ('failed','rejected') ORDER BY created_at DESC LIMIT 1;`) and delete it if needed (`DELETE FROM posters WHERE poster_id = '<id>';` cascades to `poster_media`, `events`, `entities`, `vision_analysis`, etc.).
 - Agentic prepare stages media in storage (SupabaseStorageBackend) and now stores Supabase staging paths as `supabase://<bucket>/<object_key>` so apply downloads via the service role key without relying on public URLs; vision uses local temp files.
 - Agent runtime scaffold lives in `apps/agent/runtime` with a pi-agent-core tool registry that shells out to new CLI helpers (`search-exa`, `rank-candidates`, `build-inputs`).
+- Agentic input behavior is driven by the pi agent prompt at `apps/agent/prompts/agentic_input_instructions.txt`.
 - Node-based agent runtime tests expect `apps/agent/runtime` dependencies installed via `bun install --frozen-lockfile` (bun.lock lives in that directory).
 - Pi agent defaults to Codex (`PI_PROVIDER=openai-codex`, model `gpt-5.2`, thinking `low`) using `~/.codex/auth.json` (`CODEX_AUTH_PATH` override) and `tokens.access_token`. `PI_PROVIDER=openai` requires `OPENAI_API_KEY`; `PI_PROVIDER=openrouter` uses `OPENROUTER_LOCAL_AGENT_KEY`/`OPENROUTER_API_KEY`. The local pi-ai patch (`apps/agent/runtime/scripts/patch-pi-ai.js` via postinstall) is still required for tool-call reasoning content.
 - `/api/agentic/ingest` now invokes the pi agent runner via `apps/agent/pipeline/pi_orchestrator.py`, which writes `pi_events.jsonl` and `inputs.json` artifacts and streams pi events alongside run events.

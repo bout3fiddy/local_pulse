@@ -136,6 +136,7 @@ class SpotifyExtractor(BaseAPIExtractor):
         self,
         artist_id: str,
         *,
+        artist_payload: dict[str, Any] | None = None,
         include_albums: bool = True,
         include_top_tracks: bool = True,
         include_related_artists: bool = True,
@@ -171,6 +172,7 @@ class SpotifyExtractor(BaseAPIExtractor):
         ) as cost_context:
             artist_details, api_calls = self._query_service.get_artist_details(
                 artist_id,
+                artist_payload=artist_payload,
                 include_albums=include_albums,
                 include_top_tracks=include_top_tracks,
                 include_related_artists=include_related_artists,
@@ -197,6 +199,48 @@ class SpotifyExtractor(BaseAPIExtractor):
         )
 
         return artist_details
+
+    def get_artist_payloads_batch(
+        self,
+        artist_ids: list[str],
+        *,
+        poster_id: str | None = None,
+        run_id: str | None = None,
+        stage: str | None = None,
+    ) -> dict[str, dict[str, Any]]:
+        if not artist_ids:
+            return {}
+
+        with self._cost_tracking_context(
+            operation="artists_batch",
+            cost_calculator=self.cost_tracker.calculate_spotify_cost,
+            api_calls=1,
+            poster_id=poster_id,
+            run_id=run_id,
+            stage=stage,
+        ) as cost_context:
+            payloads = self._query_service.get_artists_batch_payloads(artist_ids)
+            response_time = cost_context.stop_timing()
+            cost_context.metadata = {
+                "artist_count": len(artist_ids),
+                "returned": len(payloads),
+            }
+
+        logger.info(
+            "Spotify artists batch completed",
+            extra={
+                "artist_count": len(artist_ids),
+                "returned": len(payloads),
+                "response_time_ms": int(response_time * 1000),
+            },
+        )
+
+        payload_map: dict[str, dict[str, Any]] = {}
+        for payload in payloads:
+            if not payload.id:
+                continue
+            payload_map[payload.id] = payload.model_dump()
+        return payload_map
 
     def get_artist_albums(
         self,

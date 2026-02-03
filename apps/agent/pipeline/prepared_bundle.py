@@ -90,7 +90,11 @@ from apps.pipeline.enrichment.services.venue_resolver import VenueResolver
 from apps.pipeline.enrichment.services.vision_storage import VisionResultStorage, VisionStorageInput
 from apps.pipeline.enrichment.utils.llm_schema import normalize_vision_response
 from apps.pipeline.enrichment.utils.metrics import increment_metric
-from apps.shared.constants import MAX_POSTERS_PER_USER, UNKNOWN_REGION
+from apps.shared.constants import (
+    MAX_POSTERS_PER_USER,
+    UNKNOWN_REGION,
+    VISION_CONTEXT_SCRAPE_TIMEOUT_SECONDS,
+)
 from apps.shared.error_messages import AuthErrorMessages
 from apps.shared.image_validator import (
     sanitize_filename,
@@ -237,6 +241,41 @@ def _extract_snippets(text: str, *, max_snippets: int = 3, max_chars: int = 280)
         snippet = line if len(line) <= max_chars else f"{line[: max_chars - 3].rstrip()}..."
         snippets.append(snippet)
     return snippets
+
+
+def _build_vision_context_hint(
+    *,
+    location_hint: str | None,
+    extra_context: str | None,
+    ticketing_url: str | None,
+    normalized_urls: list[str],
+) -> str:
+    lines: list[str] = []
+    if location_hint:
+        lines.append(f"Location hint: {location_hint}")
+    if extra_context:
+        lines.append(f"Extra context: {extra_context}")
+    if ticketing_url:
+        lines.append(f"Ticketing URL: {ticketing_url}")
+    if normalized_urls:
+        preview_urls = ", ".join(normalized_urls[:5])
+        lines.append(f"User-provided URLs: {preview_urls}")
+    return "\n".join(lines)
+
+
+async def _await_scrape_for_vision(
+    scrape_task: asyncio.Task[ScrapeBatchResult],
+) -> ScrapeBatchResult | None:
+    try:
+        return await asyncio.wait_for(
+            asyncio.shield(scrape_task),
+            timeout=VISION_CONTEXT_SCRAPE_TIMEOUT_SECONDS,
+        )
+    except asyncio.TimeoutError:
+        return None
+    except Exception as exc:
+        logger.warning("Scrape failed before vision: %s", exc)
+        return None
 
 
 def _build_evidence_bundle(scrape_result: ScrapeBatchResult) -> list[dict[str, Any]]:
@@ -1274,17 +1313,6 @@ async def prepare_prepared_bundle(
         ticket = _safe_validate_url(ticketing_url)
         if ticket and ticket not in normalized_urls:
             normalized_urls.append(ticket)
-    scrape_result = await _scrape_urls(
-        normalized_urls,
-        mode=scraper_mode,
-        poster_text=None,
-        run_id=run_id,
-        text_client=pi_text_client,
-    )
-    # Fetch existing event types for prompt injection
-    vision_storage = VisionResultStorage(db_pool)
-    existing_event_types = await vision_storage.get_existing_event_types()
-
     if not staged_media_path:
         return PrepareResult(
             status="failed",
@@ -1295,6 +1323,19 @@ async def prepare_prepared_bundle(
             warnings=warnings,
             error_message="Staged media path missing",
         )
+
+    scrape_task = asyncio.create_task(
+        _scrape_urls(
+            normalized_urls,
+            mode=scraper_mode,
+            poster_text=None,
+            run_id=run_id,
+            text_client=pi_text_client,
+        )
+    )
+    # Fetch existing event types for prompt injection
+    vision_storage = VisionResultStorage(db_pool)
+    event_types_task = asyncio.create_task(vision_storage.get_existing_event_types())
 
     try:
         vision_temp_path = await _write_temp_file(
@@ -1313,9 +1354,21 @@ async def prepare_prepared_bundle(
         )
 
     try:
+        scrape_for_vision = await _await_scrape_for_vision(scrape_task)
+        existing_event_types = await event_types_task
+        vision_context_doc = (
+            scrape_for_vision.summary
+            if scrape_for_vision and scrape_for_vision.summary
+            else _build_vision_context_hint(
+                location_hint=location_hint,
+                extra_context=extra_context,
+                ticketing_url=ticketing_url,
+                normalized_urls=normalized_urls,
+            )
+        )
         vision_analysis = await run_vision_analysis(
             image_path=vision_temp_path,
-            context_doc=scrape_result.summary,
+            context_doc=vision_context_doc,
             location_hint=location_hint,
             extra_context=extra_context,
             existing_event_types=existing_event_types,
@@ -1337,6 +1390,17 @@ async def prepare_prepared_bundle(
         )
     finally:
         await _remove_temp_file(vision_temp_path)
+
+    try:
+        scrape_result = await scrape_task
+    except Exception as exc:
+        logger.warning("Scrape failed; continuing without scraped content: %s", exc)
+        scrape_result = ScrapeBatchResult(
+            summary="",
+            structured_content="",
+            urls=[],
+            used_llm=False,
+        )
 
     if not vision_analysis.success or not vision_analysis.vision_result:
         return PrepareResult(
@@ -1567,22 +1631,27 @@ async def prepare_prepared_bundle(
                 )
             cleaned_script = _apply_spotify_dedupe(cleaned_script, headliner_spotify_url)
 
-            valid, errors, sanitized_script, search_blob = validate_pulse_script(
+            validation_task = asyncio.to_thread(
+                validate_pulse_script,
                 cleaned_script,
                 region=_extract_region(location_hint),
             )
-
-            verifier_result = await verify_pulse_script(
-                compiled_script=cleaned_script,
-                vision_entities=vision_result.get("entities", []),
-                enriched_entities=enriched_entities,
-                evidence_sources=evidence_sources,
-                location_hint=location_hint,
-                ticketing_url=ticketing_url,
-                schema_version=PREPARED_BUNDLE_SCHEMA_VERSION,
-                run_id=run_id,
-                client=pi_text_client,
+            verifier_task = asyncio.create_task(
+                verify_pulse_script(
+                    compiled_script=cleaned_script,
+                    vision_entities=vision_result.get("entities", []),
+                    enriched_entities=enriched_entities,
+                    evidence_sources=evidence_sources,
+                    location_hint=location_hint,
+                    ticketing_url=ticketing_url,
+                    schema_version=PREPARED_BUNDLE_SCHEMA_VERSION,
+                    run_id=run_id,
+                    client=pi_text_client,
+                )
             )
+
+            valid, errors, sanitized_script, search_blob = await validation_task
+            verifier_result = await verifier_task
             if verifier_result.approved:
                 break
             if attempt + 1 >= MAX_VERIFIER_ATTEMPTS:

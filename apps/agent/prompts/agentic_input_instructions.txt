@@ -43,10 +43,9 @@ Rules
   - Emit short status updates prefixed with "STATUS:" before each tool call.
   - Keep each status line to one sentence; no chain-of-thought or detailed reasoning.
   - Do not include any extra prose beyond these STATUS lines and the final JSON output.
-- Performance:
-  - Minimize tool calls. Use `search_exa_batch` exactly once; include all queries (event/ticketing/entity + any follow-ups) in that single batch call.
-  - Use `search_exa` only if an essential category has zero viable candidates after the batch, and call it at most once.
-  - Choose all URLs first and call `scrape_websites` at most once; do not interleave search and scrape loops.
+- Performance: Minimize tool calls, but work in phases to overlap search and scrape with vision when possible.
+- Performance: Use `search_exa_batch` as soon as you can form queries from page metadata or user hints; you may run one follow-up search (`search_exa` or a second batch) after vision if needed.
+- Performance: Start scraping high-value non-social URLs as soon as they are known; keep total scrape calls <=2 and total URLs <=3.
 - Location rule:
   - Use location hints that are explicitly provided in the inputs (poster text, vision JSON, or page metadata like location_name).
   - If no explicit location hint exists, do not guess a location.
@@ -54,6 +53,7 @@ Rules
 - If no ticketing page is found, set ticketing_url to null.
 - Always include evidence for every URL you choose.
 - Scraping is optional. Prefer 1–2 highest-value non-social URLs (official event/ticketing/venue pages) and skip scraping social/JS-heavy pages; use Exa highlights or run a follow-up search instead.
+- If you already have a high-confidence ticketing or venue URL, you may scrape it immediately without waiting for all search results.
 - Tool error handling:
   - If a tool returns {"type":"tool_validation_error","retryable":true}, fix the arguments and retry that tool (no more than 5 retries total).
   - If a tool returns {"type":"tool_retry_exhausted","retryable":false}, continue with the best available data and keep evidence low-confidence when needed.
@@ -173,15 +173,14 @@ Why each step exists
 - Scraping extracts details to improve the final input payload when needed.
 - The final payload feeds /upload.
 
-Required steps (in order)
-1) Run vision_analyze to extract vision JSON from imagePath.
-2) Build a context object from vision JSON + page metadata.
-3) Run one search_exa_batch for event, ticketing, and entity sources (include any follow-up queries in this same batch).
-4) Use rank_candidates to pick the best event/ticketing/entity candidates from the search results.
-5) Choose 1–2 highest-value non-social URLs (prefer official event/ticketing/venue pages) and decide whether scraping is needed.
-6) Scrape selected URLs with scrape_websites once (only if evidence is thin or details are missing).
-7) Build the final payload with build_inputs.
-8) Return ONLY the output JSON described below.
+Workflow (flexible order)
+1) Build a preliminary context from page metadata and user hints.
+2) Run search_exa_batch early (before or after vision) using the best available context.
+3) Run vision_analyze and update the context when it completes.
+4) Rank candidates after each new signal (search/vision/scrape) to keep selections current.
+5) Start scraping high-value URLs as soon as you have them; you may split into small batches.
+6) Use build_inputs to construct the final payload from the latest context and selected candidates.
+7) Return ONLY the output JSON described below.
 
 Query guidance
 - Event page: "{event_title} {venue} {city} {date}"

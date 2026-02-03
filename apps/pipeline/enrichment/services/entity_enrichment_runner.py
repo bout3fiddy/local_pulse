@@ -10,6 +10,7 @@ from apps.pipeline.enrichment.extractors.spotify_errors import SpotifyResponseEr
 from apps.pipeline.enrichment.protocols import EnrichmentProviderRegistry
 from apps.pipeline.enrichment.services.entity_cache import EntityCache
 from apps.pipeline.enrichment.services.entity_validator import EntityValidator
+from apps.shared.constants import ENTITY_ENRICHMENT_CONCURRENCY_LIMIT
 
 logger = logging.getLogger(__name__)
 
@@ -57,7 +58,11 @@ class EntityEnrichmentRunner:
         cache_hits = 0
         cache_misses = 0
 
-        for entity in entities:
+        semaphore = asyncio.Semaphore(ENTITY_ENRICHMENT_CONCURRENCY_LIMIT)
+
+        async def _process_entity(
+            index: int, entity: dict[str, Any]
+        ) -> tuple[int, dict[str, Any] | None, int, int]:
             entity_name = entity["name"]
             entity_type = entity["entity_type"]
             importance_score = entity.get("importance_score", DEFAULT_IMPORTANCE_SCORE)
@@ -69,36 +74,50 @@ class EntityEnrichmentRunner:
                 float(importance_score),
             )
 
-            enriched_data = await self._enrich_with_cache(
-                entity,
-                region,
-                location_hint=location_hint,
-                user_provided_urls=user_provided_urls,
-                poster_id=poster_id,
-                run_id=run_id,
-                stage=stage,
-                force=force,
-                search_context=search_context,
-            )
+            async with semaphore:
+                enriched_data = await self._enrich_with_cache(
+                    entity,
+                    region,
+                    location_hint=location_hint,
+                    user_provided_urls=user_provided_urls,
+                    poster_id=poster_id,
+                    run_id=run_id,
+                    stage=stage,
+                    force=force,
+                    search_context=search_context,
+                )
 
             if enriched_data.get("from_cache"):
-                cache_hits += 1
                 logger.info("Cache HIT")
+                cache_hit = 1
+                cache_miss = 0
             else:
-                cache_misses += 1
                 logger.info("Cache MISS - enriched")
+                cache_hit = 0
+                cache_miss = 1
 
             if not self._entity_validator.has_useful_content(enriched_data):
                 logger.info("Filtered out low-quality enrichment")
-                continue
+                return index, None, cache_hit, cache_miss
 
-            enriched_entities.append(
-                self._build_enriched_entity_payload(
-                    entity,
-                    enriched_data,
-                    default_importance=importance_score,
-                )
+            payload = self._build_enriched_entity_payload(
+                entity,
+                enriched_data,
+                default_importance=importance_score,
             )
+            return index, payload, cache_hit, cache_miss
+
+        tasks = [
+            asyncio.create_task(_process_entity(index, entity))
+            for index, entity in enumerate(entities)
+        ]
+        if tasks:
+            results = await asyncio.gather(*tasks)
+            for _, payload, cache_hit, cache_miss in sorted(results, key=lambda item: item[0]):
+                cache_hits += cache_hit
+                cache_misses += cache_miss
+                if payload:
+                    enriched_entities.append(payload)
 
         return enriched_entities, cache_hits, cache_misses
 

@@ -13,7 +13,11 @@ Design Principles:
     - ISP: Minimal interface focused on enrichment
 """
 
+import asyncio
+import inspect
 import logging
+from collections.abc import Callable
+from functools import partial
 from typing import Any
 
 from apps.pipeline.enrichment.extractors.spotify_errors import SpotifyResponseError
@@ -21,6 +25,8 @@ from apps.pipeline.enrichment.extractors.spotify_extractor import SpotifyExtract
 from apps.pipeline.enrichment.protocols import EnrichmentData, EnrichmentProviderProtocol
 from apps.pipeline.enrichment.services.entity_validator import EntityValidator
 from apps.shared.constants import (
+    SPOTIFY_API_CONCURRENCY_LIMIT,
+    SPOTIFY_CANDIDATE_DETAILS_CONCURRENCY_LIMIT,
     SPOTIFY_FOLLOWERS_SCALE,
     SPOTIFY_SCORE_WEIGHT_FOLLOWERS,
     SPOTIFY_SCORE_WEIGHT_NAME,
@@ -62,6 +68,7 @@ class SpotifyEnrichmentProvider:
         """
         self._extractor = spotify_extractor
         self._validator = entity_validator or EntityValidator()
+        self._spotify_semaphore = asyncio.Semaphore(SPOTIFY_API_CONCURRENCY_LIMIT)
 
     @property
     def provider_name(self) -> str:
@@ -131,31 +138,52 @@ class SpotifyEnrichmentProvider:
 
         # Search Spotify API
         try:
-            artists = self._search_spotify_artists(
-                entity_name,
-                poster_id=poster_id,
-                run_id=run_id,
-                stage=stage,
-            )
-            if not artists:
-                return None
-
-            # Fetch full artist details for top candidates
-            candidate_payloads: list[dict[str, Any]] = []
-            for artist in artists:
-                artist_id = artist.get("id", "")
-                if not artist_id:
-                    continue
-                payload = await self._fetch_artist_details(
-                    artist_id,
-                    artist,
+            artists = await self._maybe_await(
+                self._search_spotify_artists(
                     entity_name,
                     poster_id=poster_id,
                     run_id=run_id,
                     stage=stage,
                 )
-                if payload and self._extractor.is_spotify_profile_valid(payload):
-                    candidate_payloads.append(payload)
+            )
+            if not artists:
+                return None
+
+            artist_payloads = await self._fetch_artist_payloads_batch(
+                artists,
+                poster_id=poster_id,
+                run_id=run_id,
+                stage=stage,
+            )
+
+            # Fetch full artist details for top candidates
+            candidate_payloads: list[dict[str, Any]] = []
+            detail_semaphore = asyncio.Semaphore(SPOTIFY_CANDIDATE_DETAILS_CONCURRENCY_LIMIT)
+
+            async def _fetch_candidate_payload(
+                artist: dict[str, Any],
+            ) -> dict[str, Any] | None:
+                artist_id = artist.get("id", "")
+                if not artist_id:
+                    return None
+                artist_payload = artist_payloads.get(artist_id)
+                async with detail_semaphore:
+                    return await self._fetch_artist_details(
+                        artist_id,
+                        artist,
+                        entity_name,
+                        artist_payload=artist_payload,
+                        poster_id=poster_id,
+                        run_id=run_id,
+                        stage=stage,
+                    )
+
+            tasks = [asyncio.create_task(_fetch_candidate_payload(artist)) for artist in artists]
+            if tasks:
+                results = await asyncio.gather(*tasks)
+                for payload in results:
+                    if payload and self._extractor.is_spotify_profile_valid(payload):
+                        candidate_payloads.append(payload)
 
             if not candidate_payloads:
                 return None
@@ -212,7 +240,7 @@ class SpotifyEnrichmentProvider:
         )
         return None
 
-    def _search_spotify_artists(
+    async def _search_spotify_artists(
         self,
         entity_name: str,
         *,
@@ -220,13 +248,32 @@ class SpotifyEnrichmentProvider:
         run_id: str | None,
         stage: str | None,
     ) -> list[dict[str, Any]]:
-        return self._extractor.search_artists(
+        call = partial(
+            self._extractor.search_artists,
             entity_name,
             limit=SPOTIFY_ENRICHMENT_LIMIT,
             poster_id=poster_id,
             run_id=run_id,
             stage=stage,
         )
+        return await self._run_spotify_call(call)
+
+    async def _run_spotify_call(self, call: Callable[[], Any]) -> Any:
+        semaphore = self._ensure_spotify_semaphore()
+        async with semaphore:
+            return await asyncio.to_thread(call)
+
+    def _ensure_spotify_semaphore(self) -> asyncio.Semaphore:
+        semaphore = getattr(self, "_spotify_semaphore", None)
+        if not isinstance(semaphore, asyncio.Semaphore):
+            semaphore = asyncio.Semaphore(SPOTIFY_API_CONCURRENCY_LIMIT)
+            self._spotify_semaphore = semaphore
+        return semaphore
+
+    async def _maybe_await(self, value: Any) -> Any:
+        if inspect.isawaitable(value):
+            return await value
+        return value
 
     def _build_enrichment_data(self, spotify_data: dict[str, Any]) -> EnrichmentData:
         return EnrichmentData(
@@ -276,6 +323,7 @@ class SpotifyEnrichmentProvider:
         basic_artist: dict[str, Any],
         entity_name: str,
         *,
+        artist_payload: dict[str, Any] | None = None,
         poster_id: str | None = None,
         run_id: str | None = None,
         stage: str | None = None,
@@ -298,14 +346,17 @@ class SpotifyEnrichmentProvider:
         spotify_url = f"{settings.spotify_web_base_url}/artist/{artist_id}"
 
         try:
-            artist_details = self._extractor.get_artist_details(
+            call = partial(
+                self._extractor.get_artist_details,
                 artist_id=artist_id,
+                artist_payload=artist_payload,
                 include_top_tracks=True,
                 max_tracks=5,
                 poster_id=poster_id,
                 run_id=run_id,
                 stage=stage,
             )
+            artist_details = await self._run_spotify_call(call)
 
             return self._build_spotify_payload(
                 spotify_url,
@@ -318,6 +369,37 @@ class SpotifyEnrichmentProvider:
             logger.warning(f"     ⚠️  Failed to fetch Spotify details: {e}")
             # Fallback to basic data
             return self._build_spotify_payload(spotify_url, basic_artist, entity_name)
+
+    async def _fetch_artist_payloads_batch(
+        self,
+        artists: list[dict[str, Any]],
+        *,
+        poster_id: str | None,
+        run_id: str | None,
+        stage: str | None,
+    ) -> dict[str, dict[str, Any]]:
+        artist_ids: list[str] = []
+        for artist in artists:
+            artist_id = artist.get("id")
+            if not isinstance(artist_id, str):
+                continue
+            trimmed = artist_id.strip()
+            if trimmed:
+                artist_ids.append(trimmed)
+        if not artist_ids:
+            return {}
+        try:
+            call = partial(
+                self._extractor.get_artist_payloads_batch,
+                artist_ids=artist_ids,
+                poster_id=poster_id,
+                run_id=run_id,
+                stage=stage,
+            )
+            return await self._run_spotify_call(call)
+        except Exception as exc:
+            logger.warning("     ⚠️  Spotify batch payload fetch failed: %s", exc)
+            return {}
 
     def _build_spotify_payload(
         self,

@@ -6,6 +6,7 @@ Enriches musical entities with SoundCloud metadata, embed URL, and top tracks.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 from typing import Any
@@ -14,6 +15,7 @@ from apps.pipeline.enrichment.extractors.soundcloud_errors import SoundCloudResp
 from apps.pipeline.enrichment.extractors.soundcloud_extractor import SoundCloudExtractor
 from apps.pipeline.enrichment.protocols import EnrichmentData, EnrichmentProviderProtocol
 from apps.pipeline.enrichment.services.entity_validator import EntityValidator
+from apps.shared.constants import SOUNDCLOUD_CANDIDATE_DETAILS_CONCURRENCY_LIMIT
 from apps.shared.entity_types import EntityType
 from apps.shared.settings import settings
 
@@ -35,6 +37,7 @@ class SoundCloudEnrichmentProvider:
     ) -> None:
         self._extractor = soundcloud_extractor
         self._validator = entity_validator or EntityValidator()
+        self._details_semaphore = asyncio.Semaphore(SOUNDCLOUD_CANDIDATE_DETAILS_CONCURRENCY_LIMIT)
 
     @property
     def provider_name(self) -> str:
@@ -79,18 +82,22 @@ class SoundCloudEnrichmentProvider:
             if not users:
                 return None
 
+            async def _fetch_candidate(user: dict[str, Any]) -> dict[str, Any] | None:
+                async with self._details_semaphore:
+                    return await self._fetch_user_details(
+                        user,
+                        entity_name,
+                        allow_fallback_tracks=False,
+                        poster_id=poster_id,
+                        run_id=run_id,
+                        stage=stage,
+                    )
+
+            tasks = [asyncio.create_task(_fetch_candidate(user)) for user in users]
             candidate_payloads: list[dict[str, Any]] = []
-            for user in users:
-                payload = await self._fetch_user_details(
-                    user,
-                    entity_name,
-                    allow_fallback_tracks=False,
-                    poster_id=poster_id,
-                    run_id=run_id,
-                    stage=stage,
-                )
-                if payload:
-                    candidate_payloads.append(payload)
+            if tasks:
+                results = await asyncio.gather(*tasks)
+                candidate_payloads = [payload for payload in results if payload]
 
             if not candidate_payloads:
                 return None
@@ -187,9 +194,6 @@ class SoundCloudEnrichmentProvider:
             resolved,
             entity.get("name", ""),
             source="user_provided",
-            poster_id=poster_id,
-            run_id=run_id,
-            stage=stage,
         )
         payload = dict(payload)
         payload["candidates"] = [payload]
@@ -262,9 +266,6 @@ class SoundCloudEnrichmentProvider:
             entity_name,
             source="api",
             top_tracks=top_tracks,
-            poster_id=poster_id,
-            run_id=run_id,
-            stage=stage,
         )
         return payload
 
@@ -275,9 +276,6 @@ class SoundCloudEnrichmentProvider:
         *,
         source: str,
         top_tracks: list[dict[str, Any]] | None = None,
-        _poster_id: str | None,
-        _run_id: str | None,
-        _stage: str | None,
     ) -> dict[str, Any]:
         profile = user
         if isinstance(user.get("user"), dict):
