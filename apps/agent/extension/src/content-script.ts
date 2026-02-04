@@ -1,10 +1,13 @@
 import {
   extractAppIdFromScripts,
+  extractCaptionData,
   extractInfoApiMedia,
+  extractInfoApiMetadata,
   extractMediaIdFromHtml,
   extractInstagramMetadata,
   normalizePostUrl,
   selectMediaPayload,
+  type InfoApiMetadata,
   type InstagramMetadata,
 } from './sites/instagram';
 import { decodeScriptUrl, extractPosterFilename, findVideoUrlInHtml } from './url-utils';
@@ -24,10 +27,21 @@ type MediaPayload = {
   fallbackMediaUrl?: string | null;
 };
 
+type InfoApiResult = {
+  videoUrl?: string;
+  imageUrl?: string;
+  metadata?: InfoApiMetadata;
+};
+
 
 const OVERLAY_CLASS = 'lp-overlay-root';
 const BUTTON_CLASS = 'lp-overlay-button';
 const STATUS_CLASS = 'lp-overlay-status';
+const ACTION_BUTTON_CLASS = 'lp-action-button';
+
+const DOWNLOAD_BUTTON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" width="24" height="24" aria-hidden="true">
+  <path d="M12 1.5a.75.75 0 0 1 .75.75V7.5h-1.5V2.25A.75.75 0 0 1 12 1.5ZM11.25 7.5v5.69l-1.72-1.72a.75.75 0 0 0-1.06 1.06l3 3a.75.75 0 0 0 1.06 0l3-3a.75.75 0 1 0-1.06-1.06l-1.72 1.72V7.5h3.75a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3v-9a3 3 0 0 1 3-3h3.75Z" />
+</svg>`;
 const MIN_IMAGE_SIZE = 200;
 const MAX_SNAPSHOT_CHARS = 12000;
 const MAX_SNAPSHOTS = 5;
@@ -42,7 +56,7 @@ let performanceObserverStarted = false;
 let latestVideoResourceUrl: string | null = null;
 let latestVideoFallbackUrl: string | null = null;
 const shortcodeMediaCache = new Map<string, { videoUrl?: string; imageUrl?: string }>();
-const infoApiMediaCache = new Map<string, { videoUrl?: string; imageUrl?: string }>();
+const infoApiMediaCache = new Map<string, InfoApiResult>();
 let cachedAppId: string | null = null;
 
 function getChromeApi() {
@@ -204,6 +218,48 @@ function looksLikeImageUrl(value: string | null): boolean {
   );
 }
 
+function mergePreferredText(primary: string | null, secondary: string | null): string | null {
+  if (primary && secondary) {
+    return primary.length >= secondary.length ? primary : secondary;
+  }
+  return primary ?? secondary ?? null;
+}
+
+function mergeStringLists(...lists: Array<string[] | null | undefined>): string[] | null {
+  const merged: string[] = [];
+  const seen = new Set<string>();
+  for (const list of lists) {
+    if (!list) continue;
+    for (const item of list) {
+      const trimmed = item.trim();
+      if (!trimmed) continue;
+      const key = trimmed.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      merged.push(trimmed);
+    }
+  }
+  return merged.length ? merged : null;
+}
+
+function mergeInstagramMetadata(
+  base: InstagramMetadata,
+  info?: InfoApiMetadata
+): InstagramMetadata {
+  if (!info) return base;
+  const captionText = mergePreferredText(base.caption_text, info.captionText ?? null);
+  const captionData = extractCaptionData(captionText);
+  return {
+    ...base,
+    caption_text: captionText,
+    caption_urls: mergeStringLists(base.caption_urls, captionData.caption_urls),
+    hashtags: mergeStringLists(base.hashtags, captionData.hashtags),
+    mentions: mergeStringLists(base.mentions, captionData.mentions),
+    tagged_accounts: mergeStringLists(base.tagged_accounts, info.taggedAccounts ?? null),
+    location_name: base.location_name ?? info.locationName ?? null,
+  };
+}
+
 function extractMetaContent(selectors: string[]): string | null {
   for (const selector of selectors) {
     const meta = document.querySelector(selector) as HTMLMetaElement | null;
@@ -319,7 +375,7 @@ function getAppId(): string | null {
 async function fetchInfoApiMediaUrls(
   postId: string,
   postUrl: string | null
-): Promise<{ videoUrl?: string; imageUrl?: string }> {
+): Promise<InfoApiResult> {
   const imgIndex = parseImgIndex(postUrl);
   const cacheKey = `${postId}:${imgIndex ?? 0}`;
   if (infoApiMediaCache.has(cacheKey)) {
@@ -357,9 +413,14 @@ async function fetchInfoApiMediaUrls(
     if (!resp.ok) return {};
     const payload = (await resp.json()) as unknown;
     const media = extractInfoApiMedia(payload, imgIndex);
-    if (media.videoUrl || media.imageUrl) {
-      infoApiMediaCache.set(cacheKey, media);
-      return media;
+    const metadata = extractInfoApiMetadata(payload);
+    const result: InfoApiResult = {
+      ...media,
+      metadata: Object.keys(metadata).length ? metadata : undefined,
+    };
+    if (result.videoUrl || result.imageUrl || result.metadata) {
+      infoApiMediaCache.set(cacheKey, result);
+      return result;
     }
   } catch {
     return {};
@@ -808,7 +869,7 @@ async function fetchMediaPayload(
     }
   }
 
-  const infoMedia = postId ? await fetchInfoApiMediaUrls(postId, postUrl) : {};
+  const infoMedia: InfoApiResult = postId ? await fetchInfoApiMediaUrls(postId, postUrl) : {};
   const shortcodeMedia = postId ? await fetchShortcodeMediaUrls(postId, postUrl) : {};
   const posterCandidate =
     posterSrc || infoMedia.imageUrl || shortcodeMedia.imageUrl || documentMedia.imageUrl || imageSrc || null;
@@ -871,13 +932,17 @@ function sendMessage<T = unknown>(message: Record<string, unknown>): Promise<T> 
 
 function setButtonState(button: HTMLButtonElement | null, state?: string, label?: string): void {
   if (!button) return;
+  const isIconOnly = button.dataset.iconButton === 'true';
   if (state) {
     button.dataset.state = state;
   } else {
     delete button.dataset.state;
   }
-  if (label) {
+  if (label && !isIconOnly) {
     button.textContent = label;
+  } else if (label && isIconOnly) {
+    button.setAttribute('aria-label', label);
+    button.setAttribute('title', label);
   }
 }
 
@@ -891,13 +956,17 @@ async function handleIngest(
   }
   try {
     const metadata = await extractInstagramMetadata(article);
-    await recordDomSnapshot(article, metadata);
+    const infoApi: InfoApiResult = metadata?.post_id
+      ? await fetchInfoApiMediaUrls(metadata.post_id, metadata.post_url)
+      : {};
+    const mergedMetadata = mergeInstagramMetadata(metadata, infoApi.metadata);
+    await recordDomSnapshot(article, mergedMetadata);
     const mediaEl = findPrimaryMedia(article);
     const mediaPayload = await fetchMediaPayload(
       article,
       mediaEl,
-      metadata?.post_url || null,
-      metadata?.post_id || null
+      mergedMetadata?.post_url || null,
+      mergedMetadata?.post_id || null
     );
     if (!mediaPayload) {
       setButtonState(button || null, 'error', 'No media');
@@ -906,21 +975,21 @@ async function handleIngest(
       }
       return { ok: false, error: 'No media found' };
     }
-    if (metadata?.post_id) {
+    if (mergedMetadata?.post_id) {
       const suffix = mediaPayload.mediaType === 'video' ? 'mp4' : 'jpg';
-      mediaPayload.filename = `poster-${metadata.post_id}.${suffix}`;
+      mediaPayload.filename = `poster-${mergedMetadata.post_id}.${suffix}`;
     }
 
     const debugSettings = await loadDebugSettings();
     if (debugSettings.debugMediaFetch) {
-      void diagnoseMediaFetch(metadata, mediaPayload);
+      void diagnoseMediaFetch(mergedMetadata, mediaPayload);
     }
 
     const response = await sendMessage<IngestResponse>({
       type: 'ingest',
       payload: {
         ...mediaPayload,
-        metadata,
+        metadata: mergedMetadata,
       },
     });
 
@@ -986,7 +1055,7 @@ async function collectDiagnosticCandidates(
   pushCandidate('doc:image', documentMedia.imageUrl || null);
 
   if (postId) {
-    const infoMedia = await fetchInfoApiMediaUrls(postId, postUrl);
+    const infoMedia: InfoApiResult = await fetchInfoApiMediaUrls(postId, postUrl);
     const htmlVideoUrl = await fetchHtmlVideoUrl(
       postUrl,
       mediaPayload.posterUrl || documentMedia.imageUrl || null
@@ -1102,9 +1171,70 @@ function getPostContainers(): HTMLElement[] {
   return mains;
 }
 
+function findShareButton(article: HTMLElement): HTMLElement | null {
+  const shareSvg = article.querySelector('svg[aria-label="Share"], svg[aria-label*="Share" i], svg[aria-label*="Send" i]');
+  if (shareSvg) {
+    const shareButton = shareSvg.closest('button, div[role="button"], a') as HTMLElement | null;
+    if (shareButton) return shareButton;
+  }
+  const buttons = Array.from(
+    article.querySelectorAll('button, div[role="button"]')
+  ) as HTMLElement[];
+  for (const button of buttons) {
+    const label =
+      button.getAttribute('aria-label') ||
+      button.querySelector('svg[aria-label]')?.getAttribute('aria-label') ||
+      '';
+    if (label && /share|send/i.test(label)) {
+      return button;
+    }
+  }
+  return null;
+}
+
+function createActionButton(article: HTMLElement): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = ACTION_BUTTON_CLASS;
+  button.dataset.iconButton = 'true';
+  button.setAttribute('aria-label', 'Ingest');
+  button.setAttribute('title', 'Ingest');
+  button.innerHTML = DOWNLOAD_BUTTON_SVG;
+  button.addEventListener('click', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    void handleIngest(article, button);
+  });
+  return button;
+}
+
+function insertActionButton(article: HTMLElement): boolean {
+  if (article.querySelector(`.${ACTION_BUTTON_CLASS}`)) {
+    return true;
+  }
+  const shareButton = findShareButton(article);
+  if (!shareButton) return false;
+  const actionButton = createActionButton(article);
+  shareButton.insertAdjacentElement('afterend', actionButton);
+  return true;
+}
+
+function removeOverlay(article: HTMLElement): void {
+  const overlay = article.querySelector(`.${OVERLAY_CLASS}`) as HTMLDivElement | null;
+  if (overlay) {
+    overlay.remove();
+  }
+}
+
 function createOverlays(): void {
   const containers = getPostContainers();
-  containers.forEach((article) => createOverlay(article));
+  containers.forEach((article) => {
+    if (insertActionButton(article)) {
+      removeOverlay(article);
+      return;
+    }
+    createOverlay(article);
+  });
 }
 
 function observeFeed(): void {

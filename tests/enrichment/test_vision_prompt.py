@@ -39,11 +39,11 @@ class TestBuildVisionPrompt:
 
         # Assert
         assert "ADDITIONAL CONTEXT" in result
-        assert "FROM WEBSITE:" in result
+        assert "CONTEXT DOCUMENT (full):" in result
         assert "jazz concert at Tivoli venue" in result
 
-    def test_build_vision_prompt_with_context_doc_truncates_long_content(self) -> None:
-        """Context doc is truncated to 2000 characters."""
+    def test_build_vision_prompt_with_context_doc_includes_full_content(self) -> None:
+        """Context doc includes full content when provided."""
         # Arrange
         long_context = "A" * 3000  # Exceeds 2000 char limit
 
@@ -51,12 +51,8 @@ class TestBuildVisionPrompt:
         result = build_vision_prompt(context_doc=long_context)
 
         # Assert
-        # The context should be truncated to 2000 chars
-        assert "FROM WEBSITE:" in result
-        # Count occurrences of "A" in result - should be at most 2000
-        # Find the context section and verify truncation
-        assert "A" * 2000 in result
-        assert "A" * 2001 not in result
+        assert "CONTEXT DOCUMENT (full):" in result
+        assert "A" * 3000 in result
 
     def test_build_vision_prompt_with_location_hint(self) -> None:
         """Prompt includes location hint when provided."""
@@ -97,7 +93,7 @@ class TestBuildVisionPrompt:
         )
 
         # Assert
-        assert "FROM WEBSITE:" in result
+        assert "CONTEXT DOCUMENT (full):" in result
         assert "Website content here" in result
         assert "LOCATION HINT: Amsterdam" in result
         assert "EXTRA INFO: Additional info" in result
@@ -112,9 +108,9 @@ class TestBuildVisionPrompt:
         )
 
         # Assert - check the dynamic context section header is not present
-        # "ADDITIONAL CONTEXT (use to improve accuracy):" is only added when context is provided
-        assert "ADDITIONAL CONTEXT (use to improve accuracy):" not in result
-        assert "FROM WEBSITE:" not in result
+        # "ADDITIONAL CONTEXT (use ALL of this to improve accuracy):" is only added when context is provided
+        assert "ADDITIONAL CONTEXT (use ALL of this to improve accuracy):" not in result
+        assert "CONTEXT DOCUMENT (full):" not in result
         assert "LOCATION HINT:" not in result
         assert "EXTRA INFO:" not in result
 

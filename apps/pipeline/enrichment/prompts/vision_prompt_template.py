@@ -74,7 +74,10 @@ Focus on the primary poster content and produce a rich, structured JSON object w
 
 Rules:
 - poster_text should include OCR text visible on the poster; if the image includes surrounding context, prefer the dominant poster but include clearly relevant event text
-- ADDITIONAL CONTEXT may be used to confirm names, venues, dates, ticketing URLs, and disambiguation
+- ADDITIONAL CONTEXT must be used to confirm names, venues, dates, ticketing URLs, and disambiguation
+- If ADDITIONAL CONTEXT includes a lineup or list of performers, you MUST include all of those names in events[].performers and entities (even if not visible on the poster)
+- For performers found only in ADDITIONAL CONTEXT, set importance_score <= 0.3 and explicitly note in "insights" that the name came from external context (not poster text)
+- If ADDITIONAL CONTEXT provides a clearer official event name or ticketing URL, prefer it over ambiguous poster phrasing
 - poster_text MUST remain poster-only (never paste external website text)
 - For events/description fields, you MAY use external context to fill missing factual details (date/time/venue/ticketing) if it clearly matches the poster
 - Keep JSON strictly valid (double quotes, lowercase true/false)

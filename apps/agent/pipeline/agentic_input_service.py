@@ -19,20 +19,25 @@ from apps.agent.search import (
     candidates_from_exa,
     exa_search,
     rank_candidates,
+    select_best_event_ticketing_pair,
 )
 from apps.agent.util.run_artifacts import (
     append_event,
     ensure_run_dir_async,
     write_artifact,
 )
+from apps.agent.util.url_filters import is_social_url
 
 SearchFn = Callable[..., Awaitable[Any]]
 ScrapeFn = Callable[..., Awaitable[dict[str, Any]]]
 
-MAX_EVENT_QUERIES = 2
-MAX_TICKET_QUERIES = 2
-MAX_ENTITY_QUERIES = 2
-MAX_ENTITY_RESULTS = 3
+MAX_EVENT_QUERIES = 4
+MAX_TICKET_QUERIES = 4
+MAX_ENTITY_QUERIES = 12
+MAX_EVENT_RESULTS = 8
+MAX_TICKET_RESULTS = 8
+MAX_ENTITY_RESULTS = 12
+MAX_SCRAPE_URLS = 20
 MAX_TRACE_HIGHLIGHTS = 3
 
 
@@ -161,21 +166,41 @@ async def collect_agentic_inputs(
         ),
     )
 
-    ranked_events = rank_candidates(event_candidates, context, candidate_type="event")
-    ranked_tickets = rank_candidates(ticket_candidates, context, candidate_type="ticketing")
-    ranked_entities = rank_candidates(entity_candidates, context, candidate_type="entity")
+    ranked_events = rank_candidates(
+        event_candidates,
+        context,
+        candidate_type="event",
+        limit=MAX_EVENT_RESULTS,
+    )
+    ranked_tickets = rank_candidates(
+        ticket_candidates,
+        context,
+        candidate_type="ticketing",
+        limit=MAX_TICKET_RESULTS,
+    )
+    ranked_entities = rank_candidates(
+        entity_candidates,
+        context,
+        candidate_type="entity",
+        limit=MAX_ENTITY_RESULTS,
+    )
 
-    event_candidate = ranked_events[0] if ranked_events else None
-    ticketing_candidate = ranked_tickets[0] if ranked_tickets else None
+    event_candidate, ticketing_candidate, selection_notes = select_best_event_ticketing_pair(
+        ranked_events,
+        ranked_tickets,
+    )
     top_entities = ranked_entities[:MAX_ENTITY_RESULTS]
 
-    urls_to_scrape: list[str] = []
-    if event_candidate:
-        urls_to_scrape.append(event_candidate.url)
-    if ticketing_candidate:
-        urls_to_scrape.append(ticketing_candidate.url)
-    urls_to_scrape.extend([candidate.url for candidate in top_entities])
-    urls_to_scrape = list(dict.fromkeys(urls_to_scrape))
+    candidate_urls: list[str] = [
+        candidate.url
+        for candidate in (ranked_events + ranked_tickets + top_entities)
+        if candidate.url
+    ]
+    candidate_urls = list(dict.fromkeys(candidate_urls))
+
+    urls_to_scrape = [url for url in candidate_urls if not is_social_url(url)]
+    if MAX_SCRAPE_URLS and len(urls_to_scrape) > MAX_SCRAPE_URLS:
+        urls_to_scrape = urls_to_scrape[:MAX_SCRAPE_URLS]
 
     scrape_result = None
     if urls_to_scrape:
@@ -186,10 +211,7 @@ async def collect_agentic_inputs(
             stage="scrape",
         )
 
-    evidence_highlights = _collect_highlights(
-        [candidate for candidate in [event_candidate, ticketing_candidate] if candidate]
-        + top_entities
-    )
+    evidence_highlights = _collect_highlights(ranked_events + ranked_tickets + top_entities)
 
     payload_result = build_upload_request_payload(
         context=context,
@@ -198,6 +220,7 @@ async def collect_agentic_inputs(
         entity_candidates=top_entities,
         venue_place_id=None,
         evidence_highlights=evidence_highlights,
+        candidate_urls=candidate_urls,
     )
     payload = payload_result.payload
 
@@ -219,6 +242,7 @@ async def collect_agentic_inputs(
                 },
                 "scrape_urls": urls_to_scrape,
                 "evidence_highlights": evidence_highlights[: MAX_TRACE_HIGHLIGHTS * 2],
+                "selection_notes": selection_notes,
             },
             artifact_kind="agentic_trace",
         )

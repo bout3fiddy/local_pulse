@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test';
 import {
   extractAppIdFromScripts,
   extractInfoApiMedia,
+  extractInfoApiMetadata,
   extractMediaIdFromHtml,
 } from '../sites/instagram/info-api';
 
@@ -41,4 +42,20 @@ test('extractInfoApiMedia prefers carousel index', () => {
   const media = extractInfoApiMedia(payload, 1);
   expect(media.videoUrl).toBe('https://cdn.example.com/video1.mp4');
   expect(media.imageUrl).toBe('https://cdn.example.com/img1.jpg');
+});
+
+test('extractInfoApiMetadata returns caption, tags, and location', () => {
+  const payload = {
+    items: [
+      {
+        caption: { text: 'Hello @world #tag' },
+        usertags: { in: [{ user: { username: 'first' } }, { user: { username: 'second' } }] },
+        location: { name: 'Test Venue' },
+      },
+    ],
+  };
+  const metadata = extractInfoApiMetadata(payload);
+  expect(metadata.captionText).toBe('Hello @world #tag');
+  expect(metadata.taggedAccounts).toEqual(['first', 'second']);
+  expect(metadata.locationName).toBe('Test Venue');
 });

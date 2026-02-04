@@ -6,11 +6,19 @@
 - All observed issues from coding agent are located at docs/observed-coding-agent-issues.md. Use that doc to avoid repeating behaviours and issues.
 - Agentic input orchestration (search → rank → scrape → payload) lives in `apps/agent/pipeline/agentic_input_service.py`.
 - Instagram extension metadata includes `location_name` parsed from the `/locations/` link text in `apps/agent/extension/src/content-script.ts` and is sent as part of the agentic ingest metadata payload.
+- Instagram content script styles (including overlay/action button styling) live in `apps/agent/extension/overlay.css` and are loaded via `apps/agent/extension/manifest.json`.
 - Current agentic ingest runs the pi-agent orchestrator for the full Prepare flow and emits a prepared bundle via `emit_prepared_bundle` (no legacy pre-input-only path).
+- Draft deletion now removes linked unpublished posters (clears embeddings), and similarity/text-hash dedupe checks only consider `published = TRUE`.
 - Default PI system prompt is composed from `apps/agent/prompts/system/base.txt` + `apps/agent/prompts/system/prepared_bundle_schema.txt` via `apps/agent/prompts/system/build_system_prompt`; `PI_SYSTEM_PROMPT_PATH` overrides it.
 - Pi agent tool execution parses JSON from Python CLI stdout in `apps/agent/runtime/src/tools/registry.ts`, so noisy stdout can break tool calls unless JSON extraction is resilient.
 - `stage_media` resolves shortened run_id prefixes when they map to a single `.agentic_runs/<run_id>` directory (see `apps/agent/pipeline/tools/staging_tools.py`).
 - VERY VERY IMPORTANT: We do not want to hardcode specificity in this infra. The idea is that we are building a general-purpose infra, not specific to any language, event type, location, etc. Whatever we build must be applicable anywhere, for any type of event. Therefore, do not hardcode logic that is too specific. For anything that is just impossible to work around: LLM Agents are a perfect match. For this, look at how we've handled working around specificity in our various prompts: We choose to anonymise, sanitise our prompts and infra such that our business logic is not bound to one particular city, language, state, event type, or whatever it may be.
+
+## Important lessons
+- IMPORTANT: Always use `apply_patch` for patch-style edits; never route patch content through `exec_command` unless explicitly requested.
+- IMPORTANT: When drafting tool prompts, define task context and inputs inside the prompt; don’t inject external assumptions.
+- IMPORTANT: Before recommending architectural changes, review the current architecture and constraints; keep guidance aligned with the intended flow.
+- IMPORTANT: Respect explicit scope/tone constraints (`spec-only`, `investigation-only`, “lighter review”); avoid implementation steps or overly strict critique when told not to.
 
 ## Pipeline tooling map (static)
 ### Stage 1: Ingestion (Upload, Dedupe, Storage, Trigger)
@@ -64,6 +72,7 @@ Primary modules:
 Key behaviors:
 - Scrape user-provided/event URLs and synthesize a factual summary.
 - Run vision analysis (poster OCR + structured JSON) with context injected.
+- Entity extraction happens during vision analysis; Stage 3 only enriches the extracted entities (no new entity discovery).
 - Fetch existing event types and inject them into the vision prompt for taxonomy consistency.
 - Validate moderation flag; reject if unsafe.
 - Build a context document from poster + scrape + metadata.
@@ -208,6 +217,7 @@ Key behaviors:
 - Agentic ingest rate limiting uses an in-memory `RateLimiter` keyed by user email (`ingest_rate_limit_per_minute` default 12/min), and `/api/agentic/ingest` reads uploads into memory before spawning `_run_ingest` via `asyncio.create_task` (parallel runs share the same process).
 - Agentic ingest infers `media_type` from upload filename/content-type in `apps/agent/api/routes.py` (`_infer_media_type`).
 - Agentic ingest/prepare now use agentic inputs (`assemble_ingestion_metadata`) and then call deterministic `prepare_prepared_bundle` before Apply; the full orchestrator bundle emit is no longer used.
+- Agentic inputs persist the latest `vision_analyze` tool output (if present) into `pre_input_outputs["vision_result"]`, and deterministic prepare reuses it to skip a second vision call.
 - Agentic `scrape_websites` skips social media domains (Instagram, Facebook, TikTok, X/Twitter, Threads, etc.) to avoid blocked scraping.
 - `scripts/local/stream_pi_logs.py` now surfaces `token_usage` events and uses prompt tokens for ctx display when available.
 - Debug bundles for run artifacts are available locally at `/api/agentic/runs/{run_id}/debug-bundle` (disabled in production).
@@ -227,6 +237,7 @@ Key behaviors:
 - `/api/agentic/ingest` now invokes the pi agent runner via `apps/agent/pipeline/pi_orchestrator.py`, which writes `pi_events.jsonl` and `inputs.json` artifacts and streams pi events alongside run events.
 - Pi agent runtime (`apps/agent/runtime/src/runner.ts`) does not set a `sessionId` on the pi-agent-core `Agent`; session IDs are only captured from pi events into `.agentic_runs/<run_id>/session.json` and stored on the run registry.
 - Pi agent STATUS log lines are written to `.agentic_runs/<run_id>/pi_log.jsonl` and also appended as `agent_log_line` entries in `pi_events.jsonl`.
+- Agent runtime caches the most recent `build_search_plan` context and falls back to it for `rank_candidates_batch` when the tool call omits `context`.
 - `scripts/local/start_extension.sh` starts the agent API and streams prettified pi logs from `.agentic_runs/*/pi_events.jsonl` using `scripts/local/stream_pi_logs.py`.
 - Agentic vision tool lives in `apps/agent/pipeline/vision_tool.py` and calls OpenRouter or OpenAI depending on `PI_PROVIDER`, using the same `pi_model` and shared prompt template copied into `apps/agent/prompts/vision_prompt*.py`.
 - Agentic prepare pipeline (`apps/agent/pipeline/prepared_bundle.py`) uses `PiTextClient` + `run_vision_analysis` (PI_PROVIDER/PI_MODEL) for vision, compiler/verifier prompts, and LLM scrape synthesis (OpenRouter only if PI_PROVIDER=openrouter).
@@ -240,6 +251,10 @@ Key behaviors:
 - Agent runtime TypeScript is bundled via `bun run build` to `apps/agent/runtime/dist/runner.js` (default `PI_AGENT_SCRIPT`).
 - `scripts/local/start.sh` now auto-builds the agent runtime and starts watch builds for the extension (disable with `LP_AGENT_RUNTIME_BUILD=0` or `LP_EXTENSION_WATCH=0`).
 - Pulse Script verifier prompt guidance lives in `apps/agent/prompts/pulse_script_verifier_instructions.txt`.
+- Agentic extra_context formatting/truncation lives in `apps/agent/pipeline/input_mapping.py`, and Stage 0 search/scrape caps live in `apps/agent/pipeline/agentic_input_service.py` (`MAX_*` constants).
+- Pi runtime now caches Inputs JSON metadata for build_search_plan/vision defaults and can pass ranked candidate URLs into assemble-ingestion-metadata via `apps/agent/runtime/src/tools/registry.ts` + `apps/agent/cli.py`.
+- Agentic `prepare_bundle` (`apps/agent/pipeline/prepared_bundle.py`) overlaps scrape + vision, runs moderation, uses `InMemoryEntityCache`, and runs a compile+verifier loop (`MAX_VERIFIER_ATTEMPTS=2`) with concurrent `validate_pulse_script` and `verify_pulse_script`.
+- Deterministic `apply_prepared_bundle` revalidates `search_blob`, runs duplicate checks only when `publish=True`, writes posters/events/vision/entities/compilation in one transaction, and registers event types after commit (`apps/agent/pipeline/prepared_bundle.py`).
 
 ## Admin analytics auth
 - Admin analytics frontend auth state is managed in `apps/admin_platform/src/stores/adminAuth.ts` and pulls config from `/api/auth/config`.

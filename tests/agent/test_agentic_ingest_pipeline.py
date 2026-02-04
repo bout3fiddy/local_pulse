@@ -52,7 +52,7 @@ async def test_run_ingest_uses_prepare_and_apply(monkeypatch: pytest.MonkeyPatch
         "required_fields_missing": [],
     }
 
-    async def fake_prepare_prepared_bundle(**kwargs: Any) -> PrepareResult:
+    async def fake_prepare_bundle(**kwargs: Any) -> PrepareResult:
         called["prepare"] = kwargs
         return PrepareResult(
             status="compiled",
@@ -76,7 +76,7 @@ async def test_run_ingest_uses_prepare_and_apply(monkeypatch: pytest.MonkeyPatch
         called["draft"] = kwargs
 
     monkeypatch.setattr(routes, "run_pi_agent", fake_run_pi_agent)
-    monkeypatch.setattr(routes, "prepare_prepared_bundle", fake_prepare_prepared_bundle)
+    monkeypatch.setattr(routes, "prepare_bundle", fake_prepare_bundle)
     monkeypatch.setattr(routes, "apply_prepared_bundle", fake_apply_prepared_bundle)
     monkeypatch.setattr(routes, "_update_draft", fake_update_draft)
 
@@ -141,7 +141,7 @@ async def test_run_ingest_emits_agentic_prepare_started_once(
         },
     }
 
-    async def fake_prepare_prepared_bundle(**kwargs: Any) -> PrepareResult:
+    async def fake_prepare_bundle(**kwargs: Any) -> PrepareResult:
         return PrepareResult(
             status="compiled",
             prepared_bundle=prepared_bundle,
@@ -168,7 +168,7 @@ async def test_run_ingest_emits_agentic_prepare_started_once(
         return None
 
     monkeypatch.setattr(routes, "run_pi_agent", fake_run_pi_agent)
-    monkeypatch.setattr(routes, "prepare_prepared_bundle", fake_prepare_prepared_bundle)
+    monkeypatch.setattr(routes, "prepare_bundle", fake_prepare_bundle)
     monkeypatch.setattr(routes, "apply_prepared_bundle", fake_apply_prepared_bundle)
     monkeypatch.setattr(routes, "_update_draft", fake_update_draft)
 

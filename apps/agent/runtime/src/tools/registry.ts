@@ -41,6 +41,16 @@ const candidateTypeSchema = Type.Union([
 ]);
 
 const candidateTypeValues = new Set<CandidateTypeValue>(['event', 'ticketing', 'entity']);
+const MAX_CANDIDATE_URLS = 25;
+
+let lastSearchPlanContext: Record<string, unknown> | null = null;
+let lastPageMetadata: Record<string, unknown> | null = null;
+let lastVisionResult: Record<string, unknown> | null = null;
+let lastRankedCandidates: {
+  event?: Record<string, unknown>[];
+  ticketing?: Record<string, unknown>[];
+  entity?: Record<string, unknown>[];
+} | null = null;
 
 const searchSchema = Type.Object({
   query: Type.String({ minLength: 1 }),
@@ -61,6 +71,16 @@ const searchBatchSchema = Type.Object({
   ),
   overrides: searchOverridesSchema,
   runId: Type.Optional(Type.String()),
+});
+
+const buildSearchPlanSchema = Type.Object({
+  pageMetadata: Type.Optional(Type.Record(Type.String(), Type.Any())),
+  page_metadata: Type.Optional(Type.Record(Type.String(), Type.Any())),
+  visionResult: Type.Optional(Type.Record(Type.String(), Type.Any())),
+  vision_result: Type.Optional(Type.Record(Type.String(), Type.Any())),
+  vision: Type.Optional(Type.Record(Type.String(), Type.Any())),
+  locationHint: Type.Optional(Type.String()),
+  extraContext: Type.Optional(Type.String()),
 });
 
 const rankSchema = Type.Object({
@@ -103,7 +123,7 @@ const candidateSchema = Type.Object(
 
 const rankBatchSchema = Type.Object(
   {
-    context: Type.Record(Type.String(), Type.Any()),
+    context: Type.Optional(Type.Record(Type.String(), Type.Any())),
     candidates: Type.Object(
       {
         event: Type.Optional(Type.Array(candidateSchema)),
@@ -261,6 +281,7 @@ const getExistingEventTypesSchema = Type.Object({
 
 const searchSchemaJson = searchSchema;
 const searchBatchSchemaJson = searchBatchSchema;
+const buildSearchPlanSchemaJson = buildSearchPlanSchema;
 const rankSchemaJson = rankSchema;
 const rankBatchSchemaJson = rankBatchSchema;
 const buildInputsSchemaJson = buildInputsSchema;
@@ -308,6 +329,217 @@ function parseWithSchema<T>(schema: ToolSchema, args: T): T {
     throw error;
   }
   return args;
+}
+
+type BuildSearchPlanPayload = {
+  pageMetadata?: Record<string, unknown>;
+  page_metadata?: Record<string, unknown>;
+  visionResult?: Record<string, unknown>;
+  vision_result?: Record<string, unknown>;
+  vision?: Record<string, unknown>;
+  extraContext?: string;
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
+}
+
+type DefaultSearchPlanInputs = {
+  pageMetadata?: Record<string, unknown>;
+  visionResult?: Record<string, unknown>;
+};
+
+export function setDefaultSearchPlanInputs(inputs: DefaultSearchPlanInputs): void {
+  if (isRecord(inputs.pageMetadata)) {
+    lastPageMetadata = inputs.pageMetadata;
+  }
+  if (isRecord(inputs.visionResult)) {
+    lastVisionResult = inputs.visionResult;
+  }
+}
+
+function getStringField(payload: Record<string, unknown>, keys: string[]): string | undefined {
+  for (const key of keys) {
+    const raw = payload[key];
+    if (typeof raw === 'string' && raw.trim()) {
+      return raw.trim();
+    }
+  }
+  return undefined;
+}
+
+function getStringArrayField(payload: Record<string, unknown>, keys: string[]): string[] {
+  for (const key of keys) {
+    const raw = payload[key];
+    if (Array.isArray(raw)) {
+      return raw
+        .map((item) => (typeof item === 'string' ? item.trim() : String(item)))
+        .filter((item) => item.length > 0);
+    }
+    if (typeof raw === 'string' && raw.trim()) {
+      return [raw.trim()];
+    }
+  }
+  return [];
+}
+
+function normalizeHandle(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+  return trimmed.startsWith('@') ? trimmed.slice(1) : trimmed;
+}
+
+function buildInstagramProfileUrls(handles: string[]): string[] {
+  const urls: string[] = [];
+  for (const handle of handles) {
+    const normalized = normalizeHandle(handle);
+    if (!normalized) continue;
+    urls.push(`https://www.instagram.com/${normalized}/`);
+  }
+  return Array.from(new Set(urls));
+}
+
+function extractUrlsFromText(text: string): string[] {
+  const matches = text.match(/https?:\/\/\S+/g) ?? [];
+  const cleaned = matches.map((url) => url.replace(/[),.;!?]+$/, ''));
+  return Array.from(new Set(cleaned));
+}
+
+function buildMetadataExtraContext(metadata: Record<string, unknown>): string | undefined {
+  const caption = getStringField(metadata, ['caption_text', 'captionText']);
+  const mentions = getStringArrayField(metadata, ['mentions']);
+  const tagged = getStringArrayField(metadata, ['tagged_accounts', 'taggedAccounts']);
+  const hashtags = getStringArrayField(metadata, ['hashtags']);
+  const postUrl = getStringField(metadata, ['post_url', 'postUrl']);
+  const locationName = getStringField(metadata, ['location_name', 'locationName']);
+  const locationUrl = getStringField(metadata, ['location_url', 'locationUrl']);
+  const captionUrls = getStringArrayField(metadata, ['caption_urls', 'captionUrls']);
+
+  const lines: string[] = [];
+  if (locationName) {
+    lines.push(`Location: ${locationName}`);
+  }
+  if (postUrl) {
+    lines.push(`Social URLs: ${postUrl}`);
+  }
+  if (locationUrl) {
+    lines.push(`Location URL: ${locationUrl}`);
+  }
+  if (mentions.length) {
+    lines.push(`Mentions: ${mentions.join(', ')}`);
+    const mentionUrls = buildInstagramProfileUrls(mentions);
+    if (mentionUrls.length) {
+      lines.push(`Mention URLs: ${mentionUrls.join(' ')}`);
+    }
+  }
+  if (tagged.length) {
+    lines.push(`Tagged accounts: ${tagged.join(', ')}`);
+    const taggedUrls = buildInstagramProfileUrls(tagged);
+    if (taggedUrls.length) {
+      lines.push(`Tagged URLs: ${taggedUrls.join(' ')}`);
+    }
+  }
+  if (hashtags.length) {
+    lines.push(`Hashtags: ${hashtags.join(', ')}`);
+  }
+  const captionText = caption?.trim();
+  if (captionText) {
+    lines.push('Caption:');
+    lines.push(captionText);
+    const captionLinks = captionUrls.length
+      ? captionUrls
+      : extractUrlsFromText(captionText);
+    if (captionLinks.length) {
+      lines.push(`Caption URLs: ${captionLinks.join(' ')}`);
+    }
+  }
+  if (!lines.length) {
+    return undefined;
+  }
+  return lines.join('\n');
+}
+
+function collectCandidateUrls(...groups: Array<Array<Record<string, unknown>> | undefined>): string[] {
+  const urls: string[] = [];
+  for (const group of groups) {
+    if (!group) continue;
+    for (const candidate of group) {
+      if (!candidate || typeof candidate !== 'object') continue;
+      const raw = candidate.url;
+      if (typeof raw === 'string') {
+        const trimmed = raw.trim();
+        if (trimmed) urls.push(trimmed);
+      }
+    }
+  }
+  const deduped = Array.from(new Set(urls));
+  if (MAX_CANDIDATE_URLS && deduped.length > MAX_CANDIDATE_URLS) {
+    return deduped.slice(0, MAX_CANDIDATE_URLS);
+  }
+  return deduped;
+}
+
+function parseExtraContext(extraContext?: string): Record<string, unknown> | null {
+  if (!extraContext) {
+    return null;
+  }
+  const trimmed = extraContext.trim();
+  if (!trimmed.startsWith('{')) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(trimmed) as unknown;
+    return isRecord(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function resolveBuildSearchPlanPayload(
+  payload: BuildSearchPlanPayload
+): { pageMetadata: Record<string, unknown>; visionResult?: Record<string, unknown> } {
+  if (isRecord(payload.pageMetadata)) {
+    return {
+      pageMetadata: payload.pageMetadata,
+      visionResult: isRecord(payload.visionResult) ? payload.visionResult : undefined,
+    };
+  }
+  if (isRecord(payload.page_metadata)) {
+    return {
+      pageMetadata: payload.page_metadata,
+      visionResult: isRecord(payload.visionResult) ? payload.visionResult : undefined,
+    };
+  }
+
+  const parsedExtra = parseExtraContext(payload.extraContext);
+  const extraMetadata = isRecord(parsedExtra?.pageMetadata)
+    ? parsedExtra?.pageMetadata
+    : isRecord(parsedExtra?.page_metadata)
+      ? parsedExtra?.page_metadata
+      : undefined;
+  const extraVision = isRecord(parsedExtra?.visionResult)
+    ? parsedExtra?.visionResult
+    : isRecord(parsedExtra?.vision_result)
+      ? parsedExtra?.vision_result
+      : isRecord(parsedExtra?.vision)
+        ? parsedExtra?.vision
+        : undefined;
+
+  return {
+    pageMetadata: extraMetadata ?? lastPageMetadata ?? {},
+    visionResult: extraVision ?? lastVisionResult ?? undefined,
+  };
+}
+
+export function resolveRankBatchContext(payload: { context?: unknown }): Record<string, unknown> {
+  if (isRecord(payload.context)) {
+    lastSearchPlanContext = payload.context;
+    return payload.context;
+  }
+  if (lastSearchPlanContext) {
+    return lastSearchPlanContext;
+  }
+  return {};
 }
 
 function normalizeCandidateInput(
@@ -498,6 +730,33 @@ async function searchExaBatch(args: unknown): Promise<unknown> {
   return runPythonCli(cliArgs);
 }
 
+async function buildSearchPlan(args: unknown): Promise<unknown> {
+  const payload = parseWithSchema(buildSearchPlanSchema, args as Record<string, unknown>);
+  const resolved = resolveBuildSearchPlanPayload(payload as BuildSearchPlanPayload);
+  if (isRecord(resolved.pageMetadata)) {
+    lastPageMetadata = resolved.pageMetadata;
+  }
+  if (isRecord(resolved.visionResult)) {
+    lastVisionResult = resolved.visionResult;
+  }
+  const metadataPath = await writeTempJson(resolved.pageMetadata);
+  const cliArgs = ['build-search-plan', '--metadata', metadataPath];
+  if (resolved.visionResult) {
+    cliArgs.push('--vision-result', await writeTempJson(resolved.visionResult));
+  }
+  if (payload.locationHint) {
+    cliArgs.push('--location-hint', payload.locationHint);
+  }
+  if (payload.extraContext) {
+    cliArgs.push('--extra-context', payload.extraContext);
+  }
+  const result = await runPythonCli(cliArgs);
+  if (isRecord(result) && isRecord(result.context)) {
+    lastSearchPlanContext = result.context;
+  }
+  return result;
+}
+
 async function rankCandidates(args: unknown): Promise<unknown> {
   const payload = parseWithSchema(rankSchema, args as Record<string, unknown>);
   if (!payload.candidateType) {
@@ -514,13 +773,20 @@ async function rankCandidates(args: unknown): Promise<unknown> {
     '--candidate-type',
     payload.candidateType,
   ];
-  return runPythonCli(cliArgs);
+  const result = await runPythonCli(cliArgs);
+  if (Array.isArray(result)) {
+    const candidateType = payload.candidateType as CandidateTypeValue;
+    lastRankedCandidates = {
+      ...(lastRankedCandidates ?? {}),
+      [candidateType]: result as Record<string, unknown>[],
+    };
+  }
+  return result;
 }
 
 async function rankCandidatesBatch(args: unknown): Promise<unknown> {
   const payload = parseWithSchema(rankBatchSchema, args as Record<string, unknown>);
-  const context =
-    payload.context && typeof payload.context === 'object' ? payload.context : {};
+  const context = resolveRankBatchContext(payload as { context?: unknown });
   const candidates = {
     event: Array.isArray(payload.candidates?.event) ? payload.candidates.event : [],
     ticketing: Array.isArray(payload.candidates?.ticketing)
@@ -537,7 +803,15 @@ async function rankCandidatesBatch(args: unknown): Promise<unknown> {
     '--candidates',
     candidatesPath,
   ];
-  return runPythonCli(cliArgs);
+  const result = await runPythonCli(cliArgs);
+  if (isRecord(result) && isRecord(result.ranked)) {
+    lastRankedCandidates = {
+      event: Array.isArray(result.ranked.event) ? result.ranked.event : [],
+      ticketing: Array.isArray(result.ranked.ticketing) ? result.ranked.ticketing : [],
+      entity: Array.isArray(result.ranked.entity) ? result.ranked.entity : [],
+    };
+  }
+  return result;
 }
 
 async function buildInputs(args: unknown): Promise<unknown> {
@@ -557,6 +831,17 @@ async function buildInputs(args: unknown): Promise<unknown> {
   }
   if (payload.entityCandidates && payload.entityCandidates.length > 0) {
     cliArgs.push('--entities', await writeTempJson(payload.entityCandidates));
+  }
+  const candidateUrls = collectCandidateUrls(
+    payload.eventCandidate ? [payload.eventCandidate] : undefined,
+    payload.ticketingCandidate ? [payload.ticketingCandidate] : undefined,
+    payload.entityCandidates,
+    lastRankedCandidates?.event,
+    lastRankedCandidates?.ticketing,
+    lastRankedCandidates?.entity
+  );
+  if (candidateUrls.length > 0) {
+    cliArgs.push('--candidate-urls', await writeTempJson(candidateUrls));
   }
   return runPythonCli(cliArgs);
 }
@@ -863,8 +1148,10 @@ async function runVisionAnalyze(args: unknown): Promise<unknown> {
   if (payload.locationHint) {
     cliArgs.push('--location-hint', payload.locationHint);
   }
-  if (payload.extraContext) {
-    cliArgs.push('--extra-context', payload.extraContext);
+  const resolvedExtraContext =
+    payload.extraContext ?? (lastPageMetadata ? buildMetadataExtraContext(lastPageMetadata) : undefined);
+  if (resolvedExtraContext) {
+    cliArgs.push('--extra-context', resolvedExtraContext);
   }
   if (payload.existingEventTypes && payload.existingEventTypes.length > 0) {
     cliArgs.push('--existing-event-types', payload.existingEventTypes.join(','));
@@ -881,7 +1168,11 @@ async function runVisionAnalyze(args: unknown): Promise<unknown> {
   if (payload.stage) {
     cliArgs.push('--stage', payload.stage);
   }
-  return runPythonCli(cliArgs);
+  const result = await runPythonCli(cliArgs);
+  if (isRecord(result) && isRecord(result.vision_result)) {
+    lastVisionResult = result.vision_result;
+  }
+  return result;
 }
 
 export const toolRegistry: Record<string, ToolDefinition> = {
@@ -898,6 +1189,13 @@ export const toolRegistry: Record<string, ToolDefinition> = {
     parameters: searchSchemaJson,
     schema: searchSchemaJson,
     execute: searchExa,
+  },
+  build_search_plan: {
+    name: 'build_search_plan',
+    description: 'Build search context and query plan from metadata + vision output.',
+    parameters: buildSearchPlanSchemaJson,
+    schema: buildSearchPlanSchemaJson,
+    execute: buildSearchPlan,
   },
   rank_candidates: {
     name: 'rank_candidates',
@@ -1086,6 +1384,7 @@ export const toolRegistry: Record<string, ToolDefinition> = {
 export const toolSchemas = {
   searchSchema,
   searchBatchSchema,
+  buildSearchPlanSchema,
   rankSchema,
   rankBatchSchema,
   scrapeSchema,

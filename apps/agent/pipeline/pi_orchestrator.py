@@ -97,6 +97,7 @@ def _build_user_message(
         "run_id": run_id,
         "image_path": str(image_path),
         "page_metadata": metadata or {},
+        "pageMetadata": metadata or {},
         "user_provided_urls": user_provided_urls or [],
         "location_hint": location_hint,
         "venue_place_id": venue_place_id,

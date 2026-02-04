@@ -15,6 +15,11 @@ export type InstagramMetadata = {
   tagged_accounts: string[] | null;
 };
 
+export type CaptionData = Pick<
+  InstagramMetadata,
+  'caption_urls' | 'hashtags' | 'mentions'
+>;
+
 const URL_REGEX = /\b((?:https?:\/\/|www\.)[^\s<>"'()]+[^\s<>"'().,!?;:])\b/gi;
 
 function extractPostUrl(article: HTMLElement): string | null {
@@ -115,6 +120,14 @@ function extractMentions(text: string | null): string[] | null {
   return tags.length ? Array.from(new Set(tags)) : null;
 }
 
+export function extractCaptionData(text: string | null): CaptionData {
+  return {
+    caption_urls: extractCaptionUrls(text),
+    hashtags: extractHashtags(text),
+    mentions: extractMentions(text),
+  };
+}
+
 async function extractTaggedAccounts(
   article: HTMLElement,
   accountHandle: string | null
@@ -152,9 +165,7 @@ export async function extractInstagramMetadata(article: HTMLElement): Promise<In
   const locationName = locationLink?.textContent?.trim() || null;
   const locationUrl = locationLink?.href || null;
   const captionText = extractCaption(article);
-  const captionUrls = extractCaptionUrls(captionText);
-  const hashtags = extractHashtags(captionText);
-  const mentions = extractMentions(captionText);
+  const { caption_urls: captionUrls, hashtags, mentions } = extractCaptionData(captionText);
   const taggedAccounts = await extractTaggedAccounts(article, handle);
 
   return {

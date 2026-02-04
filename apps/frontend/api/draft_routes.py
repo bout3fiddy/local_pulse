@@ -460,14 +460,25 @@ async def delete_draft(
             DELETE FROM poster_drafts
             WHERE id = $1
               AND user_email = $2
-            RETURNING image_storage_path
+            RETURNING image_storage_path, metadata
             """,
             draft_id,
             user_email,
         )
+        if not row:
+            raise HTTPException(status_code=404, detail="Draft not found")
 
-    if not row:
-        raise HTTPException(status_code=404, detail="Draft not found")
+        draft_metadata = _normalize_metadata(row.get("metadata"), draft_id=str(draft_id))
+        poster_id = None
+        if draft_metadata:
+            poster_id = draft_metadata.get("poster_id")
+        if poster_id:
+            poster_row = await conn.fetchrow(
+                "SELECT published FROM posters WHERE poster_id = $1",
+                poster_id,
+            )
+            if poster_row and not poster_row.get("published"):
+                await conn.execute("DELETE FROM posters WHERE poster_id = $1", poster_id)
 
     media_paths: set[str] = set()
     for media_row in media_rows:

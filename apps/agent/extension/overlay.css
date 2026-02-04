@@ -72,3 +72,45 @@
   border-color: rgba(255, 224, 140, 0.7);
   color: #fff7dc;
 }
+
+.lp-action-button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 8px;
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: inherit;
+  cursor: pointer;
+  transition: transform 120ms ease, opacity 120ms ease;
+}
+
+.lp-action-button:hover {
+  transform: translateY(-1px);
+}
+
+.lp-action-button[data-state="loading"] {
+  opacity: 0.6;
+}
+
+.lp-action-button[data-state="queued"] {
+  color: #1b7a43;
+}
+
+.lp-action-button[data-state="success"] {
+  color: #1b7a43;
+}
+
+.lp-action-button[data-state="error"] {
+  color: #b42318;
+}
+
+.lp-action-button[data-state="duplicate"] {
+  color: #9a7b1f;
+}
+
+.lp-action-button svg {
+  display: block;
+}

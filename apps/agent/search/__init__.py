@@ -45,6 +45,7 @@ from apps.agent.search.ranking import (
     rank_candidates,
     rank_candidates_batch,
     score_candidate,
+    select_best_event_ticketing_pair,
 )
 
 __all__ = [
@@ -76,6 +77,7 @@ __all__ = [
     "estimate_search_units",
     "rank_candidates",
     "rank_candidates_batch",
+    "select_best_event_ticketing_pair",
     "resolve_overrides",
     "ResolvedSearchConfig",
     "record_search_metrics",

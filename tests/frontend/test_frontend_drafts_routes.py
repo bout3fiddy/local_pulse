@@ -185,7 +185,7 @@ async def test_create_draft_inserts_user_email() -> None:
 @pytest.mark.asyncio
 async def test_delete_draft_removes_storage_object() -> None:
     conn = AsyncMock()
-    conn.fetchrow.return_value = {"image_storage_path": IMAGE_PATH}
+    conn.fetchrow.return_value = {"image_storage_path": IMAGE_PATH, "metadata": None}
     conn.fetch.return_value = [
         {"storage_path": f"{USER_ID}/media.jpg", "preview_path": None}
     ]
@@ -205,6 +205,54 @@ async def test_delete_draft_removes_storage_object() -> None:
 
     assert result["status"] == "success"
     assert mock_delete.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_delete_draft_deletes_unpublished_poster() -> None:
+    conn = AsyncMock()
+    draft_id = uuid4()
+    conn.fetch.return_value = []
+    conn.fetchrow.side_effect = [
+        {"image_storage_path": IMAGE_PATH, "metadata": json.dumps({"poster_id": "poster-1"})},
+        {"published": False},
+    ]
+    conn.execute = AsyncMock()
+
+    with (
+        patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)),
+        patch("apps.frontend.api.draft_routes.delete_storage_object", new=AsyncMock()),
+    ):
+        result = await delete_draft(
+            draft_id=draft_id,
+            user={"email": USER_EMAIL, "id": USER_ID},
+        )
+
+    assert result["status"] == "success"
+    conn.execute.assert_awaited_with("DELETE FROM posters WHERE poster_id = $1", "poster-1")
+
+
+@pytest.mark.asyncio
+async def test_delete_draft_keeps_published_poster() -> None:
+    conn = AsyncMock()
+    draft_id = uuid4()
+    conn.fetch.return_value = []
+    conn.fetchrow.side_effect = [
+        {"image_storage_path": IMAGE_PATH, "metadata": json.dumps({"poster_id": "poster-1"})},
+        {"published": True},
+    ]
+    conn.execute = AsyncMock()
+
+    with (
+        patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)),
+        patch("apps.frontend.api.draft_routes.delete_storage_object", new=AsyncMock()),
+    ):
+        result = await delete_draft(
+            draft_id=draft_id,
+            user={"email": USER_EMAIL, "id": USER_ID},
+        )
+
+    assert result["status"] == "success"
+    conn.execute.assert_not_called()
 
 
 @pytest.mark.asyncio

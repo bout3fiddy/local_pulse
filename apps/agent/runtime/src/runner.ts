@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { Agent } from '@mariozechner/pi-agent-core';
 import { getModel } from '@mariozechner/pi-ai';
-import { toolRegistry } from './tools/registry.js';
+import { setDefaultSearchPlanInputs, toolRegistry } from './tools/registry.js';
 import { normalizePiEvent } from './events/normalizer.js';
 import { applyEventToStatus } from './events/state_machine.js';
 
@@ -205,6 +205,52 @@ function extractStatusCode(message: string): number | null {
   return null;
 }
 
+function extractInputsPayload(message: string): Record<string, unknown> | null {
+  const start = message.indexOf('{');
+  if (start < 0) return null;
+  let depth = 0;
+  let inString = false;
+  let escape = false;
+  for (let idx = start; idx < message.length; idx += 1) {
+    const char = message[idx];
+    if (inString) {
+      if (escape) {
+        escape = false;
+        continue;
+      }
+      if (char === '\\\\') {
+        escape = true;
+        continue;
+      }
+      if (char === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (char === '"') {
+      inString = true;
+      continue;
+    }
+    if (char === '{') {
+      depth += 1;
+      continue;
+    }
+    if (char === '}') {
+      depth -= 1;
+      if (depth === 0) {
+        const candidate = message.slice(start, idx + 1);
+        try {
+          const parsed = JSON.parse(candidate) as Record<string, unknown>;
+          return parsed && typeof parsed === 'object' ? parsed : null;
+        } catch {
+          return null;
+        }
+      }
+    }
+  }
+  return null;
+}
+
 function computeBackoffMs(attempt: number): number {
   if (attempt <= 0) return 0;
   const baseDelay = Math.min(RETRY_BACKOFF_BASE_MS * 2 ** (attempt - 1), RETRY_BACKOFF_MAX_MS);
@@ -344,6 +390,18 @@ async function runAgenticInput({
 }): Promise<RunResult> {
   if (!runId) {
     throw new Error('runId is required');
+  }
+  const inputsPayload = extractInputsPayload(userMessage);
+  if (inputsPayload) {
+    setDefaultSearchPlanInputs({
+      pageMetadata:
+        (inputsPayload.page_metadata as Record<string, unknown>) ??
+        (inputsPayload.pageMetadata as Record<string, unknown>),
+      visionResult:
+        (inputsPayload.vision_result as Record<string, unknown>) ??
+        (inputsPayload.visionResult as Record<string, unknown>) ??
+        (inputsPayload.vision as Record<string, unknown>),
+    });
   }
   const runDir = await ensureRunDir(runId);
   const systemPrompt = await loadSystemPrompt();

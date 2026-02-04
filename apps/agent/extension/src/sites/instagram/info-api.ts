@@ -21,6 +21,60 @@ export function extractMediaIdFromHtml(html: string): string | null {
   return null;
 }
 
+export type InfoApiMetadata = {
+  captionText?: string | null;
+  taggedAccounts?: string[] | null;
+  locationName?: string | null;
+};
+
+function extractCaptionText(root: Record<string, unknown>): string | null {
+  const caption = root['caption'];
+  if (!caption || typeof caption !== 'object') return null;
+  const text = (caption as Record<string, unknown>)['text'];
+  return typeof text === 'string' && text.trim() ? text.trim() : null;
+}
+
+function extractTaggedAccounts(root: Record<string, unknown>): string[] | null {
+  const usertags = root['usertags'];
+  if (!usertags || typeof usertags !== 'object') return null;
+  const tags = (usertags as Record<string, unknown>)['in'];
+  if (!Array.isArray(tags)) return null;
+  const usernames = tags
+    .map((tag) => {
+      if (!tag || typeof tag !== 'object') return null;
+      const user = (tag as Record<string, unknown>)['user'];
+      if (user && typeof user === 'object') {
+        const username = (user as Record<string, unknown>)['username'];
+        return typeof username === 'string' ? username : null;
+      }
+      return null;
+    })
+    .filter((username): username is string => Boolean(username));
+  return usernames.length ? Array.from(new Set(usernames)) : null;
+}
+
+function extractLocationName(root: Record<string, unknown>): string | null {
+  const location = root['location'];
+  if (!location || typeof location !== 'object') return null;
+  const name = (location as Record<string, unknown>)['name'];
+  return typeof name === 'string' && name.trim() ? name.trim() : null;
+}
+
+export function extractInfoApiMetadata(payload: unknown): InfoApiMetadata {
+  if (!payload || typeof payload !== 'object') return {};
+  const record = payload as Record<string, unknown>;
+  const items = record['items'];
+  if (!Array.isArray(items) || items.length === 0) return {};
+  const root = items[0];
+  if (!root || typeof root !== 'object') return {};
+  const rootRecord = root as Record<string, unknown>;
+  return {
+    captionText: extractCaptionText(rootRecord),
+    taggedAccounts: extractTaggedAccounts(rootRecord),
+    locationName: extractLocationName(rootRecord),
+  };
+}
+
 function firstUrlFromList(
   items: unknown,
   urlKey: 'url'

@@ -104,9 +104,10 @@ class CombinedProcessor:
             if model_result is None:
                 return self._failure_result("Model service unavailable", start_time)
 
-            duplicate = self._resolve_duplicate(model_result.similar_posters)
-            if duplicate:
-                return await self._handle_duplicate(duplicate, start_time)
+            if published:
+                duplicate = self._resolve_duplicate(model_result.similar_posters)
+                if duplicate:
+                    return await self._handle_duplicate(duplicate, start_time)
 
             content_hash = self._hash_content(content_bytes)
             stored_path = await self.storage_writer.store(image_path, content_hash)
@@ -125,10 +126,20 @@ class CombinedProcessor:
 
             poster_id = insert_result.poster_id
             if insert_result.should_skip_enrichment:
-                return await self._handle_hash_duplicate(
-                    poster_id,
-                    insert_result.status,
-                    start_time,
+                if published:
+                    return await self._handle_hash_duplicate(
+                        poster_id,
+                        insert_result.status,
+                        start_time,
+                    )
+                poster_url = await self.poster_repository.get_public_url(poster_id)
+                return ProcessingResult(
+                    accepted=True,
+                    poster_id=poster_id,
+                    poster_url=poster_url,
+                    is_duplicate=False,
+                    processing_time=time.time() - start_time,
+                    message="Poster already processed; draft ingestion reused existing poster",
                 )
 
             self.stats["accepted"] += 1

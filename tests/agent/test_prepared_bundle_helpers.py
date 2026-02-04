@@ -5,6 +5,7 @@ from pathlib import Path
 from apps.agent.pipeline import prepared_bundle
 from apps.agent.pipeline.prepared_bundle import (
     PREPARED_BUNDLE_SCHEMA_VERSION,
+    _extract_vision_override,
     _download_to_temp,
     _extract_script_urls,
     _provider_names,
@@ -58,6 +59,20 @@ def test_provider_names_handles_registry() -> None:
 
     assert _provider_names(registry) == ["soundcloud", "spotify"]
     assert _provider_names(None) == []
+
+
+def test_extract_vision_override_from_pre_input_outputs() -> None:
+    payload = {
+        "vision_result": {
+            "success": True,
+            "vision_result": {"poster_text": "Test poster"},
+            "processing_time": 1.25,
+        }
+    }
+    vision, processing_time = _extract_vision_override(payload)
+
+    assert vision == {"poster_text": "Test poster"}
+    assert processing_time == 1.25
 
 
 def test_validated_staged_media_path_allows_local_url_in_local_mode(

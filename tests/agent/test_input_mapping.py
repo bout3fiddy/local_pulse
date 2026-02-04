@@ -24,8 +24,9 @@ def test_build_upload_request_payload(monkeypatch: pytest.MonkeyPatch) -> None:
         instagram_post_url="https://instagram.com/p/abc",
         caption_urls=["https://example.com/tickets"],
         hashtags=["#dance", "#amsterdam"],
-        mentions=["@paradiso"],
-        tagged_accounts=["@artist1", "@artist2"],
+        mentions=["paradiso"],
+        tagged_accounts=["artist1", "artist2"],
+        artists=["artist1", "artist2"],
         location_url="https://instagram.com/explore/locations/123/paradiso/",
     )
 
@@ -52,6 +53,7 @@ def test_build_upload_request_payload(monkeypatch: pytest.MonkeyPatch) -> None:
         entity_candidates=[entity_candidate],
         venue_place_id="place-123",
         evidence_highlights=["Dance Night tickets available now"],
+        candidate_urls=["https://example.com/lineup"],
     )
     payload = result.payload
 
@@ -59,11 +61,21 @@ def test_build_upload_request_payload(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "https://paradiso.nl/events/dance-night" in payload["user_provided_urls"]
     assert "https://artist.example.com" in payload["user_provided_urls"]
     assert "https://example.com/tickets" in payload["user_provided_urls"]
-    assert "https://instagram.com/explore/locations/123/paradiso/" in payload["user_provided_urls"]
+    assert "https://example.com/lineup" in payload["user_provided_urls"]
+    assert "https://instagram.com/explore/locations/123/paradiso/" not in payload[
+        "user_provided_urls"
+    ]
     assert payload["location_hint"] == "Paradiso, Amsterdam, NL"
-    assert "Caption:" in payload["extra_context"]
+    assert "Event:" in payload["extra_context"]
+    assert "Lineup:" in payload["extra_context"]
     assert "Caption URLs:" in payload["extra_context"]
-    assert "Location URL:" in payload["extra_context"]
-    assert "Highlights:" in payload["extra_context"]
-    assert "Tagged:" in payload["extra_context"]
+    assert "Social URLs:" in payload["extra_context"]
+    assert "Mentions:" in payload["extra_context"]
+    assert "Mention URLs:" in payload["extra_context"]
+    assert "Tagged accounts:" in payload["extra_context"]
+    assert "Tagged URLs:" in payload["extra_context"]
+    assert "Hashtags:" in payload["extra_context"]
+    assert "Caption:" in payload["extra_context"]
+    assert "Join us for a night of house music" in payload["extra_context"]
+    assert "Candidate URLs:" in payload["extra_context"]
     assert result.invalid_urls == []

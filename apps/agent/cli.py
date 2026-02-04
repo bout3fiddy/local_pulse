@@ -388,6 +388,32 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
         help="JSON file containing grouped candidates (event/ticketing/entity)",
     )
 
+    # build-search-plan
+    p_search_plan = sub.add_parser(
+        "build-search-plan",
+        help="Build a unified SearchContext + query plan from metadata and vision output",
+    )
+    p_search_plan.add_argument(
+        "--metadata",
+        required=True,
+        help="JSON file containing page metadata payload",
+    )
+    p_search_plan.add_argument(
+        "--vision-result",
+        default=None,
+        help="Optional JSON file containing vision result payload",
+    )
+    p_search_plan.add_argument(
+        "--location-hint",
+        default=None,
+        help="Optional location hint string",
+    )
+    p_search_plan.add_argument(
+        "--extra-context",
+        default=None,
+        help="Optional extra context string",
+    )
+
     # build-inputs (deprecated alias)
     p_inputs = sub.add_parser(
         "build-inputs",
@@ -412,6 +438,11 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
         "--entities",
         default=None,
         help="Optional JSON file for selected entity candidates",
+    )
+    p_inputs.add_argument(
+        "--candidate-urls",
+        default=None,
+        help="Optional JSON file containing candidate URLs to include in extra_context",
     )
 
     # assemble-ingestion-metadata
@@ -438,6 +469,11 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
         "--entities",
         default=None,
         help="Optional JSON file for selected entity candidates",
+    )
+    p_ingestion.add_argument(
+        "--candidate-urls",
+        default=None,
+        help="Optional JSON file containing candidate URLs to include in extra_context",
     )
 
     # validate-inputs
@@ -1026,6 +1062,24 @@ def _normalize_candidate_list(payload: Any | None, *, candidate_type: str) -> li
     return normalized
 
 
+def _normalize_candidate_urls(payload: Any | None) -> list[str]:
+    if payload is None:
+        return []
+    if isinstance(payload, str):
+        cleaned = payload.strip()
+        return [cleaned] if cleaned else []
+    if isinstance(payload, list):
+        urls: list[str] = []
+        for item in payload:
+            if item is None:
+                continue
+            value = str(item).strip()
+            if value:
+                urls.append(value)
+        return urls
+    return []
+
+
 def _cmd_build_inputs(args: argparse.Namespace) -> None:
     from apps.agent.pipeline.input_mapping import build_upload_request_payload
     from apps.agent.search import SearchCandidate, SearchContext
@@ -1045,6 +1099,8 @@ def _cmd_build_inputs(args: argparse.Namespace) -> None:
         entities_payload,
         candidate_type="entity",
     )
+    candidate_urls_payload = read_json_file(args.candidate_urls) if args.candidate_urls else None
+    candidate_urls = _normalize_candidate_urls(candidate_urls_payload)
 
     event_candidate = (
         SearchCandidate.model_validate(event_payload) if event_payload is not None else None
@@ -1060,8 +1116,37 @@ def _cmd_build_inputs(args: argparse.Namespace) -> None:
         ticketing_candidate=ticketing_candidate,
         entity_candidates=entity_candidates,
         venue_place_id=None,
+        candidate_urls=candidate_urls,
     )
     print_json(result.payload)
+
+
+def _cmd_build_search_plan(args: argparse.Namespace) -> None:
+    from apps.agent.pipeline.context_builder import build_search_context
+    from apps.agent.search.query_builder import (
+        build_entity_queries,
+        build_event_queries,
+        build_ticketing_queries,
+    )
+
+    metadata = read_json_file(args.metadata)
+    vision_result = read_json_file(args.vision_result) if args.vision_result else None
+    context = build_search_context(
+        metadata,
+        vision_result,
+        location_hint=args.location_hint,
+        extra_context=args.extra_context,
+    )
+
+    queries: list[dict[str, str]] = []
+    for query in build_event_queries(context)[:3]:
+        queries.append({"query": query, "candidateType": "event", "stage": "search_event"})
+    for query in build_ticketing_queries(context)[:3]:
+        queries.append({"query": query, "candidateType": "ticketing", "stage": "search_ticketing"})
+    for query in build_entity_queries(context)[:5]:
+        queries.append({"query": query, "candidateType": "entity", "stage": "search_entity"})
+
+    print_json({"context": context.model_dump(), "queries": queries})
 
 
 def _cmd_validate_inputs(args: argparse.Namespace) -> None:
@@ -1307,6 +1392,9 @@ async def main_async(argv: list[str]) -> None:
         return
     if args.cmd == "rank-candidates-batch":
         _cmd_rank_candidates_batch(args)
+        return
+    if args.cmd == "build-search-plan":
+        _cmd_build_search_plan(args)
         return
     if args.cmd in {"build-inputs", "assemble-ingestion-metadata"}:
         _cmd_build_inputs(args)

@@ -32,7 +32,7 @@ def _build_context_section(
 ) -> str:
     context_parts: list[str] = []
     if context_doc:
-        context_parts.append(f"FROM WEBSITE:\n{context_doc[:2000]}")
+        context_parts.append(f"CONTEXT DOCUMENT (full):\n{context_doc}")
     if location_hint:
         context_parts.append(f"LOCATION HINT: {location_hint}")
     if extra_context:
@@ -42,7 +42,7 @@ def _build_context_section(
         return ""
 
     joined = "\n".join(context_parts)
-    return f"\nADDITIONAL CONTEXT (use to improve accuracy):\n{joined}\n\n"
+    return f"\nADDITIONAL CONTEXT (use ALL of this to improve accuracy):\n{joined}\n\n"
 
 
 def _resolve_current_date(current_date: str) -> str:

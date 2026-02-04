@@ -62,7 +62,7 @@ from apps.agent.pipeline.prepared_bundle import (
     _temp_dir,
     _write_temp_file,
     apply_prepared_bundle,
-    prepare_prepared_bundle,
+    prepare_bundle,
 )
 from apps.agent.pipeline.prepared_bundle_schema import PREPARED_BUNDLE_SCHEMA_VERSION
 from apps.agent.prompts.system import build_system_prompt
@@ -125,6 +125,32 @@ def _is_admin_user_email(email: str | None) -> bool:
     if env_admin_email and normalized == env_admin_email:
         return True
     return normalized in settings.analytics_admin_emails
+
+
+async def _load_latest_tool_output(run_dir: Path, tool_name: str) -> dict[str, Any] | None:
+    output_path = run_dir / "tool_outputs" / f"{tool_name}.jsonl"
+    if not output_path.exists():
+        return None
+    try:
+        async with aiofiles.open(output_path, encoding="utf-8") as handle:
+            raw = await handle.read()
+    except OSError as exc:
+        logger.warning("Failed to read tool output for %s: %s", tool_name, exc)
+        return None
+    for line in reversed(raw.splitlines()):
+        stripped = line.strip()
+        if not stripped:
+            continue
+        try:
+            payload = json.loads(stripped)
+        except json.JSONDecodeError:
+            continue
+        if payload.get("type") != "tool_output" or not payload.get("ok"):
+            continue
+        result = payload.get("result")
+        if isinstance(result, dict):
+            return result
+    return None
 
 
 async def _enforce_rate_limit(
@@ -963,6 +989,9 @@ async def _run_ingest(
             )
             agentic_payload = orchestrator_result.payload
             pre_input_outputs = {"agentic_inputs": agentic_payload}
+            vision_tool_output = await _load_latest_tool_output(run_dir, "vision_analyze")
+            if vision_tool_output and isinstance(vision_tool_output.get("vision_result"), dict):
+                pre_input_outputs["vision_result"] = vision_tool_output
             if orchestrator_result.session_id:
                 await registry.update(run_id, session_id=orchestrator_result.session_id)
             await append_event(run_dir, {"type": "agentic_inputs_ready"})
@@ -1040,7 +1069,7 @@ async def _run_ingest(
             is_primary=True,
         )
 
-        result: PrepareResult = await prepare_prepared_bundle(
+        result: PrepareResult = await prepare_bundle(
             run_id=run_id,
             primary_media=primary_media,
             additional_media=[],
@@ -1055,6 +1084,7 @@ async def _run_ingest(
             scraper_mode="exa",
             enrichment_providers=None,
             force_prepare=False,
+            dedupe_on_prepare=False,
             db_pool=db_pool,
         )
 
@@ -1415,6 +1445,9 @@ async def prepare(
             )
             agentic_payload = orchestrator_result.payload
             pre_input_outputs = {"agentic_inputs": agentic_payload}
+            vision_tool_output = await _load_latest_tool_output(run_dir, "vision_analyze")
+            if vision_tool_output and isinstance(vision_tool_output.get("vision_result"), dict):
+                pre_input_outputs["vision_result"] = vision_tool_output
             if orchestrator_result.session_id:
                 await registry.update(run_id, session_id=orchestrator_result.session_id)
             await append_event(run_dir, {"type": "agentic_inputs_ready"})
@@ -1515,7 +1548,7 @@ async def prepare(
         is_primary=True,
     )
 
-    result: PrepareResult = await prepare_prepared_bundle(
+    result: PrepareResult = await prepare_bundle(
         run_id=run_id,
         primary_media=primary_media,
         additional_media=[],
@@ -1530,6 +1563,7 @@ async def prepare(
         scraper_mode=resolved_scraper_mode,
         enrichment_providers=set(providers_list) if providers_list else None,
         force_prepare=force_prepare,
+        dedupe_on_prepare=False,
         db_pool=db_pool,
     )
 

@@ -265,6 +265,24 @@ def _build_vision_context_hint(
     return "\n".join(lines)
 
 
+def _extract_vision_override(
+    pre_input_outputs: dict[str, Any] | None,
+) -> tuple[dict[str, Any] | None, float | None]:
+    if not pre_input_outputs:
+        return None, None
+    override = pre_input_outputs.get("vision_result")
+    if not isinstance(override, dict):
+        return None, None
+    if override.get("success") is False:
+        return None, None
+    vision_payload = override.get("vision_result")
+    if not isinstance(vision_payload, dict):
+        return None, None
+    processing_time = override.get("processing_time")
+    processing = float(processing_time) if isinstance(processing_time, (int, float)) else None
+    return vision_payload, processing
+
+
 async def _await_scrape_for_vision(
     scrape_task: asyncio.Task[ScrapeBatchResult],
 ) -> ScrapeBatchResult | None:
@@ -827,7 +845,7 @@ async def _update_context_document(
     await conn.execute(query, context_document, poster_id)
 
 
-async def prepare_prepared_bundle(
+async def prepare_bundle(
     *,
     run_id: str,
     primary_media: IncomingMedia,
@@ -843,6 +861,7 @@ async def prepare_prepared_bundle(
     scraper_mode: str,
     enrichment_providers: set[str] | None,
     force_prepare: bool,
+    dedupe_on_prepare: bool,
     db_pool: asyncpg.Pool,
 ) -> PrepareResult:
     warnings: list[str] = []
@@ -983,45 +1002,53 @@ async def prepare_prepared_bundle(
                 error_message="Model service unavailable",
             )
 
-        duplicate_match = duplicate_checker.find_best_match(
-            model_result.similar_posters,
-            min_similarity=float(settings.sscd_threshold),
-        )
-        if duplicate_match and not force_prepare:
-            duplicate_info = _build_duplicate_info(duplicate_match, reason="similarity_match")
-            return PrepareResult(
-                status="duplicate",
-                prepared_bundle=None,
-                prepared_bundle_summary=None,
-                staged_media_path=None,
-                duplicate_of=duplicate_info,
-                warnings=warnings,
+        if dedupe_on_prepare:
+            duplicate_match = duplicate_checker.find_best_match(
+                model_result.similar_posters,
+                min_similarity=float(settings.sscd_threshold),
             )
+            if duplicate_match and not force_prepare:
+                duplicate_info = _build_duplicate_info(duplicate_match, reason="similarity_match")
+                return PrepareResult(
+                    status="duplicate",
+                    prepared_bundle=None,
+                    prepared_bundle_summary=None,
+                    staged_media_path=None,
+                    duplicate_of=duplicate_info,
+                    warnings=warnings,
+                )
 
         embedding_bytes = model_result.embedding.tobytes()
         text_hash = hashlib.md5(embedding_bytes, usedforsecurity=False).hexdigest()
-        # Check text_hash duplicates against DB for parity
-        async with db_pool.acquire() as conn:
-            existing = await conn.fetchrow(
-                "SELECT poster_id, status FROM posters WHERE text_hash = $1 LIMIT 1",
-                text_hash,
-            )
-        if existing and not force_prepare:
-            duplicate_info = _build_duplicate_info(
-                DuplicateMatch(
-                    poster_id=str(existing["poster_id"]),
-                    similarity=float(settings.sscd_threshold),
-                ),
-                reason="text_hash",
-            )
-            return PrepareResult(
-                status="duplicate",
-                prepared_bundle=None,
-                prepared_bundle_summary=None,
-                staged_media_path=None,
-                duplicate_of=duplicate_info,
-                warnings=warnings,
-            )
+        if dedupe_on_prepare:
+            # Check text_hash duplicates against DB for parity
+            async with db_pool.acquire() as conn:
+                existing = await conn.fetchrow(
+                    """
+                    SELECT poster_id, status
+                    FROM posters
+                    WHERE text_hash = $1
+                      AND published = TRUE
+                    LIMIT 1
+                    """,
+                    text_hash,
+                )
+            if existing and not force_prepare:
+                duplicate_info = _build_duplicate_info(
+                    DuplicateMatch(
+                        poster_id=str(existing["poster_id"]),
+                        similarity=float(settings.sscd_threshold),
+                    ),
+                    reason="text_hash",
+                )
+                return PrepareResult(
+                    status="duplicate",
+                    prepared_bundle=None,
+                    prepared_bundle_summary=None,
+                    staged_media_path=None,
+                    duplicate_of=duplicate_info,
+                    warnings=warnings,
+                )
 
         # Stage media to draft-style storage
         backend, prefix = _staging_backend()
@@ -1265,63 +1292,91 @@ async def prepare_prepared_bundle(
             text_client=pi_text_client,
         )
     )
-    # Fetch existing event types for prompt injection
-    vision_storage = VisionResultStorage(db_pool)
-    event_types_task = asyncio.create_task(vision_storage.get_existing_event_types())
 
-    try:
-        vision_temp_path = await _write_temp_file(
-            embedding_source_suffix,
-            embedding_input_bytes,
-        )
-    except Exception as exc:
-        return PrepareResult(
-            status="failed",
-            prepared_bundle=None,
-            prepared_bundle_summary=None,
-            staged_media_path=staged_media_path,
-            duplicate_of=None,
-            warnings=warnings,
-            error_message=f"Failed to stage vision image: {exc}",
-        )
+    vision_override, vision_override_time = _extract_vision_override(pre_input_outputs)
+    vision_processing_time: float | None = None
 
-    try:
-        scrape_for_vision = await _await_scrape_for_vision(scrape_task)
-        existing_event_types = await event_types_task
-        vision_context_doc = (
-            scrape_for_vision.summary
-            if scrape_for_vision and scrape_for_vision.summary
-            else _build_vision_context_hint(
+    if vision_override:
+        vision_result = normalize_vision_response(vision_override)
+        if vision_override_time is not None:
+            vision_result["vision_processing_time"] = vision_override_time
+        vision_processing_time = vision_override_time
+    else:
+        # Fetch existing event types for prompt injection
+        vision_storage = VisionResultStorage(db_pool)
+        event_types_task = asyncio.create_task(vision_storage.get_existing_event_types())
+
+        try:
+            vision_temp_path = await _write_temp_file(
+                embedding_source_suffix,
+                embedding_input_bytes,
+            )
+        except Exception as exc:
+            return PrepareResult(
+                status="failed",
+                prepared_bundle=None,
+                prepared_bundle_summary=None,
+                staged_media_path=staged_media_path,
+                duplicate_of=None,
+                warnings=warnings,
+                error_message=f"Failed to stage vision image: {exc}",
+            )
+
+        try:
+            scrape_for_vision = await _await_scrape_for_vision(scrape_task)
+            existing_event_types = await event_types_task
+            vision_context_doc = (
+                scrape_for_vision.summary
+                if scrape_for_vision and scrape_for_vision.summary
+                else _build_vision_context_hint(
+                    location_hint=location_hint,
+                    extra_context=extra_context,
+                    ticketing_url=ticketing_url,
+                    normalized_urls=normalized_urls,
+                )
+            )
+            vision_analysis = await run_vision_analysis(
+                image_path=vision_temp_path,
+                context_doc=vision_context_doc,
                 location_hint=location_hint,
                 extra_context=extra_context,
-                ticketing_url=ticketing_url,
-                normalized_urls=normalized_urls,
+                existing_event_types=existing_event_types,
+                max_tokens=config.vision_max_tokens,
+                poster_id=None,
+                run_id=run_id,
+                stage="pre_enrichment",
+                settings=pi_settings,
             )
-        )
-        vision_analysis = await run_vision_analysis(
-            image_path=vision_temp_path,
-            context_doc=vision_context_doc,
-            location_hint=location_hint,
-            extra_context=extra_context,
-            existing_event_types=existing_event_types,
-            max_tokens=config.vision_max_tokens,
-            poster_id=None,
-            run_id=run_id,
-            stage="pre_enrichment",
-            settings=pi_settings,
-        )
-    except Exception as exc:
-        return PrepareResult(
-            status="failed",
-            prepared_bundle=None,
-            prepared_bundle_summary=None,
-            staged_media_path=staged_media_path,
-            duplicate_of=None,
-            warnings=warnings,
-            error_message=str(exc),
-        )
-    finally:
-        await _remove_temp_file(vision_temp_path)
+        except Exception as exc:
+            return PrepareResult(
+                status="failed",
+                prepared_bundle=None,
+                prepared_bundle_summary=None,
+                staged_media_path=staged_media_path,
+                duplicate_of=None,
+                warnings=warnings,
+                error_message=str(exc),
+            )
+        finally:
+            await _remove_temp_file(vision_temp_path)
+
+        if not vision_analysis.success or not vision_analysis.vision_result:
+            return PrepareResult(
+                status="failed",
+                prepared_bundle=None,
+                prepared_bundle_summary=None,
+                staged_media_path=staged_media_path,
+                duplicate_of=None,
+                warnings=warnings,
+                error_message=vision_analysis.error or "Vision analysis failed",
+            )
+
+        vision_result = normalize_vision_response(vision_analysis.vision_result)
+        vision_processing_time = vision_analysis.processing_time
+        vision_result["vision_processing_time"] = vision_processing_time
+
+    vision_processing_time = float(vision_processing_time or 0.0)
+    vision_result["vision_processing_time"] = vision_processing_time
 
     try:
         scrape_result = await scrape_task
@@ -1333,20 +1388,6 @@ async def prepare_prepared_bundle(
             urls=[],
             used_llm=False,
         )
-
-    if not vision_analysis.success or not vision_analysis.vision_result:
-        return PrepareResult(
-            status="failed",
-            prepared_bundle=None,
-            prepared_bundle_summary=None,
-            staged_media_path=staged_media_path,
-            duplicate_of=None,
-            warnings=warnings,
-            error_message=vision_analysis.error or "Vision analysis failed",
-        )
-
-    vision_result = normalize_vision_response(vision_analysis.vision_result)
-    vision_result["vision_processing_time"] = vision_analysis.processing_time
 
     moderator = ContentModerator()
     moderation = moderator.check(vision_result)
@@ -1396,7 +1437,7 @@ async def prepare_prepared_bundle(
                         "rejection_reason": moderation.rejection_reason,
                         "rejection_details": moderation.rejection_details,
                     },
-                    "processing_time": vision_analysis.processing_time,
+                    "processing_time": vision_processing_time,
                 },
             },
             "evidence": {"sources": evidence_sources},
@@ -1652,7 +1693,7 @@ async def prepare_prepared_bundle(
                     "rejection_reason": moderation.rejection_reason,
                     "rejection_details": moderation.rejection_details,
                 },
-                "processing_time": vision_analysis.processing_time,
+                "processing_time": vision_processing_time,
             },
             "context_document": {
                 "stage2_context_doc": context_doc_stage2,
@@ -1715,7 +1756,7 @@ async def prepare_prepared_bundle(
             "media_items": [item.__dict__ for item in staged_items],
             "primary_media_type": primary_media.media_type,
             "primary_sort_order": primary_media.sort_order,
-            "processing_time_seconds": float(vision_analysis.processing_time),
+            "processing_time_seconds": float(vision_processing_time or 0.0),
             "region": _extract_region(location_hint),
         },
     }
@@ -1892,42 +1933,49 @@ async def apply_prepared_bundle(
             errors=["text_hash does not match embedding_vector"],
         )
 
-    # Dedupe checks (text_hash + similarity matches)
+    # Dedupe checks (text_hash + similarity matches) only when publishing
     text_hash = computed_hash
-    if text_hash:
-        async with db_pool.acquire() as conn:
-            existing = await conn.fetchrow(
-                "SELECT poster_id, status FROM posters WHERE text_hash = $1 LIMIT 1",
-                text_hash,
+    if publish:
+        if text_hash:
+            async with db_pool.acquire() as conn:
+                existing = await conn.fetchrow(
+                    """
+                    SELECT poster_id, status
+                    FROM posters
+                    WHERE text_hash = $1
+                      AND published = TRUE
+                    LIMIT 1
+                    """,
+                    text_hash,
+                )
+            if existing and not force_create:
+                poster_id = str(existing["poster_id"])
+                event_url = f"{settings.site_url.rstrip('/')}/event/{poster_id}/"
+                return ApplyResult(
+                    status="duplicate_existing",
+                    poster_id=None,
+                    event_url=event_url,
+                    existing_poster_id=poster_id,
+                )
+
+        similar_posters = payload.get("similarity_matches") or prepared_bundle.get(
+            "artifacts", {}
+        ).get("embedding", {}).get("similarity_matches")
+        duplicate_checker = DuplicateChecker()
+        duplicate_match = None
+        if isinstance(similar_posters, list):
+            duplicate_match = duplicate_checker.find_best_match(
+                similar_posters,
+                min_similarity=float(settings.sscd_threshold),
             )
-        if existing and not force_create:
-            poster_id = str(existing["poster_id"])
-            event_url = f"{settings.site_url.rstrip('/')}/event/{poster_id}/"
+        if duplicate_match and not force_create:
+            event_url = f"{settings.site_url.rstrip('/')}/event/{duplicate_match.poster_id}/"
             return ApplyResult(
                 status="duplicate_existing",
                 poster_id=None,
                 event_url=event_url,
-                existing_poster_id=poster_id,
+                existing_poster_id=duplicate_match.poster_id,
             )
-
-    similar_posters = payload.get("similarity_matches") or prepared_bundle.get("artifacts", {}).get(
-        "embedding", {}
-    ).get("similarity_matches")
-    duplicate_checker = DuplicateChecker()
-    duplicate_match = None
-    if isinstance(similar_posters, list):
-        duplicate_match = duplicate_checker.find_best_match(
-            similar_posters,
-            min_similarity=float(settings.sscd_threshold),
-        )
-    if duplicate_match and not force_create:
-        event_url = f"{settings.site_url.rstrip('/')}/event/{duplicate_match.poster_id}/"
-        return ApplyResult(
-            status="duplicate_existing",
-            poster_id=None,
-            event_url=event_url,
-            existing_poster_id=duplicate_match.poster_id,
-        )
 
     try:
         media_items, primary_item = _validate_media_items(payload.get("media_items"))
@@ -2008,12 +2056,21 @@ async def apply_prepared_bundle(
 
             if insert_result.should_skip_enrichment:
                 event_url = f"{settings.site_url.rstrip('/')}/event/{insert_result.poster_id}/"
+                if publish:
+                    raise _ApplyAbortError(
+                        ApplyResult(
+                            status="duplicate_existing",
+                            poster_id=None,
+                            event_url=event_url,
+                            existing_poster_id=insert_result.poster_id,
+                        )
+                    )
                 raise _ApplyAbortError(
                     ApplyResult(
-                        status="duplicate_existing",
-                        poster_id=None,
+                        status="applied",
+                        poster_id=insert_result.poster_id,
                         event_url=event_url,
-                        existing_poster_id=insert_result.poster_id,
+                        applied_at=_now_iso(),
                     )
                 )
 
@@ -2291,6 +2348,6 @@ __all__ = [
     "ApplyResult",
     "IncomingMedia",
     "PrepareResult",
-    "prepare_prepared_bundle",
+    "prepare_bundle",
     "apply_prepared_bundle",
 ]

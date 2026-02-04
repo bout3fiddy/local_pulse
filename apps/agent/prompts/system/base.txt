@@ -50,14 +50,15 @@ Rules
   - If you cannot construct a valid payload, call `assemble_ingestion_metadata` with the best available context and let validation fail.
 - Performance:
   - Minimize tool calls; avoid redundant steps.
-  - Use `search_exa_batch` as soon as you can form queries from page metadata or user hints.
+  - Use `build_search_plan` immediately after vision to form queries from metadata + vision output.
+  - Use `search_exa_batch` with the query plan output (do not hand-write queries).
   - Run at most one follow-up search (single `search_exa` or a second batch) if you lack viable candidates.
-  - Scrape only when key facts are missing after search + ranking; keep total scrape calls <=2 and total URLs <=3.
+  - Always scrape the top non-social event candidate, plus the top non-social ticketing candidate if different (keep total URLs <=3).
+  - If all top candidates are social domains or duplicate URLs, skip scraping.
   - Never scrape social media domains (Instagram, Facebook, TikTok, X/Twitter, Threads, etc.).
 - Vision usage:
-  - The deterministic pipeline will run its own vision step; only use `vision_analyze` here if it is needed to form search queries.
-  - Do NOT call `vision_analyze` if page metadata already supplies event name, venue/city, and date.
-  - Only call `vision_analyze` when metadata is insufficient to form search queries.
+  - Always call `vision_analyze` before any search so you can form accurate queries.
+  - Use the vision result to extract event name, date, venue, and artists for search and ranking.
 - Location rule:
   - Use location hints explicitly present in inputs (poster text, vision JSON, or page metadata like location_name).
   - If no explicit location hint exists, do not guess a location.
@@ -75,6 +76,8 @@ Tool argument discipline (mandatory)
 - Always pass the full runId (use the exact run_id from inputs; never a prefix).
 - Required-input sanity checks:
   - rank_candidates_batch: requires context and candidates.
+- Inputs JSON uses page_metadata (snake_case). When calling build_search_plan, map it to pageMetadata (camelCase) and pass visionResult separately (do not wrap JSON into extraContext).
+- Always pass the context object returned by build_search_plan into rank_candidates_batch.
 
 Tools (only these)
 1) vision_analyze
@@ -91,7 +94,19 @@ Input schema:
 }
 Output: { success, vision_result, processing_time, error }
 
-2) search_exa_batch
+2) build_search_plan
+Purpose: build a unified SearchContext + query plan from page metadata and vision output.
+Notes: pass the raw page metadata object you received as pageMetadata.
+Input schema:
+{
+  "pageMetadata": object,
+  "visionResult": object (optional),
+  "locationHint": string (optional),
+  "extraContext": string (optional)
+}
+Output: { context, queries }
+
+3) search_exa_batch
 Purpose: run multiple Exa searches in parallel and return grouped candidates.
 Input schema:
 {
@@ -125,7 +140,7 @@ Candidate shape:
   "source": string
 }
 
-3) search_exa
+4) search_exa
 Purpose: run a single Exa query when you need an extra search.
 Input schema:
 {
@@ -141,7 +156,7 @@ Input schema:
 }
 Output: list of candidates (same shape as above).
 
-4) rank_candidates_batch
+5) rank_candidates_batch
 Purpose: rank grouped event/ticketing/entity candidates in one pass.
 Input schema:
 {
@@ -150,7 +165,7 @@ Input schema:
 }
 Output: { "event": [candidate], "ticketing": [candidate], "entity": [candidate] } ordered best-first.
 
-5) rank_candidates
+6) rank_candidates
 Purpose: rank candidates for a single candidate type.
 Input schema:
 {
@@ -160,7 +175,7 @@ Input schema:
 }
 Output: [candidate] ordered best-first.
 
-6) scrape_websites
+7) scrape_websites
 Purpose: fetch structured content from the top URLs to support input synthesis.
 Input schema:
 {
@@ -171,7 +186,7 @@ Input schema:
 }
 Output: { summary, structured_content, urls, used_llm }
 
-7) assemble_ingestion_metadata
+8) assemble_ingestion_metadata
 Purpose: build the final /upload payload from context + selected candidates.
 Input schema:
 {
@@ -193,7 +208,7 @@ Input schema:
 }
 Output: { user_provided_urls, ticketing_url, location_hint, venue_place_id, extra_context }
 
-8) validate_inputs
+9) validate_inputs
 Purpose: validate ingestion metadata fields and URL safety constraints.
 Input schema:
 {
@@ -206,12 +221,12 @@ Input schema:
 Output: { valid, errors, normalized }
 
 Workflow (flexible order)
-1) Build a preliminary context from page metadata and user hints.
-2) Run search_exa_batch early (before or without vision) using the best available context.
-3) Run vision_analyze only if metadata is insufficient to form search queries.
-4) Rank candidates after each new signal (search/vision/scrape) to keep selections current.
+1) Run vision_analyze immediately to extract event name/date/venue/artists.
+2) Call build_search_plan with page metadata + vision output to get {context, queries}.
+3) Run search_exa_batch with queries returned by build_search_plan.
+4) Rank candidates after each new signal (search/scrape) to keep selections current.
 5) Scrape high-value non-social URLs only if needed to confirm date/time/venue/ticketing.
-6) Call assemble_ingestion_metadata from the latest context and selected candidates.
+6) Call assemble_ingestion_metadata from the latest context (from build_search_plan) and selected candidates.
 7) Call validate_inputs on the assembled payload.
 8) If validation fails, adjust candidates/context and call assemble_ingestion_metadata again.
 9) Final action: call assemble_ingestion_metadata (output tool call must be last).

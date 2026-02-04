@@ -193,15 +193,15 @@ class TestUploadRequestFieldLengthLimits:
         assert len(request.location_hint) == MAX_LOCATION_HINT_LENGTH
 
     def test_upload_request_extra_context_too_long(self) -> None:
-        """Extra context > 5000 characters should be rejected."""
-        long_context = "B" * 5001
+        """Extra context > MAX_EXTRA_CONTEXT_LENGTH characters should be rejected."""
+        long_context = "B" * (MAX_EXTRA_CONTEXT_LENGTH + 1)
         with pytest.raises(ValidationError) as exc_info:
             UploadRequest(extra_context=long_context)
-        assert "5000 characters or less" in str(exc_info.value)
+        assert f"{MAX_EXTRA_CONTEXT_LENGTH} characters or less" in str(exc_info.value)
 
     def test_upload_request_extra_context_at_limit(self) -> None:
-        """Extra context exactly at 5000 characters should be valid."""
-        context_at_limit = "B" * 5000
+        """Extra context exactly at MAX_EXTRA_CONTEXT_LENGTH characters should be valid."""
+        context_at_limit = "B" * MAX_EXTRA_CONTEXT_LENGTH
         request = UploadRequest(extra_context=context_at_limit)
         assert request.extra_context is not None
         assert len(request.extra_context) == MAX_EXTRA_CONTEXT_LENGTH
