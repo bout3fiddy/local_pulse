@@ -13,7 +13,7 @@ from apps.shared.llm_client import TextGenerationClient
 logger = logging.getLogger(__name__)
 
 PROMPT_PATH = (
-    Path(__file__).resolve().parents[1] / "prompts" / "pulse_script_verifier_instructions.txt"
+    Path(__file__).resolve().parents[1] / "prompts" / "pulse_script_verifier" / "instructions.txt"
 )
 VERIFIER_TEMPERATURE = 0.0
 VERIFIER_MAX_TOKENS = 800

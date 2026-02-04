@@ -118,8 +118,8 @@ Runs Exa search and returns normalized candidates (used by the agent runtime too
 ### `rank-candidates`
 Scores candidates against a search context and returns ranked results with evidence.
 
-### `build-inputs`
-Builds the `/upload` payload from context + selected candidates.
+### `assemble-ingestion-metadata`
+Builds ingestion metadata from context + selected candidates (legacy `build-inputs` is deprecated).
 
 ### `aggregate-run-metrics`
 Aggregates per-run metrics into a daily JSON summary (local-only).

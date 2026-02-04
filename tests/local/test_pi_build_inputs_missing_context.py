@@ -25,7 +25,7 @@ def test_build_inputs_allows_missing_context() -> None:
         f"{json.dumps(index_url)};"
         "const result = { payload: null, error: null };"
         "try {"
-        "  const payload = await toolRegistry.build_inputs.execute({"
+        "  const payload = await toolRegistry.assemble_ingestion_metadata.execute({"
         "    eventCandidate: { candidate_type: 'event', url: 'https://example.com/event' }"
         "  });"
         "  result.payload = payload;"

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { normalizePostUrl, selectMediaPayload } from '../media-selection';
+import { normalizePostUrl, selectMediaPayload } from '../sites/instagram/media-selection';
 
 test('normalizePostUrl strips comment suffix and keeps img_index', () => {
   const normalized = normalizePostUrl(

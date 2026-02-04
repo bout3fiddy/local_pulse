@@ -45,7 +45,7 @@ class AgenticGatewaySettings(BaseSettings):
     pi_model: str = Field(default="gpt-5.2", validation_alias="PI_MODEL")
     pi_thinking_level: PiThinkingLevel = Field(default="low", validation_alias="PI_THINKING_LEVEL")
     pi_agent_timeout_seconds: float = Field(
-        default=180.0, validation_alias="PI_AGENT_TIMEOUT_SECONDS"
+        default=300.0, validation_alias="PI_AGENT_TIMEOUT_SECONDS"
     )
     pi_agent_bin: str = Field(default="node", validation_alias="PI_AGENT_BIN")
     pi_agent_script: str = Field(

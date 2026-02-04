@@ -22,9 +22,11 @@ def test_build_upload_request_payload(monkeypatch: pytest.MonkeyPatch) -> None:
         country="NL",
         instagram_caption="Join us for a night of house music",
         instagram_post_url="https://instagram.com/p/abc",
+        caption_urls=["https://example.com/tickets"],
         hashtags=["#dance", "#amsterdam"],
         mentions=["@paradiso"],
         tagged_accounts=["@artist1", "@artist2"],
+        location_url="https://instagram.com/explore/locations/123/paradiso/",
     )
 
     event_candidate = SearchCandidate(
@@ -56,8 +58,12 @@ def test_build_upload_request_payload(monkeypatch: pytest.MonkeyPatch) -> None:
     assert payload["ticketing_url"] == "https://ticketswap.com/event/dance-night"
     assert "https://paradiso.nl/events/dance-night" in payload["user_provided_urls"]
     assert "https://artist.example.com" in payload["user_provided_urls"]
+    assert "https://example.com/tickets" in payload["user_provided_urls"]
+    assert "https://instagram.com/explore/locations/123/paradiso/" in payload["user_provided_urls"]
     assert payload["location_hint"] == "Paradiso, Amsterdam, NL"
     assert "Caption:" in payload["extra_context"]
+    assert "Caption URLs:" in payload["extra_context"]
+    assert "Location URL:" in payload["extra_context"]
     assert "Highlights:" in payload["extra_context"]
     assert "Tagged:" in payload["extra_context"]
     assert result.invalid_urls == []

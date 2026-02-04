@@ -7,10 +7,7 @@ import httpx
 import pytest
 from dotenv import load_dotenv
 
-from apps.agent.prompts.vision_json_schema import (
-    VISION_JSON_SCHEMA,
-    VISION_JSON_SCHEMA_NAME,
-)
+from apps.agent.prompts.vision import VISION_JSON_SCHEMA, VISION_JSON_SCHEMA_NAME
 from apps.agent.settings import AgenticGatewaySettings
 
 OPENROUTER_CHAT_URL = "https://openrouter.ai/api/v1/chat/completions"

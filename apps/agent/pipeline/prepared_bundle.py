@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import io
+import json
 import logging
 import os
 import re
@@ -33,6 +34,7 @@ from apps.agent.pipeline.enrich_entities import (
     build_provider_registry,
 )
 from apps.agent.pipeline.pi_text_client import PiTextClient
+from apps.agent.pipeline.prepared_bundle_schema import PREPARED_BUNDLE_SCHEMA_VERSION
 from apps.agent.pipeline.pulse_script_verifier import (
     VerifierResult,
     build_verifier_guidance,
@@ -42,6 +44,7 @@ from apps.agent.pipeline.scrape_websites import scrape_websites as scrape_websit
 from apps.agent.pipeline.validate_pulse import validate_pulse_script
 from apps.agent.pipeline.vision_tool import run_vision_analysis
 from apps.agent.settings import get_agentic_settings
+from apps.agent.util import run_artifacts
 from apps.ingestion.core.duplicate_checker import DuplicateChecker, DuplicateMatch
 from apps.ingestion.core.embedding_service import EmbeddingService, EmbeddingServiceConfig
 from apps.ingestion.core.poster_media_repository import PosterMediaInsert, PosterMediaRepository
@@ -117,7 +120,6 @@ from apps.shared.video_validator import (
 
 logger = logging.getLogger(__name__)
 
-PREPARED_BUNDLE_SCHEMA_VERSION = "2026-01-prepare-v1"
 SCRAPER_MODE_EXA = "exa"
 SCRAPER_MODE_LLM = "llm"
 SCRAPER_MODE_HYBRID = "hybrid"
@@ -363,6 +365,22 @@ def _extract_required_fields(search_blob: dict[str, Any] | None) -> list[str]:
     if not search_blob.get("venue_name"):
         missing.append("venue")
     return missing
+
+
+def _load_embedding_payload(run_id: str | None) -> dict[str, Any] | None:
+    if not run_id:
+        return None
+    try:
+        run_dir = run_artifacts.ensure_run_dir(run_id)
+    except ValueError:
+        return None
+    path = run_dir / "embedding_payload.json"
+    if not path.exists():
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
 
 
 def _apply_overrides(search_blob: dict[str, Any], overrides: dict[str, Any]) -> dict[str, Any]:
@@ -736,92 +754,6 @@ def _extract_script_urls(pulse_script: str) -> set[str]:
         return set()
     matches = URL_EXTRACT_PATTERN.findall(pulse_script)
     return {_normalize_url(match) for match in matches if match}
-
-
-def _collect_urls_from_value(value: Any, *, urls: set[str]) -> None:
-    if isinstance(value, str):
-        if value.startswith("http://") or value.startswith("https://"):
-            urls.add(_normalize_url(value))
-        return
-    if isinstance(value, dict):
-        for item in value.values():
-            _collect_urls_from_value(item, urls=urls)
-        return
-    if isinstance(value, (list, tuple, set)):
-        for item in value:
-            _collect_urls_from_value(item, urls=urls)
-
-
-def _collect_allowed_urls(
-    *,
-    prepared_bundle: dict[str, Any],
-    payload: dict[str, Any],
-) -> set[str]:
-    allowed: set[str] = set()
-
-    evidence_sources = prepared_bundle.get("evidence", {}).get("sources", [])
-    if isinstance(evidence_sources, list):
-        for item in evidence_sources:
-            if isinstance(item, dict):
-                url = item.get("url")
-                if isinstance(url, str) and url:
-                    allowed.add(_normalize_url(url))
-
-    vision_result = payload.get("vision_result") or {}
-    if not isinstance(vision_result, dict):
-        vision_result = {}
-    if isinstance(vision_result, dict):
-        entities = vision_result.get("entities") or []
-        if isinstance(entities, list):
-            for entity in entities:
-                if not isinstance(entity, dict):
-                    continue
-                known_urls = entity.get("known_urls")
-                _collect_urls_from_value(known_urls, urls=allowed)
-
-    enriched_entities = payload.get("enriched_entities") or []
-    if isinstance(enriched_entities, list):
-        for entity in enriched_entities:
-            _collect_urls_from_value(entity, urls=allowed)
-
-    ingestion_metadata = payload.get("ingestion_metadata") or {}
-    if isinstance(ingestion_metadata, dict):
-        ticketing_url = ingestion_metadata.get("ticketing_url")
-        if isinstance(ticketing_url, str) and ticketing_url:
-            allowed.add(_normalize_url(ticketing_url))
-        user_urls = ingestion_metadata.get("user_provided_urls")
-        if isinstance(user_urls, list):
-            for url in user_urls:
-                if isinstance(url, str) and url:
-                    allowed.add(_normalize_url(url))
-
-    inputs = prepared_bundle.get("inputs", {})
-    if isinstance(inputs, dict):
-        bundle_ticketing = inputs.get("ticketing_url")
-        if isinstance(bundle_ticketing, str) and bundle_ticketing:
-            allowed.add(_normalize_url(bundle_ticketing))
-        bundle_user_urls = inputs.get("user_provided_urls")
-        if isinstance(bundle_user_urls, list):
-            for url in bundle_user_urls:
-                if isinstance(url, str) and url:
-                    allowed.add(_normalize_url(url))
-
-    return allowed
-
-
-def _validate_script_url_provenance(
-    *,
-    pulse_script: str,
-    prepared_bundle: dict[str, Any],
-    payload: dict[str, Any],
-) -> list[str]:
-    script_urls = _extract_script_urls(pulse_script)
-    if not script_urls:
-        return []
-    allowed = _collect_allowed_urls(prepared_bundle=prepared_bundle, payload=payload)
-    if not allowed:
-        return sorted(script_urls)
-    return sorted(url for url in script_urls if _normalize_url(url) not in allowed)
 
 
 def _build_compiler_prompt(
@@ -1903,20 +1835,29 @@ async def apply_prepared_bundle(
             errors=[f"Missing required fields: {', '.join(missing_fields)}"],
         )
 
-    hallucinated_urls = _validate_script_url_provenance(
-        pulse_script=sanitized_script,
-        prepared_bundle=prepared_bundle,
-        payload=payload,
-    )
-    if hallucinated_urls:
-        return ApplyResult(
-            status="failed",
-            poster_id=None,
-            event_url=None,
-            errors=[f"hallucinated_url: {url}" for url in hallucinated_urls],
-        )
-
     embedding_vector = payload.get("embedding_vector")
+    if not isinstance(embedding_vector, list):
+        artifact_embedding = None
+        artifacts = prepared_bundle.get("artifacts") if isinstance(prepared_bundle, dict) else None
+        if isinstance(artifacts, dict):
+            embedding_artifact = artifacts.get("embedding")
+            if isinstance(embedding_artifact, dict):
+                artifact_embedding = embedding_artifact.get("vector")
+        if isinstance(artifact_embedding, list):
+            embedding_vector = artifact_embedding
+        else:
+            artifact_run_id = bundle_run_id if isinstance(bundle_run_id, str) else run_id
+            embedding_payload = _load_embedding_payload(artifact_run_id)
+            if embedding_payload:
+                artifact_embedding = embedding_payload.get("embedding_vector")
+                if isinstance(artifact_embedding, list):
+                    embedding_vector = artifact_embedding
+                    if not payload.get("embedding_model"):
+                        payload["embedding_model"] = embedding_payload.get("embedding_model")
+                    if not payload.get("text_hash"):
+                        payload["text_hash"] = embedding_payload.get("text_hash")
+                    if not payload.get("similarity_matches"):
+                        payload["similarity_matches"] = embedding_payload.get("similarity_matches")
     if not isinstance(embedding_vector, list):
         return ApplyResult(
             status="failed",

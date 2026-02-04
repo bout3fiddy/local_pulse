@@ -22,9 +22,11 @@ class SearchContext(BaseModel):
     artists: list[str] = Field(default_factory=list)
     instagram_caption: str | None = None
     instagram_post_url: str | None = None
+    caption_urls: list[str] = Field(default_factory=list)
     hashtags: list[str] = Field(default_factory=list)
     mentions: list[str] = Field(default_factory=list)
     tagged_accounts: list[str] = Field(default_factory=list)
+    location_url: str | None = None
 
 
 class SearchEvidence(BaseModel):

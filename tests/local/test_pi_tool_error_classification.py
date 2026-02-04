@@ -48,7 +48,7 @@ def test_classify_tool_errors() -> None:
     config = payload.get("config", {})
 
     assert schema.get("type") == "tool_validation_error"
-    assert schema.get("retryable") is True
+    assert schema.get("retryable") is False
     assert status.get("retryable") is True
     assert status.get("statusCode") == 503
     assert config.get("retryable") is False

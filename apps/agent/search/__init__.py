@@ -43,6 +43,7 @@ from apps.agent.search.ranking import (
     RankingWeights,
     candidates_from_exa,
     rank_candidates,
+    rank_candidates_batch,
     score_candidate,
 )
 
@@ -74,6 +75,7 @@ __all__ = [
     "estimate_contents_units",
     "estimate_search_units",
     "rank_candidates",
+    "rank_candidates_batch",
     "resolve_overrides",
     "ResolvedSearchConfig",
     "record_search_metrics",

@@ -43,16 +43,174 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     p_scrape_batch.add_argument("--poster-id", default=None, help="Optional poster ID for tracking")
     p_scrape_batch.add_argument("--run-id", default=None, help="Optional run ID for tracking")
     p_scrape_batch.add_argument("--stage", default=None, help="Optional stage label")
+    p_scrape_batch.add_argument(
+        "--mode",
+        default=None,
+        help="Scrape mode override (exa, llm, hybrid, structured)",
+    )
 
     # update-context
     p_update = sub.add_parser(
-        "update-context", help="Append enrichment sections to a context document"
+        "update-context",
+        help="Build or update a context document (builds if context is missing)",
     )
-    g3 = p_update.add_mutually_exclusive_group(required=True)
+    g3 = p_update.add_mutually_exclusive_group(required=False)
+    g3.add_argument("--payload", help="JSON file containing context update payload")
     g3.add_argument("--context", help="Context document as a literal string")
     g3.add_argument("--context-file", help="Path to context document markdown file")
-    p_update.add_argument("--entities", required=True, help="Path to enriched entities JSON")
+    p_update.add_argument(
+        "--entities",
+        required=False,
+        help="Path to enriched entities JSON (for append-only mode)",
+    )
     p_update.add_argument("--out", default=None, help="Write updated context document to file")
+
+    # prepare-media
+    p_media = sub.add_parser("prepare-media", help="Validate and probe media from a local path")
+    p_media.add_argument("--file-path", required=True, help="Path to media file on disk")
+    p_media.add_argument("--filename", default=None, help="Optional filename override")
+    p_media.add_argument("--content-type", default=None, help="Optional content-type override")
+    p_media.add_argument("--media-type", default=None, help="Optional media type override")
+    p_media.add_argument(
+        "--transcode",
+        action="store_true",
+        help="Transcode video input to mp4",
+    )
+    p_media.add_argument(
+        "--extract-poster-frame",
+        action="store_true",
+        help="Extract a poster frame from video input",
+    )
+    p_media.add_argument("--out", default=None, help="Write JSON output to file")
+
+    # validate-urls
+    p_urls = sub.add_parser("validate-urls", help="Validate and normalize a list of URLs")
+    p_urls.add_argument(
+        "--urls",
+        required=True,
+        help="JSON file containing a list of URLs, or a comma-separated string",
+    )
+
+    # resolve-venue
+    p_venue = sub.add_parser("resolve-venue", help="Resolve venue entity from inputs")
+    p_venue.add_argument("--entities", required=True, help="Path to entities JSON")
+    p_venue.add_argument("--poster-text", default="", help="Poster text for fallback extraction")
+    p_venue.add_argument("--location-hint", default=None, help="Location hint override")
+    p_venue.add_argument(
+        "--user-urls",
+        default=None,
+        help="Optional JSON file or comma-separated user URLs",
+    )
+    p_venue.add_argument("--website-url", default=None, help="Optional website URL")
+    p_venue.add_argument("--ticketing-url", default=None, help="Optional ticketing URL")
+
+    # rank-entities
+    p_rank_entities = sub.add_parser("rank-entities", help="Rank entities for enrichment")
+    p_rank_entities.add_argument("--entities", required=True, help="Path to entities JSON")
+    p_rank_entities.add_argument("--max-count", type=int, default=None)
+    p_rank_entities.add_argument("--event-title", default="", help="Optional event title")
+    p_rank_entities.add_argument(
+        "--performers",
+        default=None,
+        help="Optional JSON file or comma-separated performer names",
+    )
+
+    # embed-media
+    p_embed = sub.add_parser("embed-media", help="Fetch embeddings for a media file")
+    p_embed.add_argument("--file-path", required=True, help="Path to media file on disk")
+    p_embed.add_argument("--min-similarity", type=float, default=None)
+    p_embed.add_argument("--top-n", type=int, default=None)
+    p_embed.add_argument("--run-id", default=None, help="Optional run identifier")
+    p_embed.add_argument("--out", default=None, help="Write JSON output to file")
+
+    # stage-media
+    p_stage = sub.add_parser("stage-media", help="Stage media in draft storage")
+    p_stage.add_argument("--file-path", required=True, help="Path to media file on disk")
+    p_stage.add_argument("--run-id", required=True, help="Run identifier for staging")
+    p_stage.add_argument("--suffix", default=None, help="Optional suffix override")
+    p_stage.add_argument("--preview-path", default=None, help="Optional preview file path")
+    p_stage.add_argument("--preview-suffix", default=None, help="Optional preview suffix override")
+    p_stage.add_argument("--out", default=None, help="Write JSON output to file")
+
+    # check-duplicates
+    p_dupe = sub.add_parser("check-duplicates", help="Select best duplicate match")
+    p_dupe.add_argument(
+        "--similar-posters",
+        required=True,
+        help="JSON file containing model service similar_posters list",
+    )
+    p_dupe.add_argument("--min-similarity", type=float, required=True)
+
+    # moderate-content
+    p_moderate = sub.add_parser("moderate-content", help="Check moderation flags in vision output")
+    p_moderate.add_argument("--vision", required=True, help="Path to vision JSON")
+
+    # context-match
+    p_match = sub.add_parser(
+        "context-match",
+        help="Run context matcher gate against provider candidates",
+    )
+    g_match = p_match.add_mutually_exclusive_group(required=True)
+    g_match.add_argument("--context-doc", help="Context document as a literal string")
+    g_match.add_argument("--context-doc-file", help="Path to context document markdown file")
+    p_match.add_argument("--entity", required=True, help="Path to entity JSON")
+    p_match.add_argument("--candidates", required=True, help="Path to candidates JSON")
+    p_match.add_argument("--poster-id", default=None, help="Optional poster ID")
+
+    # compile-pulse
+    p_compile = sub.add_parser(
+        "compile-pulse",
+        help="Compile Pulse Script from context document (no DB writes)",
+    )
+    g_compile = p_compile.add_mutually_exclusive_group(required=True)
+    g_compile.add_argument("--context-doc", help="Context document as a literal string")
+    g_compile.add_argument("--context-doc-file", help="Path to context document markdown file")
+    g_guidance = p_compile.add_mutually_exclusive_group(required=False)
+    g_guidance.add_argument("--verifier-guidance", help="Verifier guidance as literal string")
+    g_guidance.add_argument(
+        "--verifier-guidance-file",
+        help="Path to verifier guidance markdown file",
+    )
+    p_compile.add_argument("--run-id", default=None, help="Optional run identifier")
+    p_compile.add_argument("--max-tokens", type=int, default=None, help="Max tokens override")
+    p_compile.add_argument("--out", default=None, help="Write JSON output to file")
+
+    # enrich-provider
+    p_provider = sub.add_parser(
+        "enrich-provider",
+        help="Enrich entities using a single provider (no DB writes)",
+    )
+    p_provider.add_argument(
+        "--provider",
+        required=True,
+        help="Provider name (spotify, soundcloud, instagram, event_platform, website_metadata, wikipedia)",
+    )
+    p_provider.add_argument("--entities", required=True, help="Path to entities JSON")
+    p_provider.add_argument("--region", default=None, help="Region override")
+    p_provider.add_argument("--location-hint", default=None, help="Location hint override")
+    p_provider.add_argument(
+        "--user-urls",
+        default=None,
+        help="Optional JSON file or comma-separated user URLs",
+    )
+    p_provider.add_argument("--search-context", default=None, help="Search context string")
+    p_provider.add_argument("--run-id", default=None, help="Optional run identifier")
+    p_provider.add_argument(
+        "--force",
+        action="store_true",
+        help="Bypass cache for provider calls",
+    )
+    p_provider.add_argument("--out", default=None, help="Write JSON output to file")
+
+    # get-existing-event-types
+    sub.add_parser(
+        "get-existing-event-types",
+        help="List known event types from vision_analysis",
+    )
+
+    # register-event-type
+    p_register = sub.add_parser("register-event-type", help="Register a new event type")
+    p_register.add_argument("--event-type", required=True, help="Event type string")
 
     # event-types
     sub.add_parser("event-types", help="List known event types from vision_analysis")
@@ -214,8 +372,27 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
         help="Candidate type for scoring rules",
     )
 
-    # build-inputs
-    p_inputs = sub.add_parser("build-inputs", help="Build upload payload from context + candidates")
+    # rank-candidates-batch
+    p_rank_batch = sub.add_parser(
+        "rank-candidates-batch",
+        help="Rank grouped event/ticketing/entity candidates in one pass",
+    )
+    p_rank_batch.add_argument(
+        "--context",
+        required=True,
+        help="JSON file containing SearchContext payload",
+    )
+    p_rank_batch.add_argument(
+        "--candidates",
+        required=True,
+        help="JSON file containing grouped candidates (event/ticketing/entity)",
+    )
+
+    # build-inputs (deprecated alias)
+    p_inputs = sub.add_parser(
+        "build-inputs",
+        help="Deprecated: use assemble-ingestion-metadata",
+    )
     p_inputs.add_argument(
         "--context",
         required=True,
@@ -237,6 +414,43 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
         help="Optional JSON file for selected entity candidates",
     )
 
+    # assemble-ingestion-metadata
+    p_ingestion = sub.add_parser(
+        "assemble-ingestion-metadata",
+        help="Assemble ingestion metadata from context + candidates",
+    )
+    p_ingestion.add_argument(
+        "--context",
+        required=True,
+        help="JSON file containing SearchContext payload",
+    )
+    p_ingestion.add_argument(
+        "--event",
+        default=None,
+        help="Optional JSON file for the selected event candidate",
+    )
+    p_ingestion.add_argument(
+        "--ticketing",
+        default=None,
+        help="Optional JSON file for the selected ticketing candidate",
+    )
+    p_ingestion.add_argument(
+        "--entities",
+        default=None,
+        help="Optional JSON file for selected entity candidates",
+    )
+
+    # validate-inputs
+    p_validate_inputs = sub.add_parser(
+        "validate-inputs",
+        help="Validate ingestion metadata payload",
+    )
+    p_validate_inputs.add_argument(
+        "--payload",
+        required=True,
+        help="JSON file containing ingestion metadata fields",
+    )
+
     return parser.parse_args(argv)
 
 
@@ -251,6 +465,7 @@ async def _cmd_scrape_websites(args: argparse.Namespace) -> None:
         poster_id=args.poster_id,
         run_id=args.run_id,
         stage=args.stage,
+        mode=args.mode,
     )
     print_json(result)
 
@@ -282,21 +497,263 @@ def _cmd_build_context(args: argparse.Namespace) -> None:
 
 
 async def _cmd_update_context(args: argparse.Namespace) -> None:
-    from apps.agent.pipeline.context_doc import update_context_doc_with_enrichment_async
+    from apps.agent.pipeline.context_doc import (
+        build_context_doc_from_inputs,
+        update_context_doc_with_enrichment_async,
+    )
 
-    context_doc = args.context
-    if args.context_file:
-        context_doc = Path(args.context_file).read_text(encoding="utf-8")
+    if args.payload:
+        payload = read_json_file(args.payload)
+        if not isinstance(payload, dict):
+            raise ValueError("update-context payload must be a JSON object")
 
-    entities_payload = read_json_file(args.entities)
-    entities = entities_payload if isinstance(entities_payload, list) else []
+        context_doc = payload.get("context_doc")
+        if not context_doc:
+            context_doc = build_context_doc_from_inputs(
+                poster_text=payload.get("poster_text", "") or "",
+                vision_context=payload.get("vision_context"),
+                events=payload.get("events"),
+                entities=payload.get("entities"),
+                scraped_content=payload.get("scraped_content", "") or "",
+                user_provided_urls=payload.get("user_provided_urls"),
+                location_hint=payload.get("location_hint"),
+                extra_context=payload.get("extra_context"),
+                enriched_entities=payload.get("enriched_entities"),
+                website_url=payload.get("website_url"),
+                ticketing_url=payload.get("ticketing_url"),
+                event_page_content=payload.get("event_page_content", "") or "",
+            )
 
-    updated = await update_context_doc_with_enrichment_async(context_doc or "", entities)
+        enriched_entities = payload.get("enriched_entities")
+        if isinstance(enriched_entities, list) and enriched_entities:
+            context_doc = await update_context_doc_with_enrichment_async(
+                context_doc or "",
+                enriched_entities,
+            )
+
+        updated = context_doc or ""
+    else:
+        context_doc = args.context
+        if args.context_file:
+            context_doc = Path(args.context_file).read_text(encoding="utf-8")
+
+        if not args.entities:
+            raise ValueError("update-context requires --entities when --payload is not set")
+        entities_payload = read_json_file(args.entities)
+        entities = entities_payload if isinstance(entities_payload, list) else []
+        updated = await update_context_doc_with_enrichment_async(context_doc or "", entities)
 
     if args.out:
         Path(args.out).write_text(updated, encoding="utf-8")
     else:
         print_json({"context_document": updated})
+
+
+async def _cmd_prepare_media(args: argparse.Namespace) -> None:
+    from apps.agent.pipeline.tools.media_tools import prepare_media_from_path
+
+    result = await prepare_media_from_path(
+        file_path=args.file_path,
+        filename=args.filename,
+        content_type=args.content_type,
+        media_type=args.media_type,
+        transcode=bool(args.transcode),
+        extract_poster=bool(args.extract_poster_frame),
+    )
+
+    if args.out:
+        Path(args.out).write_text(json_dumps(result), encoding="utf-8")
+    else:
+        print_json(result)
+
+
+def _cmd_validate_urls(args: argparse.Namespace) -> None:
+    from apps.agent.pipeline.tools.url_tools import validate_urls
+
+    urls = parse_optional_string_list(args.urls) or []
+    result = validate_urls(urls)
+    print_json(result)
+
+
+def _cmd_resolve_venue(args: argparse.Namespace) -> None:
+    from apps.agent.pipeline.tools.venue_tools import resolve_venue
+
+    entities_payload = read_json_file(args.entities)
+    entities = entities_payload if isinstance(entities_payload, list) else []
+    user_urls = parse_optional_string_list(args.user_urls) if args.user_urls else None
+
+    result = resolve_venue(
+        entities=entities,
+        poster_text=args.poster_text or "",
+        location_hint=args.location_hint,
+        user_urls=user_urls,
+        website_url=args.website_url,
+        ticketing_url=args.ticketing_url,
+    )
+    print_json(result)
+
+
+def _cmd_rank_entities(args: argparse.Namespace) -> None:
+    from apps.agent.pipeline.tools.entity_tools import rank_entities
+
+    entities_payload = read_json_file(args.entities)
+    entities = entities_payload if isinstance(entities_payload, list) else []
+    performers = parse_optional_string_list(args.performers) if args.performers else None
+
+    ranked = rank_entities(
+        entities,
+        max_count=args.max_count,
+        event_title=args.event_title or "",
+        performers=performers,
+    )
+    print_json(ranked)
+
+
+async def _cmd_embed_media(args: argparse.Namespace) -> None:
+    from apps.agent.pipeline.tools.embedding_tools import embed_media
+
+    result = await embed_media(
+        file_path=args.file_path,
+        min_similarity=args.min_similarity,
+        top_n=args.top_n,
+        run_id=args.run_id,
+    )
+    if args.out:
+        Path(args.out).write_text(json_dumps(result), encoding="utf-8")
+    else:
+        print_json(result)
+
+
+async def _cmd_stage_media(args: argparse.Namespace) -> None:
+    from apps.agent.pipeline.tools.staging_tools import stage_media
+
+    result = await stage_media(
+        file_path=args.file_path,
+        run_id=args.run_id,
+        suffix=args.suffix,
+        preview_path=args.preview_path,
+        preview_suffix=args.preview_suffix,
+    )
+    if args.out:
+        Path(args.out).write_text(json_dumps(result), encoding="utf-8")
+    else:
+        print_json(result)
+
+
+def _cmd_check_duplicates(args: argparse.Namespace) -> None:
+    from apps.agent.pipeline.tools.dedupe_tools import check_duplicates
+
+    similar_payload = read_json_file(args.similar_posters)
+    similar_posters = similar_payload if isinstance(similar_payload, list) else []
+    result = check_duplicates(
+        similar_posters,
+        min_similarity=float(args.min_similarity),
+    )
+    print_json(result)
+
+
+def _cmd_moderate_content(args: argparse.Namespace) -> None:
+    from apps.agent.pipeline.tools.moderation_tools import moderate_content
+
+    vision_payload = read_json_file(args.vision)
+    vision_result = vision_payload if isinstance(vision_payload, dict) else {}
+    result = moderate_content(vision_result)
+    print_json(result)
+
+
+async def _cmd_context_match(args: argparse.Namespace) -> None:
+    from apps.agent.pipeline.tools.context_matcher_tools import match_context_candidates
+
+    context_doc = args.context_doc
+    if args.context_doc_file:
+        context_doc = await asyncio.to_thread(
+            Path(args.context_doc_file).read_text, encoding="utf-8"
+        )
+
+    entity_payload = read_json_file(args.entity)
+    entity = entity_payload if isinstance(entity_payload, dict) else {}
+    candidates_payload = read_json_file(args.candidates)
+    candidates = candidates_payload if isinstance(candidates_payload, list) else []
+
+    result = await match_context_candidates(
+        context_document=context_doc or "",
+        entity=entity,
+        candidates=candidates,
+        poster_id=args.poster_id,
+    )
+    print_json(result)
+
+
+async def _cmd_compile_pulse(args: argparse.Namespace) -> None:
+    from apps.agent.pipeline.tools.compile_tools import compile_pulse
+
+    context_doc = args.context_doc
+    if args.context_doc_file:
+        context_doc = await asyncio.to_thread(
+            Path(args.context_doc_file).read_text, encoding="utf-8"
+        )
+
+    verifier_guidance = args.verifier_guidance
+    if args.verifier_guidance_file:
+        verifier_guidance = await asyncio.to_thread(
+            Path(args.verifier_guidance_file).read_text, encoding="utf-8"
+        )
+
+    result = await compile_pulse(
+        context_document=context_doc or "",
+        verifier_guidance=verifier_guidance,
+        run_id=args.run_id,
+        max_tokens=args.max_tokens,
+    )
+
+    if args.out:
+        Path(args.out).write_text(json_dumps(result), encoding="utf-8")
+    else:
+        print_json(result)
+
+
+async def _cmd_enrich_provider(args: argparse.Namespace) -> None:
+    from apps.agent.pipeline.tools.provider_tools import enrich_entities_with_provider
+
+    provider = str(args.provider or "").strip().lower()
+    if not provider:
+        raise ValueError("provider is required")
+
+    entities_payload = read_json_file(args.entities)
+    user_urls = parse_optional_string_list(args.user_urls) if args.user_urls else None
+
+    result = await enrich_entities_with_provider(
+        provider=provider,
+        entities=entities_payload,
+        region=args.region,
+        location_hint=args.location_hint,
+        user_urls=user_urls,
+        search_context=args.search_context,
+        run_id=args.run_id,
+        force=bool(args.force),
+    )
+
+    if args.out:
+        Path(args.out).write_text(json_dumps(result), encoding="utf-8")
+    else:
+        print_json(result)
+
+
+async def _cmd_get_existing_event_types(args: argparse.Namespace) -> None:
+    from apps.agent.pipeline.tools.event_type_tools import get_existing_event_types
+
+    types = await get_existing_event_types(database_url=args.database_url)
+    print_json(types)
+
+
+async def _cmd_register_event_type(args: argparse.Namespace) -> None:
+    from apps.agent.pipeline.tools.event_type_tools import register_event_type
+
+    result = await register_event_type(
+        event_type=args.event_type,
+        database_url=args.database_url,
+    )
+    print_json(result)
 
 
 async def _cmd_enrich_entities(args: argparse.Namespace) -> None:
@@ -457,6 +914,57 @@ def _cmd_rank_candidates(args: argparse.Namespace) -> None:
     print_json([candidate.model_dump() for candidate in ranked])
 
 
+def _cmd_rank_candidates_batch(args: argparse.Namespace) -> None:
+    from apps.agent.search import SearchCandidate, SearchContext, rank_candidates_batch
+
+    context_payload = read_json_file(args.context)
+    candidates_payload = read_json_file(args.candidates)
+    context = SearchContext.model_validate(context_payload)
+    if not isinstance(candidates_payload, dict):
+        raise ValueError("Candidates payload must be an object with event/ticketing/entity lists")
+
+    event_payload = candidates_payload.get("event")
+    ticketing_payload = candidates_payload.get("ticketing")
+    entity_payload = candidates_payload.get("entity")
+
+    event_candidates = [
+        SearchCandidate.model_validate(item)
+        for item in _normalize_candidate_list(event_payload, candidate_type="event")
+    ]
+    ticketing_candidates = [
+        SearchCandidate.model_validate(item)
+        for item in _normalize_candidate_list(ticketing_payload, candidate_type="ticketing")
+    ]
+    entity_candidates = [
+        SearchCandidate.model_validate(item)
+        for item in _normalize_candidate_list(entity_payload, candidate_type="entity")
+    ]
+
+    result = rank_candidates_batch(
+        event_candidates=event_candidates,
+        ticketing_candidates=ticketing_candidates,
+        entity_candidates=entity_candidates,
+        context=context,
+    )
+
+    ranked = result["ranked"]
+    selected = result["selected"]
+    output = {
+        "ranked": {
+            "event": [candidate.model_dump() for candidate in ranked["event"]],
+            "ticketing": [candidate.model_dump() for candidate in ranked["ticketing"]],
+            "entity": [candidate.model_dump() for candidate in ranked["entity"]],
+        },
+        "selected": {
+            "event": selected["event"].model_dump() if selected["event"] else None,
+            "ticketing": selected["ticketing"].model_dump() if selected["ticketing"] else None,
+            "entities": [candidate.model_dump() for candidate in selected["entities"]],
+        },
+        "selection_notes": result["selection_notes"],
+    }
+    print_json(output)
+
+
 def _parse_candidate_file(path_value: str | None) -> Any | None:
     if not path_value:
         return None
@@ -554,6 +1062,14 @@ def _cmd_build_inputs(args: argparse.Namespace) -> None:
         venue_place_id=None,
     )
     print_json(result.payload)
+
+
+def _cmd_validate_inputs(args: argparse.Namespace) -> None:
+    from apps.agent.pipeline.tools.ingestion_metadata_tools import validate_inputs
+
+    payload = read_json_file(args.payload)
+    result = validate_inputs(payload)
+    print_json(result)
 
 
 def _cmd_vision_prompt(args: argparse.Namespace) -> None:
@@ -738,6 +1254,45 @@ async def main_async(argv: list[str]) -> None:
     if args.cmd == "update-context":
         await _cmd_update_context(args)
         return
+    if args.cmd == "prepare-media":
+        await _cmd_prepare_media(args)
+        return
+    if args.cmd == "embed-media":
+        await _cmd_embed_media(args)
+        return
+    if args.cmd == "stage-media":
+        await _cmd_stage_media(args)
+        return
+    if args.cmd == "check-duplicates":
+        _cmd_check_duplicates(args)
+        return
+    if args.cmd == "validate-urls":
+        _cmd_validate_urls(args)
+        return
+    if args.cmd == "resolve-venue":
+        _cmd_resolve_venue(args)
+        return
+    if args.cmd == "rank-entities":
+        _cmd_rank_entities(args)
+        return
+    if args.cmd == "moderate-content":
+        _cmd_moderate_content(args)
+        return
+    if args.cmd == "context-match":
+        await _cmd_context_match(args)
+        return
+    if args.cmd == "compile-pulse":
+        await _cmd_compile_pulse(args)
+        return
+    if args.cmd == "enrich-provider":
+        await _cmd_enrich_provider(args)
+        return
+    if args.cmd == "get-existing-event-types":
+        await _cmd_get_existing_event_types(args)
+        return
+    if args.cmd == "register-event-type":
+        await _cmd_register_event_type(args)
+        return
     if args.cmd == "enrich-entities":
         await _cmd_enrich_entities(args)
         return
@@ -750,8 +1305,14 @@ async def main_async(argv: list[str]) -> None:
     if args.cmd == "rank-candidates":
         _cmd_rank_candidates(args)
         return
-    if args.cmd == "build-inputs":
+    if args.cmd == "rank-candidates-batch":
+        _cmd_rank_candidates_batch(args)
+        return
+    if args.cmd in {"build-inputs", "assemble-ingestion-metadata"}:
         _cmd_build_inputs(args)
+        return
+    if args.cmd == "validate-inputs":
+        _cmd_validate_inputs(args)
         return
     if args.cmd == "vision-prompt":
         _cmd_vision_prompt(args)

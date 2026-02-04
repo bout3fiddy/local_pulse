@@ -1,5 +1,5 @@
 import { promises as fs } from 'node:fs';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { Agent } from '@mariozechner/pi-agent-core';
 import { getModel } from '@mariozechner/pi-ai';
 import { toolRegistry } from './tools/registry.js';
@@ -138,8 +138,43 @@ async function ensureRunDir(runId: string): Promise<string> {
 }
 
 async function loadSystemPrompt(): Promise<string> {
-  const path = join(repoRoot, 'apps', 'agent', 'prompts', 'agentic_input_instructions.txt');
-  return fs.readFile(path, 'utf-8');
+  const override = process.env.PI_SYSTEM_PROMPT_PATH;
+  if (override) {
+    const resolvedPath = isAbsolute(override)
+      ? override
+      : join(repoRoot, override);
+    return fs.readFile(resolvedPath, 'utf-8');
+  }
+
+  const basePath = join(
+    repoRoot,
+    'apps',
+    'agent',
+    'prompts',
+    'system',
+    'base.txt'
+  );
+  const schemaPath = join(
+    repoRoot,
+    'apps',
+    'agent',
+    'prompts',
+    'system',
+    'prepared_bundle_schema.txt'
+  );
+
+  const [base, schema] = await Promise.all([
+    fs.readFile(basePath, 'utf-8'),
+    fs.readFile(schemaPath, 'utf-8'),
+  ]);
+  const versionMatch = schema.match(/\"schema_version\"\\s*:\\s*\"([^\"]+)\"/);
+  if (!versionMatch) {
+    throw new Error('prepared_bundle_schema.txt is missing schema_version');
+  }
+  const version = versionMatch[1];
+  return base
+    .replaceAll('{{prepared_bundle_schema_version}}', version)
+    .replace('{{prepared_bundle_schema}}', schema);
 }
 
 function normalizeThinking(value: string | undefined | null): string {
@@ -200,7 +235,7 @@ export function classifyToolError(error: unknown): ToolErrorClassification {
   if (errorName === 'SchemaValidationError') {
     return {
       type: 'tool_validation_error',
-      retryable: true,
+      retryable: false,
       message,
       statusCode,
       details: parseJsonPayload(message),
@@ -340,11 +375,20 @@ async function runAgenticInput({
     scrape_urls: [],
     evidence_highlights: [],
   };
-  let latestInputs: unknown = null;
+  const rawOutputToolName = process.env.PI_OUTPUT_TOOL || 'assemble_ingestion_metadata';
+  const outputToolName =
+    rawOutputToolName === 'build_inputs' ? 'assemble_ingestion_metadata' : rawOutputToolName;
+  const outputFilename =
+    process.env.PI_OUTPUT_FILE ||
+    (outputToolName === 'assemble_ingestion_metadata' ? 'inputs.json' : 'outputs.json');
+  let latestOutputs: unknown = null;
   const normalizedPath = join(runDir, 'pi_events.jsonl');
   const logPath = join(runDir, 'pi_log.jsonl');
+  const toolOutputDir = join(runDir, 'tool_outputs');
   let writeChain: Promise<void> = Promise.resolve();
   let logBuffer = '';
+
+  writeChain = writeChain.then(() => fs.mkdir(toolOutputDir, { recursive: true }));
 
   const recordTraceQuery = (candidateType: string | null | undefined, query: string) => {
     const key = candidateType || 'event';
@@ -402,6 +446,13 @@ async function runAgenticInput({
     details: sanitizeValue(classification.details),
   });
 
+  const recordToolOutput = (payload: Record<string, unknown>) => {
+    const outputPath = join(toolOutputDir, `${payload.tool ?? 'tool'}.jsonl`);
+    writeChain = writeChain.then(() =>
+      fs.appendFile(outputPath, `${JSON.stringify(payload)}\n`, 'utf-8')
+    );
+  };
+
   const buildToolErrorPayload = (
     toolName: string,
     classification: ToolErrorClassification,
@@ -416,11 +467,7 @@ async function runAgenticInput({
         ? 'tool_validation_error'
         : 'tool_retry_exhausted'),
     tool: toolName,
-    retryable:
-      retryableOverride ??
-      (classification.type === 'tool_validation_error'
-        ? true
-        : false),
+    retryable: retryableOverride ?? classification.retryable,
     retries,
     max_retries: MAX_TOOL_RETRIES,
     message: classification.message,
@@ -560,7 +607,17 @@ async function runAgenticInput({
 
       const toolResult = await executeToolWithRetry(tool, normalizedInput);
 
-      if (tool.name === 'build_inputs') {
+      const outputPayload = {
+        type: 'tool_output',
+        tool: tool.name,
+        ok: toolResult.ok,
+        retries: toolResult.retries,
+        result: sanitizeValue(toolResult.ok ? toolResult.result : toolResult.error),
+        timestamp: new Date().toISOString(),
+      };
+      recordToolOutput(outputPayload);
+
+      if (tool.name === 'assemble_ingestion_metadata') {
         trace.selected = {
           event: candidateTrace((normalizedInput?.eventCandidate as Candidate) ?? null),
           ticketing: candidateTrace((normalizedInput?.ticketingCandidate as Candidate) ?? null),
@@ -574,9 +631,22 @@ async function runAgenticInput({
           ...(((normalizedInput?.entityCandidates as Candidate[]) || []).map(extractHighlights)),
         ].flat();
         trace.evidence_highlights = highlights.filter(Boolean).slice(0, 6);
-        if (toolResult.ok) {
-          latestInputs = toolResult.result;
-        }
+      }
+
+      if (tool.name === outputToolName && toolResult.ok) {
+        latestOutputs = toolResult.result;
+        const orchestratorPayload = {
+          output_tool: outputToolName,
+          output: sanitizeValue(toolResult.result),
+          timestamp: new Date().toISOString(),
+        };
+        writeChain = writeChain.then(() =>
+          fs.writeFile(
+            join(runDir, 'orchestrator_state.json'),
+            JSON.stringify(orchestratorPayload, null, 2),
+            'utf-8'
+          )
+        );
       }
 
       return formatToolResult(toolResult.ok ? toolResult.result : toolResult.error);
@@ -682,8 +752,23 @@ async function runAgenticInput({
   flushLogBuffer();
   await writeChain;
 
-  if (latestInputs) {
-    await fs.writeFile(join(runDir, 'inputs.json'), JSON.stringify(latestInputs, null, 2), 'utf-8');
+  if (latestOutputs) {
+    await fs.writeFile(
+      join(runDir, outputFilename),
+      JSON.stringify(latestOutputs, null, 2),
+      'utf-8'
+    );
+  } else {
+    status = 'failed';
+    const failurePayload = {
+      status: 'failed',
+      error_message: `Output tool ${outputToolName} was not called.`,
+    };
+    await fs.writeFile(
+      join(runDir, outputFilename),
+      JSON.stringify(failurePayload, null, 2),
+      'utf-8'
+    );
   }
   const hasTrace =
     trace.queries.event.length ||

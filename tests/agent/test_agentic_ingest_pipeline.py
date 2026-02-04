@@ -29,7 +29,11 @@ async def test_run_ingest_uses_prepare_and_apply(monkeypatch: pytest.MonkeyPatch
     async def fake_run_pi_agent(**kwargs: Any) -> PiAgentResult:
         called["pi"] = kwargs
         return PiAgentResult(
-            payload={"user_provided_urls": ["https://example.com"]},
+            payload={
+                "user_provided_urls": ["https://example.com/event"],
+                "ticketing_url": "https://tickets.example.com/event",
+                "location_hint": "Test City",
+            },
             session_id=None,
         )
 
@@ -41,18 +45,19 @@ async def test_run_ingest_uses_prepare_and_apply(monkeypatch: pytest.MonkeyPatch
             "region": None,
         },
     }
+    prepared_summary = {
+        "title": "Test Event",
+        "date": "2026-01-01",
+        "venue_name": "Test Venue",
+        "required_fields_missing": [],
+    }
 
     async def fake_prepare_prepared_bundle(**kwargs: Any) -> PrepareResult:
         called["prepare"] = kwargs
         return PrepareResult(
             status="compiled",
             prepared_bundle=prepared_bundle,
-            prepared_bundle_summary={
-                "title": "Test Event",
-                "date": "2026-01-01",
-                "venue_name": "Test Venue",
-                "required_fields_missing": [],
-            },
+            prepared_bundle_summary=prepared_summary,
             staged_media_path=None,
             duplicate_of=None,
             warnings=[],
@@ -97,8 +102,9 @@ async def test_run_ingest_uses_prepare_and_apply(monkeypatch: pytest.MonkeyPatch
         user_email="test@example.com",
     )
 
-    assert "prepare" in called
     assert "apply" in called
+    assert called["pi"]["output_tool"] == "assemble_ingestion_metadata"
+    assert called["prepare"]["user_provided_urls"] == ["https://example.com/event"]
     assert called["apply"]["publish"] is False
     assert called["apply"]["prepared_bundle"] == prepared_bundle
 
@@ -109,7 +115,7 @@ async def test_run_ingest_uses_prepare_and_apply(monkeypatch: pytest.MonkeyPatch
 
 
 @pytest.mark.asyncio
-async def test_run_ingest_emits_agentic_inputs_started_once(
+async def test_run_ingest_emits_agentic_prepare_started_once(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(url_validator, "_resolve_hostname", lambda _hostname: ["93.184.216.34"])
@@ -122,7 +128,7 @@ async def test_run_ingest_emits_agentic_inputs_started_once(
         run_dir = await ensure_run_dir_async(record.run_id)
         await append_event(run_dir, {"type": "agentic_inputs_started"})
         return PiAgentResult(
-            payload={"user_provided_urls": ["https://example.com"]},
+            payload={"user_provided_urls": ["https://example.com/event"]},
             session_id=None,
         )
 

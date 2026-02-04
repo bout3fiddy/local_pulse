@@ -50,8 +50,11 @@ def _validate_url(value: str) -> str | None:
 def _collect_user_urls(
     event_candidate: SearchCandidate | None,
     entity_candidates: list[SearchCandidate],
+    extra_urls: list[str] | None = None,
 ) -> tuple[list[str], list[str]]:
     urls: list[str] = []
+    if extra_urls:
+        urls.extend(extra_urls)
     if event_candidate:
         urls.append(event_candidate.url)
     for candidate in entity_candidates:
@@ -99,6 +102,10 @@ def _build_extra_context(
         lines.append(f"Tagged: {' '.join(context.tagged_accounts)}")
     if context.instagram_post_url:
         lines.append(f"Post: {context.instagram_post_url}")
+    if context.caption_urls:
+        lines.append(f"Caption URLs: {' '.join(context.caption_urls)}")
+    if context.location_url:
+        lines.append(f"Location URL: {context.location_url}")
     if evidence_highlights:
         lines.append("Highlights: " + " | ".join(evidence_highlights[:4]))
 
@@ -127,7 +134,12 @@ def build_upload_request_payload(
     """Build upload request payload for the static pipeline."""
 
     entities = entity_candidates or []
-    user_urls, invalid_urls = _collect_user_urls(event_candidate, entities)
+    extra_urls: list[str] = []
+    if context.caption_urls:
+        extra_urls.extend(context.caption_urls)
+    if context.location_url:
+        extra_urls.append(context.location_url)
+    user_urls, invalid_urls = _collect_user_urls(event_candidate, entities, extra_urls)
 
     ticketing_url = None
     if ticketing_candidate and ticketing_candidate.url:

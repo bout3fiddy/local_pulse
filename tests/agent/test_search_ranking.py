@@ -1,7 +1,11 @@
 from __future__ import annotations
 
 from apps.agent.search.models import SearchCandidate, SearchContext
-from apps.agent.search.ranking import rank_candidates, score_candidate
+from apps.agent.search.ranking import (
+    rank_candidates,
+    score_candidate,
+    select_best_event_ticketing_pair,
+)
 
 
 def test_rank_candidates_prefers_non_aggregator() -> None:
@@ -99,3 +103,64 @@ def test_search_candidate_evidence_null_fields_default() -> None:
     assert candidate.evidence.confidence == 0.0
     assert candidate.evidence.low_confidence is True
     assert candidate.evidence.notes == []
+
+
+def test_select_best_event_ticketing_pair_prefers_domain_match() -> None:
+    event = SearchCandidate(
+        candidate_type="event",
+        url="https://parallel.am/events/the-sun",
+        title="The Sun",
+        domain="parallel.am",
+    )
+    best_ticket = SearchCandidate(
+        candidate_type="ticketing",
+        url="https://ticketswap.com/event/the-sun",
+        title="The Sun tickets",
+        domain="ticketswap.com",
+        score=0.9,
+    )
+    domain_match = SearchCandidate(
+        candidate_type="ticketing",
+        url="https://parallel.am/tickets/the-sun",
+        title="Tickets - The Sun",
+        domain="parallel.am",
+        score=0.8,
+    )
+
+    _, selected, notes = select_best_event_ticketing_pair(
+        [event],
+        [best_ticket, domain_match],
+    )
+
+    assert selected
+    assert selected.url == domain_match.url
+    assert "ticketing_domain_match" in notes
+
+
+def test_select_best_event_ticketing_pair_prefers_title_overlap() -> None:
+    event = SearchCandidate(
+        candidate_type="event",
+        url="https://example.com/events/summer-fest-2026",
+        title="Summer Fest 2026",
+    )
+    best_ticket = SearchCandidate(
+        candidate_type="ticketing",
+        url="https://tickets.example.com/concert",
+        title="Concert Tickets",
+        score=0.9,
+    )
+    overlap_ticket = SearchCandidate(
+        candidate_type="ticketing",
+        url="https://tickets.example.com/summer-fest-2026",
+        title="Summer Fest 2026 Tickets",
+        score=0.8,
+    )
+
+    _, selected, notes = select_best_event_ticketing_pair(
+        [event],
+        [best_ticket, overlap_ticket],
+    )
+
+    assert selected
+    assert selected.url == overlap_ticket.url
+    assert "ticketing_title_overlap" in notes

@@ -4,7 +4,7 @@ import {
   extractAppIdFromScripts,
   extractInfoApiMedia,
   extractMediaIdFromHtml,
-} from '../ig-info-api';
+} from '../sites/instagram/info-api';
 
 test('extractAppIdFromScripts finds X-IG-App-ID', () => {
   const appId = extractAppIdFromScripts(['foo', '"X-IG-App-ID":"123456"', 'bar']);

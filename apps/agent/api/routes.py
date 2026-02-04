@@ -64,6 +64,8 @@ from apps.agent.pipeline.prepared_bundle import (
     apply_prepared_bundle,
     prepare_prepared_bundle,
 )
+from apps.agent.pipeline.prepared_bundle_schema import PREPARED_BUNDLE_SCHEMA_VERSION
+from apps.agent.prompts.system import build_system_prompt
 from apps.agent.search.overrides import SearchOverrides
 from apps.agent.util.run_artifacts import (
     append_event,
@@ -338,6 +340,9 @@ def _compute_progress(status: RunStatus, events: list[dict[str, Any]] | None) ->
         "agentic_inputs_started": 30,
         "agentic_inputs_ready": 45,
         "agentic_inputs_failed": 35,
+        "agentic_prepare_started": 30,
+        "agentic_prepare_ready": 60,
+        "agentic_prepare_failed": 35,
         "prepare_started": 25,
         "prepare_compiled": 90,
         "prepare_duplicate": 100,
@@ -359,6 +364,95 @@ def _compute_progress(status: RunStatus, events: list[dict[str, Any]] | None) ->
         if event_type in event_progress:
             progress = max(progress, event_progress[event_type])
     return progress
+
+
+def _summarize_prepared_bundle(prepared_bundle: dict[str, Any]) -> dict[str, Any]:
+    artifacts = prepared_bundle.get("artifacts", {}) if isinstance(prepared_bundle, dict) else {}
+    compile_payload = artifacts.get("compile", {}) if isinstance(artifacts, dict) else {}
+    search_blob = compile_payload.get("search_blob") if isinstance(compile_payload, dict) else None
+    checks = prepared_bundle.get("checks", {}) if isinstance(prepared_bundle, dict) else {}
+    required_missing = []
+    if isinstance(checks, dict):
+        required_missing = checks.get("required_fields_missing") or []
+    return {
+        "title": search_blob.get("title") if isinstance(search_blob, dict) else None,
+        "date": search_blob.get("date") if isinstance(search_blob, dict) else None,
+        "venue_name": search_blob.get("venue_name") if isinstance(search_blob, dict) else None,
+        "required_fields_missing": required_missing,
+    }
+
+
+def _coerce_orchestrated_prepare_result(
+    payload: dict[str, Any],
+) -> PrepareResult:
+    prepared_bundle = payload.get("prepared_bundle")
+    if not isinstance(prepared_bundle, dict):
+        warnings = payload.get("warnings")
+        if not isinstance(warnings, list):
+            warnings = []
+        status = payload.get("status")
+        if not isinstance(status, str):
+            status = "failed"
+        error_message = payload.get("error_message")
+        if not isinstance(error_message, str):
+            error_message = payload.get("error")
+        if not isinstance(error_message, str):
+            error_message = "Prepared bundle missing from orchestrator output"
+        if payload.get("schema_version"):
+            prepared_bundle = payload
+        else:
+            return PrepareResult(
+                status=status,
+                prepared_bundle=None,
+                prepared_bundle_summary=None,
+                staged_media_path=None,
+                duplicate_of=None,
+                warnings=warnings,
+                error_message=error_message,
+            )
+
+    if prepared_bundle.get("schema_version") != PREPARED_BUNDLE_SCHEMA_VERSION:
+        return PrepareResult(
+            status="failed",
+            prepared_bundle=None,
+            prepared_bundle_summary=None,
+            staged_media_path=None,
+            duplicate_of=None,
+            warnings=[],
+            error_message="Unsupported prepared bundle schema version",
+        )
+
+    summary = payload.get("prepared_bundle_summary")
+    if not isinstance(summary, dict):
+        summary = _summarize_prepared_bundle(prepared_bundle)
+
+    warnings = payload.get("warnings")
+    if not isinstance(warnings, list):
+        warnings = []
+
+    status = payload.get("status")
+    if not isinstance(status, str):
+        status = "compiled"
+
+    duplicate_of = payload.get("duplicate_of")
+    if not isinstance(duplicate_of, dict):
+        duplicate_of = None
+
+    error_message = payload.get("error_message")
+    if not isinstance(error_message, str):
+        error_message = payload.get("error")
+    if not isinstance(error_message, str):
+        error_message = None
+
+    return PrepareResult(
+        status=status,
+        prepared_bundle=prepared_bundle,
+        prepared_bundle_summary=summary,
+        staged_media_path=None,
+        duplicate_of=duplicate_of,
+        warnings=warnings,
+        error_message=error_message,
+    )
 
 
 def _build_frontend_url(path: str) -> str:
@@ -828,49 +922,85 @@ async def _run_ingest(
             except Exception as exc:
                 logger.warning("Failed to set draft processing status: %s", exc)
 
+        if mode != "agentic":
+            await _fail_run(
+                "Only agentic mode is supported",
+                event_type="prepare_failed",
+                payload={"mode": mode},
+            )
+            return
+
         agentic_payload: dict[str, Any] = {}
         pre_input_outputs: dict[str, Any] | None = None
-        if mode == "agentic":
-            try:
-                (
-                    agentic_file_bytes,
-                    agentic_filename,
-                    agentic_content_type,
-                ) = await _prepare_pi_agent_media(
-                    file_bytes=file_bytes,
-                    filename=filename,
-                    content_type=content_type,
-                    media_type=media_type,
-                )
-                agentic_result = await run_pi_agent(
-                    run_id=run_id,
-                    file_bytes=agentic_file_bytes,
-                    filename=agentic_filename,
-                    content_type=agentic_content_type,
-                    metadata=metadata,
-                    user_provided_urls=user_provided_urls,
-                    location_hint=location_hint,
-                    venue_place_id=venue_place_id,
-                    extra_context=extra_context,
-                    ticketing_url=ticketing_url,
-                    overrides=overrides,
-                )
-                agentic_payload = agentic_result.payload
-                pre_input_outputs = agentic_payload
-                if agentic_result.session_id:
-                    await registry.update(run_id, session_id=agentic_result.session_id)
-                await append_event(run_dir, {"type": "agentic_inputs_ready"})
-            except Exception as exc:
-                error_message = f"Agentic input generation failed: {exc}"
-                logger.warning(error_message)
-                await _fail_run(error_message, event_type="agentic_inputs_failed")
-                return
+        try:
+            (
+                agentic_file_bytes,
+                agentic_filename,
+                agentic_content_type,
+            ) = await _prepare_pi_agent_media(
+                file_bytes=file_bytes,
+                filename=filename,
+                content_type=content_type,
+                media_type=media_type,
+            )
+            system_prompt = build_system_prompt()
+            orchestrator_result = await run_pi_agent(
+                run_id=run_id,
+                file_bytes=agentic_file_bytes,
+                filename=agentic_filename,
+                content_type=agentic_content_type,
+                metadata=metadata,
+                user_provided_urls=user_provided_urls,
+                location_hint=location_hint,
+                venue_place_id=venue_place_id,
+                extra_context=extra_context,
+                ticketing_url=ticketing_url,
+                overrides=overrides,
+                output_tool="assemble_ingestion_metadata",
+                output_file="inputs.json",
+                system_prompt=system_prompt,
+                start_event_type="agentic_inputs_started",
+            )
+            agentic_payload = orchestrator_result.payload
+            pre_input_outputs = {"agentic_inputs": agentic_payload}
+            if orchestrator_result.session_id:
+                await registry.update(run_id, session_id=orchestrator_result.session_id)
+            await append_event(run_dir, {"type": "agentic_inputs_ready"})
+        except Exception as exc:
+            error_message = f"Agentic input generation failed: {exc}"
+            logger.warning(error_message)
+            await _fail_run(error_message, event_type="agentic_inputs_failed")
+            return
 
-        final_user_urls = user_provided_urls or agentic_payload.get("user_provided_urls")
-        final_ticketing_url = ticketing_url or agentic_payload.get("ticketing_url")
-        final_location_hint = location_hint or agentic_payload.get("location_hint")
-        final_venue_place_id = venue_place_id or agentic_payload.get("venue_place_id")
-        final_extra_context = extra_context or agentic_payload.get("extra_context")
+        def _prefer_agentic(agentic_value: Any, user_value: Any) -> Any:
+            if agentic_value is None:
+                return user_value
+            if isinstance(agentic_value, str):
+                return agentic_value.strip() or user_value
+            if isinstance(agentic_value, list):
+                return agentic_value or user_value
+            return agentic_value
+
+        final_user_urls = _prefer_agentic(
+            agentic_payload.get("user_provided_urls"),
+            user_provided_urls,
+        )
+        final_ticketing_url = _prefer_agentic(
+            agentic_payload.get("ticketing_url"),
+            ticketing_url,
+        )
+        final_location_hint = _prefer_agentic(
+            agentic_payload.get("location_hint"),
+            location_hint,
+        )
+        final_venue_place_id = _prefer_agentic(
+            agentic_payload.get("venue_place_id"),
+            venue_place_id,
+        )
+        final_extra_context = _prefer_agentic(
+            agentic_payload.get("extra_context"),
+            extra_context,
+        )
 
         upload_payload = {
             "user_provided_urls": final_user_urls,
@@ -1000,6 +1130,7 @@ async def _run_ingest(
             },
             artifact_kind="apply_result",
         )
+        return
     except Exception as exc:
         error_message = f"Ingest run failed: {exc}"
         logger.exception("Unhandled ingest failure", exc_info=exc)
@@ -1193,7 +1324,7 @@ async def prepare(
         key=_user_email,
         is_admin=_is_admin_user_email(_user_email),
     )
-    urls, initial_invalid_urls = _filter_valid_urls(_parse_urls(user_provided_urls))
+    urls, _ = _filter_valid_urls(_parse_urls(user_provided_urls))
     metadata_payload = _parse_metadata(metadata)
     overrides = _parse_search_overrides(search_overrides)
     pre_input_payload = _parse_json_object(pre_input, field_name="pre_input")
@@ -1236,10 +1367,23 @@ async def prepare(
     await registry.update(run_id, status="processing")
     await append_event(run_dir, {"type": "prepare_started"})
 
-    agentic_payload: dict[str, Any] = pre_input_payload or {}
-    pre_input_outputs: dict[str, Any] | None = pre_input_payload
-    if mode == "agentic" and pre_input_payload is None:
-        try:
+    if mode != "agentic":
+        raise HTTPException(status_code=400, detail="Only agentic mode is supported")
+
+    agentic_payload: dict[str, Any] = {}
+    pre_input_outputs: dict[str, Any] | None = None
+    try:
+        if pre_input_payload:
+            agentic_payload = pre_input_payload
+            pre_input_outputs = {"agentic_inputs": agentic_payload}
+            await write_artifact(
+                run_dir,
+                "inputs.json",
+                agentic_payload,
+                artifact_kind="inputs",
+            )
+            await append_event(run_dir, {"type": "agentic_inputs_ready"})
+        else:
             media_type = _infer_media_type(file)
             (
                 agentic_file_bytes,
@@ -1251,7 +1395,8 @@ async def prepare(
                 content_type=content_type,
                 media_type=media_type,
             )
-            agentic_result = await run_pi_agent(
+            system_prompt = build_system_prompt()
+            orchestrator_result = await run_pi_agent(
                 run_id=run_id,
                 file_bytes=agentic_file_bytes,
                 filename=agentic_filename,
@@ -1263,52 +1408,100 @@ async def prepare(
                 extra_context=extra_context,
                 ticketing_url=ticketing_url,
                 overrides=overrides,
+                output_tool="assemble_ingestion_metadata",
+                output_file="inputs.json",
+                system_prompt=system_prompt,
+                start_event_type="agentic_inputs_started",
             )
-            agentic_payload = agentic_result.payload
-            pre_input_outputs = agentic_payload
-            if agentic_result.session_id:
-                await registry.update(run_id, session_id=agentic_result.session_id)
+            agentic_payload = orchestrator_result.payload
+            pre_input_outputs = {"agentic_inputs": agentic_payload}
+            if orchestrator_result.session_id:
+                await registry.update(run_id, session_id=orchestrator_result.session_id)
             await append_event(run_dir, {"type": "agentic_inputs_ready"})
-        except Exception as exc:
-            error_message = f"Agentic input generation failed: {exc}"
-            await registry.update(run_id, status="failed", error_message=error_message)
-            await append_event(
-                run_dir,
-                {"type": "agentic_inputs_failed", "payload": {"error": error_message}},
-            )
-            await append_event(
-                run_dir, {"type": "prepare_failed", "payload": {"error": error_message}}
-            )
-            return PrepareResponse(
-                run_id=run_id,
-                status="failed",
-                duplicate_of=None,
-                prepared_bundle=None,
-                prepared_bundle_summary=None,
-                staged_media_path=None,
-                warnings=[],
-                error_message=error_message,
-            )
+    except Exception as exc:
+        error_message = f"Agentic input generation failed: {exc}"
+        await registry.update(run_id, status="failed", error_message=error_message)
+        await append_event(
+            run_dir,
+            {"type": "agentic_inputs_failed", "payload": {"error": error_message}},
+        )
+        await append_event(run_dir, {"type": "prepare_failed", "payload": {"error": error_message}})
+        return PrepareResponse(
+            run_id=run_id,
+            status="failed",
+            duplicate_of=None,
+            prepared_bundle=None,
+            prepared_bundle_summary=None,
+            staged_media_path=None,
+            warnings=[],
+            error_message=error_message,
+        )
 
-    final_user_urls = urls or agentic_payload.get("user_provided_urls")
-    final_ticketing_url = ticketing_url or agentic_payload.get("ticketing_url")
-    final_location_hint = location_hint or agentic_payload.get("location_hint")
-    final_venue_place_id = venue_place_id or agentic_payload.get("venue_place_id")
-    final_extra_context = extra_context or agentic_payload.get("extra_context")
+    def _prefer_agentic(agentic_value: Any, user_value: Any) -> Any:
+        if agentic_value is None:
+            return user_value
+        if isinstance(agentic_value, str):
+            return agentic_value.strip() or user_value
+        if isinstance(agentic_value, list):
+            return agentic_value or user_value
+        return agentic_value
+
+    final_user_urls = _prefer_agentic(
+        agentic_payload.get("user_provided_urls"),
+        urls,
+    )
+    final_ticketing_url = _prefer_agentic(
+        agentic_payload.get("ticketing_url"),
+        ticketing_url,
+    )
+    final_location_hint = _prefer_agentic(
+        agentic_payload.get("location_hint"),
+        location_hint,
+    )
+    final_venue_place_id = _prefer_agentic(
+        agentic_payload.get("venue_place_id"),
+        venue_place_id,
+    )
+    final_extra_context = _prefer_agentic(
+        agentic_payload.get("extra_context"),
+        extra_context,
+    )
+
+    upload_payload = {
+        "user_provided_urls": final_user_urls,
+        "location_hint": final_location_hint,
+        "venue_place_id": final_venue_place_id,
+        "extra_context": final_extra_context,
+        "ticketing_url": final_ticketing_url,
+    }
+    validation_errors = _validate_upload_payload(upload_payload)
+    if validation_errors:
+        error_message = "Invalid upload fields"
+        await registry.update(run_id, status="failed", error_message=error_message)
+        await append_event(
+            run_dir,
+            {"type": "prepare_failed", "payload": {"errors": validation_errors}},
+        )
+        return PrepareResponse(
+            run_id=run_id,
+            status="failed",
+            duplicate_of=None,
+            prepared_bundle=None,
+            prepared_bundle_summary=None,
+            staged_media_path=None,
+            warnings=[],
+            error_message=error_message,
+        )
 
     valid_urls, invalid_urls = _filter_valid_urls(final_user_urls)
     ticketing_validated, invalid_ticketing = _parse_optional_url(final_ticketing_url)
 
     warnings: list[str] = []
-    all_invalid_urls = list({*(invalid_urls or []), *(initial_invalid_urls or [])})
-    if all_invalid_urls:
-        warnings.append(f"Filtered invalid URLs: {', '.join(all_invalid_urls)}")
+    if invalid_urls:
+        warnings.append(f"Filtered invalid URLs: {', '.join(invalid_urls)}")
         await append_event(
             run_dir,
-            {
-                "type": "input_url_validation_failed",
-                "payload": {"invalid_urls": all_invalid_urls},
-            },
+            {"type": "input_url_validation_failed", "payload": {"invalid_urls": invalid_urls}},
         )
     if invalid_ticketing:
         warnings.append(f"Filtered invalid ticketing URL: {invalid_ticketing}")
@@ -1335,19 +1528,26 @@ async def prepare(
         pre_input_outputs=pre_input_outputs,
         budgets=budgets_payload,
         scraper_mode=resolved_scraper_mode,
-        enrichment_providers=set(providers_list or []) if providers_list else None,
+        enrichment_providers=set(providers_list) if providers_list else None,
         force_prepare=force_prepare,
         db_pool=db_pool,
     )
 
     warnings.extend(result.warnings)
-
-    status = (
-        result.status
-        if result.status in {"compiled", "duplicate", "failed", "rejected"}
-        else "failed"
-    )
-    await registry.update(run_id, status=status, error_message=result.error_message)
+    if result.status == "compiled" and result.prepared_bundle is None:
+        error_message = "Prepared bundle missing"
+        await registry.update(run_id, status="failed", error_message=error_message)
+        await append_event(run_dir, {"type": "prepare_failed", "payload": {"error": error_message}})
+        return PrepareResponse(
+            run_id=run_id,
+            status="failed",
+            duplicate_of=None,
+            prepared_bundle=None,
+            prepared_bundle_summary=None,
+            staged_media_path=None,
+            warnings=warnings,
+            error_message=error_message,
+        )
 
     if result.prepared_bundle is not None:
         await write_artifact(
@@ -1364,13 +1564,9 @@ async def prepare(
             artifact_kind="prepared_bundle_summary",
         )
 
-    event_type = {
-        "compiled": "prepare_compiled",
-        "duplicate": "prepare_duplicate",
-        "rejected": "prepare_rejected",
-        "failed": "prepare_failed",
-    }.get(status, "prepare_failed")
-    await append_event(run_dir, {"type": event_type})
+    status, event_type, payload = _build_prepare_event_payload(result, warnings)
+    await append_event(run_dir, {"type": event_type, "payload": payload})
+    await registry.update(run_id, status=status, error_message=result.error_message)
 
     return PrepareResponse(
         run_id=run_id,

@@ -2,8 +2,11 @@ import {
   extractAppIdFromScripts,
   extractInfoApiMedia,
   extractMediaIdFromHtml,
-} from './ig-info-api';
-import { normalizePostUrl, selectMediaPayload } from './media-selection';
+  extractInstagramMetadata,
+  normalizePostUrl,
+  selectMediaPayload,
+  type InstagramMetadata,
+} from './sites/instagram';
 import { decodeScriptUrl, extractPosterFilename, findVideoUrlInHtml } from './url-utils';
 
 type IngestResponse = {
@@ -21,19 +24,6 @@ type MediaPayload = {
   fallbackMediaUrl?: string | null;
 };
 
-type Metadata = {
-  post_url: string | null;
-  post_id: string | null;
-  account_handle: string | null;
-  account_url: string | null;
-  timestamp_iso: string | null;
-  location_name: string | null;
-  location_url: string | null;
-  caption_text: string | null;
-  hashtags: string[] | null;
-  mentions: string[] | null;
-  tagged_accounts: string[] | null;
-};
 
 const OVERLAY_CLASS = 'lp-overlay-root';
 const BUTTON_CLASS = 'lp-overlay-button';
@@ -136,7 +126,10 @@ function storeDomSnapshot(snapshot: Record<string, unknown>): Promise<void> {
   });
 }
 
-async function recordDomSnapshot(article: HTMLElement, metadata: Metadata | null): Promise<void> {
+async function recordDomSnapshot(
+  article: HTMLElement,
+  metadata: InstagramMetadata | null
+): Promise<void> {
   const enabled = (await loadDebugSettings()).debugDomSnapshot;
   if (!enabled) return;
   const snapshot = {
@@ -780,130 +773,6 @@ function getOverlayContainer(element: MediaElement, article: HTMLElement): HTMLE
   return container;
 }
 
-function extractPostUrl(article: HTMLElement): string | null {
-  const links = Array.from(
-    article.querySelectorAll('a[href*="/p/"], a[href*="/reel/"]')
-  ) as HTMLAnchorElement[];
-  for (const link of links) {
-    const normalized = normalizePostUrl(link.href);
-    if (normalized) return normalized;
-  }
-  return null;
-}
-
-function extractPostId(postUrl: string | null): string | null {
-  if (!postUrl) return null;
-  try {
-    const url = new URL(postUrl);
-    const parts = url.pathname.split('/').filter(Boolean);
-    return parts.length >= 2 ? parts[1] : null;
-  } catch {
-    return null;
-  }
-}
-
-function extractAccount(article: HTMLElement): { handle: string | null; url: string | null } {
-  const header = article.querySelector('header');
-  if (!header) return { handle: null, url: null };
-  const link = Array.from(header.querySelectorAll('a')).find((anchor) => {
-    if (!anchor.href) return false;
-    const href = anchor.getAttribute('href') || '';
-    return href.startsWith('/') && !href.includes('/p/') && !href.includes('/reel/');
-  }) as HTMLAnchorElement | undefined;
-  if (!link) return { handle: null, url: null };
-  const url = link.href;
-  const handle = link.getAttribute('href')?.split('/').filter(Boolean)[0] || null;
-  return { handle, url };
-}
-
-function expandCaption(article: HTMLElement): void {
-  const moreButtons = Array.from(article.querySelectorAll('button, span'));
-  const target = moreButtons.find((el) => {
-    const text = el.textContent?.trim().toLowerCase();
-    return text === 'more' || text === 'see more';
-  });
-  if (target) {
-    (target as HTMLElement).click();
-  }
-}
-
-function extractCaption(article: HTMLElement): string | null {
-  const commentList = article.querySelector('ul');
-  if (!commentList) return null;
-  const firstItem = commentList.querySelector('li');
-  if (!firstItem) return null;
-  const captionSpan = firstItem.querySelector('span[dir="auto"]');
-  const text = captionSpan?.textContent?.trim();
-  return text || null;
-}
-
-function extractHashtags(text: string | null): string[] | null {
-  if (!text) return null;
-  const tags = Array.from(text.matchAll(/#([\p{L}\p{N}_]+)/gu)).map((match) => match[1]);
-  return tags.length ? Array.from(new Set(tags)) : null;
-}
-
-function extractMentions(text: string | null): string[] | null {
-  if (!text) return null;
-  const tags = Array.from(text.matchAll(/@([\p{L}\p{N}._]+)/gu)).map((match) => match[1]);
-  return tags.length ? Array.from(new Set(tags)) : null;
-}
-
-async function extractTaggedAccounts(
-  article: HTMLElement,
-  accountHandle: string | null
-): Promise<string[] | null> {
-  const tagButton = Array.from(article.querySelectorAll('button')).find((button) => {
-    const label = button.getAttribute('aria-label') || '';
-    return label.toLowerCase().includes('tag');
-  });
-  if (tagButton) {
-    try {
-      (tagButton as HTMLElement).click();
-      await new Promise((resolve) => setTimeout(resolve, 250));
-    } catch {
-      // Ignore tag toggle failures.
-    }
-  }
-  const tagLinks = Array.from(article.querySelectorAll('a'))
-    .map((anchor) => anchor.getAttribute('href') || '')
-    .filter((href) => href.startsWith('/') && href.split('/').filter(Boolean).length === 1);
-  const tags = tagLinks
-    .map((href) => href.replace(/\//g, ''))
-    .filter(Boolean)
-    .filter((tag) => (accountHandle ? tag.toLowerCase() !== accountHandle.toLowerCase() : true));
-  return tags.length ? Array.from(new Set(tags)) : null;
-}
-
-async function extractMetadata(article: HTMLElement): Promise<Metadata> {
-  expandCaption(article);
-  const postUrl = extractPostUrl(article);
-  const postId = extractPostId(postUrl);
-  const { handle, url } = extractAccount(article);
-  const timeEl = article.querySelector('time');
-  const timestampIso = timeEl?.getAttribute('datetime') || null;
-  const locationLink = article.querySelector('a[href*="/locations/"]') as HTMLAnchorElement | null;
-  const locationName = locationLink?.textContent?.trim() || null;
-  const locationUrl = locationLink?.href || null;
-  const captionText = extractCaption(article);
-  const hashtags = extractHashtags(captionText);
-  const mentions = extractMentions(captionText);
-  const taggedAccounts = await extractTaggedAccounts(article, handle);
-
-  return {
-    post_url: postUrl,
-    post_id: postId,
-    account_handle: handle,
-    account_url: url,
-    timestamp_iso: timestampIso,
-    location_name: locationName,
-    location_url: locationUrl,
-    caption_text: captionText,
-    hashtags,
-    mentions,
-    tagged_accounts: taggedAccounts,
-  };
-}
 
 async function fetchMediaPayload(
   article: HTMLElement,
@@ -1021,7 +890,7 @@ async function handleIngest(
     button.disabled = true;
   }
   try {
-    const metadata = await extractMetadata(article);
+    const metadata = await extractInstagramMetadata(article);
     await recordDomSnapshot(article, metadata);
     const mediaEl = findPrimaryMedia(article);
     const mediaPayload = await fetchMediaPayload(
@@ -1134,7 +1003,7 @@ async function collectDiagnosticCandidates(
 }
 
 async function diagnoseMediaFetch(
-  metadata: Metadata | null,
+  metadata: InstagramMetadata | null,
   mediaPayload: MediaPayload
 ): Promise<void> {
   const candidates = await collectDiagnosticCandidates(

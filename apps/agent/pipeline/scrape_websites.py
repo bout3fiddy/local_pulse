@@ -3,12 +3,18 @@ from __future__ import annotations
 import asyncio
 import logging
 from typing import Any
+from urllib.parse import urlparse
 
 from bs4 import BeautifulSoup
 
+from apps.agent.pipeline.pi_text_client import PiTextClient
 from apps.agent.search import exa_get_contents
 from apps.agent.settings import get_agentic_settings
-from apps.pipeline.enrichment.scrapers.website_scraper import ScrapeBatchResult
+from apps.pipeline.enrichment.config import load_config
+from apps.pipeline.enrichment.scrapers.website_scraper import (
+    ScrapeBatchResult,
+    scrape_and_synthesize_websites,
+)
 from apps.pipeline.enrichment.scrapers.website_scraper_extract import (
     StructuredExtraction,
     StructuredPageContent,
@@ -21,6 +27,21 @@ from apps.shared.constants import WEBSITE_SCRAPER_MAX_PARAGRAPH_CHARS
 from apps.shared.url_validator import URLValidationError, async_safe_fetch
 
 logger = logging.getLogger(__name__)
+
+SOCIAL_DOMAIN_SUFFIXES = {
+    "facebook.com",
+    "fb.com",
+    "instagram.com",
+    "linkedin.com",
+    "pinterest.com",
+    "snapchat.com",
+    "threads.net",
+    "tiktok.com",
+    "twitter.com",
+    "x.com",
+    "youtube.com",
+    "youtu.be",
+}
 
 
 def _normalize_urls(urls: list[str]) -> list[str]:
@@ -38,6 +59,30 @@ def _normalize_urls(urls: list[str]) -> list[str]:
         seen.add(key)
         unique.append(stripped)
     return unique
+
+
+def _is_social_url(url: str) -> bool:
+    try:
+        hostname = urlparse(url).hostname or ""
+    except ValueError:
+        return False
+    hostname = hostname.lower()
+    if not hostname:
+        return False
+    return any(
+        hostname == suffix or hostname.endswith(f".{suffix}") for suffix in SOCIAL_DOMAIN_SUFFIXES
+    )
+
+
+def _filter_social_urls(urls: list[str]) -> tuple[list[str], list[str]]:
+    allowed: list[str] = []
+    blocked: list[str] = []
+    for url in urls:
+        if _is_social_url(url):
+            blocked.append(url)
+        else:
+            allowed.append(url)
+    return allowed, blocked
 
 
 def _extract_minimal_text(html_content: bytes) -> str | None:
@@ -174,6 +219,32 @@ async def _scrape_with_exa(
     )
 
 
+async def _scrape_with_llm(
+    urls: list[str],
+    *,
+    poster_text: str | None,
+    run_id: str | None,
+    stage: str | None,
+) -> ScrapeBatchResult | None:
+    config = load_config()
+    try:
+        text_client = PiTextClient(settings=get_agentic_settings())
+        return await scrape_and_synthesize_websites(
+            urls=urls,
+            api_key=None,
+            model=config.scraper_model or config.text_model,
+            max_tokens=config.scraper_max_tokens,
+            poster_id=None,
+            run_id=run_id,
+            stage=stage,
+            poster_text=poster_text,
+            text_client=text_client,
+        )
+    except Exception as exc:
+        logger.warning("LLM scrape failed: %s", exc)
+        return None
+
+
 async def scrape_websites(
     urls: list[str],
     *,
@@ -181,10 +252,10 @@ async def scrape_websites(
     poster_id: str | None = None,
     run_id: str | None = None,
     stage: str | None = None,
+    mode: str | None = None,
 ) -> dict[str, Any]:
     _ = poster_id
-    _ = run_id
-    _ = stage
+    requested_mode = (mode or "").strip().lower() or "exa"
     normalized = _normalize_urls(urls)
     if not normalized:
         result = ScrapeBatchResult(summary="", structured_content="", urls=[], used_llm=False)
@@ -194,11 +265,48 @@ async def scrape_websites(
             "urls": result.urls,
             "used_llm": result.used_llm,
         }
+    filtered, blocked = _filter_social_urls(normalized)
+    if blocked:
+        logger.info("Skipping social URLs for scraping: %s", ", ".join(blocked))
+    if not filtered:
+        result = ScrapeBatchResult(summary="", structured_content="", urls=[], used_llm=False)
+        return {
+            "summary": result.summary,
+            "structured_content": result.structured_content,
+            "urls": result.urls,
+            "used_llm": result.used_llm,
+        }
 
-    result = await _scrape_with_exa(normalized, poster_text=poster_text)
-    if not result:
-        logger.info("Exa contents unavailable; using structured-only scrape.")
-        result = await _scrape_structured_only(normalized)
+    result: ScrapeBatchResult | None = None
+    if requested_mode == "llm":
+        result = await _scrape_with_llm(
+            filtered,
+            poster_text=poster_text,
+            run_id=run_id,
+            stage=stage,
+        )
+        if not result:
+            logger.info("LLM scrape unavailable; using structured-only scrape.")
+            result = await _scrape_structured_only(filtered)
+    elif requested_mode == "structured":
+        result = await _scrape_structured_only(filtered)
+    elif requested_mode == "hybrid":
+        result = await _scrape_with_exa(filtered, poster_text=poster_text)
+        if not result:
+            result = await _scrape_with_llm(
+                filtered,
+                poster_text=poster_text,
+                run_id=run_id,
+                stage=stage,
+            )
+        if not result:
+            logger.info("Hybrid scrape fallback; using structured-only scrape.")
+            result = await _scrape_structured_only(filtered)
+    else:
+        result = await _scrape_with_exa(filtered, poster_text=poster_text)
+        if not result:
+            logger.info("Exa contents unavailable; using structured-only scrape.")
+            result = await _scrape_structured_only(filtered)
 
     return {
         "summary": result.summary,

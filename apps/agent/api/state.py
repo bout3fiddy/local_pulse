@@ -19,8 +19,11 @@ _db_pool: DatabasePool | None = None
 _db_lock = asyncio.Lock()
 
 
-def _resolve_settings() -> AgenticGatewaySettings:
+def _resolve_settings(*, refresh: bool = False) -> AgenticGatewaySettings:
     global _settings
+    if refresh:
+        _settings = None
+        get_agentic_settings.cache_clear()
     if _settings is None:
         _settings = get_agentic_settings()
     return _settings
@@ -33,7 +36,7 @@ def get_run_registry() -> RunRegistry:
 def get_ingest_rate_limiter() -> RateLimiter:
     global _ingest_rate_limiter
     if _ingest_rate_limiter is None:
-        settings = _resolve_settings()
+        settings = _resolve_settings(refresh=True)
         _ingest_rate_limiter = RateLimiter(
             limit=settings.ingest_rate_limit_per_minute,
             window_seconds=60,
@@ -44,7 +47,7 @@ def get_ingest_rate_limiter() -> RateLimiter:
 def get_status_rate_limiter() -> RateLimiter:
     global _status_rate_limiter
     if _status_rate_limiter is None:
-        settings = _resolve_settings()
+        settings = _resolve_settings(refresh=True)
         _status_rate_limiter = RateLimiter(
             limit=settings.status_rate_limit_per_minute,
             window_seconds=60,

@@ -36,6 +36,8 @@ class RankingWeights:
 
 
 DEFAULT_WEIGHTS = RankingWeights()
+DEFAULT_PAIR_SCORE_GAP = 0.15
+DEFAULT_MIN_TITLE_OVERLAP = 0.2
 
 
 def _normalize(text: str | None) -> str:
@@ -69,6 +71,23 @@ def _matches(needle: str | None, haystack: str) -> bool:
 
 def _match_any(values: list[str], haystack: str) -> bool:
     return any(_matches(value, haystack) for value in values)
+
+
+def _tokenize(text: str | None) -> set[str]:
+    if not text:
+        return set()
+    normalized = _normalize(text)
+    if not normalized:
+        return set()
+    return set(normalized.split())
+
+
+def _overlap_score(left: set[str], right: set[str]) -> float:
+    if not left or not right:
+        return 0.0
+    overlap = left & right
+    union = left | right
+    return len(overlap) / max(1, len(union))
 
 
 def _score_domain(
@@ -174,6 +193,104 @@ def rank_candidates(
     return scored[:limit]
 
 
+def select_best_event_ticketing_pair(
+    event_candidates: list[SearchCandidate],
+    ticketing_candidates: list[SearchCandidate],
+    *,
+    max_score_gap: float = DEFAULT_PAIR_SCORE_GAP,
+    min_title_overlap: float = DEFAULT_MIN_TITLE_OVERLAP,
+) -> tuple[SearchCandidate | None, SearchCandidate | None, list[str]]:
+    if not event_candidates:
+        return None, ticketing_candidates[0] if ticketing_candidates else None, []
+
+    event = event_candidates[0]
+    if not ticketing_candidates:
+        return event, None, []
+
+    best = ticketing_candidates[0]
+    best_score = best.score
+    notes: list[str] = []
+
+    if event.domain:
+        domain_match = next(
+            (candidate for candidate in ticketing_candidates if candidate.domain == event.domain),
+            None,
+        )
+        if (
+            domain_match
+            and domain_match is not best
+            and domain_match.score >= best_score - max_score_gap
+        ):
+            notes.append("ticketing_domain_match")
+            return event, domain_match, notes
+
+    event_tokens = _tokenize(event.title)
+    if event_tokens:
+        best_overlap = 0.0
+        overlap_candidate: SearchCandidate | None = None
+        for candidate in ticketing_candidates:
+            overlap = _overlap_score(event_tokens, _tokenize(candidate.title))
+            if overlap > best_overlap:
+                best_overlap = overlap
+                overlap_candidate = candidate
+        if (
+            overlap_candidate
+            and overlap_candidate is not best
+            and best_overlap >= min_title_overlap
+            and overlap_candidate.score >= best_score - max_score_gap
+        ):
+            notes.append("ticketing_title_overlap")
+            return event, overlap_candidate, notes
+
+    return event, best, notes
+
+
+def rank_candidates_batch(
+    *,
+    event_candidates: list[SearchCandidate],
+    ticketing_candidates: list[SearchCandidate],
+    entity_candidates: list[SearchCandidate],
+    context: SearchContext,
+    limit: int = DEFAULT_MAX_CANDIDATES,
+) -> dict[str, object]:
+    ranked_event = rank_candidates(
+        event_candidates,
+        context,
+        candidate_type="event",
+        limit=limit,
+    )
+    ranked_ticketing = rank_candidates(
+        ticketing_candidates,
+        context,
+        candidate_type="ticketing",
+        limit=limit,
+    )
+    ranked_entity = rank_candidates(
+        entity_candidates,
+        context,
+        candidate_type="entity",
+        limit=limit,
+    )
+    selected_event, selected_ticketing, notes = select_best_event_ticketing_pair(
+        ranked_event,
+        ranked_ticketing,
+    )
+    selected_entities = ranked_entity[:3]
+    return {
+        "ranked": {
+            "event": ranked_event,
+            "ticketing": ranked_ticketing,
+            "entity": ranked_entity,
+        },
+        "selected": {
+            "event": selected_event,
+            "ticketing": selected_ticketing,
+            "entities": selected_entities,
+        },
+        "selection_notes": notes,
+    }
+
+
 def candidates_from_exa(
     results: list[ExaSearchResult], candidate_type: CandidateType
 ) -> list[SearchCandidate]:
@@ -200,5 +317,7 @@ __all__ = [
     "RankingWeights",
     "candidates_from_exa",
     "rank_candidates",
+    "rank_candidates_batch",
     "score_candidate",
+    "select_best_event_ticketing_pair",
 ]

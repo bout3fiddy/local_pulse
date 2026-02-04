@@ -10,7 +10,6 @@ from apps.agent.pipeline.prepared_bundle import (
     _provider_names,
     _resolve_primary_image_source,
     _validate_media_items,
-    _validate_script_url_provenance,
     _validated_staged_media_path,
     apply_prepared_bundle,
 )
@@ -207,57 +206,30 @@ def test_extract_script_urls_strips_trailing_punctuation() -> None:
     assert _extract_script_urls(script) == {"https://example.com/event"}
 
 
-def test_validate_script_url_provenance_allows_evidence_url() -> None:
-    script = "- **Ticketing:** https://known.example.com"
-    prepared_bundle = {
-        "evidence": {"sources": [{"url": "https://known.example.com", "snippets": []}]},
-        "inputs": {},
-    }
-    payload = {"vision_result": {}, "enriched_entities": [], "ingestion_metadata": {}}
-    assert (
-        _validate_script_url_provenance(
-            pulse_script=script,
-            prepared_bundle=prepared_bundle,
-            payload=payload,
-        )
-        == []
-    )
-
-
-def test_validate_script_url_provenance_flags_unknown_url() -> None:
-    script = "https://unknown.example.com"
-    prepared_bundle = {
-        "evidence": {"sources": [{"url": "https://known.example.com", "snippets": []}]},
-        "inputs": {},
-    }
-    payload = {"vision_result": {}, "enriched_entities": [], "ingestion_metadata": {}}
-    assert _validate_script_url_provenance(
-        pulse_script=script,
-        prepared_bundle=prepared_bundle,
-        payload=payload,
-    ) == ["https://unknown.example.com"]
-
-
-def test_validate_script_url_provenance_allows_user_provided_urls() -> None:
-    script = "https://www.instagram.com/littlekimchiproject/"
-    prepared_bundle = {
-        "evidence": {"sources": []},
-        "inputs": {
-            "user_provided_urls": [
-                "https://www.instagram.com/littlekimchiproject/",
-                "https://desering.org/",
-            ]
+@pytest.mark.asyncio
+async def test_apply_does_not_fail_on_unlisted_urls(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "local_mode", True)
+    script = f"{VALID_PULSE_SCRIPT}\nhttps://unknown.example.com"
+    result = await apply_prepared_bundle(
+        prepared_bundle={
+            "schema_version": PREPARED_BUNDLE_SCHEMA_VERSION,
+            "run_id": "run-1",
+            "apply_payload": {
+                "compiled_pulse_script": script,
+                "region": "US",
+            },
         },
-    }
-    payload = {"vision_result": {}, "enriched_entities": [], "ingestion_metadata": {}}
-    assert (
-        _validate_script_url_provenance(
-            pulse_script=script,
-            prepared_bundle=prepared_bundle,
-            payload=payload,
-        )
-        == []
+        run_id="run-1",
+        user_email="user@example.com",
+        publish=True,
+        force_create=False,
+        final_pulse_script=None,
+        final_overrides=None,
+        db_pool=None,  # type: ignore[arg-type]
     )
+    assert result.status == "failed"
+    assert result.errors
+    assert "Missing embedding_vector" in result.errors[0]
 
 
 @pytest.mark.asyncio

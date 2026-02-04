@@ -28,9 +28,11 @@ def build_search_context(metadata: dict[str, Any]) -> SearchContext:
         artists=_get_list(metadata, "artists"),
         instagram_caption=metadata.get("caption_text"),
         instagram_post_url=metadata.get("post_url"),
+        caption_urls=_get_list(metadata, "caption_urls"),
         hashtags=_get_list(metadata, "hashtags"),
         mentions=_get_list(metadata, "mentions"),
         tagged_accounts=_get_list(metadata, "tagged_accounts"),
+        location_url=metadata.get("location_url"),
     )
 
 

@@ -22,12 +22,12 @@ from apps.agent.auth import (
     resolve_openai_api_key,
     resolve_openrouter_api_key,
 )
-from apps.agent.prompts.vision_json_schema import (
+from apps.agent.prompts.vision import (
     VISION_JSON_SCHEMA,
     VISION_JSON_SCHEMA_NAME,
+    VISION_SCHEMA_VERSION,
+    build_vision_prompt,
 )
-from apps.agent.prompts.vision_prompt import build_vision_prompt
-from apps.agent.prompts.vision_prompt_template import VISION_SCHEMA_VERSION
 from apps.agent.settings import AgenticGatewaySettings, get_agentic_settings
 from apps.shared.url_validator import URLValidationError, async_safe_fetch, validate_url_safe
 

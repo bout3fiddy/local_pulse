@@ -162,6 +162,11 @@ async def run_pi_agent(
     extra_context: str | None,
     ticketing_url: str | None,
     overrides: SearchOverrides | None,
+    output_tool: str | None = None,
+    output_file: str | None = None,
+    system_prompt_path: str | None = None,
+    system_prompt: str | None = None,
+    start_event_type: str = "agentic_inputs_started",
     settings: AgenticGatewaySettings | None = None,
 ) -> PiAgentResult:
     if not validate_path_component(run_id):
@@ -230,11 +235,21 @@ async def run_pi_agent(
     env["PI_MODEL"] = resolved_settings.pi_model
     env["PI_THINKING_LEVEL"] = resolved_settings.pi_thinking_level
     env["PYTHON_BIN"] = sys.executable
+    if system_prompt:
+        system_prompt_path = run_dir / "system_prompt.txt"
+        await _write_text(system_prompt_path, system_prompt)
+        env["PI_SYSTEM_PROMPT_PATH"] = str(system_prompt_path)
+    elif system_prompt_path:
+        env["PI_SYSTEM_PROMPT_PATH"] = system_prompt_path
+    if output_tool:
+        env["PI_OUTPUT_TOOL"] = output_tool
+    if output_file:
+        env["PI_OUTPUT_FILE"] = output_file
 
     runner_path = _resolve_runner_path(resolved_settings)
     command = [resolved_settings.pi_agent_bin, str(runner_path)]
 
-    await append_event(run_dir, {"type": "agentic_inputs_started"})
+    await append_event(run_dir, {"type": start_event_type})
     return_code, stdout, stderr = await _run_runner(
         command=command,
         env=env,
@@ -253,14 +268,16 @@ async def run_pi_agent(
                 detail = f" ({last_line[:180]})"
         raise PiAgentError(f"Pi agent exited with status {return_code}{detail}")
 
-    inputs_path = run_dir / "inputs.json"
-    if not inputs_path.exists():
-        raise PiAgentError("Pi agent did not write inputs.json")
+    output_name = output_file or "inputs.json"
+    output_path = run_dir / output_name
+    if not output_path.exists():
+        raise PiAgentError(f"Pi agent did not write {output_name}")
 
-    payload = await _read_json(inputs_path)
+    payload = await _read_json(output_path)
     if not isinstance(payload, dict):
-        raise PiAgentError("Pi agent inputs.json must be a JSON object")
-    await write_artifact(run_dir, "inputs.json", payload, artifact_kind="inputs")
+        raise PiAgentError(f"Pi agent {output_name} must be a JSON object")
+    artifact_kind = "inputs" if output_name == "inputs.json" else Path(output_name).stem
+    await write_artifact(run_dir, output_name, payload, artifact_kind=artifact_kind)
 
     trace_path = run_dir / "agentic_trace.json"
     if trace_path.exists():

@@ -5,6 +5,11 @@
 - README documents the pipeline flow (ingestion -> model_service -> enrichment -> frontend) and that the frontend pairs a FastAPI JSON API with a SolidJS SPA.
 - All observed issues from coding agent are located at docs/observed-coding-agent-issues.md. Use that doc to avoid repeating behaviours and issues.
 - Agentic input orchestration (search → rank → scrape → payload) lives in `apps/agent/pipeline/agentic_input_service.py`.
+- Instagram extension metadata includes `location_name` parsed from the `/locations/` link text in `apps/agent/extension/src/content-script.ts` and is sent as part of the agentic ingest metadata payload.
+- Current agentic ingest runs the pi-agent orchestrator for the full Prepare flow and emits a prepared bundle via `emit_prepared_bundle` (no legacy pre-input-only path).
+- Default PI system prompt is composed from `apps/agent/prompts/system/base.txt` + `apps/agent/prompts/system/prepared_bundle_schema.txt` via `apps/agent/prompts/system/build_system_prompt`; `PI_SYSTEM_PROMPT_PATH` overrides it.
+- Pi agent tool execution parses JSON from Python CLI stdout in `apps/agent/runtime/src/tools/registry.ts`, so noisy stdout can break tool calls unless JSON extraction is resilient.
+- `stage_media` resolves shortened run_id prefixes when they map to a single `.agentic_runs/<run_id>` directory (see `apps/agent/pipeline/tools/staging_tools.py`).
 - VERY VERY IMPORTANT: We do not want to hardcode specificity in this infra. The idea is that we are building a general-purpose infra, not specific to any language, event type, location, etc. Whatever we build must be applicable anywhere, for any type of event. Therefore, do not hardcode logic that is too specific. For anything that is just impossible to work around: LLM Agents are a perfect match. For this, look at how we've handled working around specificity in our various prompts: We choose to anonymise, sanitise our prompts and infra such that our business logic is not bound to one particular city, language, state, event type, or whatever it may be.
 
 ## Pipeline tooling map (static)
@@ -188,7 +193,7 @@ Key behaviors:
 - Agentic run artifacts may include `invalid_urls.json` and `input_url_validation_failed` events when input URL validation drops unsafe URLs.
 - Run artifacts store **redacted** Instagram metadata (URLs + counts) rather than raw captions/mentions.
 - Agent `/api/agentic/ingest` now runs the agentic prepare/apply pipeline directly (no static ingestion/enrichment), auto-creates drafts via the frontend `/api/drafts` API when `draft_id` is missing, and updates draft status/metadata after apply.
-- `/api/agentic/ingest` (apps/agent/api/routes.py) always runs prepare_prepared_bundle then apply_prepared_bundle with no skip flag; `/api/agentic/prepare` + `/api/agentic/apply` expose the split flow, and the extension background posts to `/api/agentic/ingest` when ingestMode=agentic (default/enforced in sidepanel), so there is no UI toggle for manual apply yet.
+- `/api/agentic/ingest` (apps/agent/api/routes.py) now runs the orchestrator prompt to produce a prepared bundle, then applies it; `/api/agentic/prepare` + `/api/agentic/apply` expose the split flow, and the extension background posts to `/api/agentic/ingest` when ingestMode=agentic (default/enforced in sidepanel), so there is no UI toggle for manual apply yet.
 - Agent rate limits are enforced in-memory per user (`ingest_rate_limit_per_minute`, `status_rate_limit_per_minute`) via `apps/agent/api/rate_limiter.py`.
 - Chrome extension MVP lives in `apps/agent/extension/` (manifest + background/content/popup/options) and uses `/?upload=1&draftId=` deep-links to open the upload modal for review.
 - Extension popup/options UI is now SolidJS + Vite; build output lives in `apps/agent/extension/dist` and the manifest points there (`apps/agent/extension/vite.config.ts`).
@@ -202,13 +207,21 @@ Key behaviors:
 - Agentic ingest responses include `idempotency_hit` to allow extension UI to show “already ingested” status.
 - Agentic ingest rate limiting uses an in-memory `RateLimiter` keyed by user email (`ingest_rate_limit_per_minute` default 12/min), and `/api/agentic/ingest` reads uploads into memory before spawning `_run_ingest` via `asyncio.create_task` (parallel runs share the same process).
 - Agentic ingest infers `media_type` from upload filename/content-type in `apps/agent/api/routes.py` (`_infer_media_type`).
+- Agentic ingest/prepare now use agentic inputs (`assemble_ingestion_metadata`) and then call deterministic `prepare_prepared_bundle` before Apply; the full orchestrator bundle emit is no longer used.
+- Agentic `scrape_websites` skips social media domains (Instagram, Facebook, TikTok, X/Twitter, Threads, etc.) to avoid blocked scraping.
+- `scripts/local/stream_pi_logs.py` now surfaces `token_usage` events and uses prompt tokens for ctx display when available.
 - Debug bundles for run artifacts are available locally at `/api/agentic/runs/{run_id}/debug-bundle` (disabled in production).
 - Agent run status is tracked in-memory via `apps/agent/api/run_registry.py` and persisted for debugging in `.agentic_runs/<run_id>/`.
 - Agentic run triage: get `run_id` from `/api/agentic/ingest` response or extension; inspect `.agentic_runs/<run_id>/` (`events.jsonl`, `pi_events.jsonl`, `pi_log.jsonl`, `ingest_request.json`, `inputs.json`, `search_candidates.json`, `agentic_trace.json`, `prepared_bundle*.json`, `apply_result.json`, `run_metrics.json`, `invalid_urls.json`), and stream live events via `/api/agentic/runs/{run_id}/events` (SSE) or `/api/agentic/runs/{run_id}/events/ws`.
+- Embedding vectors from `embed_media` are persisted to `.agentic_runs/<run_id>/embedding_payload.json` and injected during Apply if the prepared bundle omits `embedding_vector`.
+- `scripts/local/stream_pi_logs.py` now shows approximate context size in tokens (`ctx=...t`) and can show percent of a window if `PI_CONTEXT_WINDOW_TOKENS` (or `LP_CONTEXT_WINDOW_TOKENS`) is set.
 - Local-only cleanup (dedupe reset): use `psql "$SUPABASE_DATABASE_URL"` (localhost) to find the latest poster with embeddings (`SELECT poster_id, status, created_at FROM posters WHERE embedding_mobilenet IS NOT NULL AND status NOT IN ('failed','rejected') ORDER BY created_at DESC LIMIT 1;`) and delete it if needed (`DELETE FROM posters WHERE poster_id = '<id>';` cascades to `poster_media`, `events`, `entities`, `vision_analysis`, etc.).
 - Agentic prepare stages media in storage (SupabaseStorageBackend) and now stores Supabase staging paths as `supabase://<bucket>/<object_key>` so apply downloads via the service role key without relying on public URLs; vision uses local temp files.
-- Agent runtime scaffold lives in `apps/agent/runtime` with a pi-agent-core tool registry that shells out to new CLI helpers (`search-exa`, `rank-candidates`, `build-inputs`).
-- Agentic input behavior is driven by the pi agent prompt at `apps/agent/prompts/agentic_input_instructions.txt`.
+- Agent runtime scaffold lives in `apps/agent/runtime` with a pi-agent-core tool registry that shells out to new CLI helpers (`search-exa`, `rank-candidates`, `rank-candidates-batch`, `assemble-ingestion-metadata`, `validate-inputs`).
+- `PI_SYSTEM_PROMPT_PATH` can override the system prompt file; when unset, the runner composes from `apps/agent/prompts/system/base.txt` + `apps/agent/prompts/system/prepared_bundle_schema.txt`.
+- Agentic ingest/prepare now always routes through the composed system prompt and expects `emit_prepared_bundle` output.
+- `PI_OUTPUT_TOOL`/`PI_OUTPUT_FILE` allow the pi runner to persist a non-`assemble_ingestion_metadata` tool result (default `inputs.json`) for orchestrated outputs.
+- Orchestrated runs now write per-tool output logs to `.agentic_runs/<run_id>/tool_outputs/<tool>.jsonl` and store the latest output tool payload in `.agentic_runs/<run_id>/orchestrator_state.json`.
 - Node-based agent runtime tests expect `apps/agent/runtime` dependencies installed via `bun install --frozen-lockfile` (bun.lock lives in that directory).
 - Pi agent defaults to Codex (`PI_PROVIDER=openai-codex`, model `gpt-5.2`, thinking `low`) using `~/.codex/auth.json` (`CODEX_AUTH_PATH` override) and `tokens.access_token`. `PI_PROVIDER=openai` requires `OPENAI_API_KEY`; `PI_PROVIDER=openrouter` uses `OPENROUTER_LOCAL_AGENT_KEY`/`OPENROUTER_API_KEY`. The local pi-ai patch (`apps/agent/runtime/scripts/patch-pi-ai.js` via postinstall) is still required for tool-call reasoning content.
 - `/api/agentic/ingest` now invokes the pi agent runner via `apps/agent/pipeline/pi_orchestrator.py`, which writes `pi_events.jsonl` and `inputs.json` artifacts and streams pi events alongside run events.
@@ -222,6 +235,7 @@ Key behaviors:
 - Agent vision prompt/template helpers now re-export the static pipeline prompt builders (`apps/pipeline/enrichment/prompts`) to prevent drift.
 - Agent enrichment defaults include Spotify/SoundCloud when credentials exist; pass an allowlist to restrict providers.
 - Extension scripts now live in `apps/agent/extension/src` (TypeScript) and are built to `apps/agent/extension/dist`; the default popup UI is `dist/ui/options.html` (also used for the options page).
+- Instagram-specific extension logic now lives under `apps/agent/extension/src/sites/instagram` (metadata extraction + media helpers).
 - Extension UI primitives (Button/IconButton + Heroicons) live in `apps/agent/extension/ui/components`, with panel styling in `apps/agent/extension/ui/styles.css`.
 - Agent runtime TypeScript is bundled via `bun run build` to `apps/agent/runtime/dist/runner.js` (default `PI_AGENT_SCRIPT`).
 - `scripts/local/start.sh` now auto-builds the agent runtime and starts watch builds for the extension (disable with `LP_AGENT_RUNTIME_BUILD=0` or `LP_EXTENSION_WATCH=0`).

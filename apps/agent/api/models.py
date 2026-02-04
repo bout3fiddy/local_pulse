@@ -39,6 +39,18 @@ def _normalize_url(value: Any) -> str | None:
         return None
 
 
+def _normalize_url_list(value: Any) -> list[str] | None:
+    items = _normalize_list(value)
+    if not items:
+        return None
+    cleaned: list[str] = []
+    for item in items:
+        normalized = _normalize_url(item)
+        if normalized:
+            cleaned.append(normalized)
+    return cleaned or None
+
+
 class InstagramMetadata(BaseModel):
     """Normalized metadata payload from the Chrome extension."""
 
@@ -52,6 +64,7 @@ class InstagramMetadata(BaseModel):
     location_name: str | None = None
     location_url: str | None = None
     caption_text: str | None = None
+    caption_urls: list[str] | None = None
     hashtags: list[str] | None = None
     mentions: list[str] | None = None
     tagged_accounts: list[str] | None = None
@@ -100,6 +113,11 @@ class InstagramMetadata(BaseModel):
     @classmethod
     def _coerce_list(cls, value: Any) -> list[str] | None:
         return _normalize_list(value)
+
+    @field_validator("caption_urls", mode="before")
+    @classmethod
+    def _coerce_caption_urls(cls, value: Any) -> list[str] | None:
+        return _normalize_url_list(value)
 
 
 class AgenticIngestPayload(BaseModel):
