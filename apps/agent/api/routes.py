@@ -33,7 +33,6 @@ from pydantic import ValidationError
 from starlette.websockets import WebSocketState
 
 from apps.agent.api.models import (
-    AgenticIngestPayload,
     ApplyRequest,
     ApplyResponse,
     IngestResponse,
@@ -64,7 +63,6 @@ from apps.agent.pipeline.prepared_bundle import (
     apply_prepared_bundle,
     prepare_bundle,
 )
-from apps.agent.pipeline.prepared_bundle_schema import PREPARED_BUNDLE_SCHEMA_VERSION
 from apps.agent.prompts.system import build_system_prompt
 from apps.agent.search.overrides import SearchOverrides
 from apps.agent.util.run_artifacts import (
@@ -115,6 +113,16 @@ def _track_ingest_task(task: asyncio.Task[None]) -> None:
             logger.exception("Ingest task failed", exc_info=exc)
 
     task.add_done_callback(_handle_task_done)
+
+
+def _prefer_agentic_value(agentic_value: Any, user_value: Any) -> Any:
+    if agentic_value is None:
+        return user_value
+    if isinstance(agentic_value, str):
+        return agentic_value.strip() or user_value
+    if isinstance(agentic_value, list):
+        return agentic_value or user_value
+    return agentic_value
 
 
 def _is_admin_user_email(email: str | None) -> bool:
@@ -390,95 +398,6 @@ def _compute_progress(status: RunStatus, events: list[dict[str, Any]] | None) ->
         if event_type in event_progress:
             progress = max(progress, event_progress[event_type])
     return progress
-
-
-def _summarize_prepared_bundle(prepared_bundle: dict[str, Any]) -> dict[str, Any]:
-    artifacts = prepared_bundle.get("artifacts", {}) if isinstance(prepared_bundle, dict) else {}
-    compile_payload = artifacts.get("compile", {}) if isinstance(artifacts, dict) else {}
-    search_blob = compile_payload.get("search_blob") if isinstance(compile_payload, dict) else None
-    checks = prepared_bundle.get("checks", {}) if isinstance(prepared_bundle, dict) else {}
-    required_missing = []
-    if isinstance(checks, dict):
-        required_missing = checks.get("required_fields_missing") or []
-    return {
-        "title": search_blob.get("title") if isinstance(search_blob, dict) else None,
-        "date": search_blob.get("date") if isinstance(search_blob, dict) else None,
-        "venue_name": search_blob.get("venue_name") if isinstance(search_blob, dict) else None,
-        "required_fields_missing": required_missing,
-    }
-
-
-def _coerce_orchestrated_prepare_result(
-    payload: dict[str, Any],
-) -> PrepareResult:
-    prepared_bundle = payload.get("prepared_bundle")
-    if not isinstance(prepared_bundle, dict):
-        warnings = payload.get("warnings")
-        if not isinstance(warnings, list):
-            warnings = []
-        status = payload.get("status")
-        if not isinstance(status, str):
-            status = "failed"
-        error_message = payload.get("error_message")
-        if not isinstance(error_message, str):
-            error_message = payload.get("error")
-        if not isinstance(error_message, str):
-            error_message = "Prepared bundle missing from orchestrator output"
-        if payload.get("schema_version"):
-            prepared_bundle = payload
-        else:
-            return PrepareResult(
-                status=status,
-                prepared_bundle=None,
-                prepared_bundle_summary=None,
-                staged_media_path=None,
-                duplicate_of=None,
-                warnings=warnings,
-                error_message=error_message,
-            )
-
-    if prepared_bundle.get("schema_version") != PREPARED_BUNDLE_SCHEMA_VERSION:
-        return PrepareResult(
-            status="failed",
-            prepared_bundle=None,
-            prepared_bundle_summary=None,
-            staged_media_path=None,
-            duplicate_of=None,
-            warnings=[],
-            error_message="Unsupported prepared bundle schema version",
-        )
-
-    summary = payload.get("prepared_bundle_summary")
-    if not isinstance(summary, dict):
-        summary = _summarize_prepared_bundle(prepared_bundle)
-
-    warnings = payload.get("warnings")
-    if not isinstance(warnings, list):
-        warnings = []
-
-    status = payload.get("status")
-    if not isinstance(status, str):
-        status = "compiled"
-
-    duplicate_of = payload.get("duplicate_of")
-    if not isinstance(duplicate_of, dict):
-        duplicate_of = None
-
-    error_message = payload.get("error_message")
-    if not isinstance(error_message, str):
-        error_message = payload.get("error")
-    if not isinstance(error_message, str):
-        error_message = None
-
-    return PrepareResult(
-        status=status,
-        prepared_bundle=prepared_bundle,
-        prepared_bundle_summary=summary,
-        staged_media_path=None,
-        duplicate_of=duplicate_of,
-        warnings=warnings,
-        error_message=error_message,
-    )
 
 
 def _build_frontend_url(path: str) -> str:
@@ -1001,32 +920,23 @@ async def _run_ingest(
             await _fail_run(error_message, event_type="agentic_inputs_failed")
             return
 
-        def _prefer_agentic(agentic_value: Any, user_value: Any) -> Any:
-            if agentic_value is None:
-                return user_value
-            if isinstance(agentic_value, str):
-                return agentic_value.strip() or user_value
-            if isinstance(agentic_value, list):
-                return agentic_value or user_value
-            return agentic_value
-
-        final_user_urls = _prefer_agentic(
+        final_user_urls = _prefer_agentic_value(
             agentic_payload.get("user_provided_urls"),
             user_provided_urls,
         )
-        final_ticketing_url = _prefer_agentic(
+        final_ticketing_url = _prefer_agentic_value(
             agentic_payload.get("ticketing_url"),
             ticketing_url,
         )
-        final_location_hint = _prefer_agentic(
+        final_location_hint = _prefer_agentic_value(
             agentic_payload.get("location_hint"),
             location_hint,
         )
-        final_venue_place_id = _prefer_agentic(
+        final_venue_place_id = _prefer_agentic_value(
             agentic_payload.get("venue_place_id"),
             venue_place_id,
         )
-        final_extra_context = _prefer_agentic(
+        final_extra_context = _prefer_agentic_value(
             agentic_payload.get("extra_context"),
             extra_context,
         )
@@ -1193,19 +1103,6 @@ async def ingest(
     urls, invalid_urls = _filter_valid_urls(_parse_urls(user_provided_urls))
     metadata_payload = _parse_metadata(metadata)
     overrides = _parse_search_overrides(search_overrides)
-    ingest_payload = AgenticIngestPayload(
-        mode=mode,
-        draft_id=draft_id,
-        metadata=metadata_payload,
-        user_provided_urls=urls,
-        location_hint=location_hint,
-        venue_place_id=venue_place_id,
-        extra_context=extra_context,
-        ticketing_url=ticketing_url,
-        search_overrides=overrides.model_dump() if overrides else None,
-    )
-    if ingest_payload.metadata:
-        metadata_payload = ingest_payload.metadata.model_dump(exclude_none=True)
     media_type = _infer_media_type(file)
     file_bytes = await _read_upload_file(file)
     if not file_bytes:
@@ -1470,32 +1367,23 @@ async def prepare(
             error_message=error_message,
         )
 
-    def _prefer_agentic(agentic_value: Any, user_value: Any) -> Any:
-        if agentic_value is None:
-            return user_value
-        if isinstance(agentic_value, str):
-            return agentic_value.strip() or user_value
-        if isinstance(agentic_value, list):
-            return agentic_value or user_value
-        return agentic_value
-
-    final_user_urls = _prefer_agentic(
+    final_user_urls = _prefer_agentic_value(
         agentic_payload.get("user_provided_urls"),
         urls,
     )
-    final_ticketing_url = _prefer_agentic(
+    final_ticketing_url = _prefer_agentic_value(
         agentic_payload.get("ticketing_url"),
         ticketing_url,
     )
-    final_location_hint = _prefer_agentic(
+    final_location_hint = _prefer_agentic_value(
         agentic_payload.get("location_hint"),
         location_hint,
     )
-    final_venue_place_id = _prefer_agentic(
+    final_venue_place_id = _prefer_agentic_value(
         agentic_payload.get("venue_place_id"),
         venue_place_id,
     )
-    final_extra_context = _prefer_agentic(
+    final_extra_context = _prefer_agentic_value(
         agentic_payload.get("extra_context"),
         extra_context,
     )

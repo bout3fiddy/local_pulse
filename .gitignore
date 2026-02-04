@@ -200,3 +200,4 @@ session-*.md
 .agentic_runs/
 incoming/
 !apps/agent/storage
+tmp/

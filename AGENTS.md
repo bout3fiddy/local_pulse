@@ -1,6 +1,7 @@
 # Agent Notes for Local Pulse
 
 ## Repo overview
+
 - Local Pulse is an event poster ingestion/analysis platform; core services live in `apps/ingestion`, `apps/model_service`, `apps/enrichment`, and the user-facing app in `apps/frontend`.
 - README documents the pipeline flow (ingestion -> model_service -> enrichment -> frontend) and that the frontend pairs a FastAPI JSON API with a SolidJS SPA.
 - All observed issues from coding agent are located at docs/observed-coding-agent-issues.md. Use that doc to avoid repeating behaviours and issues.
@@ -15,14 +16,19 @@
 - VERY VERY IMPORTANT: We do not want to hardcode specificity in this infra. The idea is that we are building a general-purpose infra, not specific to any language, event type, location, etc. Whatever we build must be applicable anywhere, for any type of event. Therefore, do not hardcode logic that is too specific. For anything that is just impossible to work around: LLM Agents are a perfect match. For this, look at how we've handled working around specificity in our various prompts: We choose to anonymise, sanitise our prompts and infra such that our business logic is not bound to one particular city, language, state, event type, or whatever it may be.
 
 ## Important lessons
+
 - IMPORTANT: Always use `apply_patch` for patch-style edits; never route patch content through `exec_command` unless explicitly requested.
 - IMPORTANT: When drafting tool prompts, define task context and inputs inside the prompt; don’t inject external assumptions.
 - IMPORTANT: Before recommending architectural changes, review the current architecture and constraints; keep guidance aligned with the intended flow.
 - IMPORTANT: Respect explicit scope/tone constraints (`spec-only`, `investigation-only`, “lighter review”); avoid implementation steps or overly strict critique when told not to.
+- IMPORTANT: DO NOT RUN uv run prek run --all-files when it isn't necessary.
 
 ## Pipeline tooling map (static)
+
 ### Stage 1: Ingestion (Upload, Dedupe, Storage, Trigger)
+
 Primary modules:
+
 - `apps/ingestion/api/routes.py`: `/upload` endpoint orchestrates Stage 1.
 - `apps/ingestion/core/combined_processor.py`: core orchestration.
 - `apps/ingestion/core/embedding_service.py`: calls model_service `/embed`.
@@ -39,6 +45,7 @@ Primary modules:
 - `apps/ingestion/api/auth.py`: Supabase JWT verification (`verify_upload_token`).
 
 Key behaviors:
+
 - Embedding + similarity search via model service to detect duplicates.
 - Text hash dedupe for identical uploads.
 - Validate image/video MIME types, size, and basic integrity before processing.
@@ -57,7 +64,9 @@ Key behaviors:
 - Respect `primary_media_type`, `primary_sort_order`, `media_types`, and `media_order` for multi-media uploads.
 
 ### Stage 2: Pre-Enrichment (Vision + Context)
+
 Primary modules:
+
 - `apps/pipeline/enrichment/pre_enrichment.py`: stage 2 orchestration.
 - `apps/pipeline/enrichment/services/vision_processor.py`: runs multimodal vision.
 - `apps/shared/image_ingestor.py`: OpenRouter multimodal request.
@@ -70,6 +79,7 @@ Primary modules:
 - `apps/pipeline/enrichment/services/content_moderator.py`: moderation gate.
 
 Key behaviors:
+
 - Scrape user-provided/event URLs and synthesize a factual summary.
 - Run vision analysis (poster OCR + structured JSON) with context injected.
 - Entity extraction happens during vision analysis; Stage 3 only enriches the extracted entities (no new entity discovery).
@@ -80,9 +90,12 @@ Key behaviors:
 - Store venue entity (as an entity record) using venue resolver even when external lookup is disabled.
 - Register any new `event_type` extracted from vision results.
 - Update poster status to `pending_enrichment`.
+- Context document entity lines only include `Spotify:` URLs (no match confidence) via `format_spotify_data`, and enrichment appenders insert `(no top tracks available)` when tracks are missing (`apps/pipeline/enrichment/context/formatters.py`, `apps/pipeline/enrichment/context/appenders.py`).
 
 ### Stage 3: Deep Enrichment (Entities)
+
 Primary modules:
+
 - `apps/pipeline/enrichment/deep_enrichment.py`: stage 3 orchestration.
 - `apps/pipeline/enrichment/services/entity_enrichment_runner.py`: enrichment runner.
 - `apps/pipeline/enrichment/services/entity_ranker.py`: top entity selection.
@@ -95,6 +108,7 @@ Primary modules:
 - `apps/pipeline/enrichment/services/context_matcher_gate.py`: optional LLM gate.
 
 Key behaviors:
+
 - Rank entities by importance (vision). Take top 5 (non-venue).
 - Enrich via provider registry (Spotify, SoundCloud, Instagram, etc.).
 - Entity enrichment runs entities sequentially; Spotify candidate detail fetches are also sequential per entity.
@@ -105,7 +119,9 @@ Key behaviors:
 - Update poster status to `enriched`.
 
 ### Stage 4: Compiler (Pulse Script)
+
 Primary modules:
+
 - `apps/pipeline/enrichment/compiler/pulse_compiler.py`: compiler logic.
 - `apps/pipeline/enrichment/compiler/prompts/compiler_agent_prompt.md`: prompt.
 - `apps/pipeline/compiler/search_blob_extractor.py`: extract search_blob.
@@ -113,6 +129,7 @@ Primary modules:
 - `apps/shared/html_sanitizer.py`: sanitation for pulse script.
 
 Key behaviors:
+
 - Load `context_document` from `vision_analysis`.
 - Call text LLM with compiler prompt to produce Pulse Script.
 - Clean output + dedupe headliner Spotify embed.
@@ -121,55 +138,68 @@ Key behaviors:
 - Update poster status to `compiled` and set `compiled_at`.
 
 ### Orchestration
+
 - `apps/pipeline/enrichment/services/enrichment_service.py` (stage ordering + compile cost flush).
 - `apps/pipeline/enrichment/local_runner.py` (local sync run).
 
 # Changes outside current work/task
+
 - If you notice changes outside your current work: ignore them. That's an adjacent agent or the user/dev working on changes.
 
 ## Devcontainer networking
+
 - Inside the devcontainer, `localhost` refers to the container, not the host machine.
 - To access host services (e.g., dev servers running on the host), use `host.docker.internal` instead of `localhost`.
 - Example: `http://host.docker.internal:3100` for the admin frontend, `http://host.docker.internal:8002` for the admin API.
 - Vite configs have `allowedHosts: ['host.docker.internal']` to permit browser access from within the container.
 
 ## Git hooks
+
 - pre-commit is no longer used in this repo. Use `prek` with the existing `.pre-commit-config.yaml`.
 - Install hooks with `uv run prek install -f` (especially if pre-commit hooks were installed previously).
 - Run hooks with `uv run prek run --all-files` or `uv run prek run --files <paths>`.
 - If `uv run` cannot write `.venv-container` due to permissions, set `UV_PROJECT_ENVIRONMENT=.venv`.
 
 ## Python tooling
+
 - The repo pins Python 3.14 via `.python-version` so `uv run` defaults to 3.14.
 - Deploy Dockerfiles and deploy scripts currently target Python 3.11 base images (including `base:python-3.11` and model_service), and `scripts/local/start.sh` probes python3.14/3.12/3.11/3.10.
 - Local model service default is `http://localhost:8082` (`scripts/local/start.sh` exports `MODEL_SERVICE_URL`; embedding service logs when missing).
 - `scripts/local/start.sh` prefers the `.python-version` value when present; otherwise it selects the first available Python in its probe list (python3.14, then 3.12/3.11/3.10) and sets `UV_PYTHON`.
 
 ## Frontend tests
+
 - Frontend app lives in `apps/frontend`; run Vitest via `cd apps/frontend && bun run test:coverage`.
 
 ## Repo-wide tests
+
 - Full suite: `UV_PROJECT_ENVIRONMENT=.venv bun run tests` (runs `uv run pytest` then `cd apps/frontend && bun run test:coverage`).
 - GitHub Actions CI runs via `.github/workflows/test.yml` (“Code Quality & Tests”) and should execute for all PRs to keep lint/tests consistent across feature branches.
 - CI `test-python` does not build the extension bundle; tests should read `apps/agent/extension/src` when `dist/` is absent.
 
 ## Admin analytics deploy
+
 - Admin analytics Cloud Run deploy is via `deploy/scripts/admin_analytics.sh` (preflight: `./deploy/scripts/preflight.sh --admin-analytics`) and requires Secret Manager entries plus Sentry/GA4/Billing env vars.
 
 ## Deploy layout
+
 - Deployment assets are grouped under `deploy/`: scripts in `deploy/scripts/`, Dockerfiles in `deploy/dockerfiles/`, and guides in `deploy/guides/`.
 
 ## Docs
+
 - `docs/` is gitignored; new files under `docs/specs/` won't appear in git status unless unignored.
 
 ## Frontend analytics + CSP
+
 - Frontend CSP is set in `apps/frontend/main.py`; allowlisting new external scripts (e.g., GA4 `googletagmanager.com`) or beacons (e.g., `google-analytics.com`) must be added to `script-src`/`connect-src`.
 - GA4 measurement ID is hardcoded in `apps/frontend/src/lib/ga4.ts` (`GA_TAG_ID`), not env-configurable.
 
 ## URL validation (SSRF safety)
+
 - `apps/shared/url_validator.py` blocks private IPs/metadata hosts; `ALLOW_LOCAL_URLS` is honored only in non-Cloud Run environments (ignored in Cloud Run).
 
 ## Agent service
+
 - `apps/agent/` contains a self-contained agentic ingestion path; entrypoint is the FastAPI service at `apps/agent/main.py` (`/api/agentic/ingest`).
 - Agentic prepare/apply endpoints live in `apps/agent/api/routes.py`: `/api/agentic/prepare` (compute-only bundle) and `/api/agentic/apply` (deterministic writes).
 - Agentic pipeline follows Prepare→Review→Apply: Prepare avoids canonical DB writes and Apply is deterministic; static pipeline remains for parity until agentic quality wins.
@@ -251,10 +281,11 @@ Key behaviors:
 - Agent runtime TypeScript is bundled via `bun run build` to `apps/agent/runtime/dist/runner.js` (default `PI_AGENT_SCRIPT`).
 - `scripts/local/start.sh` now auto-builds the agent runtime and starts watch builds for the extension (disable with `LP_AGENT_RUNTIME_BUILD=0` or `LP_EXTENSION_WATCH=0`).
 - Pulse Script verifier prompt guidance lives in `apps/agent/prompts/pulse_script_verifier_instructions.txt`.
-- Agentic extra_context formatting/truncation lives in `apps/agent/pipeline/input_mapping.py`, and Stage 0 search/scrape caps live in `apps/agent/pipeline/agentic_input_service.py` (`MAX_*` constants).
+- Agentic extra*context formatting/truncation lives in `apps/agent/pipeline/input_mapping.py`, and Stage 0 search/scrape caps live in `apps/agent/pipeline/agentic_input_service.py` (`MAX*\*` constants).
 - Pi runtime now caches Inputs JSON metadata for build_search_plan/vision defaults and can pass ranked candidate URLs into assemble-ingestion-metadata via `apps/agent/runtime/src/tools/registry.ts` + `apps/agent/cli.py`.
 - Agentic `prepare_bundle` (`apps/agent/pipeline/prepared_bundle.py`) overlaps scrape + vision, runs moderation, uses `InMemoryEntityCache`, and runs a compile+verifier loop (`MAX_VERIFIER_ATTEMPTS=2`) with concurrent `validate_pulse_script` and `verify_pulse_script`.
 - Deterministic `apply_prepared_bundle` revalidates `search_blob`, runs duplicate checks only when `publish=True`, writes posters/events/vision/entities/compilation in one transaction, and registers event types after commit (`apps/agent/pipeline/prepared_bundle.py`).
 
 ## Admin analytics auth
+
 - Admin analytics frontend auth state is managed in `apps/admin_platform/src/stores/adminAuth.ts` and pulls config from `/api/auth/config`.
