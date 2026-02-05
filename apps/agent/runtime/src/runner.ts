@@ -630,14 +630,15 @@ async function runAgenticInput({
         normalizedInput = normalizeToolInput(input) as Record<string, unknown>;
       } catch (error) {
         const classification = classifyToolError(error);
+        const sanitized = sanitizeToolError(classification);
         recordToolEvent({
           type: 'tool_execution_error',
           tool: tool.name,
-          error: classification.message,
+          error: sanitized.message,
           retries: 0,
           max_retries: MAX_TOOL_RETRIES,
-          status_code: classification.statusCode,
-          reason: classification.reason,
+          status_code: sanitized.statusCode,
+          reason: sanitized.reason,
         });
         throw error;
       }

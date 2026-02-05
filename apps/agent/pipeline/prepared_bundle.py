@@ -482,6 +482,22 @@ async def _remove_dir(path: str | None) -> None:
     await asyncio.to_thread(_cleanup)
 
 
+async def write_temp_file(suffix: str, content: bytes) -> str:
+    return await _write_temp_file(suffix, content)
+
+
+async def remove_temp_file(path: str | None) -> None:
+    await _remove_temp_file(path)
+
+
+async def create_temp_dir() -> str:
+    return await _temp_dir()
+
+
+async def remove_dir(path: str | None) -> None:
+    await _remove_dir(path)
+
+
 async def _cleanup_storage_paths(
     storage_backend: StorageBackendProtocol,
     paths: Iterable[str],

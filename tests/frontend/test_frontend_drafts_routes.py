@@ -228,7 +228,11 @@ async def test_delete_draft_deletes_unpublished_poster() -> None:
         )
 
     assert result["status"] == "success"
-    conn.execute.assert_awaited_with("DELETE FROM posters WHERE poster_id = $1", "poster-1")
+    conn.execute.assert_awaited_with(
+        "DELETE FROM posters WHERE poster_id = $1 AND uploaded_by = $2",
+        "poster-1",
+        USER_EMAIL,
+    )
 
 
 @pytest.mark.asyncio
@@ -239,6 +243,30 @@ async def test_delete_draft_keeps_published_poster() -> None:
     conn.fetchrow.side_effect = [
         {"image_storage_path": IMAGE_PATH, "metadata": json.dumps({"poster_id": "poster-1"})},
         {"published": True},
+    ]
+    conn.execute = AsyncMock()
+
+    with (
+        patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)),
+        patch("apps.frontend.api.draft_routes.delete_storage_object", new=AsyncMock()),
+    ):
+        result = await delete_draft(
+            draft_id=draft_id,
+            user={"email": USER_EMAIL, "id": USER_ID},
+        )
+
+    assert result["status"] == "success"
+    conn.execute.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_delete_draft_skips_unowned_poster() -> None:
+    conn = AsyncMock()
+    draft_id = uuid4()
+    conn.fetch.return_value = []
+    conn.fetchrow.side_effect = [
+        {"image_storage_path": IMAGE_PATH, "metadata": json.dumps({"poster_id": "poster-1"})},
+        None,
     ]
     conn.execute = AsyncMock()
 

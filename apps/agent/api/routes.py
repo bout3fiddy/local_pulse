@@ -57,12 +57,12 @@ from apps.agent.pipeline.prepared_bundle import (
     ApplyResult,
     IncomingMedia,
     PrepareResult,
-    _remove_dir,
-    _remove_temp_file,
-    _temp_dir,
-    _write_temp_file,
     apply_prepared_bundle,
+    create_temp_dir,
     prepare_bundle,
+    remove_dir,
+    remove_temp_file,
+    write_temp_file,
 )
 from apps.agent.prompts.system import build_system_prompt
 from apps.agent.search.overrides import SearchOverrides
@@ -235,6 +235,29 @@ async def _load_latest_tool_output(run_dir: Path, tool_name: str) -> dict[str, A
     return None
 
 
+async def _load_prepared_bundle_artifact(run_dir: Path, *, run_id: str) -> dict[str, Any]:
+    path = run_dir / "prepared_bundle.json"
+    if not path.exists():
+        raise HTTPException(status_code=400, detail="Prepared bundle missing; run prepare first")
+    try:
+        async with aiofiles.open(path, encoding="utf-8") as handle:
+            raw = await handle.read()
+    except OSError as exc:
+        logger.exception("Failed to read prepared bundle artifact", exc_info=exc)
+        raise HTTPException(status_code=500, detail="Failed to read prepared bundle") from exc
+    try:
+        payload = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        logger.exception("Prepared bundle artifact is invalid JSON", exc_info=exc)
+        raise HTTPException(status_code=500, detail="Prepared bundle is invalid") from exc
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=500, detail="Prepared bundle is invalid")
+    bundle_run_id = payload.get("run_id")
+    if bundle_run_id and str(bundle_run_id) != run_id:
+        raise HTTPException(status_code=400, detail="Prepared bundle run_id mismatch")
+    return payload
+
+
 async def _enforce_rate_limit(
     limiter: RateLimiter,
     *,
@@ -394,15 +417,15 @@ async def _prepare_pi_agent_media(
     temp_video_path: str | None = None
     temp_dir: str | None = None
     try:
-        temp_dir = await _temp_dir()
-        temp_video_path = await _write_temp_file(Path(filename).suffix or ".mp4", file_bytes)
+        temp_dir = await create_temp_dir()
+        temp_video_path = await write_temp_file(Path(filename).suffix or ".mp4", file_bytes)
         transcoded_path = await transcode_video(temp_video_path, temp_dir)
         poster_frame_path = await extract_poster_frame(transcoded_path, temp_dir)
         async with aiofiles.open(poster_frame_path, "rb") as handle:
             poster_bytes = await handle.read()
     finally:
-        await _remove_temp_file(temp_video_path)
-        await _remove_dir(temp_dir)
+        await remove_temp_file(temp_video_path)
+        await remove_dir(temp_dir)
 
     return poster_bytes, _poster_frame_filename(filename), "image/jpeg"
 
@@ -1597,8 +1620,9 @@ async def apply(
     )
     await append_event(run_dir, {"type": "apply_started"})
 
+    prepared_bundle = await _load_prepared_bundle_artifact(run_dir, run_id=run_id)
     result: ApplyResult = await apply_prepared_bundle(
-        prepared_bundle=payload.prepared_bundle,
+        prepared_bundle=prepared_bundle,
         run_id=run_id,
         user_email=_user_email,
         publish=payload.publish,

@@ -125,7 +125,10 @@ class PrepareResponse(BaseModel):
 
 class ApplyRequest(BaseModel):
     run_id: str
-    prepared_bundle: dict[str, Any]
+    prepared_bundle: dict[str, Any] | None = Field(
+        default=None,
+        description="Deprecated; server uses the prepared_bundle artifact for the run_id.",
+    )
     final_pulse_script: str | None = None
     final_overrides: dict[str, Any] | None = None
     publish: bool = True

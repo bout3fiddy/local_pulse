@@ -474,11 +474,16 @@ async def delete_draft(
             poster_id = draft_metadata.get("poster_id")
         if poster_id:
             poster_row = await conn.fetchrow(
-                "SELECT published FROM posters WHERE poster_id = $1",
+                "SELECT published FROM posters WHERE poster_id = $1 AND uploaded_by = $2",
                 poster_id,
+                user_email,
             )
             if poster_row and not poster_row.get("published"):
-                await conn.execute("DELETE FROM posters WHERE poster_id = $1", poster_id)
+                await conn.execute(
+                    "DELETE FROM posters WHERE poster_id = $1 AND uploaded_by = $2",
+                    poster_id,
+                    user_email,
+                )
 
     media_paths: set[str] = set()
     for media_row in media_rows:
