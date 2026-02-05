@@ -226,8 +226,8 @@ class TestFallbackExtraction:
 
         assert result is None
 
-    def test_uses_qr_detected_website_url(self, finder):
-        """Should use QR-detected website URL for fallback."""
+    def test_uses_website_url_fallback(self, finder):
+        """Should use website URL for fallback."""
         result = finder.extract_venue_from_fallbacks(
             poster_text="",
             user_urls=None,

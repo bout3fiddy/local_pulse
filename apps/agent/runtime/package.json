@@ -1,0 +1,15 @@
+{
+  "name": "agentic-gateway-agent",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun build src/runner.ts --outfile dist/runner.js --target=node --format=esm && bun build src/index.ts --outfile dist/index.js --target=node --format=esm && bun build scripts/validate-tool-schemas.ts --outfile dist/scripts/validate-tool-schemas.js --target=node --format=esm",
+    "run": "node dist/runner.js",
+    "postinstall": "bun run build"
+  },
+  "dependencies": {
+    "@mariozechner/pi-agent-core": "0.50.1",
+    "@mariozechner/pi-ai": "0.50.1",
+    "@sinclair/typebox": "^0.34.41"
+  }
+}

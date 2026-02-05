@@ -185,7 +185,7 @@ COUNTRY_DATA: dict[str, dict[str, Any]] = {
         "name": "Argentina",
         "names": ["argentina", "ar"],
         "currency": "ARS",
-        "default_timezone": "America/Buenos_Aires",
+        "default_timezone": "America/Argentina/Buenos_Aires",
         "languages": ["es"],
     },
     "CO": {
@@ -377,7 +377,7 @@ COUNTRY_DATA: dict[str, dict[str, Any]] = {
         "name": "Ukraine",
         "names": ["ukraine", "ua", "ukraina"],
         "currency": "UAH",
-        "default_timezone": "Europe/Kiev",
+        "default_timezone": "Europe/Kyiv",
         "languages": ["uk", "ru"],
     },
 }

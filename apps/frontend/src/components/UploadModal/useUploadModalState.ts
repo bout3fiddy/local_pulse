@@ -930,6 +930,7 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
   const [lastPublishedPosterId, setLastPublishedPosterId] = createSignal<string | null>(null);
   const [draftsExpanded, setDraftsExpanded] = createSignal(true);
   const [publishedExpanded, setPublishedExpanded] = createSignal(false);
+  const [initialSelectionHandled, setInitialSelectionHandled] = createSignal(false);
   let modalCloseHashHandled = false;
 
   const {
@@ -1100,6 +1101,22 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
     resetState,
     triggerFilePicker,
     startBackgroundUpload: processActions.startBackgroundUpload,
+  });
+
+  createEffect(() => {
+    if (!props.open) {
+      setInitialSelectionHandled(false);
+      return;
+    }
+    if (initialSelectionHandled()) return;
+    const targetId = props.initialDraftId;
+    if (!targetId) return;
+    const list = drafts();
+    if (!list || list.length === 0) return;
+    const target = list.find((draft) => draft.id === targetId);
+    if (!target) return;
+    setInitialSelectionHandled(true);
+    void draftActions.handleSelectDraft(target);
   });
 
   const handlePreviewClose = () => {

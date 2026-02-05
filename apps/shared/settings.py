@@ -44,6 +44,8 @@ DEFAULT_SENTRY_API_BASE_URL = "https://sentry.io/api/0"
 DEFAULT_GA4_API_BASE_URL = "https://analyticsdata.googleapis.com/v1beta"
 DEFAULT_SPOTIFY_WEB_BASE_URL = "https://open.spotify.com"
 DEFAULT_SPOTIFY_EMBED_BASE_URL = "https://open.spotify.com/embed"
+DEFAULT_SPOTIFY_API_BASE_URL = "https://api.spotify.com/v1"
+DEFAULT_SPOTIFY_OAUTH_URL = "https://accounts.spotify.com/api/token"
 DEFAULT_SOUNDCLOUD_WEB_BASE_URL = "https://soundcloud.com"
 DEFAULT_SOUNDCLOUD_API_BASE_URL = "https://api.soundcloud.com"
 DEFAULT_SOUNDCLOUD_OAUTH_URL = "https://secure.soundcloud.com/oauth/token"
@@ -514,6 +516,16 @@ class Settings(BaseSettings):
         DEFAULT_SPOTIFY_EMBED_BASE_URL,
         description="Spotify embed base URL used for iframe embeds.",
     )
+    spotify_api_base_url: str = Field(
+        DEFAULT_SPOTIFY_API_BASE_URL,
+        description="Spotify API base URL for data requests.",
+        validation_alias="SPOTIFY_API_BASE_URL",
+    )
+    spotify_oauth_url: str = Field(
+        DEFAULT_SPOTIFY_OAUTH_URL,
+        description="Spotify OAuth token endpoint URL.",
+        validation_alias="SPOTIFY_OAUTH_URL",
+    )
     soundcloud_web_base_url: str = Field(
         DEFAULT_SOUNDCLOUD_WEB_BASE_URL,
         description="SoundCloud web base URL used for link generation.",
@@ -873,12 +885,6 @@ class Settings(BaseSettings):
         gt=0,
         validation_alias="MODEL_SERVICE_TIMEOUT",
     )
-    qr_decode_timeout_seconds: float = Field(
-        30.0,
-        description="QR decode timeout in seconds (>0).",
-        gt=0,
-        validation_alias="QR_DECODE_TIMEOUT",
-    )
 
     # ---------------------------------------------------------------------
     # Locale and misc defaults
@@ -915,10 +921,6 @@ class Settings(BaseSettings):
     # Upload/auth configuration
     # ---------------------------------------------------------------------
 
-    whitelist_users_raw: str | None = Field(
-        default_factory=lambda: get_secret("WHITELIST_USERS"),
-        description="Admin users allowed unlimited uploads (JSON array or comma-separated string).",
-    )
     auth_bypass: bool = Field(
         default=False,
         description="Bypass auth in local mode only (unsafe; requires LOCAL_MODE=true).",

@@ -19,7 +19,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import NoReturn
 
-import cv2
 from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
@@ -49,17 +48,15 @@ class ModelCachePaths:
 
     base_dir: str
     torch_home: str
-    qr_weights_dir: str
     xdg_cache_home: str
 
 
 def _configure_model_cache_dirs(base_dir: str) -> ModelCachePaths:
     base_path = Path(base_dir)
     torch_home = base_path / "torch"
-    qr_weights_dir = base_path / "qrdet"
     xdg_cache_home = base_path / "xdg"
 
-    for path in (torch_home, qr_weights_dir, xdg_cache_home):
+    for path in (torch_home, xdg_cache_home):
         path.mkdir(parents=True, exist_ok=True)
 
     os.environ.setdefault("TORCH_HOME", str(torch_home))
@@ -68,7 +65,6 @@ def _configure_model_cache_dirs(base_dir: str) -> ModelCachePaths:
     return ModelCachePaths(
         base_dir=str(base_path),
         torch_home=str(torch_home),
-        qr_weights_dir=str(qr_weights_dir),
         xdg_cache_home=str(xdg_cache_home),
     )
 
@@ -142,35 +138,6 @@ class HealthResponse(BaseModel):
     database_connected: bool
 
 
-class QRDecodeResponse(BaseModel):
-    """Response from /decode-qr endpoint."""
-
-    url: str | None = None
-    success: bool
-    processing_time: float
-
-
-def build_qr_response(
-    start_time: float,
-    url: str | None = None,
-    *,
-    success: bool,
-) -> QRDecodeResponse:
-    """
-    Build a QR decode response with consistent timing.
-
-    @param start_time: Request start timestamp (time.time())
-    @param url: Decoded URL, if any
-    @param success: Whether processing succeeded
-    @return: QRDecodeResponse with processing time
-    """
-    return QRDecodeResponse(
-        url=url,
-        success=success,
-        processing_time=time.time() - start_time,
-    )
-
-
 def _log_unexpected_error(message: str) -> None:
     logger.error(message, exc_info=True)
 
@@ -178,35 +145,6 @@ def _log_unexpected_error(message: str) -> None:
 def _raise_http_500(message: str, exc: Exception) -> NoReturn:
     _log_unexpected_error(message)
     raise HTTPException(status_code=500, detail=message) from exc
-
-
-def _decode_qr_sync(image_bytes: bytes) -> tuple[bool, str | None]:
-    import os
-    import tempfile
-
-    from qreader import QReader
-
-    with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as tmp:
-        tmp.write(image_bytes)
-        tmp_path = tmp.name
-
-    try:
-        image = cv2.imread(tmp_path)
-        if image is None:
-            return False, None
-
-        weights_folder: str | None = None
-        if model_cache_paths:
-            weights_folder = model_cache_paths.qr_weights_dir
-            os.makedirs(weights_folder, exist_ok=True)
-
-        qreader = QReader(weights_folder=weights_folder) if weights_folder else QReader()
-        result = qreader.detect_and_decode(image=image)
-
-        url = result[0] if result and result[0] else None
-        return True, url
-    finally:
-        os.unlink(tmp_path)
 
 
 async def read_image_upload(file: UploadFile) -> bytes:
@@ -287,24 +225,6 @@ async def extract_embedding(
         raise
     except Exception as e:
         _raise_http_500(f"Extraction failed: {e}", e)
-
-
-@app.post("/decode-qr", response_model=QRDecodeResponse)
-async def decode_qr(file: UploadFile = File(...)) -> QRDecodeResponse:  # noqa: B008
-    """
-    Decode QR code from uploaded image using QReader (YOLOv8 + pyzbar).
-
-    Returns decoded URL if found, None otherwise.
-    """
-    start_time = time.time()
-
-    image_bytes = await read_image_upload(file)
-
-    success, url = await asyncio.to_thread(_decode_qr_sync, image_bytes)
-    if url:
-        logger.info(f"QR decoded: {url}")
-
-    return build_qr_response(start_time, url=url, success=success)
 
 
 @app.get("/health", response_model=HealthResponse)

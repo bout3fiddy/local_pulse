@@ -145,7 +145,7 @@ class TestParseUploadMetadata:
         from apps.ingestion.api.routes import _parse_upload_metadata
 
         # Mock the URL validation to avoid DNS resolution
-        with patch("apps.ingestion.api.requests.validate_url_safe", side_effect=lambda x, **kw: x):
+        with patch("apps.ingestion.api.requests.validate_url_safe", side_effect=lambda x, **_kw: x):
             result = _parse_upload_metadata(
                 user_provided_urls='["https://example.com", "https://test.org"]',
                 location_hint="New York",
@@ -407,7 +407,10 @@ class TestPollEnrichmentIfLocalMode:
         from apps.ingestion.api.routes import _poll_enrichment_if_local_mode
 
         # Ensure LOCAL_MODE is not "true"
-        with patch.dict(os.environ, {}, clear=False):
+        with (
+            patch.dict(os.environ, {}, clear=False),
+            patch("apps.ingestion.api.routes.settings.local_mode", new=False),
+        ):
             os.environ.pop("LOCAL_MODE", None)
             result = await _poll_enrichment_if_local_mode(
                 poster_id="test-id",
@@ -579,7 +582,6 @@ class TestUploadPoster:
         valid_image_bytes: bytes,
     ) -> None:
         """Returns 403 when user exceeds upload quota."""
-        from apps.ingestion.api import auth as auth_module
         from apps.shared.constants import MAX_POSTERS_PER_USER
         from apps.shared.error_messages import AuthErrorMessages
 
@@ -587,47 +589,48 @@ class TestUploadPoster:
         conn.fetchval = AsyncMock(return_value=MAX_POSTERS_PER_USER)
         mock_processor.process_image = AsyncMock(return_value=MockProcessingResult())
 
-        with patch("apps.ingestion.api.auth.settings.whitelist_users_raw", None):
-            auth_module._admin_allowlist_cache = None
-            response = client_with_mocked_auth.post(
-                "/api/v1/upload",
-                files={"file": ("test.jpg", valid_image_bytes, "image/jpeg")},
-                headers={"Authorization": "Bearer valid-token"},
-            )
-            auth_module._admin_allowlist_cache = None
+        response = client_with_mocked_auth.post(
+            "/api/v1/upload",
+            files={"file": ("test.jpg", valid_image_bytes, "image/jpeg")},
+            headers={"Authorization": "Bearer valid-token"},
+        )
 
         assert response.status_code == HTTPStatus.FORBIDDEN
         assert response.json()["detail"] == AuthErrorMessages.UPLOAD_LIMIT_REACHED
         mock_processor.process_image.assert_not_called()
 
-    def test_upload_poster_admin_bypasses_upload_limit(
+    def test_upload_poster_upload_limit_ignored_in_local_mode(
         self,
         client_with_mocked_auth: TestClient,
         mock_db_pool: MagicMock,
         mock_processor: MagicMock,
         valid_image_bytes: bytes,
     ) -> None:
-        """Admin allowlist users can upload beyond quota."""
-        from apps.ingestion.api import auth as auth_module
+        """Skips upload quota enforcement in LOCAL_MODE."""
+        from apps.ingestion.api.routes import EnrichmentResult
         from apps.shared.constants import MAX_POSTERS_PER_USER
 
         conn = mock_db_pool.acquire.return_value.__aenter__.return_value
-        conn.fetchval = AsyncMock(return_value=MAX_POSTERS_PER_USER + 1)
+        conn.fetchval = AsyncMock(return_value=MAX_POSTERS_PER_USER)
         mock_processor.process_image = AsyncMock(return_value=MockProcessingResult())
 
-        with patch(
-            "apps.ingestion.api.auth.settings.whitelist_users_raw",
-            '["test@example.com"]',
+        with (
+            patch.dict(os.environ, {"LOCAL_MODE": "true"}, clear=False),
+            patch(
+                "apps.ingestion.api.routes._poll_enrichment_if_local_mode",
+                new=AsyncMock(
+                    return_value=EnrichmentResult(event_title="Test Event", venue_name="Test Venue")
+                ),
+            ),
         ):
-            auth_module._admin_allowlist_cache = None
             response = client_with_mocked_auth.post(
                 "/api/v1/upload",
                 files={"file": ("test.jpg", valid_image_bytes, "image/jpeg")},
                 headers={"Authorization": "Bearer valid-token"},
             )
-            auth_module._admin_allowlist_cache = None
 
         assert response.status_code == HTTPStatus.OK
+        assert response.json()["accepted"] is True
         mock_processor.process_image.assert_called_once()
 
     def test_upload_poster_invalid_image_type(self, client_with_mocked_auth: TestClient) -> None:

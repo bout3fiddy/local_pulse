@@ -1,0 +1,65 @@
+  {
+    "schema_version": "2026-01-prepare-v1",
+    "run_id": string,
+    "created_at": string (ISO timestamp),
+    "inputs": {
+      "media": { "sha256": string, "content_type": string, "draft_storage_path": string, "width": number?, "height": number? },
+      "user_provided_urls": [string],
+      "ticketing_url": string | null,
+      "location_hint": string | null,
+      "venue_place_id": string | null,
+      "extra_context": string | null,
+      "pre_input_outputs": object | null,
+      "metadata": object | null
+    },
+    "budgets": object,
+    "artifacts": {
+      "embedding": { "embedding_model": string, "vector": [number] | null, "text_hash": string, "similarity_matches": [object], "dedupe_decision": object | null, "embedding_vector_ref": string | null },
+      "scrape": { "mode_used": string, "urls_scraped": [string], "summary_text": string, "structured_content": object },
+      "vision": { "vision_model": string, "vision_result": object, "moderation": object, "processing_time": number },
+      "context_document": { "stage2_context_doc": string, "stage3_context_doc": string },
+      "deep_enrichment": { "ranked_entities": [object], "enriched_entities": [object], "cache_stats": object, "providers": [string] },
+      "compile": { "compiled_pulse_script": string, "sanitized_pulse_script": string, "search_blob": object, "validation": object },
+      "verifier": { "approved": boolean, "issues": [object], "notes": [string], "attempts": number }
+    },
+    "evidence": { "sources": [object] },
+    "checks": {
+      "schema_valid": boolean,
+      "pulse_valid": boolean,
+      "required_fields_missing": [string],
+      "hallucinated_urls": [string],
+      "duplicate_candidate": object | null,
+      "budget_exceeded": boolean,
+      "verifier_passed": boolean,
+      "verifier_issues": [object]
+    },
+    "apply_payload": {
+      "ingestion_metadata": {
+        "user_provided_urls": [string],
+        "location_hint": string | null,
+        "venue_place_id": string | null,
+        "extra_context": string | null,
+        "ticketing_url": string | null,
+        "uploaded_by": null
+      },
+      "embedding_vector": [number] | null,
+      "embedding_vector_ref": string | null,
+      "embedding_model": string,
+      "text_hash": string,
+      "similarity_matches": [object],
+      "vision_model": string,
+      "vision_result": object,
+      "context_document_stage2": string,
+      "context_document_final": string,
+      "venue_entity": object | null,
+      "venue_data": object | null,
+      "enriched_entities": [object],
+      "compiled_pulse_script": string,
+      "search_blob": object,
+      "media_items": [object],
+      "primary_media_type": string,
+      "primary_sort_order": number,
+      "processing_time_seconds": number,
+      "region": string | null
+    }
+  }

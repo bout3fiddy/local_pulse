@@ -39,4 +39,3 @@ bleach>=6.0.0,<7.0.0
 tinycss2>=1.5.1,<2.0.0
 
 # Enrichment extractors (frontend uses venue autocomplete + spotify helpers)
-spotipy>=2.23.0,<3.0.0

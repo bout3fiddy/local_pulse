@@ -42,7 +42,6 @@ Local Pulse uses a multi-stage pipeline architecture with clear separation betwe
 
 **Ingestion Service** (`apps/ingestion`)
 - SSCD deduplication with visual similarity detection
-- QR code decoding for event URLs
 - Poster storage to GCS
 - Triggers downstream enrichment
 
@@ -52,7 +51,7 @@ Local Pulse uses a multi-stage pipeline architecture with clear separation betwe
 - Endpoints: `/embed`, `/health`
 
 **Enrichment Service** (`apps/enrichment`)
-- Website scraping from QR codes
+- Website scraping from provided URLs
 - Smart query generation with context
 - Multi-provider API enrichment (Spotify, Google Places, Google KG)
 - LLM-based relevance filtering and consolidation
@@ -181,7 +180,7 @@ Image Upload (API)
         |
         v
 +---------------------------+
-|  Stage 1: Ingestion       |  SSCD deduplication, QR decode
+|  Stage 1: Ingestion       |  SSCD deduplication
 |  (Cloud Run)              |  Store in GCS, save to DB
 |  Status: pending          |
 +------------+--------------+
@@ -289,7 +288,7 @@ The ingestion API handles poster deduplication and storage. It also triggers the
 
 ```bash
 # Build and deploy
-bash deploy/ingestion.sh
+bash deploy/scripts/ingestion.sh
 ```
 
 This configures:
@@ -353,24 +352,23 @@ Service URL: `https://ingestion-api-940133235587.europe-west1.run.app`
 
 ```bash
 # Build and deploy
-bash deploy/enrichment.sh
+bash deploy/scripts/enrichment.sh
 ```
 
 Service URL: `https://enrichment-worker-940133235587.europe-west1.run.app`
 
-### Deploy All Services (Parallel)
+### Deploy All Services
 
-Deploy all services (ingestion, frontend, enrichment) in parallel:
+Deploy frontend, ingestion, enrichment, and model service in one command:
 
 ```bash
-bash deploy/all.sh
+bash deploy/scripts/gcp.sh --all
 ```
 
 This script:
-- Runs all three deployments concurrently
-- Captures logs for each service in `deploy/logs/`
-- Provides a summary of success/failure for each service
-- Exits with error code if any deployment fails
+- Runs preflight checks for selected services
+- Deploys each service sequentially
+- Exits with an error code if any deploy fails
 
 ### Security
 
@@ -547,7 +545,7 @@ local_pulse/
 │   │   ├── main.py             # FastAPI application entry point
 │   │   ├── api/                # Web layer (routes, models, dependencies)
 │   │   ├── core/               # Business logic (pipeline, database, storage)
-│   │   └── extractors/         # SSCD deduplication, QR decoding
+│   │   └── extractors/         # Stage 1 helpers
 │   │
 │   ├── model_service/          # ML Embedding Service (Cloud Run)
 │   │   ├── main.py             # FastAPI entry point
@@ -595,15 +593,23 @@ local_pulse/
 │       ├── html_sanitizer.py   # Security utilities
 │       └── sentry_config.py    # Error tracking configuration
 │
-├── deploy/                     # Docker and deployment scripts
-│   ├── Dockerfile.ingestion    # Ingestion service container
-│   ├── Dockerfile.enrichment   # Enrichment service container
-│   ├── Dockerfile.model_service # Model service container
-│   ├── Dockerfile.frontend     # Frontend container
-│   ├── ingestion.sh            # Ingestion deployment script
-│   ├── enrichment.sh           # Enrichment deployment script
-│   ├── model_service.sh        # Model service deployment script
-│   └── frontend.sh             # Frontend deployment script
+├── deploy/                     # Docker and deployment assets
+│   ├── dockerfiles/            # Service Dockerfiles
+│   │   ├── Dockerfile.base
+│   │   ├── Dockerfile.frontend
+│   │   ├── Dockerfile.ingestion
+│   │   ├── Dockerfile.enrichment
+│   │   ├── Dockerfile.model_service
+│   │   └── Dockerfile.admin_analytics
+│   ├── scripts/                # Deployment scripts
+│   │   ├── base.sh
+│   │   ├── gcp.sh
+│   │   ├── frontend.sh
+│   │   ├── ingestion.sh
+│   │   ├── enrichment.sh
+│   │   ├── model_service.sh
+│   │   └── admin_analytics.sh
+│   └── guides/                 # Deployment guides
 │
 ├── migrations/                 # Database schema migrations
 ├── scripts/                    # Utility scripts

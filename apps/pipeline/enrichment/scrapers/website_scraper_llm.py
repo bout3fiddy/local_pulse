@@ -2,30 +2,37 @@
 
 from apps.integrations.openrouter.client import OpenRouterClient
 from apps.pipeline.enrichment.config import SCRAPER_TEMPERATURE
+from apps.shared.llm_client import TextGenerationClient
 
 
 async def _synthesize_batch_with_llm(
     scraped_contents: list[str],
-    api_key: str,
-    model: str,
+    api_key: str | None,
+    model: str | None,
     max_tokens: int | None = None,
-    poster_id: str = None,
-    run_id: str = None,
-    stage: str = None,
+    poster_id: str | None = None,
+    run_id: str | None = None,
+    stage: str | None = None,
+    text_client: TextGenerationClient | None = None,
 ) -> str:
     """
     Synthesize multiple scraped website contents in a SINGLE LLM call.
 
     @param scraped_contents: List of formatted content blocks
     @type scraped_contents: List[str]
-    @param api_key: OpenRouter API key
-    @type api_key: str
-    @param model: Model identifier
-    @type model: str
+    @param api_key: OpenRouter API key (required if text_client is not provided)
+    @type api_key: str | None
+    @param model: Model identifier (required if text_client is not provided)
+    @type model: str | None
+    @param text_client: Optional text generation client override
+    @type text_client: TextGenerationClient | None
     @return: Synthesized event context
     @rtype: str
     """
-    openrouter = OpenRouterClient(api_key=api_key, model=model)
+    if text_client is None:
+        if not api_key or not model:
+            raise ValueError("api_key and model are required for LLM synthesis")
+        text_client = OpenRouterClient(api_key=api_key, model=model)
 
     combined_content = "\n\n".join(scraped_contents)
 
@@ -46,7 +53,7 @@ OUTPUT FORMAT:
 
 Return ONLY the bullet list, no JSON, no explanations."""
 
-    synthesized = await openrouter.generate_text_async(
+    synthesized = await text_client.generate_text_async(
         synthesis_prompt,
         max_tokens=max_tokens,
         temperature=SCRAPER_TEMPERATURE,

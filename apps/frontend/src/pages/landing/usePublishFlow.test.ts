@@ -17,6 +17,7 @@ describe('usePublishFlow', () => {
     setAuthIntentMock.mockReset();
     clearAuthIntentMock.mockReset();
     consumeAuthIntentMock.mockReset();
+    window.history.replaceState({}, '', '/');
   });
 
   it('opens login modal and sets intent for guests', () => {
@@ -72,6 +73,35 @@ describe('usePublishFlow', () => {
       await Promise.resolve();
 
       expect(flow.showUploadModal()).toBe(true);
+
+      dispose();
+    });
+  });
+
+  it('opens upload modal when deep-link intent is present', async () => {
+    window.history.replaceState({}, '', '/?upload=1');
+    await createRoot(async (dispose) => {
+      const [user] = createSignal({ id: 'user-1' });
+      const flow = usePublishFlow(user);
+
+      await Promise.resolve();
+      expect(flow.showUploadModal()).toBe(true);
+      expect(window.location.search).toBe('');
+
+      dispose();
+    });
+  });
+
+  it('sets auth intent and draft id for deep-link when unauthenticated', async () => {
+    window.history.replaceState({}, '', '/?draftId=draft-123');
+    await createRoot(async (dispose) => {
+      const [user] = createSignal(null);
+      const flow = usePublishFlow(user);
+
+      await Promise.resolve();
+      expect(flow.showLoginModal()).toBe(true);
+      expect(setAuthIntentMock).toHaveBeenCalledWith('upload');
+      expect(flow.initialDraftId()).toBe('draft-123');
 
       dispose();
     });

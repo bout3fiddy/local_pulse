@@ -11,20 +11,23 @@ Design Principles:
     - Fail-fast: Raises clear errors for invalid configuration
 """
 
+import asyncio
+import base64
 import logging
+import time
 from dataclasses import dataclass
 
-import spotipy
-from spotipy.oauth2 import SpotifyClientCredentials
+import httpx
 
 from apps.pipeline.enrichment.config import WorkerConfig
-from apps.pipeline.enrichment.extractors.spotify_errors import SpotifyConfigurationError
+from apps.pipeline.enrichment.extractors.spotify_errors import (
+    SpotifyConfigurationError,
+    SpotifyRequestError,
+)
+from apps.shared.http_client import async_http_client
 from apps.shared.settings import settings
 
 logger = logging.getLogger(__name__)
-
-# Test configuration
-SPOTIFY_TEST_SEARCH_LIMIT = 1  # Limit for connection test search
 
 
 @dataclass
@@ -63,12 +66,11 @@ def _get_default_config() -> SpotifyConfig:
 
 class SpotifyTokenManager:
     """
-    Manages Spotify API credentials and client initialization.
+    Manages Spotify API credentials and access token retrieval.
 
     Responsibilities:
         - Validate client_id and client_secret
-        - Initialize Spotify client with OAuth credentials
-        - Test API connection on initialization
+        - Fetch and cache OAuth access tokens
     """
 
     def __init__(
@@ -98,8 +100,10 @@ class SpotifyTokenManager:
         self.timeout = timeout if timeout is not None else self._config.spotify_timeout_seconds
 
         self._validate_credentials()
-        self.client = self._create_client()
-        self._test_connection()
+        self._token_url = settings.spotify_oauth_url
+        self._access_token: str | None = None
+        self._expires_at: float = 0.0
+        self._lock = asyncio.Lock()
 
         logger.info("Spotify token manager initialized successfully")
 
@@ -121,47 +125,67 @@ class SpotifyTokenManager:
                 "or pass client_secret parameter."
             )
 
-    def _create_client(self) -> spotipy.Spotify:
+    async def get_access_token(self, *, force_refresh: bool = False) -> str:
         """
-        Create and return an authenticated Spotify client.
+        Return a cached Spotify access token or fetch a new one.
 
-        @return: Authenticated Spotify client
-        @rtype: spotipy.Spotify
-        @raises SpotifyConfigurationError: If client creation fails
+        @param force_refresh: Force refresh even if token is still valid.
+        @return: OAuth access token string
+        @raises SpotifyRequestError: If token request fails or response is invalid
         """
+        if not force_refresh and self._is_token_valid():
+            return self._access_token or ""
+
+        async with self._lock:
+            if not force_refresh and self._is_token_valid():
+                return self._access_token or ""
+            await self._fetch_token()
+            return self._access_token or ""
+
+    def _is_token_valid(self) -> bool:
+        if not self._access_token:
+            return False
+        return time.monotonic() < self._expires_at
+
+    async def _fetch_token(self) -> None:
+        auth_header = self._build_auth_header()
+        headers = {
+            "Authorization": auth_header,
+            "Content-Type": "application/x-www-form-urlencoded",
+        }
+        data = {"grant_type": "client_credentials"}
+
         try:
-            credentials_manager = SpotifyClientCredentials(
-                client_id=self.client_id,
-                client_secret=self.client_secret,
-            )
+            async with async_http_client(timeout=self.timeout) as client:
+                response = await client.post(
+                    self._token_url,
+                    data=data,
+                    headers=headers,
+                )
+                response.raise_for_status()
+                payload = response.json()
+        except httpx.HTTPStatusError as exc:
+            status_code = exc.response.status_code
+            logger.error("Spotify token request failed: %s", exc)
+            raise SpotifyRequestError(
+                f"Spotify token request failed: HTTP {status_code}", status_code=status_code
+            ) from exc
+        except httpx.RequestError as exc:
+            logger.error("Spotify token request failed: %s", exc)
+            raise SpotifyRequestError(f"Spotify token request failed: {exc}") from exc
 
-            return spotipy.Spotify(
-                client_credentials_manager=credentials_manager,
-                requests_timeout=self.timeout,
-                retries=self._config.spotify_max_retries,
-            )
-        except Exception as e:
-            logger.exception(f"Failed to create Spotify client: {e}")
-            raise SpotifyConfigurationError(f"Failed to create Spotify client: {e}") from e
+        access_token = payload.get("access_token")
+        expires_in = payload.get("expires_in")
+        if not access_token or not isinstance(expires_in, int):
+            raise SpotifyRequestError("Spotify token response missing access_token/expires_in")
 
-    def _test_connection(self) -> None:
-        """
-        Test Spotify API connection with a simple search.
+        # Refresh slightly early to avoid race conditions.
+        refresh_window = 30
+        expires_at = time.monotonic() + max(expires_in - refresh_window, 0)
+        self._access_token = access_token
+        self._expires_at = expires_at
 
-        @raises SpotifyConfigurationError: If connection test fails
-        """
-        try:
-            self.client.search(q="test", type="artist", limit=SPOTIFY_TEST_SEARCH_LIMIT)
-            logger.debug("Spotify API connection test successful")
-        except Exception as e:
-            logger.exception(f"Spotify API connection test failed: {e}")
-            raise SpotifyConfigurationError(f"Failed to connect to Spotify API: {e}") from e
-
-    def get_client(self) -> spotipy.Spotify:
-        """
-        Get the authenticated Spotify client.
-
-        @return: Authenticated Spotify client
-        @rtype: spotipy.Spotify
-        """
-        return self.client
+    def _build_auth_header(self) -> str:
+        raw = f"{self.client_id}:{self.client_secret}".encode()
+        encoded = base64.b64encode(raw).decode("ascii")
+        return f"Basic {encoded}"

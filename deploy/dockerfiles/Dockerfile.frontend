@@ -1,0 +1,42 @@
+# Frontend Service - FastAPI + SolidJS SPA
+# Inherits from shared base image for consistency and faster builds
+#
+# Build: docker buildx build -f deploy/dockerfiles/Dockerfile.frontend .
+# Requires: Base image must be built first (./deploy/scripts/base.sh)
+
+ARG BASE_IMAGE=gcr.io/localpulse-469114/base:python-3.14
+ARG BUN_IMAGE=oven/bun:1.1.8
+
+FROM ${BUN_IMAGE} AS frontend-build
+WORKDIR /app/apps/frontend
+
+COPY apps/frontend/ ./
+RUN bun install --frozen-lockfile
+RUN bun run build
+
+FROM ${BASE_IMAGE}
+
+# Install frontend-specific Python dependencies
+# (base already has fastapi, uvicorn, asyncpg, sentry-sdk, etc.)
+COPY apps/frontend/requirements.txt ./requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Copy application code (selective - only what frontend needs)
+COPY apps/__init__.py ./apps/__init__.py
+COPY apps/shared/ ./apps/shared/
+
+COPY apps/pipeline/ ./apps/pipeline/
+COPY apps/integrations/ ./apps/integrations/
+
+# Copy frontend application (assets built in docker)
+COPY apps/frontend/ ./apps/frontend/
+COPY --from=frontend-build /app/apps/frontend/dist ./apps/frontend/dist
+
+# Ensure correct ownership (base image creates appuser)
+USER root
+RUN chown -R appuser:appuser /app
+USER appuser
+
+EXPOSE 8080
+
+CMD ["python", "-m", "uvicorn", "apps.frontend.main:app", "--host", "0.0.0.0", "--port", "8080", "--proxy-headers", "--forwarded-allow-ips", "*"]

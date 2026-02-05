@@ -1,12 +1,12 @@
 """
 Video Validator - Secure Video Upload Validation Module
 
-Provides basic validation for MP4 uploads:
+Provides basic validation for video uploads:
 - Filename sanitization
 - Extension allowlist
 - MIME type allowlist
 - File size limits
-- Basic MP4 signature check
+- Basic video signature check
 """
 
 from __future__ import annotations
@@ -21,8 +21,8 @@ from apps.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 
-ALLOWED_VIDEO_EXTENSIONS = {".mp4"}
-ALLOWED_VIDEO_MIME_TYPES = {"video/mp4"}
+ALLOWED_VIDEO_EXTENSIONS = {".mp4", ".mov", ".webm", ".m4v"}
+ALLOWED_VIDEO_MIME_TYPES = {"video/mp4", "video/quicktime", "video/webm", "video/x-m4v"}
 MIN_VIDEO_SIZE_BYTES = 1024
 
 
@@ -35,7 +35,7 @@ class VideoValidationError(Exception):
 def validate_video_extension(filename: str) -> str:
     ext = Path(filename).suffix.lower()
     if not ext:
-        raise VideoValidationError("Video file must have an extension (.mp4)")
+        raise VideoValidationError("Video file must have an extension")
     if ext not in ALLOWED_VIDEO_EXTENSIONS:
         raise VideoValidationError(
             f"Video type '{ext}' not allowed. Allowed: {', '.join(sorted(ALLOWED_VIDEO_EXTENSIONS))}"
@@ -43,10 +43,13 @@ def validate_video_extension(filename: str) -> str:
     return ext
 
 
-def _verify_mp4_signature(content: bytes) -> None:
-    header = content[:32]
-    if b"ftyp" not in header:
-        raise VideoValidationError("File is not a valid MP4 video")
+def _verify_video_signature(content: bytes) -> None:
+    header = content[:64]
+    if b"ftyp" in header:
+        return
+    if header.startswith(b"\x1a\x45\xdf\xa3"):
+        return
+    raise VideoValidationError("File is not a valid video")
 
 
 def _validate_video_size(content: bytes) -> None:
@@ -61,7 +64,10 @@ def _validate_video_size(content: bytes) -> None:
 def _validate_mime_type(content_type: str | None) -> None:
     if not content_type:
         return
-    if content_type not in ALLOWED_VIDEO_MIME_TYPES:
+    normalized = content_type.split(";", 1)[0].strip().lower()
+    if not normalized.startswith("video/"):
+        return
+    if normalized not in ALLOWED_VIDEO_MIME_TYPES:
         raise VideoValidationError(
             f"Invalid video content type '{content_type}'. Allowed: {', '.join(sorted(ALLOWED_VIDEO_MIME_TYPES))}"
         )
@@ -69,7 +75,7 @@ def _validate_mime_type(content_type: str | None) -> None:
 
 async def validate_video_upload(file: UploadFile) -> tuple[str, bytes]:
     """
-    Validate MP4 upload and return (extension, content).
+    Validate video upload and return (extension, content).
     """
     safe_name = sanitize_filename(file.filename)
     ext = validate_video_extension(safe_name)
@@ -81,7 +87,7 @@ async def validate_video_upload(file: UploadFile) -> tuple[str, bytes]:
         raise VideoValidationError(f"Failed to read uploaded video: {exc}") from exc
 
     _validate_video_size(content)
-    _verify_mp4_signature(content)
+    _verify_video_signature(content)
 
     logger.info("Video upload validated: %s (%d bytes)", safe_name, len(content))
     return ext, content

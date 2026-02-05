@@ -6,6 +6,7 @@ Enriches musical entities with SoundCloud metadata, embed URL, and top tracks.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 from typing import Any
@@ -14,6 +15,10 @@ from apps.pipeline.enrichment.extractors.soundcloud_errors import SoundCloudResp
 from apps.pipeline.enrichment.extractors.soundcloud_extractor import SoundCloudExtractor
 from apps.pipeline.enrichment.protocols import EnrichmentData, EnrichmentProviderProtocol
 from apps.pipeline.enrichment.services.entity_validator import EntityValidator
+from apps.shared.constants import (
+    SOUNDCLOUD_CANDIDATE_DETAILS_CONCURRENCY_LIMIT,
+    SOUNDCLOUD_MIN_MATCH_SCORE,
+)
 from apps.shared.entity_types import EntityType
 from apps.shared.settings import settings
 
@@ -35,6 +40,7 @@ class SoundCloudEnrichmentProvider:
     ) -> None:
         self._extractor = soundcloud_extractor
         self._validator = entity_validator or EntityValidator()
+        self._details_semaphore = asyncio.Semaphore(SOUNDCLOUD_CANDIDATE_DETAILS_CONCURRENCY_LIMIT)
 
     @property
     def provider_name(self) -> str:
@@ -79,20 +85,31 @@ class SoundCloudEnrichmentProvider:
             if not users:
                 return None
 
+            async def _fetch_candidate(user: dict[str, Any]) -> dict[str, Any] | None:
+                async with self._details_semaphore:
+                    return await self._fetch_user_details(
+                        user,
+                        entity_name,
+                        allow_fallback_tracks=False,
+                        poster_id=poster_id,
+                        run_id=run_id,
+                        stage=stage,
+                    )
+
+            tasks = [asyncio.create_task(_fetch_candidate(user)) for user in users]
             candidate_payloads: list[dict[str, Any]] = []
-            for user in users:
-                payload = await self._fetch_user_details(
-                    user,
-                    entity_name,
-                    allow_fallback_tracks=False,
-                    poster_id=poster_id,
-                    run_id=run_id,
-                    stage=stage,
-                )
-                if payload:
-                    candidate_payloads.append(payload)
+            if tasks:
+                results = await asyncio.gather(*tasks)
+                candidate_payloads = [payload for payload in results if payload]
 
             if not candidate_payloads:
+                return None
+
+            confident_payloads = [
+                payload for payload in candidate_payloads if self._is_confident_match(payload)
+            ]
+            if not confident_payloads:
+                logger.info("     🔊 SoundCloud: no confident match for %s", entity_name)
                 return None
 
             best_user = self._find_best_match(users, entity_name)
@@ -100,12 +117,21 @@ class SoundCloudEnrichmentProvider:
             if best_user:
                 best_id = self._extract_user_id(best_user)
                 best_payload = next(
-                    (p for p in candidate_payloads if p.get("user_id") == best_id), None
+                    (p for p in confident_payloads if p.get("user_id") == best_id), None
                 )
             if best_payload is None:
-                best_payload = candidate_payloads[0]
+                best_payload = max(
+                    confident_payloads,
+                    key=lambda payload: payload.get("match_score", 0.0),
+                )
 
-            if best_user and best_payload and not best_payload.get("top_tracks"):
+            best_user_id = self._extract_user_id(best_user) if best_user else None
+            if (
+                best_user
+                and best_payload
+                and best_user_id == best_payload.get("user_id")
+                and not best_payload.get("top_tracks")
+            ):
                 enriched_best = await self._fetch_user_details(
                     best_user,
                     entity_name,
@@ -119,7 +145,7 @@ class SoundCloudEnrichmentProvider:
 
             candidate_payloads = [
                 best_payload if p.get("user_id") == best_payload.get("user_id") else p
-                for p in candidate_payloads
+                for p in confident_payloads
             ]
 
             logger.info(
@@ -187,9 +213,6 @@ class SoundCloudEnrichmentProvider:
             resolved,
             entity.get("name", ""),
             source="user_provided",
-            poster_id=poster_id,
-            run_id=run_id,
-            stage=stage,
         )
         payload = dict(payload)
         payload["candidates"] = [payload]
@@ -262,9 +285,6 @@ class SoundCloudEnrichmentProvider:
             entity_name,
             source="api",
             top_tracks=top_tracks,
-            poster_id=poster_id,
-            run_id=run_id,
-            stage=stage,
         )
         return payload
 
@@ -275,9 +295,6 @@ class SoundCloudEnrichmentProvider:
         *,
         source: str,
         top_tracks: list[dict[str, Any]] | None = None,
-        _poster_id: str | None,
-        _run_id: str | None,
-        _stage: str | None,
     ) -> dict[str, Any]:
         profile = user
         if isinstance(user.get("user"), dict):
@@ -345,6 +362,16 @@ class SoundCloudEnrichmentProvider:
             if match:
                 return match.group(1)
         return None
+
+    @staticmethod
+    def _is_confident_match(payload: dict[str, Any]) -> bool:
+        match_confidence = payload.get("match_confidence")
+        if match_confidence in (None, "none"):
+            return False
+        match_score = payload.get("match_score")
+        if not isinstance(match_score, (int, float)):
+            return False
+        return match_score >= SOUNDCLOUD_MIN_MATCH_SCORE
 
 
 # Type assertion to verify protocol compliance

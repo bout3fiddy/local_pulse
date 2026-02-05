@@ -1,0 +1,38 @@
+# Ingestion Service - Poster upload and deduplication
+# Inherits from shared base image for consistency and faster builds
+#
+# Build: docker buildx build -f deploy/dockerfiles/Dockerfile.ingestion .
+# Requires: Base image must be built first (./deploy/scripts/base.sh)
+
+ARG BASE_IMAGE=gcr.io/localpulse-469114/base:python-3.14
+FROM ${BASE_IMAGE}
+
+# FFmpeg is required for video uploads (transcoding + poster frame extraction).
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+USER appuser
+
+# Install ingestion-specific Python dependencies
+# (base already has fastapi, uvicorn, asyncpg, sentry-sdk, etc.)
+COPY apps/ingestion/requirements.txt ./requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Copy application code (selective - only what ingestion needs)
+COPY apps/__init__.py ./apps/
+COPY apps/shared/ ./apps/shared/
+COPY apps/pipeline/ ./apps/pipeline/
+COPY apps/integrations/ ./apps/integrations/
+COPY apps/ingestion/ ./apps/ingestion/
+
+# Create storage directories and set ownership
+# Note: Using root temporarily for directory creation, then switching to appuser
+USER root
+RUN mkdir -p /app/storage/posters \
+    && chown -R appuser:appuser /app
+USER appuser
+
+EXPOSE 8080
+
+CMD ["sh", "-c", "python -m uvicorn apps.ingestion.main:app --host 0.0.0.0 --port ${PORT:-8080}"]

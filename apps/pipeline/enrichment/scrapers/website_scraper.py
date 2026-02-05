@@ -1,12 +1,12 @@
 """
-Sophisticated Website Scraper - QR URL and Entity Website Scraping
+Sophisticated Website Scraper - Website and Entity Scraping
 
 Purpose:
     Advanced website scraping with URL shortener handling, dead link recovery,
     and LLM-based content synthesis for event context enrichment.
 
     Used by:
-    - detection_vision_worker: Scrape QR-detected websites
+    - detection_vision_worker: Scrape poster-linked websites
     - enrichment providers: Scrape entity-specific websites
 
 Critical Features:
@@ -81,6 +81,7 @@ from apps.shared.constants import (
     WEBSITE_SCRAPER_MAX_REDIRECTS,
     WEBSITE_SCRAPER_TIMEOUT_SECONDS,
 )
+from apps.shared.llm_client import TextGenerationClient
 from apps.shared.url_validator import (
     URLValidationError,
     async_safe_fetch,
@@ -120,13 +121,14 @@ async def _try_fallback_urls(url: str, poster_text: str) -> httpx.Response | Non
 
 async def scrape_and_synthesize_websites(
     urls: list[str],
-    api_key: str,
-    model: str,
+    api_key: str | None,
+    model: str | None,
     max_tokens: int | None = None,
-    poster_id: str = None,
-    run_id: str = None,
-    stage: str = None,
-    poster_text: str = None,
+    poster_id: str | None = None,
+    run_id: str | None = None,
+    stage: str | None = None,
+    poster_text: str | None = None,
+    text_client: TextGenerationClient | None = None,
 ) -> ScrapeBatchResult:
     """
     Scrape multiple websites and synthesize ALL content in a SINGLE LLM call.
@@ -134,20 +136,22 @@ async def scrape_and_synthesize_websites(
     This is the preferred entry point for batched URL processing.
     Reduces LLM calls from N to 1 for N URLs (significant cost savings).
 
-    @param urls: List of website URLs to scrape (user URLs + QR URL)
+    @param urls: List of website URLs to scrape (user URLs + website URL)
     @type urls: List[str]
-    @param api_key: OpenRouter API key for LLM synthesis
-    @type api_key: str
-    @param model: Model identifier for synthesis
-    @type model: str
+    @param api_key: OpenRouter API key for LLM synthesis (required if text_client is None)
+    @type api_key: str | None
+    @param model: Model identifier for synthesis (required if text_client is None)
+    @type model: str | None
     @param poster_id: Poster ID for cost tracking
-    @type poster_id: str
+    @type poster_id: str | None
     @param run_id: Run ID for cost tracking
-    @type run_id: str
+    @type run_id: str | None
     @param stage: Pipeline stage for cost tracking
-    @type stage: str
+    @type stage: str | None
     @param poster_text: Poster text for URL shortener fallback (used to match domain hints)
-    @type poster_text: str
+    @type poster_text: str | None
+    @param text_client: Optional LLM client override for synthesis
+    @type text_client: TextGenerationClient | None
     @return: ScrapeBatchResult with summary and structured content
     @rtype: ScrapeBatchResult
     """
@@ -255,6 +259,7 @@ async def scrape_and_synthesize_websites(
             poster_id=poster_id,
             run_id=run_id,
             stage=stage,
+            text_client=text_client,
         )
         used_llm = True
 

@@ -242,6 +242,7 @@ class CompilerRepository:
         search_blob: dict[str, Any],
         *,
         status: str = "compiled",
+        conn: asyncpg.Connection | None = None,
     ) -> None:
         """
         Store compiled script, search blob, and status in a single transaction.
@@ -255,13 +256,40 @@ class CompilerRepository:
         @param status: Poster status to set after compilation
         @type status: str
         """
-        async with self.db_pool.acquire() as conn, conn.transaction():
-            await self._update_compiled_script(conn, poster_id, pulse_script)
+        if conn is None:
+            async with self.db_pool.acquire() as conn_ctx, conn_ctx.transaction():
+                await self._store_compilation_result_with_conn(
+                    conn_ctx,
+                    poster_id,
+                    pulse_script,
+                    search_blob,
+                    status=status,
+                )
+            return
 
-            if self._should_store_search_blob(poster_id, search_blob):
-                await self._store_search_blob_with_conn(conn, poster_id, search_blob)
+        await self._store_compilation_result_with_conn(
+            conn,
+            poster_id,
+            pulse_script,
+            search_blob,
+            status=status,
+        )
 
-            await self._update_status(conn, poster_id, status)
+    async def _store_compilation_result_with_conn(
+        self,
+        conn: asyncpg.Connection,
+        poster_id: str,
+        pulse_script: str,
+        search_blob: dict[str, Any],
+        *,
+        status: str,
+    ) -> None:
+        await self._update_compiled_script(conn, poster_id, pulse_script)
+
+        if self._should_store_search_blob(poster_id, search_blob):
+            await self._store_search_blob_with_conn(conn, poster_id, search_blob)
+
+        await self._update_status(conn, poster_id, status)
 
     async def _load_venue_data(
         self,

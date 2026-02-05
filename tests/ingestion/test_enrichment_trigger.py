@@ -49,16 +49,28 @@ def test_publish_to_pubsub_returns_false_on_failure() -> None:
 def test_use_pubsub_requires_project_and_topic() -> None:
     trigger = _build_trigger()
 
-    with patch("apps.ingestion.core.enrichment_trigger.settings.gcp_project_id_raw", None):
+    with (
+        patch("apps.ingestion.core.enrichment_trigger.settings.local_mode", new=True),
+        patch("apps.ingestion.core.enrichment_trigger.settings.gcp_project_id_raw", new="proj"),
+        patch("apps.ingestion.core.enrichment_trigger.settings.enrichment_topic", new="topic"),
+    ):
         assert trigger._use_pubsub() is False
 
-    with patch("apps.ingestion.core.enrichment_trigger.settings.gcp_project_id_raw", "proj"):
-        with patch("apps.ingestion.core.enrichment_trigger.settings.enrichment_topic", None):
-            assert trigger._use_pubsub() is False
+    with patch("apps.ingestion.core.enrichment_trigger.settings.gcp_project_id_raw", new=None):
+        assert trigger._use_pubsub() is False
 
-    with patch("apps.ingestion.core.enrichment_trigger.settings.gcp_project_id_raw", "proj"):
-        with patch("apps.ingestion.core.enrichment_trigger.settings.enrichment_topic", "topic"):
-            assert trigger._use_pubsub() is True
+    with (
+        patch("apps.ingestion.core.enrichment_trigger.settings.gcp_project_id_raw", new="proj"),
+        patch("apps.ingestion.core.enrichment_trigger.settings.enrichment_topic", new=None),
+    ):
+        assert trigger._use_pubsub() is False
+
+    with (
+        patch("apps.ingestion.core.enrichment_trigger.settings.local_mode", new=False),
+        patch("apps.ingestion.core.enrichment_trigger.settings.gcp_project_id_raw", new="proj"),
+        patch("apps.ingestion.core.enrichment_trigger.settings.enrichment_topic", new="topic"),
+    ):
+        assert trigger._use_pubsub() is True
 
 
 @pytest.mark.asyncio
@@ -81,7 +93,9 @@ async def test_trigger_runs_sync_branch() -> None:
 
     with (
         patch.object(EnrichmentTrigger, "_use_pubsub", return_value=False),
-        patch.object(EnrichmentTrigger, "_run_sync_enrichment", new_callable=AsyncMock) as mock_sync,
+        patch.object(
+            EnrichmentTrigger, "_run_sync_enrichment", new_callable=AsyncMock
+        ) as mock_sync,
     ):
         mock_sync.return_value = True
         result = await trigger.trigger(POSTER_ID)

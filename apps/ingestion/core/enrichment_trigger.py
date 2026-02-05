@@ -30,6 +30,8 @@ class EnrichmentTrigger:
         return await self._run_sync_enrichment(poster_id)
 
     def _use_pubsub(self) -> bool:
+        if settings.local_mode:
+            return False
         if not settings.gcp_project_id_raw:
             return False
         return bool(settings.enrichment_topic)

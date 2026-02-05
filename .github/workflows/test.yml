@@ -4,7 +4,8 @@ on:
   push:
     branches: [main, develop, feat/*]
   pull_request:
-    branches: [main, develop]
+    # Run for all PRs (not just PRs targeting main/develop) so feature-branch PRs
+    # still get lint + test coverage.
 
 jobs:
   lint-python:
@@ -81,9 +82,19 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install agent runtime dependencies
+        run: bun install --frozen-lockfile
+        working-directory: apps/agent/runtime
+
       - name: Set up Python 3.11
         uses: actions/setup-python@v5
         with:
+          # CI targets deploy images (Python 3.11); devcontainers may use 3.14 locally.
           python-version: "3.11"
 
       - name: Install uv

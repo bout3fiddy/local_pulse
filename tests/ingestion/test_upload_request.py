@@ -12,6 +12,18 @@ import pytest
 from pydantic import ValidationError
 
 from apps.ingestion.api.requests import UploadRequest
+from apps.shared import url_validator
+from apps.shared.constants import MAX_EXTRA_CONTEXT_LENGTH, MAX_LOCATION_HINT_LENGTH, MAX_URL_LENGTH
+
+
+@pytest.fixture(autouse=True)
+def _stub_public_dns(monkeypatch: pytest.MonkeyPatch) -> None:
+    def _fake_resolve(hostname: str) -> list[str]:
+        if hostname.lower() == "localhost":
+            return ["127.0.0.1"]
+        return ["93.184.216.34"]
+
+    monkeypatch.setattr(url_validator, "_resolve_hostname", _fake_resolve)
 
 
 class TestUploadRequestValidFields:
@@ -69,15 +81,14 @@ class TestUploadRequestUrlValidation:
 
     def test_upload_request_urls_list_validation(self) -> None:
         """List of URLs should all be validated."""
-        request = UploadRequest(
-            user_provided_urls=[
-                "https://example.com/event1",
-                "https://example.com/event2",
-                "https://example.com/event3",
-            ]
-        )
+        urls = [
+            "https://example.com/event1",
+            "https://example.com/event2",
+            "https://example.com/event3",
+        ]
+        request = UploadRequest(user_provided_urls=urls)
         assert request.user_provided_urls is not None
-        assert len(request.user_provided_urls) == 3
+        assert request.user_provided_urls == urls
         assert all(url.startswith("https://") for url in request.user_provided_urls)
 
     def test_upload_request_urls_list_filters_empty_strings(self) -> None:
@@ -87,7 +98,6 @@ class TestUploadRequestUrlValidation:
         )
         # Empty strings and whitespace-only strings are filtered
         assert request.user_provided_urls is not None
-        assert len(request.user_provided_urls) == 2
         assert request.user_provided_urls == ["https://example.com/event", "https://example.org/"]
 
     def test_upload_request_urls_list_all_empty_returns_none(self) -> None:
@@ -180,29 +190,29 @@ class TestUploadRequestFieldLengthLimits:
         hint_at_limit = "A" * 255
         request = UploadRequest(location_hint=hint_at_limit)
         assert request.location_hint is not None
-        assert len(request.location_hint) == 255
+        assert len(request.location_hint) == MAX_LOCATION_HINT_LENGTH
 
     def test_upload_request_extra_context_too_long(self) -> None:
-        """Extra context > 5000 characters should be rejected."""
-        long_context = "B" * 5001
+        """Extra context > MAX_EXTRA_CONTEXT_LENGTH characters should be rejected."""
+        long_context = "B" * (MAX_EXTRA_CONTEXT_LENGTH + 1)
         with pytest.raises(ValidationError) as exc_info:
             UploadRequest(extra_context=long_context)
-        assert "5000 characters or less" in str(exc_info.value)
+        assert f"{MAX_EXTRA_CONTEXT_LENGTH} characters or less" in str(exc_info.value)
 
     def test_upload_request_extra_context_at_limit(self) -> None:
-        """Extra context exactly at 5000 characters should be valid."""
-        context_at_limit = "B" * 5000
+        """Extra context exactly at MAX_EXTRA_CONTEXT_LENGTH characters should be valid."""
+        context_at_limit = "B" * MAX_EXTRA_CONTEXT_LENGTH
         request = UploadRequest(extra_context=context_at_limit)
         assert request.extra_context is not None
-        assert len(request.extra_context) == 5000
+        assert len(request.extra_context) == MAX_EXTRA_CONTEXT_LENGTH
 
     def test_upload_request_url_at_limit(self) -> None:
         """URL exactly at 2000 characters should be valid."""
         # Build a URL that's exactly 2000 chars
         base = "https://example.com/"
-        padding = "a" * (2000 - len(base))
+        padding = "a" * (MAX_URL_LENGTH - len(base))
         url_at_limit = base + padding
-        assert len(url_at_limit) == 2000
+        assert len(url_at_limit) == MAX_URL_LENGTH
         request = UploadRequest(user_provided_urls=[url_at_limit])
         assert request.user_provided_urls is not None
         assert request.user_provided_urls[0] == url_at_limit

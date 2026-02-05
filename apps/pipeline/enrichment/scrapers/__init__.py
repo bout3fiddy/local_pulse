@@ -5,7 +5,7 @@ Purpose:
     Contains website scraping and content synthesis for enrichment.
 
 Components:
-    - website_scraper: Sophisticated QR and entity website scraping with LLM synthesis
+    - website_scraper: Website and entity scraping with LLM synthesis
 
 Design Principles:
     - Handles URL shorteners and dead links intelligently

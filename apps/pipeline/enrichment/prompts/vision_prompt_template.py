@@ -1,5 +1,7 @@
 """Vision prompt template sections."""
 
+VISION_SCHEMA_VERSION = "vision_schema_v1"
+
 PROMPT_TEMPLATE = """
 You are an expert poster analyst combining computer vision, OCR, and entity reasoning.
 <<CONTEXT_SECTION>>
@@ -72,7 +74,10 @@ Focus on the primary poster content and produce a rich, structured JSON object w
 
 Rules:
 - poster_text should include OCR text visible on the poster; if the image includes surrounding context, prefer the dominant poster but include clearly relevant event text
-- ADDITIONAL CONTEXT may be used to confirm names, venues, dates, ticketing URLs, and disambiguation
+- ADDITIONAL CONTEXT must be used to confirm names, venues, dates, ticketing URLs, and disambiguation
+- If ADDITIONAL CONTEXT includes a lineup or list of performers, you MUST include all of those names in events[].performers and entities (even if not visible on the poster)
+- For performers found only in ADDITIONAL CONTEXT, set importance_score <= 0.3 and explicitly note in "insights" that the name came from external context (not poster text)
+- If ADDITIONAL CONTEXT provides a clearer official event name or ticketing URL, prefer it over ambiguous poster phrasing
 - poster_text MUST remain poster-only (never paste external website text)
 - For events/description fields, you MAY use external context to fill missing factual details (date/time/venue/ticketing) if it clearly matches the poster
 - Keep JSON strictly valid (double quotes, lowercase true/false)
@@ -273,7 +278,7 @@ Guidelines:
 
 Common event types if creating new:
   * "music" - Concerts, festivals, band names, music venues, musical instruments
-  * "activism" - Protests, demonstrations, political messaging, QR codes, activist organizations
+  * "activism" - Protests, demonstrations, political messaging, activist organizations
   * "art" - Exhibitions, galleries, artist names, illustration markets, art fairs, visual art, design markets
   * "educational" - Workshops, seminars, talks, classes, lectures
   * "general" - If unclear or doesn't fit above categories
@@ -330,13 +335,11 @@ CRITICAL: DO NOT extract these as entities (metadata only):
 - Prices, costs
 - Website URLs, emails, phone numbers
 
-QR CODE AND WEBSITE DETECTION:
-- Look carefully for QR code patterns (black and white square grids, typically in corners or bottom of poster)
-- If QR code is visible, READ and DECODE it to extract the full URL
-- If explicit URL found in poster text (without QR), extract it directly
+WEBSITE DETECTION:
+- If explicit URL found in poster text, extract it directly
 - Return the URL in website.url field
-- Set source to "qr_code" if from QR code, "poster_text" if from visible text
-- If no QR code and no URL visible, leave both url and source as empty strings
+- Set source to "poster_text" if found in visible text
+- If no URL visible, leave both url and source as empty strings
 
 CONTENT MODERATION (CRITICAL):
 Evaluate if this poster promotes content that should be rejected:

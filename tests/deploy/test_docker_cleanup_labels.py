@@ -3,17 +3,17 @@
 from pathlib import Path
 
 DEPLOY_SCRIPTS = [
-    "deploy/base.sh",
-    "deploy/frontend.sh",
-    "deploy/ingestion.sh",
-    "deploy/enrichment.sh",
-    "deploy/model_service.sh",
-    "deploy/admin_analytics.sh",
+    "deploy/scripts/base.sh",
+    "deploy/scripts/frontend.sh",
+    "deploy/scripts/ingestion.sh",
+    "deploy/scripts/enrichment.sh",
+    "deploy/scripts/model_service.sh",
+    "deploy/scripts/admin_analytics.sh",
 ]
 
 
 def test_cleanup_prunes_only_labeled_images() -> None:
-    config = Path("deploy/config.sh").read_text()
+    config = Path("deploy/scripts/config.sh").read_text()
     assert "DOCKER_DEPLOY_LABEL" in config
     assert 'docker image prune -af --filter "label=${DOCKER_DEPLOY_LABEL}"' in config
     assert "docker rm -f" not in config

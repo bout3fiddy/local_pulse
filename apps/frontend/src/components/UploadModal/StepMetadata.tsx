@@ -303,8 +303,8 @@ function StepMetadata(props: StepMetadataProps) {
           />
           <p class="mt-1 font-mono text-xs text-fg-tertiary flex justify-between">
             <span>Any extra info that helps identify the event</span>
-            <span class={props.state.extraContext.length > 5000 ? 'text-accent-red' : ''}>
-              {props.state.extraContext.length}/5000
+            <span class={props.state.extraContext.length > 20000 ? 'text-accent-red' : ''}>
+              {props.state.extraContext.length}/20000
             </span>
           </p>
         </div>

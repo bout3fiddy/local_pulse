@@ -196,3 +196,8 @@ session-*.md
 .gcloud*/
 *.gitbundle
 *.bundle
+*.patch
+.agentic_runs/
+incoming/
+!apps/agent/storage
+tmp/

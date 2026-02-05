@@ -23,7 +23,6 @@ import aiofiles
 from asyncpg import Pool
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
-from apps.ingestion.api.auth import is_admin_uploader
 from apps.ingestion.api.dependencies import (
     get_combined_processor,
     get_database_pool,
@@ -133,6 +132,13 @@ async def _temp_dir_context() -> AsyncGenerator[str, None]:
         logger.debug("Deleted temp directory: %s", temp_dir)
 
 
+def _is_local_mode() -> bool:
+    env_value = os.getenv("LOCAL_MODE", "").strip().lower()
+    if env_value:
+        return env_value in {"1", "true", "yes", "on"}
+    return settings.local_mode
+
+
 async def _poll_enrichment_if_local_mode(
     poster_id: str, event_title: str | None, venue_name: str | None
 ) -> EnrichmentResult:
@@ -147,7 +153,7 @@ async def _poll_enrichment_if_local_mode(
     @param venue_name: Original venue name from processing result
     @return: EnrichmentResult with potentially updated title/venue
     """
-    if not settings.local_mode:
+    if not _is_local_mode():
         return EnrichmentResult(event_title=event_title, venue_name=venue_name)
 
     db_pool = await get_database_pool()
@@ -363,10 +369,9 @@ def _build_upload_response(
 
 
 async def _enforce_upload_quota(user_email: str, db_pool: Pool) -> None:
-    """Enforce per-user upload quota unless user is an admin."""
-    if is_admin_uploader(user_email):
+    """Enforce per-user upload quota for all authenticated users."""
+    if _is_local_mode():
         return
-
     async with db_pool.acquire() as conn:
         count = await conn.fetchval(
             "SELECT COUNT(*) FROM posters WHERE uploaded_by = $1",
@@ -401,10 +406,10 @@ async def upload_poster(
     """
     Upload and process a poster through Stage 1 ingestion pipeline.
 
-    Requires Supabase authentication. Non-admin users are limited to a maximum
-    number of uploads; admin allowlist users can upload without limits.
+    Requires Supabase authentication. All users are limited to a maximum
+    number of uploads.
 
-    Stage 1 Pipeline: SSCD Dedupe → QR Decode → Store (no vision)
+    Stage 1 Pipeline: SSCD Dedupe → Store (no vision)
 
     - **Authorization**: Bearer <supabase_jwt_token>
     - **file**: Primary media file (JPEG, PNG, WebP, or MP4)
@@ -416,7 +421,7 @@ async def upload_poster(
     - **user_provided_urls**: Optional JSON array of website URLs (HTTP/HTTPS, max 2000 chars each)
     - **location_hint**: Optional location hint for venue resolution (max 255 chars)
     - **venue_place_id**: Optional Google Places place ID from autocomplete (max 255 chars)
-    - **extra_context**: Optional additional context (max 5000 chars)
+    - **extra_context**: Optional additional context (max 20000 chars)
     - **ticketing_url**: Optional ticketing URL (HTTP/HTTPS, max 2000 chars)
     - **Returns**: UploadResponse with acceptance status and existing_event_url if duplicate
     """

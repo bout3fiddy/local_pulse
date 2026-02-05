@@ -1,11 +1,17 @@
 from io import BytesIO
+from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import numpy as np
 import pytest
 from fastapi import UploadFile
 
 from apps.frontend.repositories.event_query_repository import EventQueryRepository
 from apps.ingestion.api.routes import EnrichmentResult, upload_poster
+from apps.ingestion.core.combined_processor import CombinedProcessor
+from apps.ingestion.core.duplicate_checker import DuplicateMatch
+from apps.ingestion.core.poster_repository import InsertPosterResult
 from apps.ingestion.core.types import ProcessingResult
 
 
@@ -168,3 +174,55 @@ async def test_event_query_filters_unpublished() -> None:
 
     executed_query: str = conn.fetch.call_args[0][0]
     assert "p.published = TRUE" in executed_query
+
+
+@pytest.mark.asyncio
+async def test_process_image_skips_dedupe_for_drafts(tmp_path: Path) -> None:
+    image_path = tmp_path / "poster.png"
+    image_path.write_bytes(b"data")
+
+    embedding_result = SimpleNamespace(
+        similar_posters=[{"poster_id": "dup-1", "similarity": 0.99, "file_path": "/x"}],
+        embedding=np.array([0.1, 0.2, 0.3], dtype=np.float32),
+    )
+    embedding_service = AsyncMock()
+    embedding_service.fetch_embedding.return_value = embedding_result
+
+    duplicate_checker = MagicMock()
+    duplicate_checker.find_best_match.return_value = DuplicateMatch(
+        poster_id="dup-1",
+        similarity=0.99,
+    )
+
+    storage_writer = MagicMock()
+    storage_writer.backend = MagicMock()
+    storage_writer.store = AsyncMock(return_value="/posters/new.png")
+
+    poster_repository = AsyncMock()
+    poster_repository.insert_poster.return_value = InsertPosterResult(
+        poster_id="poster-1",
+        status="pending_enrichment",
+        is_new=True,
+        should_skip_enrichment=False,
+    )
+    poster_repository.mark_failed = AsyncMock()
+
+    enrichment_trigger = AsyncMock()
+    enrichment_trigger.trigger.return_value = True
+
+    config = SimpleNamespace(similarity_threshold=0.9, vision_model=None)
+    processor = CombinedProcessor(
+        db_pool=MagicMock(),
+        config=config,
+        storage_writer=storage_writer,
+        embedding_service=embedding_service,
+        duplicate_checker=duplicate_checker,
+        poster_repository=poster_repository,
+        enrichment_trigger=enrichment_trigger,
+    )
+
+    result = await processor.process_image(str(image_path), published=False)
+
+    assert result.accepted is True
+    assert result.is_duplicate is False
+    duplicate_checker.find_best_match.assert_not_called()

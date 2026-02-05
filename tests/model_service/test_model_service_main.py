@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import io
-import sys
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -24,9 +22,6 @@ IMAGE_BYTES = b"image"
 POSTER_ID = "poster-123"
 FILE_PATH = "posters/1.jpg"
 SIMILARITY_SCORE = 0.9
-START_TIME = 100.0
-END_TIME = 101.5
-DECODED_URL = "https://example.com"
 
 
 @pytest.mark.asyncio
@@ -76,56 +71,6 @@ async def test_lifespan_skips_database_when_missing_url() -> None:
             pass
 
     mock_db_manager.assert_not_called()
-
-
-def test_build_qr_response_uses_processing_time() -> None:
-    with patch("apps.model_service.main.time.time", return_value=END_TIME):
-        response = model_main.build_qr_response(START_TIME, url=None, success=True)
-
-    assert response.processing_time == END_TIME - START_TIME
-
-
-def test_decode_qr_sync_returns_false_when_image_missing(tmp_path: Path) -> None:
-    stub_qreader = SimpleNamespace(QReader=MagicMock())
-    model_main.model_cache_paths = model_main.ModelCachePaths(
-        base_dir=str(tmp_path),
-        torch_home=str(tmp_path / "torch"),
-        qr_weights_dir=str(tmp_path / "qrdet"),
-        xdg_cache_home=str(tmp_path / "xdg"),
-    )
-    (tmp_path / "qrdet").mkdir(parents=True, exist_ok=True)
-
-    with (
-        patch.dict(sys.modules, {"qreader": stub_qreader}),
-        patch("apps.model_service.main.cv2.imread", return_value=None),
-    ):
-        success, url = model_main._decode_qr_sync(IMAGE_BYTES)
-
-    assert success is False
-    assert url is None
-
-
-def test_decode_qr_sync_returns_url_when_detected(tmp_path: Path) -> None:
-    qreader = MagicMock()
-    qreader.detect_and_decode.return_value = [DECODED_URL]
-    stub_qreader = SimpleNamespace(QReader=MagicMock(return_value=qreader))
-    model_main.model_cache_paths = model_main.ModelCachePaths(
-        base_dir=str(tmp_path),
-        torch_home=str(tmp_path / "torch"),
-        qr_weights_dir=str(tmp_path / "qrdet"),
-        xdg_cache_home=str(tmp_path / "xdg"),
-    )
-    (tmp_path / "qrdet").mkdir(parents=True, exist_ok=True)
-
-    with (
-        patch.dict(sys.modules, {"qreader": stub_qreader}),
-        patch("apps.model_service.main.cv2.imread", return_value=MagicMock()),
-    ):
-        success, url = model_main._decode_qr_sync(IMAGE_BYTES)
-
-    assert success is True
-    assert url == DECODED_URL
-    stub_qreader.QReader.assert_called_once_with(weights_folder=str(tmp_path / "qrdet"))
 
 
 @pytest.mark.asyncio
@@ -195,20 +140,6 @@ async def test_extract_embedding_handles_unexpected_error() -> None:
             await model_main.extract_embedding(file=file, min_similarity=None, top_n=None)
 
     assert exc_info.value.status_code == 500
-
-
-@pytest.mark.asyncio
-async def test_decode_qr_returns_response_with_url() -> None:
-    file = UploadFile(filename="image.jpg", file=io.BytesIO(IMAGE_BYTES))
-
-    with (
-        patch("apps.model_service.main.read_image_upload", new=AsyncMock(return_value=IMAGE_BYTES)),
-        patch("apps.model_service.main.asyncio.to_thread", new=AsyncMock(return_value=(True, DECODED_URL))),
-    ):
-        response = await model_main.decode_qr(file=file)
-
-    assert response.url == DECODED_URL
-    assert response.success is True
 
 
 @pytest.mark.asyncio

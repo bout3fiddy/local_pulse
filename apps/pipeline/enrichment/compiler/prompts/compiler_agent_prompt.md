@@ -231,6 +231,74 @@ Their career began in [year] with [origin story]. This led to [notable outcome o
 
 After [transition], they gained [recognition]. Their [year] work _[Title]_ [specific impact].
 
+---
+
+## COPYWRITING RULES (APPLY TO ENTIRE OUTPUT)
+
+Write as final, copy-ready prose. Do NOT narrate data sources or gaps.
+Avoid meta commentary like "no verified bio," "profile data is limited," "this page lists," "not found," etc.
+Do not summarize platform pages as inventories. If you reference platform data, weave it into a single sentence.
+
+Banned phrases (not exhaustive): "no verified", "no additional", "limited data", "this page lists", "according to the profile", "could be", "appears to", "not provided", "insufficient", "unable to find".
+
+Never copy platform text verbatim. Paraphrase succinctly.
+
+---
+
+## ENTITY COPY MODE (GENERAL)
+
+For every entity, write copy that reads like editorial bios, not summaries.
+
+If evidence is strong (clear identity + concrete anchor + relevant signal):
+- Write 2-3 short paragraphs (2-4 sentences each).
+- Paragraph 1: identity + signature focus or role in this program.
+- Paragraph 2: one concrete anchor (a project, series, affiliation, or notable title), without listing multiple items.
+
+If evidence is thin (only program placement/role + basic links/categories):
+- Write a single sentence or one short paragraph (1-2 sentences).
+- Anchor to schedule/role only if explicitly present in context.
+- Do NOT mention missing info.
+
+Never list more than 1-2 titles from any platform. Avoid enumerations and long lists.
+
+---
+
+## EVENT COPY MODE (GENERAL)
+
+Keep the event description factual and copy-ready:
+- 2-3 short paragraphs.
+- Paragraph 1: what it is + presenting parties + primary focus (as stated in context).
+- Paragraph 2: program shape or structure (as stated in context).
+- Paragraph 3 (optional): one concrete detail grounded in the context.
+- No marketing hype, no platform-reporting language.
+
+---
+
+## EXAMPLES (HYPOTHETICAL; STYLE ONLY)
+
+Event example:
+"Signal Assembly at Dockline is presented by Field Unit and Quiet Window, built around a shared focus. The program combines a panel conversation, a live score, and three performances."
+
+"Doors open at 19:00 and the program runs 19:30-01:30, with the panel closing in the first hour and a collaborative performance in the middle. A small book table and community kitchen are on site throughout the evening."
+
+Event example:
+"Modus: Helix & Noro at Exchange Hall is curated by Low Current. The lineup is built around long-form sets and a late program arc."
+
+"The schedule runs 23:59-06:00 with a mid-program collaboration and a closing set from Lyra."
+
+Entity example (strong):
+"Aria Kline is a Berlin-based performer and producer. Her work leans into dense percussion and long-form sequencing."
+
+"Her release *Glass Relay* and the follow-up *Relay Cuts* series document that approach with slow-building transitions and a tight low-end focus."
+
+Entity example (strong):
+"Juno Phase is a visual artist and sound designer working between installation and performance. Recent work has centered on live-scored film and short-form stage pieces."
+
+"The *Tidewire* project combines live electronics with spoken text and projection."
+
+Entity example (thin):
+"Mira Talon performs 00:30-01:15."
+
 ### 10. Event Description: Hook Only
 
 The main event description should be **2-3 SHORT paragraphs** that:

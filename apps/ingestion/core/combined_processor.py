@@ -19,24 +19,9 @@ from apps.ingestion.core.poster_repository import PosterRepository
 from apps.ingestion.core.storage import StorageBackendProtocol, get_storage_backend
 from apps.ingestion.core.storage_writer import StorageWriter
 from apps.ingestion.core.types import IngestionMetadata, ProcessingResult
-from apps.ingestion.extractors.qr_decoder import decode_qr_code
 from apps.shared.settings import settings
 
 logger = logging.getLogger(__name__)
-
-
-class QRCodeDecoder:
-    """Decode QR codes using the model service."""
-
-    def __init__(self, model_service_url: str | None) -> None:
-        self._model_service_url = model_service_url
-
-    async def decode(self, image_path: str, image_bytes: bytes | None = None) -> str | None:
-        return await decode_qr_code(
-            image_path,
-            self._model_service_url,
-            image_bytes=image_bytes,
-        )
 
 
 class CombinedProcessor:
@@ -53,7 +38,6 @@ class CombinedProcessor:
         storage_writer: StorageWriter | None = None,
         poster_repository: PosterRepository | None = None,
         enrichment_trigger: EnrichmentTrigger | None = None,
-        qr_decoder: QRCodeDecoder | None = None,
     ) -> None:
         self.db_pool = db_pool
         self.config = config
@@ -78,7 +62,6 @@ class CombinedProcessor:
             )
         )
         self.duplicate_checker = duplicate_checker or DuplicateChecker()
-        self.qr_decoder = qr_decoder or QRCodeDecoder(self.model_service_url)
         self.enrichment_trigger = enrichment_trigger or EnrichmentTrigger(
             db_pool=db_pool,
             cost_formatter=cost_formatter or CostSummaryFormatter(),
@@ -89,7 +72,6 @@ class CombinedProcessor:
             "total_processed": 0,
             "accepted": 0,
             "duplicates_found": 0,
-            "qr_detected": 0,
         }
 
         logger.info("Stage 1 processor initialized")
@@ -122,15 +104,14 @@ class CombinedProcessor:
             if model_result is None:
                 return self._failure_result("Model service unavailable", start_time)
 
-            duplicate = self._resolve_duplicate(model_result.similar_posters)
-            if duplicate:
-                return await self._handle_duplicate(duplicate, start_time)
+            if published:
+                duplicate = self._resolve_duplicate(model_result.similar_posters)
+                if duplicate:
+                    return await self._handle_duplicate(duplicate, start_time)
 
             content_hash = self._hash_content(content_bytes)
             stored_path = await self.storage_writer.store(image_path, content_hash)
-            qr_url = await self.qr_decoder.decode(image_path, content_bytes)
-            if qr_url:
-                self.stats["qr_detected"] += 1
+            qr_url = None
 
             insert_result = await self.poster_repository.insert_poster(
                 stored_path=stored_path,
@@ -145,10 +126,20 @@ class CombinedProcessor:
 
             poster_id = insert_result.poster_id
             if insert_result.should_skip_enrichment:
-                return await self._handle_hash_duplicate(
-                    poster_id,
-                    insert_result.status,
-                    start_time,
+                if published:
+                    return await self._handle_hash_duplicate(
+                        poster_id,
+                        insert_result.status,
+                        start_time,
+                    )
+                poster_url = await self.poster_repository.get_public_url(poster_id)
+                return ProcessingResult(
+                    accepted=True,
+                    poster_id=poster_id,
+                    poster_url=poster_url,
+                    is_duplicate=False,
+                    processing_time=time.time() - start_time,
+                    message="Poster already processed; draft ingestion reused existing poster",
                 )
 
             self.stats["accepted"] += 1
@@ -167,7 +158,6 @@ class CombinedProcessor:
                 poster_url=stored_path,
                 is_duplicate=False,
                 processing_time=time.time() - start_time,
-                qr_url=qr_url,
                 message="Poster uploaded successfully",
             )
         except Exception as exc:

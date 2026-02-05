@@ -196,7 +196,7 @@ class Poster(BaseModel):
     @ivar audience_tags: Target audience (array)
 
     @type website_url: Optional[str]
-    @ivar website_url: Website URL (from QR codes, etc.)
+    @ivar website_url: Website URL (user-provided or extracted)
 
     @type website_source: Optional[str]
     @ivar website_source: Source of website URL

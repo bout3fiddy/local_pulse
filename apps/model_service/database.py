@@ -74,6 +74,7 @@ class SimilarityRepository:
                 WHERE embedding_mobilenet IS NOT NULL
                     AND status != 'rejected'
                     AND status != 'failed'
+                    AND published = TRUE
                     AND ($2::text IS NULL OR embedding_model = $2)
                 ORDER BY embedding_mobilenet <=> $1::vector
                 LIMIT $3

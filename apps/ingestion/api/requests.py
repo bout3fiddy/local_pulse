@@ -24,7 +24,7 @@ class UploadRequest(BaseModel):
 
     @param user_provided_urls: List of user-provided website URLs (max 2000 chars each, HTTP/HTTPS only)
     @param location_hint: Location hint for venue resolution (max 255 chars)
-    @param extra_context: Additional context about the event (max 5000 chars)
+    @param extra_context: Additional context about the event (max 20000 chars)
     @param ticketing_url: Ticketing/purchase URL (max 2000 chars, HTTP/HTTPS only)
     """
 
@@ -107,5 +107,5 @@ class UploadRequest(BaseModel):
         if v is None:
             return v
         if len(v) > MAX_EXTRA_CONTEXT_LENGTH:
-            raise ValueError("Extra context must be 5000 characters or less")
+            raise ValueError(f"Extra context must be {MAX_EXTRA_CONTEXT_LENGTH} characters or less")
         return v
