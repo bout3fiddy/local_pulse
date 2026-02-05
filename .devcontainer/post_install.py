@@ -10,6 +10,11 @@ import subprocess
 import sys
 from pathlib import Path
 
+try:
+    import yaml
+except ModuleNotFoundError:  # pragma: no cover - optional dependency
+    yaml = None
+
 FISH_CONFIG = """\
 # default fish config for the devcontainer
 set -g __fish_git_prompt_showdirtystate 0
@@ -446,9 +451,22 @@ def _read_workspaces_from_pnpm(path: Path) -> list[str]:
     if not path.exists():
         return []
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
+        content = path.read_text(encoding="utf-8")
     except OSError:
         return []
+
+    if yaml is not None:
+        try:
+            data = yaml.safe_load(content) or {}
+        except Exception:
+            data = None
+        if isinstance(data, dict):
+            packages = data.get("packages")
+            if isinstance(packages, list):
+                return [item for item in packages if isinstance(item, str)]
+        return []
+
+    lines = content.splitlines()
 
     def _strip_inline_yaml_comment(value: str) -> str:
         in_single = False

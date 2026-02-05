@@ -79,3 +79,36 @@ def test_build_upload_request_payload(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "Join us for a night of house music" in payload["extra_context"]
     assert "Candidate URLs:" in payload["extra_context"]
     assert result.invalid_urls == []
+
+
+def test_build_upload_request_payload_preserves_extra_context_tail(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def _noop_validate(url: str, *, allow_local_urls: bool = False) -> str:
+        return url
+
+    monkeypatch.setattr(
+        "apps.agent.pipeline.input_mapping.validate_url_safe",
+        _noop_validate,
+    )
+
+    tail_marker = "END_MARKER"
+    long_caption = f"{'x' * 25000}{tail_marker}"
+    context = SearchContext(
+        event_name="Long Caption Event",
+        city="Amsterdam",
+        country="NL",
+        instagram_caption=long_caption,
+    )
+
+    result = build_upload_request_payload(
+        context=context,
+        event_candidate=None,
+        ticketing_candidate=None,
+        entity_candidates=[],
+        evidence_highlights=[],
+        candidate_urls=[],
+    )
+
+    extra_context = result.payload["extra_context"]
+    assert tail_marker in extra_context

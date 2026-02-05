@@ -49,7 +49,6 @@ dependencies = [
     "beautifulsoup4>=4.12.0",
     "bleach>=6.0.0",
     # Enrichment APIs
-    "spotipy>=2.25.1",
     # Utilities
     "python-dotenv>=1.0.0",
     "python-dateutil>=2.8.2",

@@ -5,11 +5,12 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
 from apps.agent.api.models import RunMode, RunStatus
+from apps.agent.settings import get_agentic_settings
 from apps.agent.util.run_artifacts import (
     append_event,
     ensure_run_dir_async,
@@ -58,10 +59,39 @@ class RunRegistry:
     """Thread-safe in-memory registry for agentic runs."""
 
     def __init__(self) -> None:
+        settings = get_agentic_settings()
         self._runs: dict[str, RunRecord] = {}
         self._idempotency: dict[tuple[str, str], str] = {}
         self._pending_inits: dict[str, asyncio.Event] = {}
         self._lock = asyncio.Lock()
+        self._retention_seconds = settings.run_registry_retention_seconds
+
+    def _purge_completed_runs_locked(self, now: datetime) -> None:
+        if self._retention_seconds <= 0:
+            return
+        cutoff = now - timedelta(seconds=self._retention_seconds)
+        terminal_statuses: set[RunStatus] = {"compiled", "failed", "duplicate", "rejected"}
+        to_remove: list[str] = []
+        for run_id, record in self._runs.items():
+            if record.status not in terminal_statuses:
+                continue
+            try:
+                updated_at = datetime.fromisoformat(record.updated_at)
+            except ValueError:
+                continue
+            if updated_at < cutoff:
+                to_remove.append(run_id)
+
+        if not to_remove:
+            return
+
+        for run_id in to_remove:
+            self._runs.pop(run_id, None)
+            self._pending_inits.pop(run_id, None)
+
+        for key, run_id in list(self._idempotency.items()):
+            if run_id in to_remove:
+                self._idempotency.pop(key, None)
 
     async def _initialize_run_record(self, record: RunRecord) -> None:
         run_dir = await ensure_run_dir_async(record.run_id)
@@ -78,7 +108,8 @@ class RunRegistry:
         idempotency_key: str | None = None,
     ) -> RunRecord:
         run_id = str(uuid4())
-        now = datetime.utcnow().isoformat()
+        now_dt = datetime.utcnow()
+        now = now_dt.isoformat()
         record = RunRecord(
             run_id=run_id,
             mode=mode,
@@ -93,6 +124,7 @@ class RunRegistry:
         await self._initialize_run_record(record)
 
         async with self._lock:
+            self._purge_completed_runs_locked(now_dt)
             self._runs[run_id] = record
             if idempotency_key:
                 self._idempotency[(owner_email, idempotency_key)] = run_id
@@ -126,6 +158,7 @@ class RunRegistry:
             pending_event: asyncio.Event | None = None
             pending_run_id: str | None = None
             async with self._lock:
+                self._purge_completed_runs_locked(datetime.utcnow())
                 existing_id = self._idempotency.get(key)
                 if existing_id:
                     existing_record = self._runs.get(existing_id)
@@ -207,7 +240,8 @@ class RunRegistry:
             if not record:
                 return None
             previous_status = record.status
-            now = datetime.utcnow().isoformat()
+            now_dt = datetime.utcnow()
+            now = now_dt.isoformat()
             record.updated_at = now
             if status:
                 record.status = status
@@ -222,6 +256,7 @@ class RunRegistry:
             if session_id is not None:
                 record.session_id = session_id
             snapshot = replace(record)
+            self._purge_completed_runs_locked(now_dt)
 
         if snapshot.run_dir:
             run_dir = await ensure_run_dir_async(snapshot.run_id)

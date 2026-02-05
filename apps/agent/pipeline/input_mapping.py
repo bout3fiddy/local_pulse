@@ -7,12 +7,7 @@ from typing import Any
 
 from apps.agent.search.models import SearchCandidate, SearchContext
 from apps.agent.util.url_filters import is_social_url
-from apps.shared.constants import (
-    MAX_EXTRA_CONTEXT_LENGTH,
-    MAX_LOCATION_HINT_LENGTH,
-    MAX_PLACE_ID_LENGTH,
-    MAX_URL_LENGTH,
-)
+from apps.shared.constants import MAX_LOCATION_HINT_LENGTH, MAX_PLACE_ID_LENGTH, MAX_URL_LENGTH
 from apps.shared.url_validator import URLValidationError, validate_url_safe
 
 
@@ -173,8 +168,7 @@ def _build_extra_context(
     if not lines:
         return None
 
-    combined = "\n".join(lines)
-    return _truncate(combined, MAX_EXTRA_CONTEXT_LENGTH)
+    return "\n".join(lines)
 
 
 @dataclass(frozen=True)

@@ -45,6 +45,7 @@ from apps.agent.pipeline.validate_pulse import validate_pulse_script
 from apps.agent.pipeline.vision_tool import run_vision_analysis
 from apps.agent.settings import get_agentic_settings
 from apps.agent.util import run_artifacts
+from apps.agent.util.url_normalization import normalize_url, normalize_urls
 from apps.ingestion.core.duplicate_checker import DuplicateChecker, DuplicateMatch
 from apps.ingestion.core.embedding_service import EmbeddingService, EmbeddingServiceConfig
 from apps.ingestion.core.poster_media_repository import PosterMediaInsert, PosterMediaRepository
@@ -176,37 +177,6 @@ class IncomingMedia:
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
-
-
-def _safe_validate_url(value: str | None) -> str | None:
-    if not value:
-        return None
-    try:
-        return validate_url_safe(value, allow_local_urls=False)
-    except URLValidationError:
-        return None
-
-
-def _normalize_urls(urls: Iterable[str] | None) -> list[str]:
-    if not urls:
-        return []
-    unique: list[str] = []
-    seen: set[str] = set()
-    for raw in urls:
-        if not raw:
-            continue
-        cleaned = str(raw).strip()
-        if not cleaned:
-            continue
-        normalized = _safe_validate_url(cleaned)
-        if not normalized:
-            continue
-        key = normalized.lower()
-        if key in seen:
-            continue
-        seen.add(key)
-        unique.append(normalized)
-    return unique
 
 
 class _ApplyAbortError(Exception):
@@ -1267,9 +1237,9 @@ async def prepare_bundle(
         )
 
     # Stage 2: scrape + vision + context
-    normalized_urls = _normalize_urls(user_provided_urls)
+    normalized_urls = normalize_urls(user_provided_urls, allow_local_urls=False, validate=True)
     if ticketing_url:
-        ticket = _safe_validate_url(ticketing_url)
+        ticket = normalize_url(ticketing_url, allow_local_urls=False)
         if ticket and ticket not in normalized_urls:
             normalized_urls.append(ticket)
     if not staged_media_path:

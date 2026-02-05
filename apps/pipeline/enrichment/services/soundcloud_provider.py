@@ -15,7 +15,10 @@ from apps.pipeline.enrichment.extractors.soundcloud_errors import SoundCloudResp
 from apps.pipeline.enrichment.extractors.soundcloud_extractor import SoundCloudExtractor
 from apps.pipeline.enrichment.protocols import EnrichmentData, EnrichmentProviderProtocol
 from apps.pipeline.enrichment.services.entity_validator import EntityValidator
-from apps.shared.constants import SOUNDCLOUD_CANDIDATE_DETAILS_CONCURRENCY_LIMIT
+from apps.shared.constants import (
+    SOUNDCLOUD_CANDIDATE_DETAILS_CONCURRENCY_LIMIT,
+    SOUNDCLOUD_MIN_MATCH_SCORE,
+)
 from apps.shared.entity_types import EntityType
 from apps.shared.settings import settings
 
@@ -102,17 +105,33 @@ class SoundCloudEnrichmentProvider:
             if not candidate_payloads:
                 return None
 
+            confident_payloads = [
+                payload for payload in candidate_payloads if self._is_confident_match(payload)
+            ]
+            if not confident_payloads:
+                logger.info("     🔊 SoundCloud: no confident match for %s", entity_name)
+                return None
+
             best_user = self._find_best_match(users, entity_name)
             best_payload = None
             if best_user:
                 best_id = self._extract_user_id(best_user)
                 best_payload = next(
-                    (p for p in candidate_payloads if p.get("user_id") == best_id), None
+                    (p for p in confident_payloads if p.get("user_id") == best_id), None
                 )
             if best_payload is None:
-                best_payload = candidate_payloads[0]
+                best_payload = max(
+                    confident_payloads,
+                    key=lambda payload: payload.get("match_score", 0.0),
+                )
 
-            if best_user and best_payload and not best_payload.get("top_tracks"):
+            best_user_id = self._extract_user_id(best_user) if best_user else None
+            if (
+                best_user
+                and best_payload
+                and best_user_id == best_payload.get("user_id")
+                and not best_payload.get("top_tracks")
+            ):
                 enriched_best = await self._fetch_user_details(
                     best_user,
                     entity_name,
@@ -126,7 +145,7 @@ class SoundCloudEnrichmentProvider:
 
             candidate_payloads = [
                 best_payload if p.get("user_id") == best_payload.get("user_id") else p
-                for p in candidate_payloads
+                for p in confident_payloads
             ]
 
             logger.info(
@@ -343,6 +362,16 @@ class SoundCloudEnrichmentProvider:
             if match:
                 return match.group(1)
         return None
+
+    @staticmethod
+    def _is_confident_match(payload: dict[str, Any]) -> bool:
+        match_confidence = payload.get("match_confidence")
+        if match_confidence in (None, "none"):
+            return False
+        match_score = payload.get("match_score")
+        if not isinstance(match_score, (int, float)):
+            return False
+        return match_score >= SOUNDCLOUD_MIN_MATCH_SCORE
 
 
 # Type assertion to verify protocol compliance

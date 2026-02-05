@@ -5,7 +5,7 @@
 - Local Pulse is an event poster ingestion/analysis platform; core services live in `apps/ingestion`, `apps/model_service`, `apps/enrichment`, and the user-facing app in `apps/frontend`.
 - README documents the pipeline flow (ingestion -> model_service -> enrichment -> frontend) and that the frontend pairs a FastAPI JSON API with a SolidJS SPA.
 - All observed issues from coding agent are located at docs/observed-coding-agent-issues.md. Use that doc to avoid repeating behaviours and issues.
-- Agentic input orchestration (search → rank → scrape → payload) lives in `apps/agent/pipeline/agentic_input_service.py`.
+- Stage 0 input assembly runs through the pi-agent toolchain (runtime tools + CLI) rather than a deterministic service.
 - Instagram extension metadata includes `location_name` parsed from the `/locations/` link text in `apps/agent/extension/src/content-script.ts` and is sent as part of the agentic ingest metadata payload.
 - Instagram content script styles (including overlay/action button styling) live in `apps/agent/extension/overlay.css` and are loaded via `apps/agent/extension/manifest.json`.
 - Current agentic ingest runs the pi-agent orchestrator for the full Prepare flow and emits a prepared bundle via `emit_prepared_bundle` (no legacy pre-input-only path).
@@ -112,6 +112,7 @@ Key behaviors:
 - Rank entities by importance (vision). Take top 5 (non-venue).
 - Enrich via provider registry (Spotify, SoundCloud, Instagram, etc.).
 - Entity enrichment runs entities sequentially; Spotify candidate detail fetches are also sequential per entity.
+- Entity enrichment actually runs concurrently with `ENTITY_ENRICHMENT_CONCURRENCY_LIMIT`, and Spotify candidate detail fetches run in parallel with a semaphore (blocking spotipy calls are wrapped in `asyncio.to_thread`).
 - Providers within a single entity are invoked via `asyncio.gather`, but Spotify uses blocking spotipy calls (sync) in its provider/extractor.
 - Cache entities by region and type to avoid repeated enrichment.
 - Append enrichment sections to context doc (Spotify/SoundCloud sections).
@@ -224,8 +225,8 @@ Key behaviors:
 - Run completion appends a `run_completed` event with duration and aggregated search metrics in `apps/agent/api/run_registry.py`.
 - Run-level metrics summary is stored in `.agentic_runs/<run_id>/run_metrics.json`.
 - Agentic ingest accepts `search_overrides` JSON (optional) to tune Exa search/contents per run.
-- Agentic input orchestration lives in `apps/agent/pipeline/agentic_input_service.py` and writes search_candidates + inputs artifacts.
-- Agentic input search runs event/ticket/entity queries concurrently via `asyncio.gather`, then scrapes URLs after ranking; agentic scraping uses Exa contents when available and a structured fallback with a local semaphore of 5 (`apps/agent/pipeline/agentic_input_service.py`, `apps/agent/pipeline/scrape_websites.py`).
+- Agentic input artifacts (`search_candidates.json`, `agentic_trace.json`, `inputs.json`) are produced by the pi-agent toolchain and written under `.agentic_runs/<run_id>/`.
+- Agentic scraping uses Exa contents when available and a structured fallback with a local semaphore of 5 (`apps/agent/pipeline/scrape_websites.py`).
 - Agentic prepare (`apps/agent/pipeline/prepared_bundle.py`) now overlaps user-URL scraping with vision using a short timeout, then uses a context hint when scrape is slow.
 - `apps/agent/pipeline/context_builder.py` maps extension metadata into SearchContext for agentic runs.
 - `python -m apps.agent.cli aggregate-run-metrics --date YYYY-MM-DD` writes daily run metrics summaries to `docs/agent_metrics/`.
@@ -252,6 +253,7 @@ Key behaviors:
 - `scripts/local/stream_pi_logs.py` now surfaces `token_usage` events and uses prompt tokens for ctx display when available.
 - Debug bundles for run artifacts are available locally at `/api/agentic/runs/{run_id}/debug-bundle` (disabled in production).
 - Agent run status is tracked in-memory via `apps/agent/api/run_registry.py` and persisted for debugging in `.agentic_runs/<run_id>/`.
+- Agent run registry now purges terminal runs from memory after `RUN_REGISTRY_RETENTION_SECONDS` (default 24h) to avoid unbounded growth.
 - Agentic run triage: get `run_id` from `/api/agentic/ingest` response or extension; inspect `.agentic_runs/<run_id>/` (`events.jsonl`, `pi_events.jsonl`, `pi_log.jsonl`, `ingest_request.json`, `inputs.json`, `search_candidates.json`, `agentic_trace.json`, `prepared_bundle*.json`, `apply_result.json`, `run_metrics.json`, `invalid_urls.json`), and stream live events via `/api/agentic/runs/{run_id}/events` (SSE) or `/api/agentic/runs/{run_id}/events/ws`.
 - Embedding vectors from `embed_media` are persisted to `.agentic_runs/<run_id>/embedding_payload.json` and injected during Apply if the prepared bundle omits `embedding_vector`.
 - `scripts/local/stream_pi_logs.py` now shows approximate context size in tokens (`ctx=...t`) and can show percent of a window if `PI_CONTEXT_WINDOW_TOKENS` (or `LP_CONTEXT_WINDOW_TOKENS`) is set.
@@ -281,10 +283,12 @@ Key behaviors:
 - Agent runtime TypeScript is bundled via `bun run build` to `apps/agent/runtime/dist/runner.js` (default `PI_AGENT_SCRIPT`).
 - `scripts/local/start.sh` now auto-builds the agent runtime and starts watch builds for the extension (disable with `LP_AGENT_RUNTIME_BUILD=0` or `LP_EXTENSION_WATCH=0`).
 - Pulse Script verifier prompt guidance lives in `apps/agent/prompts/pulse_script_verifier_instructions.txt`.
-- Agentic extra*context formatting/truncation lives in `apps/agent/pipeline/input_mapping.py`, and Stage 0 search/scrape caps live in `apps/agent/pipeline/agentic_input_service.py` (`MAX*\*` constants).
+- Agentic extra*context formatting lives in `apps/agent/pipeline/input_mapping.py`; Stage 0 caps are enforced by the pi-agent toolchain and its usage patterns.
 - Pi runtime now caches Inputs JSON metadata for build_search_plan/vision defaults and can pass ranked candidate URLs into assemble-ingestion-metadata via `apps/agent/runtime/src/tools/registry.ts` + `apps/agent/cli.py`.
 - Agentic `prepare_bundle` (`apps/agent/pipeline/prepared_bundle.py`) overlaps scrape + vision, runs moderation, uses `InMemoryEntityCache`, and runs a compile+verifier loop (`MAX_VERIFIER_ATTEMPTS=2`) with concurrent `validate_pulse_script` and `verify_pulse_script`.
 - Deterministic `apply_prepared_bundle` revalidates `search_blob`, runs duplicate checks only when `publish=True`, writes posters/events/vision/entities/compilation in one transaction, and registers event types after commit (`apps/agent/pipeline/prepared_bundle.py`).
+- Entity enrichment runs concurrently across entities using `ENTITY_ENRICHMENT_CONCURRENCY_LIMIT` (`apps/pipeline/enrichment/services/entity_enrichment_runner.py`); provider calls are still bounded by per-provider semaphores.
+- Deterministic Stage 0 orchestration has been removed; `/api/agentic/prepare` and `/api/agentic/ingest` use `run_pi_agent()` for inputs.
 
 ## Admin analytics auth
 

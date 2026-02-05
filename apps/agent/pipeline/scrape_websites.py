@@ -8,8 +8,9 @@ from urllib.parse import urlparse
 from bs4 import BeautifulSoup
 
 from apps.agent.pipeline.pi_text_client import PiTextClient
-from apps.agent.search import exa_get_contents
+from apps.agent.search import SearchOverrides, exa_get_contents
 from apps.agent.settings import get_agentic_settings
+from apps.agent.util.url_normalization import normalize_urls
 from apps.pipeline.enrichment.config import load_config
 from apps.pipeline.enrichment.scrapers.website_scraper import (
     ScrapeBatchResult,
@@ -43,22 +44,7 @@ SOCIAL_DOMAIN_SUFFIXES = {
     "youtu.be",
 }
 
-
-def _normalize_urls(urls: list[str]) -> list[str]:
-    seen: set[str] = set()
-    unique: list[str] = []
-    for url in urls:
-        if not url:
-            continue
-        stripped = url.strip()
-        if not stripped:
-            continue
-        key = stripped.lower()
-        if key in seen:
-            continue
-        seen.add(key)
-        unique.append(stripped)
-    return unique
+EXA_SUBPAGE_TIER1_URL_LIMIT = 3
 
 
 def _is_social_url(url: str) -> bool:
@@ -172,38 +158,62 @@ async def _scrape_with_exa(
     if poster_text:
         highlights_query = _truncate_text(poster_text.strip(), 160)
 
-    try:
-        response = await exa_get_contents(
-            urls,
-            settings=agentic_settings,
-            highlights_query=highlights_query,
-            include_text=False,
-        )
-    except Exception as exc:
-        logger.warning("Exa contents fallback failed: %s", exc)
+    responses = []
+    tier1_urls = urls[:EXA_SUBPAGE_TIER1_URL_LIMIT]
+    tier2_urls = urls[EXA_SUBPAGE_TIER1_URL_LIMIT:]
+
+    async def _fetch_exa_batch(
+        batch_urls: list[str],
+        *,
+        overrides: SearchOverrides | None,
+        label: str,
+    ) -> None:
+        if not batch_urls:
+            return
+        try:
+            response = await exa_get_contents(
+                batch_urls,
+                settings=agentic_settings,
+                highlights_query=highlights_query,
+                include_text=False,
+                overrides=overrides,
+            )
+            responses.append(response)
+        except Exception as exc:
+            logger.warning("Exa contents %s failed: %s", label, exc)
+
+    await _fetch_exa_batch(tier1_urls, overrides=None, label="tier1")
+    await _fetch_exa_batch(
+        tier2_urls,
+        overrides=SearchOverrides(exa_contents_subpages=0),
+        label="tier2",
+    )
+
+    if not responses:
         return None
 
     sections: list[str] = []
     resolved_urls: list[str] = []
     used_llm = False
-    for result in response.results:
-        content = ""
-        if result.highlights:
-            content = "\n".join(result.highlights)
-        elif result.text:
-            content = result.text
-        elif result.summary:
-            content = result.summary
-            used_llm = True
-        if not content:
-            continue
-        source = result.url or result.id or "unknown"
-        resolved_urls.append(source)
-        sections.append(f"=== FROM: {source} ===\n{content}")
+    for response in responses:
+        for result in response.results:
+            content = ""
+            if result.highlights:
+                content = "\n".join(result.highlights)
+            elif result.text:
+                content = result.text
+            elif result.summary:
+                content = result.summary
+                used_llm = True
+            if not content:
+                continue
+            source = result.url or result.id or "unknown"
+            resolved_urls.append(source)
+            sections.append(f"=== FROM: {source} ===\n{content}")
 
-    for status in response.statuses:
-        if status.status == "error":
-            logger.warning("Exa contents error: %s (%s)", status.url or status.id, status.error)
+        for status in response.statuses:
+            if status.status == "error":
+                logger.warning("Exa contents error: %s (%s)", status.url or status.id, status.error)
 
     if not sections:
         return None
@@ -256,7 +266,7 @@ async def scrape_websites(
 ) -> dict[str, Any]:
     _ = poster_id
     requested_mode = (mode or "").strip().lower() or "exa"
-    normalized = _normalize_urls(urls)
+    normalized = normalize_urls(urls, validate=False)
     if not normalized:
         result = ScrapeBatchResult(summary="", structured_content="", urls=[], used_llm=False)
         return {

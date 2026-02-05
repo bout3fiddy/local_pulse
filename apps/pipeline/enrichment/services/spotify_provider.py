@@ -14,10 +14,7 @@ Design Principles:
 """
 
 import asyncio
-import inspect
 import logging
-from collections.abc import Callable
-from functools import partial
 from typing import Any
 
 from apps.pipeline.enrichment.extractors.spotify_errors import SpotifyResponseError
@@ -28,6 +25,7 @@ from apps.shared.constants import (
     SPOTIFY_API_CONCURRENCY_LIMIT,
     SPOTIFY_CANDIDATE_DETAILS_CONCURRENCY_LIMIT,
     SPOTIFY_FOLLOWERS_SCALE,
+    SPOTIFY_MIN_MATCH_SCORE,
     SPOTIFY_SCORE_WEIGHT_FOLLOWERS,
     SPOTIFY_SCORE_WEIGHT_NAME,
     SPOTIFY_SCORE_WEIGHT_POPULARITY,
@@ -138,13 +136,11 @@ class SpotifyEnrichmentProvider:
 
         # Search Spotify API
         try:
-            artists = await self._maybe_await(
-                self._search_spotify_artists(
-                    entity_name,
-                    poster_id=poster_id,
-                    run_id=run_id,
-                    stage=stage,
-                )
+            artists = await self._search_spotify_artists(
+                entity_name,
+                poster_id=poster_id,
+                run_id=run_id,
+                stage=stage,
             )
             if not artists:
                 return None
@@ -188,22 +184,32 @@ class SpotifyEnrichmentProvider:
             if not candidate_payloads:
                 return None
 
+            confident_payloads = [
+                payload for payload in candidate_payloads if self._is_confident_match(payload)
+            ]
+            if not confident_payloads:
+                logger.info("     🎵 Spotify: no confident match for %s", entity_name)
+                return None
+
             # Find best match for backward compatibility (used outside matcher)
             best_artist = self._find_best_match(artists, entity_name)
             best_payload = None
             if best_artist:
                 best_id = best_artist.get("id")
-                best_payload = next((p for p in candidate_payloads if p.get("id") == best_id), None)
+                best_payload = next((p for p in confident_payloads if p.get("id") == best_id), None)
             if best_payload is None:
-                best_payload = candidate_payloads[0]
+                best_payload = max(
+                    confident_payloads,
+                    key=lambda payload: payload.get("match_score", 0.0),
+                )
 
             logger.info(
                 f"     🎵 Spotify: {best_payload.get('name')} "
-                f"(candidates: {len(candidate_payloads)})"
+                f"(candidates: {len(confident_payloads)})"
             )
             best_payload = dict(best_payload)
             enrichment = self._build_enrichment_data(best_payload)
-            enrichment.provider_data["candidates"] = candidate_payloads
+            enrichment.provider_data["candidates"] = confident_payloads
             return enrichment
 
         except SpotifyResponseError as exc:
@@ -248,32 +254,14 @@ class SpotifyEnrichmentProvider:
         run_id: str | None,
         stage: str | None,
     ) -> list[dict[str, Any]]:
-        call = partial(
-            self._extractor.search_artists,
-            entity_name,
-            limit=SPOTIFY_ENRICHMENT_LIMIT,
-            poster_id=poster_id,
-            run_id=run_id,
-            stage=stage,
-        )
-        return await self._run_spotify_call(call)
-
-    async def _run_spotify_call(self, call: Callable[[], Any]) -> Any:
-        semaphore = self._ensure_spotify_semaphore()
-        async with semaphore:
-            return await asyncio.to_thread(call)
-
-    def _ensure_spotify_semaphore(self) -> asyncio.Semaphore:
-        semaphore = getattr(self, "_spotify_semaphore", None)
-        if not isinstance(semaphore, asyncio.Semaphore):
-            semaphore = asyncio.Semaphore(SPOTIFY_API_CONCURRENCY_LIMIT)
-            self._spotify_semaphore = semaphore
-        return semaphore
-
-    async def _maybe_await(self, value: Any) -> Any:
-        if inspect.isawaitable(value):
-            return await value
-        return value
+        async with self._spotify_semaphore:
+            return await self._extractor.search_artists(
+                entity_name,
+                limit=SPOTIFY_ENRICHMENT_LIMIT,
+                poster_id=poster_id,
+                run_id=run_id,
+                stage=stage,
+            )
 
     def _build_enrichment_data(self, spotify_data: dict[str, Any]) -> EnrichmentData:
         return EnrichmentData(
@@ -346,17 +334,16 @@ class SpotifyEnrichmentProvider:
         spotify_url = f"{settings.spotify_web_base_url}/artist/{artist_id}"
 
         try:
-            call = partial(
-                self._extractor.get_artist_details,
-                artist_id=artist_id,
-                artist_payload=artist_payload,
-                include_top_tracks=True,
-                max_tracks=5,
-                poster_id=poster_id,
-                run_id=run_id,
-                stage=stage,
-            )
-            artist_details = await self._run_spotify_call(call)
+            async with self._spotify_semaphore:
+                artist_details = await self._extractor.get_artist_details(
+                    artist_id=artist_id,
+                    artist_payload=artist_payload,
+                    include_top_tracks=True,
+                    max_tracks=5,
+                    poster_id=poster_id,
+                    run_id=run_id,
+                    stage=stage,
+                )
 
             return self._build_spotify_payload(
                 spotify_url,
@@ -389,14 +376,13 @@ class SpotifyEnrichmentProvider:
         if not artist_ids:
             return {}
         try:
-            call = partial(
-                self._extractor.get_artist_payloads_batch,
-                artist_ids=artist_ids,
-                poster_id=poster_id,
-                run_id=run_id,
-                stage=stage,
-            )
-            return await self._run_spotify_call(call)
+            async with self._spotify_semaphore:
+                return await self._extractor.get_artist_payloads_batch(
+                    artist_ids=artist_ids,
+                    poster_id=poster_id,
+                    run_id=run_id,
+                    stage=stage,
+                )
         except Exception as exc:
             logger.warning("     ⚠️  Spotify batch payload fetch failed: %s", exc)
             return {}
@@ -447,6 +433,16 @@ class SpotifyEnrichmentProvider:
                 }
             )
         return payload
+
+    @staticmethod
+    def _is_confident_match(payload: dict[str, Any]) -> bool:
+        match_confidence = payload.get("match_confidence")
+        if match_confidence in (None, "none"):
+            return False
+        match_score = payload.get("match_score")
+        if not isinstance(match_score, (int, float)):
+            return False
+        return match_score >= SPOTIFY_MIN_MATCH_SCORE
 
 
 # Type assertion to verify protocol compliance

@@ -1,5 +1,10 @@
 """Tests for SoundCloud extractor helpers."""
 
+import asyncio
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+
 from apps.pipeline.enrichment.extractors.soundcloud_result_parser import SoundCloudResultParser
 from apps.pipeline.enrichment.extractors.soundcloud_services import SoundCloudProfileScorer
 from apps.pipeline.enrichment.services.entity_validator import EntityValidator
@@ -45,3 +50,28 @@ def test_soundcloud_provider_extracts_user_id_from_urn() -> None:
     provider = object.__new__(SoundCloudEnrichmentProvider)
     user_id = provider._extract_user_id({"urn": "soundcloud:users:12345"})
     assert user_id == "12345"
+
+
+@pytest.mark.asyncio
+async def test_soundcloud_enrich_rejects_low_confidence_match() -> None:
+    provider = object.__new__(SoundCloudEnrichmentProvider)
+    provider._validator = EntityValidator()
+    provider._details_semaphore = asyncio.Semaphore(1)
+    provider._extractor = MagicMock()
+    provider._extractor.search_users = AsyncMock(
+        return_value=[{"id": "1", "username": "Noise"}]
+    )
+
+    provider._fetch_user_details = AsyncMock(
+        return_value={
+            "user_id": "1",
+            "username": "Noise",
+            "match_confidence": "none",
+            "match_score": 0.1,
+        }
+    )
+
+    entity = {"name": "Target Name", "entity_type": "artist"}
+    enrichment = await provider.enrich(entity)
+
+    assert enrichment is None

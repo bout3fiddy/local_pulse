@@ -89,6 +89,51 @@ def test_infer_media_type_prefers_video_extension() -> None:
 
 
 @pytest.mark.asyncio
+async def test_prepare_invalid_mode_marks_run_failed() -> None:
+    registry = RunRegistry()
+    limiter = RateLimiter(limit=1000, window_seconds=60)
+    file = UploadFile(
+        io.BytesIO(b"hello"),
+        filename="poster.png",
+        headers=Headers({"content-type": "image/png"}),
+    )
+
+    with pytest.raises(HTTPException) as exc_info:
+        await routes.prepare(
+            file=file,
+            registry=registry,
+            limiter=limiter,
+            db_pool=MagicMock(),
+            _user_email="user@example.com",
+            mode="manual",
+            user_provided_urls=None,
+            metadata=None,
+            pre_input=None,
+            search_overrides=None,
+            budgets=None,
+            scraper_mode=None,
+            enrichment_providers=None,
+            force_prepare=False,
+            location_hint=None,
+            venue_place_id=None,
+            extra_context=None,
+            ticketing_url=None,
+        )
+
+    assert exc_info.value.status_code == status.HTTP_400_BAD_REQUEST
+    records = list(registry._runs.values())
+    assert len(records) == 1
+    record = records[0]
+    assert record.status == "failed"
+
+    if record.run_dir:
+        shutil.rmtree(record.run_dir, ignore_errors=True)
+    root = run_root()
+    if root.exists() and not any(root.iterdir()):
+        root.rmdir()
+
+
+@pytest.mark.asyncio
 async def test_ingest_idempotency_hit_updates_returned_draft(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

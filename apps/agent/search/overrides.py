@@ -32,7 +32,6 @@ class SearchOverrides(BaseModel):
         "exa_highlights_per_url",
         "exa_livecrawl_timeout_ms",
         "exa_text_max_chars",
-        "exa_contents_subpages",
     )
     @classmethod
     def _validate_positive_ints(cls, value: int | None) -> int | None:
@@ -40,6 +39,15 @@ class SearchOverrides(BaseModel):
             return value
         if value < 1:
             raise ValueError("Override values must be >= 1")
+        return value
+
+    @field_validator("exa_contents_subpages")
+    @classmethod
+    def _validate_contents_subpages(cls, value: int | None) -> int | None:
+        if value is None:
+            return value
+        if value < 0:
+            raise ValueError("Override values must be >= 0")
         return value
 
     @field_validator("exa_user_location")
@@ -90,7 +98,9 @@ def resolve_overrides(
         livecrawl=resolved.exa_livecrawl or settings.exa_livecrawl,
         livecrawl_timeout_ms=resolved.exa_livecrawl_timeout_ms or settings.exa_livecrawl_timeout_ms,
         text_max_chars=resolved.exa_text_max_chars or settings.exa_text_max_chars,
-        contents_subpages=resolved.exa_contents_subpages or settings.exa_contents_subpages,
+        contents_subpages=resolved.exa_contents_subpages
+        if resolved.exa_contents_subpages is not None
+        else settings.exa_contents_subpages,
         contents_subpage_target=list(
             resolved.exa_contents_subpage_target or settings.exa_contents_subpage_target
         ),

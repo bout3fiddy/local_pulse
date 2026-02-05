@@ -7,15 +7,20 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, TypeVar
 
+import httpx
 import sentry_sdk
-import spotipy
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
-from spotipy.exceptions import SpotifyException
 
-from apps.pipeline.enrichment.extractors.spotify_errors import SpotifyAPIError, SpotifyResponseError
+from apps.pipeline.enrichment.extractors.spotify_errors import (
+    SpotifyAPIError,
+    SpotifyRequestError,
+    SpotifyResponseError,
+)
 from apps.pipeline.enrichment.extractors.spotify_result_parser import SpotifyResultParser
+from apps.pipeline.enrichment.extractors.spotify_token_manager import SpotifyTokenManager
 from apps.shared.constants import (
     HTTP_NOT_FOUND,
+    HTTP_UNAUTHORIZED,
     SPOTIFY_DEFAULT_MARKET,
     SPOTIFY_MAX_BATCH_IDS,
     SPOTIFY_MAX_RELATED_ARTISTS,
@@ -23,6 +28,7 @@ from apps.shared.constants import (
     SPOTIFY_OBSCURE_POPULARITY,
     SPOTIFY_RECOMMENDATIONS_LIMIT,
 )
+from apps.shared.http_client import async_http_client
 
 logger = logging.getLogger(__name__)
 
@@ -77,20 +83,38 @@ class SpotifyTracksResponsePayload(BaseModel):
 
 @dataclass(frozen=True)
 class SpotifyClient:
-    """Thin wrapper around spotipy client calls."""
+    """Async HTTP client for Spotify Web API calls."""
 
-    client: spotipy.Spotify
+    token_manager: SpotifyTokenManager
+    api_base_url: str
+    timeout: float
 
-    def search_artists(self, *, query: str, limit: int, market: str) -> dict[str, Any]:
-        return self.client.search(q=query, type="artist", limit=limit, market=market)
+    async def search_artists(
+        self,
+        *,
+        query: str,
+        limit: int,
+        market: str,
+        include_external: bool,
+    ) -> dict[str, Any]:
+        params: dict[str, Any] = {
+            "q": query,
+            "type": "artist",
+            "limit": limit,
+            "market": market,
+        }
+        if include_external:
+            params["include_external"] = "audio"
+        return await self._request("GET", "/search", params=params)
 
-    def get_artist(self, artist_id: str) -> dict[str, Any]:
-        return self.client.artist(artist_id)
+    async def get_artist(self, artist_id: str) -> dict[str, Any]:
+        return await self._request("GET", f"/artists/{artist_id}")
 
-    def get_artists(self, artist_ids: Sequence[str]) -> dict[str, Any]:
-        return self.client.artists(list(artist_ids))
+    async def get_artists(self, artist_ids: Sequence[str]) -> dict[str, Any]:
+        params = {"ids": ",".join(artist_ids)}
+        return await self._request("GET", "/artists", params=params)
 
-    def get_artist_albums(
+    async def get_artist_albums(
         self,
         *,
         artist_id: str,
@@ -99,19 +123,54 @@ class SpotifyClient:
         limit: int,
         offset: int,
     ) -> dict[str, Any]:
-        return self.client.artist_albums(
-            artist_id=artist_id,
-            album_type=album_type,
-            country=market,
-            limit=limit,
-            offset=offset,
-        )
+        params = {
+            "include_groups": album_type,
+            "market": market,
+            "limit": limit,
+            "offset": offset,
+        }
+        return await self._request("GET", f"/artists/{artist_id}/albums", params=params)
 
-    def get_artist_top_tracks(self, *, artist_id: str, market: str) -> dict[str, Any]:
-        return self.client.artist_top_tracks(artist_id=artist_id, country=market)
+    async def get_artist_top_tracks(self, *, artist_id: str, market: str) -> dict[str, Any]:
+        params = {"market": market}
+        return await self._request("GET", f"/artists/{artist_id}/top-tracks", params=params)
 
-    def get_recommendations(self, *, artist_id: str, limit: int) -> dict[str, Any]:
-        return self.client.recommendations(seed_artists=[artist_id], limit=limit)
+    async def get_recommendations(self, *, artist_id: str, limit: int) -> dict[str, Any]:
+        params = {"seed_artists": artist_id, "limit": limit}
+        return await self._request("GET", "/recommendations", params=params)
+
+    async def _request(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        url = f"{self.api_base_url.rstrip('/')}/{path.lstrip('/')}"
+        headers = await self._auth_headers(force_refresh=False)
+        try:
+            async with async_http_client(timeout=self.timeout) as client:
+                response = await client.request(method, url, params=params, headers=headers)
+                response.raise_for_status()
+                return response.json()
+        except httpx.HTTPStatusError as exc:
+            status_code = exc.response.status_code
+            if status_code == HTTP_UNAUTHORIZED:
+                headers = await self._auth_headers(force_refresh=True)
+                async with async_http_client(timeout=self.timeout) as client:
+                    retry = await client.request(method, url, params=params, headers=headers)
+                    retry.raise_for_status()
+                    return retry.json()
+            raise SpotifyRequestError(
+                f"Spotify request failed: HTTP {status_code}",
+                status_code=status_code,
+            ) from exc
+        except httpx.RequestError as exc:
+            raise SpotifyRequestError(f"Spotify request failed: {exc}") from exc
+
+    async def _auth_headers(self, *, force_refresh: bool) -> dict[str, str]:
+        token = await self.token_manager.get_access_token(force_refresh=force_refresh)
+        return {"Authorization": f"Bearer {token}"}
 
 
 @dataclass(frozen=True)
@@ -144,7 +203,7 @@ class SpotifyQueryService:
             logger.error("Spotify response validation failed for %s: %s", context, exc)
             raise SpotifyResponseError(f"Spotify response schema is invalid for {context}") from exc
 
-    def search_artists(
+    async def search_artists(
         self,
         *,
         query: str,
@@ -153,7 +212,12 @@ class SpotifyQueryService:
         include_external: bool,
     ) -> list[dict[str, Any]]:
         try:
-            results = self.client.search_artists(query=query, limit=limit, market=market)
+            results = await self.client.search_artists(
+                query=query,
+                limit=limit,
+                market=market,
+                include_external=include_external,
+            )
             parsed = self._validate_response(
                 SpotifySearchResponsePayload,
                 results,
@@ -167,7 +231,7 @@ class SpotifyQueryService:
                 )
                 for artist in artists
             ]
-        except SpotifyException as exc:
+        except SpotifyRequestError as exc:
             logger.error("Spotify API search failed: %s", exc)
             raise SpotifyAPIError(f"Failed to search artists: {exc}") from exc
         except SpotifyResponseError:
@@ -176,7 +240,7 @@ class SpotifyQueryService:
             logger.exception("Unexpected error during artist search: %s", exc)
             raise SpotifyAPIError(f"Unexpected error during artist search: {exc}") from exc
 
-    def get_artists_batch_payloads(
+    async def get_artists_batch_payloads(
         self,
         artist_ids: Sequence[str],
     ) -> list[SpotifyArtistPayload]:
@@ -184,7 +248,7 @@ class SpotifyQueryService:
         if not cleaned_ids:
             return []
         try:
-            results = self.client.get_artists(cleaned_ids)
+            results = await self.client.get_artists(cleaned_ids)
             parsed = self._validate_response(
                 SpotifyArtistsResponsePayload,
                 results,
@@ -196,7 +260,7 @@ class SpotifyQueryService:
                     continue
                 payloads.append(artist)
             return payloads
-        except SpotifyException as exc:
+        except SpotifyRequestError as exc:
             logger.error("Spotify API artists batch failed: %s", exc)
             raise SpotifyAPIError(f"Failed to fetch artists batch: {exc}") from exc
         except SpotifyResponseError:
@@ -205,7 +269,7 @@ class SpotifyQueryService:
             logger.exception("Unexpected error during artists batch: %s", exc)
             raise SpotifyAPIError(f"Unexpected error during artists batch: {exc}") from exc
 
-    def get_artist_details(
+    async def get_artist_details(
         self,
         artist_id: str,
         *,
@@ -224,7 +288,7 @@ class SpotifyQueryService:
                 context="artist detail",
             )
             if resolved_payload is None:
-                resolved_payload = self._fetch_artist_payload(
+                resolved_payload = await self._fetch_artist_payload(
                     artist_id,
                     context="artist detail",
                 )
@@ -240,7 +304,7 @@ class SpotifyQueryService:
                 max_tracks=max_tracks,
             )
             api_calls = 0 if is_prefetched else 1
-            api_calls += self._append_optional_sections(
+            api_calls += await self._append_optional_sections(
                 artist_details=artist_details,
                 artist_id=artist_id,
                 artist_payload=resolved_payload,
@@ -252,7 +316,7 @@ class SpotifyQueryService:
                 max_tracks=max_tracks,
             )
             return artist_details, api_calls
-        except SpotifyException as exc:
+        except SpotifyRequestError as exc:
             logger.error("Spotify API artist details failed: %s", exc)
             raise SpotifyAPIError(f"Failed to get artist details: {exc}") from exc
         except SpotifyResponseError:
@@ -263,7 +327,7 @@ class SpotifyQueryService:
                 f"Unexpected error during artist details extraction: {exc}"
             ) from exc
 
-    def get_artist_albums(
+    async def get_artist_albums(
         self,
         artist_id: str,
         *,
@@ -273,7 +337,7 @@ class SpotifyQueryService:
         offset: int,
     ) -> dict[str, Any]:
         try:
-            albums_response = self.client.get_artist_albums(
+            albums_response = await self.client.get_artist_albums(
                 artist_id=artist_id,
                 album_type=album_type,
                 market=market,
@@ -298,12 +362,12 @@ class SpotifyQueryService:
                     "extraction_timestamp": self.parser.get_current_timestamp(),
                 },
             }
-        except SpotifyException as exc:
+        except SpotifyRequestError as exc:
             raise SpotifyAPIError(f"Failed to get artist albums: {exc}") from exc
         except SpotifyResponseError:
             raise
 
-    def get_artist_top_tracks(
+    async def get_artist_top_tracks(
         self,
         artist_id: str,
         *,
@@ -311,7 +375,7 @@ class SpotifyQueryService:
         limit: int,
     ) -> dict[str, Any]:
         try:
-            top_tracks_response = self.client.get_artist_top_tracks(
+            top_tracks_response = await self.client.get_artist_top_tracks(
                 artist_id=artist_id, market=market
             )
             parsed = self._validate_response(
@@ -328,30 +392,30 @@ class SpotifyQueryService:
                     "tracks_count": len(tracks),
                 },
             }
-        except SpotifyException as exc:
+        except SpotifyRequestError as exc:
             raise SpotifyAPIError(f"Failed to get top tracks: {exc}") from exc
         except SpotifyResponseError:
             raise
 
-    def get_related_artists(
+    async def get_related_artists(
         self,
         artist_id: str,
         *,
         artist_payload: SpotifyArtistPayload | dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         try:
-            validation = self._validate_artist_for_recommendations(
+            validation = await self._validate_artist_for_recommendations(
                 artist_id,
                 artist_payload=artist_payload,
             )
             if validation is not None:
                 return validation
 
-            recommendations = self._fetch_recommendations(artist_id)
+            recommendations = await self._fetch_recommendations(artist_id)
             if recommendations is None:
-                return self._try_top_tracks_fallback(artist_id)
+                return await self._try_top_tracks_fallback(artist_id)
 
-            related_artists = self._extract_artists_from_tracks(
+            related_artists = await self._extract_artists_from_tracks(
                 tracks=recommendations.get("tracks", []),
                 exclude_artist_id=artist_id,
             )
@@ -361,7 +425,7 @@ class SpotifyQueryService:
                 "count": len(related_artists),
                 "metadata": {"extraction_timestamp": self.parser.get_current_timestamp()},
             }
-        except SpotifyException as exc:
+        except SpotifyRequestError as exc:
             raise SpotifyAPIError(f"Failed to get related artists: {exc}") from exc
         except SpotifyResponseError:
             raise
@@ -459,7 +523,7 @@ class SpotifyQueryService:
         )
         return artist_details
 
-    def _append_optional_sections(
+    async def _append_optional_sections(
         self,
         *,
         artist_details: dict[str, Any],
@@ -476,7 +540,7 @@ class SpotifyQueryService:
 
         if include_albums:
             api_calls += 1
-            artist_details["albums"] = self._safe_fetch_albums(
+            artist_details["albums"] = await self._safe_fetch_albums(
                 artist_id=artist_id,
                 market=market,
                 limit=max_albums,
@@ -484,7 +548,7 @@ class SpotifyQueryService:
 
         if include_top_tracks:
             api_calls += 1
-            artist_details["top_tracks"] = self._safe_fetch_top_tracks(
+            artist_details["top_tracks"] = await self._safe_fetch_top_tracks(
                 artist_id=artist_id,
                 market=market,
                 limit=max_tracks,
@@ -492,16 +556,18 @@ class SpotifyQueryService:
 
         if include_related_artists:
             api_calls += 1
-            artist_details["related_artists"] = self._safe_fetch_related_artists(
+            artist_details["related_artists"] = await self._safe_fetch_related_artists(
                 artist_id,
                 artist_payload=artist_payload,
             )
 
         return api_calls
 
-    def _safe_fetch_albums(self, *, artist_id: str, market: str, limit: int) -> dict[str, Any]:
+    async def _safe_fetch_albums(
+        self, *, artist_id: str, market: str, limit: int
+    ) -> dict[str, Any]:
         try:
-            return self.get_artist_albums(
+            return await self.get_artist_albums(
                 artist_id,
                 album_type="album,single,appears_on,compilation",
                 market=market,
@@ -513,22 +579,24 @@ class SpotifyQueryService:
             logger.warning("Failed to fetch albums for artist %s: %s", artist_id, exc)
             return {"error": str(exc), "items": []}
 
-    def _safe_fetch_top_tracks(self, *, artist_id: str, market: str, limit: int) -> dict[str, Any]:
+    async def _safe_fetch_top_tracks(
+        self, *, artist_id: str, market: str, limit: int
+    ) -> dict[str, Any]:
         try:
-            return self.get_artist_top_tracks(artist_id, market=market, limit=limit)
+            return await self.get_artist_top_tracks(artist_id, market=market, limit=limit)
         except Exception as exc:
             # Safe fallback: top tracks are optional for artist detail response.
             logger.warning("Failed to fetch top tracks for artist %s: %s", artist_id, exc)
             return {"error": str(exc), "tracks": []}
 
-    def _safe_fetch_related_artists(
+    async def _safe_fetch_related_artists(
         self,
         artist_id: str,
         *,
         artist_payload: SpotifyArtistPayload | None = None,
     ) -> dict[str, Any]:
         try:
-            return self.get_related_artists(artist_id, artist_payload=artist_payload)
+            return await self.get_related_artists(artist_id, artist_payload=artist_payload)
         except SpotifyAPIError as exc:
             # Safe fallback: related artists are optional enrichment.
             logger.warning("Failed to fetch related artists for artist %s: %s", artist_id, exc)
@@ -546,7 +614,7 @@ class SpotifyQueryService:
                 "error_type": "GeneralException",
             }
 
-    def _validate_artist_for_recommendations(
+    async def _validate_artist_for_recommendations(
         self,
         artist_id: str,
         *,
@@ -559,7 +627,7 @@ class SpotifyQueryService:
                 context="recommendations artist",
             )
             if resolved_payload is None:
-                resolved_payload = self._fetch_artist_payload(
+                resolved_payload = await self._fetch_artist_payload(
                     artist_id,
                     context="recommendations artist",
                 )
@@ -600,9 +668,9 @@ class SpotifyQueryService:
                 },
             }
 
-    def _fetch_recommendations(self, artist_id: str) -> dict[str, Any] | None:
+    async def _fetch_recommendations(self, artist_id: str) -> dict[str, Any] | None:
         try:
-            response = self.client.get_recommendations(
+            response = await self.client.get_recommendations(
                 artist_id=artist_id,
                 limit=SPOTIFY_RECOMMENDATIONS_LIMIT,
             )
@@ -614,8 +682,8 @@ class SpotifyQueryService:
             return parsed.model_dump()
         except SpotifyResponseError:
             raise
-        except SpotifyException as exc:
-            http_status = getattr(exc, "http_status", None)
+        except SpotifyRequestError as exc:
+            http_status = getattr(exc, "status_code", None)
             if http_status == HTTP_NOT_FOUND:
                 with sentry_sdk.configure_scope() as scope:
                     scope.set_tag("spotify_404_expected", "true")
@@ -632,7 +700,7 @@ class SpotifyQueryService:
             logger.info("Recommendations API failed for artist %s: %s", artist_id, exc)
             return None
 
-    def _extract_artists_from_tracks(
+    async def _extract_artists_from_tracks(
         self,
         *,
         tracks: Sequence[dict[str, Any]],
@@ -652,7 +720,7 @@ class SpotifyQueryService:
 
             seen_artists.add(artist_id_from_track)
             try:
-                artist_payload = self._fetch_artist_payload(
+                artist_payload = await self._fetch_artist_payload(
                     artist_id_from_track,
                     context="related artist",
                 )
@@ -667,22 +735,22 @@ class SpotifyQueryService:
 
         return related_artists
 
-    def _fetch_artist_payload(
+    async def _fetch_artist_payload(
         self,
         artist_id: str,
         *,
         context: str,
     ) -> SpotifyArtistPayload:
-        artist_info = self.client.get_artist(artist_id)
+        artist_info = await self.client.get_artist(artist_id)
         return self._validate_response(
             SpotifyArtistPayload,
             artist_info,
             context=context,
         )
 
-    def _try_top_tracks_fallback(self, artist_id: str) -> dict[str, Any]:
+    async def _try_top_tracks_fallback(self, artist_id: str) -> dict[str, Any]:
         try:
-            top_tracks = self.client.get_artist_top_tracks(
+            top_tracks = await self.client.get_artist_top_tracks(
                 artist_id=artist_id,
                 market=SPOTIFY_DEFAULT_MARKET,
             )
@@ -692,7 +760,7 @@ class SpotifyQueryService:
                 context="top tracks fallback",
             )
             tracks = parsed.tracks[:SPOTIFY_RECOMMENDATIONS_LIMIT]
-            related_artists = self._extract_artists_from_tracks(
+            related_artists = await self._extract_artists_from_tracks(
                 tracks=tracks,
                 exclude_artist_id=artist_id,
             )

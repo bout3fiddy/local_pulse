@@ -11,6 +11,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 ExaSearchType = Literal["auto", "fast"]
 ExaLivecrawlMode = Literal["never", "fallback", "preferred", "always"]
 PiThinkingLevel = Literal["off", "minimal", "low", "medium", "high", "xhigh"]
+DEFAULT_RUN_REGISTRY_RETENTION_SECONDS = 24 * 60 * 60
 
 
 class AgenticGatewaySettings(BaseSettings):
@@ -53,6 +54,12 @@ class AgenticGatewaySettings(BaseSettings):
     )
     ingest_rate_limit_per_minute: int = 12
     status_rate_limit_per_minute: int = 120
+    run_registry_retention_seconds: int = Field(
+        default=DEFAULT_RUN_REGISTRY_RETENTION_SECONDS,
+        validation_alias="RUN_REGISTRY_RETENTION_SECONDS",
+        ge=0,
+        description="Retention window for in-memory terminal run records before purging.",
+    )
 
 
 @lru_cache

@@ -16,7 +16,7 @@ Design Principles:
 """
 
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -67,13 +67,10 @@ VENUE_RESULT = {"venue": VENUE_NAME}
 
 
 def _build_extractor_with_query_service(query_service: MagicMock) -> SpotifyExtractor:
-    mock_token_manager = MagicMock()
-    mock_token_manager.get_client.return_value = MagicMock()
-
     with (
         patch(
             "apps.pipeline.enrichment.extractors.spotify_extractor.SpotifyTokenManager",
-            return_value=mock_token_manager,
+            return_value=MagicMock(),
         ),
         patch(
             "apps.pipeline.enrichment.extractors.spotify_extractor.SpotifyQueryService",
@@ -411,41 +408,46 @@ class TestSpotifyExtractorArtistDetails:
             patch("apps.pipeline.enrichment.extractors.spotify_extractor.SpotifyTokenManager") as mock_manager,
             patch("apps.pipeline.enrichment.extractors.spotify_extractor.SpotifyQueryService") as mock_query,
         ):
-            mock_manager.return_value.get_client.return_value = MagicMock()
+            mock_manager.return_value = MagicMock()
             mock_query.return_value = query_service
             return SpotifyExtractor(client_id="client", client_secret="secret")
 
-    def test_get_artist_details_handles_spotify_exception(self) -> None:
+    @pytest.mark.asyncio
+    async def test_get_artist_details_handles_spotify_exception(self) -> None:
         query_service = MagicMock()
-        query_service.get_artist_details.side_effect = SpotifyAPIError("boom")
+        query_service.get_artist_details = AsyncMock(side_effect=SpotifyAPIError("boom"))
 
         extractor = self._build_extractor(query_service)
 
         with pytest.raises(SpotifyAPIError):
-            extractor.get_artist_details(VALID_ARTIST_ID)
+            await extractor.get_artist_details(VALID_ARTIST_ID)
 
-    def test_get_artist_details_handles_missing_images(self) -> None:
+    @pytest.mark.asyncio
+    async def test_get_artist_details_handles_missing_images(self) -> None:
         query_service = MagicMock()
-        query_service.get_artist_details.return_value = ({"name": "Artist"}, 1)
+        query_service.get_artist_details = AsyncMock(return_value=({"name": "Artist"}, 1))
 
         extractor = self._build_extractor(query_service)
-        result = extractor.get_artist_details(VALID_ARTIST_ID)
+        result = await extractor.get_artist_details(VALID_ARTIST_ID)
 
         assert result.get("images", []) == []
 
-    def test_get_artist_details_merges_top_tracks_and_albums(self) -> None:
+    @pytest.mark.asyncio
+    async def test_get_artist_details_merges_top_tracks_and_albums(self) -> None:
         query_service = MagicMock()
-        query_service.get_artist_details.return_value = (
-            {
-                "name": "Artist",
-                "albums": {"items": [{"id": "album1"}]},
-                "top_tracks": {"tracks": [{"id": "track1"}]},
-            },
-            2,
+        query_service.get_artist_details = AsyncMock(
+            return_value=(
+                {
+                    "name": "Artist",
+                    "albums": {"items": [{"id": "album1"}]},
+                    "top_tracks": {"tracks": [{"id": "track1"}]},
+                },
+                2,
+            )
         )
 
         extractor = self._build_extractor(query_service)
-        result = extractor.get_artist_details(VALID_ARTIST_ID)
+        result = await extractor.get_artist_details(VALID_ARTIST_ID)
 
         assert "albums" in result
         assert "top_tracks" in result
@@ -696,24 +698,27 @@ class TestSpotifyExtractorValidation:
 
 
 class TestSpotifyExtractorQueries:
-    def test_search_artists_rejects_empty_query(self) -> None:
+    @pytest.mark.asyncio
+    async def test_search_artists_rejects_empty_query(self) -> None:
         extractor = _build_extractor_with_query_service(MagicMock())
 
         with pytest.raises(SpotifyAPIError, match="Search query cannot be empty"):
-            extractor.search_artists("   ")
+            await extractor.search_artists("   ")
 
-    def test_search_artists_rejects_invalid_limit(self) -> None:
+    @pytest.mark.asyncio
+    async def test_search_artists_rejects_invalid_limit(self) -> None:
         extractor = _build_extractor_with_query_service(MagicMock())
 
         with pytest.raises(SpotifyAPIError, match="Search limit must be between"):
-            extractor.search_artists(SEARCH_QUERY, limit=SPOTIFY_MAX_SEARCH_LIMIT + 1)
+            await extractor.search_artists(SEARCH_QUERY, limit=SPOTIFY_MAX_SEARCH_LIMIT + 1)
 
-    def test_search_artists_delegates_to_query_service(self) -> None:
+    @pytest.mark.asyncio
+    async def test_search_artists_delegates_to_query_service(self) -> None:
         query_service = MagicMock()
-        query_service.search_artists.return_value = [{"id": ARTIST_ID}]
+        query_service.search_artists = AsyncMock(return_value=[{"id": ARTIST_ID}])
         extractor = _build_extractor_with_query_service(query_service)
 
-        result = extractor.search_artists(
+        result = await extractor.search_artists(
             SEARCH_QUERY,
             limit=SEARCH_LIMIT,
             market=MARKET,
@@ -728,48 +733,53 @@ class TestSpotifyExtractorQueries:
             include_external=True,
         )
 
-    def test_get_artist_details_rejects_empty_id(self) -> None:
+    @pytest.mark.asyncio
+    async def test_get_artist_details_rejects_empty_id(self) -> None:
         extractor = _build_extractor_with_query_service(MagicMock())
 
         with pytest.raises(SpotifyAPIError, match="Artist ID cannot be empty"):
-            extractor.get_artist_details(" ")
+            await extractor.get_artist_details(" ")
 
-    def test_get_artist_details_returns_result(self) -> None:
+    @pytest.mark.asyncio
+    async def test_get_artist_details_returns_result(self) -> None:
         query_service = MagicMock()
         details = {"name": DETAILS_NAME}
-        query_service.get_artist_details.return_value = (details, API_CALLS)
+        query_service.get_artist_details = AsyncMock(return_value=(details, API_CALLS))
         extractor = _build_extractor_with_query_service(query_service)
 
-        result = extractor.get_artist_details(ARTIST_ID)
+        result = await extractor.get_artist_details(ARTIST_ID)
 
         assert result == details
 
-    def test_get_artist_albums_delegates(self) -> None:
+    @pytest.mark.asyncio
+    async def test_get_artist_albums_delegates(self) -> None:
         query_service = MagicMock()
-        query_service.get_artist_albums.return_value = {"items": []}
+        query_service.get_artist_albums = AsyncMock(return_value={"items": []})
         extractor = _build_extractor_with_query_service(query_service)
 
-        result = extractor.get_artist_albums(ARTIST_ID)
+        result = await extractor.get_artist_albums(ARTIST_ID)
 
         assert result == {"items": []}
         query_service.get_artist_albums.assert_called_once()
 
-    def test_get_artist_top_tracks_delegates(self) -> None:
+    @pytest.mark.asyncio
+    async def test_get_artist_top_tracks_delegates(self) -> None:
         query_service = MagicMock()
-        query_service.get_artist_top_tracks.return_value = {"tracks": []}
+        query_service.get_artist_top_tracks = AsyncMock(return_value={"tracks": []})
         extractor = _build_extractor_with_query_service(query_service)
 
-        result = extractor.get_artist_top_tracks(ARTIST_ID)
+        result = await extractor.get_artist_top_tracks(ARTIST_ID)
 
         assert result == {"tracks": []}
         query_service.get_artist_top_tracks.assert_called_once()
 
-    def test_get_related_artists_delegates(self) -> None:
+    @pytest.mark.asyncio
+    async def test_get_related_artists_delegates(self) -> None:
         query_service = MagicMock()
-        query_service.get_related_artists.return_value = {"artists": []}
+        query_service.get_related_artists = AsyncMock(return_value={"artists": []})
         extractor = _build_extractor_with_query_service(query_service)
 
-        result = extractor.get_related_artists(ARTIST_ID)
+        result = await extractor.get_related_artists(ARTIST_ID)
 
         assert result == {"artists": []}
         query_service.get_related_artists.assert_called_once_with(ARTIST_ID)

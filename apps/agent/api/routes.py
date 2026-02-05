@@ -10,6 +10,7 @@ import json
 import logging
 import os
 from collections.abc import AsyncIterator
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any
 from uuid import UUID
@@ -123,6 +124,79 @@ def _prefer_agentic_value(agentic_value: Any, user_value: Any) -> Any:
     if isinstance(agentic_value, list):
         return agentic_value or user_value
     return agentic_value
+
+
+@dataclass(frozen=True)
+class _ResolvedUploadInputs:
+    user_provided_urls: list[str] | None
+    ticketing_url: str | None
+    location_hint: str | None
+    venue_place_id: str | None
+    extra_context: str | None
+
+
+@dataclass(frozen=True)
+class _ValidatedUploadInputs:
+    resolved: _ResolvedUploadInputs
+    valid_urls: list[str] | None
+    invalid_urls: list[str]
+    validated_ticketing_url: str | None
+    invalid_ticketing_url: str | None
+    validation_errors: list[str]
+
+
+def _resolve_upload_inputs(
+    *,
+    agentic_payload: dict[str, Any],
+    user_provided_urls: list[str] | None,
+    ticketing_url: str | None,
+    location_hint: str | None,
+    venue_place_id: str | None,
+    extra_context: str | None,
+) -> _ResolvedUploadInputs:
+    return _ResolvedUploadInputs(
+        user_provided_urls=_prefer_agentic_value(
+            agentic_payload.get("user_provided_urls"),
+            user_provided_urls,
+        ),
+        ticketing_url=_prefer_agentic_value(
+            agentic_payload.get("ticketing_url"),
+            ticketing_url,
+        ),
+        location_hint=_prefer_agentic_value(
+            agentic_payload.get("location_hint"),
+            location_hint,
+        ),
+        venue_place_id=_prefer_agentic_value(
+            agentic_payload.get("venue_place_id"),
+            venue_place_id,
+        ),
+        extra_context=_prefer_agentic_value(
+            agentic_payload.get("extra_context"),
+            extra_context,
+        ),
+    )
+
+
+def _validate_upload_inputs(resolved: _ResolvedUploadInputs) -> _ValidatedUploadInputs:
+    upload_payload = {
+        "user_provided_urls": resolved.user_provided_urls,
+        "location_hint": resolved.location_hint,
+        "venue_place_id": resolved.venue_place_id,
+        "extra_context": resolved.extra_context,
+        "ticketing_url": resolved.ticketing_url,
+    }
+    validation_errors = _validate_upload_payload(upload_payload)
+    valid_urls, invalid_urls = _filter_valid_urls(resolved.user_provided_urls)
+    ticketing_validated, invalid_ticketing = _parse_optional_url(resolved.ticketing_url)
+    return _ValidatedUploadInputs(
+        resolved=resolved,
+        valid_urls=valid_urls,
+        invalid_urls=invalid_urls,
+        validated_ticketing_url=ticketing_validated,
+        invalid_ticketing_url=invalid_ticketing,
+        validation_errors=validation_errors,
+    )
 
 
 def _is_admin_user_email(email: str | None) -> bool:
@@ -920,55 +994,37 @@ async def _run_ingest(
             await _fail_run(error_message, event_type="agentic_inputs_failed")
             return
 
-        final_user_urls = _prefer_agentic_value(
-            agentic_payload.get("user_provided_urls"),
-            user_provided_urls,
+        resolved_inputs = _resolve_upload_inputs(
+            agentic_payload=agentic_payload,
+            user_provided_urls=user_provided_urls,
+            ticketing_url=ticketing_url,
+            location_hint=location_hint,
+            venue_place_id=venue_place_id,
+            extra_context=extra_context,
         )
-        final_ticketing_url = _prefer_agentic_value(
-            agentic_payload.get("ticketing_url"),
-            ticketing_url,
-        )
-        final_location_hint = _prefer_agentic_value(
-            agentic_payload.get("location_hint"),
-            location_hint,
-        )
-        final_venue_place_id = _prefer_agentic_value(
-            agentic_payload.get("venue_place_id"),
-            venue_place_id,
-        )
-        final_extra_context = _prefer_agentic_value(
-            agentic_payload.get("extra_context"),
-            extra_context,
-        )
-
-        upload_payload = {
-            "user_provided_urls": final_user_urls,
-            "location_hint": final_location_hint,
-            "venue_place_id": final_venue_place_id,
-            "extra_context": final_extra_context,
-            "ticketing_url": final_ticketing_url,
-        }
-        validation_errors = _validate_upload_payload(upload_payload)
-        if validation_errors:
+        validated_inputs = _validate_upload_inputs(resolved_inputs)
+        if validated_inputs.validation_errors:
             await _fail_run(
                 "Invalid upload fields",
                 event_type="prepare_failed",
-                payload={"errors": validation_errors},
+                payload={"errors": validated_inputs.validation_errors},
             )
             return
 
-        valid_urls, invalid_urls = _filter_valid_urls(final_user_urls)
-        ticketing_validated, invalid_ticketing = _parse_optional_url(final_ticketing_url)
-
         warnings: list[str] = []
-        if invalid_urls:
-            warnings.append(f"Filtered invalid URLs: {', '.join(invalid_urls)}")
+        if validated_inputs.invalid_urls:
+            warnings.append(f"Filtered invalid URLs: {', '.join(validated_inputs.invalid_urls)}")
             await append_event(
                 run_dir,
-                {"type": "input_url_validation_failed", "payload": {"invalid_urls": invalid_urls}},
+                {
+                    "type": "input_url_validation_failed",
+                    "payload": {"invalid_urls": validated_inputs.invalid_urls},
+                },
             )
-        if invalid_ticketing:
-            warnings.append(f"Filtered invalid ticketing URL: {invalid_ticketing}")
+        if validated_inputs.invalid_ticketing_url:
+            warnings.append(
+                f"Filtered invalid ticketing URL: {validated_inputs.invalid_ticketing_url}"
+            )
 
         primary_media = IncomingMedia(
             filename=filename,
@@ -983,11 +1039,11 @@ async def _run_ingest(
             run_id=run_id,
             primary_media=primary_media,
             additional_media=[],
-            user_provided_urls=valid_urls,
-            ticketing_url=ticketing_validated,
-            location_hint=final_location_hint,
-            venue_place_id=final_venue_place_id,
-            extra_context=final_extra_context,
+            user_provided_urls=validated_inputs.valid_urls,
+            ticketing_url=validated_inputs.validated_ticketing_url,
+            location_hint=resolved_inputs.location_hint,
+            venue_place_id=resolved_inputs.venue_place_id,
+            extra_context=resolved_inputs.extra_context,
             metadata=metadata,
             pre_input_outputs=pre_input_outputs,
             budgets=None,
@@ -1295,7 +1351,13 @@ async def prepare(
     await append_event(run_dir, {"type": "prepare_started"})
 
     if mode != "agentic":
-        raise HTTPException(status_code=400, detail="Only agentic mode is supported")
+        error_message = "Only agentic mode is supported"
+        await registry.update(run_id, status="failed", error_message=error_message)
+        await append_event(
+            run_dir,
+            {"type": "prepare_failed", "payload": {"error": error_message, "mode": mode}},
+        )
+        raise HTTPException(status_code=400, detail=error_message)
 
     agentic_payload: dict[str, Any] = {}
     pre_input_outputs: dict[str, Any] | None = None
@@ -1367,41 +1429,21 @@ async def prepare(
             error_message=error_message,
         )
 
-    final_user_urls = _prefer_agentic_value(
-        agentic_payload.get("user_provided_urls"),
-        urls,
+    resolved_inputs = _resolve_upload_inputs(
+        agentic_payload=agentic_payload,
+        user_provided_urls=urls,
+        ticketing_url=ticketing_url,
+        location_hint=location_hint,
+        venue_place_id=venue_place_id,
+        extra_context=extra_context,
     )
-    final_ticketing_url = _prefer_agentic_value(
-        agentic_payload.get("ticketing_url"),
-        ticketing_url,
-    )
-    final_location_hint = _prefer_agentic_value(
-        agentic_payload.get("location_hint"),
-        location_hint,
-    )
-    final_venue_place_id = _prefer_agentic_value(
-        agentic_payload.get("venue_place_id"),
-        venue_place_id,
-    )
-    final_extra_context = _prefer_agentic_value(
-        agentic_payload.get("extra_context"),
-        extra_context,
-    )
-
-    upload_payload = {
-        "user_provided_urls": final_user_urls,
-        "location_hint": final_location_hint,
-        "venue_place_id": final_venue_place_id,
-        "extra_context": final_extra_context,
-        "ticketing_url": final_ticketing_url,
-    }
-    validation_errors = _validate_upload_payload(upload_payload)
-    if validation_errors:
+    validated_inputs = _validate_upload_inputs(resolved_inputs)
+    if validated_inputs.validation_errors:
         error_message = "Invalid upload fields"
         await registry.update(run_id, status="failed", error_message=error_message)
         await append_event(
             run_dir,
-            {"type": "prepare_failed", "payload": {"errors": validation_errors}},
+            {"type": "prepare_failed", "payload": {"errors": validated_inputs.validation_errors}},
         )
         return PrepareResponse(
             run_id=run_id,
@@ -1414,18 +1456,18 @@ async def prepare(
             error_message=error_message,
         )
 
-    valid_urls, invalid_urls = _filter_valid_urls(final_user_urls)
-    ticketing_validated, invalid_ticketing = _parse_optional_url(final_ticketing_url)
-
     warnings: list[str] = []
-    if invalid_urls:
-        warnings.append(f"Filtered invalid URLs: {', '.join(invalid_urls)}")
+    if validated_inputs.invalid_urls:
+        warnings.append(f"Filtered invalid URLs: {', '.join(validated_inputs.invalid_urls)}")
         await append_event(
             run_dir,
-            {"type": "input_url_validation_failed", "payload": {"invalid_urls": invalid_urls}},
+            {
+                "type": "input_url_validation_failed",
+                "payload": {"invalid_urls": validated_inputs.invalid_urls},
+            },
         )
-    if invalid_ticketing:
-        warnings.append(f"Filtered invalid ticketing URL: {invalid_ticketing}")
+    if validated_inputs.invalid_ticketing_url:
+        warnings.append(f"Filtered invalid ticketing URL: {validated_inputs.invalid_ticketing_url}")
 
     primary_media = IncomingMedia(
         filename=filename,
@@ -1440,11 +1482,11 @@ async def prepare(
         run_id=run_id,
         primary_media=primary_media,
         additional_media=[],
-        user_provided_urls=valid_urls,
-        ticketing_url=ticketing_validated,
-        location_hint=final_location_hint,
-        venue_place_id=final_venue_place_id,
-        extra_context=final_extra_context,
+        user_provided_urls=validated_inputs.valid_urls,
+        ticketing_url=validated_inputs.validated_ticketing_url,
+        location_hint=resolved_inputs.location_hint,
+        venue_place_id=resolved_inputs.venue_place_id,
+        extra_context=resolved_inputs.extra_context,
         metadata=metadata_payload,
         pre_input_outputs=pre_input_outputs,
         budgets=budgets_payload,

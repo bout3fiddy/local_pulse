@@ -55,11 +55,14 @@ class SpotifyExtractor(BaseAPIExtractor):
             client_secret=self.client_secret,
             timeout=int(timeout),
         )
-        self.client = token_manager.get_client()
         self._parser = SpotifyResultParser()
         self._profile_scorer = SpotifyProfileScorer(self._parser)
         self._query_service = SpotifyQueryService(
-            SpotifyClient(self.client),
+            SpotifyClient(
+                token_manager=token_manager,
+                api_base_url=settings.spotify_api_base_url,
+                timeout=timeout,
+            ),
             self._parser,
         )
         self._venue_suggestions = SpotifyVenueSuggestions(self._parser)
@@ -78,7 +81,7 @@ class SpotifyExtractor(BaseAPIExtractor):
                 "or pass client_secret parameter."
             )
 
-    def search_artists(
+    async def search_artists(
         self,
         query: str,
         limit: int = SPOTIFY_DEFAULT_SEARCH_LIMIT,
@@ -107,7 +110,7 @@ class SpotifyExtractor(BaseAPIExtractor):
             run_id=run_id,
             stage=stage,
         ) as cost_context:
-            artists = self._query_service.search_artists(
+            artists = await self._query_service.search_artists(
                 query=query,
                 limit=limit,
                 market=market,
@@ -132,7 +135,7 @@ class SpotifyExtractor(BaseAPIExtractor):
 
         return artists
 
-    def get_artist_details(
+    async def get_artist_details(
         self,
         artist_id: str,
         *,
@@ -170,7 +173,7 @@ class SpotifyExtractor(BaseAPIExtractor):
             run_id=run_id,
             stage=stage,
         ) as cost_context:
-            artist_details, api_calls = self._query_service.get_artist_details(
+            artist_details, api_calls = await self._query_service.get_artist_details(
                 artist_id,
                 artist_payload=artist_payload,
                 include_albums=include_albums,
@@ -200,7 +203,7 @@ class SpotifyExtractor(BaseAPIExtractor):
 
         return artist_details
 
-    def get_artist_payloads_batch(
+    async def get_artist_payloads_batch(
         self,
         artist_ids: list[str],
         *,
@@ -219,7 +222,7 @@ class SpotifyExtractor(BaseAPIExtractor):
             run_id=run_id,
             stage=stage,
         ) as cost_context:
-            payloads = self._query_service.get_artists_batch_payloads(artist_ids)
+            payloads = await self._query_service.get_artists_batch_payloads(artist_ids)
             response_time = cost_context.stop_timing()
             cost_context.metadata = {
                 "artist_count": len(artist_ids),
@@ -242,7 +245,7 @@ class SpotifyExtractor(BaseAPIExtractor):
             payload_map[payload.id] = payload.model_dump()
         return payload_map
 
-    def get_artist_albums(
+    async def get_artist_albums(
         self,
         artist_id: str,
         album_type: str = "album,single,appears_on,compilation",
@@ -250,7 +253,7 @@ class SpotifyExtractor(BaseAPIExtractor):
         limit: int = 50,
         offset: int = 0,
     ) -> dict[str, Any]:
-        return self._query_service.get_artist_albums(
+        return await self._query_service.get_artist_albums(
             artist_id,
             album_type=album_type,
             market=market,
@@ -258,20 +261,20 @@ class SpotifyExtractor(BaseAPIExtractor):
             offset=offset,
         )
 
-    def get_artist_top_tracks(
+    async def get_artist_top_tracks(
         self,
         artist_id: str,
         market: str = SPOTIFY_DEFAULT_MARKET,
         limit: int = 10,
     ) -> dict[str, Any]:
-        return self._query_service.get_artist_top_tracks(
+        return await self._query_service.get_artist_top_tracks(
             artist_id,
             market=market,
             limit=limit,
         )
 
-    def get_related_artists(self, artist_id: str) -> dict[str, Any]:
-        return self._query_service.get_related_artists(artist_id)
+    async def get_related_artists(self, artist_id: str) -> dict[str, Any]:
+        return await self._query_service.get_related_artists(artist_id)
 
     @staticmethod
     def _process_artist_data(

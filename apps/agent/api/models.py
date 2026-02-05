@@ -6,49 +6,17 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from apps.shared.url_validator import URLValidationError, validate_url_safe
+from apps.agent.util.url_normalization import (
+    normalize_list,
+    normalize_text,
+    normalize_url,
+    normalize_url_list,
+)
 
 RunStatus = Literal[
     "queued", "processing", "compiling", "compiled", "failed", "duplicate", "rejected"
 ]
 RunMode = Literal["agentic", "manual"]
-
-
-def _normalize_text(value: Any) -> str | None:
-    if value is None:
-        return None
-    text = str(value).strip()
-    return text or None
-
-
-def _normalize_list(value: Any) -> list[str] | None:
-    if value is None:
-        return None
-    items = value if isinstance(value, list) else [value]
-    cleaned = [str(item).strip() for item in items if str(item).strip()]
-    return cleaned or None
-
-
-def _normalize_url(value: Any) -> str | None:
-    text = _normalize_text(value)
-    if not text:
-        return None
-    try:
-        return validate_url_safe(text, allow_local_urls=False)
-    except URLValidationError:
-        return None
-
-
-def _normalize_url_list(value: Any) -> list[str] | None:
-    items = _normalize_list(value)
-    if not items:
-        return None
-    cleaned: list[str] = []
-    for item in items:
-        normalized = _normalize_url(item)
-        if normalized:
-            cleaned.append(normalized)
-    return cleaned or None
 
 
 class InstagramMetadata(BaseModel):
@@ -84,7 +52,7 @@ class InstagramMetadata(BaseModel):
     )
     @classmethod
     def _coerce_url(cls, value: Any) -> str | None:
-        return _normalize_url(value)
+        return normalize_url(value, allow_local_urls=False)
 
     @field_validator(
         "account_handle",
@@ -101,7 +69,7 @@ class InstagramMetadata(BaseModel):
     )
     @classmethod
     def _coerce_text(cls, value: Any) -> str | None:
-        return _normalize_text(value)
+        return normalize_text(value)
 
     @field_validator(
         "hashtags",
@@ -112,28 +80,12 @@ class InstagramMetadata(BaseModel):
     )
     @classmethod
     def _coerce_list(cls, value: Any) -> list[str] | None:
-        return _normalize_list(value)
+        return normalize_list(value)
 
     @field_validator("caption_urls", mode="before")
     @classmethod
     def _coerce_caption_urls(cls, value: Any) -> list[str] | None:
-        return _normalize_url_list(value)
-
-
-class AgenticIngestPayload(BaseModel):
-    """Validated ingest payload derived from multipart request fields."""
-
-    model_config = ConfigDict(extra="ignore")
-
-    mode: RunMode
-    draft_id: str | None = None
-    metadata: InstagramMetadata | None = None
-    user_provided_urls: list[str] | None = None
-    location_hint: str | None = None
-    venue_place_id: str | None = None
-    extra_context: str | None = None
-    ticketing_url: str | None = None
-    search_overrides: dict[str, Any] | None = None
+        return normalize_url_list(value, allow_local_urls=False)
 
 
 class RunStatusResponse(BaseModel):
