@@ -9,11 +9,12 @@ python-dotenv>=1.0.0,<2.0.0
 # FastAPI and web server
 fastapi>=0.110.0
 uvicorn[standard]>=0.23.2,<1.0.0
-python-multipart>=0.0.6
+python-multipart>=0.0.22
 pydantic-settings>=2.0.0,<3.0.0
 
 # GCP Secret Manager access (shared settings)
 google-cloud-secret-manager>=2.16.0,<3.0.0
+protobuf>=6.33.5
 
 # Machine Learning - MobileNetV3 Large for embeddings
 torch==2.6.0
