@@ -89,7 +89,7 @@ Then POST to `/api/agentic/ingest` with a Supabase JWT and a poster image.
 
 Run event stream:
 - SSE: `/api/agentic/runs/{run_id}/events`
-- Websocket (optional): `/api/agentic/runs/{run_id}/events/ws?token=...`
+- Websocket (optional): `/api/agentic/runs/{run_id}/events/ws` (requires `Authorization` header; query params are not supported)
 
 ## Legacy CLI (Deprecated)
 

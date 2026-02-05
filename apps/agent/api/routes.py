@@ -252,9 +252,10 @@ async def _enforce_rate_limit(
 
 async def _authenticate_websocket(websocket: WebSocket) -> str:
     authorization = websocket.headers.get("authorization")
-    token = websocket.query_params.get("token")
-    if token and not authorization:
-        authorization = f"Bearer {token}"
+    if not authorization and websocket.query_params.get("token"):
+        logger.warning(
+            "Websocket token query param is no longer supported; use Authorization header."
+        )
     return await authenticate_token(authorization)
 
 
@@ -404,6 +405,62 @@ async def _prepare_pi_agent_media(
         await _remove_dir(temp_dir)
 
     return poster_bytes, _poster_frame_filename(filename), "image/jpeg"
+
+
+async def _generate_agentic_inputs(
+    *,
+    run_id: str,
+    run_dir: Path,
+    registry: RunRegistry,
+    file_bytes: bytes,
+    filename: str,
+    content_type: str,
+    media_type: str,
+    metadata: dict[str, Any] | None,
+    user_provided_urls: list[str] | None,
+    location_hint: str | None,
+    venue_place_id: str | None,
+    extra_context: str | None,
+    ticketing_url: str | None,
+    overrides: SearchOverrides | None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    (
+        agentic_file_bytes,
+        agentic_filename,
+        agentic_content_type,
+    ) = await _prepare_pi_agent_media(
+        file_bytes=file_bytes,
+        filename=filename,
+        content_type=content_type,
+        media_type=media_type,
+    )
+    system_prompt = build_system_prompt()
+    orchestrator_result = await run_pi_agent(
+        run_id=run_id,
+        file_bytes=agentic_file_bytes,
+        filename=agentic_filename,
+        content_type=agentic_content_type,
+        metadata=metadata,
+        user_provided_urls=user_provided_urls,
+        location_hint=location_hint,
+        venue_place_id=venue_place_id,
+        extra_context=extra_context,
+        ticketing_url=ticketing_url,
+        overrides=overrides,
+        output_tool="assemble_ingestion_metadata",
+        output_file="inputs.json",
+        system_prompt=system_prompt,
+        start_event_type="agentic_inputs_started",
+    )
+    agentic_payload = orchestrator_result.payload
+    pre_input_outputs: dict[str, Any] = {"agentic_inputs": agentic_payload}
+    vision_tool_output = await _load_latest_tool_output(run_dir, "vision_analyze")
+    if vision_tool_output and isinstance(vision_tool_output.get("vision_result"), dict):
+        pre_input_outputs["vision_result"] = vision_tool_output
+    if orchestrator_result.session_id:
+        await registry.update(run_id, session_id=orchestrator_result.session_id)
+    await append_event(run_dir, {"type": "agentic_inputs_ready"})
+    return agentic_payload, pre_input_outputs
 
 
 def _filter_valid_urls(urls: list[str] | None) -> tuple[list[str] | None, list[str]]:
@@ -952,22 +1009,14 @@ async def _run_ingest(
         agentic_payload: dict[str, Any] = {}
         pre_input_outputs: dict[str, Any] | None = None
         try:
-            (
-                agentic_file_bytes,
-                agentic_filename,
-                agentic_content_type,
-            ) = await _prepare_pi_agent_media(
+            agentic_payload, pre_input_outputs = await _generate_agentic_inputs(
+                run_id=run_id,
+                run_dir=run_dir,
+                registry=registry,
                 file_bytes=file_bytes,
                 filename=filename,
                 content_type=content_type,
                 media_type=media_type,
-            )
-            system_prompt = build_system_prompt()
-            orchestrator_result = await run_pi_agent(
-                run_id=run_id,
-                file_bytes=agentic_file_bytes,
-                filename=agentic_filename,
-                content_type=agentic_content_type,
                 metadata=metadata,
                 user_provided_urls=user_provided_urls,
                 location_hint=location_hint,
@@ -975,19 +1024,7 @@ async def _run_ingest(
                 extra_context=extra_context,
                 ticketing_url=ticketing_url,
                 overrides=overrides,
-                output_tool="assemble_ingestion_metadata",
-                output_file="inputs.json",
-                system_prompt=system_prompt,
-                start_event_type="agentic_inputs_started",
             )
-            agentic_payload = orchestrator_result.payload
-            pre_input_outputs = {"agentic_inputs": agentic_payload}
-            vision_tool_output = await _load_latest_tool_output(run_dir, "vision_analyze")
-            if vision_tool_output and isinstance(vision_tool_output.get("vision_result"), dict):
-                pre_input_outputs["vision_result"] = vision_tool_output
-            if orchestrator_result.session_id:
-                await registry.update(run_id, session_id=orchestrator_result.session_id)
-            await append_event(run_dir, {"type": "agentic_inputs_ready"})
         except Exception as exc:
             error_message = f"Agentic input generation failed: {exc}"
             logger.warning(error_message)
@@ -1374,22 +1411,14 @@ async def prepare(
             await append_event(run_dir, {"type": "agentic_inputs_ready"})
         else:
             media_type = _infer_media_type(file)
-            (
-                agentic_file_bytes,
-                agentic_filename,
-                agentic_content_type,
-            ) = await _prepare_pi_agent_media(
+            agentic_payload, pre_input_outputs = await _generate_agentic_inputs(
+                run_id=run_id,
+                run_dir=run_dir,
+                registry=registry,
                 file_bytes=file_bytes,
                 filename=filename,
                 content_type=content_type,
                 media_type=media_type,
-            )
-            system_prompt = build_system_prompt()
-            orchestrator_result = await run_pi_agent(
-                run_id=run_id,
-                file_bytes=agentic_file_bytes,
-                filename=agentic_filename,
-                content_type=agentic_content_type,
                 metadata=metadata_payload,
                 user_provided_urls=urls,
                 location_hint=location_hint,
@@ -1397,19 +1426,7 @@ async def prepare(
                 extra_context=extra_context,
                 ticketing_url=ticketing_url,
                 overrides=overrides,
-                output_tool="assemble_ingestion_metadata",
-                output_file="inputs.json",
-                system_prompt=system_prompt,
-                start_event_type="agentic_inputs_started",
             )
-            agentic_payload = orchestrator_result.payload
-            pre_input_outputs = {"agentic_inputs": agentic_payload}
-            vision_tool_output = await _load_latest_tool_output(run_dir, "vision_analyze")
-            if vision_tool_output and isinstance(vision_tool_output.get("vision_result"), dict):
-                pre_input_outputs["vision_result"] = vision_tool_output
-            if orchestrator_result.session_id:
-                await registry.update(run_id, session_id=orchestrator_result.session_id)
-            await append_event(run_dir, {"type": "agentic_inputs_ready"})
     except Exception as exc:
         error_message = f"Agentic input generation failed: {exc}"
         await registry.update(run_id, status="failed", error_message=error_message)
