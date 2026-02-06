@@ -186,6 +186,7 @@ Key behaviors:
 ## Deploy layout
 
 - Deployment assets are grouped under `deploy/`: scripts in `deploy/scripts/`, Dockerfiles in `deploy/dockerfiles/`, and guides in `deploy/guides/`.
+- Terraform IaC lives under `infra/` with reusable modules in `infra/modules/`, app composition in `infra/stacks/local_pulse/`, and environment roots in `infra/environments/{prod,staging}`; use `infra/scripts/tf.sh` for CLI-only init/plan/apply.
 
 ## Docs
 
@@ -236,6 +237,7 @@ Key behaviors:
 - Agent `/api/agentic/ingest` now runs the agentic prepare/apply pipeline directly (no static ingestion/enrichment), auto-creates drafts via the frontend `/api/drafts` API when `draft_id` is missing, and updates draft status/metadata after apply.
 - `/api/agentic/ingest` (apps/agent/api/routes.py) now runs the orchestrator prompt to produce a prepared bundle, then applies it; `/api/agentic/prepare` + `/api/agentic/apply` expose the split flow, and the extension background posts to `/api/agentic/ingest` when ingestMode=agentic (default/enforced in sidepanel), so there is no UI toggle for manual apply yet.
 - Agent rate limits are enforced in-memory per user (`ingest_rate_limit_per_minute`, `status_rate_limit_per_minute`) via `apps/agent/api/rate_limiter.py`.
+- Agent service enables CORS via `create_app(..., enable_cors=True)` and currently inherits shared defaults `allow_origins=["*"]` + `allow_credentials=True` from `apps/shared/fastapi_app.py`; tighten origins explicitly for production.
 - Chrome extension MVP lives in `apps/agent/extension/` (manifest + background/content/popup/options) and uses `/?upload=1&draftId=` deep-links to open the upload modal for review.
 - Extension popup/options UI is now SolidJS + Vite; build output lives in `apps/agent/extension/dist` and the manifest points there (`apps/agent/extension/vite.config.ts`).
 - Extension options include a dev-only DOM snapshot logging toggle; content script stores redacted HTML snapshots in `chrome.storage.local` for selector debugging.
@@ -272,6 +274,8 @@ Key behaviors:
 - Pi agent STATUS log lines are written to `.agentic_runs/<run_id>/pi_log.jsonl` and also appended as `agent_log_line` entries in `pi_events.jsonl`.
 - Agent runtime caches the most recent `build_search_plan` context and falls back to it for `rank_candidates_batch` when the tool call omits `context`.
 - `scripts/local/start_extension.sh` starts the agent API and streams prettified pi logs from `.agentic_runs/*/pi_events.jsonl` using `scripts/local/stream_pi_logs.py`.
+- `scripts/local/start_extension.sh` sources root `.env` and maps `SUPABASE_*_PROD` values onto canonical `SUPABASE_*` env vars (plus `DATABASE_URL` alias), while defaulting `AUTH_BYPASS=false`, `LOCAL_MODE=false`, and `ALLOW_LOCAL_URLS=false`.
+- `scripts/local/extension_prod.sh` is the local-only extension bridge for prod data: it maps `*_PROD` Supabase/SITE_URL vars, forces non-bypass auth flags, starts a local model service (`127.0.0.1:8082` by default), then starts the local agent API (`127.0.0.1:8003` by default).
 - Agentic vision tool lives in `apps/agent/pipeline/vision_tool.py` and calls OpenRouter or OpenAI depending on `PI_PROVIDER`, using the same `pi_model` and shared prompt template copied into `apps/agent/prompts/vision_prompt*.py`.
 - Agentic prepare pipeline (`apps/agent/pipeline/prepared_bundle.py`) uses `PiTextClient` + `run_vision_analysis` (PI_PROVIDER/PI_MODEL) for vision, compiler/verifier prompts, and LLM scrape synthesis (OpenRouter only if PI_PROVIDER=openrouter).
 - Agentic vision integration test (`tests/agent/test_vision_tool_integration.py`) is gated by `RUN_AGENTIC_VISION_INTEGRATION=1` and `OPENROUTER_LOCAL_AGENT_KEY` (skips otherwise).
@@ -279,6 +283,9 @@ Key behaviors:
 - Agent vision prompt/template helpers now re-export the static pipeline prompt builders (`apps/pipeline/enrichment/prompts`) to prevent drift.
 - Agent enrichment defaults include Spotify/SoundCloud when credentials exist; pass an allowlist to restrict providers.
 - Extension scripts now live in `apps/agent/extension/src` (TypeScript) and are built to `apps/agent/extension/dist`; the default popup UI is `dist/ui/options.html` (also used for the options page).
+- Production deploy tooling does not yet include an agent service target (`deploy/scripts/gcp.sh` and `deploy/scripts/preflight.sh` only cover frontend/ingestion/enrichment/model), and extension defaults still point to local URLs (`http://localhost:8003`, `http://localhost:3000`) in `apps/agent/extension/src/shared.ts` and `apps/agent/extension/ui/lib/settings.ts`.
+- Ingestion API registers both `/api/v1/*` and `/ingestion/api/v1/*` when `INGESTION_PATH_PREFIX` is set (default `/ingestion` in shared settings), so the LB `/ingestion/*` route does not require path rewrite for current builds.
+- Deploy scripts push `:latest` images and reference secret version `latest`, while Cloud Run revisions resolve immutable image digests (`gcloud run revisions list`); use revision-level rollback/pinning for safe recoveries.
 - Instagram-specific extension logic now lives under `apps/agent/extension/src/sites/instagram` (metadata extraction + media helpers).
 - Extension UI primitives (Button/IconButton + Heroicons) live in `apps/agent/extension/ui/components`, with panel styling in `apps/agent/extension/ui/styles.css`.
 - Agent runtime TypeScript is bundled via `bun run build` to `apps/agent/runtime/dist/runner.js` (default `PI_AGENT_SCRIPT`).

@@ -8,6 +8,38 @@ PYTHON_BIN="${PYTHON_BIN:-python3}"
 
 export UV_PROJECT_ENVIRONMENT="${UV_PROJECT_ENVIRONMENT:-.venv}"
 
+if [[ -f "${ROOT_DIR}/.env" ]]; then
+  set -a
+  # shellcheck disable=SC1091
+  source "${ROOT_DIR}/.env"
+  set +a
+fi
+
+map_prod_var() {
+  local base_key="$1"
+  local prod_key="${base_key}_PROD"
+  local prod_value="${!prod_key:-}"
+  if [[ -n "$prod_value" ]]; then
+    export "${base_key}=${prod_value}"
+  fi
+}
+
+map_prod_var "SUPABASE_URL"
+map_prod_var "SUPABASE_DATABASE_URL"
+map_prod_var "SUPABASE_PUBLISHABLE_KEY"
+map_prod_var "SUPABASE_STORAGE_BUCKET"
+map_prod_var "SUPABASE_SECRET_KEY"
+
+# Keep aliases/settings aligned for code paths that still read DATABASE_URL.
+if [[ -n "${SUPABASE_DATABASE_URL:-}" ]]; then
+  export DATABASE_URL="${SUPABASE_DATABASE_URL}"
+fi
+
+# Explicitly keep extension bridge mode production-safe.
+export AUTH_BYPASS="${AUTH_BYPASS:-false}"
+export LOCAL_MODE="${LOCAL_MODE:-false}"
+export ALLOW_LOCAL_URLS="${ALLOW_LOCAL_URLS:-false}"
+
 mkdir -p "$RUN_DIR"
 
 STREAM_PID=""

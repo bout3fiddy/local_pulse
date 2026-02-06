@@ -1,0 +1,107 @@
+locals {
+  frontend_neg_name      = "${var.name_prefix}-frontend-neg"
+  ingestion_neg_name     = "${var.name_prefix}-ingestion-neg"
+  frontend_backend_name  = "${var.name_prefix}-frontend-backend"
+  ingestion_backend_name = "${var.name_prefix}-ingestion-backend"
+  url_map_name           = "${var.name_prefix}-url-map"
+  ssl_cert_name          = "${var.name_prefix}-cert"
+  ip_name                = "${var.name_prefix}-lb-ip"
+  https_proxy_name       = "${var.name_prefix}-https-proxy"
+  https_fr_name          = "${var.name_prefix}-https-fr"
+}
+
+resource "google_compute_global_address" "this" {
+  project = var.project_id
+  name    = local.ip_name
+}
+
+resource "google_compute_managed_ssl_certificate" "this" {
+  project = var.project_id
+  name    = local.ssl_cert_name
+
+  managed {
+    domains = var.domains
+  }
+}
+
+resource "google_compute_region_network_endpoint_group" "frontend" {
+  project               = var.project_id
+  region                = var.region
+  name                  = local.frontend_neg_name
+  network_endpoint_type = "SERVERLESS"
+
+  cloud_run {
+    service = var.frontend_service_name
+  }
+}
+
+resource "google_compute_region_network_endpoint_group" "ingestion" {
+  project               = var.project_id
+  region                = var.region
+  name                  = local.ingestion_neg_name
+  network_endpoint_type = "SERVERLESS"
+
+  cloud_run {
+    service = var.ingestion_service_name
+  }
+}
+
+resource "google_compute_backend_service" "frontend" {
+  project               = var.project_id
+  name                  = local.frontend_backend_name
+  protocol              = "HTTP"
+  load_balancing_scheme = "EXTERNAL_MANAGED"
+
+  backend {
+    group = google_compute_region_network_endpoint_group.frontend.id
+  }
+}
+
+resource "google_compute_backend_service" "ingestion" {
+  project               = var.project_id
+  name                  = local.ingestion_backend_name
+  protocol              = "HTTP"
+  load_balancing_scheme = "EXTERNAL_MANAGED"
+
+  backend {
+    group = google_compute_region_network_endpoint_group.ingestion.id
+  }
+}
+
+resource "google_compute_url_map" "this" {
+  project         = var.project_id
+  name            = local.url_map_name
+  default_service = google_compute_backend_service.frontend.id
+
+  host_rule {
+    hosts        = var.domains
+    path_matcher = "local-pulse"
+  }
+
+  path_matcher {
+    name            = "local-pulse"
+    default_service = google_compute_backend_service.frontend.id
+
+    path_rule {
+      paths   = [var.ingestion_path_pattern]
+      service = google_compute_backend_service.ingestion.id
+    }
+  }
+}
+
+resource "google_compute_target_https_proxy" "this" {
+  project = var.project_id
+  name    = local.https_proxy_name
+  url_map = google_compute_url_map.this.id
+
+  ssl_certificates = [google_compute_managed_ssl_certificate.this.id]
+}
+
+resource "google_compute_global_forwarding_rule" "https" {
+  project               = var.project_id
+  name                  = local.https_fr_name
+  target                = google_compute_target_https_proxy.this.id
+  ip_address            = google_compute_global_address.this.address
+  port_range            = "443"
+  load_balancing_scheme = "EXTERNAL_MANAGED"
+}
