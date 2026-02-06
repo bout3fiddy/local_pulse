@@ -31,7 +31,6 @@ env/
 
 # Frontend
 **/node_modules/
-apps/frontend/dist/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*

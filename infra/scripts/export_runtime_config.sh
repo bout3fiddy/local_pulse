@@ -189,13 +189,37 @@ for base_service in "${SERVICES[@]}"; do
 done
 
 site_url="$(jq -r '.services.frontend.plain_env.SITE_URL // ""' <<<"$runtime_json")"
+ingestion_topic="$(jq -r '.services.ingestion.plain_env.ENRICHMENT_TOPIC // ""' <<<"$runtime_json")"
+pubsub_audience="$(jq -r '.services.enrichment.plain_env.PUBSUB_AUDIENCE // ""' <<<"$runtime_json")"
+discovered_service_account_prefix="$SERVICE_PREFIX"
+discovered_pubsub_push_service_account_id="pubsub-push-sa"
+
+frontend_service_account="$(jq -r '.services.frontend.service_account // ""' <<<"$runtime_json")"
+if [ -n "$frontend_service_account" ]; then
+  frontend_account_id="${frontend_service_account%@*}"
+  if [ "${frontend_account_id}" != "${frontend_service_account}" ] && [[ "${frontend_account_id}" == *frontend-sa ]]; then
+    discovered_service_account_prefix="${frontend_account_id%frontend-sa}"
+  fi
+fi
+
+pubsub_push_email="$(jq -r '.services.enrichment.plain_env.PUBSUB_SERVICE_ACCOUNT_EMAIL // ""' <<<"$runtime_json")"
+if [ -n "$pubsub_push_email" ]; then
+  pubsub_push_account_id="${pubsub_push_email%@*}"
+  if [ "${pubsub_push_account_id}" != "${pubsub_push_email}" ] && [ "${pubsub_push_account_id#${discovered_service_account_prefix}}" != "${pubsub_push_account_id}" ]; then
+    discovered_pubsub_push_service_account_id="${pubsub_push_account_id#${discovered_service_account_prefix}}"
+  fi
+fi
 
 tfvars_json="$(jq -n \
   --arg project "$PROJECT_ID" \
   --arg region "$REGION" \
   --arg environment "$ENVIRONMENT" \
   --arg service_prefix "$SERVICE_PREFIX" \
+  --arg service_account_prefix "$discovered_service_account_prefix" \
   --arg site_url "$site_url" \
+  --arg enrichment_topic "$ingestion_topic" \
+  --arg pubsub_audience "$pubsub_audience" \
+  --arg pubsub_push_service_account_id "$discovered_pubsub_push_service_account_id" \
   --argjson service_images "$service_images" \
   --argjson secret_versions "$secret_versions" \
   --argjson admin_analytics_env_vars "$admin_env_vars" \
@@ -204,8 +228,11 @@ tfvars_json="$(jq -n \
     region: $region,
     environment: $environment,
     service_name_prefix: $service_prefix,
-    service_account_prefix: $service_prefix,
+    service_account_prefix: $service_account_prefix,
     site_url: $site_url,
+    enrichment_topic_name: $enrichment_topic,
+    pubsub_audience: $pubsub_audience,
+    pubsub_push_service_account_id: $pubsub_push_service_account_id,
     service_images: $service_images,
     secret_versions: $secret_versions,
     admin_analytics_env_vars: $admin_analytics_env_vars

@@ -123,8 +123,7 @@ print_config
 
 require_command gcloud
 require_command docker
-
-gcloud auth list --filter="status:ACTIVE" --format="value(account)" >/dev/null 2>&1 || true
+check_gcloud_auth
 
 missing_secrets=()
 missing_optional_secrets=()
@@ -240,11 +239,20 @@ if [ ${#missing_optional_secrets[@]} -gt 0 ]; then
 fi
 
 if [ ${#missing_service_accounts[@]} -gt 0 ]; then
-    echo "⚠️  Missing dedicated service accounts (deploy scripts will fall back to default compute SA):"
-    for item in "${missing_service_accounts[@]}"; do
-        echo "  - $item"
-    done
-    echo "Run infra/deploy/scripts/setup-service-accounts.sh if you want dedicated SAs."
+    if [ "${STRICT_SERVICE_ACCOUNTS:-1}" = "1" ]; then
+        echo "❌ Missing dedicated service accounts (strict mode enabled):"
+        for item in "${missing_service_accounts[@]}"; do
+            echo "  - $item"
+        done
+        echo "Run Terraform apply for this environment to create required service accounts."
+        exit 1
+    else
+        echo "⚠️  Missing dedicated service accounts (legacy fallback mode enabled):"
+        for item in "${missing_service_accounts[@]}"; do
+            echo "  - $item"
+        done
+        echo "Set STRICT_SERVICE_ACCOUNTS=1 to enforce dedicated service accounts."
+    fi
 fi
 
 echo "✅ Preflight complete."

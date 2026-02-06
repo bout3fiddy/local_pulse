@@ -202,6 +202,8 @@ module "model_secret_access" {
 }
 
 module "admin_secret_access" {
+  count = var.enable_admin_analytics ? 1 : 0
+
   source = "../../modules/secret_access"
 
   project_id = var.project_id
@@ -352,6 +354,8 @@ module "enrichment_worker" {
 }
 
 module "admin_analytics" {
+  count = var.enable_admin_analytics ? 1 : 0
+
   source = "../../modules/cloud_run_service"
 
   project_id            = var.project_id
@@ -419,14 +423,14 @@ module "lb_https" {
 }
 
 module "admin_domain_mapping" {
-  count = var.enable_admin_domain_mapping && var.admin_domain != null ? 1 : 0
+  count = var.enable_admin_analytics && var.enable_admin_domain_mapping && var.admin_domain != null ? 1 : 0
 
   source = "../../modules/cloud_run_domain_mapping"
 
   project_id   = var.project_id
   region       = var.region
   domain       = var.admin_domain
-  service_name = module.admin_analytics.name
+  service_name = module.admin_analytics[0].name
 
   providers = {
     google-beta = google-beta

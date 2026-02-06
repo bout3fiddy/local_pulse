@@ -12,10 +12,12 @@ Examples:
   ./infra/scripts/tf.sh prod output service_urls
 
 Commands:
-  init      terraform init (uses backend.hcl when present)
+  init      terraform init (requires backend.hcl)
   plan      terraform plan -var-file=terraform.tfvars
   apply     terraform apply -var-file=terraform.tfvars
   destroy   terraform destroy -var-file=terraform.tfvars
+  untaint   terraform untaint <resource-address>
+  state     terraform state ...
   output    terraform output ...
   validate  terraform validate
   fmt       terraform fmt -recursive
@@ -44,11 +46,22 @@ run_terraform_cmd() {
     return
   fi
 
-  docker run --rm \
-    -v "${ROOT_DIR}:/workspace" \
-    -w /workspace \
-    "${TERRAFORM_IMAGE}" \
-    "$@"
+  local docker_args=(
+    --rm
+    -v "${ROOT_DIR}:/workspace"
+    -w /workspace
+  )
+
+  # Allow Dockerized Terraform to reuse gcloud ADC credentials for GCS backend/provider auth.
+  if [ -d "${HOME}/.config/gcloud" ]; then
+    docker_args+=(-v "${HOME}/.config/gcloud:/root/.config/gcloud:ro")
+    docker_args+=(-e CLOUDSDK_CONFIG=/root/.config/gcloud)
+    if [ -f "${HOME}/.config/gcloud/application_default_credentials.json" ]; then
+      docker_args+=(-e GOOGLE_APPLICATION_CREDENTIALS=/root/.config/gcloud/application_default_credentials.json)
+    fi
+  fi
+
+  docker run "${docker_args[@]}" "${TERRAFORM_IMAGE}" "$@"
 }
 
 case "${COMMAND}" in
@@ -56,8 +69,9 @@ case "${COMMAND}" in
     if [ -f "${ENV_DIR}/backend.hcl" ]; then
       run_terraform_cmd -chdir="${ENV_REL}" init -upgrade -backend-config=backend.hcl "$@"
     else
-      echo "No backend.hcl found in ${ENV_DIR}; running local init with backend disabled."
-      run_terraform_cmd -chdir="${ENV_REL}" init -upgrade -backend=false "$@"
+      echo "Missing ${ENV_DIR}/backend.hcl."
+      echo "Copy ${ENV_DIR}/backend.hcl.example to backend.hcl and set the GCS state bucket/prefix, then rerun init."
+      exit 1
     fi
     ;;
   plan)
@@ -68,6 +82,12 @@ case "${COMMAND}" in
     ;;
   destroy)
     run_terraform_cmd -chdir="${ENV_REL}" destroy -var-file=terraform.tfvars "$@"
+    ;;
+  untaint)
+    run_terraform_cmd -chdir="${ENV_REL}" untaint "$@"
+    ;;
+  state)
+    run_terraform_cmd -chdir="${ENV_REL}" state "$@"
     ;;
   output)
     run_terraform_cmd -chdir="${ENV_REL}" output "$@"

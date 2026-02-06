@@ -37,6 +37,10 @@ export MODEL_SERVICE="${MODEL_SERVICE:-model-service}"
 export GCS_BUCKET_NAME="${GCS_BUCKET_NAME:-localpulse-posters}"
 export SUPABASE_STORAGE_BUCKET="${SUPABASE_STORAGE_BUCKET:-posters}"
 export STORAGE_DIR="${STORAGE_DIR:-/app/storage/posters}"
+export ENRICHMENT_TOPIC="${ENRICHMENT_TOPIC:-poster-enrichment}"
+export PUBSUB_PUSH_SA_NAME="${PUBSUB_PUSH_SA_NAME:-pubsub-push-sa}"
+export PUBSUB_PUSH_SA_EMAIL="${PUBSUB_PUSH_SA_EMAIL:-${PUBSUB_PUSH_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com}"
+export PUBSUB_AUDIENCE="${PUBSUB_AUDIENCE:-}"
 
 # =============================================================================
 # Service Accounts (dedicated per service for least privilege)
@@ -46,8 +50,9 @@ export ADMIN_ANALYTICS_SA="${ADMIN_ANALYTICS_SA:-admin-analytics-sa@${PROJECT_ID
 export INGESTION_SA="${INGESTION_SA:-ingestion-sa@${PROJECT_ID}.iam.gserviceaccount.com}"
 export ENRICHMENT_SA="${ENRICHMENT_SA:-enrichment-sa@${PROJECT_ID}.iam.gserviceaccount.com}"
 export MODEL_SA="${MODEL_SA:-model-service-sa@${PROJECT_ID}.iam.gserviceaccount.com}"
+export STRICT_SERVICE_ACCOUNTS="${STRICT_SERVICE_ACCOUNTS:-1}"
 
-# Default compute SA (fallback if dedicated SAs don't exist yet)
+# Default compute SA (legacy fallback only when STRICT_SERVICE_ACCOUNTS=0)
 if [ -z "${DEFAULT_COMPUTE_SA:-}" ]; then
     _project_number=""
     if command -v gcloud >/dev/null 2>&1; then
@@ -74,6 +79,11 @@ export EMBEDDING_DIM="${EMBEDDING_DIM:-960}"
 export SITE_URL="${SITE_URL:-https://localpulse.nl}"
 
 # =============================================================================
+# Secret versioning
+# =============================================================================
+export SECRET_VERSION_DEFAULT="${SECRET_VERSION_DEFAULT:-latest}"
+
+# =============================================================================
 # Deploy directory (for shared scripts)
 # =============================================================================
 DEPLOY_CONFIG_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -88,15 +98,50 @@ service_account_exists() {
 
 # =============================================================================
 # Helper function to get the appropriate service account
-# Falls back to default compute SA if dedicated SA doesn't exist
+# Enforces dedicated SAs by default; fallback only in legacy mode
 # =============================================================================
 get_service_account() {
     local sa_email="$1"
     if service_account_exists "$sa_email"; then
         echo "$sa_email"
+        return 0
+    fi
+
+    if [ "${STRICT_SERVICE_ACCOUNTS}" = "1" ]; then
+        echo "❌ Missing required service account: ${sa_email}" >&2
+        echo "   Run Terraform apply for this environment or set STRICT_SERVICE_ACCOUNTS=0 for legacy fallback." >&2
+        return 1
     else
         echo "$DEFAULT_COMPUTE_SA"
+        return 0
     fi
+}
+
+# =============================================================================
+# Secret helpers
+# =============================================================================
+secret_version_for() {
+    local secret_name="$1"
+    local override_var_name="SECRET_VERSION_${secret_name//[^A-Za-z0-9_]/_}"
+    local override_value="${!override_var_name:-}"
+    if [ -n "${override_value}" ]; then
+        echo "${override_value}"
+        return
+    fi
+    echo "${SECRET_VERSION_DEFAULT}"
+}
+
+secret_ref() {
+    local secret_name="$1"
+    local env_var_name="${2:-$1}"
+    local secret_version
+    secret_version="$(secret_version_for "$secret_name")"
+    echo "${env_var_name}=${secret_name}:${secret_version}"
+}
+
+secret_exists() {
+    local secret_name="$1"
+    gcloud secrets describe "$secret_name" --project="$PROJECT_ID" >/dev/null 2>&1
 }
 
 # =============================================================================

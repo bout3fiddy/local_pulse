@@ -5,16 +5,17 @@
 # Requires: Base image must be built first (./infra/deploy/scripts/base.sh)
 
 ARG BASE_IMAGE=gcr.io/localpulse-469114/base:python-3.14
-ARG BUN_IMAGE=oven/bun:1.1.8
-
-FROM ${BUN_IMAGE} AS frontend-build
-WORKDIR /app/apps/frontend
-
-COPY apps/frontend/ ./
-RUN bun install --frozen-lockfile
-RUN bun run build
 
 FROM ${BASE_IMAGE}
+
+# Build deps required for supabase/storage3 (pyroaring) on Python 3.14.
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    gcc \
+    g++ \
+    libc6-dev \
+    && rm -rf /var/lib/apt/lists/*
+USER appuser
 
 # Install frontend-specific Python dependencies
 # (base already has fastapi, uvicorn, asyncpg, sentry-sdk, etc.)
@@ -28,9 +29,8 @@ COPY apps/shared/ ./apps/shared/
 COPY apps/pipeline/ ./apps/pipeline/
 COPY apps/integrations/ ./apps/integrations/
 
-# Copy frontend application (assets built in docker)
+# Copy frontend application (expects apps/frontend/dist already built)
 COPY apps/frontend/ ./apps/frontend/
-COPY --from=frontend-build /app/apps/frontend/dist ./apps/frontend/dist
 
 # Ensure correct ownership (base image creates appuser)
 USER root

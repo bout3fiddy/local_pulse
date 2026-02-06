@@ -50,10 +50,14 @@ resource "google_cloud_run_v2_service" "this" {
   }
 
   lifecycle {
-    # Keep deploy-time traffic shifts and image rollouts outside Terraform.
+    # Keep deploy-time/runtime template changes (image/env/resources/traffic)
+    # outside Terraform. Terraform owns service existence + IAM wiring.
     ignore_changes = [
-      template[0].containers[0].image,
+      template,
+      scaling,
       traffic,
+      client,
+      client_version,
     ]
   }
 }

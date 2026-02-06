@@ -90,6 +90,12 @@ variable "enable_admin_domain_mapping" {
   default     = true
 }
 
+variable "enable_admin_analytics" {
+  description = "Deploy admin analytics resources."
+  type        = bool
+  default     = true
+}
+
 variable "admin_domain" {
   description = "Admin domain name."
   type        = string

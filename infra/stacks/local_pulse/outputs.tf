@@ -5,7 +5,7 @@ output "service_names" {
     ingestion  = module.ingestion_api.name
     enrichment = module.enrichment_worker.name
     model      = module.model_service.name
-    admin      = module.admin_analytics.name
+    admin      = var.enable_admin_analytics ? module.admin_analytics[0].name : null
   }
 }
 
@@ -16,7 +16,7 @@ output "service_urls" {
     ingestion  = module.ingestion_api.url
     enrichment = module.enrichment_worker.url
     model      = module.model_service.url
-    admin      = module.admin_analytics.url
+    admin      = var.enable_admin_analytics ? module.admin_analytics[0].url : null
   }
 }
 
@@ -37,7 +37,7 @@ output "lb_managed_certificate_name" {
 
 output "admin_domain_resource_records" {
   description = "DNS records required for admin Cloud Run domain mapping."
-  value       = var.enable_admin_domain_mapping && var.admin_domain != null ? module.admin_domain_mapping[0].resource_records : []
+  value       = var.enable_admin_analytics && var.enable_admin_domain_mapping && var.admin_domain != null ? module.admin_domain_mapping[0].resource_records : []
 }
 
 output "artifact_registry_url" {

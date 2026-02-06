@@ -10,6 +10,7 @@
   - HTTPS load balancer + path routing
   - admin Cloud Run domain mapping
 - Deploy scripts (`infra/deploy/`) handle image build/push and runtime rollout actions.
+- Deploy scripts should not mutate Terraform-owned infra resources (LB/PubSub/IAM/domain mapping).
 
 This split keeps stateful infrastructure declarative while leaving app revision rollout strategy in release automation.
 
@@ -30,6 +31,8 @@ infra/
     tf.sh               # terraform wrapper
     export_runtime_config.sh
     release.sh
+    staging_preview_release.sh
+    promote_preview_release.sh
   docs/
 ```
 
@@ -46,7 +49,7 @@ infra/
 - Public services:
   - frontend
   - ingestion-api
-  - admin-analytics
+  - admin-analytics (optional, controlled by `enable_admin_analytics`)
 - Internal-only services:
   - enrichment-worker
   - model-service

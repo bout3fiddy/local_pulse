@@ -4,6 +4,7 @@
 
 - Local Pulse is an event poster ingestion/analysis platform; core services live in `apps/ingestion`, `apps/model_service`, `apps/enrichment`, and the user-facing app in `apps/frontend`.
 - Model service dependencies are also declared in `apps/model_service/requirements.txt` (separate from `pyproject.toml` / `uv.lock`).
+- Model service runtime imports `apps/shared` settings/fastapi_app/image_validator/database, so its dependency set spans FastAPI/Pydantic settings, dotenv + GCP Secret Manager, asyncpg/pgvector, Sentry, and Pillow/numpy/torch/torchvision.
 - README documents the pipeline flow (ingestion -> model_service -> enrichment -> frontend) and that the frontend pairs a FastAPI JSON API with a SolidJS SPA.
 - All observed issues from coding agent are located at docs/observed-coding-agent-issues.md. Use that doc to avoid repeating behaviours and issues.
 - Stage 0 input assembly runs through the pi-agent toolchain (runtime tools + CLI) rather than a deterministic service.
@@ -187,10 +188,21 @@ Key behaviors:
 ## Deploy layout
 
 - Deployment docs to read first: `infra/README.md`, `infra/docs/release.md`, `infra/docs/variables.md`.
-- Canonical release command: `./infra/scripts/release.sh --environment <prod|staging>`.
+- Canonical standard release command: `./infra/scripts/release.sh --environment <prod|staging>`.
+- Default staging release command (shared prod DB): `./infra/scripts/staging_release.sh --image-tag "$(git rev-parse --short HEAD)"`.
+- Optional preview-branch staging command: `./infra/scripts/staging_preview_release.sh --image-tag "$(git rev-parse --short HEAD)"`.
+- Preview-branch staging is blocked by default in shared prod projects unless `ALLOW_SHARED_SECRET_CHURN=1` (it creates new secret versions for shared secret names).
+- Promote staged build to prod + tear down staging: `./infra/scripts/promote_preview_release.sh`.
+- Agent release protocol: run staging first, report staging URLs + health checks, and wait for explicit user approval before running promote.
+- Default staging verification commands: `curl -f https://staging.localpulse.nl/`, `curl -f https://staging.localpulse.nl/ingestion/api/v1/health`, and fallback check against staging Cloud Run URL when DNS is not configured.
 - Terraform-only workflow: `./infra/scripts/tf.sh <env> init|plan|apply`.
 - Runtime config discovery: `./infra/scripts/export_runtime_config.sh --environment <env>`.
 - Per-service deploy scripts live in `infra/deploy/scripts/` (for targeted deploys/hotfixes).
+- Staging defaults live in `infra/environments/staging/terraform.tfvars` (`service_name_prefix=staging-`, `service_account_prefix=staging-`, `enable_admin_analytics=false`); `./infra/scripts/release.sh --environment staging` auto-skips admin deploy.
+- Shared-DB staging mode should remove `infra/environments/staging/secret_versions.auto.tfvars.json` before release (handled by `infra/scripts/staging_release.sh`).
+- Infra shape is Terraform-owned; `infra/deploy/scripts/create-lb.sh`, `setup-pubsub.sh`, `setup-service-accounts.sh`, and `admin_domain.sh` are legacy-only (require `ALLOW_IMPERATIVE_INFRA=1`).
+- Cloud Run runtime template is deploy-script-owned (image/env/resources/traffic); Terraform should plan clean and not mutate service runtime after creation.
+- `infra/deploy/scripts/frontend.sh` builds `apps/frontend/dist` locally with Bun before Docker packaging; do not exclude `apps/frontend/dist` from Docker build context.
 
 ## Docs
 

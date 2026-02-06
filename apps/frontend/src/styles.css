@@ -490,7 +490,8 @@
   }
 
   .poster-card:hover .type-badge {
-    @apply opacity-100 pointer-events-auto;
+    opacity: 1;
+    pointer-events: auto;
   }
 
   /* ------------------------------------------
@@ -544,7 +545,15 @@
   }
 
   .poster-media-nav {
-    @apply absolute inset-0 flex items-center justify-between px-2 opacity-0 transition-opacity pointer-events-none;
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-inline: 0.5rem;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--transition-normal);
   }
 
   .poster-media-gallery:hover .poster-media-nav,
@@ -585,7 +594,8 @@
   }
 
   .poster-loading {
-    @apply absolute inset-0;
+    position: absolute;
+    inset: 0;
     background: linear-gradient(
       110deg,
       rgba(43, 42, 40, 0.03) 8%,

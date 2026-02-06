@@ -15,7 +15,9 @@ domain_names = [
 site_url       = "https://localpulse.nl"
 lb_name_prefix = "lp"
 
-admin_domain = "admin.localpulse.nl"
+enable_admin_analytics      = true
+enable_admin_domain_mapping = true
+admin_domain                = "admin.localpulse.nl"
 
 enrichment_topic_name        = "poster-enrichment"
 enrichment_subscription_name = "poster-enrichment-push"

@@ -82,8 +82,11 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     model_cache_paths = _configure_model_cache_dirs(config.model_cache_dir)
     logger.info("   Model cache dir: %s", model_cache_paths.base_dir)
 
-    # Initialize extractor (lazy loads model on first use)
+    # Initialize extractor and warm model during startup to avoid first-request latency.
     extractor = MobileNetExtractor(model_name=config.model_name)
+    model_warm_start = time.time()
+    await asyncio.to_thread(extractor.warmup)
+    logger.info("Model warmup completed in %.2fs", time.time() - model_warm_start)
 
     # Initialize database
     if config.database_url:

@@ -89,6 +89,12 @@ variable "enable_admin_domain_mapping" {
   default     = true
 }
 
+variable "enable_admin_analytics" {
+  description = "Deploy admin analytics Cloud Run service and related secret access."
+  type        = bool
+  default     = true
+}
+
 variable "admin_domain" {
   description = "Domain mapped to admin analytics Cloud Run service (null to disable)."
   type        = string

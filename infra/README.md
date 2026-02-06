@@ -8,6 +8,13 @@ This directory defines production and staging infrastructure for Local Pulse on 
 - Keep runtime rollouts and traffic shifting in `infra/deploy/scripts/` so deploys can remain staged and reversible.
 - Operate fully from CLI without the GCP web UI.
 
+## Source of truth
+
+- Terraform is the source of truth for infrastructure shape (IAM, Pub/Sub, LB, domain mappings, Cloud Run service definitions).
+- `infra/deploy/scripts/` is for Cloud Run runtime template rollouts (build/push/deploy/env/resources/traffic).
+- Cloud Run template drift (image/env/resources/scaling/traffic) is intentionally ignored by Terraform after service creation; this prevents IaC applies from overriding active runtime revisions.
+- Legacy imperative infra scripts (`create-lb.sh`, `setup-pubsub.sh`, `setup-service-accounts.sh`, `admin_domain.sh`) are deprecated and guarded behind `ALLOW_IMPERATIVE_INFRA=1`.
+
 ## Layout
 
 ```text
@@ -33,6 +40,9 @@ infra/
     tf.sh                      # CLI wrapper for terraform commands
     export_runtime_config.sh   # Pull env/secret config from live Cloud Run
     release.sh                 # Terraform + deploy orchestration
+    staging_release.sh         # Staging deploy against shared prod DB secrets
+    staging_preview_release.sh # Supabase preview branch + staging deploy flow
+    promote_preview_release.sh # Promote to prod + teardown staging preview
   docs/
     *.md                       # Infra architecture/variables/release docs
 ```
@@ -72,6 +82,40 @@ Then review:
 - `infra/generated/prod/runtime-config.json`
 - `infra/generated/prod/terraform.discovered.auto.tfvars.json`
 
+For ephemeral staging runs with Supabase preview branches, see:
+- `infra/scripts/staging_preview_release.sh`
+- `infra/docs/release.md` (Ephemeral staging section)
+
+For default staging that mirrors prod data, use:
+- `infra/scripts/staging_release.sh`
+
+Safety note:
+- `staging_preview_release.sh` is blocked by default in a shared GCP project with prod services because it creates new Secret Manager versions for shared secret names.
+
+Staging defaults are committed in `infra/environments/staging/terraform.tfvars` and currently target:
+- project `localpulse-469114`
+- prefixed services (`staging-*`)
+- domain `staging.localpulse.nl`
+- admin analytics disabled (`enable_admin_analytics = false`)
+- Cloud Run deletion protection disabled (`cloud_run_deletion_protection = false`) for ephemeral teardown
+
+## Current staging runtime (as of 2026-02-06)
+
+- Service names: `staging-frontend`, `staging-ingestion-api`, `staging-enrichment-worker`, `staging-model-service`
+- Public frontend URL: `https://staging-frontend-adwymjh2pa-ew.a.run.app`
+- DB binding: staging services read DB credentials from GCP Secret Manager, not local `.env`.
+  - in shared-DB staging (`staging_release.sh`): expects `SUPABASE_*:latest`
+  - in preview-branch staging (`staging_preview_release.sh`): pins specific secret versions via `secret_versions.auto.tfvars.json`
+
+Check live bindings:
+
+```bash
+gcloud run services describe staging-ingestion-api \
+  --project localpulse-469114 \
+  --region europe-west1 \
+  --format='yaml(spec.template.spec.containers[0].env)'
+```
+
 ## What Terraform manages
 
 - API enablement for required GCP services
@@ -83,14 +127,15 @@ Then review:
   - ingestion-api
   - enrichment-worker
   - model-service
-  - admin-analytics
+  - admin-analytics (optional via `enable_admin_analytics`)
 - Pub/Sub topic + authenticated push subscription to enrichment
 - HTTPS load balancer for frontend + `/ingestion/*` path routing
 - Cloud Run domain mapping for admin analytics
 
 ## What Terraform intentionally does not manage
 
-- Revision-by-revision rollout and traffic percentages
+- Revision-by-revision runtime template updates (image/env/resources/scaling)
+- Traffic percentages
 - Smoke tests, canary, and rollback logic
 - Database migrations
 
@@ -105,7 +150,34 @@ These stay in the deployment pipeline, not in stateful infra definitions.
 5. Shift traffic gradually and promote.
 6. Roll back by traffic split if checks fail.
 
+## Agent-first release commands
+
+For this repo, treat release as a two-step flow:
+
+1. Create/refresh ephemeral staging preview:
+
+```bash
+./infra/scripts/staging_release.sh --image-tag "$(git rev-parse --short HEAD)"
+```
+
+2. After staging sign-off, promote to prod and tear staging down:
+
+```bash
+./infra/scripts/promote_preview_release.sh
+```
+
+`promote_preview_release.sh` will:
+- deploy the same image tag to prod (`--no-traffic --promote-latest`),
+- run prod smoke checks (unless `--no-smoke`),
+- destroy staging Terraform resources,
+- delete the Supabase preview branch,
+- remove generated staging override artifacts.
+
+Optional alternate flow:
+- use `infra/scripts/staging_preview_release.sh` only when you explicitly want a Supabase preview-branch DB instead of shared prod DB.
+
 ## Notes
 
-- Current defaults keep `secret:latest` behavior for compatibility. Move to pinned versions per release when ready.
+- Deploy scripts default to `SECRET_VERSION_DEFAULT=latest`, but you can pin with `--secret-version-default` in `infra/scripts/release.sh` or per-secret overrides like `SECRET_VERSION_SUPABASE_DATABASE_URL=5`.
+- Frontend deploy script builds `apps/frontend/dist` locally (`bun install --frozen-lockfile && bun run build`) before Docker packaging.
 - `apps/agent` is intentionally excluded from this stack because it is not part of current prod deploy scope.

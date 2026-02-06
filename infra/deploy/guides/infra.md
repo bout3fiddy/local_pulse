@@ -2,6 +2,9 @@
 
 Last updated: 2026-01-07
 
+> This guide is historical. Use `infra/README.md` + `infra/docs/release.md` for current workflows.
+> Terraform is now the source of truth for infra shape; imperative infra scripts are deprecated.
+
 ## Overview
 - Deployment target: Google Cloud Run (managed)
 - Container registry: Artifact Registry (Docker, europe-west1)

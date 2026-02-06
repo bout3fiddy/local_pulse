@@ -5,11 +5,14 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/config.sh"
 trap cleanup_docker EXIT
 
-ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
-if [ -f "${ROOT_DIR}/.env" ]; then
+if [ -n "${ADMIN_ANALYTICS_ENV_FILE:-}" ]; then
+  if [ ! -f "${ADMIN_ANALYTICS_ENV_FILE}" ]; then
+    echo "ERROR: ADMIN_ANALYTICS_ENV_FILE does not exist: ${ADMIN_ANALYTICS_ENV_FILE}"
+    exit 1
+  fi
   set -a
-  # shellcheck disable=SC1091
-  source "${ROOT_DIR}/.env"
+  # shellcheck disable=SC1090
+  source "${ADMIN_ANALYTICS_ENV_FILE}"
   set +a
 fi
 
@@ -26,14 +29,48 @@ if [ "${CLOUD_RUN_NO_TRAFFIC:-0}" = "1" ]; then
   DEPLOY_TRAFFIC_FLAGS+=(--no-traffic)
 fi
 
+CURRENT_SERVICE_JSON="$(gcloud run services describe "${SERVICE_NAME}" --region="${REGION}" --project="${PROJECT_ID}" --format json 2>/dev/null || true)"
+current_env_value() {
+  local key="$1"
+  if [ -z "${CURRENT_SERVICE_JSON}" ]; then
+    return 0
+  fi
+  if ! command -v jq >/dev/null 2>&1; then
+    return 0
+  fi
+  jq -r --arg k "$key" '[
+    (.spec.template.spec.containers[0].env // .template.containers[0].env // [])[]?
+    | select(.name == $k)
+    | .value
+  ] | first // ""' <<<"${CURRENT_SERVICE_JSON}"
+}
+
+resolve_first_non_empty() {
+  local value=""
+  for value in "$@"; do
+    if [ -n "${value}" ]; then
+      echo "${value}"
+      return 0
+    fi
+  done
+  echo ""
+  return 0
+}
+
 ALLOWLIST_VALUE="${ANALYTICS_ADMIN_ALLOWLIST:-${ADMIN_ANALYTICS_ALLOWLIST:-}}"
 ALLOWLIST_ENV_NAME="ANALYTICS_ADMIN_ALLOWLIST"
 if [ -z "${ANALYTICS_ADMIN_ALLOWLIST:-}" ] && [ -n "${ADMIN_ANALYTICS_ALLOWLIST:-}" ]; then
   ALLOWLIST_ENV_NAME="ADMIN_ANALYTICS_ALLOWLIST"
 fi
+if [ -z "${ALLOWLIST_VALUE}" ]; then
+  ALLOWLIST_VALUE="$(resolve_first_non_empty "$(current_env_value ANALYTICS_ADMIN_ALLOWLIST)" "$(current_env_value ADMIN_ANALYTICS_ALLOWLIST)")"
+  if [ -n "$(current_env_value ADMIN_ANALYTICS_ALLOWLIST)" ] && [ -z "$(current_env_value ANALYTICS_ADMIN_ALLOWLIST)" ]; then
+    ALLOWLIST_ENV_NAME="ADMIN_ANALYTICS_ALLOWLIST"
+  fi
+fi
 ALLOWLIST_SECRET_NAME="ANALYTICS_ADMIN_ALLOWLIST"
 ALLOWLIST_SECRET_EXISTS=false
-if gcloud secrets describe "${ALLOWLIST_SECRET_NAME}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+if secret_exists "${ALLOWLIST_SECRET_NAME}"; then
   ALLOWLIST_SECRET_EXISTS=true
 fi
 if [ -z "${ALLOWLIST_VALUE}" ] && [ "${ALLOWLIST_SECRET_EXISTS}" != "true" ]; then
@@ -72,18 +109,18 @@ append_env_var() {
   fi
 }
 
-SENTRY_ORG_SLUG_VALUE="${SENTRY_ORG_SLUG:-${SENTRY_ORG:-}}"
-SENTRY_PROJECT_SLUG_VALUE="${SENTRY_PROJECT_SLUG:-${SENTRY_PROJECT:-}}"
-GA4_PROPERTY_VALUE="${GA4_PROPERTY_ID:-${GA4_PROPERTY:-}}"
-GCP_BILLING_PROJECT_VALUE="${GCP_BILLING_PROJECT_ID:-${BQ_BILLING_PROJECT_ID:-}}"
-GCP_PROJECT_VALUE="${GCP_PROJECT_ID:-${GCP_PROJECT:-${GCLOUD_PROJECT:-${GOOGLE_CLOUD_PROJECT:-}}}}"
-GCP_BILLING_DATASET_VALUE="${GCP_BILLING_DATASET:-${BQ_BILLING_DATASET:-}}"
-GCP_BILLING_TABLE_VALUE="${GCP_BILLING_TABLE:-${BQ_BILLING_TABLE:-}}"
-GCP_BILLING_ACCOUNT_VALUE="${GCP_BILLING_ACCOUNT_ID:-${BILLING_ACCOUNT_ID:-}}"
-OPENROUTER_ANALYTICS_DAYS_VALUE="${OPENROUTER_ANALYTICS_DAYS:-${OPENROUTER_ACTIVITY_DAYS:-}}"
-OPENROUTER_ANALYTICS_BASE_VALUE="${OPENROUTER_ANALYTICS_BASE_URL:-${OPENROUTER_ACTIVITY_URL:-}}"
-FIXED_COST_CURSOR_BUGBOT_VALUE="${FIXED_COST_CURSOR_BUGBOT_MONTHLY_USD:-60}"
-FIXED_COST_OPENAI_CODEX_VALUE="${FIXED_COST_OPENAI_CODEX_MONTHLY_EUR:-229}"
+SENTRY_ORG_SLUG_VALUE="$(resolve_first_non_empty "${SENTRY_ORG_SLUG:-}" "${SENTRY_ORG:-}" "$(current_env_value SENTRY_ORG_SLUG)")"
+SENTRY_PROJECT_SLUG_VALUE="$(resolve_first_non_empty "${SENTRY_PROJECT_SLUG:-}" "${SENTRY_PROJECT:-}" "$(current_env_value SENTRY_PROJECT_SLUG)")"
+GA4_PROPERTY_VALUE="$(resolve_first_non_empty "${GA4_PROPERTY_ID:-}" "${GA4_PROPERTY:-}" "$(current_env_value GA4_PROPERTY_ID)")"
+GCP_BILLING_PROJECT_VALUE="$(resolve_first_non_empty "${GCP_BILLING_PROJECT_ID:-}" "${BQ_BILLING_PROJECT_ID:-}" "$(current_env_value GCP_BILLING_PROJECT_ID)")"
+GCP_PROJECT_VALUE="$(resolve_first_non_empty "${GCP_PROJECT_ID:-}" "${GCP_PROJECT:-}" "${GCLOUD_PROJECT:-}" "${GOOGLE_CLOUD_PROJECT:-}" "$(current_env_value GCP_PROJECT_ID)" "${PROJECT_ID}")"
+GCP_BILLING_DATASET_VALUE="$(resolve_first_non_empty "${GCP_BILLING_DATASET:-}" "${BQ_BILLING_DATASET:-}" "$(current_env_value GCP_BILLING_DATASET)")"
+GCP_BILLING_TABLE_VALUE="$(resolve_first_non_empty "${GCP_BILLING_TABLE:-}" "${BQ_BILLING_TABLE:-}" "$(current_env_value GCP_BILLING_TABLE)")"
+GCP_BILLING_ACCOUNT_VALUE="$(resolve_first_non_empty "${GCP_BILLING_ACCOUNT_ID:-}" "${BILLING_ACCOUNT_ID:-}" "$(current_env_value GCP_BILLING_ACCOUNT_ID)")"
+OPENROUTER_ANALYTICS_DAYS_VALUE="$(resolve_first_non_empty "${OPENROUTER_ANALYTICS_DAYS:-}" "${OPENROUTER_ACTIVITY_DAYS:-}" "$(current_env_value OPENROUTER_ANALYTICS_DAYS)")"
+OPENROUTER_ANALYTICS_BASE_VALUE="$(resolve_first_non_empty "${OPENROUTER_ANALYTICS_BASE_URL:-}" "${OPENROUTER_ACTIVITY_URL:-}" "$(current_env_value OPENROUTER_ANALYTICS_BASE_URL)")"
+FIXED_COST_CURSOR_BUGBOT_VALUE="$(resolve_first_non_empty "${FIXED_COST_CURSOR_BUGBOT_MONTHLY_USD:-}" "$(current_env_value FIXED_COST_CURSOR_BUGBOT_MONTHLY_USD)" "60")"
+FIXED_COST_OPENAI_CODEX_VALUE="$(resolve_first_non_empty "${FIXED_COST_OPENAI_CODEX_MONTHLY_EUR:-}" "$(current_env_value FIXED_COST_OPENAI_CODEX_MONTHLY_EUR)" "229")"
 
 require_env_var() {
   local name="$1"
@@ -115,15 +152,22 @@ append_env_var "OPENROUTER_ANALYTICS_BASE_URL" "${OPENROUTER_ANALYTICS_BASE_VALU
 append_env_var "FIXED_COST_CURSOR_BUGBOT_MONTHLY_USD" "${FIXED_COST_CURSOR_BUGBOT_VALUE}"
 append_env_var "FIXED_COST_OPENAI_CODEX_MONTHLY_EUR" "${FIXED_COST_OPENAI_CODEX_VALUE}"
 
-SECRETS="SUPABASE_DATABASE_URL=SUPABASE_DATABASE_URL:latest,SUPABASE_URL=SUPABASE_URL:latest,SUPABASE_PUBLISHABLE_KEY=SUPABASE_PUBLISHABLE_KEY:latest,SUPABASE_SECRET_KEY=SUPABASE_SECRET_KEY:latest,SENTRY_DSN=SENTRY_DSN:latest"
+SECRETS="$(
+  printf '%s,%s,%s,%s,%s' \
+    "$(secret_ref SUPABASE_DATABASE_URL)" \
+    "$(secret_ref SUPABASE_URL)" \
+    "$(secret_ref SUPABASE_PUBLISHABLE_KEY)" \
+    "$(secret_ref SUPABASE_SECRET_KEY)" \
+    "$(secret_ref SENTRY_DSN)"
+)"
 if [ "${ALLOWLIST_SECRET_EXISTS}" = "true" ] && [ -z "${ALLOWLIST_VALUE}" ]; then
-  SECRETS="${SECRETS},${ALLOWLIST_SECRET_NAME}=${ALLOWLIST_SECRET_NAME}:latest"
+  SECRETS="${SECRETS},$(secret_ref "${ALLOWLIST_SECRET_NAME}")"
 fi
 
 append_secret_if_exists() {
   local secret_name="$1"
-  if gcloud secrets describe "${secret_name}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
-    SECRETS="${SECRETS},${secret_name}=${secret_name}:latest"
+  if secret_exists "${secret_name}"; then
+    SECRETS="${SECRETS},$(secret_ref "${secret_name}")"
   fi
 }
 

@@ -2,6 +2,7 @@
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
 source "${SCRIPT_DIR}/config.sh"
 trap cleanup_docker EXIT
 
@@ -19,6 +20,17 @@ if [ "${CLOUD_RUN_NO_TRAFFIC:-0}" = "1" ]; then
 fi
 
 echo "Building and deploying frontend..."
+echo "Building frontend assets with Bun..."
+(
+  cd "${ROOT_DIR}/apps/frontend"
+  bun install --frozen-lockfile
+  bun run build
+)
+
+if [ ! -d "${ROOT_DIR}/apps/frontend/dist" ]; then
+  echo "❌ Missing apps/frontend/dist after build."
+  exit 1
+fi
 
 docker buildx build --platform linux/amd64 \
   --label "${DOCKER_DEPLOY_LABEL}" \
@@ -32,13 +44,22 @@ echo "Deploying to Cloud Run..."
 FRONTEND_SA_TO_USE=$(get_service_account "$FRONTEND_SA")
 ensure_act_as_permission "$FRONTEND_SA_TO_USE"
 
+FRONTEND_SECRETS="$(
+  printf '%s,%s,%s,%s,%s' \
+    "$(secret_ref SUPABASE_DATABASE_URL)" \
+    "$(secret_ref SUPABASE_URL)" \
+    "$(secret_ref SUPABASE_PUBLISHABLE_KEY)" \
+    "$(secret_ref SUPABASE_SECRET_KEY)" \
+    "$(secret_ref SENTRY_DSN)"
+)"
+
 gcloud run deploy ${SERVICE_NAME} \
   --image ${IMAGE_NAME} \
   --region ${REGION} \
   --allow-unauthenticated \
   --service-account="${FRONTEND_SA_TO_USE}" \
   --set-env-vars="SITE_URL=${SITE_URL},GCP_PROJECT_ID=${PROJECT_ID}" \
-  --set-secrets="SUPABASE_DATABASE_URL=SUPABASE_DATABASE_URL:latest,SUPABASE_URL=SUPABASE_URL:latest,SUPABASE_PUBLISHABLE_KEY=SUPABASE_PUBLISHABLE_KEY:latest,SUPABASE_SECRET_KEY=SUPABASE_SECRET_KEY:latest,SENTRY_DSN=SENTRY_DSN:latest" \
+  --set-secrets="${FRONTEND_SECRETS}" \
   --memory 512Mi \
   --cpu 1 \
   --concurrency 80 \

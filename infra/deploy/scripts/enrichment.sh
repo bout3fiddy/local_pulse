@@ -32,14 +32,70 @@ echo "Deploying to Cloud Run (authenticated - internal service only)..."
 ENRICHMENT_SA_TO_USE=$(get_service_account "$ENRICHMENT_SA")
 ensure_act_as_permission "$ENRICHMENT_SA_TO_USE"
 
+CURRENT_SERVICE_JSON="$(gcloud run services describe "${SERVICE_NAME}" --region="${REGION}" --project="${PROJECT_ID}" --format json 2>/dev/null || true)"
+current_env_value() {
+  local key="$1"
+  if [ -z "${CURRENT_SERVICE_JSON}" ]; then
+    return 0
+  fi
+  if ! command -v jq >/dev/null 2>&1; then
+    return 0
+  fi
+  jq -r --arg k "$key" '[
+    (.spec.template.spec.containers[0].env // .template.containers[0].env // [])[]?
+    | select(.name == $k)
+    | .value
+  ] | first // ""' <<<"${CURRENT_SERVICE_JSON}"
+}
+
+VISION_SECRET_NAME="MULTIMODAL_MODEL"
+if ! secret_exists "${VISION_SECRET_NAME}"; then
+  if secret_exists "VISION_MODEL"; then
+    VISION_SECRET_NAME="VISION_MODEL"
+  fi
+fi
+
+ENRICHMENT_SECRETS="$(
+  printf '%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s' \
+    "$(secret_ref SUPABASE_DATABASE_URL)" \
+    "$(secret_ref BATCH_SIZE)" \
+    "$(secret_ref OPENROUTER_API_KEY)" \
+    "$(secret_ref GOOGLE_PLACES_API_KEY)" \
+    "$(secret_ref SPOTIFY_CLIENT_ID)" \
+    "$(secret_ref SPOTIFY_CLIENT_SECRET)" \
+    "$(secret_ref SOUNDCLOUD_CLIENT_ID)" \
+    "$(secret_ref SOUNDCLOUD_CLIENT_SECRET)" \
+    "$(secret_ref TEXT_MODEL)" \
+    "$(secret_ref SCRAPER_MODEL)" \
+    "$(secret_ref "${VISION_SECRET_NAME}")"
+)"
+ENRICHMENT_SECRETS="${ENRICHMENT_SECRETS},$(secret_ref SENTRY_DSN)"
+
+effective_pubsub_audience="${PUBSUB_AUDIENCE:-}"
+if [ -z "${effective_pubsub_audience}" ]; then
+  effective_pubsub_audience="$(current_env_value PUBSUB_AUDIENCE)"
+fi
+effective_pubsub_sa="${PUBSUB_PUSH_SA_EMAIL:-}"
+if [ -z "${effective_pubsub_sa}" ]; then
+  effective_pubsub_sa="$(current_env_value PUBSUB_SERVICE_ACCOUNT_EMAIL)"
+fi
+
+ENRICHMENT_ENV_VARS="GCS_BUCKET_NAME=${GCS_BUCKET_NAME},STORAGE_DIR=${STORAGE_DIR},GCP_PROJECT_ID=${PROJECT_ID}"
+if [ -n "${effective_pubsub_sa}" ]; then
+  ENRICHMENT_ENV_VARS="${ENRICHMENT_ENV_VARS},PUBSUB_SERVICE_ACCOUNT_EMAIL=${effective_pubsub_sa}"
+fi
+if [ -n "${effective_pubsub_audience}" ]; then
+  ENRICHMENT_ENV_VARS="${ENRICHMENT_ENV_VARS},PUBSUB_AUDIENCE=${effective_pubsub_audience}"
+fi
+
 gcloud run deploy ${SERVICE_NAME} \
   --image ${IMAGE_NAME} \
   --platform managed \
   --region ${REGION} \
   --no-allow-unauthenticated \
   --service-account="${ENRICHMENT_SA_TO_USE}" \
-  --set-env-vars="GCS_BUCKET_NAME=${GCS_BUCKET_NAME},STORAGE_DIR=${STORAGE_DIR},GCP_PROJECT_ID=${PROJECT_ID}" \
-  --set-secrets="SUPABASE_DATABASE_URL=SUPABASE_DATABASE_URL:latest,BATCH_SIZE=BATCH_SIZE:latest,OPENROUTER_API_KEY=OPENROUTER_API_KEY:latest,GOOGLE_PLACES_API_KEY=GOOGLE_PLACES_API_KEY:latest,SENTRY_DSN=SENTRY_DSN:latest" \
+  --set-env-vars="${ENRICHMENT_ENV_VARS}" \
+  --set-secrets="${ENRICHMENT_SECRETS}" \
   --memory 4Gi \
   --cpu 2 \
   --timeout 3600 \
@@ -53,24 +109,4 @@ echo "✅ Enrichment Worker deployed (authenticated)"
 
 ENRICHMENT_URL=$(gcloud run services describe ${SERVICE_NAME} --region=${REGION} --project=${PROJECT_ID} --format='value(status.url)')
 echo "   URL: ${ENRICHMENT_URL}"
-
-echo ""
-echo "Adding IAM binding for ingestion service to invoke enrichment..."
-INGESTION_SA_TO_USE=$(get_service_account "$INGESTION_SA")
-gcloud run services add-iam-policy-binding ${SERVICE_NAME} \
-  --member="serviceAccount:${INGESTION_SA_TO_USE}" \
-  --role="roles/run.invoker" \
-  --region=${REGION} \
-  --project=${PROJECT_ID} \
-  --quiet || echo "Note: IAM binding may already exist"
-
-echo ""
-
-if [ -z "${SKIP_PUBSUB_SETUP:-}" ]; then
-  echo "Configuring Pub/Sub push subscription and auth..."
-  "${SCRIPT_DIR}/setup-pubsub.sh"
-else
-  echo "Skipping Pub/Sub setup (SKIP_PUBSUB_SETUP is set)"
-fi
-
 echo ""

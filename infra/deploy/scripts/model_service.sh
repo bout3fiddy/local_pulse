@@ -13,24 +13,48 @@ ensure_artifact_cleanup_policy
 SERVICE_NAME="${MODEL_SERVICE}"
 IMAGE_TAG="${IMAGE_TAG:-latest}"
 IMAGE_NAME="${REGISTRY}/${SERVICE_NAME}:${IMAGE_TAG}"
+CACHE_REF="${REGISTRY}/${SERVICE_NAME}:buildcache"
+MODEL_BUILD_REGISTRY_CACHE="${MODEL_BUILD_REGISTRY_CACHE:-1}"
 DEPLOY_TRAFFIC_FLAGS=()
 if [ "${CLOUD_RUN_NO_TRAFFIC:-0}" = "1" ]; then
   DEPLOY_TRAFFIC_FLAGS+=(--no-traffic)
 fi
 
 echo "Building and deploying Model Service..."
-echo "   Build may take 5-10 minutes due to torch/torchvision"
+if [ "${MODEL_BUILD_REGISTRY_CACHE}" = "1" ]; then
+  echo "   Using CPU-only torch wheels + buildx registry cache"
+else
+  echo "   Using CPU-only torch wheels (registry cache disabled)"
+fi
 
-docker buildx build --platform linux/amd64 \
-  --label "${DOCKER_DEPLOY_LABEL}" \
-  -t ${IMAGE_NAME} \
-  -f infra/deploy/dockerfiles/Dockerfile.model_service . \
-  --push --provenance=false
+build_args=(
+  --platform linux/amd64
+  --label "${DOCKER_DEPLOY_LABEL}"
+  -t "${IMAGE_NAME}"
+  -f infra/deploy/dockerfiles/Dockerfile.model_service .
+  --push
+  --provenance=false
+)
+
+if [ "${MODEL_BUILD_REGISTRY_CACHE}" = "1" ]; then
+  build_args+=(
+    --cache-from=type=registry,ref="${CACHE_REF}"
+    --cache-to=type=registry,ref="${CACHE_REF}",mode=max
+  )
+fi
+
+docker buildx build "${build_args[@]}"
 
 echo "Deploying to Cloud Run..."
 
 MODEL_SA_TO_USE=$(get_service_account "$MODEL_SA")
 ensure_act_as_permission "$MODEL_SA_TO_USE"
+
+MODEL_SECRETS="$(
+  printf '%s,%s' \
+    "$(secret_ref SUPABASE_DATABASE_URL)" \
+    "$(secret_ref SENTRY_DSN)"
+)"
 
 gcloud run deploy ${SERVICE_NAME} \
   --image ${IMAGE_NAME} \
@@ -38,7 +62,7 @@ gcloud run deploy ${SERVICE_NAME} \
   --region ${REGION} \
   --no-allow-unauthenticated \
   --service-account="${MODEL_SA_TO_USE}" \
-  --set-secrets="SUPABASE_DATABASE_URL=SUPABASE_DATABASE_URL:latest,SENTRY_DSN=SENTRY_DSN:latest" \
+  --set-secrets="${MODEL_SECRETS}" \
   --set-env-vars="SSCD_THRESHOLD=${SSCD_THRESHOLD},TOP_N_SIMILAR=${TOP_N_SIMILAR},MODEL_NAME=${MODEL_NAME},EMBEDDING_DIM=${EMBEDDING_DIM},GCP_PROJECT_ID=${PROJECT_ID}" \
   --memory 2Gi \
   --cpu 2 \
@@ -54,15 +78,3 @@ SERVICE_URL=$(gcloud run services describe ${SERVICE_NAME} --region=${REGION} --
 echo ""
 echo "✅ Model Service deployed!"
 echo "   URL: ${SERVICE_URL}"
-
-echo ""
-echo "Adding IAM invoker permissions for ingestion..."
-INGESTION_SA_TO_USE=$(get_service_account "$INGESTION_SA")
-gcloud run services add-iam-policy-binding ${SERVICE_NAME} \
-  --member="serviceAccount:${INGESTION_SA_TO_USE}" \
-  --role="roles/run.invoker" \
-  --region=${REGION} \
-  --project=${PROJECT_ID} \
-  --quiet || echo "Note: IAM binding may already exist"
-
-echo ""

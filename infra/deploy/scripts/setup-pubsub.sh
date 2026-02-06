@@ -4,6 +4,13 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/config.sh"
 
+if [ "${ALLOW_IMPERATIVE_INFRA:-0}" != "1" ]; then
+    echo "❌ Deprecated: Pub/Sub infrastructure is managed by Terraform."
+    echo "Run: ./infra/scripts/tf.sh <env> apply"
+    echo "Set ALLOW_IMPERATIVE_INFRA=1 only for emergency legacy workflows."
+    exit 1
+fi
+
 TOPIC_NAME="${ENRICHMENT_TOPIC:-poster-enrichment}"
 SUBSCRIPTION_NAME="${PUBSUB_SUBSCRIPTION:-poster-enrichment-push}"
 PUSH_SA_NAME="${PUBSUB_PUSH_SA_NAME:-pubsub-push-sa}"

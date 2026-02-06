@@ -16,6 +16,7 @@ module "local_pulse" {
   enable_https_lb                = var.enable_https_lb
   lb_name_prefix                 = var.lb_name_prefix
   ingestion_path_pattern         = var.ingestion_path_pattern
+  enable_admin_analytics         = var.enable_admin_analytics
   enable_admin_domain_mapping    = var.enable_admin_domain_mapping
   admin_domain                   = var.admin_domain
   cloud_run_deletion_protection  = var.cloud_run_deletion_protection

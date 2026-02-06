@@ -2,6 +2,8 @@
 *.tfstate
 *.tfstate.*
 *.tfplan
+*.auto.tfvars
+*.auto.tfvars.json
 backend.hcl
 terraform.tfvars
 generated/

@@ -4,6 +4,13 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/config.sh"
 
+if [ "${ALLOW_IMPERATIVE_INFRA:-0}" != "1" ]; then
+    echo "❌ Deprecated: service accounts and IAM are managed by Terraform."
+    echo "Run: ./infra/scripts/tf.sh <env> apply"
+    echo "Set ALLOW_IMPERATIVE_INFRA=1 only for emergency legacy workflows."
+    exit 1
+fi
+
 echo "Setting up dedicated service accounts for Local Pulse..."
 echo "Project: ${PROJECT_ID}"
 echo ""

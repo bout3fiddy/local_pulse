@@ -321,6 +321,7 @@ For staged rollout (recommended):
 ./infra/scripts/release.sh \
   --environment prod \
   --image-tag "$(git rev-parse --short HEAD)" \
+  --secret-version-default latest \
   --no-traffic \
   --promote-latest
 ```
@@ -333,6 +334,22 @@ For staged rollout (recommended):
   --skip-terraform \
   --image-tag "$(git rev-parse --short HEAD)"
 ```
+
+If service accounts are prefixed differently from service names, add:
+
+```bash
+./infra/scripts/release.sh --environment staging --service-prefix staging- --service-account-prefix staging-
+```
+
+Current repo staging defaults already set `service_name_prefix = "staging-"`, `service_account_prefix = "staging-"`, and `enable_admin_analytics = false` in `infra/environments/staging/terraform.tfvars`.
+
+For non-persistent Supabase-backed staging, use:
+
+```bash
+./infra/scripts/staging_preview_release.sh --image-tag "$(git rev-parse --short HEAD)"
+```
+
+This script creates/reuses a Supabase preview branch, runs `supabase db push`, pins staging secret versions, applies Terraform, and deploys staging services.
 
 #### Frontend-only release
 
@@ -376,11 +393,12 @@ Generated files:
 
 ### First-Time Environment Setup (Manual)
 
-1. Create `infra/environments/<env>/backend.hcl` and `terraform.tfvars` from `*.example`.
-2. Populate `terraform.tfvars` with project/domain/service naming values.
-3. Ensure required secret payloads exist in Secret Manager for that environment.
-4. Run `./infra/scripts/tf.sh <env> init`, `plan`, and `apply`.
-5. Run DB migrations before app rollout.
+1. Create `infra/environments/<env>/backend.hcl` from `backend.hcl.example`.
+2. For environments without committed vars, create `terraform.tfvars` from `terraform.tfvars.example` and populate project/domain/service naming values.
+3. For staging in this repo, start from committed `infra/environments/staging/terraform.tfvars` and adjust as needed.
+4. Ensure required secret payloads exist in Secret Manager for that environment.
+5. Run `./infra/scripts/tf.sh <env> init`, `plan`, and `apply`.
+6. Run DB migrations before app rollout.
 
 ### Per-Service Deploy Scripts
 
@@ -392,6 +410,12 @@ bash infra/deploy/scripts/ingestion.sh
 bash infra/deploy/scripts/enrichment.sh
 bash infra/deploy/scripts/gcp.sh --all
 ```
+
+Terraform-owned infra mutation scripts are legacy-only and guarded (require `ALLOW_IMPERATIVE_INFRA=1`):
+- `infra/deploy/scripts/create-lb.sh`
+- `infra/deploy/scripts/setup-pubsub.sh`
+- `infra/deploy/scripts/setup-service-accounts.sh`
+- `infra/deploy/scripts/admin_domain.sh`
 
 ### Security
 

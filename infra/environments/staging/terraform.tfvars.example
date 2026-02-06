@@ -17,7 +17,10 @@ domain_names = [
 ]
 site_url = "https://staging.localpulse.nl"
 
-admin_domain = "admin.staging.localpulse.nl"
+enable_admin_analytics      = false
+enable_admin_domain_mapping = false
+admin_domain                = null
+cloud_run_deletion_protection = false
 
 enrichment_topic_name        = "staging-poster-enrichment"
 enrichment_subscription_name = "staging-poster-enrichment-push"
@@ -29,24 +32,25 @@ pubsub_audience              = "https://staging.localpulse.pubsub"
 # Keep empty to use secret version "latest" for all secret refs.
 # secret_versions = {}
 
-admin_optional_secret_names = [
-  "SENTRY_API_TOKEN",
-  "GA4_ACCESS_TOKEN",
-  "GCP_BILLING_ACCESS_TOKEN",
-  "OPENROUTER_PROVISIONING_KEY",
-  "ANALYTICS_ADMIN_ALLOWLIST",
-]
-
-admin_analytics_env_vars = {
-  SENTRY_ORG_SLUG                         = "REPLACE_ME"
-  SENTRY_PROJECT_SLUG                     = "REPLACE_ME"
-  GA4_PROPERTY_ID                         = "REPLACE_ME"
-  GCP_BILLING_PROJECT_ID                  = "REPLACE_ME"
-  GCP_BILLING_DATASET                     = "REPLACE_ME"
-  GCP_BILLING_TABLE                       = "REPLACE_ME"
-  GCP_BILLING_ACCOUNT_ID                  = "REPLACE_ME"
-  OPENROUTER_ANALYTICS_DAYS               = "30"
-  OPENROUTER_ANALYTICS_BASE_URL           = "https://openrouter.ai/api/v1"
-  FIXED_COST_CURSOR_BUGBOT_MONTHLY_USD    = "60"
-  FIXED_COST_OPENAI_CODEX_MONTHLY_EUR     = "229"
-}
+# Enable these only if admin analytics is enabled.
+# admin_optional_secret_names = [
+#   "SENTRY_API_TOKEN",
+#   "GA4_ACCESS_TOKEN",
+#   "GCP_BILLING_ACCESS_TOKEN",
+#   "OPENROUTER_PROVISIONING_KEY",
+#   "ANALYTICS_ADMIN_ALLOWLIST",
+# ]
+#
+# admin_analytics_env_vars = {
+#   SENTRY_ORG_SLUG                         = "REPLACE_ME"
+#   SENTRY_PROJECT_SLUG                     = "REPLACE_ME"
+#   GA4_PROPERTY_ID                         = "REPLACE_ME"
+#   GCP_BILLING_PROJECT_ID                  = "REPLACE_ME"
+#   GCP_BILLING_DATASET                     = "REPLACE_ME"
+#   GCP_BILLING_TABLE                       = "REPLACE_ME"
+#   GCP_BILLING_ACCOUNT_ID                  = "REPLACE_ME"
+#   OPENROUTER_ANALYTICS_DAYS               = "30"
+#   OPENROUTER_ANALYTICS_BASE_URL           = "https://openrouter.ai/api/v1"
+#   FIXED_COST_CURSOR_BUGBOT_MONTHLY_USD    = "60"
+#   FIXED_COST_OPENAI_CODEX_MONTHLY_EUR     = "229"
+# }
