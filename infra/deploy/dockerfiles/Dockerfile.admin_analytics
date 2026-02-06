@@ -1,7 +1,7 @@
 # Admin Analytics Service - FastAPI + SolidJS SPA
 #
-# Build: docker buildx build -f deploy/dockerfiles/Dockerfile.admin_analytics .
-# Requires: Base image must be built first (./deploy/scripts/base.sh)
+# Build: docker buildx build -f infra/deploy/dockerfiles/Dockerfile.admin_analytics .
+# Requires: Base image must be built first (./infra/deploy/scripts/base.sh)
 
 ARG BASE_IMAGE=gcr.io/localpulse-469114/base:python-3.14
 ARG BUN_IMAGE=oven/bun:1.3.5

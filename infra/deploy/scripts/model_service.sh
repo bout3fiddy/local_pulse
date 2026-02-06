@@ -11,7 +11,12 @@ fi
 ensure_artifact_cleanup_policy
 
 SERVICE_NAME="${MODEL_SERVICE}"
-IMAGE_NAME="${REGISTRY}/${SERVICE_NAME}:latest"
+IMAGE_TAG="${IMAGE_TAG:-latest}"
+IMAGE_NAME="${REGISTRY}/${SERVICE_NAME}:${IMAGE_TAG}"
+DEPLOY_TRAFFIC_FLAGS=()
+if [ "${CLOUD_RUN_NO_TRAFFIC:-0}" = "1" ]; then
+  DEPLOY_TRAFFIC_FLAGS+=(--no-traffic)
+fi
 
 echo "Building and deploying Model Service..."
 echo "   Build may take 5-10 minutes due to torch/torchvision"
@@ -19,7 +24,7 @@ echo "   Build may take 5-10 minutes due to torch/torchvision"
 docker buildx build --platform linux/amd64 \
   --label "${DOCKER_DEPLOY_LABEL}" \
   -t ${IMAGE_NAME} \
-  -f deploy/dockerfiles/Dockerfile.model_service . \
+  -f infra/deploy/dockerfiles/Dockerfile.model_service . \
   --push --provenance=false
 
 echo "Deploying to Cloud Run..."
@@ -41,6 +46,7 @@ gcloud run deploy ${SERVICE_NAME} \
   --min-instances 0 \
   --max-instances 5 \
   --cpu-boost \
+  "${DEPLOY_TRAFFIC_FLAGS[@]}" \
   --project=${PROJECT_ID}
 
 SERVICE_URL=$(gcloud run services describe ${SERVICE_NAME} --region=${REGION} --project=${PROJECT_ID} --format='value(status.url)')

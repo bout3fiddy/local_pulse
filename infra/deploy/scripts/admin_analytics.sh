@@ -19,7 +19,12 @@ fi
 ensure_artifact_cleanup_policy
 
 SERVICE_NAME="${ADMIN_ANALYTICS_SERVICE}"
-IMAGE_NAME="${REGISTRY}/${SERVICE_NAME}:latest"
+IMAGE_TAG="${IMAGE_TAG:-latest}"
+IMAGE_NAME="${REGISTRY}/${SERVICE_NAME}:${IMAGE_TAG}"
+DEPLOY_TRAFFIC_FLAGS=()
+if [ "${CLOUD_RUN_NO_TRAFFIC:-0}" = "1" ]; then
+  DEPLOY_TRAFFIC_FLAGS+=(--no-traffic)
+fi
 
 ALLOWLIST_VALUE="${ANALYTICS_ADMIN_ALLOWLIST:-${ADMIN_ANALYTICS_ALLOWLIST:-}}"
 ALLOWLIST_ENV_NAME="ANALYTICS_ADMIN_ALLOWLIST"
@@ -45,7 +50,7 @@ echo "Building and deploying admin analytics..."
 docker buildx build --platform linux/amd64 \
   --label "${DOCKER_DEPLOY_LABEL}" \
   -t ${IMAGE_NAME} \
-  -f deploy/dockerfiles/Dockerfile.admin_analytics . \
+  -f infra/deploy/dockerfiles/Dockerfile.admin_analytics . \
   --build-arg BASE_IMAGE="${BASE_IMAGE}" \
   --push --provenance=false
 
@@ -139,6 +144,7 @@ gcloud run deploy ${SERVICE_NAME} \
   --concurrency 50 \
   --min-instances 0 \
   --max-instances 5 \
+  "${DEPLOY_TRAFFIC_FLAGS[@]}" \
   --project=${PROJECT_ID}
 
 echo "✅ Admin analytics deployed"

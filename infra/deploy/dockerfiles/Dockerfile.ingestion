@@ -1,8 +1,8 @@
 # Ingestion Service - Poster upload and deduplication
 # Inherits from shared base image for consistency and faster builds
 #
-# Build: docker buildx build -f deploy/dockerfiles/Dockerfile.ingestion .
-# Requires: Base image must be built first (./deploy/scripts/base.sh)
+# Build: docker buildx build -f infra/deploy/dockerfiles/Dockerfile.ingestion .
+# Requires: Base image must be built first (./infra/deploy/scripts/base.sh)
 
 ARG BASE_IMAGE=gcr.io/localpulse-469114/base:python-3.14
 FROM ${BASE_IMAGE}

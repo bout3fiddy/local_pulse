@@ -2,7 +2,7 @@
 # Contains common dependencies for frontend, ingestion, and enrichment
 # Model Service stays separate (heavy ML deps)
 #
-# Build: ./deploy/scripts/base.sh
+# Build: ./infra/deploy/scripts/base.sh
 # Usage: FROM gcr.io/localpulse-469114/base:python-3.14
 
 FROM python:3.14-slim

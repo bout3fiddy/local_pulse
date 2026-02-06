@@ -3,7 +3,7 @@
 # Source this file in all deploy scripts: source "$(dirname "$0")/config.sh"
 #
 # All values can be overridden via environment variables:
-#   PROJECT_ID=my-project ./deploy/scripts/frontend.sh
+#   PROJECT_ID=my-project ./infra/deploy/scripts/frontend.sh
 
 # =============================================================================
 # GCP Configuration
@@ -25,11 +25,11 @@ export DOCKER_DEPLOY_LABEL="${DOCKER_DEPLOY_LABEL:-localpulse.deploy=true}"
 # =============================================================================
 # Service Names
 # =============================================================================
-export FRONTEND_SERVICE="frontend"
-export ADMIN_ANALYTICS_SERVICE="admin-analytics"
-export INGESTION_SERVICE="ingestion-api"
-export ENRICHMENT_SERVICE="enrichment-worker"
-export MODEL_SERVICE="model-service"
+export FRONTEND_SERVICE="${FRONTEND_SERVICE:-frontend}"
+export ADMIN_ANALYTICS_SERVICE="${ADMIN_ANALYTICS_SERVICE:-admin-analytics}"
+export INGESTION_SERVICE="${INGESTION_SERVICE:-ingestion-api}"
+export ENRICHMENT_SERVICE="${ENRICHMENT_SERVICE:-enrichment-worker}"
+export MODEL_SERVICE="${MODEL_SERVICE:-model-service}"
 
 # =============================================================================
 # Storage
@@ -48,7 +48,17 @@ export ENRICHMENT_SA="${ENRICHMENT_SA:-enrichment-sa@${PROJECT_ID}.iam.gservicea
 export MODEL_SA="${MODEL_SA:-model-service-sa@${PROJECT_ID}.iam.gserviceaccount.com}"
 
 # Default compute SA (fallback if dedicated SAs don't exist yet)
-export DEFAULT_COMPUTE_SA="940133235587-compute@developer.gserviceaccount.com"
+if [ -z "${DEFAULT_COMPUTE_SA:-}" ]; then
+    _project_number=""
+    if command -v gcloud >/dev/null 2>&1; then
+        _project_number="$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)' 2>/dev/null || true)"
+    fi
+    if [ -n "${_project_number}" ]; then
+        export DEFAULT_COMPUTE_SA="${_project_number}-compute@developer.gserviceaccount.com"
+    else
+        export DEFAULT_COMPUTE_SA="940133235587-compute@developer.gserviceaccount.com"
+    fi
+fi
 
 # =============================================================================
 # Model Service Configuration

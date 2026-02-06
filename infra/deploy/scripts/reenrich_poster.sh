@@ -9,7 +9,7 @@ DEFAULT_TOPIC_NAME="poster-enrichment"
 usage() {
   cat <<'USAGE'
 Usage:
-  deploy/scripts/reenrich_poster.sh --poster-id <uuid> [options]
+  infra/deploy/scripts/reenrich_poster.sh --poster-id <uuid> [options]
 
 Options:
   --project <id>          GCP project ID (default: localpulse-469114)

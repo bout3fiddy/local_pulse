@@ -11,14 +11,19 @@ fi
 ensure_artifact_cleanup_policy
 
 SERVICE_NAME="${INGESTION_SERVICE}"
-IMAGE_NAME="${REGISTRY}/${SERVICE_NAME}:latest"
+IMAGE_TAG="${IMAGE_TAG:-latest}"
+IMAGE_NAME="${REGISTRY}/${SERVICE_NAME}:${IMAGE_TAG}"
+DEPLOY_TRAFFIC_FLAGS=()
+if [ "${CLOUD_RUN_NO_TRAFFIC:-0}" = "1" ]; then
+  DEPLOY_TRAFFIC_FLAGS+=(--no-traffic)
+fi
 
 echo "Building and deploying Ingestion API..."
 
 docker buildx build --platform linux/amd64 \
   --label "${DOCKER_DEPLOY_LABEL}" \
   -t ${IMAGE_NAME} \
-  -f deploy/dockerfiles/Dockerfile.ingestion . \
+  -f infra/deploy/dockerfiles/Dockerfile.ingestion . \
   --build-arg BASE_IMAGE="${BASE_IMAGE}" \
   --push --provenance=false
 
@@ -41,6 +46,7 @@ gcloud run deploy ${SERVICE_NAME} \
   --min-instances 0 \
   --max-instances 10 \
   --cpu-boost \
+  "${DEPLOY_TRAFFIC_FLAGS[@]}" \
   --project=${PROJECT_ID}
 
 echo "✅ Ingestion API deployed!"

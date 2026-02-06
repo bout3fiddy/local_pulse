@@ -160,6 +160,7 @@ Key behaviors:
 - pre-commit is no longer used in this repo. Use `prek` with the existing `.pre-commit-config.yaml`.
 - Install hooks with `uv run prek install -f` (especially if pre-commit hooks were installed previously).
 - Run hooks with `uv run prek run --all-files` or `uv run prek run --files <paths>`.
+- `.pre-commit-config.yaml` pre-commit stage currently runs `ruff`/`ruff-format`, `vulture` (full `apps/` scan), frontend `tsc` (full `apps/frontend` typecheck), `eslint`, `prettier`, `stylelint`, `lint:tokens`, `lint:ui`, `bandit`, `zizmor`, and standard `pre-commit-hooks`; dependency audits (`pip-audit`, `bun audit`) run only on `pre-push`.
 - If `uv run` cannot write `.venv-container` due to permissions, set `UV_PROJECT_ENVIRONMENT=.venv`.
 
 ## Python tooling
@@ -181,12 +182,15 @@ Key behaviors:
 
 ## Admin analytics deploy
 
-- Admin analytics Cloud Run deploy is via `deploy/scripts/admin_analytics.sh` (preflight: `./deploy/scripts/preflight.sh --admin-analytics`) and requires Secret Manager entries plus Sentry/GA4/Billing env vars.
+- Admin analytics deploy script: `infra/deploy/scripts/admin_analytics.sh`.
 
 ## Deploy layout
 
-- Deployment assets are grouped under `deploy/`: scripts in `deploy/scripts/`, Dockerfiles in `deploy/dockerfiles/`, and guides in `deploy/guides/`.
-- Terraform IaC lives under `infra/` with reusable modules in `infra/modules/`, app composition in `infra/stacks/local_pulse/`, and environment roots in `infra/environments/{prod,staging}`; use `infra/scripts/tf.sh` for CLI-only init/plan/apply.
+- Deployment docs to read first: `infra/README.md`, `infra/docs/release.md`, `infra/docs/variables.md`.
+- Canonical release command: `./infra/scripts/release.sh --environment <prod|staging>`.
+- Terraform-only workflow: `./infra/scripts/tf.sh <env> init|plan|apply`.
+- Runtime config discovery: `./infra/scripts/export_runtime_config.sh --environment <env>`.
+- Per-service deploy scripts live in `infra/deploy/scripts/` (for targeted deploys/hotfixes).
 
 ## Docs
 
@@ -283,7 +287,7 @@ Key behaviors:
 - Agent vision prompt/template helpers now re-export the static pipeline prompt builders (`apps/pipeline/enrichment/prompts`) to prevent drift.
 - Agent enrichment defaults include Spotify/SoundCloud when credentials exist; pass an allowlist to restrict providers.
 - Extension scripts now live in `apps/agent/extension/src` (TypeScript) and are built to `apps/agent/extension/dist`; the default popup UI is `dist/ui/options.html` (also used for the options page).
-- Production deploy tooling does not yet include an agent service target (`deploy/scripts/gcp.sh` and `deploy/scripts/preflight.sh` only cover frontend/ingestion/enrichment/model), and extension defaults still point to local URLs (`http://localhost:8003`, `http://localhost:3000`) in `apps/agent/extension/src/shared.ts` and `apps/agent/extension/ui/lib/settings.ts`.
+- Production deploy tooling does not yet include an agent service target (`infra/deploy/scripts/gcp.sh` and `infra/deploy/scripts/preflight.sh` only cover frontend/ingestion/enrichment/model/admin), and extension defaults still point to local URLs (`http://localhost:8003`, `http://localhost:3000`) in `apps/agent/extension/src/shared.ts` and `apps/agent/extension/ui/lib/settings.ts`.
 - Ingestion API registers both `/api/v1/*` and `/ingestion/api/v1/*` when `INGESTION_PATH_PREFIX` is set (default `/ingestion` in shared settings), so the LB `/ingestion/*` route does not require path rewrite for current builds.
 - Deploy scripts push `:latest` images and reference secret version `latest`, while Cloud Run revisions resolve immutable image digests (`gcloud run revisions list`); use revision-level rollback/pinning for safe recoveries.
 - Instagram-specific extension logic now lives under `apps/agent/extension/src/sites/instagram` (metadata extraction + media helpers).

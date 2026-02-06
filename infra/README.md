@@ -5,7 +5,7 @@ This directory defines production and staging infrastructure for Local Pulse on 
 ## Goals
 
 - Manage Cloud Run, Pub/Sub, IAM, load balancing, and domain mapping as code.
-- Keep runtime rollouts and traffic shifting outside Terraform so deploys can remain staged and reversible.
+- Keep runtime rollouts and traffic shifting in `infra/deploy/scripts/` so deploys can remain staged and reversible.
 - Operate fully from CLI without the GCP web UI.
 
 ## Layout
@@ -25,8 +25,16 @@ infra/
   environments/
     prod/                      # Prod root module + backend + tfvars
     staging/                   # Staging root module + backend + tfvars
+  deploy/
+    scripts/                   # Runtime deployment scripts (build/push/deploy)
+    dockerfiles/               # Service Dockerfiles
+    guides/                    # Deployment operational guides
   scripts/
     tf.sh                      # CLI wrapper for terraform commands
+    export_runtime_config.sh   # Pull env/secret config from live Cloud Run
+    release.sh                 # Terraform + deploy orchestration
+  docs/
+    *.md                       # Infra architecture/variables/release docs
 ```
 
 ## Prerequisites
@@ -51,6 +59,18 @@ infra/
    - `./infra/scripts/tf.sh <env> output`
 
 `infra/scripts/tf.sh` uses local `terraform` when installed, otherwise falls back to `hashicorp/terraform:1.7.5` via Docker.
+
+## Variable discovery from live production/staging
+
+Use this when bootstrapping or reconciling Terraform vars with deployed services:
+
+```bash
+./infra/scripts/export_runtime_config.sh --environment prod
+```
+
+Then review:
+- `infra/generated/prod/runtime-config.json`
+- `infra/generated/prod/terraform.discovered.auto.tfvars.json`
 
 ## What Terraform manages
 

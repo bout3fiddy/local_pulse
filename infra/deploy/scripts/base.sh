@@ -25,7 +25,7 @@ echo "📦 Building base image..."
 docker buildx build --platform linux/amd64 \
   --label "${DOCKER_DEPLOY_LABEL}" \
   -t ${IMAGE_NAME} \
-  -f deploy/dockerfiles/Dockerfile.base . \
+  -f infra/deploy/dockerfiles/Dockerfile.base . \
   --push --provenance=false
 
 echo ""

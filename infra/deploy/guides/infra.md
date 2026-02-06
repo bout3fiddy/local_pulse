@@ -13,7 +13,7 @@ Last updated: 2026-01-07
 - Routing: Frontend calls ingestion via `/ingestion/*` and requires path-based routing (see Routing section)
 
 ## Central Configuration
-All deploy scripts source `deploy/scripts/config.sh`.
+All deploy scripts source `infra/deploy/scripts/config.sh`.
 
 Defaults:
 - PROJECT_ID: localpulse-469114
@@ -39,28 +39,28 @@ Service accounts (per-service, with fallback to default compute SA if missing):
    - `gcloud services enable run.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com pubsub.googleapis.com iamcredentials.googleapis.com`
 2) Ensure Artifact Registry repo exists:
    - Repo: `localpulse` (format: Docker, location: `europe-west1`)
-3) (Optional, first time) Run `deploy/scripts/setup-service-accounts.sh` to create service accounts and IAM bindings.
+3) (Optional, first time) Run `infra/deploy/scripts/setup-service-accounts.sh` to create service accounts and IAM bindings.
 4) Build and push the shared base image when shared dependencies change:
-   - `deploy/scripts/base.sh`
+   - `infra/deploy/scripts/base.sh`
    - Required before the **first** deploy of frontend/ingestion/enrichment if the base image does not exist yet.
 5) Ensure required secrets exist in Secret Manager (see Secrets section). **SENTRY_DSN is mandatory** for all services.
-6) Run `deploy/scripts/preflight.sh` to verify required secrets and service accounts (or use the unified script below).
-7) Deploy core services with the unified script (`deploy/scripts/gcp.sh` covers frontend/ingestion/enrichment/model/base):
-   - `./deploy/scripts/gcp.sh --all`
-   - `./deploy/scripts/gcp.sh --frontend`
-   - `./deploy/scripts/gcp.sh --ingestion`
-   - `./deploy/scripts/gcp.sh --enrichment`
-   - `./deploy/scripts/gcp.sh --model-service`
-   - `./deploy/scripts/gcp.sh --base`
+6) Run `infra/deploy/scripts/preflight.sh` to verify required secrets and service accounts (or use the unified script below).
+7) Deploy core services with the unified script (`infra/deploy/scripts/gcp.sh` covers frontend/ingestion/enrichment/model/base):
+   - `./infra/deploy/scripts/gcp.sh --all`
+   - `./infra/deploy/scripts/gcp.sh --frontend`
+   - `./infra/deploy/scripts/gcp.sh --ingestion`
+   - `./infra/deploy/scripts/gcp.sh --enrichment`
+   - `./infra/deploy/scripts/gcp.sh --model-service`
+   - `./infra/deploy/scripts/gcp.sh --base`
 8) Deploy admin analytics separately:
-   - `./deploy/scripts/admin_analytics.sh`
+   - `./infra/deploy/scripts/admin_analytics.sh`
 9) (If needed) Ensure the admin domain mapping + DNS records:
-   - `./deploy/scripts/admin_domain.sh`
+   - `./infra/deploy/scripts/admin_domain.sh`
 10) If Pub/Sub is enabled, configure the push subscription to call the enrichment service `/pubsub-push` endpoint and set the required Pub/Sub auth env vars (see Messaging section).
-    - `deploy/scripts/enrichment.sh` now runs `deploy/scripts/setup-pubsub.sh` by default (set `SKIP_PUBSUB_SETUP=1` to skip).
+    - `infra/deploy/scripts/enrichment.sh` now runs `infra/deploy/scripts/setup-pubsub.sh` by default (set `SKIP_PUBSUB_SETUP=1` to skip).
 
 ## Deploy Script Behavior (Automations)
-- **Artifact Registry cleanup policy:** every deploy checks for a cleanup policy and sets one if missing (via `deploy/scripts/cleanup-artifacts.sh`).
+- **Artifact Registry cleanup policy:** every deploy checks for a cleanup policy and sets one if missing (via `infra/deploy/scripts/cleanup-artifacts.sh`).
 - **Service account actAs:** deploy scripts attempt to grant the active gcloud user `roles/iam.serviceAccountUser` on the service account used by the deploy. If your user lacks IAM admin permissions, this step logs a warning and you must grant it manually.
 - **Docker cleanup:** deploy scripts prune only images labeled `localpulse.deploy=true` on exit (success or failure) to prevent disk bloat without touching unrelated containers/images.
 - **gcloud config access (macOS):** if gcloud cannot write to `~/.config/gcloud` (permission error), run deploy commands with `CLOUDSDK_CONFIG=/tmp/gcloud` or grant Full Disk Access to your terminal.
@@ -71,23 +71,23 @@ Service accounts (per-service, with fallback to default compute SA if missing):
 
 ## Images
 ### Base Image
-- Dockerfile: `deploy/dockerfiles/Dockerfile.base`
-- Build script: `deploy/scripts/base.sh`
+- Dockerfile: `infra/deploy/dockerfiles/Dockerfile.base`
+- Build script: `infra/deploy/scripts/base.sh`
 - Tag: ${REGISTRY}/base:python-3.14
 - Purpose: shared Python 3.14 image with common libs for frontend/ingestion/enrichment
 
 ### Service Images
-- Frontend: `deploy/dockerfiles/Dockerfile.frontend` (inherits base)
-- Admin analytics: `deploy/dockerfiles/Dockerfile.admin_analytics` (inherits base)
-- Ingestion: `deploy/dockerfiles/Dockerfile.ingestion` (inherits base)
-- Enrichment: `deploy/dockerfiles/Dockerfile.enrichment` (inherits base)
-- Model service: `deploy/dockerfiles/Dockerfile.model_service` (separate multi-stage build with ML deps)
+- Frontend: `infra/deploy/dockerfiles/Dockerfile.frontend` (inherits base)
+- Admin analytics: `infra/deploy/dockerfiles/Dockerfile.admin_analytics` (inherits base)
+- Ingestion: `infra/deploy/dockerfiles/Dockerfile.ingestion` (inherits base)
+- Enrichment: `infra/deploy/dockerfiles/Dockerfile.enrichment` (inherits base)
+- Model service: `infra/deploy/dockerfiles/Dockerfile.model_service` (separate multi-stage build with ML deps)
 
 All service images are built with `docker buildx --platform linux/amd64`, labeled `localpulse.deploy=true` (configurable via `DOCKER_DEPLOY_LABEL`), and pushed to Artifact Registry.
 
 ## Cloud Run Services
 ### Frontend
-- Deploy script: `deploy/scripts/frontend.sh`
+- Deploy script: `infra/deploy/scripts/frontend.sh`
 - Service name: frontend
 - Auth: public (`--allow-unauthenticated`)
 - Resources: 1 vCPU, 512Mi, concurrency 80
@@ -102,7 +102,7 @@ All service images are built with `docker buildx --platform linux/amd64`, labele
 - Notes: Authentication is enforced at the application level (frontend gating); Cloud Run ingress is public by design here.
 
 ### Admin Analytics
-- Deploy script: `deploy/scripts/admin_analytics.sh`
+- Deploy script: `infra/deploy/scripts/admin_analytics.sh`
 - Service name: admin-analytics
 - Auth: public (`--allow-unauthenticated`), gated by Supabase Auth allowlist
 - Resources: 1 vCPU, 512Mi, concurrency 50
@@ -121,7 +121,7 @@ All service images are built with `docker buildx --platform linux/amd64`, labele
   - SENTRY_DSN
 
 ### Ingestion API
-- Deploy script: `deploy/scripts/ingestion.sh`
+- Deploy script: `infra/deploy/scripts/ingestion.sh`
 - Service name: ingestion-api
 - Auth: public (`--allow-unauthenticated`)
 - Resources: 1 vCPU, 512Mi, timeout 300s, cpu-boost
@@ -140,7 +140,7 @@ All service images are built with `docker buildx --platform linux/amd64`, labele
   - SENTRY_DSN
 
 ### Enrichment Worker
-- Deploy script: `deploy/scripts/enrichment.sh`
+- Deploy script: `infra/deploy/scripts/enrichment.sh`
 - Service name: enrichment-worker
 - Auth: internal only (`--no-allow-unauthenticated`)
 - Resources: 2 vCPU, 4Gi, timeout 3600s
@@ -162,11 +162,11 @@ All service images are built with `docker buildx --platform linux/amd64`, labele
   - SCRAPER_MODEL
   - MULTIMODAL_MODEL (or legacy alias VISION_MODEL)
   - SENTRY_DSN
-  - PUBSUB_SERVICE_ACCOUNT_EMAIL (set by `deploy/scripts/setup-pubsub.sh`)
-  - PUBSUB_AUDIENCE (set by `deploy/scripts/setup-pubsub.sh`)
+  - PUBSUB_SERVICE_ACCOUNT_EMAIL (set by `infra/deploy/scripts/setup-pubsub.sh`)
+  - PUBSUB_AUDIENCE (set by `infra/deploy/scripts/setup-pubsub.sh`)
 
 ### Model Service
-- Deploy script: `deploy/scripts/model_service.sh`
+- Deploy script: `infra/deploy/scripts/model_service.sh`
 - Service name: model-service
 - Auth: internal only (`--no-allow-unauthenticated`)
 - Resources: 2 vCPU, 2Gi, timeout 60s, cpu-boost
@@ -214,12 +214,12 @@ Cloud Run domain mappings alone do not support path-based routing.
 
 ## Load Balancer & DNS (Required for /ingestion/*)
 The repo includes an idempotent script to create the HTTPS load balancer and URL map rules:
-- Script: `deploy/scripts/create-lb.sh`
+- Script: `infra/deploy/scripts/create-lb.sh`
 - Creates: serverless NEGs, backend services, URL map, managed cert, static IP, HTTPS proxy, forwarding rule.
 
 Run (macOS-safe config):
 ```
-CLOUDSDK_CONFIG=/tmp/gcloud ./deploy/scripts/create-lb.sh
+CLOUDSDK_CONFIG=/tmp/gcloud ./infra/deploy/scripts/create-lb.sh
 ```
 
 After running:
@@ -252,12 +252,12 @@ Local-only Pub/Sub settings (do not use in prod):
 - SKIP_PUBSUB_AUTH (only valid when emulator host is set)
 
 ## Preflight Script
-`deploy/scripts/preflight.sh` can be scoped to a service:
-- `deploy/scripts/preflight.sh --frontend`
-- `deploy/scripts/preflight.sh --ingestion`
-- `deploy/scripts/preflight.sh --enrichment`
-- `deploy/scripts/preflight.sh --model-service`
-- `deploy/scripts/preflight.sh --all` (default)
+`infra/deploy/scripts/preflight.sh` can be scoped to a service:
+- `infra/deploy/scripts/preflight.sh --frontend`
+- `infra/deploy/scripts/preflight.sh --ingestion`
+- `infra/deploy/scripts/preflight.sh --enrichment`
+- `infra/deploy/scripts/preflight.sh --model-service`
+- `infra/deploy/scripts/preflight.sh --all` (default)
 
 The deploy scripts call preflight automatically unless `SKIP_PREFLIGHT=1` is set.
 
@@ -301,9 +301,9 @@ CI setup outline:
 2) Configure Docker for Artifact Registry:
    - `gcloud auth configure-docker europe-west1-docker.pkg.dev`
 3) Run:
-   - `./deploy/scripts/gcp.sh --all`
+   - `./infra/deploy/scripts/gcp.sh --all`
 4) Deploy admin analytics separately (if needed):
-   - `./deploy/scripts/admin_analytics.sh`
+   - `./infra/deploy/scripts/admin_analytics.sh`
 
 Note: The deploy scripts use Secret Manager references and do not expose secret values. Ensure the CI service account has Secret Manager access.
 
@@ -385,11 +385,11 @@ gcloud artifacts docker images delete \
 Use Option A if you have no running services and want a clean slate. Use Option B if you need to keep a subset of images.
 
 Helper script:
-- `deploy/scripts/cleanup-artifacts.sh` applies the default 7-day policy (with optional keep release/prod prefixes). Set `DRY_RUN=1` to preview.
+- `infra/deploy/scripts/cleanup-artifacts.sh` applies the default 7-day policy (with optional keep release/prod prefixes). Set `DRY_RUN=1` to preview.
 Deploy scripts call this automatically when no cleanup policy exists.
 
 ## IAM and Service Accounts
-`deploy/scripts/setup-service-accounts.sh`:
+`infra/deploy/scripts/setup-service-accounts.sh`:
 - Creates per-service accounts.
 - Grants minimal roles:
   - Secret Manager access for all services.
@@ -398,7 +398,7 @@ Deploy scripts call this automatically when no cleanup policy exists.
   - Pub/Sub publisher for ingestion.
 - Adds Cloud Run invoker bindings so ingestion can call model-service and enrichment.
 
-`deploy/scripts/config.sh` includes helper functions that fall back to the default compute service account if dedicated accounts do not exist yet.
+`infra/deploy/scripts/config.sh` includes helper functions that fall back to the default compute service account if dedicated accounts do not exist yet.
 Deploy scripts also attempt to grant the active gcloud user `roles/iam.serviceAccountUser` on the service account used for the deployment.
 
 ## Storage
@@ -443,15 +443,15 @@ gcloud pubsub subscriptions create poster-enrichment-push \
 ```
 
 Automated script:
-- `deploy/scripts/setup-pubsub.sh` (idempotent; creates topic/subscription/service account and sets enrichment env vars).
+- `infra/deploy/scripts/setup-pubsub.sh` (idempotent; creates topic/subscription/service account and sets enrichment env vars).
 - If you use `CLOUDSDK_CONFIG=/tmp/gcloud`, authenticate in that config first (see Deploy Script Behavior section).
 
 Troubleshooting:
-- If `deploy/scripts/setup-pubsub.sh` fails with `Service account ... does not exist` right after creation, it is usually **IAM propagation delay**. Re-run:
+- If `infra/deploy/scripts/setup-pubsub.sh` fails with `Service account ... does not exist` right after creation, it is usually **IAM propagation delay**. Re-run:
   - `gcloud run services add-iam-policy-binding enrichment-worker --region=europe-west1 --project=localpulse-469114 --member="serviceAccount:pubsub-push-sa@localpulse-469114.iam.gserviceaccount.com" --role="roles/run.invoker"`
 
 ## Deployment Logs
-- Historical logs stored in `deploy/logs/`.
+- Historical logs stored in `infra/deploy/logs/`.
 
 ## Cost Snapshot (User-Provided, Idle Month)
 The following figures are based on the user's most recent GCP bill for an idle month and exclude a Gemini API misconfiguration charge.
