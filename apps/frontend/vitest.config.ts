@@ -5,12 +5,22 @@ import { resolve } from 'path';
 export default defineConfig({
   mode: 'development',
   plugins: [solidPlugin({ ssr: false })],
+  ssr: {
+    // @solidjs/router ships `.jsx` in its published dist; force Vite to bundle
+    // and transform it for the test runner instead of letting Node import it.
+    noExternal: ['@solidjs/router'],
+  },
 
   test: {
     environment: 'jsdom',
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
+    deps: {
+      // Vitest 4 runs more deps through native ESM by default; inline packages
+      // that ship `.jsx` so Vite can transform them for the test runner.
+      inline: ['@solidjs/router'],
+    },
     transformMode: {
       web: [/\.[jt]sx?$/],
     },

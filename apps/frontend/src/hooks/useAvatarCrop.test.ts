@@ -3,7 +3,7 @@ import { createRoot } from 'solid-js';
 
 // Mock cropperjs before importing the hook
 vi.mock('cropperjs', () => {
-  const mockCropper = vi.fn().mockImplementation((_, options) => {
+  const mockCropper = vi.fn().mockImplementation(function (_, options) {
     // Call the ready callback asynchronously to simulate real behavior
     if (options?.ready) {
       setTimeout(() => options.ready(), 0);
