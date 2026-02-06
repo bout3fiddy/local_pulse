@@ -15,3 +15,4 @@ This folder contains operator-facing documentation for Terraform infrastructure 
 - Preview-branch staging (optional): `./infra/scripts/staging_preview_release.sh --image-tag "$(git rev-parse --short HEAD)"`
 - Promote + teardown: `./infra/scripts/promote_preview_release.sh`
 - Standard env release: `./infra/scripts/release.sh --environment <prod|staging>`
+- Secret alias setup (recommended for prod): `./infra/scripts/ensure_secret_aliases.sh --alias prod`

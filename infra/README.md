@@ -90,7 +90,9 @@ For default staging that mirrors prod data, use:
 - `infra/scripts/staging_release.sh`
 
 Safety note:
-- `staging_preview_release.sh` is blocked by default in a shared GCP project with prod services because it creates new Secret Manager versions for shared secret names.
+- `staging_preview_release.sh` creates new Secret Manager versions for shared secret names.
+  - If prod services reference `secret:latest`, that can break prod on restart/scale/redeploy.
+  - Prefer pinning prod to a version alias (see "Notes" below).
 
 Staging defaults are committed in `infra/environments/staging/terraform.tfvars` and currently target:
 - project `localpulse-469114`
@@ -102,9 +104,9 @@ Staging defaults are committed in `infra/environments/staging/terraform.tfvars` 
 ## Current staging runtime (as of 2026-02-06)
 
 - Service names: `staging-frontend`, `staging-ingestion-api`, `staging-enrichment-worker`, `staging-model-service`
-- Public frontend URL: `https://staging-frontend-adwymjh2pa-ew.a.run.app`
+- Public frontend URL: `https://staging.localpulse.nl` (fallback: `https://staging-frontend-940133235587.europe-west1.run.app`)
 - DB binding: staging services read DB credentials from GCP Secret Manager, not local `.env`.
-  - in shared-DB staging (`staging_release.sh`): expects `SUPABASE_*:latest`
+  - in shared-DB staging (`staging_release.sh`): expects `SUPABASE_*:prod` (Secret Manager version alias)
   - in preview-branch staging (`staging_preview_release.sh`): pins specific secret versions via `secret_versions.auto.tfvars.json`
 
 Check live bindings:
@@ -178,6 +180,8 @@ Optional alternate flow:
 
 ## Notes
 
-- Deploy scripts default to `SECRET_VERSION_DEFAULT=latest`, but you can pin with `--secret-version-default` in `infra/scripts/release.sh` or per-secret overrides like `SECRET_VERSION_SUPABASE_DATABASE_URL=5`.
+- For safety, production deploys should not use `secret:latest` (mutable). This repo defaults prod releases to Secret Manager version alias `prod`.
+  - One-time setup: `./infra/scripts/ensure_secret_aliases.sh --alias prod`
+  - You can override per release with `--secret-version-default`, or per-secret via `SECRET_VERSION_<NAME>=<version|alias>`.
 - Frontend deploy script builds `apps/frontend/dist` locally (`bun install --frozen-lockfile && bun run build`) before Docker packaging.
 - `apps/agent` is intentionally excluded from this stack because it is not part of current prod deploy scope.

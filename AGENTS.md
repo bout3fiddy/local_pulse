@@ -183,26 +183,19 @@ Key behaviors:
 
 ## Admin analytics deploy
 
-- Admin analytics deploy script: `infra/deploy/scripts/admin_analytics.sh`.
+- Admin analytics is intentionally disabled in default staging (`enable_admin_analytics=false`) and should not be deployed unless explicitly requested.
+  - Script (if needed): `infra/deploy/scripts/admin_analytics.sh`.
 
 ## Deploy layout
 
-- Deployment docs to read first: `infra/README.md`, `infra/docs/release.md`, `infra/docs/variables.md`.
-- Canonical standard release command: `./infra/scripts/release.sh --environment <prod|staging>`.
-- Default staging release command (shared prod DB): `./infra/scripts/staging_release.sh --image-tag "$(git rev-parse --short HEAD)"`.
-- Optional preview-branch staging command: `./infra/scripts/staging_preview_release.sh --image-tag "$(git rev-parse --short HEAD)"`.
-- Preview-branch staging is blocked by default in shared prod projects unless `ALLOW_SHARED_SECRET_CHURN=1` (it creates new secret versions for shared secret names).
-- Promote staged build to prod + tear down staging: `./infra/scripts/promote_preview_release.sh`.
-- Agent release protocol: run staging first, report staging URLs + health checks, and wait for explicit user approval before running promote.
-- Default staging verification commands: `curl -f https://staging.localpulse.nl/`, `curl -f https://staging.localpulse.nl/ingestion/api/v1/health`, and fallback check against staging Cloud Run URL when DNS is not configured.
-- Terraform-only workflow: `./infra/scripts/tf.sh <env> init|plan|apply`.
-- Runtime config discovery: `./infra/scripts/export_runtime_config.sh --environment <env>`.
-- Per-service deploy scripts live in `infra/deploy/scripts/` (for targeted deploys/hotfixes).
-- Staging defaults live in `infra/environments/staging/terraform.tfvars` (`service_name_prefix=staging-`, `service_account_prefix=staging-`, `enable_admin_analytics=false`); `./infra/scripts/release.sh --environment staging` auto-skips admin deploy.
-- Shared-DB staging mode should remove `infra/environments/staging/secret_versions.auto.tfvars.json` before release (handled by `infra/scripts/staging_release.sh`).
-- Infra shape is Terraform-owned; `infra/deploy/scripts/create-lb.sh`, `setup-pubsub.sh`, `setup-service-accounts.sh`, and `admin_domain.sh` are legacy-only (require `ALLOW_IMPERATIVE_INFRA=1`).
-- Cloud Run runtime template is deploy-script-owned (image/env/resources/traffic); Terraform should plan clean and not mutate service runtime after creation.
-- `infra/deploy/scripts/frontend.sh` builds `apps/frontend/dist` locally with Bun before Docker packaging; do not exclude `apps/frontend/dist` from Docker build context.
+- Deploy docs: `infra/README.md` and `infra/docs/`.
+- Terraform: `./infra/scripts/tf.sh <prod|staging> init|plan|apply` (and `destroy` to tear down ephemeral staging).
+- Release (canonical): `./infra/scripts/release.sh --environment <prod|staging>`.
+- Staging release (default, shared prod DB): `./infra/scripts/staging_release.sh --image-tag "$(git rev-parse --short HEAD)"`.
+- Optional: preview-branch staging (isolated Supabase branch): `./infra/scripts/staging_preview_release.sh --image-tag "$(git rev-parse --short HEAD)"` (details in `infra/docs/release.md`).
+- Promote to prod + tear down staging: `./infra/scripts/promote_preview_release.sh`.
+- Runtime config discovery (bootstrap tfvars): `./infra/scripts/export_runtime_config.sh --environment <env>`.
+- Per-service deploy scripts: `infra/deploy/scripts/*.sh` (targeted deploys/hotfixes).
 
 ## Docs
 
@@ -302,6 +295,7 @@ Key behaviors:
 - Production deploy tooling does not yet include an agent service target (`infra/deploy/scripts/gcp.sh` and `infra/deploy/scripts/preflight.sh` only cover frontend/ingestion/enrichment/model/admin), and extension defaults still point to local URLs (`http://localhost:8003`, `http://localhost:3000`) in `apps/agent/extension/src/shared.ts` and `apps/agent/extension/ui/lib/settings.ts`.
 - Ingestion API registers both `/api/v1/*` and `/ingestion/api/v1/*` when `INGESTION_PATH_PREFIX` is set (default `/ingestion` in shared settings), so the LB `/ingestion/*` route does not require path rewrite for current builds.
 - Deploy scripts push `:latest` images and reference secret version `latest`, while Cloud Run revisions resolve immutable image digests (`gcloud run revisions list`); use revision-level rollback/pinning for safe recoveries.
+- Cloud Run prod/staging services are currently in `europe-west1`; inspect secret env refs with `gcloud run services describe <service> --region=europe-west1 --format=json | jq` (staging uses pinned secret versions for some `SUPABASE_*` and `MODEL_SERVICE_URL`).
 - Instagram-specific extension logic now lives under `apps/agent/extension/src/sites/instagram` (metadata extraction + media helpers).
 - Extension UI primitives (Button/IconButton + Heroicons) live in `apps/agent/extension/ui/components`, with panel styling in `apps/agent/extension/ui/styles.css`.
 - Agent runtime TypeScript is bundled via `bun run build` to `apps/agent/runtime/dist/runner.js` (default `PI_AGENT_SCRIPT`).

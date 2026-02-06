@@ -22,6 +22,11 @@ Secret values:
   - rollout-time default `SECRET_VERSION_DEFAULT` (set via `infra/scripts/release.sh --secret-version-default <version>`).
   - optional per-secret rollout overrides like `SECRET_VERSION_SUPABASE_DATABASE_URL=5`.
 
+Recommended production default:
+- use a Secret Manager version alias (e.g. `prod`) instead of `latest`.
+- one-time setup: `./infra/scripts/ensure_secret_aliases.sh --alias prod`
+- when you rotate a secret (create a new version), `prod` does not move automatically; update the alias explicitly (then redeploy).
+
 Image references:
 - `service_images` map in `terraform.tfvars`.
 - Defaults are computed from Artifact Registry path and `:latest`.
@@ -83,7 +88,7 @@ Default staging releases using shared prod DB should run:
 ./infra/scripts/staging_release.sh
 ```
 
-That command removes `secret_versions.auto.tfvars.json` by default so staging uses `latest` secret versions.
+That command removes `secret_versions.auto.tfvars.json` by default so staging uses shared prod secrets via version alias `prod`.
 
 ## Existing production bootstrap note
 

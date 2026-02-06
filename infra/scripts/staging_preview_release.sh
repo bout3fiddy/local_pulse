@@ -506,10 +506,40 @@ SUPABASE_PROJECT_REF="${SUPABASE_PROJECT_REF:-$(discover_supabase_project_ref)}"
 
 if [ "${ALLOW_SHARED_SECRET_CHURN:-0}" != "1" ]; then
   # This script adds new Secret Manager versions for SUPABASE_* and MODEL_SERVICE_URL.
-  # If prod services exist in the same GCP project and use secret:latest, they may
-  # pick up preview credentials on restart. Refuse by default.
-  if gcloud run services describe "frontend" --project "${PROJECT_ID}" --region "${REGION}" >/dev/null 2>&1; then
-    fail "Refusing to run in a shared project with prod services.\n\nstaging_preview_release.sh creates new versions for shared secrets (SUPABASE_* and MODEL_SERVICE_URL). If prod uses secret:latest, prod may pick up preview credentials.\n\nIf you really want to do this, re-run with: ALLOW_SHARED_SECRET_CHURN=1 ./infra/scripts/staging_preview_release.sh ..."
+  #
+  # If prod services exist in the same GCP project and reference `secret:latest` for
+  # any of the affected secrets, prod may pick up preview credentials on restart/scale.
+  #
+  # If prod services are pinned to a numeric version or an alias (e.g. `secret:prod`),
+  # preview secret churn will not affect prod unless the alias is updated.
+  prod_services=(frontend ingestion-api enrichment-worker model-service)
+  touched_env_vars=(SUPABASE_URL SUPABASE_DATABASE_URL SUPABASE_PUBLISHABLE_KEY SUPABASE_SECRET_KEY MODEL_SERVICE_URL)
+  unsafe_refs=()
+
+  for svc in "${prod_services[@]}"; do
+    if ! gcloud run services describe "${svc}" --project "${PROJECT_ID}" --region "${REGION}" >/dev/null 2>&1; then
+      continue
+    fi
+
+    svc_json="$(gcloud run services describe "${svc}" --project "${PROJECT_ID}" --region "${REGION}" --format=json 2>/dev/null || true)"
+    for env_name in "${touched_env_vars[@]}"; do
+      key="$(printf '%s\n' "${svc_json}" | jq -r --arg n "${env_name}" '.spec.template.spec.containers[0].env[]? | select(.name == $n) | .valueFrom.secretKeyRef.key // empty' | head -n 1)"
+      if [ "${key}" = "latest" ]; then
+        unsafe_refs+=("${svc}:${env_name}=latest")
+      fi
+    done
+  done
+
+  if [ "${#unsafe_refs[@]}" -gt 0 ]; then
+    msg="Refusing to run in a shared project with prod services.\n\n"
+    msg="${msg}staging_preview_release.sh creates new versions for shared secrets (SUPABASE_* and MODEL_SERVICE_URL).\n"
+    msg="${msg}The following prod service env vars reference secret:latest:\n\n"
+    for ref in "${unsafe_refs[@]}"; do
+      msg="${msg}  - ${ref}\n"
+    done
+    msg="${msg}\nFix: pin prod to a version alias like secret:prod (recommended), or re-run with:\n"
+    msg="${msg}  ALLOW_SHARED_SECRET_CHURN=1 ./infra/scripts/staging_preview_release.sh ...\n"
+    fail "${msg}"
   fi
 fi
 

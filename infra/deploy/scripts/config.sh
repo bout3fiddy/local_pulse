@@ -81,7 +81,20 @@ export SITE_URL="${SITE_URL:-https://localpulse.nl}"
 # =============================================================================
 # Secret versioning
 # =============================================================================
-export SECRET_VERSION_DEFAULT="${SECRET_VERSION_DEFAULT:-latest}"
+#
+# IMPORTANT:
+# - Secret Manager "latest" is mutable: creating a new secret version changes what
+#   "latest" points to.
+# - In shared projects (prod + staging), preview workflows may create new secret
+#   versions. If prod services reference "latest", they can pick up preview values
+#   on restart/scale/redeploy.
+# - Prefer an explicit alias for production, e.g. version alias "prod".
+#
+_default_secret_version="latest"
+if [ -z "${DEPLOY_ENVIRONMENT:-}" ] || [ "${DEPLOY_ENVIRONMENT}" = "prod" ]; then
+    _default_secret_version="prod"
+fi
+export SECRET_VERSION_DEFAULT="${SECRET_VERSION_DEFAULT:-${_default_secret_version}}"
 
 # =============================================================================
 # Deploy directory (for shared scripts)

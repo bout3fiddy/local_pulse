@@ -28,6 +28,10 @@ Behavior:
    - public endpoints return 200
    - internal service endpoints return 401/403 unauthenticated
 
+Secret versioning:
+- Production releases default to Secret Manager version alias `prod` (instead of `latest`).
+- Non-prod releases default to `latest` unless overridden.
+
 ## Safer staged release
 
 ```bash
@@ -50,7 +54,9 @@ Notes:
 - `--skip-admin`: exclude admin analytics service.
   - release auto-skips admin when `enable_admin_analytics=false` in environment tfvars.
 - `--image-tag <tag>`: deploy images with a non-`latest` tag.
-- `--secret-version-default <version>`: pin deploy-time secret version default (instead of `latest`).
+- `--secret-version-default <version>`: pin deploy-time secret version default (instead of the environment default).
+  - `prod` is recommended for production (version alias).
+  - one-time setup: `./infra/scripts/ensure_secret_aliases.sh --alias prod`
 - `--service-prefix <prefix>`: deploy prefixed service names (staging style).
 - `--service-account-prefix <prefix>`: override service account prefix if it differs from service prefix.
 
@@ -75,7 +81,7 @@ Use this as the default staging command:
 What it does:
 1. removes `infra/environments/staging/secret_versions.auto.tfvars.json` unless `--keep-preview-overrides` is set,
 2. runs `release.sh --environment staging`,
-3. keeps staging DB secrets on `latest` (shared prod DB credentials),
+3. keeps staging DB secrets on `prod` (shared prod DB credentials; version alias),
 4. sets `MODEL_SERVICE_URL` for staging ingestion via direct env override to the staging model service URL.
 5. writes `infra/generated/staging/staging-release-latest.json` (image tag only).
 
@@ -88,8 +94,9 @@ Use this to create/refresh staging against a non-persistent Supabase branch from
 ```
 
 Safety note:
-- If staging shares a GCP project with prod and prod services use `secret:latest`, this workflow can break prod by creating new `latest` Secret Manager versions.
-- `staging_preview_release.sh` refuses to run in a shared project unless `ALLOW_SHARED_SECRET_CHURN=1` is set.
+- `staging_preview_release.sh` creates new Secret Manager versions for shared secret names.
+  - If prod services reference `secret:latest`, that can break prod by changing what `latest` points to.
+  - If prod services reference an alias like `secret:prod`, preview secret churn will not affect prod unless you update the alias.
 
 What it does:
 1. creates (or reuses) a Supabase preview branch,
@@ -157,3 +164,47 @@ Infra shape is Terraform-owned. These scripts are deprecated and blocked unless 
 - `infra/deploy/scripts/setup-pubsub.sh`
 - `infra/deploy/scripts/setup-service-accounts.sh`
 - `infra/deploy/scripts/admin_domain.sh`
+
+## Rotating secrets (recommended workflow)
+
+This repo avoids `secret:latest` in production by pinning to a Secret Manager version alias (default: `prod`).
+
+When you add a new secret version, **production will not change** until you move the `prod` alias and roll a new
+Cloud Run revision.
+
+Suggested flow:
+
+1. Add a new secret version (example shown; do not paste secrets into shell history):
+
+```bash
+printf '%s' "$NEW_VALUE" | gcloud secrets versions add <SECRET_NAME> \
+  --project <project> \
+  --data-file=-
+```
+
+2. Point a staging alias at the newest ENABLED version:
+
+```bash
+./infra/scripts/ensure_secret_aliases.sh \
+  --project <project> \
+  --alias staging \
+  --secrets "<SECRET_NAME>"
+```
+
+3. Deploy staging with an override for that one secret:
+
+```bash
+SECRET_VERSION_<SECRET_NAME>=staging \
+  ./infra/scripts/staging_release.sh --image-tag "$(git rev-parse --short HEAD)"
+```
+
+4. After verifying staging, promote the alias to prod and deploy prod:
+
+```bash
+./infra/scripts/ensure_secret_aliases.sh \
+  --project <project> \
+  --alias prod \
+  --secrets "<SECRET_NAME>"
+
+./infra/scripts/release.sh --environment prod --no-traffic --promote-latest --smoke
+```

@@ -98,6 +98,18 @@ check_secret_exists() {
     return 1
 }
 
+check_secret_version_exists() {
+    local secret_name="$1"
+    local version
+    version="$(secret_version_for "$secret_name")"
+
+    # gcloud supports both numeric versions and aliases (including "latest").
+    if gcloud secrets versions describe "${version}" --secret="${secret_name}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+        return 0
+    fi
+    return 1
+}
+
 load_secrets_cache() {
     echo "Fetching Secret Manager inventory..."
     secrets_cache="$(gcloud secrets list --project="$PROJECT_ID" --format="value(name)")"
@@ -128,6 +140,7 @@ check_gcloud_auth
 missing_secrets=()
 missing_optional_secrets=()
 missing_service_accounts=()
+missing_secret_versions=()
 secrets_cache_loaded=false
 secrets_cache=""
 
@@ -147,8 +160,12 @@ check_secrets_for_service() {
     local secrets=("$@")
 
     for secret in "${secrets[@]}"; do
+        local version
+        version="$(secret_version_for "$secret")"
         if ! check_secret_exists "$secret"; then
             missing_secrets+=("${secret} (${service})")
+        elif ! check_secret_version_exists "$secret"; then
+            missing_secret_versions+=("${secret}:${version} (${service})")
         fi
     done
 }
@@ -226,6 +243,16 @@ if [ ${#missing_secrets[@]} -gt 0 ]; then
     done
     echo ""
     echo "Add secrets to Secret Manager before deploying."
+    exit 1
+fi
+
+if [ ${#missing_secret_versions[@]} -gt 0 ]; then
+    echo "❌ Missing required secret versions/aliases:"
+    for item in "${missing_secret_versions[@]}"; do
+        echo "  - $item"
+    done
+    echo ""
+    echo "Create the alias/version before deploying (e.g. set Secret Manager version alias 'prod')."
     exit 1
 fi
 

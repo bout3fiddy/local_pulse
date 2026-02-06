@@ -8,11 +8,11 @@ Usage: ./infra/scripts/staging_release.sh [options]
 Deploy staging against shared production Supabase credentials.
 
 This command intentionally removes staging preview-secret pin files so staging
-tracks prod DB secrets (`latest`) while still deploying staging app revisions.
+tracks prod DB secrets (version alias `prod`) while still deploying staging app revisions.
 
 Options:
   --image-tag <tag>             Image tag for staging deploy (default: git short SHA)
-  --secret-version-default <v>  Default secret version for deploy scripts (default: latest)
+  --secret-version-default <v>  Default secret version for deploy scripts (default: prod)
   --no-smoke                    Disable smoke checks
   --no-traffic                  Deploy with --no-traffic
   --promote-latest              Promote latest revision traffic after deploy
@@ -32,7 +32,7 @@ SUMMARY_DIR="${ROOT_DIR}/infra/generated/staging"
 SUMMARY_FILE="${SUMMARY_DIR}/staging-release-latest.json"
 
 IMAGE_TAG="$(git -C "${ROOT_DIR}" rev-parse --short HEAD 2>/dev/null || date +%Y%m%d%H%M%S)"
-SECRET_VERSION_DEFAULT="${SECRET_VERSION_DEFAULT:-latest}"
+SECRET_VERSION_DEFAULT="${SECRET_VERSION_DEFAULT:-prod}"
 RUN_SMOKE=1
 NO_TRAFFIC=0
 PROMOTE_LATEST=0
