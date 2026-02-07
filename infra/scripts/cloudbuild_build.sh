@@ -13,7 +13,6 @@ Services (csv):
 Options:
   --project <id>   GCP project id (default: gcloud config project)
   --region <r>     Artifact Registry region (default: gcloud run/region)
-  --cloudbuild-region <r> Cloud Build region (default: us-central1)
   -h, --help       Show help
 EOF
 }
@@ -22,7 +21,6 @@ IMAGE_TAG=""
 SERVICES=""
 PROJECT_ID="${PROJECT_ID:-}"
 REGION="${REGION:-}"
-CLOUDBUILD_REGION="${CLOUDBUILD_REGION:-us-central1}"
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -40,10 +38,6 @@ while [ $# -gt 0 ]; do
       ;;
     --region)
       REGION="$2"
-      shift 2
-      ;;
-    --cloudbuild-region)
-      CLOUDBUILD_REGION="$2"
       shift 2
       ;;
     -h|--help)
@@ -95,6 +89,5 @@ SUBS="^:^_PROJECT_ID=${PROJECT_ID}:_REGION=${REGION}:_IMAGE_TAG=${IMAGE_TAG}:_SE
 
 gcloud builds submit "${ROOT_DIR}" \
   --project "${PROJECT_ID}" \
-  --region "${CLOUDBUILD_REGION}" \
   --config "${CONFIG}" \
   --substitutions "${SUBS}"
