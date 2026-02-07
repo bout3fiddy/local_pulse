@@ -28,11 +28,11 @@ steps:
         docker buildx build \
           --platform linux/amd64 \
           --label "localpulse.deploy=true" \
-          -t "${REGISTRY}/base:python-3.14" \
+          -t "$$REGISTRY/base:python-3.14" \
           -f infra/deploy/dockerfiles/Dockerfile.base . \
           --push --provenance=false \
-          --cache-from=type=registry,ref="${REGISTRY}/base:buildcache" \
-          --cache-to=type=registry,ref="${REGISTRY}/base:buildcache",mode=max
+          --cache-from=type=registry,ref="$$REGISTRY/base:buildcache" \
+          --cache-to=type=registry,ref="$$REGISTRY/base:buildcache",mode=max
 
   - id: "build-model"
     name: "gcr.io/cloud-builders/docker"
@@ -51,11 +51,11 @@ steps:
         docker buildx build \
           --platform linux/amd64 \
           --label "localpulse.deploy=true" \
-          -t "${REGISTRY}/model-service:${_IMAGE_TAG}" \
+          -t "$$REGISTRY/model-service:${_IMAGE_TAG}" \
           -f infra/deploy/dockerfiles/Dockerfile.model_service . \
           --push --provenance=false \
-          --cache-from=type=registry,ref="${REGISTRY}/model-service:buildcache" \
-          --cache-to=type=registry,ref="${REGISTRY}/model-service:buildcache",mode=max
+          --cache-from=type=registry,ref="$$REGISTRY/model-service:buildcache" \
+          --cache-to=type=registry,ref="$$REGISTRY/model-service:buildcache",mode=max
 
   - id: "build-ingestion"
     name: "gcr.io/cloud-builders/docker"
@@ -70,17 +70,17 @@ steps:
           exit 0
         fi
         REGISTRY="${_REGION}-docker.pkg.dev/${_PROJECT_ID}/localpulse"
-        BASE_IMAGE="${REGISTRY}/base:python-3.14"
+        BASE_IMAGE="$$REGISTRY/base:python-3.14"
         docker buildx create --use --name cbuilder >/dev/null 2>&1 || docker buildx use cbuilder
         docker buildx build \
           --platform linux/amd64 \
           --label "localpulse.deploy=true" \
-          -t "${REGISTRY}/ingestion-api:${_IMAGE_TAG}" \
+          -t "$$REGISTRY/ingestion-api:${_IMAGE_TAG}" \
           -f infra/deploy/dockerfiles/Dockerfile.ingestion . \
-          --build-arg BASE_IMAGE="${BASE_IMAGE}" \
+          --build-arg BASE_IMAGE="$$BASE_IMAGE" \
           --push --provenance=false \
-          --cache-from=type=registry,ref="${REGISTRY}/ingestion-api:buildcache" \
-          --cache-to=type=registry,ref="${REGISTRY}/ingestion-api:buildcache",mode=max
+          --cache-from=type=registry,ref="$$REGISTRY/ingestion-api:buildcache" \
+          --cache-to=type=registry,ref="$$REGISTRY/ingestion-api:buildcache",mode=max
 
   - id: "build-enrichment"
     name: "gcr.io/cloud-builders/docker"
@@ -95,17 +95,17 @@ steps:
           exit 0
         fi
         REGISTRY="${_REGION}-docker.pkg.dev/${_PROJECT_ID}/localpulse"
-        BASE_IMAGE="${REGISTRY}/base:python-3.14"
+        BASE_IMAGE="$$REGISTRY/base:python-3.14"
         docker buildx create --use --name cbuilder >/dev/null 2>&1 || docker buildx use cbuilder
         docker buildx build \
           --platform linux/amd64 \
           --label "localpulse.deploy=true" \
-          -t "${REGISTRY}/enrichment-worker:${_IMAGE_TAG}" \
+          -t "$$REGISTRY/enrichment-worker:${_IMAGE_TAG}" \
           -f infra/deploy/dockerfiles/Dockerfile.enrichment . \
-          --build-arg BASE_IMAGE="${BASE_IMAGE}" \
+          --build-arg BASE_IMAGE="$$BASE_IMAGE" \
           --push --provenance=false \
-          --cache-from=type=registry,ref="${REGISTRY}/enrichment-worker:buildcache" \
-          --cache-to=type=registry,ref="${REGISTRY}/enrichment-worker:buildcache",mode=max
+          --cache-from=type=registry,ref="$$REGISTRY/enrichment-worker:buildcache" \
+          --cache-to=type=registry,ref="$$REGISTRY/enrichment-worker:buildcache",mode=max
 
   - id: "build-frontend"
     name: "gcr.io/cloud-builders/docker"
@@ -120,17 +120,17 @@ steps:
           exit 0
         fi
         REGISTRY="${_REGION}-docker.pkg.dev/${_PROJECT_ID}/localpulse"
-        BASE_IMAGE="${REGISTRY}/base:python-3.14"
+        BASE_IMAGE="$$REGISTRY/base:python-3.14"
         docker buildx create --use --name cbuilder >/dev/null 2>&1 || docker buildx use cbuilder
         docker buildx build \
           --platform linux/amd64 \
           --label "localpulse.deploy=true" \
-          -t "${REGISTRY}/frontend:${_IMAGE_TAG}" \
+          -t "$$REGISTRY/frontend:${_IMAGE_TAG}" \
           -f infra/deploy/dockerfiles/Dockerfile.frontend . \
-          --build-arg BASE_IMAGE="${BASE_IMAGE}" \
+          --build-arg BASE_IMAGE="$$BASE_IMAGE" \
           --push --provenance=false \
-          --cache-from=type=registry,ref="${REGISTRY}/frontend:buildcache" \
-          --cache-to=type=registry,ref="${REGISTRY}/frontend:buildcache",mode=max
+          --cache-from=type=registry,ref="$$REGISTRY/frontend:buildcache" \
+          --cache-to=type=registry,ref="$$REGISTRY/frontend:buildcache",mode=max
 
   - id: "build-admin"
     name: "gcr.io/cloud-builders/docker"
@@ -145,14 +145,14 @@ steps:
           exit 0
         fi
         REGISTRY="${_REGION}-docker.pkg.dev/${_PROJECT_ID}/localpulse"
-        BASE_IMAGE="${REGISTRY}/base:python-3.14"
+        BASE_IMAGE="$$REGISTRY/base:python-3.14"
         docker buildx create --use --name cbuilder >/dev/null 2>&1 || docker buildx use cbuilder
         docker buildx build \
           --platform linux/amd64 \
           --label "localpulse.deploy=true" \
-          -t "${REGISTRY}/admin-analytics:${_IMAGE_TAG}" \
+          -t "$$REGISTRY/admin-analytics:${_IMAGE_TAG}" \
           -f infra/deploy/dockerfiles/Dockerfile.admin_analytics . \
-          --build-arg BASE_IMAGE="${BASE_IMAGE}" \
+          --build-arg BASE_IMAGE="$$BASE_IMAGE" \
           --push --provenance=false \
-          --cache-from=type=registry,ref="${REGISTRY}/admin-analytics:buildcache" \
-          --cache-to=type=registry,ref="${REGISTRY}/admin-analytics:buildcache",mode=max
+          --cache-from=type=registry,ref="$$REGISTRY/admin-analytics:buildcache" \
+          --cache-to=type=registry,ref="$$REGISTRY/admin-analytics:buildcache",mode=max
