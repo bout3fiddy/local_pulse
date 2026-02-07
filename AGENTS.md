@@ -3,10 +3,14 @@
 ## Repo overview
 
 - Local Pulse is an event poster ingestion/analysis platform; core services live in `apps/ingestion`, `apps/model_service`, `apps/enrichment`, and the user-facing app in `apps/frontend`.
+- Release flow (`infra/scripts/release.sh`) runs Terraform, preflight, then deploys model-service → enrichment → ingestion → frontend (admin optional) and each deploy script builds + pushes images before `gcloud run deploy`; only model-service uses buildx registry cache today.
+- Cloud Build image builds use `infra/scripts/cloudbuild_build.sh` + `infra/deploy/cloudbuild.yaml` and require explicit `_PROJECT_ID` / `_REGION` substitutions (fail-fast; no prod defaults).
 - Model service dependencies are also declared in `apps/model_service/requirements.txt` (separate from `pyproject.toml` / `uv.lock`).
+- Model service runtime imports `apps/shared` settings/fastapi_app/image_validator/database, so its dependency set spans FastAPI/Pydantic settings, dotenv + GCP Secret Manager, asyncpg/pgvector, Sentry, and Pillow/numpy/torch/torchvision.
 - README documents the pipeline flow (ingestion -> model_service -> enrichment -> frontend) and that the frontend pairs a FastAPI JSON API with a SolidJS SPA.
 - All observed issues from coding agent are located at docs/observed-coding-agent-issues.md. Use that doc to avoid repeating behaviours and issues.
 - Stage 0 input assembly runs through the pi-agent toolchain (runtime tools + CLI) rather than a deterministic service.
+- PI runtime defaults are set in `apps/agent/settings.py` (Python) and `apps/agent/runtime/src/runner.ts` (Node); update `PI_MODEL`/`PI_THINKING_LEVEL` via env, or change these defaults and rebuild `apps/agent/runtime` (`bun run build`).
 - Instagram extension metadata includes `location_name` parsed from the `/locations/` link text in `apps/agent/extension/src/content-script.ts` and is sent as part of the agentic ingest metadata payload.
 - Instagram content script styles (including overlay/action button styling) live in `apps/agent/extension/overlay.css` and are loaded via `apps/agent/extension/manifest.json`.
 - Current agentic ingest runs the pi-agent orchestrator for the full Prepare flow and emits a prepared bundle via `emit_prepared_bundle` (no legacy pre-input-only path).
@@ -160,6 +164,7 @@ Key behaviors:
 - pre-commit is no longer used in this repo. Use `prek` with the existing `.pre-commit-config.yaml`.
 - Install hooks with `uv run prek install -f` (especially if pre-commit hooks were installed previously).
 - Run hooks with `uv run prek run --all-files` or `uv run prek run --files <paths>`.
+- `.pre-commit-config.yaml` pre-commit stage currently runs `ruff`/`ruff-format`, `vulture` (full `apps/` scan), frontend `tsc` (full `apps/frontend` typecheck), `eslint`, `prettier`, `stylelint`, `lint:tokens`, `lint:ui`, `bandit`, `zizmor`, and standard `pre-commit-hooks`; dependency audits (`pip-audit`, `bun audit`) run only on `pre-push`.
 - If `uv run` cannot write `.venv-container` due to permissions, set `UV_PROJECT_ENVIRONMENT=.venv`.
 
 ## Python tooling
@@ -181,11 +186,19 @@ Key behaviors:
 
 ## Admin analytics deploy
 
-- Admin analytics Cloud Run deploy is via `deploy/scripts/admin_analytics.sh` (preflight: `./deploy/scripts/preflight.sh --admin-analytics`) and requires Secret Manager entries plus Sentry/GA4/Billing env vars.
+- Admin analytics is intentionally disabled in default staging (`enable_admin_analytics=false`) and should not be deployed unless explicitly requested.
+  - Script (if needed): `infra/deploy/scripts/admin_analytics.sh`.
 
 ## Deploy layout
 
-- Deployment assets are grouped under `deploy/`: scripts in `deploy/scripts/`, Dockerfiles in `deploy/dockerfiles/`, and guides in `deploy/guides/`.
+- Deploy docs: `infra/README.md` and `infra/docs/`.
+- Terraform: `./infra/scripts/tf.sh <prod|staging> init|plan|apply` (and `destroy` to tear down ephemeral staging).
+- Release (canonical): `./infra/scripts/release.sh --environment <prod|staging>`.
+- Staging release (default, shared prod DB): `./infra/scripts/staging_release.sh --image-tag "$(git rev-parse --short HEAD)"`.
+- Optional: preview-branch staging (isolated Supabase branch): `./infra/scripts/staging_preview_release.sh --image-tag "$(git rev-parse --short HEAD)"` (details in `infra/docs/release.md`).
+- Promote to prod + tear down staging: `./infra/scripts/promote_preview_release.sh`.
+- Runtime config discovery (bootstrap tfvars): `./infra/scripts/export_runtime_config.sh --environment <env>`.
+- Per-service deploy scripts: `infra/deploy/scripts/*.sh` (targeted deploys/hotfixes).
 
 ## Docs
 
@@ -229,6 +242,7 @@ Key behaviors:
 - Agentic input artifacts (`search_candidates.json`, `agentic_trace.json`, `inputs.json`) are produced by the pi-agent toolchain and written under `.agentic_runs/<run_id>/`.
 - Agentic scraping uses Exa contents when available and a structured fallback with a local semaphore of 5 (`apps/agent/pipeline/scrape_websites.py`).
 - Agentic prepare (`apps/agent/pipeline/prepared_bundle.py`) now overlaps user-URL scraping with vision using a short timeout, then uses a context hint when scrape is slow.
+- Agentic Apply/Ingest enforces the same per-user poster upload quota as ingestion (`MAX_POSTERS_PER_USER`) for non-admin users (see `apps/agent/api/routes.py:_enforce_agentic_upload_quota`).
 - `apps/agent/pipeline/context_builder.py` maps extension metadata into SearchContext for agentic runs.
 - `python -m apps.agent.cli aggregate-run-metrics --date YYYY-MM-DD` writes daily run metrics summaries to `docs/agent_metrics/`.
 - Agentic run artifacts may include `invalid_urls.json` and `input_url_validation_failed` events when input URL validation drops unsafe URLs.
@@ -236,6 +250,7 @@ Key behaviors:
 - Agent `/api/agentic/ingest` now runs the agentic prepare/apply pipeline directly (no static ingestion/enrichment), auto-creates drafts via the frontend `/api/drafts` API when `draft_id` is missing, and updates draft status/metadata after apply.
 - `/api/agentic/ingest` (apps/agent/api/routes.py) now runs the orchestrator prompt to produce a prepared bundle, then applies it; `/api/agentic/prepare` + `/api/agentic/apply` expose the split flow, and the extension background posts to `/api/agentic/ingest` when ingestMode=agentic (default/enforced in sidepanel), so there is no UI toggle for manual apply yet.
 - Agent rate limits are enforced in-memory per user (`ingest_rate_limit_per_minute`, `status_rate_limit_per_minute`) via `apps/agent/api/rate_limiter.py`.
+- Agent service enables CORS via `create_app(..., enable_cors=True)` and currently inherits shared defaults `allow_origins=["*"]` + `allow_credentials=True` from `apps/shared/fastapi_app.py`; tighten origins explicitly for production.
 - Chrome extension MVP lives in `apps/agent/extension/` (manifest + background/content/popup/options) and uses `/?upload=1&draftId=` deep-links to open the upload modal for review.
 - Extension popup/options UI is now SolidJS + Vite; build output lives in `apps/agent/extension/dist` and the manifest points there (`apps/agent/extension/vite.config.ts`).
 - Extension options include a dev-only DOM snapshot logging toggle; content script stores redacted HTML snapshots in `chrome.storage.local` for selector debugging.
@@ -271,7 +286,9 @@ Key behaviors:
 - Pi agent runtime (`apps/agent/runtime/src/runner.ts`) does not set a `sessionId` on the pi-agent-core `Agent`; session IDs are only captured from pi events into `.agentic_runs/<run_id>/session.json` and stored on the run registry.
 - Pi agent STATUS log lines are written to `.agentic_runs/<run_id>/pi_log.jsonl` and also appended as `agent_log_line` entries in `pi_events.jsonl`.
 - Agent runtime caches the most recent `build_search_plan` context and falls back to it for `rank_candidates_batch` when the tool call omits `context`.
-- `scripts/local/start_extension.sh` starts the agent API and streams prettified pi logs from `.agentic_runs/*/pi_events.jsonl` using `scripts/local/stream_pi_logs.py`.
+- `scripts/local/start_extension.sh` no longer exists; local extension development is integrated into `scripts/local/start.sh` (includes extension build/watch + starts the agent API).
+- `scripts/local/extension_prod.sh` is the prod-bridge script: it sources root `.env`, maps `SUPABASE_*_PROD` values onto canonical `SUPABASE_*` env vars (plus `DATABASE_URL` alias), and defaults `AUTH_BYPASS=false`, `LOCAL_MODE=false`, and `ALLOW_LOCAL_URLS=false`.
+- `scripts/local/extension_prod.sh` is the local-only extension bridge for prod data: it maps `*_PROD` Supabase/SITE_URL vars, forces non-bypass auth flags, starts a local model service (`127.0.0.1:8082` by default), then starts the local agent API (`127.0.0.1:8003` by default).
 - Agentic vision tool lives in `apps/agent/pipeline/vision_tool.py` and calls OpenRouter or OpenAI depending on `PI_PROVIDER`, using the same `pi_model` and shared prompt template copied into `apps/agent/prompts/vision_prompt*.py`.
 - Agentic prepare pipeline (`apps/agent/pipeline/prepared_bundle.py`) uses `PiTextClient` + `run_vision_analysis` (PI_PROVIDER/PI_MODEL) for vision, compiler/verifier prompts, and LLM scrape synthesis (OpenRouter only if PI_PROVIDER=openrouter).
 - Agentic vision integration test (`tests/agent/test_vision_tool_integration.py`) is gated by `RUN_AGENTIC_VISION_INTEGRATION=1` and `OPENROUTER_LOCAL_AGENT_KEY` (skips otherwise).
@@ -279,6 +296,14 @@ Key behaviors:
 - Agent vision prompt/template helpers now re-export the static pipeline prompt builders (`apps/pipeline/enrichment/prompts`) to prevent drift.
 - Agent enrichment defaults include Spotify/SoundCloud when credentials exist; pass an allowlist to restrict providers.
 - Extension scripts now live in `apps/agent/extension/src` (TypeScript) and are built to `apps/agent/extension/dist`; the default popup UI is `dist/ui/options.html` (also used for the options page).
+- Production deploy tooling does not yet include an agent service target (`infra/deploy/scripts/gcp.sh` and `infra/deploy/scripts/preflight.sh` only cover frontend/ingestion/enrichment/model/admin), and extension defaults still point to local URLs (`http://localhost:8003`, `http://localhost:3000`) in `apps/agent/extension/src/shared.ts` and `apps/agent/extension/ui/lib/settings.ts`.
+- Ingestion API registers both `/api/v1/*` and `/ingestion/api/v1/*` when `INGESTION_PATH_PREFIX` is set (default `/ingestion` in shared settings), so the LB `/ingestion/*` route does not require path rewrite for current builds.
+- Deploy scripts push `:latest` images and reference secret version `latest`, while Cloud Run revisions resolve immutable image digests (`gcloud run revisions list`); use revision-level rollback/pinning for safe recoveries.
+- Deploy/release scripts support service-scoped releases via `--services`, Cloud Build parallel image builds via `--build-cloudbuild`, and no-rebuild promotion via `--skip-build` (promote reuses the same image tag).
+- Infra operator docs live under `infra/docs/` (tracked even though root `docs/` is gitignored); runbooks/checklists are under `infra/docs/guides/` and historical notes under `infra/docs/archive/`.
+- Cloud Build submit uses a custom service account; `gcloud builds submit --service-account` expects a fully-qualified SA resource name (`projects/<id>/serviceAccounts/<email>`) and Cloud Build YAML must specify `options.logging: CLOUD_LOGGING_ONLY` (or equivalent) when using a custom SA.
+- For fresh/replace-heavy staging Terraform applies, release pins Cloud Run images via `infra/environments/staging/service_images.auto.tfvars.json` to avoid relying on `:latest` (and staging sets `enable_artifact_registry=false` to avoid fighting over a shared Artifact Registry repo).
+- Cloud Run prod/staging services are currently in `europe-west1`; inspect secret env refs with `gcloud run services describe <service> --region=europe-west1 --format=json | jq` (staging uses pinned secret versions for some `SUPABASE_*` and `MODEL_SERVICE_URL`).
 - Instagram-specific extension logic now lives under `apps/agent/extension/src/sites/instagram` (metadata extraction + media helpers).
 - Extension UI primitives (Button/IconButton + Heroicons) live in `apps/agent/extension/ui/components`, with panel styling in `apps/agent/extension/ui/styles.css`.
 - Agent runtime TypeScript is bundled via `bun run build` to `apps/agent/runtime/dist/runner.js` (default `PI_AGENT_SCRIPT`).

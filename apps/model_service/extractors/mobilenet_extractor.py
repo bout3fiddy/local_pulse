@@ -164,6 +164,10 @@ class MobileNetExtractor:
             model_name=self.model_name,
         )
 
+    def warmup(self) -> None:
+        """Load model weights eagerly to avoid first-request cold latency."""
+        self._loader.load()
+
     @staticmethod
     def compute_similarity(embedding1: np.ndarray, embedding2: np.ndarray) -> float:
         return float(np.dot(embedding1, embedding2))

@@ -235,6 +235,7 @@ Query guidance
 - Event page: "{event_title} {venue} {city} {date}"
 - Ticketing page: "{event_title} tickets {venue} {city}"
 - Entity sources: "{artist} official site" or "{venue} official site"
+- If the page metadata or poster/caption text mentions that tickets are hosted on a named platform but no URL is provided (e.g., "Tickets via <platform>" / "Link in bio"), include that platform name in your ticketing searches (e.g., "{event_title} {platform} tickets {venue} {city}").
 - Prefer terms from the poster/context; avoid adding language-specific fillers unless they appear in inputs.
 
 Example tool calls (good)

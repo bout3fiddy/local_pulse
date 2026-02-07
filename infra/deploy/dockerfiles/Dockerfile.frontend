@@ -1,0 +1,56 @@
+# Frontend Service - FastAPI + SolidJS SPA
+#
+# This Dockerfile builds the SPA assets inside the container build so Cloud Build
+# can build/push without requiring local Bun builds.
+
+ARG BASE_IMAGE=gcr.io/localpulse-469114/base:python-3.14
+
+# ====================================================================================
+# STAGE 1: Frontend assets (Bun)
+# ====================================================================================
+FROM oven/bun:1.1.38 AS ui_builder
+
+WORKDIR /app/apps/frontend
+
+COPY apps/frontend/package.json apps/frontend/bun.lock ./
+RUN bun install --frozen-lockfile
+
+COPY apps/frontend/ ./
+RUN bun run build
+
+# ====================================================================================
+# STAGE 2: Runtime (Python)
+# ====================================================================================
+FROM ${BASE_IMAGE}
+
+# Build deps required for supabase/storage3 (pyroaring) on Python 3.14.
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    gcc \
+    g++ \
+    libc6-dev \
+    && rm -rf /var/lib/apt/lists/*
+USER appuser
+
+# Install frontend-specific Python dependencies
+# (base already has fastapi, uvicorn, asyncpg, sentry-sdk, etc.)
+COPY apps/frontend/requirements.txt ./requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Copy application code (selective - only what frontend needs)
+COPY apps/__init__.py ./apps/__init__.py
+COPY apps/shared/ ./apps/shared/
+COPY apps/pipeline/ ./apps/pipeline/
+COPY apps/integrations/ ./apps/integrations/
+
+COPY apps/frontend/ ./apps/frontend/
+COPY --from=ui_builder /app/apps/frontend/dist ./apps/frontend/dist
+
+# Ensure correct ownership (base image creates appuser)
+USER root
+RUN chown -R appuser:appuser /app
+USER appuser
+
+EXPOSE 8080
+
+CMD ["python", "-m", "uvicorn", "apps.frontend.main:app", "--host", "0.0.0.0", "--port", "8080", "--proxy-headers", "--forwarded-allow-ips", "*"]

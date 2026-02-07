@@ -2,8 +2,8 @@
 # Heavy ML processing with MobileNetV3 Large (embeddings)
 
 # Core Python packages
-numpy>=1.24.3,<2.0.0
-pillow>=10.0.0,<11.0.0
+numpy>=1.24.3
+pillow>=10.0.0
 python-dotenv>=1.0.0,<2.0.0
 
 # FastAPI and web server
@@ -17,8 +17,13 @@ google-cloud-secret-manager>=2.16.0,<3.0.0
 protobuf>=6.33.5
 
 # Machine Learning - MobileNetV3 Large for embeddings
-torch==2.6.0
-torchvision==0.21.0
+# Linux deploys use CPU-only wheels to avoid CUDA bloat.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.10.0+cpu; platform_system == "Linux"
+torchvision==0.25.0+cpu; platform_system == "Linux"
+# Keep non-Linux installs aligned for local tooling that may use this file directly.
+torch==2.10.0; platform_system != "Linux"
+torchvision==0.25.0; platform_system != "Linux"
 
 # Database (PostgreSQL async driver + pgvector)
 asyncpg>=0.30.0,<1.0.0

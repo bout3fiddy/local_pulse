@@ -374,6 +374,13 @@ async function getAccessToken(): Promise<string | null> {
   if (!auth || !auth.accessToken) {
     return null;
   }
+  // Supabase access tokens are JWTs (3 dot-separated segments). If we ever capture a bypass token
+  // or other placeholder string, clear it so requests fail fast with a clear re-auth prompt.
+  if (String(auth.accessToken).split('.').length !== 3) {
+    await clearAuthState();
+    await setAuthWarning('Stored auth token is invalid. Use "Connect" to sign in again.');
+    return null;
+  }
   if (auth.expiresAt && auth.expiresAt - 60 < nowSeconds()) {
     return null;
   }

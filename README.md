@@ -278,97 +278,161 @@ python scripts/validate_setup.py
 
 - Docker installed and running
 - Google Cloud SDK authenticated
-- Access to `localpulse-469114` project
+- Access to target GCP project (prod or staging)
+- Terraform state configured for environment in `infra/environments/<env>/backend.hcl`
 
-### Deploy Ingestion Service
+### Deployment Model (DevEx)
 
-The ingestion API handles poster deduplication and storage. It also triggers the enrichment worker via HTTP.
+- `infra/scripts/` is the operator entrypoint layer:
+  - `infra/scripts/tf.sh` for Terraform (`init/plan/apply/output`)
+  - `infra/scripts/release.sh` for end-to-end release orchestration
+  - `infra/scripts/export_runtime_config.sh` for runtime config discovery
+- `infra/deploy/scripts/` is the runtime deployment implementation layer:
+  - build/push/deploy for specific services (`frontend.sh`, `ingestion.sh`, etc.)
+  - multi-service wrapper (`gcp.sh`) and preflight checks (`preflight.sh`)
+- In short: Terraform defines platform shape; deploy scripts roll out revisions.
 
-#### Deploy
+### Recommended CLI Flow (Terraform + Release)
 
-```bash
-# Build and deploy
-bash deploy/scripts/ingestion.sh
-```
-
-This configures:
-
-- **ENRICHMENT_WORKER_URL**: For automatic enrichment triggering
-- **GCS_BUCKET_NAME**: Cloud Storage bucket for poster images
-- **DATABASE_URL**: From Secret Manager
-
-#### Verify Deployment
+Use the infra wrapper scripts as the primary operator interface:
 
 ```bash
-# Check health
-curl https://ingestion-api-940133235587.europe-west1.run.app/api/v1/health | jq .
+# 1) Validate infrastructure config
+./infra/scripts/tf.sh prod plan
 
-# Expected output:
-# {
-#   "status": "healthy",
-#   "database_connected": true
-# }
+# 2) Run release flow (Terraform apply + deploy)
+./infra/scripts/release.sh --environment prod
 ```
 
-#### Test
+For staged rollout (recommended):
 
 ```bash
-# Send a test image via API
-curl -X POST https://ingestion-api-940133235587.europe-west1.run.app/api/v1/ingest \
-  -F "file=@images/sample_poster.jpg"
-
-# Expected output:
-# {
-#   "accepted": true,
-#   "is_event_poster": true,
-#   "poster_id": "uuid-here",
-#   "processing_time": 5.2
-# }
+./infra/scripts/release.sh \
+  --environment prod \
+  --no-traffic \
+  --promote-latest
 ```
 
-**How It Works:**
+More detailed operator docs live in:
+- `infra/README.md`
+- `infra/docs/release.md`
+- `infra/docs/guides/`
 
-1. Receives image upload (multipart/form-data)
-2. Saves to temporary file
-3. **Step 1**: Extracts SSCD embedding for deduplication
-4. **Step 2**: Checks for visual duplicates in database (95%+ similarity)
-5. **Step 3**: Stores poster in Cloud Storage
-6. **Step 4**: Saves metadata + embedding to database (status: pending_enrichment)
-7. **Step 5**: **Triggers enrichment worker**
-   - **Production**: Publishes to Pub/Sub topic `poster-enrichment`
-   - **Local Mode**: Calls enrichment worker directly via HTTP POST
-8. Returns acceptance status
+### Typical Workflows
 
-**Automatic Enrichment Trigger:**
-
-- **Production**: Uses Cloud Pub/Sub for async message delivery
-- **Local Mode**: Uses HTTP POST to enrichment worker endpoint
-- Fire-and-forget (doesn't wait for enrichment to complete)
-- Returns response to user immediately
-
-Service URL: `https://ingestion-api-940133235587.europe-west1.run.app`
-
-### Deploy Enrichment Worker
+#### Full release (all services + Terraform)
 
 ```bash
-# Build and deploy
-bash deploy/scripts/enrichment.sh
+./infra/scripts/release.sh \
+  --environment prod \
+  --image-tag "$(git rev-parse --short HEAD)" \
+  --secret-version-default prod \
+  --no-traffic \
+  --promote-latest
 ```
 
-Service URL: `https://enrichment-worker-940133235587.europe-west1.run.app`
-
-### Deploy All Services
-
-Deploy frontend, ingestion, enrichment, and model service in one command:
+#### App-only release (skip Terraform)
 
 ```bash
-bash deploy/scripts/gcp.sh --all
+./infra/scripts/release.sh \
+  --environment prod \
+  --skip-terraform \
+  --image-tag "$(git rev-parse --short HEAD)"
 ```
 
-This script:
-- Runs preflight checks for selected services
-- Deploys each service sequentially
-- Exits with an error code if any deploy fails
+If service accounts are prefixed differently from service names, add:
+
+```bash
+./infra/scripts/release.sh --environment staging --service-prefix staging- --service-account-prefix staging-
+```
+
+Current repo staging defaults already set `service_name_prefix = "staging-"`, `service_account_prefix = "staging-"`, and `enable_admin_analytics = false` in `infra/environments/staging/terraform.tfvars`.
+
+For the default staging flow (shared prod DB), use:
+
+```bash
+./infra/scripts/staging_release.sh --image-tag "$(git rev-parse --short HEAD)"
+```
+
+For non-persistent Supabase-backed staging, use:
+
+```bash
+./infra/scripts/staging_preview_release.sh --image-tag "$(git rev-parse --short HEAD)"
+```
+
+This script creates/reuses a Supabase preview branch, runs `supabase db push`, pins staging secret versions, applies Terraform, and deploys staging services.
+
+After staging sign-off, promote the same image tag to prod (no rebuild) and tear staging down:
+
+```bash
+./infra/scripts/promote_preview_release.sh
+```
+
+#### Frontend-only release
+
+```bash
+PROJECT_ID=<project> REGION=<region> IMAGE_TAG="$(git rev-parse --short HEAD)" CLOUD_RUN_NO_TRAFFIC=1 \
+  ./infra/deploy/scripts/frontend.sh
+
+gcloud run services update-traffic frontend \
+  --project <project> \
+  --region <region> \
+  --to-latest
+```
+
+If needed, rollback frontend by routing traffic back to a previous revision:
+
+```bash
+gcloud run services update-traffic frontend \
+  --project <project> \
+  --region <region> \
+  --to-revisions <previous-revision>=100
+```
+
+### Variable Discovery From Live Services
+
+To bootstrap Terraform variables from currently deployed Cloud Run services:
+
+```bash
+./infra/scripts/export_runtime_config.sh --environment prod
+```
+
+Generated files:
+- `infra/generated/prod/runtime-config.json`
+- `infra/generated/prod/terraform.discovered.auto.tfvars.json`
+
+### Variables and Secrets
+
+- Non-secret config is stored in `infra/environments/<env>/terraform.tfvars`.
+- Secret payloads are stored in Google Secret Manager.
+- Terraform manages secret references and IAM access, not secret payload values.
+- Use discovered output as a starting point, then copy reviewed values into `terraform.tfvars`.
+
+### First-Time Environment Setup (Manual)
+
+1. Create `infra/environments/<env>/backend.hcl` from `backend.hcl.example`.
+2. For environments without committed vars, create `terraform.tfvars` from `terraform.tfvars.example` and populate project/domain/service naming values.
+3. For staging in this repo, start from committed `infra/environments/staging/terraform.tfvars` and adjust as needed.
+4. Ensure required secret payloads exist in Secret Manager for that environment.
+5. Run `./infra/scripts/tf.sh <env> init`, `plan`, and `apply`.
+6. Run DB migrations before app rollout.
+
+### Per-Service Deploy Scripts
+
+Per-service scripts live in `infra/deploy/scripts/` and are used by `infra/scripts/release.sh`.
+Examples:
+
+```bash
+bash infra/deploy/scripts/ingestion.sh
+bash infra/deploy/scripts/enrichment.sh
+bash infra/deploy/scripts/gcp.sh --all
+```
+
+Terraform-owned infra mutation scripts are legacy-only and guarded (require `ALLOW_IMPERATIVE_INFRA=1`):
+- `infra/deploy/scripts/create-lb.sh`
+- `infra/deploy/scripts/setup-pubsub.sh`
+- `infra/deploy/scripts/setup-service-accounts.sh`
+- `infra/deploy/scripts/admin_domain.sh`
 
 ### Security
 
@@ -593,23 +657,17 @@ local_pulse/
 │       ├── html_sanitizer.py   # Security utilities
 │       └── sentry_config.py    # Error tracking configuration
 │
-├── deploy/                     # Docker and deployment assets
-│   ├── dockerfiles/            # Service Dockerfiles
-│   │   ├── Dockerfile.base
-│   │   ├── Dockerfile.frontend
-│   │   ├── Dockerfile.ingestion
-│   │   ├── Dockerfile.enrichment
-│   │   ├── Dockerfile.model_service
-│   │   └── Dockerfile.admin_analytics
-│   ├── scripts/                # Deployment scripts
-│   │   ├── base.sh
-│   │   ├── gcp.sh
-│   │   ├── frontend.sh
-│   │   ├── ingestion.sh
-│   │   ├── enrichment.sh
-│   │   ├── model_service.sh
-│   │   └── admin_analytics.sh
-│   └── guides/                 # Deployment guides
+├── infra/                      # Terraform + deployment assets
+│   ├── environments/           # Env roots (prod/staging)
+│   ├── modules/                # Terraform reusable modules
+│   ├── stacks/                 # App composition stack
+│   ├── scripts/                # Infra/release orchestration scripts
+│   ├── deploy/                 # Runtime deployment implementation
+│   │   ├── dockerfiles/        # Service Dockerfiles
+│   │   ├── scripts/            # Deployment scripts
+│   └── docs/                   # Infra documentation + runbooks
+│       ├── guides/             # Operator guides and checklists
+│       └── archive/            # Historical notes kept for reference
 │
 ├── migrations/                 # Database schema migrations
 ├── scripts/                    # Utility scripts

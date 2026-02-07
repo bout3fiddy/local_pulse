@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from apps.agent.search.models import SearchContext
 
 
@@ -97,6 +99,18 @@ def build_ticketing_queries(context: SearchContext) -> list[str]:
         _build_query([context.event_name, context.city, "tickets"]),
         _build_query([context.event_name, "tickets"]),
     ]
+
+    # If the caption explicitly mentions a ticketing platform but doesn't include a URL
+    # ("Link in bio"), bias search toward that platform name.
+    for hint in _extract_ticketing_platform_hints(context.instagram_caption):
+        queries.extend(
+            [
+                _build_query([context.event_name, context.venue_name, context.city, hint]),
+                _build_query([context.event_name, context.city, hint]),
+                _build_query([context.event_name, hint]),
+            ]
+        )
+
     if not context.event_name and context.artists:
         variants = _name_variants(context.artists[0])
         artist_seed = variants[0] if variants else context.artists[0]
@@ -120,6 +134,43 @@ def build_entity_queries(context: SearchContext) -> list[str]:
             queries.append(_build_query([variant, "official site"]))
             queries.append(_build_query([variant, "website"]))
     return _unique_queries(queries)
+
+
+_TICKETING_HINT_PATTERN = re.compile(
+    r"(?:\btickets?\b|🎟️?)\s*(?:\bvia\b|\bon\b|\bat\b)\s+([^\n\r.!?]+)",
+    re.IGNORECASE,
+)
+_MAX_TICKETING_PLATFORM_HINTS = 2
+
+
+def _extract_ticketing_platform_hints(caption: str | None) -> list[str]:
+    if not caption:
+        return []
+    hints: list[str] = []
+    for match in _TICKETING_HINT_PATTERN.finditer(caption):
+        raw = match.group(1).strip()
+        if not raw:
+            continue
+        # Stop at common separators or "link in bio" style trailing text.
+        for token in (" – ", " - ", " — ", "|", "(", "[", "{", "\n"):
+            if token in raw:
+                raw = raw.split(token, 1)[0].strip()
+        cleaned = raw.strip(" :;,.!?\t\r\n")
+        lowered = cleaned.lower()
+        if not cleaned:
+            continue
+        if "link in bio" in lowered:
+            cleaned = cleaned.split("link in bio", 1)[0].strip(" :;,.!?\t\r\n")
+        if not cleaned:
+            continue
+        key = cleaned.lower()
+        if key in {"bio", "link"}:
+            continue
+        if key not in {h.lower() for h in hints}:
+            hints.append(cleaned)
+        if len(hints) >= _MAX_TICKETING_PLATFORM_HINTS:
+            break
+    return hints
 
 
 __all__ = [

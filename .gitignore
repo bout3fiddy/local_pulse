@@ -178,6 +178,8 @@ debug_*.py
 
 # Design & Documentation
 docs/
+!infra/docs/
+!infra/docs/**
 
 # Task tracking
 .todo

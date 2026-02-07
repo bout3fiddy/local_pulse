@@ -30,6 +30,15 @@ function extractPostUrl(article: HTMLElement): string | null {
     const normalized = normalizePostUrl(link.href);
     if (normalized) return normalized;
   }
+  // Fallback: some Instagram layouts don't include a /p/ link inside the <article>.
+  // When we're on a post permalink page, window.location is the best source of truth.
+  try {
+    const href = typeof window !== 'undefined' ? window.location?.href : null;
+    const normalized = normalizePostUrl(href);
+    if (normalized) return normalized;
+  } catch {
+    // Ignore location access failures.
+  }
   return null;
 }
 

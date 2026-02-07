@@ -34,12 +34,14 @@ describe('supabase client', () => {
       supabase_url: 'https://supabase.test',
       supabase_anon_key: 'anon-key',
     });
-    goTrueClientMock.mockImplementation(() => ({
+    goTrueClientMock.mockImplementation(function () {
+      return {
       id: 'auth-client',
       initialize: vi.fn().mockResolvedValue({ error: null }),
       getSession: vi.fn().mockResolvedValue({ data: { session: null }, error: null }),
       setSession: vi.fn().mockResolvedValue({ data: { session: null, user: null }, error: null }),
-    }));
+      };
+    });
 
     const { initSupabase, getSupabase } = await loadSupabaseModule();
 
@@ -85,12 +87,14 @@ describe('supabase client', () => {
     const getSession = vi.fn().mockResolvedValue({ data: { session: null }, error: null });
     const setSession = vi.fn().mockResolvedValue({ data: { session: null, user: null }, error: null });
 
-    goTrueClientMock.mockImplementation(() => ({
-      id: 'auth-client',
-      initialize,
-      getSession,
-      setSession,
-    }));
+    goTrueClientMock.mockImplementation(function () {
+      return {
+        id: 'auth-client',
+        initialize,
+        getSession,
+        setSession,
+      };
+    });
 
     const { initSupabase } = await loadSupabaseModule();
 
@@ -119,12 +123,14 @@ describe('supabase client', () => {
     const getSession = vi.fn().mockResolvedValue({ data: { session: null }, error: null });
     const setSession = vi.fn().mockResolvedValue({ data: { session: null, user: null }, error: null });
 
-    goTrueClientMock.mockImplementation(() => ({
-      id: 'auth-client',
-      initialize,
-      getSession,
-      setSession,
-    }));
+    goTrueClientMock.mockImplementation(function () {
+      return {
+        id: 'auth-client',
+        initialize,
+        getSession,
+        setSession,
+      };
+    });
 
     const { initSupabase } = await loadSupabaseModule();
 
@@ -143,12 +149,14 @@ describe('supabase client', () => {
       supabase_url: 'https://supabase.test',
       supabase_anon_key: 'anon-key',
     });
-    goTrueClientMock.mockImplementation(() => ({
-      id: 'auth-client',
-      initialize: vi.fn().mockResolvedValue({ error: null }),
-      getSession: vi.fn().mockResolvedValue({ data: { session: null }, error: null }),
-      setSession: vi.fn().mockResolvedValue({ data: { session: null, user: null }, error: null }),
-    }));
+    goTrueClientMock.mockImplementation(function () {
+      return {
+        id: 'auth-client',
+        initialize: vi.fn().mockResolvedValue({ error: null }),
+        getSession: vi.fn().mockResolvedValue({ data: { session: null }, error: null }),
+        setSession: vi.fn().mockResolvedValue({ data: { session: null, user: null }, error: null }),
+      };
+    });
 
     const { initSupabase, requireSupabase } = await loadSupabaseModule();
 

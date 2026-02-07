@@ -4,7 +4,7 @@ from pathlib import Path
 
 
 def test_enrichment_dockerfile_installs_requirements() -> None:
-    dockerfile = Path("deploy/dockerfiles/Dockerfile.enrichment").read_text()
+    dockerfile = Path("infra/deploy/dockerfiles/Dockerfile.enrichment").read_text()
     assert "requirements.txt" in dockerfile
     assert "-r requirements.txt" in dockerfile
 

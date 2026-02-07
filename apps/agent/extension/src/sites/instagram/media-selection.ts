@@ -69,15 +69,17 @@ export function selectMediaPayload(input: MediaSelectionInput): MediaSelectionRe
       fallbackMediaUrl: input.documentMedia.videoFallbackUrl || null,
     };
   }
-  if (input.imageSrc) {
-    return {
-      mediaUrl: input.imageSrc,
-      mediaType: 'image',
-    };
-  }
   if (input.shortcodeMedia?.imageUrl) {
     return {
       mediaUrl: input.shortcodeMedia.imageUrl,
+      mediaType: 'image',
+    };
+  }
+  // Prefer API-derived media URLs over DOM-selected <img> sources. DOM can pick
+  // Instagram UI assets (icons, controls) that happen to be large/visible.
+  if (input.imageSrc) {
+    return {
+      mediaUrl: input.imageSrc,
       mediaType: 'image',
     };
   }

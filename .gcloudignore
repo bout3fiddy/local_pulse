@@ -1,0 +1,42 @@
+# Reduce Cloud Build upload size for `gcloud builds submit`.
+# Start from gitignore-like excludes and add common local artifacts.
+
+.git
+.gitignore
+
+.venv
+.venv-container
+__pycache__/
+**/__pycache__/
+*.pyc
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+node_modules/
+**/node_modules/
+
+apps/**/dist/
+apps/**/coverage/
+apps/**/.vite/
+
+coverage/
+htmlcov/
+test-results/
+
+downloads/
+outputs/
+storage/
+tmp/
+.worktrees/
+.opencode/
+.playwright-mcp/
+
+.agentic_runs/
+
+*.log
+
+# Terraform caches can be very large and are not needed for Docker builds.
+**/.terraform/
+**/terraform.tfstate
+**/terraform.tfstate.*

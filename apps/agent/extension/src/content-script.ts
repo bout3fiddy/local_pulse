@@ -218,6 +218,23 @@ function looksLikeImageUrl(value: string | null): boolean {
   );
 }
 
+function looksLikeInstagramUiAssetUrl(value: string | null): boolean {
+  if (!isHttpUrl(value)) return false;
+  // UI/controls/emoji assets often come from static hosts and rsrc.php paths.
+  // These can be "visible" and large in layout, but they are not the post media.
+  try {
+    const parsed = new URL(value);
+    const host = parsed.hostname.toLowerCase();
+    const path = parsed.pathname.toLowerCase();
+    if (host.includes('static.cdninstagram.com')) return true;
+    if (host.endsWith('fbcdn.net') && path.includes('rsrc.php')) return true;
+    if (path.includes('rsrc.php')) return true;
+  } catch {
+    // If URL parsing fails, don't treat it as a UI asset.
+  }
+  return false;
+}
+
 function mergePreferredText(primary: string | null, secondary: string | null): string | null {
   if (primary && secondary) {
     return primary.length >= secondary.length ? primary : secondary;
@@ -779,6 +796,7 @@ function findPrimaryImage(article: HTMLElement): HTMLImageElement | null {
     if (!img) return false;
     const source = resolveImageSource(img);
     if (!source) return false;
+    if (looksLikeInstagramUiAssetUrl(source)) return false;
     if (img.alt && img.alt.toLowerCase().includes('profile')) return false;
     return isVisible(img);
   });

@@ -12,6 +12,7 @@ ExaSearchType = Literal["auto", "fast"]
 ExaLivecrawlMode = Literal["never", "fallback", "preferred", "always"]
 PiThinkingLevel = Literal["off", "minimal", "low", "medium", "high", "xhigh"]
 DEFAULT_RUN_REGISTRY_RETENTION_SECONDS = 24 * 60 * 60
+DEFAULT_PI_MODEL = "gpt-5.3-codex"
 
 
 class AgenticGatewaySettings(BaseSettings):
@@ -43,8 +44,8 @@ class AgenticGatewaySettings(BaseSettings):
     )
     codex_auth_path: str | None = Field(default="~/.codex", validation_alias="CODEX_AUTH_PATH")
     pi_provider: str = Field(default="openai-codex", validation_alias="PI_PROVIDER")
-    pi_model: str = Field(default="gpt-5.2", validation_alias="PI_MODEL")
-    pi_thinking_level: PiThinkingLevel = Field(default="low", validation_alias="PI_THINKING_LEVEL")
+    pi_model: str = Field(default=DEFAULT_PI_MODEL, validation_alias="PI_MODEL")
+    pi_thinking_level: PiThinkingLevel = Field(default="off", validation_alias="PI_THINKING_LEVEL")
     pi_agent_timeout_seconds: float = Field(
         default=300.0, validation_alias="PI_AGENT_TIMEOUT_SECONDS"
     )

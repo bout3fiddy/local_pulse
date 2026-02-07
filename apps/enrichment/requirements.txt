@@ -3,7 +3,7 @@
 # NOTE: Image processing (opencv, imagehash) is not used in this service
 
 # Core Python packages
-pillow>=10.0.0,<11.0.0
+pillow>=10.0.0
 python-dotenv>=1.0.0,<2.0.0
 
 # Database
@@ -24,7 +24,7 @@ aiohttp>=3.9.0,<4.0.0
 requests>=2.31.0,<3.0.0
 httpx>=0.27.0,<1.0.0
 beautifulsoup4>=4.12.0,<5.0.0
-lxml>=5.0.0,<6.0.0
+lxml>=6.0.0,<7.0.0
 
 # OpenRouter for vision analysis
 # Using direct API calls via aiohttp
