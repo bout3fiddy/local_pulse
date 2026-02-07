@@ -10,11 +10,65 @@ On desktop web, opening event expansion from the poster grid (and sometimes from
 - Inner expansion UI appears after the hitch
 - Closing the expansion back to the grid is much smoother than opening
 
-The desired end state (per request):
+## User Directives / Desired UX (As Stated)
 
-- "One event expansion card primitive" whose minimized states are the PosterCard and FeaturedCard
-- Transition should feel like the card borders are expanding and revealing already-rendered content
-- No background/grid interference or overlay glitches during the open animation
+These are the concrete directives and clues provided during the iteration. This is intentionally verbose so another model can replay the reasoning and constraints.
+
+### Core expansion vision
+
+- The open animation is currently wrong: you click, it expands, but there is a short lag where you can see the poster grid “glitching at the back” before the expansion renders.
+- Close animation is smoother than open; the opening path is the problem.
+- The expansion should **“come out of the poster”**. The transition should feel like the *poster card itself* is morphing/expanding into the expansion view.
+- You want the **entire card** to be “staging style” (not just the image).
+- You want the UI to behave like there is **only one Event Expansion card** and you can “minimize” it into:
+  - the poster grid card (PosterCard)
+  - the featured card (FeaturedCarouselCard)
+
+In other words: PosterCard and FeaturedCarouselCard are “states” of the same primitive. The transition should be as seamless as expanding the borders of the card and revealing already-present inner content (not mounting content after the move).
+
+### Observed glitch clues
+
+- On some rows (ex: “row 3”), the image transition visually goes **below** the poster grid, then expands up into the expansion. That suggests the expanded element is not immediately “promoted” above the grid/stacking context.
+- You described the broken open sequence as:
+  1. image expands first (smooth)
+  2. card expands later (laggy); grid/other poster images appear overlaid behind it
+  3. expansion inner components appear
+
+### Requirements / constraints
+
+- Desktop web is the primary pain point.
+- Mobile should also be smooth, but it’s less noticeable because only one card is visible at a time.
+- Featured card must behave equivalently: anything done to PosterCard needs a similar approach for FeaturedCarouselCard, and it should be non-redundant (shared primitive/components).
+
+### “Staging” inspiration you provided
+
+You linked and referenced a demo called “staging”:
+
+- https://github.com/raphaelsalaja/userinterface-wiki/tree/a0b82fcd50b6e8f44ad5c07930a4dad7f02a2f30/content/12-principles-of-animation/demos/3-staging
+
+And pasted an example using a shared-layout-id approach (`layoutId`, `AnimatePresence`, etc.) where:
+
+- The trigger element and dialog element share a common “identity”
+- The dialog appears to grow out of the trigger
+- Secondary UI is staged (hidden) until the main transform draws focus
+
+The ask was to draw inspiration from that and apply similar ideas to Local Pulse:
+
+- Smooth PosterCard/FeaturedCard → EventExpansion transition
+- No interference from background components during the transform
+- Revisiting the “core primitive” of the card itself to make the animation coherent
+
+### Other directives captured
+
+- “We don’t need that kind of detail about frontend components in `AGENTS.md`.”
+- If a motion library is needed, you prefer anime.js.
+
+## Desired end state (summarized)
+
+- One expansion “entity” that morphs between minimized (grid/featured) and expanded states
+- Open animation: instant promotion above grid, continuous border/size morph, reveal already-rendered interior
+- Close animation: reverse morph back into the originating card
+- No background/grid bleed-through, no delayed mounting pop-in
 
 ## What Was Implemented
 
@@ -23,6 +77,8 @@ The desired end state (per request):
 Implemented a helper in `apps/frontend/src/pages/landing/useEventExpansion.ts` that wraps the open/close state update in `document.startViewTransition()` when available (and respects `prefers-reduced-motion`).
 
 It also toggles `html.vt-active` during the transition so CSS can disable modal keyframe animations and hide secondary UI during the transform.
+
+Rationale: View Transitions is conceptually close to the “shared identity/layoutId” pattern you referenced. It also avoids taking a dependency on a motion library while we’re still in root-cause territory.
 
 ### 2) "Staging" CSS for View Transitions
 
@@ -35,6 +91,8 @@ Added View Transition styling to `apps/frontend/src/styles.css`:
   - `::view-transition-group(.event-card)` (card shell)
   - (Previously) `::view-transition-group(.event-poster)` (poster image)
 - Fade/slide secondary UI (detail pane, close button) out during the transform and back in after.
+
+Rationale: The “staging” principle in the demo is (a) a single leading transform and (b) secondary UI being hidden until after. This attempts to approximate that without rewriting the component architecture.
 
 ### 3) Shared element: card container
 
@@ -50,9 +108,13 @@ To avoid collisions between featured vs grid instances, card names include the s
 - `poster-card-grid-<poster_id>`
 - `poster-card-featured-<poster_id>`
 
+Rationale: This is the “entire card should be staging style” request. Previously only the image had shared motion; this adds a card-level identity so the card outline/shape can be the shared element.
+
 ### 4) Loading fallback that preserves staging
 
 Because `EventExpansion` is lazy-loaded, a "staged" fallback was added in `apps/frontend/src/pages/Landing.tsx` using `ModalShell` + a poster pane. This ensures we don’t show the raw grid while the chunk loads and that the expansion shell is present for the transition.
+
+Rationale: Your bug report included “then the components in the image are rendered” after the hitch. One plausible contributor is chunk/load + mount cost. This fallback is an attempt to keep the “single entity” present immediately while the heavier expansion detail loads.
 
 ### 5) Poster pane extracted as a shared primitive
 
@@ -76,6 +138,8 @@ Given the user-reported artifact (grid bleeding behind the card), the implementa
 - `PosterMediaGallery` no longer sets `view-transition-name` on its primary media
 - `EventExpansionPosterPane` no longer passes a transition name down
 
+Rationale: Your observed artifact (“image smooth, then card lags and grid shows through”) looks like a descendant is being animated independently and the parent is rendered with a missing region during the transform.
+
 ### 7) Prevent “second” modal animations after the transition
 
 The modal system uses keyframe animations when `[data-expanded]` / `[data-closed]` are set.
@@ -86,6 +150,8 @@ To address that:
 
 - `useEventExpansion` sets `html.vt-supported` when `document.startViewTransition` exists
 - `apps/frontend/src/styles/design-system/components/_modal-shell.css` disables overlay/content keyframes for the expansion modal whenever `html.vt-supported` is present
+
+Rationale: This was specifically aimed at eliminating the “card expands later” feeling caused by a delayed keyframe entrance after the shared-element transform completes.
 
 ## What Worked
 
@@ -99,6 +165,8 @@ To address that:
   - `apps/frontend/src/utils/date.ts` now returns `isSameMonthRange`
   - `apps/frontend/src/components/ui/DateBadge.tsx` uses that to render a one-month header variant
 
+Additional note on the DateBadge directive: you asked whether differing months would introduce a visible whitespace gap and asked for a consistent red “end-to-end month span”. The implementation renders a single red month header row and uses a separator glyph in the same row; there isn’t a white gap between the month labels within the header.
+
 ## What Did Not Work (Remaining Issue)
 
 Despite the above, the user is still seeing an open-transition hitch/glitch on desktop:
@@ -106,6 +174,8 @@ Despite the above, the user is still seeing an open-transition hitch/glitch on d
 - The card does not feel like it is "promoted above the grid" immediately
 - There is still visible interference from the grid during the opening animation
 - The overall result does not meet the “staging-style, one-card-primitive” bar
+
+In short: this approach did not deliver the design goal (“one card entity, reveal already-rendered inner components”) and the open sequence still reads as a multi-step animation.
 
 ## Current Hypotheses (Why It Still Glitches)
 
@@ -148,4 +218,11 @@ This can be done with:
 
 ## Notes
 
-This report focuses on the event expansion “staging” work. The branch also contains a handful of adjacent fixes (timeouts/abort handling, poster deletion cache invalidation, share URL improvements) that are orthogonal to the expansion animation issue.
+This report focuses on the event expansion “staging” work. The branch also contains a handful of adjacent fixes that happened in the same working set (mostly to reduce perceived “hitches” due to network/mount timing), including:
+
+- Share URLs now use `?event=<slug>` (and canonicalize to `#<slug>` on load) for in-app browser reliability
+- Poster deletion emits an event so Landing can refetch without showing stale cards
+- Upload API now supports abort signals and longer timeouts for ingestion uploads
+- PulseEditor blocks closing during an in-flight save (to avoid half-saved state)
+
+These are orthogonal to the core animation objective and should be triaged separately if you end up reverting the expansion work.
