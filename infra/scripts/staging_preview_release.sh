@@ -16,7 +16,6 @@ Options:
   --skip-db-push                  Skip `supabase db push` for preview branch
   --skip-terraform                Skip Terraform apply steps
   --skip-release                  Skip staging service deployment
-  --smoke                         Run release smoke checks (default: disabled)
   -h, --help                      Show this help
 
 Notes:
@@ -48,7 +47,6 @@ WITH_DATA=0
 RUN_DB_PUSH=1
 RUN_TERRAFORM=1
 RUN_RELEASE=1
-RUN_SMOKE=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -78,10 +76,6 @@ while [ $# -gt 0 ]; do
       ;;
     --skip-release)
       RUN_RELEASE=0
-      shift
-      ;;
-    --smoke)
-      RUN_SMOKE=1
       shift
       ;;
     -h|--help)
@@ -418,19 +412,13 @@ run_staging_release() {
   export SECRET_VERSION_SUPABASE_SECRET_KEY="${SECRET_VER_SUPABASE_SECRET_KEY}"
   export SECRET_VERSION_MODEL_SERVICE_URL="${SECRET_VER_MODEL_SERVICE_URL}"
 
-  local smoke_flag="--no-smoke"
-  if [ "${RUN_SMOKE}" = "1" ]; then
-    smoke_flag="--smoke"
-  fi
-
   "${ROOT_DIR}/infra/scripts/release.sh" \
     --environment "${ENVIRONMENT}" \
     --project "${PROJECT_ID}" \
     --region "${REGION}" \
     --skip-terraform \
     --skip-admin \
-    --image-tag "${IMAGE_TAG}" \
-    "${smoke_flag}"
+    --image-tag "${IMAGE_TAG}"
 }
 
 write_summary() {

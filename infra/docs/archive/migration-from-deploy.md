@@ -1,4 +1,4 @@
-# Hard Migration Notes
+# Hard Migration Notes (Historical)
 
 ## Result
 
@@ -7,7 +7,7 @@ Deployment assets were hard-migrated from the old root `deploy/` path to `infra/
 New canonical paths:
 - `infra/deploy/scripts/`
 - `infra/deploy/dockerfiles/`
-- `infra/deploy/guides/`
+- `infra/docs/guides/`
 - `infra/deploy/logs/`
 
 The old root `deploy/` directory has been removed.

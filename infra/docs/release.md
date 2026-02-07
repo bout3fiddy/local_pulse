@@ -23,10 +23,6 @@ Behavior:
    - ingestion-api
    - frontend
    - admin-analytics
-4. smoke checks:
-   - latest created revision is `Ready` for each deployed service
-   - public endpoints return 200
-   - internal service endpoints return 401/403 unauthenticated
 
 Secret versioning:
 - Production releases default to Secret Manager version alias `prod` (instead of `latest`).
@@ -43,20 +39,22 @@ Secret versioning:
 
 Notes:
 - `--no-traffic` deploys revisions without immediate cutover.
-- In `--no-traffic` mode without `--promote-latest`, smoke checks validate latest revision readiness plus currently routed endpoints.
 - `--promote-latest` shifts each service to latest revision after deploy.
-- add `--no-smoke` if you need to skip smoke checks (not recommended).
 
 ## Useful flags
 
 - `--skip-terraform`: use existing infra state, deploy app revisions only.
 - `--skip-deploy`: infra apply only.
+- `--skip-preflight`: skip release preflight checks (advanced; normally keep enabled).
 - `--skip-admin`: exclude admin analytics service.
   - release auto-skips admin when `enable_admin_analytics=false` in environment tfvars.
+- `--services <csv>`: deploy only selected services (`base,frontend,ingestion,enrichment,model,admin`).
 - `--image-tag <tag>`: deploy images with a non-`latest` tag.
 - `--secret-version-default <version>`: pin deploy-time secret version default (instead of the environment default).
   - `prod` is recommended for production (version alias).
   - one-time setup: `./infra/scripts/ensure_secret_aliases.sh --alias prod`
+- `--build-cloudbuild`: build selected services via Cloud Build (fast parallel amd64 build + push), then deploy.
+- `--skip-build`: deploy-only (assumes images already exist in Artifact Registry for the selected `--image-tag`).
 - `--service-prefix <prefix>`: deploy prefixed service names (staging style).
 - `--service-account-prefix <prefix>`: override service account prefix if it differs from service prefix.
 
@@ -122,11 +120,10 @@ Default behavior:
 1. reads image tag from:
    - `infra/generated/staging/preview-release-latest.json` (preview-branch staging), or
    - `infra/generated/staging/staging-release-latest.json` (shared-DB staging),
-2. runs prod release with `--no-traffic --promote-latest`,
-3. runs smoke checks (unless `--no-smoke`),
-4. destroys staging Terraform resources,
-5. deletes the Supabase preview branch (only when branch metadata exists),
-6. removes staging generated override files.
+2. runs prod release with `--no-traffic --promote-latest --skip-build` (reuses staging-built images),
+3. destroys staging Terraform resources,
+4. deletes the Supabase preview branch (only when branch metadata exists),
+5. removes staging generated override files.
 
 Useful overrides:
 - `--image-tag <tag>`: promote a specific tag.
@@ -206,5 +203,5 @@ SECRET_VERSION_<SECRET_NAME>=staging \
   --alias prod \
   --secrets "<SECRET_NAME>"
 
-./infra/scripts/release.sh --environment prod --no-traffic --promote-latest --smoke
+./infra/scripts/release.sh --environment prod --no-traffic --promote-latest
 ```

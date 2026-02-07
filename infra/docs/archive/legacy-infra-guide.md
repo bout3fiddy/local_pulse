@@ -1,4 +1,4 @@
-# Local Pulse Infrastructure (Current)
+# Legacy Infrastructure Guide (Archived)
 
 Last updated: 2026-01-07
 

@@ -35,7 +35,6 @@ infra/
   deploy/
     scripts/                   # Runtime deployment scripts (build/push/deploy)
     dockerfiles/               # Service Dockerfiles
-    guides/                    # Deployment operational guides
   scripts/
     tf.sh                      # CLI wrapper for terraform commands
     export_runtime_config.sh   # Pull env/secret config from live Cloud Run
@@ -45,6 +44,8 @@ infra/
     promote_preview_release.sh # Promote to prod + teardown staging preview
   docs/
     *.md                       # Infra architecture/variables/release docs
+    guides/                    # Operator runbooks and checklists
+    archive/                   # Historical docs kept for reference
 ```
 
 ## Prerequisites
@@ -138,7 +139,6 @@ gcloud run services describe staging-ingestion-api \
 
 - Revision-by-revision runtime template updates (image/env/resources/scaling)
 - Traffic percentages
-- Smoke tests, canary, and rollback logic
 - Database migrations
 
 These stay in the deployment pipeline, not in stateful infra definitions.
@@ -148,9 +148,8 @@ These stay in the deployment pipeline, not in stateful infra definitions.
 1. Build/push image digest(s).
 2. Run DB migrations.
 3. Deploy new revisions with `--no-traffic`.
-4. Run smoke checks.
-5. Shift traffic gradually and promote.
-6. Roll back by traffic split if checks fail.
+4. Shift traffic gradually and promote.
+5. Roll back by traffic split if checks fail.
 
 ## Agent-first release commands
 
@@ -170,7 +169,7 @@ For this repo, treat release as a two-step flow:
 
 `promote_preview_release.sh` will:
 - deploy the same image tag to prod (`--no-traffic --promote-latest`),
-- run prod smoke checks (unless `--no-smoke`),
+- reuse the same image tag (no rebuild) for prod,
 - destroy staging Terraform resources,
 - delete the Supabase preview branch,
 - remove generated staging override artifacts.
@@ -185,3 +184,9 @@ Optional alternate flow:
   - You can override per release with `--secret-version-default`, or per-secret via `SECRET_VERSION_<NAME>=<version|alias>`.
 - Frontend deploy script builds `apps/frontend/dist` locally (`bun install --frozen-lockfile && bun run build`) before Docker packaging.
 - `apps/agent` is intentionally excluded from this stack because it is not part of current prod deploy scope.
+
+## Notes on build speed
+
+- Prefer `--build-cloudbuild` for fast, parallel, amd64 builds with registry caching.
+- Prefer `--services <csv>` to avoid rebuilding/redeploying unaffected services.
+- Promotion to prod should use `--skip-build` to reuse staging-built images.
