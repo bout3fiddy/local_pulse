@@ -89,5 +89,6 @@ SUBS="^:^_PROJECT_ID=${PROJECT_ID}:_REGION=${REGION}:_IMAGE_TAG=${IMAGE_TAG}:_SE
 
 gcloud builds submit "${ROOT_DIR}" \
   --project "${PROJECT_ID}" \
+  --region "${REGION}" \
   --config "${CONFIG}" \
   --substitutions "${SUBS}"
