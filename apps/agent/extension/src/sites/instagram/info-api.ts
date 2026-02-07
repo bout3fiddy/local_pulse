@@ -80,13 +80,26 @@ function firstUrlFromList(
   urlKey: 'url'
 ): string | null {
   if (!Array.isArray(items)) return null;
+  let best: { url: string; score: number } | null = null;
+  let firstUrl: string | null = null;
+
   for (const item of items) {
-    if (item && typeof item === 'object' && urlKey in item) {
-      const url = (item as Record<string, unknown>)[urlKey];
-      if (typeof url === 'string') return url;
+    if (!item || typeof item !== 'object' || !(urlKey in item)) continue;
+    const record = item as Record<string, unknown>;
+    const url = record[urlKey];
+    if (typeof url !== 'string') continue;
+    if (!firstUrl) firstUrl = url;
+
+    // Prefer the largest candidate when width/height are available.
+    const width = typeof record['width'] === 'number' ? record['width'] : null;
+    const height = typeof record['height'] === 'number' ? record['height'] : null;
+    const score = width && height ? width * height : 0;
+    if (!best || score > best.score) {
+      best = { url, score };
     }
   }
-  return null;
+
+  return best?.url || firstUrl;
 }
 
 export function extractInfoApiMedia(

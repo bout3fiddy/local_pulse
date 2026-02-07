@@ -28,12 +28,12 @@ test('extractInfoApiMedia prefers carousel index', () => {
       {
         carousel_media: [
           {
-            video_versions: [{ url: 'https://cdn.example.com/video0.mp4' }],
-            image_versions2: { candidates: [{ url: 'https://cdn.example.com/img0.jpg' }] },
+            video_versions: [{ url: 'https://cdn.example.com/video0.mp4', width: 640, height: 360 }],
+            image_versions2: { candidates: [{ url: 'https://cdn.example.com/img0.jpg', width: 640, height: 640 }] },
           },
           {
-            video_versions: [{ url: 'https://cdn.example.com/video1.mp4' }],
-            image_versions2: { candidates: [{ url: 'https://cdn.example.com/img1.jpg' }] },
+            video_versions: [{ url: 'https://cdn.example.com/video1.mp4', width: 1280, height: 720 }],
+            image_versions2: { candidates: [{ url: 'https://cdn.example.com/img1.jpg', width: 1080, height: 1350 }] },
           },
         ],
       },
@@ -42,6 +42,23 @@ test('extractInfoApiMedia prefers carousel index', () => {
   const media = extractInfoApiMedia(payload, 1);
   expect(media.videoUrl).toBe('https://cdn.example.com/video1.mp4');
   expect(media.imageUrl).toBe('https://cdn.example.com/img1.jpg');
+});
+
+test('extractInfoApiMedia chooses the largest candidate when multiple are present', () => {
+  const payload = {
+    items: [
+      {
+        image_versions2: {
+          candidates: [
+            { url: 'https://cdn.example.com/small.jpg', width: 320, height: 320 },
+            { url: 'https://cdn.example.com/big.jpg', width: 1080, height: 1350 },
+          ],
+        },
+      },
+    ],
+  };
+  const media = extractInfoApiMedia(payload, null);
+  expect(media.imageUrl).toBe('https://cdn.example.com/big.jpg');
 });
 
 test('extractInfoApiMetadata returns caption, tags, and location', () => {

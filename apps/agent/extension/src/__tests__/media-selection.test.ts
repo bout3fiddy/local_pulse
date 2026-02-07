@@ -33,3 +33,16 @@ test('selectMediaPayload returns image when no video sources exist', () => {
   expect(selection?.mediaType).toBe('image');
   expect(selection?.mediaUrl).toBe('https://cdn.example.com/image.jpg');
 });
+
+test('selectMediaPayload prefers shortcode image over DOM imageSrc', () => {
+  const selection = selectMediaPayload({
+    videoSrc: null,
+    posterSrc: null,
+    // This simulates a DOM-selected <img> that can accidentally be a UI asset.
+    imageSrc: 'https://static.cdninstagram.com/rsrc.php/v3/xyz.png',
+    documentMedia: { imageUrl: 'https://cdn.example.com/doc.jpg' },
+    shortcodeMedia: { imageUrl: 'https://scontent.cdninstagram.com/v/t51.2885-15/real.jpg' },
+  });
+  expect(selection?.mediaType).toBe('image');
+  expect(selection?.mediaUrl).toBe('https://scontent.cdninstagram.com/v/t51.2885-15/real.jpg');
+});

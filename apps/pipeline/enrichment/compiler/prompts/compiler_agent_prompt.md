@@ -239,7 +239,11 @@ Write as final, copy-ready prose. Do NOT narrate data sources or gaps.
 Avoid meta commentary like "no verified bio," "profile data is limited," "this page lists," "not found," etc.
 Do not summarize platform pages as inventories. If you reference platform data, weave it into a single sentence.
 
-Banned phrases (not exhaustive): "no verified", "no additional", "limited data", "this page lists", "according to the profile", "could be", "appears to", "not provided", "insufficient", "unable to find".
+Banned phrases (not exhaustive): "no verified", "no additional", "limited data", "this page lists", "according to the profile", "could be", "appears to", "appears as", "not provided", "insufficient", "unable to find", "credited on", "shown on the poster", "tagged in the post", "linked in the caption".
+
+Avoid hedging verbs that read like uncertainty or meta-level narration (e.g., "appears", "seems", "likely", "suggests"). If the context does not support a claim directly, omit it rather than hedging.
+
+Do NOT describe entities using meta-evidence phrasing like "credited on the poster/materials", "shown on the poster", "tagged in the post", or "linked in the caption". Convert those signals into a concrete role (e.g., organizer/host/partner/participant) only if the role is explicit; otherwise omit the claim entirely.
 
 Never copy platform text verbatim. Paraphrase succinctly.
 

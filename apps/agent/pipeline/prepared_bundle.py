@@ -183,6 +183,33 @@ class _ApplyAbortError(Exception):
         self.result = result
 
 
+def _vision_has_extractable_event_data(vision_result: dict[str, Any]) -> bool:
+    poster_text = str(vision_result.get("poster_text") or "").strip()
+    if poster_text:
+        return True
+
+    events = vision_result.get("events")
+    if isinstance(events, list):
+        for event in events:
+            if not isinstance(event, dict):
+                continue
+            # Treat any of these as "real" extracted content; otherwise we're likely looking at
+            # a UI asset / wrong screenshot / icon strip, and downstream work will be garbage.
+            if str(event.get("title") or "").strip():
+                return True
+            if str(event.get("datetime") or "").strip():
+                return True
+            if str(event.get("location") or "").strip():
+                return True
+            performers = event.get("performers")
+            if isinstance(performers, list) and any(str(p or "").strip() for p in performers):
+                return True
+            datetimes = event.get("datetimes")
+            if isinstance(datetimes, list) and any(str(dt or "").strip() for dt in datetimes):
+                return True
+    return False
+
+
 def _parse_structured_sections(structured_content: str) -> dict[str, str]:
     if not structured_content:
         return {}
@@ -1347,6 +1374,22 @@ async def prepare_bundle(
 
     vision_processing_time = float(vision_processing_time or 0.0)
     vision_result["vision_processing_time"] = vision_processing_time
+
+    if not _vision_has_extractable_event_data(vision_result):
+        scrape_task.cancel()
+        return PrepareResult(
+            status="failed",
+            prepared_bundle=None,
+            prepared_bundle_summary=None,
+            staged_media_path=staged_media_path,
+            duplicate_of=None,
+            warnings=warnings,
+            error_message=(
+                "Vision analysis produced no extractable event data "
+                "(empty poster_text and no event title/datetime/location/performers). "
+                "This usually means the wrong image was uploaded (e.g., an Instagram UI asset)."
+            ),
+        )
 
     try:
         scrape_result = await scrape_task

@@ -35,10 +35,12 @@ async def test_authenticate_token_valid() -> None:
     with patch("apps.shared.supabase_client.get_supabase_client", return_value=mock_client):
         from apps.ingestion.api.auth import authenticate_token
 
-        result = await authenticate_token("Bearer valid-token-123")
+        # Supabase access tokens are JWTs (3 dot-separated segments). Our auth layer
+        # fast-fails malformed tokens before calling Supabase.
+        result = await authenticate_token("Bearer header.payload.sig")
 
         assert result == "test@example.com"
-        mock_client.auth.get_user.assert_called_once_with("valid-token-123")
+        mock_client.auth.get_user.assert_called_once_with("header.payload.sig")
 
 
 @pytest.mark.asyncio
@@ -114,7 +116,7 @@ async def test_authenticate_token_expired() -> None:
         from apps.ingestion.api.auth import authenticate_token
 
         with pytest.raises(HTTPException) as exc_info:
-            await authenticate_token("Bearer expired-token")
+            await authenticate_token("Bearer expired.payload.sig")
 
         assert exc_info.value.status_code == 401
         assert exc_info.value.detail == AuthErrorMessages.INVALID_OR_EXPIRED_TOKEN
@@ -135,7 +137,7 @@ async def test_authenticate_token_no_email() -> None:
         from apps.ingestion.api.auth import authenticate_token
 
         with pytest.raises(HTTPException) as exc_info:
-            await authenticate_token("Bearer token-without-email")
+            await authenticate_token("Bearer noemail.payload.sig")
 
         assert exc_info.value.status_code == 401
         assert exc_info.value.detail == AuthErrorMessages.TOKEN_MISSING_EMAIL
@@ -156,7 +158,7 @@ async def test_authenticate_token_empty_email() -> None:
         from apps.ingestion.api.auth import authenticate_token
 
         with pytest.raises(HTTPException) as exc_info:
-            await authenticate_token("Bearer token-empty-email")
+            await authenticate_token("Bearer emptyemail.payload.sig")
 
         assert exc_info.value.status_code == 401
         assert exc_info.value.detail == AuthErrorMessages.TOKEN_MISSING_EMAIL
@@ -172,7 +174,7 @@ async def test_authenticate_token_supabase_error() -> None:
         from apps.ingestion.api.auth import authenticate_token
 
         with pytest.raises(HTTPException) as exc_info:
-            await authenticate_token("Bearer valid-token")
+            await authenticate_token("Bearer valid.payload.sig")
 
         assert exc_info.value.status_code == 401
         assert exc_info.value.detail == AuthErrorMessages.TOKEN_EXPIRED_SIGN_IN
@@ -193,7 +195,7 @@ async def test_authenticate_token_bearer_case_insensitive() -> None:
         from apps.ingestion.api.auth import authenticate_token
 
         # Test with lowercase 'bearer'
-        result = await authenticate_token("bearer valid-token")
+        result = await authenticate_token("bearer valid.payload.sig")
         assert result == "user@example.com"
 
 

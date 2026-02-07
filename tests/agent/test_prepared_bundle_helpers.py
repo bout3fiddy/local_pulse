@@ -11,6 +11,7 @@ from apps.agent.pipeline.prepared_bundle import (
     _provider_names,
     _resolve_primary_image_source,
     _validate_media_items,
+    _vision_has_extractable_event_data,
     _validated_staged_media_path,
     apply_prepared_bundle,
 )
@@ -73,6 +74,38 @@ def test_extract_vision_override_from_pre_input_outputs() -> None:
 
     assert vision == {"poster_text": "Test poster"}
     assert processing_time == 1.25
+
+
+def test_vision_has_extractable_event_data_rejects_empty_output() -> None:
+    assert (
+        _vision_has_extractable_event_data(
+            {
+                "poster_text": "",
+                "events": [
+                    {
+                        "title": "",
+                        "datetime": "",
+                        "location": "",
+                        "performers": [],
+                        "datetimes": [],
+                    }
+                ],
+            }
+        )
+        is False
+    )
+
+
+def test_vision_has_extractable_event_data_accepts_datetime() -> None:
+    assert (
+        _vision_has_extractable_event_data(
+            {
+                "poster_text": "",
+                "events": [{"title": "", "datetime": "2026-02-24 16:00", "location": ""}],
+            }
+        )
+        is True
+    )
 
 
 def test_validated_staged_media_path_allows_local_url_in_local_mode(
