@@ -321,33 +321,31 @@ discover_service_image() {
 
 write_service_image_overrides() {
   # Staging currently shares the same GCP project as prod; avoid managing shared Artifact Registry here.
-  local frontend_image ingestion_image enrichment_image model_image admin_image
+  # Note: staging disables admin analytics (`enable_admin_analytics=false`), so the admin service
+  # may not exist in Cloud Run. Avoid hard-failing when it's missing.
+  local frontend_image ingestion_image enrichment_image model_image
   frontend_image="$(discover_service_image "frontend")"
   ingestion_image="$(discover_service_image "ingestion-api")"
   enrichment_image="$(discover_service_image "enrichment-worker")"
   model_image="$(discover_service_image "model-service")"
-  admin_image="$(discover_service_image "admin-analytics")"
 
   [ -n "${frontend_image}" ] || fail "Could not discover image for frontend"
   [ -n "${ingestion_image}" ] || fail "Could not discover image for ingestion-api"
   [ -n "${enrichment_image}" ] || fail "Could not discover image for enrichment-worker"
   [ -n "${model_image}" ] || fail "Could not discover image for model-service"
-  [ -n "${admin_image}" ] || fail "Could not discover image for admin-analytics"
 
   jq -n \
     --arg frontend "${frontend_image}" \
     --arg ingestion "${ingestion_image}" \
     --arg enrichment "${enrichment_image}" \
     --arg model "${model_image}" \
-    --arg admin "${admin_image}" \
     '{
       enable_artifact_registry: false,
       service_images: {
         frontend: $frontend,
         ingestion: $ingestion,
         enrichment: $enrichment,
-        model: $model,
-        admin: $admin
+        model: $model
       }
     }' > "${SERVICE_IMAGES_AUTO_TFVARS_FILE}"
 }

@@ -8,8 +8,8 @@
     "postinstall": "bun run build"
   },
   "dependencies": {
-    "@mariozechner/pi-agent-core": "0.50.1",
-    "@mariozechner/pi-ai": "0.50.1",
+    "@mariozechner/pi-agent-core": "^0.52.7",
+    "@mariozechner/pi-ai": "^0.52.7",
     "@sinclair/typebox": "^0.34.41"
   }
 }

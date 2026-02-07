@@ -8,6 +8,7 @@
 - README documents the pipeline flow (ingestion -> model_service -> enrichment -> frontend) and that the frontend pairs a FastAPI JSON API with a SolidJS SPA.
 - All observed issues from coding agent are located at docs/observed-coding-agent-issues.md. Use that doc to avoid repeating behaviours and issues.
 - Stage 0 input assembly runs through the pi-agent toolchain (runtime tools + CLI) rather than a deterministic service.
+- PI runtime defaults are set in `apps/agent/settings.py` (Python) and `apps/agent/runtime/src/runner.ts` (Node); update `PI_MODEL`/`PI_THINKING_LEVEL` via env, or change these defaults and rebuild `apps/agent/runtime` (`bun run build`).
 - Instagram extension metadata includes `location_name` parsed from the `/locations/` link text in `apps/agent/extension/src/content-script.ts` and is sent as part of the agentic ingest metadata payload.
 - Instagram content script styles (including overlay/action button styling) live in `apps/agent/extension/overlay.css` and are loaded via `apps/agent/extension/manifest.json`.
 - Current agentic ingest runs the pi-agent orchestrator for the full Prepare flow and emits a prepared bundle via `emit_prepared_bundle` (no legacy pre-input-only path).
