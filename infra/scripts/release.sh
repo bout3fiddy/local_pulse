@@ -336,7 +336,7 @@ if [ "${BUILD_CLOUDBUILD}" = "1" ]; then
   if [ ${#build_services[@]} -eq 0 ]; then
     echo "No services selected for Cloud Build; skipping image build."
   else
-    (IFS=,; build_services_csv="${build_services[*]}")
+    build_services_csv="$(IFS=,; echo "${build_services[*]}")"
     "${ROOT_DIR}/infra/scripts/cloudbuild_build.sh" \
       --image-tag "${IMAGE_TAG}" \
       --services "${build_services_csv}" \
