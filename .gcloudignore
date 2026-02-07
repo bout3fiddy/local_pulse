@@ -9,6 +9,9 @@
 __pycache__/
 **/__pycache__/
 *.pyc
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
 
 node_modules/
 **/node_modules/
@@ -25,7 +28,16 @@ downloads/
 outputs/
 storage/
 tmp/
+.worktrees/
+.opencode/
+.playwright-mcp/
 
 .agentic_runs/
 
 *.log
+
+# Terraform caches can be very large and are not needed for Docker builds.
+**/.terraform/
+**/.terraform.lock.hcl
+**/terraform.tfstate
+**/terraform.tfstate.*
