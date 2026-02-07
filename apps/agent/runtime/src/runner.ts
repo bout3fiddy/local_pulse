@@ -75,7 +75,7 @@ type ToolDefinitionLike = {
 
 const repoRoot = process.env.LP_REPO_ROOT || process.cwd();
 const DEFAULT_PROVIDER = 'openai-codex';
-const DEFAULT_MODEL = 'gpt-5.2';
+const DEFAULT_MODEL = 'gpt-5.3-codex';
 const DEFAULT_THINKING = 'off';
 const ALLOWED_THINKING = new Set(['off', 'minimal', 'low', 'medium', 'high', 'xhigh']);
 const LOG_PREFIX = 'STATUS:';

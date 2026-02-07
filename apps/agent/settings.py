@@ -12,7 +12,7 @@ ExaSearchType = Literal["auto", "fast"]
 ExaLivecrawlMode = Literal["never", "fallback", "preferred", "always"]
 PiThinkingLevel = Literal["off", "minimal", "low", "medium", "high", "xhigh"]
 DEFAULT_RUN_REGISTRY_RETENTION_SECONDS = 24 * 60 * 60
-DEFAULT_PI_MODEL = "gpt-5.2"
+DEFAULT_PI_MODEL = "gpt-5.3-codex"
 
 
 class AgenticGatewaySettings(BaseSettings):

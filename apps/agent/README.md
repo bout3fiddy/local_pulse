@@ -58,7 +58,7 @@ Optional:
 - `PI_PROVIDER`, `PI_MODEL`, `PI_THINKING_LEVEL`, `PI_AGENT_BIN`, `PI_AGENT_SCRIPT`,
   `PI_AGENT_TIMEOUT_SECONDS` — override agent runtime defaults (defaults live in
   `apps/agent/settings.py`).
-  Example: `PI_PROVIDER=openai-codex`, `PI_MODEL=gpt-5.2`, `PI_THINKING_LEVEL=off`.
+  Example: `PI_PROVIDER=openai-codex`, `PI_MODEL=gpt-5.3-codex`, `PI_THINKING_LEVEL=off`.
 
 Non-secret defaults (region, result counts, livecrawl, etc.) live in
 `apps/agent/settings.py` to avoid env fatigue.

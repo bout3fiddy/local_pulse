@@ -11,7 +11,7 @@ def test_pi_default_model_is_known_good(monkeypatch) -> None:
     monkeypatch.delenv("PI_MODEL", raising=False)
 
     settings = AgenticGatewaySettings()
-    assert settings.pi_model == "gpt-5.2"
+    assert settings.pi_model == "gpt-5.3-codex"
     assert settings.pi_model == DEFAULT_PI_MODEL
 
 
@@ -26,8 +26,7 @@ def test_pi_default_model_is_consistent_across_python_ts_and_docs() -> None:
     # TS runner must default to the same known-good model ID.
     match = re.search(r"const\s+DEFAULT_MODEL\s*=\s*['\"]([^'\"]+)['\"]\s*;", runner_text)
     assert match, "Could not find DEFAULT_MODEL in apps/agent/runtime/src/runner.ts"
-    assert match.group(1) == "gpt-5.2"
+    assert match.group(1) == "gpt-5.3-codex"
 
     # Docs should not reference the known-bad default.
-    assert "gpt-5.3-codex" not in readme_text
-    assert "PI_MODEL=gpt-5.2" in readme_text
+    assert "PI_MODEL=gpt-5.3-codex" in readme_text
