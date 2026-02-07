@@ -90,30 +90,76 @@ if $DO_MODEL; then
 fi
 
 if [ ${#preflight_args[@]} -gt 0 ]; then
-    "${SCRIPT_DIR}/preflight.sh" "${preflight_args[@]}"
-    export SKIP_PREFLIGHT=1
+    if [ "${SKIP_PREFLIGHT:-0}" != "1" ]; then
+        "${SCRIPT_DIR}/preflight.sh" "${preflight_args[@]}"
+        export SKIP_PREFLIGHT=1
+    fi
 fi
 
-if $DO_BASE; then
-    "${SCRIPT_DIR}/base.sh"
+DEPLOY_PARALLEL="${DEPLOY_PARALLEL:-}"
+if [ -z "${DEPLOY_PARALLEL}" ]; then
+    # Default to parallel deploys when we're not building locally (e.g., promote).
+    if [ "${SKIP_BUILD:-0}" = "1" ]; then
+        DEPLOY_PARALLEL="1"
+    else
+        DEPLOY_PARALLEL="0"
+    fi
 fi
 
-if $DO_MODEL; then
-    "${SCRIPT_DIR}/model_service.sh"
-fi
+run_parallel() {
+    local pids=()
+    local names=()
+    local cmd name
 
-if $DO_ENRICHMENT; then
-    "${SCRIPT_DIR}/enrichment.sh"
-fi
+    while [ $# -gt 0 ]; do
+        name="$1"
+        cmd="$2"
+        shift 2
+        echo "Starting ${name}..."
+        bash -lc "${cmd}" &
+        pids+=("$!")
+        names+=("${name}")
+    done
 
-if $DO_INGESTION; then
-    "${SCRIPT_DIR}/ingestion.sh"
-fi
+    local failed=0
+    for i in "${!pids[@]}"; do
+        local pid="${pids[$i]}"
+        local n="${names[$i]}"
+        if ! wait "${pid}"; then
+            echo "Deploy failed: ${n}" >&2
+            failed=1
+        fi
+    done
+    return "${failed}"
+}
 
-if $DO_FRONTEND; then
-    "${SCRIPT_DIR}/frontend.sh"
-fi
+if [ "${DEPLOY_PARALLEL}" = "1" ]; then
+    args=()
+    if $DO_BASE; then args+=("base" "${SCRIPT_DIR}/base.sh"); fi
+    if $DO_MODEL; then args+=("model" "${SCRIPT_DIR}/model_service.sh"); fi
+    if $DO_ENRICHMENT; then args+=("enrichment" "${SCRIPT_DIR}/enrichment.sh"); fi
+    if $DO_INGESTION; then args+=("ingestion" "${SCRIPT_DIR}/ingestion.sh"); fi
+    if $DO_FRONTEND; then args+=("frontend" "${SCRIPT_DIR}/frontend.sh"); fi
+    if $DO_ADMIN_ANALYTICS; then args+=("admin" "${SCRIPT_DIR}/admin_analytics.sh"); fi
 
-if $DO_ADMIN_ANALYTICS; then
-    "${SCRIPT_DIR}/admin_analytics.sh"
+    run_parallel "${args[@]}"
+else
+    if $DO_BASE; then
+        "${SCRIPT_DIR}/base.sh"
+    fi
+    if $DO_MODEL; then
+        "${SCRIPT_DIR}/model_service.sh"
+    fi
+    if $DO_ENRICHMENT; then
+        "${SCRIPT_DIR}/enrichment.sh"
+    fi
+    if $DO_INGESTION; then
+        "${SCRIPT_DIR}/ingestion.sh"
+    fi
+    if $DO_FRONTEND; then
+        "${SCRIPT_DIR}/frontend.sh"
+    fi
+    if $DO_ADMIN_ANALYTICS; then
+        "${SCRIPT_DIR}/admin_analytics.sh"
+    fi
 fi

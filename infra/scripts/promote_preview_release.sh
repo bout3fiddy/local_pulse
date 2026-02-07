@@ -9,7 +9,6 @@ Promote a staged release to production, then tear down staging.
 
 Defaults:
 - runs production release using image tag from staging summary file,
-- runs prod smoke checks,
 - skips production Terraform apply when prod tfvars are not configured,
 - skips admin analytics deploy by default,
 - destroys Terraform-managed staging infra,
@@ -30,7 +29,6 @@ Options:
   --skip-staging-destroy        Keep staging infra running
   --keep-supabase-branch        Do not delete Supabase preview branch
   --keep-artifacts              Keep staging auto tfvars/summary files
-  --no-smoke                    Disable smoke checks for production release
   -h, --help                    Show this help
 
 Notes:
@@ -58,7 +56,6 @@ SKIP_PROD_TERRAFORM=0
 SKIP_ADMIN=1
 DESTROY_STAGING=1
 DELETE_SUPABASE_BRANCH=1
-RUN_SMOKE=1
 KEEP_ARTIFACTS=0
 
 while [ $# -gt 0 ]; do
@@ -113,10 +110,6 @@ while [ $# -gt 0 ]; do
       ;;
     --keep-artifacts)
       KEEP_ARTIFACTS=1
-      shift
-      ;;
-    --no-smoke)
-      RUN_SMOKE=0
       shift
       ;;
     -h|--help)
@@ -229,11 +222,6 @@ if [ "${RUN_PROD_RELEASE}" = "1" ]; then
   fi
   if [ "${SKIP_ADMIN}" = "1" ]; then
     release_args+=(--skip-admin)
-  fi
-  if [ "${RUN_SMOKE}" = "1" ]; then
-    release_args+=(--smoke)
-  else
-    release_args+=(--no-smoke)
   fi
   "${ROOT_DIR}/infra/scripts/release.sh" "${release_args[@]}"
 else

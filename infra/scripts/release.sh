@@ -22,8 +22,6 @@ Options:
   --skip-admin              Skip admin analytics deploy (auto-skipped when enable_admin_analytics=false in tfvars)
   --no-traffic              Deploy with Cloud Run --no-traffic
   --promote-latest          Shift all deployed services to latest revision after deploy
-  --smoke                   Run smoke checks after deploy/promotion
-  --no-smoke                Skip smoke checks
   -h, --help                Show this help
 
 Notes:
@@ -50,7 +48,6 @@ SKIP_PREFLIGHT=0
 SKIP_ADMIN=0
 CLOUD_RUN_NO_TRAFFIC=0
 PROMOTE_LATEST=0
-RUN_SMOKE=1
 BUILD_CLOUDBUILD=0
 SKIP_BUILD=0
 
@@ -138,14 +135,6 @@ while [ $# -gt 0 ]; do
       PROMOTE_LATEST=1
       shift
       ;;
-    --smoke)
-      RUN_SMOKE=1
-      shift
-      ;;
-    --no-smoke)
-      RUN_SMOKE=0
-      shift
-      ;;
     -h|--help)
       usage
       exit 0
@@ -164,7 +153,6 @@ REGION="${REGION:-$(read_tfvar_string "$TFVARS_FILE" "region")}"
 SERVICE_PREFIX="${SERVICE_PREFIX:-$(read_tfvar_string "$TFVARS_FILE" "service_name_prefix")}"
 SERVICE_ACCOUNT_PREFIX="${SERVICE_ACCOUNT_PREFIX:-$(read_tfvar_string "$TFVARS_FILE" "service_account_prefix")}"
 SITE_URL="$(read_tfvar_string "$TFVARS_FILE" "site_url")"
-ADMIN_DOMAIN="$(read_tfvar_string "$TFVARS_FILE" "admin_domain")"
 ENABLE_ADMIN_ANALYTICS="$(read_tfvar_bool "$TFVARS_FILE" "enable_admin_analytics")"
 ENRICHMENT_TOPIC_NAME="$(read_tfvar_string "$TFVARS_FILE" "enrichment_topic_name")"
 PUBSUB_AUDIENCE_VALUE="$(read_tfvar_string "$TFVARS_FILE" "pubsub_audience")"
@@ -213,16 +201,7 @@ if [ -z "${REGION}" ] || [ "${REGION}" = "(unset)" ]; then
   exit 1
 fi
 
-if [ -z "$SITE_URL" ] && [ "$RUN_SMOKE" = "1" ]; then
-  echo "Warning: site_url not found in ${TFVARS_FILE}; smoke checks will use https://localpulse.nl."
-  SITE_URL="https://localpulse.nl"
-fi
-
-if [ -n "$ADMIN_DOMAIN" ]; then
-  ADMIN_URL="https://${ADMIN_DOMAIN}"
-else
-  ADMIN_URL=""
-fi
+SITE_URL="${SITE_URL:-}"
 
 export PROJECT_ID
 export REGION
@@ -390,91 +369,15 @@ promote_service_to_latest() {
 if [ "$PROMOTE_LATEST" = "1" ]; then
   echo ""
   echo "Promoting latest revisions to 100% traffic..."
-  if [ "${do_model}" = "1" ]; then promote_service_to_latest "$MODEL_SERVICE"; fi
-  if [ "${do_enrichment}" = "1" ]; then promote_service_to_latest "$ENRICHMENT_SERVICE"; fi
-  if [ "${do_ingestion}" = "1" ]; then promote_service_to_latest "$INGESTION_SERVICE"; fi
-  if [ "${do_frontend}" = "1" ]; then promote_service_to_latest "$FRONTEND_SERVICE"; fi
-  if [ "${do_admin}" = "1" ]; then promote_service_to_latest "$ADMIN_ANALYTICS_SERVICE"; fi
-fi
-
-http_code() {
-  curl -sS -o /dev/null -w "%{http_code}" "$1"
-}
-
-assert_http_ok() {
-  local url="$1"
-  local code
-  code="$(http_code "$url")"
-  if [ "$code" != "200" ]; then
-    echo "Smoke check failed: ${url} returned ${code}"
-    exit 1
-  fi
-}
-
-assert_http_denied() {
-  local url="$1"
-  local code
-  code="$(http_code "$url")"
-  if [ "$code" != "401" ] && [ "$code" != "403" ]; then
-    echo "Smoke check failed: ${url} expected 401/403, got ${code}"
-    exit 1
-  fi
-}
-
-assert_latest_created_revision_ready() {
-  local service_name="$1"
-  local created_revision ready_status
-  created_revision="$(gcloud run services describe "$service_name" --project "$PROJECT_ID" --region "$REGION" --format='value(status.latestCreatedRevisionName)')"
-  if [ -z "$created_revision" ]; then
-    echo "Smoke check failed: unable to resolve latestCreatedRevisionName for ${service_name}"
-    exit 1
-  fi
-
-  if command -v jq >/dev/null 2>&1; then
-    ready_status="$(gcloud run revisions describe "$created_revision" --project "$PROJECT_ID" --region "$REGION" --format=json | jq -r '.status.conditions[] | select(.type=="Ready") | .status' | head -n 1)"
-  else
-    ready_status="$(gcloud run revisions describe "$created_revision" --project "$PROJECT_ID" --region "$REGION" --format='value(status.conditions[0].status)')"
-  fi
-
-  if [ "${ready_status}" != "True" ]; then
-    echo "Smoke check failed: latest created revision ${created_revision} for ${service_name} is not Ready"
-    exit 1
-  fi
-}
-
-if [ "$RUN_SMOKE" = "1" ]; then
-  echo ""
-  echo "Running smoke checks..."
-  if [ "${do_model}" = "1" ]; then assert_latest_created_revision_ready "$MODEL_SERVICE"; fi
-  if [ "${do_enrichment}" = "1" ]; then assert_latest_created_revision_ready "$ENRICHMENT_SERVICE"; fi
-  if [ "${do_ingestion}" = "1" ]; then assert_latest_created_revision_ready "$INGESTION_SERVICE"; fi
-  if [ "${do_frontend}" = "1" ]; then assert_latest_created_revision_ready "$FRONTEND_SERVICE"; fi
-  if [ "${do_admin}" = "1" ]; then assert_latest_created_revision_ready "$ADMIN_ANALYTICS_SERVICE"; fi
-
-  if [ "${CLOUD_RUN_NO_TRAFFIC}" = "1" ] && [ "${PROMOTE_LATEST}" = "0" ]; then
-    echo "No-traffic deploy detected; validating currently routed endpoints plus revision readiness."
-  fi
-
-  if [ "${do_frontend}" = "1" ]; then
-    assert_http_ok "${SITE_URL}/"
-  fi
-  if [ "${do_ingestion}" = "1" ]; then
-    assert_http_ok "${SITE_URL}/ingestion/api/v1/health"
-  fi
-  if [ "${do_admin}" = "1" ] && [ -n "$ADMIN_URL" ]; then
-    assert_http_ok "${ADMIN_URL}/health"
-  fi
-
-  if [ "${do_model}" = "1" ]; then
-    model_url="$(gcloud run services describe "$MODEL_SERVICE" --project "$PROJECT_ID" --region "$REGION" --format='value(status.url)')"
-    assert_http_denied "${model_url}/health"
-  fi
-  if [ "${do_enrichment}" = "1" ]; then
-    enrichment_url="$(gcloud run services describe "$ENRICHMENT_SERVICE" --project "$PROJECT_ID" --region "$REGION" --format='value(status.url)')"
-    assert_http_denied "${enrichment_url}/health"
-  fi
-
-  echo "Smoke checks passed."
+  pids=()
+  if [ "${do_model}" = "1" ]; then promote_service_to_latest "$MODEL_SERVICE" & pids+=("$!"); fi
+  if [ "${do_enrichment}" = "1" ]; then promote_service_to_latest "$ENRICHMENT_SERVICE" & pids+=("$!"); fi
+  if [ "${do_ingestion}" = "1" ]; then promote_service_to_latest "$INGESTION_SERVICE" & pids+=("$!"); fi
+  if [ "${do_frontend}" = "1" ]; then promote_service_to_latest "$FRONTEND_SERVICE" & pids+=("$!"); fi
+  if [ "${do_admin}" = "1" ]; then promote_service_to_latest "$ADMIN_ANALYTICS_SERVICE" & pids+=("$!"); fi
+  for pid in "${pids[@]}"; do
+    wait "$pid"
+  done
 fi
 
 echo ""

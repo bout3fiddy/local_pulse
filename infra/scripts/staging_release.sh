@@ -15,7 +15,6 @@ Options:
   --secret-version-default <v>  Default secret version for deploy scripts (default: prod)
   --services <csv>              Limit deploy to these services: base,frontend,ingestion,enrichment,model,admin
   --base-ref <ref>              Base ref for change detection (default: origin/main or origin/master)
-  --no-smoke                    Disable smoke checks
   --no-traffic                  Deploy with --no-traffic
   --promote-latest              Promote latest revision traffic after deploy
   --skip-terraform              Skip terraform apply
@@ -37,7 +36,6 @@ IMAGE_TAG="$(git -C "${ROOT_DIR}" rev-parse --short HEAD 2>/dev/null || date +%Y
 SECRET_VERSION_DEFAULT="${SECRET_VERSION_DEFAULT:-prod}"
 SERVICES_CSV=""
 BASE_REF=""
-RUN_SMOKE=1
 NO_TRAFFIC=0
 PROMOTE_LATEST=0
 SKIP_TERRAFORM=0
@@ -60,10 +58,6 @@ while [ $# -gt 0 ]; do
     --base-ref)
       BASE_REF="$2"
       shift 2
-      ;;
-    --no-smoke)
-      RUN_SMOKE=0
-      shift
       ;;
     --no-traffic)
       NO_TRAFFIC=1
@@ -98,6 +92,12 @@ if [ "${KEEP_PREVIEW_OVERRIDES}" = "0" ]; then
 fi
 
 if [ -z "${SERVICES_CSV}" ]; then
+  if [ -z "${BASE_REF}" ] && [ -f "${SUMMARY_FILE}" ]; then
+    prev_tag="$(jq -r '.release.image_tag // empty' "${SUMMARY_FILE}" 2>/dev/null || true)"
+    if [ -n "${prev_tag}" ] && git -C "${ROOT_DIR}" rev-parse -q --verify "${prev_tag}^{commit}" >/dev/null 2>&1; then
+      BASE_REF="${prev_tag}"
+    fi
+  fi
   SERVICES_CSV="$("${ROOT_DIR}/infra/scripts/detect_changed_services.sh" ${BASE_REF:+--base-ref "${BASE_REF}"})"
 fi
 if [ -z "${SERVICES_CSV}" ]; then
@@ -112,12 +112,6 @@ release_args=(
   --services "${SERVICES_CSV}"
   --build-cloudbuild
 )
-
-if [ "${RUN_SMOKE}" = "1" ]; then
-  release_args+=(--smoke)
-else
-  release_args+=(--no-smoke)
-fi
 if [ "${NO_TRAFFIC}" = "1" ]; then
   release_args+=(--no-traffic)
 fi

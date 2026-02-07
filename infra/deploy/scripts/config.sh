@@ -210,6 +210,10 @@ print_config() {
 # =============================================================================
 cleanup_docker() {
     set +e
+    if [ "${SKIP_BUILD:-0}" = "1" ]; then
+        # When we skip builds (e.g., promote), we shouldn't be pruning locally.
+        return 0
+    fi
     echo ""
     echo "🧹 Cleaning up local Docker images (label-scoped)..."
     if command -v docker >/dev/null 2>&1; then
