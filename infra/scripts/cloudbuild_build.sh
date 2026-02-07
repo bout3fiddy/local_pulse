@@ -81,7 +81,9 @@ fi
 
 echo "Cloud Build: building services [${SERVICES}] with tag [${IMAGE_TAG}] (project=${PROJECT_ID} region=${REGION})"
 
+SERVICES_ESCAPED="${SERVICES//,/\\,}"
+
 gcloud builds submit "${ROOT_DIR}" \
   --project "${PROJECT_ID}" \
   --config "${CONFIG}" \
-  --substitutions "_PROJECT_ID=${PROJECT_ID},_REGION=${REGION},_IMAGE_TAG=${IMAGE_TAG},_SERVICES=${SERVICES}"
+  --substitutions "_PROJECT_ID=${PROJECT_ID},_REGION=${REGION},_IMAGE_TAG=${IMAGE_TAG},_SERVICES=${SERVICES_ESCAPED}"
