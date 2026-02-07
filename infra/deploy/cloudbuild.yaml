@@ -8,6 +8,8 @@ substitutions:
 options:
   substitutionOption: "ALLOW_LOOSE"
   machineType: "E2_HIGHCPU_8"
+  # Required when using a custom build service account via `gcloud builds submit --service-account`.
+  logging: "CLOUD_LOGGING_ONLY"
 
 timeout: "3600s"
 

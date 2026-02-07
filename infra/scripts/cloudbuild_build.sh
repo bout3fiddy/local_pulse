@@ -13,6 +13,7 @@ Services (csv):
 Options:
   --project <id>   GCP project id (default: gcloud config project)
   --region <r>     Artifact Registry region (default: gcloud run/region)
+  --service-account <email>  Service account to run the build as (default: $CLOUDBUILD_SERVICE_ACCOUNT)
   -h, --help       Show help
 EOF
 }
@@ -21,6 +22,7 @@ IMAGE_TAG=""
 SERVICES=""
 PROJECT_ID="${PROJECT_ID:-}"
 REGION="${REGION:-}"
+SERVICE_ACCOUNT="${CLOUDBUILD_SERVICE_ACCOUNT:-}"
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -38,6 +40,10 @@ while [ $# -gt 0 ]; do
       ;;
     --region)
       REGION="$2"
+      shift 2
+      ;;
+    --service-account)
+      SERVICE_ACCOUNT="$2"
       shift 2
       ;;
     -h|--help)
@@ -79,7 +85,17 @@ if [ ! -f "${CONFIG}" ]; then
   exit 1
 fi
 
-echo "Cloud Build: building services [${SERVICES}] with tag [${IMAGE_TAG}] (project=${PROJECT_ID} region=${REGION})"
+if [ -z "${SERVICE_ACCOUNT}" ]; then
+  SERVICE_ACCOUNT="cloudbuild-runner@${PROJECT_ID}.iam.gserviceaccount.com"
+fi
+
+# Newer gcloud requires a full resource name here, not just an email.
+SERVICE_ACCOUNT_RESOURCE="${SERVICE_ACCOUNT}"
+if [[ "${SERVICE_ACCOUNT_RESOURCE}" != projects/* ]]; then
+  SERVICE_ACCOUNT_RESOURCE="projects/${PROJECT_ID}/serviceAccounts/${SERVICE_ACCOUNT_RESOURCE}"
+fi
+
+echo "Cloud Build: building services [${SERVICES}] with tag [${IMAGE_TAG}] (project=${PROJECT_ID} region=${REGION} service_account=${SERVICE_ACCOUNT_RESOURCE})"
 
 # Cloud Build substitutions use comma-separated key=value pairs. To allow commas in
 # values (our _SERVICES csv), use the documented custom delimiter form:
@@ -90,4 +106,5 @@ SUBS="^:^_PROJECT_ID=${PROJECT_ID}:_REGION=${REGION}:_IMAGE_TAG=${IMAGE_TAG}:_SE
 gcloud builds submit "${ROOT_DIR}" \
   --project "${PROJECT_ID}" \
   --config "${CONFIG}" \
-  --substitutions "${SUBS}"
+  --substitutions "${SUBS}" \
+  --service-account "${SERVICE_ACCOUNT_RESOURCE}"
