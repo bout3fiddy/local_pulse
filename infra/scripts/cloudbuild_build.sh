@@ -97,14 +97,14 @@ fi
 
 echo "Cloud Build: building services [${SERVICES}] with tag [${IMAGE_TAG}] (project=${PROJECT_ID} region=${REGION} service_account=${SERVICE_ACCOUNT_RESOURCE})"
 
-# Cloud Build substitutions use comma-separated key=value pairs. To allow commas in
-# values (our _SERVICES csv), use the documented custom delimiter form:
-#   ^:<key>=<value>:<key>=<value>
-# so commas can appear inside values unescaped.
+# Cloud Build substitutions use a dict-style flag. To allow commas in values
+# (our _SERVICES csv), use gcloud's "alternate delimiter" escaping:
+#   ^<DELIM>^<key>=<value><DELIM><key>=<value>
+# Here we choose ':' as the delimiter so commas can appear inside values.
 SUBS="^:^_PROJECT_ID=${PROJECT_ID}:_REGION=${REGION}:_IMAGE_TAG=${IMAGE_TAG}:_SERVICES=${SERVICES}"
 
 gcloud builds submit "${ROOT_DIR}" \
   --project "${PROJECT_ID}" \
   --config "${CONFIG}" \
-  --substitutions "${SUBS}" \
+  --substitutions="${SUBS}" \
   --service-account "${SERVICE_ACCOUNT_RESOURCE}"

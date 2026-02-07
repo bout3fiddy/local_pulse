@@ -104,6 +104,20 @@ async def test_authenticate_token_invalid_format_extra_parts() -> None:
 
 
 @pytest.mark.asyncio
+async def test_authenticate_token_malformed_non_jwt_token() -> None:
+    """Non-JWT bearer tokens (not 3 segments) are rejected without calling Supabase."""
+    with patch("apps.shared.supabase_client.get_supabase_client") as get_supabase_client:
+        from apps.ingestion.api.auth import authenticate_token
+
+        with pytest.raises(HTTPException) as exc_info:
+            await authenticate_token("Bearer not-a-jwt")
+
+        assert exc_info.value.status_code == 401
+        assert exc_info.value.detail == AuthErrorMessages.INVALID_OR_EXPIRED_TOKEN
+        get_supabase_client.assert_not_called()
+
+
+@pytest.mark.asyncio
 async def test_authenticate_token_expired() -> None:
     """Expired/invalid token (no user returned) raises 401."""
     mock_response = Mock()

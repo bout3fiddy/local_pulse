@@ -48,8 +48,9 @@ async def authenticate_token(
     # Fast, local validation before calling Supabase. Supabase access tokens are JWTs (3 segments).
     jwt_segment_count = 3
     if len(token.split(".")) != jwt_segment_count:
-        logger.error("❌ Token verification failed: token is malformed (not a JWT)")
-        raise HTTPException(status_code=401, detail=AuthErrorMessages.TOKEN_EXPIRED_SIGN_IN)
+        # This is client input, not a server-side auth outage, so keep it at warning level.
+        logger.warning("❌ Token verification failed: token is malformed (not a JWT)")
+        raise HTTPException(status_code=401, detail=AuthErrorMessages.INVALID_OR_EXPIRED_TOKEN)
 
     try:
         supabase = supabase_client.get_supabase_client()

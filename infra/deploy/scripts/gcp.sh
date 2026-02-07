@@ -109,14 +109,15 @@ fi
 run_parallel() {
     local pids=()
     local names=()
-    local cmd name
+    local script name
 
     while [ $# -gt 0 ]; do
         name="$1"
-        cmd="$2"
+        script="$2"
         shift 2
         echo "Starting ${name}..."
-        bash -lc "${cmd}" &
+        # Run the deploy script directly so paths with spaces are handled safely.
+        bash "${script}" &
         pids+=("$!")
         names+=("${name}")
     done

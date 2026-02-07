@@ -38,6 +38,5 @@ tmp/
 
 # Terraform caches can be very large and are not needed for Docker builds.
 **/.terraform/
-**/.terraform.lock.hcl
 **/terraform.tfstate
 **/terraform.tfstate.*

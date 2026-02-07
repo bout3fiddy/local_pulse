@@ -1837,7 +1837,8 @@ async def apply_prepared_bundle(
             errors=["Invalid apply_payload"],
         )
 
-    # Intentionally no upload quota enforcement here (agentic pipeline is admin-only).
+    # Upload quota is enforced at the API layer for non-admin users.
+    # See: apps/agent/api/routes.py:_enforce_agentic_upload_quota
 
     if final_overrides and final_pulse_script is None:
         return ApplyResult(

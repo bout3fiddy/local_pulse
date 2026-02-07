@@ -77,8 +77,10 @@ from apps.ingestion.api.auth import authenticate_token, verify_upload_token
 from apps.ingestion.api.requests import UploadRequest
 from apps.ingestion.core.video_processor import extract_poster_frame, transcode_video
 from apps.shared.constants import (
+    MAX_POSTERS_PER_USER,
     MAX_URL_LENGTH,
 )
+from apps.shared.error_messages import AuthErrorMessages
 from apps.shared.http_client import async_http_client, handle_http_error
 from apps.shared.image_validator import MAX_IMAGE_SIZE
 from apps.shared.settings import settings
@@ -271,6 +273,31 @@ async def _enforce_rate_limit(
         return
     headers = {"Retry-After": str(int(retry_after))}
     raise HTTPException(status_code=429, detail="Rate limit exceeded", headers=headers)
+
+
+def _is_local_mode() -> bool:
+    env_value = os.getenv("LOCAL_MODE", "").strip().lower()
+    if env_value:
+        return env_value in {"1", "true", "yes", "on"}
+    return settings.local_mode
+
+
+async def _enforce_agentic_upload_quota(
+    *,
+    user_email: str,
+    db_pool: Pool,
+    is_admin: bool,
+) -> None:
+    """Enforce the same per-user poster quota as ingestion /upload for agentic Apply/Ingest."""
+    if is_admin or _is_local_mode():
+        return
+    async with db_pool.acquire() as conn:
+        count = await conn.fetchval(
+            "SELECT COUNT(*) FROM posters WHERE uploaded_by = $1",
+            user_email,
+        )
+    if int(count or 0) >= MAX_POSTERS_PER_USER:
+        raise HTTPException(status_code=403, detail=AuthErrorMessages.UPLOAD_LIMIT_REACHED)
 
 
 async def _authenticate_websocket(websocket: WebSocket) -> str:
@@ -1211,10 +1238,11 @@ async def ingest(
     ticketing_url: Annotated[str | None, Form()] = None,
     authorization: Annotated[str | None, Header(alias="Authorization")] = None,
 ) -> IngestResponse:
+    is_admin = _is_admin_user_email(_user_email)
     await _enforce_rate_limit(
         limiter,
         key=_user_email,
-        is_admin=_is_admin_user_email(_user_email),
+        is_admin=is_admin,
     )
     urls, invalid_urls = _filter_valid_urls(_parse_urls(user_provided_urls))
     metadata_payload = _parse_metadata(metadata)
@@ -1265,6 +1293,18 @@ async def ingest(
             mode=record.mode,
             idempotency_hit=True,
         )
+
+    try:
+        await _enforce_agentic_upload_quota(
+            user_email=_user_email,
+            db_pool=db_pool,
+            is_admin=is_admin,
+        )
+    except HTTPException as exc:
+        # Preserve idempotency semantics: we already created a run record, but we
+        # don't want to start any pipeline work when the user is over quota.
+        await registry.update(record.run_id, status="failed", error_message=str(exc.detail))
+        raise
 
     try:
         if not draft_id:
@@ -1362,10 +1402,11 @@ async def prepare(
     extra_context: Annotated[str | None, Form()] = None,
     ticketing_url: Annotated[str | None, Form()] = None,
 ) -> PrepareResponse:
+    is_admin = _is_admin_user_email(_user_email)
     await _enforce_rate_limit(
         limiter,
         key=_user_email,
-        is_admin=_is_admin_user_email(_user_email),
+        is_admin=is_admin,
     )
     urls, _ = _filter_valid_urls(_parse_urls(user_provided_urls))
     metadata_payload = _parse_metadata(metadata)
@@ -1592,10 +1633,11 @@ async def apply(
     db_pool: Annotated[Pool, Depends(get_db_pool)],
     _user_email: Annotated[str, Depends(verify_upload_token)],
 ) -> ApplyResponse:
+    is_admin = _is_admin_user_email(_user_email)
     await _enforce_rate_limit(
         limiter,
         key=_user_email,
-        is_admin=_is_admin_user_email(_user_email),
+        is_admin=is_admin,
     )
     run_id = payload.run_id
     record = await registry.get(run_id)
@@ -1603,6 +1645,11 @@ async def apply(
         raise HTTPException(status_code=404, detail="Run not found")
     if record.owner_email != _user_email:
         raise HTTPException(status_code=403, detail="Run access forbidden")
+    await _enforce_agentic_upload_quota(
+        user_email=_user_email,
+        db_pool=db_pool,
+        is_admin=is_admin,
+    )
     try:
         run_dir = await ensure_run_dir_async(run_id)
     except ValueError as exc:
