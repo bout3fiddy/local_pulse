@@ -293,83 +293,70 @@ fi
 echo "  admin_enabled: ${ENABLE_ADMIN_ANALYTICS}"
 echo "  skip_admin: ${SKIP_ADMIN}"
 
-service_exists() {
-  local service_name="$1"
-  gcloud run services describe "${service_name}" \
-    --project "${PROJECT_ID}" \
-    --region "${REGION}" \
-    >/dev/null 2>&1
-}
-
 write_service_image_overrides() {
   local tfvars_dir="${ROOT_DIR}/infra/environments/${ENVIRONMENT}"
   local auto_file="${tfvars_dir}/service_images.auto.tfvars.json"
   local registry="${REGION}-docker.pkg.dev/${PROJECT_ID}/localpulse"
 
-  jq -n \
-    --arg frontend "${registry}/${FRONTEND_IMAGE_REPO}:${IMAGE_TAG}" \
-    --arg ingestion "${registry}/${INGESTION_IMAGE_REPO}:${IMAGE_TAG}" \
-    --arg enrichment "${registry}/${ENRICHMENT_IMAGE_REPO}:${IMAGE_TAG}" \
-    --arg model "${registry}/${MODEL_IMAGE_REPO}:${IMAGE_TAG}" \
-    --arg admin "${registry}/${ADMIN_ANALYTICS_IMAGE_REPO}:${IMAGE_TAG}" \
-    '{
-      service_images: {
-        frontend: $frontend,
-        ingestion: $ingestion,
-        enrichment: $enrichment,
-        model: $model,
-        admin: $admin
-      }
-    }' > "${auto_file}"
+  if [ "${ENVIRONMENT}" = "staging" ]; then
+    # Staging shares the Artifact Registry repo with prod; avoid managing it in staging Terraform.
+    jq -n \
+      --arg frontend "${registry}/${FRONTEND_IMAGE_REPO}:${IMAGE_TAG}" \
+      --arg ingestion "${registry}/${INGESTION_IMAGE_REPO}:${IMAGE_TAG}" \
+      --arg enrichment "${registry}/${ENRICHMENT_IMAGE_REPO}:${IMAGE_TAG}" \
+      --arg model "${registry}/${MODEL_IMAGE_REPO}:${IMAGE_TAG}" \
+      --arg admin "${registry}/${ADMIN_ANALYTICS_IMAGE_REPO}:${IMAGE_TAG}" \
+      '{
+        enable_artifact_registry: false,
+        service_images: {
+          frontend: $frontend,
+          ingestion: $ingestion,
+          enrichment: $enrichment,
+          model: $model,
+          admin: $admin
+        }
+      }' > "${auto_file}"
+  else
+    jq -n \
+      --arg frontend "${registry}/${FRONTEND_IMAGE_REPO}:${IMAGE_TAG}" \
+      --arg ingestion "${registry}/${INGESTION_IMAGE_REPO}:${IMAGE_TAG}" \
+      --arg enrichment "${registry}/${ENRICHMENT_IMAGE_REPO}:${IMAGE_TAG}" \
+      --arg model "${registry}/${MODEL_IMAGE_REPO}:${IMAGE_TAG}" \
+      --arg admin "${registry}/${ADMIN_ANALYTICS_IMAGE_REPO}:${IMAGE_TAG}" \
+      '{
+        service_images: {
+          frontend: $frontend,
+          ingestion: $ingestion,
+          enrichment: $enrichment,
+          model: $model,
+          admin: $admin
+        }
+      }' > "${auto_file}"
+  fi
 }
 
-if [ "$SKIP_TERRAFORM" = "0" ]; then
-  # If we're bootstrapping (services don't exist yet), Terraform needs valid images
-  # for service creation. Ensure images are built first and pin Terraform to this tag.
-  bootstrap_needed=0
-  if ! service_exists "${FRONTEND_SERVICE}" || ! service_exists "${INGESTION_SERVICE}" || ! service_exists "${ENRICHMENT_SERVICE}" || ! service_exists "${MODEL_SERVICE}"; then
-    bootstrap_needed=1
-  fi
-  if [ "${do_admin}" = "1" ] && ! service_exists "${ADMIN_ANALYTICS_SERVICE}"; then
-    bootstrap_needed=1
-  fi
-
-  cloudbuild_ran=0
-  if [ "${bootstrap_needed}" = "1" ] && [ "${BUILD_CLOUDBUILD}" = "1" ]; then
-    echo ""
-    echo "Bootstrapping: building images before Terraform apply..."
-    write_service_image_overrides
-    export SKIP_BUILD=1
-
-    # Build everything Terraform will create (not just the selected deploy subset).
-    build_services=(frontend ingestion enrichment model)
-    if [ "${do_admin}" = "1" ]; then build_services+=(admin); fi
-    build_services_csv="$(IFS=,; echo "${build_services[*]}")"
-    "${ROOT_DIR}/infra/scripts/cloudbuild_build.sh" \
-      --image-tag "${IMAGE_TAG}" \
-      --services "${build_services_csv}" \
-      --project "${PROJECT_ID}" \
-      --region "${REGION}"
-    cloudbuild_ran=1
-  fi
-
-  echo ""
-  echo "Applying Terraform for ${ENVIRONMENT}..."
-  "${ROOT_DIR}/infra/scripts/tf.sh" "${ENVIRONMENT}" apply -auto-approve
-fi
-
-if [ "${BUILD_CLOUDBUILD}" = "1" ] && [ "${cloudbuild_ran:-0}" != "1" ]; then
+if [ "${BUILD_CLOUDBUILD}" = "1" ]; then
   echo ""
   echo "Building images via Cloud Build..."
   export SKIP_BUILD=1
 
   build_services=()
-  if want_service base; then build_services+=(base); fi
-  if [ "${do_frontend}" = "1" ]; then build_services+=(frontend); fi
-  if [ "${do_ingestion}" = "1" ]; then build_services+=(ingestion); fi
-  if [ "${do_enrichment}" = "1" ]; then build_services+=(enrichment); fi
-  if [ "${do_model}" = "1" ]; then build_services+=(model); fi
-  if [ "${do_admin}" = "1" ]; then build_services+=(admin); fi
+  if [ "${SKIP_TERRAFORM}" = "0" ]; then
+    # Terraform may create/replace Cloud Run services; ensure all core images exist
+    # and pin Terraform to this image tag to avoid relying on `:latest`.
+    write_service_image_overrides
+    build_services+=(base frontend ingestion enrichment model)
+    if [ "${SKIP_ADMIN}" = "0" ] && [ "${ENABLE_ADMIN_ANALYTICS}" != "false" ]; then
+      build_services+=(admin)
+    fi
+  else
+    if want_service base; then build_services+=(base); fi
+    if [ "${do_frontend}" = "1" ]; then build_services+=(frontend); fi
+    if [ "${do_ingestion}" = "1" ]; then build_services+=(ingestion); fi
+    if [ "${do_enrichment}" = "1" ]; then build_services+=(enrichment); fi
+    if [ "${do_model}" = "1" ]; then build_services+=(model); fi
+    if [ "${do_admin}" = "1" ]; then build_services+=(admin); fi
+  fi
 
   if [ ${#build_services[@]} -eq 0 ]; then
     echo "No services selected for Cloud Build; skipping image build."
@@ -383,6 +370,12 @@ if [ "${BUILD_CLOUDBUILD}" = "1" ] && [ "${cloudbuild_ran:-0}" != "1" ]; then
   fi
 elif [ "${SKIP_BUILD}" = "1" ]; then
   export SKIP_BUILD=1
+fi
+
+if [ "$SKIP_TERRAFORM" = "0" ]; then
+  echo ""
+  echo "Applying Terraform for ${ENVIRONMENT}..."
+  "${ROOT_DIR}/infra/scripts/tf.sh" "${ENVIRONMENT}" apply -auto-approve
 fi
 
 if [ "$SKIP_DEPLOY" = "0" ]; then
