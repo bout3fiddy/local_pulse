@@ -134,7 +134,11 @@ print_header "Preflight: Local Pulse Deploy"
 print_config
 
 require_command gcloud
-require_command docker
+# Docker is only required when we're building locally. Cloud Build / deploy-only
+# paths can skip Docker entirely.
+if [ "${SKIP_BUILD:-0}" != "1" ]; then
+    require_command docker
+fi
 check_gcloud_auth
 
 missing_secrets=()

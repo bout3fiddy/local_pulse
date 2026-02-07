@@ -164,6 +164,8 @@ if [ -z "${IMAGE_TAG}" ]; then
 fi
 [ -n "${IMAGE_TAG}" ] || fail "Unable to resolve image tag. Pass --image-tag."
 
+SERVICES_CSV="$(summary_value '.release.services')"
+
 if [ -z "${SUPABASE_PROJECT_REF}" ]; then
   SUPABASE_PROJECT_REF="$(summary_value '.branch.supabase_project_ref')"
 fi
@@ -211,7 +213,11 @@ if [ "${RUN_PROD_RELEASE}" = "1" ]; then
     --image-tag "${IMAGE_TAG}"
     --no-traffic
     --promote-latest
+    --skip-build
   )
+  if [ -n "${SERVICES_CSV}" ]; then
+    release_args+=(--services "${SERVICES_CSV}")
+  fi
   if [ -n "${PROD_PROJECT_ID}" ] && [ "${PROD_PROJECT_ID}" != "(unset)" ]; then
     release_args+=(--project "${PROD_PROJECT_ID}")
   fi

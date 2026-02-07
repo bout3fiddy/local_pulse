@@ -11,9 +11,10 @@ fi
 ensure_artifact_cleanup_policy
 
 SERVICE_NAME="${MODEL_SERVICE}"
+IMAGE_REPO="${MODEL_IMAGE_REPO:-$SERVICE_NAME}"
 IMAGE_TAG="${IMAGE_TAG:-latest}"
-IMAGE_NAME="${REGISTRY}/${SERVICE_NAME}:${IMAGE_TAG}"
-CACHE_REF="${REGISTRY}/${SERVICE_NAME}:buildcache"
+IMAGE_NAME="${REGISTRY}/${IMAGE_REPO}:${IMAGE_TAG}"
+CACHE_REF="${REGISTRY}/${IMAGE_REPO}:buildcache"
 MODEL_BUILD_REGISTRY_CACHE="${MODEL_BUILD_REGISTRY_CACHE:-1}"
 DEPLOY_TRAFFIC_FLAGS=()
 if [ "${CLOUD_RUN_NO_TRAFFIC:-0}" = "1" ]; then
@@ -36,14 +37,18 @@ build_args=(
   --provenance=false
 )
 
-if [ "${MODEL_BUILD_REGISTRY_CACHE}" = "1" ]; then
-  build_args+=(
-    --cache-from=type=registry,ref="${CACHE_REF}"
-    --cache-to=type=registry,ref="${CACHE_REF}",mode=max
-  )
-fi
+if [ "${SKIP_BUILD:-0}" != "1" ]; then
+  if [ "${MODEL_BUILD_REGISTRY_CACHE}" = "1" ]; then
+    build_args+=(
+      --cache-from=type=registry,ref="${CACHE_REF}"
+      --cache-to=type=registry,ref="${CACHE_REF}",mode=max
+    )
+  fi
 
-docker buildx build "${build_args[@]}"
+  docker buildx build "${build_args[@]}"
+else
+  echo "SKIP_BUILD=1; skipping model-service image build."
+fi
 
 echo "Deploying to Cloud Run..."
 

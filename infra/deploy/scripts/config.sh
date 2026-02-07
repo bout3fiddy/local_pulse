@@ -32,6 +32,20 @@ export ENRICHMENT_SERVICE="${ENRICHMENT_SERVICE:-enrichment-worker}"
 export MODEL_SERVICE="${MODEL_SERVICE:-model-service}"
 
 # =============================================================================
+# Docker Image Repositories
+# =============================================================================
+#
+# Cloud Run service names may be prefixed for staging (e.g., staging-frontend),
+# but we generally want to reuse the same container image repositories across
+# environments to avoid duplicate "staging-* images". These defaults are the
+# canonical (unprefixed) repos.
+export FRONTEND_IMAGE_REPO="${FRONTEND_IMAGE_REPO:-frontend}"
+export ADMIN_ANALYTICS_IMAGE_REPO="${ADMIN_ANALYTICS_IMAGE_REPO:-admin-analytics}"
+export INGESTION_IMAGE_REPO="${INGESTION_IMAGE_REPO:-ingestion-api}"
+export ENRICHMENT_IMAGE_REPO="${ENRICHMENT_IMAGE_REPO:-enrichment-worker}"
+export MODEL_IMAGE_REPO="${MODEL_IMAGE_REPO:-model-service}"
+
+# =============================================================================
 # Storage
 # =============================================================================
 export GCS_BUCKET_NAME="${GCS_BUCKET_NAME:-localpulse-posters}"

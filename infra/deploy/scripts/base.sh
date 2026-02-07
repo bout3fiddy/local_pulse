@@ -8,6 +8,8 @@ trap cleanup_docker EXIT
 ensure_artifact_cleanup_policy
 
 IMAGE_NAME="${BASE_IMAGE}"
+CACHE_REF="${REGISTRY}/base:buildcache"
+BASE_BUILD_REGISTRY_CACHE="${BASE_BUILD_REGISTRY_CACHE:-1}"
 
 echo "=========================================="
 echo "Building Shared Base Image"
@@ -22,11 +24,27 @@ echo ""
 
 # Build and push image
 echo "📦 Building base image..."
-docker buildx build --platform linux/amd64 \
-  --label "${DOCKER_DEPLOY_LABEL}" \
-  -t ${IMAGE_NAME} \
-  -f infra/deploy/dockerfiles/Dockerfile.base . \
-  --push --provenance=false
+if [ "${SKIP_BUILD:-0}" != "1" ]; then
+  build_args=(
+    --platform linux/amd64
+    --label "${DOCKER_DEPLOY_LABEL}"
+    -t "${IMAGE_NAME}"
+    -f infra/deploy/dockerfiles/Dockerfile.base .
+    --push
+    --provenance=false
+  )
+
+  if [ "${BASE_BUILD_REGISTRY_CACHE}" = "1" ]; then
+    build_args+=(
+      --cache-from=type=registry,ref="${CACHE_REF}"
+      --cache-to=type=registry,ref="${CACHE_REF}",mode=max
+    )
+  fi
+
+  docker buildx build "${build_args[@]}"
+else
+  echo "SKIP_BUILD=1; skipping base image build."
+fi
 
 echo ""
 echo "✅ Base image pushed: ${IMAGE_NAME}"

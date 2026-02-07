@@ -3,6 +3,7 @@
 ## Repo overview
 
 - Local Pulse is an event poster ingestion/analysis platform; core services live in `apps/ingestion`, `apps/model_service`, `apps/enrichment`, and the user-facing app in `apps/frontend`.
+- Release flow (`infra/scripts/release.sh`) runs Terraform, preflight, then deploys model-service → enrichment → ingestion → frontend (admin optional) and each deploy script builds + pushes images before `gcloud run deploy`; only model-service uses buildx registry cache today.
 - Model service dependencies are also declared in `apps/model_service/requirements.txt` (separate from `pyproject.toml` / `uv.lock`).
 - Model service runtime imports `apps/shared` settings/fastapi_app/image_validator/database, so its dependency set spans FastAPI/Pydantic settings, dotenv + GCP Secret Manager, asyncpg/pgvector, Sentry, and Pillow/numpy/torch/torchvision.
 - README documents the pipeline flow (ingestion -> model_service -> enrichment -> frontend) and that the frontend pairs a FastAPI JSON API with a SolidJS SPA.
@@ -297,6 +298,7 @@ Key behaviors:
 - Production deploy tooling does not yet include an agent service target (`infra/deploy/scripts/gcp.sh` and `infra/deploy/scripts/preflight.sh` only cover frontend/ingestion/enrichment/model/admin), and extension defaults still point to local URLs (`http://localhost:8003`, `http://localhost:3000`) in `apps/agent/extension/src/shared.ts` and `apps/agent/extension/ui/lib/settings.ts`.
 - Ingestion API registers both `/api/v1/*` and `/ingestion/api/v1/*` when `INGESTION_PATH_PREFIX` is set (default `/ingestion` in shared settings), so the LB `/ingestion/*` route does not require path rewrite for current builds.
 - Deploy scripts push `:latest` images and reference secret version `latest`, while Cloud Run revisions resolve immutable image digests (`gcloud run revisions list`); use revision-level rollback/pinning for safe recoveries.
+- Deploy/release scripts currently rebuild and push service images during both staging release and prod promotion; builds target `linux/amd64` and only `model-service` uses a buildx registry cache (other services rebuild more from scratch), which can make staging+promote runs very slow on Apple Silicon.
 - Cloud Run prod/staging services are currently in `europe-west1`; inspect secret env refs with `gcloud run services describe <service> --region=europe-west1 --format=json | jq` (staging uses pinned secret versions for some `SUPABASE_*` and `MODEL_SERVICE_URL`).
 - Instagram-specific extension logic now lives under `apps/agent/extension/src/sites/instagram` (metadata extraction + media helpers).
 - Extension UI primitives (Button/IconButton + Heroicons) live in `apps/agent/extension/ui/components`, with panel styling in `apps/agent/extension/ui/styles.css`.

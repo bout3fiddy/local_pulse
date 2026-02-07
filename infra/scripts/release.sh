@@ -11,8 +11,11 @@ Options:
   --region <region>         GCP region override
   --service-prefix <value>  Cloud Run service name prefix (for staging)
   --service-account-prefix <value>  Service account account_id prefix override
+  --services <csv>          Limit deploy to these services: base,frontend,ingestion,enrichment,model,admin
   --image-tag <tag>         Docker tag used by deploy scripts (default: latest)
   --secret-version-default <version>  Default secret version for deploy scripts (default: latest)
+  --build-cloudbuild        Build selected images via Cloud Build (amd64, parallel) before deploy
+  --skip-build              Skip docker builds in deploy scripts (deploy existing images only)
   --skip-terraform          Skip terraform apply
   --skip-deploy             Skip deploy scripts
   --skip-preflight          Skip preflight checks
@@ -39,6 +42,7 @@ SERVICE_PREFIX="${SERVICE_PREFIX:-}"
 SERVICE_ACCOUNT_PREFIX="${SERVICE_ACCOUNT_PREFIX:-}"
 IMAGE_TAG="${IMAGE_TAG:-latest}"
 SECRET_VERSION_DEFAULT="${SECRET_VERSION_DEFAULT:-}"
+SERVICES_CSV="${SERVICES_CSV:-}"
 
 SKIP_TERRAFORM=0
 SKIP_DEPLOY=0
@@ -47,6 +51,8 @@ SKIP_ADMIN=0
 CLOUD_RUN_NO_TRAFFIC=0
 PROMOTE_LATEST=0
 RUN_SMOKE=1
+BUILD_CLOUDBUILD=0
+SKIP_BUILD=0
 
 read_tfvar_string() {
   local file="$1"
@@ -88,6 +94,10 @@ while [ $# -gt 0 ]; do
       SERVICE_ACCOUNT_PREFIX="$2"
       shift 2
       ;;
+    --services)
+      SERVICES_CSV="$2"
+      shift 2
+      ;;
     --image-tag)
       IMAGE_TAG="$2"
       shift 2
@@ -95,6 +105,14 @@ while [ $# -gt 0 ]; do
     --secret-version-default)
       SECRET_VERSION_DEFAULT="$2"
       shift 2
+      ;;
+    --build-cloudbuild)
+      BUILD_CLOUDBUILD=1
+      shift
+      ;;
+    --skip-build)
+      SKIP_BUILD=1
+      shift
       ;;
     --skip-terraform)
       SKIP_TERRAFORM=1
@@ -217,6 +235,15 @@ export INGESTION_SERVICE="${SERVICE_PREFIX}ingestion-api"
 export ENRICHMENT_SERVICE="${SERVICE_PREFIX}enrichment-worker"
 export MODEL_SERVICE="${SERVICE_PREFIX}model-service"
 export ADMIN_ANALYTICS_SERVICE="${SERVICE_PREFIX}admin-analytics"
+
+# Image repositories are intentionally unprefixed so staging/prod can reuse the
+# exact same image artifacts.
+export FRONTEND_IMAGE_REPO="frontend"
+export INGESTION_IMAGE_REPO="ingestion-api"
+export ENRICHMENT_IMAGE_REPO="enrichment-worker"
+export MODEL_IMAGE_REPO="model-service"
+export ADMIN_ANALYTICS_IMAGE_REPO="admin-analytics"
+
 export FRONTEND_SA="${SERVICE_ACCOUNT_PREFIX}frontend-sa@${PROJECT_ID}.iam.gserviceaccount.com"
 export ADMIN_ANALYTICS_SA="${SERVICE_ACCOUNT_PREFIX}admin-analytics-sa@${PROJECT_ID}.iam.gserviceaccount.com"
 export INGESTION_SA="${SERVICE_ACCOUNT_PREFIX}ingestion-sa@${PROJECT_ID}.iam.gserviceaccount.com"
@@ -246,6 +273,9 @@ echo "  service_account_prefix: ${SERVICE_ACCOUNT_PREFIX}"
 echo "  image_tag: ${IMAGE_TAG}"
 echo "  secret_version_default: ${SECRET_VERSION_DEFAULT}"
 echo "  no_traffic: ${CLOUD_RUN_NO_TRAFFIC}"
+echo "  services: ${SERVICES_CSV:-all}"
+echo "  build_cloudbuild: ${BUILD_CLOUDBUILD}"
+echo "  skip_build: ${SKIP_BUILD}"
 if [ -n "${MODEL_SERVICE_URL_OVERRIDE:-}" ]; then
   echo "  model_service_url_override: ${MODEL_SERVICE_URL_OVERRIDE}"
 fi
@@ -258,28 +288,94 @@ if [ "$SKIP_TERRAFORM" = "0" ]; then
   "${ROOT_DIR}/infra/scripts/tf.sh" "${ENVIRONMENT}" apply -auto-approve
 fi
 
+want_service() {
+  local name="$1"
+  if [ -z "${SERVICES_CSV}" ]; then
+    return 0
+  fi
+  case ",${SERVICES_CSV}," in
+    *",${name},"*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+do_model=0
+do_enrichment=0
+do_ingestion=0
+do_frontend=0
+do_admin=0
+
+if want_service model; then do_model=1; fi
+if want_service enrichment; then do_enrichment=1; fi
+if want_service ingestion; then do_ingestion=1; fi
+if want_service frontend; then do_frontend=1; fi
+if want_service admin; then do_admin=1; fi
+
+# Base is build-only; never deployed directly.
+if want_service base; then
+  :
+fi
+
+if [ "$SKIP_ADMIN" = "1" ]; then
+  do_admin=0
+fi
+
+if [ "${BUILD_CLOUDBUILD}" = "1" ]; then
+  echo ""
+  echo "Building images via Cloud Build..."
+  export SKIP_BUILD=1
+
+  build_services=()
+  if want_service base; then build_services+=(base); fi
+  if [ "${do_frontend}" = "1" ]; then build_services+=(frontend); fi
+  if [ "${do_ingestion}" = "1" ]; then build_services+=(ingestion); fi
+  if [ "${do_enrichment}" = "1" ]; then build_services+=(enrichment); fi
+  if [ "${do_model}" = "1" ]; then build_services+=(model); fi
+  if [ "${do_admin}" = "1" ]; then build_services+=(admin); fi
+
+  if [ ${#build_services[@]} -eq 0 ]; then
+    echo "No services selected for Cloud Build; skipping image build."
+  else
+    (IFS=,; build_services_csv="${build_services[*]}")
+    "${ROOT_DIR}/infra/scripts/cloudbuild_build.sh" \
+      --image-tag "${IMAGE_TAG}" \
+      --services "${build_services_csv}" \
+      --project "${PROJECT_ID}" \
+      --region "${REGION}"
+  fi
+elif [ "${SKIP_BUILD}" = "1" ]; then
+  export SKIP_BUILD=1
+fi
+
 if [ "$SKIP_DEPLOY" = "0" ]; then
   echo ""
   if [ "$SKIP_PREFLIGHT" = "0" ]; then
-    preflight_args=(
-      --frontend
-      --ingestion
-      --enrichment
-      --model-service
-    )
-    if [ "$SKIP_ADMIN" = "0" ]; then
-      preflight_args+=(--admin-analytics)
-    fi
+    preflight_args=()
+    if [ "${do_frontend}" = "1" ]; then preflight_args+=(--frontend); fi
+    if [ "${do_ingestion}" = "1" ]; then preflight_args+=(--ingestion); fi
+    if [ "${do_enrichment}" = "1" ]; then preflight_args+=(--enrichment); fi
+    if [ "${do_model}" = "1" ]; then preflight_args+=(--model-service); fi
+    if [ "${do_admin}" = "1" ]; then preflight_args+=(--admin-analytics); fi
     echo "Running preflight..."
-    "${ROOT_DIR}/infra/deploy/scripts/preflight.sh" "${preflight_args[@]}"
+    if [ ${#preflight_args[@]} -gt 0 ]; then
+      "${ROOT_DIR}/infra/deploy/scripts/preflight.sh" "${preflight_args[@]}"
+    else
+      echo "No services selected; skipping preflight."
+    fi
     export SKIP_PREFLIGHT=1
   fi
 
   echo "Deploying services..."
-  if [ "$SKIP_ADMIN" = "0" ]; then
-    "${ROOT_DIR}/infra/deploy/scripts/gcp.sh" --model-service --enrichment --ingestion --frontend --admin-analytics
+  deploy_args=()
+  if [ "${do_model}" = "1" ]; then deploy_args+=(--model-service); fi
+  if [ "${do_enrichment}" = "1" ]; then deploy_args+=(--enrichment); fi
+  if [ "${do_ingestion}" = "1" ]; then deploy_args+=(--ingestion); fi
+  if [ "${do_frontend}" = "1" ]; then deploy_args+=(--frontend); fi
+  if [ "${do_admin}" = "1" ]; then deploy_args+=(--admin-analytics); fi
+  if [ ${#deploy_args[@]} -gt 0 ]; then
+    "${ROOT_DIR}/infra/deploy/scripts/gcp.sh" "${deploy_args[@]}"
   else
-    "${ROOT_DIR}/infra/deploy/scripts/gcp.sh" --model-service --enrichment --ingestion --frontend
+    echo "No services selected; skipping deploy."
   fi
 fi
 
@@ -294,13 +390,11 @@ promote_service_to_latest() {
 if [ "$PROMOTE_LATEST" = "1" ]; then
   echo ""
   echo "Promoting latest revisions to 100% traffic..."
-  promote_service_to_latest "$MODEL_SERVICE"
-  promote_service_to_latest "$ENRICHMENT_SERVICE"
-  promote_service_to_latest "$INGESTION_SERVICE"
-  promote_service_to_latest "$FRONTEND_SERVICE"
-  if [ "$SKIP_ADMIN" = "0" ]; then
-    promote_service_to_latest "$ADMIN_ANALYTICS_SERVICE"
-  fi
+  if [ "${do_model}" = "1" ]; then promote_service_to_latest "$MODEL_SERVICE"; fi
+  if [ "${do_enrichment}" = "1" ]; then promote_service_to_latest "$ENRICHMENT_SERVICE"; fi
+  if [ "${do_ingestion}" = "1" ]; then promote_service_to_latest "$INGESTION_SERVICE"; fi
+  if [ "${do_frontend}" = "1" ]; then promote_service_to_latest "$FRONTEND_SERVICE"; fi
+  if [ "${do_admin}" = "1" ]; then promote_service_to_latest "$ADMIN_ANALYTICS_SERVICE"; fi
 fi
 
 http_code() {
@@ -351,28 +445,34 @@ assert_latest_created_revision_ready() {
 if [ "$RUN_SMOKE" = "1" ]; then
   echo ""
   echo "Running smoke checks..."
-  assert_latest_created_revision_ready "$MODEL_SERVICE"
-  assert_latest_created_revision_ready "$ENRICHMENT_SERVICE"
-  assert_latest_created_revision_ready "$INGESTION_SERVICE"
-  assert_latest_created_revision_ready "$FRONTEND_SERVICE"
-  if [ "$SKIP_ADMIN" = "0" ]; then
-    assert_latest_created_revision_ready "$ADMIN_ANALYTICS_SERVICE"
-  fi
+  if [ "${do_model}" = "1" ]; then assert_latest_created_revision_ready "$MODEL_SERVICE"; fi
+  if [ "${do_enrichment}" = "1" ]; then assert_latest_created_revision_ready "$ENRICHMENT_SERVICE"; fi
+  if [ "${do_ingestion}" = "1" ]; then assert_latest_created_revision_ready "$INGESTION_SERVICE"; fi
+  if [ "${do_frontend}" = "1" ]; then assert_latest_created_revision_ready "$FRONTEND_SERVICE"; fi
+  if [ "${do_admin}" = "1" ]; then assert_latest_created_revision_ready "$ADMIN_ANALYTICS_SERVICE"; fi
 
   if [ "${CLOUD_RUN_NO_TRAFFIC}" = "1" ] && [ "${PROMOTE_LATEST}" = "0" ]; then
     echo "No-traffic deploy detected; validating currently routed endpoints plus revision readiness."
   fi
 
-  assert_http_ok "${SITE_URL}/"
-  assert_http_ok "${SITE_URL}/ingestion/api/v1/health"
-  if [ "$SKIP_ADMIN" = "0" ] && [ -n "$ADMIN_URL" ]; then
+  if [ "${do_frontend}" = "1" ]; then
+    assert_http_ok "${SITE_URL}/"
+  fi
+  if [ "${do_ingestion}" = "1" ]; then
+    assert_http_ok "${SITE_URL}/ingestion/api/v1/health"
+  fi
+  if [ "${do_admin}" = "1" ] && [ -n "$ADMIN_URL" ]; then
     assert_http_ok "${ADMIN_URL}/health"
   fi
 
-  model_url="$(gcloud run services describe "$MODEL_SERVICE" --project "$PROJECT_ID" --region "$REGION" --format='value(status.url)')"
-  enrichment_url="$(gcloud run services describe "$ENRICHMENT_SERVICE" --project "$PROJECT_ID" --region "$REGION" --format='value(status.url)')"
-  assert_http_denied "${model_url}/health"
-  assert_http_denied "${enrichment_url}/health"
+  if [ "${do_model}" = "1" ]; then
+    model_url="$(gcloud run services describe "$MODEL_SERVICE" --project "$PROJECT_ID" --region "$REGION" --format='value(status.url)')"
+    assert_http_denied "${model_url}/health"
+  fi
+  if [ "${do_enrichment}" = "1" ]; then
+    enrichment_url="$(gcloud run services describe "$ENRICHMENT_SERVICE" --project "$PROJECT_ID" --region "$REGION" --format='value(status.url)')"
+    assert_http_denied "${enrichment_url}/health"
+  fi
 
   echo "Smoke checks passed."
 fi

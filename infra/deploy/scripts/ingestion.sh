@@ -11,8 +11,11 @@ fi
 ensure_artifact_cleanup_policy
 
 SERVICE_NAME="${INGESTION_SERVICE}"
+IMAGE_REPO="${INGESTION_IMAGE_REPO:-$SERVICE_NAME}"
 IMAGE_TAG="${IMAGE_TAG:-latest}"
-IMAGE_NAME="${REGISTRY}/${SERVICE_NAME}:${IMAGE_TAG}"
+IMAGE_NAME="${REGISTRY}/${IMAGE_REPO}:${IMAGE_TAG}"
+CACHE_REF="${REGISTRY}/${IMAGE_REPO}:buildcache"
+INGESTION_BUILD_REGISTRY_CACHE="${INGESTION_BUILD_REGISTRY_CACHE:-1}"
 MODEL_SERVICE_URL_OVERRIDE="${MODEL_SERVICE_URL_OVERRIDE:-}"
 DEPLOY_TRAFFIC_FLAGS=()
 if [ "${CLOUD_RUN_NO_TRAFFIC:-0}" = "1" ]; then
@@ -21,12 +24,28 @@ fi
 
 echo "Building and deploying Ingestion API..."
 
-docker buildx build --platform linux/amd64 \
-  --label "${DOCKER_DEPLOY_LABEL}" \
-  -t ${IMAGE_NAME} \
-  -f infra/deploy/dockerfiles/Dockerfile.ingestion . \
-  --build-arg BASE_IMAGE="${BASE_IMAGE}" \
-  --push --provenance=false
+if [ "${SKIP_BUILD:-0}" != "1" ]; then
+  build_args=(
+    --platform linux/amd64
+    --label "${DOCKER_DEPLOY_LABEL}"
+    -t "${IMAGE_NAME}"
+    -f infra/deploy/dockerfiles/Dockerfile.ingestion .
+    --build-arg BASE_IMAGE="${BASE_IMAGE}"
+    --push
+    --provenance=false
+  )
+
+  if [ "${INGESTION_BUILD_REGISTRY_CACHE}" = "1" ]; then
+    build_args+=(
+      --cache-from=type=registry,ref="${CACHE_REF}"
+      --cache-to=type=registry,ref="${CACHE_REF}",mode=max
+    )
+  fi
+
+  docker buildx build "${build_args[@]}"
+else
+  echo "SKIP_BUILD=1; skipping ingestion image build."
+fi
 
 echo "Deploying to Cloud Run..."
 
