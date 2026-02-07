@@ -300,7 +300,7 @@ Use the infra wrapper scripts as the primary operator interface:
 # 1) Validate infrastructure config
 ./infra/scripts/tf.sh prod plan
 
-# 2) Run release flow (Terraform apply + deploy + smoke checks)
+# 2) Run release flow (Terraform apply + deploy)
 ./infra/scripts/release.sh --environment prod
 ```
 
@@ -313,6 +313,11 @@ For staged rollout (recommended):
   --promote-latest
 ```
 
+More detailed operator docs live in:
+- `infra/README.md`
+- `infra/docs/release.md`
+- `infra/docs/guides/`
+
 ### Typical Workflows
 
 #### Full release (all services + Terraform)
@@ -321,7 +326,7 @@ For staged rollout (recommended):
 ./infra/scripts/release.sh \
   --environment prod \
   --image-tag "$(git rev-parse --short HEAD)" \
-  --secret-version-default latest \
+  --secret-version-default prod \
   --no-traffic \
   --promote-latest
 ```
@@ -343,6 +348,12 @@ If service accounts are prefixed differently from service names, add:
 
 Current repo staging defaults already set `service_name_prefix = "staging-"`, `service_account_prefix = "staging-"`, and `enable_admin_analytics = false` in `infra/environments/staging/terraform.tfvars`.
 
+For the default staging flow (shared prod DB), use:
+
+```bash
+./infra/scripts/staging_release.sh --image-tag "$(git rev-parse --short HEAD)"
+```
+
 For non-persistent Supabase-backed staging, use:
 
 ```bash
@@ -350,6 +361,12 @@ For non-persistent Supabase-backed staging, use:
 ```
 
 This script creates/reuses a Supabase preview branch, runs `supabase db push`, pins staging secret versions, applies Terraform, and deploys staging services.
+
+After staging sign-off, promote the same image tag to prod (no rebuild) and tear staging down:
+
+```bash
+./infra/scripts/promote_preview_release.sh
+```
 
 #### Frontend-only release
 
@@ -648,8 +665,9 @@ local_pulse/
 │   ├── deploy/                 # Runtime deployment implementation
 │   │   ├── dockerfiles/        # Service Dockerfiles
 │   │   ├── scripts/            # Deployment scripts
-│   │   └── guides/             # Deployment guides
-│   └── docs/                   # Infra documentation
+│   └── docs/                   # Infra documentation + runbooks
+│       ├── guides/             # Operator guides and checklists
+│       └── archive/            # Historical notes kept for reference
 │
 ├── migrations/                 # Database schema migrations
 ├── scripts/                    # Utility scripts
