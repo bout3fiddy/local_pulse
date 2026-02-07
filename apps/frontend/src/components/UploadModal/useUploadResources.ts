@@ -23,6 +23,8 @@ export function useUploadResources(
   let lastPosters: UserPoster[] = [];
   let draftRequest = 0;
   let postersRequest = 0;
+  let pendingDraftRefetch = false;
+  let pendingPosterRefetch = false;
 
   const [drafts, setDrafts] = createSignal<Draft[]>([]);
   const [draftsLoading, setDraftsLoading] = createSignal(false);
@@ -37,11 +39,13 @@ export function useUploadResources(
 
   const fetchDraftsData = async () => {
     if (!canFetchDrafts()) {
+      pendingDraftRefetch = true;
       return;
     }
 
     const requestId = ++draftRequest;
     setDraftsLoading(true);
+    pendingDraftRefetch = false;
 
     try {
       const result = await fetchDrafts();
@@ -61,11 +65,13 @@ export function useUploadResources(
   const fetchPublishedPostersData = async () => {
     const token = getPosterToken();
     if (!token) {
+      pendingPosterRefetch = true;
       return;
     }
 
     const requestId = ++postersRequest;
     setPublishedLoading(true);
+    pendingPosterRefetch = false;
 
     try {
       const result = await fetchUserPosters(token);
@@ -86,12 +92,18 @@ export function useUploadResources(
     if (!canFetchDrafts()) {
       return;
     }
+    if (pendingDraftRefetch) {
+      pendingDraftRefetch = false;
+    }
     void fetchDraftsData();
   });
 
   createEffect(() => {
     if (!getPosterToken()) {
       return;
+    }
+    if (pendingPosterRefetch) {
+      pendingPosterRefetch = false;
     }
     void fetchPublishedPostersData();
   });

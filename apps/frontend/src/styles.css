@@ -892,6 +892,12 @@
     min-width: 52px;
   }
 
+  .date-badge-column {
+    @apply flex flex-col items-center;
+    width: 100%;
+    min-width: 0;
+  }
+
   .date-badge:hover {
     transform: translateY(-2px);
   }
@@ -903,6 +909,21 @@
     padding: 6px 14px 4px 14px;
     color: white;
     background: var(--color-accent-red);
+    border-radius: 0;
+  }
+
+  .date-badge-month-row {
+    @apply flex items-center justify-between;
+  }
+
+  .date-badge-month-label {
+    @apply flex-1 text-center;
+  }
+
+  .date-badge-month-separator {
+    @apply font-mono font-bold;
+    padding: 0 6px;
+    color: rgba(255, 255, 255, 0.85);
   }
 
   /* Day number section */
@@ -914,16 +935,12 @@
   }
 
   /* Multi-date layout */
-  .date-badge.has-multiple-dates .date-badge-inner {
-    @apply flex-row items-stretch;
-  }
-
-  .date-badge.has-multiple-dates .date-badge-month {
+  .date-badge.has-multiple-dates:not(.date-badge--same-month) .date-badge-month {
     padding: 4px 8px 3px 8px;
   }
 
-  .date-badge.has-multiple-dates .date-badge-day {
-    padding: 4px 8px 6px 8px;
+  .date-badge.has-multiple-dates:not(.date-badge--same-month) .date-badge-day {
+    padding: 0;
     font-size: 1.4em;
   }
 
@@ -933,6 +950,37 @@
     color: var(--color-fg-tertiary);
     padding: 0 2px;
     background: var(--color-bg-primary);
+  }
+
+  .date-badge.has-multiple-dates:not(.date-badge--same-month) .date-badge-month {
+    border-top-left-radius: 6px;
+    border-top-right-radius: 6px;
+  }
+
+  .date-badge--same-month .date-badge-day-range {
+    @apply flex items-center;
+    gap: 4px;
+    padding: 6px 12px 10px 12px;
+    color: var(--color-fg-primary);
+    background: var(--color-bg-primary);
+  }
+
+  .date-badge-day-range--split {
+    @apply flex items-center justify-between;
+    gap: 4px;
+    padding: 6px 12px 10px 12px;
+    background: var(--color-bg-primary);
+    color: var(--color-fg-primary);
+  }
+
+  .date-badge--same-month .date-badge-day {
+    padding: 0;
+    font-size: 1.4em;
+  }
+
+  .date-badge--same-month .date-badge-separator {
+    background: transparent;
+    padding: 0 3px;
   }
 
   /* Smaller date badge for poster cards */
@@ -955,18 +1003,32 @@
     padding: 3px 10px 6px 10px;
   }
 
-  .date-badge--sm.has-multiple-dates .date-badge-month {
+  .date-badge--sm.has-multiple-dates:not(.date-badge--same-month) .date-badge-month {
     padding: 3px 6px 2px 6px;
   }
 
-  .date-badge--sm.has-multiple-dates .date-badge-day {
-    padding: 2px 6px 4px 6px;
+  .date-badge--sm.has-multiple-dates:not(.date-badge--same-month) .date-badge-day {
+    padding: 0;
     font-size: 1em;
   }
 
   .date-badge--sm .date-badge-separator {
     font-size: 0.8em;
     padding: 0 1px;
+  }
+
+  .date-badge--sm.date-badge--same-month .date-badge-day-range {
+    gap: 2px;
+    padding: 3px 8px 6px 8px;
+  }
+
+  .date-badge--sm.date-badge--same-month .date-badge-day {
+    font-size: 1em;
+  }
+
+  .date-badge--sm.date-badge--same-month .date-badge-separator {
+    font-size: 0.8em;
+    padding: 0 2px;
   }
 
   /* TBA variant */
@@ -3038,6 +3100,7 @@ html {
   overflow-x: hidden;
   overscroll-behavior-x: none;
   overscroll-behavior-y: auto;
+  scrollbar-gutter: stable;
 }
 
 body {
@@ -3045,6 +3108,66 @@ body {
   overflow-x: hidden;
   overscroll-behavior-x: none;
   overscroll-behavior-y: auto;
+}
+
+/* View Transitions: avoid crossfading the whole page; keep focus on named poster transitions.
+   Important: don't just disable the animation, because the UA fade-in sets `::view-transition-new(root)`
+   to start at `opacity: 0`. If we remove the animation without forcing opacity, the modal won't appear
+   until the transition ends (looks like a hitch where the grid "wins" during the open animation). */
+html.vt-active::view-transition-old(root) {
+  animation: none;
+  opacity: 0;
+}
+
+html.vt-active::view-transition-new(root) {
+  animation: none;
+  opacity: 1;
+}
+
+/* "Staging" for event expansion: keep the shared elements on top of the page snapshots,
+   and use a springier timing for the card expansion. */
+html::view-transition-group(.event-card) {
+  z-index: var(--z-modal);
+  animation-duration: 420ms;
+  animation-timing-function: var(--ease-spring);
+}
+
+html::view-transition-group(.event-poster) {
+  z-index: calc(var(--z-modal) + 1);
+  animation-duration: 420ms;
+  animation-timing-function: var(--ease-spring);
+}
+
+/* Nest poster transitions under the card transition (when supported) so the poster stays clipped
+   and moves with the card as it expands. */
+.poster-card,
+.featured-carousel-card,
+.expansion-shell {
+  view-transition-group: contain;
+}
+
+.poster-card-img,
+.poster-media-item-image {
+  view-transition-group: nearest;
+}
+
+/* Hide secondary UI during the view-transition transform so the card "leads" the eye.
+   Once `html.vt-active` is removed (on transition end), these fade back in. */
+.expansion-detail-pane,
+.expansion-shell .close-btn {
+  transition:
+    opacity 220ms var(--ease-smooth),
+    transform 220ms var(--ease-smooth);
+}
+
+html.vt-active .expansion-detail-pane {
+  opacity: 0;
+  transform: translateY(10px);
+}
+
+html.vt-active .expansion-shell .close-btn {
+  opacity: 0;
+  transform: translateY(-6px);
 }
 
 /* Remove default browser focus outline - components handle their own focus styles */

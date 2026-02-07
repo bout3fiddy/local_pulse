@@ -3,6 +3,7 @@ import type { EventSummary } from '@/types/event';
 import { createEventSlug, getEventAccentColor, formatEventType } from '@/utils/event';
 import { isActivationKey, isInteractiveElement } from '@/utils/keyboard';
 import { formatPriceSummary } from '@/utils/pricing';
+import { getPosterCardViewTransitionName } from '@/utils/viewTransitions';
 import PosterImage from '@/components/PosterImage';
 
 interface PosterCardProps {
@@ -45,7 +46,15 @@ function PosterCard(props: PosterCardProps) {
   return (
     <article
       class="poster-card"
-      style={{ '--accent-color': accentColor() }}
+      style={{
+        '--accent-color': accentColor(),
+        ...(props.suppressViewTransition
+          ? {}
+          : {
+              'view-transition-name': getPosterCardViewTransitionName(props.event.poster_id, 'grid'),
+              'view-transition-class': 'event-card',
+            }),
+      }}
       onClick={handleCardClick}
       onKeyDown={handleKeyDown}
       onPointerEnter={handlePrefetch}
@@ -62,11 +71,6 @@ function PosterCard(props: PosterCardProps) {
         dateBadgeSize="sm"
         showLikeButton
         showCityBadge={false}
-        viewTransitionName={
-          props.suppressViewTransition
-            ? undefined
-            : `poster-${props.event.poster_id}`
-        }
       />
 
       <div class="poster-card-footer">

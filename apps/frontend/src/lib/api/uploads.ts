@@ -5,13 +5,18 @@ export interface IngestionUploadResponse {
   poster_id: string;
 }
 
+const UPLOAD_TIMEOUT_MS = 120000;
+
 export async function uploadIngestionMedia(
   formData: FormData,
-  token: string
+  token: string,
+  options?: { signal?: AbortSignal; timeoutMs?: number }
 ): Promise<IngestionUploadResponse> {
   try {
     return await api.upload<IngestionUploadResponse>('/ingestion/api/v1/upload', formData, {
       headers: buildAuthHeaders(token),
+      timeout: options?.timeoutMs ?? UPLOAD_TIMEOUT_MS,
+      signal: options?.signal,
     });
   } catch (error) {
     throw normalizeUploadError(error, 'Upload failed');
@@ -29,7 +34,7 @@ export async function fetchMediaBlob(url: string, errorMessage?: string): Promis
 function normalizeUploadError(error: unknown, fallback: string): Error {
   if (error instanceof ApiError) {
     const detail = extractErrorDetail(error.body);
-    return new Error(detail ?? error.message ?? fallback);
+    return new ApiError(detail ?? error.message ?? fallback, error.status, error.body);
   }
   if (error instanceof Error) {
     return new Error(error.message || fallback);

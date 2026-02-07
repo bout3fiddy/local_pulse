@@ -125,6 +125,7 @@ export async function savePulseScript(
     { compiled_pulse_script: content },
     {
       headers: buildAuthHeaders(token),
+      timeout: 60000,
     }
   );
 }

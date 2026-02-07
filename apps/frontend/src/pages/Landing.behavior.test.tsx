@@ -59,6 +59,7 @@ vi.mock('@/lib/prefetch/network', () => ({
 
 vi.mock('@/utils/posterEvents', () => ({
   onPosterPublished: () => () => undefined,
+  onPosterDeleted: () => () => undefined,
   onPosterLiked: () => () => undefined,
   onPosterUnliked: () => () => undefined,
 }));
@@ -78,7 +79,8 @@ vi.mock('@/utils/event', async (importOriginal) => {
   return {
     ...actual,
     createEventSlug: (event: EventSummary) => `slug-${event.poster_id}`,
-    getUrlHash: () => 'slug-1',
+    getUrlEventSlug: () => 'slug-1',
+    canonicalizeEventSlugFromQueryParam: () => null,
     findEventBySlug: (_events: EventSummary[], slug: string) =>
       slug === 'slug-1' ? _events[0] : null,
     getDisplayLocation: () => '',

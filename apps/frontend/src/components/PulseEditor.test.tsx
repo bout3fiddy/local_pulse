@@ -64,4 +64,40 @@ describe('PulseEditor', () => {
     await waitFor(() => expect(savePulseScriptMock).toHaveBeenCalled());
     expect(onPublishSuccess).not.toHaveBeenCalled();
   });
+
+  it('blocks closing while save is in flight', async () => {
+    let resolveSave: ((value: { status: string; poster_id: string }) => void) | undefined;
+    savePulseScriptMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveSave = resolve;
+        })
+    );
+    const onClose = vi.fn();
+
+    const { container } = render(() => (
+      <PulseEditor
+        posterId="poster-1"
+        initialContent="Content"
+        isPublished={false}
+        onClose={onClose}
+      />
+    ));
+
+    const publishButton = screen.getByRole('button', { name: /publish/i });
+    fireEvent.click(publishButton);
+
+    const closeButton = screen.getByLabelText('Close') as HTMLButtonElement;
+    expect(closeButton).toBeDisabled();
+    fireEvent.click(closeButton);
+    fireEvent.keyDown(container.firstChild as HTMLElement, { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+
+    resolveSave?.({ status: 'success', poster_id: 'poster-1' });
+    await waitFor(() => expect(savePulseScriptMock).toHaveBeenCalled());
+
+    expect(closeButton).not.toBeDisabled();
+    fireEvent.click(closeButton);
+    expect(onClose).toHaveBeenCalled();
+  });
 });

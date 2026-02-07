@@ -13,6 +13,7 @@ EVENT_SLUG_LOOKUP_LIMIT = 50
 
 POSTER_DELETE_QUERIES = (
     "DELETE FROM event_likes WHERE poster_id = $1",
+    "DELETE FROM poster_media WHERE poster_id = $1",
     "DELETE FROM events WHERE poster_id = $1",
     "DELETE FROM vision_analysis WHERE poster_id = $1",
 )

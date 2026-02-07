@@ -6,10 +6,9 @@ import { fetchEventDetail } from '@/lib/api/events';
 import { getDisplayLocation } from '@/utils/event';
 import { useAuth, getAccessToken } from '@/stores/auth';
 import PulseScriptRenderer from './PulseScriptRenderer';
-import PosterMediaGallery from './PosterMediaGallery';
 import PulseEditor from './PulseEditor';
 import ShareModal from './ShareModal';
-import { DateBadge, Button, Spinner, ModalShell } from '@/components/ui';
+import { Button, Spinner, ModalShell } from '@/components/ui';
 import { splitPulseScriptAtFirstSection } from '@/lib/pulse-script/utils';
 import {
   fetchEventDetailCached,
@@ -19,12 +18,14 @@ import {
 } from '@/lib/cache/eventDetails';
 import LikeButton from '@/components/LikeButton';
 import { submitEventDwellTelemetry, submitEventViewTelemetry } from '@/lib/telemetry';
+import EventExpansionPosterPane from '@/components/EventExpansionPosterPane';
 
 interface EventExpansionProps {
   event: EventSummary;
   onClose: () => void;
   detail?: EventDetail | null;
   onPublishSuccess?: (posterId: string) => void;
+  cardViewTransitionName?: string;
 }
 
 const BACKDROP_GUARD_MS = 250;
@@ -306,8 +307,17 @@ function EventExpansion(props: EventExpansionProps) {
       onOpenChange={(open) => {
         if (!open) props.onClose();
       }}
+      overlayClass="modal-overlay modal-overlay--expansion"
       containerClass="modal-container modal-container--fullscreen"
       contentClass="modal-content modal-content--fullscreen expansion-shell"
+      contentProps={{
+        style: props.cardViewTransitionName
+          ? {
+              'view-transition-name': props.cardViewTransitionName,
+              'view-transition-class': 'event-card',
+            }
+          : undefined,
+      }}
       overlayProps={{ onClick: handleBackdropClick }}
     >
       <button
@@ -317,30 +327,16 @@ function EventExpansion(props: EventExpansionProps) {
         aria-label="Close"
       />
       <div class="expansion-grid">
-        <div class="relative overflow-hidden bg-bg-secondary">
-          <div class="relative w-full h-full">
-            <PosterMediaGallery
-              media={resolvedPosterMedia()}
-              fallbackUrl={resolvedPosterUrl()}
-              title={resolvedTitle()}
-              viewTransitionName={`poster-${props.event.poster_id}`}
-            />
-
-            <DateBadge datetime={resolvedEventDatetime()} datetimes={resolvedEventDatetimes()} />
-
-            <Show when={displayLocation()}>
-              <div class="expansion-bottom-badge absolute bottom-4 left-4 z-[2] px-4 py-2 font-mono text-sm font-bold uppercase tracking-wide bg-accent-blue text-bg-primary rounded shadow-soft-sm">
-                <span>{displayLocation()}</span>
-              </div>
-            </Show>
-
-            <Show when={eventType()}>
-              <div class="expansion-bottom-badge absolute bottom-4 right-4 z-[2] px-4 py-2 font-mono text-sm font-bold uppercase tracking-wide bg-accent-cyan text-bg-primary rounded shadow-soft-sm">
-                <span>{eventType()}</span>
-              </div>
-            </Show>
-          </div>
-        </div>
+        <EventExpansionPosterPane
+          posterId={props.event.poster_id}
+          posterUrl={resolvedPosterUrl()}
+          posterMedia={resolvedPosterMedia()}
+          title={resolvedTitle()}
+          datetime={resolvedEventDatetime()}
+          datetimes={resolvedEventDatetimes()}
+          displayLocation={displayLocation()}
+          eventType={eventType()}
+        />
 
         <div class="expansion-detail-pane">
           <Show

@@ -19,6 +19,7 @@ const AUTH_HASH_KEYS = [
 ];
 const HISTORY_STATE_EVENT_KEY = 'lpEvent';
 const HISTORY_STATE_BASE_KEY = 'lpEventBase';
+const EVENT_QUERY_KEYS = ['event', 'e'] as const;
 
 interface HistoryState {
   [HISTORY_STATE_EVENT_KEY]?: boolean;
@@ -93,6 +94,47 @@ export function getUrlHash(): string {
     return '';
   }
   return hash;
+}
+
+export function getUrlEventSlug(): string {
+  const hash = getUrlHash();
+  if (hash) return hash;
+
+  const url = new URL(window.location.href);
+  for (const key of EVENT_QUERY_KEYS) {
+    const value = url.searchParams.get(key);
+    if (value && value.trim()) {
+      return value.trim();
+    }
+  }
+  return '';
+}
+
+export function canonicalizeEventSlugFromQueryParam(): string | null {
+  if (window.location.hash) return null;
+
+  const url = new URL(window.location.href);
+  let slug: string | null = null;
+  for (const key of EVENT_QUERY_KEYS) {
+    const value = url.searchParams.get(key);
+    if (value && value.trim()) {
+      slug = value.trim();
+      break;
+    }
+  }
+
+  if (!slug) return null;
+
+  EVENT_QUERY_KEYS.forEach((key) => url.searchParams.delete(key));
+  url.hash = `#${slug}`;
+  history.replaceState(getHistoryState(), '', url.toString());
+  return slug;
+}
+
+export function buildEventShareUrl(slug: string): string {
+  const url = new URL(window.location.origin + window.location.pathname);
+  url.searchParams.set('event', slug);
+  return url.toString();
 }
 
 export function isAuthCallbackHash(hash: string): boolean {

@@ -2,6 +2,8 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import {
   dispatchPosterPublished,
   onPosterPublished,
+  dispatchPosterDeleted,
+  onPosterDeleted,
   dispatchPosterLiked,
   dispatchPosterUnliked,
   onPosterLiked,
@@ -36,6 +38,33 @@ describe('posterEvents', () => {
     });
 
     window.dispatchEvent(new CustomEvent('poster:published', { detail: {} }));
+
+    cleanup();
+
+    expect(received).toEqual([]);
+  });
+
+  it('dispatches and receives poster deleted events', () => {
+    const received: string[] = [];
+
+    const cleanup = onPosterDeleted((detail) => {
+      received.push(detail.posterId);
+    });
+
+    dispatchPosterDeleted('poster-999');
+
+    cleanup();
+
+    expect(received).toEqual(['poster-999']);
+  });
+
+  it('ignores deleted events without posterId detail', () => {
+    const received: string[] = [];
+    const cleanup = onPosterDeleted((detail) => {
+      received.push(detail.posterId);
+    });
+
+    window.dispatchEvent(new CustomEvent('poster:deleted', { detail: {} }));
 
     cleanup();
 

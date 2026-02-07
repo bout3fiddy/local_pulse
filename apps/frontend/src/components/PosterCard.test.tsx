@@ -4,12 +4,7 @@ import type { EventSummary } from '@/types/event';
 import PosterCard from './PosterCard';
 
 vi.mock('@/components/PosterImage', () => ({
-  default: (props: { viewTransitionName?: string }) => (
-    <div
-      data-testid="poster-image"
-      data-view-transition-name={props.viewTransitionName}
-    />
-  ),
+  default: () => <div data-testid="poster-image" />,
 }));
 
 const EVENT: EventSummary = {
@@ -90,7 +85,14 @@ describe('PosterCard', () => {
   it('omits view transition name when suppressed', () => {
     render(() => <PosterCard event={EVENT} suppressViewTransition />);
 
-    const image = screen.getByTestId('poster-image');
-    expect(image).not.toHaveAttribute('data-view-transition-name');
+    const card = screen.getByRole('button', { name: /test event details/i });
+    expect(card.style.getPropertyValue('view-transition-name')).toBe('');
+  });
+
+  it('sets view transition name on the card when enabled', () => {
+    render(() => <PosterCard event={EVENT} />);
+
+    const card = screen.getByRole('button', { name: /test event details/i });
+    expect(card.style.getPropertyValue('view-transition-name')).toBe('poster-card-grid-poster-1');
   });
 });

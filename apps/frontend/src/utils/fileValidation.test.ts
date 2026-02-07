@@ -7,8 +7,8 @@ import {
 } from './fileValidation';
 
 function createMockFile(type: string, sizeInBytes: number): File {
-  const blob = new Blob(['x'.repeat(sizeInBytes)], { type });
-  return new File([blob], 'test.jpg', { type });
+  // We only validate against `file.type` and `file.size`. Avoid allocating multi-MB blobs in tests.
+  return { type, size: sizeInBytes } as unknown as File;
 }
 
 describe('fileValidation', () => {

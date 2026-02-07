@@ -1,4 +1,5 @@
 const POSTER_PUBLISHED_EVENT = 'poster:published';
+const POSTER_DELETED_EVENT = 'poster:deleted';
 const POSTER_LIKED_EVENT = 'poster:liked';
 const POSTER_UNLIKED_EVENT = 'poster:unliked';
 
@@ -14,6 +15,15 @@ export function dispatchPosterPublished(posterId: string): void {
   if (typeof window === 'undefined') return;
   window.dispatchEvent(
     new CustomEvent<PosterPublishedDetail>(POSTER_PUBLISHED_EVENT, {
+      detail: { posterId },
+    })
+  );
+}
+
+export function dispatchPosterDeleted(posterId: string): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(
+    new CustomEvent<PosterPublishedDetail>(POSTER_DELETED_EVENT, {
       detail: { posterId },
     })
   );
@@ -36,6 +46,26 @@ export function onPosterPublished(
 
   return () => {
     window.removeEventListener(POSTER_PUBLISHED_EVENT, listener);
+  };
+}
+
+export function onPosterDeleted(
+  handler: (detail: PosterPublishedDetail) => void
+): () => void {
+  if (typeof window === 'undefined') {
+    return () => {};
+  }
+
+  const listener = (event: Event) => {
+    const customEvent = event as CustomEvent<PosterPublishedDetail>;
+    if (!customEvent.detail?.posterId) return;
+    handler(customEvent.detail);
+  };
+
+  window.addEventListener(POSTER_DELETED_EVENT, listener);
+
+  return () => {
+    window.removeEventListener(POSTER_DELETED_EVENT, listener);
   };
 }
 

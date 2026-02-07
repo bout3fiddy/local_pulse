@@ -4,7 +4,8 @@ import { useEventExpansion } from './useEventExpansion';
 import type { EventSummary } from '@/types/event';
 
 const createEventSlugMock = vi.hoisted(() => vi.fn());
-const getUrlHashMock = vi.hoisted(() => vi.fn());
+const getUrlEventSlugMock = vi.hoisted(() => vi.fn());
+const canonicalizeEventSlugFromQueryParamMock = vi.hoisted(() => vi.fn());
 const findEventBySlugMock = vi.hoisted(() => vi.fn());
 const openEventHashMock = vi.hoisted(() => vi.fn());
 const closeEventHashMock = vi.hoisted(() => vi.fn());
@@ -14,7 +15,8 @@ const fetchEventDetailCachedMock = vi.hoisted(() => vi.fn());
 
 vi.mock('@/utils/event', () => ({
   createEventSlug: (event: EventSummary) => createEventSlugMock(event),
-  getUrlHash: () => getUrlHashMock(),
+  getUrlEventSlug: () => getUrlEventSlugMock(),
+  canonicalizeEventSlugFromQueryParam: () => canonicalizeEventSlugFromQueryParamMock(),
   findEventBySlug: (events: EventSummary[], slug: string) => findEventBySlugMock(events, slug),
   openEventHash: (slug: string) => openEventHashMock(slug),
   closeEventHash: () => closeEventHashMock(),
@@ -63,7 +65,8 @@ describe('useEventExpansion', () => {
     const eventA = buildEvent('1');
     const eventB = buildEvent('2');
     createEventSlugMock.mockReturnValueOnce('slug-2');
-    getUrlHashMock.mockReturnValue('slug-1');
+    getUrlEventSlugMock.mockReturnValue('slug-1');
+    canonicalizeEventSlugFromQueryParamMock.mockReturnValue(null);
     findEventBySlugMock.mockReturnValue(eventA);
     getPosterIdFromSlugMock.mockReturnValue('1');
 
@@ -89,7 +92,7 @@ describe('useEventExpansion', () => {
     expect(state.expandedEvent()).toBeNull();
     expect(closeEventHashMock).toHaveBeenCalled();
 
-    getUrlHashMock.mockReturnValue('');
+    getUrlEventSlugMock.mockReturnValue('');
     window.dispatchEvent(new HashChangeEvent('hashchange'));
     expect(state.expandedEvent()).toBeNull();
 
@@ -107,7 +110,8 @@ describe('useEventExpansion', () => {
       poster_media: [],
     };
 
-    getUrlHashMock.mockReturnValue('detail-1');
+    getUrlEventSlugMock.mockReturnValue('detail-1');
+    canonicalizeEventSlugFromQueryParamMock.mockReturnValue(null);
     findEventBySlugMock.mockReturnValue(null);
     getPosterIdFromSlugMock.mockReturnValue('detail-1');
     fetchEventDetailCachedMock.mockResolvedValue(detail);

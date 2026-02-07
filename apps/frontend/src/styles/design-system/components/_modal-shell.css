@@ -7,12 +7,37 @@
     z-index: var(--z-modal);
   }
 
+  /* Fullscreen event expansion should obscure the grid more than the default modal backdrop. */
+  .modal-overlay--expansion {
+    background: rgba(255, 250, 245, 0.92);
+    backdrop-filter: blur(10px);
+  }
+
   .modal-overlay[data-expanded] {
     animation: modal-overlay-in var(--duration-normal) var(--ease-smooth);
   }
 
   .modal-overlay[data-closed] {
     animation: modal-overlay-out var(--duration-fast) var(--ease-smooth);
+  }
+
+  /* When a View Transition is active, let the View Transition handle the entrance.
+     This avoids a double fade/slide where the underlying grid remains visible. */
+  html.vt-active .modal-overlay[data-expanded],
+  html.vt-active .modal-overlay[data-closed],
+  html.vt-active .modal-content--fullscreen.expansion-shell[data-expanded],
+  html.vt-active .modal-content--fullscreen.expansion-shell[data-closed] {
+    animation: none;
+  }
+
+  /* If the browser supports View Transitions, the expansion modal should never run the
+     keyframe entrance/exit animations, otherwise they can start after `vt-active` is
+     removed (because `animation` changes from `none` -> keyframes). */
+  html.vt-supported .modal-overlay--expansion[data-expanded],
+  html.vt-supported .modal-overlay--expansion[data-closed],
+  html.vt-supported .modal-content--fullscreen.expansion-shell[data-expanded],
+  html.vt-supported .modal-content--fullscreen.expansion-shell[data-closed] {
+    animation: none;
   }
 
   .modal-overlay--dark {

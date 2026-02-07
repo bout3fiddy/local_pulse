@@ -319,6 +319,32 @@ async def delete_poster(
                     poster_id_str,
                 )
 
+        # Best-effort delete of poster_media assets (multi-media uploads).
+        try:
+            async with db.pool.acquire() as conn:
+                media_rows = await conn.fetch(
+                    """
+                    SELECT storage_path, preview_path
+                    FROM poster_media
+                    WHERE poster_id = $1
+                    """,
+                    poster_id_str,
+                )
+        except Exception:
+            media_rows = []
+
+        if media_rows:
+            from apps.ingestion.core.storage import get_storage_backend
+
+            storage_backend = get_storage_backend()
+            for row in media_rows:
+                storage_path = row.get("storage_path")
+                preview_path = row.get("preview_path")
+                if storage_path:
+                    storage_backend.delete_file(storage_path)
+                if preview_path:
+                    storage_backend.delete_file(preview_path)
+
         deleted = await db.delete_poster(poster_id_str)
         if not deleted:
             raise HTTPException(status_code=404, detail="Poster not found")

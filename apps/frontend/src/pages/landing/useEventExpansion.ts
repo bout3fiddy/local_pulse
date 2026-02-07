@@ -6,7 +6,8 @@ import {
   createEventSlug,
   findEventBySlug,
   getPosterIdFromSlug,
-  getUrlHash,
+  getUrlEventSlug,
+  canonicalizeEventSlugFromQueryParam,
   openEventHash,
   closeEventHash,
   createEventSummaryFromDetail,
@@ -14,13 +15,22 @@ import {
 
 interface EventExpansionState {
   expandedEvent: () => EventSummary | null;
-  handleEventClick: (event: EventSummary) => void;
+  expansionSource: () => 'grid' | 'featured' | null;
+  handleEventClick: (event: EventSummary, options?: { source?: 'grid' | 'featured' }) => void;
   handleCloseExpansion: () => void;
 }
 
-export function useEventExpansion(events: () => EventSummary[]): EventExpansionState {
+interface EventExpansionOptions {
+  loadExpansionChunk?: () => Promise<unknown>;
+}
+
+export function useEventExpansion(
+  events: () => EventSummary[],
+  options: EventExpansionOptions = {}
+): EventExpansionState {
   const [expandedEvent, setExpandedEvent] = createSignal<EventSummary | null>(null);
-  const [hash, setHash] = createSignal(getUrlHash());
+  const [expansionSource, setExpansionSource] = createSignal<'grid' | 'featured' | null>(null);
+  const [hash, setHash] = createSignal(getUrlEventSlug());
 
   const startViewTransition = (update: () => void) => {
     if (typeof document === 'undefined' || typeof window === 'undefined') {
@@ -33,15 +43,36 @@ export function useEventExpansion(events: () => EventSummary[]): EventExpansionS
       return;
     }
     const doc = document as Document & {
-      startViewTransition?: (callback: () => void) => void;
+      startViewTransition?: (callback: () => void) => { finished?: Promise<void> } | void;
     };
     if (!doc.startViewTransition) {
       update();
       return;
     }
-    doc.startViewTransition(() => {
+
+    const transition = doc.startViewTransition(() => {
+      // While a View Transition is running, we disable modal overlay/content entrance animations.
+      // This prevents the underlying grid from "showing through" via a second fade-in on top of
+      // the view-transition animation.
+      const root = document.documentElement;
+      // Used by CSS to permanently disable modal keyframe animations for the expansion modal
+      // when the browser supports View Transitions. Without this, animations can start after
+      // `vt-active` is removed (because `animation` changes from `none` -> keyframes).
+      root.classList.add('vt-supported');
+      root.classList.add('vt-active');
       update();
     });
+
+    const finished = transition && typeof transition === 'object' ? transition.finished : undefined;
+    if (finished && typeof (finished as Promise<void>).finally === 'function') {
+      void (finished as Promise<void>).finally(() => {
+        document.documentElement.classList.remove('vt-active');
+      });
+    } else {
+      window.setTimeout(() => {
+        document.documentElement.classList.remove('vt-active');
+      }, 600);
+    }
   };
 
   const resolvedEvent = createMemo(() => {
@@ -76,6 +107,7 @@ export function useEventExpansion(events: () => EventSummary[]): EventExpansionS
     const currentHash = hash();
     if (!currentHash) {
       setExpandedEvent(null);
+      setExpansionSource(null);
       return;
     }
 
@@ -94,37 +126,61 @@ export function useEventExpansion(events: () => EventSummary[]): EventExpansionS
   });
 
   const handleHashChange = () => {
-    const hash = getUrlHash();
-    if (!hash) {
+    const slug = getUrlEventSlug();
+    if (!slug) {
       setExpandedEvent(null);
+      setExpansionSource(null);
     }
-    setHash(hash);
+    setHash(slug);
   };
 
   onMount(() => {
+    // External share surfaces (ex: Telegram in-app browser) can be flaky with hash fragments.
+    // Support `?event=<slug>` and canonicalize it into a `#<slug>` URL in-place on first load.
+    const canonicalized = canonicalizeEventSlugFromQueryParam();
+    if (canonicalized) {
+      setHash(canonicalized);
+    }
+
     window.addEventListener('hashchange', handleHashChange);
+    window.addEventListener('popstate', handleHashChange);
     onCleanup(() => {
       window.removeEventListener('hashchange', handleHashChange);
+      window.removeEventListener('popstate', handleHashChange);
     });
   });
 
-  const handleEventClick = (event: EventSummary) => {
-    startViewTransition(() => {
+  const handleEventClickInternal = (
+    event: EventSummary,
+    clickOptions?: { source?: 'grid' | 'featured' }
+  ) => {
+    const open = () => {
       setExpandedEvent(event);
       openEventHash(createEventSlug(event));
+    };
+
+    setExpansionSource(clickOptions?.source ?? 'grid');
+
+    // Don't block the animation on JS chunk loading; we can render a staged shell while it loads.
+    void options.loadExpansionChunk?.().catch(() => {
+      // Best-effort: if preloading fails, still open the modal.
     });
+
+    startViewTransition(open);
   };
 
   const handleCloseExpansion = () => {
     startViewTransition(() => {
       setExpandedEvent(null);
+      setExpansionSource(null);
       closeEventHash();
     });
   };
 
   return {
     expandedEvent,
-    handleEventClick,
+    expansionSource,
+    handleEventClick: (event, clickOptions) => handleEventClickInternal(event, clickOptions),
     handleCloseExpansion,
   };
 }

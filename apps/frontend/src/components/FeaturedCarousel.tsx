@@ -3,6 +3,7 @@ import type { EventDetail, EventSummary } from '@/types/event';
 import { getEventAccentColor } from '@/utils/event';
 import { buildFeaturedSummary } from '@/utils/pulseScript';
 import { isActivationKey, isInteractiveElement } from '@/utils/keyboard';
+import { getPosterCardViewTransitionName } from '@/utils/viewTransitions';
 import PosterImage from '@/components/PosterImage';
 import PulseScriptRenderer from '@/components/PulseScriptRenderer';
 
@@ -11,6 +12,7 @@ interface FeaturedCarouselProps {
   details: Record<string, EventDetail> | null;
   onEventClick: (event: EventSummary) => void;
   onEventHover?: (event: EventSummary) => void;
+  activePosterId?: string | null;
 }
 
 function FeaturedCarousel(props: FeaturedCarouselProps) {
@@ -29,6 +31,7 @@ function FeaturedCarousel(props: FeaturedCarouselProps) {
                 detail={props.details?.[event.poster_id]}
                 onEventClick={props.onEventClick}
                 onEventHover={props.onEventHover}
+                activePosterId={props.activePosterId}
               />
             )}
           </For>
@@ -43,6 +46,7 @@ interface FeaturedCarouselCardProps {
   detail?: EventDetail;
   onEventClick: (event: EventSummary) => void;
   onEventHover?: (event: EventSummary) => void;
+  activePosterId?: string | null;
 }
 
 const FOCUS_THRESHOLD_PX = 48;
@@ -100,7 +104,18 @@ function FeaturedCarouselCard(props: FeaturedCarouselCardProps) {
   return (
     <article
       class="featured-carousel-card"
-      style={{ '--accent-color': accentColor() }}
+      style={{
+        '--accent-color': accentColor(),
+        ...(props.activePosterId === props.event.poster_id
+          ? {}
+          : {
+              'view-transition-name': getPosterCardViewTransitionName(
+                props.event.poster_id,
+                'featured'
+              ),
+              'view-transition-class': 'event-card',
+            }),
+      }}
       onClick={handleCardClick}
       onKeyDown={handleKeyDown}
       onPointerEnter={handlePrefetch}
@@ -112,7 +127,11 @@ function FeaturedCarouselCard(props: FeaturedCarouselCardProps) {
       ref={cardRef}
     >
       <div class="featured-card-poster">
-        <PosterImage event={props.event} class="featured-card-poster-image" dateBadgeSize="sm" />
+        <PosterImage
+          event={props.event}
+          class="featured-card-poster-image"
+          dateBadgeSize="sm"
+        />
       </div>
 
       <div class="featured-card-body">

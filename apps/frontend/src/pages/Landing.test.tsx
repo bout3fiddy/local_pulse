@@ -45,6 +45,7 @@ vi.mock('@/lib/prefetch/network', () => ({
 
 vi.mock('@/utils/posterEvents', () => ({
   onPosterPublished: () => () => undefined,
+  onPosterDeleted: () => () => undefined,
   onPosterLiked: () => () => undefined,
   onPosterUnliked: () => () => undefined,
 }));
