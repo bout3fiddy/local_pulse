@@ -10,6 +10,8 @@ Promote a staged release to production, then tear down staging.
 Defaults:
 - runs production release using image tag from staging summary file,
 - runs prod smoke checks,
+- skips production Terraform apply when prod tfvars are not configured,
+- skips admin analytics deploy by default,
 - destroys Terraform-managed staging infra,
 - deletes the Supabase preview branch used by staging (when branch metadata exists),
 - removes generated staging artifacts.
@@ -17,6 +19,10 @@ Defaults:
 Options:
   --summary-file <path>         Staging summary file (default: infra/generated/staging/preview-release-latest.json)
   --image-tag <tag>             Production image tag override
+  --prod-project <id>           Production GCP project id override (defaults to staging tfvars or gcloud config)
+  --prod-region <region>        Production GCP region override (defaults to staging tfvars or gcloud config)
+  --skip-prod-terraform         Skip terraform apply for production release
+  --include-admin               Deploy admin analytics in production release
   --supabase-project-ref <ref>  Supabase project ref override
   --branch-id <id>              Supabase preview branch id override
   --branch-name <name>          Supabase preview branch name override
@@ -41,11 +47,15 @@ ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 SUMMARY_FILE="${ROOT_DIR}/infra/generated/staging/preview-release-latest.json"
 FALLBACK_SUMMARY_FILE="${ROOT_DIR}/infra/generated/staging/staging-release-latest.json"
 IMAGE_TAG="${IMAGE_TAG:-}"
+PROD_PROJECT_ID="${PROD_PROJECT_ID:-}"
+PROD_REGION="${PROD_REGION:-}"
 SUPABASE_PROJECT_REF="${SUPABASE_PROJECT_REF:-}"
 BRANCH_ID="${BRANCH_ID:-}"
 BRANCH_NAME="${BRANCH_NAME:-}"
 
 RUN_PROD_RELEASE=1
+SKIP_PROD_TERRAFORM=0
+SKIP_ADMIN=1
 DESTROY_STAGING=1
 DELETE_SUPABASE_BRANCH=1
 RUN_SMOKE=1
@@ -60,6 +70,22 @@ while [ $# -gt 0 ]; do
     --image-tag)
       IMAGE_TAG="$2"
       shift 2
+      ;;
+    --prod-project)
+      PROD_PROJECT_ID="$2"
+      shift 2
+      ;;
+    --prod-region)
+      PROD_REGION="$2"
+      shift 2
+      ;;
+    --skip-prod-terraform)
+      SKIP_PROD_TERRAFORM=1
+      shift
+      ;;
+    --include-admin)
+      SKIP_ADMIN=0
+      shift
       ;;
     --supabase-project-ref)
       SUPABASE_PROJECT_REF="$2"
@@ -150,12 +176,54 @@ fi
 
 if [ "${RUN_PROD_RELEASE}" = "1" ]; then
   echo "Promoting image tag ${IMAGE_TAG} to production..."
+
+  # Promote scripts should work even when prod Terraform backend/tfvars are not configured.
+  # If prod tfvars are missing, default to skipping Terraform apply for production.
+  if [ "${SKIP_PROD_TERRAFORM}" != "1" ] && [ ! -f "${ROOT_DIR}/infra/environments/prod/terraform.tfvars" ]; then
+    echo "Note: infra/environments/prod/terraform.tfvars not found; skipping prod terraform apply."
+    SKIP_PROD_TERRAFORM=1
+  fi
+
+  # Default project/region from staging tfvars (same-project staging), then gcloud config.
+  read_tfvar_string() {
+    local file="$1"
+    local key="$2"
+    if [ ! -f "$file" ]; then
+      return 0
+    fi
+    sed -nE "s/^[[:space:]]*${key}[[:space:]]*=[[:space:]]*\"([^\"]*)\"[[:space:]]*$/\\1/p" "$file" | tail -n 1
+  }
+  if [ -z "${PROD_PROJECT_ID}" ]; then
+    PROD_PROJECT_ID="$(read_tfvar_string "${ROOT_DIR}/infra/environments/staging/terraform.tfvars" "project_id")"
+  fi
+  if [ -z "${PROD_REGION}" ]; then
+    PROD_REGION="$(read_tfvar_string "${ROOT_DIR}/infra/environments/staging/terraform.tfvars" "region")"
+  fi
+  if [ -z "${PROD_PROJECT_ID}" ]; then
+    PROD_PROJECT_ID="$(gcloud config get-value project 2>/dev/null || true)"
+  fi
+  if [ -z "${PROD_REGION}" ]; then
+    PROD_REGION="$(gcloud config get-value run/region 2>/dev/null || true)"
+  fi
+
   release_args=(
     --environment prod
     --image-tag "${IMAGE_TAG}"
     --no-traffic
     --promote-latest
   )
+  if [ -n "${PROD_PROJECT_ID}" ] && [ "${PROD_PROJECT_ID}" != "(unset)" ]; then
+    release_args+=(--project "${PROD_PROJECT_ID}")
+  fi
+  if [ -n "${PROD_REGION}" ] && [ "${PROD_REGION}" != "(unset)" ]; then
+    release_args+=(--region "${PROD_REGION}")
+  fi
+  if [ "${SKIP_PROD_TERRAFORM}" = "1" ]; then
+    release_args+=(--skip-terraform)
+  fi
+  if [ "${SKIP_ADMIN}" = "1" ]; then
+    release_args+=(--skip-admin)
+  fi
   if [ "${RUN_SMOKE}" = "1" ]; then
     release_args+=(--smoke)
   else

@@ -95,11 +95,9 @@ from apps.pipeline.enrichment.services.vision_storage import VisionResultStorage
 from apps.pipeline.enrichment.utils.llm_schema import normalize_vision_response
 from apps.pipeline.enrichment.utils.metrics import increment_metric
 from apps.shared.constants import (
-    MAX_POSTERS_PER_USER,
     UNKNOWN_REGION,
     VISION_CONTEXT_SCRAPE_TIMEOUT_SECONDS,
 )
-from apps.shared.error_messages import AuthErrorMessages
 from apps.shared.image_validator import (
     sanitize_filename,
     validate_extension,
@@ -794,20 +792,6 @@ def _apply_spotify_dedupe(cleaned_script: str, headliner_spotify_url: str | None
         keep_first=False,
     )
     return main_deduped + entity_deduped
-
-
-async def _enforce_upload_quota(user_email: str, db_pool: asyncpg.Pool) -> None:
-    if settings.local_mode:
-        return
-    async with db_pool.acquire() as conn:
-        count = await conn.fetchval(
-            "SELECT COUNT(*) FROM posters WHERE uploaded_by = $1",
-            user_email,
-        )
-    if count is None:
-        count = 0
-    if count >= MAX_POSTERS_PER_USER:
-        raise PermissionError(AuthErrorMessages.UPLOAD_LIMIT_REACHED)
 
 
 async def _update_context_document(
@@ -1810,15 +1794,7 @@ async def apply_prepared_bundle(
             errors=["Invalid apply_payload"],
         )
 
-    try:
-        await _enforce_upload_quota(user_email, db_pool)
-    except PermissionError as exc:
-        return ApplyResult(
-            status="failed",
-            poster_id=None,
-            event_url=None,
-            errors=[str(exc)],
-        )
+    # Intentionally no upload quota enforcement here (agentic pipeline is admin-only).
 
     if final_overrides and final_pulse_script is None:
         return ApplyResult(

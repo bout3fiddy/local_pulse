@@ -239,6 +239,7 @@ Key behaviors:
 - Agentic input artifacts (`search_candidates.json`, `agentic_trace.json`, `inputs.json`) are produced by the pi-agent toolchain and written under `.agentic_runs/<run_id>/`.
 - Agentic scraping uses Exa contents when available and a structured fallback with a local semaphore of 5 (`apps/agent/pipeline/scrape_websites.py`).
 - Agentic prepare (`apps/agent/pipeline/prepared_bundle.py`) now overlaps user-URL scraping with vision using a short timeout, then uses a context hint when scrape is slow.
+- Agentic Apply does not enforce per-user poster upload quotas; quota enforcement exists on the ingestion `/upload` endpoint via `MAX_POSTERS_PER_USER`.
 - `apps/agent/pipeline/context_builder.py` maps extension metadata into SearchContext for agentic runs.
 - `python -m apps.agent.cli aggregate-run-metrics --date YYYY-MM-DD` writes daily run metrics summaries to `docs/agent_metrics/`.
 - Agentic run artifacts may include `invalid_urls.json` and `input_url_validation_failed` events when input URL validation drops unsafe URLs.

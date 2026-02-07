@@ -365,7 +365,8 @@ if ! kill -0 $ADMIN_API_PID 2>/dev/null; then
 fi
 
 echo -e "${CYAN}🧩 Starting agent service (extension API)...${NC}"
-bash scripts/local/start_extension.sh 2>&1 | prefix_logs "AGENTIC" "$CYAN" &
+# start_extension.sh used to be a thin wrapper around this; keep start.sh self-contained.
+uv run uvicorn apps.agent.main:app --reload --host 0.0.0.0 --port 8003 2>&1 | prefix_logs "AGENTIC" "$CYAN" &
 AGENTIC_PID=$!
 sleep 2
 

@@ -34,7 +34,11 @@ map_prod_var "SUPABASE_STORAGE_BUCKET"
 map_prod_var "SUPABASE_SECRET_KEY"
 map_prod_var "SITE_URL"
 
-if [[ -z "${SITE_URL:-}" ]]; then
+# Prod bridge mode should be deterministic, even if the developer's `.env` is set up for local dev.
+# Always point the agent at the production frontend API unless explicitly overridden via SITE_URL_PROD.
+if [[ -n "${SITE_URL_PROD:-}" ]]; then
+  export SITE_URL="${SITE_URL_PROD}"
+else
   export SITE_URL="https://www.localpulse.nl"
 fi
 
@@ -43,9 +47,9 @@ if [[ -n "${SUPABASE_DATABASE_URL:-}" ]]; then
 fi
 
 # Extension-prod bridge should never rely on local bypass shortcuts.
-export AUTH_BYPASS="${AUTH_BYPASS:-false}"
-export LOCAL_MODE="${LOCAL_MODE:-false}"
-export ALLOW_LOCAL_URLS="${ALLOW_LOCAL_URLS:-false}"
+export AUTH_BYPASS="false"
+export LOCAL_MODE="false"
+export ALLOW_LOCAL_URLS="false"
 
 # Keep model service local and private even while writing to prod DB.
 export MODEL_SERVICE_URL="${MODEL_SERVICE_URL_LOCAL}"
