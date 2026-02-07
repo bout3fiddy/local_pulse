@@ -243,30 +243,6 @@ if [ "${ENVIRONMENT}" != "prod" ] && [ "${MODEL_SERVICE_URL_OVERRIDE:-}" = "" ];
   fi
 fi
 
-echo "Release configuration:"
-echo "  environment: ${ENVIRONMENT}"
-echo "  project: ${PROJECT_ID}"
-echo "  region: ${REGION}"
-echo "  service_prefix: ${SERVICE_PREFIX}"
-echo "  service_account_prefix: ${SERVICE_ACCOUNT_PREFIX}"
-echo "  image_tag: ${IMAGE_TAG}"
-echo "  secret_version_default: ${SECRET_VERSION_DEFAULT}"
-echo "  no_traffic: ${CLOUD_RUN_NO_TRAFFIC}"
-echo "  services: ${SERVICES_CSV:-all}"
-echo "  build_cloudbuild: ${BUILD_CLOUDBUILD}"
-echo "  skip_build: ${SKIP_BUILD}"
-if [ -n "${MODEL_SERVICE_URL_OVERRIDE:-}" ]; then
-  echo "  model_service_url_override: ${MODEL_SERVICE_URL_OVERRIDE}"
-fi
-echo "  admin_enabled: ${ENABLE_ADMIN_ANALYTICS}"
-echo "  skip_admin: ${SKIP_ADMIN}"
-
-if [ "$SKIP_TERRAFORM" = "0" ]; then
-  echo ""
-  echo "Applying Terraform for ${ENVIRONMENT}..."
-  "${ROOT_DIR}/infra/scripts/tf.sh" "${ENVIRONMENT}" apply -auto-approve
-fi
-
 want_service() {
   local name="$1"
   if [ -z "${SERVICES_CSV}" ]; then
@@ -299,7 +275,90 @@ if [ "$SKIP_ADMIN" = "1" ]; then
   do_admin=0
 fi
 
-if [ "${BUILD_CLOUDBUILD}" = "1" ]; then
+echo "Release configuration:"
+echo "  environment: ${ENVIRONMENT}"
+echo "  project: ${PROJECT_ID}"
+echo "  region: ${REGION}"
+echo "  service_prefix: ${SERVICE_PREFIX}"
+echo "  service_account_prefix: ${SERVICE_ACCOUNT_PREFIX}"
+echo "  image_tag: ${IMAGE_TAG}"
+echo "  secret_version_default: ${SECRET_VERSION_DEFAULT}"
+echo "  no_traffic: ${CLOUD_RUN_NO_TRAFFIC}"
+echo "  services: ${SERVICES_CSV:-all}"
+echo "  build_cloudbuild: ${BUILD_CLOUDBUILD}"
+echo "  skip_build: ${SKIP_BUILD}"
+if [ -n "${MODEL_SERVICE_URL_OVERRIDE:-}" ]; then
+  echo "  model_service_url_override: ${MODEL_SERVICE_URL_OVERRIDE}"
+fi
+echo "  admin_enabled: ${ENABLE_ADMIN_ANALYTICS}"
+echo "  skip_admin: ${SKIP_ADMIN}"
+
+service_exists() {
+  local service_name="$1"
+  gcloud run services describe "${service_name}" \
+    --project "${PROJECT_ID}" \
+    --region "${REGION}" \
+    >/dev/null 2>&1
+}
+
+write_service_image_overrides() {
+  local tfvars_dir="${ROOT_DIR}/infra/environments/${ENVIRONMENT}"
+  local auto_file="${tfvars_dir}/service_images.auto.tfvars.json"
+  local registry="${REGION}-docker.pkg.dev/${PROJECT_ID}/localpulse"
+
+  jq -n \
+    --arg frontend "${registry}/${FRONTEND_IMAGE_REPO}:${IMAGE_TAG}" \
+    --arg ingestion "${registry}/${INGESTION_IMAGE_REPO}:${IMAGE_TAG}" \
+    --arg enrichment "${registry}/${ENRICHMENT_IMAGE_REPO}:${IMAGE_TAG}" \
+    --arg model "${registry}/${MODEL_IMAGE_REPO}:${IMAGE_TAG}" \
+    --arg admin "${registry}/${ADMIN_ANALYTICS_IMAGE_REPO}:${IMAGE_TAG}" \
+    '{
+      service_images: {
+        frontend: $frontend,
+        ingestion: $ingestion,
+        enrichment: $enrichment,
+        model: $model,
+        admin: $admin
+      }
+    }' > "${auto_file}"
+}
+
+if [ "$SKIP_TERRAFORM" = "0" ]; then
+  # If we're bootstrapping (services don't exist yet), Terraform needs valid images
+  # for service creation. Ensure images are built first and pin Terraform to this tag.
+  bootstrap_needed=0
+  if ! service_exists "${FRONTEND_SERVICE}" || ! service_exists "${INGESTION_SERVICE}" || ! service_exists "${ENRICHMENT_SERVICE}" || ! service_exists "${MODEL_SERVICE}"; then
+    bootstrap_needed=1
+  fi
+  if [ "${do_admin}" = "1" ] && ! service_exists "${ADMIN_ANALYTICS_SERVICE}"; then
+    bootstrap_needed=1
+  fi
+
+  cloudbuild_ran=0
+  if [ "${bootstrap_needed}" = "1" ] && [ "${BUILD_CLOUDBUILD}" = "1" ]; then
+    echo ""
+    echo "Bootstrapping: building images before Terraform apply..."
+    write_service_image_overrides
+    export SKIP_BUILD=1
+
+    # Build everything Terraform will create (not just the selected deploy subset).
+    build_services=(frontend ingestion enrichment model)
+    if [ "${do_admin}" = "1" ]; then build_services+=(admin); fi
+    build_services_csv="$(IFS=,; echo "${build_services[*]}")"
+    "${ROOT_DIR}/infra/scripts/cloudbuild_build.sh" \
+      --image-tag "${IMAGE_TAG}" \
+      --services "${build_services_csv}" \
+      --project "${PROJECT_ID}" \
+      --region "${REGION}"
+    cloudbuild_ran=1
+  fi
+
+  echo ""
+  echo "Applying Terraform for ${ENVIRONMENT}..."
+  "${ROOT_DIR}/infra/scripts/tf.sh" "${ENVIRONMENT}" apply -auto-approve
+fi
+
+if [ "${BUILD_CLOUDBUILD}" = "1" ] && [ "${cloudbuild_ran:-0}" != "1" ]; then
   echo ""
   echo "Building images via Cloud Build..."
   export SKIP_BUILD=1
