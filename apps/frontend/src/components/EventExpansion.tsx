@@ -264,6 +264,14 @@ function EventExpansion(props: EventExpansionProps) {
   let uiAnimation: ReturnType<typeof animate> | null = null;
   let closeStarted = false;
 
+  // User requested: speed up expansion by 3x.
+  const SPEED_UP_MULTIPLIER = 3;
+  const OPEN_CLIP_DURATION_MS = Math.round(520 / SPEED_UP_MULTIPLIER);
+  const CLOSE_CLIP_DURATION_MS = Math.round(480 / SPEED_UP_MULTIPLIER);
+  const SECONDARY_IN_DELAY_MS = Math.round(140 / SPEED_UP_MULTIPLIER);
+  const SECONDARY_IN_DURATION_MS = Math.round(220 / SPEED_UP_MULTIPLIER);
+  const SECONDARY_OUT_DURATION_MS = Math.round(120 / SPEED_UP_MULTIPLIER);
+
   const prefersReducedMotion = (): boolean => {
     if (typeof window === 'undefined') return true;
     if (!('matchMedia' in window)) return false;
@@ -349,7 +357,7 @@ function EventExpansion(props: EventExpansionProps) {
         '--clip-radius': [`${anchor.radiusPx}px`, '0px'],
         '--expansion-border-alpha': ['1', '0'],
         ease: spring({ bounce: 0.25 }),
-        duration: 520,
+        duration: OPEN_CLIP_DURATION_MS,
         onComplete: () => {
           setSecondaryUi(true);
         },
@@ -360,8 +368,8 @@ function EventExpansion(props: EventExpansionProps) {
         uiAnimation = animate(secondaryTargets, {
           opacity: [0, 1],
           y: [8, 0],
-          delay: 140,
-          duration: 220,
+          delay: SECONDARY_IN_DELAY_MS,
+          duration: SECONDARY_IN_DURATION_MS,
           ease: 'outQuad',
         });
       }
@@ -382,7 +390,7 @@ function EventExpansion(props: EventExpansionProps) {
       animate(secondaryTargets, {
         opacity: [1, 0],
         y: [0, 8],
-        duration: 120,
+        duration: SECONDARY_OUT_DURATION_MS,
         ease: 'inQuad',
       });
     }
@@ -400,7 +408,7 @@ function EventExpansion(props: EventExpansionProps) {
       '--clip-radius': ['0px', `${anchor.radiusPx}px`],
       '--expansion-border-alpha': ['0', '1'],
       ease: spring({ bounce: 0.18 }),
-      duration: 480,
+      duration: CLOSE_CLIP_DURATION_MS,
       onComplete: () => {
         props.onClosed?.();
       },
