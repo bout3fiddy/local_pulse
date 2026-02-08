@@ -344,3 +344,25 @@ Fix:
 Test update:
 
 - `apps/frontend/src/pages/landing/useEventExpansion.test.ts` was updated to assert `updateUrlHash(null)` is called on close (instead of `closeEventHash()`).
+
+## Follow-Up: Deep Link Hash Dropped On First Load (2026-02-08)
+
+You reported a reproducible local bug:
+
+- Pasting/typing a deep link like `http://localhost:3000/#<event-slug>` in the address bar loads `http://localhost:3000/` (hash missing)
+- The event does not open until you enter the same URL again
+
+Most likely cause:
+
+- A history integration (router init or similar) calls `history.replaceState(..., pathname + search)` on boot and unintentionally drops the hash fragment.
+  - Since this happens during the first load, `useEventExpansion` never sees the initial slug unless the user sets the hash again after the app is already running.
+
+Fix:
+
+- `apps/frontend/src/index.tsx` now captures *non-auth* hash fragments on boot into `window.__LP_BOOTSTRAP_HASH__` (auth fragments still go to `__LP_AUTH_HASH__`).
+- `apps/frontend/src/utils/eventSlug.ts:getUrlHash()` now falls back to consuming `__LP_BOOTSTRAP_HASH__` when `window.location.hash` is empty.
+- `apps/frontend/src/pages/landing/useEventExpansion.ts` restores the hash into the URL on mount (via `updateUrlHash(slug)`) when a slug is present but the current URL has no hash.
+
+Test coverage:
+
+- `apps/frontend/src/utils/eventSlug.test.ts` now includes a case that simulates a stripped hash and asserts the bootstrap fallback is consumed.

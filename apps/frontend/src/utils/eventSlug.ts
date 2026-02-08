@@ -26,6 +26,19 @@ interface HistoryState {
   [HISTORY_STATE_BASE_KEY]?: boolean;
 }
 
+function consumeBootstrapHash(): string | null {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+  const globalWindow = window as Window & { __LP_BOOTSTRAP_HASH__?: string };
+  const hash = globalWindow.__LP_BOOTSTRAP_HASH__;
+  if (!hash) {
+    return null;
+  }
+  delete globalWindow.__LP_BOOTSTRAP_HASH__;
+  return hash;
+}
+
 function getHistoryState(): HistoryState | null {
   const state = history.state;
   if (!state || typeof state !== 'object') {
@@ -87,13 +100,21 @@ export function updateUrlHash(slug: string | null): void {
 
 export function getUrlHash(): string {
   const hash = window.location.hash.slice(1);
-  if (!hash) {
+  if (hash) {
+    return isAuthCallbackHash(hash) ? '' : hash;
+  }
+
+  const bootstrapHash = consumeBootstrapHash();
+  if (!bootstrapHash) {
     return '';
   }
-  if (isAuthCallbackHash(hash)) {
+
+  const normalized = bootstrapHash.startsWith('#') ? bootstrapHash.slice(1) : bootstrapHash;
+  if (!normalized) {
     return '';
   }
-  return hash;
+
+  return isAuthCallbackHash(normalized) ? '' : normalized;
 }
 
 export function getUrlEventSlug(): string {

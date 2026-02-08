@@ -12,14 +12,20 @@ if (!root) {
   throw new Error('Root element not found. Make sure there is a <div id="root"></div> in your HTML.');
 }
 
-const captureAuthHash = () => {
+const captureBootstrapHash = () => {
   const hash = window.location.hash || '';
   if (!hash) return;
-  if (!AUTH_HASH_KEYS.some((key) => hash.includes(key))) return;
-  (window as Window & { __LP_AUTH_HASH__?: string }).__LP_AUTH_HASH__ = hash;
+  if (AUTH_HASH_KEYS.some((key) => hash.includes(key))) {
+    (window as Window & { __LP_AUTH_HASH__?: string }).__LP_AUTH_HASH__ = hash;
+    return;
+  }
+
+  // Some history integrations will strip non-auth hashes on first load.
+  // Capture them so deep links can still resolve after the router mounts.
+  (window as Window & { __LP_BOOTSTRAP_HASH__?: string }).__LP_BOOTSTRAP_HASH__ = hash;
 };
 
-captureAuthHash();
+captureBootstrapHash();
 
 render(() => <App />, root);
 

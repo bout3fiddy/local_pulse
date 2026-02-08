@@ -137,6 +137,15 @@ export function useEventExpansion(
       setHash(canonicalized);
     }
 
+    // Some integrations will drop the initial hash fragment during the first load.
+    // Restore it if we already captured an event slug (so deep links still work).
+    if (!window.location.hash) {
+      const slug = untrack(hash);
+      if (slug) {
+        updateUrlHash(slug);
+      }
+    }
+
     window.addEventListener('hashchange', handleHashChange);
     window.addEventListener('popstate', handleHashChange);
     onCleanup(() => {
