@@ -57,7 +57,10 @@ describe('PosterCard', () => {
     const card = screen.getByRole('button', { name: /test event details/i });
     fireEvent.click(card);
 
-    expect(onClick).toHaveBeenCalledWith(EVENT);
+    expect(onClick).toHaveBeenCalledWith(
+      EVENT,
+      expect.objectContaining({ anchorEl: expect.any(HTMLElement) })
+    );
   });
 
   it('handles keyboard activation', () => {
@@ -68,7 +71,10 @@ describe('PosterCard', () => {
     const card = screen.getByRole('button', { name: /test event details/i });
     fireEvent.keyDown(card, { key: 'Enter' });
 
-    expect(onClick).toHaveBeenCalledWith(EVENT);
+    expect(onClick).toHaveBeenCalledWith(
+      EVENT,
+      expect.objectContaining({ anchorEl: expect.any(HTMLElement) })
+    );
   });
 
   it('renders price with currency symbol', () => {
@@ -82,17 +88,10 @@ describe('PosterCard', () => {
     expect(screen.getByText('€12')).toBeInTheDocument();
   });
 
-  it('omits view transition name when suppressed', () => {
-    render(() => <PosterCard event={EVENT} suppressViewTransition />);
+  it('can hide the card while the expansion overlay is active', () => {
+    render(() => <PosterCard event={EVENT} hidden />);
 
     const card = screen.getByRole('button', { name: /test event details/i });
-    expect(card.style.getPropertyValue('view-transition-name')).toBe('');
-  });
-
-  it('sets view transition name on the card when enabled', () => {
-    render(() => <PosterCard event={EVENT} />);
-
-    const card = screen.getByRole('button', { name: /test event details/i });
-    expect(card.style.getPropertyValue('view-transition-name')).toBe('poster-card-grid-poster-1');
+    expect(card).toHaveClass('poster-card--hidden');
   });
 });

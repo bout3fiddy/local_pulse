@@ -11,6 +11,7 @@ import {
   useContext,
 } from 'solid-js';
 import type { EventSummary } from '@/types/event';
+import type { ExpansionOpenOptions } from '@/types/expansion';
 import PosterCard from './PosterCard';
 import PosterCardSkeleton from './PosterCardSkeleton';
 import { Button } from '@/components/ui';
@@ -28,7 +29,7 @@ interface PosterGridProps {
   events: EventSummary[];
   loading?: boolean;
   skeletonCount?: number;
-  onEventClick?: (event: EventSummary) => void;
+  onEventClick?: (event: EventSummary, options?: ExpansionOpenOptions) => void;
   onEventHover?: (event: EventSummary) => void;
   activePosterId?: string | null;
 }
@@ -91,7 +92,7 @@ function PosterGrid(props: PosterGridProps) {
                   event={event}
                   onClick={props.onEventClick}
                   onHover={props.onEventHover}
-                  suppressViewTransition={props.activePosterId === event.poster_id}
+                  hidden={props.activePosterId === event.poster_id}
                 />
               </MasonryItem>
             )}

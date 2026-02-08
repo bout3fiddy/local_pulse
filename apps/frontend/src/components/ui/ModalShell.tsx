@@ -1,5 +1,5 @@
 import { Dialog } from '@kobalte/core/dialog';
-import { createEffect, onCleanup, type JSX } from 'solid-js';
+import { createEffect, onCleanup, untrack, type JSX } from 'solid-js';
 import { decrementModalCount, incrementModalCount, isModalOpen } from '@/stores/modal';
 
 const DEFAULT_OVERLAY_CLASS = 'modal-overlay';
@@ -65,13 +65,22 @@ function ModalShell(props: ModalShellProps) {
       return;
     }
 
+    // Avoid layout-shift "jank" when we disable body scrolling on desktop (scrollbar disappears).
+    if (untrack(() => !isModalOpen()) && typeof window !== 'undefined') {
+      const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
+      if (scrollbarWidth > 0) {
+        document.body.style.paddingRight = `${scrollbarWidth}px`;
+      }
+    }
+
     incrementModalCount();
     document.body.classList.add('modal-open');
 
     onCleanup(() => {
       decrementModalCount();
-      if (!isModalOpen()) {
+      if (untrack(() => !isModalOpen())) {
         document.body.classList.remove('modal-open');
+        document.body.style.removeProperty('padding-right');
       }
     });
   });

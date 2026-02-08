@@ -218,6 +218,86 @@ This can be done with:
 
 ## Notes
 
+## Follow-Up Implementation: "Cleanest Path" (2026-02-08)
+
+After reviewing the bundle and the investigation note, you provided a concrete diagnosis and asked to proceed with the “cleanest path” approach:
+
+- Promote the expansion above everything immediately (no grid bleed)
+- Treat the effect as a **mask/clip problem** (“curtain reveal”), not a snapshot problem
+- Use anime.js if we need a motion library
+- Unify the open/close into one coherent staging animation (avoid mixing multiple animation systems)
+
+### What Changed (Compared To The View Transitions Attempt)
+
+1. **Stopped using View Transitions for EventExpansion open/close**
+   - Removed the `document.startViewTransition()` wrapper and the `vt-active/vt-supported` coordination.
+   - The open/close animation is now driven by a single system: anime.js + CSS variables.
+
+2. **Captured an explicit anchor rect + border radius at click time**
+   - When a poster card is clicked, we capture:
+     - the card’s `getBoundingClientRect()` (top/left/width/height)
+     - the computed `borderTopLeftRadius` (as a px value)
+   - This anchor is stored in expansion state and passed down to EventExpansion.
+   - New types live in `apps/frontend/src/types/expansion.ts`.
+
+3. **Hid the source card while the overlay is active**
+   - Poster grid cards: `poster-card--hidden` (visibility hidden)
+   - Featured carousel cards: `featured-carousel-card--hidden` (visibility hidden)
+   - This avoids “double paint” where the same poster appears in the background behind the staged overlay.
+
+4. **Replaced “shared element identity” with a clip-path staging animation**
+   - The EventExpansion modal content (`.expansion-shell`) now supports CSS variable–driven clip-path:
+     - `--clip-top/right/bottom/left`
+     - `--clip-radius`
+     - `--expansion-border-alpha` (for a temporary “card outline” while expanding/shrinking)
+   - On open:
+     - Set clip vars to match the source card rect (so the modal initially appears as a “window” where the card was).
+     - Animate clip vars → `0px` with `spring(...)`.
+     - Stage secondary UI (detail pane + close button) to fade/slide in slightly after the main transform starts.
+   - On close:
+     - Stage secondary UI out first.
+     - Animate clip vars back to the source rect and call `onClosed()` to unmount after the exit completes.
+
+5. **Fixed a structural jank source: scrollbar layout shift**
+   - When `ModalShell` locks body scroll (`body.modal-open { overflow: hidden }`), the scrollbar disappears on desktop and the page can shift horizontally.
+   - That shift is especially visible in staging animations because the overlay starts small and the background remains visible around it.
+   - `ModalShell` now compensates on first modal open by adding `body.style.paddingRight = <scrollbarWidth>px`, and removes it when the last modal closes.
+   - Important: used `untrack(...)` to avoid creating a reactive loop on the modal count signal.
+
+### Files Touched (Core)
+
+- `apps/frontend/src/pages/landing/useEventExpansion.ts`
+  - Adds `expansionAnchor`, `closing`, `finishCloseExpansion`
+  - Removes View Transitions wrapper
+- `apps/frontend/src/pages/Landing.tsx`
+  - Renders `EventExpansion` directly (no lazy/Suspense for the expansion)
+  - Passes `anchor`, `closing`, `onClosed`
+- `apps/frontend/src/components/EventExpansion.tsx`
+  - Adds anime.js-based clip-path staging animation using `anchor` + `closing`
+- `apps/frontend/src/components/PosterCard.tsx`
+  - Passes `anchorEl` to `onClick` and supports `hidden`
+- `apps/frontend/src/components/FeaturedCarousel.tsx`
+  - Passes `{ source: 'featured', anchorEl: cardRef }` to `onEventClick`
+  - Supports hidden state via `featured-carousel-card--hidden`
+- `apps/frontend/src/components/ui/ModalShell.tsx`
+  - Scrollbar width padding compensation (layout shift prevention)
+- `apps/frontend/src/styles.css`
+  - Adds `.poster-card--hidden` and `.featured-carousel-card--hidden`
+  - Adds clip-path CSS variables and border pseudo-element for `.expansion-shell`
+- `apps/frontend/src/styles/design-system/components/_modal-shell.css`
+  - Disables keyframe entrance/exit animations for the expansion modal (to avoid mixing animation systems)
+
+### Dependency Added
+
+- `animejs@4.3.5` added to `apps/frontend/package.json` (and `apps/frontend/bun.lock` updated).
+
+### Verification
+
+- `cd apps/frontend && bun run typecheck`
+- `cd apps/frontend && bunx vitest run`
+- `uv run prek run --all-files`
+
+
 This report focuses on the event expansion “staging” work. The branch also contains a handful of adjacent fixes that happened in the same working set (mostly to reduce perceived “hitches” due to network/mount timing), including:
 
 - Share URLs now use `?event=<slug>` (and canonicalize to `#<slug>` on load) for in-app browser reliability

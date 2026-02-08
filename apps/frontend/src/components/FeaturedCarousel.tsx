@@ -3,14 +3,14 @@ import type { EventDetail, EventSummary } from '@/types/event';
 import { getEventAccentColor } from '@/utils/event';
 import { buildFeaturedSummary } from '@/utils/pulseScript';
 import { isActivationKey, isInteractiveElement } from '@/utils/keyboard';
-import { getPosterCardViewTransitionName } from '@/utils/viewTransitions';
 import PosterImage from '@/components/PosterImage';
 import PulseScriptRenderer from '@/components/PulseScriptRenderer';
+import type { ExpansionOpenOptions } from '@/types/expansion';
 
 interface FeaturedCarouselProps {
   events: EventSummary[];
   details: Record<string, EventDetail> | null;
-  onEventClick: (event: EventSummary) => void;
+  onEventClick: (event: EventSummary, options?: ExpansionOpenOptions) => void;
   onEventHover?: (event: EventSummary) => void;
   activePosterId?: string | null;
 }
@@ -44,7 +44,7 @@ function FeaturedCarousel(props: FeaturedCarouselProps) {
 interface FeaturedCarouselCardProps {
   event: EventSummary;
   detail?: EventDetail;
-  onEventClick: (event: EventSummary) => void;
+  onEventClick: (event: EventSummary, options?: ExpansionOpenOptions) => void;
   onEventHover?: (event: EventSummary) => void;
   activePosterId?: string | null;
 }
@@ -64,13 +64,13 @@ function FeaturedCarouselCard(props: FeaturedCarouselCardProps) {
 
   const handleCardClick = () => {
     if (!cardRef) {
-      props.onEventClick(props.event);
+      props.onEventClick(props.event, { source: 'featured' });
       return;
     }
 
     const track = cardRef.parentElement as HTMLElement | null;
     if (!track) {
-      props.onEventClick(props.event);
+      props.onEventClick(props.event, { source: 'featured', anchorEl: cardRef });
       return;
     }
 
@@ -87,7 +87,7 @@ function FeaturedCarouselCard(props: FeaturedCarouselCardProps) {
       return;
     }
 
-    props.onEventClick(props.event);
+    props.onEventClick(props.event, { source: 'featured', anchorEl: cardRef });
   };
 
   const handleKeyDown = (event: KeyboardEvent) => {
@@ -104,18 +104,8 @@ function FeaturedCarouselCard(props: FeaturedCarouselCardProps) {
   return (
     <article
       class="featured-carousel-card"
-      style={{
-        '--accent-color': accentColor(),
-        ...(props.activePosterId === props.event.poster_id
-          ? {}
-          : {
-              'view-transition-name': getPosterCardViewTransitionName(
-                props.event.poster_id,
-                'featured'
-              ),
-              'view-transition-class': 'event-card',
-            }),
-      }}
+      classList={{ 'featured-carousel-card--hidden': props.activePosterId === props.event.poster_id }}
+      style={{ '--accent-color': accentColor() }}
       onClick={handleCardClick}
       onKeyDown={handleKeyDown}
       onPointerEnter={handlePrefetch}

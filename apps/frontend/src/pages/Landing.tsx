@@ -1,4 +1,4 @@
-import { batch, createResource, Show, createMemo, onMount, onCleanup, createEffect, lazy, Suspense, createSignal } from 'solid-js';
+import { batch, createResource, Show, createMemo, onMount, onCleanup, createEffect, createSignal } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import { fetchEvents } from '@/lib/api';
 import type { EventSummary, EventsResponse } from '@/types/event';
@@ -9,13 +9,13 @@ import ConsentModal from '@/components/ConsentModal';
 import ConsentBanner from '@/components/ConsentBanner';
 import OnboardingModal from '@/components/OnboardingModal';
 import SearchModal from '@/components/SearchModal';
+import EventExpansion from '@/components/EventExpansion';
 import { Footer, Header } from '@/components/layout';
 import { getAccessToken, useAuth } from '@/stores/auth';
 import { clearLikeStates, ensureLikeStates, getLikeState, mergeLikeStates } from '@/stores/likes';
 import type { LikeState } from '@/stores/likes';
 import { onPosterDeleted, onPosterLiked, onPosterPublished, onPosterUnliked } from '@/utils/posterEvents';
 import { readEventListCache, writeEventListCache } from '@/lib/cache/eventList';
-import { ModalShell, Spinner } from '@/components/ui';
 import { useReadyDrafts } from '@/hooks/useReadyDrafts';
 import LandingEventsSection from './landing/LandingEventsSection';
 import LandingHero from './landing/LandingHero';
@@ -28,9 +28,7 @@ import { useEventExpansion } from './landing/useEventExpansion';
 import { useEventPrefetch } from './landing/useEventPrefetch';
 import { usePublishFlow } from './landing/usePublishFlow';
 import { createEventHoverPrefetcher } from '@/lib/prefetch/eventExpansion';
-import EventExpansionPosterPane from '@/components/EventExpansionPosterPane';
-import { filterPastEvents, formatEventType, getDisplayLocation, isEventPast } from '@/utils/event';
-import { getPosterCardViewTransitionName } from '@/utils/viewTransitions';
+import { filterPastEvents, formatEventType, isEventPast } from '@/utils/event';
 import { submitFilterAppliedTelemetry, submitSearchResultClickedTelemetry } from '@/lib/telemetry';
 
 const INITIAL_PREFETCH_COUNT = 8;
@@ -42,70 +40,7 @@ const EVENT_EXPANSION_PREFETCH_FALLBACK_DELAY_MS = 0;
 const FEATURED_EVENTS_COUNT = 10;
 const MAX_EVENT_TYPE_TABS = 4;
 
-const loadEventExpansion = () => import('@/components/EventExpansion');
-const EventExpansion = lazy(loadEventExpansion);
-
-const EXPANSION_BACKDROP_GUARD_MS = 250;
-
-function EventExpansionLoadingFallback(props: {
-  event: EventSummary;
-  onClose: () => void;
-  cardViewTransitionName?: string;
-}) {
-  const openedAt = Date.now();
-  const handleBackdropClick = () => {
-    if (Date.now() - openedAt < EXPANSION_BACKDROP_GUARD_MS) {
-      return;
-    }
-    props.onClose();
-  };
-
-  return (
-    <ModalShell
-      open={true}
-      onOpenChange={(open) => {
-        if (!open) props.onClose();
-      }}
-      overlayClass="modal-overlay modal-overlay--expansion"
-      containerClass="modal-container modal-container--fullscreen"
-      contentClass="modal-content modal-content--fullscreen expansion-shell"
-      contentProps={{
-        style: props.cardViewTransitionName
-          ? {
-              'view-transition-name': props.cardViewTransitionName,
-              'view-transition-class': 'event-card',
-            }
-          : undefined,
-      }}
-      overlayProps={{ onClick: handleBackdropClick }}
-    >
-      <button
-        type="button"
-        class="close-btn absolute top-4 right-4 z-[5]"
-        onClick={props.onClose}
-        aria-label="Close"
-      />
-      <div class="expansion-grid">
-        <EventExpansionPosterPane
-          posterId={props.event.poster_id}
-          posterUrl={props.event.poster_url}
-          posterMedia={props.event.poster_media}
-          title={props.event.title}
-          datetime={props.event.event_datetime}
-          datetimes={props.event.event_datetimes}
-          displayLocation={getDisplayLocation(props.event)}
-          eventType={null}
-        />
-
-        <div class="expansion-detail-pane">
-          <div class="flex items-center justify-center w-full h-full">
-            <Spinner size="md" />
-          </div>
-        </div>
-      </div>
-    </ModalShell>
-  );
-}
+const loadEventExpansion = () => Promise.resolve();
 
 function buildEventTypeTabs(events: EventsResponse['events'], limit: number): EventTypeTab[] {
   const counts = new Map<string, number>();
@@ -187,16 +122,17 @@ function Landing() {
     consent: consent.consentPreferences,
   });
 
-  const { expandedEvent, expansionSource, handleEventClick, handleCloseExpansion } = useEventExpansion(events, {
+  const {
+    expandedEvent,
+    expansionAnchor,
+    closing: expansionClosing,
+    handleEventClick,
+    handleCloseExpansion,
+    finishCloseExpansion,
+  } = useEventExpansion(events, {
     loadExpansionChunk: loadEventExpansion,
   });
   const activePosterId = createMemo(() => expandedEvent()?.poster_id ?? null);
-  const expandedCardViewTransitionName = createMemo(() => {
-    const event = expandedEvent();
-    if (!event) return undefined;
-    const source = expansionSource() ?? 'grid';
-    return getPosterCardViewTransitionName(event.poster_id, source);
-  });
 
   useEventPrefetch({
     events,
@@ -359,7 +295,7 @@ function Landing() {
 
   const handleTrackedEventClick = (
     event: EventSummary,
-    options?: { source?: 'grid' | 'featured' }
+    options?: { source?: 'grid' | 'featured'; anchorEl?: HTMLElement | null }
   ) => {
     if (search.searchActive()) {
       const query = trimmedQuery();
@@ -463,7 +399,7 @@ function Landing() {
             <FeaturedCarousel
               events={featuredEvents()}
               details={featuredDetails()}
-              onEventClick={(event) => handleTrackedEventClick(event, { source: 'featured' })}
+              onEventClick={handleTrackedEventClick}
               onEventHover={handleEventHover}
               activePosterId={activePosterId()}
             />
@@ -486,8 +422,7 @@ function Landing() {
           emptyMessage={search.searchActive() ? SEARCH_EMPTY_MESSAGE : undefined}
           skeletonCount={GRID_SKELETON_COUNT}
           onEventClick={handleTrackedEventClick}
-          // Poster grid/card clicks should stage from the grid instance.
-          // (Featured cards pass a wrapper above.)
+          // Poster grid/card clicks stage from the clicked card element.
           onRetry={search.searchActive() ? search.handleSearchRetry : refetch}
           onEventHover={handleEventHover}
           isAuthenticated={isAuthenticated()}
@@ -507,21 +442,13 @@ function Landing() {
       />
 
       <Show when={expandedEvent()}>
-        <Suspense
-          fallback={(
-            <EventExpansionLoadingFallback
-              event={expandedEvent()!}
-              onClose={handleCloseExpansion}
-              cardViewTransitionName={expandedCardViewTransitionName()}
-            />
-          )}
-        >
-          <EventExpansion
-            event={expandedEvent()!}
-            onClose={handleCloseExpansion}
-            cardViewTransitionName={expandedCardViewTransitionName()}
-          />
-        </Suspense>
+        <EventExpansion
+          event={expandedEvent()!}
+          onClose={handleCloseExpansion}
+          anchor={expansionAnchor()}
+          closing={expansionClosing()}
+          onClosed={finishCloseExpansion}
+        />
       </Show>
 
       <ConsentModal

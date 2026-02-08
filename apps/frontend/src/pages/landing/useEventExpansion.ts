@@ -1,5 +1,6 @@
-import { createEffect, createMemo, createResource, createSignal, onCleanup, onMount } from 'solid-js';
+import { createEffect, createMemo, createResource, createSignal, onCleanup, onMount, untrack } from 'solid-js';
 import type { EventSummary } from '@/types/event';
+import type { ExpansionAnchor, ExpansionOpenOptions, ExpansionSource } from '@/types/expansion';
 import { fetchEventDetailCached } from '@/lib/cache/eventDetails';
 import { getAccessToken } from '@/stores/auth';
 import {
@@ -16,8 +17,11 @@ import {
 interface EventExpansionState {
   expandedEvent: () => EventSummary | null;
   expansionSource: () => 'grid' | 'featured' | null;
-  handleEventClick: (event: EventSummary, options?: { source?: 'grid' | 'featured' }) => void;
+  expansionAnchor: () => ExpansionAnchor | null;
+  closing: () => boolean;
+  handleEventClick: (event: EventSummary, options?: ExpansionOpenOptions) => void;
   handleCloseExpansion: () => void;
+  finishCloseExpansion: () => void;
 }
 
 interface EventExpansionOptions {
@@ -30,49 +34,33 @@ export function useEventExpansion(
 ): EventExpansionState {
   const [expandedEvent, setExpandedEvent] = createSignal<EventSummary | null>(null);
   const [expansionSource, setExpansionSource] = createSignal<'grid' | 'featured' | null>(null);
+  const [expansionAnchor, setExpansionAnchor] = createSignal<ExpansionAnchor | null>(null);
+  const [closing, setClosing] = createSignal(false);
   const [hash, setHash] = createSignal(getUrlEventSlug());
 
-  const startViewTransition = (update: () => void) => {
-    if (typeof document === 'undefined' || typeof window === 'undefined') {
-      update();
-      return;
-    }
-    if (typeof window.matchMedia === 'function' &&
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      update();
-      return;
-    }
-    const doc = document as Document & {
-      startViewTransition?: (callback: () => void) => { finished?: Promise<void> } | void;
+  const parseRadiusPx = (value: string): number => {
+    const n = Number.parseFloat(value);
+    return Number.isFinite(n) ? n : 0;
+  };
+
+  const buildAnchor = (
+    posterId: string,
+    source: ExpansionSource,
+    anchorEl: HTMLElement
+  ): ExpansionAnchor => {
+    const rect = anchorEl.getBoundingClientRect();
+    const styles = getComputedStyle(anchorEl);
+    return {
+      posterId,
+      source,
+      rect: {
+        top: rect.top,
+        left: rect.left,
+        width: rect.width,
+        height: rect.height,
+      },
+      radiusPx: parseRadiusPx(styles.borderTopLeftRadius),
     };
-    if (!doc.startViewTransition) {
-      update();
-      return;
-    }
-
-    const transition = doc.startViewTransition(() => {
-      // While a View Transition is running, we disable modal overlay/content entrance animations.
-      // This prevents the underlying grid from "showing through" via a second fade-in on top of
-      // the view-transition animation.
-      const root = document.documentElement;
-      // Used by CSS to permanently disable modal keyframe animations for the expansion modal
-      // when the browser supports View Transitions. Without this, animations can start after
-      // `vt-active` is removed (because `animation` changes from `none` -> keyframes).
-      root.classList.add('vt-supported');
-      root.classList.add('vt-active');
-      update();
-    });
-
-    const finished = transition && typeof transition === 'object' ? transition.finished : undefined;
-    if (finished && typeof (finished as Promise<void>).finally === 'function') {
-      void (finished as Promise<void>).finally(() => {
-        document.documentElement.classList.remove('vt-active');
-      });
-    } else {
-      window.setTimeout(() => {
-        document.documentElement.classList.remove('vt-active');
-      }, 600);
-    }
   };
 
   const resolvedEvent = createMemo(() => {
@@ -106,13 +94,23 @@ export function useEventExpansion(
   createEffect(() => {
     const currentHash = hash();
     if (!currentHash) {
+      const hasOpenExpansion = untrack(() => expandedEvent() && expansionAnchor());
+      if (hasOpenExpansion) {
+        // URL-driven close (ex: back button) should still allow the close animation.
+        setClosing(true);
+        return;
+      }
+
+      setClosing(false);
       setExpandedEvent(null);
       setExpansionSource(null);
+      setExpansionAnchor(null);
       return;
     }
 
     const event = resolvedEvent();
     if (event) {
+      setClosing(false);
       setExpandedEvent(event);
       openEventHash(currentHash);
       return;
@@ -120,6 +118,7 @@ export function useEventExpansion(
 
     const detail = hashDetail();
     if (detail?.summary && detail.hash === currentHash) {
+      setClosing(false);
       setExpandedEvent(detail.summary);
       openEventHash(currentHash);
     }
@@ -152,35 +151,56 @@ export function useEventExpansion(
 
   const handleEventClickInternal = (
     event: EventSummary,
-    clickOptions?: { source?: 'grid' | 'featured' }
+    clickOptions?: ExpansionOpenOptions
   ) => {
     const open = () => {
+      setClosing(false);
       setExpandedEvent(event);
       openEventHash(createEventSlug(event));
     };
 
-    setExpansionSource(clickOptions?.source ?? 'grid');
+    const source = clickOptions?.source ?? 'grid';
+    setExpansionSource(source);
+    setExpansionAnchor(
+      clickOptions?.anchorEl ? buildAnchor(event.poster_id, source, clickOptions.anchorEl) : null
+    );
 
     // Don't block the animation on JS chunk loading; we can render a staged shell while it loads.
     void options.loadExpansionChunk?.().catch(() => {
       // Best-effort: if preloading fails, still open the modal.
     });
 
-    startViewTransition(open);
+    open();
   };
 
   const handleCloseExpansion = () => {
-    startViewTransition(() => {
+    // If we don't have an anchor (deep-link open), close immediately.
+    if (!expansionAnchor()) {
+      setClosing(false);
       setExpandedEvent(null);
       setExpansionSource(null);
+      setExpansionAnchor(null);
       closeEventHash();
-    });
+      return;
+    }
+
+    // Let the overlay run an exit animation and call finishCloseExpansion afterwards.
+    setClosing(true);
+    closeEventHash();
   };
 
   return {
     expandedEvent,
     expansionSource,
+    expansionAnchor,
+    closing,
     handleEventClick: (event, clickOptions) => handleEventClickInternal(event, clickOptions),
     handleCloseExpansion,
+    finishCloseExpansion: () => {
+      setClosing(false);
+      setExpandedEvent(null);
+      setExpansionSource(null);
+      setExpansionAnchor(null);
+    },
   };
 }

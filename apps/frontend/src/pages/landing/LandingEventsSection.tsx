@@ -5,6 +5,7 @@ import SearchResultsHeader from '@/components/SearchResultsHeader';
 import EventFilterTabs, { type FilterTab, type EventTypeTab } from '@/components/EventFilterTabs';
 import EventGallery from '@/components/EventGallery';
 import type { EventSummary } from '@/types/event';
+import type { ExpansionOpenOptions } from '@/types/expansion';
 
 interface LandingEventsSectionProps {
   events: EventSummary[];
@@ -21,7 +22,7 @@ interface LandingEventsSectionProps {
   onClearSearch?: () => void;
   emptyMessage?: string;
   skeletonCount: number;
-  onEventClick: (event: EventSummary) => void;
+  onEventClick: (event: EventSummary, options?: ExpansionOpenOptions) => void;
   onEventHover?: (event: EventSummary) => void;
   onRetry: () => void;
   isAuthenticated?: boolean;

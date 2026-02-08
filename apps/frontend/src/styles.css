@@ -468,6 +468,10 @@
       border-color var(--transition-normal);
   }
 
+  .poster-card--hidden {
+    visibility: hidden;
+  }
+
   .poster-card:hover {
     transform: translateY(-3px);
     box-shadow: var(--card-shadow-hover);
@@ -1073,7 +1077,32 @@
   }
 
   .expansion-shell {
+    --clip-top: 0px;
+    --clip-right: 0px;
+    --clip-bottom: 0px;
+    --clip-left: 0px;
+    --clip-radius: 0px;
+    --expansion-border-alpha: 0;
+
     @apply relative w-full h-full bg-bg-primary overflow-hidden;
+    clip-path: inset(
+      var(--clip-top)
+      var(--clip-right)
+      var(--clip-bottom)
+      var(--clip-left)
+      round var(--clip-radius)
+    );
+    will-change: clip-path;
+  }
+
+  .expansion-shell::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    border: 1px solid var(--color-border);
+    border-radius: var(--clip-radius);
+    opacity: var(--expansion-border-alpha);
   }
 
   /* ------------------------------------------
@@ -2859,6 +2888,10 @@
       transform var(--transition-bounce),
       border-color var(--transition-normal);
     cursor: pointer;
+  }
+
+  .featured-carousel-card--hidden {
+    visibility: hidden;
   }
 
   .featured-carousel-card:hover {

@@ -21,22 +21,11 @@
     animation: modal-overlay-out var(--duration-fast) var(--ease-smooth);
   }
 
-  /* When a View Transition is active, let the View Transition handle the entrance.
-     This avoids a double fade/slide where the underlying grid remains visible. */
-  html.vt-active .modal-overlay[data-expanded],
-  html.vt-active .modal-overlay[data-closed],
-  html.vt-active .modal-content--fullscreen.expansion-shell[data-expanded],
-  html.vt-active .modal-content--fullscreen.expansion-shell[data-closed] {
-    animation: none;
-  }
-
-  /* If the browser supports View Transitions, the expansion modal should never run the
-     keyframe entrance/exit animations, otherwise they can start after `vt-active` is
-     removed (because `animation` changes from `none` -> keyframes). */
-  html.vt-supported .modal-overlay--expansion[data-expanded],
-  html.vt-supported .modal-overlay--expansion[data-closed],
-  html.vt-supported .modal-content--fullscreen.expansion-shell[data-expanded],
-  html.vt-supported .modal-content--fullscreen.expansion-shell[data-closed] {
+  /* Expansion uses its own staging animation (clip-path), so don't double-animate. */
+  .modal-overlay--expansion[data-expanded],
+  .modal-overlay--expansion[data-closed],
+  .modal-content--fullscreen.expansion-shell[data-expanded],
+  .modal-content--fullscreen.expansion-shell[data-closed] {
     animation: none;
   }
 

@@ -1,6 +1,7 @@
 import { Show, createResource, createMemo, createSignal, createEffect, onCleanup } from 'solid-js';
 import type { Accessor } from 'solid-js';
 import type { EventDetail, EventSummary } from '@/types/event';
+import type { ExpansionAnchor } from '@/types/expansion';
 import { checkCanEdit } from '@/lib/api';
 import { fetchEventDetail } from '@/lib/api/events';
 import { getDisplayLocation } from '@/utils/event';
@@ -19,13 +20,16 @@ import {
 import LikeButton from '@/components/LikeButton';
 import { submitEventDwellTelemetry, submitEventViewTelemetry } from '@/lib/telemetry';
 import EventExpansionPosterPane from '@/components/EventExpansionPosterPane';
+import { animate, spring } from 'animejs';
 
 interface EventExpansionProps {
   event: EventSummary;
   onClose: () => void;
   detail?: EventDetail | null;
   onPublishSuccess?: (posterId: string) => void;
-  cardViewTransitionName?: string;
+  anchor?: ExpansionAnchor | null;
+  closing?: boolean;
+  onClosed?: () => void;
 }
 
 const BACKDROP_GUARD_MS = 250;
@@ -252,6 +256,157 @@ function EventExpansion(props: EventExpansionProps) {
   const canEdit = useEventEditPermission(eventAccessor, isAuthenticated);
   useEventExpansionTelemetry(eventAccessor);
 
+  let shellRef: HTMLDivElement | undefined;
+  let detailPaneRef: HTMLDivElement | undefined;
+  let closeBtnRef: HTMLButtonElement | undefined;
+
+  let clipAnimation: ReturnType<typeof animate> | null = null;
+  let uiAnimation: ReturnType<typeof animate> | null = null;
+  let closeStarted = false;
+
+  const prefersReducedMotion = (): boolean => {
+    if (typeof window === 'undefined') return true;
+    if (!('matchMedia' in window)) return false;
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  };
+
+  const clamp = (value: number, min: number, max: number) =>
+    Math.min(max, Math.max(min, value));
+
+  const computeClipVars = (rect: ExpansionAnchor['rect']) => {
+    if (typeof window === 'undefined') {
+      return { top: 0, right: 0, bottom: 0, left: 0 };
+    }
+
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const top = clamp(rect.top, 0, vh);
+    const left = clamp(rect.left, 0, vw);
+    const right = clamp(vw - (rect.left + rect.width), 0, vw);
+    const bottom = clamp(vh - (rect.top + rect.height), 0, vh);
+
+    return { top, right, bottom, left };
+  };
+
+  const applyClip = (
+    vars: { top: number; right: number; bottom: number; left: number },
+    radiusPx: number,
+    borderAlpha: number
+  ) => {
+    if (!shellRef) return;
+    shellRef.style.setProperty('--clip-top', `${vars.top}px`);
+    shellRef.style.setProperty('--clip-right', `${vars.right}px`);
+    shellRef.style.setProperty('--clip-bottom', `${vars.bottom}px`);
+    shellRef.style.setProperty('--clip-left', `${vars.left}px`);
+    shellRef.style.setProperty('--clip-radius', `${radiusPx}px`);
+    shellRef.style.setProperty('--expansion-border-alpha', `${borderAlpha}`);
+  };
+
+  const setSecondaryUi = (visible: boolean) => {
+    const detail = detailPaneRef;
+    const closeBtn = closeBtnRef;
+    const targets: HTMLElement[] = [];
+    if (detail) targets.push(detail);
+    if (closeBtn) targets.push(closeBtn);
+
+    targets.forEach((el) => {
+      if (visible) {
+        el.style.removeProperty('opacity');
+        el.style.removeProperty('transform');
+      } else {
+        el.style.opacity = '0';
+        el.style.transform = el === closeBtn ? 'translateY(-6px)' : 'translateY(10px)';
+      }
+    });
+  };
+
+  const runOpenAnimation = (anchor: ExpansionAnchor) => {
+    if (!shellRef) return;
+
+    closeStarted = false;
+    clipAnimation?.cancel();
+    uiAnimation?.cancel();
+
+    setSecondaryUi(false);
+
+    const from = computeClipVars(anchor.rect);
+    applyClip(from, anchor.radiusPx, 1);
+
+    if (prefersReducedMotion()) {
+      applyClip({ top: 0, right: 0, bottom: 0, left: 0 }, 0, 0);
+      setSecondaryUi(true);
+      return;
+    }
+
+    requestAnimationFrame(() => {
+      if (!shellRef) return;
+
+      clipAnimation = animate(shellRef, {
+        '--clip-top': [`${from.top}px`, '0px'],
+        '--clip-right': [`${from.right}px`, '0px'],
+        '--clip-bottom': [`${from.bottom}px`, '0px'],
+        '--clip-left': [`${from.left}px`, '0px'],
+        '--clip-radius': [`${anchor.radiusPx}px`, '0px'],
+        '--expansion-border-alpha': ['1', '0'],
+        ease: spring({ bounce: 0.25 }),
+        duration: 520,
+        onComplete: () => {
+          setSecondaryUi(true);
+        },
+      });
+
+      const secondaryTargets = [detailPaneRef, closeBtnRef].filter(Boolean) as HTMLElement[];
+      if (secondaryTargets.length > 0) {
+        uiAnimation = animate(secondaryTargets, {
+          opacity: [0, 1],
+          y: [8, 0],
+          delay: 140,
+          duration: 220,
+          ease: 'outQuad',
+        });
+      }
+    });
+  };
+
+  const runCloseAnimation = (anchor: ExpansionAnchor) => {
+    if (!shellRef || closeStarted) return;
+    closeStarted = true;
+
+    clipAnimation?.cancel();
+    uiAnimation?.cancel();
+
+    const to = computeClipVars(anchor.rect);
+
+    const secondaryTargets = [detailPaneRef, closeBtnRef].filter(Boolean) as HTMLElement[];
+    if (secondaryTargets.length > 0) {
+      animate(secondaryTargets, {
+        opacity: [1, 0],
+        y: [0, 8],
+        duration: 120,
+        ease: 'inQuad',
+      });
+    }
+
+    if (prefersReducedMotion()) {
+      props.onClosed?.();
+      return;
+    }
+
+    clipAnimation = animate(shellRef, {
+      '--clip-top': ['0px', `${to.top}px`],
+      '--clip-right': ['0px', `${to.right}px`],
+      '--clip-bottom': ['0px', `${to.bottom}px`],
+      '--clip-left': ['0px', `${to.left}px`],
+      '--clip-radius': ['0px', `${anchor.radiusPx}px`],
+      '--expansion-border-alpha': ['0', '1'],
+      ease: spring({ bounce: 0.18 }),
+      duration: 480,
+      onComplete: () => {
+        props.onClosed?.();
+      },
+    });
+  };
+
   const { detailError, detailLoading, resolvedDetail, refreshDetail, retryDetail } =
     useEventDetailState(eventAccessor, detailAccessor);
 
@@ -301,6 +456,25 @@ function EventExpansion(props: EventExpansionProps) {
     return match ? match[1].trim() : null;
   });
 
+  createEffect(() => {
+    const anchor = props.anchor ?? null;
+    if (!shellRef || !anchor) return;
+    if (props.closing) return;
+    runOpenAnimation(anchor);
+  });
+
+  createEffect(() => {
+    const anchor = props.anchor ?? null;
+    if (!shellRef || !anchor) return;
+    if (!props.closing) return;
+    runCloseAnimation(anchor);
+  });
+
+  onCleanup(() => {
+    clipAnimation?.cancel();
+    uiAnimation?.cancel();
+  });
+
   return (
     <ModalShell
       open={true}
@@ -311,12 +485,9 @@ function EventExpansion(props: EventExpansionProps) {
       containerClass="modal-container modal-container--fullscreen"
       contentClass="modal-content modal-content--fullscreen expansion-shell"
       contentProps={{
-        style: props.cardViewTransitionName
-          ? {
-              'view-transition-name': props.cardViewTransitionName,
-              'view-transition-class': 'event-card',
-            }
-          : undefined,
+        ref: (el) => {
+          shellRef = el;
+        },
       }}
       overlayProps={{ onClick: handleBackdropClick }}
     >
@@ -325,6 +496,7 @@ function EventExpansion(props: EventExpansionProps) {
         class="close-btn absolute top-4 right-4 z-[5]"
         onClick={props.onClose}
         aria-label="Close"
+        ref={closeBtnRef}
       />
       <div class="expansion-grid">
         <EventExpansionPosterPane
@@ -338,7 +510,7 @@ function EventExpansion(props: EventExpansionProps) {
           eventType={eventType()}
         />
 
-        <div class="expansion-detail-pane">
+        <div class="expansion-detail-pane" ref={detailPaneRef}>
           <Show
             when={!detailLoading() && resolvedDetail()}
             fallback={

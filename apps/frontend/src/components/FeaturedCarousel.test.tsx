@@ -125,7 +125,10 @@ describe('FeaturedCarousel', () => {
     fireEvent.click(firstCard);
 
     expect(handleClick).toHaveBeenCalledTimes(1);
-    expect(handleClick).toHaveBeenCalledWith(events[0]);
+    expect(handleClick).toHaveBeenCalledWith(
+      events[0],
+      expect.objectContaining({ source: 'featured', anchorEl: expect.any(HTMLElement) })
+    );
   });
 
   it('calls onEventClick when second card is clicked', () => {
@@ -143,7 +146,10 @@ describe('FeaturedCarousel', () => {
     fireEvent.click(secondCard);
 
     expect(handleClick).toHaveBeenCalledTimes(1);
-    expect(handleClick).toHaveBeenCalledWith(events[1]);
+    expect(handleClick).toHaveBeenCalledWith(
+      events[1],
+      expect.objectContaining({ source: 'featured', anchorEl: expect.any(HTMLElement) })
+    );
   });
 
   it('calls onEventClick when any card is clicked', () => {
@@ -162,13 +168,22 @@ describe('FeaturedCarousel', () => {
     expect(cards).toHaveLength(3);
 
     fireEvent.click(cards[0]);
-    expect(handleClick).toHaveBeenLastCalledWith(events[0]);
+    expect(handleClick).toHaveBeenLastCalledWith(
+      events[0],
+      expect.objectContaining({ source: 'featured', anchorEl: expect.any(HTMLElement) })
+    );
 
     fireEvent.click(cards[1]);
-    expect(handleClick).toHaveBeenLastCalledWith(events[1]);
+    expect(handleClick).toHaveBeenLastCalledWith(
+      events[1],
+      expect.objectContaining({ source: 'featured', anchorEl: expect.any(HTMLElement) })
+    );
 
     fireEvent.click(cards[2]);
-    expect(handleClick).toHaveBeenLastCalledWith(events[2]);
+    expect(handleClick).toHaveBeenLastCalledWith(
+      events[2],
+      expect.objectContaining({ source: 'featured', anchorEl: expect.any(HTMLElement) })
+    );
 
     expect(handleClick).toHaveBeenCalledTimes(3);
   });
@@ -187,7 +202,10 @@ describe('FeaturedCarousel', () => {
     const secondCard = screen.getByRole('button', { name: /Event Two details/i });
     fireEvent.keyDown(secondCard, { key: 'Enter' });
 
-    expect(handleClick).toHaveBeenCalledWith(events[1]);
+    expect(handleClick).toHaveBeenCalledWith(
+      events[1],
+      expect.objectContaining({ source: 'featured', anchorEl: expect.any(HTMLElement) })
+    );
   });
 
   it('renders empty state when no events', () => {
