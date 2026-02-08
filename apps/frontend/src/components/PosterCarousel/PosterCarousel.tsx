@@ -5,7 +5,6 @@ import PosterCard from '@/components/PosterCard';
 import PosterCardSkeleton from '@/components/PosterCardSkeleton';
 import CarouselDots from './CarouselDots';
 
-const SCROLL_DEBOUNCE_MS = 50;
 const CARD_WIDTH_RATIO = 0.85;
 const CARD_MAX_WIDTH = 400;
 
@@ -51,8 +50,9 @@ export function calculateActiveIndex(
  */
 function PosterCarousel(props: PosterCarouselProps) {
   const [activeIndex, setActiveIndex] = createSignal(0);
+  const [scrollProgress, setScrollProgress] = createSignal(0);
   let trackRef: HTMLDivElement | undefined;
-  let scrollTimeout: ReturnType<typeof setTimeout> | undefined;
+  let scrollFrame: number | undefined;
 
   const skeletonCount = () => props.skeletonCount ?? 4;
   const eventCount = () => props.events.length;
@@ -65,18 +65,27 @@ function PosterCarousel(props: PosterCarouselProps) {
     }
   });
 
+  const updateScrollState = () => {
+    if (!trackRef) return;
+    const count = eventCount();
+    const gap = parseFloat(getComputedStyle(trackRef).gap) || 16;
+    const cardWidth = getEffectiveCardWidth();
+    const totalCardWidth = cardWidth + gap;
+
+    const rawProgress = totalCardWidth > 0 ? trackRef.scrollLeft / totalCardWidth : 0;
+    const maxProgress = Math.max(0, count - 1);
+    setScrollProgress(Math.max(0, Math.min(rawProgress, maxProgress)));
+
+    const index = calculateActiveIndex(trackRef.scrollLeft, count, gap);
+    setActiveIndex(index);
+  };
+
   const handleScroll = () => {
-    if (scrollTimeout) clearTimeout(scrollTimeout);
-    scrollTimeout = setTimeout(() => {
-      if (!trackRef) return;
-      const gap = parseFloat(getComputedStyle(trackRef).gap) || 16;
-      const index = calculateActiveIndex(
-        trackRef.scrollLeft,
-        eventCount(),
-        gap
-      );
-      setActiveIndex(index);
-    }, SCROLL_DEBOUNCE_MS);
+    if (scrollFrame !== undefined) return;
+    scrollFrame = requestAnimationFrame(() => {
+      scrollFrame = undefined;
+      updateScrollState();
+    });
   };
 
   const scrollToIndex = (index: number) => {
@@ -84,15 +93,18 @@ function PosterCarousel(props: PosterCarouselProps) {
     const gap = parseFloat(getComputedStyle(trackRef).gap) || 16;
     const cardWidth = getEffectiveCardWidth();
     const scrollPosition = index * (cardWidth + gap);
+    setActiveIndex(index);
+    setScrollProgress(index);
     trackRef.scrollTo({ left: scrollPosition, behavior: 'smooth' });
   };
 
   onMount(() => {
+    updateScrollState();
     trackRef?.addEventListener('scroll', handleScroll, { passive: true });
   });
 
   onCleanup(() => {
-    if (scrollTimeout) clearTimeout(scrollTimeout);
+    if (scrollFrame !== undefined) cancelAnimationFrame(scrollFrame);
     trackRef?.removeEventListener('scroll', handleScroll);
   });
 
@@ -131,6 +143,7 @@ function PosterCarousel(props: PosterCarouselProps) {
         <CarouselDots
           total={eventCount()}
           active={activeIndex()}
+          progress={scrollProgress()}
           onDotClick={scrollToIndex}
         />
       </Show>

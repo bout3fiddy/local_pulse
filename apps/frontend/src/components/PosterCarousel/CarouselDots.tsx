@@ -1,12 +1,15 @@
-import { For, createMemo, createSignal, createEffect, onMount, onCleanup } from 'solid-js';
+import { For, createMemo, createSignal, createEffect, onMount } from 'solid-js';
 
 const MAX_VISIBLE_DOTS = 7;
 const WINDOW_SIZE = 5;
 const ACTIVE_DOT_WIDTH = 24;
+const PROGRESS_EPSILON = 0.02;
 
 interface CarouselDotsProps {
   total: number;
   active: number;
+  /** Optional fractional index (0..total-1) for perfectly synced indicator movement while scrolling. */
+  progress?: number;
   onDotClick?: (index: number) => void;
 }
 
@@ -76,78 +79,65 @@ export function calculateVisibleDots(total: number, active: number): DotInfo[] {
  *
  * Supports clicking dots to navigate directly to that position.
  * Uses a sliding window effect when there are many items.
- * Features a spring-animated sliding indicator for smooth transitions.
+ * Indicator follows scroll progress (when provided) to stay in sync with touch scrolling.
  */
-const TRANSITION_DURATION = 280; // Match CSS transition duration
-
 function CarouselDots(props: CarouselDotsProps) {
   let containerRef: HTMLDivElement | undefined;
-  const dotRefs = new Map<number, HTMLButtonElement>();
 
   const [indicatorPos, setIndicatorPos] = createSignal<IndicatorPosition>({ left: 0, width: ACTIVE_DOT_WIDTH });
-  const [isReady, setIsReady] = createSignal(false);
-  // Track previous active to keep both dots hidden during transition
+  // Dots that should be transparent so the pill indicator is visible (active + neighbor during scroll).
   const [hiddenDots, setHiddenDots] = createSignal<Set<number>>(new Set([0]));
 
   const visibleDots = createMemo(() => calculateVisibleDots(props.total, props.active));
+  const progress = createMemo(() => {
+    const raw = props.progress ?? props.active;
+    if (props.total <= 1) return 0;
+    return Math.max(0, Math.min(raw, props.total - 1));
+  });
+
+  const getDotCenter = (index: number): number | null => {
+    if (!containerRef) return null;
+    const dot = containerRef.querySelector<HTMLButtonElement>(
+      `button[data-carousel-dot=\"${index}\"]`
+    );
+    if (!dot) return null;
+    return dot.offsetLeft + dot.offsetWidth / 2;
+  };
 
   const updateIndicator = () => {
-    const activeDot = dotRefs.get(props.active);
-    if (!activeDot || !containerRef) return;
+    const current = progress();
+    const rounded = Math.round(current);
 
-    const containerRect = containerRef.getBoundingClientRect();
-    const dotRect = activeDot.getBoundingClientRect();
+    let leftIndex = Math.floor(current);
+    let rightIndex = Math.ceil(current);
+    let t = current - leftIndex;
 
-    // Center the pill indicator on the dot
-    const dotCenter = dotRect.left + dotRect.width / 2 - containerRect.left;
-    const indicatorLeft = dotCenter - ACTIVE_DOT_WIDTH / 2;
+    // scroll-snap can land on a small, non-zero offset; treat near-integer progress as snapped.
+    if (Math.abs(current - rounded) <= PROGRESS_EPSILON) {
+      leftIndex = rounded;
+      rightIndex = rounded;
+      t = 0;
+    }
 
-    setIndicatorPos({
-      left: indicatorLeft,
-      width: ACTIVE_DOT_WIDTH,
-    });
+    const leftCenter = getDotCenter(leftIndex);
+    if (leftCenter === null) return;
+    const rightCenter = getDotCenter(rightIndex) ?? leftCenter;
+    const center = leftCenter + (rightCenter - leftCenter) * t;
+
+    setHiddenDots(new Set([leftIndex, rightIndex]));
+    setIndicatorPos({ left: center - ACTIVE_DOT_WIDTH / 2, width: ACTIVE_DOT_WIDTH });
   };
 
   onMount(() => {
-    // Initial position without animation
-    updateIndicator();
-    // Enable animations after first render
-    requestAnimationFrame(() => setIsReady(true));
-  });
-
-  let prevActive = props.active;
-  let transitionTimeout: ReturnType<typeof setTimeout> | undefined;
-
-  createEffect(() => {
-    const newActive = props.active;
-    visibleDots();
-
-    if (prevActive !== newActive) {
-      // Clear any pending transition
-      if (transitionTimeout) clearTimeout(transitionTimeout);
-
-      // Hide both old and new dots during transition
-      setHiddenDots(new Set([prevActive, newActive]));
-
-      // After transition, only keep new active hidden
-      transitionTimeout = setTimeout(() => {
-        setHiddenDots(new Set([newActive]));
-      }, TRANSITION_DURATION);
-
-      prevActive = newActive;
-    }
-
-    // Small delay to let DOM update with new dot positions
+    // Ensure we position after refs have been registered.
     requestAnimationFrame(updateIndicator);
   });
 
-  onCleanup(() => {
-    if (transitionTimeout) clearTimeout(transitionTimeout);
+  createEffect(() => {
+    progress();
+    visibleDots();
+    updateIndicator();
   });
-
-  const setDotRef = (index: number) => (el: HTMLButtonElement) => {
-    dotRefs.set(index, el);
-  };
 
   return (
     <div
@@ -159,7 +149,6 @@ function CarouselDots(props: CarouselDotsProps) {
       {/* Sliding pill indicator */}
       <div
         class="carousel-dots-indicator"
-        classList={{ 'carousel-dots-indicator--ready': isReady() }}
         style={{
           transform: `translateX(${indicatorPos().left}px) translateY(-50%)`,
           width: `${indicatorPos().width}px`,
@@ -169,7 +158,6 @@ function CarouselDots(props: CarouselDotsProps) {
       <For each={visibleDots()}>
         {(dot) => (
           <button
-            ref={setDotRef(dot.index)}
             type="button"
             class="carousel-dot"
             classList={{
@@ -180,6 +168,7 @@ function CarouselDots(props: CarouselDotsProps) {
             role="tab"
             aria-selected={dot.index === props.active}
             aria-label={`Go to item ${dot.index + 1}`}
+            data-carousel-dot={dot.index}
             onClick={() => props.onDotClick?.(dot.index)}
           />
         )}

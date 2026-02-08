@@ -818,10 +818,6 @@
     z-index: 0;
   }
 
-  .carousel-dots-indicator--ready {
-    transition: transform 280ms var(--ease-spring);
-  }
-
   .carousel-dot {
     position: relative;
     z-index: 1;
@@ -2987,6 +2983,12 @@
     min-width: 0;
   }
 
+  .featured-card-summary-text {
+    display: none;
+    @apply text-fg-secondary leading-relaxed;
+    margin: 0;
+  }
+
   .featured-card-fallback {
     @apply text-fg-tertiary text-sm;
   }
@@ -3056,6 +3058,11 @@
       --featured-card-gap: 16px;
     }
 
+    /* On mobile, don't stretch all cards to the height of the tallest card in the row. */
+    .featured-carousel-track {
+      align-items: flex-start;
+    }
+
     .featured-carousel-card {
       display: flex;
       flex-direction: column;
@@ -3078,6 +3085,31 @@
     .featured-card-body {
       min-width: 0;
       padding: 1.25rem;
+      height: 220px;
+      overflow: hidden;
+    }
+
+    .featured-card-title {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .featured-card-description {
+      flex: 1 1 auto;
+      min-height: 0;
+    }
+
+    .featured-card-summary-text {
+      display: -webkit-box;
+      -webkit-line-clamp: 4;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .featured-card-script {
+      display: none;
     }
   }
 

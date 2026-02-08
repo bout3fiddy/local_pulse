@@ -8,6 +8,7 @@
 - Model service dependencies are also declared in `apps/model_service/requirements.txt` (separate from `pyproject.toml` / `uv.lock`).
 - Model service runtime imports `apps/shared` settings/fastapi_app/image_validator/database, so its dependency set spans FastAPI/Pydantic settings, dotenv + GCP Secret Manager, asyncpg/pgvector, Sentry, and Pillow/numpy/torch/torchvision.
 - README documents the pipeline flow (ingestion -> model_service -> enrichment -> frontend) and that the frontend pairs a FastAPI JSON API with a SolidJS SPA.
+- SPA search endpoint is `POST /api/events/search` (`apps/frontend/api/event_routes.py`) and currently uses Postgres full-text search on `posters.search_tsv` with `TEXT_SEARCH_CONFIG` from `apps/frontend/constants.py` (SQL in `apps/frontend/repositories/event_query_repository.py`).
 - All observed issues from coding agent are located at docs/observed-coding-agent-issues.md. Use that doc to avoid repeating behaviours and issues.
 - Stage 0 input assembly runs through the pi-agent toolchain (runtime tools + CLI) rather than a deterministic service.
 - PI runtime defaults are set in `apps/agent/settings.py` (Python) and `apps/agent/runtime/src/runner.ts` (Node); update `PI_MODEL`/`PI_THINKING_LEVEL` via env, or change these defaults and rebuild `apps/agent/runtime` (`bun run build`).
@@ -192,11 +193,13 @@ Key behaviors:
 ## Deploy layout
 
 - Deploy docs: `infra/README.md` and `infra/docs/`.
-- Terraform: `./infra/scripts/tf.sh <prod|staging> init|plan|apply` (and `destroy` to tear down ephemeral staging).
+- Terraform: `./infra/scripts/tf.sh <prod|staging> init|plan|apply`.
+- `infra/scripts/tf.sh` prefers OpenTofu (`tofu`) when available; otherwise uses `terraform` (or Dockerized Terraform if neither is installed).
 - Release (canonical): `./infra/scripts/release.sh --environment <prod|staging>`.
 - Staging release (default, shared prod DB): `./infra/scripts/staging_release.sh --image-tag "$(git rev-parse --short HEAD)"`.
 - Optional: preview-branch staging (isolated Supabase branch): `./infra/scripts/staging_preview_release.sh --image-tag "$(git rev-parse --short HEAD)"` (details in `infra/docs/release.md`).
-- Promote to prod + tear down staging: `./infra/scripts/promote_preview_release.sh`.
+- Promote to prod (staging suspended by default): `./infra/scripts/promote_preview_release.sh` (pass `--keep-staging-running` to keep staging up).
+- Suspend staging services (keep LB/static IP for stable DNS): `./infra/scripts/staging_suspend.sh`.
 - Runtime config discovery (bootstrap tfvars): `./infra/scripts/export_runtime_config.sh --environment <env>`.
 - Per-service deploy scripts: `infra/deploy/scripts/*.sh` (targeted deploys/hotfixes).
 

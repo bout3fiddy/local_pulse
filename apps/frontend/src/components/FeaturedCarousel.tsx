@@ -49,6 +49,20 @@ interface FeaturedCarouselCardProps {
   activePosterId?: string | null;
 }
 
+function collapseFeaturedSummaryText(markdown: string): string {
+  if (!markdown) return '';
+
+  return markdown
+    .replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/^\s{0,3}#{1,6}\s+/gm, '')
+    .replace(/^\s*(?:[-*+]|\d+\.)\s+/gm, '')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/[*_~]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 const FOCUS_THRESHOLD_PX = 48;
 
 function FeaturedCarouselCard(props: FeaturedCarouselCardProps) {
@@ -61,6 +75,7 @@ function FeaturedCarouselCard(props: FeaturedCarouselCardProps) {
       props.detail?.event?.description
     )
   );
+  const summaryText = createMemo(() => collapseFeaturedSummaryText(summary()));
 
   const handleCardClick = () => {
     if (!cardRef) {
@@ -134,6 +149,7 @@ function FeaturedCarouselCard(props: FeaturedCarouselCardProps) {
               <p class="featured-card-fallback">Description unavailable.</p>
             )}
           >
+            <p class="featured-card-summary-text">{summaryText()}</p>
             <PulseScriptRenderer markdown={summary()} class="featured-card-script" compact={true} />
           </Show>
         </div>

@@ -108,7 +108,7 @@ Safe output artifacts:
 - `infra/generated/staging/preview-release-latest.json` (branch metadata, secret version numbers, LB IP)
 - no secret values are printed.
 
-## Promote staging to prod + teardown staging
+## Promote staging to prod
 
 After staging verification, run:
 
@@ -121,13 +121,13 @@ Default behavior:
    - `infra/generated/staging/preview-release-latest.json` (preview-branch staging), or
    - `infra/generated/staging/staging-release-latest.json` (shared-DB staging),
 2. runs prod release with `--no-traffic --promote-latest --skip-build` (reuses staging-built images),
-3. destroys staging Terraform resources,
+3. suspends staging Cloud Run services (keeps LB/static IP; avoids staging DNS/IP churn),
 4. deletes the Supabase preview branch (only when branch metadata exists),
 5. removes staging generated override files.
 
 Useful overrides:
 - `--image-tag <tag>`: promote a specific tag.
-- `--skip-staging-destroy`: keep staging infra running.
+- `--keep-staging-running`: keep staging services running after promotion.
 - `--keep-supabase-branch`: keep preview branch alive.
 - `--keep-artifacts`: keep summary/auto-tfvars files.
 
