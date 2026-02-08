@@ -10,7 +10,7 @@ import {
   getUrlEventSlug,
   canonicalizeEventSlugFromQueryParam,
   openEventHash,
-  closeEventHash,
+  updateUrlHash,
   createEventSummaryFromDetail,
 } from '@/utils/event';
 
@@ -126,10 +126,6 @@ export function useEventExpansion(
 
   const handleHashChange = () => {
     const slug = getUrlEventSlug();
-    if (!slug) {
-      setExpandedEvent(null);
-      setExpansionSource(null);
-    }
     setHash(slug);
   };
 
@@ -180,13 +176,15 @@ export function useEventExpansion(
       setExpandedEvent(null);
       setExpansionSource(null);
       setExpansionAnchor(null);
-      closeEventHash();
+      updateUrlHash(null);
+      setHash('');
       return;
     }
 
     // Let the overlay run an exit animation and call finishCloseExpansion afterwards.
     setClosing(true);
-    closeEventHash();
+    updateUrlHash(null);
+    setHash('');
   };
 
   return {

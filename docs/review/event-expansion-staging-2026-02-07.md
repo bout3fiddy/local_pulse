@@ -306,3 +306,41 @@ This report focuses on the event expansion “staging” work. The branch also c
 - PulseEditor blocks closing during an in-flight save (to avoid half-saved state)
 
 These are orthogonal to the core animation objective and should be triaged separately if you end up reverting the expansion work.
+
+## Follow-Up: Faster Expansion + Close Rollback (2026-02-08)
+
+You requested two additional tweaks after the initial anime.js staging implementation:
+
+1. **Make the expansion ~3x faster**
+2. **On cancel/close, roll back directly into the grid (no “jump to landing then scroll down”)**
+
+### 1) Speed Increase (3x)
+
+The open/close durations in `apps/frontend/src/components/EventExpansion.tsx` were reduced by ~3x by adjusting the constants used for:
+
+- clip-path expansion/shrink durations
+- secondary UI staging (detail pane + close button fade/slide)
+
+This keeps the same easing/spring characteristics, but compresses the total time so the interaction feels more “instant” and less floaty.
+
+### 2) Close Should Roll Back to the Grid (No Scroll Restoration Jank)
+
+Observed behavior you described:
+
+- Clicking close/cancel caused the UI to “go to landing/top” and then scroll down, instead of smoothly shrinking back to the original card.
+
+Root cause:
+
+- The previous close path used `closeEventHash()` (see `apps/frontend/src/utils/eventSlug.ts`), which calls `history.back()` when the hash entry is marked as an “event” history state.
+- On desktop browsers, `history.back()` can trigger **scroll restoration**, which is sometimes applied after the first paint of the restored page. That produces the visible “jump to top then scroll down” effect.
+
+Fix:
+
+- Close button no longer calls `closeEventHash()` via the landing expansion hook.
+- Instead, close uses `updateUrlHash(null)` (which does `history.replaceState(...)`) to remove the hash **without navigating back**.
+- We also update the internal `hash` signal (`setHash('')`) so the UI state stays consistent with the URL.
+- Importantly, URL-driven closes (browser back button) still trigger the staged exit animation: when the hash becomes empty while an expansion is open, `useEventExpansion` now sets `closing=true` and waits for `onClosed()` to clear state.
+
+Test update:
+
+- `apps/frontend/src/pages/landing/useEventExpansion.test.ts` was updated to assert `updateUrlHash(null)` is called on close (instead of `closeEventHash()`).

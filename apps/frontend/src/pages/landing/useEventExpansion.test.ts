@@ -8,7 +8,7 @@ const getUrlEventSlugMock = vi.hoisted(() => vi.fn());
 const canonicalizeEventSlugFromQueryParamMock = vi.hoisted(() => vi.fn());
 const findEventBySlugMock = vi.hoisted(() => vi.fn());
 const openEventHashMock = vi.hoisted(() => vi.fn());
-const closeEventHashMock = vi.hoisted(() => vi.fn());
+const updateUrlHashMock = vi.hoisted(() => vi.fn());
 const getPosterIdFromSlugMock = vi.hoisted(() => vi.fn());
 const createEventSummaryFromDetailMock = vi.hoisted(() => vi.fn());
 const fetchEventDetailCachedMock = vi.hoisted(() => vi.fn());
@@ -19,7 +19,7 @@ vi.mock('@/utils/event', () => ({
   canonicalizeEventSlugFromQueryParam: () => canonicalizeEventSlugFromQueryParamMock(),
   findEventBySlug: (events: EventSummary[], slug: string) => findEventBySlugMock(events, slug),
   openEventHash: (slug: string) => openEventHashMock(slug),
-  closeEventHash: () => closeEventHashMock(),
+  updateUrlHash: (slug: string | null) => updateUrlHashMock(slug),
   getPosterIdFromSlug: (slug: string) => getPosterIdFromSlugMock(slug),
   createEventSummaryFromDetail: (detail: unknown) => createEventSummaryFromDetailMock(detail),
 }));
@@ -90,7 +90,7 @@ describe('useEventExpansion', () => {
 
     state.handleCloseExpansion();
     expect(state.expandedEvent()).toBeNull();
-    expect(closeEventHashMock).toHaveBeenCalled();
+    expect(updateUrlHashMock).toHaveBeenCalledWith(null);
 
     getUrlEventSlugMock.mockReturnValue('');
     window.dispatchEvent(new HashChangeEvent('hashchange'));
