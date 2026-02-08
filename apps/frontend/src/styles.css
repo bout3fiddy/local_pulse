@@ -2624,6 +2624,15 @@
     color: var(--color-fg-tertiary);
   }
 
+  .hero-search-input::-webkit-search-decoration,
+  .hero-search-input::-webkit-search-cancel-button,
+  .hero-search-input::-webkit-search-results-button,
+  .hero-search-input::-webkit-search-results-decoration {
+    -webkit-appearance: none;
+    appearance: none;
+    display: none;
+  }
+
   .hero-btn-explore {
     @apply inline-flex items-center justify-center font-mono font-semibold uppercase tracking-wider cursor-pointer;
     height: var(--hero-search-height);

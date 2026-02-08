@@ -360,7 +360,7 @@ function Landing() {
     return visibleEvents().length === 0;
   });
 
-  const trimmedQuery = createMemo(() => search.searchQuery().trim());
+  const trimmedQuery = createMemo(() => search.searchSubmittedQuery().trim());
   const visibleSearchCount = createMemo(() =>
     search.searchActive() ? visibleEvents().length : 0
   );
@@ -417,6 +417,10 @@ function Landing() {
           searchLoading={search.searchLoading()}
           searchAnimating={search.searchAnimating()}
           searchQuery={trimmedQuery()}
+          searchInputValue={search.searchQuery()}
+          searchSubmitDisabled={!search.searchReady()}
+          onSearchInput={search.handleSearchInput}
+          onSearchSubmit={search.handleSearchSubmit}
           searchCount={visibleSearchCount()}
           onClearSearch={search.handleSearchClear}
           emptyMessage={search.searchActive() ? SEARCH_EMPTY_MESSAGE : undefined}

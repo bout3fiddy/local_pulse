@@ -106,6 +106,7 @@ vi.mock('./landing/useLandingSearch', () => ({
     searchAnimating: () => false,
     searchError: () => null,
     searchQuery: () => '',
+    searchSubmittedQuery: () => '',
     searchReady: () => false,
     searchFocus: () => false,
     setSearchFocus: vi.fn(),

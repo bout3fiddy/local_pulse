@@ -1,6 +1,7 @@
 import { Show } from 'solid-js';
 import type { Component } from 'solid-js';
 import { EmptyState, ErrorState } from '@/components/PosterGrid';
+import SearchResultsSearchBar from '@/components/SearchResultsSearchBar';
 import SearchResultsHeader from '@/components/SearchResultsHeader';
 import EventFilterTabs, { type FilterTab, type EventTypeTab } from '@/components/EventFilterTabs';
 import EventGallery from '@/components/EventGallery';
@@ -18,6 +19,10 @@ interface LandingEventsSectionProps {
   searchLoading: boolean;
   searchAnimating: boolean;
   searchQuery?: string;
+  searchInputValue?: string;
+  searchSubmitDisabled?: boolean;
+  onSearchInput?: (value: string) => void;
+  onSearchSubmit?: () => void;
   searchCount?: number;
   onClearSearch?: () => void;
   emptyMessage?: string;
@@ -65,11 +70,20 @@ const LandingEventsSection: Component<LandingEventsSectionProps> = (props) => {
         </Show>
         <Show when={props.searchActive}>
           <div class="search-results-toolbar">
+            <Show when={props.onSearchInput && props.onSearchSubmit && props.onClearSearch}>
+              <SearchResultsSearchBar
+                query={props.searchInputValue ?? props.searchQuery ?? ''}
+                onInput={props.onSearchInput!}
+                onSubmit={props.onSearchSubmit!}
+                onCancel={props.onClearSearch!}
+                submitDisabled={props.searchSubmitDisabled ?? false}
+                autoFocus={true}
+              />
+            </Show>
             <Show when={props.searchQuery}>
               <SearchResultsHeader
                 query={props.searchQuery ?? ''}
                 count={props.searchCount ?? 0}
-                onClear={props.onClearSearch}
               />
             </Show>
             {renderFilterTabs()}

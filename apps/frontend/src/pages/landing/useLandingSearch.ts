@@ -20,6 +20,7 @@ export interface LandingSearchState {
   searchFocus: () => boolean;
   searchActive: () => boolean;
   searchQuery: () => string;
+  searchSubmittedQuery: () => string;
   searchResults: () => EventSummary[];
   searchLoading: () => boolean;
   searchAnimating: () => boolean;
@@ -38,6 +39,10 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
   const [searchFocus, setSearchFocus] = createSignal(false);
   const [searchActive, setSearchActive] = createSignal(false);
   const [searchQuery, setSearchQuery] = createSignal('');
+  // The last query that was actually submitted and used to fetch the current result set.
+  // This decouples the editable input value from the "active" query so results/count don't
+  // temporarily mismatch while the user is typing a new search.
+  const [searchSubmittedQuery, setSearchSubmittedQuery] = createSignal('');
   const [searchResults, setSearchResults] = createSignal<EventSummary[]>([]);
   const [searchLoading, setSearchLoading] = createSignal(false);
   const [searchAnimating, setSearchAnimating] = createSignal(false);
@@ -58,6 +63,7 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
 
   const resetSearchState = () => {
     setSearchQuery('');
+    setSearchSubmittedQuery('');
     setSearchResults([]);
     setSearchError(null);
     setSearchLoading(false);
@@ -108,6 +114,7 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
   };
 
   const triggerSearch = (query: string) => {
+    setSearchSubmittedQuery(query);
     setSearchLoading(true);
     setSearchError(null);
     if (searchAnimationTimeout) {
@@ -209,6 +216,7 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
     searchFocus,
     searchActive,
     searchQuery,
+    searchSubmittedQuery,
     searchResults,
     searchLoading,
     searchAnimating,

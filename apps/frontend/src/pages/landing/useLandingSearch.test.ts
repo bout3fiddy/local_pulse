@@ -105,8 +105,39 @@ describe('useLandingSearch', () => {
     search.handleSearchClear();
 
     expect(search.searchQuery()).toBe('');
+    expect(search.searchSubmittedQuery()).toBe('');
     expect(search.searchActive()).toBe(false);
     expect(search.searchResults().length).toBe(0);
+
+    dispose();
+  });
+
+  it('tracks submitted query separately from the input value', async () => {
+    mockSearchEvents.mockResolvedValue({ events: [], count: 0, has_more: false });
+
+    let search!: ReturnType<typeof useLandingSearch>;
+    let dispose: () => void = () => {};
+
+    createRoot((cleanup) => {
+      dispose = cleanup;
+      search = useLandingSearch({ consent: () => null });
+    });
+
+    search.handleSearchInput('art');
+    expect(search.searchSubmittedQuery()).toBe('');
+
+    search.handleSearchSubmit();
+    await flushPromises();
+    expect(search.searchSubmittedQuery()).toBe('art');
+
+    // Editing the input shouldn't change the "active" query until submit.
+    search.handleSearchInput('music');
+    expect(search.searchQuery()).toBe('music');
+    expect(search.searchSubmittedQuery()).toBe('art');
+
+    search.handleSearchSubmit();
+    await flushPromises();
+    expect(search.searchSubmittedQuery()).toBe('music');
 
     dispose();
   });
