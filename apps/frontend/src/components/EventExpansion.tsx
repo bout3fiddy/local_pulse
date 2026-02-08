@@ -20,7 +20,7 @@ import {
 import LikeButton from '@/components/LikeButton';
 import { submitEventDwellTelemetry, submitEventViewTelemetry } from '@/lib/telemetry';
 import EventExpansionPosterPane from '@/components/EventExpansionPosterPane';
-import { animate, spring } from 'animejs';
+import { animate } from 'animejs';
 
 interface EventExpansionProps {
   event: EventSummary;
@@ -266,10 +266,10 @@ function EventExpansion(props: EventExpansionProps) {
 
   // User requested: make the expansion extremely fast (desktop web).
   const OPEN_CLIP_DURATION_MS = 120;
-  const CLOSE_CLIP_DURATION_MS = 100;
+  const CLOSE_CLIP_DURATION_MS = 95;
   const SECONDARY_IN_DELAY_MS = 0;
-  const SECONDARY_IN_DURATION_MS = 80;
-  const SECONDARY_OUT_DURATION_MS = 60;
+  const SECONDARY_IN_DURATION_MS = 70;
+  const SECONDARY_OUT_DURATION_MS = 55;
   const CLOSE_FADE_DURATION_MS = 80;
 
   const prefersReducedMotion = (): boolean => {
@@ -356,7 +356,7 @@ function EventExpansion(props: EventExpansionProps) {
         '--clip-left': [`${from.left}px`, '0px'],
         '--clip-radius': [`${anchor.radiusPx}px`, '0px'],
         '--expansion-border-alpha': ['1', '0'],
-        ease: spring({ bounce: 0.12 }),
+        ease: 'outCubic',
         duration: OPEN_CLIP_DURATION_MS,
         onComplete: () => {
           setSecondaryUi(true);
@@ -407,7 +407,7 @@ function EventExpansion(props: EventExpansionProps) {
       '--clip-left': ['0px', `${to.left}px`],
       '--clip-radius': ['0px', `${anchor.radiusPx}px`],
       '--expansion-border-alpha': ['0', '1'],
-      ease: spring({ bounce: 0.08 }),
+      ease: 'inCubic',
       duration: CLOSE_CLIP_DURATION_MS,
       onComplete: () => {
         props.onClosed?.();

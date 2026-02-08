@@ -43,6 +43,11 @@ export function useEventExpansion(
   let previousScrollBehavior: string | null = null;
   let previousScrollRestoration: ScrollRestoration | null = null;
 
+  const captureScrollBeforeOpen = (): void => {
+    if (typeof window === 'undefined') return;
+    scrollYAtOpen = window.scrollY;
+  };
+
   const parseRadiusPx = (value: string): number => {
     const n = Number.parseFloat(value);
     return Number.isFinite(n) ? n : 0;
@@ -102,6 +107,11 @@ export function useEventExpansion(
       const hasOpenExpansion = untrack(expandedEvent);
       if (hasOpenExpansion) {
         // URL-driven close (ex: back button) should still allow the close animation.
+        // Browsers can briefly jump scroll position when the hash changes; restore before we
+        // start shrinking the overlay so the background never visibly "teleports".
+        if (typeof window !== 'undefined') {
+          window.scrollTo({ top: scrollYAtOpen, left: 0, behavior: 'auto' });
+        }
         setClosing(true);
         return;
       }
@@ -115,6 +125,7 @@ export function useEventExpansion(
 
     const event = resolvedEvent();
     if (event) {
+      captureScrollBeforeOpen();
       setClosing(false);
       setExpandedEvent(event);
       openEventHash(currentHash);
@@ -123,6 +134,7 @@ export function useEventExpansion(
 
     const detail = hashDetail();
     if (detail?.summary && detail.hash === currentHash) {
+      captureScrollBeforeOpen();
       setClosing(false);
       setExpandedEvent(detail.summary);
       openEventHash(currentHash);
@@ -134,7 +146,10 @@ export function useEventExpansion(
       return;
     }
 
-    scrollYAtOpen = window.scrollY;
+    // Prefer the click-time captured scroll position. Only fall back to reading it on mount.
+    if (!scrollYAtOpen) {
+      scrollYAtOpen = window.scrollY;
+    }
 
     // Prevent visible scroll restoration (back button / history navigation) while the overlay is open.
     // We'll restore scroll ourselves on close (and restore the previous setting).
@@ -197,6 +212,7 @@ export function useEventExpansion(
   ) => {
     const open = () => {
       const slug = createEventSlug(event);
+      captureScrollBeforeOpen();
       setClosing(false);
       setExpandedEvent(event);
       openEventHash(slug);
