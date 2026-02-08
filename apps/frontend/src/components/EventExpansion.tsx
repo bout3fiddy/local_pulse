@@ -264,13 +264,13 @@ function EventExpansion(props: EventExpansionProps) {
   let uiAnimation: ReturnType<typeof animate> | null = null;
   let closeStarted = false;
 
-  // User requested: speed up expansion by 3x.
-  const SPEED_UP_MULTIPLIER = 3;
-  const OPEN_CLIP_DURATION_MS = Math.round(520 / SPEED_UP_MULTIPLIER);
-  const CLOSE_CLIP_DURATION_MS = Math.round(480 / SPEED_UP_MULTIPLIER);
-  const SECONDARY_IN_DELAY_MS = Math.round(140 / SPEED_UP_MULTIPLIER);
-  const SECONDARY_IN_DURATION_MS = Math.round(220 / SPEED_UP_MULTIPLIER);
-  const SECONDARY_OUT_DURATION_MS = Math.round(120 / SPEED_UP_MULTIPLIER);
+  // User requested: make the expansion extremely fast (desktop web).
+  const OPEN_CLIP_DURATION_MS = 120;
+  const CLOSE_CLIP_DURATION_MS = 100;
+  const SECONDARY_IN_DELAY_MS = 0;
+  const SECONDARY_IN_DURATION_MS = 80;
+  const SECONDARY_OUT_DURATION_MS = 60;
+  const CLOSE_FADE_DURATION_MS = 80;
 
   const prefersReducedMotion = (): boolean => {
     if (typeof window === 'undefined') return true;
@@ -356,7 +356,7 @@ function EventExpansion(props: EventExpansionProps) {
         '--clip-left': [`${from.left}px`, '0px'],
         '--clip-radius': [`${anchor.radiusPx}px`, '0px'],
         '--expansion-border-alpha': ['1', '0'],
-        ease: spring({ bounce: 0.25 }),
+        ease: spring({ bounce: 0.12 }),
         duration: OPEN_CLIP_DURATION_MS,
         onComplete: () => {
           setSecondaryUi(true);
@@ -407,11 +407,31 @@ function EventExpansion(props: EventExpansionProps) {
       '--clip-left': ['0px', `${to.left}px`],
       '--clip-radius': ['0px', `${anchor.radiusPx}px`],
       '--expansion-border-alpha': ['0', '1'],
-      ease: spring({ bounce: 0.18 }),
+      ease: spring({ bounce: 0.08 }),
       duration: CLOSE_CLIP_DURATION_MS,
       onComplete: () => {
         props.onClosed?.();
       },
+    });
+  };
+
+  const runFadeClose = () => {
+    if (!shellRef || closeStarted) return;
+    closeStarted = true;
+
+    clipAnimation?.cancel();
+    uiAnimation?.cancel();
+
+    if (prefersReducedMotion()) {
+      props.onClosed?.();
+      return;
+    }
+
+    clipAnimation = animate(shellRef, {
+      opacity: [1, 0],
+      duration: CLOSE_FADE_DURATION_MS,
+      ease: 'outQuad',
+      onComplete: () => props.onClosed?.(),
     });
   };
 
@@ -473,8 +493,12 @@ function EventExpansion(props: EventExpansionProps) {
 
   createEffect(() => {
     const anchor = props.anchor ?? null;
-    if (!shellRef || !anchor) return;
+    if (!shellRef) return;
     if (!props.closing) return;
+    if (!anchor) {
+      runFadeClose();
+      return;
+    }
     runCloseAnimation(anchor);
   });
 

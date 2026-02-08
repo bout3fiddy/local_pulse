@@ -10,6 +10,7 @@ import {
   getUrlEventSlug,
   canonicalizeEventSlugFromQueryParam,
   openEventHash,
+  closeEventHash,
   updateUrlHash,
   createEventSummaryFromDetail,
 } from '@/utils/event';
@@ -37,6 +38,10 @@ export function useEventExpansion(
   const [expansionAnchor, setExpansionAnchor] = createSignal<ExpansionAnchor | null>(null);
   const [closing, setClosing] = createSignal(false);
   const [hash, setHash] = createSignal(getUrlEventSlug());
+
+  let scrollYAtOpen = 0;
+  let previousScrollBehavior: string | null = null;
+  let previousScrollRestoration: ScrollRestoration | null = null;
 
   const parseRadiusPx = (value: string): number => {
     const n = Number.parseFloat(value);
@@ -94,7 +99,7 @@ export function useEventExpansion(
   createEffect(() => {
     const currentHash = hash();
     if (!currentHash) {
-      const hasOpenExpansion = untrack(() => expandedEvent() && expansionAnchor());
+      const hasOpenExpansion = untrack(expandedEvent);
       if (hasOpenExpansion) {
         // URL-driven close (ex: back button) should still allow the close animation.
         setClosing(true);
@@ -122,6 +127,38 @@ export function useEventExpansion(
       setExpandedEvent(detail.summary);
       openEventHash(currentHash);
     }
+  });
+
+  createEffect(() => {
+    if (!expandedEvent() || typeof window === 'undefined') {
+      return;
+    }
+
+    scrollYAtOpen = window.scrollY;
+
+    // Prevent visible scroll restoration (back button / history navigation) while the overlay is open.
+    // We'll restore scroll ourselves on close (and restore the previous setting).
+    if ('scrollRestoration' in history) {
+      previousScrollRestoration = history.scrollRestoration;
+      history.scrollRestoration = 'manual';
+    }
+
+    const html = document.documentElement;
+    previousScrollBehavior = html.style.scrollBehavior;
+    html.style.scrollBehavior = 'auto';
+
+    onCleanup(() => {
+      // Ensure we return to the exact same underlying scroll position (no "top then smooth scroll down").
+      window.scrollTo({ top: scrollYAtOpen, left: 0, behavior: 'auto' });
+
+      if (previousScrollRestoration) {
+        history.scrollRestoration = previousScrollRestoration;
+      }
+
+      previousScrollRestoration = null;
+      html.style.scrollBehavior = previousScrollBehavior ?? '';
+      previousScrollBehavior = null;
+    });
   });
 
   const handleHashChange = () => {
@@ -159,9 +196,12 @@ export function useEventExpansion(
     clickOptions?: ExpansionOpenOptions
   ) => {
     const open = () => {
+      const slug = createEventSlug(event);
       setClosing(false);
       setExpandedEvent(event);
-      openEventHash(createEventSlug(event));
+      openEventHash(slug);
+      // Keep internal state in sync with URL (pushState does not trigger hashchange/popstate).
+      setHash(slug);
     };
 
     const source = clickOptions?.source ?? 'grid';
@@ -179,20 +219,9 @@ export function useEventExpansion(
   };
 
   const handleCloseExpansion = () => {
-    // If we don't have an anchor (deep-link open), close immediately.
-    if (!expansionAnchor()) {
-      setClosing(false);
-      setExpandedEvent(null);
-      setExpansionSource(null);
-      setExpansionAnchor(null);
-      updateUrlHash(null);
-      setHash('');
-      return;
-    }
-
     // Let the overlay run an exit animation and call finishCloseExpansion afterwards.
     setClosing(true);
-    updateUrlHash(null);
+    closeEventHash();
     setHash('');
   };
 

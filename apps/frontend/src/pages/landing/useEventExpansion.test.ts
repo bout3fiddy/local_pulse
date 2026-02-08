@@ -8,6 +8,7 @@ const getUrlEventSlugMock = vi.hoisted(() => vi.fn());
 const canonicalizeEventSlugFromQueryParamMock = vi.hoisted(() => vi.fn());
 const findEventBySlugMock = vi.hoisted(() => vi.fn());
 const openEventHashMock = vi.hoisted(() => vi.fn());
+const closeEventHashMock = vi.hoisted(() => vi.fn());
 const updateUrlHashMock = vi.hoisted(() => vi.fn());
 const getPosterIdFromSlugMock = vi.hoisted(() => vi.fn());
 const createEventSummaryFromDetailMock = vi.hoisted(() => vi.fn());
@@ -19,6 +20,7 @@ vi.mock('@/utils/event', () => ({
   canonicalizeEventSlugFromQueryParam: () => canonicalizeEventSlugFromQueryParamMock(),
   findEventBySlug: (events: EventSummary[], slug: string) => findEventBySlugMock(events, slug),
   openEventHash: (slug: string) => openEventHashMock(slug),
+  closeEventHash: () => closeEventHashMock(),
   updateUrlHash: (slug: string | null) => updateUrlHashMock(slug),
   getPosterIdFromSlug: (slug: string) => getPosterIdFromSlugMock(slug),
   createEventSummaryFromDetail: (detail: unknown) => createEventSummaryFromDetailMock(detail),
@@ -67,7 +69,11 @@ describe('useEventExpansion', () => {
     createEventSlugMock.mockReturnValueOnce('slug-2');
     getUrlEventSlugMock.mockReturnValue('slug-1');
     canonicalizeEventSlugFromQueryParamMock.mockReturnValue(null);
-    findEventBySlugMock.mockReturnValue(eventA);
+    findEventBySlugMock.mockImplementation((_events: EventSummary[], slug: string) => {
+      if (slug === 'slug-1') return eventA;
+      if (slug === 'slug-2') return eventB;
+      return null;
+    });
     getPosterIdFromSlugMock.mockReturnValue('1');
 
     let state!: ReturnType<typeof useEventExpansion>;
@@ -89,8 +95,9 @@ describe('useEventExpansion', () => {
     expect(openEventHashMock).toHaveBeenCalledWith('slug-2');
 
     state.handleCloseExpansion();
+    expect(closeEventHashMock).toHaveBeenCalled();
+    state.finishCloseExpansion();
     expect(state.expandedEvent()).toBeNull();
-    expect(updateUrlHashMock).toHaveBeenCalledWith(null);
 
     getUrlEventSlugMock.mockReturnValue('');
     window.dispatchEvent(new HashChangeEvent('hashchange'));

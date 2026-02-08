@@ -3184,25 +3184,6 @@ html::view-transition-group(.event-poster) {
   view-transition-group: nearest;
 }
 
-/* Hide secondary UI during the view-transition transform so the card "leads" the eye.
-   Once `html.vt-active` is removed (on transition end), these fade back in. */
-.expansion-detail-pane,
-.expansion-shell .close-btn {
-  transition:
-    opacity 220ms var(--ease-smooth),
-    transform 220ms var(--ease-smooth);
-}
-
-html.vt-active .expansion-detail-pane {
-  opacity: 0;
-  transform: translateY(10px);
-}
-
-html.vt-active .expansion-shell .close-btn {
-  opacity: 0;
-  transform: translateY(-6px);
-}
-
 /* Remove default browser focus outline - components handle their own focus styles */
 button:focus,
 button:focus-visible,
