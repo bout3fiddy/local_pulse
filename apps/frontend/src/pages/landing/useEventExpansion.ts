@@ -40,12 +40,14 @@ export function useEventExpansion(
   const [hash, setHash] = createSignal(getUrlEventSlug());
 
   let scrollYAtOpen = 0;
+  let scrollCaptured = false;
   let previousScrollBehavior: string | null = null;
   let previousScrollRestoration: ScrollRestoration | null = null;
 
   const captureScrollBeforeOpen = (): void => {
     if (typeof window === 'undefined') return;
     scrollYAtOpen = window.scrollY;
+    scrollCaptured = true;
   };
 
   const parseRadiusPx = (value: string): number => {
@@ -125,7 +127,7 @@ export function useEventExpansion(
 
     const event = resolvedEvent();
     if (event) {
-      captureScrollBeforeOpen();
+      if (!scrollCaptured) captureScrollBeforeOpen();
       setClosing(false);
       setExpandedEvent(event);
       openEventHash(currentHash);
@@ -134,7 +136,7 @@ export function useEventExpansion(
 
     const detail = hashDetail();
     if (detail?.summary && detail.hash === currentHash) {
-      captureScrollBeforeOpen();
+      if (!scrollCaptured) captureScrollBeforeOpen();
       setClosing(false);
       setExpandedEvent(detail.summary);
       openEventHash(currentHash);
@@ -147,8 +149,9 @@ export function useEventExpansion(
     }
 
     // Prefer the click-time captured scroll position. Only fall back to reading it on mount.
-    if (!scrollYAtOpen) {
+    if (!scrollCaptured) {
       scrollYAtOpen = window.scrollY;
+      scrollCaptured = true;
     }
 
     // Prevent visible scroll restoration (back button / history navigation) while the overlay is open.
@@ -237,8 +240,18 @@ export function useEventExpansion(
   const handleCloseExpansion = () => {
     // Let the overlay run an exit animation and call finishCloseExpansion afterwards.
     setClosing(true);
+    const shouldBack =
+      typeof history !== 'undefined' &&
+      history.state &&
+      typeof history.state === 'object' &&
+      'lpEvent' in (history.state as Record<string, unknown>);
     closeEventHash();
-    setHash('');
+    // If `closeEventHash()` used `pushState(...)` (no popstate), sync state immediately.
+    // If it used `history.back()`, let popstate/hashchange drive `hash` updates so we restore
+    // scroll at the correct time (after the browser's own restoration).
+    if (!shouldBack) {
+      setHash('');
+    }
   };
 
   return {
@@ -253,6 +266,8 @@ export function useEventExpansion(
       setExpandedEvent(null);
       setExpansionSource(null);
       setExpansionAnchor(null);
+      scrollYAtOpen = 0;
+      scrollCaptured = false;
     },
   };
 }
