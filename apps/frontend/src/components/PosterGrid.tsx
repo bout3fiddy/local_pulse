@@ -29,8 +29,6 @@ const MASONRY_MIN_SPAN = 1;
 const MasonryResizeContext = createContext<Accessor<number> | null>(null);
 
 const DEFAULT_MAX_ROWS_PER_PAGE = 3;
-const DEBUG_POSTER_ROWS_PARAM = 'debugPosterRows';
-const MAX_ROWS_PER_PAGE_OVERRIDE_MAX = 6;
 // Keep these in sync with the `.poster-masonry` media query breakpoints in `apps/frontend/src/styles.css`.
 const POSTER_GRID_BREAKPOINTS = {
   sm: 640,
@@ -47,29 +45,11 @@ export function getPosterMasonryColumnCount(viewportWidth: number): number {
   return 1;
 }
 
-function getMaxRowsPerPage(): number {
-  if (typeof window === 'undefined') return DEFAULT_MAX_ROWS_PER_PAGE;
-
-  // Dev-only override for local visual QA when there aren't enough posters to trigger pagination.
-  if (import.meta.env.MODE !== 'production') {
-    const params = new URLSearchParams(window.location.search);
-    const override = Number(params.get(DEBUG_POSTER_ROWS_PARAM));
-    if (Number.isFinite(override)) {
-      const parsed = Math.floor(override);
-      if (parsed >= 1 && parsed <= MAX_ROWS_PER_PAGE_OVERRIDE_MAX) {
-        return parsed;
-      }
-    }
-  }
-
-  return DEFAULT_MAX_ROWS_PER_PAGE;
-}
-
 function getPosterGridItemsPerPage(): number {
   if (typeof window === 'undefined') {
-    return getMaxRowsPerPage();
+    return DEFAULT_MAX_ROWS_PER_PAGE;
   }
-  return getPosterMasonryColumnCount(window.innerWidth) * getMaxRowsPerPage();
+  return getPosterMasonryColumnCount(window.innerWidth) * DEFAULT_MAX_ROWS_PER_PAGE;
 }
 
 export type PaginationItem = number | 'ellipsis';
