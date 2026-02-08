@@ -699,6 +699,12 @@
     row-gap: var(--masonry-gap);
     grid-auto-rows: var(--masonry-row-height);
     grid-auto-flow: row;
+    /* Avoid browser scroll-anchoring trying to "help" when pagination swaps content. */
+    overflow-anchor: none;
+  }
+
+  .poster-masonry * {
+    overflow-anchor: none;
   }
 
   .poster-card-wrapper {
@@ -706,6 +712,74 @@
     grid-row-end: span var(--masonry-span);
     width: 100%;
     align-self: start;
+  }
+
+  /* Poster grid pagination (desktop/tablet) */
+  .poster-grid-pagination {
+    @apply mt-10 flex items-center justify-end;
+    user-select: none;
+    overflow-anchor: none;
+  }
+
+  .poster-grid-pagination * {
+    overflow-anchor: none;
+  }
+
+  .poster-grid-pagination-bar {
+    @apply flex items-center gap-2;
+  }
+
+  .poster-grid-pagination-pages {
+    @apply flex items-center gap-1;
+  }
+
+  .poster-grid-pagination-control {
+    /* Reduce the visual weight vs standard CTAs */
+    @apply bg-bg-secondary shadow-soft-sm hover:shadow-soft-md rounded-lg;
+  }
+
+  .poster-grid-pagination-control:hover:not(:disabled) {
+    border-color: var(--color-action-primary);
+    color: var(--color-action-primary);
+  }
+
+  .poster-grid-pagination-arrow {
+    @apply size-4;
+  }
+
+  .poster-grid-pagination-arrow--prev {
+    transform: rotate(180deg);
+  }
+
+  .poster-grid-pagination-page {
+    /* Slimmer than other UI buttons; keeps focus on the grid content */
+    @apply border border-transparent shadow-none hover:shadow-none rounded-md w-8 h-8 p-0 min-w-0 text-fg-secondary;
+  }
+
+  .poster-grid-pagination-page:hover {
+    background: var(--color-action-primary-10);
+    color: var(--color-action-primary);
+    border-color: color-mix(in srgb, var(--color-action-primary) 30%, transparent);
+  }
+
+  .poster-grid-pagination-page--active {
+    background: var(--color-action-primary);
+    color: var(--color-action-primary-inverse);
+    box-shadow: var(--shadow-soft-sm);
+  }
+
+  .poster-grid-pagination-page--active:hover {
+    background: var(--color-action-primary-hover);
+    color: var(--color-action-primary-inverse);
+  }
+
+  .poster-grid-pagination-page__label {
+    line-height: 1;
+  }
+
+  .poster-grid-pagination-ellipsis {
+    @apply font-mono font-bold text-fg-tertiary;
+    padding: 0 0.75rem;
   }
 
   @media (min-width: 640px) {
@@ -2983,12 +3057,6 @@
     min-width: 0;
   }
 
-  .featured-card-summary-text {
-    display: none;
-    @apply text-fg-secondary leading-relaxed;
-    margin: 0;
-  }
-
   .featured-card-fallback {
     @apply text-fg-tertiary text-sm;
   }
@@ -3085,31 +3153,31 @@
     .featured-card-body {
       min-width: 0;
       padding: 1.25rem;
-      height: 220px;
-      overflow: hidden;
     }
 
     .featured-card-title {
-      display: -webkit-box;
-      -webkit-line-clamp: 2;
-      -webkit-box-orient: vertical;
-      overflow: hidden;
-    }
-
-    .featured-card-description {
-      flex: 1 1 auto;
-      min-height: 0;
-    }
-
-    .featured-card-summary-text {
-      display: -webkit-box;
-      -webkit-line-clamp: 4;
-      -webkit-box-orient: vertical;
-      overflow: hidden;
+      font-size: 1.65em;
+      letter-spacing: 0.04em;
     }
 
     .featured-card-script {
-      display: none;
+      font-size: 0.85rem;
+      line-height: 1.55;
+    }
+
+    .featured-card-script .expanded-event-description {
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      margin-bottom: 0.75rem;
+      line-height: 1.55;
+    }
+
+    .featured-card-script .expanded-spotify-embed,
+    .featured-card-script .expanded-soundcloud-embed {
+      margin-top: 0.75rem;
+      margin-bottom: 0.75rem;
     }
   }
 

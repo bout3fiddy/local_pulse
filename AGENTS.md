@@ -9,6 +9,8 @@
 - Model service runtime imports `apps/shared` settings/fastapi_app/image_validator/database, so its dependency set spans FastAPI/Pydantic settings, dotenv + GCP Secret Manager, asyncpg/pgvector, Sentry, and Pillow/numpy/torch/torchvision.
 - README documents the pipeline flow (ingestion -> model_service -> enrichment -> frontend) and that the frontend pairs a FastAPI JSON API with a SolidJS SPA.
 - SPA search endpoint is `POST /api/events/search` (`apps/frontend/api/event_routes.py`) and currently uses Postgres full-text search on `posters.search_tsv` with `TEXT_SEARCH_CONFIG` from `apps/frontend/constants.py` (SQL in `apps/frontend/repositories/event_query_repository.py`).
+- Poster grid pagination is implemented in `apps/frontend/src/components/PosterGrid.tsx`: it paginates only when results would require a 4th row (rows-per-page defaults to 3, computed as `columns * rows`), with a dev-only `?debugPosterRows=<n>` override to force fewer rows for local visual QA.
+- `Button` (`apps/frontend/src/components/ui/Button.tsx`) supports `size="icon-sm"` for compact square icon buttons (32px), used by pagination controls.
 - All observed issues from coding agent are located at docs/observed-coding-agent-issues.md. Use that doc to avoid repeating behaviours and issues.
 - Stage 0 input assembly runs through the pi-agent toolchain (runtime tools + CLI) rather than a deterministic service.
 - PI runtime defaults are set in `apps/agent/settings.py` (Python) and `apps/agent/runtime/src/runner.ts` (Node); update `PI_MODEL`/`PI_THINKING_LEVEL` via env, or change these defaults and rebuild `apps/agent/runtime` (`bun run build`).

@@ -10,7 +10,7 @@ type ButtonVariant =
   | 'action'
   | 'text'
   | 'icon';
-type ButtonSize = 'sm' | 'md' | 'lg' | 'icon';
+type ButtonSize = 'sm' | 'md' | 'lg' | 'icon' | 'icon-sm';
 
 type ButtonBaseProps = {
   as?: 'button' | 'a';
@@ -61,6 +61,7 @@ const sizeClasses: Record<ButtonSize, string> = {
   md: 'px-4 py-2 text-sm',
   lg: 'px-6 py-3 text-base',
   icon: 'w-10 h-10 p-0 min-w-0',
+  'icon-sm': 'w-8 h-8 p-0 min-w-0',
 };
 
 function Button(props: ButtonProps): JSX.Element {
