@@ -79,11 +79,19 @@ async def test_fetch_search_rows_passes_query(repo: EventQueryRepository, conn: 
     conn.fetch = AsyncMock(return_value=[])
     conn.execute = AsyncMock(return_value=None)
 
+    @asynccontextmanager
+    async def _transaction():
+        yield None
+
+    # asyncpg's `Connection.transaction()` returns an async context manager.
+    conn.transaction = _transaction  # type: ignore[assignment]
+
     await repo.fetch_search_rows("jazz", 3)
 
     execute_args = conn.execute.await_args.args
-    assert "set_limit" in execute_args[0]
-    assert execute_args[1] == TRGM_SIMILARITY_LIMIT
+    assert "set_config" in execute_args[0]
+    assert "pg_trgm.similarity_threshold" in execute_args[0]
+    assert execute_args[1] == str(TRGM_SIMILARITY_LIMIT)
 
     args = conn.fetch.await_args.args
     assert "search_tsv_simple_unaccent" in args[0]
