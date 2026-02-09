@@ -389,13 +389,29 @@ function Landing() {
     return search.searchLoading();
   });
 
+  const [searchWasEmpty, setSearchWasEmpty] = createSignal(false);
+
+  createEffect(() => {
+    // Avoid flashing the skeleton grid when re-running a search while already in an empty state.
+    // We only consider the search "empty" after a request has completed (not while loading).
+    if (!search.searchActive()) {
+      setSearchWasEmpty(false);
+      return;
+    }
+    if (search.searchLoading() || search.searchError()) return;
+    setSearchWasEmpty(visibleEvents().length === 0);
+  });
+
   const showEmptyState = createMemo(() => {
     if (!search.searchActive()) {
       if (baselineLoading() || baselineErrorMessage()) return false;
       return visibleEvents().length === 0;
     }
-    if (search.searchLoading() || search.searchError()) return false;
-    return visibleEvents().length === 0;
+    if (search.searchError()) return false;
+    const isEmpty = visibleEvents().length === 0;
+    if (!isEmpty) return false;
+    if (!search.searchLoading()) return true;
+    return searchWasEmpty();
   });
 
   const trimmedQuery = createMemo(() => search.searchSubmittedQuery().trim());

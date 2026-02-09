@@ -43,9 +43,14 @@ interface LandingEventsSectionProps {
   activePosterId?: string | null;
 }
 
-const SearchMessage: Component<{ message: string }> = (props) => (
+const SearchMessage: Component<{ message: string; loading?: boolean }> = (props) => (
   <div class="search-message">
     <p>{props.message}</p>
+    <Show when={props.loading}>
+      <div class="mt-6 flex justify-center" aria-hidden="true">
+        <span class="search-grid-overlay-bar" />
+      </div>
+    </Show>
   </div>
 );
 
@@ -119,7 +124,13 @@ const LandingEventsSection: Component<LandingEventsSectionProps> = (props) => {
           fallback={(
             <Show
               when={!props.showEmptyState}
-              fallback={props.searchActive && props.emptyMessage ? <SearchMessage message={props.emptyMessage} /> : <EmptyState message={props.emptyMessage} />}
+              fallback={
+                props.searchActive && props.emptyMessage ? (
+                  <SearchMessage message={props.emptyMessage} loading={props.searchLoading} />
+                ) : (
+                  <EmptyState message={props.emptyMessage} />
+                )
+              }
             >
               <EventGallery
                 events={props.events}

@@ -116,6 +116,24 @@ describe('LandingEventsSection', () => {
     expect(container.querySelector('.search-grid-overlay')).toBeTruthy();
   });
 
+  it('does not flash the poster grid when re-searching from an empty state', () => {
+    const { container } = render(() => (
+      <LandingEventsSection
+        {...baseProps}
+        events={[]}
+        showEmptyState
+        searchActive
+        searchView
+        searchLoading
+        emptyMessage="Nothing here"
+      />
+    ));
+
+    expect(screen.getByText('Nothing here')).toBeInTheDocument();
+    expect(container.querySelector('.poster-masonry')).toBeNull();
+    expect(container.querySelector('.search-grid-overlay-bar')).toBeTruthy();
+  });
+
   it('shows empty state messaging when results are empty', () => {
     render(() => (
       <LandingEventsSection
