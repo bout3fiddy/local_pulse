@@ -9,6 +9,7 @@ const DEFAULT_CONTENT_CLASS = 'modal-content';
 interface ModalShellProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  forceMount?: boolean;
   overlayClass?: string | null;
   overlayProps?: JSX.HTMLAttributes<HTMLDivElement>;
   containerClass?: string;
@@ -86,23 +87,34 @@ function ModalShell(props: ModalShellProps) {
   });
 
   return (
-    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+    <Dialog
+      open={props.open}
+      onOpenChange={props.onOpenChange}
+      forceMount={props.forceMount}
+      // When force-mounting, ensure scroll is only locked while the modal is actually open.
+      preventScroll={lockScroll() && props.open}
+    >
       <Dialog.Portal>
         {overlayClassName() && (
           <Dialog.Overlay
             class={overlayClassName()!}
             style={overlayStyle()}
+            data-force-mount={props.forceMount ? '' : undefined}
             {...overlayRestProps()}
           />
         )}
         <div
           class={props.containerClass ?? DEFAULT_CONTAINER_CLASS}
           style={{ 'z-index': zIndex() }}
+          data-expanded={props.open ? '' : undefined}
+          data-closed={props.open ? undefined : ''}
+          data-force-mount={props.forceMount ? '' : undefined}
           {...props.containerProps}
         >
           <Dialog.Content
             class={contentClassName()}
             style={contentStyle()}
+            data-force-mount={props.forceMount ? '' : undefined}
             {...contentRestProps()}
           >
             {props.children}

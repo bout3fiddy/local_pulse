@@ -120,6 +120,7 @@ function Landing() {
 
   const search = useLandingSearch({
     consent: consent.consentPreferences,
+    cityOptions: () => profile()?.cities ?? [],
   });
 
   const {
@@ -132,7 +133,18 @@ function Landing() {
   } = useEventExpansion(events, {
     loadExpansionChunk: loadEventExpansion,
   });
+  const [scrollToHeroAfterExpansionClose, setScrollToHeroAfterExpansionClose] =
+    createSignal(false);
   const activePosterId = createMemo(() => expandedEvent()?.poster_id ?? null);
+  const [lastExpandedEvent, setLastExpandedEvent] = createSignal<EventSummary | null>(null);
+  const expansionEvent = createMemo(() => expandedEvent() ?? lastExpandedEvent());
+
+  createEffect(() => {
+    const current = expandedEvent();
+    if (current) {
+      setLastExpandedEvent(current);
+    }
+  });
 
   useEventPrefetch({
     events,
@@ -251,6 +263,32 @@ function Landing() {
     }
   };
   const handlePublishClick = publishFlow.handlePublishClick;
+
+  const handleLogoClick = () => {
+    // Clicking the logo should always return to the baseline landing experience
+    // (hero view, no search overlay/results, no expansion modal).
+    batch(() => {
+      search.setSearchFocus(false);
+      search.handleSearchClear();
+      if (expandedEvent()) {
+        setScrollToHeroAfterExpansionClose(true);
+        handleCloseExpansion();
+      }
+    });
+  };
+
+  const handleExpansionClosed = () => {
+    finishCloseExpansion();
+    if (!scrollToHeroAfterExpansionClose()) return;
+    setScrollToHeroAfterExpansionClose(false);
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      try {
+        window.scrollTo(0, 0);
+      } catch {
+        // Ignore environments (ex: JSDOM) where scrollTo is not implemented.
+      }
+    }
+  };
 
   const searchView = createMemo(() => search.searchActive() || search.searchFocus());
   const baselineEvents = createMemo(() => events());
@@ -374,6 +412,7 @@ function Landing() {
       <Header
         searchActive={searchView()}
         onPublish={handlePublishClick}
+        onLogoClick={handleLogoClick}
         onPrivacySettings={consent.openConsentModal}
         readyDrafts={readyDrafts}
       />
@@ -381,6 +420,11 @@ function Landing() {
       <SearchModal
         open={search.searchFocus()}
         query={search.searchQuery()}
+        timeIntent={search.searchTimeIntent()}
+        onTimeIntentChange={search.handleSearchTimeIntentChange}
+        city={search.searchCity()}
+        cityOptions={search.searchCityOptions()}
+        onCityChange={search.handleSearchCityChange}
         onOpenChange={search.setSearchFocus}
         onInput={search.handleSearchInput}
         onClear={search.handleSearchClear}
@@ -423,6 +467,11 @@ function Landing() {
           onSearchSubmit={search.handleSearchSubmit}
           searchCount={visibleSearchCount()}
           onClearSearch={search.handleSearchClear}
+          searchTimeIntent={search.searchTimeIntent()}
+          onSearchTimeIntentChange={search.handleSearchTimeIntentChange}
+          searchCity={search.searchCity()}
+          searchCityOptions={search.searchCityOptions()}
+          onSearchCityChange={search.handleSearchCityChange}
           emptyMessage={search.searchActive() ? SEARCH_EMPTY_MESSAGE : undefined}
           skeletonCount={GRID_SKELETON_COUNT}
           onEventClick={handleTrackedEventClick}
@@ -445,13 +494,14 @@ function Landing() {
         onOptOut={consent.optOut}
       />
 
-      <Show when={expandedEvent()}>
+      <Show when={expansionEvent()}>
         <EventExpansion
-          event={expandedEvent()!}
+          open={!!expandedEvent()}
+          event={expansionEvent()!}
           onClose={handleCloseExpansion}
           anchor={expansionAnchor()}
           closing={expansionClosing()}
-          onClosed={finishCloseExpansion}
+          onClosed={handleExpansionClosed}
         />
       </Show>
 

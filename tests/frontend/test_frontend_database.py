@@ -33,6 +33,7 @@ def db() -> Database:
     database.pool = MagicMock()
     database._visual_test_mode = False
     event_queries = MagicMock()
+    event_queries.fetch_filter_rows = AsyncMock(return_value=[])
     database._event_queries = event_queries
     database._poster_repo = MagicMock()
     poster_media_repo = MagicMock()
@@ -399,6 +400,27 @@ async def test_search_events_builds_event_summaries(db: Database) -> None:
 
     assert len(results) == 1
     assert results[0].poster_id == POSTER_ID
+
+
+@pytest.mark.asyncio
+async def test_search_events_allows_filter_only_time_intent(db: Database) -> None:
+    event_queries = db._event_queries
+    event_queries.fetch_search_rows = AsyncMock(return_value=[])
+    event_queries.fetch_event_rows = AsyncMock(return_value=[])
+
+    with patch.object(
+        database_module,
+        "compute_time_window",
+        return_value=SimpleNamespace(
+            start_utc=datetime(2026, 2, 1),
+            end_utc=datetime(2026, 2, 2),
+        ),
+    ):
+        results = await db.search_events("", limit=1, time_intent="today", timezone="UTC")
+
+    assert results == []
+    assert event_queries.fetch_event_rows.await_count == 1
+    assert event_queries.fetch_search_rows.await_count == 0
 
 
 @pytest.mark.asyncio

@@ -29,10 +29,32 @@ captureBootstrapHash();
 
 render(() => <App />, root);
 
+// In dev, stale service workers/caches can make the app appear "stuck" on old code.
+// Only register in production builds; best-effort unregister in dev.
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register(SERVICE_WORKER_PATH).catch(() => {
-      // Service worker registration failure is non-critical to the user experience.
+  if (import.meta.env.DEV) {
+    void navigator.serviceWorker
+      .getRegistrations()
+      .then((regs) => Promise.all(regs.map((reg) => reg.unregister())))
+      .catch(() => {
+        // Non-critical.
+      });
+
+    if ('caches' in window) {
+      void caches
+        .keys()
+        .then((keys) => Promise.all(keys.map((key) => caches.delete(key))))
+        .catch(() => {
+          // Non-critical.
+        });
+    }
+  }
+
+  if (import.meta.env.PROD) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register(SERVICE_WORKER_PATH).catch(() => {
+        // Service worker registration failure is non-critical to the user experience.
+      });
     });
-  });
+  }
 }

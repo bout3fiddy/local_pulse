@@ -2,10 +2,16 @@ import { Show } from 'solid-js';
 import { CloseIcon, ArrowRightIcon } from '@/components/icons';
 import { SEARCH_INPUT_ID, SEARCH_PLACEHOLDER } from '@/pages/landing/searchConstants';
 import { ModalShell } from '@/components/ui';
+import SearchIntentChips, { type SearchTimeIntent } from '@/components/SearchIntentChips';
 
 interface SearchModalProps {
   open: boolean;
   query: string;
+  timeIntent: SearchTimeIntent | null;
+  onTimeIntentChange: (intent: SearchTimeIntent | null) => void;
+  city: string | null;
+  cityOptions: string[];
+  onCityChange: (city: string | null) => void;
   onOpenChange: (open: boolean) => void;
   onInput: (value: string) => void;
   onClear: () => void;
@@ -76,9 +82,18 @@ function SearchModal(props: SearchModalProps) {
             props.onOpenChange(false);
           }}
           aria-label="Close search"
-        >
-          <CloseIcon class="search-modal-close-icon" />
-        </button>
+          >
+            <CloseIcon class="search-modal-close-icon" />
+          </button>
+      </div>
+      <div class="search-modal-intents">
+        <SearchIntentChips
+          timeIntent={props.timeIntent}
+          onTimeIntentChange={props.onTimeIntentChange}
+          city={props.city}
+          cityOptions={props.cityOptions}
+          onCityChange={props.onCityChange}
+        />
       </div>
     </ModalShell>
   );

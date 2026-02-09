@@ -156,6 +156,12 @@
     height: 1.15rem;
   }
 
+  .search-modal-intents {
+    margin-top: 1rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--color-border);
+  }
+
   @media (max-width: 640px) {
     .search-modal-shell {
       align-items: flex-start;

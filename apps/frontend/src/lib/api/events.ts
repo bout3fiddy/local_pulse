@@ -11,6 +11,9 @@ export async function fetchEvents(query: EventsQuery = {}): Promise<EventsRespon
 export interface SearchEventsRequest {
   query: string;
   limit?: number;
+  time_intent?: 'today' | 'weekend';
+  city?: string;
+  timezone?: string;
 }
 
 export async function searchEvents(request: SearchEventsRequest): Promise<EventsResponse> {

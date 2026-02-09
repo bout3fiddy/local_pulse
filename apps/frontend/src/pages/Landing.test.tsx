@@ -9,7 +9,13 @@ const mockSearchEvents = vi.fn();
 
 vi.mock('@/lib/api', () => ({
   fetchEvents: (args: { limit?: number }) => mockFetchEvents(args),
-  searchEvents: (args: { query: string; limit: number }) =>
+  searchEvents: (args: {
+    query: string;
+    limit: number;
+    time_intent?: 'today' | 'weekend';
+    city?: string;
+    timezone?: string;
+  }) =>
     mockSearchEvents(args),
   fetchLikeStatusBatch: () => Promise.resolve({ items: [] }),
 }));
@@ -72,7 +78,13 @@ vi.mock('@/components/UploadModal', () => ({
 }));
 
 vi.mock('@/components/layout', () => ({
-  Header: () => <header />,
+  Header: (props: { onLogoClick?: () => void }) => (
+    <header>
+      <button type="button" data-testid="header-logo" onClick={() => props.onLogoClick?.()}>
+        localPulse
+      </button>
+    </header>
+  ),
   Footer: () => <footer data-testid="footer" />,
 }));
 
@@ -232,6 +244,42 @@ describe('Landing', () => {
     });
 
     expect(await screen.findByText('Art Show')).toBeInTheDocument();
+  });
+
+  it('resets to the hero view when the header logo is clicked', async () => {
+    const response: EventsResponse = {
+      events: [buildEvent('1', 'Event One')],
+      count: 1,
+      has_more: false,
+    };
+    mockFetchEvents.mockResolvedValue(response);
+
+    mockSearchEvents.mockResolvedValue({
+      events: [buildEvent('3', 'Art Show')],
+      count: 1,
+      has_more: false,
+    });
+
+    render(() => <Landing />);
+
+    await screen.findByText('Event One');
+
+    const heroInput = screen.getByLabelText('Search events');
+    fireEvent.input(heroInput, { target: { value: 'art' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /explore/i }));
+
+    expect(await screen.findByText('Art Show')).toBeInTheDocument();
+    expect(screen.queryByText('Event One')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Search events')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('header-logo'));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Search events')).toBeInTheDocument();
+    });
+    expect(screen.getByText('Event One')).toBeInTheDocument();
+    expect(screen.queryByText('Art Show')).not.toBeInTheDocument();
   });
 
   it('does not fall back to baseline events when search fails', async () => {

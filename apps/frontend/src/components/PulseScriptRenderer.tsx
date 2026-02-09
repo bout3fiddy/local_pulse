@@ -8,6 +8,7 @@ import {
   SOUNDCLOUD_TRACK_HEIGHT,
 } from '@/lib/pulse-script/embeds';
 import { sanitizeUrl } from '@/lib/pulse-script/utils';
+import { acquirePrewarmedSpotifyEmbedIframe } from '@/lib/spotify/embedPrewarm';
 
 interface PulseScriptRendererProps {
   markdown: string;
@@ -176,8 +177,13 @@ function activateSpotifyEmbed(wrapper: HTMLElement): void {
   const embedUrl = wrapper.getAttribute('data-embed-url');
   if (!embedUrl || !isAllowedIframeSource(embedUrl)) return;
 
-  const iframe = document.createElement('iframe');
-  iframe.setAttribute('src', embedUrl);
+  const iframe =
+    acquirePrewarmedSpotifyEmbedIframe(embedUrl) ?? document.createElement('iframe');
+  // If we acquired a prewarmed iframe, it already has `src` set and may have
+  // started loading; re-setting `src` can trigger an unnecessary reload.
+  if (iframe.getAttribute('src') !== embedUrl) {
+    iframe.setAttribute('src', embedUrl);
+  }
   iframe.setAttribute('width', '100%');
   iframe.setAttribute('height', getSpotifyEmbedHeight(wrapper).toString());
   iframe.setAttribute('frameborder', '0');

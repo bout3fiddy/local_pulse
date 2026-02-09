@@ -8,9 +8,12 @@
 - Model service dependencies are also declared in `apps/model_service/requirements.txt` (separate from `pyproject.toml` / `uv.lock`).
 - Model service runtime imports `apps/shared` settings/fastapi_app/image_validator/database, so its dependency set spans FastAPI/Pydantic settings, dotenv + GCP Secret Manager, asyncpg/pgvector, Sentry, and Pillow/numpy/torch/torchvision.
 - README documents the pipeline flow (ingestion -> model_service -> enrichment -> frontend) and that the frontend pairs a FastAPI JSON API with a SolidJS SPA.
-- SPA search endpoint is `POST /api/events/search` (`apps/frontend/api/event_routes.py`) and currently uses Postgres full-text search on `posters.search_tsv` with `TEXT_SEARCH_CONFIG` from `apps/frontend/constants.py` (SQL in `apps/frontend/repositories/event_query_repository.py`).
-- SPA search UX lives in `apps/frontend/src/pages/Landing.tsx` + `apps/frontend/src/pages/landing/useLandingSearch.ts`; results-page search bar is `apps/frontend/src/components/SearchResultsSearchBar.tsx` (styles in `apps/frontend/src/styles/design-system/components/_search-results.css`) and `SearchModal` is `apps/frontend/src/components/SearchModal.tsx` (styles in `apps/frontend/src/styles/design-system/components/_search-modal.css`).
-- Supabase schema includes a stored `posters.search_tsv` generated from `search_blob->>'full_text'` plus GIN index and lowercased filter indexes (`supabase/migrations/00000000000001_schema.sql`, `supabase/migrations/20260105143000_add_search_tsvector_and_indexes.sql`).
+- SPA search endpoint is `POST /api/events/search` (`apps/frontend/api/event_routes.py`) and uses hybrid Postgres search: language-agnostic FTS on `posters.search_tsv_simple_unaccent` (config `TEXT_SEARCH_CONFIG` in `apps/frontend/constants.py`) plus `pg_trgm` trigram fallback for forgiving prefix/typo matching (SQL in `apps/frontend/repositories/event_query_repository.py`).
+- Search intent extraction uses a language-agnostic `SearchPlan` derived from DB dictionaries (cities/venues/event_type/genres): see `apps/frontend/services/search_dictionary_service.py` + `apps/frontend/services/search_plan_service.py` (wired in `apps/frontend/database.py:search_events`).
+- SPA search endpoint also accepts structured quick filters: `time_intent` (`today|weekend`) + `timezone` (IANA) and an optional `city` filter (wired in `apps/frontend/database.py:search_events`).
+- SPA search UX lives in `apps/frontend/src/pages/Landing.tsx` + `apps/frontend/src/pages/landing/useLandingSearch.ts`; results-page search bar is `apps/frontend/src/components/SearchResultsSearchBar.tsx` and quick-filter chips are `apps/frontend/src/components/SearchIntentChips.tsx` (styles in `apps/frontend/src/styles/design-system/components/_search-intent-chips.css`). `SearchModal` is `apps/frontend/src/components/SearchModal.tsx` (styles in `apps/frontend/src/styles/design-system/components/_search-modal.css`).
+- Pulse Script embeds (Spotify/SoundCloud) are rendered as deferred placeholders and activated on visibility/click in `apps/frontend/src/components/PulseScriptRenderer.tsx`; Spotify auto-activation is capped to 1 iframe per renderer to avoid multiple slow third-party loads competing during expansion.
+- Supabase search indexes include stored tsvectors generated from `search_blob->>'full_text'` (`posters.search_tsv` (english), `posters.search_tsv_simple` (simple), and `posters.search_tsv_simple_unaccent` (simple+unaccent)) plus GIN indexes. Typo tolerance uses `pg_trgm` trigram indexes on title/city/venue (both raw and unaccented) (`supabase/migrations/20260105143000_add_search_tsvector_and_indexes.sql`, `supabase/migrations/20260208200000_add_search_simple_and_trgm.sql`, `supabase/migrations/20260208203500_add_unaccent_search.sql`).
 - Poster grid pagination is implemented in `apps/frontend/src/components/PosterGrid.tsx`: it paginates only when results would require a 4th row (rows-per-page defaults to 3, computed as `columns * rows`), with a dev-only `?debugPosterRows=<n>` override to force fewer rows for local visual QA.
 - `Button` (`apps/frontend/src/components/ui/Button.tsx`) supports `size="icon-sm"` for compact square icon buttons (32px), used by pagination controls.
 - All observed issues from coding agent are located at docs/observed-coding-agent-issues.md. Use that doc to avoid repeating behaviours and issues.
@@ -182,6 +185,7 @@ Key behaviors:
 ## Frontend tests
 
 - Frontend app lives in `apps/frontend`; run Vitest via `cd apps/frontend && bun run test:coverage`.
+- If the SPA seems “stuck” on old code during local dev, check for a stale service worker/cache; dev bootstrap best-effort unregisters SW + clears Cache Storage in `apps/frontend/src/index.tsx`.
 
 ## Repo-wide tests
 

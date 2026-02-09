@@ -12,6 +12,7 @@ import { setAuthIntent, clearAuthIntent } from '@/utils/authIntent';
 interface HeaderProps {
   searchActive?: boolean;
   onPublish?: () => void;
+  onLogoClick?: () => void;
   onPrivacySettings?: () => void;
   draftsPollingEnabled?: () => boolean;
   readyDrafts?: ReadyDraftsResult;
@@ -83,7 +84,13 @@ function Header(props: HeaderProps) {
       >
         <div class="header-inner">
           <div class="header-brand">
-            <A href="/" class="header-logo">
+            <A
+              href="/"
+              class="header-logo"
+              onClick={() => {
+                props.onLogoClick?.();
+              }}
+            >
               <span class="header-logo-primary">local</span>
               <span class="header-logo-accent">Pulse</span>
             </A>

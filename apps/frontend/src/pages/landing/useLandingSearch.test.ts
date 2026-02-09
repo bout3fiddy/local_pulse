@@ -12,7 +12,13 @@ const mockSearchEvents = vi.fn();
 const mockSubmitSearchTelemetry = vi.fn().mockResolvedValue(undefined);
 
 vi.mock('@/lib/api', () => ({
-  searchEvents: (args: { query: string; limit: number }) =>
+  searchEvents: (args: {
+    query: string;
+    limit: number;
+    time_intent?: 'today' | 'weekend';
+    city?: string;
+    timezone?: string;
+  }) =>
     mockSearchEvents(args),
 }));
 
@@ -79,7 +85,7 @@ describe('useLandingSearch', () => {
     await flushPromises();
 
     expect(mockSearchEvents).toHaveBeenCalledWith(
-      { query: 'art', limit: SEARCH_RESULTS_LIMIT }
+      expect.objectContaining({ query: 'art', limit: SEARCH_RESULTS_LIMIT })
     );
     expect(mockSubmitSearchTelemetry).toHaveBeenCalledWith(
       expect.objectContaining({ query: 'art', status: 'success' }),
@@ -254,5 +260,28 @@ describe('useLandingSearch', () => {
 
     dispose();
     vi.useRealTimers();
+  });
+
+  it('allows filter-only searches (time intent) without a text query', async () => {
+    mockSearchEvents.mockResolvedValue({ events: [], count: 0, has_more: false });
+
+    let search!: ReturnType<typeof useLandingSearch>;
+    let dispose: () => void = () => {};
+
+    createRoot((cleanup) => {
+      dispose = cleanup;
+      search = useLandingSearch({ consent: () => null });
+    });
+
+    search.handleSearchTimeIntentChange('today');
+    search.handleSearchSubmit();
+    await flushPromises();
+
+    expect(mockSearchEvents).toHaveBeenCalledWith(
+      expect.objectContaining({ query: '', time_intent: 'today', limit: SEARCH_RESULTS_LIMIT })
+    );
+    expect(mockSubmitSearchTelemetry).not.toHaveBeenCalled();
+
+    dispose();
   });
 });

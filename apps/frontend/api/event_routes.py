@@ -53,10 +53,24 @@ class SearchEventsRequest(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     query: str = Field(
-        ...,
-        min_length=SEARCH_QUERY_MIN_LENGTH,
+        "",
         max_length=SEARCH_QUERY_MAX_LENGTH,
         description="Full-text search query",
+    )
+    time_intent: Literal["today", "weekend"] | None = Field(
+        None,
+        description="Optional structured time intent (language-agnostic).",
+    )
+    city: str | None = Field(
+        None,
+        min_length=1,
+        max_length=120,
+        description="Optional city filter (case-insensitive).",
+    )
+    timezone: str | None = Field(
+        None,
+        max_length=64,
+        description="Client timezone (IANA), used for time_intent windows.",
     )
     limit: int = Field(
         SEARCH_LIMIT_DEFAULT,
@@ -64,6 +78,17 @@ class SearchEventsRequest(BaseModel):
         le=SEARCH_LIMIT_MAX,
         description="Maximum results to return",
     )
+
+    @model_validator(mode="after")
+    def validate_query_or_filters(self) -> SearchEventsRequest:
+        query = (self.query or "").strip()
+        has_query = len(query) >= SEARCH_QUERY_MIN_LENGTH
+        has_filters = bool(self.time_intent or (self.city and self.city.strip()))
+        if not has_query and not has_filters:
+            raise ValueError(
+                f"query must be at least {SEARCH_QUERY_MIN_LENGTH} characters unless filters are provided"
+            )
+        return self
 
 
 class TelemetryEventName(str, Enum):
@@ -390,7 +415,13 @@ async def search_spa_events(
     try:
         fetch_limit = min(request.limit + 1, SEARCH_LIMIT_MAX + 1)
         db_start = start_timer()
-        events = await db.search_events(request.query, fetch_limit)
+        events = await db.search_events(
+            request.query,
+            fetch_limit,
+            time_intent=request.time_intent,
+            city=request.city,
+            timezone=request.timezone,
+        )
         log_timing(logger=logger, label="api.events.search.db", start=db_start)
         has_more = len(events) > request.limit
         events_json = [event_summary_to_dict(event) for event in events[: request.limit]]

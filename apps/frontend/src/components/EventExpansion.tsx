@@ -11,6 +11,13 @@ import PulseEditor from './PulseEditor';
 import ShareModal from './ShareModal';
 import { Button, Spinner, ModalShell } from '@/components/ui';
 import { splitPulseScriptAtFirstSection } from '@/lib/pulse-script/utils';
+import { buildSpotifyEmbedUrl } from '@/lib/pulse-script/embeds';
+import { getNavigatorConnection, shouldPrefetch } from '@/lib/prefetch/network';
+import {
+  DEFAULT_SPOTIFY_IFRAME_ALLOW,
+  DEFAULT_SPOTIFY_IFRAME_TITLE,
+  prewarmSpotifyEmbedIframe,
+} from '@/lib/spotify/embedPrewarm';
 import {
   fetchEventDetailCached,
   getCachedEventDetail,
@@ -23,6 +30,7 @@ import EventExpansionPosterPane from '@/components/EventExpansionPosterPane';
 import { animate } from 'animejs';
 
 interface EventExpansionProps {
+  open?: boolean;
   event: EventSummary;
   onClose: () => void;
   detail?: EventDetail | null;
@@ -33,6 +41,8 @@ interface EventExpansionProps {
 }
 
 const BACKDROP_GUARD_MS = 250;
+const SPOTIFY_EMBED_URL_REGEX =
+  /(?:https?:\/\/)?(?:open\.)?spotify\.com\/(?:embed\/)?(?:artist|track|album|playlist)\/[a-zA-Z0-9]+/i;
 
 function useEventDetailState(
   event: Accessor<EventSummary>,
@@ -209,7 +219,7 @@ function useEventExpansionUi(event: Accessor<EventSummary>, canEdit: Accessor<bo
   };
 }
 
-function useEventExpansionTelemetry(event: Accessor<EventSummary>) {
+function useEventExpansionTelemetry(event: Accessor<EventSummary>, open: Accessor<boolean>) {
   let currentPosterId: string | null = null;
   let openedAt = 0;
 
@@ -221,6 +231,7 @@ function useEventExpansionTelemetry(event: Accessor<EventSummary>) {
   };
 
   createEffect(() => {
+    if (!open()) return;
     const posterId = event().poster_id;
     if (!posterId) return;
     if (currentPosterId && currentPosterId !== posterId) {
@@ -231,13 +242,25 @@ function useEventExpansionTelemetry(event: Accessor<EventSummary>) {
     void submitEventViewTelemetry(posterId);
   });
 
+  createEffect(() => {
+    if (open()) return;
+    recordDwell(currentPosterId, openedAt);
+    openedAt = 0;
+  });
+
   onCleanup(() => {
     recordDwell(currentPosterId, openedAt);
   });
 }
 
-function useBackdropClose(onClose: () => void) {
-  const openedAt = Date.now();
+function useBackdropClose(open: Accessor<boolean>, onClose: () => void) {
+  let openedAt = 0;
+
+  createEffect(() => {
+    if (open()) {
+      openedAt = Date.now();
+    }
+  });
 
   const handleBackdropClick = () => {
     if (Date.now() - openedAt < BACKDROP_GUARD_MS) {
@@ -251,10 +274,12 @@ function useBackdropClose(onClose: () => void) {
 
 function EventExpansion(props: EventExpansionProps) {
   const { isAuthenticated } = useAuth();
+  if (!props.event) return null;
+  const isOpen = () => props.open ?? true;
   const eventAccessor = () => props.event;
   const detailAccessor = () => props.detail;
   const canEdit = useEventEditPermission(eventAccessor, isAuthenticated);
-  useEventExpansionTelemetry(eventAccessor);
+  useEventExpansionTelemetry(eventAccessor, isOpen);
 
   let shellRef: HTMLDivElement | undefined;
   let detailPaneRef: HTMLDivElement | undefined;
@@ -330,6 +355,8 @@ function EventExpansion(props: EventExpansionProps) {
 
   const runOpenAnimation = (anchor: ExpansionAnchor) => {
     if (!shellRef) return;
+
+    shellRef.style.removeProperty('opacity');
 
     closeStarted = false;
     clipAnimation?.cancel();
@@ -440,7 +467,7 @@ function EventExpansion(props: EventExpansionProps) {
 
   const { showEditor, setShowEditor, showShareModal, setShowShareModal, handleShare } =
     useEventExpansionUi(eventAccessor, canEdit);
-  const { handleBackdropClick } = useBackdropClose(props.onClose);
+  const { handleBackdropClick } = useBackdropClose(isOpen, props.onClose);
 
   const displayLocation = createMemo(() => getDisplayLocation(props.event));
   const resolvedTitle = createMemo(() => resolvedDetail()?.event.title ?? props.event.title);
@@ -476,6 +503,22 @@ function EventExpansion(props: EventExpansionProps) {
 
   const resolvedTicketingUrl = createMemo(() => resolvedDetail()?.poster?.ticketing_url);
 
+  createEffect(() => {
+    if (!isOpen()) return;
+    const script = resolvedPulseScript();
+    if (!script) return;
+    const connection = getNavigatorConnection();
+    if (!shouldPrefetch(connection)) return;
+    const match = script.match(SPOTIFY_EMBED_URL_REGEX);
+    if (!match) return;
+    const embedUrl = buildSpotifyEmbedUrl(match[0]);
+    if (!embedUrl) return;
+    prewarmSpotifyEmbedIframe(embedUrl, {
+      allow: DEFAULT_SPOTIFY_IFRAME_ALLOW,
+      title: DEFAULT_SPOTIFY_IFRAME_TITLE,
+    });
+  });
+
   // Extract event type (e.g., "music", "comedy") from pulse script for poster badge
   const eventType = createMemo(() => {
     const script = resolvedPulseScript();
@@ -486,9 +529,19 @@ function EventExpansion(props: EventExpansionProps) {
 
   createEffect(() => {
     const anchor = props.anchor ?? null;
-    if (!shellRef || !anchor) return;
+    if (!shellRef || !isOpen() || !anchor) return;
     if (props.closing) return;
     runOpenAnimation(anchor);
+  });
+
+  createEffect(() => {
+    if (!shellRef || !isOpen() || props.anchor) return;
+    if (props.closing) return;
+
+    // URL-opened expansions (no click anchor) should render immediately.
+    shellRef.style.removeProperty('opacity');
+    applyClip({ top: 0, right: 0, bottom: 0, left: 0 }, 0, 0);
+    setSecondaryUi(true);
   });
 
   createEffect(() => {
@@ -509,10 +562,11 @@ function EventExpansion(props: EventExpansionProps) {
 
   return (
     <ModalShell
-      open={true}
+      open={isOpen()}
       onOpenChange={(open) => {
         if (!open) props.onClose();
       }}
+      forceMount={true}
       overlayClass="modal-overlay modal-overlay--expansion"
       containerClass="modal-container modal-container--fullscreen"
       contentClass="modal-content modal-content--fullscreen expansion-shell"

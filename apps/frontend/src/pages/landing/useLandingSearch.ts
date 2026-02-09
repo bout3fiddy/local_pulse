@@ -2,6 +2,7 @@ import { createEffect, createMemo, createResource, createSignal } from 'solid-js
 import type { Accessor } from 'solid-js';
 import { searchEvents } from '@/lib/api';
 import type { EventSummary } from '@/types/event';
+import type { SearchTimeIntent } from '@/components/SearchIntentChips';
 import {
   SEARCH_INPUT_ID,
   SEARCH_ERROR_MESSAGE,
@@ -14,6 +15,7 @@ import type { ConsentPreferences } from '@/lib/consent';
 
 interface UseLandingSearchOptions {
   consent: Accessor<ConsentPreferences | null>;
+  cityOptions?: Accessor<string[]>;
 }
 
 export interface LandingSearchState {
@@ -26,6 +28,11 @@ export interface LandingSearchState {
   searchAnimating: () => boolean;
   searchError: () => string | null;
   searchReady: () => boolean;
+  searchTimeIntent: () => SearchTimeIntent | null;
+  handleSearchTimeIntentChange: (intent: SearchTimeIntent | null) => void;
+  searchCity: () => string | null;
+  searchCityOptions: () => string[];
+  handleSearchCityChange: (city: string | null) => void;
   handleSearchOpen: () => void;
   handleSearchClose: () => void;
   handleSearchInput: (value: string) => void;
@@ -47,8 +54,16 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
   const [searchLoading, setSearchLoading] = createSignal(false);
   const [searchAnimating, setSearchAnimating] = createSignal(false);
   const [searchError, setSearchError] = createSignal<string | null>(null);
+  const [searchTimeIntent, setSearchTimeIntent] = createSignal<SearchTimeIntent | null>(null);
+  const [searchCity, setSearchCity] = createSignal<string | null>(null);
   const [searchRetryNonce, setSearchRetryNonce] = createSignal(0);
-  const [searchKey, setSearchKey] = createSignal<{ query: string; nonce: number } | null>(null);
+  const [searchKey, setSearchKey] = createSignal<{
+    query: string;
+    nonce: number;
+    timeIntent: SearchTimeIntent | null;
+    city: string | null;
+    timezone: string | null;
+  } | null>(null);
   let searchAnimationTimeout: ReturnType<typeof setTimeout> | null = null;
   const focusSearchInput = () => {
     if (typeof document === 'undefined') {
@@ -69,6 +84,8 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
     setSearchLoading(false);
     setSearchActive(false);
     setSearchAnimating(false);
+    setSearchTimeIntent(null);
+    setSearchCity(null);
     setSearchKey(null);
     if (searchAnimationTimeout) {
       clearTimeout(searchAnimationTimeout);
@@ -101,9 +118,16 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
   };
 
   const normalizedSearchQuery = createMemo(() => searchQuery().trim());
-  const searchReady = createMemo(
-    () => normalizedSearchQuery().length >= SEARCH_QUERY_MIN_LENGTH
-  );
+  const searchCityOptions = createMemo(() => options.cityOptions?.() ?? []);
+  const hasQuickFilters = createMemo(() => Boolean(searchTimeIntent() || searchCity()));
+  const searchReady = createMemo(() => {
+    if (normalizedSearchQuery().length >= SEARCH_QUERY_MIN_LENGTH) return true;
+    return hasQuickFilters();
+  });
+  const resolveClientTimezone = () => {
+    if (typeof Intl === 'undefined') return null;
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || null;
+  };
   const focusOnOpen = () => {
     if (!searchFocus()) return;
     if (typeof queueMicrotask === 'function') {
@@ -125,6 +149,9 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
     setSearchKey((prev) => ({
       query,
       nonce: (prev?.nonce ?? 0) + 1,
+      timeIntent: searchTimeIntent(),
+      city: searchCity(),
+      timezone: searchTimeIntent() ? resolveClientTimezone() : null,
     }));
   };
 
@@ -133,7 +160,13 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
     async (key) => {
       if (!key) return null;
       try {
-        const response = await searchEvents({ query: key.query, limit: SEARCH_RESULTS_LIMIT });
+        const response = await searchEvents({
+          query: key.query,
+          limit: SEARCH_RESULTS_LIMIT,
+          time_intent: key.timeIntent ?? undefined,
+          city: key.city ?? undefined,
+          timezone: key.timezone ?? undefined,
+        });
         return { query: key.query, results: response.events ?? [], nonce: key.nonce, error: null };
       } catch (err) {
         return {
@@ -157,15 +190,17 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
       const message = result.error instanceof Error ? result.error.message : SEARCH_ERROR_MESSAGE;
       setSearchError(SEARCH_ERROR_MESSAGE);
       setSearchLoading(false);
-      void submitSearchTelemetry(
-        {
-          query: key.query,
-          resultsCount: 0,
-          status: 'error',
-          errorMessage: message,
-        },
-        options.consent()
-      );
+      if (key.query.trim().length >= SEARCH_QUERY_MIN_LENGTH) {
+        void submitSearchTelemetry(
+          {
+            query: key.query,
+            resultsCount: 0,
+            status: 'error',
+            errorMessage: message,
+          },
+          options.consent()
+        );
+      }
       return;
     }
 
@@ -177,15 +212,29 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
       searchAnimationTimeout = null;
     }, SEARCH_RESULTS_ANIMATION_DURATION_MS);
     setSearchLoading(false);
-    void submitSearchTelemetry(
-      {
-        query: result.query,
-        resultsCount: result.results.length,
-        status: 'success',
-      },
-      options.consent()
-    );
+    if (result.query.trim().length >= SEARCH_QUERY_MIN_LENGTH) {
+      void submitSearchTelemetry(
+        {
+          query: result.query,
+          resultsCount: result.results.length,
+          status: 'success',
+        },
+        options.consent()
+      );
+    }
   });
+
+  const handleSearchTimeIntentChange = (intent: SearchTimeIntent | null) => {
+    setSearchTimeIntent(intent);
+    if (!searchActive()) return;
+    triggerSearch(searchSubmittedQuery().trim());
+  };
+
+  const handleSearchCityChange = (city: string | null) => {
+    setSearchCity(city);
+    if (!searchActive()) return;
+    triggerSearch(searchSubmittedQuery().trim());
+  };
 
   const handleSearchSubmit = async () => {
     if (!searchReady()) return;
@@ -222,6 +271,11 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
     searchAnimating,
     searchError,
     searchReady,
+    searchTimeIntent,
+    handleSearchTimeIntentChange,
+    searchCity,
+    searchCityOptions,
+    handleSearchCityChange,
     handleSearchOpen,
     handleSearchClose,
     handleSearchInput,

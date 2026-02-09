@@ -21,6 +21,15 @@
     animation: modal-overlay-out var(--duration-fast) var(--ease-smooth);
   }
 
+  /*
+    When a modal is force-mounted, Kobalte keeps the overlay/content in the DOM even while closed.
+    Ensure the closed state is invisible and non-interactive (otherwise it can "brick" the page).
+  */
+  .modal-overlay[data-force-mount][data-closed] {
+    opacity: 0;
+    pointer-events: none;
+  }
+
   /* Expansion uses its own staging animation (clip-path), so don't double-animate. */
   .modal-overlay--expansion[data-expanded],
   .modal-overlay--expansion[data-closed],
@@ -44,6 +53,10 @@
     z-index: var(--z-modal);
   }
 
+  .modal-container[data-force-mount][data-closed] {
+    pointer-events: none;
+  }
+
   .modal-container--fullscreen {
     padding: 0;
   }
@@ -61,6 +74,11 @@
 
   .modal-content[data-closed] {
     animation: modal-content-out var(--duration-fast) var(--ease-smooth);
+  }
+
+  .modal-content[data-force-mount][data-closed] {
+    opacity: 0;
+    pointer-events: none;
   }
 
   .modal-content--fullscreen {

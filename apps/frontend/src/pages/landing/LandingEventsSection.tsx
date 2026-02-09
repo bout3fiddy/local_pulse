@@ -5,6 +5,7 @@ import SearchResultsSearchBar from '@/components/SearchResultsSearchBar';
 import SearchResultsHeader from '@/components/SearchResultsHeader';
 import EventFilterTabs, { type FilterTab, type EventTypeTab } from '@/components/EventFilterTabs';
 import EventGallery from '@/components/EventGallery';
+import SearchIntentChips, { type SearchTimeIntent } from '@/components/SearchIntentChips';
 import type { EventSummary } from '@/types/event';
 import type { ExpansionOpenOptions } from '@/types/expansion';
 
@@ -25,6 +26,11 @@ interface LandingEventsSectionProps {
   onSearchSubmit?: () => void;
   searchCount?: number;
   onClearSearch?: () => void;
+  searchTimeIntent?: SearchTimeIntent | null;
+  onSearchTimeIntentChange?: (intent: SearchTimeIntent | null) => void;
+  searchCity?: string | null;
+  searchCityOptions?: string[];
+  onSearchCityChange?: (city: string | null) => void;
   emptyMessage?: string;
   skeletonCount: number;
   onEventClick: (event: EventSummary, options?: ExpansionOpenOptions) => void;
@@ -78,6 +84,22 @@ const LandingEventsSection: Component<LandingEventsSectionProps> = (props) => {
                 onCancel={props.onClearSearch!}
                 submitDisabled={props.searchSubmitDisabled ?? false}
                 autoFocus={true}
+              />
+            </Show>
+            <Show
+              when={
+                props.onSearchTimeIntentChange &&
+                props.onSearchCityChange &&
+                props.searchCityOptions
+              }
+            >
+              <SearchIntentChips
+                timeIntent={props.searchTimeIntent ?? null}
+                onTimeIntentChange={props.onSearchTimeIntentChange!}
+                city={props.searchCity ?? null}
+                cityOptions={props.searchCityOptions ?? []}
+                onCityChange={props.onSearchCityChange!}
+                disabled={props.searchLoading}
               />
             </Show>
             <Show when={props.searchQuery}>

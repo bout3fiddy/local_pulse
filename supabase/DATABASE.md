@@ -1,7 +1,7 @@
 # Local Pulse Database Documentation
 
 > **Data Dictionary** for the Local Pulse event poster platform.
-> Last updated: 2026-01-16
+> Last updated: 2026-02-08
 
 ## Table of Contents
 
@@ -190,6 +190,8 @@ user_profiles (id)
 | `compiled_pulse_script` | TEXT | Final markdown summary |
 | `search_blob` | JSONB | Searchable metadata for landing page |
 | `search_tsv` | TSVECTOR | Generated full-text search vector for `search_blob.full_text` |
+| `search_tsv_simple` | TSVECTOR | Generated language-agnostic full-text search vector for `search_blob.full_text` (`simple` config) |
+| `search_tsv_simple_unaccent` | TSVECTOR | Generated language-agnostic full-text search vector for `search_blob.full_text` with accent folding (`unaccent`) |
 | `embedding_mobilenet` | VECTOR(960) | Image embedding for similarity |
 | `uploaded_by` | VARCHAR(255) | User email who uploaded |
 | `created_at` | TIMESTAMPTZ | Upload time |
@@ -1022,7 +1024,9 @@ supabase status
 ### Option 2: Manual Setup
 
 1. Create project at https://supabase.com/dashboard
-2. Run the schema file: `supabase/migrations/00000000000001_schema.sql`
+2. Apply the database migrations:
+   - Local dev: `supabase db push --local`
+   - Remote project: `supabase db push --linked` (after `supabase link`)
 3. Configure storage buckets in dashboard
 4. Set up auth providers (Google OAuth)
 
@@ -1049,8 +1053,11 @@ The database uses these PostgreSQL extensions:
 | `vector` | extensions | Vector embeddings for similarity search |
 | `pg_graphql` | graphql | GraphQL API (Supabase managed) |
 | `pgcrypto` | extensions | Cryptographic functions |
+| `pg_trgm` | extensions | Trigram similarity + indexes for typo/prefix matching |
+| `unaccent` | extensions | Accent folding for more forgiving search UX |
 
 **Note:** The `vector` extension is installed in the `extensions` schema (not `public`) per Supabase security best practices.
+**Note:** `public.immutable_unaccent(text)` is an immutable wrapper over `extensions.unaccent(text)` so we can safely create expression indexes (required by Postgres).
 
 ---
 
@@ -1063,9 +1070,17 @@ Key indexes for query performance:
 | `idx_posters_status` | posters | status | Filter by processing status |
 | `idx_posters_search_blob` | posters | search_blob (GIN) | Full-text search |
 | `idx_posters_search_tsv` | posters | search_tsv (GIN) | Fast full-text search on generated TSVECTOR |
+| `idx_posters_search_tsv_simple` | posters | search_tsv_simple (GIN) | Language-agnostic full-text search on generated TSVECTOR (`simple` config) |
+| `idx_posters_search_tsv_simple_unaccent` | posters | search_tsv_simple_unaccent (GIN) | Language-agnostic full-text search with accent folding (`unaccent`) |
 | `idx_posters_search_blob_venue_city_lower` | posters | LOWER(search_blob->>'venue_city') | Case-insensitive city filter |
 | `idx_posters_search_blob_event_type_lower` | posters | LOWER(search_blob->>'event_type') | Case-insensitive event type filter |
 | `idx_posters_search_blob_venue_name_lower` | posters | LOWER(search_blob->>'venue_name') | Case-insensitive venue filter |
+| `idx_posters_search_blob_title_trgm` | posters | LOWER(search_blob->>'title') (GIN trgm) | Typo/prefix tolerance on title |
+| `idx_posters_search_blob_venue_city_trgm` | posters | LOWER(search_blob->>'venue_city') (GIN trgm) | Typo/prefix tolerance on city |
+| `idx_posters_search_blob_venue_name_trgm` | posters | LOWER(search_blob->>'venue_name') (GIN trgm) | Typo/prefix tolerance on venue |
+| `idx_posters_search_blob_title_unaccent_trgm` | posters | immutable_unaccent(COALESCE(LOWER(search_blob->>'title'), '')) (GIN trgm) | Typo/prefix tolerance on title (accent-insensitive) |
+| `idx_posters_search_blob_venue_city_unaccent_trgm` | posters | immutable_unaccent(COALESCE(LOWER(search_blob->>'venue_city'), '')) (GIN trgm) | Typo/prefix tolerance on city (accent-insensitive) |
+| `idx_posters_search_blob_venue_name_unaccent_trgm` | posters | immutable_unaccent(COALESCE(LOWER(search_blob->>'venue_name'), '')) (GIN trgm) | Typo/prefix tolerance on venue (accent-insensitive) |
 | `idx_events_poster_id` | events | poster_id | Join with posters |
 | `idx_entities_poster_id` | entities | poster_id | Join with posters |
 | `idx_entity_cache_lookup` | entity_cache | normalized_name, entity_type, region | Cache lookups |
@@ -1078,4 +1093,4 @@ Key indexes for query performance:
 
 ---
 
-*This documentation is auto-generated. See `DATABASE.md` for updates.*
+*This documentation is maintained in `supabase/DATABASE.md`. Schema changes should be captured as new SQL migrations under `supabase/migrations/`.*
