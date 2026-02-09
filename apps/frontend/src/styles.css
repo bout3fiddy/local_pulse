@@ -3,6 +3,7 @@
 @import './styles/design-system/components/_autocomplete.css';
 @import './styles/design-system/components/_modal-shell.css';
 @import './styles/design-system/components/_search-modal.css';
+@import './styles/design-system/components/_search-intent-chips.css';
 @import './styles/design-system/components/_share-modal.css';
 @import './styles/design-system/components/_profile-menu.css';
 @import './styles/design-system/components/_consent-modal.css';
@@ -468,6 +469,10 @@
       border-color var(--transition-normal);
   }
 
+  .poster-card--hidden {
+    visibility: hidden;
+  }
+
   .poster-card:hover {
     transform: translateY(-3px);
     box-shadow: var(--card-shadow-hover);
@@ -695,6 +700,12 @@
     row-gap: var(--masonry-gap);
     grid-auto-rows: var(--masonry-row-height);
     grid-auto-flow: row;
+    /* Avoid browser scroll-anchoring trying to "help" when pagination swaps content. */
+    overflow-anchor: none;
+  }
+
+  .poster-masonry * {
+    overflow-anchor: none;
   }
 
   .poster-card-wrapper {
@@ -702,6 +713,74 @@
     grid-row-end: span var(--masonry-span);
     width: 100%;
     align-self: start;
+  }
+
+  /* Poster grid pagination (desktop/tablet) */
+  .poster-grid-pagination {
+    @apply mt-10 flex items-center justify-end;
+    user-select: none;
+    overflow-anchor: none;
+  }
+
+  .poster-grid-pagination * {
+    overflow-anchor: none;
+  }
+
+  .poster-grid-pagination-bar {
+    @apply flex items-center gap-2;
+  }
+
+  .poster-grid-pagination-pages {
+    @apply flex items-center gap-1;
+  }
+
+  .poster-grid-pagination-control {
+    /* Reduce the visual weight vs standard CTAs */
+    @apply bg-bg-secondary shadow-soft-sm hover:shadow-soft-md rounded-lg;
+  }
+
+  .poster-grid-pagination-control:hover:not(:disabled) {
+    border-color: var(--color-action-primary);
+    color: var(--color-action-primary);
+  }
+
+  .poster-grid-pagination-arrow {
+    @apply size-4;
+  }
+
+  .poster-grid-pagination-arrow--prev {
+    transform: rotate(180deg);
+  }
+
+  .poster-grid-pagination-page {
+    /* Slimmer than other UI buttons; keeps focus on the grid content */
+    @apply border border-transparent shadow-none hover:shadow-none rounded-md w-8 h-8 p-0 min-w-0 text-fg-secondary;
+  }
+
+  .poster-grid-pagination-page:hover {
+    background: var(--color-action-primary-10);
+    color: var(--color-action-primary);
+    border-color: color-mix(in srgb, var(--color-action-primary) 30%, transparent);
+  }
+
+  .poster-grid-pagination-page--active {
+    background: var(--color-action-primary);
+    color: var(--color-action-primary-inverse);
+    box-shadow: var(--shadow-soft-sm);
+  }
+
+  .poster-grid-pagination-page--active:hover {
+    background: var(--color-action-primary-hover);
+    color: var(--color-action-primary-inverse);
+  }
+
+  .poster-grid-pagination-page__label {
+    line-height: 1;
+  }
+
+  .poster-grid-pagination-ellipsis {
+    @apply font-mono font-bold text-fg-tertiary;
+    padding: 0 0.75rem;
   }
 
   @media (min-width: 640px) {
@@ -814,10 +893,6 @@
     z-index: 0;
   }
 
-  .carousel-dots-indicator--ready {
-    transition: transform 280ms var(--ease-spring);
-  }
-
   .carousel-dot {
     position: relative;
     z-index: 1;
@@ -892,6 +967,12 @@
     min-width: 52px;
   }
 
+  .date-badge-column {
+    @apply flex flex-col items-center;
+    width: 100%;
+    min-width: 0;
+  }
+
   .date-badge:hover {
     transform: translateY(-2px);
   }
@@ -903,6 +984,21 @@
     padding: 6px 14px 4px 14px;
     color: white;
     background: var(--color-accent-red);
+    border-radius: 0;
+  }
+
+  .date-badge-month-row {
+    @apply flex items-center justify-between;
+  }
+
+  .date-badge-month-label {
+    @apply flex-1 text-center;
+  }
+
+  .date-badge-month-separator {
+    @apply font-mono font-bold;
+    padding: 0 6px;
+    color: rgba(255, 255, 255, 0.85);
   }
 
   /* Day number section */
@@ -914,16 +1010,12 @@
   }
 
   /* Multi-date layout */
-  .date-badge.has-multiple-dates .date-badge-inner {
-    @apply flex-row items-stretch;
-  }
-
-  .date-badge.has-multiple-dates .date-badge-month {
+  .date-badge.has-multiple-dates:not(.date-badge--same-month) .date-badge-month {
     padding: 4px 8px 3px 8px;
   }
 
-  .date-badge.has-multiple-dates .date-badge-day {
-    padding: 4px 8px 6px 8px;
+  .date-badge.has-multiple-dates:not(.date-badge--same-month) .date-badge-day {
+    padding: 0;
     font-size: 1.4em;
   }
 
@@ -933,6 +1025,37 @@
     color: var(--color-fg-tertiary);
     padding: 0 2px;
     background: var(--color-bg-primary);
+  }
+
+  .date-badge.has-multiple-dates:not(.date-badge--same-month) .date-badge-month {
+    border-top-left-radius: 6px;
+    border-top-right-radius: 6px;
+  }
+
+  .date-badge--same-month .date-badge-day-range {
+    @apply flex items-center;
+    gap: 4px;
+    padding: 6px 12px 10px 12px;
+    color: var(--color-fg-primary);
+    background: var(--color-bg-primary);
+  }
+
+  .date-badge-day-range--split {
+    @apply flex items-center justify-between;
+    gap: 4px;
+    padding: 6px 12px 10px 12px;
+    background: var(--color-bg-primary);
+    color: var(--color-fg-primary);
+  }
+
+  .date-badge--same-month .date-badge-day {
+    padding: 0;
+    font-size: 1.4em;
+  }
+
+  .date-badge--same-month .date-badge-separator {
+    background: transparent;
+    padding: 0 3px;
   }
 
   /* Smaller date badge for poster cards */
@@ -955,18 +1078,32 @@
     padding: 3px 10px 6px 10px;
   }
 
-  .date-badge--sm.has-multiple-dates .date-badge-month {
+  .date-badge--sm.has-multiple-dates:not(.date-badge--same-month) .date-badge-month {
     padding: 3px 6px 2px 6px;
   }
 
-  .date-badge--sm.has-multiple-dates .date-badge-day {
-    padding: 2px 6px 4px 6px;
+  .date-badge--sm.has-multiple-dates:not(.date-badge--same-month) .date-badge-day {
+    padding: 0;
     font-size: 1em;
   }
 
   .date-badge--sm .date-badge-separator {
     font-size: 0.8em;
     padding: 0 1px;
+  }
+
+  .date-badge--sm.date-badge--same-month .date-badge-day-range {
+    gap: 2px;
+    padding: 3px 8px 6px 8px;
+  }
+
+  .date-badge--sm.date-badge--same-month .date-badge-day {
+    font-size: 1em;
+  }
+
+  .date-badge--sm.date-badge--same-month .date-badge-separator {
+    font-size: 0.8em;
+    padding: 0 2px;
   }
 
   /* TBA variant */
@@ -1011,7 +1148,32 @@
   }
 
   .expansion-shell {
+    --clip-top: 0px;
+    --clip-right: 0px;
+    --clip-bottom: 0px;
+    --clip-left: 0px;
+    --clip-radius: 0px;
+    --expansion-border-alpha: 0;
+
     @apply relative w-full h-full bg-bg-primary overflow-hidden;
+    clip-path: inset(
+      var(--clip-top)
+      var(--clip-right)
+      var(--clip-bottom)
+      var(--clip-left)
+      round var(--clip-radius)
+    );
+    will-change: clip-path;
+  }
+
+  .expansion-shell::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    border: 1px solid var(--color-border);
+    border-radius: var(--clip-radius);
+    opacity: var(--expansion-border-alpha);
   }
 
   /* ------------------------------------------
@@ -2463,6 +2625,15 @@
     color: var(--color-fg-tertiary);
   }
 
+  .hero-search-input::-webkit-search-decoration,
+  .hero-search-input::-webkit-search-cancel-button,
+  .hero-search-input::-webkit-search-results-button,
+  .hero-search-input::-webkit-search-results-decoration {
+    -webkit-appearance: none;
+    appearance: none;
+    display: none;
+  }
+
   .hero-btn-explore {
     @apply inline-flex items-center justify-center font-mono font-semibold uppercase tracking-wider cursor-pointer;
     height: var(--hero-search-height);
@@ -2799,6 +2970,10 @@
     cursor: pointer;
   }
 
+  .featured-carousel-card--hidden {
+    visibility: hidden;
+  }
+
   .featured-carousel-card:hover {
     transform: translateY(-3px);
     border-color: var(--color-border-hover);
@@ -2961,6 +3136,11 @@
       --featured-card-gap: 16px;
     }
 
+    /* On mobile, don't stretch all cards to the height of the tallest card in the row. */
+    .featured-carousel-track {
+      align-items: flex-start;
+    }
+
     .featured-carousel-card {
       display: flex;
       flex-direction: column;
@@ -2983,6 +3163,31 @@
     .featured-card-body {
       min-width: 0;
       padding: 1.25rem;
+    }
+
+    .featured-card-title {
+      font-size: 1.65em;
+      letter-spacing: 0.04em;
+    }
+
+    .featured-card-script {
+      font-size: 0.85rem;
+      line-height: 1.55;
+    }
+
+    .featured-card-script .expanded-event-description {
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      margin-bottom: 0.75rem;
+      line-height: 1.55;
+    }
+
+    .featured-card-script .expanded-spotify-embed,
+    .featured-card-script .expanded-soundcloud-embed {
+      margin-top: 0.75rem;
+      margin-bottom: 0.75rem;
     }
   }
 
@@ -3038,6 +3243,7 @@ html {
   overflow-x: hidden;
   overscroll-behavior-x: none;
   overscroll-behavior-y: auto;
+  scrollbar-gutter: stable;
 }
 
 body {
@@ -3045,6 +3251,47 @@ body {
   overflow-x: hidden;
   overscroll-behavior-x: none;
   overscroll-behavior-y: auto;
+}
+
+/* View Transitions: avoid crossfading the whole page; keep focus on named poster transitions.
+   Important: don't just disable the animation, because the UA fade-in sets `::view-transition-new(root)`
+   to start at `opacity: 0`. If we remove the animation without forcing opacity, the modal won't appear
+   until the transition ends (looks like a hitch where the grid "wins" during the open animation). */
+html.vt-active::view-transition-old(root) {
+  animation: none;
+  opacity: 0;
+}
+
+html.vt-active::view-transition-new(root) {
+  animation: none;
+  opacity: 1;
+}
+
+/* "Staging" for event expansion: keep the shared elements on top of the page snapshots,
+   and use a springier timing for the card expansion. */
+html::view-transition-group(.event-card) {
+  z-index: var(--z-modal);
+  animation-duration: 420ms;
+  animation-timing-function: var(--ease-spring);
+}
+
+html::view-transition-group(.event-poster) {
+  z-index: calc(var(--z-modal) + 1);
+  animation-duration: 420ms;
+  animation-timing-function: var(--ease-spring);
+}
+
+/* Nest poster transitions under the card transition (when supported) so the poster stays clipped
+   and moves with the card as it expands. */
+.poster-card,
+.featured-carousel-card,
+.expansion-shell {
+  view-transition-group: contain;
+}
+
+.poster-card-img,
+.poster-media-item-image {
+  view-transition-group: nearest;
 }
 
 /* Remove default browser focus outline - components handle their own focus styles */

@@ -10,6 +10,7 @@ interface DateBadgeProps {
 
 function DateBadge(props: DateBadgeProps) {
   const data = createMemo(() => getDateBadgeData(props.datetime, props.datetimes));
+  const isSameMonthRange = createMemo(() => data().isMultiDate && data().isSameMonthRange);
 
   return (
     <Show
@@ -32,17 +33,40 @@ function DateBadge(props: DateBadgeProps) {
         classList={{
           'date-badge--sm': props.size === 'sm',
           'has-multiple-dates': data().isMultiDate,
+          'date-badge--same-month': isSameMonthRange(),
         }}
       >
         <div class="date-badge-inner">
-          <div class="flex flex-col items-center">
+          <Show
+            when={isSameMonthRange()}
+            fallback={
+              <Show
+                when={data().isMultiDate}
+                fallback={
+                  <div class="date-badge-column">
+                    <span class="date-badge-month">{data().dates[0]?.month}</span>
+                    <span class="date-badge-day">{data().dates[0]?.day}</span>
+                  </div>
+                }
+              >
+                <div class="date-badge-month date-badge-month-row">
+                  <span class="date-badge-month-label">{data().dates[0]?.month}</span>
+                  <span class="date-badge-month-separator">-</span>
+                  <span class="date-badge-month-label">{data().dates[1]?.month}</span>
+                </div>
+
+                <div class="date-badge-day-range date-badge-day-range--split">
+                  <span class="date-badge-day">{data().dates[0]?.day}</span>
+                  <span class="date-badge-separator">-</span>
+                  <span class="date-badge-day">{data().dates[1]?.day}</span>
+                </div>
+              </Show>
+            }
+          >
             <span class="date-badge-month">{data().dates[0]?.month}</span>
-            <span class="date-badge-day">{data().dates[0]?.day}</span>
-          </div>
-          <Show when={data().isMultiDate}>
-            <span class="date-badge-separator">-</span>
-            <div class="flex flex-col items-center">
-              <span class="date-badge-month">{data().dates[1]?.month}</span>
+            <div class="date-badge-day-range">
+              <span class="date-badge-day">{data().dates[0]?.day}</span>
+              <span class="date-badge-separator">-</span>
               <span class="date-badge-day">{data().dates[1]?.day}</span>
             </div>
           </Show>

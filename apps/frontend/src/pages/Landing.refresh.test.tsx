@@ -19,7 +19,13 @@ let accessToken: string | null = 'token-123';
 
 vi.mock('@/lib/api', () => ({
   fetchEvents: (args: { limit?: number }) => fetchEventsMock(args),
-  searchEvents: (args: { query: string; limit: number }) => searchEventsMock(args),
+  searchEvents: (args: {
+    query: string;
+    limit: number;
+    time_intent?: 'today' | 'weekend';
+    city?: string;
+    timezone?: string;
+  }) => searchEventsMock(args),
   fetchLikeStatusBatch: () => Promise.resolve({ items: [] }),
   uploadIngestionMedia: vi.fn(),
 }));
@@ -68,6 +74,7 @@ vi.mock('@/lib/prefetch/network', () => ({
 
 vi.mock('@/utils/posterEvents', () => ({
   onPosterPublished: () => () => undefined,
+  onPosterDeleted: () => () => undefined,
   onPosterLiked: () => () => undefined,
   onPosterUnliked: () => () => undefined,
 }));

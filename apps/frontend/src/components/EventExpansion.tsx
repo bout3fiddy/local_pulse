@@ -1,16 +1,23 @@
 import { Show, createResource, createMemo, createSignal, createEffect, onCleanup } from 'solid-js';
 import type { Accessor } from 'solid-js';
 import type { EventDetail, EventSummary } from '@/types/event';
+import type { ExpansionAnchor } from '@/types/expansion';
 import { checkCanEdit } from '@/lib/api';
 import { fetchEventDetail } from '@/lib/api/events';
 import { getDisplayLocation } from '@/utils/event';
 import { useAuth, getAccessToken } from '@/stores/auth';
 import PulseScriptRenderer from './PulseScriptRenderer';
-import PosterMediaGallery from './PosterMediaGallery';
 import PulseEditor from './PulseEditor';
 import ShareModal from './ShareModal';
-import { DateBadge, Button, Spinner, ModalShell } from '@/components/ui';
+import { Button, Spinner, ModalShell } from '@/components/ui';
 import { splitPulseScriptAtFirstSection } from '@/lib/pulse-script/utils';
+import { buildSpotifyEmbedUrl } from '@/lib/pulse-script/embeds';
+import { getNavigatorConnection, shouldPrefetch } from '@/lib/prefetch/network';
+import {
+  DEFAULT_SPOTIFY_IFRAME_ALLOW,
+  DEFAULT_SPOTIFY_IFRAME_TITLE,
+  prewarmSpotifyEmbedIframe,
+} from '@/lib/spotify/embedPrewarm';
 import {
   fetchEventDetailCached,
   getCachedEventDetail,
@@ -19,15 +26,23 @@ import {
 } from '@/lib/cache/eventDetails';
 import LikeButton from '@/components/LikeButton';
 import { submitEventDwellTelemetry, submitEventViewTelemetry } from '@/lib/telemetry';
+import EventExpansionPosterPane from '@/components/EventExpansionPosterPane';
+import { animate } from 'animejs';
 
 interface EventExpansionProps {
+  open?: boolean;
   event: EventSummary;
   onClose: () => void;
   detail?: EventDetail | null;
   onPublishSuccess?: (posterId: string) => void;
+  anchor?: ExpansionAnchor | null;
+  closing?: boolean;
+  onClosed?: () => void;
 }
 
 const BACKDROP_GUARD_MS = 250;
+const SPOTIFY_EMBED_URL_REGEX =
+  /(?:https?:\/\/)?(?:open\.)?spotify\.com\/(?:embed\/)?(?:artist|track|album|playlist)\/[a-zA-Z0-9]+/i;
 
 function useEventDetailState(
   event: Accessor<EventSummary>,
@@ -204,7 +219,7 @@ function useEventExpansionUi(event: Accessor<EventSummary>, canEdit: Accessor<bo
   };
 }
 
-function useEventExpansionTelemetry(event: Accessor<EventSummary>) {
+function useEventExpansionTelemetry(event: Accessor<EventSummary>, open: Accessor<boolean>) {
   let currentPosterId: string | null = null;
   let openedAt = 0;
 
@@ -216,6 +231,7 @@ function useEventExpansionTelemetry(event: Accessor<EventSummary>) {
   };
 
   createEffect(() => {
+    if (!open()) return;
     const posterId = event().poster_id;
     if (!posterId) return;
     if (currentPosterId && currentPosterId !== posterId) {
@@ -226,13 +242,25 @@ function useEventExpansionTelemetry(event: Accessor<EventSummary>) {
     void submitEventViewTelemetry(posterId);
   });
 
+  createEffect(() => {
+    if (open()) return;
+    recordDwell(currentPosterId, openedAt);
+    openedAt = 0;
+  });
+
   onCleanup(() => {
     recordDwell(currentPosterId, openedAt);
   });
 }
 
-function useBackdropClose(onClose: () => void) {
-  const openedAt = Date.now();
+function useBackdropClose(open: Accessor<boolean>, onClose: () => void) {
+  let openedAt = 0;
+
+  createEffect(() => {
+    if (open()) {
+      openedAt = Date.now();
+    }
+  });
 
   const handleBackdropClick = () => {
     if (Date.now() - openedAt < BACKDROP_GUARD_MS) {
@@ -246,17 +274,204 @@ function useBackdropClose(onClose: () => void) {
 
 function EventExpansion(props: EventExpansionProps) {
   const { isAuthenticated } = useAuth();
+  if (!props.event) return null;
+  const isOpen = () => props.open ?? true;
   const eventAccessor = () => props.event;
   const detailAccessor = () => props.detail;
   const canEdit = useEventEditPermission(eventAccessor, isAuthenticated);
-  useEventExpansionTelemetry(eventAccessor);
+  useEventExpansionTelemetry(eventAccessor, isOpen);
+
+  let shellRef: HTMLDivElement | undefined;
+  let detailPaneRef: HTMLDivElement | undefined;
+  let closeBtnRef: HTMLButtonElement | undefined;
+
+  let clipAnimation: ReturnType<typeof animate> | null = null;
+  let uiAnimation: ReturnType<typeof animate> | null = null;
+  let closeStarted = false;
+
+  const resetOpenState = () => {
+    closeStarted = false;
+    clipAnimation?.cancel();
+    uiAnimation?.cancel();
+  };
+
+  // User requested: make the expansion extremely fast (desktop web).
+  const OPEN_CLIP_DURATION_MS = 120;
+  const CLOSE_CLIP_DURATION_MS = 95;
+  const SECONDARY_IN_DELAY_MS = 0;
+  const SECONDARY_IN_DURATION_MS = 70;
+  const SECONDARY_OUT_DURATION_MS = 55;
+  const CLOSE_FADE_DURATION_MS = 80;
+
+  const prefersReducedMotion = (): boolean => {
+    if (typeof window === 'undefined') return true;
+    if (typeof window.matchMedia !== 'function') return false;
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  };
+
+  const clamp = (value: number, min: number, max: number) =>
+    Math.min(max, Math.max(min, value));
+
+  const computeClipVars = (rect: ExpansionAnchor['rect']) => {
+    if (typeof window === 'undefined') {
+      return { top: 0, right: 0, bottom: 0, left: 0 };
+    }
+
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const top = clamp(rect.top, 0, vh);
+    const left = clamp(rect.left, 0, vw);
+    const right = clamp(vw - (rect.left + rect.width), 0, vw);
+    const bottom = clamp(vh - (rect.top + rect.height), 0, vh);
+
+    return { top, right, bottom, left };
+  };
+
+  const applyClip = (
+    vars: { top: number; right: number; bottom: number; left: number },
+    radiusPx: number,
+    borderAlpha: number
+  ) => {
+    if (!shellRef) return;
+    shellRef.style.setProperty('--clip-top', `${vars.top}px`);
+    shellRef.style.setProperty('--clip-right', `${vars.right}px`);
+    shellRef.style.setProperty('--clip-bottom', `${vars.bottom}px`);
+    shellRef.style.setProperty('--clip-left', `${vars.left}px`);
+    shellRef.style.setProperty('--clip-radius', `${radiusPx}px`);
+    shellRef.style.setProperty('--expansion-border-alpha', `${borderAlpha}`);
+  };
+
+  const setSecondaryUi = (visible: boolean) => {
+    const detail = detailPaneRef;
+    const closeBtn = closeBtnRef;
+    const targets: HTMLElement[] = [];
+    if (detail) targets.push(detail);
+    if (closeBtn) targets.push(closeBtn);
+
+    targets.forEach((el) => {
+      if (visible) {
+        el.style.removeProperty('opacity');
+        el.style.removeProperty('transform');
+      } else {
+        el.style.opacity = '0';
+        el.style.transform = el === closeBtn ? 'translateY(-6px)' : 'translateY(10px)';
+      }
+    });
+  };
+
+  const runOpenAnimation = (anchor: ExpansionAnchor) => {
+    if (!shellRef) return;
+
+    shellRef.style.removeProperty('opacity');
+
+    resetOpenState();
+
+    setSecondaryUi(false);
+
+    const from = computeClipVars(anchor.rect);
+    applyClip(from, anchor.radiusPx, 1);
+
+    if (prefersReducedMotion()) {
+      applyClip({ top: 0, right: 0, bottom: 0, left: 0 }, 0, 0);
+      setSecondaryUi(true);
+      return;
+    }
+
+    requestAnimationFrame(() => {
+      if (!shellRef) return;
+
+      clipAnimation = animate(shellRef, {
+        '--clip-top': [`${from.top}px`, '0px'],
+        '--clip-right': [`${from.right}px`, '0px'],
+        '--clip-bottom': [`${from.bottom}px`, '0px'],
+        '--clip-left': [`${from.left}px`, '0px'],
+        '--clip-radius': [`${anchor.radiusPx}px`, '0px'],
+        '--expansion-border-alpha': ['1', '0'],
+        ease: 'outCubic',
+        duration: OPEN_CLIP_DURATION_MS,
+        onComplete: () => {
+          setSecondaryUi(true);
+        },
+      });
+
+      const secondaryTargets = [detailPaneRef, closeBtnRef].filter(Boolean) as HTMLElement[];
+      if (secondaryTargets.length > 0) {
+        uiAnimation = animate(secondaryTargets, {
+          opacity: [0, 1],
+          y: [8, 0],
+          delay: SECONDARY_IN_DELAY_MS,
+          duration: SECONDARY_IN_DURATION_MS,
+          ease: 'outQuad',
+        });
+      }
+    });
+  };
+
+  const runCloseAnimation = (anchor: ExpansionAnchor) => {
+    if (!shellRef || closeStarted) return;
+    closeStarted = true;
+
+    clipAnimation?.cancel();
+    uiAnimation?.cancel();
+
+    const to = computeClipVars(anchor.rect);
+
+    const secondaryTargets = [detailPaneRef, closeBtnRef].filter(Boolean) as HTMLElement[];
+    if (secondaryTargets.length > 0) {
+      animate(secondaryTargets, {
+        opacity: [1, 0],
+        y: [0, 8],
+        duration: SECONDARY_OUT_DURATION_MS,
+        ease: 'inQuad',
+      });
+    }
+
+    if (prefersReducedMotion()) {
+      props.onClosed?.();
+      return;
+    }
+
+    clipAnimation = animate(shellRef, {
+      '--clip-top': ['0px', `${to.top}px`],
+      '--clip-right': ['0px', `${to.right}px`],
+      '--clip-bottom': ['0px', `${to.bottom}px`],
+      '--clip-left': ['0px', `${to.left}px`],
+      '--clip-radius': ['0px', `${anchor.radiusPx}px`],
+      '--expansion-border-alpha': ['0', '1'],
+      ease: 'inCubic',
+      duration: CLOSE_CLIP_DURATION_MS,
+      onComplete: () => {
+        props.onClosed?.();
+      },
+    });
+  };
+
+  const runFadeClose = () => {
+    if (!shellRef || closeStarted) return;
+    closeStarted = true;
+
+    clipAnimation?.cancel();
+    uiAnimation?.cancel();
+
+    if (prefersReducedMotion()) {
+      props.onClosed?.();
+      return;
+    }
+
+    clipAnimation = animate(shellRef, {
+      opacity: [1, 0],
+      duration: CLOSE_FADE_DURATION_MS,
+      ease: 'outQuad',
+      onComplete: () => props.onClosed?.(),
+    });
+  };
 
   const { detailError, detailLoading, resolvedDetail, refreshDetail, retryDetail } =
     useEventDetailState(eventAccessor, detailAccessor);
 
   const { showEditor, setShowEditor, showShareModal, setShowShareModal, handleShare } =
     useEventExpansionUi(eventAccessor, canEdit);
-  const { handleBackdropClick } = useBackdropClose(props.onClose);
+  const { handleBackdropClick } = useBackdropClose(isOpen, props.onClose);
 
   const displayLocation = createMemo(() => getDisplayLocation(props.event));
   const resolvedTitle = createMemo(() => resolvedDetail()?.event.title ?? props.event.title);
@@ -292,6 +507,22 @@ function EventExpansion(props: EventExpansionProps) {
 
   const resolvedTicketingUrl = createMemo(() => resolvedDetail()?.poster?.ticketing_url);
 
+  createEffect(() => {
+    if (!isOpen()) return;
+    const script = resolvedPulseScript();
+    if (!script) return;
+    const connection = getNavigatorConnection();
+    if (!shouldPrefetch(connection)) return;
+    const match = script.match(SPOTIFY_EMBED_URL_REGEX);
+    if (!match) return;
+    const embedUrl = buildSpotifyEmbedUrl(match[0]);
+    if (!embedUrl) return;
+    prewarmSpotifyEmbedIframe(embedUrl, {
+      allow: DEFAULT_SPOTIFY_IFRAME_ALLOW,
+      title: DEFAULT_SPOTIFY_IFRAME_TITLE,
+    });
+  });
+
   // Extract event type (e.g., "music", "comedy") from pulse script for poster badge
   const eventType = createMemo(() => {
     const script = resolvedPulseScript();
@@ -300,14 +531,54 @@ function EventExpansion(props: EventExpansionProps) {
     return match ? match[1].trim() : null;
   });
 
+  createEffect(() => {
+    const anchor = props.anchor ?? null;
+    if (!shellRef || !isOpen() || !anchor) return;
+    if (props.closing) return;
+    runOpenAnimation(anchor);
+  });
+
+  createEffect(() => {
+    if (!shellRef || !isOpen() || props.anchor) return;
+    if (props.closing) return;
+
+    // URL-opened expansions (no click anchor) should render immediately.
+    resetOpenState();
+    shellRef.style.removeProperty('opacity');
+    applyClip({ top: 0, right: 0, bottom: 0, left: 0 }, 0, 0);
+    setSecondaryUi(true);
+  });
+
+  createEffect(() => {
+    const anchor = props.anchor ?? null;
+    if (!shellRef) return;
+    if (!props.closing) return;
+    if (!anchor) {
+      runFadeClose();
+      return;
+    }
+    runCloseAnimation(anchor);
+  });
+
+  onCleanup(() => {
+    clipAnimation?.cancel();
+    uiAnimation?.cancel();
+  });
+
   return (
     <ModalShell
-      open={true}
+      open={isOpen()}
       onOpenChange={(open) => {
         if (!open) props.onClose();
       }}
+      overlayClass="modal-overlay modal-overlay--expansion"
       containerClass="modal-container modal-container--fullscreen"
       contentClass="modal-content modal-content--fullscreen expansion-shell"
+      contentProps={{
+        ref: (el) => {
+          shellRef = el;
+        },
+      }}
       overlayProps={{ onClick: handleBackdropClick }}
     >
       <button
@@ -315,34 +586,21 @@ function EventExpansion(props: EventExpansionProps) {
         class="close-btn absolute top-4 right-4 z-[5]"
         onClick={props.onClose}
         aria-label="Close"
+        ref={closeBtnRef}
       />
       <div class="expansion-grid">
-        <div class="relative overflow-hidden bg-bg-secondary">
-          <div class="relative w-full h-full">
-            <PosterMediaGallery
-              media={resolvedPosterMedia()}
-              fallbackUrl={resolvedPosterUrl()}
-              title={resolvedTitle()}
-              viewTransitionName={`poster-${props.event.poster_id}`}
-            />
+        <EventExpansionPosterPane
+          posterId={props.event.poster_id}
+          posterUrl={resolvedPosterUrl()}
+          posterMedia={resolvedPosterMedia()}
+          title={resolvedTitle()}
+          datetime={resolvedEventDatetime()}
+          datetimes={resolvedEventDatetimes()}
+          displayLocation={displayLocation()}
+          eventType={eventType()}
+        />
 
-            <DateBadge datetime={resolvedEventDatetime()} datetimes={resolvedEventDatetimes()} />
-
-            <Show when={displayLocation()}>
-              <div class="expansion-bottom-badge absolute bottom-4 left-4 z-[2] px-4 py-2 font-mono text-sm font-bold uppercase tracking-wide bg-accent-blue text-bg-primary rounded shadow-soft-sm">
-                <span>{displayLocation()}</span>
-              </div>
-            </Show>
-
-            <Show when={eventType()}>
-              <div class="expansion-bottom-badge absolute bottom-4 right-4 z-[2] px-4 py-2 font-mono text-sm font-bold uppercase tracking-wide bg-accent-cyan text-bg-primary rounded shadow-soft-sm">
-                <span>{eventType()}</span>
-              </div>
-            </Show>
-          </div>
-        </div>
-
-        <div class="expansion-detail-pane">
+        <div class="expansion-detail-pane" ref={detailPaneRef}>
           <Show
             when={!detailLoading() && resolvedDetail()}
             fallback={

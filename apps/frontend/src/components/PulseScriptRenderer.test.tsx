@@ -9,6 +9,7 @@ type MockObserverInstance = {
 
 const observerInstances: MockObserverInstance[] = [];
 let originalIntersectionObserver: typeof IntersectionObserver | undefined;
+let originalMatchMedia: typeof window.matchMedia | undefined;
 
 class MockIntersectionObserver implements IntersectionObserver {
   readonly root: Element | null = null;
@@ -56,19 +57,47 @@ const renderWithMarkdown = (markdown: string) => {
   return container;
 };
 
+const renderWithCompactMarkdown = (markdown: string) => {
+  const { container } = render(() => (
+    <PulseScriptRenderer markdown={markdown} compact={true} />
+  ));
+  return container;
+};
+
+const setMobileViewport = (enabled: boolean) => {
+  window.matchMedia = ((query: string) => ({
+    matches: enabled,
+    media: query,
+    onchange: null,
+    addListener: () => {},
+    removeListener: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    dispatchEvent: () => false,
+  })) as typeof window.matchMedia;
+};
+
 describe('PulseScriptRenderer', () => {
   beforeEach(() => {
     originalIntersectionObserver = globalThis.IntersectionObserver;
     observerInstances.length = 0;
     globalThis.IntersectionObserver = MockIntersectionObserver;
+
+    originalMatchMedia = window.matchMedia;
   });
 
   afterEach(() => {
     if (originalIntersectionObserver) {
       globalThis.IntersectionObserver = originalIntersectionObserver;
-      return;
+    } else {
+      delete (globalThis as Partial<typeof globalThis>).IntersectionObserver;
     }
-    delete (globalThis as Partial<typeof globalThis>).IntersectionObserver;
+
+    if (originalMatchMedia) {
+      window.matchMedia = originalMatchMedia;
+    } else {
+      delete (window as Partial<typeof window>).matchMedia;
+    }
   });
 
   it('strips unapproved iframes', () => {
@@ -175,5 +204,39 @@ describe('PulseScriptRenderer', () => {
     triggerIntersection(wrapper as Element, true);
 
     expect(activeAtAppend).toBe(true);
+  });
+
+  it('truncates to two paragraphs in compact mode on mobile', async () => {
+    setMobileViewport(true);
+    const container = renderWithCompactMarkdown(
+      'First paragraph.\n\nSecond paragraph.\n\nThird paragraph.'
+    );
+
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const paragraphs = container.querySelectorAll('.expanded-event-description');
+    expect(paragraphs).toHaveLength(2);
+    expect(container.textContent).toContain('First paragraph.');
+    expect(container.textContent).toContain('Second paragraph.');
+    expect(container.textContent).not.toContain('Third paragraph.');
+  });
+
+  it('keeps the first paragraph and Spotify embed in compact mode on mobile', async () => {
+    setMobileViewport(true);
+    const container = renderWithCompactMarkdown(
+      'First paragraph.\n\nSecond paragraph.\n\n[spotify](https://open.spotify.com/track/abc123)'
+    );
+
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const paragraphs = container.querySelectorAll('.expanded-event-description');
+    expect(paragraphs).toHaveLength(1);
+    expect(paragraphs[0].textContent).toContain('First paragraph.');
+    expect(container.textContent).not.toContain('Second paragraph.');
+
+    const embed = container.querySelector('.expanded-spotify-embed');
+    expect(embed).toBeTruthy();
   });
 });

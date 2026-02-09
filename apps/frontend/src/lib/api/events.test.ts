@@ -90,7 +90,7 @@ describe('events api', () => {
     expect(apiMock.put).toHaveBeenCalledWith(
       '/events/poster-3/pulse-script',
       { compiled_pulse_script: 'content' },
-      { headers: { Authorization: 'Bearer token-5' } }
+      { headers: { Authorization: 'Bearer token-5' }, timeout: 60000 }
     );
 
     await fetchUserPosters('token-6');

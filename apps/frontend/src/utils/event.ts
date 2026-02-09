@@ -292,10 +292,13 @@ export function sortEventsByDate(events: EventSummary[]): EventSummary[] {
 export {
   createEventSlug,
   createSlug,
+  canonicalizeEventSlugFromQueryParam,
+  buildEventShareUrl,
   closeEventHash,
   findEventBySlug,
   getPosterIdFromSlug,
   getUrlHash,
+  getUrlEventSlug,
   openEventHash,
   updateUrlHash,
 } from './eventSlug';

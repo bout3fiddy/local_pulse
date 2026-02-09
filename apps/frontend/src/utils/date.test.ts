@@ -49,8 +49,22 @@ describe('date utils', () => {
 
       expect(result.isTba).toBe(false);
       expect(result.isMultiDate).toBe(true);
+      expect(result.isSameMonthRange).toBe(true);
       expect(result.dates[0]?.day).toBe(15);
       expect(result.dates[1]?.day).toBe(17);
+    });
+
+    it('marks ranges across months as not same-month', () => {
+      const result = getDateBadgeData('2025-03-31T20:00:00Z', [
+        '2025-03-31T00:00:00Z',
+        '2025-04-01T00:00:00Z',
+      ]);
+
+      expect(result.isTba).toBe(false);
+      expect(result.isMultiDate).toBe(true);
+      expect(result.isSameMonthRange).toBe(false);
+      expect(result.dates[0]?.month).toMatch(/MAR/i);
+      expect(result.dates[1]?.month).toMatch(/APR/i);
     });
   });
 

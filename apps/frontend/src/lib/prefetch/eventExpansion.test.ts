@@ -44,6 +44,7 @@ describe('createEventHoverPrefetcher', () => {
       loadExpansionChunk,
       getConnection,
       shouldPrefetch: shouldPrefetchFn,
+      enableSpotifyPrewarm: false,
     });
 
     const event = buildEvent('poster-1');
@@ -63,6 +64,7 @@ describe('createEventHoverPrefetcher', () => {
       loadExpansionChunk,
       getConnection: () => ({ effectiveType: '4g' }) as PrefetchConnectionInfo,
       shouldPrefetch: () => true,
+      enableSpotifyPrewarm: false,
     });
 
     const event = buildEvent('poster-1');
@@ -83,6 +85,7 @@ describe('createEventHoverPrefetcher', () => {
       loadExpansionChunk,
       getConnection: () => null,
       shouldPrefetch: () => false,
+      enableSpotifyPrewarm: false,
     });
 
     handler(buildEvent('poster-1'));
@@ -101,6 +104,7 @@ describe('createEventHoverPrefetcher', () => {
       loadExpansionChunk,
       getConnection: () => ({ effectiveType: '4g' }) as PrefetchConnectionInfo,
       shouldPrefetch: () => true,
+      enableSpotifyPrewarm: false,
     });
 
     handler(buildEvent('poster-1'));

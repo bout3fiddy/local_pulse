@@ -7,7 +7,6 @@ interface PosterMediaGalleryProps {
   media: PosterMedia[] | null | undefined;
   fallbackUrl: string;
   title: string;
-  viewTransitionName?: string;
   showNavigation?: boolean;
 }
 
@@ -238,22 +237,12 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
             class="poster-media-item-image"
             loading="lazy"
             decoding="async"
-            style={
-              props.viewTransitionName
-                ? { 'view-transition-name': props.viewTransitionName }
-                : undefined
-            }
           />
         }
       >
         <div ref={trackRef} class="poster-media-track">
           <For each={orderedMedia()}>
             {(item) => {
-              const isPrimary = () => primaryMediaId() === item.id;
-              const transitionStyle = () =>
-                isPrimary() && props.viewTransitionName
-                  ? { 'view-transition-name': props.viewTransitionName }
-                  : undefined;
               if (item.media_type === 'video') {
                 const preview = item.preview_url ?? props.fallbackUrl;
                 const videoUrl = item.media_url ?? '';
@@ -268,7 +257,6 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
                           class="poster-media-item-image"
                           loading="lazy"
                           decoding="async"
-                          style={transitionStyle()}
                         />
                       }
                     >
@@ -301,7 +289,6 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
                     class="poster-media-item-image"
                     loading="lazy"
                     decoding="async"
-                    style={transitionStyle()}
                   />
                 </div>
               );

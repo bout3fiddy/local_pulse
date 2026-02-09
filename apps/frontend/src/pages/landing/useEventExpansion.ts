@@ -1,47 +1,78 @@
-import { createEffect, createMemo, createResource, createSignal, onCleanup, onMount } from 'solid-js';
+import { createEffect, createMemo, createResource, createSignal, onCleanup, onMount, untrack } from 'solid-js';
 import type { EventSummary } from '@/types/event';
+import type { ExpansionAnchor, ExpansionOpenOptions, ExpansionSource } from '@/types/expansion';
 import { fetchEventDetailCached } from '@/lib/cache/eventDetails';
 import { getAccessToken } from '@/stores/auth';
 import {
   createEventSlug,
   findEventBySlug,
   getPosterIdFromSlug,
-  getUrlHash,
+  getUrlEventSlug,
+  canonicalizeEventSlugFromQueryParam,
   openEventHash,
   closeEventHash,
+  updateUrlHash,
   createEventSummaryFromDetail,
 } from '@/utils/event';
 
 interface EventExpansionState {
   expandedEvent: () => EventSummary | null;
-  handleEventClick: (event: EventSummary) => void;
+  expansionSource: () => 'grid' | 'featured' | null;
+  expansionAnchor: () => ExpansionAnchor | null;
+  closing: () => boolean;
+  handleEventClick: (event: EventSummary, options?: ExpansionOpenOptions) => void;
   handleCloseExpansion: () => void;
+  finishCloseExpansion: () => void;
 }
 
-export function useEventExpansion(events: () => EventSummary[]): EventExpansionState {
-  const [expandedEvent, setExpandedEvent] = createSignal<EventSummary | null>(null);
-  const [hash, setHash] = createSignal(getUrlHash());
+interface EventExpansionOptions {
+  loadExpansionChunk?: () => Promise<unknown>;
+}
 
-  const startViewTransition = (update: () => void) => {
-    if (typeof document === 'undefined' || typeof window === 'undefined') {
-      update();
-      return;
-    }
-    if (typeof window.matchMedia === 'function' &&
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      update();
-      return;
-    }
-    const doc = document as Document & {
-      startViewTransition?: (callback: () => void) => void;
+export function useEventExpansion(
+  events: () => EventSummary[],
+  options: EventExpansionOptions = {}
+): EventExpansionState {
+  const [expandedEvent, setExpandedEvent] = createSignal<EventSummary | null>(null);
+  const [expansionSource, setExpansionSource] = createSignal<'grid' | 'featured' | null>(null);
+  const [expansionAnchor, setExpansionAnchor] = createSignal<ExpansionAnchor | null>(null);
+  const [closing, setClosing] = createSignal(false);
+  const [hash, setHash] = createSignal(getUrlEventSlug());
+
+  let scrollYAtOpen = 0;
+  let scrollCaptured = false;
+  let previousScrollBehavior: string | null = null;
+  let previousScrollRestoration: ScrollRestoration | null = null;
+
+  const captureScrollBeforeOpen = (): void => {
+    if (typeof window === 'undefined') return;
+    scrollYAtOpen = window.scrollY;
+    scrollCaptured = true;
+  };
+
+  const parseRadiusPx = (value: string): number => {
+    const n = Number.parseFloat(value);
+    return Number.isFinite(n) ? n : 0;
+  };
+
+  const buildAnchor = (
+    posterId: string,
+    source: ExpansionSource,
+    anchorEl: HTMLElement
+  ): ExpansionAnchor => {
+    const rect = anchorEl.getBoundingClientRect();
+    const styles = getComputedStyle(anchorEl);
+    return {
+      posterId,
+      source,
+      rect: {
+        top: rect.top,
+        left: rect.left,
+        width: rect.width,
+        height: rect.height,
+      },
+      radiusPx: parseRadiusPx(styles.borderTopLeftRadius),
     };
-    if (!doc.startViewTransition) {
-      update();
-      return;
-    }
-    doc.startViewTransition(() => {
-      update();
-    });
   };
 
   const resolvedEvent = createMemo(() => {
@@ -75,12 +106,29 @@ export function useEventExpansion(events: () => EventSummary[]): EventExpansionS
   createEffect(() => {
     const currentHash = hash();
     if (!currentHash) {
+      const hasOpenExpansion = untrack(expandedEvent);
+      if (hasOpenExpansion) {
+        // URL-driven close (ex: back button) should still allow the close animation.
+        // Browsers can briefly jump scroll position when the hash changes; restore before we
+        // start shrinking the overlay so the background never visibly "teleports".
+        if (typeof window !== 'undefined') {
+          window.scrollTo({ top: scrollYAtOpen, left: 0, behavior: 'auto' });
+        }
+        setClosing(true);
+        return;
+      }
+
+      setClosing(false);
       setExpandedEvent(null);
+      setExpansionSource(null);
+      setExpansionAnchor(null);
       return;
     }
 
     const event = resolvedEvent();
     if (event) {
+      if (!scrollCaptured) captureScrollBeforeOpen();
+      setClosing(false);
       setExpandedEvent(event);
       openEventHash(currentHash);
       return;
@@ -88,43 +136,138 @@ export function useEventExpansion(events: () => EventSummary[]): EventExpansionS
 
     const detail = hashDetail();
     if (detail?.summary && detail.hash === currentHash) {
+      if (!scrollCaptured) captureScrollBeforeOpen();
+      setClosing(false);
       setExpandedEvent(detail.summary);
       openEventHash(currentHash);
     }
   });
 
-  const handleHashChange = () => {
-    const hash = getUrlHash();
-    if (!hash) {
-      setExpandedEvent(null);
+  createEffect(() => {
+    if (!expandedEvent() || typeof window === 'undefined') {
+      return;
     }
-    setHash(hash);
-  };
 
-  onMount(() => {
-    window.addEventListener('hashchange', handleHashChange);
+    // Prefer the click-time captured scroll position. Only fall back to reading it on mount.
+    if (!scrollCaptured) {
+      scrollYAtOpen = window.scrollY;
+      scrollCaptured = true;
+    }
+
+    // Prevent visible scroll restoration (back button / history navigation) while the overlay is open.
+    // We'll restore scroll ourselves on close (and restore the previous setting).
+    if ('scrollRestoration' in history) {
+      previousScrollRestoration = history.scrollRestoration;
+      history.scrollRestoration = 'manual';
+    }
+
+    const html = document.documentElement;
+    previousScrollBehavior = html.style.scrollBehavior;
+    html.style.scrollBehavior = 'auto';
+
     onCleanup(() => {
-      window.removeEventListener('hashchange', handleHashChange);
+      // Ensure we return to the exact same underlying scroll position (no "top then smooth scroll down").
+      window.scrollTo({ top: scrollYAtOpen, left: 0, behavior: 'auto' });
+
+      if (previousScrollRestoration) {
+        history.scrollRestoration = previousScrollRestoration;
+      }
+
+      previousScrollRestoration = null;
+      html.style.scrollBehavior = previousScrollBehavior ?? '';
+      previousScrollBehavior = null;
     });
   });
 
-  const handleEventClick = (event: EventSummary) => {
-    startViewTransition(() => {
-      setExpandedEvent(event);
-      openEventHash(createEventSlug(event));
+  const handleHashChange = () => {
+    const slug = getUrlEventSlug();
+    setHash(slug);
+  };
+
+  onMount(() => {
+    // External share surfaces (ex: Telegram in-app browser) can be flaky with hash fragments.
+    // Support `?event=<slug>` and canonicalize it into a `#<slug>` URL in-place on first load.
+    const canonicalized = canonicalizeEventSlugFromQueryParam();
+    if (canonicalized) {
+      setHash(canonicalized);
+    }
+
+    // Some integrations will drop the initial hash fragment during the first load.
+    // Restore it if we already captured an event slug (so deep links still work).
+    if (!window.location.hash) {
+      const slug = untrack(hash);
+      if (slug) {
+        updateUrlHash(slug);
+      }
+    }
+
+    window.addEventListener('hashchange', handleHashChange);
+    window.addEventListener('popstate', handleHashChange);
+    onCleanup(() => {
+      window.removeEventListener('hashchange', handleHashChange);
+      window.removeEventListener('popstate', handleHashChange);
     });
+  });
+
+  const handleEventClickInternal = (
+    event: EventSummary,
+    clickOptions?: ExpansionOpenOptions
+  ) => {
+    const open = () => {
+      const slug = createEventSlug(event);
+      captureScrollBeforeOpen();
+      setClosing(false);
+      setExpandedEvent(event);
+      openEventHash(slug);
+      // Keep internal state in sync with URL (pushState does not trigger hashchange/popstate).
+      setHash(slug);
+    };
+
+    const source = clickOptions?.source ?? 'grid';
+    setExpansionSource(source);
+    setExpansionAnchor(
+      clickOptions?.anchorEl ? buildAnchor(event.poster_id, source, clickOptions.anchorEl) : null
+    );
+
+    // Don't block the animation on JS chunk loading; we can render a staged shell while it loads.
+    void options.loadExpansionChunk?.().catch(() => {
+      // Best-effort: if preloading fails, still open the modal.
+    });
+
+    open();
   };
 
   const handleCloseExpansion = () => {
-    startViewTransition(() => {
-      setExpandedEvent(null);
-      closeEventHash();
-    });
+    // Let the overlay run an exit animation and call finishCloseExpansion afterwards.
+    setClosing(true);
+    const shouldBack =
+      typeof history !== 'undefined' &&
+      history.state &&
+      typeof history.state === 'object' &&
+      'lpEvent' in (history.state as Record<string, unknown>);
+    closeEventHash();
+    // If `closeEventHash()` used `pushState(...)` (no popstate), sync state immediately.
+    // If it used `history.back()`, let popstate/hashchange drive `hash` updates so we restore
+    // scroll at the correct time (after the browser's own restoration).
+    if (!shouldBack) {
+      setHash('');
+    }
   };
 
   return {
     expandedEvent,
-    handleEventClick,
+    expansionSource,
+    expansionAnchor,
+    closing,
+    handleEventClick: (event, clickOptions) => handleEventClickInternal(event, clickOptions),
     handleCloseExpansion,
+    finishCloseExpansion: () => {
+      setClosing(false);
+      setExpandedEvent(null);
+      setExpansionSource(null);
+      setExpansionAnchor(null);
+      scrollYAtOpen = 0;
+      scrollCaptured = false;
+    },
   };
 }

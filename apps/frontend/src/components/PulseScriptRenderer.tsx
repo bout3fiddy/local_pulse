@@ -1,4 +1,4 @@
-import { createEffect, createMemo, onCleanup, onMount } from 'solid-js';
+import { createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
 import DOMPurify from 'dompurify';
 import { renderDocument, type RenderOptions } from '@/lib/pulse-script/interpreter';
 import {
@@ -8,6 +8,10 @@ import {
   SOUNDCLOUD_TRACK_HEIGHT,
 } from '@/lib/pulse-script/embeds';
 import { sanitizeUrl } from '@/lib/pulse-script/utils';
+import {
+  acquirePrewarmedSpotifyEmbedIframe,
+  releasePrewarmedSpotifyEmbedIframe,
+} from '@/lib/spotify/embedPrewarm';
 
 interface PulseScriptRendererProps {
   markdown: string;
@@ -121,6 +125,7 @@ const SOUNDCLOUD_INTERSECTION_OPTIONS: IntersectionObserverInit = {
 };
 const ENTITY_HIGHLIGHT_CLASSES = ['ring-2', 'ring-accent-blue'] as const;
 const ENTITY_HIGHLIGHT_TIMEOUT_MS = 2000;
+const COMPACT_MOBILE_MEDIA_QUERY = '(max-width: 640px)';
 
 function isAllowedIframeSource(src: string): boolean {
   return ALLOWED_IFRAME_SOURCES.some((pattern) => pattern.test(src));
@@ -161,7 +166,15 @@ function getSpotifyEmbedHeight(wrapper: HTMLElement): number {
 function deactivateSpotifyEmbed(wrapper: HTMLElement): void {
   const iframe = wrapper.querySelector('iframe');
   if (iframe) {
-    iframe.remove();
+    const embedUrl = wrapper.getAttribute('data-embed-url') ?? iframe.getAttribute('src') ?? '';
+    if (embedUrl && isAllowedIframeSource(embedUrl)) {
+      releasePrewarmedSpotifyEmbedIframe(embedUrl, iframe as HTMLIFrameElement, {
+        allow: SPOTIFY_IFRAME_ALLOW,
+        title: SPOTIFY_IFRAME_TITLE,
+      });
+    } else {
+      iframe.remove();
+    }
   }
   wrapper.classList.remove('expanded-spotify-embed--active');
 }
@@ -175,8 +188,13 @@ function activateSpotifyEmbed(wrapper: HTMLElement): void {
   const embedUrl = wrapper.getAttribute('data-embed-url');
   if (!embedUrl || !isAllowedIframeSource(embedUrl)) return;
 
-  const iframe = document.createElement('iframe');
-  iframe.setAttribute('src', embedUrl);
+  const iframe =
+    acquirePrewarmedSpotifyEmbedIframe(embedUrl) ?? document.createElement('iframe');
+  // If we acquired a prewarmed iframe, it already has `src` set and may have
+  // started loading; re-setting `src` can trigger an unnecessary reload.
+  if (iframe.getAttribute('src') !== embedUrl) {
+    iframe.setAttribute('src', embedUrl);
+  }
   iframe.setAttribute('width', '100%');
   iframe.setAttribute('height', getSpotifyEmbedHeight(wrapper).toString());
   iframe.setAttribute('frameborder', '0');
@@ -263,8 +281,57 @@ function observeDeferredSoundCloudEmbeds(
   });
 }
 
+function shouldTruncateCompactMobileContent(compact: boolean | undefined): boolean {
+  if (!compact) return false;
+  if (typeof window === 'undefined') return false;
+  if (typeof window.matchMedia !== 'function') return false;
+  return window.matchMedia(COMPACT_MOBILE_MEDIA_QUERY).matches;
+}
+
+function truncateCompactMobileContent(container: HTMLElement): void {
+  const paragraphs = Array.from(
+    container.querySelectorAll<HTMLElement>('.expanded-event-description')
+  );
+
+  const spotifyEmbeds = Array.from(
+    container.querySelectorAll<HTMLElement>('.expanded-spotify-embed')
+  );
+  const spotifyEmbed = spotifyEmbeds[0] ?? null;
+
+  if (spotifyEmbed) {
+    // Prefer keeping the first text paragraph (not an embed-only wrapper).
+    const textParagraph =
+      paragraphs.find(
+        (paragraph) =>
+          !paragraph.querySelector('.expanded-spotify-embed') &&
+          (paragraph.textContent ?? '').trim() !== ''
+      ) ?? paragraphs[0] ?? null;
+
+    if (textParagraph) {
+      // Always pull the embed out of any paragraph wrapper so it doesn't get line-clamped.
+      textParagraph.insertAdjacentElement('afterend', spotifyEmbed);
+    }
+
+    paragraphs.forEach((paragraph) => {
+      if (textParagraph && paragraph === textParagraph) return;
+      paragraph.remove();
+    });
+
+    if (textParagraph && (textParagraph.textContent ?? '').trim() === '') {
+      // If the kept paragraph only contained the embed, drop it (embed stays mounted).
+      textParagraph.remove();
+    }
+
+    spotifyEmbeds.slice(1).forEach((embed) => embed.remove());
+    return;
+  }
+
+  if (paragraphs.length === 0) return;
+  paragraphs.slice(2).forEach((paragraph) => paragraph.remove());
+}
+
 function PulseScriptRenderer(props: PulseScriptRendererProps) {
-  let containerRef: HTMLDivElement | undefined;
+  const [containerRef, setContainerRef] = createSignal<HTMLDivElement | null>(null);
 
   const renderedHtml = createMemo(() => {
     if (!props.markdown) return '';
@@ -273,25 +340,26 @@ function PulseScriptRenderer(props: PulseScriptRendererProps) {
     return sanitizePulseScriptHtml(rawHtml);
   });
 
-  onMount(() => {
-    if (containerRef) {
-      const cleanupEntity = setupEntityHandlers(containerRef);
-      const cleanupEmbeds = setupSpotifyEmbedHandlers(containerRef);
-      const cleanupSoundCloud = setupSoundCloudEmbedHandlers(containerRef);
-      onCleanup(() => {
-        cleanupEntity();
-        cleanupEmbeds();
-        cleanupSoundCloud();
-      });
+  createEffect(() => {
+    const container = containerRef();
+    if (!container) return;
+
+    const html = renderedHtml();
+    container.innerHTML = html;
+
+    if (shouldTruncateCompactMobileContent(props.compact)) {
+      truncateCompactMobileContent(container);
     }
   });
 
   createEffect(() => {
+    renderedHtml();
     const mapsUrl = props.venueMapsUrl;
-    if (!containerRef || !mapsUrl) return;
+    const container = containerRef();
+    if (!container || !mapsUrl) return;
     const safeUrl = sanitizeUrl(mapsUrl);
     if (!safeUrl) return;
-    const links = containerRef.querySelectorAll<HTMLAnchorElement>('.expanded-venue-address-link');
+    const links = container.querySelectorAll<HTMLAnchorElement>('.expanded-venue-address-link');
     links.forEach((link) => {
       if (link.getAttribute('href') !== safeUrl) {
         link.setAttribute('href', safeUrl);
@@ -299,12 +367,24 @@ function PulseScriptRenderer(props: PulseScriptRendererProps) {
     });
   });
 
+  createEffect(() => {
+    const container = containerRef();
+    if (!container) return;
+
+    const cleanupEntity = setupEntityHandlers(container);
+    const cleanupEmbeds = setupSpotifyEmbedHandlers(container);
+    const cleanupSoundCloud = setupSoundCloudEmbedHandlers(container);
+    onCleanup(() => {
+      cleanupEntity();
+      cleanupEmbeds();
+      cleanupSoundCloud();
+    });
+  });
+
   return (
     <div
-      ref={containerRef}
+      ref={setContainerRef}
       class={`pulse-script-rendered ${props.class ?? ''}`}
-      // eslint-disable-next-line solid/no-innerhtml -- renderedHtml is sanitized via DOMPurify
-      innerHTML={renderedHtml()}
     />
   );
 }

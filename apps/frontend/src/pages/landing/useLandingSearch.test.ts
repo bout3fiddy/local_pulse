@@ -12,7 +12,13 @@ const mockSearchEvents = vi.fn();
 const mockSubmitSearchTelemetry = vi.fn().mockResolvedValue(undefined);
 
 vi.mock('@/lib/api', () => ({
-  searchEvents: (args: { query: string; limit: number }) =>
+  searchEvents: (args: {
+    query: string;
+    limit: number;
+    time_intent?: 'today' | 'weekend';
+    city?: string;
+    timezone?: string;
+  }) =>
     mockSearchEvents(args),
 }));
 
@@ -79,7 +85,7 @@ describe('useLandingSearch', () => {
     await flushPromises();
 
     expect(mockSearchEvents).toHaveBeenCalledWith(
-      { query: 'art', limit: SEARCH_RESULTS_LIMIT }
+      expect.objectContaining({ query: 'art', limit: SEARCH_RESULTS_LIMIT })
     );
     expect(mockSubmitSearchTelemetry).toHaveBeenCalledWith(
       expect.objectContaining({ query: 'art', status: 'success' }),
@@ -105,8 +111,39 @@ describe('useLandingSearch', () => {
     search.handleSearchClear();
 
     expect(search.searchQuery()).toBe('');
+    expect(search.searchSubmittedQuery()).toBe('');
     expect(search.searchActive()).toBe(false);
     expect(search.searchResults().length).toBe(0);
+
+    dispose();
+  });
+
+  it('tracks submitted query separately from the input value', async () => {
+    mockSearchEvents.mockResolvedValue({ events: [], count: 0, has_more: false });
+
+    let search!: ReturnType<typeof useLandingSearch>;
+    let dispose: () => void = () => {};
+
+    createRoot((cleanup) => {
+      dispose = cleanup;
+      search = useLandingSearch({ consent: () => null });
+    });
+
+    search.handleSearchInput('art');
+    expect(search.searchSubmittedQuery()).toBe('');
+
+    search.handleSearchSubmit();
+    await flushPromises();
+    expect(search.searchSubmittedQuery()).toBe('art');
+
+    // Editing the input shouldn't change the "active" query until submit.
+    search.handleSearchInput('music');
+    expect(search.searchQuery()).toBe('music');
+    expect(search.searchSubmittedQuery()).toBe('art');
+
+    search.handleSearchSubmit();
+    await flushPromises();
+    expect(search.searchSubmittedQuery()).toBe('music');
 
     dispose();
   });
@@ -223,5 +260,59 @@ describe('useLandingSearch', () => {
 
     dispose();
     vi.useRealTimers();
+  });
+
+  it('allows filter-only searches (time intent) without a text query', async () => {
+    mockSearchEvents.mockResolvedValue({ events: [], count: 0, has_more: false });
+
+    let search!: ReturnType<typeof useLandingSearch>;
+    let dispose: () => void = () => {};
+
+    createRoot((cleanup) => {
+      dispose = cleanup;
+      search = useLandingSearch({ consent: () => null });
+    });
+
+    search.handleSearchTimeIntentChange('today');
+    search.handleSearchSubmit();
+    await flushPromises();
+
+    expect(mockSearchEvents).toHaveBeenCalledWith(
+      expect.objectContaining({ query: '', time_intent: 'today', limit: SEARCH_RESULTS_LIMIT })
+    );
+    expect(mockSubmitSearchTelemetry).not.toHaveBeenCalled();
+
+    dispose();
+  });
+
+  it('clears an active filter-only search when the last quick filter is deselected', async () => {
+    mockSearchEvents.mockResolvedValue({ events: [], count: 0, has_more: false });
+
+    let search!: ReturnType<typeof useLandingSearch>;
+    let dispose: () => void = () => {};
+
+    createRoot((cleanup) => {
+      dispose = cleanup;
+      search = useLandingSearch({ consent: () => null });
+    });
+
+    // Submit a filter-only search.
+    search.handleSearchTimeIntentChange('today');
+    search.handleSearchSubmit();
+    await flushPromises();
+
+    expect(mockSearchEvents).toHaveBeenCalledTimes(1);
+
+    // Deselecting the last filter should clear the active search instead of
+    // triggering an invalid `{ query: '' }` request.
+    search.handleSearchTimeIntentChange(null);
+    await flushPromises();
+
+    expect(mockSearchEvents).toHaveBeenCalledTimes(1);
+    expect(search.searchActive()).toBe(false);
+    expect(search.searchSubmittedQuery()).toBe('');
+    expect(search.searchResults()).toEqual([]);
+
+    dispose();
   });
 });

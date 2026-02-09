@@ -4,12 +4,7 @@ import type { EventSummary } from '@/types/event';
 import PosterCard from './PosterCard';
 
 vi.mock('@/components/PosterImage', () => ({
-  default: (props: { viewTransitionName?: string }) => (
-    <div
-      data-testid="poster-image"
-      data-view-transition-name={props.viewTransitionName}
-    />
-  ),
+  default: () => <div data-testid="poster-image" />,
 }));
 
 const EVENT: EventSummary = {
@@ -62,7 +57,10 @@ describe('PosterCard', () => {
     const card = screen.getByRole('button', { name: /test event details/i });
     fireEvent.click(card);
 
-    expect(onClick).toHaveBeenCalledWith(EVENT);
+    expect(onClick).toHaveBeenCalledWith(
+      EVENT,
+      expect.objectContaining({ anchorEl: expect.any(HTMLElement) })
+    );
   });
 
   it('handles keyboard activation', () => {
@@ -73,7 +71,10 @@ describe('PosterCard', () => {
     const card = screen.getByRole('button', { name: /test event details/i });
     fireEvent.keyDown(card, { key: 'Enter' });
 
-    expect(onClick).toHaveBeenCalledWith(EVENT);
+    expect(onClick).toHaveBeenCalledWith(
+      EVENT,
+      expect.objectContaining({ anchorEl: expect.any(HTMLElement) })
+    );
   });
 
   it('renders price with currency symbol', () => {
@@ -87,10 +88,10 @@ describe('PosterCard', () => {
     expect(screen.getByText('€12')).toBeInTheDocument();
   });
 
-  it('omits view transition name when suppressed', () => {
-    render(() => <PosterCard event={EVENT} suppressViewTransition />);
+  it('can hide the card while the expansion overlay is active', () => {
+    render(() => <PosterCard event={EVENT} hidden />);
 
-    const image = screen.getByTestId('poster-image');
-    expect(image).not.toHaveAttribute('data-view-transition-name');
+    const card = screen.getByRole('button', { name: /test event details/i });
+    expect(card).toHaveClass('poster-card--hidden');
   });
 });

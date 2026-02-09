@@ -41,6 +41,13 @@ if [ ! -d "${ENV_DIR}" ]; then
 fi
 
 run_terraform_cmd() {
+  # Prefer OpenTofu when available (Terraform >=1.7 is BUSL and may not be
+  # installed on all dev machines).
+  if command -v tofu >/dev/null 2>&1; then
+    tofu "$@"
+    return
+  fi
+
   if command -v terraform >/dev/null 2>&1; then
     terraform "$@"
     return

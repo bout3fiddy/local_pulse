@@ -5,13 +5,13 @@ usage() {
   cat <<'EOF'
 Usage: ./infra/scripts/promote_preview_release.sh [options]
 
-Promote a staged release to production, then tear down staging.
+Promote a staged release to production (suspends staging by default).
 
 Defaults:
 - runs production release using image tag from staging summary file,
 - skips production Terraform apply when prod tfvars are not configured,
 - skips admin analytics deploy by default,
-- destroys Terraform-managed staging infra,
+- suspends staging Cloud Run services (keeps LB/static IP; avoids staging DNS/IP churn),
 - deletes the Supabase preview branch used by staging (when branch metadata exists),
 - removes generated staging artifacts.
 
@@ -26,7 +26,7 @@ Options:
   --branch-id <id>              Supabase preview branch id override
   --branch-name <name>          Supabase preview branch name override
   --skip-prod-release           Skip production release
-  --skip-staging-destroy        Keep staging infra running
+  --keep-staging-running        Keep staging services running (skip suspend)
   --keep-supabase-branch        Do not delete Supabase preview branch
   --keep-artifacts              Keep staging auto tfvars/summary files
   -h, --help                    Show this help
@@ -34,8 +34,6 @@ Options:
 Notes:
 - Production release uses:
   ./infra/scripts/release.sh --environment prod --no-traffic --promote-latest
-- Staging destroy uses:
-  ./infra/scripts/tf.sh staging destroy -auto-approve -var=cloud_run_deletion_protection=false
 EOF
 }
 
@@ -54,7 +52,9 @@ BRANCH_NAME="${BRANCH_NAME:-}"
 RUN_PROD_RELEASE=1
 SKIP_PROD_TERRAFORM=0
 SKIP_ADMIN=1
-DESTROY_STAGING=1
+# Keep staging infra by default so staging.localpulse.nl can point at a stable LB IP.
+# We suspend services by default to minimize cost while keeping DNS stable.
+SUSPEND_STAGING=1
 DELETE_SUPABASE_BRANCH=1
 KEEP_ARTIFACTS=0
 
@@ -100,8 +100,8 @@ while [ $# -gt 0 ]; do
       RUN_PROD_RELEASE=0
       shift
       ;;
-    --skip-staging-destroy)
-      DESTROY_STAGING=0
+    --keep-staging-running)
+      SUSPEND_STAGING=0
       shift
       ;;
     --keep-supabase-branch)
@@ -228,15 +228,11 @@ else
   echo "Skipping production release."
 fi
 
-if [ "${DESTROY_STAGING}" = "1" ]; then
-  if [ ! -f "${ROOT_DIR}/infra/environments/staging/backend.hcl" ]; then
-    fail "Missing infra/environments/staging/backend.hcl. Cannot destroy staging Terraform state."
-  fi
-  echo "Destroying staging Terraform resources..."
-  "${ROOT_DIR}/infra/scripts/tf.sh" staging init
-  "${ROOT_DIR}/infra/scripts/tf.sh" staging destroy -auto-approve -var="cloud_run_deletion_protection=false"
+if [ "${SUSPEND_STAGING}" = "1" ]; then
+  echo "Suspending staging Cloud Run services (keeping LB/static IP)..."
+  "${ROOT_DIR}/infra/scripts/staging_suspend.sh"
 else
-  echo "Skipping staging destroy."
+  echo "Keeping staging services running."
 fi
 
 if [ "${DELETE_SUPABASE_BRANCH}" = "1" ]; then
@@ -266,10 +262,10 @@ fi
 echo ""
 echo "Promotion flow completed."
 echo "  Production image tag: ${IMAGE_TAG}"
-if [ "${DESTROY_STAGING}" = "1" ]; then
-  echo "  Staging infra: destroyed"
+if [ "${SUSPEND_STAGING}" = "1" ]; then
+  echo "  Staging services: suspended (LB/static IP kept)"
 else
-  echo "  Staging infra: kept"
+  echo "  Staging services: kept running"
 fi
 if [ "${DELETE_SUPABASE_BRANCH}" = "1" ]; then
   echo "  Supabase preview branch: deleted (if branch info was available)"

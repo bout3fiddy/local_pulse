@@ -27,6 +27,8 @@ from apps.frontend.serializers.event_detail import (
 )
 from apps.frontend.serializers.event_summary import build_event_summary
 from apps.frontend.services.poster_urls import build_poster_url
+from apps.frontend.services.search_dictionary_service import SearchDictionaryService
+from apps.frontend.services.search_plan_service import extract_search_plan
 from apps.frontend.services.slug_service import parse_event_slug
 from apps.frontend.utils.event_slug_matcher import extract_city_from_row, row_matches_slug
 from apps.frontend.utils.json_utils import parse_json_field
@@ -37,6 +39,7 @@ from apps.frontend.utils.search_blob import (
     parse_event_datetime,
     parse_event_datetimes,
 )
+from apps.frontend.utils.time_window import TimeIntent, compute_time_window
 from apps.shared.constants import DRAFT_STATUS_READY
 from apps.shared.database import DatabasePool
 
@@ -105,6 +108,7 @@ class Database:
         self._profile_repo: ProfileRepository | None = None
         self._consent_repo: ConsentRepository | None = None
         self._search_telemetry_repo: SearchTelemetryRepository | None = None
+        self._search_dictionary_service: SearchDictionaryService | None = None
 
     def _initialize_repositories(self) -> None:
         if self.pool is None:
@@ -116,6 +120,7 @@ class Database:
         self._profile_repo = ProfileRepository(self.pool)
         self._consent_repo = ConsentRepository(self.pool)
         self._search_telemetry_repo = SearchTelemetryRepository(self.pool)
+        self._search_dictionary_service = SearchDictionaryService(self._event_queries)
 
     def _ensure_repositories(self) -> None:
         if self.pool is None:
@@ -185,6 +190,7 @@ class Database:
         self._profile_repo = None
         self._consent_repo = None
         self._search_telemetry_repo = None
+        self._search_dictionary_service = None
         logger.info("Database connection pool closed")
 
     def _get_mock_events(self) -> list[EventSummary]:
@@ -311,15 +317,99 @@ class Database:
         log_timing_always(logger=logger, label="db.events.total", start=total_start)
         return events
 
-    async def search_events(self, query: str, limit: int) -> list[EventSummary]:
+    async def search_events(
+        self,
+        query: str,
+        limit: int,
+        *,
+        time_intent: TimeIntent | None = None,
+        city: str | None = None,
+        timezone: str | None = None,
+    ) -> list[EventSummary]:
         """Search events by full-text search on search_blob."""
         if self._visual_test_mode:
             return []
 
         self._ensure_repositories()
         total_start = start_timer()
+
+        raw_query = query.strip() if query else ""
+        if not raw_query and not time_intent and not (city and city.strip()):
+            return []
+
+        # Lazy init for tests that bypass _initialize_repositories.
+        if self._search_dictionary_service is None:
+            event_queries = self._event_queries
+            if event_queries is None:
+                raise RuntimeError("EventQueryRepository not initialized")
+            self._search_dictionary_service = SearchDictionaryService(event_queries)
+
+        window_start = None
+        window_end = None
+        if time_intent:
+            window = compute_time_window(time_intent, timezone_name=timezone)
+            window_start = window.start_utc
+            window_end = window.end_utc
+
+        plan = None
+        if raw_query:
+            dictionary = await self._search_dictionary_service.get_dictionary()
+            plan = extract_search_plan(raw_query, dictionary) if not dictionary.is_empty() else None
+
+        normalized_city = city.strip().lower() if city and city.strip() else None
+        if normalized_city is None:
+            normalized_city = (
+                plan.filters.city.strip().lower() if plan and plan.filters.city else None
+            )
+        normalized_venue = (
+            plan.filters.venue.strip().lower() if plan and plan.filters.venue else None
+        )
+        normalized_event_type = (
+            plan.filters.event_type.strip().lower() if plan and plan.filters.event_type else None
+        )
+        genre_tags = None
+        if plan and plan.filters.genre_tags:
+            genre_tags = [g.strip().lower() for g in plan.filters.genre_tags if g.strip()]
+            if not genre_tags:
+                genre_tags = None
+
+        has_window = window_start is not None and window_end is not None
+        has_structured_filters = bool(
+            normalized_city or normalized_venue or normalized_event_type or genre_tags or has_window
+        )
+
         rows_start = start_timer()
-        rows = await self._event_queries.fetch_search_rows(query, limit)  # type: ignore[union-attr]
+        residual_query = plan.residual_query.strip() if plan else raw_query
+        if residual_query:
+            rows = await self._event_queries.fetch_search_rows(  # type: ignore[union-attr]
+                residual_query,
+                limit,
+                city=normalized_city,
+                venue=normalized_venue,
+                event_type=normalized_event_type,
+                genre_tags=genre_tags,
+                window_start=window_start,
+                window_end=window_end,
+            )
+        elif has_structured_filters:
+            rows = await self._event_queries.fetch_event_rows(  # type: ignore[union-attr]
+                limit=limit,
+                offset=0,
+                city=normalized_city,
+                event_type=normalized_event_type,
+                venue=normalized_venue,
+                genre_tags=genre_tags,
+                window_start=window_start,
+                window_end=window_end,
+            )
+        else:
+            rows = await self._event_queries.fetch_search_rows(  # type: ignore[union-attr]
+                raw_query,
+                limit,
+                window_start=window_start,
+                window_end=window_end,
+            )
+
         log_timing(logger=logger, label="db.events.search_rows", start=rows_start)
 
         poster_ids = [str(row["poster_id"]) for row in rows]
@@ -339,7 +429,7 @@ class Database:
             if event:
                 events.append(event)
 
-        logger.info("🔎 Search returned %s events for query '%s'", len(events), query)
+        logger.info("🔎 Search returned %s events for query '%s'", len(events), raw_query)
         log_timing_always(logger=logger, label="db.events.search.total", start=total_start)
         return events
 

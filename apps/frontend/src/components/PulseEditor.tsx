@@ -65,6 +65,7 @@ function PulseEditor(props: PulseEditorProps) {
 
   const handleKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
+      if (saveStatus() === 'saving') return;
       props.onClose();
     }
     if ((e.metaKey || e.ctrlKey) && e.key === 's') {
@@ -118,8 +119,13 @@ function PulseEditor(props: PulseEditorProps) {
           <button
             type="button"
             class="close-btn"
-            onClick={props.onClose}
+            onClick={() => {
+              if (saveStatus() === 'saving') return;
+              props.onClose();
+            }}
             aria-label="Close"
+            disabled={saveStatus() === 'saving'}
+            aria-disabled={saveStatus() === 'saving'}
           />
         </div>
       </div>

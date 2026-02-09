@@ -458,8 +458,9 @@ async def test_delete_poster_raises_when_delete_fails() -> None:
     metadata = {
         "uploaded_by": USER_EMAIL,
         "status": STATUS_COMPILED,
-        "file_path": None,
+        "file_path": FILE_PATH,
     }
+    storage_backend = MagicMock()
 
     with (
         patch(
@@ -470,11 +471,13 @@ async def test_delete_poster_raises_when_delete_fails() -> None:
             "apps.frontend.api.edit_routes.db.delete_poster",
             new=AsyncMock(return_value=False),
         ),
+        patch("apps.ingestion.core.storage.get_storage_backend", return_value=storage_backend),
     ):
         with pytest.raises(HTTPException) as exc_info:
             await delete_poster(poster_uuid, user_email=USER_EMAIL)
 
     assert exc_info.value.status_code == 404
+    storage_backend.delete_file.assert_not_called()
 
 
 @pytest.mark.asyncio

@@ -4,12 +4,13 @@ import { createEventSlug, getEventAccentColor, formatEventType } from '@/utils/e
 import { isActivationKey, isInteractiveElement } from '@/utils/keyboard';
 import { formatPriceSummary } from '@/utils/pricing';
 import PosterImage from '@/components/PosterImage';
+import type { ExpansionOpenOptions } from '@/types/expansion';
 
 interface PosterCardProps {
   event: EventSummary;
-  onClick?: (event: EventSummary) => void;
+  onClick?: (event: EventSummary, options?: ExpansionOpenOptions) => void;
   onHover?: (event: EventSummary) => void;
-  suppressViewTransition?: boolean;
+  hidden?: boolean;
 }
 
 function getFirstGenre(event: EventSummary): string | null {
@@ -27,10 +28,6 @@ function PosterCard(props: PosterCardProps) {
   const genreTag = createMemo(() => getFirstGenre(props.event));
   const priceDisplay = createMemo(() => formatPriceSummary(props.event.pricing));
 
-  const handleCardClick = () => {
-    props.onClick?.(props.event);
-  };
-
   const handlePrefetch = () => {
     props.onHover?.(props.event);
   };
@@ -39,14 +36,15 @@ function PosterCard(props: PosterCardProps) {
     if (!isActivationKey(e)) return;
     if (isInteractiveElement(e.target as HTMLElement | null)) return;
     e.preventDefault();
-    props.onClick?.(props.event);
+    props.onClick?.(props.event, { anchorEl: e.currentTarget as HTMLElement });
   };
 
   return (
     <article
       class="poster-card"
+      classList={{ 'poster-card--hidden': !!props.hidden }}
       style={{ '--accent-color': accentColor() }}
-      onClick={handleCardClick}
+      onClick={(e) => props.onClick?.(props.event, { anchorEl: e.currentTarget as HTMLElement })}
       onKeyDown={handleKeyDown}
       onPointerEnter={handlePrefetch}
       onFocus={handlePrefetch}
@@ -62,11 +60,6 @@ function PosterCard(props: PosterCardProps) {
         dateBadgeSize="sm"
         showLikeButton
         showCityBadge={false}
-        viewTransitionName={
-          props.suppressViewTransition
-            ? undefined
-            : `poster-${props.event.poster_id}`
-        }
       />
 
       <div class="poster-card-footer">

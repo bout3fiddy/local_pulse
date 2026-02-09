@@ -4,10 +4,20 @@
 
 - Local Pulse is an event poster ingestion/analysis platform; core services live in `apps/ingestion`, `apps/model_service`, `apps/enrichment`, and the user-facing app in `apps/frontend`.
 - Release flow (`infra/scripts/release.sh`) runs Terraform, preflight, then deploys model-service → enrichment → ingestion → frontend (admin optional) and each deploy script builds + pushes images before `gcloud run deploy`; only model-service uses buildx registry cache today.
+- `infra/scripts/staging_release.sh` auto-detects changed services; with default Cloud Build + Terraform enabled it builds `base,frontend,ingestion,enrichment,model` even if only one service changed, writes `infra/environments/staging/service_images.auto.tfvars.json`, and records a summary at `infra/generated/staging/staging-release-latest.json`.
 - Cloud Build image builds use `infra/scripts/cloudbuild_build.sh` + `infra/deploy/cloudbuild.yaml` and require explicit `_PROJECT_ID` / `_REGION` substitutions (fail-fast; no prod defaults).
+- Supabase remote migrations may run with a `search_path` that does not include `extensions`; when creating trigram GIN indexes, use schema-qualified operator classes like `extensions.gin_trgm_ops` (otherwise `gin_trgm_ops` may fail even after `CREATE EXTENSION pg_trgm SCHEMA extensions`).
 - Model service dependencies are also declared in `apps/model_service/requirements.txt` (separate from `pyproject.toml` / `uv.lock`).
 - Model service runtime imports `apps/shared` settings/fastapi_app/image_validator/database, so its dependency set spans FastAPI/Pydantic settings, dotenv + GCP Secret Manager, asyncpg/pgvector, Sentry, and Pillow/numpy/torch/torchvision.
 - README documents the pipeline flow (ingestion -> model_service -> enrichment -> frontend) and that the frontend pairs a FastAPI JSON API with a SolidJS SPA.
+- SPA search endpoint is `POST /api/events/search` (`apps/frontend/api/event_routes.py`) and uses hybrid Postgres search: language-agnostic FTS on `posters.search_tsv_simple_unaccent` (config `TEXT_SEARCH_CONFIG` in `apps/frontend/constants.py`) plus `pg_trgm` trigram fallback for forgiving prefix/typo matching (SQL in `apps/frontend/repositories/event_query_repository.py`).
+- Search intent extraction uses a language-agnostic `SearchPlan` derived from DB dictionaries (cities/venues/event_type/genres): see `apps/frontend/services/search_dictionary_service.py` + `apps/frontend/services/search_plan_service.py` (wired in `apps/frontend/database.py:search_events`).
+- SPA search endpoint also accepts structured quick filters: `time_intent` (`today|weekend`) + `timezone` (IANA) and an optional `city` filter (wired in `apps/frontend/database.py:search_events`).
+- SPA search UX lives in `apps/frontend/src/pages/Landing.tsx` + `apps/frontend/src/pages/landing/useLandingSearch.ts`; results-page search bar is `apps/frontend/src/components/SearchResultsSearchBar.tsx` and quick-filter chips are `apps/frontend/src/components/SearchIntentChips.tsx` (styles in `apps/frontend/src/styles/design-system/components/_search-intent-chips.css`). `SearchModal` is `apps/frontend/src/components/SearchModal.tsx` (styles in `apps/frontend/src/styles/design-system/components/_search-modal.css`).
+- Pulse Script embeds (Spotify/SoundCloud) are rendered as deferred placeholders and activated on visibility/click in `apps/frontend/src/components/PulseScriptRenderer.tsx`; Spotify auto-activation is capped to 1 iframe per renderer to avoid multiple slow third-party loads competing during expansion.
+- Supabase search indexes include stored tsvectors generated from `search_blob->>'full_text'` (`posters.search_tsv` (english), `posters.search_tsv_simple` (simple), and `posters.search_tsv_simple_unaccent` (simple+unaccent)) plus GIN indexes. Typo tolerance uses `pg_trgm` trigram indexes on title/city/venue (both raw and unaccented) (`supabase/migrations/20260105143000_add_search_tsvector_and_indexes.sql`, `supabase/migrations/20260208200000_add_search_simple_and_trgm.sql`, `supabase/migrations/20260208203500_add_unaccent_search.sql`).
+- Poster grid pagination is implemented in `apps/frontend/src/components/PosterGrid.tsx`: it paginates only when results would require a 4th row (rows-per-page defaults to 3, computed as `columns * rows`), with a dev-only `?debugPosterRows=<n>` override to force fewer rows for local visual QA.
+- `Button` (`apps/frontend/src/components/ui/Button.tsx`) supports `size="icon-sm"` for compact square icon buttons (32px), used by pagination controls.
 - All observed issues from coding agent are located at docs/observed-coding-agent-issues.md. Use that doc to avoid repeating behaviours and issues.
 - Stage 0 input assembly runs through the pi-agent toolchain (runtime tools + CLI) rather than a deterministic service.
 - PI runtime defaults are set in `apps/agent/settings.py` (Python) and `apps/agent/runtime/src/runner.ts` (Node); update `PI_MODEL`/`PI_THINKING_LEVEL` via env, or change these defaults and rebuild `apps/agent/runtime` (`bun run build`).
@@ -27,6 +37,7 @@
 - IMPORTANT: Before recommending architectural changes, review the current architecture and constraints; keep guidance aligned with the intended flow.
 - IMPORTANT: Respect explicit scope/tone constraints (`spec-only`, `investigation-only`, “lighter review”); avoid implementation steps or overly strict critique when told not to.
 - IMPORTANT: DO NOT RUN uv run prek run --all-files when it isn't necessary.
+- IMPORTANT: Avoid `forceMount` on Kobalte `Dialog` (`ModalShell`) unless you also ensure it unmounts on close; otherwise `DismissableLayer` can leave `body { pointer-events: none }` stuck after the modal closes (bricks the page).
 
 ## Pipeline tooling map (static)
 
@@ -171,12 +182,14 @@ Key behaviors:
 
 - The repo pins Python 3.14 via `.python-version` so `uv run` defaults to 3.14.
 - Deploy Dockerfiles and deploy scripts currently target Python 3.11 base images (including `base:python-3.11` and model_service), and `scripts/local/start.sh` probes python3.14/3.12/3.11/3.10.
+- GitHub Actions CI runs Python 3.11 for `lint-python`/`test-python` (see `.github/workflows/test.yml`); avoid relying on 3.14-only behavior.
 - Local model service default is `http://localhost:8082` (`scripts/local/start.sh` exports `MODEL_SERVICE_URL`; embedding service logs when missing).
 - `scripts/local/start.sh` prefers the `.python-version` value when present; otherwise it selects the first available Python in its probe list (python3.14, then 3.12/3.11/3.10) and sets `UV_PYTHON`.
 
 ## Frontend tests
 
 - Frontend app lives in `apps/frontend`; run Vitest via `cd apps/frontend && bun run test:coverage`.
+- If the SPA seems “stuck” on old code during local dev, check for a stale service worker/cache; dev bootstrap best-effort unregisters SW + clears Cache Storage in `apps/frontend/src/index.tsx`.
 
 ## Repo-wide tests
 
@@ -192,11 +205,13 @@ Key behaviors:
 ## Deploy layout
 
 - Deploy docs: `infra/README.md` and `infra/docs/`.
-- Terraform: `./infra/scripts/tf.sh <prod|staging> init|plan|apply` (and `destroy` to tear down ephemeral staging).
+- Terraform: `./infra/scripts/tf.sh <prod|staging> init|plan|apply`.
+- `infra/scripts/tf.sh` prefers OpenTofu (`tofu`) when available; otherwise uses `terraform` (or Dockerized Terraform if neither is installed).
 - Release (canonical): `./infra/scripts/release.sh --environment <prod|staging>`.
 - Staging release (default, shared prod DB): `./infra/scripts/staging_release.sh --image-tag "$(git rev-parse --short HEAD)"`.
 - Optional: preview-branch staging (isolated Supabase branch): `./infra/scripts/staging_preview_release.sh --image-tag "$(git rev-parse --short HEAD)"` (details in `infra/docs/release.md`).
-- Promote to prod + tear down staging: `./infra/scripts/promote_preview_release.sh`.
+- Promote to prod (staging suspended by default): `./infra/scripts/promote_preview_release.sh` (pass `--keep-staging-running` to keep staging up).
+- Suspend staging services (keep LB/static IP for stable DNS): `./infra/scripts/staging_suspend.sh`.
 - Runtime config discovery (bootstrap tfvars): `./infra/scripts/export_runtime_config.sh --environment <env>`.
 - Per-service deploy scripts: `infra/deploy/scripts/*.sh` (targeted deploys/hotfixes).
 

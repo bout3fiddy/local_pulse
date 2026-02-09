@@ -41,7 +41,7 @@ infra/
     release.sh                 # Terraform + deploy orchestration
     staging_release.sh         # Staging deploy against shared prod DB secrets
     staging_preview_release.sh # Supabase preview branch + staging deploy flow
-    promote_preview_release.sh # Promote to prod + teardown staging preview
+    promote_preview_release.sh # Promote to prod (suspends staging by default; pass --keep-staging-running to keep staging up)
   docs/
     *.md                       # Infra architecture/variables/release docs
     guides/                    # Operator runbooks and checklists
@@ -50,7 +50,7 @@ infra/
 
 ## Prerequisites
 
-- `terraform >= 1.7`
+- `opentofu` (preferred) or `terraform >= 1.7`
 - `gcloud` authenticated to the target project
 - A GCS bucket for Terraform state
 - Secret Manager secrets already created (Terraform grants access but does not create secret payloads)
@@ -69,7 +69,7 @@ infra/
 5. Read outputs:
    - `./infra/scripts/tf.sh <env> output`
 
-`infra/scripts/tf.sh` uses local `terraform` when installed, otherwise falls back to `hashicorp/terraform:1.7.5` via Docker.
+`infra/scripts/tf.sh` uses local `tofu` or `terraform` when installed, otherwise falls back to `hashicorp/terraform:1.7.5` via Docker.
 
 ## Variable discovery from live production/staging
 
@@ -161,7 +161,7 @@ For this repo, treat release as a two-step flow:
 ./infra/scripts/staging_release.sh --image-tag "$(git rev-parse --short HEAD)"
 ```
 
-2. After staging sign-off, promote to prod and tear staging down:
+2. After staging sign-off, promote to prod (staging is suspended by default to keep DNS stable):
 
 ```bash
 ./infra/scripts/promote_preview_release.sh
@@ -170,7 +170,7 @@ For this repo, treat release as a two-step flow:
 `promote_preview_release.sh` will:
 - deploy the same image tag to prod (`--no-traffic --promote-latest`),
 - reuse the same image tag (no rebuild) for prod,
-- destroy staging Terraform resources,
+- suspend staging Cloud Run services by default (keeps LB/static IP; pass `--keep-staging-running` to keep staging up),
 - delete the Supabase preview branch,
 - remove generated staging override artifacts.
 

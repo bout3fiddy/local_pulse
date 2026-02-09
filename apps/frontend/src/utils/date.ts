@@ -6,6 +6,7 @@ export interface FormattedDate {
 export interface DateBadgeData {
   isTba: boolean;
   isMultiDate: boolean;
+  isSameMonthRange: boolean;
   dates: FormattedDate[];
 }
 
@@ -59,6 +60,7 @@ export function getDateBadgeData(
       return {
         isTba: false,
         isMultiDate: true,
+        isSameMonthRange: first.month === last.month,
         dates: [first, last],
       };
     }
@@ -69,6 +71,7 @@ export function getDateBadgeData(
     return {
       isTba: false,
       isMultiDate: false,
+      isSameMonthRange: false,
       dates: [date],
     };
   }
@@ -76,6 +79,7 @@ export function getDateBadgeData(
   return {
     isTba: true,
     isMultiDate: false,
+    isSameMonthRange: false,
     dates: [],
   };
 }

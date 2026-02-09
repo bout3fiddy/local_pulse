@@ -68,6 +68,15 @@
     color: var(--color-fg-tertiary);
   }
 
+  .search-modal-input::-webkit-search-decoration,
+  .search-modal-input::-webkit-search-cancel-button,
+  .search-modal-input::-webkit-search-results-button,
+  .search-modal-input::-webkit-search-results-decoration {
+    -webkit-appearance: none;
+    appearance: none;
+    display: none;
+  }
+
   .search-modal-input:focus-visible {
     outline: none;
     border-color: var(--color-input-border-focus);
@@ -145,6 +154,12 @@
   .search-modal-close-icon {
     width: 1.15rem;
     height: 1.15rem;
+  }
+
+  .search-modal-intents {
+    margin-top: 1rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--color-border);
   }
 
   @media (max-width: 640px) {

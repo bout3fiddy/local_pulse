@@ -1,6 +1,7 @@
 import { Show } from 'solid-js';
 import type { Component } from 'solid-js';
 import type { EventSummary } from '@/types/event';
+import type { ExpansionOpenOptions } from '@/types/expansion';
 import PosterGrid, { EmptyState, ErrorState } from '@/components/PosterGrid';
 import { PosterCarousel } from '@/components/PosterCarousel';
 import { useMobile } from '@/hooks/useMobile';
@@ -9,7 +10,7 @@ interface EventGalleryProps {
   events: EventSummary[];
   loading?: boolean;
   skeletonCount?: number;
-  onEventClick?: (event: EventSummary) => void;
+  onEventClick?: (event: EventSummary, options?: ExpansionOpenOptions) => void;
   onEventHover?: (event: EventSummary) => void;
   errorMessage?: string | null;
   onRetry?: () => void;

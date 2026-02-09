@@ -1,7 +1,7 @@
 import { createSignal, createMemo, For, Show } from 'solid-js';
 import { BaseModal } from '@/components/ui';
 import type { EventSummary } from '@/types/event';
-import { createEventSlug } from '@/utils/event';
+import { buildEventShareUrl, createEventSlug } from '@/utils/event';
 import { showSuccess, showError } from '@/stores/toast';
 import { submitCopyLinkTelemetry, submitShareClickedTelemetry } from '@/lib/telemetry';
 
@@ -31,8 +31,15 @@ function ShareModal(props: ShareModalProps) {
 
   const shareUrl = createMemo(() => {
     const slug = createEventSlug(props.event);
-    return `${window.location.origin}/#${slug}`;
+    return buildEventShareUrl(slug);
   });
+
+  const openExternal = (url: string) => {
+    const opened = window.open(url, '_blank');
+    if (opened === null) {
+      window.location.href = url;
+    }
+  };
 
   const handleCopyLink = async () => {
     try {
@@ -61,7 +68,7 @@ function ShareModal(props: ShareModalProps) {
       label: 'WhatsApp',
       icon: '/icons/social/whatsapp.svg',
       action: (url, title) => {
-        window.open(`https://wa.me/?text=${encodeURIComponent(`${title}\n${url}`)}`, '_blank');
+        openExternal(`https://wa.me/?text=${encodeURIComponent(`${title}\n${url}`)}`);
       },
     },
     {
@@ -69,7 +76,9 @@ function ShareModal(props: ShareModalProps) {
       label: 'Telegram',
       icon: '/icons/social/telegram.svg',
       action: (url, title) => {
-        window.open(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(title)}`, '_blank');
+        openExternal(
+          `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(title)}`
+        );
       },
     },
     {
@@ -77,7 +86,9 @@ function ShareModal(props: ShareModalProps) {
       label: 'X',
       icon: '/icons/social/x-twitter.svg',
       action: (url, title) => {
-        window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(title)}&url=${encodeURIComponent(url)}`, '_blank');
+        openExternal(
+          `https://twitter.com/intent/tweet?text=${encodeURIComponent(title)}&url=${encodeURIComponent(url)}`
+        );
       },
     },
     {
@@ -85,7 +96,7 @@ function ShareModal(props: ShareModalProps) {
       label: 'Facebook',
       icon: '/icons/social/facebook.svg',
       action: (url) => {
-        window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`, '_blank');
+        openExternal(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`);
       },
     },
     {

@@ -1,4 +1,5 @@
 import { createSignal, type Component } from 'solid-js';
+import { SEARCH_PLACEHOLDER } from './searchConstants';
 
 interface LandingHeroProps {
   onExplore: (query: string) => void;
@@ -50,7 +51,7 @@ const LandingHero: Component<LandingHeroProps> = (props) => {
             <input
               type="search"
               class="hero-search-input"
-              placeholder="Search by vibe, venue, or neighborhood"
+              placeholder={SEARCH_PLACEHOLDER}
               value={query()}
               onInput={(e) => setQuery(e.currentTarget.value)}
               onKeyDown={handleKeyDown}

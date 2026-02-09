@@ -130,6 +130,21 @@ async def test_search_spa_events_handles_errors(monkeypatch: pytest.MonkeyPatch)
     assert exc_info.value.detail == "Failed to search events"
 
 
+def test_search_events_request_rejects_short_query_without_filters() -> None:
+    with pytest.raises(ValidationError):
+        event_routes.SearchEventsRequest(query="a", limit=2)
+
+
+def test_search_events_request_clamps_short_query_when_filters_present() -> None:
+    request = event_routes.SearchEventsRequest(query="a", city="Amsterdam", limit=2)
+    assert request.query == ""
+
+
+def test_search_events_request_rejects_timezone_without_time_intent() -> None:
+    with pytest.raises(ValidationError):
+        event_routes.SearchEventsRequest(timezone="America/New_York")
+
+
 @pytest.mark.asyncio
 async def test_record_product_telemetry_sanitizes_when_anonymous(monkeypatch: pytest.MonkeyPatch) -> None:
     recorded: dict[str, dict] = {}

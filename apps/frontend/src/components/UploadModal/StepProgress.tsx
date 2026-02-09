@@ -7,7 +7,12 @@ import { deleteDraft } from '@/lib/api/drafts';
 import { dispatchPosterPublished } from '@/utils/posterEvents';
 import { submitUploadCompletedTelemetry, submitUploadStartedTelemetry } from '@/lib/telemetry';
 import { buildUploadFormData, resolveUploadMedia } from './uploadHelpers';
-import { fetchPosterStatus, uploadIngestionMedia, type IngestionUploadResponse } from '@/lib/api';
+import {
+  ApiError,
+  fetchPosterStatus,
+  uploadIngestionMedia,
+  type IngestionUploadResponse,
+} from '@/lib/api';
 
 interface StepProgressProps extends StepProps {
   draftId: string | null;
@@ -19,6 +24,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   'No media to upload': 'No media selected. Please go back and select a file',
   'Failed to fetch': 'Network error. Please check your connection and try again',
   NetworkError: 'Network error. Please check your connection and try again',
+  'Request timeout': 'Upload is taking longer than expected. Please try again shortly.',
   '401': 'Your session has expired. Please sign in again',
   '403': 'You do not have permission to upload posters',
   '413': 'Image is too large. Please use a smaller image (max 20MB)',
@@ -59,15 +65,21 @@ function StepProgress(props: StepProgressProps) {
   let pollTimeout: ReturnType<typeof setTimeout> | null = null;
   let pollStartTime: number | null = null;
   let pollingActive = true;
+  let uploadController: AbortController | null = null;
 
   onMount(async () => {
-    await uploadPoster();
+    uploadController = new AbortController();
+    await uploadPoster(uploadController.signal);
   });
 
   onCleanup(() => {
     pollingActive = false;
     if (pollTimeout) {
       clearTimeout(pollTimeout);
+    }
+    if (uploadController) {
+      uploadController.abort();
+      uploadController = null;
     }
   });
 
@@ -161,7 +173,7 @@ function StepProgress(props: StepProgressProps) {
     scheduleNextPoll(posterId, token);
   };
 
-  const uploadPoster = async () => {
+  const uploadPoster = async (signal?: AbortSignal) => {
     const token = getAccessToken();
     if (!token) {
       props.onUpdate({ error: 'Not authenticated', uploading: false });
@@ -182,7 +194,7 @@ function StepProgress(props: StepProgressProps) {
 
       let result: IngestionUploadResponse;
       try {
-        result = await uploadIngestionMedia(formData, token);
+        result = await uploadIngestionMedia(formData, token, { signal });
       } finally {
         props.onUpdate({ progress: 40 });
       }
@@ -194,6 +206,9 @@ function StepProgress(props: StepProgressProps) {
       // Start polling for enrichment completion
       startPolling(result.poster_id, token);
     } catch (err) {
+      if (err instanceof ApiError && err.status === 499) {
+        return;
+      }
       const rawError = err instanceof Error ? err.message : 'Upload failed';
       props.onUpdate({
         error: getFriendlyError(rawError),

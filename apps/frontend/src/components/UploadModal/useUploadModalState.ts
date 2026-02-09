@@ -15,17 +15,18 @@ import {
   deleteDraftMedia,
 } from '@/lib/api/drafts';
 import { deleteUserPoster, type UserPoster } from '@/lib/api/events';
-import { uploadIngestionMedia } from '@/lib/api';
+import { ApiError, uploadIngestionMedia } from '@/lib/api';
 import {
   clearPosterDeleted,
   getDeletedPosterIds,
   markPosterDeleted,
 } from '@/lib/cache/optimisticActions';
-import { fetchEventDetailCached } from '@/lib/cache/eventDetails';
+import { fetchEventDetailCached, invalidateEventDetailsByEntity } from '@/lib/cache/eventDetails';
+import { clearEventListCache } from '@/lib/cache/eventList';
 import type { EventSummary } from '@/types/event';
 import { useMobile } from '@/hooks/useMobile';
 import { revokeObjectUrl } from '@/utils/objectUrl';
-import { dispatchPosterPublished } from '@/utils/posterEvents';
+import { dispatchPosterDeleted, dispatchPosterPublished } from '@/utils/posterEvents';
 import {
   closeEventHash,
   createEventSummaryFromDetail,
@@ -322,10 +323,13 @@ function usePublishedPostersState(options: PublishedPostersStateOptions) {
       setOptimisticDeletedPosters((prev) => (prev.includes(posterId) ? prev : [...prev, posterId]));
       markPosterDeleted(userKey, posterId);
       await deleteUserPoster(posterId, token);
+      invalidateEventDetailsByEntity('poster', posterId);
+      clearEventListCache();
       await options.refetchPublishedPosters();
       clearPosterDeleted(userKey, posterId);
       setOptimisticDeletedPosters(getDeletedPosterIds(userKey));
       showSuccess('Poster deleted');
+      dispatchPosterDeleted(posterId);
     } catch (err) {
       clearPosterDeleted(userKey, posterId);
       setOptimisticDeletedPosters((prev) => prev.filter((id) => id !== posterId));
@@ -605,6 +609,14 @@ function useUploadProcessActions(options: UploadProcessActionsOptions) {
       await uploadIngestionMedia(formData, token);
       options.refetchDrafts();
     } catch (err) {
+      if (err instanceof ApiError && err.status === 499) {
+        return;
+      }
+      if (err instanceof ApiError && err.status === 408) {
+        showInfo('Upload is taking longer than expected. We’ll keep processing in the background.');
+        options.refetchDrafts();
+        return;
+      }
       const message = err instanceof Error ? err.message : 'Background upload failed';
       showError(message);
       try {

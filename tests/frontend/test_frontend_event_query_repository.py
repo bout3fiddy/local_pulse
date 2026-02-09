@@ -10,6 +10,7 @@ from apps.frontend.constants import (
     MAX_ENTITIES_PER_EVENT,
     MAX_FILTER_POSTERS,
     TEXT_SEARCH_CONFIG,
+    TRGM_SIMILARITY_LIMIT,
 )
 from apps.frontend.repositories.event_query_repository import EventQueryRepository
 
@@ -66,6 +67,8 @@ async def test_fetch_event_rows_passes_filters(repo: EventQueryRepository, conn:
         "paradiso",
         "concert",
         ["rock"],
+        None,
+        None,
         5,
         10,
     )
@@ -74,12 +77,27 @@ async def test_fetch_event_rows_passes_filters(repo: EventQueryRepository, conn:
 @pytest.mark.asyncio
 async def test_fetch_search_rows_passes_query(repo: EventQueryRepository, conn: AsyncMock) -> None:
     conn.fetch = AsyncMock(return_value=[])
+    conn.execute = AsyncMock(return_value=None)
+
+    @asynccontextmanager
+    async def _transaction():
+        yield None
+
+    # asyncpg's `Connection.transaction()` returns an async context manager.
+    conn.transaction = _transaction  # type: ignore[assignment]
 
     await repo.fetch_search_rows("jazz", 3)
 
+    execute_args = conn.execute.await_args.args
+    assert "set_config" in execute_args[0]
+    assert "pg_trgm.similarity_threshold" in execute_args[0]
+    assert execute_args[1] == str(TRGM_SIMILARITY_LIMIT)
+
     args = conn.fetch.await_args.args
-    assert "search_tsv" in args[0]
-    assert args[1:] == (TEXT_SEARCH_CONFIG, "jazz", 3)
+    assert "search_tsv_simple_unaccent" in args[0]
+    assert "immutable_unaccent" in args[0]
+    assert "similarity(" in args[0]
+    assert args[1:] == (TEXT_SEARCH_CONFIG, "jazz", 3, None, None, None, None, None, None)
 
 
 @pytest.mark.asyncio

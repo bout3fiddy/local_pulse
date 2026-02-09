@@ -71,6 +71,7 @@ vi.mock('@/lib/telemetry', () => ({
 
 vi.mock('@/utils/event', () => ({
   createEventSlug: (event: EventSummary) => `${event.poster_id}-${event.title.toLowerCase().replace(/\s+/g, '-')}`,
+  buildEventShareUrl: (slug: string) => `https://example.com/?event=${encodeURIComponent(slug)}`,
 }));
 
 const mockEvent: EventSummary = {

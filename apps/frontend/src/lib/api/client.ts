@@ -22,6 +22,7 @@ interface RequestOptions {
   timeout?: number;
   params?: Record<string, string>;
   cache?: RequestCache;
+  signal?: AbortSignal;
 }
 
 function buildUrl(endpoint: string, params?: Record<string, string>): string {
@@ -70,6 +71,7 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
     timeout = DEFAULT_TIMEOUT_MS,
     params,
     cache,
+    signal,
   } = options;
 
   const url = buildUrl(endpoint, params);
@@ -92,7 +94,29 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
   }
 
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeout);
+  let didTimeout = false;
+  let abortListener: (() => void) | null = null;
+
+  const timeoutId = setTimeout(() => {
+    didTimeout = true;
+    controller.abort();
+  }, timeout);
+
+  if (signal) {
+    if (signal.aborted) {
+      controller.abort();
+    } else {
+      abortListener = () => controller.abort();
+      signal.addEventListener('abort', abortListener, { once: true });
+    }
+  }
+
+  const cleanup = () => {
+    clearTimeout(timeoutId);
+    if (signal && abortListener) {
+      signal.removeEventListener('abort', abortListener);
+    }
+  };
 
   const requestPromise = (async () => {
     try {
@@ -104,8 +128,6 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
         signal: controller.signal,
         cache,
       });
-
-      clearTimeout(timeoutId);
 
       if (!response.ok) {
         const text = await response.text();
@@ -125,17 +147,20 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
 
       return await handleResponse<T>(response);
     } catch (error) {
-      clearTimeout(timeoutId);
-
       if (error instanceof ApiError) {
         throw error;
       }
 
       if (error instanceof DOMException && error.name === 'AbortError') {
-        throw new ApiError('Request timeout', 408);
+        if (didTimeout) {
+          throw new ApiError('Request timeout', 408);
+        }
+        throw new ApiError('Request aborted', 499);
       }
 
       throw new ApiError(error instanceof Error ? error.message : 'Unknown error', 0);
+    } finally {
+      cleanup();
     }
   })();
 

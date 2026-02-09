@@ -1,4 +1,4 @@
-import { batch, createResource, Show, createMemo, onMount, onCleanup, createEffect, lazy, Suspense, createSignal } from 'solid-js';
+import { batch, createResource, Show, createMemo, onMount, onCleanup, createEffect, createSignal } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import { fetchEvents } from '@/lib/api';
 import type { EventSummary, EventsResponse } from '@/types/event';
@@ -9,13 +9,13 @@ import ConsentModal from '@/components/ConsentModal';
 import ConsentBanner from '@/components/ConsentBanner';
 import OnboardingModal from '@/components/OnboardingModal';
 import SearchModal from '@/components/SearchModal';
+import EventExpansion from '@/components/EventExpansion';
 import { Footer, Header } from '@/components/layout';
 import { getAccessToken, useAuth } from '@/stores/auth';
 import { clearLikeStates, ensureLikeStates, getLikeState, mergeLikeStates } from '@/stores/likes';
 import type { LikeState } from '@/stores/likes';
-import { onPosterPublished, onPosterLiked, onPosterUnliked } from '@/utils/posterEvents';
+import { onPosterDeleted, onPosterLiked, onPosterPublished, onPosterUnliked } from '@/utils/posterEvents';
 import { readEventListCache, writeEventListCache } from '@/lib/cache/eventList';
-import { Spinner } from '@/components/ui';
 import { useReadyDrafts } from '@/hooks/useReadyDrafts';
 import LandingEventsSection from './landing/LandingEventsSection';
 import LandingHero from './landing/LandingHero';
@@ -40,8 +40,7 @@ const EVENT_EXPANSION_PREFETCH_FALLBACK_DELAY_MS = 0;
 const FEATURED_EVENTS_COUNT = 10;
 const MAX_EVENT_TYPE_TABS = 4;
 
-const loadEventExpansion = () => import('@/components/EventExpansion');
-const EventExpansion = lazy(loadEventExpansion);
+const loadEventExpansion = () => Promise.resolve();
 
 function buildEventTypeTabs(events: EventsResponse['events'], limit: number): EventTypeTab[] {
   const counts = new Map<string, number>();
@@ -121,10 +120,31 @@ function Landing() {
 
   const search = useLandingSearch({
     consent: consent.consentPreferences,
+    cityOptions: () => profile()?.cities ?? [],
   });
 
-  const { expandedEvent, handleEventClick, handleCloseExpansion } = useEventExpansion(events);
+  const {
+    expandedEvent,
+    expansionAnchor,
+    closing: expansionClosing,
+    handleEventClick,
+    handleCloseExpansion,
+    finishCloseExpansion,
+  } = useEventExpansion(events, {
+    loadExpansionChunk: loadEventExpansion,
+  });
+  const [scrollToHeroAfterExpansionClose, setScrollToHeroAfterExpansionClose] =
+    createSignal(false);
   const activePosterId = createMemo(() => expandedEvent()?.poster_id ?? null);
+  const [lastExpandedEvent, setLastExpandedEvent] = createSignal<EventSummary | null>(null);
+  const expansionEvent = createMemo(() => expandedEvent() ?? lastExpandedEvent());
+
+  createEffect(() => {
+    const current = expandedEvent();
+    if (current) {
+      setLastExpandedEvent(current);
+    }
+  });
 
   useEventPrefetch({
     events,
@@ -174,6 +194,15 @@ function Landing() {
       refetch();
     });
 
+    const cleanupPosterDeleteListener = onPosterDeleted(() => {
+      // Same rationale as publish: avoid background flicker while modal is open.
+      if (publishFlow.showUploadModal()) {
+        pendingRefetch = true;
+        return;
+      }
+      refetch();
+    });
+
     const cleanupLikeListener = onPosterLiked(({ posterId }) => {
       batch(() => {
         setSessionLikedIds((prev) => new Set([...prev, posterId]));
@@ -198,6 +227,7 @@ function Landing() {
 
     onCleanup(() => {
       cleanupPosterListener();
+      cleanupPosterDeleteListener();
       cleanupLikeListener();
       cleanupUnlikeListener();
     });
@@ -233,6 +263,32 @@ function Landing() {
     }
   };
   const handlePublishClick = publishFlow.handlePublishClick;
+
+  const handleLogoClick = () => {
+    // Clicking the logo should always return to the baseline landing experience
+    // (hero view, no search overlay/results, no expansion modal).
+    batch(() => {
+      search.setSearchFocus(false);
+      search.handleSearchClear();
+      if (expandedEvent()) {
+        setScrollToHeroAfterExpansionClose(true);
+        handleCloseExpansion();
+      }
+    });
+  };
+
+  const handleExpansionClosed = () => {
+    finishCloseExpansion();
+    if (!scrollToHeroAfterExpansionClose()) return;
+    setScrollToHeroAfterExpansionClose(false);
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      try {
+        window.scrollTo(0, 0);
+      } catch {
+        // Ignore environments (ex: JSDOM) where scrollTo is not implemented.
+      }
+    }
+  };
 
   const searchView = createMemo(() => search.searchActive() || search.searchFocus());
   const baselineEvents = createMemo(() => events());
@@ -275,7 +331,10 @@ function Landing() {
     return nonPastEvents();
   });
 
-  const handleTrackedEventClick = (event: EventSummary) => {
+  const handleTrackedEventClick = (
+    event: EventSummary,
+    options?: { source?: 'grid' | 'featured'; anchorEl?: HTMLElement | null }
+  ) => {
     if (search.searchActive()) {
       const query = trimmedQuery();
       if (query) {
@@ -295,7 +354,7 @@ function Landing() {
         }
       }
     }
-    handleEventClick(event);
+    handleEventClick(event, options);
   };
 
   const handleTabChange = (tab: FilterTab) => {
@@ -330,16 +389,32 @@ function Landing() {
     return search.searchLoading();
   });
 
+  const [searchWasEmpty, setSearchWasEmpty] = createSignal(false);
+
+  createEffect(() => {
+    // Avoid flashing the skeleton grid when re-running a search while already in an empty state.
+    // We only consider the search "empty" after a request has completed (not while loading).
+    if (!search.searchActive()) {
+      setSearchWasEmpty(false);
+      return;
+    }
+    if (search.searchLoading() || search.searchError()) return;
+    setSearchWasEmpty(visibleEvents().length === 0);
+  });
+
   const showEmptyState = createMemo(() => {
     if (!search.searchActive()) {
       if (baselineLoading() || baselineErrorMessage()) return false;
       return visibleEvents().length === 0;
     }
-    if (search.searchLoading() || search.searchError()) return false;
-    return visibleEvents().length === 0;
+    if (search.searchError()) return false;
+    const isEmpty = visibleEvents().length === 0;
+    if (!isEmpty) return false;
+    if (!search.searchLoading()) return true;
+    return searchWasEmpty();
   });
 
-  const trimmedQuery = createMemo(() => search.searchQuery().trim());
+  const trimmedQuery = createMemo(() => search.searchSubmittedQuery().trim());
   const visibleSearchCount = createMemo(() =>
     search.searchActive() ? visibleEvents().length : 0
   );
@@ -353,6 +428,7 @@ function Landing() {
       <Header
         searchActive={searchView()}
         onPublish={handlePublishClick}
+        onLogoClick={handleLogoClick}
         onPrivacySettings={consent.openConsentModal}
         readyDrafts={readyDrafts}
       />
@@ -360,6 +436,11 @@ function Landing() {
       <SearchModal
         open={search.searchFocus()}
         query={search.searchQuery()}
+        timeIntent={search.searchTimeIntent()}
+        onTimeIntentChange={search.handleSearchTimeIntentChange}
+        city={search.searchCity()}
+        cityOptions={search.searchCityOptions()}
+        onCityChange={search.handleSearchCityChange}
         onOpenChange={search.setSearchFocus}
         onInput={search.handleSearchInput}
         onClear={search.handleSearchClear}
@@ -380,6 +461,7 @@ function Landing() {
               details={featuredDetails()}
               onEventClick={handleTrackedEventClick}
               onEventHover={handleEventHover}
+              activePosterId={activePosterId()}
             />
           </Show>
         </Show>
@@ -395,11 +477,21 @@ function Landing() {
           searchLoading={search.searchLoading()}
           searchAnimating={search.searchAnimating()}
           searchQuery={trimmedQuery()}
+          searchInputValue={search.searchQuery()}
+          searchSubmitDisabled={!search.searchReady()}
+          onSearchInput={search.handleSearchInput}
+          onSearchSubmit={search.handleSearchSubmit}
           searchCount={visibleSearchCount()}
           onClearSearch={search.handleSearchClear}
+          searchTimeIntent={search.searchTimeIntent()}
+          onSearchTimeIntentChange={search.handleSearchTimeIntentChange}
+          searchCity={search.searchCity()}
+          searchCityOptions={search.searchCityOptions()}
+          onSearchCityChange={search.handleSearchCityChange}
           emptyMessage={search.searchActive() ? SEARCH_EMPTY_MESSAGE : undefined}
           skeletonCount={GRID_SKELETON_COUNT}
           onEventClick={handleTrackedEventClick}
+          // Poster grid/card clicks stage from the clicked card element.
           onRetry={search.searchActive() ? search.handleSearchRetry : refetch}
           onEventHover={handleEventHover}
           isAuthenticated={isAuthenticated()}
@@ -418,24 +510,15 @@ function Landing() {
         onOptOut={consent.optOut}
       />
 
-      <Show when={expandedEvent()}>
-        <Suspense
-          fallback={(
-            <>
-              <div class="modal-overlay" />
-              <div class="modal-container">
-                <div class="flex items-center justify-center w-full h-full">
-                  <Spinner size="md" />
-                </div>
-              </div>
-            </>
-          )}
-        >
-          <EventExpansion
-            event={expandedEvent()!}
-            onClose={handleCloseExpansion}
-          />
-        </Suspense>
+      <Show when={expansionEvent()}>
+        <EventExpansion
+          open={!!expandedEvent()}
+          event={expansionEvent()!}
+          onClose={handleCloseExpansion}
+          anchor={expansionAnchor()}
+          closing={expansionClosing()}
+          onClosed={handleExpansionClosed}
+        />
       </Show>
 
       <ConsentModal

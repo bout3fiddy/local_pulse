@@ -7,12 +7,35 @@
     z-index: var(--z-modal);
   }
 
+  /* Fullscreen event expansion should obscure the grid more than the default modal backdrop. */
+  .modal-overlay--expansion {
+    background: rgba(255, 250, 245, 0.92);
+    backdrop-filter: blur(10px);
+  }
+
   .modal-overlay[data-expanded] {
     animation: modal-overlay-in var(--duration-normal) var(--ease-smooth);
   }
 
   .modal-overlay[data-closed] {
     animation: modal-overlay-out var(--duration-fast) var(--ease-smooth);
+  }
+
+  /*
+    When a modal is force-mounted, Kobalte keeps the overlay/content in the DOM even while closed.
+    Ensure the closed state is invisible and non-interactive (otherwise it can "brick" the page).
+  */
+  .modal-overlay[data-force-mount][data-closed] {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* Expansion uses its own staging animation (clip-path), so don't double-animate. */
+  .modal-overlay--expansion[data-expanded],
+  .modal-overlay--expansion[data-closed],
+  .modal-content--fullscreen.expansion-shell[data-expanded],
+  .modal-content--fullscreen.expansion-shell[data-closed] {
+    animation: none;
   }
 
   .modal-overlay--dark {
@@ -28,6 +51,10 @@
     justify-content: center;
     padding: 1rem;
     z-index: var(--z-modal);
+  }
+
+  .modal-container[data-force-mount][data-closed] {
+    pointer-events: none;
   }
 
   .modal-container--fullscreen {
@@ -47,6 +74,11 @@
 
   .modal-content[data-closed] {
     animation: modal-content-out var(--duration-fast) var(--ease-smooth);
+  }
+
+  .modal-content[data-force-mount][data-closed] {
+    opacity: 0;
+    pointer-events: none;
   }
 
   .modal-content--fullscreen {
