@@ -90,6 +90,8 @@ class SearchEventsRequest(BaseModel):
             query = ""
         has_query = len(query) >= SEARCH_QUERY_MIN_LENGTH
         has_filters = bool(self.time_intent or (self.city and self.city.strip()))
+        if self.timezone and not self.time_intent:
+            raise ValueError("timezone is only supported when time_intent is provided")
         if not has_query and not has_filters:
             raise ValueError(
                 f"query must be at least {SEARCH_QUERY_MIN_LENGTH} characters unless filters are provided"

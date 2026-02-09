@@ -308,16 +308,6 @@ async def delete_poster(
             raise HTTPException(status_code=409, detail="Poster is not published yet")
 
         file_path = poster.get("file_path")
-        if file_path:
-            from apps.ingestion.core.storage import get_storage_backend
-
-            storage_backend = get_storage_backend()
-            deleted_file = storage_backend.delete_file(file_path)
-            if not deleted_file:
-                logger.warning(
-                    "Failed to delete poster file from storage for poster_id=%s",
-                    poster_id_str,
-                )
 
         # Best-effort delete of poster_media assets (multi-media uploads).
         try:
@@ -333,21 +323,40 @@ async def delete_poster(
         except Exception:
             media_rows = []
 
-        if media_rows:
-            from apps.ingestion.core.storage import get_storage_backend
-
-            storage_backend = get_storage_backend()
-            for row in media_rows:
-                storage_path = row.get("storage_path")
-                preview_path = row.get("preview_path")
-                if storage_path:
-                    storage_backend.delete_file(storage_path)
-                if preview_path:
-                    storage_backend.delete_file(preview_path)
-
         deleted = await db.delete_poster(poster_id_str)
         if not deleted:
             raise HTTPException(status_code=404, detail="Poster not found")
+
+        # Best-effort storage cleanup after DB delete to avoid breaking DB references if the
+        # transaction fails. If storage cleanup fails, we still return success since the DB
+        # delete already committed.
+        try:
+            if file_path or media_rows:
+                from apps.ingestion.core.storage import get_storage_backend
+
+                storage_backend = get_storage_backend()
+
+                if file_path:
+                    deleted_file = storage_backend.delete_file(file_path)
+                    if not deleted_file:
+                        logger.warning(
+                            "Failed to delete poster file from storage for poster_id=%s",
+                            poster_id_str,
+                        )
+
+                for row in media_rows:
+                    storage_path = row.get("storage_path")
+                    preview_path = row.get("preview_path")
+                    if storage_path:
+                        storage_backend.delete_file(storage_path)
+                    if preview_path:
+                        storage_backend.delete_file(preview_path)
+        except Exception:
+            logger.warning(
+                "Poster deleted in DB, but storage cleanup failed for poster_id=%s",
+                poster_id_str,
+                exc_info=True,
+            )
 
         return JSONResponse(content={"status": "success", "poster_id": poster_id_str})
     except HTTPException:

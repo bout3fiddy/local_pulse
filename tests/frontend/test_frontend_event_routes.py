@@ -140,6 +140,11 @@ def test_search_events_request_clamps_short_query_when_filters_present() -> None
     assert request.query == ""
 
 
+def test_search_events_request_rejects_timezone_without_time_intent() -> None:
+    with pytest.raises(ValidationError):
+        event_routes.SearchEventsRequest(timezone="America/New_York")
+
+
 @pytest.mark.asyncio
 async def test_record_product_telemetry_sanitizes_when_anonymous(monkeypatch: pytest.MonkeyPatch) -> None:
     recorded: dict[str, dict] = {}
