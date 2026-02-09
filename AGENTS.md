@@ -182,6 +182,7 @@ Key behaviors:
 
 - The repo pins Python 3.14 via `.python-version` so `uv run` defaults to 3.14.
 - Deploy Dockerfiles and deploy scripts currently target Python 3.11 base images (including `base:python-3.11` and model_service), and `scripts/local/start.sh` probes python3.14/3.12/3.11/3.10.
+- GitHub Actions CI runs Python 3.11 for `lint-python`/`test-python` (see `.github/workflows/test.yml`); avoid relying on 3.14-only behavior.
 - Local model service default is `http://localhost:8082` (`scripts/local/start.sh` exports `MODEL_SERVICE_URL`; embedding service logs when missing).
 - `scripts/local/start.sh` prefers the `.python-version` value when present; otherwise it selects the first available Python in its probe list (python3.14, then 3.12/3.11/3.10) and sets `UV_PYTHON`.
 
