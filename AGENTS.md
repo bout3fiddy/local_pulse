@@ -4,7 +4,9 @@
 
 - Local Pulse is an event poster ingestion/analysis platform; core services live in `apps/ingestion`, `apps/model_service`, `apps/enrichment`, and the user-facing app in `apps/frontend`.
 - Release flow (`infra/scripts/release.sh`) runs Terraform, preflight, then deploys model-service → enrichment → ingestion → frontend (admin optional) and each deploy script builds + pushes images before `gcloud run deploy`; only model-service uses buildx registry cache today.
+- `infra/scripts/staging_release.sh` auto-detects changed services; with default Cloud Build + Terraform enabled it builds `base,frontend,ingestion,enrichment,model` even if only one service changed, writes `infra/environments/staging/service_images.auto.tfvars.json`, and records a summary at `infra/generated/staging/staging-release-latest.json`.
 - Cloud Build image builds use `infra/scripts/cloudbuild_build.sh` + `infra/deploy/cloudbuild.yaml` and require explicit `_PROJECT_ID` / `_REGION` substitutions (fail-fast; no prod defaults).
+- Supabase remote migrations may run with a `search_path` that does not include `extensions`; when creating trigram GIN indexes, use schema-qualified operator classes like `extensions.gin_trgm_ops` (otherwise `gin_trgm_ops` may fail even after `CREATE EXTENSION pg_trgm SCHEMA extensions`).
 - Model service dependencies are also declared in `apps/model_service/requirements.txt` (separate from `pyproject.toml` / `uv.lock`).
 - Model service runtime imports `apps/shared` settings/fastapi_app/image_validator/database, so its dependency set spans FastAPI/Pydantic settings, dotenv + GCP Secret Manager, asyncpg/pgvector, Sentry, and Pillow/numpy/torch/torchvision.
 - README documents the pipeline flow (ingestion -> model_service -> enrichment -> frontend) and that the frontend pairs a FastAPI JSON API with a SolidJS SPA.
@@ -35,6 +37,7 @@
 - IMPORTANT: Before recommending architectural changes, review the current architecture and constraints; keep guidance aligned with the intended flow.
 - IMPORTANT: Respect explicit scope/tone constraints (`spec-only`, `investigation-only`, “lighter review”); avoid implementation steps or overly strict critique when told not to.
 - IMPORTANT: DO NOT RUN uv run prek run --all-files when it isn't necessary.
+- IMPORTANT: Avoid `forceMount` on Kobalte `Dialog` (`ModalShell`) unless you also ensure it unmounts on close; otherwise `DismissableLayer` can leave `body { pointer-events: none }` stuck after the modal closes (bricks the page).
 
 ## Pipeline tooling map (static)
 

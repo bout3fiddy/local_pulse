@@ -8,7 +8,10 @@ import {
   SOUNDCLOUD_TRACK_HEIGHT,
 } from '@/lib/pulse-script/embeds';
 import { sanitizeUrl } from '@/lib/pulse-script/utils';
-import { acquirePrewarmedSpotifyEmbedIframe } from '@/lib/spotify/embedPrewarm';
+import {
+  acquirePrewarmedSpotifyEmbedIframe,
+  releasePrewarmedSpotifyEmbedIframe,
+} from '@/lib/spotify/embedPrewarm';
 
 interface PulseScriptRendererProps {
   markdown: string;
@@ -163,7 +166,15 @@ function getSpotifyEmbedHeight(wrapper: HTMLElement): number {
 function deactivateSpotifyEmbed(wrapper: HTMLElement): void {
   const iframe = wrapper.querySelector('iframe');
   if (iframe) {
-    iframe.remove();
+    const embedUrl = wrapper.getAttribute('data-embed-url') ?? iframe.getAttribute('src') ?? '';
+    if (embedUrl && isAllowedIframeSource(embedUrl)) {
+      releasePrewarmedSpotifyEmbedIframe(embedUrl, iframe as HTMLIFrameElement, {
+        allow: SPOTIFY_IFRAME_ALLOW,
+        title: SPOTIFY_IFRAME_TITLE,
+      });
+    } else {
+      iframe.remove();
+    }
   }
   wrapper.classList.remove('expanded-spotify-embed--active');
 }

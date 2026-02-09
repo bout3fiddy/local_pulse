@@ -77,6 +77,38 @@ export function acquirePrewarmedSpotifyEmbedIframe(embedUrl: string): HTMLIFrame
   return entry.iframe;
 }
 
+export function releasePrewarmedSpotifyEmbedIframe(
+  embedUrl: string,
+  iframe: HTMLIFrameElement,
+  options?: { allow?: string; title?: string }
+): void {
+  if (!embedUrl) return;
+  const root = ensurePrewarmRoot();
+  if (!root) return;
+
+  // Prefer the most recently used iframe for a given URL.
+  const existing = prewarmed.get(embedUrl);
+  if (existing) {
+    existing.iframe.remove();
+    prewarmed.delete(embedUrl);
+  }
+
+  // Make it "prewarm-sized" again (kept in the DOM but never visible/interactive).
+  if (iframe.getAttribute('src') !== embedUrl) {
+    iframe.setAttribute('src', embedUrl);
+  }
+  iframe.setAttribute('width', '1');
+  iframe.setAttribute('height', '1');
+  iframe.setAttribute('frameborder', '0');
+  iframe.setAttribute('allow', options?.allow ?? DEFAULT_SPOTIFY_IFRAME_ALLOW);
+  iframe.setAttribute('loading', 'eager');
+  iframe.setAttribute('title', options?.title ?? DEFAULT_SPOTIFY_IFRAME_TITLE);
+
+  root.appendChild(iframe);
+  prewarmed.set(embedUrl, { iframe, createdAtMs: Date.now() });
+  evictIfNeeded();
+}
+
 export function __resetSpotifyEmbedPrewarmForTests(): void {
   prewarmed.forEach(({ iframe }) => iframe.remove());
   prewarmed.clear();

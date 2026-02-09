@@ -566,7 +566,6 @@ function EventExpansion(props: EventExpansionProps) {
       onOpenChange={(open) => {
         if (!open) props.onClose();
       }}
-      forceMount={true}
       overlayClass="modal-overlay modal-overlay--expansion"
       containerClass="modal-container modal-container--fullscreen"
       contentClass="modal-content modal-content--fullscreen expansion-shell"
