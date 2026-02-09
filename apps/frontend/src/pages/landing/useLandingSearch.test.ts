@@ -284,4 +284,35 @@ describe('useLandingSearch', () => {
 
     dispose();
   });
+
+  it('clears an active filter-only search when the last quick filter is deselected', async () => {
+    mockSearchEvents.mockResolvedValue({ events: [], count: 0, has_more: false });
+
+    let search!: ReturnType<typeof useLandingSearch>;
+    let dispose: () => void = () => {};
+
+    createRoot((cleanup) => {
+      dispose = cleanup;
+      search = useLandingSearch({ consent: () => null });
+    });
+
+    // Submit a filter-only search.
+    search.handleSearchTimeIntentChange('today');
+    search.handleSearchSubmit();
+    await flushPromises();
+
+    expect(mockSearchEvents).toHaveBeenCalledTimes(1);
+
+    // Deselecting the last filter should clear the active search instead of
+    // triggering an invalid `{ query: '' }` request.
+    search.handleSearchTimeIntentChange(null);
+    await flushPromises();
+
+    expect(mockSearchEvents).toHaveBeenCalledTimes(1);
+    expect(search.searchActive()).toBe(false);
+    expect(search.searchSubmittedQuery()).toBe('');
+    expect(search.searchResults()).toEqual([]);
+
+    dispose();
+  });
 });

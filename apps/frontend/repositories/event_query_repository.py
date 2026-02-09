@@ -344,10 +344,17 @@ class EventQueryRepository:
                 enriched_at DESC NULLS LAST
             LIMIT $3
         """
-        async with self._pool.acquire() as conn:
-            # Default pg_trgm similarity threshold (show_limit()) is 0.3, which misses some
-            # common "missing vowel" typos (e.g., "amstrdm" vs "amsterdam" ~= 0.286).
-            await conn.execute("SELECT set_limit($1)", TRGM_SIMILARITY_LIMIT)
+        # Default pg_trgm similarity threshold is 0.3, which misses some common
+        # "missing vowel" typos (e.g., "amstrdm" vs "amsterdam" ~= 0.286).
+        #
+        # Important: pg_trgm thresholds are session-level, and asyncpg pools reuse
+        # connections. Scope the lowered threshold to this query so it doesn't leak
+        # across requests sharing the same pooled connection.
+        async with self._pool.acquire() as conn, conn.transaction():
+            await conn.execute(
+                "SELECT set_config('pg_trgm.similarity_threshold', $1, TRUE)",
+                str(TRGM_SIMILARITY_LIMIT),
+            )
             return await conn.fetch(
                 query,
                 TEXT_SEARCH_CONFIG,

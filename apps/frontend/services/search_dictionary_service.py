@@ -122,14 +122,17 @@ def build_search_dictionary_from_rows(rows: list[Mapping[str, Any]]) -> SearchDi
     for key, variants in canonical_variants.items():
         category = key.split(":", 1)[0]
         canonical = variants.most_common(1)[0][0]
+        # Count all normalized variants toward term popularity. We still pick a single
+        # canonical display label, but popularity should reflect total occurrences.
+        total_count = sum(variants.values())
         if category == "city":
-            city_counts[canonical] += variants[canonical]
+            city_counts[canonical] += total_count
         elif category == "venue":
-            venue_counts[canonical] += variants[canonical]
+            venue_counts[canonical] += total_count
         elif category == "event_type":
-            event_type_counts[canonical] += variants[canonical]
+            event_type_counts[canonical] += total_count
         elif category == "genre":
-            genre_counts[canonical] += variants[canonical]
+            genre_counts[canonical] += total_count
 
     cities = _build_phrase_set(_choose_top_terms(city_counts, MAX_DICTIONARY_TERMS_PER_CATEGORY))
     venues = _build_phrase_set(_choose_top_terms(venue_counts, MAX_DICTIONARY_TERMS_PER_CATEGORY))

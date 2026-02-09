@@ -374,11 +374,15 @@ class Database:
                 genre_tags = None
 
         has_window = window_start is not None and window_end is not None
+        has_structured_filters = bool(
+            normalized_city or normalized_venue or normalized_event_type or genre_tags or has_window
+        )
 
         rows_start = start_timer()
-        if plan and plan.residual_query.strip():
+        residual_query = plan.residual_query.strip() if plan else raw_query
+        if residual_query:
             rows = await self._event_queries.fetch_search_rows(  # type: ignore[union-attr]
-                plan.residual_query,
+                residual_query,
                 limit,
                 city=normalized_city,
                 venue=normalized_venue,
@@ -387,9 +391,7 @@ class Database:
                 window_start=window_start,
                 window_end=window_end,
             )
-        elif (
-            normalized_city or normalized_venue or normalized_event_type or genre_tags or has_window
-        ):
+        elif has_structured_filters:
             rows = await self._event_queries.fetch_event_rows(  # type: ignore[union-attr]
                 limit=limit,
                 offset=0,

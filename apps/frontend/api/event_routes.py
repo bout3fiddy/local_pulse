@@ -82,6 +82,12 @@ class SearchEventsRequest(BaseModel):
     @model_validator(mode="after")
     def validate_query_or_filters(self) -> SearchEventsRequest:
         query = (self.query or "").strip()
+        if query and len(query) < SEARCH_QUERY_MIN_LENGTH:
+            # Treat too-short queries as empty. This keeps "filter-only" searches valid
+            # (e.g., city/time_intent) while ensuring we never run text search below the
+            # minimum length.
+            self.query = ""
+            query = ""
         has_query = len(query) >= SEARCH_QUERY_MIN_LENGTH
         has_filters = bool(self.time_intent or (self.city and self.city.strip()))
         if not has_query and not has_filters:
