@@ -289,6 +289,12 @@ function EventExpansion(props: EventExpansionProps) {
   let uiAnimation: ReturnType<typeof animate> | null = null;
   let closeStarted = false;
 
+  const resetOpenState = () => {
+    closeStarted = false;
+    clipAnimation?.cancel();
+    uiAnimation?.cancel();
+  };
+
   // User requested: make the expansion extremely fast (desktop web).
   const OPEN_CLIP_DURATION_MS = 120;
   const CLOSE_CLIP_DURATION_MS = 95;
@@ -299,7 +305,7 @@ function EventExpansion(props: EventExpansionProps) {
 
   const prefersReducedMotion = (): boolean => {
     if (typeof window === 'undefined') return true;
-    if (!('matchMedia' in window)) return false;
+    if (typeof window.matchMedia !== 'function') return false;
     return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   };
 
@@ -358,9 +364,7 @@ function EventExpansion(props: EventExpansionProps) {
 
     shellRef.style.removeProperty('opacity');
 
-    closeStarted = false;
-    clipAnimation?.cancel();
-    uiAnimation?.cancel();
+    resetOpenState();
 
     setSecondaryUi(false);
 
@@ -539,6 +543,7 @@ function EventExpansion(props: EventExpansionProps) {
     if (props.closing) return;
 
     // URL-opened expansions (no click anchor) should render immediately.
+    resetOpenState();
     shellRef.style.removeProperty('opacity');
     applyClip({ top: 0, right: 0, bottom: 0, left: 0 }, 0, 0);
     setSecondaryUi(true);

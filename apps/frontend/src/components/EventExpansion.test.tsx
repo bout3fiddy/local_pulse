@@ -13,6 +13,18 @@ const getCachedEventDetailMock = vi.fn();
 const setCachedEventDetailMock = vi.fn();
 const subscribeEventDetailInvalidationMock = vi.fn();
 
+vi.mock('animejs', () => ({
+  animate: (_targets: unknown, params: Record<string, unknown>) => {
+    const onComplete = params.onComplete;
+    if (typeof onComplete === 'function') {
+      Promise.resolve().then(() => onComplete());
+    }
+    return {
+      cancel: vi.fn(),
+    };
+  },
+}));
+
 vi.mock('@/lib/api', () => ({
   checkCanEdit: (...args: unknown[]) => checkCanEditMock(...args),
 }));
@@ -74,8 +86,15 @@ vi.mock('@/components/ui', () => ({
       {props.children}
     </button>
   ),
-  ModalShell: (props: { children?: JSX.Element }) => (
-    <div data-testid="modal-shell">{props.children}</div>
+  ModalShell: (props: {
+    children?: JSX.Element;
+    contentProps?: { ref?: (el: HTMLDivElement) => void };
+  }) => (
+    <div data-testid="modal-shell">
+      <div data-testid="modal-content" ref={props.contentProps?.ref}>
+        {props.children}
+      </div>
+    </div>
   ),
 }));
 
@@ -304,6 +323,43 @@ describe('EventExpansion', () => {
 
     await waitFor(() => {
       expect(fetchEventDetailCachedMock).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('resets closeStarted on reopen when opening without an anchor', async () => {
+    checkCanEditMock.mockResolvedValue({ can_edit: false, reason: '' });
+
+    const onClosed = vi.fn();
+    const [open, setOpen] = createSignal(false);
+    const [closing, setClosing] = createSignal(false);
+
+    render(() => (
+      <EventExpansion
+        open={open()}
+        event={BASE_EVENT}
+        onClose={() => setClosing(true)}
+        closing={closing()}
+        onClosed={() => {
+          onClosed();
+          // Mirror Landing.tsx behavior: keep component mounted but toggle open/closing.
+          setClosing(false);
+          setOpen(false);
+        }}
+      />
+    ));
+
+    // 1) Open without anchor -> close -> ensure onClosed runs.
+    setOpen(true);
+    setClosing(true);
+    await waitFor(() => {
+      expect(onClosed).toHaveBeenCalledTimes(1);
+    });
+
+    // 2) Reopen without anchor -> close again -> should still run onClosed.
+    setOpen(true);
+    setClosing(true);
+    await waitFor(() => {
+      expect(onClosed).toHaveBeenCalledTimes(2);
     });
   });
 });
