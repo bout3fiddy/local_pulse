@@ -5,6 +5,7 @@ import type { EventSummary, EventsResponse } from '@/types/event';
 import { PAST_EVENTS_TAB, type FilterTab, type EventTypeTab } from '@/components/EventFilterTabs';
 import UploadModal from '@/components/UploadModal';
 import FeaturedCarousel from '@/components/FeaturedCarousel';
+import CityContextChips from '@/components/CityContextChips';
 import ConsentModal from '@/components/ConsentModal';
 import ConsentBanner from '@/components/ConsentBanner';
 import OnboardingModal from '@/components/OnboardingModal';
@@ -29,6 +30,13 @@ import { useEventPrefetch } from './landing/useEventPrefetch';
 import { usePublishFlow } from './landing/usePublishFlow';
 import { createEventHoverPrefetcher } from '@/lib/prefetch/eventExpansion';
 import { filterPastEvents, formatEventType, isEventPast } from '@/utils/event';
+import {
+  buildCityPath,
+  collectCityContextOptions,
+  filterEventsByCitySlug,
+  getCityLabel,
+  getCitySlugFromPath,
+} from '@/utils/cityContext';
 import { submitFilterAppliedTelemetry, submitSearchResultClickedTelemetry } from '@/lib/telemetry';
 
 const INITIAL_PREFETCH_COUNT = 8;
@@ -39,6 +47,7 @@ const EVENT_EXPANSION_PREFETCH_IDLE_TIMEOUT_MS = 2000;
 const EVENT_EXPANSION_PREFETCH_FALLBACK_DELAY_MS = 0;
 const FEATURED_EVENTS_COUNT = 10;
 const MAX_EVENT_TYPE_TABS = 4;
+const CITY_CONTEXT_CHIP_LIMIT = 8;
 
 const loadEventExpansion = () => Promise.resolve();
 
@@ -57,6 +66,13 @@ function buildEventTypeTabs(events: EventsResponse['events'], limit: number): Ev
       type,
       label: formatEventType(type) ?? type,
     }));
+}
+
+function normalizePathname(pathname: string): string {
+  if (pathname.length > 1 && pathname.endsWith('/')) {
+    return pathname.slice(0, -1);
+  }
+  return pathname;
 }
 
 function Landing() {
@@ -87,6 +103,10 @@ function Landing() {
 
   const isBrowser = typeof window !== 'undefined';
   const cachedEvents = isBrowser ? readEventListCache() : null;
+  const initialCityContextSlug = isBrowser
+    ? getCitySlugFromPath(window.location.pathname)
+    : null;
+  const [cityContextSlug, setCityContextSlug] = createSignal<string | null>(initialCityContextSlug);
 
   const [eventsData, { refetch }] = createResource(
     async (): Promise<EventsResponse> => {
@@ -110,11 +130,15 @@ function Landing() {
   });
 
   const events = createMemo(() => eventsStore.events);
+  const baselineEvents = createMemo(() => events());
   const isLoading = createMemo(() => eventsData.loading);
   const error = createMemo(() => eventsData.error);
+  const featuredSourceEvents = createMemo(() =>
+    filterEventsByCitySlug(baselineEvents(), cityContextSlug())
+  );
 
   const { featuredEvents, featuredDetails } = useFeaturedDetails(
-    events,
+    featuredSourceEvents,
     FEATURED_EVENTS_COUNT
   );
 
@@ -122,6 +146,15 @@ function Landing() {
     consent: consent.consentPreferences,
     cityOptions: () => profile()?.cities ?? [],
   });
+  const cityContextOptions = createMemo(() =>
+    collectCityContextOptions(baselineEvents(), CITY_CONTEXT_CHIP_LIMIT)
+  );
+  const cityContextLabel = createMemo(() =>
+    getCityLabel(cityContextSlug(), cityContextOptions())
+  );
+  const featuredHeading = createMemo(() =>
+    cityContextLabel() ? `Featured in ${cityContextLabel()}` : 'Featured Events'
+  );
 
   const {
     expandedEvent,
@@ -183,6 +216,17 @@ function Landing() {
   });
   // Track if we need to refetch after modal closes
   let pendingRefetch = false;
+
+  onMount(() => {
+    if (!isBrowser) return;
+    const syncCityContextFromLocation = () => {
+      setCityContextSlug(getCitySlugFromPath(window.location.pathname));
+    };
+    window.addEventListener('popstate', syncCityContextFromLocation);
+    onCleanup(() => {
+      window.removeEventListener('popstate', syncCityContextFromLocation);
+    });
+  });
 
   onMount(() => {
     const cleanupPosterListener = onPosterPublished(() => {
@@ -263,6 +307,15 @@ function Landing() {
     }
   };
   const handlePublishClick = publishFlow.handlePublishClick;
+  const handleCityContextChange = (nextCitySlug: string | null): void => {
+    if (cityContextSlug() === nextCitySlug) return;
+    setCityContextSlug(nextCitySlug);
+    if (!isBrowser) return;
+
+    const targetPath = buildCityPath(nextCitySlug);
+    if (normalizePathname(window.location.pathname) === normalizePathname(targetPath)) return;
+    history.pushState(history.state ?? null, '', targetPath);
+  };
 
   const handleLogoClick = () => {
     // Clicking the logo should always return to the baseline landing experience
@@ -270,6 +323,9 @@ function Landing() {
     batch(() => {
       search.setSearchFocus(false);
       search.handleSearchClear();
+      if (cityContextSlug()) {
+        handleCityContextChange(null);
+      }
       if (expandedEvent()) {
         setScrollToHeroAfterExpansionClose(true);
         handleCloseExpansion();
@@ -291,11 +347,10 @@ function Landing() {
   };
 
   const searchView = createMemo(() => search.searchActive() || search.searchFocus());
-  const baselineEvents = createMemo(() => events());
-
-  const sourceEvents = createMemo(() =>
-    search.searchActive() ? search.searchResults() : baselineEvents()
-  );
+  const sourceEvents = createMemo(() => {
+    const baseEvents = search.searchActive() ? search.searchResults() : baselineEvents();
+    return filterEventsByCitySlug(baseEvents, cityContextSlug());
+  });
 
   const nonPastEvents = createMemo(() =>
     sourceEvents().filter((event) => !isEventPast(event))
@@ -455,8 +510,17 @@ function Landing() {
         <Show when={showHero()}>
           <LandingHero onExplore={handleHeroExplore} />
 
+          <Show when={cityContextOptions().length > 0 || cityContextSlug()}>
+            <CityContextChips
+              options={cityContextOptions()}
+              activeCitySlug={cityContextSlug()}
+              onSelectCity={handleCityContextChange}
+            />
+          </Show>
+
           <Show when={featuredEvents().length > 0}>
             <FeaturedCarousel
+              title={featuredHeading()}
               events={featuredEvents()}
               details={featuredDetails()}
               onEventClick={handleTrackedEventClick}
@@ -499,6 +563,7 @@ function Landing() {
           onTabChange={handleTabChange}
           eventTypeTabs={topEventTypeTabs()}
           activePosterId={activePosterId()}
+          cityContextLabel={cityContextLabel()}
         />
       </main>
 

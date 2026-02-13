@@ -195,6 +195,7 @@ Key behaviors:
 
 - Frontend app lives in `apps/frontend`; run Vitest via `cd apps/frontend && bun run test:coverage`.
 - If the SPA seems “stuck” on old code during local dev, check for a stale service worker/cache; dev bootstrap best-effort unregisters SW + clears Cache Storage in `apps/frontend/src/index.tsx`.
+- Playwright visual regression specs live in `tests/visual/` (config: `playwright.config.ts`); run targeted checks like `bunx playwright test tests/visual/mobile-carousel.spec.ts`.
 
 ## Repo-wide tests
 

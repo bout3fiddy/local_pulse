@@ -10,6 +10,7 @@ import type { ExpansionOpenOptions } from '@/types/expansion';
 interface FeaturedCarouselProps {
   events: EventSummary[];
   details: Record<string, EventDetail> | null;
+  title?: string;
   onEventClick: (event: EventSummary, options?: ExpansionOpenOptions) => void;
   onEventHover?: (event: EventSummary) => void;
   activePosterId?: string | null;
@@ -19,7 +20,7 @@ function FeaturedCarousel(props: FeaturedCarouselProps) {
   return (
     <section class="featured-carousel">
       <div class="featured-carousel-header">
-        <h2 class="featured-carousel-title">Featured Events</h2>
+        <h2 class="featured-carousel-title">{props.title ?? 'Featured Events'}</h2>
       </div>
 
       <div class="featured-carousel-viewport">

@@ -35,6 +35,28 @@ test.describe("Mobile Poster Carousel", () => {
     expect(scrollSnapType).toContain("mandatory");
   });
 
+  test("city badges should support horizontal scroll on mobile", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.waitForTimeout(200);
+
+    const cityTrack = page.locator(".city-context-track");
+    await expect(cityTrack).toBeVisible();
+
+    const styles = await cityTrack.evaluate((el) => {
+      const computed = getComputedStyle(el);
+      return {
+        overflowX: computed.overflowX,
+        scrollSnapType: computed.scrollSnapType,
+      };
+    });
+
+    expect(["auto", "scroll"]).toContain(styles.overflowX);
+    expect(styles.scrollSnapType).toContain("x");
+    expect(styles.scrollSnapType).toContain("mandatory");
+  });
+
   test("carousel cards should have snap alignment", async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 667 });
     await page.waitForTimeout(200);
