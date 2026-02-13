@@ -935,7 +935,7 @@ describe('useUploadModalState', () => {
 
       state.handleSelectPublished(poster);
       expect(state.previewEvent()?.poster_id).toBe('poster-2');
-      expect(openEventHashMock).toHaveBeenCalledWith('poster');
+      expect(openEventHashMock).toHaveBeenCalledWith('poster', state.previewEvent());
 
       state.handlePreviewClose();
       expect(state.previewEvent()).toBeNull();

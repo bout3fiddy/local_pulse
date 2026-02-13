@@ -125,6 +125,12 @@ variable "admin_optional_secret_names" {
   default     = []
 }
 
+variable "frontend_optional_secret_names" {
+  description = "Additional optional secret names to expose to frontend as env vars with matching names."
+  type        = set(string)
+  default     = []
+}
+
 variable "enrichment_vision_secret_name" {
   description = "Secret name used by enrichment for vision model selection."
   type        = string

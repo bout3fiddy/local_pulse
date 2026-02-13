@@ -3,30 +3,36 @@
 from __future__ import annotations
 
 import html
+import json
 import logging
-import math
-from zoneinfo import ZoneInfo
+from datetime import datetime, timezone
+from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 from starlette.responses import Response
 
 from apps.frontend.database import db
-from apps.frontend.models import EventDetail, EventSummary
+from apps.frontend.models import EventDetail
+from apps.frontend.services.indexnow_service import get_indexnow_key, get_indexnow_key_path
 from apps.frontend.services.seo_metadata_service import build_event_page_metadata
 from apps.frontend.services.seo_url_service import (
-    build_event_path_from_summary,
+    build_event_path,
+    build_event_slug,
     to_absolute_url,
 )
+from apps.frontend.services.slug_service import create_slug
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
 SEO_PAGE_CACHE_CONTROL = "public, max-age=300, stale-while-revalidate=3600"
-SITEMAP_CACHE_CONTROL = "public, max-age=300, stale-while-revalidate=1800"
+SITEMAP_CACHE_CONTROL = "public, max-age=60, stale-while-revalidate=120"
 ROBOTS_CACHE_CONTROL = "public, max-age=3600"
-SITEMAP_SHARD_SIZE = 5000
+INDEXNOW_KEY_CACHE_CONTROL = "public, max-age=300"
+SITEMAP_MAX_URLS = 50_000
 SITEMAP_MEDIA_TYPE = "application/xml"
+INDEXNOW_KEY_ROUTE_PATH = get_indexnow_key_path()
 
 
 def _normalize_request_path(path: str) -> str:
@@ -35,13 +41,12 @@ def _normalize_request_path(path: str) -> str:
     return path
 
 
-def _format_lastmod(event: EventSummary) -> str | None:
-    value = event.event_datetime
+def _format_lastmod(value: datetime | None) -> str | None:
     if value is None:
         return None
     if value.tzinfo is None:
-        value = value.replace(tzinfo=ZoneInfo("UTC"))
-    return value.isoformat()
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
 def _build_urlset_xml(entries: list[tuple[str, str | None]]) -> str:
@@ -59,18 +64,33 @@ def _build_urlset_xml(entries: list[tuple[str, str | None]]) -> str:
     return "\n".join(lines)
 
 
-def _build_sitemap_index_xml(shard_count: int) -> str:
-    lines = [
-        '<?xml version="1.0" encoding="UTF-8"?>',
-        '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-    ]
-    for shard in range(1, shard_count + 1):
-        shard_url = to_absolute_url(f"/sitemaps/events-{shard}.xml")
-        lines.append("  <sitemap>")
-        lines.append(f"    <loc>{html.escape(shard_url, quote=True)}</loc>")
-        lines.append("  </sitemap>")
-    lines.append("</sitemapindex>")
-    return "\n".join(lines)
+def _coerce_search_blob(raw_value: Any) -> dict[str, Any] | None:
+    if isinstance(raw_value, dict):
+        return raw_value
+    if isinstance(raw_value, str):
+        try:
+            parsed = json.loads(raw_value)
+        except json.JSONDecodeError:
+            return None
+        return parsed if isinstance(parsed, dict) else None
+    return None
+
+
+def _build_event_path_from_search_blob(poster_id: str, search_blob: dict[str, Any] | None) -> str:
+    title: str | None = None
+    city_slug: str | None = None
+
+    if search_blob:
+        raw_title = search_blob.get("title")
+        if isinstance(raw_title, str) and raw_title.strip():
+            title = raw_title.strip()
+
+        raw_city = search_blob.get("venue_city")
+        if isinstance(raw_city, str) and raw_city.strip():
+            city_slug = create_slug(raw_city.strip()) or None
+
+    event_slug = build_event_slug(title, poster_id)
+    return build_event_path(city_slug=city_slug, event_slug=event_slug)
 
 
 def _escape_json_ld_for_script_tag(json_ld: str) -> str:
@@ -305,8 +325,8 @@ async def seo_event_detail_with_city(request: Request, city_slug: str, event_slu
 
 @router.get("/robots.txt", include_in_schema=False)
 async def robots_txt() -> Response:
-    """Serve robots policy with sitemap index reference."""
-    sitemap_url = to_absolute_url("/sitemap-index.xml")
+    """Serve robots policy with sitemap reference."""
+    sitemap_url = to_absolute_url("/sitemap.xml")
     content = "\n".join(
         [
             "User-agent: *",
@@ -325,40 +345,48 @@ async def robots_txt() -> Response:
     return response
 
 
-@router.get("/sitemap-index.xml", include_in_schema=False)
-async def sitemap_index() -> Response:
-    """Serve sitemap index with event shards."""
-    event_count = await db.get_indexable_event_count()
-    shard_count = max(1, math.ceil(event_count / SITEMAP_SHARD_SIZE))
-    xml = _build_sitemap_index_xml(shard_count)
-    response = Response(content=xml, media_type=SITEMAP_MEDIA_TYPE)
-    response.headers["Cache-Control"] = SITEMAP_CACHE_CONTROL
+@router.get(INDEXNOW_KEY_ROUTE_PATH, include_in_schema=False)
+async def indexnow_key_file() -> Response:
+    """Serve IndexNow key verification file when configured."""
+    key = get_indexnow_key()
+    if not key:
+        raise HTTPException(status_code=404, detail="Not found")
+
+    response = PlainTextResponse(content=f"{key}\n")
+    response.headers["Cache-Control"] = INDEXNOW_KEY_CACHE_CONTROL
     return response
 
 
+@router.get("/sitemap-index.xml", include_in_schema=False)
+async def sitemap_index() -> Response:
+    """Compatibility redirect to primary sitemap endpoint."""
+    return RedirectResponse(url="/sitemap.xml", status_code=307)
+
+
 @router.get("/sitemap.xml", include_in_schema=False)
-async def sitemap_alias() -> Response:
-    """Compatibility alias for crawlers expecting /sitemap.xml."""
-    return RedirectResponse(url="/sitemap-index.xml", status_code=307)
-
-
-@router.get("/sitemaps/events-{shard}.xml", include_in_schema=False)
-async def sitemap_events_shard(shard: int) -> Response:
-    """Serve one event sitemap shard."""
-    if shard < 1:
-        raise HTTPException(status_code=404, detail="Sitemap shard not found")
-
-    offset = (shard - 1) * SITEMAP_SHARD_SIZE
-    events = await db.get_all_events(limit=SITEMAP_SHARD_SIZE, offset=offset)
-    if not events and shard > 1:
-        raise HTTPException(status_code=404, detail="Sitemap shard not found")
+async def sitemap_xml() -> Response:
+    """Primary dynamic sitemap for current small-site URL volume."""
+    rows = await db.get_sitemap_events(limit=SITEMAP_MAX_URLS, offset=0)
 
     entries: list[tuple[str, str | None]] = []
-    for event in events:
-        path = build_event_path_from_summary(event)
-        entries.append((to_absolute_url(path), _format_lastmod(event)))
+    for row in rows:
+        poster_id = str(row["poster_id"])
+        search_blob = _coerce_search_blob(row.get("search_blob"))
+        path = _build_event_path_from_search_blob(poster_id, search_blob)
+
+        lastmod_raw = row.get("lastmod")
+        lastmod = _format_lastmod(lastmod_raw if isinstance(lastmod_raw, datetime) else None)
+        entries.append((to_absolute_url(path), lastmod))
 
     xml = _build_urlset_xml(entries)
     response = Response(content=xml, media_type=SITEMAP_MEDIA_TYPE)
     response.headers["Cache-Control"] = SITEMAP_CACHE_CONTROL
     return response
+
+
+@router.get("/sitemaps/events-{shard}.xml", include_in_schema=False)
+async def sitemap_events_shard(shard: int) -> Response:
+    """Compatibility redirect from legacy shard endpoints."""
+    if shard < 1:
+        raise HTTPException(status_code=404, detail="Sitemap shard not found")
+    return RedirectResponse(url="/sitemap.xml", status_code=307)

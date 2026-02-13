@@ -88,7 +88,7 @@ describe('useEventExpansion', () => {
     setEvents([eventA, eventB]);
 
     expect(state.expandedEvent()).toEqual(eventA);
-    expect(openEventHashMock).toHaveBeenCalledWith('slug-1');
+    expect(openEventHashMock).not.toHaveBeenCalled();
 
     state.handleEventClick(eventB);
     expect(state.expandedEvent()).toEqual(eventB);

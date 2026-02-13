@@ -11,6 +11,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from apps.frontend.api.auth import verify_auth_token
 from apps.frontend.database import db
+from apps.frontend.services.indexnow_service import notify_path_published
+from apps.frontend.services.seo_url_service import build_event_path, build_event_slug
+from apps.frontend.services.slug_service import create_slug
 from apps.pipeline.compiler.search_blob_extractor import extract_search_blob
 from apps.shared.constants import MAX_PULSE_SCRIPT_LENGTH
 from apps.shared.html_sanitizer import sanitize_pulse_script
@@ -72,6 +75,23 @@ def _extract_event_date(search_blob: dict[str, Any] | None) -> str | None:
             if value:
                 return value
     return None
+
+
+def _build_event_path_for_indexing(poster_id: str, search_blob: dict[str, Any] | None) -> str:
+    title: str | None = None
+    city_slug: str | None = None
+
+    if search_blob:
+        raw_title = search_blob.get("title")
+        if isinstance(raw_title, str) and raw_title.strip():
+            title = raw_title.strip()
+
+        raw_city = search_blob.get("venue_city")
+        if isinstance(raw_city, str) and raw_city.strip():
+            city_slug = create_slug(raw_city.strip()) or None
+
+    event_slug = build_event_slug(title, poster_id)
+    return build_event_path(city_slug=city_slug, event_slug=event_slug)
 
 
 def _build_poster_summary(
@@ -436,6 +456,11 @@ async def update_pulse_script(
                 poster_id,
                 user_email,
             )
+
+        previous_search_blob = _parse_search_blob(poster.get("search_blob"), poster_id=poster_id)
+        effective_search_blob = search_blob if has_valid_search_blob else previous_search_blob
+        canonical_path = _build_event_path_for_indexing(poster_id, effective_search_blob)
+        notify_path_published(canonical_path)
 
         return JSONResponse(content={"status": "success", "poster_id": poster_id})
 

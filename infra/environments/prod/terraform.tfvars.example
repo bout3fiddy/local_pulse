@@ -28,6 +28,10 @@ enrichment_subscription_name = "poster-enrichment-push"
 # Keep empty to use secret version "latest" for all secret refs.
 # secret_versions = {}
 
+frontend_optional_secret_names = [
+  "INDEXNOW_KEY",
+]
+
 admin_optional_secret_names = [
   "SENTRY_API_TOKEN",
   "GA4_ACCESS_TOKEN",

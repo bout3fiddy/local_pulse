@@ -17,7 +17,7 @@ class PosterRepository:
 
     async def fetch_metadata(self, poster_id: str) -> dict[str, Any] | None:
         query = """
-            SELECT poster_id, uploaded_by, status, file_path
+            SELECT poster_id, uploaded_by, status, file_path, search_blob
             FROM posters
             WHERE poster_id = $1
             LIMIT $2

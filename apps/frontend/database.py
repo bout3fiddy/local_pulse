@@ -457,6 +457,51 @@ class Database:
             return 0
         return int(row["total"])
 
+    async def get_sitemap_events(
+        self,
+        *,
+        limit: int = 50_000,
+        offset: int = 0,
+    ) -> list[dict[str, Any]]:
+        """Fetch sitemap rows with canonical freshness timestamp."""
+        if self._visual_test_mode:
+            return []
+
+        if self.pool is None:
+            raise RuntimeError("Database pool not initialized. Call connect() first.")
+
+        query = """
+            SELECT
+                p.poster_id,
+                p.search_blob,
+                COALESCE(
+                    p.updated_at,
+                    p.compiled_at,
+                    p.enriched_at,
+                    p.created_at
+                ) AS lastmod
+            FROM posters p
+            LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
+            WHERE p.status = 'compiled'
+                AND p.search_blob IS NOT NULL
+                AND p.search_blob->>'title' IS NOT NULL
+                AND p.published = TRUE
+                AND (v.is_safe IS NULL OR v.is_safe = true)
+            ORDER BY
+                COALESCE(
+                    p.updated_at,
+                    p.compiled_at,
+                    p.enriched_at,
+                    p.created_at
+                ) DESC NULLS LAST,
+                p.poster_id DESC
+            LIMIT $1
+            OFFSET $2
+        """
+        async with self.pool.acquire() as conn:
+            rows = await conn.fetch(query, limit, offset)
+        return [dict(row) for row in rows]
+
     async def get_event_detail(
         self, poster_id: str, owner_email: str | None = None
     ) -> EventDetail | None:

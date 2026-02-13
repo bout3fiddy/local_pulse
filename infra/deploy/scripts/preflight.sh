@@ -191,6 +191,8 @@ load_secrets_cache
 if has_service "frontend"; then
     check_secrets_for_service "frontend" \
         SUPABASE_DATABASE_URL SUPABASE_URL SUPABASE_PUBLISHABLE_KEY SUPABASE_SECRET_KEY SENTRY_DSN
+    check_optional_secrets "frontend" \
+        INDEXNOW_KEY
 fi
 
 if has_service "admin-analytics"; then

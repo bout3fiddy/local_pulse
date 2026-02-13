@@ -11,7 +11,7 @@ const mockShowError = vi.fn();
 
 vi.mock('@/utils/event', () => ({
   createEventSlug: () => 'test-event',
-  buildEventShareUrl: (slug: string) => `https://localpulse.app/?event=${encodeURIComponent(slug)}`,
+  buildEventShareUrl: () => 'https://localpulse.app/events/city/e/test-event--poster-1/',
 }));
 
 vi.mock('@/stores/toast', () => ({
@@ -90,7 +90,7 @@ describe('shareEventLink', () => {
 
     expect(share).toHaveBeenCalledWith({
       title: event.title,
-      url: 'https://localpulse.app/?event=test-event',
+      url: 'https://localpulse.app/events/city/e/test-event--poster-1/',
     });
   });
 
