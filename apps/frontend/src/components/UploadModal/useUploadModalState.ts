@@ -224,7 +224,7 @@ function useUploadPreviewState() {
       setPreviewEvent(event);
       setPreviewDraftId(draftId ?? null);
     });
-    openEventHash(createEventSlug(event));
+    openEventHash(createEventSlug(event), event);
   };
 
   const closePreview = () => {

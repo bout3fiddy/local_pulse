@@ -1,7 +1,7 @@
 import { createSignal, createMemo, For, Show } from 'solid-js';
 import { BaseModal } from '@/components/ui';
 import type { EventSummary } from '@/types/event';
-import { buildEventShareUrl, createEventSlug } from '@/utils/event';
+import { buildEventShareUrl } from '@/utils/event';
 import { showSuccess, showError } from '@/stores/toast';
 import { submitCopyLinkTelemetry, submitShareClickedTelemetry } from '@/lib/telemetry';
 
@@ -30,8 +30,7 @@ function ShareModal(props: ShareModalProps) {
   const [copied, setCopied] = createSignal(false);
 
   const shareUrl = createMemo(() => {
-    const slug = createEventSlug(props.event);
-    return buildEventShareUrl(slug);
+    return buildEventShareUrl(props.event);
   });
 
   const openExternal = (url: string) => {

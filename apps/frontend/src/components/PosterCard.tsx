@@ -1,6 +1,6 @@
 import { Show, createMemo } from 'solid-js';
 import type { EventSummary } from '@/types/event';
-import { createEventSlug, getEventAccentColor, formatEventType } from '@/utils/event';
+import { createEventPath, createEventSlug, getEventAccentColor, formatEventType } from '@/utils/event';
 import { isActivationKey, isInteractiveElement } from '@/utils/keyboard';
 import { formatPriceSummary } from '@/utils/pricing';
 import PosterImage from '@/components/PosterImage';
@@ -20,10 +20,13 @@ function getFirstGenre(event: EventSummary): string | null {
 }
 
 function PosterCard(props: PosterCardProps) {
+  let articleRef: HTMLElement | undefined;
+
   const accentColor = createMemo(() => getEventAccentColor(props.event));
   const venueName = createMemo(() => props.event.venue_name?.trim() || null);
   const venueCity = createMemo(() => props.event.venue_city?.trim() || null);
   const eventSlug = createMemo(() => createEventSlug(props.event));
+  const eventPath = createMemo(() => createEventPath(props.event));
   const eventTypeLabel = createMemo(() => formatEventType(props.event.event_type));
   const genreTag = createMemo(() => getFirstGenre(props.event));
   const priceDisplay = createMemo(() => formatPriceSummary(props.event.pricing));
@@ -39,12 +42,27 @@ function PosterCard(props: PosterCardProps) {
     props.onClick?.(props.event, { anchorEl: e.currentTarget as HTMLElement });
   };
 
+  const handleCardClick = (e: MouseEvent) => {
+    if (isInteractiveElement(e.target as HTMLElement | null)) return;
+    props.onClick?.(props.event, { anchorEl: e.currentTarget as HTMLElement });
+  };
+
+  const handleTitleLinkClick = (e: MouseEvent) => {
+    if (e.defaultPrevented) return;
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    props.onClick?.(props.event, {
+      anchorEl: articleRef ?? (e.currentTarget as HTMLElement),
+    });
+  };
+
   return (
     <article
+      ref={articleRef}
       class="poster-card"
       classList={{ 'poster-card--hidden': !!props.hidden }}
       style={{ '--accent-color': accentColor() }}
-      onClick={(e) => props.onClick?.(props.event, { anchorEl: e.currentTarget as HTMLElement })}
+      onClick={handleCardClick}
       onKeyDown={handleKeyDown}
       onPointerEnter={handlePrefetch}
       onFocus={handlePrefetch}
@@ -73,7 +91,15 @@ function PosterCard(props: PosterCardProps) {
             </Show>
           </div>
         </Show>
-        <h3 class="poster-card-title">{props.event.title}</h3>
+        <h3 class="poster-card-title">
+          <a
+            href={eventPath()}
+            class="poster-card-title-link"
+            onClick={handleTitleLinkClick}
+          >
+            {props.event.title}
+          </a>
+        </h3>
         <Show when={venueName() || venueCity()}>
           <p class="poster-card-location">
             <Show when={venueName()}>

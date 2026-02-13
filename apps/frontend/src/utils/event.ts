@@ -290,6 +290,7 @@ export function sortEventsByDate(events: EventSummary[]): EventSummary[] {
 }
 
 export {
+  createEventPath,
   createEventSlug,
   createSlug,
   canonicalizeEventSlugFromQueryParam,

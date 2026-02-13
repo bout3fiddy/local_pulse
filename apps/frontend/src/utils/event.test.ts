@@ -267,7 +267,7 @@ describe('createEventSlug', () => {
       venue_city: 'New York',
     };
 
-    expect(createEventSlug(event)).toBe('new-york-city-nights--poster-42');
+    expect(createEventSlug(event)).toBe('city-nights--poster-42');
   });
 
   it('falls back to poster id when title has no slug', () => {

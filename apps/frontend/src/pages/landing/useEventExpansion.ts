@@ -130,7 +130,6 @@ export function useEventExpansion(
       if (!scrollCaptured) captureScrollBeforeOpen();
       setClosing(false);
       setExpandedEvent(event);
-      openEventHash(currentHash);
       return;
     }
 
@@ -139,7 +138,6 @@ export function useEventExpansion(
       if (!scrollCaptured) captureScrollBeforeOpen();
       setClosing(false);
       setExpandedEvent(detail.summary);
-      openEventHash(currentHash);
     }
   });
 
@@ -185,8 +183,7 @@ export function useEventExpansion(
   };
 
   onMount(() => {
-    // External share surfaces (ex: Telegram in-app browser) can be flaky with hash fragments.
-    // Support `?event=<slug>` and canonicalize it into a `#<slug>` URL in-place on first load.
+    // Legacy share links may still use `?event=<slug>`. Canonicalize to path-based URLs.
     const canonicalized = canonicalizeEventSlugFromQueryParam();
     if (canonicalized) {
       setHash(canonicalized);
@@ -218,8 +215,8 @@ export function useEventExpansion(
       captureScrollBeforeOpen();
       setClosing(false);
       setExpandedEvent(event);
-      openEventHash(slug);
-      // Keep internal state in sync with URL (pushState does not trigger hashchange/popstate).
+      openEventHash(slug, event);
+      // Keep internal state in sync with URL (pushState does not trigger popstate).
       setHash(slug);
     };
 

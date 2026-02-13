@@ -623,6 +623,15 @@
     font-size: 1rem;
   }
 
+  .poster-card-title-link {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .poster-card-title-link:hover {
+    text-decoration: underline;
+  }
+
   .poster-card-location {
     @apply font-mono text-xs text-fg-tertiary;
   }

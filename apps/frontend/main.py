@@ -24,6 +24,7 @@ from apps.frontend.api import (
     health_routes,
     like_routes,
     poster_routes,
+    seo_routes,
     static_routes,
     user_routes,
     venue_routes,
@@ -147,6 +148,7 @@ app.include_router(event_routes.router)
 app.include_router(edit_routes.router)
 app.include_router(venue_routes.router)
 app.include_router(health_routes.router)
+app.include_router(seo_routes.router)
 
 if dist_dir.exists():
     for asset_dir in FRONTEND_ASSET_DIRS:
