@@ -5,7 +5,7 @@ Top-level orchestrators and utilities.
 ## Release workflows
 
 - `infra/scripts/release.sh staging`: deploy staging, write `infra/generated/staging/staging-release-latest.json`.
-- `infra/scripts/release.sh promote`: promote the latest staging build to production and suspend staging unless `--keep-staging-running`.
+- `infra/scripts/release.sh promote`: promote the latest staging build to production (always runs production Terraform apply) and suspend staging unless `--keep-staging-running`.
 - `infra/scripts/release.sh suspend-staging`: suspend staging Cloud Run services while preserving load balancer/static IP.
 
 ## Utilities

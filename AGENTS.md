@@ -4,11 +4,13 @@
 
 - Local Pulse is an event poster ingestion/analysis platform; core services live in `apps/ingestion`, `apps/model_service`, `apps/enrichment`, and the user-facing app in `apps/frontend`.
 - Release flow (`infra/scripts/release.sh`) runs Terraform, preflight, then deploys model-service → enrichment → ingestion → frontend (admin optional) and each deploy script builds + pushes images before `gcloud run deploy`; only model-service uses buildx registry cache today.
+- `infra/scripts/release.sh promote` now enforces production Terraform apply (no `--skip-prod-terraform` path); it fails fast when `infra/environments/prod/terraform.tfvars` is missing.
 - `infra/scripts/release.sh staging` auto-detects changed services when `--services` is not supplied, builds through Cloud Build for changed services, writes `infra/environments/staging/service_images.auto.tfvars.json` where needed, and records a summary at `infra/generated/staging/staging-release-latest.json`.
 - Cloud Build image builds use `infra/scripts/cloudbuild_build.sh` + `infra/deploy/cloudbuild.yaml` and require explicit `_PROJECT_ID` / `_REGION` substitutions (fail-fast; no prod defaults).
 - Supabase remote migrations may run with a `search_path` that does not include `extensions`; when creating trigram GIN indexes, use schema-qualified operator classes like `extensions.gin_trgm_ops` (otherwise `gin_trgm_ops` may fail even after `CREATE EXTENSION pg_trgm SCHEMA extensions`).
 - Model service dependencies are also declared in `apps/model_service/requirements.txt` (separate from `pyproject.toml` / `uv.lock`).
 - Model service runtime imports `apps/shared` settings/fastapi_app/image_validator/database, so its dependency set spans FastAPI/Pydantic settings, dotenv + GCP Secret Manager, asyncpg/pgvector, Sentry, and Pillow/numpy/torch/torchvision.
+- Sentry is initialized whenever `SENTRY_DSN` is set (`apps/shared/sentry_config.py` via `apps/shared/fastapi_app.py`), and app defaults tag events as `environment=development` unless `ENVIRONMENT` is explicitly provided; current deploy scripts do not set `ENVIRONMENT`, so prod/staging/local can collapse into development-tagged volume.
 - README documents the pipeline flow (ingestion -> model_service -> enrichment -> frontend) and that the frontend pairs a FastAPI JSON API with a SolidJS SPA.
 - SPA search endpoint is `POST /api/events/search` (`apps/frontend/api/event_routes.py`) and uses hybrid Postgres search: language-agnostic FTS on `posters.search_tsv_simple_unaccent` (config `TEXT_SEARCH_CONFIG` in `apps/frontend/constants.py`) plus `pg_trgm` trigram fallback for forgiving prefix/typo matching (SQL in `apps/frontend/repositories/event_query_repository.py`).
 - Search intent extraction uses a language-agnostic `SearchPlan` derived from DB dictionaries (cities/venues/event_type/genres): see `apps/frontend/services/search_dictionary_service.py` + `apps/frontend/services/search_plan_service.py` (wired in `apps/frontend/database.py:search_events`).
@@ -212,6 +214,7 @@ Key behaviors:
 
 - Deploy docs: `infra/README.md` and `infra/docs/`.
 - Terraform: `./infra/scripts/tf.sh <prod|staging> init|plan|apply`.
+- Terraform imports: `./infra/scripts/tf.sh <prod|staging> import <resource-address> <id>`.
 - `infra/scripts/tf.sh` prefers OpenTofu (`tofu`) when available; otherwise uses `terraform` (or Dockerized Terraform if neither is installed).
 - Release (canonical): `./infra/scripts/release.sh staging`, `./infra/scripts/release.sh promote`, `./infra/scripts/release.sh suspend-staging`.
 - Staging release flow: `./infra/scripts/release.sh staging --image-tag "$(git rev-parse --short HEAD)"`.
@@ -335,6 +338,8 @@ Key behaviors:
 - Deterministic `apply_prepared_bundle` revalidates `search_blob`, runs duplicate checks only when `publish=True`, writes posters/events/vision/entities/compilation in one transaction, and registers event types after commit (`apps/agent/pipeline/prepared_bundle.py`).
 - Entity enrichment runs concurrently across entities using `ENTITY_ENRICHMENT_CONCURRENCY_LIMIT` (`apps/pipeline/enrichment/services/entity_enrichment_runner.py`); provider calls are still bounded by per-provider semaphores.
 - Deterministic Stage 0 orchestration has been removed; `/api/agentic/prepare` and `/api/agentic/ingest` use `run_pi_agent()` for inputs.
+- `scripts/local/start.sh` serves SPA dev at `http://localhost:3000` and frontend API/SEO SSR at `http://localhost:8000`; local SEO migration checks should validate both surfaces.
+- Astro migration execution is now tracked as a single staging-first task in Linear (`MAK-179`), with full staging implementation + validation before production promote (no phased production canary split).
 
 ## Admin analytics auth
 

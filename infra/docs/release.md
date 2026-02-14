@@ -46,9 +46,11 @@ Default staging behavior:
 
 Default promotion behavior:
 1. Resolves staging image tag from `infra/generated/staging/staging-release-latest.json`.
-2. Runs production release with `--no-traffic --promote-latest --skip-build`.
+2. Runs production release with Terraform reconciliation and `--no-traffic --promote-latest --skip-build`.
 3. Suspends staging services after successful production release.
 4. Removes staging-generated override artifacts unless `--keep-artifacts` is set.
+
+Promotion requires `infra/environments/prod/terraform.tfvars`. If it is missing, the command fails fast instead of skipping Terraform.
 
 ### Promotion options
 
@@ -56,7 +58,6 @@ Default promotion behavior:
 - `--image-tag <tag>`: override the tag from summary metadata.
 - `--prod-project <id>`: explicit production project override.
 - `--prod-region <region>`: explicit production region override.
-- `--skip-prod-terraform`: skip production Terraform apply.
 - `--skip-prod-release`: skip production release while still running staging cleanup.
 - `--keep-staging-running`: do not suspend staging services.
 - `--keep-artifacts`: keep release artifact files after promotion.

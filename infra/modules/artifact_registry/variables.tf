@@ -16,5 +16,5 @@ variable "repository_id" {
 variable "description" {
   description = "Artifact Registry repository description."
   type        = string
-  default     = "Container repository for Local Pulse services."
+  default     = "Local Pulse Docker images"
 }

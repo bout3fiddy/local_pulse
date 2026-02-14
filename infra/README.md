@@ -162,6 +162,7 @@ For this repo, treat release as a two-step flow:
 
 `release.sh promote` will:
 - deploy the same image tag to prod (`--no-traffic --promote-latest`),
+- always run production Terraform apply as part of promotion (no prod Terraform skip mode),
 - reuse the same image tag (no rebuild) for prod,
 - suspend staging Cloud Run services by default (keeps LB/static IP; pass `--keep-staging-running` to keep staging up),
 - remove generated staging override artifacts.

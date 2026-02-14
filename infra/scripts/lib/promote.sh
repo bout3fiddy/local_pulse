@@ -17,7 +17,6 @@ run_promote() {
   local PROD_PROJECT_ID="${PROD_PROJECT_ID:-}"
   local PROD_REGION="${PROD_REGION:-}"
   local RUN_PROD_RELEASE=1
-  local SKIP_PROD_TERRAFORM=0
   local SUSPEND_STAGING=1
   local KEEP_ARTIFACTS=0
   local SERVICES_CSV=""
@@ -40,10 +39,6 @@ run_promote() {
         PROD_REGION="$2"
         shift 2
         ;;
-      --skip-prod-terraform)
-        SKIP_PROD_TERRAFORM=1
-        shift
-        ;;
       --skip-prod-release)
         RUN_PROD_RELEASE=0
         shift
@@ -62,7 +57,6 @@ run_promote() {
         echo "  --image-tag <tag>             Production image tag override"
         echo "  --prod-project <id>           Production GCP project override"
         echo "  --prod-region <region>        Production GCP region override"
-        echo "  --skip-prod-terraform         Skip production terraform apply"
         echo "  --skip-prod-release           Skip production release"
         echo "  --keep-staging-running        Keep staging running after promotion"
         echo "  --keep-artifacts              Keep staging summary artifacts"
@@ -106,16 +100,16 @@ run_promote() {
   fi
 
   if [ "${RUN_PROD_RELEASE}" = "1" ]; then
-    if [ "${SKIP_PROD_TERRAFORM}" != "1" ] && [ ! -f "${ROOT_DIR}/infra/environments/prod/terraform.tfvars" ]; then
-      echo "Note: infra/environments/prod/terraform.tfvars not found; skipping prod terraform apply."
-      SKIP_PROD_TERRAFORM=1
+    if [ ! -f "${ROOT_DIR}/infra/environments/prod/terraform.tfvars" ]; then
+      echo "Missing infra/environments/prod/terraform.tfvars. Promotion requires production Terraform apply."
+      return 1
     fi
 
     if [ -z "${PROD_PROJECT_ID}" ]; then
-      PROD_PROJECT_ID="$(read_tfvar_string "${ROOT_DIR}/infra/environments/staging/terraform.tfvars" "project_id")"
+      PROD_PROJECT_ID="$(read_tfvar_string "${ROOT_DIR}/infra/environments/prod/terraform.tfvars" "project_id")"
     fi
     if [ -z "${PROD_REGION}" ]; then
-      PROD_REGION="$(read_tfvar_string "${ROOT_DIR}/infra/environments/staging/terraform.tfvars" "region")"
+      PROD_REGION="$(read_tfvar_string "${ROOT_DIR}/infra/environments/prod/terraform.tfvars" "region")"
     fi
     if [ -z "${PROD_PROJECT_ID}" ]; then
       PROD_PROJECT_ID="$(gcloud config get-value project 2>/dev/null || true)"
@@ -140,9 +134,6 @@ run_promote() {
     fi
     if [ -n "${PROD_REGION}" ] && [ "${PROD_REGION}" != "(unset)" ]; then
       release_args+=(--region "${PROD_REGION}")
-    fi
-    if [ "${SKIP_PROD_TERRAFORM}" = "1" ]; then
-      release_args+=(--skip-terraform)
     fi
 
     run_release_core "${release_args[@]}"
