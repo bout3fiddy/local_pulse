@@ -8,7 +8,7 @@ Usage: ./infra/scripts/cloudbuild_build.sh --image-tag <tag> --services <csv> [o
 Build/push container images via Cloud Build (amd64) using infra/deploy/cloudbuild.yaml.
 
 Services (csv):
-  base,frontend,ingestion,enrichment,model,admin
+  base,frontend,astro,ingestion,enrichment,model,admin
 
 Options:
   --project <id>   GCP project id (default: gcloud config project)

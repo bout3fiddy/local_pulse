@@ -33,6 +33,15 @@ STATUS_COMPILED = "compiled"
 STATUS_PENDING = "pending_enrichment"
 
 
+@pytest.fixture(autouse=True)
+def _disable_publish_notifications() -> object:
+    with (
+        patch("apps.frontend.api.edit_routes.notify_path_published"),
+        patch("apps.frontend.api.edit_routes.notify_path_revalidated"),
+    ):
+        yield
+
+
 def _build_db_pool() -> MagicMock:
     conn = MagicMock()
     transaction_context = AsyncMock()

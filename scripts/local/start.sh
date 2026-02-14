@@ -294,13 +294,13 @@ export ALLOW_LOCAL_URLS="true"  # Allow localhost URLs for local Supabase storag
 cleanup() {
     echo ""
     echo -e "${YELLOW}🛑 Stopping services...${NC}"
-    for pid in "$SPA_PID" "$ADMIN_SPA_PID" "$API_PID" "$ADMIN_API_PID" "$AGENTIC_PID" "$INGESTION_PID" "$MODEL_PID" "$SUPA_MONITOR_PID" "$EXT_UI_PID" "$EXT_SCRIPTS_PID" "$RUNTIME_BUILD_PID"; do
+    for pid in "$SPA_PID" "$ADMIN_SPA_PID" "$ASTRO_SEO_PID" "$API_PID" "$ADMIN_API_PID" "$AGENTIC_PID" "$INGESTION_PID" "$MODEL_PID" "$SUPA_MONITOR_PID" "$EXT_UI_PID" "$EXT_SCRIPTS_PID" "$RUNTIME_BUILD_PID"; do
         if [ -n "${pid:-}" ]; then
             kill "$pid" 2>/dev/null || true
         fi
     done
     pkill -f "docker logs -f supabase_" 2>/dev/null || true
-    for pid in "$SPA_PID" "$ADMIN_SPA_PID" "$API_PID" "$ADMIN_API_PID" "$AGENTIC_PID" "$INGESTION_PID" "$MODEL_PID"; do
+    for pid in "$SPA_PID" "$ADMIN_SPA_PID" "$ASTRO_SEO_PID" "$API_PID" "$ADMIN_API_PID" "$AGENTIC_PID" "$INGESTION_PID" "$MODEL_PID"; do
         if [ -n "${pid:-}" ]; then
             wait "$pid" 2>/dev/null || true
         fi
@@ -313,6 +313,7 @@ trap cleanup EXIT INT TERM
 
 clear_port 3000
 clear_port 3100
+clear_port 4321
 clear_port 8000
 clear_port 8002
 clear_port 8001
@@ -389,6 +390,19 @@ if ! kill -0 $SPA_PID 2>/dev/null; then
     exit 1
 fi
 
+echo -e "${MAGENTA}🌐 Starting Astro SEO dev server...${NC}"
+ensure_bun_install "apps/seo_site" "astro seo"
+cd apps/seo_site && FRONTEND_API_URL="http://127.0.0.1:8000" SITE_URL="http://localhost:4321" bun run dev 2>&1 | prefix_logs "ASTRO" "$MAGENTA" &
+ASTRO_SEO_PID=$!
+cd - > /dev/null
+sleep 2
+
+if ! kill -0 $ASTRO_SEO_PID 2>/dev/null; then
+    echo -e "${RED}❌ Astro SEO dev server failed to start${NC}"
+    kill $MODEL_PID $INGESTION_PID $API_PID $SPA_PID 2>/dev/null || true
+    exit 1
+fi
+
 echo -e "${MAGENTA}📈 Starting admin analytics dev server...${NC}"
 ensure_bun_install "apps/admin_platform" "admin analytics"
 cd apps/admin_platform && bun run dev 2>&1 | prefix_logs "ADMIN" "$MAGENTA" &
@@ -407,6 +421,7 @@ echo "════════════════════════�
 echo -e "  ${GREEN}All Services Ready${NC}"
 echo "════════════════════════════════════════════════════════"
 echo -e "  🎨 Frontend:  ${MAGENTA}http://localhost:3000${NC}"
+echo -e "  🌐 Astro SEO: ${MAGENTA}http://localhost:4321${NC}"
 echo -e "  📈 Admin UI:  ${MAGENTA}http://localhost:3100${NC}"
 echo -e "  🔌 API:       ${YELLOW}http://localhost:8000${NC}"
 echo -e "  🧩 Agentic:   ${CYAN}http://localhost:8003${NC}"

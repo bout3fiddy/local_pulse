@@ -103,7 +103,7 @@ run_release_core() {
         echo "  --region <region>         GCP region override"
         echo "  --service-prefix <value>  Cloud Run service name prefix (for staging)"
         echo "  --service-account-prefix <value>  Service account account_id prefix override"
-        echo "  --services <csv>          Limit deploy to these services: base,frontend,ingestion,enrichment,model,admin"
+        echo "  --services <csv>          Limit deploy to these services: base,frontend,astro,ingestion,enrichment,model,admin"
         echo "  --image-tag <tag>         Docker tag used by deploy scripts (default: latest)"
         echo "  --secret-version-default <version>  Default secret version for deploy scripts (default: latest)"
         echo "  --build-cloudbuild        Build selected images via Cloud Build (amd64, parallel) before deploy"
@@ -191,6 +191,7 @@ run_release_core() {
   export CLOUD_RUN_NO_TRAFFIC
   export DEPLOY_ENVIRONMENT="${ENVIRONMENT}"
   export FRONTEND_SERVICE="${SERVICE_PREFIX}frontend"
+  export ASTRO_SEO_SERVICE="${SERVICE_PREFIX}astro-seo"
   export INGESTION_SERVICE="${SERVICE_PREFIX}ingestion-api"
   export ENRICHMENT_SERVICE="${SERVICE_PREFIX}enrichment-worker"
   export MODEL_SERVICE="${SERVICE_PREFIX}model-service"
@@ -199,12 +200,14 @@ run_release_core() {
   # Image repositories are intentionally unprefixed so staging/prod can reuse the
   # exact same image artifacts.
   export FRONTEND_IMAGE_REPO="frontend"
+  export ASTRO_SEO_IMAGE_REPO="astro-seo"
   export INGESTION_IMAGE_REPO="ingestion-api"
   export ENRICHMENT_IMAGE_REPO="enrichment-worker"
   export MODEL_IMAGE_REPO="model-service"
   export ADMIN_ANALYTICS_IMAGE_REPO="admin-analytics"
 
   export FRONTEND_SA="${SERVICE_ACCOUNT_PREFIX}frontend-sa@${PROJECT_ID}.iam.gserviceaccount.com"
+  export ASTRO_SEO_SA="${SERVICE_ACCOUNT_PREFIX}astro-seo-sa@${PROJECT_ID}.iam.gserviceaccount.com"
   export ADMIN_ANALYTICS_SA="${SERVICE_ACCOUNT_PREFIX}admin-analytics-sa@${PROJECT_ID}.iam.gserviceaccount.com"
   export INGESTION_SA="${SERVICE_ACCOUNT_PREFIX}ingestion-sa@${PROJECT_ID}.iam.gserviceaccount.com"
   export ENRICHMENT_SA="${SERVICE_ACCOUNT_PREFIX}enrichment-sa@${PROJECT_ID}.iam.gserviceaccount.com"
@@ -240,12 +243,14 @@ run_release_core() {
   local do_enrichment=0
   local do_ingestion=0
   local do_frontend=0
+  local do_astro=0
   local do_admin=0
 
   if want_service model; then do_model=1; fi
   if want_service enrichment; then do_enrichment=1; fi
   if want_service ingestion; then do_ingestion=1; fi
   if want_service frontend; then do_frontend=1; fi
+  if want_service astro; then do_astro=1; fi
   if want_service admin; then do_admin=1; fi
 
   # Base is build-only; never deployed directly.
@@ -284,6 +289,7 @@ run_release_core() {
       # Staging shares the Artifact Registry repo with prod; avoid managing it in staging Terraform.
       jq -n \
         --arg frontend "${registry}/${FRONTEND_IMAGE_REPO}:${IMAGE_TAG}" \
+        --arg astro "${registry}/${ASTRO_SEO_IMAGE_REPO}:${IMAGE_TAG}" \
         --arg ingestion "${registry}/${INGESTION_IMAGE_REPO}:${IMAGE_TAG}" \
         --arg enrichment "${registry}/${ENRICHMENT_IMAGE_REPO}:${IMAGE_TAG}" \
         --arg model "${registry}/${MODEL_IMAGE_REPO}:${IMAGE_TAG}" \
@@ -292,6 +298,7 @@ run_release_core() {
           enable_artifact_registry: false,
           service_images: {
             frontend: $frontend,
+            astro: $astro,
             ingestion: $ingestion,
             enrichment: $enrichment,
             model: $model,
@@ -301,6 +308,7 @@ run_release_core() {
     else
       jq -n \
         --arg frontend "${registry}/${FRONTEND_IMAGE_REPO}:${IMAGE_TAG}" \
+        --arg astro "${registry}/${ASTRO_SEO_IMAGE_REPO}:${IMAGE_TAG}" \
         --arg ingestion "${registry}/${INGESTION_IMAGE_REPO}:${IMAGE_TAG}" \
         --arg enrichment "${registry}/${ENRICHMENT_IMAGE_REPO}:${IMAGE_TAG}" \
         --arg model "${registry}/${MODEL_IMAGE_REPO}:${IMAGE_TAG}" \
@@ -308,6 +316,7 @@ run_release_core() {
         '{
           service_images: {
             frontend: $frontend,
+            astro: $astro,
             ingestion: $ingestion,
             enrichment: $enrichment,
             model: $model,
@@ -326,13 +335,14 @@ run_release_core() {
     local build_services_csv=""
     if [ "${SKIP_TERRAFORM}" = "0" ]; then
       write_service_image_overrides
-      build_services+=(base frontend ingestion enrichment model)
+      build_services+=(base frontend astro ingestion enrichment model)
       if [ "${SKIP_ADMIN}" = "0" ] && [ "${ENABLE_ADMIN_ANALYTICS}" != "false" ]; then
         build_services+=(admin)
       fi
     else
       if want_service base; then build_services+=(base); fi
       if [ "${do_frontend}" = "1" ]; then build_services+=(frontend); fi
+      if [ "${do_astro}" = "1" ]; then build_services+=(astro); fi
       if [ "${do_ingestion}" = "1" ]; then build_services+=(ingestion); fi
       if [ "${do_enrichment}" = "1" ]; then build_services+=(enrichment); fi
       if [ "${do_model}" = "1" ]; then build_services+=(model); fi
@@ -364,6 +374,7 @@ run_release_core() {
     if [ "$SKIP_PREFLIGHT" = "0" ]; then
       local preflight_args=()
       if [ "${do_frontend}" = "1" ]; then preflight_args+=(--frontend); fi
+      if [ "${do_astro}" = "1" ]; then preflight_args+=(--astro-seo); fi
       if [ "${do_ingestion}" = "1" ]; then preflight_args+=(--ingestion); fi
       if [ "${do_enrichment}" = "1" ]; then preflight_args+=(--enrichment); fi
       if [ "${do_model}" = "1" ]; then preflight_args+=(--model-service); fi
@@ -383,6 +394,7 @@ run_release_core() {
     if [ "${do_enrichment}" = "1" ]; then deploy_args+=(--enrichment); fi
     if [ "${do_ingestion}" = "1" ]; then deploy_args+=(--ingestion); fi
     if [ "${do_frontend}" = "1" ]; then deploy_args+=(--frontend); fi
+    if [ "${do_astro}" = "1" ]; then deploy_args+=(--astro-seo); fi
     if [ "${do_admin}" = "1" ]; then deploy_args+=(--admin-analytics); fi
     if [ ${#deploy_args[@]} -gt 0 ]; then
       "${ROOT_DIR}/infra/deploy/scripts/gcp.sh" "${deploy_args[@]}"
@@ -418,6 +430,10 @@ run_release_core() {
     fi
     if [ "${do_frontend}" = "1" ]; then
       promote_service_to_latest "$FRONTEND_SERVICE" &
+      pids+=("$!")
+    fi
+    if [ "${do_astro}" = "1" ]; then
+      promote_service_to_latest "$ASTRO_SEO_SERVICE" &
       pids+=("$!")
     fi
     if [ "${do_admin}" = "1" ]; then

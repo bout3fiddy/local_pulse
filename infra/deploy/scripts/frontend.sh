@@ -51,6 +51,17 @@ echo "Deploying to Cloud Run..."
 FRONTEND_SA_TO_USE=$(get_service_account "$FRONTEND_SA")
 ensure_act_as_permission "$FRONTEND_SA_TO_USE"
 
+ASTRO_REVALIDATE_URL_VALUE="$(
+  gcloud run services describe "${ASTRO_SEO_SERVICE}" \
+    --project="${PROJECT_ID}" \
+    --region="${REGION}" \
+    --format='value(status.url)' 2>/dev/null || true
+)"
+FRONTEND_ENV_VARS="SITE_URL=${SITE_URL},GCP_PROJECT_ID=${PROJECT_ID}"
+if [ -n "${ASTRO_REVALIDATE_URL_VALUE}" ]; then
+  FRONTEND_ENV_VARS="${FRONTEND_ENV_VARS},ASTRO_REVALIDATE_URL=${ASTRO_REVALIDATE_URL_VALUE}/__astro/revalidate"
+fi
+
 FRONTEND_SECRETS="$(
   printf '%s,%s,%s,%s,%s' \
     "$(secret_ref SUPABASE_DATABASE_URL)" \
@@ -68,7 +79,7 @@ gcloud run deploy ${SERVICE_NAME} \
   --region ${REGION} \
   --allow-unauthenticated \
   --service-account="${FRONTEND_SA_TO_USE}" \
-  --set-env-vars="SITE_URL=${SITE_URL},GCP_PROJECT_ID=${PROJECT_ID}" \
+  --set-env-vars="${FRONTEND_ENV_VARS}" \
   --set-secrets="${FRONTEND_SECRETS}" \
   --memory 512Mi \
   --cpu 1 \

@@ -6,7 +6,7 @@ usage() {
 Usage: ./infra/scripts/detect_changed_services.sh [--base-ref <ref>]
 
 Outputs a comma-separated list of services to build/deploy:
-  base,frontend,ingestion,enrichment,model,admin
+  base,frontend,astro,ingestion,enrichment,model,admin
 
 Heuristics are conservative: shared/pipeline changes typically trigger multiple services.
 EOF
@@ -57,6 +57,7 @@ fi
 
 do_base=0
 do_frontend=0
+do_astro=0
 do_ingestion=0
 do_enrichment=0
 do_model=0
@@ -96,6 +97,12 @@ while IFS= read -r f; do
   esac
 
   case "${f}" in
+    infra/deploy/dockerfiles/Dockerfile.astro_seo|infra/deploy/scripts/astro_seo.sh|apps/seo_site/*|apps/seo_site/**)
+      do_astro=1
+      ;;
+  esac
+
+  case "${f}" in
     infra/deploy/dockerfiles/Dockerfile.admin_analytics|infra/deploy/scripts/admin_analytics.sh|apps/admin_platform/*|apps/admin_platform/**)
       do_admin=1
       ;;
@@ -105,6 +112,7 @@ done <<<"${changed_files}"
 out=()
 if [ "${do_base}" = "1" ]; then out+=(base); fi
 if [ "${do_frontend}" = "1" ]; then out+=(frontend); fi
+if [ "${do_astro}" = "1" ]; then out+=(astro); fi
 if [ "${do_ingestion}" = "1" ]; then out+=(ingestion); fi
 if [ "${do_enrichment}" = "1" ]; then out+=(enrichment); fi
 if [ "${do_model}" = "1" ]; then out+=(model); fi

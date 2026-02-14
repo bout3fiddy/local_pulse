@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from apps.frontend.api.auth import verify_auth_token
 from apps.frontend.database import db
+from apps.frontend.services.astro_revalidate_service import notify_path_revalidated
 from apps.frontend.services.indexnow_service import notify_path_published
 from apps.frontend.services.seo_url_service import build_event_path, build_event_slug
 from apps.frontend.services.slug_service import create_slug
@@ -461,6 +462,7 @@ async def update_pulse_script(
         effective_search_blob = search_blob if has_valid_search_blob else previous_search_blob
         canonical_path = _build_event_path_for_indexing(poster_id, effective_search_blob)
         notify_path_published(canonical_path)
+        notify_path_revalidated(canonical_path)
 
         return JSONResponse(content={"status": "success", "poster_id": poster_id})
 
