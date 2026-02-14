@@ -18,6 +18,7 @@ CACHE_REF="${REGISTRY}/${IMAGE_REPO}:buildcache"
 INGESTION_BUILD_REGISTRY_CACHE="${INGESTION_BUILD_REGISTRY_CACHE:-1}"
 MODEL_SERVICE_URL_OVERRIDE="${MODEL_SERVICE_URL_OVERRIDE:-}"
 DEPLOY_TRAFFIC_FLAGS=()
+INGESTION_REMOVE_FLAGS=()
 if [ "${CLOUD_RUN_NO_TRAFFIC:-0}" = "1" ]; then
   DEPLOY_TRAFFIC_FLAGS+=(--no-traffic)
 fi
@@ -64,6 +65,8 @@ if [ -n "${MODEL_SERVICE_URL_OVERRIDE}" ]; then
       "$(secret_ref OPENROUTER_API_KEY)" \
       "$(secret_ref SENTRY_DSN)"
   )"
+  # If the service previously used a secret-backed MODEL_SERVICE_URL, remove it first.
+  INGESTION_REMOVE_FLAGS+=(--remove-secrets=MODEL_SERVICE_URL)
   INGESTION_ENV_VARS="${INGESTION_ENV_VARS},MODEL_SERVICE_URL=${MODEL_SERVICE_URL_OVERRIDE}"
 else
   INGESTION_SECRETS="$(
@@ -75,6 +78,8 @@ else
       "$(secret_ref MODEL_SERVICE_URL)" \
       "$(secret_ref SENTRY_DSN)"
   )"
+  # If the service previously used a literal MODEL_SERVICE_URL, remove it first.
+  INGESTION_REMOVE_FLAGS+=(--remove-env-vars=MODEL_SERVICE_URL)
 fi
 
 gcloud run deploy ${SERVICE_NAME} \
@@ -85,6 +90,7 @@ gcloud run deploy ${SERVICE_NAME} \
   --service-account="${INGESTION_SA_TO_USE}" \
   --set-secrets="${INGESTION_SECRETS}" \
   --set-env-vars="${INGESTION_ENV_VARS}" \
+  "${INGESTION_REMOVE_FLAGS[@]}" \
   --memory 512Mi \
   --cpu 1 \
   --timeout 300 \
