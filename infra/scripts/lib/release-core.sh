@@ -2,11 +2,15 @@
 set -euo pipefail
 
 run_release_core() {
-  local SCRIPT_DIR=""
-  local ROOT_DIR=""
+  local SCRIPT_DIR="${SCRIPT_DIR:-}"
+  local ROOT_DIR="${ROOT_DIR:-}"
 
-  SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-  ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
+  if [ -z "${SCRIPT_DIR}" ]; then
+    SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  fi
+  if [ -z "${ROOT_DIR}" ]; then
+    ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
+  fi
 
   local ENVIRONMENT="prod"
   local PROJECT_ID="${PROJECT_ID:-}"
