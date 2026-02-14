@@ -6,6 +6,7 @@
 - Release flow (`infra/scripts/release.sh`) runs Terraform, preflight, then deploys model-service → enrichment → ingestion → frontend (admin optional) and each deploy script builds + pushes images before `gcloud run deploy`; only model-service uses buildx registry cache today.
 - `infra/scripts/release.sh promote` now enforces production Terraform apply (no `--skip-prod-terraform` path); it fails fast when `infra/environments/prod/terraform.tfvars` is missing.
 - `infra/scripts/release.sh staging` auto-detects changed services when `--services` is not supplied, builds through Cloud Build for changed services, writes `infra/environments/staging/service_images.auto.tfvars.json` where needed, and records a summary at `infra/generated/staging/staging-release-latest.json`.
+- `infra/scripts/release.sh staging` now enforces a DNS/LB alignment guard: it aborts when `site_url` hostname A-records do not include the active staging HTTPS forwarding-rule IP (`<lb_name_prefix>-https-fr`); use `--skip-dns-check` only as explicit break-glass.
 - Cloud Build image builds use `infra/scripts/cloudbuild_build.sh` + `infra/deploy/cloudbuild.yaml` and require explicit `_PROJECT_ID` / `_REGION` substitutions (fail-fast; no prod defaults).
 - Supabase remote migrations may run with a `search_path` that does not include `extensions`; when creating trigram GIN indexes, use schema-qualified operator classes like `extensions.gin_trgm_ops` (otherwise `gin_trgm_ops` may fail even after `CREATE EXTENSION pg_trgm SCHEMA extensions`).
 - Model service dependencies are also declared in `apps/model_service/requirements.txt` (separate from `pyproject.toml` / `uv.lock`).
@@ -217,6 +218,7 @@ Key behaviors:
 - Terraform imports: `./infra/scripts/tf.sh <prod|staging> import <resource-address> <id>`.
 - `infra/scripts/tf.sh` prefers OpenTofu (`tofu`) when available; otherwise uses `terraform` (or Dockerized Terraform if neither is installed).
 - Release (canonical): `./infra/scripts/release.sh staging`, `./infra/scripts/release.sh promote`, `./infra/scripts/release.sh suspend-staging`.
+- Staging DNS is currently external (Porkbun NS); `staging.localpulse.nl` A-record must match the active staging HTTPS forwarding-rule IP (`lp-staging-https-fr`) or managed cert provisioning will fail.
 - Staging release flow: `./infra/scripts/release.sh staging --image-tag "$(git rev-parse --short HEAD)"`.
 - Promote flow: `./infra/scripts/release.sh promote`.
 - Staging suspension: `./infra/scripts/release.sh suspend-staging`.

@@ -93,8 +93,12 @@ Staging defaults are committed in `infra/environments/staging/terraform.tfvars` 
 - project `localpulse-469114`
 - prefixed services (`staging-*`)
 - domain `staging.localpulse.nl`
+- LB static IP resource is protected with Terraform `prevent_destroy`
 - admin analytics disabled (`enable_admin_analytics = false`)
 - Cloud Run deletion protection disabled (`cloud_run_deletion_protection = false`) for ephemeral teardown
+
+Staging release safety guard:
+- `./infra/scripts/release.sh staging` fails fast if DNS for `site_url` does not include the active staging LB HTTPS IP (`<lb_name_prefix>-https-fr`), preventing silent certificate and reachability regressions. Use `--skip-dns-check` only as break-glass.
 
 ## Current staging runtime (as of 2026-02-06)
 

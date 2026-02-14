@@ -16,6 +16,10 @@ locals {
 resource "google_compute_global_address" "this" {
   project = var.project_id
   name    = local.ip_name
+
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 resource "google_compute_managed_ssl_certificate" "this" {

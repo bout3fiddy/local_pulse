@@ -13,6 +13,7 @@ run_staging_release() {
 
   local SUMMARY_DIR="${ROOT_DIR}/infra/generated/staging"
   local SUMMARY_FILE="${SUMMARY_DIR}/staging-release-latest.json"
+  local TFVARS_FILE="${ROOT_DIR}/infra/environments/staging/terraform.tfvars"
 
   local IMAGE_TAG
   IMAGE_TAG="$(git -C "${ROOT_DIR}" rev-parse --short HEAD 2>/dev/null || date +%Y%m%d%H%M%S)"
@@ -23,6 +24,7 @@ run_staging_release() {
   local PROMOTE_LATEST=0
   local SKIP_TERRAFORM=0
   local KEEP_PREVIEW_OVERRIDES=0
+  local SKIP_DNS_CHECK=0
 
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -58,6 +60,10 @@ run_staging_release() {
         KEEP_PREVIEW_OVERRIDES=1
         shift
         ;;
+      --skip-dns-check)
+        SKIP_DNS_CHECK=1
+        shift
+        ;;
       -h|--help)
         echo "Usage: release.sh staging [options]"
         echo "  --image-tag <tag>             Image tag for staging deploy (default: git short SHA)"
@@ -68,6 +74,7 @@ run_staging_release() {
         echo "  --promote-latest              Promote latest revision traffic after deploy"
         echo "  --skip-terraform              Skip terraform apply"
         echo "  --keep-preview-overrides      Keep staging secret_versions auto tfvars file"
+        echo "  --skip-dns-check              Skip staging DNS/LB IP mismatch guard (break-glass)"
         return 0
         ;;
       *)
@@ -78,6 +85,83 @@ run_staging_release() {
   done
 
   require_command jq
+  if [ "${SKIP_DNS_CHECK}" = "0" ]; then
+    require_command dig
+    require_command gcloud
+  fi
+
+  check_staging_dns_alignment() {
+    local tfvars_file="$1"
+
+    local site_url
+    site_url="$(read_tfvar_string "${tfvars_file}" "site_url")"
+    if [ -z "${site_url}" ]; then
+      echo "Staging DNS guard: missing site_url in ${tfvars_file}; aborting release."
+      return 1
+    fi
+
+    local host
+    host="${site_url#https://}"
+    host="${host#http://}"
+    host="${host%%/*}"
+    if [ -z "${host}" ]; then
+      echo "Staging DNS guard: unable to parse host from site_url=${site_url}; aborting release."
+      return 1
+    fi
+
+    local lb_prefix
+    lb_prefix="$(read_tfvar_string "${tfvars_file}" "lb_name_prefix")"
+    if [ -z "${lb_prefix}" ]; then
+      lb_prefix="lp-staging"
+    fi
+
+    local forwarding_rule="${lb_prefix}-https-fr"
+    local project_id
+    project_id="$(read_tfvar_string "${tfvars_file}" "project_id")"
+    if [ -z "${project_id}" ] || [ "${project_id}" = "(unset)" ]; then
+      project_id="$(gcloud config get-value project 2>/dev/null || true)"
+    fi
+    if [ -z "${project_id}" ] || [ "${project_id}" = "(unset)" ]; then
+      echo "Staging DNS guard: project_id not set (tfvars + gcloud config both empty); aborting release."
+      return 1
+    fi
+
+    local expected_ip
+    expected_ip="$(
+      gcloud compute forwarding-rules describe "${forwarding_rule}" \
+        --global \
+        --project "${project_id}" \
+        --format='value(IPAddress)' 2>/dev/null || true
+    )"
+
+    if [ -z "${expected_ip}" ]; then
+      echo "Staging DNS guard: forwarding rule ${forwarding_rule} not found yet; skipping mismatch check."
+      return 0
+    fi
+
+    local observed_ips
+    observed_ips="$(dig +short "${host}" A | tr '\n' ' ' | xargs || true)"
+    if [ -z "${observed_ips}" ]; then
+      echo "Staging DNS guard: no A record found for ${host}; aborting release."
+      return 1
+    fi
+
+    case " ${observed_ips} " in
+      *" ${expected_ip} "*) ;;
+      *)
+        echo "Staging DNS guard failed:"
+        echo "  host: ${host}"
+        echo "  dns A records: ${observed_ips}"
+        echo "  expected LB IP (${forwarding_rule}): ${expected_ip}"
+        echo "Update DNS before releasing, or use --skip-dns-check for an explicit break-glass override."
+        return 1
+        ;;
+    esac
+  }
+
+  if [ "${SKIP_DNS_CHECK}" = "0" ]; then
+    check_staging_dns_alignment "${TFVARS_FILE}"
+  fi
 
   if [ "${KEEP_PREVIEW_OVERRIDES}" = "0" ]; then
     rm -f "${ROOT_DIR}/infra/environments/staging/secret_versions.auto.tfvars.json"
