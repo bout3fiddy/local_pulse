@@ -220,6 +220,7 @@ Key behaviors:
 - Release (canonical): `./infra/scripts/release.sh staging`, `./infra/scripts/release.sh promote`, `./infra/scripts/release.sh suspend-staging`.
 - Staging DNS is currently external (Porkbun NS); `staging.localpulse.nl` A-record must match the active staging HTTPS forwarding-rule IP (`lp-staging-https-fr`) or managed cert provisioning will fail.
 - Staging release flow: `./infra/scripts/release.sh staging --image-tag "$(git rev-parse --short HEAD)"`.
+- If an LB backend service is being removed from `google_compute_url_map` path rules (for example Astro teardown), do a one-time targeted apply for the URL map first, then run a full apply; this avoids GCP `resourceInUseByAnotherResource` errors while the backend is still referenced.
 - Promote flow: `./infra/scripts/release.sh promote`.
 - Staging suspension: `./infra/scripts/release.sh suspend-staging`.
 - Runtime config discovery (bootstrap tfvars): `./infra/scripts/export_runtime_config.sh --environment <env>`.
