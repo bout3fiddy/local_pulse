@@ -103,7 +103,7 @@ run_release_core() {
         echo "  --region <region>         GCP region override"
         echo "  --service-prefix <value>  Cloud Run service name prefix (for staging)"
         echo "  --service-account-prefix <value>  Service account account_id prefix override"
-        echo "  --services <csv>          Limit deploy to these services: base,frontend,seo,ingestion,enrichment,model,admin"
+        echo "  --services <csv>          Limit deploy to these services: base,frontend,ingestion,enrichment,model,admin"
         echo "  --image-tag <tag>         Docker tag used by deploy scripts (default: latest)"
         echo "  --secret-version-default <version>  Default secret version for deploy scripts (default: latest)"
         echo "  --build-cloudbuild        Build selected images via Cloud Build (amd64, parallel) before deploy"
@@ -132,16 +132,12 @@ run_release_core() {
   SITE_URL="$(read_tfvar_string "$TFVARS_FILE" "site_url")"
   local ENABLE_ADMIN_ANALYTICS
   ENABLE_ADMIN_ANALYTICS="$(read_tfvar_bool "$TFVARS_FILE" "enable_admin_analytics")"
-  local ENABLE_SEO_SITE_ROUTING
-  ENABLE_SEO_SITE_ROUTING="$(read_tfvar_bool "$TFVARS_FILE" "enable_seo_site_routing")"
   local ENRICHMENT_TOPIC_NAME
   ENRICHMENT_TOPIC_NAME="$(read_tfvar_string "$TFVARS_FILE" "enrichment_topic_name")"
   local PUBSUB_AUDIENCE_VALUE
   PUBSUB_AUDIENCE_VALUE="$(read_tfvar_string "$TFVARS_FILE" "pubsub_audience")"
   local PUBSUB_PUSH_SERVICE_ACCOUNT_ID
   PUBSUB_PUSH_SERVICE_ACCOUNT_ID="$(read_tfvar_string "$TFVARS_FILE" "pubsub_push_service_account_id")"
-  local SEO_EVENT_CACHE_TTL_SECONDS_VALUE
-  SEO_EVENT_CACHE_TTL_SECONDS_VALUE="$(read_tfvar_number "$TFVARS_FILE" "seo_event_cache_ttl_seconds")"
 
   if [ -z "${SERVICE_ACCOUNT_PREFIX}" ]; then
     SERVICE_ACCOUNT_PREFIX="$SERVICE_PREFIX"
@@ -157,9 +153,6 @@ run_release_core() {
   fi
   if [ -z "${ENABLE_ADMIN_ANALYTICS}" ]; then
     ENABLE_ADMIN_ANALYTICS="true"
-  fi
-  if [ -z "${ENABLE_SEO_SITE_ROUTING}" ]; then
-    ENABLE_SEO_SITE_ROUTING="true"
   fi
   if [ "${ENABLE_ADMIN_ANALYTICS}" = "false" ]; then
     SKIP_ADMIN=1
@@ -198,7 +191,6 @@ run_release_core() {
   export CLOUD_RUN_NO_TRAFFIC
   export DEPLOY_ENVIRONMENT="${ENVIRONMENT}"
   export FRONTEND_SERVICE="${SERVICE_PREFIX}frontend"
-  export SEO_SITE_SERVICE="${SERVICE_PREFIX}seo-site"
   export INGESTION_SERVICE="${SERVICE_PREFIX}ingestion-api"
   export ENRICHMENT_SERVICE="${SERVICE_PREFIX}enrichment-worker"
   export MODEL_SERVICE="${SERVICE_PREFIX}model-service"
@@ -207,14 +199,12 @@ run_release_core() {
   # Image repositories are intentionally unprefixed so staging/prod can reuse the
   # exact same image artifacts.
   export FRONTEND_IMAGE_REPO="frontend"
-  export SEO_SITE_IMAGE_REPO="seo-site"
   export INGESTION_IMAGE_REPO="ingestion-api"
   export ENRICHMENT_IMAGE_REPO="enrichment-worker"
   export MODEL_IMAGE_REPO="model-service"
   export ADMIN_ANALYTICS_IMAGE_REPO="admin-analytics"
 
   export FRONTEND_SA="${SERVICE_ACCOUNT_PREFIX}frontend-sa@${PROJECT_ID}.iam.gserviceaccount.com"
-  export SEO_SITE_SA="${SERVICE_ACCOUNT_PREFIX}seo-site-sa@${PROJECT_ID}.iam.gserviceaccount.com"
   export ADMIN_ANALYTICS_SA="${SERVICE_ACCOUNT_PREFIX}admin-analytics-sa@${PROJECT_ID}.iam.gserviceaccount.com"
   export INGESTION_SA="${SERVICE_ACCOUNT_PREFIX}ingestion-sa@${PROJECT_ID}.iam.gserviceaccount.com"
   export ENRICHMENT_SA="${SERVICE_ACCOUNT_PREFIX}enrichment-sa@${PROJECT_ID}.iam.gserviceaccount.com"
@@ -223,10 +213,6 @@ run_release_core() {
   export PUBSUB_PUSH_SA_EMAIL="${PUBSUB_PUSH_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
   export ENRICHMENT_TOPIC="${ENRICHMENT_TOPIC_NAME}"
   export PUBSUB_AUDIENCE="${PUBSUB_AUDIENCE_VALUE}"
-  export SEO_SITE_REVALIDATE_ENABLED="${ENABLE_SEO_SITE_ROUTING}"
-  if [ -n "${SEO_EVENT_CACHE_TTL_SECONDS_VALUE}" ]; then
-    export SEO_EVENT_CACHE_TTL_SECONDS="${SEO_EVENT_CACHE_TTL_SECONDS_VALUE}"
-  fi
   export STRICT_SERVICE_ACCOUNTS="${STRICT_SERVICE_ACCOUNTS:-1}"
 
   # For staging-style prefixed environments, point ingestion to the environment's
@@ -254,14 +240,12 @@ run_release_core() {
   local do_enrichment=0
   local do_ingestion=0
   local do_frontend=0
-  local do_seo=0
   local do_admin=0
 
   if want_service model; then do_model=1; fi
   if want_service enrichment; then do_enrichment=1; fi
   if want_service ingestion; then do_ingestion=1; fi
   if want_service frontend; then do_frontend=1; fi
-  if want_service seo; then do_seo=1; fi
   if want_service admin; then do_admin=1; fi
 
   # Base is build-only; never deployed directly.
@@ -300,7 +284,6 @@ run_release_core() {
       # Staging shares the Artifact Registry repo with prod; avoid managing it in staging Terraform.
       jq -n \
         --arg frontend "${registry}/${FRONTEND_IMAGE_REPO}:${IMAGE_TAG}" \
-        --arg seo "${registry}/${SEO_SITE_IMAGE_REPO}:${IMAGE_TAG}" \
         --arg ingestion "${registry}/${INGESTION_IMAGE_REPO}:${IMAGE_TAG}" \
         --arg enrichment "${registry}/${ENRICHMENT_IMAGE_REPO}:${IMAGE_TAG}" \
         --arg model "${registry}/${MODEL_IMAGE_REPO}:${IMAGE_TAG}" \
@@ -309,7 +292,6 @@ run_release_core() {
           enable_artifact_registry: false,
           service_images: {
             frontend: $frontend,
-            seo: $seo,
             ingestion: $ingestion,
             enrichment: $enrichment,
             model: $model,
@@ -319,7 +301,6 @@ run_release_core() {
     else
       jq -n \
         --arg frontend "${registry}/${FRONTEND_IMAGE_REPO}:${IMAGE_TAG}" \
-        --arg seo "${registry}/${SEO_SITE_IMAGE_REPO}:${IMAGE_TAG}" \
         --arg ingestion "${registry}/${INGESTION_IMAGE_REPO}:${IMAGE_TAG}" \
         --arg enrichment "${registry}/${ENRICHMENT_IMAGE_REPO}:${IMAGE_TAG}" \
         --arg model "${registry}/${MODEL_IMAGE_REPO}:${IMAGE_TAG}" \
@@ -327,7 +308,6 @@ run_release_core() {
         '{
           service_images: {
             frontend: $frontend,
-            seo: $seo,
             ingestion: $ingestion,
             enrichment: $enrichment,
             model: $model,
@@ -346,14 +326,13 @@ run_release_core() {
     local build_services_csv=""
     if [ "${SKIP_TERRAFORM}" = "0" ]; then
       write_service_image_overrides
-      build_services+=(base frontend seo ingestion enrichment model)
+      build_services+=(base frontend ingestion enrichment model)
       if [ "${SKIP_ADMIN}" = "0" ] && [ "${ENABLE_ADMIN_ANALYTICS}" != "false" ]; then
         build_services+=(admin)
       fi
     else
       if want_service base; then build_services+=(base); fi
       if [ "${do_frontend}" = "1" ]; then build_services+=(frontend); fi
-      if [ "${do_seo}" = "1" ]; then build_services+=(seo); fi
       if [ "${do_ingestion}" = "1" ]; then build_services+=(ingestion); fi
       if [ "${do_enrichment}" = "1" ]; then build_services+=(enrichment); fi
       if [ "${do_model}" = "1" ]; then build_services+=(model); fi
@@ -385,7 +364,6 @@ run_release_core() {
     if [ "$SKIP_PREFLIGHT" = "0" ]; then
       local preflight_args=()
       if [ "${do_frontend}" = "1" ]; then preflight_args+=(--frontend); fi
-      if [ "${do_seo}" = "1" ]; then preflight_args+=(--seo-site); fi
       if [ "${do_ingestion}" = "1" ]; then preflight_args+=(--ingestion); fi
       if [ "${do_enrichment}" = "1" ]; then preflight_args+=(--enrichment); fi
       if [ "${do_model}" = "1" ]; then preflight_args+=(--model-service); fi
@@ -405,7 +383,6 @@ run_release_core() {
     if [ "${do_enrichment}" = "1" ]; then deploy_args+=(--enrichment); fi
     if [ "${do_ingestion}" = "1" ]; then deploy_args+=(--ingestion); fi
     if [ "${do_frontend}" = "1" ]; then deploy_args+=(--frontend); fi
-    if [ "${do_seo}" = "1" ]; then deploy_args+=(--seo-site); fi
     if [ "${do_admin}" = "1" ]; then deploy_args+=(--admin-analytics); fi
     if [ ${#deploy_args[@]} -gt 0 ]; then
       "${ROOT_DIR}/infra/deploy/scripts/gcp.sh" "${deploy_args[@]}"
@@ -441,10 +418,6 @@ run_release_core() {
     fi
     if [ "${do_frontend}" = "1" ]; then
       promote_service_to_latest "$FRONTEND_SERVICE" &
-      pids+=("$!")
-    fi
-    if [ "${do_seo}" = "1" ]; then
-      promote_service_to_latest "$SEO_SITE_SERVICE" &
       pids+=("$!")
     fi
     if [ "${do_admin}" = "1" ]; then

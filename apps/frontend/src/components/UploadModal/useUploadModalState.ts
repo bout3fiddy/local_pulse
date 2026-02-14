@@ -944,6 +944,7 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
   const [publishedExpanded, setPublishedExpanded] = createSignal(false);
   const [initialSelectionHandled, setInitialSelectionHandled] = createSignal(false);
   let modalCloseHashHandled = false;
+  let modalHasOpened = props.open;
 
   const {
     previewEvent,
@@ -1141,7 +1142,11 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
 
   createEffect(() => {
     if (props.open) {
+      modalHasOpened = true;
       modalCloseHashHandled = false;
+      return;
+    }
+    if (!modalHasOpened) {
       return;
     }
     if (previewEvent() || modalCloseHashHandled) {

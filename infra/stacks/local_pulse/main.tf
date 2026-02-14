@@ -11,7 +11,6 @@ locals {
 
   service_names = {
     frontend   = "${var.service_name_prefix}frontend"
-    seo        = "${var.service_name_prefix}seo-site"
     ingestion  = "${var.service_name_prefix}ingestion-api"
     enrichment = "${var.service_name_prefix}enrichment-worker"
     model      = "${var.service_name_prefix}model-service"
@@ -20,7 +19,6 @@ locals {
 
   service_account_ids = {
     frontend   = "${var.service_account_prefix}frontend-sa"
-    seo        = "${var.service_account_prefix}seo-site-sa"
     ingestion  = "${var.service_account_prefix}ingestion-sa"
     enrichment = "${var.service_account_prefix}enrichment-sa"
     model      = "${var.service_account_prefix}model-service-sa"
@@ -32,11 +30,6 @@ locals {
     frontend = {
       account_id    = local.service_account_ids.frontend
       display_name  = "${var.environment} frontend service"
-      project_roles = toset([])
-    }
-    seo = {
-      account_id    = local.service_account_ids.seo
-      display_name  = "${var.environment} seo site service"
       project_roles = toset([])
     }
     ingestion = {
@@ -68,7 +61,6 @@ locals {
 
   default_service_images = {
     frontend   = "${var.region}-docker.pkg.dev/${var.project_id}/${var.artifact_repository_id}/frontend:latest"
-    seo        = "${var.region}-docker.pkg.dev/${var.project_id}/${var.artifact_repository_id}/seo-site:latest"
     ingestion  = "${var.region}-docker.pkg.dev/${var.project_id}/${var.artifact_repository_id}/ingestion-api:latest"
     enrichment = "${var.region}-docker.pkg.dev/${var.project_id}/${var.artifact_repository_id}/enrichment-worker:latest"
     model      = "${var.region}-docker.pkg.dev/${var.project_id}/${var.artifact_repository_id}/model-service:latest"
@@ -88,7 +80,6 @@ locals {
     tolist(local.frontend_secret_names),
     tolist(var.frontend_optional_secret_names),
   ))
-  seo_site_secret_names = toset(var.seo_site_optional_secret_names)
 
   ingestion_secret_names = toset([
     "SUPABASE_DATABASE_URL",
@@ -129,7 +120,6 @@ locals {
 
   all_secret_names = toset(concat(
     tolist(local.frontend_all_secret_names),
-    tolist(local.seo_site_secret_names),
     tolist(local.ingestion_secret_names),
     tolist(local.enrichment_secret_names),
     tolist(local.model_secret_names),
@@ -191,14 +181,6 @@ module "frontend_secret_access" {
   secret_names = local.frontend_all_secret_names
 }
 
-module "seo_site_secret_access" {
-  source = "../../modules/secret_access"
-
-  project_id   = var.project_id
-  member       = "serviceAccount:${module.service_accounts.emails.seo}"
-  secret_names = local.seo_site_secret_names
-}
-
 module "ingestion_secret_access" {
   source = "../../modules/secret_access"
 
@@ -255,9 +237,8 @@ module "frontend" {
   labels                = var.labels
   deletion_protection   = var.cloud_run_deletion_protection
   env_vars = {
-    SITE_URL                    = var.site_url
-    GCP_PROJECT_ID              = var.project_id
-    SEO_SITE_REVALIDATE_ENABLED = tostring(var.enable_seo_site_routing)
+    SITE_URL       = var.site_url
+    GCP_PROJECT_ID = var.project_id
   }
   secret_env_vars = {
     for secret_name in local.frontend_all_secret_names : secret_name => {
@@ -267,40 +248,6 @@ module "frontend" {
   }
 
   depends_on = [module.frontend_secret_access]
-}
-
-module "seo_site" {
-  source = "../../modules/cloud_run_service"
-
-  project_id            = var.project_id
-  region                = var.region
-  name                  = local.service_names.seo
-  image                 = local.service_images.seo
-  service_account_email = module.service_accounts.emails.seo
-  allow_unauthenticated = true
-  invoker_members       = toset([])
-  min_instance_count    = 0
-  max_instance_count    = 20
-  concurrency           = 80
-  timeout_seconds       = 300
-  cpu                   = "1"
-  memory                = "512Mi"
-  labels                = var.labels
-  deletion_protection   = var.cloud_run_deletion_protection
-  env_vars = {
-    SITE_URL                     = var.site_url
-    FRONTEND_INTERNAL_URL        = module.frontend.url
-    FRONTEND_API_URL             = module.frontend.url
-    SEO_EVENT_CACHE_TTL_SECONDS  = tostring(var.seo_event_cache_ttl_seconds)
-  }
-  secret_env_vars = {
-    for secret_name in local.seo_site_secret_names : secret_name => {
-      secret  = secret_name
-      version = local.secret_versions[secret_name]
-    }
-  }
-
-  depends_on = [module.frontend, module.seo_site_secret_access]
 }
 
 module "model_service" {
@@ -473,13 +420,10 @@ module "lb_https" {
   name_prefix            = var.lb_name_prefix
   domains                = var.domain_names
   frontend_service_name  = module.frontend.name
-  seo_service_name       = module.seo_site.name
   ingestion_service_name = module.ingestion_api.name
   ingestion_path_pattern = var.ingestion_path_pattern
-  enable_seo_routing     = var.enable_seo_site_routing
-  seo_path_patterns      = var.seo_path_patterns
 
-  depends_on = [module.frontend, module.seo_site, module.ingestion_api]
+  depends_on = [module.frontend, module.ingestion_api]
 }
 
 module "admin_domain_mapping" {

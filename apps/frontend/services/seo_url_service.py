@@ -9,6 +9,27 @@ from apps.frontend.models import EventDetail, EventSummary
 from apps.frontend.services.slug_service import create_slug
 
 settings = get_settings()
+LOCATION_WITH_COUNTRY_PARTS = 3
+POSTAL_PREFIX_ALPHA_TOKEN_MAX_LENGTH = 3
+
+
+def _normalize_location_city_candidate(candidate: str) -> str:
+    """Strip common leading postal-code tokens from location-derived city candidates."""
+    tokens = [token for token in candidate.strip().split() if token]
+    while tokens and any(char.isdigit() for char in tokens[0]):
+        tokens = tokens[1:]
+
+    while (
+        len(tokens) > 1
+        and tokens[0].isalpha()
+        and tokens[0].isupper()
+        and len(tokens[0]) <= POSTAL_PREFIX_ALPHA_TOKEN_MAX_LENGTH
+    ):
+        tokens = tokens[1:]
+
+    if not tokens:
+        return candidate
+    return " ".join(tokens)
 
 
 def get_city_slug_from_event_detail(event_detail: EventDetail) -> str | None:
@@ -25,7 +46,8 @@ def get_city_slug_from_event_detail(event_detail: EventDetail) -> str | None:
     if isinstance(location, str) and location.strip():
         parts = [part.strip() for part in location.split(",") if part.strip()]
         if parts:
-            city_slug = create_slug(parts[-1])
+            candidate = parts[-2] if len(parts) >= LOCATION_WITH_COUNTRY_PARTS else parts[-1]
+            city_slug = create_slug(_normalize_location_city_candidate(candidate))
             if city_slug:
                 return city_slug
 

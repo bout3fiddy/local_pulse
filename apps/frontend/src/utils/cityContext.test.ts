@@ -46,6 +46,7 @@ describe('cityContext', () => {
   it('extracts a city slug from city routes', () => {
     expect(getCitySlugFromPath('/cities/amsterdam/')).toBe('amsterdam');
     expect(getCitySlugFromPath('/cities/berlin')).toBe('berlin');
+    expect(getCitySlugFromPath('/events/utrecht/e/night-market--poster-1/')).toBe('utrecht');
     expect(getCitySlugFromPath('/')).toBeNull();
   });
 

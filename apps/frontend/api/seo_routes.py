@@ -5,13 +5,17 @@ from __future__ import annotations
 import html
 import json
 import logging
+import re
 from datetime import datetime, timezone
+from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 from starlette.responses import Response
 
+from apps.frontend.config import get_settings
 from apps.frontend.database import db
 from apps.frontend.models import EventDetail
 from apps.frontend.services.indexnow_service import get_indexnow_key, get_indexnow_key_path
@@ -25,6 +29,7 @@ from apps.frontend.services.slug_service import create_slug
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+settings = get_settings()
 
 SEO_PAGE_CACHE_CONTROL = "public, max-age=300, stale-while-revalidate=3600"
 SITEMAP_CACHE_CONTROL = "public, max-age=60, stale-while-revalidate=120"
@@ -33,6 +38,13 @@ INDEXNOW_KEY_CACHE_CONTROL = "public, max-age=300"
 SITEMAP_MAX_URLS = 50_000
 SITEMAP_MEDIA_TYPE = "application/xml"
 INDEXNOW_KEY_ROUTE_PATH = get_indexnow_key_path()
+FRONTEND_INDEX_FILENAME = "index.html"
+TITLE_TAG_REGEX = re.compile(r"<title>.*?</title>", re.IGNORECASE | re.DOTALL)
+META_DESCRIPTION_TAG_REGEX = re.compile(
+    r"""<meta\s+name=["']description["']\s+content=["'][^"']*["']\s*/?>""",
+    re.IGNORECASE,
+)
+HEAD_CLOSE_TAG_REGEX = re.compile(r"</head>", re.IGNORECASE)
 
 
 def _normalize_request_path(path: str) -> str:
@@ -104,176 +116,89 @@ def _escape_json_ld_for_script_tag(json_ld: str) -> str:
     )
 
 
-def _render_event_page_html(event_detail: EventDetail, metadata: dict[str, object]) -> str:
+@lru_cache(maxsize=8)
+def _read_frontend_index_html(index_path: str, modified_at_ns: int) -> str:
+    """Read frontend shell HTML with cache invalidation on file mtime."""
+    _ = modified_at_ns
+    return Path(index_path).read_text(encoding="utf-8")
+
+
+def _load_frontend_index_html() -> str:
+    index_path = Path(settings.frontend_dist_dir) / FRONTEND_INDEX_FILENAME
+    try:
+        stat = index_path.stat()
+    except OSError as exc:
+        logger.error("Frontend index not available at %s: %s", index_path, exc)
+        raise HTTPException(status_code=503, detail="Frontend unavailable") from exc
+    return _read_frontend_index_html(str(index_path), stat.st_mtime_ns)
+
+
+def _insert_before_head_close(document: str, snippet: str) -> str:
+    if not snippet:
+        return document
+    if HEAD_CLOSE_TAG_REGEX.search(document):
+        return HEAD_CLOSE_TAG_REGEX.sub(lambda _: f"{snippet}\n</head>", document, count=1)
+    return f"{snippet}\n{document}"
+
+
+def _replace_or_insert_tag(document: str, pattern: re.Pattern[str], replacement: str) -> str:
+    if pattern.search(document):
+        return pattern.sub(lambda _: replacement, document, count=1)
+    return _insert_before_head_close(document, replacement)
+
+
+def _render_event_page_html(metadata: dict[str, object]) -> str:
     title = str(metadata["title"])
     description = str(metadata["description"])
     canonical_url = str(metadata["canonical_url"])
     image_url = metadata.get("image_url")
     image_alt = str(metadata["image_alt"])
-    event_datetime_iso = metadata.get("event_datetime_iso")
-    event_datetime_display = metadata.get("event_datetime_display")
-    venue_name = metadata.get("venue_name")
-    venue_address = metadata.get("venue_address")
-    ticket_url = metadata.get("ticket_url")
     json_ld = metadata.get("json_ld")
-    performers = [str(name) for name in metadata.get("performers", [])]  # type: ignore[arg-type]
 
-    heading = html.escape(title)
-    description_escaped = html.escape(description)
+    page_html = _load_frontend_index_html()
+    page_html = _replace_or_insert_tag(
+        page_html,
+        TITLE_TAG_REGEX,
+        f"<title>{html.escape(title)} | Local Pulse</title>",
+    )
+    page_html = _replace_or_insert_tag(
+        page_html,
+        META_DESCRIPTION_TAG_REGEX,
+        f'<meta name="description" content="{html.escape(description, quote=True)}" />',
+    )
+
     canonical_url_escaped = html.escape(canonical_url, quote=True)
     image_url_escaped = html.escape(str(image_url), quote=True) if image_url else None
-    image_alt_escaped = html.escape(image_alt)
-    datetime_iso_escaped = (
-        html.escape(str(event_datetime_iso), quote=True) if event_datetime_iso else None
-    )
-    datetime_display_escaped = (
-        html.escape(str(event_datetime_display)) if event_datetime_display else None
-    )
-    venue_name_escaped = html.escape(str(venue_name)) if venue_name else None
-    venue_address_escaped = html.escape(str(venue_address)) if venue_address else None
-    ticket_url_escaped = html.escape(str(ticket_url), quote=True) if ticket_url else None
-    poster_text = html.escape(event_detail.poster.poster_text or "")
+    image_alt_escaped = html.escape(image_alt, quote=True)
 
-    performer_items = "".join(f"<li>{html.escape(name)}</li>" for name in performers)
-    structured_data_tag = (
-        f'<script type="application/ld+json">{_escape_json_ld_for_script_tag(json_ld)}</script>'
-        if isinstance(json_ld, str)
-        else ""
-    )
-    og_image_tag = (
-        f'<meta property="og:image" content="{image_url_escaped}" />'
-        f'<meta name="twitter:image" content="{image_url_escaped}" />'
-        if image_url_escaped
-        else ""
-    )
-    poster_image = (
-        f'<img src="{image_url_escaped}" alt="{image_alt_escaped}" loading="eager" decoding="async" />'
-        if image_url_escaped
-        else ""
-    )
-    datetime_block = (
-        f'<p class="event-meta"><strong>When:</strong> '
-        f'<time datetime="{datetime_iso_escaped}">{datetime_display_escaped}</time></p>'
-        if datetime_iso_escaped and datetime_display_escaped
-        else ""
-    )
-    venue_block = (
-        f'<p class="event-meta"><strong>Where:</strong> {venue_name_escaped}</p>'
-        if venue_name_escaped
-        else ""
-    )
-    address_block = (
-        f'<p class="event-meta event-address">{venue_address_escaped}</p>'
-        if venue_address_escaped and venue_address_escaped != venue_name_escaped
-        else ""
-    )
-    ticket_block = (
-        f'<p class="event-actions"><a class="button button-primary" href="{ticket_url_escaped}" rel="noopener noreferrer" target="_blank">Get Tickets</a></p>'
-        if ticket_url_escaped
-        else ""
-    )
-    performers_block = (
-        f"<section><h2>Performers</h2><ul>{performer_items}</ul></section>"
-        if performer_items
-        else ""
-    )
-    poster_text_block = (
-        f"<section><h2>About this event</h2><p>{poster_text}</p></section>" if poster_text else ""
-    )
+    head_tags = [
+        f'<link rel="canonical" href="{canonical_url_escaped}" />',
+        '<meta property="og:type" content="event" />',
+        f'<meta property="og:title" content="{html.escape(title, quote=True)}" />',
+        f'<meta property="og:description" content="{html.escape(description, quote=True)}" />',
+        f'<meta property="og:url" content="{canonical_url_escaped}" />',
+        f'<meta name="twitter:title" content="{html.escape(title, quote=True)}" />',
+        f'<meta name="twitter:description" content="{html.escape(description, quote=True)}" />',
+    ]
+    if image_url_escaped:
+        head_tags.extend(
+            [
+                '<meta name="twitter:card" content="summary_large_image" />',
+                f'<meta property="og:image" content="{image_url_escaped}" />',
+                f'<meta property="og:image:alt" content="{image_alt_escaped}" />',
+                f'<meta name="twitter:image" content="{image_url_escaped}" />',
+                f'<meta name="twitter:image:alt" content="{image_alt_escaped}" />',
+            ]
+        )
+    else:
+        head_tags.append('<meta name="twitter:card" content="summary" />')
 
-    return f"""<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{heading} | Local Pulse</title>
-    <meta name="description" content="{description_escaped}" />
-    <link rel="canonical" href="{canonical_url_escaped}" />
-    <meta property="og:type" content="event" />
-    <meta property="og:title" content="{heading}" />
-    <meta property="og:description" content="{description_escaped}" />
-    <meta property="og:url" content="{canonical_url_escaped}" />
-    {og_image_tag}
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="{heading}" />
-    <meta name="twitter:description" content="{description_escaped}" />
-    {structured_data_tag}
-    <style>
-      :root {{
-        color-scheme: light;
-      }}
-      body {{
-        font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
-        margin: 0;
-        color: #1f2933;
-        background: #f8fafc;
-      }}
-      main {{
-        max-width: 880px;
-        margin: 0 auto;
-        padding: 2rem 1rem 3rem;
-      }}
-      h1 {{
-        margin: 0 0 1rem;
-        line-height: 1.2;
-      }}
-      img {{
-        max-width: min(100%, 640px);
-        border-radius: 10px;
-        border: 1px solid #d9e2ec;
-      }}
-      .event-meta {{
-        margin: 0.4rem 0;
-      }}
-      .event-address {{
-        color: #486581;
-      }}
-      .event-actions {{
-        margin-top: 1rem;
-      }}
-      .button {{
-        display: inline-block;
-        text-decoration: none;
-        font-weight: 600;
-        border-radius: 8px;
-        padding: 0.65rem 1rem;
-      }}
-      .button-primary {{
-        background: #0f9b8e;
-        color: #fff;
-      }}
-      .button-secondary {{
-        margin-left: 0.5rem;
-        border: 1px solid #9fb3c8;
-        color: #334e68;
-      }}
-      section {{
-        margin-top: 1.25rem;
-      }}
-      ul {{
-        margin: 0.5rem 0 0;
-        padding-left: 1.2rem;
-      }}
-    </style>
-  </head>
-  <body>
-    <main>
-      <h1>{heading}</h1>
-      {poster_image}
-      {datetime_block}
-      {venue_block}
-      {address_block}
-      <p>{description_escaped}</p>
-      {ticket_block}
-      <p class="event-actions">
-        <a class="button button-secondary" href="/">Open in app</a>
-      </p>
-      {performers_block}
-      {poster_text_block}
-    </main>
-  </body>
-</html>
-"""
+    if isinstance(json_ld, str):
+        head_tags.append(
+            f'<script type="application/ld+json">{_escape_json_ld_for_script_tag(json_ld)}</script>'
+        )
+
+    return _insert_before_head_close(page_html, "\n".join(head_tags))
 
 
 async def _load_event_detail(city_slug: str | None, event_slug: str) -> EventDetail:
@@ -303,7 +228,7 @@ async def _render_event_detail_response(
     if _normalize_request_path(request.url.path) != _normalize_request_path(canonical_path):
         return RedirectResponse(url=canonical_path, status_code=308)
 
-    html_doc = _render_event_page_html(event_detail, metadata)
+    html_doc = _render_event_page_html(metadata)
     response = HTMLResponse(content=html_doc)
     response.headers["Cache-Control"] = SEO_PAGE_CACHE_CONTROL
     return response

@@ -78,7 +78,6 @@ mkdir -p "$OUTPUT_DIR"
 
 declare -a SERVICES=(
   "frontend"
-  "seo-site"
   "ingestion-api"
   "enrichment-worker"
   "model-service"
@@ -100,7 +99,6 @@ admin_env_vars="{}"
 logical_key_for_service() {
   case "$1" in
     frontend) echo "frontend" ;;
-    seo-site) echo "seo" ;;
     ingestion-api) echo "ingestion" ;;
     enrichment-worker) echo "enrichment" ;;
     model-service) echo "model" ;;

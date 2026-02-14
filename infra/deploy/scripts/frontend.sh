@@ -62,16 +62,13 @@ FRONTEND_SECRETS="$(
 if secret_exists "INDEXNOW_KEY"; then
   FRONTEND_SECRETS="${FRONTEND_SECRETS},$(secret_ref INDEXNOW_KEY)"
 fi
-if secret_exists "SEO_REVALIDATE_TOKEN"; then
-  FRONTEND_SECRETS="${FRONTEND_SECRETS},$(secret_ref SEO_REVALIDATE_TOKEN)"
-fi
 
 gcloud run deploy ${SERVICE_NAME} \
   --image ${IMAGE_NAME} \
   --region ${REGION} \
   --allow-unauthenticated \
   --service-account="${FRONTEND_SA_TO_USE}" \
-  --set-env-vars="SITE_URL=${SITE_URL},GCP_PROJECT_ID=${PROJECT_ID},SEO_SITE_REVALIDATE_ENABLED=${SEO_SITE_REVALIDATE_ENABLED:-true}" \
+  --set-env-vars="SITE_URL=${SITE_URL},GCP_PROJECT_ID=${PROJECT_ID}" \
   --set-secrets="${FRONTEND_SECRETS}" \
   --memory 512Mi \
   --cpu 1 \

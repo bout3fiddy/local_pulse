@@ -33,8 +33,6 @@ DEFAULT_AUTH_BYPASS_TOKEN = "local-auth-bypass-token"  # nosec B105
 # Local dev URL defaults.
 DEFAULT_SITE_URL = "http://localhost:8000"
 DEFAULT_INGESTION_API_URL = "http://localhost:8001"
-DEFAULT_SEO_SITE_REVALIDATE_TIMEOUT_SECONDS = 3.0
-DEFAULT_SEO_SITE_REVALIDATE_MAX_RETRIES = 2
 
 # External API base URLs.
 DEFAULT_GOOGLE_PLACES_API_URL = "https://places.googleapis.com/v1/places:searchText"
@@ -258,30 +256,6 @@ class Settings(BaseSettings):
     model_service_url: str = Field(
         "",
         description="Model service base URL (empty disables model calls).",
-    )
-    seo_site_revalidate_enabled: bool = Field(
-        default=False,
-        description="Enable frontend->SEO service revalidate notifications.",
-    )
-    seo_site_revalidate_url: str = Field(
-        "",
-        description="Absolute URL for SEO service revalidate endpoint (empty disables).",
-    )
-    seo_site_revalidate_token: str = Field(
-        "",
-        description="Bearer token used by frontend when calling SEO revalidate endpoint.",
-    )
-    seo_site_revalidate_timeout_seconds: float = Field(
-        DEFAULT_SEO_SITE_REVALIDATE_TIMEOUT_SECONDS,
-        ge=0.1,
-        le=30.0,
-        description="HTTP timeout (seconds) for SEO revalidate notifications.",
-    )
-    seo_site_revalidate_max_retries: int = Field(
-        DEFAULT_SEO_SITE_REVALIDATE_MAX_RETRIES,
-        ge=1,
-        le=10,
-        description="Retry attempts for SEO revalidate notification calls.",
     )
     frontend_dist_dir: str = Field(
         DEFAULT_FRONTEND_DIST_DIR,

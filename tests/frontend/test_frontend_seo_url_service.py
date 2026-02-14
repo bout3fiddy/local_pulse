@@ -1,0 +1,42 @@
+"""Tests for SEO URL path helpers."""
+
+from __future__ import annotations
+
+import os
+from types import SimpleNamespace
+
+TEST_SUPABASE_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
+os.environ.setdefault("SUPABASE_DATABASE_URL", TEST_SUPABASE_DATABASE_URL)
+
+from apps.frontend.services.seo_url_service import get_city_slug_from_event_detail
+
+
+def _build_event_detail(
+    *,
+    google_city: str | None = None,
+    location: str | None = None,
+) -> SimpleNamespace:
+    google_places = {"city": google_city} if google_city is not None else {}
+    venue = SimpleNamespace(google_places=google_places) if google_places else None
+    event = SimpleNamespace(location=location)
+    return SimpleNamespace(venue=venue, event=event)
+
+
+def test_get_city_slug_from_event_detail_prefers_google_places_city() -> None:
+    event_detail = _build_event_detail(google_city="Utrecht", location="Venue, Netherlands")
+    assert get_city_slug_from_event_detail(event_detail) == "utrecht"
+
+
+def test_get_city_slug_from_event_detail_uses_penultimate_location_segment_for_addresses() -> None:
+    event_detail = _build_event_detail(location="TivoliVredenburg, Utrecht, Netherlands")
+    assert get_city_slug_from_event_detail(event_detail) == "utrecht"
+
+
+def test_get_city_slug_from_event_detail_strips_postal_prefix_from_city_segment() -> None:
+    event_detail = _build_event_detail(location="Vredenburg 37A, 3511 BD Utrecht, Netherlands")
+    assert get_city_slug_from_event_detail(event_detail) == "utrecht"
+
+
+def test_get_city_slug_from_event_detail_uses_last_location_segment_for_two_parts() -> None:
+    event_detail = _build_event_detail(location="Venue, Amsterdam")
+    assert get_city_slug_from_event_detail(event_detail) == "amsterdam"

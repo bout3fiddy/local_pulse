@@ -362,6 +362,17 @@ describe('useUploadModalState', () => {
     });
   });
 
+  it('does not close event hash on initial mount when modal starts closed', async () => {
+    await createRoot(async (dispose) => {
+      useUploadModalState({ open: false, onOpenChange: vi.fn() });
+      await Promise.resolve();
+
+      expect(closeEventHashMock).not.toHaveBeenCalled();
+
+      dispose();
+    });
+  });
+
   it('opens editor when selecting a ready draft', async () => {
     const readyDraft = buildDraft({
       id: 'draft-ready',
