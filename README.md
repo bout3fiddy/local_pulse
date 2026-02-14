@@ -351,21 +351,16 @@ Current repo staging defaults already set `service_name_prefix = "staging-"`, `s
 For the default staging flow (shared prod DB), use:
 
 ```bash
-./infra/scripts/staging_release.sh --image-tag "$(git rev-parse --short HEAD)"
+./infra/scripts/release.sh staging --image-tag "$(git rev-parse --short HEAD)"
 ```
 
-For non-persistent Supabase-backed staging, use:
+This command auto-detects deployable service changes (defaulting to staging defaults),
+runs Cloud Build for detected services, applies Terraform, and deploys staging services.
+
+After staging sign-off, promote the same image tag to prod (no rebuild) and tear staging down by default:
 
 ```bash
-./infra/scripts/staging_preview_release.sh --image-tag "$(git rev-parse --short HEAD)"
-```
-
-This script creates/reuses a Supabase preview branch, runs `supabase db push`, pins staging secret versions, applies Terraform, and deploys staging services.
-
-After staging sign-off, promote the same image tag to prod (no rebuild) and tear staging down:
-
-```bash
-./infra/scripts/promote_preview_release.sh
+./infra/scripts/release.sh promote
 ```
 
 #### Frontend-only release

@@ -74,21 +74,20 @@ Outputs:
 Ephemeral staging releases may also write:
 - `infra/environments/staging/secret_versions.auto.tfvars.json`
   - contains only secret version numbers (not secret values)
-  - used to pin staging services to preview-branch credentials.
+  - used to pin staging secrets when required for a specific rollout.
 - `infra/environments/staging/service_images.auto.tfvars.json`
   - contains bootstrap image refs discovered from live services
   - sets `enable_artifact_registry = false` for shared-project staging runs.
-- `infra/generated/staging/preview-release-latest.json`
-  - contains staging preview branch metadata and resolved secret versions
-  - used by `infra/scripts/promote_preview_release.sh`.
+- `infra/generated/staging/staging-release-latest.json`
+  - contains staging release metadata used by `infra/scripts/release.sh promote`.
 
 Default staging releases using shared prod DB should run:
 
 ```bash
-./infra/scripts/staging_release.sh
+./infra/scripts/release.sh staging
 ```
 
-That command removes `secret_versions.auto.tfvars.json` by default so staging uses shared prod secrets via version alias `prod`.
+That command removes `secret_versions.auto.tfvars.json` unless `--keep-preview-overrides` is set, so shared-prod DB staging uses version alias `prod`.
 
 ## Existing production bootstrap note
 

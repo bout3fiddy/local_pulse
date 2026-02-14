@@ -1,177 +1,101 @@
 # Release Flow
 
-`infra/scripts/release.sh` is the single CLI entrypoint that can run Terraform and deployment steps together.
-It invokes deployment implementations from `infra/deploy/scripts/`.
+`infra/scripts/release.sh` is the single release entrypoint used by operators.
+It orchestrates Terraform, preflight, and deployment in one command and exposes command-specific subcommands.
 
 Important:
-- Terraform owns infra shape and IAM wiring.
-- Deploy scripts own Cloud Run runtime templates (image/env/resources/scaling/traffic).
-- For non-prod environments, `release.sh` sets `MODEL_SERVICE_URL_OVERRIDE` to that environment's model service URL when available.
+- Terraform owns infrastructure topology and IAM.
+- Deploy scripts own Cloud Run revision image/env/scaling/traffic controls.
+- `MODEL_SERVICE_URL_OVERRIDE` is injected for non-production environments when available so staging targets its own model service.
 
-## Default release
+## Subcommands
 
-```bash
-./infra/scripts/release.sh --environment prod
-```
+- `./infra/scripts/release.sh staging ...`: create/update staging and write `infra/generated/staging/staging-release-latest.json`.
+- `./infra/scripts/release.sh promote ...`: promote the latest staging image tag to production, defaulting to `--skip-build` and staging suspension.
+- `./infra/scripts/release.sh suspend-staging ...`: suspend staging Cloud Run services (min-instances 0, remove public frontend/ingestion invoker bindings).
 
-Behavior:
-1. `terraform apply` for the environment.
-2. preflight checks.
-3. deploy order:
-   - model-service
-   - enrichment-worker
-   - ingestion-api
-   - frontend
-   - admin-analytics
-
-Secret versioning:
-- Production releases default to Secret Manager version alias `prod` (instead of `latest`).
-- Non-prod releases default to `latest` unless overridden.
-
-## Safer staged release
+## Staging release
 
 ```bash
-./infra/scripts/release.sh \
-  --environment prod \
-  --no-traffic \
-  --promote-latest
+./infra/scripts/release.sh staging --image-tag "$(git rev-parse --short HEAD)"
 ```
 
-Notes:
-- `--no-traffic` deploys revisions without immediate cutover.
-- `--promote-latest` shifts each service to latest revision after deploy.
+Default staging behavior:
+1. Detects changed services when `--services` is not provided.
+2. Builds images through Cloud Build.
+3. Runs Terraform for staging.
+4. Runs preflight and deploy for selected services.
+5. Writes `infra/generated/staging/staging-release-latest.json` containing image/tag/service metadata.
 
-## Useful flags
+### Staging options
 
-- `--skip-terraform`: use existing infra state, deploy app revisions only.
-- `--skip-deploy`: infra apply only.
-- `--skip-preflight`: skip release preflight checks (advanced; normally keep enabled).
-- `--skip-admin`: exclude admin analytics service.
-  - release auto-skips admin when `enable_admin_analytics=false` in environment tfvars.
-- `--services <csv>`: deploy only selected services (`base,frontend,ingestion,enrichment,model,admin`).
-- `--image-tag <tag>`: deploy images with a non-`latest` tag.
-- `--secret-version-default <version>`: pin deploy-time secret version default (instead of the environment default).
-  - `prod` is recommended for production (version alias).
-  - one-time setup: `./infra/scripts/ensure_secret_aliases.sh --alias prod`
-- `--build-cloudbuild`: build selected services via Cloud Build (fast parallel amd64 build + push), then deploy.
-- `--skip-build`: deploy-only (assumes images already exist in Artifact Registry for the selected `--image-tag`).
-- `--service-prefix <prefix>`: deploy prefixed service names (staging style).
-- `--service-account-prefix <prefix>`: override service account prefix if it differs from service prefix.
+- `--image-tag <tag>`: release image tag (default: current short git SHA)
+- `--services <csv>`: deploy a service subset (`base,frontend,ingestion,enrichment,model,admin`)
+- `--base-ref <ref>`: base ref for changed-services detection
+- `--secret-version-default <version>`: release-time secret version default (staging defaults to `latest`)
+- `--no-traffic`: deploy without promoting traffic
+- `--promote-latest`: promote all deployed services to latest
+- `--skip-terraform`: skip staging Terraform apply
+- `--keep-preview-overrides`: keep `infra/environments/staging/secret_versions.auto.tfvars.json`
 
-## Example staging release
+## Promote to production
 
 ```bash
-./infra/scripts/release.sh \
-  --environment staging \
-  --image-tag staging-2026-02-06
+./infra/scripts/release.sh promote
 ```
 
-For this repo, staging tfvars already sets `service_name_prefix = "staging-"`, `service_account_prefix = "staging-"`, and `enable_admin_analytics = false`.
+Default promotion behavior:
+1. Resolves staging image tag from `infra/generated/staging/staging-release-latest.json`.
+2. Runs production release with `--no-traffic --promote-latest --skip-build`.
+3. Suspends staging services after successful production release.
+4. Removes staging-generated override artifacts unless `--keep-artifacts` is set.
 
-## Default staging release (shared prod DB)
+### Promotion options
 
-Use this as the default staging command:
+- `--summary-file <path>`: summary source path for image/tag/services metadata.
+- `--image-tag <tag>`: override the tag from summary metadata.
+- `--prod-project <id>`: explicit production project override.
+- `--prod-region <region>`: explicit production region override.
+- `--skip-prod-terraform`: skip production Terraform apply.
+- `--skip-prod-release`: skip production release while still running staging cleanup.
+- `--keep-staging-running`: do not suspend staging services.
+- `--keep-artifacts`: keep release artifact files after promotion.
+
+## Suspend staging explicitly
 
 ```bash
-./infra/scripts/staging_release.sh --image-tag "$(git rev-parse --short HEAD)"
+./infra/scripts/release.sh suspend-staging
 ```
 
-What it does:
-1. removes `infra/environments/staging/secret_versions.auto.tfvars.json` unless `--keep-preview-overrides` is set,
-2. runs `release.sh --environment staging`,
-3. keeps staging DB secrets on `prod` (shared prod DB credentials; version alias),
-4. sets `MODEL_SERVICE_URL` for staging ingestion via direct env override to the staging model service URL.
-5. writes `infra/generated/staging/staging-release-latest.json` (image tag only).
+Suspend options:
+- `--project <id>`: production project override
+- `--region <region>`: project region override
+- `--service-prefix <value>`: service prefix override for this environment
+- `--services <csv>`: limit suspension scope to selected services
 
-## Ephemeral staging with Supabase preview branch
+## Example deployment sequence
 
-Use this to create/refresh staging against a non-persistent Supabase branch from CLI:
-
-```bash
-./infra/scripts/staging_preview_release.sh --image-tag "$(git rev-parse --short HEAD)"
-```
-
-Safety note:
-- `staging_preview_release.sh` creates new Secret Manager versions for shared secret names.
-  - If prod services reference `secret:latest`, that can break prod by changing what `latest` points to.
-  - If prod services reference an alias like `secret:prod`, preview secret churn will not affect prod unless you update the alias.
-
-What it does:
-1. creates (or reuses) a Supabase preview branch,
-2. runs `supabase db push` against the branch,
-3. writes new GCP Secret Manager versions for staging Supabase credentials and `MODEL_SERVICE_URL`,
-4. writes `infra/environments/staging/secret_versions.auto.tfvars.json`,
-5. applies staging Terraform,
-6. deploys staging services (admin excluded by staging config).
-
-Safe output artifacts:
-- `infra/generated/staging/preview-release-latest.json` (branch metadata, secret version numbers, LB IP)
-- no secret values are printed.
-
-## Promote staging to prod
-
-After staging verification, run:
-
-```bash
-./infra/scripts/promote_preview_release.sh
-```
-
-Default behavior:
-1. reads image tag from:
-   - `infra/generated/staging/preview-release-latest.json` (preview-branch staging), or
-   - `infra/generated/staging/staging-release-latest.json` (shared-DB staging),
-2. runs prod release with `--no-traffic --promote-latest --skip-build` (reuses staging-built images),
-3. suspends staging Cloud Run services (keeps LB/static IP; avoids staging DNS/IP churn),
-4. deletes the Supabase preview branch (only when branch metadata exists),
-5. removes staging generated override files.
-
-Useful overrides:
-- `--image-tag <tag>`: promote a specific tag.
-- `--keep-staging-running`: keep staging services running after promotion.
-- `--keep-supabase-branch`: keep preview branch alive.
-- `--keep-artifacts`: keep summary/auto-tfvars files.
+1. Build and verify staging:
+   - `./infra/scripts/release.sh staging --image-tag "$(git rev-parse --short HEAD)"`
+2. Promote after staging verification:
+   - `./infra/scripts/release.sh promote`
 
 ## Frontend-only deploy
 
-If only frontend code changed and no infra change is needed:
+If only frontend code changed and no Terraform/app-wide deploy is needed:
 
 ```bash
 PROJECT_ID=<project> REGION=<region> \
   ./infra/deploy/scripts/frontend.sh
 ```
 
-`frontend.sh` builds `apps/frontend/dist` locally with Bun before building the runtime image.
-
-For staged cutover:
-
-```bash
-PROJECT_ID=<project> REGION=<region> CLOUD_RUN_NO_TRAFFIC=1 \
-  ./infra/deploy/scripts/frontend.sh
-
-gcloud run services update-traffic <frontend-service> \
-  --region <region> \
-  --project <project> \
-  --to-latest
-```
-
-## Deprecated imperative infra scripts
-
-Infra shape is Terraform-owned. These scripts are deprecated and blocked unless `ALLOW_IMPERATIVE_INFRA=1`:
-- `infra/deploy/scripts/create-lb.sh`
-- `infra/deploy/scripts/setup-pubsub.sh`
-- `infra/deploy/scripts/setup-service-accounts.sh`
-- `infra/deploy/scripts/admin_domain.sh`
+Use `CLOUD_RUN_NO_TRAFFIC=1` for staged frontend rollout and then promote traffic with `gcloud run services update-traffic`.
 
 ## Rotating secrets (recommended workflow)
 
-This repo avoids `secret:latest` in production by pinning to a Secret Manager version alias (default: `prod`).
+This repo avoids mutable production aliases and defaults production release secret resolution to `prod`.
 
-When you add a new secret version, **production will not change** until you move the `prod` alias and roll a new
-Cloud Run revision.
-
-Suggested flow:
-
-1. Add a new secret version (example shown; do not paste secrets into shell history):
+1. Add a new secret version:
 
 ```bash
 printf '%s' "$NEW_VALUE" | gcloud secrets versions add <SECRET_NAME> \
@@ -179,7 +103,7 @@ printf '%s' "$NEW_VALUE" | gcloud secrets versions add <SECRET_NAME> \
   --data-file=-
 ```
 
-2. Point a staging alias at the newest ENABLED version:
+2. Move alias locally:
 
 ```bash
 ./infra/scripts/ensure_secret_aliases.sh \
@@ -188,14 +112,14 @@ printf '%s' "$NEW_VALUE" | gcloud secrets versions add <SECRET_NAME> \
   --secrets "<SECRET_NAME>"
 ```
 
-3. Deploy staging with an override for that one secret:
+3. Deploy staging with a per-secret override:
 
 ```bash
 SECRET_VERSION_<SECRET_NAME>=staging \
-  ./infra/scripts/staging_release.sh --image-tag "$(git rev-parse --short HEAD)"
+  ./infra/scripts/release.sh staging --image-tag "$(git rev-parse --short HEAD)"
 ```
 
-4. After verifying staging, promote the alias to prod and deploy prod:
+4. Promote to prod after validation:
 
 ```bash
 ./infra/scripts/ensure_secret_aliases.sh \
@@ -203,5 +127,5 @@ SECRET_VERSION_<SECRET_NAME>=staging \
   --alias prod \
   --secrets "<SECRET_NAME>"
 
-./infra/scripts/release.sh --environment prod --no-traffic --promote-latest
+./infra/scripts/release.sh promote
 ```

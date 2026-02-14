@@ -4,7 +4,7 @@
 
 - Local Pulse is an event poster ingestion/analysis platform; core services live in `apps/ingestion`, `apps/model_service`, `apps/enrichment`, and the user-facing app in `apps/frontend`.
 - Release flow (`infra/scripts/release.sh`) runs Terraform, preflight, then deploys model-service → enrichment → ingestion → frontend (admin optional) and each deploy script builds + pushes images before `gcloud run deploy`; only model-service uses buildx registry cache today.
-- `infra/scripts/staging_release.sh` auto-detects changed services; with default Cloud Build + Terraform enabled it builds `base,frontend,ingestion,enrichment,model` even if only one service changed, writes `infra/environments/staging/service_images.auto.tfvars.json`, and records a summary at `infra/generated/staging/staging-release-latest.json`.
+- `infra/scripts/release.sh staging` auto-detects changed services when `--services` is not supplied, builds through Cloud Build for changed services, writes `infra/environments/staging/service_images.auto.tfvars.json` where needed, and records a summary at `infra/generated/staging/staging-release-latest.json`.
 - Cloud Build image builds use `infra/scripts/cloudbuild_build.sh` + `infra/deploy/cloudbuild.yaml` and require explicit `_PROJECT_ID` / `_REGION` substitutions (fail-fast; no prod defaults).
 - Supabase remote migrations may run with a `search_path` that does not include `extensions`; when creating trigram GIN indexes, use schema-qualified operator classes like `extensions.gin_trgm_ops` (otherwise `gin_trgm_ops` may fail even after `CREATE EXTENSION pg_trgm SCHEMA extensions`).
 - Model service dependencies are also declared in `apps/model_service/requirements.txt` (separate from `pyproject.toml` / `uv.lock`).
@@ -213,11 +213,10 @@ Key behaviors:
 - Deploy docs: `infra/README.md` and `infra/docs/`.
 - Terraform: `./infra/scripts/tf.sh <prod|staging> init|plan|apply`.
 - `infra/scripts/tf.sh` prefers OpenTofu (`tofu`) when available; otherwise uses `terraform` (or Dockerized Terraform if neither is installed).
-- Release (canonical): `./infra/scripts/release.sh --environment <prod|staging>`.
-- Staging release (default, shared prod DB): `./infra/scripts/staging_release.sh --image-tag "$(git rev-parse --short HEAD)"`.
-- Optional: preview-branch staging (isolated Supabase branch): `./infra/scripts/staging_preview_release.sh --image-tag "$(git rev-parse --short HEAD)"` (details in `infra/docs/release.md`).
-- Promote to prod (staging suspended by default): `./infra/scripts/promote_preview_release.sh` (pass `--keep-staging-running` to keep staging up).
-- Suspend staging services (keep LB/static IP for stable DNS): `./infra/scripts/staging_suspend.sh`.
+- Release (canonical): `./infra/scripts/release.sh staging`, `./infra/scripts/release.sh promote`, `./infra/scripts/release.sh suspend-staging`.
+- Staging release flow: `./infra/scripts/release.sh staging --image-tag "$(git rev-parse --short HEAD)"`.
+- Promote flow: `./infra/scripts/release.sh promote`.
+- Staging suspension: `./infra/scripts/release.sh suspend-staging`.
 - Runtime config discovery (bootstrap tfvars): `./infra/scripts/export_runtime_config.sh --environment <env>`.
 - Per-service deploy scripts: `infra/deploy/scripts/*.sh` (targeted deploys/hotfixes).
 
