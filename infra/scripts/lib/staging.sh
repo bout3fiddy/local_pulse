@@ -91,7 +91,11 @@ run_staging_release() {
         BASE_REF="${prev_tag}"
       fi
     fi
-    SERVICES_CSV="$("${ROOT_DIR}/infra/scripts/detect_changed_services.sh" ${BASE_REF:+--base-ref "${BASE_REF}")"
+    if [ -n "${BASE_REF}" ]; then
+      SERVICES_CSV="$("${ROOT_DIR}/infra/scripts/detect_changed_services.sh" --base-ref "${BASE_REF}")"
+    else
+      SERVICES_CSV="$("${ROOT_DIR}/infra/scripts/detect_changed_services.sh")"
+    fi
   fi
   if [ -z "${SERVICES_CSV}" ]; then
     echo "No detected changes affecting deployable services; defaulting to ingestion only."
