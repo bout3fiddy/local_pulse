@@ -10,17 +10,19 @@ Usage: ./infra/deploy/scripts/gcp.sh [options]
 
 Options:
   --frontend        Deploy frontend service
+  --seo-site        Deploy seo-site service
   --admin-analytics Deploy admin analytics service
   --ingestion       Deploy ingestion service
   --enrichment      Deploy enrichment service
   --model-service   Deploy model service
   --base            Build and push shared base image
-  --all             Deploy all services (frontend, admin-analytics, ingestion, enrichment, model)
+  --all             Deploy all services (frontend, seo-site, admin-analytics, ingestion, enrichment, model)
   -h, --help        Show this help message
 EOM
 }
 
 DO_FRONTEND=false
+DO_SEO_SITE=false
 DO_ADMIN_ANALYTICS=false
 DO_INGESTION=false
 DO_ENRICHMENT=false
@@ -31,6 +33,9 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --frontend)
             DO_FRONTEND=true
+            ;;
+        --seo-site)
+            DO_SEO_SITE=true
             ;;
         --admin-analytics)
             DO_ADMIN_ANALYTICS=true
@@ -49,6 +54,7 @@ while [ $# -gt 0 ]; do
             ;;
         --all)
             DO_FRONTEND=true
+            DO_SEO_SITE=true
             DO_ADMIN_ANALYTICS=true
             DO_INGESTION=true
             DO_ENRICHMENT=true
@@ -67,7 +73,7 @@ while [ $# -gt 0 ]; do
     shift
 done
 
-if ! $DO_FRONTEND && ! $DO_ADMIN_ANALYTICS && ! $DO_INGESTION && ! $DO_ENRICHMENT && ! $DO_MODEL && ! $DO_BASE; then
+if ! $DO_FRONTEND && ! $DO_SEO_SITE && ! $DO_ADMIN_ANALYTICS && ! $DO_INGESTION && ! $DO_ENRICHMENT && ! $DO_MODEL && ! $DO_BASE; then
     usage
     exit 1
 fi
@@ -75,6 +81,9 @@ fi
 preflight_args=()
 if $DO_FRONTEND; then
     preflight_args+=("--frontend")
+fi
+if $DO_SEO_SITE; then
+    preflight_args+=("--seo-site")
 fi
 if $DO_ADMIN_ANALYTICS; then
     preflight_args+=("--admin-analytics")
@@ -141,6 +150,7 @@ if [ "${DEPLOY_PARALLEL}" = "1" ]; then
     if $DO_ENRICHMENT; then args+=("enrichment" "${SCRIPT_DIR}/enrichment.sh"); fi
     if $DO_INGESTION; then args+=("ingestion" "${SCRIPT_DIR}/ingestion.sh"); fi
     if $DO_FRONTEND; then args+=("frontend" "${SCRIPT_DIR}/frontend.sh"); fi
+    if $DO_SEO_SITE; then args+=("seo-site" "${SCRIPT_DIR}/seo_site.sh"); fi
     if $DO_ADMIN_ANALYTICS; then args+=("admin" "${SCRIPT_DIR}/admin_analytics.sh"); fi
 
     run_parallel "${args[@]}"
@@ -159,6 +169,9 @@ else
     fi
     if $DO_FRONTEND; then
         "${SCRIPT_DIR}/frontend.sh"
+    fi
+    if $DO_SEO_SITE; then
+        "${SCRIPT_DIR}/seo_site.sh"
     fi
     if $DO_ADMIN_ANALYTICS; then
         "${SCRIPT_DIR}/admin_analytics.sh"

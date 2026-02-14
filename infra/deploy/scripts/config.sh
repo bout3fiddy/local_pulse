@@ -26,6 +26,7 @@ export DOCKER_DEPLOY_LABEL="${DOCKER_DEPLOY_LABEL:-localpulse.deploy=true}"
 # Service Names
 # =============================================================================
 export FRONTEND_SERVICE="${FRONTEND_SERVICE:-frontend}"
+export SEO_SITE_SERVICE="${SEO_SITE_SERVICE:-seo-site}"
 export ADMIN_ANALYTICS_SERVICE="${ADMIN_ANALYTICS_SERVICE:-admin-analytics}"
 export INGESTION_SERVICE="${INGESTION_SERVICE:-ingestion-api}"
 export ENRICHMENT_SERVICE="${ENRICHMENT_SERVICE:-enrichment-worker}"
@@ -40,6 +41,7 @@ export MODEL_SERVICE="${MODEL_SERVICE:-model-service}"
 # environments to avoid duplicate "staging-* images". These defaults are the
 # canonical (unprefixed) repos.
 export FRONTEND_IMAGE_REPO="${FRONTEND_IMAGE_REPO:-frontend}"
+export SEO_SITE_IMAGE_REPO="${SEO_SITE_IMAGE_REPO:-seo-site}"
 export ADMIN_ANALYTICS_IMAGE_REPO="${ADMIN_ANALYTICS_IMAGE_REPO:-admin-analytics}"
 export INGESTION_IMAGE_REPO="${INGESTION_IMAGE_REPO:-ingestion-api}"
 export ENRICHMENT_IMAGE_REPO="${ENRICHMENT_IMAGE_REPO:-enrichment-worker}"
@@ -60,6 +62,7 @@ export PUBSUB_AUDIENCE="${PUBSUB_AUDIENCE:-}"
 # Service Accounts (dedicated per service for least privilege)
 # =============================================================================
 export FRONTEND_SA="${FRONTEND_SA:-frontend-sa@${PROJECT_ID}.iam.gserviceaccount.com}"
+export SEO_SITE_SA="${SEO_SITE_SA:-seo-site-sa@${PROJECT_ID}.iam.gserviceaccount.com}"
 export ADMIN_ANALYTICS_SA="${ADMIN_ANALYTICS_SA:-admin-analytics-sa@${PROJECT_ID}.iam.gserviceaccount.com}"
 export INGESTION_SA="${INGESTION_SA:-ingestion-sa@${PROJECT_ID}.iam.gserviceaccount.com}"
 export ENRICHMENT_SA="${ENRICHMENT_SA:-enrichment-sa@${PROJECT_ID}.iam.gserviceaccount.com}"
@@ -91,6 +94,7 @@ export EMBEDDING_DIM="${EMBEDDING_DIM:-960}"
 # Site Configuration
 # =============================================================================
 export SITE_URL="${SITE_URL:-https://localpulse.nl}"
+export SEO_EVENT_CACHE_TTL_SECONDS="${SEO_EVENT_CACHE_TTL_SECONDS:-0}"
 
 # =============================================================================
 # Secret versioning

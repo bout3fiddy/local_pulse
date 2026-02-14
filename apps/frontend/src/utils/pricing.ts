@@ -1,4 +1,4 @@
-import type { PricingSummary } from '@/types/event';
+import type { PricingSummary } from '../types/event';
 
 export type PricingPayload = {
   free?: boolean;

@@ -2,7 +2,7 @@ import type { Tokens, Renderer } from 'marked';
 import { escapeHtml, highlightNumbers, isCTA, isTagKey, KEY_VALUE_PATTERN, sanitizeUrl, EXTERNAL_LINK_REL } from './utils';
 import { detectEmbed, normalizeSoundCloudUrl, normalizeSpotifyUrl, renderSoundCloudEmbed, renderSpotifyEmbed, renderYouTubeEmbed, EMBED_PATTERNS, SOCIAL_PATTERNS, SOCIAL_ICONS } from './embeds';
 import { renderTags, renderInlineVenueCard, type VenueInlineOverride } from './entities';
-import { formatPricingPayloadJson } from '@/utils/pricing';
+import { formatPricingPayloadJson } from '../../utils/pricing';
 
 type InlineParser = (tokens: Tokens.Generic[]) => string;
 type BlockParser = (tokens: Tokens.Generic[]) => string;

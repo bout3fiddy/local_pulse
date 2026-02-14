@@ -29,11 +29,25 @@ pubsub_audience              = "https://staging.localpulse.pubsub"
 # Keep empty to use default image tags based on artifact_repository_id.
 # service_images = {}
 
+# Rollback switch: set false to route /events/* back to frontend.
+# enable_seo_site_routing = true
+
+# Optional override for routed SEO paths.
+# seo_path_patterns = ["/events/*", "/__seo/revalidate"]
+
+# Optional SSR event payload cache TTL (seconds) for seo-site. Keep 0 unless needed.
+# seo_event_cache_ttl_seconds = 0
+
 # Keep empty to use secret version "latest" for all secret refs.
 # secret_versions = {}
 
 # Optional: expose IndexNow key to frontend runtime.
 # frontend_optional_secret_names = ["INDEXNOW_KEY"]
+
+# Optional: if set, both frontend + seo-site can use this bearer token for
+# publish-triggered revalidate calls.
+# frontend_optional_secret_names = ["INDEXNOW_KEY", "SEO_REVALIDATE_TOKEN"]
+# seo_site_optional_secret_names = ["SEO_REVALIDATE_TOKEN"]
 
 # Enable these only if admin analytics is enabled.
 # admin_optional_secret_names = [

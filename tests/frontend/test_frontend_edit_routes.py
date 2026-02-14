@@ -565,6 +565,46 @@ async def test_update_pulse_script_sets_published_true() -> None:
 
 
 @pytest.mark.asyncio
+async def test_update_pulse_script_notifies_publish_and_ssr_revalidate() -> None:
+    request = UpdatePulseScriptRequest(compiled_pulse_script=PULSE_SCRIPT)
+
+    conn, pool = _build_edit_pool()
+    metadata = {"status": STATUS_COMPILED, "uploaded_by": USER_EMAIL}
+    publish_path_notifier = MagicMock()
+    revalidate_notifier = MagicMock()
+
+    with (
+        patch("apps.frontend.api.edit_routes.require_poster_owner", new=AsyncMock()),
+        patch(
+            "apps.frontend.api.edit_routes.sanitize_pulse_script",
+            return_value=PULSE_SCRIPT,
+        ),
+        patch(
+            "apps.frontend.api.edit_routes.extract_search_blob",
+            return_value={"title": VALID_TITLE, "venue_city": "Amsterdam"},
+        ),
+        patch("apps.frontend.api.edit_routes.db.pool", pool),
+        patch(
+            "apps.frontend.api.edit_routes.db.get_poster_metadata",
+            new=AsyncMock(return_value=metadata),
+        ),
+        patch(
+            "apps.frontend.api.edit_routes.notify_path_published",
+            publish_path_notifier,
+        ),
+        patch(
+            "apps.frontend.api.edit_routes.notify_path_revalidated",
+            revalidate_notifier,
+        ),
+    ):
+        await update_pulse_script(POSTER_ID, request, user_email=USER_EMAIL)
+
+    expected_path = f"/events/amsterdam/e/event--{POSTER_ID}/"
+    publish_path_notifier.assert_called_once_with(expected_path)
+    revalidate_notifier.assert_called_once_with(expected_path)
+
+
+@pytest.mark.asyncio
 async def test_update_pulse_script_propagates_http_exception() -> None:
     request = UpdatePulseScriptRequest(compiled_pulse_script=PULSE_SCRIPT)
 

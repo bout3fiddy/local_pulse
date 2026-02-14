@@ -16,6 +16,8 @@ module "local_pulse" {
   enable_https_lb                = var.enable_https_lb
   lb_name_prefix                 = var.lb_name_prefix
   ingestion_path_pattern         = var.ingestion_path_pattern
+  enable_seo_site_routing        = var.enable_seo_site_routing
+  seo_path_patterns              = var.seo_path_patterns
   enable_admin_analytics         = var.enable_admin_analytics
   enable_admin_domain_mapping    = var.enable_admin_domain_mapping
   admin_domain                   = var.admin_domain
@@ -24,6 +26,8 @@ module "local_pulse" {
   secret_versions                = var.secret_versions
   admin_optional_secret_names    = var.admin_optional_secret_names
   frontend_optional_secret_names = var.frontend_optional_secret_names
+  seo_site_optional_secret_names = var.seo_site_optional_secret_names
+  seo_event_cache_ttl_seconds    = var.seo_event_cache_ttl_seconds
   enrichment_vision_secret_name  = var.enrichment_vision_secret_name
   gcs_bucket_name                = var.gcs_bucket_name
   supabase_storage_bucket        = var.supabase_storage_bucket

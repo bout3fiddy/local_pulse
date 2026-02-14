@@ -84,6 +84,21 @@ variable "ingestion_path_pattern" {
   default     = "/ingestion/*"
 }
 
+variable "enable_seo_site_routing" {
+  description = "Route configured SEO paths to the seo-site service."
+  type        = bool
+  default     = true
+}
+
+variable "seo_path_patterns" {
+  description = "Path patterns routed to the seo-site service."
+  type        = list(string)
+  default = [
+    "/events/*",
+    "/__seo/revalidate",
+  ]
+}
+
 variable "enable_admin_domain_mapping" {
   description = "Create Cloud Run admin domain mapping."
   type        = bool
@@ -130,6 +145,18 @@ variable "frontend_optional_secret_names" {
   description = "Additional frontend secret env vars (name must equal secret name)."
   type        = set(string)
   default     = []
+}
+
+variable "seo_site_optional_secret_names" {
+  description = "Additional seo-site secret env vars (name must equal secret name)."
+  type        = set(string)
+  default     = []
+}
+
+variable "seo_event_cache_ttl_seconds" {
+  description = "In-memory SEO event payload cache TTL in seconds (0 disables cache)."
+  type        = number
+  default     = 0
 }
 
 variable "enrichment_vision_secret_name" {

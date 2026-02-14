@@ -10,6 +10,7 @@ Usage: ./infra/deploy/scripts/preflight.sh [options]
 
 Options:
   --frontend        Check frontend secrets and service account
+  --seo-site        Check seo-site secrets and service account
   --admin-analytics Check admin analytics secrets and service account
   --ingestion       Check ingestion secrets and service account
   --enrichment      Check enrichment secrets and service account
@@ -35,6 +36,9 @@ while [ $# -gt 0 ]; do
         --frontend)
             add_service "frontend"
             ;;
+        --seo-site)
+            add_service "seo-site"
+            ;;
         --admin-analytics)
             add_service "admin-analytics"
             ;;
@@ -48,7 +52,7 @@ while [ $# -gt 0 ]; do
             add_service "model-service"
             ;;
         --all)
-            selected_services=("frontend" "admin-analytics" "ingestion" "enrichment" "model-service")
+            selected_services=("frontend" "seo-site" "admin-analytics" "ingestion" "enrichment" "model-service")
             ;;
         -h|--help)
             usage
@@ -64,7 +68,7 @@ while [ $# -gt 0 ]; do
 done
 
 if [ ${#selected_services[@]} -eq 0 ]; then
-    selected_services=("frontend" "admin-analytics" "ingestion" "enrichment" "model-service")
+    selected_services=("frontend" "seo-site" "admin-analytics" "ingestion" "enrichment" "model-service")
 fi
 
 require_command() {
@@ -192,7 +196,13 @@ if has_service "frontend"; then
     check_secrets_for_service "frontend" \
         SUPABASE_DATABASE_URL SUPABASE_URL SUPABASE_PUBLISHABLE_KEY SUPABASE_SECRET_KEY SENTRY_DSN
     check_optional_secrets "frontend" \
-        INDEXNOW_KEY
+        INDEXNOW_KEY SEO_REVALIDATE_TOKEN
+fi
+
+if has_service "seo-site"; then
+    # seo-site has no required secrets; revalidate token is optional.
+    check_optional_secrets "seo-site" \
+        SEO_REVALIDATE_TOKEN
 fi
 
 if has_service "admin-analytics"; then
@@ -226,6 +236,9 @@ fi
 # Service account checks (warn-only: deploy scripts can fall back)
 if has_service "frontend" && ! check_service_account_exists "$FRONTEND_SA"; then
     missing_service_accounts+=("$FRONTEND_SA")
+fi
+if has_service "seo-site" && ! check_service_account_exists "$SEO_SITE_SA"; then
+    missing_service_accounts+=("$SEO_SITE_SA")
 fi
 if has_service "admin-analytics" && ! check_service_account_exists "$ADMIN_ANALYTICS_SA"; then
     missing_service_accounts+=("$ADMIN_ANALYTICS_SA")

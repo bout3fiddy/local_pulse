@@ -13,3 +13,4 @@ This folder contains deployment-time assets used by `infra/scripts/release.sh`.
 
 - Unified release: `./infra/scripts/release.sh`
 - Direct deploy (advanced): `./infra/deploy/scripts/gcp.sh`
+- Targeted SEO SSR deploy: `./infra/deploy/scripts/seo_site.sh`

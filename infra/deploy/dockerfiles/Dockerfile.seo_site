@@ -1,0 +1,35 @@
+# SolidStart SEO SSR Service
+#
+# Build context is repository root.
+
+FROM oven/bun:1.1.38 AS builder
+
+WORKDIR /app
+
+COPY apps/seo_site/package.json apps/seo_site/bun.lock ./apps/seo_site/
+WORKDIR /app/apps/seo_site
+RUN bun install --frozen-lockfile
+
+# seo_site reuses pulse renderer code from frontend/src/lib/pulse-script.
+WORKDIR /app
+COPY apps/seo_site/ ./apps/seo_site/
+COPY apps/frontend/src/ ./apps/frontend/src/
+WORKDIR /app/apps/seo_site
+RUN bun run build
+
+FROM oven/bun:1.1.38
+
+WORKDIR /app/apps/seo_site
+
+COPY --from=builder /app/apps/seo_site/package.json ./package.json
+COPY --from=builder /app/apps/seo_site/bun.lock ./bun.lock
+COPY --from=builder /app/apps/seo_site/node_modules ./node_modules
+COPY --from=builder /app/apps/seo_site/.output ./.output
+
+ENV NODE_ENV=production
+ENV HOST=0.0.0.0
+ENV PORT=8080
+
+EXPOSE 8080
+
+CMD ["bun", "run", "start"]

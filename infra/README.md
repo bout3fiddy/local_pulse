@@ -102,7 +102,7 @@ Staging release safety guard:
 
 ## Current staging runtime (as of 2026-02-06)
 
-- Service names: `staging-frontend`, `staging-ingestion-api`, `staging-enrichment-worker`, `staging-model-service`
+- Service names: `staging-frontend`, `staging-seo-site`, `staging-ingestion-api`, `staging-enrichment-worker`, `staging-model-service`
 - Public frontend URL: `https://staging.localpulse.nl` (fallback: `https://staging-frontend-940133235587.europe-west1.run.app`)
 - DB binding: staging services read DB credentials from GCP Secret Manager, not local `.env`.
   - shared-DB staging expects `SUPABASE_*:prod` (Secret Manager version alias)
@@ -124,12 +124,15 @@ gcloud run services describe staging-ingestion-api \
 - Secret accessor grants per service account and secret
 - Cloud Run services:
   - frontend
+  - seo-site
   - ingestion-api
   - enrichment-worker
   - model-service
   - admin-analytics (optional via `enable_admin_analytics`)
 - Pub/Sub topic + authenticated push subscription to enrichment
-- HTTPS load balancer for frontend + `/ingestion/*` path routing
+- HTTPS load balancer for frontend + routed paths:
+  - `/events/*` and `/__seo/revalidate` -> `seo-site` (toggle with `enable_seo_site_routing`)
+  - `/ingestion/*` -> `ingestion-api`
 - Cloud Run domain mapping for admin analytics
 
 ## What Terraform intentionally does not manage

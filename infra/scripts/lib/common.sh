@@ -27,6 +27,15 @@ read_tfvar_bool() {
   sed -nE "s/^[[:space:]]*${key}[[:space:]]*=[[:space:]]*(true|false)[[:space:]]*$/\\1/p" "$file" | tail -n 1
 }
 
+read_tfvar_number() {
+  local file="$1"
+  local key="$2"
+  if [ ! -f "$file" ]; then
+    return 0
+  fi
+  sed -nE "s/^[[:space:]]*${key}[[:space:]]*=[[:space:]]*([0-9]+([.][0-9]+)?)[[:space:]]*$/\\1/p" "$file" | tail -n 1
+}
+
 read_summary_value() {
   local file="$1"
   local expr="$2"

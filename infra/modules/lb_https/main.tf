@@ -1,7 +1,9 @@
 locals {
   frontend_neg_name      = "${var.name_prefix}-frontend-neg"
+  seo_neg_name           = "${var.name_prefix}-seo-neg"
   ingestion_neg_name     = "${var.name_prefix}-ingestion-neg"
   frontend_backend_name  = "${var.name_prefix}-frontend-backend"
+  seo_backend_name       = "${var.name_prefix}-seo-backend"
   ingestion_backend_name = "${var.name_prefix}-ingestion-backend"
   url_map_name           = "${var.name_prefix}-url-map"
   http_redirect_map_name = "${var.name_prefix}-http-redirect-map"
@@ -53,6 +55,17 @@ resource "google_compute_region_network_endpoint_group" "ingestion" {
   }
 }
 
+resource "google_compute_region_network_endpoint_group" "seo" {
+  project               = var.project_id
+  region                = var.region
+  name                  = local.seo_neg_name
+  network_endpoint_type = "SERVERLESS"
+
+  cloud_run {
+    service = var.seo_service_name
+  }
+}
+
 resource "google_compute_backend_service" "frontend" {
   project               = var.project_id
   name                  = local.frontend_backend_name
@@ -75,6 +88,17 @@ resource "google_compute_backend_service" "ingestion" {
   }
 }
 
+resource "google_compute_backend_service" "seo" {
+  project               = var.project_id
+  name                  = local.seo_backend_name
+  protocol              = "HTTP"
+  load_balancing_scheme = "EXTERNAL_MANAGED"
+
+  backend {
+    group = google_compute_region_network_endpoint_group.seo.id
+  }
+}
+
 resource "google_compute_url_map" "this" {
   project         = var.project_id
   name            = local.url_map_name
@@ -88,6 +112,14 @@ resource "google_compute_url_map" "this" {
   path_matcher {
     name            = "local-pulse"
     default_service = google_compute_backend_service.frontend.id
+
+    dynamic "path_rule" {
+      for_each = var.enable_seo_routing ? [1] : []
+      content {
+        paths   = var.seo_path_patterns
+        service = google_compute_backend_service.seo.id
+      }
+    }
 
     path_rule {
       paths   = [var.ingestion_path_pattern]
