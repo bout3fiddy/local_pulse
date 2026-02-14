@@ -1,9 +1,7 @@
 locals {
   frontend_neg_name      = "${var.name_prefix}-frontend-neg"
-  astro_neg_name         = "${var.name_prefix}-astro-neg"
   ingestion_neg_name     = "${var.name_prefix}-ingestion-neg"
   frontend_backend_name  = "${var.name_prefix}-frontend-backend"
-  astro_backend_name     = "${var.name_prefix}-astro-backend"
   ingestion_backend_name = "${var.name_prefix}-ingestion-backend"
   url_map_name           = "${var.name_prefix}-url-map"
   http_redirect_map_name = "${var.name_prefix}-http-redirect-map"
@@ -51,17 +49,6 @@ resource "google_compute_region_network_endpoint_group" "ingestion" {
   }
 }
 
-resource "google_compute_region_network_endpoint_group" "astro" {
-  project               = var.project_id
-  region                = var.region
-  name                  = local.astro_neg_name
-  network_endpoint_type = "SERVERLESS"
-
-  cloud_run {
-    service = var.astro_service_name
-  }
-}
-
 resource "google_compute_backend_service" "frontend" {
   project               = var.project_id
   name                  = local.frontend_backend_name
@@ -84,17 +71,6 @@ resource "google_compute_backend_service" "ingestion" {
   }
 }
 
-resource "google_compute_backend_service" "astro" {
-  project               = var.project_id
-  name                  = local.astro_backend_name
-  protocol              = "HTTP"
-  load_balancing_scheme = "EXTERNAL_MANAGED"
-
-  backend {
-    group = google_compute_region_network_endpoint_group.astro.id
-  }
-}
-
 resource "google_compute_url_map" "this" {
   project         = var.project_id
   name            = local.url_map_name
@@ -108,11 +84,6 @@ resource "google_compute_url_map" "this" {
   path_matcher {
     name            = "local-pulse"
     default_service = google_compute_backend_service.frontend.id
-
-    path_rule {
-      paths   = var.seo_path_patterns
-      service = google_compute_backend_service.astro.id
-    }
 
     path_rule {
       paths   = [var.ingestion_path_pattern]

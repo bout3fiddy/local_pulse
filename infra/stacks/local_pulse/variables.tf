@@ -83,19 +83,6 @@ variable "ingestion_path_pattern" {
   default     = "/ingestion/*"
 }
 
-variable "seo_path_patterns" {
-  description = "Path patterns routed to the Astro SEO service."
-  type        = list(string)
-  default = [
-    "/events/*",
-    "/robots.txt",
-    "/sitemap.xml",
-    "/sitemap-index.xml",
-    "/sitemaps/*",
-    "/indexnow-key.txt",
-  ]
-}
-
 variable "enable_admin_domain_mapping" {
   description = "Create Cloud Run domain mapping for admin analytics when admin_domain is set."
   type        = bool
@@ -121,7 +108,7 @@ variable "cloud_run_deletion_protection" {
 }
 
 variable "service_images" {
-  description = "Optional image overrides keyed by service key: frontend, astro, ingestion, enrichment, model, admin."
+  description = "Optional image overrides keyed by service key: frontend, ingestion, enrichment, model, admin."
   type        = map(string)
   default     = {}
 }

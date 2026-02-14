@@ -4,8 +4,8 @@ substitutions:
   _PROJECT_ID: "__UNSET__"
   _REGION: "__UNSET__"
   _IMAGE_TAG: "dev"
-  # Comma-separated list: base,frontend,astro,ingestion,enrichment,model,admin
-  _SERVICES: "frontend,astro,ingestion,enrichment,model"
+  # Comma-separated list: base,frontend,ingestion,enrichment,model,admin
+  _SERVICES: "frontend,ingestion,enrichment,model"
 
 options:
   substitutionOption: "ALLOW_LOOSE"
@@ -151,29 +151,6 @@ steps:
           --push --provenance=false \
           --cache-from=type=registry,ref="$$REGISTRY/frontend:buildcache" \
           --cache-to=type=registry,ref="$$REGISTRY/frontend:buildcache",mode=max
-
-  - id: "build-astro"
-    name: "gcr.io/cloud-builders/docker"
-    waitFor: ["validate-substitutions"]
-    entrypoint: "bash"
-    args:
-      - "-c"
-      - |
-        set -euo pipefail
-        if [[ ",${_SERVICES}," != *",astro,"* ]]; then
-          echo "Skipping astro build"
-          exit 0
-        fi
-        REGISTRY="${_REGION}-docker.pkg.dev/${_PROJECT_ID}/localpulse"
-        docker buildx create --use --name cbuilder >/dev/null 2>&1 || docker buildx use cbuilder
-        docker buildx build \
-          --platform linux/amd64 \
-          --label "localpulse.deploy=true" \
-          -t "$$REGISTRY/astro-seo:${_IMAGE_TAG}" \
-          -f infra/deploy/dockerfiles/Dockerfile.astro_seo . \
-          --push --provenance=false \
-          --cache-from=type=registry,ref="$$REGISTRY/astro-seo:buildcache" \
-          --cache-to=type=registry,ref="$$REGISTRY/astro-seo:buildcache",mode=max
 
   - id: "build-admin"
     name: "gcr.io/cloud-builders/docker"

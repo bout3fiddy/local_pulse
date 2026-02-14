@@ -26,7 +26,6 @@ export DOCKER_DEPLOY_LABEL="${DOCKER_DEPLOY_LABEL:-localpulse.deploy=true}"
 # Service Names
 # =============================================================================
 export FRONTEND_SERVICE="${FRONTEND_SERVICE:-frontend}"
-export ASTRO_SEO_SERVICE="${ASTRO_SEO_SERVICE:-astro-seo}"
 export ADMIN_ANALYTICS_SERVICE="${ADMIN_ANALYTICS_SERVICE:-admin-analytics}"
 export INGESTION_SERVICE="${INGESTION_SERVICE:-ingestion-api}"
 export ENRICHMENT_SERVICE="${ENRICHMENT_SERVICE:-enrichment-worker}"
@@ -41,7 +40,6 @@ export MODEL_SERVICE="${MODEL_SERVICE:-model-service}"
 # environments to avoid duplicate "staging-* images". These defaults are the
 # canonical (unprefixed) repos.
 export FRONTEND_IMAGE_REPO="${FRONTEND_IMAGE_REPO:-frontend}"
-export ASTRO_SEO_IMAGE_REPO="${ASTRO_SEO_IMAGE_REPO:-astro-seo}"
 export ADMIN_ANALYTICS_IMAGE_REPO="${ADMIN_ANALYTICS_IMAGE_REPO:-admin-analytics}"
 export INGESTION_IMAGE_REPO="${INGESTION_IMAGE_REPO:-ingestion-api}"
 export ENRICHMENT_IMAGE_REPO="${ENRICHMENT_IMAGE_REPO:-enrichment-worker}"
@@ -62,7 +60,6 @@ export PUBSUB_AUDIENCE="${PUBSUB_AUDIENCE:-}"
 # Service Accounts (dedicated per service for least privilege)
 # =============================================================================
 export FRONTEND_SA="${FRONTEND_SA:-frontend-sa@${PROJECT_ID}.iam.gserviceaccount.com}"
-export ASTRO_SEO_SA="${ASTRO_SEO_SA:-astro-seo-sa@${PROJECT_ID}.iam.gserviceaccount.com}"
 export ADMIN_ANALYTICS_SA="${ADMIN_ANALYTICS_SA:-admin-analytics-sa@${PROJECT_ID}.iam.gserviceaccount.com}"
 export INGESTION_SA="${INGESTION_SA:-ingestion-sa@${PROJECT_ID}.iam.gserviceaccount.com}"
 export ENRICHMENT_SA="${ENRICHMENT_SA:-enrichment-sa@${PROJECT_ID}.iam.gserviceaccount.com}"

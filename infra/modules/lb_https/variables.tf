@@ -23,11 +23,6 @@ variable "frontend_service_name" {
   type        = string
 }
 
-variable "astro_service_name" {
-  description = "Cloud Run Astro SEO service name."
-  type        = string
-}
-
 variable "ingestion_service_name" {
   description = "Cloud Run ingestion service name."
   type        = string
@@ -37,17 +32,4 @@ variable "ingestion_path_pattern" {
   description = "Path pattern routed to ingestion backend."
   type        = string
   default     = "/ingestion/*"
-}
-
-variable "seo_path_patterns" {
-  description = "Path patterns routed to Astro SEO backend."
-  type        = list(string)
-  default = [
-    "/events/*",
-    "/robots.txt",
-    "/sitemap.xml",
-    "/sitemap-index.xml",
-    "/sitemaps/*",
-    "/indexnow-key.txt",
-  ]
 }

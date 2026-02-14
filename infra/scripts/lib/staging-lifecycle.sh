@@ -108,7 +108,6 @@ suspend_staging_services() {
   if want_service enrichment; then targets+=("${SERVICE_PREFIX}enrichment-worker"); fi
   if want_service ingestion; then targets+=("${SERVICE_PREFIX}ingestion-api"); fi
   if want_service frontend; then targets+=("${SERVICE_PREFIX}frontend"); fi
-  if want_service astro; then targets+=("${SERVICE_PREFIX}astro-seo"); fi
   if want_service admin; then targets+=("${SERVICE_PREFIX}admin-analytics"); fi
 
   if [ ${#targets[@]} -eq 0 ]; then
@@ -131,7 +130,7 @@ suspend_staging_services() {
       --quiet >/dev/null
 
     case "$svc" in
-      "${SERVICE_PREFIX}frontend"|"${SERVICE_PREFIX}ingestion-api"|"${SERVICE_PREFIX}astro-seo")
+      "${SERVICE_PREFIX}frontend"|"${SERVICE_PREFIX}ingestion-api")
         echo "    ${svc}: removing public invoker (allUsers)"
         remove_public_invoker "$svc"
         ;;

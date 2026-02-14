@@ -11,7 +11,6 @@ locals {
 
   service_names = {
     frontend   = "${var.service_name_prefix}frontend"
-    astro      = "${var.service_name_prefix}astro-seo"
     ingestion  = "${var.service_name_prefix}ingestion-api"
     enrichment = "${var.service_name_prefix}enrichment-worker"
     model      = "${var.service_name_prefix}model-service"
@@ -20,7 +19,6 @@ locals {
 
   service_account_ids = {
     frontend   = "${var.service_account_prefix}frontend-sa"
-    astro      = "${var.service_account_prefix}astro-seo-sa"
     ingestion  = "${var.service_account_prefix}ingestion-sa"
     enrichment = "${var.service_account_prefix}enrichment-sa"
     model      = "${var.service_account_prefix}model-service-sa"
@@ -32,11 +30,6 @@ locals {
     frontend = {
       account_id    = local.service_account_ids.frontend
       display_name  = "${var.environment} frontend service"
-      project_roles = toset([])
-    }
-    astro = {
-      account_id    = local.service_account_ids.astro
-      display_name  = "${var.environment} astro seo service"
       project_roles = toset([])
     }
     ingestion = {
@@ -68,7 +61,6 @@ locals {
 
   default_service_images = {
     frontend   = "${var.region}-docker.pkg.dev/${var.project_id}/${var.artifact_repository_id}/frontend:latest"
-    astro      = "${var.region}-docker.pkg.dev/${var.project_id}/${var.artifact_repository_id}/astro-seo:latest"
     ingestion  = "${var.region}-docker.pkg.dev/${var.project_id}/${var.artifact_repository_id}/ingestion-api:latest"
     enrichment = "${var.region}-docker.pkg.dev/${var.project_id}/${var.artifact_repository_id}/enrichment-worker:latest"
     model      = "${var.region}-docker.pkg.dev/${var.project_id}/${var.artifact_repository_id}/model-service:latest"
@@ -258,31 +250,6 @@ module "frontend" {
   depends_on = [module.frontend_secret_access]
 }
 
-module "astro_seo" {
-  source = "../../modules/cloud_run_service"
-
-  project_id            = var.project_id
-  region                = var.region
-  name                  = local.service_names.astro
-  image                 = local.service_images.astro
-  service_account_email = module.service_accounts.emails.astro
-  allow_unauthenticated = true
-  invoker_members       = toset([])
-  min_instance_count    = 0
-  max_instance_count    = 20
-  concurrency           = 80
-  timeout_seconds       = 300
-  cpu                   = "1"
-  memory                = "512Mi"
-  labels                = var.labels
-  deletion_protection   = var.cloud_run_deletion_protection
-  env_vars = {
-    SITE_URL         = var.site_url
-    FRONTEND_API_URL = module.frontend.url
-  }
-  secret_env_vars = {}
-}
-
 module "model_service" {
   source = "../../modules/cloud_run_service"
 
@@ -453,12 +420,10 @@ module "lb_https" {
   name_prefix            = var.lb_name_prefix
   domains                = var.domain_names
   frontend_service_name  = module.frontend.name
-  astro_service_name     = module.astro_seo.name
   ingestion_service_name = module.ingestion_api.name
   ingestion_path_pattern = var.ingestion_path_pattern
-  seo_path_patterns      = var.seo_path_patterns
 
-  depends_on = [module.frontend, module.astro_seo, module.ingestion_api]
+  depends_on = [module.frontend, module.ingestion_api]
 }
 
 module "admin_domain_mapping" {

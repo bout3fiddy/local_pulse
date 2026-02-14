@@ -10,19 +10,17 @@ Usage: ./infra/deploy/scripts/gcp.sh [options]
 
 Options:
   --frontend        Deploy frontend service
-  --astro-seo       Deploy Astro SEO service
   --admin-analytics Deploy admin analytics service
   --ingestion       Deploy ingestion service
   --enrichment      Deploy enrichment service
   --model-service   Deploy model service
   --base            Build and push shared base image
-  --all             Deploy all services (frontend, astro-seo, admin-analytics, ingestion, enrichment, model)
+  --all             Deploy all services (frontend, admin-analytics, ingestion, enrichment, model)
   -h, --help        Show this help message
 EOM
 }
 
 DO_FRONTEND=false
-DO_ASTRO=false
 DO_ADMIN_ANALYTICS=false
 DO_INGESTION=false
 DO_ENRICHMENT=false
@@ -33,9 +31,6 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --frontend)
             DO_FRONTEND=true
-            ;;
-        --astro-seo)
-            DO_ASTRO=true
             ;;
         --admin-analytics)
             DO_ADMIN_ANALYTICS=true
@@ -54,7 +49,6 @@ while [ $# -gt 0 ]; do
             ;;
         --all)
             DO_FRONTEND=true
-            DO_ASTRO=true
             DO_ADMIN_ANALYTICS=true
             DO_INGESTION=true
             DO_ENRICHMENT=true
@@ -73,7 +67,7 @@ while [ $# -gt 0 ]; do
     shift
 done
 
-if ! $DO_FRONTEND && ! $DO_ASTRO && ! $DO_ADMIN_ANALYTICS && ! $DO_INGESTION && ! $DO_ENRICHMENT && ! $DO_MODEL && ! $DO_BASE; then
+if ! $DO_FRONTEND && ! $DO_ADMIN_ANALYTICS && ! $DO_INGESTION && ! $DO_ENRICHMENT && ! $DO_MODEL && ! $DO_BASE; then
     usage
     exit 1
 fi
@@ -81,9 +75,6 @@ fi
 preflight_args=()
 if $DO_FRONTEND; then
     preflight_args+=("--frontend")
-fi
-if $DO_ASTRO; then
-    preflight_args+=("--astro-seo")
 fi
 if $DO_ADMIN_ANALYTICS; then
     preflight_args+=("--admin-analytics")
@@ -149,7 +140,6 @@ if [ "${DEPLOY_PARALLEL}" = "1" ]; then
     if $DO_MODEL; then args+=("model" "${SCRIPT_DIR}/model_service.sh"); fi
     if $DO_ENRICHMENT; then args+=("enrichment" "${SCRIPT_DIR}/enrichment.sh"); fi
     if $DO_INGESTION; then args+=("ingestion" "${SCRIPT_DIR}/ingestion.sh"); fi
-    if $DO_ASTRO; then args+=("astro" "${SCRIPT_DIR}/astro_seo.sh"); fi
     if $DO_FRONTEND; then args+=("frontend" "${SCRIPT_DIR}/frontend.sh"); fi
     if $DO_ADMIN_ANALYTICS; then args+=("admin" "${SCRIPT_DIR}/admin_analytics.sh"); fi
 
@@ -166,9 +156,6 @@ else
     fi
     if $DO_INGESTION; then
         "${SCRIPT_DIR}/ingestion.sh"
-    fi
-    if $DO_ASTRO; then
-        "${SCRIPT_DIR}/astro_seo.sh"
     fi
     if $DO_FRONTEND; then
         "${SCRIPT_DIR}/frontend.sh"

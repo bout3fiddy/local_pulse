@@ -62,7 +62,7 @@ run_staging_release() {
         echo "Usage: release.sh staging [options]"
         echo "  --image-tag <tag>             Image tag for staging deploy (default: git short SHA)"
         echo "  --secret-version-default <v>  Default secret version for deploy scripts (default: prod)"
-        echo "  --services <csv>              Limit deploy to these services: base,frontend,astro,ingestion,enrichment,model,admin"
+        echo "  --services <csv>              Limit deploy to these services: base,frontend,ingestion,enrichment,model,admin"
         echo "  --base-ref <ref>              Base ref for change detection (default: previous staging image tag, then origin/main)"
         echo "  --no-traffic                  Deploy with --no-traffic"
         echo "  --promote-latest              Promote latest revision traffic after deploy"

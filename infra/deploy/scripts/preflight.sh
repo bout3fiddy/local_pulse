@@ -10,7 +10,6 @@ Usage: ./infra/deploy/scripts/preflight.sh [options]
 
 Options:
   --frontend        Check frontend secrets and service account
-  --astro-seo       Check Astro SEO service account
   --admin-analytics Check admin analytics secrets and service account
   --ingestion       Check ingestion secrets and service account
   --enrichment      Check enrichment secrets and service account
@@ -36,9 +35,6 @@ while [ $# -gt 0 ]; do
         --frontend)
             add_service "frontend"
             ;;
-        --astro-seo)
-            add_service "astro-seo"
-            ;;
         --admin-analytics)
             add_service "admin-analytics"
             ;;
@@ -52,7 +48,7 @@ while [ $# -gt 0 ]; do
             add_service "model-service"
             ;;
         --all)
-            selected_services=("frontend" "astro-seo" "admin-analytics" "ingestion" "enrichment" "model-service")
+            selected_services=("frontend" "admin-analytics" "ingestion" "enrichment" "model-service")
             ;;
         -h|--help)
             usage
@@ -68,7 +64,7 @@ while [ $# -gt 0 ]; do
 done
 
 if [ ${#selected_services[@]} -eq 0 ]; then
-    selected_services=("frontend" "astro-seo" "admin-analytics" "ingestion" "enrichment" "model-service")
+    selected_services=("frontend" "admin-analytics" "ingestion" "enrichment" "model-service")
 fi
 
 require_command() {
@@ -230,9 +226,6 @@ fi
 # Service account checks (warn-only: deploy scripts can fall back)
 if has_service "frontend" && ! check_service_account_exists "$FRONTEND_SA"; then
     missing_service_accounts+=("$FRONTEND_SA")
-fi
-if has_service "astro-seo" && ! check_service_account_exists "$ASTRO_SEO_SA"; then
-    missing_service_accounts+=("$ASTRO_SEO_SA")
 fi
 if has_service "admin-analytics" && ! check_service_account_exists "$ADMIN_ANALYTICS_SA"; then
     missing_service_accounts+=("$ADMIN_ANALYTICS_SA")
