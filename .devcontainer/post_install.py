@@ -72,6 +72,7 @@ CODEX_MCP_URL_RE = re.compile(
 )
 CODEX_MCP_SECTION_RE = re.compile(r"^\[(?P<section>[^\]]+)\]\s*$")
 CODEX_WEB_SEARCH_REQUEST_RE = re.compile(r"^(?P<indent>\s*)web_search_request\s*=\s*(?P<value>.+?)\s*$")
+URL_SCHEME_RE = re.compile(r"^https?://|^wss?://", re.IGNORECASE)
 CODEX_MCP_STARTUP_TIMEOUT_SEC = 60
 DEVC_DISABLE_MCP_SERVERS_ENV = "DEVC_DISABLE_MCP_SERVERS"
 
@@ -326,9 +327,7 @@ def _ensure_sentry_section_settings(lines: list[str], start: int, end: int) -> b
         if not values:
             continue
 
-        if values and "http" in values[-1]:
-            target_url = values[-1]
-        elif len(values) > 1:
+        if values and URL_SCHEME_RE.match(values[-1]):
             target_url = values[-1]
         else:
             target_url = "https://mcp.sentry.dev/mcp"

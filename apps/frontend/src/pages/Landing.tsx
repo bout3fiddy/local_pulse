@@ -22,6 +22,7 @@ import LandingEventsSection from './landing/LandingEventsSection';
 import LandingHero from './landing/LandingHero';
 import { useFeaturedDetails } from './landing/useFeaturedDetails';
 import { useLandingSearch } from './landing/useLandingSearch';
+import { resolveSourceEvents } from './landing/sourceEvents';
 import { SEARCH_EMPTY_MESSAGE } from './landing/searchConstants';
 import { useConsentState } from './landing/useConsentState';
 import { useOnboardingGate } from './landing/useOnboardingGate';
@@ -352,8 +353,13 @@ function Landing() {
 
   const searchView = createMemo(() => search.searchActive() || search.searchFocus());
   const sourceEvents = createMemo(() => {
-    const baseEvents = search.searchActive() ? search.searchResults() : baselineEvents();
-    return filterEventsByCitySlug(baseEvents, cityContextSlug());
+    return resolveSourceEvents({
+      baselineEvents: baselineEvents(),
+      searchActive: search.searchActive(),
+      searchResults: search.searchResults(),
+      cityContextSlug: cityContextSlug(),
+      searchCity: search.searchCity(),
+    });
   });
 
   const nonPastEvents = createMemo(() =>

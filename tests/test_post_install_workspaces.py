@@ -42,3 +42,38 @@ def test_read_workspaces_from_pnpm_parses_inline_packages_list(tmp_path: Path) -
     )
     patterns = module._read_workspaces_from_pnpm(pnpm_workspace)
     assert patterns == ["apps/*", "libs/*"]
+
+
+def test_rewrite_mcp_server_settings_uses_default_sentry_url_for_package_args() -> None:
+    module = _load_post_install_module()
+    config = "\n".join(
+        [
+            "[mcp_servers.sentry]",
+            'command = "npx"',
+            'args = ["-y", "@sentry/mcp-server-sentry"]',
+            "",
+        ]
+    )
+
+    rewritten, changed = module.rewrite_mcp_server_settings(config)
+
+    assert changed is True
+    assert 'command = "mcp-remote"' in rewritten
+    assert 'args = ["https://mcp.sentry.dev/mcp"]' in rewritten
+
+
+def test_rewrite_mcp_server_settings_preserves_explicit_sentry_url() -> None:
+    module = _load_post_install_module()
+    config = "\n".join(
+        [
+            "[mcp_servers.sentry]",
+            'command = "npx"',
+            'args = ["-y", "@sentry/mcp-server-sentry", "https://sentry.example/mcp"]',
+            "",
+        ]
+    )
+
+    rewritten, changed = module.rewrite_mcp_server_settings(config)
+
+    assert changed is True
+    assert 'args = ["https://sentry.example/mcp"]' in rewritten
