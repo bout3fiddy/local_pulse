@@ -1,0 +1,152 @@
+import { For, Show, createMemo, type JSX } from 'solid-js';
+import { FilterChipButton, FilterChipLink } from './ui/FilterChip';
+import { useSlidingIndicator } from './useSlidingIndicator';
+
+export type ChipVariant = 'event-filter' | 'city-context' | 'search-intent';
+
+export interface FilterChipTrackItem {
+  key: string;
+  label: JSX.Element;
+  active: boolean;
+  disabled?: boolean;
+  href?: string;
+  onClick?: (event: MouseEvent) => void;
+  ariaCurrent?: JSX.AriaAttributes['aria-current'];
+  role?: JSX.HTMLAttributes<HTMLElement>['role'];
+  ariaSelected?: boolean;
+  class?: string;
+  activeClass?: string;
+}
+
+interface FilterChipTrackProps {
+  items: FilterChipTrackItem[];
+  variant: ChipVariant;
+  showIndicator?: boolean;
+  activeFillStrategy?: 'indicator' | 'filled';
+  trackTestId?: string;
+  layoutDependency?: () => unknown;
+  role?: JSX.HTMLAttributes<HTMLElement>['role'];
+  ariaLabel?: string;
+}
+
+function joinClassNames(...classNames: Array<string | undefined | false>): string {
+  return classNames.filter(Boolean).join(' ');
+}
+
+const VARIANT_TRACK_CLASS: Record<ChipVariant, string> = {
+  'event-filter': 'event-filter-tabs',
+  'city-context': 'city-context-track',
+  'search-intent': 'search-intent-chips',
+};
+
+const VARIANT_CHIP_CLASS: Record<ChipVariant, string> = {
+  'event-filter': '',
+  'city-context': 'city-context-chip',
+  'search-intent': 'search-intent-chip',
+};
+
+const VARIANT_ACTIVE_CLASS: Record<ChipVariant, string> = {
+  'event-filter': '',
+  'city-context': 'city-context-chip--active',
+  'search-intent': 'search-intent-chip--active',
+};
+
+function FilterChipTrack(props: FilterChipTrackProps): JSX.Element {
+  const activeKey = createMemo(
+    () => props.items.find((item) => item.active)?.key ?? props.items[0]?.key ?? '__none__'
+  );
+  const activeFillStrategy = createMemo(
+    () => props.activeFillStrategy ?? 'indicator'
+  );
+  const showIndicator = createMemo(
+    () => activeFillStrategy() === 'indicator' && (props.showIndicator ?? true)
+  );
+  const fallbackLayoutDependency = createMemo(() =>
+    props.items.map((item) => `${item.key}:${item.active ? '1' : '0'}`).join('|')
+  );
+  const { indicatorPos, isReady, setContainerRef, setItemRef } = useSlidingIndicator<string>({
+    activeKey,
+    layoutDependency: props.layoutDependency ?? fallbackLayoutDependency,
+  });
+
+  const activeClass = createMemo(() =>
+    joinClassNames(
+      'event-filter-tab--active',
+      VARIANT_ACTIVE_CLASS[props.variant]
+    )
+  );
+
+  return (
+    <div
+      ref={setContainerRef}
+      class={joinClassNames(
+        'filter-chip-track',
+        `filter-chip-track--${props.variant}`,
+        VARIANT_TRACK_CLASS[props.variant]
+      )}
+      classList={{
+        'filter-chip-track--with-indicator': showIndicator(),
+        'filter-chip-track--indicator-ready': showIndicator() && isReady(),
+        'filter-chip-track--indicator-pending': showIndicator() && !isReady(),
+        'filter-chip-track--fill-indicator': activeFillStrategy() === 'indicator',
+        'filter-chip-track--fill-static': activeFillStrategy() === 'filled',
+      }}
+      data-testid={props.trackTestId}
+      role={props.role}
+      aria-label={props.ariaLabel}
+    >
+      <Show when={showIndicator() && props.items.length > 0}>
+        <div
+          class="event-filter-indicator"
+          classList={{ 'event-filter-indicator--ready': isReady() }}
+          style={{
+            transform: `translateX(${indicatorPos().left}px)`,
+            width: `${indicatorPos().width}px`,
+          }}
+        />
+      </Show>
+
+      <For each={props.items}>
+        {(item) =>
+          item.href ? (
+            <FilterChipLink
+              ref={setItemRef(item.key)}
+              href={item.href}
+              class={joinClassNames(
+                VARIANT_CHIP_CLASS[props.variant],
+                item.class
+              )}
+              active={item.active}
+              activeClass={joinClassNames(activeClass(), item.activeClass)}
+              onClick={item.onClick}
+              aria-current={item.ariaCurrent}
+              role={item.role}
+              aria-selected={item.ariaSelected}
+            >
+              {item.label}
+            </FilterChipLink>
+          ) : (
+            <FilterChipButton
+              ref={setItemRef(item.key)}
+              type="button"
+              class={joinClassNames(
+                VARIANT_CHIP_CLASS[props.variant],
+                item.class
+              )}
+              active={item.active}
+              activeClass={joinClassNames(activeClass(), item.activeClass)}
+              onClick={item.onClick}
+              disabled={item.disabled}
+              role={item.role}
+              aria-selected={item.ariaSelected}
+            >
+              {item.label}
+            </FilterChipButton>
+          )
+        }
+      </For>
+    </div>
+  );
+}
+
+export default FilterChipTrack;

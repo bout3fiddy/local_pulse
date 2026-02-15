@@ -18,6 +18,12 @@ describe('CityContextChips', () => {
     expect(screen.getByRole('link', { name: /All cities/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Amsterdam 4/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Berlin 2/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /All cities/i })).toHaveClass(
+      'city-context-chip--active'
+    );
+    expect(
+      screen.getByTestId('city-context-track').querySelector('.event-filter-indicator')
+    ).toBeInTheDocument();
   });
 
   it('applies active state for the current city', () => {
@@ -50,5 +56,18 @@ describe('CityContextChips', () => {
 
     expect(onSelectCity).toHaveBeenNthCalledWith(1, 'amsterdam');
     expect(onSelectCity).toHaveBeenNthCalledWith(2, null);
+  });
+
+  it('uses hero variant classes when rendered inside the hero', () => {
+    render(() => (
+      <CityContextChips
+        options={[{ city: 'Amsterdam', slug: 'amsterdam', count: 4 }]}
+        activeCitySlug={null}
+        onSelectCity={() => undefined}
+        inHero
+      />
+    ));
+
+    expect(screen.getByLabelText(/browse by city/i)).toHaveClass('city-context-strip--hero');
   });
 });

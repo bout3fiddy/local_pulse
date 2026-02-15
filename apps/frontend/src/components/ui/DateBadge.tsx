@@ -22,7 +22,7 @@ function DateBadge(props: DateBadgeProps) {
             classList={{ 'date-badge--sm': props.size === 'sm' }}
           >
             <div class="date-badge-inner">
-              <span class="font-mono text-sm font-bold" style={{ color: '#5A4A2A' }}>TBA</span>
+              <span class="date-badge-tba-label font-mono text-sm font-bold">TBA</span>
             </div>
           </div>
         </Show>

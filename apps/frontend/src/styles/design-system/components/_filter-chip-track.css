@@ -1,0 +1,123 @@
+@layer components {
+  .event-filter-tabs {
+    --event-filter-chip-height: 34px;
+    --event-filter-chip-radius: 9999px;
+    --event-filter-chip-padding-inline: 1.25rem;
+    --event-filter-indicator-motion-duration: 280ms;
+    --event-filter-indicator-motion-easing: var(--ease-spring);
+    --event-filter-active-fallback-bg: var(--color-action-primary);
+    --event-filter-active-fallback-fg: white;
+    position: relative;
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 0.5rem;
+    margin-top: 1rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .event-filter-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Sliding pill indicator - provides the active background */
+  .event-filter-indicator {
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 100%;
+    background: var(--color-action-primary);
+    border-radius: var(--event-filter-chip-radius);
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0;
+    min-height: var(--event-filter-chip-height);
+  }
+
+  .event-filter-indicator--ready {
+    opacity: 1;
+    transition:
+      transform var(--event-filter-indicator-motion-duration) var(--event-filter-indicator-motion-easing),
+      width var(--event-filter-indicator-motion-duration) var(--event-filter-indicator-motion-easing),
+      opacity 120ms ease-out;
+  }
+
+  .event-filter-tab {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    gap: 0.375rem;
+    min-width: 5.5rem;
+    height: var(--event-filter-chip-height);
+    padding: 0 var(--event-filter-chip-padding-inline);
+    border-radius: var(--event-filter-chip-radius);
+    border: 1px solid var(--event-filter-border, var(--color-border));
+    background: var(--event-filter-bg, transparent);
+    color: var(--event-filter-fg, var(--color-fg-secondary));
+    font-family: var(--font-mono);
+    font-size: 0.73rem;
+    font-weight: 650;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+    transform: scale(1);
+    transition:
+      transform var(--transition-spring),
+      border-color 180ms var(--ease-in-out-smooth),
+      background 180ms var(--ease-in-out-smooth),
+      color 180ms var(--ease-in-out-smooth),
+      box-shadow 180ms var(--ease-in-out-smooth),
+      opacity 180ms var(--ease-in-out-smooth);
+  }
+
+  .event-filter-tab:hover:not(:disabled):not(.event-filter-tab--active):not(.city-context-chip--active):not(.search-intent-chip--active) {
+    border-color: var(--event-filter-hover-border, var(--color-action-primary));
+    color: var(--event-filter-hover-fg, var(--color-action-primary));
+  }
+
+  .event-filter-tab:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  .event-filter-tab:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .event-filter-tab:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  /* Active tab - text only, background from indicator */
+  .event-filter-tab--active {
+    border-color: var(--event-filter-active-border, transparent);
+    background: var(--event-filter-active-bg, transparent);
+    color: var(--event-filter-active-fg, white);
+  }
+
+  .event-filter-tab--active:hover {
+    border-color: var(--event-filter-active-border, transparent);
+    background: var(--event-filter-active-bg, transparent);
+    color: var(--event-filter-active-fg, white);
+  }
+
+  /* Before the shared indicator is measured, apply a temporary filled fallback. */
+  .filter-chip-track--indicator-pending .event-filter-tab--active {
+    border-color: var(--event-filter-active-fallback-bg);
+    background: var(--event-filter-active-fallback-bg);
+    color: var(--event-filter-active-fallback-fg);
+  }
+
+  .filter-chip-track--fill-static .event-filter-tab--active {
+    border-color: var(--event-filter-active-fallback-bg);
+    background: var(--event-filter-active-fallback-bg);
+    color: var(--event-filter-active-fallback-fg);
+  }
+}

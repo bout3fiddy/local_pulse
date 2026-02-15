@@ -1,5 +1,6 @@
 import { Show, type JSX, splitProps } from 'solid-js';
 import Spinner from './Spinner';
+import { FLOATING_ICON_BUTTON_CLASS } from './buttonStyles';
 
 type ButtonVariant =
   | 'primary'
@@ -53,7 +54,7 @@ const variantClasses: Record<ButtonVariant, string> = {
   action:
     'bg-[var(--color-action-primary)] text-white border-none rounded shadow-soft-sm hover:shadow-soft-md hover:bg-[var(--color-action-primary-hover)] disabled:hover:bg-[var(--color-action-primary)]',
   // Icon: Circular icon button (used for like/overlay actions)
-  icon: 'rounded-full border-none bg-white text-fg-primary shadow-[0_2px_6px_rgba(0,0,0,0.15)] hover:bg-white hover:shadow-[0_3px_10px_rgba(0,0,0,0.2)] disabled:opacity-100 disabled:cursor-pointer',
+  icon: FLOATING_ICON_BUTTON_CLASS,
 };
 
 const sizeClasses: Record<ButtonSize, string> = {

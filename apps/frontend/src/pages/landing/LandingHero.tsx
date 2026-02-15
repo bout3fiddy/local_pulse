@@ -1,8 +1,10 @@
-import { createSignal, type Component } from 'solid-js';
+import { Show, createSignal, type Component, type JSX } from 'solid-js';
+import SearchInputField from '@/components/ui/SearchInputField';
 import { SEARCH_PLACEHOLDER } from './searchConstants';
 
 interface LandingHeroProps {
   onExplore: (query: string) => void;
+  cityContextChips?: JSX.Element;
 }
 
 const SearchIcon = () => (
@@ -29,13 +31,6 @@ const LandingHero: Component<LandingHeroProps> = (props) => {
     props.onExplore(query());
   };
 
-  const handleKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      props.onExplore(query());
-    }
-  };
-
   return (
     <section class="landing-hero hero-block">
       <div class="landing-hero-content">
@@ -48,20 +43,22 @@ const LandingHero: Component<LandingHeroProps> = (props) => {
             <span class="hero-search-icon" aria-hidden="true">
               <SearchIcon />
             </span>
-            <input
-              type="search"
+            <SearchInputField
+              context="hero"
+              value={query()}
               class="hero-search-input"
               placeholder={SEARCH_PLACEHOLDER}
-              value={query()}
-              onInput={(e) => setQuery(e.currentTarget.value)}
-              onKeyDown={handleKeyDown}
-              aria-label="Search events"
+              onInput={setQuery}
+              onSubmit={() => props.onExplore(query())}
             />
           </div>
           <button type="submit" class="hero-btn-explore">
             Explore
           </button>
         </form>
+        <Show when={props.cityContextChips}>
+          <div class="hero-city-context">{props.cityContextChips}</div>
+        </Show>
       </div>
     </section>
   );

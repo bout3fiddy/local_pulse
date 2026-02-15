@@ -16,4 +16,15 @@ describe('LandingHero', () => {
     fireEvent.click(screen.getByRole('button', { name: /explore/i }));
     expect(onExplore).toHaveBeenCalledTimes(2);
   });
+
+  it('renders contextual chips below the search row when provided', () => {
+    render(() => (
+      <LandingHero
+        onExplore={vi.fn()}
+        cityContextChips={<div data-testid="hero-city-chips">City chips</div>}
+      />
+    ));
+
+    expect(screen.getByTestId('hero-city-chips')).toBeInTheDocument();
+  });
 });

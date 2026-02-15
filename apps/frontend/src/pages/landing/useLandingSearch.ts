@@ -4,7 +4,6 @@ import { searchEvents } from '@/lib/api';
 import type { EventSummary } from '@/types/event';
 import type { SearchTimeIntent } from '@/components/SearchIntentChips';
 import {
-  SEARCH_INPUT_ID,
   SEARCH_ERROR_MESSAGE,
   SEARCH_QUERY_MIN_LENGTH,
   SEARCH_RESULTS_ANIMATION_DURATION_MS,
@@ -12,6 +11,7 @@ import {
 } from './searchConstants';
 import { submitSearchTelemetry } from '@/lib/telemetry';
 import type { ConsentPreferences } from '@/lib/consent';
+import { getSearchFieldId } from '@/components/search/constants';
 
 interface UseLandingSearchOptions {
   consent: Accessor<ConsentPreferences | null>;
@@ -70,7 +70,7 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
       return;
     }
 
-    const input = document.getElementById(SEARCH_INPUT_ID);
+    const input = document.getElementById(getSearchFieldId('modal'));
     if (input instanceof HTMLInputElement) {
       input.focus();
     }

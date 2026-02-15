@@ -508,15 +508,19 @@ function Landing() {
         classList={{ 'landing-main--search': searchView() }}
       >
         <Show when={showHero()}>
-          <LandingHero onExplore={handleHeroExplore} />
-
-          <Show when={cityContextOptions().length > 0 || cityContextSlug()}>
-            <CityContextChips
-              options={cityContextOptions()}
-              activeCitySlug={cityContextSlug()}
-              onSelectCity={handleCityContextChange}
-            />
-          </Show>
+          <LandingHero
+            onExplore={handleHeroExplore}
+            cityContextChips={
+              cityContextOptions().length > 0 || cityContextSlug() ? (
+                <CityContextChips
+                  options={cityContextOptions()}
+                  activeCitySlug={cityContextSlug()}
+                  onSelectCity={handleCityContextChange}
+                  inHero
+                />
+              ) : undefined
+            }
+          />
 
           <Show when={featuredEvents().length > 0}>
             <FeaturedCarousel
