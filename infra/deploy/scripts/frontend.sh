@@ -68,7 +68,7 @@ gcloud run deploy ${SERVICE_NAME} \
   --region ${REGION} \
   --allow-unauthenticated \
   --service-account="${FRONTEND_SA_TO_USE}" \
-  --set-env-vars="SITE_URL=${SITE_URL},GCP_PROJECT_ID=${PROJECT_ID}" \
+  --set-env-vars="SITE_URL=${SITE_URL},GCP_PROJECT_ID=${PROJECT_ID},ENVIRONMENT=${APP_ENVIRONMENT}" \
   --set-secrets="${FRONTEND_SECRETS}" \
   --memory 512Mi \
   --cpu 1 \

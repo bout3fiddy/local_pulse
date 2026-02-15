@@ -17,6 +17,7 @@ from apps.shared.gcp_secrets import get_secret
 from apps.shared.settings import settings
 
 logger = logging.getLogger(__name__)
+PRODUCTION_ENVIRONMENT = "production"
 
 
 def _get_sentry_dsn() -> str | None:
@@ -31,13 +32,30 @@ def init_sentry(service_name: str, dsn: str | None = None) -> None:
     @param service_name: Name of the service (e.g., "ingestion-api", "frontend")
     @param dsn: Sentry DSN. If None, automatically fetches from env/Secret Manager.
     """
+    environment = get_environment()
+    normalized_environment = environment.strip().lower()
+    sentry_enabled = normalized_environment == PRODUCTION_ENVIRONMENT
+
+    logger.info(
+        "Sentry startup config: service=%s environment=%s sentry_enabled=%s",
+        service_name,
+        environment,
+        sentry_enabled,
+    )
+    if not sentry_enabled:
+        logger.info(
+            "Sentry disabled for %s: ENVIRONMENT=%s (only %s enables Sentry)",
+            service_name,
+            environment,
+            PRODUCTION_ENVIRONMENT,
+        )
+        return
+
     dsn = dsn or _get_sentry_dsn()
 
     if not dsn:
-        logger.warning("SENTRY_DSN not found - Sentry monitoring disabled")
+        logger.warning("SENTRY_DSN not found in production - Sentry monitoring disabled")
         return
-
-    environment = get_environment()
 
     logging_integration = LoggingIntegration(
         level=logging.INFO,
@@ -64,7 +82,7 @@ def init_sentry(service_name: str, dsn: str | None = None) -> None:
 
     sentry_sdk.init(
         dsn=dsn,
-        environment=environment,
+        environment=normalized_environment,
         integrations=[
             FastApiIntegration(transaction_style="endpoint"),
             StarletteIntegration(transaction_style="endpoint"),
@@ -81,4 +99,4 @@ def init_sentry(service_name: str, dsn: str | None = None) -> None:
         before_send=_filter_spotify_404_errors,
     )
 
-    logger.info(f"Sentry initialized for {service_name} (environment: {environment})")
+    logger.info("Sentry initialized for %s (environment: %s)", service_name, normalized_environment)
