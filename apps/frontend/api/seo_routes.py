@@ -19,6 +19,7 @@ from apps.frontend.config import get_settings
 from apps.frontend.database import db
 from apps.frontend.models import EventDetail
 from apps.frontend.services.indexnow_service import get_indexnow_key, get_indexnow_key_path
+from apps.frontend.services.seo_event_lookup_service import load_event_detail_by_slug
 from apps.frontend.services.seo_metadata_service import build_event_page_metadata
 from apps.frontend.services.seo_url_service import (
     build_event_path_from_search_blob,
@@ -183,15 +184,9 @@ def _render_event_page_html(metadata: dict[str, object]) -> str:
 
 
 async def _load_event_detail(city_slug: str | None, event_slug: str) -> EventDetail:
-    event_detail = await db.get_event_by_slug(city_slug or "", event_slug)
+    event_detail = await load_event_detail_by_slug(city_slug, event_slug)
     if event_detail:
         return event_detail
-
-    # Graceful fallback for city mismatches by resolving the event without city guard.
-    if city_slug:
-        fallback = await db.get_event_by_slug("", event_slug)
-        if fallback:
-            return fallback
 
     raise HTTPException(status_code=404, detail="Event not found")
 

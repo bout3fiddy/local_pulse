@@ -50,3 +50,11 @@ def test_get_city_slug_from_event_detail_uses_city_segment_when_two_parts_includ
 def test_get_city_slug_from_event_detail_uses_first_segment_for_city_country_two_part_location() -> None:
     event_detail = _build_event_detail(location="Amsterdam, Netherlands")
     assert get_city_slug_from_event_detail(event_detail) == "amsterdam"
+
+
+def test_get_city_slug_from_event_detail_does_not_match_city_as_venue_substring() -> None:
+    event_detail = _build_event_detail(
+        venue_name="Amsterdam Arena",
+        location="Amsterdam, Netherlands",
+    )
+    assert get_city_slug_from_event_detail(event_detail) == "amsterdam"

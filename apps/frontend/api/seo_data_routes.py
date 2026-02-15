@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import JSONResponse
 
-from apps.frontend.database import db
+from apps.frontend.services.seo_event_lookup_service import load_event_detail_by_slug
 from apps.frontend.services.seo_metadata_service import build_event_page_metadata
 from apps.frontend.services.serialization_service import serialize_event_detail
 from apps.frontend.utils.perf_logging import log_timing, log_timing_always, start_timer
@@ -17,20 +16,6 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 SEO_DATA_CACHE_CONTROL = "public, max-age=300, stale-while-revalidate=3600"
-
-
-async def _load_event_detail(city_slug: str | None, event_slug: str) -> Any:
-    event_detail = await db.get_event_by_slug(city_slug or "", event_slug)
-    if event_detail:
-        return event_detail
-
-    if city_slug:
-        # Graceful fallback for city mismatches, preserving canonicalization behavior.
-        fallback = await db.get_event_by_slug("", event_slug)
-        if fallback:
-            return fallback
-
-    return None
 
 
 @router.get("/api/seo/events/{event_slug}")
@@ -42,7 +27,7 @@ async def get_seo_event_by_slug(
     total_start = start_timer()
     try:
         db_start = start_timer()
-        event_detail = await _load_event_detail(city_slug, event_slug)
+        event_detail = await load_event_detail_by_slug(city_slug, event_slug)
         log_timing(logger=logger, label="api.seo.event_by_slug.db", start=db_start)
 
         if not event_detail:

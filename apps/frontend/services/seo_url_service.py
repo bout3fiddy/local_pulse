@@ -49,7 +49,7 @@ def _is_venue_location_segment(segment: str, venue_name: str | None) -> bool:
     venue_slug = create_slug(venue_name.strip())
     if not segment_slug or not venue_slug:
         return False
-    return segment_slug == venue_slug or segment_slug in venue_slug or venue_slug in segment_slug
+    return segment_slug == venue_slug
 
 
 def _select_location_city_candidate(parts: list[str], *, venue_name: str | None) -> str:
