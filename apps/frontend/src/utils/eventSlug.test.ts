@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getUrlHash, isAuthCallbackHash } from './eventSlug';
+import { getUrlEventSlug, getUrlHash, isAuthCallbackHash } from './eventSlug';
 
 describe('eventSlug', () => {
   it('ignores auth callback hashes', () => {
@@ -35,5 +35,11 @@ describe('eventSlug', () => {
   it('detects auth hash markers', () => {
     expect(isAuthCallbackHash('access_token=token')).toBe(true);
     expect(isAuthCallbackHash('slug--123e4567-e89b-12d3-a456-426614174000')).toBe(false);
+  });
+
+  it('does not throw for malformed encoded event paths', () => {
+    history.replaceState({}, '', '/events/e/%E0%A4%A/');
+
+    expect(getUrlEventSlug()).toBe('');
   });
 });

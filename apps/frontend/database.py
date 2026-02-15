@@ -433,30 +433,6 @@ class Database:
         log_timing_always(logger=logger, label="db.events.search.total", start=total_start)
         return events
 
-    async def get_indexable_event_count(self) -> int:
-        """Count indexable published events for sitemap sharding."""
-        if self._visual_test_mode:
-            return len(self._get_mock_events())
-
-        if self.pool is None:
-            raise RuntimeError("Database pool not initialized. Call connect() first.")
-
-        query = """
-            SELECT COUNT(*)::bigint AS total
-            FROM posters p
-            LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
-            WHERE p.status = 'compiled'
-                AND p.search_blob IS NOT NULL
-                AND p.search_blob->>'title' IS NOT NULL
-                AND p.published = TRUE
-                AND (v.is_safe IS NULL OR v.is_safe = true)
-        """
-        async with self.pool.acquire() as conn:
-            row = await conn.fetchrow(query)
-        if not row:
-            return 0
-        return int(row["total"])
-
     async def get_sitemap_events(
         self,
         *,

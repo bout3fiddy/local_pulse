@@ -14,10 +14,15 @@ from apps.frontend.services.seo_url_service import get_city_slug_from_event_deta
 def _build_event_detail(
     *,
     google_city: str | None = None,
+    venue_name: str | None = None,
     location: str | None = None,
 ) -> SimpleNamespace:
     google_places = {"city": google_city} if google_city is not None else {}
-    venue = SimpleNamespace(google_places=google_places) if google_places else None
+    venue = (
+        SimpleNamespace(google_places=google_places, name=venue_name)
+        if google_places or venue_name is not None
+        else None
+    )
     event = SimpleNamespace(location=location)
     return SimpleNamespace(venue=venue, event=event)
 
@@ -37,6 +42,11 @@ def test_get_city_slug_from_event_detail_strips_postal_prefix_from_city_segment(
     assert get_city_slug_from_event_detail(event_detail) == "utrecht"
 
 
-def test_get_city_slug_from_event_detail_uses_last_location_segment_for_two_parts() -> None:
-    event_detail = _build_event_detail(location="Venue, Amsterdam")
+def test_get_city_slug_from_event_detail_uses_city_segment_when_two_parts_include_venue_name() -> None:
+    event_detail = _build_event_detail(venue_name="Venue", location="Venue, Amsterdam")
+    assert get_city_slug_from_event_detail(event_detail) == "amsterdam"
+
+
+def test_get_city_slug_from_event_detail_uses_first_segment_for_city_country_two_part_location() -> None:
+    event_detail = _build_event_detail(location="Amsterdam, Netherlands")
     assert get_city_slug_from_event_detail(event_detail) == "amsterdam"

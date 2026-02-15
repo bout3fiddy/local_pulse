@@ -61,14 +61,22 @@ function normalizePath(path: string): string {
   return path;
 }
 
+function safeDecodeURIComponent(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return '';
+  }
+}
+
 function getPathSlug(pathname: string): string {
   const cityMatch = EVENT_PATH_WITH_CITY_REGEX.exec(pathname);
   if (cityMatch?.[2]) {
-    return decodeURIComponent(cityMatch[2]);
+    return safeDecodeURIComponent(cityMatch[2]);
   }
   const noCityMatch = EVENT_PATH_NO_CITY_REGEX.exec(pathname);
   if (noCityMatch?.[1]) {
-    return decodeURIComponent(noCityMatch[1]);
+    return safeDecodeURIComponent(noCityMatch[1]);
   }
   return '';
 }
@@ -76,7 +84,7 @@ function getPathSlug(pathname: string): string {
 function getPathCitySlug(pathname: string): string | null {
   const cityMatch = EVENT_PATH_WITH_CITY_REGEX.exec(pathname);
   if (!cityMatch?.[1]) return null;
-  return decodeURIComponent(cityMatch[1]);
+  return safeDecodeURIComponent(cityMatch[1]) || null;
 }
 
 function isEventPath(pathname: string): boolean {

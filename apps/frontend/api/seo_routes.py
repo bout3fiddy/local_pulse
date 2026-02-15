@@ -21,11 +21,9 @@ from apps.frontend.models import EventDetail
 from apps.frontend.services.indexnow_service import get_indexnow_key, get_indexnow_key_path
 from apps.frontend.services.seo_metadata_service import build_event_page_metadata
 from apps.frontend.services.seo_url_service import (
-    build_event_path,
-    build_event_slug,
+    build_event_path_from_search_blob,
     to_absolute_url,
 )
-from apps.frontend.services.slug_service import create_slug
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -86,23 +84,6 @@ def _coerce_search_blob(raw_value: Any) -> dict[str, Any] | None:
             return None
         return parsed if isinstance(parsed, dict) else None
     return None
-
-
-def _build_event_path_from_search_blob(poster_id: str, search_blob: dict[str, Any] | None) -> str:
-    title: str | None = None
-    city_slug: str | None = None
-
-    if search_blob:
-        raw_title = search_blob.get("title")
-        if isinstance(raw_title, str) and raw_title.strip():
-            title = raw_title.strip()
-
-        raw_city = search_blob.get("venue_city")
-        if isinstance(raw_city, str) and raw_city.strip():
-            city_slug = create_slug(raw_city.strip()) or None
-
-    event_slug = build_event_slug(title, poster_id)
-    return build_event_path(city_slug=city_slug, event_slug=event_slug)
 
 
 def _escape_json_ld_for_script_tag(json_ld: str) -> str:
@@ -297,7 +278,7 @@ async def sitemap_xml() -> Response:
     for row in rows:
         poster_id = str(row["poster_id"])
         search_blob = _coerce_search_blob(row.get("search_blob"))
-        path = _build_event_path_from_search_blob(poster_id, search_blob)
+        path = build_event_path_from_search_blob(poster_id=poster_id, search_blob=search_blob)
 
         lastmod_raw = row.get("lastmod")
         lastmod = _format_lastmod(lastmod_raw if isinstance(lastmod_raw, datetime) else None)
