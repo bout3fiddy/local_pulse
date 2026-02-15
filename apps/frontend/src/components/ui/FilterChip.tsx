@@ -8,7 +8,7 @@ interface FilterChipBaseProps {
 type FilterChipButtonProps = JSX.ButtonHTMLAttributes<HTMLButtonElement> & FilterChipBaseProps;
 type FilterChipLinkProps = JSX.AnchorHTMLAttributes<HTMLAnchorElement> & FilterChipBaseProps;
 
-function joinClassNames(...classNames: Array<string | undefined | false>): string {
+export function joinClassNames(...classNames: Array<string | undefined | false>): string {
   return classNames.filter(Boolean).join(' ');
 }
 

@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { EventSummary } from '@/types/event';
-import { createEventPath, getUrlEventSlug, getUrlHash, isAuthCallbackHash } from './eventSlug';
+import {
+  createEventPath,
+  getUrlEventSlug,
+  getUrlHash,
+  isAuthCallbackHash,
+  openEventHash,
+} from './eventSlug';
 
 const BASE_EVENT: EventSummary = {
   poster_id: 'poster-1',
@@ -79,5 +85,17 @@ describe('eventSlug', () => {
     });
 
     expect(path).toBe('/events/utrecht/e/test-event--poster-1/');
+  });
+
+  it('does not inherit city context when opening no-city events', () => {
+    history.replaceState({}, '', '/cities/amsterdam/');
+
+    openEventHash('no-city-event--poster-1', {
+      ...BASE_EVENT,
+      venue_city: null,
+    });
+
+    expect(window.location.pathname).toBe('/events/e/no-city-event--poster-1/');
+    history.replaceState({}, '', '/');
   });
 });

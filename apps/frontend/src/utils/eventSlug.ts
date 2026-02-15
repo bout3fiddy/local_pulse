@@ -260,8 +260,7 @@ export function findEventBySlug(events: EventSummary[], slug: string): EventSumm
 export function openEventHash(slug: string, event?: EventSummary): void {
   if (!slug) return;
   const eventCitySlug = createCitySlug(event?.venue_city);
-  const currentCitySlug = getPathCitySlug(window.location.pathname);
-  const targetPath = buildEventPathFromSlug(slug, eventCitySlug ?? currentCitySlug);
+  const targetPath = buildEventPathFromSlug(slug, eventCitySlug);
 
   if (normalizePath(window.location.pathname) === normalizePath(targetPath)) {
     const state = getHistoryState();

@@ -1,5 +1,5 @@
 import { For, Show, createMemo, type JSX } from 'solid-js';
-import { FilterChipButton, FilterChipLink } from './ui/FilterChip';
+import { FilterChipButton, FilterChipLink, joinClassNames } from './ui/FilterChip';
 import { useSlidingIndicator } from './useSlidingIndicator';
 
 export type ChipVariant = 'event-filter' | 'city-context' | 'search-intent';
@@ -27,10 +27,6 @@ interface FilterChipTrackProps {
   layoutDependency?: () => unknown;
   role?: JSX.HTMLAttributes<HTMLElement>['role'];
   ariaLabel?: string;
-}
-
-function joinClassNames(...classNames: Array<string | undefined | false>): string {
-  return classNames.filter(Boolean).join(' ');
 }
 
 const VARIANT_TRACK_CLASS: Record<ChipVariant, string> = {
