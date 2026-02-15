@@ -21,8 +21,8 @@ interface SearchInputFieldProps {
 
 function SearchInputField(props: SearchInputFieldProps): JSX.Element {
   const { setInputRef, handleKeyDown } = useSearchInputBehavior({
-    onSubmit: props.onSubmit,
-    onEscape: props.onEscape,
+    onSubmit: () => props.onSubmit,
+    onEscape: () => props.onEscape,
     submitDisabled: () => props.submitDisabled ?? false,
     autoFocus: props.autoFocus ?? false,
     selectOnFocus: props.selectOnFocus ?? false,

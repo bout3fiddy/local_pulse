@@ -1,8 +1,8 @@
 import { onMount } from 'solid-js';
 
 interface UseSearchInputBehaviorOptions {
-  onSubmit?: () => void;
-  onEscape?: () => void;
+  onSubmit?: () => (() => void) | undefined;
+  onEscape?: () => (() => void) | undefined;
   submitDisabled?: () => boolean;
   autoFocus?: boolean;
   selectOnFocus?: boolean;
@@ -36,19 +36,21 @@ export function useSearchInputBehavior(
   });
 
   const handleKeyDown = (event: KeyboardEvent) => {
+    const onSubmit = options.onSubmit?.();
     if (
       event.key === 'Enter' &&
-      options.onSubmit &&
+      onSubmit &&
       !(options.submitDisabled?.() ?? false)
     ) {
       event.preventDefault();
-      options.onSubmit();
+      onSubmit();
       return;
     }
 
-    if (event.key === 'Escape' && options.onEscape) {
+    const onEscape = options.onEscape?.();
+    if (event.key === 'Escape' && onEscape) {
       event.preventDefault();
-      options.onEscape();
+      onEscape();
     }
   };
 

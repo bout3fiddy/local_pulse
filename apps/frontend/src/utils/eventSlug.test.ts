@@ -1,5 +1,34 @@
 import { describe, expect, it } from 'vitest';
-import { getUrlEventSlug, getUrlHash, isAuthCallbackHash } from './eventSlug';
+import type { EventSummary } from '@/types/event';
+import { createEventPath, getUrlEventSlug, getUrlHash, isAuthCallbackHash } from './eventSlug';
+
+const BASE_EVENT: EventSummary = {
+  poster_id: 'poster-1',
+  title: 'Test Event',
+  schedule: null,
+  event_datetime: null,
+  event_datetimes: null,
+  location: null,
+  venue_name: null,
+  venue_city: null,
+  venue_maps_url: null,
+  performers: null,
+  pricing: null,
+  overall_theme: null,
+  atmosphere: null,
+  atmosphere_tags: null,
+  event_type: null,
+  poster_url: '/poster.jpg',
+  poster_media: [],
+  is_recurring: false,
+  recurrence_pattern: null,
+  is_multi_day: false,
+  is_series_instance: false,
+  series_name: null,
+  is_rejected: false,
+  rejection_reason: null,
+  rejection_details: null,
+};
 
 describe('eventSlug', () => {
   it('ignores auth callback hashes', () => {
@@ -41,5 +70,14 @@ describe('eventSlug', () => {
     history.replaceState({}, '', '/events/e/%E0%A4%A/');
 
     expect(getUrlEventSlug()).toBe('');
+  });
+
+  it('normalizes postal-prefixed venue_city when building event paths', () => {
+    const path = createEventPath({
+      ...BASE_EVENT,
+      venue_city: '3511 BD Utrecht',
+    });
+
+    expect(path).toBe('/events/utrecht/e/test-event--poster-1/');
   });
 });
