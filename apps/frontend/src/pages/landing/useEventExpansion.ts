@@ -27,6 +27,7 @@ interface EventExpansionState {
 
 interface EventExpansionOptions {
   loadExpansionChunk?: () => Promise<unknown>;
+  onPathChangeWithoutPopstate?: () => void;
 }
 
 export function useEventExpansion(
@@ -248,6 +249,7 @@ export function useEventExpansion(
     // scroll at the correct time (after the browser's own restoration).
     if (!shouldBack) {
       setHash('');
+      options.onPathChangeWithoutPopstate?.();
     }
   };
 

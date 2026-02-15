@@ -165,6 +165,10 @@ function Landing() {
     finishCloseExpansion,
   } = useEventExpansion(events, {
     loadExpansionChunk: loadEventExpansion,
+    onPathChangeWithoutPopstate: () => {
+      if (!isBrowser) return;
+      setCityContextSlug(getCitySlugFromPath(window.location.pathname));
+    },
   });
   const [scrollToHeroAfterExpansionClose, setScrollToHeroAfterExpansionClose] =
     createSignal(false);

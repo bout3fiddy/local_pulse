@@ -19,7 +19,7 @@ vi.mock('@/utils/event', () => ({
   getUrlEventSlug: () => getUrlEventSlugMock(),
   canonicalizeEventSlugFromQueryParam: () => canonicalizeEventSlugFromQueryParamMock(),
   findEventBySlug: (events: EventSummary[], slug: string) => findEventBySlugMock(events, slug),
-  openEventHash: (slug: string) => openEventHashMock(slug),
+  openEventHash: (slug: string, event?: EventSummary) => openEventHashMock(slug, event),
   closeEventHash: () => closeEventHashMock(),
   updateUrlHash: (slug: string | null) => updateUrlHashMock(slug),
   getPosterIdFromSlug: (slug: string) => getPosterIdFromSlugMock(slug),
@@ -92,7 +92,7 @@ describe('useEventExpansion', () => {
 
     state.handleEventClick(eventB);
     expect(state.expandedEvent()).toEqual(eventB);
-    expect(openEventHashMock).toHaveBeenCalledWith('slug-2');
+    expect(openEventHashMock).toHaveBeenCalledWith('slug-2', eventB);
 
     state.handleCloseExpansion();
     expect(closeEventHashMock).toHaveBeenCalled();
@@ -142,5 +142,30 @@ describe('useEventExpansion', () => {
         resolve();
       });
     });
+  });
+
+  it('syncs external path consumers when close uses pushState without popstate', () => {
+    const eventA = buildEvent('1');
+    const syncPathMock = vi.fn();
+    getUrlEventSlugMock.mockReturnValue('slug-1');
+    canonicalizeEventSlugFromQueryParamMock.mockReturnValue(null);
+    findEventBySlugMock.mockReturnValue(eventA);
+    getPosterIdFromSlugMock.mockReturnValue('1');
+
+    let state!: ReturnType<typeof useEventExpansion>;
+    let dispose = () => {};
+    const [events] = createSignal<EventSummary[]>([eventA]);
+
+    createRoot((cleanup) => {
+      dispose = cleanup;
+      state = useEventExpansion(events, {
+        onPathChangeWithoutPopstate: syncPathMock,
+      });
+    });
+
+    state.handleCloseExpansion();
+
+    expect(syncPathMock).toHaveBeenCalledTimes(1);
+    dispose();
   });
 });
