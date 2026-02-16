@@ -6,7 +6,7 @@ from typing import Any
 
 import asyncpg
 
-from apps.frontend.constants import POSTER_DELETE_QUERIES, POSTER_LOOKUP_LIMIT
+from apps.frontend.constants import CONFIDENCE_THRESHOLD, POSTER_DELETE_QUERIES, POSTER_LOOKUP_LIMIT
 
 
 class PosterRepository:
@@ -17,13 +17,28 @@ class PosterRepository:
 
     async def fetch_metadata(self, poster_id: str) -> dict[str, Any] | None:
         query = """
-            SELECT poster_id, uploaded_by, status, file_path, search_blob
-            FROM posters
+            SELECT
+                p.poster_id,
+                p.uploaded_by,
+                p.status,
+                p.published,
+                p.file_path,
+                p.search_blob,
+                (
+                    SELECT ent.google_places::text
+                    FROM entities ent
+                    WHERE ent.poster_id = p.poster_id
+                        AND ent.entity_type IN ('Venue', 'venue', 'VENUE')
+                        AND (ent.confidence IS NULL OR ent.confidence >= $3)
+                    ORDER BY ent.confidence DESC NULLS LAST
+                    LIMIT 1
+                ) AS venue_google_places_text
+            FROM posters p
             WHERE poster_id = $1
             LIMIT $2
         """
         async with self._pool.acquire() as conn:
-            row = await conn.fetchrow(query, poster_id, POSTER_LOOKUP_LIMIT)
+            row = await conn.fetchrow(query, poster_id, POSTER_LOOKUP_LIMIT, CONFIDENCE_THRESHOLD)
             return dict(row) if row else None
 
     async def delete_poster(self, poster_id: str) -> bool:

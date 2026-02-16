@@ -60,11 +60,13 @@ export async function POST({ request }: { request: Request }): Promise<Response>
 
   const env = getRuntimeEnv();
   const configuredToken = env.SEO_REVALIDATE_TOKEN?.trim() || "";
-  if (configuredToken) {
-    const incomingToken = extractBearerToken(request.headers.get("Authorization"));
-    if (!incomingToken || incomingToken !== configuredToken) {
-      return jsonResponse(401, { error: "Unauthorized" });
-    }
+  if (!configuredToken) {
+    return jsonResponse(503, { error: "Revalidation token is not configured" });
+  }
+
+  const incomingToken = extractBearerToken(request.headers.get("Authorization"));
+  if (!incomingToken || incomingToken !== configuredToken) {
+    return jsonResponse(401, { error: "Unauthorized" });
   }
 
   const invalidated = invalidateEventPayloadCacheByPath(normalizedPath);

@@ -54,8 +54,8 @@ describe('resolveSourceEvents', () => {
     expect(result.map((event) => event.poster_id)).toEqual(['1']);
   });
 
-  it('applies city context to search results when no explicit search city is set', () => {
-    const searchResults = [buildEvent('1', 'Amsterdam'), buildEvent('2', 'Berlin')];
+  it('does not re-filter search results by browse city context while search is active', () => {
+    const searchResults = [buildEvent('1', 'Amsterdam-Noord'), buildEvent('2', 'Berlin')];
 
     const result = resolveSourceEvents({
       baselineEvents: [],
@@ -65,7 +65,7 @@ describe('resolveSourceEvents', () => {
       searchCity: null,
     });
 
-    expect(result.map((event) => event.poster_id)).toEqual(['1']);
+    expect(result.map((event) => event.poster_id)).toEqual(['1', '2']);
   });
 
   it('does not double-filter search results when explicit search city is set', () => {

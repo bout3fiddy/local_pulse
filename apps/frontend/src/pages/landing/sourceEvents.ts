@@ -10,13 +10,9 @@ interface ResolveSourceEventsInput {
 }
 
 export function resolveSourceEvents(input: ResolveSourceEventsInput): EventSummary[] {
-  const baseEvents = input.searchActive ? input.searchResults : input.baselineEvents;
-  if (!input.cityContextSlug) return baseEvents;
-
-  // Explicit search city selection should override browse-level city context.
-  if (input.searchActive && input.searchCity) {
-    return baseEvents;
+  if (input.searchActive) {
+    return input.searchResults;
   }
-
-  return filterEventsByCitySlug(baseEvents, input.cityContextSlug);
+  if (!input.cityContextSlug) return input.baselineEvents;
+  return filterEventsByCitySlug(input.baselineEvents, input.cityContextSlug);
 }

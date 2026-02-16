@@ -485,7 +485,7 @@ async def test_delete_poster_raises_when_delete_fails() -> None:
 async def test_update_pulse_script_updates_search_blob_when_valid() -> None:
     request = UpdatePulseScriptRequest(compiled_pulse_script=PULSE_SCRIPT)
 
-    conn, pool = _build_edit_pool()
+    _conn, pool = _build_edit_pool()
     metadata = {"status": STATUS_COMPILED, "uploaded_by": USER_EMAIL}
 
     with (
@@ -619,6 +619,58 @@ async def test_update_pulse_script_notifies_publish() -> None:
 
     publish_path_notifier.assert_called_once_with(canonical_path)
     get_event_detail_mock.assert_awaited_once_with(POSTER_ID, owner_email=USER_EMAIL)
+
+
+@pytest.mark.asyncio
+async def test_update_pulse_script_passes_venue_google_places_to_fallback_path_builder() -> None:
+    request = UpdatePulseScriptRequest(compiled_pulse_script=PULSE_SCRIPT)
+
+    conn, pool = _build_edit_pool()
+    metadata = {
+        "status": STATUS_COMPILED,
+        "uploaded_by": USER_EMAIL,
+        "venue_google_places_text": json.dumps({"city": "Utrecht"}),
+    }
+    publish_path_notifier = MagicMock()
+    canonical_path = f"/events/utrecht/e/event--{POSTER_ID}/"
+    extracted_search_blob = {"title": VALID_TITLE, "venue_city": "Amsterdam"}
+
+    with (
+        patch("apps.frontend.api.edit_routes.require_poster_owner", new=AsyncMock()),
+        patch(
+            "apps.frontend.api.edit_routes.sanitize_pulse_script",
+            return_value=PULSE_SCRIPT,
+        ),
+        patch(
+            "apps.frontend.api.edit_routes.extract_search_blob",
+            return_value=extracted_search_blob,
+        ),
+        patch("apps.frontend.api.edit_routes.db.pool", pool),
+        patch(
+            "apps.frontend.api.edit_routes.db.get_poster_metadata",
+            new=AsyncMock(return_value=metadata),
+        ),
+        patch(
+            "apps.frontend.api.edit_routes.db.get_event_detail",
+            new=AsyncMock(return_value=None),
+        ),
+        patch(
+            "apps.frontend.api.edit_routes.build_event_path_from_search_blob",
+            return_value=canonical_path,
+        ) as build_path_mock,
+        patch(
+            "apps.frontend.api.edit_routes.notify_path_published",
+            publish_path_notifier,
+        ),
+    ):
+        await update_pulse_script(POSTER_ID, request, user_email=USER_EMAIL)
+
+    build_path_mock.assert_called_once_with(
+        poster_id=POSTER_ID,
+        search_blob=extracted_search_blob,
+        venue_google_places={"city": "Utrecht"},
+    )
+    publish_path_notifier.assert_called_once_with(canonical_path)
 
 
 @pytest.mark.asyncio
