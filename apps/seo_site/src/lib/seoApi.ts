@@ -108,6 +108,10 @@ function getEventCacheTtlMs(): number {
   return readPositiveIntEnv("SEO_EVENT_CACHE_TTL_SECONDS", 0) * 1000;
 }
 
+function getEventCacheMaxEntries(): number {
+  return readPositiveIntEnv("SEO_EVENT_CACHE_MAX_ENTRIES", 1000);
+}
+
 function toEventCacheKey(eventSlug: string, citySlug?: string): string {
   const cityKey = (citySlug || "").trim().toLowerCase();
   return `${cityKey}::${eventSlug.trim().toLowerCase()}`;
@@ -164,6 +168,24 @@ function parseEventPath(path: string): { citySlug?: string; eventSlug: string } 
 
 const eventPayloadCache = new Map<string, { expiresAtMs: number; payload: SeoEventPayload | null }>();
 
+function evictExpiredEventPayloads(nowMs: number): void {
+  for (const [cacheKey, cached] of eventPayloadCache) {
+    if (nowMs > cached.expiresAtMs) {
+      eventPayloadCache.delete(cacheKey);
+    }
+  }
+}
+
+function enforceEventPayloadCacheLimit(maxEntries: number): void {
+  while (eventPayloadCache.size >= maxEntries && eventPayloadCache.size > 0) {
+    const oldestCacheKey = eventPayloadCache.keys().next().value;
+    if (!oldestCacheKey) {
+      return;
+    }
+    eventPayloadCache.delete(oldestCacheKey);
+  }
+}
+
 function getCachedEventPayload(eventSlug: string, citySlug?: string): SeoEventPayload | null | undefined {
   const ttlMs = getEventCacheTtlMs();
   if (ttlMs <= 0) return undefined;
@@ -185,8 +207,18 @@ function setCachedEventPayload(
 ): void {
   const ttlMs = getEventCacheTtlMs();
   if (ttlMs <= 0) return;
-  eventPayloadCache.set(toEventCacheKey(eventSlug, citySlug), {
-    expiresAtMs: Date.now() + ttlMs,
+
+  const maxEntries = getEventCacheMaxEntries();
+  if (maxEntries <= 0) return;
+
+  const nowMs = Date.now();
+  evictExpiredEventPayloads(nowMs);
+
+  const cacheKey = toEventCacheKey(eventSlug, citySlug);
+  eventPayloadCache.delete(cacheKey)
+  enforceEventPayloadCacheLimit(maxEntries);
+  eventPayloadCache.set(cacheKey, {
+    expiresAtMs: nowMs + ttlMs,
     payload,
   });
 }

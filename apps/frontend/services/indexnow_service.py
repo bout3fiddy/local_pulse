@@ -96,34 +96,34 @@ async def _submit_with_retries(urls: list[str]) -> None:
         "urlList": urls,
     }
 
-    for attempt in range(1, max_retries + 1):
-        try:
-            async with httpx.AsyncClient(timeout=timeout_seconds) as client:
+    async with httpx.AsyncClient(timeout=timeout_seconds) as client:
+        for attempt in range(1, max_retries + 1):
+            try:
                 response = await client.post(endpoint, json=payload)
-            if HTTP_STATUS_SUCCESS_MIN <= response.status_code < HTTP_STATUS_SUCCESS_MAX:
-                logger.info(
-                    "IndexNow submit succeeded urls=%s status=%s",
-                    len(urls),
+                if HTTP_STATUS_SUCCESS_MIN <= response.status_code < HTTP_STATUS_SUCCESS_MAX:
+                    logger.info(
+                        "IndexNow submit succeeded urls=%s status=%s",
+                        len(urls),
+                        response.status_code,
+                    )
+                    return
+                logger.warning(
+                    "IndexNow submit failed attempt=%s/%s status=%s body=%s",
+                    attempt,
+                    max_retries,
                     response.status_code,
+                    response.text[:300],
                 )
-                return
-            logger.warning(
-                "IndexNow submit failed attempt=%s/%s status=%s body=%s",
-                attempt,
-                max_retries,
-                response.status_code,
-                response.text[:300],
-            )
-        except Exception as exc:
-            logger.warning(
-                "IndexNow submit error attempt=%s/%s error=%s",
-                attempt,
-                max_retries,
-                exc,
-            )
+            except Exception as exc:
+                logger.warning(
+                    "IndexNow submit error attempt=%s/%s error=%s",
+                    attempt,
+                    max_retries,
+                    exc,
+                )
 
-        if attempt < max_retries:
-            await asyncio.sleep(min(2 ** (attempt - 1), 4))
+            if attempt < max_retries:
+                await asyncio.sleep(min(2 ** (attempt - 1), 4))
 
 
 def notify_url_published(url: str) -> None:

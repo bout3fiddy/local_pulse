@@ -1,0 +1,43 @@
+"""Tests for frontend IndexNow helpers."""
+
+import os
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import httpx
+import pytest
+
+TEST_SUPABASE_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
+os.environ.setdefault("SUPABASE_DATABASE_URL", TEST_SUPABASE_DATABASE_URL)
+
+from apps.frontend.services.indexnow_service import _submit_with_retries
+
+
+@pytest.mark.asyncio
+async def test_submit_with_retries_reuses_single_http_client() -> None:
+    request = httpx.Request("POST", "https://api.indexnow.org/indexnow")
+    success_response = httpx.Response(200, request=request)
+
+    client = MagicMock()
+    client.post = AsyncMock(side_effect=[RuntimeError("temporary failure"), success_response])
+    client_context = AsyncMock()
+    client_context.__aenter__.return_value = client
+    client_context.__aexit__.return_value = None
+    async_client_ctor = MagicMock(return_value=client_context)
+
+    with (
+        patch("apps.frontend.services.indexnow_service.get_indexnow_key", return_value="test-key"),
+        patch("apps.frontend.services.indexnow_service._get_site_host", return_value="example.com"),
+        patch(
+            "apps.frontend.services.indexnow_service.get_indexnow_key_location_url",
+            return_value="https://example.com/indexnow-key.txt",
+        ),
+        patch("apps.frontend.services.indexnow_service._read_float_env", return_value=1.0),
+        patch("apps.frontend.services.indexnow_service._read_int_env", return_value=2),
+        patch("apps.frontend.services.indexnow_service.httpx.AsyncClient", async_client_ctor),
+        patch("apps.frontend.services.indexnow_service.asyncio.sleep", new=AsyncMock()) as sleep_mock,
+    ):
+        await _submit_with_retries(["https://example.com/events/e/test/"])
+
+    assert async_client_ctor.call_count == 1
+    assert client.post.await_count == 2
+    sleep_mock.assert_awaited_once_with(1)
