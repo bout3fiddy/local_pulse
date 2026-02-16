@@ -12,7 +12,11 @@ from typing import Any
 import asyncpg
 
 from apps.frontend.config import get_settings
-from apps.frontend.constants import EVENT_SLUG_LOOKUP_LIMIT, MAX_LIKE_STATUS_BATCH
+from apps.frontend.constants import (
+    CONFIDENCE_THRESHOLD,
+    EVENT_SLUG_LOOKUP_LIMIT,
+    MAX_LIKE_STATUS_BATCH,
+)
 from apps.frontend.models import EventDetail, EventSummary, PosterMedia
 from apps.frontend.repositories.consent_repository import ConsentRepository
 from apps.frontend.repositories.event_query_repository import EventQueryRepository
@@ -450,6 +454,15 @@ class Database:
             SELECT
                 p.poster_id,
                 p.search_blob,
+                (
+                    SELECT ent.google_places::text
+                    FROM entities ent
+                    WHERE ent.poster_id = p.poster_id
+                        AND ent.entity_type IN ('Venue', 'venue', 'VENUE')
+                        AND (ent.confidence IS NULL OR ent.confidence >= $3)
+                    ORDER BY ent.confidence DESC NULLS LAST
+                    LIMIT 1
+                ) AS venue_google_places_text,
                 COALESCE(
                     p.updated_at,
                     p.compiled_at,
@@ -475,7 +488,7 @@ class Database:
             OFFSET $2
         """
         async with self.pool.acquire() as conn:
-            rows = await conn.fetch(query, limit, offset)
+            rows = await conn.fetch(query, limit, offset, CONFIDENCE_THRESHOLD)
         return [dict(row) for row in rows]
 
     async def get_event_detail(

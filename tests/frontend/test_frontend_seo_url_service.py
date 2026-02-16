@@ -8,7 +8,10 @@ from types import SimpleNamespace
 TEST_SUPABASE_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
 os.environ.setdefault("SUPABASE_DATABASE_URL", TEST_SUPABASE_DATABASE_URL)
 
-from apps.frontend.services.seo_url_service import get_city_slug_from_event_detail
+from apps.frontend.services.seo_url_service import (
+    build_event_path_from_search_blob,
+    get_city_slug_from_event_detail,
+)
 
 
 def _build_event_detail(
@@ -58,3 +61,24 @@ def test_get_city_slug_from_event_detail_does_not_match_city_as_venue_substring(
         location="Amsterdam, Netherlands",
     )
     assert get_city_slug_from_event_detail(event_detail) == "amsterdam"
+
+
+def test_build_event_path_from_search_blob_prefers_google_places_city() -> None:
+    path = build_event_path_from_search_blob(
+        poster_id="poster-1",
+        search_blob={"title": "City Clash", "venue_city": "Den Haag"},
+        venue_google_places={"city": "The Hague"},
+    )
+    assert path == "/events/the-hague/e/city-clash--poster-1/"
+
+
+def test_build_event_path_from_search_blob_falls_back_to_address_city_segment() -> None:
+    path = build_event_path_from_search_blob(
+        poster_id="poster-1",
+        search_blob={
+            "title": "Address Event",
+            "venue_name": "TivoliVredenburg",
+            "venue_address": "TivoliVredenburg, 3511 BD Utrecht, Netherlands",
+        },
+    )
+    assert path == "/events/utrecht/e/address-event--poster-1/"

@@ -12,7 +12,10 @@ from pydantic import BaseModel, ConfigDict, Field
 from apps.frontend.api.auth import verify_auth_token
 from apps.frontend.database import db
 from apps.frontend.services.indexnow_service import notify_path_published
-from apps.frontend.services.seo_url_service import build_event_path_from_search_blob
+from apps.frontend.services.seo_url_service import (
+    build_event_path_from_detail,
+    build_event_path_from_search_blob,
+)
 from apps.pipeline.compiler.search_blob_extractor import extract_search_blob
 from apps.shared.constants import MAX_PULSE_SCRIPT_LENGTH
 from apps.shared.html_sanitizer import sanitize_pulse_script
@@ -441,10 +444,14 @@ async def update_pulse_script(
 
         previous_search_blob = _parse_search_blob(poster.get("search_blob"), poster_id=poster_id)
         effective_search_blob = search_blob if has_valid_search_blob else previous_search_blob
-        canonical_path = build_event_path_from_search_blob(
-            poster_id=poster_id,
-            search_blob=effective_search_blob,
-        )
+        event_detail = await db.get_event_detail(poster_id, owner_email=user_email)
+        if event_detail:
+            canonical_path = build_event_path_from_detail(event_detail)
+        else:
+            canonical_path = build_event_path_from_search_blob(
+                poster_id=poster_id,
+                search_blob=effective_search_blob,
+            )
         notify_path_published(canonical_path)
 
         return JSONResponse(content={"status": "success", "poster_id": poster_id})

@@ -3,6 +3,7 @@
 import json
 import os
 from datetime import datetime
+from types import SimpleNamespace
 from uuid import UUID
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -502,6 +503,10 @@ async def test_update_pulse_script_updates_search_blob_when_valid() -> None:
             "apps.frontend.api.edit_routes.db.get_poster_metadata",
             new=AsyncMock(return_value=metadata),
         ),
+        patch(
+            "apps.frontend.api.edit_routes.db.get_event_detail",
+            new=AsyncMock(return_value=None),
+        ),
     ):
         response = await update_pulse_script(POSTER_ID, request, user_email=USER_EMAIL)
 
@@ -527,6 +532,10 @@ async def test_update_pulse_script_preserves_search_blob_when_invalid() -> None:
         patch(
             "apps.frontend.api.edit_routes.db.get_poster_metadata",
             new=AsyncMock(return_value=metadata),
+        ),
+        patch(
+            "apps.frontend.api.edit_routes.db.get_event_detail",
+            new=AsyncMock(return_value=None),
         ),
     ):
         response = await update_pulse_script(POSTER_ID, request, user_email=USER_EMAIL)
@@ -557,6 +566,10 @@ async def test_update_pulse_script_sets_published_true() -> None:
             "apps.frontend.api.edit_routes.db.get_poster_metadata",
             new=AsyncMock(return_value=metadata),
         ),
+        patch(
+            "apps.frontend.api.edit_routes.db.get_event_detail",
+            new=AsyncMock(return_value=None),
+        ),
     ):
         await update_pulse_script(POSTER_ID, request, user_email=USER_EMAIL)
 
@@ -571,6 +584,8 @@ async def test_update_pulse_script_notifies_publish() -> None:
     conn, pool = _build_edit_pool()
     metadata = {"status": STATUS_COMPILED, "uploaded_by": USER_EMAIL}
     publish_path_notifier = MagicMock()
+    event_detail = SimpleNamespace()
+    canonical_path = f"/events/the-hague/e/event--{POSTER_ID}/"
 
     with (
         patch("apps.frontend.api.edit_routes.require_poster_owner", new=AsyncMock()),
@@ -588,14 +603,22 @@ async def test_update_pulse_script_notifies_publish() -> None:
             new=AsyncMock(return_value=metadata),
         ),
         patch(
+            "apps.frontend.api.edit_routes.db.get_event_detail",
+            new=AsyncMock(return_value=event_detail),
+        ) as get_event_detail_mock,
+        patch(
+            "apps.frontend.api.edit_routes.build_event_path_from_detail",
+            return_value=canonical_path,
+        ),
+        patch(
             "apps.frontend.api.edit_routes.notify_path_published",
             publish_path_notifier,
         ),
     ):
         await update_pulse_script(POSTER_ID, request, user_email=USER_EMAIL)
 
-    expected_path = f"/events/amsterdam/e/event--{POSTER_ID}/"
-    publish_path_notifier.assert_called_once_with(expected_path)
+    publish_path_notifier.assert_called_once_with(canonical_path)
+    get_event_detail_mock.assert_awaited_once_with(POSTER_ID, owner_email=USER_EMAIL)
 
 
 @pytest.mark.asyncio

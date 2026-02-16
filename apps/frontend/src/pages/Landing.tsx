@@ -143,13 +143,17 @@ function Landing() {
     FEATURED_EVENTS_COUNT
   );
 
-  const search = useLandingSearch({
-    consent: consent.consentPreferences,
-    cityOptions: () => profile()?.cities ?? [],
-  });
   const cityContextOptions = createMemo(() =>
     collectCityContextOptions(baselineEvents(), CITY_CONTEXT_CHIP_LIMIT)
   );
+  const cityContextCity = createMemo(
+    () => cityContextOptions().find((option) => option.slug === cityContextSlug())?.city ?? null
+  );
+  const search = useLandingSearch({
+    consent: consent.consentPreferences,
+    cityOptions: () => profile()?.cities ?? [],
+    cityContextCity,
+  });
   const cityContextLabel = createMemo(() =>
     getCityLabel(cityContextSlug(), cityContextOptions())
   );

@@ -273,7 +273,12 @@ async def sitemap_xml() -> Response:
     for row in rows:
         poster_id = str(row["poster_id"])
         search_blob = _coerce_search_blob(row.get("search_blob"))
-        path = build_event_path_from_search_blob(poster_id=poster_id, search_blob=search_blob)
+        venue_google_places = _coerce_search_blob(row.get("venue_google_places_text"))
+        path = build_event_path_from_search_blob(
+            poster_id=poster_id,
+            search_blob=search_blob,
+            venue_google_places=venue_google_places,
+        )
 
         lastmod_raw = row.get("lastmod")
         lastmod = _format_lastmod(lastmod_raw if isinstance(lastmod_raw, datetime) else None)

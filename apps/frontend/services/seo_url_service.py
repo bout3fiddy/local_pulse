@@ -42,6 +42,15 @@ def _slugify_city_candidate(candidate: str | None) -> str | None:
     return city_slug or None
 
 
+def _city_slug_from_google_places(google_places: Mapping[str, Any] | None) -> str | None:
+    if not isinstance(google_places, Mapping):
+        return None
+    city = google_places.get("city")
+    if not isinstance(city, str) or not city.strip():
+        return None
+    return _slugify_city_candidate(city.strip())
+
+
 def _is_venue_location_segment(segment: str, venue_name: str | None) -> bool:
     if not venue_name:
         return False
@@ -83,6 +92,42 @@ def get_city_slug_from_event_detail(event_detail: EventDetail) -> str | None:
     return None
 
 
+def get_city_slug_from_search_blob(
+    *,
+    search_blob: Mapping[str, Any] | None,
+    venue_google_places: Mapping[str, Any] | None = None,
+) -> str | None:
+    city_slug = _city_slug_from_google_places(venue_google_places)
+    if city_slug:
+        return city_slug
+
+    if not search_blob:
+        return None
+
+    raw_city = search_blob.get("venue_city")
+    if isinstance(raw_city, str) and raw_city.strip():
+        city_slug = _slugify_city_candidate(raw_city.strip())
+        if city_slug:
+            return city_slug
+
+    location = search_blob.get("venue_address")
+    if isinstance(location, str) and location.strip():
+        parts = [part.strip() for part in location.split(",") if part.strip()]
+        if parts:
+            raw_venue_name = search_blob.get("venue_name")
+            venue_name = (
+                raw_venue_name.strip()
+                if isinstance(raw_venue_name, str) and raw_venue_name
+                else None
+            )
+            candidate = _select_location_city_candidate(parts, venue_name=venue_name)
+            city_slug = _slugify_city_candidate(candidate)
+            if city_slug:
+                return city_slug
+
+    return None
+
+
 def build_event_slug(title: str | None, poster_id: str) -> str:
     """Build canonical event slug including stable poster suffix."""
     title_slug = create_slug((title or "").strip())
@@ -106,21 +151,23 @@ def build_event_path_from_detail(event_detail: EventDetail) -> str:
 
 
 def build_event_path_from_search_blob(
-    *, poster_id: str, search_blob: Mapping[str, Any] | None
+    *,
+    poster_id: str,
+    search_blob: Mapping[str, Any] | None,
+    venue_google_places: Mapping[str, Any] | None = None,
 ) -> str:
     """Build canonical event path from poster/search_blob row data."""
     title: str | None = None
-    city_slug: str | None = None
 
     if search_blob:
         raw_title = search_blob.get("title")
         if isinstance(raw_title, str) and raw_title.strip():
             title = raw_title.strip()
 
-        raw_city = search_blob.get("venue_city")
-        if isinstance(raw_city, str) and raw_city.strip():
-            city_slug = _slugify_city_candidate(raw_city.strip())
-
+    city_slug = get_city_slug_from_search_blob(
+        search_blob=search_blob,
+        venue_google_places=venue_google_places,
+    )
     event_slug = build_event_slug(title, poster_id)
     return build_event_path(city_slug=city_slug, event_slug=event_slug)
 
