@@ -87,6 +87,15 @@ describe('eventSlug', () => {
     expect(path).toBe('/events/utrecht/e/test-event--poster-1/');
   });
 
+  it('normalizes unicode postal-prefixed venue_city when building event paths', () => {
+    const path = createEventPath({
+      ...BASE_EVENT,
+      venue_city: 'ÖL Utrecht',
+    });
+
+    expect(path).toBe('/events/utrecht/e/test-event--poster-1/');
+  });
+
   it('does not inherit city context when opening no-city events', () => {
     history.replaceState({}, '', '/cities/amsterdam/');
 

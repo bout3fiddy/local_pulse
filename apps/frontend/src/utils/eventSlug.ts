@@ -24,7 +24,7 @@ const DEFAULT_BASE_PATH = '/';
 const EVENT_PATH_WITH_CITY_REGEX = /^\/events\/([^/]+)\/e\/([^/]+)\/?$/;
 const EVENT_PATH_NO_CITY_REGEX = /^\/events\/e\/([^/]+)\/?$/;
 const POSTAL_PREFIX_ALPHA_TOKEN_MAX_LENGTH = 3;
-const UPPER_ALPHA_TOKEN_REGEX = /^[A-Z]+$/;
+const UPPER_ALPHA_TOKEN_REGEX = /^\p{Lu}+$/u;
 const DIGIT_TOKEN_REGEX = /\d/;
 
 interface HistoryState {

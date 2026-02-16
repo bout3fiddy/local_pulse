@@ -49,6 +49,7 @@ const EVENT_EXPANSION_PREFETCH_FALLBACK_DELAY_MS = 0;
 const FEATURED_EVENTS_COUNT = 10;
 const MAX_EVENT_TYPE_TABS = 4;
 const CITY_CONTEXT_CHIP_LIMIT = 8;
+const EVENT_HISTORY_STATE_KEY = 'lpEvent';
 
 const loadEventExpansion = () => Promise.resolve();
 
@@ -74,6 +75,20 @@ function normalizePathname(pathname: string): string {
     return pathname.slice(0, -1);
   }
   return pathname;
+}
+
+function buildCityNavigationHistoryState(state: unknown): Record<string, unknown> | null {
+  if (!state || typeof state !== 'object') {
+    return null;
+  }
+
+  const nextState = { ...(state as Record<string, unknown>) };
+  delete nextState[EVENT_HISTORY_STATE_KEY];
+
+  if (Object.keys(nextState).length === 0) {
+    return null;
+  }
+  return nextState;
 }
 
 function Landing() {
@@ -323,7 +338,7 @@ function Landing() {
 
     const targetPath = buildCityPath(nextCitySlug);
     if (normalizePathname(window.location.pathname) === normalizePathname(targetPath)) return;
-    history.pushState(history.state ?? null, '', targetPath);
+    history.pushState(buildCityNavigationHistoryState(history.state), '', targetPath);
   };
 
   const handleLogoClick = () => {
