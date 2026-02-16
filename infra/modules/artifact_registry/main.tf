@@ -6,22 +6,31 @@ resource "google_artifact_registry_repository" "this" {
   format        = "DOCKER"
 
   cleanup_policies {
-    id     = "delete-older-than-7d"
-    action = "DELETE"
+    id     = "keep-build-tags"
+    action = "KEEP"
 
     condition {
-      older_than = "604800s"
-      tag_state  = "ANY"
+      tag_prefixes = ["buildcache", "python-"]
+      tag_state    = "TAGGED"
     }
   }
 
   cleanup_policies {
-    id     = "keep-release-tags"
+    id     = "keep-most-recent-1"
     action = "KEEP"
 
+    most_recent_versions {
+      keep_count = 1
+    }
+  }
+
+  cleanup_policies {
+    id     = "delete-non-recent-older-than-3600s"
+    action = "DELETE"
+
     condition {
-      tag_prefixes = ["release-", "prod-"]
-      tag_state    = "TAGGED"
+      older_than = "3600s"
+      tag_state  = "ANY"
     }
   }
 }

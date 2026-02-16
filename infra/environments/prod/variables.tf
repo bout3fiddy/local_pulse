@@ -72,6 +72,12 @@ variable "enable_https_lb" {
   default     = true
 }
 
+variable "enable_http_redirect" {
+  description = "Create HTTP forwarding rule to redirect to HTTPS."
+  type        = bool
+  default     = true
+}
+
 variable "lb_name_prefix" {
   description = "Prefix for HTTPS LB resources."
   type        = string
@@ -106,6 +112,12 @@ variable "cloud_run_deletion_protection" {
   description = "Apply deletion protection to Cloud Run services."
   type        = bool
   default     = true
+}
+
+variable "frontend_min_instance_count" {
+  description = "Minimum number of frontend Cloud Run instances."
+  type        = number
+  default     = 1
 }
 
 variable "service_images" {

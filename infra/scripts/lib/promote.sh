@@ -16,9 +16,8 @@ run_promote() {
   local IMAGE_TAG="${IMAGE_TAG:-}"
   local PROD_PROJECT_ID="${PROD_PROJECT_ID:-}"
   local PROD_REGION="${PROD_REGION:-}"
-  local RUN_PROD_RELEASE=1
-  local SUSPEND_STAGING=1
   local KEEP_ARTIFACTS=0
+  local SKIP_ARTIFACT_PRUNE=0
   local SERVICES_CSV=""
 
   while [ $# -gt 0 ]; do
@@ -39,16 +38,12 @@ run_promote() {
         PROD_REGION="$2"
         shift 2
         ;;
-      --skip-prod-release)
-        RUN_PROD_RELEASE=0
-        shift
-        ;;
-      --keep-staging-running)
-        SUSPEND_STAGING=0
-        shift
-        ;;
       --keep-artifacts)
         KEEP_ARTIFACTS=1
+        shift
+        ;;
+      --skip-artifact-prune)
+        SKIP_ARTIFACT_PRUNE=1
         shift
         ;;
       -h|--help)
@@ -57,9 +52,8 @@ run_promote() {
         echo "  --image-tag <tag>             Production image tag override"
         echo "  --prod-project <id>           Production GCP project override"
         echo "  --prod-region <region>        Production GCP region override"
-        echo "  --skip-prod-release           Skip production release"
-        echo "  --keep-staging-running        Keep staging running after promotion"
         echo "  --keep-artifacts              Keep staging summary artifacts"
+        echo "  --skip-artifact-prune         Skip post-release Artifact Registry version pruning"
         return 0
         ;;
       *)
@@ -99,51 +93,47 @@ run_promote() {
     SERVICES_CSV=""
   fi
 
-  if [ "${RUN_PROD_RELEASE}" = "1" ]; then
-    if [ ! -f "${ROOT_DIR}/infra/environments/prod/terraform.tfvars" ]; then
-      echo "Missing infra/environments/prod/terraform.tfvars. Promotion requires production Terraform apply."
-      return 1
-    fi
-
-    if [ -z "${PROD_PROJECT_ID}" ]; then
-      PROD_PROJECT_ID="$(read_tfvar_string "${ROOT_DIR}/infra/environments/prod/terraform.tfvars" "project_id")"
-    fi
-    if [ -z "${PROD_REGION}" ]; then
-      PROD_REGION="$(read_tfvar_string "${ROOT_DIR}/infra/environments/prod/terraform.tfvars" "region")"
-    fi
-    if [ -z "${PROD_PROJECT_ID}" ]; then
-      PROD_PROJECT_ID="$(gcloud config get-value project 2>/dev/null || true)"
-    fi
-    if [ -z "${PROD_REGION}" ]; then
-      PROD_REGION="$(gcloud config get-value run/region 2>/dev/null || true)"
-    fi
-
-    local release_args=(
-      --environment prod
-      --image-tag "${IMAGE_TAG}"
-      --no-traffic
-      --promote-latest
-      --skip-build
-      --skip-admin
-    )
-    if [ -n "${SERVICES_CSV}" ]; then
-      release_args+=(--services "${SERVICES_CSV}")
-    fi
-    if [ -n "${PROD_PROJECT_ID}" ] && [ "${PROD_PROJECT_ID}" != "(unset)" ]; then
-      release_args+=(--project "${PROD_PROJECT_ID}")
-    fi
-    if [ -n "${PROD_REGION}" ] && [ "${PROD_REGION}" != "(unset)" ]; then
-      release_args+=(--region "${PROD_REGION}")
-    fi
-
-    run_release_core "${release_args[@]}"
+  if [ ! -f "${ROOT_DIR}/infra/environments/prod/terraform.tfvars" ]; then
+    echo "Missing infra/environments/prod/terraform.tfvars. Promotion requires production Terraform apply."
+    return 1
   fi
 
-  if [ "${SUSPEND_STAGING}" = "1" ]; then
-    suspend_staging_services
-  else
-    echo "Keeping staging services running."
+  if [ -z "${PROD_PROJECT_ID}" ]; then
+    PROD_PROJECT_ID="$(read_tfvar_string "${ROOT_DIR}/infra/environments/prod/terraform.tfvars" "project_id")"
   fi
+  if [ -z "${PROD_REGION}" ]; then
+    PROD_REGION="$(read_tfvar_string "${ROOT_DIR}/infra/environments/prod/terraform.tfvars" "region")"
+  fi
+  if [ -z "${PROD_PROJECT_ID}" ]; then
+    PROD_PROJECT_ID="$(gcloud config get-value project 2>/dev/null || true)"
+  fi
+  if [ -z "${PROD_REGION}" ]; then
+    PROD_REGION="$(gcloud config get-value run/region 2>/dev/null || true)"
+  fi
+
+  local release_args=(
+    --environment prod
+    --image-tag "${IMAGE_TAG}"
+    --no-traffic
+    --promote-latest
+    --skip-build
+    --skip-admin
+  )
+  if [ -n "${SERVICES_CSV}" ]; then
+    release_args+=(--services "${SERVICES_CSV}")
+  fi
+  if [ "${SKIP_ARTIFACT_PRUNE}" = "1" ]; then
+    release_args+=(--skip-artifact-prune)
+  fi
+  if [ -n "${PROD_PROJECT_ID}" ] && [ "${PROD_PROJECT_ID}" != "(unset)" ]; then
+    release_args+=(--project "${PROD_PROJECT_ID}")
+  fi
+  if [ -n "${PROD_REGION}" ] && [ "${PROD_REGION}" != "(unset)" ]; then
+    release_args+=(--region "${PROD_REGION}")
+  fi
+
+  run_release_core "${release_args[@]}"
+  suspend_staging_services
 
   if [ "${KEEP_ARTIFACTS}" = "0" ]; then
     rm -f "${ROOT_DIR}/infra/environments/staging/secret_versions.auto.tfvars.json"
@@ -155,9 +145,5 @@ run_promote() {
   echo ""
   echo "Promotion flow completed."
   echo "  Production image tag: ${IMAGE_TAG}"
-  if [ "${SUSPEND_STAGING}" = "1" ]; then
-    echo "  Staging services: suspended (LB/static IP kept)"
-  else
-    echo "  Staging services: kept running"
-  fi
+  echo "  Staging services: suspended (LB forwarding rules removed, static IP kept)"
 }

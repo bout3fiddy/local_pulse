@@ -25,6 +25,7 @@ run_staging_release() {
   local SKIP_TERRAFORM=0
   local KEEP_PREVIEW_OVERRIDES=0
   local SKIP_DNS_CHECK=0
+  local SKIP_ARTIFACT_PRUNE=0
 
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -56,6 +57,10 @@ run_staging_release() {
         SKIP_TERRAFORM=1
         shift
         ;;
+      --skip-artifact-prune)
+        SKIP_ARTIFACT_PRUNE=1
+        shift
+        ;;
       --keep-preview-overrides)
         KEEP_PREVIEW_OVERRIDES=1
         shift
@@ -73,6 +78,7 @@ run_staging_release() {
         echo "  --no-traffic                  Deploy with --no-traffic"
         echo "  --promote-latest              Promote latest revision traffic after deploy"
         echo "  --skip-terraform              Skip terraform apply"
+        echo "  --skip-artifact-prune         Skip post-release Artifact Registry version pruning"
         echo "  --keep-preview-overrides      Keep staging secret_versions auto tfvars file"
         echo "  --skip-dns-check              Skip staging DNS/LB IP mismatch guard (break-glass)"
         return 0
@@ -134,8 +140,21 @@ run_staging_release() {
         --format='value(IPAddress)' 2>/dev/null || true
     )"
 
+    local expected_source
+    expected_source="forwarding rule ${forwarding_rule}"
     if [ -z "${expected_ip}" ]; then
-      echo "Staging DNS guard: forwarding rule ${forwarding_rule} not found yet; skipping mismatch check."
+      local address_name="${lb_prefix}-lb-ip"
+      expected_ip="$(
+        gcloud compute addresses describe "${address_name}" \
+          --global \
+          --project "${project_id}" \
+          --format='value(address)' 2>/dev/null || true
+      )"
+      expected_source="global address ${address_name}"
+    fi
+
+    if [ -z "${expected_ip}" ]; then
+      echo "Staging DNS guard: neither ${forwarding_rule} nor ${lb_prefix}-lb-ip found yet; skipping mismatch check."
       return 0
     fi
 
@@ -152,7 +171,7 @@ run_staging_release() {
         echo "Staging DNS guard failed:"
         echo "  host: ${host}"
         echo "  dns A records: ${observed_ips}"
-        echo "  expected LB IP (${forwarding_rule}): ${expected_ip}"
+        echo "  expected LB IP (${expected_source}): ${expected_ip}"
         echo "Update DNS before releasing, or use --skip-dns-check for an explicit break-glass override."
         return 1
         ;;
@@ -201,6 +220,9 @@ run_staging_release() {
   fi
   if [ "${SKIP_TERRAFORM}" = "1" ]; then
     release_args+=(--skip-terraform)
+  fi
+  if [ "${SKIP_ARTIFACT_PRUNE}" = "1" ]; then
+    release_args+=(--skip-artifact-prune)
   fi
 
   run_release_core "${release_args[@]}"

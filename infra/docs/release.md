@@ -12,7 +12,7 @@ Important:
 
 - `./infra/scripts/release.sh staging ...`: create/update staging and write `infra/generated/staging/staging-release-latest.json`.
 - `./infra/scripts/release.sh promote ...`: promote the latest staging image tag to production, defaulting to `--skip-build` and staging suspension.
-- `./infra/scripts/release.sh suspend-staging ...`: suspend staging Cloud Run services (min-instances 0, remove public frontend/ingestion invoker bindings).
+- `./infra/scripts/release.sh suspend-staging ...`: suspend staging Cloud Run services (min-instances 0, remove public frontend/ingestion invoker bindings) and remove staging LB forwarding rules by default.
 
 ## Staging release
 
@@ -37,6 +37,7 @@ Default staging behavior:
 - `--promote-latest`: promote all deployed services to latest
 - `--skip-terraform`: skip staging Terraform apply
 - `--keep-preview-overrides`: keep `infra/environments/staging/secret_versions.auto.tfvars.json`
+- `--skip-artifact-prune`: skip post-release Artifact Registry version pruning
 
 ## Promote to production
 
@@ -47,7 +48,7 @@ Default staging behavior:
 Default promotion behavior:
 1. Resolves staging image tag from `infra/generated/staging/staging-release-latest.json`.
 2. Runs production release with Terraform reconciliation and `--no-traffic --promote-latest --skip-build`.
-3. Suspends staging services after successful production release.
+3. Suspends staging services after successful production release (mandatory).
 4. Removes staging-generated override artifacts unless `--keep-artifacts` is set.
 
 Promotion requires `infra/environments/prod/terraform.tfvars`. If it is missing, the command fails fast instead of skipping Terraform.
@@ -58,9 +59,8 @@ Promotion requires `infra/environments/prod/terraform.tfvars`. If it is missing,
 - `--image-tag <tag>`: override the tag from summary metadata.
 - `--prod-project <id>`: explicit production project override.
 - `--prod-region <region>`: explicit production region override.
-- `--skip-prod-release`: skip production release while still running staging cleanup.
-- `--keep-staging-running`: do not suspend staging services.
 - `--keep-artifacts`: keep release artifact files after promotion.
+- `--skip-artifact-prune`: skip post-release Artifact Registry version pruning.
 
 ## Suspend staging explicitly
 
@@ -72,7 +72,9 @@ Suspend options:
 - `--project <id>`: production project override
 - `--region <region>`: project region override
 - `--service-prefix <value>`: service prefix override for this environment
+- `--lb-name-prefix <value>`: load balancer prefix override for this environment
 - `--services <csv>`: limit suspension scope to selected services
+- `--keep-lb-forwarding-rules`: keep staging LB forwarding rules instead of deleting them
 
 ## Example deployment sequence
 

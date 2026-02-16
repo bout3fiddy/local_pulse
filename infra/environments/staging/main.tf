@@ -14,12 +14,14 @@ module "local_pulse" {
   domain_names                   = var.domain_names
   site_url                       = var.site_url
   enable_https_lb                = var.enable_https_lb
+  enable_http_redirect           = var.enable_http_redirect
   lb_name_prefix                 = var.lb_name_prefix
   ingestion_path_pattern         = var.ingestion_path_pattern
   enable_admin_analytics         = var.enable_admin_analytics
   enable_admin_domain_mapping    = var.enable_admin_domain_mapping
   admin_domain                   = var.admin_domain
   cloud_run_deletion_protection  = var.cloud_run_deletion_protection
+  frontend_min_instance_count    = var.frontend_min_instance_count
   service_images                 = var.service_images
   secret_versions                = var.secret_versions
   admin_optional_secret_names    = var.admin_optional_secret_names

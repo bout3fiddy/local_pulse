@@ -14,7 +14,9 @@ suspend_staging_services() {
   local PROJECT_ID="${PROJECT_ID:-}"
   local REGION="${REGION:-}"
   local SERVICE_PREFIX="${SERVICE_PREFIX:-}"
+  local LB_NAME_PREFIX="${LB_NAME_PREFIX:-}"
   local SERVICES_CSV="${SERVICES_CSV:-}"
+  local SUSPEND_LB_FORWARDING_RULES="${SUSPEND_LB_FORWARDING_RULES:-1}"
 
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -30,12 +32,20 @@ suspend_staging_services() {
         SERVICE_PREFIX="$2"
         shift 2
         ;;
+      --lb-name-prefix)
+        LB_NAME_PREFIX="$2"
+        shift 2
+        ;;
       --services)
         SERVICES_CSV="$2"
         shift 2
         ;;
+      --keep-lb-forwarding-rules)
+        SUSPEND_LB_FORWARDING_RULES=0
+        shift
+        ;;
       --help)
-        echo "Usage: suspend_staging_services [--project id] [--region region] [--service-prefix prefix] [--services csv]"
+        echo "Usage: suspend_staging_services [--project id] [--region region] [--service-prefix prefix] [--lb-name-prefix prefix] [--services csv] [--keep-lb-forwarding-rules]"
         return 0
         ;;
       *)
@@ -54,6 +64,12 @@ suspend_staging_services() {
   fi
   if [ -z "${SERVICE_PREFIX}" ]; then
     SERVICE_PREFIX="$(read_tfvar_string "${TFVARS_FILE}" "service_name_prefix")"
+  fi
+  if [ -z "${LB_NAME_PREFIX}" ]; then
+    LB_NAME_PREFIX="$(read_tfvar_string "${TFVARS_FILE}" "lb_name_prefix")"
+  fi
+  if [ -z "${LB_NAME_PREFIX}" ]; then
+    LB_NAME_PREFIX="lp-staging"
   fi
 
   if [ -z "${PROJECT_ID}" ]; then
@@ -101,6 +117,23 @@ suspend_staging_services() {
       --quiet >/dev/null 2>&1 || true
   }
 
+  local delete_forwarding_rule_if_exists
+  delete_forwarding_rule_if_exists() {
+    local name="$1"
+    if ! gcloud compute forwarding-rules describe "$name" \
+      --project "$PROJECT_ID" \
+      --global >/dev/null 2>&1; then
+      echo "  - ${name}: forwarding rule not found (skipping)"
+      return 0
+    fi
+
+    echo "  - ${name}: deleting global forwarding rule"
+    gcloud compute forwarding-rules delete "$name" \
+      --project "$PROJECT_ID" \
+      --global \
+      --quiet >/dev/null
+  }
+
   echo "Suspending staging services (project=${PROJECT_ID} region=${REGION} prefix=${SERVICE_PREFIX})"
 
   declare -a targets=()
@@ -136,6 +169,14 @@ suspend_staging_services() {
         ;;
     esac
   done
+
+  if [ "${SUSPEND_LB_FORWARDING_RULES}" = "1" ]; then
+    echo "Suspending staging load balancer forwarding rules (lb-prefix=${LB_NAME_PREFIX})"
+    delete_forwarding_rule_if_exists "${LB_NAME_PREFIX}-http-fr"
+    delete_forwarding_rule_if_exists "${LB_NAME_PREFIX}-https-fr"
+  else
+    echo "Keeping staging load balancer forwarding rules."
+  fi
 
   echo "Staging services suspended."
 }

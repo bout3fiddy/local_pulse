@@ -29,6 +29,7 @@ run_release_core() {
   local PROMOTE_LATEST=0
   local BUILD_CLOUDBUILD=0
   local SKIP_BUILD=0
+  local PRUNE_ARTIFACT_REGISTRY="${PRUNE_ARTIFACT_REGISTRY:-1}"
 
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -72,6 +73,10 @@ run_release_core() {
         SKIP_BUILD=1
         shift
         ;;
+      --skip-artifact-prune)
+        PRUNE_ARTIFACT_REGISTRY=0
+        shift
+        ;;
       --skip-terraform)
         SKIP_TERRAFORM=1
         shift
@@ -108,6 +113,7 @@ run_release_core() {
         echo "  --secret-version-default <version>  Default secret version for deploy scripts (default: latest)"
         echo "  --build-cloudbuild        Build selected images via Cloud Build (amd64, parallel) before deploy"
         echo "  --skip-build              Skip docker builds in deploy scripts (deploy existing images only)"
+        echo "  --skip-artifact-prune     Skip post-release Artifact Registry version pruning"
         echo "  --skip-terraform          Skip terraform apply"
         echo "  --skip-deploy             Skip deploy scripts"
         echo "  --skip-preflight          Skip release preflight checks"
@@ -138,6 +144,8 @@ run_release_core() {
   PUBSUB_AUDIENCE_VALUE="$(read_tfvar_string "$TFVARS_FILE" "pubsub_audience")"
   local PUBSUB_PUSH_SERVICE_ACCOUNT_ID
   PUBSUB_PUSH_SERVICE_ACCOUNT_ID="$(read_tfvar_string "$TFVARS_FILE" "pubsub_push_service_account_id")"
+  local FRONTEND_MIN_INSTANCE_COUNT
+  FRONTEND_MIN_INSTANCE_COUNT="$(read_tfvar_number "$TFVARS_FILE" "frontend_min_instance_count")"
 
   if [ -z "${SERVICE_ACCOUNT_PREFIX}" ]; then
     SERVICE_ACCOUNT_PREFIX="$SERVICE_PREFIX"
@@ -214,6 +222,15 @@ run_release_core() {
   export ENRICHMENT_TOPIC="${ENRICHMENT_TOPIC_NAME}"
   export PUBSUB_AUDIENCE="${PUBSUB_AUDIENCE_VALUE}"
   export STRICT_SERVICE_ACCOUNTS="${STRICT_SERVICE_ACCOUNTS:-1}"
+  if [ -z "${FRONTEND_MIN_INSTANCE_COUNT}" ]; then
+    if [ "${ENVIRONMENT}" = "staging" ]; then
+      FRONTEND_MIN_INSTANCE_COUNT="0"
+    else
+      FRONTEND_MIN_INSTANCE_COUNT="1"
+    fi
+  fi
+  export FRONTEND_MIN_INSTANCES="${FRONTEND_MIN_INSTANCES:-${FRONTEND_MIN_INSTANCE_COUNT}}"
+  export FRONTEND_CPU_THROTTLING="${FRONTEND_CPU_THROTTLING:-1}"
 
   # For staging-style prefixed environments, point ingestion to the environment's
   # model service URL directly so secret version churn does not affect prod.
@@ -269,50 +286,59 @@ run_release_core() {
   echo "  services: ${SERVICES_CSV:-all}"
   echo "  build_cloudbuild: ${BUILD_CLOUDBUILD}"
   echo "  skip_build: ${SKIP_BUILD}"
+  echo "  prune_artifact_registry: ${PRUNE_ARTIFACT_REGISTRY}"
   if [ -n "${MODEL_SERVICE_URL_OVERRIDE:-}" ]; then
     echo "  model_service_url_override: ${MODEL_SERVICE_URL_OVERRIDE}"
   fi
   echo "  admin_enabled: ${ENABLE_ADMIN_ANALYTICS}"
   echo "  skip_admin: ${SKIP_ADMIN}"
+  echo "  frontend_min_instances: ${FRONTEND_MIN_INSTANCES}"
+  echo "  frontend_cpu_throttling: ${FRONTEND_CPU_THROTTLING}"
 
   write_service_image_overrides() {
     local tfvars_dir="${ROOT_DIR}/infra/environments/${ENVIRONMENT}"
     local auto_file="${tfvars_dir}/service_images.auto.tfvars.json"
     local registry="${REGION}-docker.pkg.dev/${PROJECT_ID}/localpulse"
+    local include_all=0
+    if [ -z "${SERVICES_CSV}" ]; then
+      include_all=1
+    fi
+    local service_images_json
+    service_images_json="$(
+      jq -n \
+        --arg frontend "${registry}/${FRONTEND_IMAGE_REPO}:${IMAGE_TAG}" \
+        --arg ingestion "${registry}/${INGESTION_IMAGE_REPO}:${IMAGE_TAG}" \
+        --arg enrichment "${registry}/${ENRICHMENT_IMAGE_REPO}:${IMAGE_TAG}" \
+        --arg model "${registry}/${MODEL_IMAGE_REPO}:${IMAGE_TAG}" \
+        --arg admin "${registry}/${ADMIN_ANALYTICS_IMAGE_REPO}:${IMAGE_TAG}" \
+        --argjson include_all "${include_all}" \
+        --argjson do_frontend "${do_frontend}" \
+        --argjson do_ingestion "${do_ingestion}" \
+        --argjson do_enrichment "${do_enrichment}" \
+        --argjson do_model "${do_model}" \
+        --argjson do_admin "${do_admin}" '
+          {}
+          + (if ($include_all == 1 or $do_frontend == 1) then {frontend: $frontend} else {} end)
+          + (if ($include_all == 1 or $do_ingestion == 1) then {ingestion: $ingestion} else {} end)
+          + (if ($include_all == 1 or $do_enrichment == 1) then {enrichment: $enrichment} else {} end)
+          + (if ($include_all == 1 or $do_model == 1) then {model: $model} else {} end)
+          + (if ($include_all == 1 or $do_admin == 1) then {admin: $admin} else {} end)
+        '
+    )"
 
     if [ "${ENVIRONMENT}" = "staging" ]; then
       # Staging shares the Artifact Registry repo with prod; avoid managing it in staging Terraform.
       jq -n \
-        --arg frontend "${registry}/${FRONTEND_IMAGE_REPO}:${IMAGE_TAG}" \
-        --arg ingestion "${registry}/${INGESTION_IMAGE_REPO}:${IMAGE_TAG}" \
-        --arg enrichment "${registry}/${ENRICHMENT_IMAGE_REPO}:${IMAGE_TAG}" \
-        --arg model "${registry}/${MODEL_IMAGE_REPO}:${IMAGE_TAG}" \
-        --arg admin "${registry}/${ADMIN_ANALYTICS_IMAGE_REPO}:${IMAGE_TAG}" \
+        --argjson service_images "${service_images_json}" \
         '{
           enable_artifact_registry: false,
-          service_images: {
-            frontend: $frontend,
-            ingestion: $ingestion,
-            enrichment: $enrichment,
-            model: $model,
-            admin: $admin
-          }
+          service_images: $service_images
         }' > "${auto_file}"
     else
       jq -n \
-        --arg frontend "${registry}/${FRONTEND_IMAGE_REPO}:${IMAGE_TAG}" \
-        --arg ingestion "${registry}/${INGESTION_IMAGE_REPO}:${IMAGE_TAG}" \
-        --arg enrichment "${registry}/${ENRICHMENT_IMAGE_REPO}:${IMAGE_TAG}" \
-        --arg model "${registry}/${MODEL_IMAGE_REPO}:${IMAGE_TAG}" \
-        --arg admin "${registry}/${ADMIN_ANALYTICS_IMAGE_REPO}:${IMAGE_TAG}" \
+        --argjson service_images "${service_images_json}" \
         '{
-          service_images: {
-            frontend: $frontend,
-            ingestion: $ingestion,
-            enrichment: $enrichment,
-            model: $model,
-            admin: $admin
-          }
+          service_images: $service_images
         }' > "${auto_file}"
     fi
   }
@@ -326,12 +352,29 @@ run_release_core() {
     local build_services_csv=""
     if [ "${SKIP_TERRAFORM}" = "0" ]; then
       write_service_image_overrides
-      build_services+=(base frontend ingestion enrichment model)
-      if [ "${SKIP_ADMIN}" = "0" ] && [ "${ENABLE_ADMIN_ANALYTICS}" != "false" ]; then
-        build_services+=(admin)
+      if [ -z "${SERVICES_CSV}" ]; then
+        build_services+=(base frontend ingestion enrichment model)
+        if [ "${SKIP_ADMIN}" = "0" ] && [ "${ENABLE_ADMIN_ANALYTICS}" != "false" ]; then
+          build_services+=(admin)
+        fi
+      else
+        local needs_base=0
+        if [ "${do_frontend}" = "1" ] || [ "${do_ingestion}" = "1" ] || [ "${do_enrichment}" = "1" ] || [ "${do_model}" = "1" ] || [ "${do_admin}" = "1" ]; then
+          needs_base=1
+        fi
+        if want_service base || [ "${needs_base}" = "1" ]; then build_services+=(base); fi
+        if [ "${do_frontend}" = "1" ]; then build_services+=(frontend); fi
+        if [ "${do_ingestion}" = "1" ]; then build_services+=(ingestion); fi
+        if [ "${do_enrichment}" = "1" ]; then build_services+=(enrichment); fi
+        if [ "${do_model}" = "1" ]; then build_services+=(model); fi
+        if [ "${do_admin}" = "1" ]; then build_services+=(admin); fi
       fi
     else
-      if want_service base; then build_services+=(base); fi
+      local needs_base=0
+      if [ "${do_frontend}" = "1" ] || [ "${do_ingestion}" = "1" ] || [ "${do_enrichment}" = "1" ] || [ "${do_model}" = "1" ] || [ "${do_admin}" = "1" ]; then
+        needs_base=1
+      fi
+      if want_service base || [ "${needs_base}" = "1" ]; then build_services+=(base); fi
       if [ "${do_frontend}" = "1" ]; then build_services+=(frontend); fi
       if [ "${do_ingestion}" = "1" ]; then build_services+=(ingestion); fi
       if [ "${do_enrichment}" = "1" ]; then build_services+=(enrichment); fi
@@ -427,6 +470,16 @@ run_release_core() {
     for pid in "${pids[@]}"; do
       wait "$pid"
     done
+  fi
+
+  if [ "${PRUNE_ARTIFACT_REGISTRY}" = "1" ]; then
+    echo ""
+    echo "Pruning Artifact Registry versions (keep latest per package)..."
+    "${ROOT_DIR}/infra/scripts/prune_artifact_registry.sh" \
+      --project "${PROJECT_ID}" \
+      --location "${REGION}" \
+      --repo "localpulse" \
+      --keep-count 1
   fi
 
   echo ""

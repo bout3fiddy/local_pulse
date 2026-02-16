@@ -116,6 +116,18 @@ runtime_environment_label() {
 export APP_ENVIRONMENT="${APP_ENVIRONMENT:-$(runtime_environment_label)}"
 
 # =============================================================================
+# Frontend Cloud Run scaling defaults
+# =============================================================================
+if [ -z "${FRONTEND_MIN_INSTANCES:-}" ]; then
+    if [ "${DEPLOY_ENVIRONMENT:-}" = "staging" ]; then
+        export FRONTEND_MIN_INSTANCES="0"
+    else
+        export FRONTEND_MIN_INSTANCES="1"
+    fi
+fi
+export FRONTEND_CPU_THROTTLING="${FRONTEND_CPU_THROTTLING:-1}"
+
+# =============================================================================
 # Secret versioning
 # =============================================================================
 #
@@ -251,7 +263,6 @@ cleanup_docker() {
 ensure_artifact_cleanup_policy() {
     local repo_name
     local location
-    local policies
 
     repo_name="${AR_REPO:-localpulse}"
     location="${LOCATION:-${REGION}}"
@@ -263,15 +274,6 @@ ensure_artifact_cleanup_policy() {
         return 0
     fi
 
-    policies=$(gcloud artifacts repositories list-cleanup-policies "$repo_name" \
-        --project="$PROJECT_ID" \
-        --location="$location" \
-        --format="value(name)" 2>/dev/null || true)
-
-    if [ -z "$policies" ]; then
-        echo "Setting Artifact Registry cleanup policy for ${repo_name}..."
-        DRY_RUN=0 AR_REPO="$repo_name" LOCATION="$location" "${DEPLOY_CONFIG_DIR}/cleanup-artifacts.sh"
-    else
-        echo "Artifact Registry cleanup policy already set for ${repo_name}."
-    fi
+    echo "Applying Artifact Registry cleanup policy for ${repo_name}..."
+    DRY_RUN=0 AR_REPO="$repo_name" LOCATION="$location" "${DEPLOY_CONFIG_DIR}/cleanup-artifacts.sh"
 }

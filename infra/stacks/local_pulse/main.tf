@@ -228,7 +228,7 @@ module "frontend" {
   service_account_email = module.service_accounts.emails.frontend
   allow_unauthenticated = true
   invoker_members       = toset([])
-  min_instance_count    = 1
+  min_instance_count    = var.frontend_min_instance_count
   max_instance_count    = 10
   concurrency           = 80
   timeout_seconds       = 300
@@ -419,6 +419,7 @@ module "lb_https" {
   region                 = var.region
   name_prefix            = var.lb_name_prefix
   domains                = var.domain_names
+  enable_http_redirect   = var.enable_http_redirect
   frontend_service_name  = module.frontend.name
   ingestion_service_name = module.ingestion_api.name
   ingestion_path_pattern = var.ingestion_path_pattern

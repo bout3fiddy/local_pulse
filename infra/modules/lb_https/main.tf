@@ -105,6 +105,8 @@ resource "google_compute_target_https_proxy" "this" {
 }
 
 resource "google_compute_url_map" "http_redirect" {
+  count = var.enable_http_redirect ? 1 : 0
+
   project = var.project_id
   name    = local.http_redirect_map_name
 
@@ -115,9 +117,11 @@ resource "google_compute_url_map" "http_redirect" {
 }
 
 resource "google_compute_target_http_proxy" "http_redirect" {
+  count = var.enable_http_redirect ? 1 : 0
+
   project = var.project_id
   name    = local.http_proxy_name
-  url_map = google_compute_url_map.http_redirect.id
+  url_map = google_compute_url_map.http_redirect[0].id
 }
 
 resource "google_compute_global_forwarding_rule" "https" {
@@ -130,9 +134,11 @@ resource "google_compute_global_forwarding_rule" "https" {
 }
 
 resource "google_compute_global_forwarding_rule" "http" {
+  count = var.enable_http_redirect ? 1 : 0
+
   project               = var.project_id
   name                  = local.http_fr_name
-  target                = google_compute_target_http_proxy.http_redirect.id
+  target                = google_compute_target_http_proxy.http_redirect[0].id
   ip_address            = google_compute_global_address.this.address
   port_range            = "80"
   load_balancing_scheme = "EXTERNAL_MANAGED"
