@@ -211,6 +211,8 @@ def build_event_page_metadata(event_detail: EventDetail) -> dict[str, Any]:
         "venue_name": _resolve_venue_name(event_detail),
         "venue_address": _resolve_venue_address(event_detail),
         "ticket_url": _resolve_ticket_url(event_detail),
-        "performers": [name.strip() for name in (event_detail.event.performers or []) if name],
+        "performers": [
+            name.strip() for name in (event_detail.event.performers or []) if name and name.strip()
+        ],
         "json_ld": _build_event_json_ld(event_detail, canonical_url),
     }
