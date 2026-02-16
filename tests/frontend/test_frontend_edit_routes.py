@@ -622,6 +622,47 @@ async def test_update_pulse_script_notifies_publish() -> None:
 
 
 @pytest.mark.asyncio
+async def test_update_pulse_script_succeeds_when_indexnow_lookup_fails() -> None:
+    request = UpdatePulseScriptRequest(compiled_pulse_script=PULSE_SCRIPT)
+
+    conn, pool = _build_edit_pool()
+    metadata = {"status": STATUS_COMPILED, "uploaded_by": USER_EMAIL}
+    publish_path_notifier = MagicMock()
+
+    with (
+        patch("apps.frontend.api.edit_routes.require_poster_owner", new=AsyncMock()),
+        patch(
+            "apps.frontend.api.edit_routes.sanitize_pulse_script",
+            return_value=PULSE_SCRIPT,
+        ),
+        patch(
+            "apps.frontend.api.edit_routes.extract_search_blob",
+            return_value={"title": VALID_TITLE, "venue_city": "Amsterdam"},
+        ),
+        patch("apps.frontend.api.edit_routes.db.pool", pool),
+        patch(
+            "apps.frontend.api.edit_routes.db.get_poster_metadata",
+            new=AsyncMock(return_value=metadata),
+        ),
+        patch(
+            "apps.frontend.api.edit_routes.db.get_event_detail",
+            new=AsyncMock(side_effect=RuntimeError("detail lookup failed")),
+        ),
+        patch(
+            "apps.frontend.api.edit_routes.notify_path_published",
+            publish_path_notifier,
+        ),
+    ):
+        response = await update_pulse_script(POSTER_ID, request, user_email=USER_EMAIL)
+
+    payload = json.loads(response.body)
+    assert payload["status"] == "success"
+    assert payload["poster_id"] == POSTER_ID
+    conn.execute.assert_awaited()
+    publish_path_notifier.assert_not_called()
+
+
+@pytest.mark.asyncio
 async def test_update_pulse_script_passes_venue_google_places_to_fallback_path_builder() -> None:
     request = UpdatePulseScriptRequest(compiled_pulse_script=PULSE_SCRIPT)
 

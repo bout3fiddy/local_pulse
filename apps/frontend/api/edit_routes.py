@@ -447,23 +447,34 @@ async def update_pulse_script(
                 user_email,
             )
 
-        previous_search_blob = _parse_search_blob(poster.get("search_blob"), poster_id=poster_id)
-        effective_search_blob = search_blob if has_valid_search_blob else previous_search_blob
-        venue_google_places = _parse_json_object(
-            poster.get("venue_google_places_text"),
-            poster_id=poster_id,
-            field_name="venue_google_places",
-        )
-        event_detail = await db.get_event_detail(poster_id, owner_email=user_email)
-        if event_detail:
-            canonical_path = build_event_path_from_detail(event_detail)
-        else:
-            canonical_path = build_event_path_from_search_blob(
-                poster_id=poster_id,
-                search_blob=effective_search_blob,
-                venue_google_places=venue_google_places,
+        # IndexNow notification must not fail the request after the write is committed.
+        try:
+            previous_search_blob = _parse_search_blob(
+                poster.get("search_blob"), poster_id=poster_id
             )
-        notify_path_published(canonical_path)
+            effective_search_blob = search_blob if has_valid_search_blob else previous_search_blob
+            venue_google_places = _parse_json_object(
+                poster.get("venue_google_places_text"),
+                poster_id=poster_id,
+                field_name="venue_google_places",
+            )
+            event_detail = await db.get_event_detail(poster_id, owner_email=user_email)
+            if event_detail:
+                canonical_path = build_event_path_from_detail(event_detail)
+            else:
+                canonical_path = build_event_path_from_search_blob(
+                    poster_id=poster_id,
+                    search_blob=effective_search_blob,
+                    venue_google_places=venue_google_places,
+                )
+            notify_path_published(canonical_path)
+        except Exception as indexnow_error:
+            logger.warning(
+                "IndexNow notify skipped for poster %s after successful update: %s",
+                poster_id,
+                indexnow_error,
+                exc_info=True,
+            )
 
         return JSONResponse(content={"status": "success", "poster_id": poster_id})
 
