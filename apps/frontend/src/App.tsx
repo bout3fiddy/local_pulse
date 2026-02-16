@@ -31,6 +31,9 @@ function App() {
   return (
     <Router root={Layout}>
       <Route path="/" component={Landing} />
+      <Route path="/cities/:citySlug" component={Landing} />
+      <Route path="/events/e/:eventSlug" component={Landing} />
+      <Route path="/events/:citySlug/e/:eventSlug" component={Landing} />
       <Route path="/about" component={About} />
       <Route path="/privacy" component={Privacy} />
       <Route path="/terms" component={Terms} />

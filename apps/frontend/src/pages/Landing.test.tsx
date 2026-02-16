@@ -30,6 +30,8 @@ vi.mock('@/lib/telemetry', () => ({
   submitSearchTelemetry: vi.fn(),
   submitSearchResultClickedTelemetry: vi.fn(),
   submitFilterAppliedTelemetry: vi.fn(),
+  submitEventViewTelemetry: vi.fn(),
+  submitEventDwellTelemetry: vi.fn(),
 }));
 
 vi.mock('@/lib/cache/eventList', () => ({
@@ -154,9 +156,10 @@ vi.mock('@/stores/auth', () => {
   const [loading] = createSignal(false);
   const [initialized] = createSignal(true);
   const [authEvent] = createSignal(null);
+  const isAuthenticated = () => !!user();
 
   return {
-    useAuth: () => ({ user, profile, profileLoaded, loading, initialized, authEvent }),
+    useAuth: () => ({ user, profile, profileLoaded, loading, initialized, authEvent, isAuthenticated }),
     getAccessToken: () => 'token-123',
   };
 });
@@ -197,6 +200,7 @@ describe('Landing', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    history.replaceState({}, '', '/');
   });
 
   it('renders filters and results', async () => {
@@ -280,6 +284,32 @@ describe('Landing', () => {
     });
     expect(screen.getByText('Event One')).toBeInTheDocument();
     expect(screen.queryByText('Art Show')).not.toBeInTheDocument();
+  });
+
+  it('drops lpEvent history state when logo clears city context on event routes', async () => {
+    const response: EventsResponse = {
+      events: [buildEvent('1', 'Event One')],
+      count: 1,
+      has_more: false,
+    };
+    mockFetchEvents.mockResolvedValue(response);
+    history.replaceState({ lpEvent: true, keepMe: 'yes' }, '', '/cities/amsterdam/');
+
+    render(() => <Landing />);
+
+    await waitFor(() => {
+      expect(mockFetchEvents).toHaveBeenCalled();
+    });
+    fireEvent.click(screen.getByTestId('header-logo'));
+
+    await waitFor(() => {
+      expect(window.location.pathname).toBe('/');
+    });
+
+    expect((history.state as { keepMe?: string } | null)?.keepMe).toBe('yes');
+    expect((history.state as { lpEvent?: boolean } | null)?.lpEvent).toBeUndefined();
+
+    history.replaceState({}, '', '/');
   });
 
   it('does not fall back to baseline events when search fails', async () => {

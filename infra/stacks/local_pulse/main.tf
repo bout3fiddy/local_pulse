@@ -76,6 +76,10 @@ locals {
     "SUPABASE_SECRET_KEY",
     "SENTRY_DSN",
   ])
+  frontend_all_secret_names = toset(concat(
+    tolist(local.frontend_secret_names),
+    tolist(var.frontend_optional_secret_names),
+  ))
 
   ingestion_secret_names = toset([
     "SUPABASE_DATABASE_URL",
@@ -115,7 +119,7 @@ locals {
   ])
 
   all_secret_names = toset(concat(
-    tolist(local.frontend_secret_names),
+    tolist(local.frontend_all_secret_names),
     tolist(local.ingestion_secret_names),
     tolist(local.enrichment_secret_names),
     tolist(local.model_secret_names),
@@ -174,7 +178,7 @@ module "frontend_secret_access" {
 
   project_id   = var.project_id
   member       = "serviceAccount:${module.service_accounts.emails.frontend}"
-  secret_names = local.frontend_secret_names
+  secret_names = local.frontend_all_secret_names
 }
 
 module "ingestion_secret_access" {
@@ -237,7 +241,7 @@ module "frontend" {
     GCP_PROJECT_ID = var.project_id
   }
   secret_env_vars = {
-    for secret_name in local.frontend_secret_names : secret_name => {
+    for secret_name in local.frontend_all_secret_names : secret_name => {
       secret  = secret_name
       version = local.secret_versions[secret_name]
     }

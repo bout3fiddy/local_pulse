@@ -12,7 +12,11 @@ from typing import Any
 import asyncpg
 
 from apps.frontend.config import get_settings
-from apps.frontend.constants import EVENT_SLUG_LOOKUP_LIMIT, MAX_LIKE_STATUS_BATCH
+from apps.frontend.constants import (
+    CONFIDENCE_THRESHOLD,
+    EVENT_SLUG_LOOKUP_LIMIT,
+    MAX_LIKE_STATUS_BATCH,
+)
 from apps.frontend.models import EventDetail, EventSummary, PosterMedia
 from apps.frontend.repositories.consent_repository import ConsentRepository
 from apps.frontend.repositories.event_query_repository import EventQueryRepository
@@ -433,6 +437,60 @@ class Database:
         log_timing_always(logger=logger, label="db.events.search.total", start=total_start)
         return events
 
+    async def get_sitemap_events(
+        self,
+        *,
+        limit: int = 50_000,
+        offset: int = 0,
+    ) -> list[dict[str, Any]]:
+        """Fetch sitemap rows with canonical freshness timestamp."""
+        if self._visual_test_mode:
+            return []
+
+        if self.pool is None:
+            raise RuntimeError("Database pool not initialized. Call connect() first.")
+
+        query = """
+            SELECT
+                p.poster_id,
+                p.search_blob,
+                (
+                    SELECT ent.google_places::text
+                    FROM entities ent
+                    WHERE ent.poster_id = p.poster_id
+                        AND ent.entity_type IN ('Venue', 'venue', 'VENUE')
+                        AND (ent.confidence IS NULL OR ent.confidence >= $3)
+                    ORDER BY ent.confidence DESC NULLS LAST
+                    LIMIT 1
+                ) AS venue_google_places_text,
+                COALESCE(
+                    p.updated_at,
+                    p.compiled_at,
+                    p.enriched_at,
+                    p.created_at
+                ) AS lastmod
+            FROM posters p
+            LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
+            WHERE p.status = 'compiled'
+                AND p.search_blob IS NOT NULL
+                AND p.search_blob->>'title' IS NOT NULL
+                AND p.published = TRUE
+                AND (v.is_safe IS NULL OR v.is_safe = true)
+            ORDER BY
+                COALESCE(
+                    p.updated_at,
+                    p.compiled_at,
+                    p.enriched_at,
+                    p.created_at
+                ) DESC NULLS LAST,
+                p.poster_id DESC
+            LIMIT $1
+            OFFSET $2
+        """
+        async with self.pool.acquire() as conn:
+            rows = await conn.fetch(query, limit, offset, CONFIDENCE_THRESHOLD)
+        return [dict(row) for row in rows]
+
     async def get_event_detail(
         self, poster_id: str, owner_email: str | None = None
     ) -> EventDetail | None:
@@ -575,6 +633,10 @@ class Database:
                 poster_suffix
             )
             if row and row_matches_slug(row, normalized_city_slug, base_event_slug):
+                return await self.get_event_detail(str(row["poster_id"]))
+            if row and not normalized_city_slug and "--" in event_slug:
+                # Backward compatibility: historical links included city in the slug body
+                # (for example `city-title--<poster_id>`). Canonicalize later at route level.
                 return await self.get_event_detail(str(row["poster_id"]))
 
         title_hint = None

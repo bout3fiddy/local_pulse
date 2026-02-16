@@ -39,9 +39,9 @@ infra/
     tf.sh                      # CLI wrapper for terraform commands
     export_runtime_config.sh   # Pull env/secret config from live Cloud Run
     release.sh                 # Terraform + deploy orchestration
-    staging_release.sh         # Staging deploy against shared prod DB secrets
-    staging_preview_release.sh # Supabase preview branch + staging deploy flow
-    promote_preview_release.sh # Promote to prod (suspends staging by default; pass --keep-staging-running to keep staging up)
+    release.sh staging         # Staging deploy
+    release.sh promote         # Promote staging image to prod
+    release.sh suspend-staging # Suspend staging services
   docs/
     *.md                       # Infra architecture/variables/release docs
     guides/                    # Operator runbooks and checklists
@@ -83,32 +83,29 @@ Then review:
 - `infra/generated/prod/runtime-config.json`
 - `infra/generated/prod/terraform.discovered.auto.tfvars.json`
 
-For ephemeral staging runs with Supabase preview branches, see:
-- `infra/scripts/staging_preview_release.sh`
-- `infra/docs/release.md` (Ephemeral staging section)
-
-For default staging that mirrors prod data, use:
-- `infra/scripts/staging_release.sh`
+For staging runs, use:
+- `infra/scripts/release.sh staging`
 
 Safety note:
-- `staging_preview_release.sh` creates new Secret Manager versions for shared secret names.
-  - If prod services reference `secret:latest`, that can break prod on restart/scale/redeploy.
-  - Prefer pinning prod to a version alias (see "Notes" below).
+Staging runbooks use the shared DB flow by default and keep production aliases intact unless explicitly updated.
 
 Staging defaults are committed in `infra/environments/staging/terraform.tfvars` and currently target:
 - project `localpulse-469114`
 - prefixed services (`staging-*`)
 - domain `staging.localpulse.nl`
+- LB static IP resource is protected with Terraform `prevent_destroy`
 - admin analytics disabled (`enable_admin_analytics = false`)
 - Cloud Run deletion protection disabled (`cloud_run_deletion_protection = false`) for ephemeral teardown
+
+Staging release safety guard:
+- `./infra/scripts/release.sh staging` fails fast if DNS for `site_url` does not include the active staging LB HTTPS IP (`<lb_name_prefix>-https-fr`), preventing silent certificate and reachability regressions. Use `--skip-dns-check` only as break-glass.
 
 ## Current staging runtime (as of 2026-02-06)
 
 - Service names: `staging-frontend`, `staging-ingestion-api`, `staging-enrichment-worker`, `staging-model-service`
 - Public frontend URL: `https://staging.localpulse.nl` (fallback: `https://staging-frontend-940133235587.europe-west1.run.app`)
 - DB binding: staging services read DB credentials from GCP Secret Manager, not local `.env`.
-  - in shared-DB staging (`staging_release.sh`): expects `SUPABASE_*:prod` (Secret Manager version alias)
-  - in preview-branch staging (`staging_preview_release.sh`): pins specific secret versions via `secret_versions.auto.tfvars.json`
+  - shared-DB staging expects `SUPABASE_*:prod` (Secret Manager version alias)
 
 Check live bindings:
 
@@ -132,7 +129,9 @@ gcloud run services describe staging-ingestion-api \
   - model-service
   - admin-analytics (optional via `enable_admin_analytics`)
 - Pub/Sub topic + authenticated push subscription to enrichment
-- HTTPS load balancer for frontend + `/ingestion/*` path routing
+- HTTPS load balancer for frontend + routed paths:
+  - `/events/*` -> `frontend`
+  - `/ingestion/*` -> `ingestion-api`
 - Cloud Run domain mapping for admin analytics
 
 ## What Terraform intentionally does not manage
@@ -158,24 +157,21 @@ For this repo, treat release as a two-step flow:
 1. Create/refresh ephemeral staging preview:
 
 ```bash
-./infra/scripts/staging_release.sh --image-tag "$(git rev-parse --short HEAD)"
+./infra/scripts/release.sh staging --image-tag "$(git rev-parse --short HEAD)"
 ```
 
 2. After staging sign-off, promote to prod (staging is suspended by default to keep DNS stable):
 
 ```bash
-./infra/scripts/promote_preview_release.sh
+./infra/scripts/release.sh promote
 ```
 
-`promote_preview_release.sh` will:
+`release.sh promote` will:
 - deploy the same image tag to prod (`--no-traffic --promote-latest`),
+- always run production Terraform apply as part of promotion (no prod Terraform skip mode),
 - reuse the same image tag (no rebuild) for prod,
 - suspend staging Cloud Run services by default (keeps LB/static IP; pass `--keep-staging-running` to keep staging up),
-- delete the Supabase preview branch,
 - remove generated staging override artifacts.
-
-Optional alternate flow:
-- use `infra/scripts/staging_preview_release.sh` only when you explicitly want a Supabase preview-branch DB instead of shared prod DB.
 
 ## Notes
 

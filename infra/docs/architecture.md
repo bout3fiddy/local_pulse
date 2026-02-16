@@ -31,8 +31,7 @@ infra/
     tf.sh               # terraform wrapper
     export_runtime_config.sh
     release.sh
-    staging_preview_release.sh
-    promote_preview_release.sh
+    # release.sh (staging | promote | suspend-staging)
   docs/
 ```
 

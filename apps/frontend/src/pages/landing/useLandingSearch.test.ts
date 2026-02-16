@@ -1,4 +1,4 @@
-import { createRoot } from 'solid-js';
+import { createRoot, createSignal } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useLandingSearch } from './useLandingSearch';
 import {
@@ -281,6 +281,61 @@ describe('useLandingSearch', () => {
       expect.objectContaining({ query: '', time_intent: 'today', limit: SEARCH_RESULTS_LIMIT })
     );
     expect(mockSubmitSearchTelemetry).not.toHaveBeenCalled();
+
+    dispose();
+  });
+
+  it('includes city context in API search when no explicit search city is set', async () => {
+    mockSearchEvents.mockResolvedValue({ events: [], count: 0, has_more: false });
+
+    let search!: ReturnType<typeof useLandingSearch>;
+    let dispose: () => void = () => {};
+
+    createRoot((cleanup) => {
+      dispose = cleanup;
+      search = useLandingSearch({
+        consent: () => null,
+        cityContextCity: () => 'Amsterdam',
+      });
+    });
+
+    search.handleSearchInput('art');
+    search.handleSearchSubmit();
+    await flushPromises();
+
+    expect(mockSearchEvents).toHaveBeenCalledWith(
+      expect.objectContaining({ query: 'art', city: 'Amsterdam', limit: SEARCH_RESULTS_LIMIT })
+    );
+
+    dispose();
+  });
+
+  it('re-runs active search when city context changes and no explicit city filter is set', async () => {
+    mockSearchEvents.mockResolvedValue({ events: [], count: 0, has_more: false });
+
+    let search!: ReturnType<typeof useLandingSearch>;
+    let setCityContext!: (value: string | null) => void;
+    let dispose: () => void = () => {};
+
+    createRoot((cleanup) => {
+      dispose = cleanup;
+      const [cityContextCity, setValue] = createSignal<string | null>('Amsterdam');
+      setCityContext = setValue;
+      search = useLandingSearch({ consent: () => null, cityContextCity });
+    });
+
+    search.handleSearchInput('art');
+    search.handleSearchSubmit();
+    await flushPromises();
+    expect(mockSearchEvents).toHaveBeenCalledTimes(1);
+
+    setCityContext('Berlin');
+    await flushPromises();
+
+    expect(mockSearchEvents).toHaveBeenCalledTimes(2);
+    expect(mockSearchEvents).toHaveBeenLastCalledWith(
+      expect.objectContaining({ query: 'art', city: 'Berlin', limit: SEARCH_RESULTS_LIMIT })
+    );
 
     dispose();
   });

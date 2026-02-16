@@ -217,6 +217,19 @@ describe('FeaturedCarousel', () => {
     expect(screen.queryAllByRole('button')).toHaveLength(0);
   });
 
+  it('renders a custom section title when provided', () => {
+    render(() => (
+      <FeaturedCarousel
+        events={[]}
+        details={null}
+        title="Featured in Amsterdam"
+        onEventClick={() => {}}
+      />
+    ));
+
+    expect(screen.getByText('Featured in Amsterdam')).toBeInTheDocument();
+  });
+
   it('prefetches on hover', () => {
     const events = [
       { ...BASE_EVENT, poster_id: 'event-1', title: 'Event One' },

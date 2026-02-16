@@ -1,8 +1,9 @@
 import { Show } from 'solid-js';
 import { CloseIcon, ArrowRightIcon } from '@/components/icons';
-import { SEARCH_INPUT_ID, SEARCH_PLACEHOLDER } from '@/pages/landing/searchConstants';
+import { SEARCH_PLACEHOLDER } from '@/pages/landing/searchConstants';
 import { ModalShell } from '@/components/ui';
 import SearchIntentChips, { type SearchTimeIntent } from '@/components/SearchIntentChips';
+import SearchInputField from '@/components/ui/SearchInputField';
 
 interface SearchModalProps {
   open: boolean;
@@ -20,13 +21,6 @@ interface SearchModalProps {
 }
 
 function SearchModal(props: SearchModalProps) {
-  const handleKeyDown = (event: KeyboardEvent) => {
-    if (event.key === 'Enter' && !props.submitDisabled) {
-      event.preventDefault();
-      props.onSubmit();
-    }
-  };
-
   return (
     <ModalShell
       open={props.open}
@@ -35,19 +29,17 @@ function SearchModal(props: SearchModalProps) {
       containerClass="search-modal-shell"
       contentClass="search-modal-content"
     >
-      <label class="sr-only" for={SEARCH_INPUT_ID}>
-        Search events
-      </label>
       <div class="search-modal-input-row">
-        <input
-          id={SEARCH_INPUT_ID}
-          type="search"
+        <SearchInputField
+          context="modal"
           class="search-modal-input"
           placeholder={SEARCH_PLACEHOLDER}
           value={props.query}
-          onInput={(event) => props.onInput(event.currentTarget.value)}
-          onKeyDown={handleKeyDown}
-          autofocus
+          onInput={props.onInput}
+          onSubmit={props.onSubmit}
+          onEscape={() => props.onOpenChange(false)}
+          submitDisabled={props.submitDisabled}
+          autoFocus
         />
         <Show when={props.query.length > 0}>
           <button

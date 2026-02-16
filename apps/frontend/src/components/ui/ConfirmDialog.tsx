@@ -2,6 +2,7 @@ import { Dialog } from '@kobalte/core/dialog';
 import { Show } from 'solid-js';
 import Button from './Button';
 import ModalShell from './ModalShell';
+import { MODAL_SIZE_CLASS, MODAL_SURFACE_BASE_CLASS } from './modalPrimitives';
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -59,7 +60,7 @@ function ConfirmDialog(props: ConfirmDialogProps) {
     <ModalShell
       open={props.open}
       onOpenChange={props.onOpenChange}
-      contentClass={`modal-content modal-content--sheet w-full max-w-sm border bg-bg-primary rounded p-6 ${borderColor()}`}
+      contentClass={`${MODAL_SURFACE_BASE_CLASS} modal-content--sheet ${MODAL_SIZE_CLASS.sm} p-6 ${borderColor()}`}
       zIndexVar="--z-modal-nested"
     >
       <div class="modal-sheet-handle" aria-hidden="true" />

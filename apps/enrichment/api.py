@@ -211,7 +211,7 @@ async def verify_pubsub_token(
     except HTTPException:
         raise
     except Exception as exc:
-        logger.error("Pub/Sub token verification failed: %s", exc)
+        logger.warning("Pub/Sub token verification failed: %s", exc)
         raise HTTPException(status_code=401, detail="Invalid Pub/Sub token") from exc
 
 

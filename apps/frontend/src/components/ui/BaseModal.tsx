@@ -1,8 +1,10 @@
 import { Dialog } from '@kobalte/core/dialog';
 import { Show, type JSX } from 'solid-js';
 import ModalShell from './ModalShell';
-
-type ModalSize = 'sm' | 'md' | 'lg' | 'xl';
+import {
+  buildModalSurfaceClass,
+  type ModalSize,
+} from './modalPrimitives';
 
 interface BaseModalProps {
   open: boolean;
@@ -18,13 +20,6 @@ interface BaseModalProps {
   onClose?: () => void;
 }
 
-const sizeClasses: Record<ModalSize, string> = {
-  sm: 'max-w-sm',
-  md: 'max-w-md',
-  lg: 'max-w-lg',
-  xl: 'max-w-xl',
-};
-
 function BaseModal(props: BaseModalProps) {
   const size = () => props.size ?? 'sm';
   const scrollable = () => props.scrollable ?? false;
@@ -38,12 +33,11 @@ function BaseModal(props: BaseModalProps) {
   };
 
   const contentClasses = () => {
-    const sheetClass = mobileSheet() ? ' modal-content--sheet' : '';
-    const base = `modal-content${sheetClass} w-full border border-border bg-bg-primary rounded-lg ${sizeClasses[size()]}`;
-    if (scrollable()) {
-      return `${base} max-h-[90vh] flex flex-col overflow-hidden`;
-    }
-    return `${base} p-6`;
+    return buildModalSurfaceClass({
+      size: size(),
+      mobileSheet: mobileSheet(),
+      scrollable: scrollable(),
+    });
   };
 
   const headerClasses = () => {

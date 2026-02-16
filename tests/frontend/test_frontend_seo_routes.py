@@ -1,0 +1,125 @@
+"""Tests for frontend SEO route rendering helpers."""
+
+from __future__ import annotations
+
+import os
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
+import pytest
+from starlette.requests import Request
+
+TEST_SUPABASE_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
+os.environ.setdefault("SUPABASE_DATABASE_URL", TEST_SUPABASE_DATABASE_URL)
+
+from apps.frontend.api.seo_routes import SEO_PAGE_CACHE_CONTROL, _render_event_detail_response
+from apps.frontend.api.seo_routes import _render_event_page_html
+
+
+def _build_request(path: str) -> Request:
+    return Request(
+        {
+            "type": "http",
+            "http_version": "1.1",
+            "method": "GET",
+            "scheme": "https",
+            "path": path,
+            "raw_path": path.encode("utf-8"),
+            "query_string": b"",
+            "headers": [],
+            "server": ("testserver", 443),
+            "client": ("testclient", 12345),
+            "root_path": "",
+        }
+    )
+
+
+def test_render_event_page_html_escapes_json_ld_script_breakout() -> None:
+    metadata = {
+        "title": "Test Event",
+        "description": "Test description",
+        "canonical_url": "https://example.com/events/e/test-event--poster/",
+        "image_url": None,
+        "image_alt": "Poster",
+        "event_datetime_iso": None,
+        "event_datetime_display": None,
+        "venue_name": None,
+        "venue_address": None,
+        "ticket_url": None,
+        "json_ld": '{"name":"x</script><script>alert(1)</script>"}',
+        "performers": [],
+    }
+
+    shell_html = (
+        "<!doctype html>"
+        "<html><head><meta name=\"description\" content=\"Local Pulse\" /><title>Local Pulse</title>"
+        "</head><body><div id=\"root\"></div></body></html>"
+    )
+    with patch(
+        "apps.frontend.api.seo_routes._load_frontend_index_html",
+        return_value=shell_html,
+    ):
+        html_doc = _render_event_page_html(metadata)
+
+    assert '<script type="application/ld+json">' in html_doc
+    assert "</script><script>alert(1)</script>" not in html_doc
+    assert "\\u003c/script\\u003e\\u003cscript\\u003ealert(1)\\u003c/script\\u003e" in html_doc
+    assert "<div id=\"root\"></div>" in html_doc
+    assert "<title>Test Event | Local Pulse</title>" in html_doc
+
+
+@pytest.mark.asyncio
+async def test_render_event_detail_response_redirects_non_canonical_city_path() -> None:
+    request = _build_request("/events/utrecht/e/test-event--1234/")
+    fake_event_detail = SimpleNamespace()
+
+    with (
+        patch(
+            "apps.frontend.api.seo_routes._load_event_detail",
+            new=AsyncMock(return_value=fake_event_detail),
+        ),
+        patch(
+            "apps.frontend.api.seo_routes.build_event_page_metadata",
+            return_value={"canonical_path": "/events/netherlands/e/test-event--1234/"},
+        ),
+    ):
+        response = await _render_event_detail_response(
+            request,
+            city_slug="utrecht",
+            event_slug="test-event--1234",
+        )
+
+    assert response.status_code == 308
+    assert response.headers["location"] == "/events/netherlands/e/test-event--1234/"
+
+
+@pytest.mark.asyncio
+async def test_render_event_detail_response_renders_html_for_canonical_path() -> None:
+    request = _build_request("/events/netherlands/e/test-event--1234/")
+    fake_event_detail = SimpleNamespace()
+    expected_html = "<html><body>ok</body></html>"
+
+    with (
+        patch(
+            "apps.frontend.api.seo_routes._load_event_detail",
+            new=AsyncMock(return_value=fake_event_detail),
+        ),
+        patch(
+            "apps.frontend.api.seo_routes.build_event_page_metadata",
+            return_value={"canonical_path": "/events/netherlands/e/test-event--1234/"},
+        ),
+        patch(
+            "apps.frontend.api.seo_routes._render_event_page_html",
+            return_value=expected_html,
+        ) as render_page_mock,
+    ):
+        response = await _render_event_detail_response(
+            request,
+            city_slug="netherlands",
+            event_slug="test-event--1234",
+        )
+
+    render_page_mock.assert_called_once_with({"canonical_path": "/events/netherlands/e/test-event--1234/"})
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == SEO_PAGE_CACHE_CONTROL
+    assert response.body.decode("utf-8") == expected_html

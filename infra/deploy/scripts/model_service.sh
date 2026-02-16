@@ -68,7 +68,7 @@ gcloud run deploy ${SERVICE_NAME} \
   --no-allow-unauthenticated \
   --service-account="${MODEL_SA_TO_USE}" \
   --set-secrets="${MODEL_SECRETS}" \
-  --set-env-vars="SSCD_THRESHOLD=${SSCD_THRESHOLD},TOP_N_SIMILAR=${TOP_N_SIMILAR},MODEL_NAME=${MODEL_NAME},EMBEDDING_DIM=${EMBEDDING_DIM},GCP_PROJECT_ID=${PROJECT_ID}" \
+  --set-env-vars="SSCD_THRESHOLD=${SSCD_THRESHOLD},TOP_N_SIMILAR=${TOP_N_SIMILAR},MODEL_NAME=${MODEL_NAME},EMBEDDING_DIM=${EMBEDDING_DIM},GCP_PROJECT_ID=${PROJECT_ID},ENVIRONMENT=${APP_ENVIRONMENT}" \
   --memory 2Gi \
   --cpu 2 \
   --timeout 60 \

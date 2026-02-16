@@ -41,6 +41,7 @@ interface LandingEventsSectionProps {
   onTabChange?: (tab: FilterTab) => void;
   eventTypeTabs?: EventTypeTab[];
   activePosterId?: string | null;
+  cityContextLabel?: string | null;
 }
 
 const SearchMessage: Component<{ message: string; loading?: boolean }> = (props) => (
@@ -74,8 +75,16 @@ const LandingEventsSection: Component<LandingEventsSectionProps> = (props) => {
       >
         <Show when={!props.searchView}>
           <header class="events-section-header">
-            <h2 class="events-section-title">Browse Events</h2>
-            <p class="events-section-subtitle">Pick a vibe and discover what's happening near you</p>
+            <h2 class="events-section-title">
+              {props.cityContextLabel
+                ? `Browse Events in ${props.cityContextLabel}`
+                : 'Browse Events'}
+            </h2>
+            <p class="events-section-subtitle">
+              {props.cityContextLabel
+                ? `Fresh picks and upcoming happenings around ${props.cityContextLabel}`
+                : "Pick a vibe and discover what's happening near you"}
+            </p>
             {renderFilterTabs()}
           </header>
         </Show>

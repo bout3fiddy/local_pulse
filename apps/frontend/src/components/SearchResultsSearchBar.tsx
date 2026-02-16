@@ -1,6 +1,7 @@
-import { onMount, type JSX } from 'solid-js';
+import type { JSX } from 'solid-js';
 import { SearchIcon, XIcon } from '@/components/icons';
 import { SEARCH_PLACEHOLDER } from '@/pages/landing/searchConstants';
+import SearchInputField from '@/components/ui/SearchInputField';
 
 interface SearchResultsSearchBarProps {
   query: string;
@@ -12,24 +13,6 @@ interface SearchResultsSearchBarProps {
 }
 
 function SearchResultsSearchBar(props: SearchResultsSearchBarProps): JSX.Element {
-  let inputEl: HTMLInputElement | undefined;
-
-  const focusAndSelect = () => {
-    if (props.autoFocus === false) return;
-    if (!inputEl) return;
-    inputEl.focus();
-    inputEl.select();
-  };
-
-  onMount(() => {
-    if (props.autoFocus === false) return;
-    if (typeof queueMicrotask === 'function') {
-      queueMicrotask(() => focusAndSelect());
-      return;
-    }
-    setTimeout(() => focusAndSelect(), 0);
-  });
-
   const handleSubmit = (event: Event) => {
     event.preventDefault();
     if (props.submitDisabled) return;
@@ -39,24 +22,17 @@ function SearchResultsSearchBar(props: SearchResultsSearchBarProps): JSX.Element
   return (
     <form class="search-results-search-row" onSubmit={handleSubmit}>
       <div class="search-results-search-pill">
-        <label class="sr-only" for="search-results-input">
-          Search events
-        </label>
-        <input
-          id="search-results-input"
-          ref={inputEl}
-          type="search"
+        <SearchInputField
+          context="results"
           class="search-results-search-input"
           placeholder={SEARCH_PLACEHOLDER}
           value={props.query}
-          onInput={(event) => props.onInput(event.currentTarget.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              props.onCancel();
-            }
-          }}
-          autocomplete="off"
-          spellcheck={false}
+          onInput={props.onInput}
+          onSubmit={props.onSubmit}
+          onEscape={props.onCancel}
+          submitDisabled={props.submitDisabled}
+          autoFocus={props.autoFocus !== false}
+          selectOnFocus={props.autoFocus !== false}
         />
         <div class="search-results-search-actions">
           <button

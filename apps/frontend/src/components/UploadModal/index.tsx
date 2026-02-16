@@ -1,6 +1,7 @@
 import { Show, Suspense, lazy } from 'solid-js';
 import { ACCEPTED_TYPES_STRING } from '@/utils/fileValidation';
 import { ModalShell, Spinner } from '@/components/ui';
+import { MODAL_SURFACE_BASE_CLASS } from '@/components/ui/modalPrimitives';
 import DraftsSidebar from './DraftsSidebar';
 import UploadFlow from './UploadFlow';
 import UploadModalAuthFallback from './UploadModalAuthFallback';
@@ -30,7 +31,7 @@ function UploadModal(props: UploadModalProps) {
             open={props.open}
             onOpenChange={modal.handleOpenChange}
             overlayClass="modal-overlay modal-overlay--dark"
-            contentClass="modal-content w-full max-w-4xl h-[85vh] max-h-[700px] border border-border bg-bg-primary rounded flex flex-col overflow-hidden"
+            contentClass={`${MODAL_SURFACE_BASE_CLASS} max-w-4xl h-[85vh] max-h-[700px] flex flex-col overflow-hidden`}
           >
             <UploadModalHeader onClose={modal.handleClose} />
 

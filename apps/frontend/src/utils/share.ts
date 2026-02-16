@@ -1,5 +1,5 @@
 import type { EventSummary } from '@/types/event';
-import { buildEventShareUrl, createEventSlug } from '@/utils/event';
+import { buildEventShareUrl } from '@/utils/event';
 import { showError, showSuccess } from '@/stores/toast';
 
 const SHARE_COPY_SUCCESS_MESSAGE = 'Link copied to clipboard';
@@ -7,8 +7,7 @@ const SHARE_UNAVAILABLE_MESSAGE = 'Sharing is not available on this device.';
 const SHARE_FAILED_MESSAGE = 'Unable to share this event right now.';
 
 export async function shareEventLink(event: EventSummary): Promise<void> {
-  const slug = createEventSlug(event);
-  const url = buildEventShareUrl(slug);
+  const url = buildEventShareUrl(event);
 
   if (navigator.share) {
     try {

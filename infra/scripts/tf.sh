@@ -16,6 +16,7 @@ Commands:
   plan      terraform plan -var-file=terraform.tfvars
   apply     terraform apply -var-file=terraform.tfvars
   destroy   terraform destroy -var-file=terraform.tfvars
+  import    terraform import <resource-address> <id>
   untaint   terraform untaint <resource-address>
   state     terraform state ...
   output    terraform output ...
@@ -89,6 +90,9 @@ case "${COMMAND}" in
     ;;
   destroy)
     run_terraform_cmd -chdir="${ENV_REL}" destroy -var-file=terraform.tfvars "$@"
+    ;;
+  import)
+    run_terraform_cmd -chdir="${ENV_REL}" import "$@"
     ;;
   untaint)
     run_terraform_cmd -chdir="${ENV_REL}" untaint "$@"

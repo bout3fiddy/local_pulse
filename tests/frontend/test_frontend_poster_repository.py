@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from apps.frontend.constants import POSTER_DELETE_QUERIES, POSTER_LOOKUP_LIMIT
+from apps.frontend.constants import CONFIDENCE_THRESHOLD, POSTER_DELETE_QUERIES, POSTER_LOOKUP_LIMIT
 from apps.frontend.repositories.poster_repository import PosterRepository
 
 POSTER_ID = "poster-1"
@@ -39,7 +39,7 @@ async def test_fetch_metadata_returns_dict() -> None:
     result = await repo.fetch_metadata(POSTER_ID)
 
     args = conn.fetchrow.await_args.args
-    assert args[1:] == (POSTER_ID, POSTER_LOOKUP_LIMIT)
+    assert args[1:] == (POSTER_ID, POSTER_LOOKUP_LIMIT, CONFIDENCE_THRESHOLD)
     assert result == {"poster_id": POSTER_ID}
 
 

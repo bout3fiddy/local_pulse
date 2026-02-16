@@ -76,6 +76,20 @@ describe('LandingEventsSection', () => {
     expect(screen.queryByText('Browse Events')).toBeNull();
   });
 
+  it('renders city-specific browse copy when city context is set', () => {
+    render(() => (
+      <LandingEventsSection
+        {...baseProps}
+        cityContextLabel="Amsterdam"
+      />
+    ));
+
+    expect(screen.getByText('Browse Events in Amsterdam')).toBeInTheDocument();
+    expect(
+      screen.getByText('Fresh picks and upcoming happenings around Amsterdam')
+    ).toBeInTheDocument();
+  });
+
   it('keeps the grid visible when a search error occurs', () => {
     const { container } = render(() => (
       <LandingEventsSection

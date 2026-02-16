@@ -11,6 +11,11 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from apps.frontend.api.auth import verify_auth_token
 from apps.frontend.database import db
+from apps.frontend.services.indexnow_service import notify_path_published
+from apps.frontend.services.seo_url_service import (
+    build_event_path_from_detail,
+    build_event_path_from_search_blob,
+)
 from apps.pipeline.compiler.search_blob_extractor import extract_search_blob
 from apps.shared.constants import MAX_PULSE_SCRIPT_LENGTH
 from apps.shared.html_sanitizer import sanitize_pulse_script
@@ -43,7 +48,7 @@ async def require_poster_owner(poster_id: str, user_email: str) -> None:
         raise HTTPException(status_code=403, detail=OWNERSHIP_ERROR_MESSAGE)
 
 
-def _parse_search_blob(raw_value: Any, *, poster_id: str) -> dict[str, Any] | None:
+def _parse_json_object(raw_value: Any, *, poster_id: str, field_name: str) -> dict[str, Any] | None:
     if isinstance(raw_value, dict):
         return raw_value
     if isinstance(raw_value, str):
@@ -51,13 +56,18 @@ def _parse_search_blob(raw_value: Any, *, poster_id: str) -> dict[str, Any] | No
             parsed = json.loads(raw_value)
         except json.JSONDecodeError as exc:
             logger.warning(
-                "Failed to parse search_blob for poster_id=%s: %s",
+                "Failed to parse %s for poster_id=%s: %s",
+                field_name,
                 poster_id,
                 exc,
             )
             return None
         return parsed if isinstance(parsed, dict) else None
     return None
+
+
+def _parse_search_blob(raw_value: Any, *, poster_id: str) -> dict[str, Any] | None:
+    return _parse_json_object(raw_value, poster_id=poster_id, field_name="search_blob")
 
 
 def _extract_event_date(search_blob: dict[str, Any] | None) -> str | None:
@@ -435,6 +445,35 @@ async def update_pulse_script(
                 "but preserved existing search_blob (extraction failed to find title)",
                 poster_id,
                 user_email,
+            )
+
+        # IndexNow notification must not fail the request after the write is committed.
+        try:
+            previous_search_blob = _parse_search_blob(
+                poster.get("search_blob"), poster_id=poster_id
+            )
+            effective_search_blob = search_blob if has_valid_search_blob else previous_search_blob
+            venue_google_places = _parse_json_object(
+                poster.get("venue_google_places_text"),
+                poster_id=poster_id,
+                field_name="venue_google_places",
+            )
+            event_detail = await db.get_event_detail(poster_id, owner_email=user_email)
+            if event_detail:
+                canonical_path = build_event_path_from_detail(event_detail)
+            else:
+                canonical_path = build_event_path_from_search_blob(
+                    poster_id=poster_id,
+                    search_blob=effective_search_blob,
+                    venue_google_places=venue_google_places,
+                )
+            notify_path_published(canonical_path)
+        except Exception as indexnow_error:
+            logger.warning(
+                "IndexNow notify skipped for poster %s after successful update: %s",
+                poster_id,
+                indexnow_error,
+                exc_info=True,
             )
 
         return JSONResponse(content={"status": "success", "poster_id": poster_id})

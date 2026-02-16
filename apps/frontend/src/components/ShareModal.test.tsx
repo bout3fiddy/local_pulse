@@ -71,7 +71,8 @@ vi.mock('@/lib/telemetry', () => ({
 
 vi.mock('@/utils/event', () => ({
   createEventSlug: (event: EventSummary) => `${event.poster_id}-${event.title.toLowerCase().replace(/\s+/g, '-')}`,
-  buildEventShareUrl: (slug: string) => `https://example.com/?event=${encodeURIComponent(slug)}`,
+  buildEventShareUrl: (event: EventSummary) =>
+    `https://example.com/events/e/${event.poster_id}-${event.title.toLowerCase().replace(/\s+/g, '-')}/`,
 }));
 
 const mockEvent: EventSummary = {
@@ -171,7 +172,9 @@ describe('ShareModal', () => {
     fireEvent.click(screen.getByText('Copy Link'));
 
     await waitFor(() => {
-      expect(navigator.clipboard.writeText).toHaveBeenCalled();
+      expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
+        'https://example.com/events/e/test-123-test-event/'
+      );
       expect(mockShowSuccess).toHaveBeenCalledWith('Link copied to clipboard');
     });
   });

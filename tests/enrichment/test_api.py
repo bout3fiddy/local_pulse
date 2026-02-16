@@ -192,12 +192,15 @@ class TestVerifyPubsubToken:
             ),
             patch("google.oauth2.id_token.verify_oauth2_token", side_effect=RuntimeError("bad")),
             patch("google.auth.transport.requests.Request"),
+            patch("apps.enrichment.api.logger") as mock_logger,
             pytest.raises(HTTPException) as exc_info,
         ):
             await verify_pubsub_token(authorization="Bearer valid-token")
 
         assert exc_info.value.status_code == HTTPStatus.UNAUTHORIZED
         assert "Invalid Pub/Sub token" in exc_info.value.detail
+        mock_logger.warning.assert_called_once()
+        mock_logger.error.assert_not_called()
     @pytest.mark.asyncio
     async def test_verify_pubsub_token_local_dev_bypass(self) -> None:
         """Skips verification in local development mode with emulator."""

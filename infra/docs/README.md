@@ -12,8 +12,7 @@ This folder contains operator-facing documentation for Terraform infrastructure 
 
 ## Command index
 
-- Default staging (shared prod DB): `./infra/scripts/staging_release.sh --image-tag "$(git rev-parse --short HEAD)"`
-- Preview-branch staging (optional): `./infra/scripts/staging_preview_release.sh --image-tag "$(git rev-parse --short HEAD)"`
-- Promote (suspend staging by default): `./infra/scripts/promote_preview_release.sh` (pass `--keep-staging-running` to keep staging up)
-- Standard env release: `./infra/scripts/release.sh --environment <prod|staging>`
+- Staging release: `./infra/scripts/release.sh staging --image-tag "$(git rev-parse --short HEAD)"`
+- Promote to production: `./infra/scripts/release.sh promote` (defaults to the latest staging image and suspends staging)
+- Suspend staging services: `./infra/scripts/release.sh suspend-staging`
 - Secret alias setup (recommended for prod): `./infra/scripts/ensure_secret_aliases.sh --alias prod`

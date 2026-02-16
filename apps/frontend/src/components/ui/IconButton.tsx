@@ -1,4 +1,5 @@
 import { type JSX, splitProps } from 'solid-js';
+import { FLOATING_ICON_BUTTON_CLASS } from './buttonStyles';
 
 type IconButtonVariant = 'floating' | 'ghost' | 'outline';
 type IconButtonSize = 'sm' | 'md' | 'lg';
@@ -12,8 +13,7 @@ type IconButtonProps = JSX.ButtonHTMLAttributes<HTMLButtonElement> & {
 };
 
 const variantClasses: Record<IconButtonVariant, string> = {
-  floating:
-    'rounded-full border-none bg-white text-fg-primary shadow-[0_2px_6px_rgba(0,0,0,0.15)] hover:bg-white hover:shadow-[0_3px_10px_rgba(0,0,0,0.2)] disabled:opacity-100 disabled:cursor-pointer',
+  floating: FLOATING_ICON_BUTTON_CLASS,
   ghost:
     'rounded-full border border-transparent bg-transparent text-fg-secondary hover:text-fg-primary hover:bg-bg-secondary',
   outline:

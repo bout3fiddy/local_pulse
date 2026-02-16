@@ -1,0 +1,69 @@
+import { fireEvent, render, screen } from '@solidjs/testing-library';
+import { describe, expect, it, vi } from 'vitest';
+import SearchIntentChips from './SearchIntentChips';
+
+describe('SearchIntentChips', () => {
+  it('renders time and city chips through shared track primitive', () => {
+    render(() => (
+      <SearchIntentChips
+        timeIntent={null}
+        onTimeIntentChange={() => undefined}
+        city={null}
+        cityOptions={['Amsterdam', 'Utrecht']}
+        onCityChange={() => undefined}
+      />
+    ));
+
+    expect(screen.getByRole('button', { name: /today/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /weekend/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /amsterdam/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /utrecht/i })).toBeInTheDocument();
+    expect(
+      screen.getByLabelText(/quick filters/i).querySelector('.event-filter-indicator')
+    ).toBeInTheDocument();
+  });
+
+  it('toggles time intent and city filters', () => {
+    const onTimeIntentChange = vi.fn();
+    const onCityChange = vi.fn();
+    render(() => (
+      <SearchIntentChips
+        timeIntent="today"
+        onTimeIntentChange={onTimeIntentChange}
+        city={null}
+        cityOptions={['Amsterdam']}
+        onCityChange={onCityChange}
+      />
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: /today/i }));
+    fireEvent.click(screen.getByRole('button', { name: /weekend/i }));
+    fireEvent.click(screen.getByRole('button', { name: /amsterdam/i }));
+
+    expect(onTimeIntentChange).toHaveBeenNthCalledWith(1, null);
+    expect(onTimeIntentChange).toHaveBeenNthCalledWith(2, 'weekend');
+    expect(onCityChange).toHaveBeenNthCalledWith(1, 'Amsterdam');
+  });
+
+  it('marks active chips with shared active class', () => {
+    render(() => (
+      <SearchIntentChips
+        timeIntent="weekend"
+        onTimeIntentChange={() => undefined}
+        city="Amsterdam"
+        cityOptions={['Amsterdam']}
+        onCityChange={() => undefined}
+      />
+    ));
+
+    expect(screen.getByRole('button', { name: /weekend/i })).toHaveClass(
+      'event-filter-tab--active'
+    );
+    expect(screen.getByRole('button', { name: /weekend/i })).toHaveClass(
+      'search-intent-chip--active'
+    );
+    expect(screen.getByRole('button', { name: /amsterdam/i })).toHaveClass(
+      'event-filter-tab--active'
+    );
+  });
+});

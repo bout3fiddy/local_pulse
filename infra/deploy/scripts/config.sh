@@ -91,6 +91,29 @@ export EMBEDDING_DIM="${EMBEDDING_DIM:-960}"
 # Site Configuration
 # =============================================================================
 export SITE_URL="${SITE_URL:-https://localpulse.nl}"
+export SEO_EVENT_CACHE_TTL_SECONDS="${SEO_EVENT_CACHE_TTL_SECONDS:-0}"
+
+# =============================================================================
+# Runtime environment label for application config
+# =============================================================================
+runtime_environment_label() {
+    local deploy_env="${DEPLOY_ENVIRONMENT:-}"
+    case "${deploy_env}" in
+        prod|production)
+            echo "production"
+            ;;
+        staging)
+            echo "staging"
+            ;;
+        dev|development|local|test|testing|"")
+            echo "development"
+            ;;
+        *)
+            echo "${deploy_env}"
+            ;;
+    esac
+}
+export APP_ENVIRONMENT="${APP_ENVIRONMENT:-$(runtime_environment_label)}"
 
 # =============================================================================
 # Secret versioning
@@ -200,6 +223,7 @@ print_config() {
     echo "=========================================="
     echo "PROJECT_ID:     ${PROJECT_ID}"
     echo "REGION:         ${REGION}"
+    echo "ENVIRONMENT:    ${APP_ENVIRONMENT}"
     echo "REGISTRY:       ${REGISTRY}"
     echo "GCS_BUCKET:     ${GCS_BUCKET_NAME}"
     echo "=========================================="

@@ -32,6 +32,9 @@ pubsub_audience              = "https://staging.localpulse.pubsub"
 # Keep empty to use secret version "latest" for all secret refs.
 # secret_versions = {}
 
+# Optional: expose IndexNow key to frontend runtime.
+# frontend_optional_secret_names = ["INDEXNOW_KEY"]
+
 # Enable these only if admin analytics is enabled.
 # admin_optional_secret_names = [
 #   "SENTRY_API_TOKEN",

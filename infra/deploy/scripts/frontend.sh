@@ -59,13 +59,16 @@ FRONTEND_SECRETS="$(
     "$(secret_ref SUPABASE_SECRET_KEY)" \
     "$(secret_ref SENTRY_DSN)"
 )"
+if secret_exists "INDEXNOW_KEY"; then
+  FRONTEND_SECRETS="${FRONTEND_SECRETS},$(secret_ref INDEXNOW_KEY)"
+fi
 
 gcloud run deploy ${SERVICE_NAME} \
   --image ${IMAGE_NAME} \
   --region ${REGION} \
   --allow-unauthenticated \
   --service-account="${FRONTEND_SA_TO_USE}" \
-  --set-env-vars="SITE_URL=${SITE_URL},GCP_PROJECT_ID=${PROJECT_ID}" \
+  --set-env-vars="SITE_URL=${SITE_URL},GCP_PROJECT_ID=${PROJECT_ID},ENVIRONMENT=${APP_ENVIRONMENT}" \
   --set-secrets="${FRONTEND_SECRETS}" \
   --memory 512Mi \
   --cpu 1 \

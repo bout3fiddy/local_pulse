@@ -1,4 +1,5 @@
-import { For, Show, type JSX } from 'solid-js';
+import { createMemo, type JSX } from 'solid-js';
+import FilterChipTrack, { type FilterChipTrackItem } from './FilterChipTrack';
 
 export type SearchTimeIntent = 'today' | 'weekend';
 
@@ -22,47 +23,57 @@ function SearchIntentChips(props: SearchIntentChipsProps): JSX.Element {
     props.onCityChange(props.city === city ? null : city);
   };
 
+  const layoutDependency = createMemo(() =>
+    [
+      props.timeIntent ?? '__none-time__',
+      props.city ?? '__none-city__',
+      props.cityOptions.join('|'),
+      props.disabled ? 'disabled' : 'enabled',
+    ].join(':')
+  );
+
+  const items = createMemo<FilterChipTrackItem[]>(() => {
+    const next: FilterChipTrackItem[] = [
+      {
+        key: 'today',
+        label: 'Today',
+        active: props.timeIntent === 'today',
+        onClick: () => toggleTime('today'),
+        disabled: props.disabled,
+      },
+      {
+        key: 'weekend',
+        label: 'Weekend',
+        active: props.timeIntent === 'weekend',
+        onClick: () => toggleTime('weekend'),
+        disabled: props.disabled,
+      },
+    ];
+
+    for (const city of props.cityOptions) {
+      next.push({
+        key: `city:${city}`,
+        label: city,
+        active: props.city === city,
+        onClick: () => toggleCity(city),
+        disabled: props.disabled,
+      });
+    }
+
+    return next;
+  });
+
   return (
     <div class="search-intent-row" aria-label="Quick filters">
       <span class="search-intent-label" aria-hidden="true">
         Quick filters
       </span>
-      <div class="search-intent-chips">
-        <button
-          type="button"
-          class="search-intent-chip"
-          classList={{ 'search-intent-chip--active': props.timeIntent === 'today' }}
-          onClick={() => toggleTime('today')}
-          disabled={props.disabled}
-        >
-          Today
-        </button>
-        <button
-          type="button"
-          class="search-intent-chip"
-          classList={{ 'search-intent-chip--active': props.timeIntent === 'weekend' }}
-          onClick={() => toggleTime('weekend')}
-          disabled={props.disabled}
-        >
-          Weekend
-        </button>
-        <Show when={props.cityOptions.length > 0}>
-          <span class="search-intent-divider" aria-hidden="true" />
-          <For each={props.cityOptions}>
-            {(city) => (
-              <button
-                type="button"
-                class="search-intent-chip"
-                classList={{ 'search-intent-chip--active': props.city === city }}
-                onClick={() => toggleCity(city)}
-                disabled={props.disabled}
-              >
-                {city}
-              </button>
-            )}
-          </For>
-        </Show>
-      </div>
+      <FilterChipTrack
+        items={items()}
+        variant="search-intent"
+        showIndicator
+        layoutDependency={layoutDependency}
+      />
     </div>
   );
 }

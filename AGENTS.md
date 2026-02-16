@@ -4,16 +4,37 @@
 
 - Local Pulse is an event poster ingestion/analysis platform; core services live in `apps/ingestion`, `apps/model_service`, `apps/enrichment`, and the user-facing app in `apps/frontend`.
 - Release flow (`infra/scripts/release.sh`) runs Terraform, preflight, then deploys model-service → enrichment → ingestion → frontend (admin optional) and each deploy script builds + pushes images before `gcloud run deploy`; only model-service uses buildx registry cache today.
+- `infra/scripts/release.sh promote` now enforces production Terraform apply (no `--skip-prod-terraform` path); it fails fast when `infra/environments/prod/terraform.tfvars` is missing.
+- `infra/scripts/release.sh staging` auto-detects changed services when `--services` is not supplied, builds through Cloud Build for changed services, writes `infra/environments/staging/service_images.auto.tfvars.json` where needed, and records a summary at `infra/generated/staging/staging-release-latest.json`.
+- `infra/scripts/release.sh staging` now enforces a DNS/LB alignment guard: it aborts when `site_url` hostname A-records do not include the active staging HTTPS forwarding-rule IP (`<lb_name_prefix>-https-fr`); use `--skip-dns-check` only as explicit break-glass.
+- Deploy scripts derive `APP_ENVIRONMENT` from `DEPLOY_ENVIRONMENT` (`prod/production -> production`, `staging -> staging`, local/test/dev -> `development`) in `infra/deploy/scripts/config.sh` and pass it to Cloud Run as `ENVIRONMENT`.
 - `infra/scripts/staging_release.sh` auto-detects changed services; with default Cloud Build + Terraform enabled it builds `base,frontend,ingestion,enrichment,model` even if only one service changed, writes `infra/environments/staging/service_images.auto.tfvars.json`, and records a summary at `infra/generated/staging/staging-release-latest.json`.
 - Cloud Build image builds use `infra/scripts/cloudbuild_build.sh` + `infra/deploy/cloudbuild.yaml` and require explicit `_PROJECT_ID` / `_REGION` substitutions (fail-fast; no prod defaults).
+- `apps/seo_site/.vinxi` and `apps/seo_site/.output` are generated SolidStart/Vinxi build artifacts and should remain ignored/non-tracked.
 - Supabase remote migrations may run with a `search_path` that does not include `extensions`; when creating trigram GIN indexes, use schema-qualified operator classes like `extensions.gin_trgm_ops` (otherwise `gin_trgm_ops` may fail even after `CREATE EXTENSION pg_trgm SCHEMA extensions`).
 - Model service dependencies are also declared in `apps/model_service/requirements.txt` (separate from `pyproject.toml` / `uv.lock`).
 - Model service runtime imports `apps/shared` settings/fastapi_app/image_validator/database, so its dependency set spans FastAPI/Pydantic settings, dotenv + GCP Secret Manager, asyncpg/pgvector, Sentry, and Pillow/numpy/torch/torchvision.
+- Sentry initialization is gated in `apps/shared/sentry_config.py` to `ENVIRONMENT=production` only; deploy scripts map `DEPLOY_ENVIRONMENT` to canonical `APP_ENVIRONMENT` and pass it to Cloud Run as `ENVIRONMENT`, and startup logs include `service`, `environment`, and `sentry_enabled`.
 - README documents the pipeline flow (ingestion -> model_service -> enrichment -> frontend) and that the frontend pairs a FastAPI JSON API with a SolidJS SPA.
 - SPA search endpoint is `POST /api/events/search` (`apps/frontend/api/event_routes.py`) and uses hybrid Postgres search: language-agnostic FTS on `posters.search_tsv_simple_unaccent` (config `TEXT_SEARCH_CONFIG` in `apps/frontend/constants.py`) plus `pg_trgm` trigram fallback for forgiving prefix/typo matching (SQL in `apps/frontend/repositories/event_query_repository.py`).
 - Search intent extraction uses a language-agnostic `SearchPlan` derived from DB dictionaries (cities/venues/event_type/genres): see `apps/frontend/services/search_dictionary_service.py` + `apps/frontend/services/search_plan_service.py` (wired in `apps/frontend/database.py:search_events`).
 - SPA search endpoint also accepts structured quick filters: `time_intent` (`today|weekend`) + `timezone` (IANA) and an optional `city` filter (wired in `apps/frontend/database.py:search_events`).
+- Non-Astro SEO routes live in `apps/frontend/api/seo_routes.py`: event URLs (`/events/{city_slug}/e/{event_slug}/`, `/events/e/{event_slug}/`) now return the primary frontend shell (`dist/index.html`) with injected canonical/OG/Twitter/JSON-LD tags, while SPA routing handles the visual render; robots/sitemap/indexnow endpoints remain there. Canonical URL builders are in `apps/frontend/services/seo_url_service.py` and metadata/JSON-LD builders are in `apps/frontend/services/seo_metadata_service.py`.
+- Canonical path generation from `search_blob` is centralized in `apps/frontend/services/seo_url_service.py:build_event_path_from_search_blob` and reused by both `apps/frontend/api/seo_routes.py` sitemap entries and `apps/frontend/api/edit_routes.py` IndexNow publish notifications.
+- Slug-based event lookup fallback logic is centralized in `apps/frontend/services/seo_event_lookup_service.py:load_event_detail_by_slug` and reused by both `apps/frontend/api/seo_routes.py` and `apps/frontend/api/seo_data_routes.py`.
+- `get_city_slug_from_event_detail` in `apps/frontend/services/seo_url_service.py` now normalizes location-derived city candidates by preferring the penultimate segment for address-like strings and stripping leading postal-code tokens (e.g. `3511 BD Utrecht` -> `utrecht`) before canonical path generation.
+- Frontend event path builders in `apps/frontend/src/utils/eventSlug.ts` apply the same postal-prefix city normalization (`normalizeLocationCityCandidate`) so client-generated share URLs match backend canonical paths.
+- `openEventHash` in `apps/frontend/src/utils/eventSlug.ts` must not fall back to the current page city when `event.venue_city` is missing; no-city events should open under `/events/e/{slug}/` to match canonical backend routes.
+- HTTPS LB now routes `/events/*` to the primary `frontend` service; no separate SEO Cloud Run service is deployed in release scripts/Terraform.
+- SolidStart SSR event runtime code lives in `apps/seo_site`; routes use `resolveCanonicalRedirectPath` in `apps/seo_site/src/lib/seoApi.ts` and throw router `redirect(..., 308)` from `apps/seo_site/src/routes/events/[citySlug]/e/[eventSlug].tsx` and `apps/seo_site/src/routes/events/e/[eventSlug].tsx` to enforce canonical event paths.
+- Publish-time IndexNow notifications are triggered from `apps/frontend/api/edit_routes.py` after successful Pulse Script publish, via `apps/frontend/services/indexnow_service.py` (enabled only when `INDEXNOW_KEY` is configured).
+- Terraform supports frontend optional secrets via `frontend_optional_secret_names` (`infra/stacks/local_pulse/variables.tf`, passed through env stacks); add `INDEXNOW_KEY` there to inject it into Cloud Run frontend without making it globally required.
+- SEO event HTML escapes JSON-LD before embedding in `<script type="application/ld+json">` (`_escape_json_ld_for_script_tag` in `apps/frontend/api/seo_routes.py`) to prevent `</script>` breakout; preserve this when changing metadata rendering.
+- `Database.get_event_by_slug` (`apps/frontend/database.py`) includes a no-city compatibility fallback for legacy `city-title--<uuid>` slugs so old share links resolve and then canonical SEO routes can redirect to modern paths.
+- `useUploadModalState` (`apps/frontend/src/components/UploadModal/useUploadModalState.ts`) must not call `closeEventHash()` on initial mount when `open=false`; guard hash-closing behind an actual modal open->close transition to preserve deep-linked `/events/...` URLs.
+- `useEventExpansion` supports an `onPathChangeWithoutPopstate` callback for close flows where `closeEventHash()` uses `pushState` (direct-linked event pages without `lpEvent` history state), so consumers like `Landing` can resync URL-derived state (e.g., `cityContextSlug`) immediately.
 - SPA search UX lives in `apps/frontend/src/pages/Landing.tsx` + `apps/frontend/src/pages/landing/useLandingSearch.ts`; results-page search bar is `apps/frontend/src/components/SearchResultsSearchBar.tsx` and quick-filter chips are `apps/frontend/src/components/SearchIntentChips.tsx` (styles in `apps/frontend/src/styles/design-system/components/_search-intent-chips.css`). `SearchModal` is `apps/frontend/src/components/SearchModal.tsx` (styles in `apps/frontend/src/styles/design-system/components/_search-modal.css`).
+- Landing source-event selection is centralized in `apps/frontend/src/pages/landing/sourceEvents.ts`; when search is active and `searchCity` is explicitly selected, city-context filtering is skipped to avoid double-filtering search results.
 - Pulse Script embeds (Spotify/SoundCloud) are rendered as deferred placeholders and activated on visibility/click in `apps/frontend/src/components/PulseScriptRenderer.tsx`; Spotify auto-activation is capped to 1 iframe per renderer to avoid multiple slow third-party loads competing during expansion.
 - Supabase search indexes include stored tsvectors generated from `search_blob->>'full_text'` (`posters.search_tsv` (english), `posters.search_tsv_simple` (simple), and `posters.search_tsv_simple_unaccent` (simple+unaccent)) plus GIN indexes. Typo tolerance uses `pg_trgm` trigram indexes on title/city/venue (both raw and unaccented) (`supabase/migrations/20260105143000_add_search_tsvector_and_indexes.sql`, `supabase/migrations/20260208200000_add_search_simple_and_trgm.sql`, `supabase/migrations/20260208203500_add_unaccent_search.sql`).
 - Poster grid pagination is implemented in `apps/frontend/src/components/PosterGrid.tsx`: it paginates only when results would require a 4th row (rows-per-page defaults to 3, computed as `columns * rows`), with a dev-only `?debugPosterRows=<n>` override to force fewer rows for local visual QA.
@@ -190,6 +211,7 @@ Key behaviors:
 
 - Frontend app lives in `apps/frontend`; run Vitest via `cd apps/frontend && bun run test:coverage`.
 - If the SPA seems “stuck” on old code during local dev, check for a stale service worker/cache; dev bootstrap best-effort unregisters SW + clears Cache Storage in `apps/frontend/src/index.tsx`.
+- Playwright visual regression specs live in `tests/visual/` (config: `playwright.config.ts`); run targeted checks like `bunx playwright test tests/visual/mobile-carousel.spec.ts`.
 
 ## Repo-wide tests
 
@@ -206,12 +228,14 @@ Key behaviors:
 
 - Deploy docs: `infra/README.md` and `infra/docs/`.
 - Terraform: `./infra/scripts/tf.sh <prod|staging> init|plan|apply`.
+- Terraform imports: `./infra/scripts/tf.sh <prod|staging> import <resource-address> <id>`.
 - `infra/scripts/tf.sh` prefers OpenTofu (`tofu`) when available; otherwise uses `terraform` (or Dockerized Terraform if neither is installed).
-- Release (canonical): `./infra/scripts/release.sh --environment <prod|staging>`.
-- Staging release (default, shared prod DB): `./infra/scripts/staging_release.sh --image-tag "$(git rev-parse --short HEAD)"`.
-- Optional: preview-branch staging (isolated Supabase branch): `./infra/scripts/staging_preview_release.sh --image-tag "$(git rev-parse --short HEAD)"` (details in `infra/docs/release.md`).
-- Promote to prod (staging suspended by default): `./infra/scripts/promote_preview_release.sh` (pass `--keep-staging-running` to keep staging up).
-- Suspend staging services (keep LB/static IP for stable DNS): `./infra/scripts/staging_suspend.sh`.
+- Release (canonical): `./infra/scripts/release.sh staging`, `./infra/scripts/release.sh promote`, `./infra/scripts/release.sh suspend-staging`.
+- Staging DNS is currently external (Porkbun NS); `staging.localpulse.nl` A-record must match the active staging HTTPS forwarding-rule IP (`lp-staging-https-fr`) or managed cert provisioning will fail.
+- Staging release flow: `./infra/scripts/release.sh staging --image-tag "$(git rev-parse --short HEAD)"`.
+- If an LB backend service is being removed from `google_compute_url_map` path rules (for example Astro teardown), do a one-time targeted apply for the URL map first, then run a full apply; this avoids GCP `resourceInUseByAnotherResource` errors while the backend is still referenced.
+- Promote flow: `./infra/scripts/release.sh promote`.
+- Staging suspension: `./infra/scripts/release.sh suspend-staging`.
 - Runtime config discovery (bootstrap tfvars): `./infra/scripts/export_runtime_config.sh --environment <env>`.
 - Per-service deploy scripts: `infra/deploy/scripts/*.sh` (targeted deploys/hotfixes).
 
@@ -330,6 +354,8 @@ Key behaviors:
 - Deterministic `apply_prepared_bundle` revalidates `search_blob`, runs duplicate checks only when `publish=True`, writes posters/events/vision/entities/compilation in one transaction, and registers event types after commit (`apps/agent/pipeline/prepared_bundle.py`).
 - Entity enrichment runs concurrently across entities using `ENTITY_ENRICHMENT_CONCURRENCY_LIMIT` (`apps/pipeline/enrichment/services/entity_enrichment_runner.py`); provider calls are still bounded by per-provider semaphores.
 - Deterministic Stage 0 orchestration has been removed; `/api/agentic/prepare` and `/api/agentic/ingest` use `run_pi_agent()` for inputs.
+- `scripts/local/start.sh` serves SPA dev at `http://localhost:3000` and frontend API/SEO SSR at `http://localhost:8000`; local SEO migration checks should validate both surfaces.
+- Astro migration execution is now tracked as a single staging-first task in Linear (`MAK-179`), with full staging implementation + validation before production promote (no phased production canary split).
 
 ## Admin analytics auth
 

@@ -23,6 +23,7 @@ module "local_pulse" {
   service_images                 = var.service_images
   secret_versions                = var.secret_versions
   admin_optional_secret_names    = var.admin_optional_secret_names
+  frontend_optional_secret_names = var.frontend_optional_secret_names
   enrichment_vision_secret_name  = var.enrichment_vision_secret_name
   gcs_bucket_name                = var.gcs_bucket_name
   supabase_storage_bucket        = var.supabase_storage_bucket
