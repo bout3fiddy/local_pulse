@@ -11,10 +11,18 @@ export interface CityContextOption {
   count: number;
 }
 
+function safeDecodeURIComponent(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return '';
+  }
+}
+
 export function getCitySlugFromPath(pathname: string): string | null {
   const match = CITY_PATH_REGEX.exec(pathname) ?? EVENT_PATH_WITH_CITY_REGEX.exec(pathname);
   if (!match?.[1]) return null;
-  const decoded = decodeURIComponent(match[1]);
+  const decoded = safeDecodeURIComponent(match[1]);
   const slug = createSlug(decoded);
   return slug || null;
 }

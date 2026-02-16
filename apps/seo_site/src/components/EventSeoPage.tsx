@@ -14,6 +14,17 @@ function normalizedText(value: string | null | undefined, fallback: string): str
   return trimmed || fallback;
 }
 
+export function resolveVenueAddressLine(venueAddress: string, venueName: string): string | null {
+  const normalizedAddress = venueAddress.trim();
+  if (!normalizedAddress) {
+    return null;
+  }
+  if (normalizedAddress === venueName.trim()) {
+    return null;
+  }
+  return normalizedAddress;
+}
+
 function escapeJsonLdForScriptTag(value: string): string {
   return value
     .replace(/</g, "\\u003c")
@@ -72,6 +83,7 @@ export default function EventSeoPage(props: EventSeoPageProps) {
   );
   const performers = createMemo(() => (metadata().performers || event().performers || []).filter(Boolean));
   const eventDateTime = createMemo(() => metadata().event_datetime_display || "");
+  const venueAddressLine = createMemo(() => resolveVenueAddressLine(venueAddress(), venueName()));
 
   return (
     <>
@@ -135,7 +147,7 @@ export default function EventSeoPage(props: EventSeoPageProps) {
                 </p>
               )}
             </Show>
-            <Show when={venueAddress() && venueAddress() !== venueName()}>
+            <Show when={venueAddressLine()}>
               {(value) => <p class="seo-meta">{value()}</p>}
             </Show>
             <div class="seo-actions">
