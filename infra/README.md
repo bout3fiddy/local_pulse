@@ -170,7 +170,8 @@ For this repo, treat release as a two-step flow:
 - deploy the same image tag to prod (`--no-traffic --promote-latest`),
 - always run production Terraform apply as part of promotion (no prod Terraform skip mode),
 - reuse the same image tag (no rebuild) for prod,
-- suspend staging Cloud Run services by default (keeps LB/static IP; pass `--keep-staging-running` to keep staging up),
+- suspend staging Cloud Run services after successful promotion and remove staging LB forwarding rules (keeps reserved staging static IP for next release),
+- prune Artifact Registry versions after release (keeps latest image per package by default),
 - remove generated staging override artifacts.
 
 ## Notes

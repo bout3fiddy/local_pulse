@@ -11,6 +11,7 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import FileResponse, Response
@@ -133,6 +134,9 @@ FRONTEND_SERVICE_WORKER_FILENAME = "sw.js"
 
 # Initialize FastAPI app
 app = FastAPI(title=settings.app_name, description="Event discovery platform", version="1.0.0")
+
+# Add gzip first so compression wraps dynamic JSON/HTML responses.
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 # Add security headers middleware (must be added before routes)
 app.add_middleware(SecurityHeadersMiddleware)

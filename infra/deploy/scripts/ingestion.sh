@@ -22,6 +22,10 @@ MODEL_SERVICE_URL_TRANSITION=""
 if [ "${CLOUD_RUN_NO_TRAFFIC:-0}" = "1" ]; then
   DEPLOY_TRAFFIC_FLAGS+=(--no-traffic)
 fi
+CPU_THROTTLING_FLAG="--cpu-throttling"
+if [ "${INGESTION_CPU_THROTTLING:-1}" = "0" ]; then
+  CPU_THROTTLING_FLAG="--no-cpu-throttling"
+fi
 
 echo "Building and deploying Ingestion API..."
 
@@ -86,11 +90,13 @@ if [ "${MODEL_SERVICE_URL_TRANSITION}" = "secret_to_env" ]; then
   gcloud run services update "${SERVICE_NAME}" \
     --region "${REGION}" \
     --project "${PROJECT_ID}" \
+    --image "${IMAGE_NAME}" \
     --remove-secrets MODEL_SERVICE_URL >/dev/null
 elif [ "${MODEL_SERVICE_URL_TRANSITION}" = "env_to_secret" ]; then
   gcloud run services update "${SERVICE_NAME}" \
     --region "${REGION}" \
     --project "${PROJECT_ID}" \
+    --image "${IMAGE_NAME}" \
     --remove-env-vars MODEL_SERVICE_URL >/dev/null
 fi
 
@@ -104,10 +110,12 @@ gcloud run deploy ${SERVICE_NAME} \
   --set-env-vars="${INGESTION_ENV_VARS}" \
   --memory 512Mi \
   --cpu 1 \
+  --concurrency "${INGESTION_CONCURRENCY}" \
   --timeout 300 \
-  --min-instances 0 \
-  --max-instances 10 \
+  --min-instances "${INGESTION_MIN_INSTANCES}" \
+  --max-instances "${INGESTION_MAX_INSTANCES}" \
   --cpu-boost \
+  "${CPU_THROTTLING_FLAG}" \
   "${DEPLOY_TRAFFIC_FLAGS[@]}" \
   --project=${PROJECT_ID}
 

@@ -13,6 +13,7 @@ Services (csv):
 Options:
   --project <id>   GCP project id (default: gcloud config project)
   --region <r>     Artifact Registry region (default: gcloud run/region)
+  --base-input-hash <hash>  Optional short hash used to tag base image variants
   --service-account <email>  Service account to run the build as (default: $CLOUDBUILD_SERVICE_ACCOUNT)
   -h, --help       Show help
 EOF
@@ -23,6 +24,7 @@ SERVICES=""
 PROJECT_ID="${PROJECT_ID:-}"
 REGION="${REGION:-}"
 SERVICE_ACCOUNT="${CLOUDBUILD_SERVICE_ACCOUNT:-}"
+BASE_INPUT_HASH="${BASE_INPUT_HASH:-manual}"
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -44,6 +46,10 @@ while [ $# -gt 0 ]; do
       ;;
     --service-account)
       SERVICE_ACCOUNT="$2"
+      shift 2
+      ;;
+    --base-input-hash)
+      BASE_INPUT_HASH="$2"
       shift 2
       ;;
     -h|--help)
@@ -101,7 +107,7 @@ echo "Cloud Build: building services [${SERVICES}] with tag [${IMAGE_TAG}] (proj
 # (our _SERVICES csv), use gcloud's "alternate delimiter" escaping:
 #   ^<DELIM>^<key>=<value><DELIM><key>=<value>
 # Here we choose ':' as the delimiter so commas can appear inside values.
-SUBS="^:^_PROJECT_ID=${PROJECT_ID}:_REGION=${REGION}:_IMAGE_TAG=${IMAGE_TAG}:_SERVICES=${SERVICES}"
+SUBS="^:^_PROJECT_ID=${PROJECT_ID}:_REGION=${REGION}:_IMAGE_TAG=${IMAGE_TAG}:_SERVICES=${SERVICES}:_BASE_INPUT_HASH=${BASE_INPUT_HASH}"
 
 gcloud builds submit "${ROOT_DIR}" \
   --project "${PROJECT_ID}" \

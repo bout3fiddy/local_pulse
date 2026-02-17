@@ -14,7 +14,8 @@ export REGION="${REGION:-europe-west1}"
 # =============================================================================
 # Container Registry
 # =============================================================================
-export REGISTRY="${REGISTRY:-europe-west1-docker.pkg.dev/${PROJECT_ID}/localpulse}"
+export AR_REPO="${AR_REPO:-localpulse}"
+export REGISTRY="${REGISTRY:-${REGION}-docker.pkg.dev/${PROJECT_ID}/${AR_REPO}}"
 export BASE_IMAGE="${REGISTRY}/base:python-3.14"
 
 # =============================================================================
@@ -114,6 +115,41 @@ runtime_environment_label() {
     esac
 }
 export APP_ENVIRONMENT="${APP_ENVIRONMENT:-$(runtime_environment_label)}"
+
+# =============================================================================
+# Cloud Run runtime defaults (deploy-script source of truth)
+# =============================================================================
+if [ -z "${FRONTEND_MIN_INSTANCES:-}" ]; then
+    if [ "${DEPLOY_ENVIRONMENT:-}" = "staging" ]; then
+        export FRONTEND_MIN_INSTANCES="0"
+    else
+        export FRONTEND_MIN_INSTANCES="1"
+    fi
+fi
+export FRONTEND_MAX_INSTANCES="${FRONTEND_MAX_INSTANCES:-10}"
+export FRONTEND_CONCURRENCY="${FRONTEND_CONCURRENCY:-80}"
+
+export INGESTION_MIN_INSTANCES="${INGESTION_MIN_INSTANCES:-0}"
+export INGESTION_MAX_INSTANCES="${INGESTION_MAX_INSTANCES:-10}"
+export INGESTION_CONCURRENCY="${INGESTION_CONCURRENCY:-80}"
+
+export ENRICHMENT_MIN_INSTANCES="${ENRICHMENT_MIN_INSTANCES:-0}"
+export ENRICHMENT_MAX_INSTANCES="${ENRICHMENT_MAX_INSTANCES:-1}"
+export ENRICHMENT_CONCURRENCY="${ENRICHMENT_CONCURRENCY:-1}"
+
+export MODEL_MIN_INSTANCES="${MODEL_MIN_INSTANCES:-0}"
+export MODEL_MAX_INSTANCES="${MODEL_MAX_INSTANCES:-5}"
+export MODEL_CONCURRENCY="${MODEL_CONCURRENCY:-80}"
+
+export ADMIN_MIN_INSTANCES="${ADMIN_MIN_INSTANCES:-0}"
+export ADMIN_MAX_INSTANCES="${ADMIN_MAX_INSTANCES:-5}"
+export ADMIN_CONCURRENCY="${ADMIN_CONCURRENCY:-50}"
+
+export FRONTEND_CPU_THROTTLING="${FRONTEND_CPU_THROTTLING:-1}"
+export INGESTION_CPU_THROTTLING="${INGESTION_CPU_THROTTLING:-1}"
+export ENRICHMENT_CPU_THROTTLING="${ENRICHMENT_CPU_THROTTLING:-1}"
+export MODEL_CPU_THROTTLING="${MODEL_CPU_THROTTLING:-1}"
+export ADMIN_CPU_THROTTLING="${ADMIN_CPU_THROTTLING:-1}"
 
 # =============================================================================
 # Secret versioning
@@ -251,7 +287,6 @@ cleanup_docker() {
 ensure_artifact_cleanup_policy() {
     local repo_name
     local location
-    local policies
 
     repo_name="${AR_REPO:-localpulse}"
     location="${LOCATION:-${REGION}}"
@@ -263,15 +298,6 @@ ensure_artifact_cleanup_policy() {
         return 0
     fi
 
-    policies=$(gcloud artifacts repositories list-cleanup-policies "$repo_name" \
-        --project="$PROJECT_ID" \
-        --location="$location" \
-        --format="value(name)" 2>/dev/null || true)
-
-    if [ -z "$policies" ]; then
-        echo "Setting Artifact Registry cleanup policy for ${repo_name}..."
-        DRY_RUN=0 AR_REPO="$repo_name" LOCATION="$location" "${DEPLOY_CONFIG_DIR}/cleanup-artifacts.sh"
-    else
-        echo "Artifact Registry cleanup policy already set for ${repo_name}."
-    fi
+    echo "Applying Artifact Registry cleanup policy for ${repo_name}..."
+    DRY_RUN=0 AR_REPO="$repo_name" LOCATION="$location" "${DEPLOY_CONFIG_DIR}/cleanup-artifacts.sh"
 }

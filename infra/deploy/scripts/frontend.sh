@@ -22,6 +22,11 @@ if [ "${CLOUD_RUN_NO_TRAFFIC:-0}" = "1" ]; then
   DEPLOY_TRAFFIC_FLAGS+=(--no-traffic)
 fi
 
+CPU_THROTTLING_FLAG="--cpu-throttling"
+if [ "${FRONTEND_CPU_THROTTLING:-1}" = "0" ]; then
+  CPU_THROTTLING_FLAG="--no-cpu-throttling"
+fi
+
 echo "Building and deploying frontend..."
 if [ "${SKIP_BUILD:-0}" != "1" ]; then
   build_args=(
@@ -72,12 +77,13 @@ gcloud run deploy ${SERVICE_NAME} \
   --set-secrets="${FRONTEND_SECRETS}" \
   --memory 512Mi \
   --cpu 1 \
-  --concurrency 80 \
-  --min-instances 1 \
-  --max-instances 10 \
+  --concurrency "${FRONTEND_CONCURRENCY}" \
+  --min-instances "${FRONTEND_MIN_INSTANCES}" \
+  --max-instances "${FRONTEND_MAX_INSTANCES}" \
+  "${CPU_THROTTLING_FLAG}" \
   "${DEPLOY_TRAFFIC_FLAGS[@]}" \
   --project=${PROJECT_ID}
 
-echo "✅ Frontend deployed (min-instances=1)"
+echo "✅ Frontend deployed (concurrency=${FRONTEND_CONCURRENCY}, min=${FRONTEND_MIN_INSTANCES}, max=${FRONTEND_MAX_INSTANCES}, cpu-throttling=${FRONTEND_CPU_THROTTLING})"
 
 echo ""

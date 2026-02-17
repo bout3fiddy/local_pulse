@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+SCRIPT_DIR_RELEASE_CORE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=infra/scripts/lib/runtime-drift.sh
+source "${SCRIPT_DIR_RELEASE_CORE}/runtime-drift.sh"
+
 run_release_core() {
   local SCRIPT_DIR="${SCRIPT_DIR:-}"
   local ROOT_DIR="${ROOT_DIR:-}"
@@ -29,6 +33,10 @@ run_release_core() {
   local PROMOTE_LATEST=0
   local BUILD_CLOUDBUILD=0
   local SKIP_BUILD=0
+  local PRUNE_ARTIFACT_REGISTRY="${PRUNE_ARTIFACT_REGISTRY:-1}"
+  local BASE_REBUILT=0
+  local BASE_REBUILD_REASON="cloudbuild-disabled"
+  local BASE_INPUT_HASH=""
 
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -72,6 +80,10 @@ run_release_core() {
         SKIP_BUILD=1
         shift
         ;;
+      --skip-artifact-prune)
+        PRUNE_ARTIFACT_REGISTRY=0
+        shift
+        ;;
       --skip-terraform)
         SKIP_TERRAFORM=1
         shift
@@ -108,6 +120,7 @@ run_release_core() {
         echo "  --secret-version-default <version>  Default secret version for deploy scripts (default: latest)"
         echo "  --build-cloudbuild        Build selected images via Cloud Build (amd64, parallel) before deploy"
         echo "  --skip-build              Skip docker builds in deploy scripts (deploy existing images only)"
+        echo "  --skip-artifact-prune     Skip post-release Artifact Registry version pruning"
         echo "  --skip-terraform          Skip terraform apply"
         echo "  --skip-deploy             Skip deploy scripts"
         echo "  --skip-preflight          Skip release preflight checks"
@@ -138,6 +151,10 @@ run_release_core() {
   PUBSUB_AUDIENCE_VALUE="$(read_tfvar_string "$TFVARS_FILE" "pubsub_audience")"
   local PUBSUB_PUSH_SERVICE_ACCOUNT_ID
   PUBSUB_PUSH_SERVICE_ACCOUNT_ID="$(read_tfvar_string "$TFVARS_FILE" "pubsub_push_service_account_id")"
+  local ARTIFACT_REPOSITORY_ID
+  ARTIFACT_REPOSITORY_ID="${ARTIFACT_REPOSITORY_ID:-$(read_tfvar_string "$TFVARS_FILE" "artifact_repository_id")}"
+  local FRONTEND_MIN_INSTANCE_COUNT
+  FRONTEND_MIN_INSTANCE_COUNT="$(read_tfvar_number "$TFVARS_FILE" "frontend_min_instance_count")"
 
   if [ -z "${SERVICE_ACCOUNT_PREFIX}" ]; then
     SERVICE_ACCOUNT_PREFIX="$SERVICE_PREFIX"
@@ -147,6 +164,9 @@ run_release_core() {
   fi
   if [ -z "${PUBSUB_PUSH_SERVICE_ACCOUNT_ID}" ]; then
     PUBSUB_PUSH_SERVICE_ACCOUNT_ID="pubsub-push-sa"
+  fi
+  if [ -z "${ARTIFACT_REPOSITORY_ID}" ]; then
+    ARTIFACT_REPOSITORY_ID="localpulse"
   fi
   if [ -z "${PUBSUB_AUDIENCE_VALUE}" ]; then
     PUBSUB_AUDIENCE_VALUE="https://${ENVIRONMENT}.localpulse.pubsub"
@@ -211,9 +231,37 @@ run_release_core() {
   export MODEL_SA="${SERVICE_ACCOUNT_PREFIX}model-service-sa@${PROJECT_ID}.iam.gserviceaccount.com"
   export PUBSUB_PUSH_SA_NAME="${SERVICE_ACCOUNT_PREFIX}${PUBSUB_PUSH_SERVICE_ACCOUNT_ID}"
   export PUBSUB_PUSH_SA_EMAIL="${PUBSUB_PUSH_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
+  export AR_REPO="${ARTIFACT_REPOSITORY_ID}"
   export ENRICHMENT_TOPIC="${ENRICHMENT_TOPIC_NAME}"
   export PUBSUB_AUDIENCE="${PUBSUB_AUDIENCE_VALUE}"
   export STRICT_SERVICE_ACCOUNTS="${STRICT_SERVICE_ACCOUNTS:-1}"
+  if [ -z "${FRONTEND_MIN_INSTANCE_COUNT}" ]; then
+    if [ "${ENVIRONMENT}" = "staging" ]; then
+      FRONTEND_MIN_INSTANCE_COUNT="0"
+    else
+      FRONTEND_MIN_INSTANCE_COUNT="1"
+    fi
+  fi
+  export FRONTEND_MIN_INSTANCES="${FRONTEND_MIN_INSTANCES:-${FRONTEND_MIN_INSTANCE_COUNT}}"
+  export FRONTEND_MAX_INSTANCES="${FRONTEND_MAX_INSTANCES:-10}"
+  export FRONTEND_CONCURRENCY="${FRONTEND_CONCURRENCY:-80}"
+  export FRONTEND_CPU_THROTTLING="${FRONTEND_CPU_THROTTLING:-1}"
+  export INGESTION_MIN_INSTANCES="${INGESTION_MIN_INSTANCES:-0}"
+  export INGESTION_MAX_INSTANCES="${INGESTION_MAX_INSTANCES:-10}"
+  export INGESTION_CONCURRENCY="${INGESTION_CONCURRENCY:-80}"
+  export INGESTION_CPU_THROTTLING="${INGESTION_CPU_THROTTLING:-1}"
+  export ENRICHMENT_MIN_INSTANCES="${ENRICHMENT_MIN_INSTANCES:-0}"
+  export ENRICHMENT_MAX_INSTANCES="${ENRICHMENT_MAX_INSTANCES:-1}"
+  export ENRICHMENT_CONCURRENCY="${ENRICHMENT_CONCURRENCY:-1}"
+  export ENRICHMENT_CPU_THROTTLING="${ENRICHMENT_CPU_THROTTLING:-1}"
+  export MODEL_MIN_INSTANCES="${MODEL_MIN_INSTANCES:-0}"
+  export MODEL_MAX_INSTANCES="${MODEL_MAX_INSTANCES:-5}"
+  export MODEL_CONCURRENCY="${MODEL_CONCURRENCY:-80}"
+  export MODEL_CPU_THROTTLING="${MODEL_CPU_THROTTLING:-1}"
+  export ADMIN_MIN_INSTANCES="${ADMIN_MIN_INSTANCES:-0}"
+  export ADMIN_MAX_INSTANCES="${ADMIN_MAX_INSTANCES:-5}"
+  export ADMIN_CONCURRENCY="${ADMIN_CONCURRENCY:-50}"
+  export ADMIN_CPU_THROTTLING="${ADMIN_CPU_THROTTLING:-1}"
 
   # For staging-style prefixed environments, point ingestion to the environment's
   # model service URL directly so secret version churn does not affect prod.
@@ -269,50 +317,59 @@ run_release_core() {
   echo "  services: ${SERVICES_CSV:-all}"
   echo "  build_cloudbuild: ${BUILD_CLOUDBUILD}"
   echo "  skip_build: ${SKIP_BUILD}"
+  echo "  prune_artifact_registry: ${PRUNE_ARTIFACT_REGISTRY}"
   if [ -n "${MODEL_SERVICE_URL_OVERRIDE:-}" ]; then
     echo "  model_service_url_override: ${MODEL_SERVICE_URL_OVERRIDE}"
   fi
   echo "  admin_enabled: ${ENABLE_ADMIN_ANALYTICS}"
   echo "  skip_admin: ${SKIP_ADMIN}"
+  echo "  frontend_min_instances: ${FRONTEND_MIN_INSTANCES}"
+  echo "  frontend_cpu_throttling: ${FRONTEND_CPU_THROTTLING}"
 
   write_service_image_overrides() {
     local tfvars_dir="${ROOT_DIR}/infra/environments/${ENVIRONMENT}"
     local auto_file="${tfvars_dir}/service_images.auto.tfvars.json"
-    local registry="${REGION}-docker.pkg.dev/${PROJECT_ID}/localpulse"
+    local registry="${REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REPOSITORY_ID}"
+    local include_all=0
+    if [ -z "${SERVICES_CSV}" ]; then
+      include_all=1
+    fi
+    local service_images_json
+    service_images_json="$(
+      jq -n \
+        --arg frontend "${registry}/${FRONTEND_IMAGE_REPO}:${IMAGE_TAG}" \
+        --arg ingestion "${registry}/${INGESTION_IMAGE_REPO}:${IMAGE_TAG}" \
+        --arg enrichment "${registry}/${ENRICHMENT_IMAGE_REPO}:${IMAGE_TAG}" \
+        --arg model "${registry}/${MODEL_IMAGE_REPO}:${IMAGE_TAG}" \
+        --arg admin "${registry}/${ADMIN_ANALYTICS_IMAGE_REPO}:${IMAGE_TAG}" \
+        --argjson include_all "${include_all}" \
+        --argjson do_frontend "${do_frontend}" \
+        --argjson do_ingestion "${do_ingestion}" \
+        --argjson do_enrichment "${do_enrichment}" \
+        --argjson do_model "${do_model}" \
+        --argjson do_admin "${do_admin}" '
+          {}
+          + (if ($include_all == 1 or $do_frontend == 1) then {frontend: $frontend} else {} end)
+          + (if ($include_all == 1 or $do_ingestion == 1) then {ingestion: $ingestion} else {} end)
+          + (if ($include_all == 1 or $do_enrichment == 1) then {enrichment: $enrichment} else {} end)
+          + (if ($include_all == 1 or $do_model == 1) then {model: $model} else {} end)
+          + (if ($include_all == 1 or $do_admin == 1) then {admin: $admin} else {} end)
+        '
+    )"
 
     if [ "${ENVIRONMENT}" = "staging" ]; then
       # Staging shares the Artifact Registry repo with prod; avoid managing it in staging Terraform.
       jq -n \
-        --arg frontend "${registry}/${FRONTEND_IMAGE_REPO}:${IMAGE_TAG}" \
-        --arg ingestion "${registry}/${INGESTION_IMAGE_REPO}:${IMAGE_TAG}" \
-        --arg enrichment "${registry}/${ENRICHMENT_IMAGE_REPO}:${IMAGE_TAG}" \
-        --arg model "${registry}/${MODEL_IMAGE_REPO}:${IMAGE_TAG}" \
-        --arg admin "${registry}/${ADMIN_ANALYTICS_IMAGE_REPO}:${IMAGE_TAG}" \
+        --argjson service_images "${service_images_json}" \
         '{
           enable_artifact_registry: false,
-          service_images: {
-            frontend: $frontend,
-            ingestion: $ingestion,
-            enrichment: $enrichment,
-            model: $model,
-            admin: $admin
-          }
+          service_images: $service_images
         }' > "${auto_file}"
     else
       jq -n \
-        --arg frontend "${registry}/${FRONTEND_IMAGE_REPO}:${IMAGE_TAG}" \
-        --arg ingestion "${registry}/${INGESTION_IMAGE_REPO}:${IMAGE_TAG}" \
-        --arg enrichment "${registry}/${ENRICHMENT_IMAGE_REPO}:${IMAGE_TAG}" \
-        --arg model "${registry}/${MODEL_IMAGE_REPO}:${IMAGE_TAG}" \
-        --arg admin "${registry}/${ADMIN_ANALYTICS_IMAGE_REPO}:${IMAGE_TAG}" \
+        --argjson service_images "${service_images_json}" \
         '{
-          service_images: {
-            frontend: $frontend,
-            ingestion: $ingestion,
-            enrichment: $enrichment,
-            model: $model,
-            admin: $admin
-          }
+          service_images: $service_images
         }' > "${auto_file}"
     fi
   }
@@ -326,31 +383,80 @@ run_release_core() {
     local build_services_csv=""
     if [ "${SKIP_TERRAFORM}" = "0" ]; then
       write_service_image_overrides
-      build_services+=(base frontend ingestion enrichment model)
-      if [ "${SKIP_ADMIN}" = "0" ] && [ "${ENABLE_ADMIN_ANALYTICS}" != "false" ]; then
-        build_services+=(admin)
-      fi
-    else
-      if want_service base; then build_services+=(base); fi
-      if [ "${do_frontend}" = "1" ]; then build_services+=(frontend); fi
-      if [ "${do_ingestion}" = "1" ]; then build_services+=(ingestion); fi
-      if [ "${do_enrichment}" = "1" ]; then build_services+=(enrichment); fi
-      if [ "${do_model}" = "1" ]; then build_services+=(model); fi
-      if [ "${do_admin}" = "1" ]; then build_services+=(admin); fi
     fi
 
+    local include_base=0
+    local explicit_base_requested=0
+    local base_required_by_services=0
+    local base_hash_tag=""
+    local base_hash_ref=""
+    if want_service base; then
+      explicit_base_requested=1
+    fi
+    if [ "${do_frontend}" = "1" ] || [ "${do_ingestion}" = "1" ] || [ "${do_enrichment}" = "1" ] || [ "${do_admin}" = "1" ]; then
+      base_required_by_services=1
+    fi
+
+    if [ "${explicit_base_requested}" = "1" ]; then
+      include_base=1
+      BASE_REBUILT=1
+      BASE_REBUILD_REASON="explicit-base-request"
+    elif [ "${base_required_by_services}" = "1" ]; then
+      BASE_INPUT_HASH="$(bash "${ROOT_DIR}/infra/scripts/compute_base_input_hash.sh" 2>/dev/null || true)"
+      if [ -z "${BASE_INPUT_HASH}" ]; then
+        include_base=1
+        BASE_REBUILT=1
+        BASE_REBUILD_REASON="base-input-hash-unavailable"
+      else
+        base_hash_tag="python-3.14-${BASE_INPUT_HASH}"
+        base_hash_ref="${REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REPOSITORY_ID}/base:${base_hash_tag}"
+        if gcloud artifacts docker images describe "${base_hash_ref}" \
+          --project "${PROJECT_ID}" >/dev/null 2>&1; then
+          include_base=0
+          BASE_REBUILT=0
+          BASE_REBUILD_REASON="base-input-hash-hit:${BASE_INPUT_HASH}"
+        else
+          include_base=1
+          BASE_REBUILT=1
+          BASE_REBUILD_REASON="base-input-hash-miss:${BASE_INPUT_HASH}"
+        fi
+      fi
+    else
+      include_base=0
+      BASE_REBUILT=0
+      BASE_REBUILD_REASON="base-not-required"
+    fi
+
+    if [ "${include_base}" = "1" ]; then build_services+=(base); fi
+    if [ "${do_frontend}" = "1" ]; then build_services+=(frontend); fi
+    if [ "${do_ingestion}" = "1" ]; then build_services+=(ingestion); fi
+    if [ "${do_enrichment}" = "1" ]; then build_services+=(enrichment); fi
+    if [ "${do_model}" = "1" ]; then build_services+=(model); fi
+    if [ "${do_admin}" = "1" ]; then build_services+=(admin); fi
+
     if [ ${#build_services[@]} -eq 0 ]; then
+      BASE_REBUILT=0
+      BASE_REBUILD_REASON="no-selected-services"
       echo "No services selected for Cloud Build; skipping image build."
     else
       build_services_csv="$(IFS=,; echo "${build_services[*]}")"
+      if [ -z "${BASE_INPUT_HASH}" ]; then
+        BASE_INPUT_HASH="manual"
+      fi
+      echo "  base_rebuilt: ${BASE_REBUILT}"
+      echo "  base_reason: ${BASE_REBUILD_REASON}"
+      echo "  base_input_hash: ${BASE_INPUT_HASH}"
       "${ROOT_DIR}/infra/scripts/cloudbuild_build.sh" \
         --image-tag "${IMAGE_TAG}" \
         --services "${build_services_csv}" \
         --project "${PROJECT_ID}" \
-        --region "${REGION}"
+        --region "${REGION}" \
+        --base-input-hash "${BASE_INPUT_HASH}"
     fi
   elif [ "${SKIP_BUILD}" = "1" ]; then
     export SKIP_BUILD=1
+    BASE_REBUILT=0
+    BASE_REBUILD_REASON="build-skipped"
   fi
 
   if [ "$SKIP_TERRAFORM" = "0" ]; then
@@ -428,6 +534,38 @@ run_release_core() {
       wait "$pid"
     done
   fi
+
+  if [ "$SKIP_DEPLOY" = "0" ]; then
+    echo ""
+    echo "Running runtime drift check..."
+    if ! run_runtime_drift_check \
+      --project "${PROJECT_ID}" \
+      --region "${REGION}" \
+      --check "${do_frontend}:${FRONTEND_SERVICE}:1:512Mi:${FRONTEND_CONCURRENCY}:${FRONTEND_MIN_INSTANCES}:${FRONTEND_MAX_INSTANCES}:${FRONTEND_CPU_THROTTLING}:false:300" \
+      --check "${do_ingestion}:${INGESTION_SERVICE}:1:512Mi:${INGESTION_CONCURRENCY}:${INGESTION_MIN_INSTANCES}:${INGESTION_MAX_INSTANCES}:${INGESTION_CPU_THROTTLING}:true:300" \
+      --check "${do_enrichment}:${ENRICHMENT_SERVICE}:2:4Gi:${ENRICHMENT_CONCURRENCY}:${ENRICHMENT_MIN_INSTANCES}:${ENRICHMENT_MAX_INSTANCES}:${ENRICHMENT_CPU_THROTTLING}:false:3600" \
+      --check "${do_model}:${MODEL_SERVICE}:2:2Gi:${MODEL_CONCURRENCY}:${MODEL_MIN_INSTANCES}:${MODEL_MAX_INSTANCES}:${MODEL_CPU_THROTTLING}:true:60" \
+      --check "${do_admin}:${ADMIN_ANALYTICS_SERVICE}:1:512Mi:${ADMIN_CONCURRENCY}:${ADMIN_MIN_INSTANCES}:${ADMIN_MAX_INSTANCES}:${ADMIN_CPU_THROTTLING}:false:300"; then
+      echo "Warning: Runtime drift check detected differences (non-fatal); investigate manually." >&2
+    fi
+  fi
+
+  if [ "${PRUNE_ARTIFACT_REGISTRY}" = "1" ]; then
+    local prune_keep_count="${PRUNE_ARTIFACT_KEEP_COUNT:-10}"
+    echo ""
+    echo "Pruning Artifact Registry versions (repo=${ARTIFACT_REPOSITORY_ID}, keep-count=${prune_keep_count})..."
+    if ! "${ROOT_DIR}/infra/scripts/prune_artifact_registry.sh" \
+      --project "${PROJECT_ID}" \
+      --location "${REGION}" \
+      --repo "${ARTIFACT_REPOSITORY_ID}" \
+      --keep-count "${prune_keep_count}"; then
+      echo "Warning: Artifact Registry prune failed (non-fatal); release itself succeeded." >&2
+    fi
+  fi
+
+  export RELEASE_BASE_REBUILT="${BASE_REBUILT}"
+  export RELEASE_BASE_REBUILD_REASON="${BASE_REBUILD_REASON}"
+  export RELEASE_BASE_INPUT_HASH="${BASE_INPUT_HASH}"
 
   echo ""
   echo "Release flow completed."

@@ -33,3 +33,9 @@ variable "ingestion_path_pattern" {
   type        = string
   default     = "/ingestion/*"
 }
+
+variable "enable_http_redirect" {
+  description = "Create an HTTP (port 80) forwarding rule that redirects to HTTPS."
+  type        = bool
+  default     = true
+}

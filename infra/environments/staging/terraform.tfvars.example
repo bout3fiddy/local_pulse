@@ -16,10 +16,12 @@ domain_names = [
   "staging.localpulse.nl",
 ]
 site_url = "https://staging.localpulse.nl"
+enable_http_redirect = false
 
 enable_admin_analytics      = false
 enable_admin_domain_mapping = false
 admin_domain                = null
+frontend_min_instance_count = 0
 cloud_run_deletion_protection = false
 
 enrichment_topic_name        = "staging-poster-enrichment"
