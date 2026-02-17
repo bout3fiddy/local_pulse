@@ -113,6 +113,10 @@ run_promote() {
     echo "Missing infra/environments/prod/terraform.tfvars. Promotion requires production Terraform apply."
     return 1
   fi
+  if [ ! -f "${ROOT_DIR}/infra/environments/staging/terraform.tfvars" ]; then
+    echo "Missing infra/environments/staging/terraform.tfvars. Cannot safely resolve staging targets for suspension."
+    return 1
+  fi
 
   if [ -z "${PROD_PROJECT_ID}" ]; then
     PROD_PROJECT_ID="$(read_tfvar_string "${ROOT_DIR}/infra/environments/prod/terraform.tfvars" "project_id")"
