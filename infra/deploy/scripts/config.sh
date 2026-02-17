@@ -14,7 +14,8 @@ export REGION="${REGION:-europe-west1}"
 # =============================================================================
 # Container Registry
 # =============================================================================
-export REGISTRY="${REGISTRY:-europe-west1-docker.pkg.dev/${PROJECT_ID}/localpulse}"
+export AR_REPO="${AR_REPO:-localpulse}"
+export REGISTRY="${REGISTRY:-${REGION}-docker.pkg.dev/${PROJECT_ID}/${AR_REPO}}"
 export BASE_IMAGE="${REGISTRY}/base:python-3.14"
 
 # =============================================================================
@@ -126,6 +127,9 @@ if [ -z "${FRONTEND_MIN_INSTANCES:-}" ]; then
     fi
 fi
 export FRONTEND_CPU_THROTTLING="${FRONTEND_CPU_THROTTLING:-1}"
+export INGESTION_CPU_THROTTLING="${INGESTION_CPU_THROTTLING:-1}"
+export ENRICHMENT_CPU_THROTTLING="${ENRICHMENT_CPU_THROTTLING:-1}"
+export MODEL_CPU_THROTTLING="${MODEL_CPU_THROTTLING:-1}"
 
 # =============================================================================
 # Secret versioning

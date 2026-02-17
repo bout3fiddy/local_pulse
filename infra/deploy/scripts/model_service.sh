@@ -20,6 +20,10 @@ DEPLOY_TRAFFIC_FLAGS=()
 if [ "${CLOUD_RUN_NO_TRAFFIC:-0}" = "1" ]; then
   DEPLOY_TRAFFIC_FLAGS+=(--no-traffic)
 fi
+CPU_THROTTLING_FLAG="--cpu-throttling"
+if [ "${MODEL_CPU_THROTTLING:-1}" = "0" ]; then
+  CPU_THROTTLING_FLAG="--no-cpu-throttling"
+fi
 
 echo "Building and deploying Model Service..."
 if [ "${MODEL_BUILD_REGISTRY_CACHE}" = "1" ]; then
@@ -75,6 +79,7 @@ gcloud run deploy ${SERVICE_NAME} \
   --min-instances 0 \
   --max-instances 5 \
   --cpu-boost \
+  "${CPU_THROTTLING_FLAG}" \
   "${DEPLOY_TRAFFIC_FLAGS[@]}" \
   --project=${PROJECT_ID}
 

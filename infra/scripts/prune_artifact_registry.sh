@@ -4,7 +4,7 @@ set -euo pipefail
 PROJECT_ID="${PROJECT_ID:-}"
 LOCATION="${LOCATION:-}"
 REPO_NAME="${AR_REPO:-localpulse}"
-KEEP_COUNT="${KEEP_COUNT:-1}"
+KEEP_COUNT="${KEEP_COUNT:-10}"
 DRY_RUN="${DRY_RUN:-0}"
 PROTECTED_TAG_PREFIXES="${PROTECTED_TAG_PREFIXES:-buildcache,python-}"
 PROTECT_ACTIVE_CLOUD_RUN="${PROTECT_ACTIVE_CLOUD_RUN:-1}"
@@ -17,7 +17,7 @@ Options:
   --project <id>      GCP project (default: active gcloud project)
   --location <region> Artifact Registry location (default: gcloud run/region)
   --repo <name>       Artifact Registry repository (default: localpulse)
-  --keep-count <n>    Versions to keep per package (default: 1)
+  --keep-count <n>    Versions to keep per package (default: 10)
   --dry-run           Print deletions without deleting
   --protected-tags <csv> Comma-separated tag prefixes to never delete
   --no-protect-active-cloud-run Disable automatic protection for tags used by active Cloud Run services

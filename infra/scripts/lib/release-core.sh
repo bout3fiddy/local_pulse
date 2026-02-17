@@ -144,6 +144,8 @@ run_release_core() {
   PUBSUB_AUDIENCE_VALUE="$(read_tfvar_string "$TFVARS_FILE" "pubsub_audience")"
   local PUBSUB_PUSH_SERVICE_ACCOUNT_ID
   PUBSUB_PUSH_SERVICE_ACCOUNT_ID="$(read_tfvar_string "$TFVARS_FILE" "pubsub_push_service_account_id")"
+  local ARTIFACT_REPOSITORY_ID
+  ARTIFACT_REPOSITORY_ID="${ARTIFACT_REPOSITORY_ID:-$(read_tfvar_string "$TFVARS_FILE" "artifact_repository_id")}"
   local FRONTEND_MIN_INSTANCE_COUNT
   FRONTEND_MIN_INSTANCE_COUNT="$(read_tfvar_number "$TFVARS_FILE" "frontend_min_instance_count")"
 
@@ -155,6 +157,9 @@ run_release_core() {
   fi
   if [ -z "${PUBSUB_PUSH_SERVICE_ACCOUNT_ID}" ]; then
     PUBSUB_PUSH_SERVICE_ACCOUNT_ID="pubsub-push-sa"
+  fi
+  if [ -z "${ARTIFACT_REPOSITORY_ID}" ]; then
+    ARTIFACT_REPOSITORY_ID="localpulse"
   fi
   if [ -z "${PUBSUB_AUDIENCE_VALUE}" ]; then
     PUBSUB_AUDIENCE_VALUE="https://${ENVIRONMENT}.localpulse.pubsub"
@@ -219,6 +224,7 @@ run_release_core() {
   export MODEL_SA="${SERVICE_ACCOUNT_PREFIX}model-service-sa@${PROJECT_ID}.iam.gserviceaccount.com"
   export PUBSUB_PUSH_SA_NAME="${SERVICE_ACCOUNT_PREFIX}${PUBSUB_PUSH_SERVICE_ACCOUNT_ID}"
   export PUBSUB_PUSH_SA_EMAIL="${PUBSUB_PUSH_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
+  export AR_REPO="${ARTIFACT_REPOSITORY_ID}"
   export ENRICHMENT_TOPIC="${ENRICHMENT_TOPIC_NAME}"
   export PUBSUB_AUDIENCE="${PUBSUB_AUDIENCE_VALUE}"
   export STRICT_SERVICE_ACCOUNTS="${STRICT_SERVICE_ACCOUNTS:-1}"
@@ -298,7 +304,7 @@ run_release_core() {
   write_service_image_overrides() {
     local tfvars_dir="${ROOT_DIR}/infra/environments/${ENVIRONMENT}"
     local auto_file="${tfvars_dir}/service_images.auto.tfvars.json"
-    local registry="${REGION}-docker.pkg.dev/${PROJECT_ID}/localpulse"
+    local registry="${REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REPOSITORY_ID}"
     local include_all=0
     if [ -z "${SERVICES_CSV}" ]; then
       include_all=1
@@ -473,13 +479,14 @@ run_release_core() {
   fi
 
   if [ "${PRUNE_ARTIFACT_REGISTRY}" = "1" ]; then
+    local prune_keep_count="${PRUNE_ARTIFACT_KEEP_COUNT:-10}"
     echo ""
-    echo "Pruning Artifact Registry versions (keep latest per package)..."
+    echo "Pruning Artifact Registry versions (repo=${ARTIFACT_REPOSITORY_ID}, keep-count=${prune_keep_count})..."
     "${ROOT_DIR}/infra/scripts/prune_artifact_registry.sh" \
       --project "${PROJECT_ID}" \
       --location "${REGION}" \
-      --repo "localpulse" \
-      --keep-count 1
+      --repo "${ARTIFACT_REPOSITORY_ID}" \
+      --keep-count "${prune_keep_count}"
   fi
 
   echo ""

@@ -8,14 +8,14 @@ REPO_NAME="${AR_REPO:-localpulse}"
 LOCATION="${LOCATION:-${REGION}}"
 DRY_RUN="${DRY_RUN:-0}"
 KEEP_RELEASE_TAGS="${KEEP_RELEASE_TAGS:-1}"
-KEEP_MOST_RECENT_COUNT="${KEEP_MOST_RECENT_COUNT:-1}"
+KEEP_MOST_RECENT_COUNT="${KEEP_MOST_RECENT_COUNT:-10}"
 OLDER_THAN="${OLDER_THAN:-3600s}"
 TAG_PREFIXES_JSON=${TAG_PREFIXES_JSON:-"\"buildcache\", \"python-\""}
 
 usage() {
   cat <<EOM
-Usage: AR_REPO=<repo> LOCATION=<location> DRY_RUN=0/1 KEEP_RELEASE_TAGS=1/0 KEEP_MOST_RECENT_COUNT=1 OLDER_THAN=3600s TAG_PREFIXES_JSON='\"buildcache\", \"python-\"' ./cleanup-artifacts.sh
-Defaults: AR_REPO=localpulse, LOCATION=${REGION}, KEEP_RELEASE_TAGS=1, KEEP_MOST_RECENT_COUNT=1, OLDER_THAN=3600s
+Usage: AR_REPO=<repo> LOCATION=<location> DRY_RUN=0/1 KEEP_RELEASE_TAGS=1/0 KEEP_MOST_RECENT_COUNT=10 OLDER_THAN=3600s TAG_PREFIXES_JSON='\"buildcache\", \"python-\"' ./cleanup-artifacts.sh
+Defaults: AR_REPO=localpulse, LOCATION=${REGION}, KEEP_RELEASE_TAGS=1, KEEP_MOST_RECENT_COUNT=10, OLDER_THAN=3600s
 EOM
 }
 
@@ -41,10 +41,10 @@ mktemp_policy() {
     }
   },
   {
-    "name": "delete-non-recent-older-than-${OLDER_THAN}",
+    "name": "delete-untagged-older-than-${OLDER_THAN}",
     "action": { "type": "Delete" },
     "condition": {
-      "tagState": "any",
+      "tagState": "untagged",
       "olderThan": "${OLDER_THAN}"
     }
   }
@@ -61,10 +61,10 @@ POLICY
     }
   },
   {
-    "name": "delete-non-recent-older-than-${OLDER_THAN}",
+    "name": "delete-untagged-older-than-${OLDER_THAN}",
     "action": { "type": "Delete" },
     "condition": {
-      "tagState": "any",
+      "tagState": "untagged",
       "olderThan": "${OLDER_THAN}"
     }
   }

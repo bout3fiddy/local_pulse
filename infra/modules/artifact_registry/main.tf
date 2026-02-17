@@ -16,21 +16,21 @@ resource "google_artifact_registry_repository" "this" {
   }
 
   cleanup_policies {
-    id     = "keep-most-recent-1"
+    id     = "keep-most-recent-10"
     action = "KEEP"
 
     most_recent_versions {
-      keep_count = 1
+      keep_count = 10
     }
   }
 
   cleanup_policies {
-    id     = "delete-non-recent-older-than-3600s"
+    id     = "delete-untagged-older-than-3600s"
     action = "DELETE"
 
     condition {
       older_than = "3600s"
-      tag_state  = "ANY"
+      tag_state  = "UNTAGGED"
     }
   }
 }

@@ -11,12 +11,12 @@ suspend_staging_services() {
     ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
   fi
 
-  local PROJECT_ID="${PROJECT_ID:-}"
-  local REGION="${REGION:-}"
-  local SERVICE_PREFIX="${SERVICE_PREFIX:-}"
-  local LB_NAME_PREFIX="${LB_NAME_PREFIX:-}"
-  local SERVICES_CSV="${SERVICES_CSV:-}"
-  local SUSPEND_LB_FORWARDING_RULES="${SUSPEND_LB_FORWARDING_RULES:-1}"
+  local PROJECT_ID=""
+  local REGION=""
+  local SERVICE_PREFIX=""
+  local LB_NAME_PREFIX=""
+  local SERVICES_CSV=""
+  local SUSPEND_LB_FORWARDING_RULES=1
 
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -46,6 +46,7 @@ suspend_staging_services() {
         ;;
       --help)
         echo "Usage: suspend_staging_services [--project id] [--region region] [--service-prefix prefix] [--lb-name-prefix prefix] [--services csv] [--keep-lb-forwarding-rules]"
+        echo "  --project <id>: target project override (defaults to staging terraform.tfvars)"
         return 0
         ;;
       *)
@@ -124,19 +125,29 @@ suspend_staging_services() {
       --project "$PROJECT_ID" \
       --global >/dev/null 2>&1; then
       echo "  - ${name}: forwarding rule not found (skipping)"
-      return 0
+      return 3
     fi
 
     echo "  - ${name}: deleting global forwarding rule"
-    gcloud compute forwarding-rules delete "$name" \
+    if ! gcloud compute forwarding-rules delete "$name" \
       --project "$PROJECT_ID" \
       --global \
-      --quiet >/dev/null
+      --quiet >/dev/null; then
+      echo "    ${name}: failed to delete forwarding rule (continuing)" >&2
+      return 1
+    fi
+    return 0
   }
 
   echo "Suspending staging services (project=${PROJECT_ID} region=${REGION} prefix=${SERVICE_PREFIX})"
 
   declare -a targets=()
+  declare -a updated_services=()
+  declare -a skipped_services=()
+  declare -a failed_services=()
+  declare -a lb_deleted=()
+  declare -a lb_missing=()
+  declare -a lb_failed=()
   if want_service model; then targets+=("${SERVICE_PREFIX}model-service"); fi
   if want_service enrichment; then targets+=("${SERVICE_PREFIX}enrichment-worker"); fi
   if want_service ingestion; then targets+=("${SERVICE_PREFIX}ingestion-api"); fi
@@ -152,15 +163,21 @@ suspend_staging_services() {
   for svc in "${targets[@]}"; do
     if ! service_exists "$svc"; then
       echo "  - ${svc}: not found (skipping)"
+      skipped_services+=("${svc}")
       continue
     fi
 
     echo "  - ${svc}: setting min instances to 0"
-    gcloud run services update "$svc" \
+    if ! gcloud run services update "$svc" \
       --project "$PROJECT_ID" \
       --region "$REGION" \
       --min-instances 0 \
-      --quiet >/dev/null
+      --quiet >/dev/null; then
+      echo "    ${svc}: failed to update min instances (continuing)" >&2
+      failed_services+=("${svc}")
+      continue
+    fi
+    updated_services+=("${svc}")
 
     case "$svc" in
       "${SERVICE_PREFIX}frontend"|"${SERVICE_PREFIX}ingestion-api")
@@ -172,11 +189,44 @@ suspend_staging_services() {
 
   if [ "${SUSPEND_LB_FORWARDING_RULES}" = "1" ]; then
     echo "Suspending staging load balancer forwarding rules (lb-prefix=${LB_NAME_PREFIX})"
-    delete_forwarding_rule_if_exists "${LB_NAME_PREFIX}-http-fr"
-    delete_forwarding_rule_if_exists "${LB_NAME_PREFIX}-https-fr"
+    if delete_forwarding_rule_if_exists "${LB_NAME_PREFIX}-http-fr"; then
+      lb_deleted+=("${LB_NAME_PREFIX}-http-fr")
+    else
+      case "$?" in
+        3) lb_missing+=("${LB_NAME_PREFIX}-http-fr") ;;
+        *) lb_failed+=("${LB_NAME_PREFIX}-http-fr") ;;
+      esac
+    fi
+
+    if delete_forwarding_rule_if_exists "${LB_NAME_PREFIX}-https-fr"; then
+      lb_deleted+=("${LB_NAME_PREFIX}-https-fr")
+    else
+      case "$?" in
+        3) lb_missing+=("${LB_NAME_PREFIX}-https-fr") ;;
+        *) lb_failed+=("${LB_NAME_PREFIX}-https-fr") ;;
+      esac
+    fi
   else
     echo "Keeping staging load balancer forwarding rules."
   fi
 
+  echo ""
+  echo "Staging suspend summary:"
+  echo "  services updated (min=0): ${#updated_services[@]}"
+  echo "  services skipped (missing): ${#skipped_services[@]}"
+  echo "  services failed update: ${#failed_services[@]}"
+  if [ "${SUSPEND_LB_FORWARDING_RULES}" = "1" ]; then
+    echo "  forwarding rules deleted: ${#lb_deleted[@]}"
+    echo "  forwarding rules missing: ${#lb_missing[@]}"
+    echo "  forwarding rules failed delete: ${#lb_failed[@]}"
+  fi
+
+  if [ "${#failed_services[@]}" -gt 0 ]; then
+    echo "Staging suspend completed with service update failures." >&2
+    return 1
+  fi
+  if [ "${#lb_failed[@]}" -gt 0 ]; then
+    echo "Staging suspend completed with forwarding-rule delete warnings." >&2
+  fi
   echo "Staging services suspended."
 }

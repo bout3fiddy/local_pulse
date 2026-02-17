@@ -16,6 +16,10 @@ run_promote() {
   local IMAGE_TAG="${IMAGE_TAG:-}"
   local PROD_PROJECT_ID="${PROD_PROJECT_ID:-}"
   local PROD_REGION="${PROD_REGION:-}"
+  local STAGING_PROJECT_ID=""
+  local STAGING_REGION=""
+  local STAGING_SERVICE_PREFIX=""
+  local STAGING_LB_NAME_PREFIX=""
   local KEEP_ARTIFACTS=0
   local SKIP_ARTIFACT_PRUNE=0
   local SERVICES_CSV=""
@@ -111,6 +115,11 @@ run_promote() {
     PROD_REGION="$(gcloud config get-value run/region 2>/dev/null || true)"
   fi
 
+  STAGING_PROJECT_ID="$(read_tfvar_string "${ROOT_DIR}/infra/environments/staging/terraform.tfvars" "project_id")"
+  STAGING_REGION="$(read_tfvar_string "${ROOT_DIR}/infra/environments/staging/terraform.tfvars" "region")"
+  STAGING_SERVICE_PREFIX="$(read_tfvar_string "${ROOT_DIR}/infra/environments/staging/terraform.tfvars" "service_name_prefix")"
+  STAGING_LB_NAME_PREFIX="$(read_tfvar_string "${ROOT_DIR}/infra/environments/staging/terraform.tfvars" "lb_name_prefix")"
+
   local release_args=(
     --environment prod
     --image-tag "${IMAGE_TAG}"
@@ -133,7 +142,16 @@ run_promote() {
   fi
 
   run_release_core "${release_args[@]}"
-  suspend_staging_services
+  # release-core exports production env vars; clear ambient values and pass
+  # explicit staging targets to prevent cross-environment suspension.
+  local suspend_args=()
+  if [ -n "${STAGING_PROJECT_ID}" ]; then suspend_args+=(--project "${STAGING_PROJECT_ID}"); fi
+  if [ -n "${STAGING_REGION}" ]; then suspend_args+=(--region "${STAGING_REGION}"); fi
+  if [ -n "${STAGING_SERVICE_PREFIX}" ]; then suspend_args+=(--service-prefix "${STAGING_SERVICE_PREFIX}"); fi
+  if [ -n "${STAGING_LB_NAME_PREFIX}" ]; then suspend_args+=(--lb-name-prefix "${STAGING_LB_NAME_PREFIX}"); fi
+
+  PROJECT_ID="" REGION="" SERVICE_PREFIX="" LB_NAME_PREFIX="" SERVICES_CSV="" \
+    suspend_staging_services "${suspend_args[@]}"
 
   if [ "${KEEP_ARTIFACTS}" = "0" ]; then
     rm -f "${ROOT_DIR}/infra/environments/staging/secret_versions.auto.tfvars.json"
