@@ -99,7 +99,16 @@ if [ "${PROTECT_ACTIVE_CLOUD_RUN}" = "1" ]; then
     gcloud run services list \
       --project="${PROJECT_ID}" \
       --region="${LOCATION}" \
-      --format=json | jq -c '[.[].spec.template.spec.containers[0].image // empty]'
+      --format=json | jq -c '
+        [
+          .[] as $service
+          | (
+              $service.spec.template.spec.containers[0].image
+              // $service.template.containers[0].image
+              // empty
+            )
+        ]
+      '
   )"
   PROTECTED_ACTIVE_TAGS_JSON="$(
     printf '%s' "${local_active_images_json}" | jq -c '

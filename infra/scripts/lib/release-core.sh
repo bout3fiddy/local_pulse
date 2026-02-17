@@ -552,11 +552,13 @@ run_release_core() {
     local prune_keep_count="${PRUNE_ARTIFACT_KEEP_COUNT:-10}"
     echo ""
     echo "Pruning Artifact Registry versions (repo=${ARTIFACT_REPOSITORY_ID}, keep-count=${prune_keep_count})..."
-    "${ROOT_DIR}/infra/scripts/prune_artifact_registry.sh" \
+    if ! "${ROOT_DIR}/infra/scripts/prune_artifact_registry.sh" \
       --project "${PROJECT_ID}" \
       --location "${REGION}" \
       --repo "${ARTIFACT_REPOSITORY_ID}" \
-      --keep-count "${prune_keep_count}"
+      --keep-count "${prune_keep_count}"; then
+      echo "Warning: Artifact Registry prune failed (non-fatal); release itself succeeded." >&2
+    fi
   fi
 
   export RELEASE_BASE_REBUILT="${BASE_REBUILT}"
