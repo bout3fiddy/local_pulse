@@ -31,6 +31,10 @@ DEPLOY_TRAFFIC_FLAGS=()
 if [ "${CLOUD_RUN_NO_TRAFFIC:-0}" = "1" ]; then
   DEPLOY_TRAFFIC_FLAGS+=(--no-traffic)
 fi
+CPU_THROTTLING_FLAG="--cpu-throttling"
+if [ "${ADMIN_CPU_THROTTLING:-1}" = "0" ]; then
+  CPU_THROTTLING_FLAG="--no-cpu-throttling"
+fi
 
 CURRENT_SERVICE_JSON="$(gcloud run services describe "${SERVICE_NAME}" --region="${REGION}" --project="${PROJECT_ID}" --format json 2>/dev/null || true)"
 current_env_value() {
@@ -205,9 +209,10 @@ gcloud run deploy ${SERVICE_NAME} \
   --set-secrets="${SECRETS}" \
   --memory 512Mi \
   --cpu 1 \
-  --concurrency 50 \
-  --min-instances 0 \
-  --max-instances 5 \
+  --concurrency "${ADMIN_CONCURRENCY}" \
+  --min-instances "${ADMIN_MIN_INSTANCES}" \
+  --max-instances "${ADMIN_MAX_INSTANCES}" \
+  "${CPU_THROTTLING_FLAG}" \
   "${DEPLOY_TRAFFIC_FLAGS[@]}" \
   --project=${PROJECT_ID}
 

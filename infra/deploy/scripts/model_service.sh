@@ -75,9 +75,10 @@ gcloud run deploy ${SERVICE_NAME} \
   --set-env-vars="SSCD_THRESHOLD=${SSCD_THRESHOLD},TOP_N_SIMILAR=${TOP_N_SIMILAR},MODEL_NAME=${MODEL_NAME},EMBEDDING_DIM=${EMBEDDING_DIM},GCP_PROJECT_ID=${PROJECT_ID},ENVIRONMENT=${APP_ENVIRONMENT}" \
   --memory 2Gi \
   --cpu 2 \
+  --concurrency "${MODEL_CONCURRENCY}" \
   --timeout 60 \
-  --min-instances 0 \
-  --max-instances 5 \
+  --min-instances "${MODEL_MIN_INSTANCES}" \
+  --max-instances "${MODEL_MAX_INSTANCES}" \
   --cpu-boost \
   "${CPU_THROTTLING_FLAG}" \
   "${DEPLOY_TRAFFIC_FLAGS[@]}" \

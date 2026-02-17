@@ -6,6 +6,7 @@ substitutions:
   _IMAGE_TAG: "dev"
   # Comma-separated list: base,frontend,ingestion,enrichment,model,admin
   _SERVICES: "frontend,ingestion,enrichment,model"
+  _BASE_INPUT_HASH: "manual"
 
 options:
   substitutionOption: "ALLOW_LOOSE"
@@ -48,7 +49,9 @@ steps:
         docker buildx build \
           --platform linux/amd64 \
           --label "localpulse.deploy=true" \
+          --label "localpulse.base_inputs=${_BASE_INPUT_HASH}" \
           -t "$$REGISTRY/base:python-3.14" \
+          -t "$$REGISTRY/base:python-3.14-${_BASE_INPUT_HASH}" \
           -f infra/deploy/dockerfiles/Dockerfile.base . \
           --push --provenance=false \
           --cache-from=type=registry,ref="$$REGISTRY/base:buildcache" \

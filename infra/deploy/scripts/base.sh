@@ -10,6 +10,7 @@ ensure_artifact_cleanup_policy
 IMAGE_NAME="${BASE_IMAGE}"
 CACHE_REF="${REGISTRY}/base:buildcache"
 BASE_BUILD_REGISTRY_CACHE="${BASE_BUILD_REGISTRY_CACHE:-1}"
+BASE_INPUT_HASH="$(bash "${SCRIPT_DIR}/../../scripts/compute_base_input_hash.sh" 2>/dev/null || echo manual)"
 
 echo "=========================================="
 echo "Building Shared Base Image"
@@ -28,7 +29,9 @@ if [ "${SKIP_BUILD:-0}" != "1" ]; then
   build_args=(
     --platform linux/amd64
     --label "${DOCKER_DEPLOY_LABEL}"
+    --label "localpulse.base_inputs=${BASE_INPUT_HASH}"
     -t "${IMAGE_NAME}"
+    -t "${REGISTRY}/base:python-3.14-${BASE_INPUT_HASH}"
     -f infra/deploy/dockerfiles/Dockerfile.base .
     --push
     --provenance=false

@@ -121,9 +121,10 @@ gcloud run deploy ${SERVICE_NAME} \
   --set-secrets="${ENRICHMENT_SECRETS}" \
   --memory 4Gi \
   --cpu 2 \
+  --concurrency "${ENRICHMENT_CONCURRENCY}" \
   --timeout 3600 \
-  --min-instances 0 \
-  --max-instances 1 \
+  --min-instances "${ENRICHMENT_MIN_INSTANCES}" \
+  --max-instances "${ENRICHMENT_MAX_INSTANCES}" \
   "${CPU_THROTTLING_FLAG}" \
   "${DEPLOY_TRAFFIC_FLAGS[@]}" \
   --project=${PROJECT_ID}

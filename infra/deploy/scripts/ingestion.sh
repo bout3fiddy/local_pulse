@@ -110,9 +110,10 @@ gcloud run deploy ${SERVICE_NAME} \
   --set-env-vars="${INGESTION_ENV_VARS}" \
   --memory 512Mi \
   --cpu 1 \
+  --concurrency "${INGESTION_CONCURRENCY}" \
   --timeout 300 \
-  --min-instances 0 \
-  --max-instances 10 \
+  --min-instances "${INGESTION_MIN_INSTANCES}" \
+  --max-instances "${INGESTION_MAX_INSTANCES}" \
   --cpu-boost \
   "${CPU_THROTTLING_FLAG}" \
   "${DEPLOY_TRAFFIC_FLAGS[@]}" \

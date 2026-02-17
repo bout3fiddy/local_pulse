@@ -140,6 +140,11 @@ suspend_staging_services() {
   }
 
   echo "Suspending staging services (project=${PROJECT_ID} region=${REGION} prefix=${SERVICE_PREFIX})"
+  if [ "${SUSPEND_LB_FORWARDING_RULES}" = "1" ]; then
+    echo "  suspend_mode: full-suspend (scale down services + remove LB forwarding rules)"
+  else
+    echo "  suspend_mode: scale-down-only (keep LB forwarding rules)"
+  fi
 
   declare -a targets=()
   declare -a updated_services=()
@@ -219,6 +224,8 @@ suspend_staging_services() {
     echo "  forwarding rules deleted: ${#lb_deleted[@]}"
     echo "  forwarding rules missing: ${#lb_missing[@]}"
     echo "  forwarding rules failed delete: ${#lb_failed[@]}"
+  else
+    echo "  forwarding rules: kept"
   fi
 
   if [ "${#failed_services[@]}" -gt 0 ]; then

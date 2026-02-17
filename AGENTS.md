@@ -4,6 +4,7 @@
 
 - Local Pulse is an event poster ingestion/analysis platform; core services live in `apps/ingestion`, `apps/model_service`, `apps/enrichment`, and the user-facing app in `apps/frontend`.
 - Release flow (`infra/scripts/release.sh`) runs Terraform, preflight, then deploys model-service → enrichment → ingestion → frontend (admin optional) and each deploy script builds + pushes images before `gcloud run deploy`; only model-service uses buildx registry cache today.
+- Cloud Run Terraform intentionally ignores runtime template/scaling drift (`infra/modules/cloud_run_service/main.tf`), so deploy scripts are the source of truth for per-service knobs (concurrency, cpu-throttling, min/max instances); any omitted deploy flag can persist as cross-env drift.
 - `infra/scripts/release.sh promote` now enforces production Terraform apply (no `--skip-prod-terraform` path); it fails fast when `infra/environments/prod/terraform.tfvars` is missing.
 - `infra/scripts/release.sh promote` now always suspends staging after successful prod promotion; there is no keep-staging-running path in promote.
 - Promote now sanitizes ambient `PROJECT_ID/REGION/...` before staging suspension and passes staging tfvars-derived targets explicitly, preventing cross-environment suspend operations.

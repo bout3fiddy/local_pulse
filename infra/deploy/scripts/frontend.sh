@@ -77,13 +77,13 @@ gcloud run deploy ${SERVICE_NAME} \
   --set-secrets="${FRONTEND_SECRETS}" \
   --memory 512Mi \
   --cpu 1 \
-  --concurrency 80 \
+  --concurrency "${FRONTEND_CONCURRENCY}" \
   --min-instances "${FRONTEND_MIN_INSTANCES}" \
-  --max-instances 10 \
+  --max-instances "${FRONTEND_MAX_INSTANCES}" \
   "${CPU_THROTTLING_FLAG}" \
   "${DEPLOY_TRAFFIC_FLAGS[@]}" \
   --project=${PROJECT_ID}
 
-echo "✅ Frontend deployed (min-instances=${FRONTEND_MIN_INSTANCES}, cpu-throttling=${FRONTEND_CPU_THROTTLING})"
+echo "✅ Frontend deployed (concurrency=${FRONTEND_CONCURRENCY}, min=${FRONTEND_MIN_INSTANCES}, max=${FRONTEND_MAX_INSTANCES}, cpu-throttling=${FRONTEND_CPU_THROTTLING})"
 
 echo ""

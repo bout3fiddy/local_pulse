@@ -22,6 +22,7 @@ run_promote() {
   local STAGING_LB_NAME_PREFIX=""
   local KEEP_ARTIFACTS=0
   local SKIP_ARTIFACT_PRUNE=0
+  local KEEP_STAGING_LB_FORWARDING_RULES=0
   local SERVICES_CSV=""
 
   while [ $# -gt 0 ]; do
@@ -50,6 +51,10 @@ run_promote() {
         SKIP_ARTIFACT_PRUNE=1
         shift
         ;;
+      --keep-staging-lb-forwarding-rules)
+        KEEP_STAGING_LB_FORWARDING_RULES=1
+        shift
+        ;;
       -h|--help)
         echo "Usage: release.sh promote [options]"
         echo "  --summary-file <path>         Staging summary file (default: infra/generated/staging/staging-release-latest.json)"
@@ -58,6 +63,7 @@ run_promote() {
         echo "  --prod-region <region>        Production GCP region override"
         echo "  --keep-artifacts              Keep staging summary artifacts"
         echo "  --skip-artifact-prune         Skip post-release Artifact Registry version pruning"
+        echo "  --keep-staging-lb-forwarding-rules  Suspend staging by scaling services only (keep LB forwarding rules)"
         return 0
         ;;
       *)
@@ -95,6 +101,12 @@ run_promote() {
     SERVICES_CSV="$(read_summary_value "${summary_target_file}" '.release.services')"
   else
     SERVICES_CSV=""
+  fi
+  local STAGING_BASE_REBUILT=""
+  local STAGING_BASE_REASON=""
+  if [ -n "${summary_target_file}" ]; then
+    STAGING_BASE_REBUILT="$(read_summary_value "${summary_target_file}" '.base.rebuilt')"
+    STAGING_BASE_REASON="$(read_summary_value "${summary_target_file}" '.base.reason')"
   fi
 
   if [ ! -f "${ROOT_DIR}/infra/environments/prod/terraform.tfvars" ]; then
@@ -149,6 +161,9 @@ run_promote() {
   if [ -n "${STAGING_REGION}" ]; then suspend_args+=(--region "${STAGING_REGION}"); fi
   if [ -n "${STAGING_SERVICE_PREFIX}" ]; then suspend_args+=(--service-prefix "${STAGING_SERVICE_PREFIX}"); fi
   if [ -n "${STAGING_LB_NAME_PREFIX}" ]; then suspend_args+=(--lb-name-prefix "${STAGING_LB_NAME_PREFIX}"); fi
+  if [ "${KEEP_STAGING_LB_FORWARDING_RULES}" = "1" ]; then
+    suspend_args+=(--keep-lb-forwarding-rules)
+  fi
 
   PROJECT_ID="" REGION="" SERVICE_PREFIX="" LB_NAME_PREFIX="" SERVICES_CSV="" \
     suspend_staging_services "${suspend_args[@]}"
@@ -163,5 +178,12 @@ run_promote() {
   echo ""
   echo "Promotion flow completed."
   echo "  Production image tag: ${IMAGE_TAG}"
-  echo "  Staging services: suspended (LB forwarding rules removed, static IP kept)"
+  if [ "${KEEP_STAGING_LB_FORWARDING_RULES}" = "1" ]; then
+    echo "  Staging services: suspended (LB forwarding rules kept)"
+  else
+    echo "  Staging services: suspended (LB forwarding rules removed, static IP kept)"
+  fi
+  if [ -n "${STAGING_BASE_REBUILT}" ] || [ -n "${STAGING_BASE_REASON}" ]; then
+    echo "  Staging base rebuild: ${STAGING_BASE_REBUILT:-unknown} (${STAGING_BASE_REASON:-reason-unset})"
+  fi
 }

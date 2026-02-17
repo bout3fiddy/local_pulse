@@ -227,12 +227,30 @@ run_staging_release() {
 
   run_release_core "${release_args[@]}"
 
+  local base_rebuilt="${RELEASE_BASE_REBUILT:-0}"
+  local base_reason="${RELEASE_BASE_REBUILD_REASON:-unset}"
+  local base_input_hash="${RELEASE_BASE_INPUT_HASH:-}"
+  local base_rebuilt_json="false"
+  if [ "${base_rebuilt}" = "1" ] || [ "${base_rebuilt}" = "true" ]; then
+    base_rebuilt_json="true"
+  fi
+
   mkdir -p "${SUMMARY_DIR}"
   jq -n \
     --arg created_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
     --arg environment "staging" \
     --arg image_tag "${IMAGE_TAG}" \
     --arg services "${SERVICES_CSV}" \
-    '{created_at: $created_at, environment: $environment, release: {image_tag: $image_tag, services: $services, build: "cloudbuild"}}' \
+    --arg base_reason "${base_reason}" \
+    --arg base_input_hash "${base_input_hash}" \
+    --argjson base_rebuilt "${base_rebuilt_json}" \
+    '{created_at: $created_at, environment: $environment, release: {image_tag: $image_tag, services: $services, build: "cloudbuild"}, base: {rebuilt: $base_rebuilt, reason: $base_reason, input_hash: $base_input_hash}}' \
     > "${SUMMARY_FILE}"
+
+  echo "Staging release summary written: ${SUMMARY_FILE}"
+  echo "  base_rebuilt: ${base_rebuilt_json}"
+  echo "  base_reason: ${base_reason}"
+  if [ -n "${base_input_hash}" ]; then
+    echo "  base_input_hash: ${base_input_hash}"
+  fi
 }

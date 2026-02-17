@@ -117,7 +117,7 @@ runtime_environment_label() {
 export APP_ENVIRONMENT="${APP_ENVIRONMENT:-$(runtime_environment_label)}"
 
 # =============================================================================
-# Frontend Cloud Run scaling defaults
+# Cloud Run runtime defaults (deploy-script source of truth)
 # =============================================================================
 if [ -z "${FRONTEND_MIN_INSTANCES:-}" ]; then
     if [ "${DEPLOY_ENVIRONMENT:-}" = "staging" ]; then
@@ -126,10 +126,30 @@ if [ -z "${FRONTEND_MIN_INSTANCES:-}" ]; then
         export FRONTEND_MIN_INSTANCES="1"
     fi
 fi
+export FRONTEND_MAX_INSTANCES="${FRONTEND_MAX_INSTANCES:-10}"
+export FRONTEND_CONCURRENCY="${FRONTEND_CONCURRENCY:-80}"
+
+export INGESTION_MIN_INSTANCES="${INGESTION_MIN_INSTANCES:-0}"
+export INGESTION_MAX_INSTANCES="${INGESTION_MAX_INSTANCES:-10}"
+export INGESTION_CONCURRENCY="${INGESTION_CONCURRENCY:-80}"
+
+export ENRICHMENT_MIN_INSTANCES="${ENRICHMENT_MIN_INSTANCES:-0}"
+export ENRICHMENT_MAX_INSTANCES="${ENRICHMENT_MAX_INSTANCES:-1}"
+export ENRICHMENT_CONCURRENCY="${ENRICHMENT_CONCURRENCY:-1}"
+
+export MODEL_MIN_INSTANCES="${MODEL_MIN_INSTANCES:-0}"
+export MODEL_MAX_INSTANCES="${MODEL_MAX_INSTANCES:-5}"
+export MODEL_CONCURRENCY="${MODEL_CONCURRENCY:-80}"
+
+export ADMIN_MIN_INSTANCES="${ADMIN_MIN_INSTANCES:-0}"
+export ADMIN_MAX_INSTANCES="${ADMIN_MAX_INSTANCES:-5}"
+export ADMIN_CONCURRENCY="${ADMIN_CONCURRENCY:-50}"
+
 export FRONTEND_CPU_THROTTLING="${FRONTEND_CPU_THROTTLING:-1}"
 export INGESTION_CPU_THROTTLING="${INGESTION_CPU_THROTTLING:-1}"
 export ENRICHMENT_CPU_THROTTLING="${ENRICHMENT_CPU_THROTTLING:-1}"
 export MODEL_CPU_THROTTLING="${MODEL_CPU_THROTTLING:-1}"
+export ADMIN_CPU_THROTTLING="${ADMIN_CPU_THROTTLING:-1}"
 
 # =============================================================================
 # Secret versioning
