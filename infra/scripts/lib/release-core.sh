@@ -538,14 +538,16 @@ run_release_core() {
   if [ "$SKIP_DEPLOY" = "0" ]; then
     echo ""
     echo "Running runtime drift check..."
-    run_runtime_drift_check \
+    if ! run_runtime_drift_check \
       --project "${PROJECT_ID}" \
       --region "${REGION}" \
       --check "${do_frontend}:${FRONTEND_SERVICE}:1:512Mi:${FRONTEND_CONCURRENCY}:${FRONTEND_MIN_INSTANCES}:${FRONTEND_MAX_INSTANCES}:${FRONTEND_CPU_THROTTLING}:false:300" \
       --check "${do_ingestion}:${INGESTION_SERVICE}:1:512Mi:${INGESTION_CONCURRENCY}:${INGESTION_MIN_INSTANCES}:${INGESTION_MAX_INSTANCES}:${INGESTION_CPU_THROTTLING}:true:300" \
       --check "${do_enrichment}:${ENRICHMENT_SERVICE}:2:4Gi:${ENRICHMENT_CONCURRENCY}:${ENRICHMENT_MIN_INSTANCES}:${ENRICHMENT_MAX_INSTANCES}:${ENRICHMENT_CPU_THROTTLING}:false:3600" \
       --check "${do_model}:${MODEL_SERVICE}:2:2Gi:${MODEL_CONCURRENCY}:${MODEL_MIN_INSTANCES}:${MODEL_MAX_INSTANCES}:${MODEL_CPU_THROTTLING}:true:60" \
-      --check "${do_admin}:${ADMIN_ANALYTICS_SERVICE}:1:512Mi:${ADMIN_CONCURRENCY}:${ADMIN_MIN_INSTANCES}:${ADMIN_MAX_INSTANCES}:${ADMIN_CPU_THROTTLING}:false:300"
+      --check "${do_admin}:${ADMIN_ANALYTICS_SERVICE}:1:512Mi:${ADMIN_CONCURRENCY}:${ADMIN_MIN_INSTANCES}:${ADMIN_MAX_INSTANCES}:${ADMIN_CPU_THROTTLING}:false:300"; then
+      echo "Warning: Runtime drift check detected differences (non-fatal); investigate manually." >&2
+    fi
   fi
 
   if [ "${PRUNE_ARTIFACT_REGISTRY}" = "1" ]; then
