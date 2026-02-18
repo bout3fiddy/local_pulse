@@ -2289,6 +2289,43 @@
     min-width: 0;
   }
 
+  .header-nav {
+    display: none;
+  }
+
+  @media (min-width: 768px) {
+    .header-nav {
+      display: flex;
+      align-items: center;
+      margin-left: 1.25rem;
+      margin-right: auto;
+    }
+  }
+
+  .header-nav-link {
+    @apply font-mono uppercase font-semibold;
+    font-size: 0.7rem;
+    letter-spacing: 0.14em;
+    color: rgba(255, 255, 255, 0.9);
+    text-decoration: none;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: var(--radius-default);
+    padding: 0.45rem 0.85rem;
+    transition:
+      border-color 0.2s ease,
+      background 0.2s ease;
+  }
+
+  .header-nav-link:hover {
+    border-color: rgba(255, 255, 255, 0.65);
+    background: rgba(255, 255, 255, 0.1);
+  }
+
+  .header-nav-link:focus-visible {
+    outline: 2px solid white;
+    outline-offset: 2px;
+  }
+
   .header-logo {
     font-family: var(--font-logo);
     font-size: 1.5rem;
@@ -2343,6 +2380,16 @@
 
   .site-header--search-active .header-logo:focus-visible {
     outline-color: var(--color-focus-ring);
+  }
+
+  .site-header--search-active .header-nav-link {
+    color: var(--color-fg-primary);
+    border-color: var(--color-border);
+  }
+
+  .site-header--search-active .header-nav-link:hover {
+    border-color: var(--color-border-hover);
+    background: var(--color-bg-secondary);
   }
 
   .header-actions {

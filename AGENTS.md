@@ -40,7 +40,9 @@
 - SEO event HTML escapes JSON-LD before embedding in `<script type="application/ld+json">` (`_escape_json_ld_for_script_tag` in `apps/frontend/api/seo_routes.py`) to prevent `</script>` breakout; preserve this when changing metadata rendering.
 - `Database.get_event_by_slug` (`apps/frontend/database.py`) includes a no-city compatibility fallback for legacy `city-title--<uuid>` slugs so old share links resolve and then canonical SEO routes can redirect to modern paths.
 - `useUploadModalState` (`apps/frontend/src/components/UploadModal/useUploadModalState.ts`) must not call `closeEventHash()` on initial mount when `open=false`; guard hash-closing behind an actual modal open->close transition to preserve deep-linked `/events/...` URLs.
+- Upload modal deep links are routed through `apps/frontend/src/pages/landing/usePublishFlow.ts` query params (`/?upload=1&draftId=<draft_id>`), which should be used when emitting MCP `editor_url` links.
 - `useEventExpansion` supports an `onPathChangeWithoutPopstate` callback for close flows where `closeEventHash()` uses `pushState` (direct-linked event pages without `lpEvent` history state), so consumers like `Landing` can resync URL-derived state (e.g., `cityContextSlug`) immediately.
+- MCP onboarding/docs page route is `/mcp` in the frontend SPA (`apps/frontend/src/pages/MCPConnect.tsx`) and is the canonical user-facing setup entrypoint.
 - SPA search UX lives in `apps/frontend/src/pages/Landing.tsx` + `apps/frontend/src/pages/landing/useLandingSearch.ts`; results-page search bar is `apps/frontend/src/components/SearchResultsSearchBar.tsx` and quick-filter chips are `apps/frontend/src/components/SearchIntentChips.tsx` (styles in `apps/frontend/src/styles/design-system/components/_search-intent-chips.css`). `SearchModal` is `apps/frontend/src/components/SearchModal.tsx` (styles in `apps/frontend/src/styles/design-system/components/_search-modal.css`).
 - Landing source-event selection is centralized in `apps/frontend/src/pages/landing/sourceEvents.ts`; when search is active and `searchCity` is explicitly selected, city-context filtering is skipped to avoid double-filtering search results.
 - Pulse Script embeds (Spotify/SoundCloud) are rendered as deferred placeholders and activated on visibility/click in `apps/frontend/src/components/PulseScriptRenderer.tsx`; Spotify auto-activation is capped to 1 iframe per renderer to avoid multiple slow third-party loads competing during expansion.
@@ -198,6 +200,7 @@ Key behaviors:
 - To access host services (e.g., dev servers running on the host), use `host.docker.internal` instead of `localhost`.
 - Example: `http://host.docker.internal:3100` for the admin frontend, `http://host.docker.internal:8002` for the admin API.
 - Vite configs have `allowedHosts: ['host.docker.internal']` to permit browser access from within the container.
+- `.devcontainer/post_install.py` rewrites Codex MCP `url = "http://localhost:..."` style entries to `host.docker.internal`, enforces `startup_timeout_sec = 60` for `mcp_servers.linear`/`mcp_servers.sentry`, and can disable specific MCP sections via `DEVC_DISABLE_MCP_SERVERS` (comma/space/semicolon-separated names).
 
 ## Git hooks
 
@@ -213,6 +216,7 @@ Key behaviors:
 - Deploy Dockerfiles and deploy scripts currently target Python 3.11 base images (including `base:python-3.11` and model_service), and `scripts/local/start.sh` probes python3.14/3.12/3.11/3.10.
 - GitHub Actions CI runs Python 3.11 for `lint-python`/`test-python` (see `.github/workflows/test.yml`); avoid relying on 3.14-only behavior.
 - Local model service default is `http://localhost:8082` (`scripts/local/start.sh` exports `MODEL_SERVICE_URL`; embedding service logs when missing).
+- `scripts/local/start.sh` now starts the MCP service on `http://localhost:8004` (transport endpoint `http://localhost:8004/mcp`) and exports `MCP_API_URL`.
 - `scripts/local/start.sh` prefers the `.python-version` value when present; otherwise it selects the first available Python in its probe list (python3.14, then 3.12/3.11/3.10) and sets `UV_PYTHON`.
 
 ## Frontend tests
@@ -226,6 +230,7 @@ Key behaviors:
 - Full suite: `UV_PROJECT_ENVIRONMENT=.venv bun run tests` (runs `uv run pytest` then `cd apps/frontend && bun run test:coverage`).
 - GitHub Actions CI runs via `.github/workflows/test.yml` (“Code Quality & Tests”) and should execute for all PRs to keep lint/tests consistent across feature branches.
 - CI `test-python` does not build the extension bundle; tests should read `apps/agent/extension/src` when `dist/` is absent.
+- MCP test suites should live under top-level `tests/mcp/` (not `apps/mcp/tests/`) to match repository test organization.
 
 ## Admin analytics deploy
 

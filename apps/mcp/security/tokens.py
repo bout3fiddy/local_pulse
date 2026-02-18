@@ -1,0 +1,150 @@
+"""Token generation and validation for MCP write auth."""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import secrets
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from uuid import UUID
+
+from asyncpg import Pool
+
+from apps.mcp.protocol.errors import auth_required
+
+TOKEN_PREFIX = "lp_mcp"
+BEARER_PARTS = 2
+
+
+@dataclass(slots=True, frozen=True)
+class MCPPrincipal:
+    """Authenticated write principal for an MCP request."""
+
+    user_id: str
+    user_email: str
+    token_id: str
+    scope: str
+
+
+def hash_token_secret(secret: str) -> str:
+    """Hash token secret for persistent storage."""
+
+    return hashlib.sha256(secret.encode("utf-8")).hexdigest()
+
+
+def build_plaintext_token(token_id: UUID, secret: str) -> str:
+    """Build token string shown once to the user."""
+
+    return f"{TOKEN_PREFIX}_{token_id}_{secret}"
+
+
+def parse_plaintext_token(token: str) -> tuple[UUID, str]:
+    """Parse token format into token id and secret."""
+
+    prefix = f"{TOKEN_PREFIX}_"
+    if not token.startswith(prefix):
+        raise auth_required("Invalid MCP token format")
+
+    suffix = token[len(prefix) :]
+    try:
+        token_id_raw, secret = suffix.split("_", 1)
+    except ValueError as exc:
+        raise auth_required("Invalid MCP token format") from exc
+
+    if not secret.strip():
+        raise auth_required("Invalid MCP token format")
+
+    try:
+        token_id = UUID(token_id_raw)
+    except ValueError as exc:
+        raise auth_required("Invalid MCP token format") from exc
+    return token_id, secret
+
+
+def generate_token_secret() -> str:
+    """Generate a random token secret."""
+
+    return secrets.token_urlsafe(32)
+
+
+def _extract_bearer_token(authorization: str | None) -> str:
+    if not authorization:
+        raise auth_required("Missing Authorization header")
+
+    parts = authorization.strip().split(" ", 1)
+    if len(parts) != BEARER_PARTS or parts[0].lower() != "bearer":
+        raise auth_required("Invalid Authorization header format")
+    return parts[1].strip()
+
+
+async def _resolve_user_email(pool: Pool, user_id: str) -> str:
+    email = await pool.fetchval(
+        """
+        SELECT email
+        FROM auth.users
+        WHERE id = $1
+        LIMIT 1
+        """,
+        user_id,
+    )
+    if not email:
+        raise auth_required("Token user account no longer exists")
+    return str(email).lower().strip()
+
+
+async def authenticate_mcp_bearer_token(
+    *,
+    pool: Pool,
+    authorization: str | None,
+    required_scope: str,
+) -> MCPPrincipal:
+    """Authenticate and authorize an MCP write bearer token."""
+
+    raw_token = _extract_bearer_token(authorization)
+    token_id, secret = parse_plaintext_token(raw_token)
+    row = await pool.fetchrow(
+        """
+        SELECT id, user_id, token_hash, scopes, expires_at, revoked_at
+        FROM mcp_api_tokens
+        WHERE id = $1
+        LIMIT 1
+        """,
+        token_id,
+    )
+    if not row:
+        raise auth_required("Invalid MCP token")
+
+    now = datetime.now(timezone.utc)
+    expires_at = row.get("expires_at")
+    revoked_at = row.get("revoked_at")
+    if revoked_at is not None:
+        raise auth_required("MCP token has been revoked")
+    if expires_at is None or expires_at <= now:
+        raise auth_required("MCP token has expired")
+
+    expected_hash = str(row.get("token_hash") or "")
+    provided_hash = hash_token_secret(secret)
+    if not hmac.compare_digest(expected_hash, provided_hash):
+        raise auth_required("Invalid MCP token")
+
+    scopes = row.get("scopes") or []
+    if required_scope not in scopes:
+        raise auth_required("MCP token missing required scope")
+
+    user_id = str(row["user_id"])
+    await pool.execute(
+        """
+        UPDATE mcp_api_tokens
+        SET last_used_at = NOW()
+        WHERE id = $1
+        """,
+        row["id"],
+    )
+    user_email = await _resolve_user_email(pool, user_id)
+    return MCPPrincipal(
+        user_id=user_id,
+        user_email=user_email,
+        token_id=str(row["id"]),
+        scope=required_scope,
+    )

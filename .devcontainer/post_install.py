@@ -72,7 +72,6 @@ CODEX_MCP_URL_RE = re.compile(
 )
 CODEX_MCP_SECTION_RE = re.compile(r"^\[(?P<section>[^\]]+)\]\s*$")
 CODEX_WEB_SEARCH_REQUEST_RE = re.compile(r"^(?P<indent>\s*)web_search_request\s*=\s*(?P<value>.+?)\s*$")
-URL_SCHEME_RE = re.compile(r"^https?://|^wss?://", re.IGNORECASE)
 CODEX_MCP_STARTUP_TIMEOUT_SEC = 60
 DEVC_DISABLE_MCP_SERVERS_ENV = "DEVC_DISABLE_MCP_SERVERS"
 
@@ -327,7 +326,9 @@ def _ensure_sentry_section_settings(lines: list[str], start: int, end: int) -> b
         if not values:
             continue
 
-        if values and URL_SCHEME_RE.match(values[-1]):
+        if values and "http" in values[-1]:
+            target_url = values[-1]
+        elif len(values) > 1:
             target_url = values[-1]
         else:
             target_url = "https://mcp.sentry.dev/mcp"
@@ -691,35 +692,6 @@ def _read_workspaces_from_pnpm(path: Path) -> list[str]:
     in_packages = False
     base_indent = 0
 
-    def _strip_inline_comment(value: str) -> str:
-        in_single = False
-        in_double = False
-        escaped = False
-        for idx, ch in enumerate(value):
-            if escaped:
-                escaped = False
-                continue
-            if ch == "\\":
-                escaped = True
-                continue
-            if ch == "'" and not in_double:
-                in_single = not in_single
-                continue
-            if ch == '"' and not in_single:
-                in_double = not in_double
-                continue
-            if ch == "#" and not in_single and not in_double:
-                return value[:idx].rstrip()
-        return value.rstrip()
-
-    def _normalize_item(item: str) -> str:
-        cleaned = _strip_inline_comment(item).strip()
-        if (cleaned.startswith("'") and cleaned.endswith("'")) or (
-            cleaned.startswith('"') and cleaned.endswith('"')
-        ):
-            cleaned = cleaned[1:-1]
-        return cleaned.strip()
-
     for line in lines:
         stripped = line.strip()
         if not stripped or stripped.startswith("#"):
@@ -728,7 +700,7 @@ def _read_workspaces_from_pnpm(path: Path) -> list[str]:
             if stripped.startswith("packages:"):
                 in_packages = True
                 base_indent = len(line) - len(line.lstrip())
-                inline = _strip_inline_comment(stripped[len("packages:"):].strip())
+                inline = stripped[len("packages:"):].strip()
                 if inline:
                     if inline.startswith("[") and inline.endswith("]"):
                         try:
@@ -738,13 +710,13 @@ def _read_workspaces_from_pnpm(path: Path) -> list[str]:
                         if isinstance(value, list):
                             for item in value:
                                 if isinstance(item, str):
-                                    normalized = _normalize_item(item)
-                                    if normalized:
-                                        patterns.append(normalized)
+                                    patterns.append(item)
                     else:
-                        normalized = _normalize_item(inline)
-                        if normalized:
-                            patterns.append(normalized)
+                        if (inline.startswith("'") and inline.endswith("'")) or (
+                            inline.startswith('"') and inline.endswith('"')
+                        ):
+                            inline = inline[1:-1]
+                        patterns.append(inline)
                 continue
         else:
             indent = len(line) - len(line.lstrip())
@@ -752,9 +724,13 @@ def _read_workspaces_from_pnpm(path: Path) -> list[str]:
                 in_packages = False
                 continue
             if stripped.startswith("-"):
-                normalized = _normalize_item(stripped[1:].strip())
-                if normalized:
-                    patterns.append(normalized)
+                item = stripped[1:].strip()
+                if (item.startswith("'") and item.endswith("'")) or (
+                    item.startswith('"') and item.endswith('"')
+                ):
+                    item = item[1:-1]
+                if item:
+                    patterns.append(item)
 
     return patterns
 
