@@ -1,0 +1,496 @@
+@layer base {
+  :root {
+    --background: 30 100% 98%;
+    --foreground: 0 0% 0%;
+
+    --muted: 30 24% 94%;
+    --muted-foreground: 0 0% 25%;
+
+    --popover: 30 100% 98%;
+    --popover-foreground: 0 0% 0%;
+
+    --border: 30 12% 83%;
+    --input: 30 12% 83%;
+
+    --card: 30 100% 98%;
+    --card-foreground: 0 0% 0%;
+
+    --primary: 210 63% 47%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 30 24% 94%;
+    --secondary-foreground: 0 0% 15%;
+
+    --accent: 193 87% 39%;
+    --accent-foreground: 0 0% 100%;
+
+    --destructive: 0 76% 43%;
+    --destructive-foreground: 0 0% 100%;
+
+    --info: 193 87% 96%;
+    --info-foreground: 193 87% 32%;
+
+    --success: 123 41% 92%;
+    --success-foreground: 123 41% 31%;
+
+    --warning: 38 92% 92%;
+    --warning-foreground: 38 92% 34%;
+
+    --error: 0 76% 94%;
+    --error-foreground: 0 76% 43%;
+
+    --ring: 210 63% 47%;
+
+    --radius: 0;
+
+    --sidebar-background: 30 24% 94%;
+    --sidebar-foreground: 0 0% 15%;
+    --sidebar-primary: 210 63% 47%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 30 15% 90%;
+    --sidebar-accent-foreground: 0 0% 0%;
+    --sidebar-border: 30 12% 83%;
+    --sidebar-ring: 210 63% 47%;
+  }
+}
+
+@layer utilities {
+  html.mcp-flat-page,
+  body.mcp-flat-page {
+    overflow: visible;
+  }
+
+  .mcp-flat-page .mcp-flat :is(*, *::before, *::after) {
+    border-radius: 0;
+  }
+
+  .mcp-flat {
+    /* Hierarchy: 12/14/16 body scale, 18/20/24/36 headings */
+    --mcp-fs-xs: 0.75rem; /* 12 */
+    --mcp-fs-sm: 0.875rem; /* 14 */
+    --mcp-fs-base: 1rem; /* 16 */
+    --mcp-fs-h4: 1rem; /* 16 */
+    --mcp-fs-h3: 1.25rem; /* 20 */
+    --mcp-fs-h2: 1.5rem; /* 24 */
+    --mcp-fs-h1: 2.25rem; /* 36 */
+    --mcp-lh-copy: 1.55;
+    --mcp-lh-heading: 1.2;
+    --mcp-section-space: 1.875rem;
+    font-size: var(--mcp-fs-base);
+    line-height: var(--mcp-lh-copy);
+    color: hsl(var(--foreground));
+  }
+
+  .mcp-flat :is(*, *::before, *::after) {
+    box-shadow: none;
+  }
+
+  .mcp-flat :is(.shadow-sm, .shadow, .shadow-md, .shadow-lg, .shadow-xl, .shadow-2xl) {
+    box-shadow: none;
+  }
+
+  .mcp-flat [class*='shadow-'] {
+    box-shadow: none;
+  }
+
+  .mcp-flat .mcp-title {
+    font-size: var(--mcp-fs-h1);
+    line-height: 1.1;
+  }
+
+  .mcp-flat .mcp-section-title {
+    font-size: var(--mcp-fs-h2);
+    line-height: var(--mcp-lh-heading);
+  }
+
+  .mcp-flat .mcp-subsection-title {
+    font-size: var(--mcp-fs-h4);
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .mcp-flat .mcp-body {
+    font-size: var(--mcp-fs-base);
+    line-height: var(--mcp-lh-copy);
+  }
+
+  .mcp-flat .text-xs {
+    font-size: var(--mcp-fs-xs);
+    line-height: 1.35;
+  }
+
+  .mcp-flat .text-sm {
+    font-size: var(--mcp-fs-sm);
+    line-height: 1.45;
+  }
+
+  .mcp-flat .text-base {
+    font-size: var(--mcp-fs-base);
+    line-height: 1.6;
+  }
+
+  .mcp-flat .text-lg {
+    font-size: 1.125rem; /* 18 */
+    line-height: 1.5;
+  }
+
+  .mcp-flat .tracking-tight {
+    letter-spacing: -0.0125em;
+  }
+
+  .mcp-flat .mcp-shell > .grid {
+    align-items: start;
+  }
+
+  .mcp-flat .mcp-doc-left,
+  .mcp-flat .mcp-doc-main,
+  .mcp-flat .mcp-doc-right {
+    background: transparent;
+  }
+
+  .mcp-flat .mcp-doc-left,
+  .mcp-flat .mcp-doc-main,
+  .mcp-flat .mcp-doc-right {
+    min-width: 0;
+  }
+
+  @media (min-width: 768px) {
+    .mcp-flat .mcp-doc-left {
+      position: sticky;
+      top: 1rem;
+      max-height: calc(100vh - 2rem);
+      overflow-y: auto;
+      align-self: start;
+      z-index: 5;
+    }
+  }
+
+  .mcp-flat .mcp-doc-section {
+    border-top: 1px solid hsl(var(--border));
+    margin-top: var(--mcp-section-space);
+    padding-top: var(--mcp-section-space);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+
+  .mcp-flat .mcp-doc-section:first-child {
+    border-top: 0;
+    margin-top: 0;
+    padding-top: 0;
+  }
+
+  .mcp-flat .mcp-doc-main > .mcp-doc-section:first-of-type {
+    border-top: 0;
+    margin-top: 0;
+    padding-top: 0;
+  }
+
+  .mcp-flat .mcp-section-surface {
+    border: 0;
+    background: transparent;
+    padding: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+
+  .mcp-flat .mcp-section-surface > * + * {
+    margin-top: 0;
+  }
+
+  .mcp-flat .mcp-doc-main :is(h1, h2, h3, h4, h5, h6, p, ul, ol) {
+    margin: 0;
+  }
+
+  .mcp-flat main :is(p, li) {
+    font-size: var(--mcp-fs-base);
+    line-height: var(--mcp-lh-copy);
+  }
+
+  .mcp-flat .mcp-doc-main :not(pre) > code {
+    overflow-wrap: anywhere;
+  }
+
+  .mcp-flat .mcp-doc-main table {
+    font-size: var(--mcp-fs-sm);
+    line-height: 1.5;
+  }
+
+  .mcp-flat .mcp-table-wrap {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    border: 1px solid hsl(var(--border));
+  }
+
+  .mcp-flat .mcp-table-wrap table {
+    width: 100%;
+    min-width: 0;
+    border: 0;
+  }
+
+  .mcp-flat .mcp-doc-main table th {
+    font-size: var(--mcp-fs-sm);
+    line-height: 1.35;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .mcp-flat .mcp-doc-main table td {
+    font-size: var(--mcp-fs-sm);
+    line-height: 1.5;
+    font-weight: 400;
+  }
+
+  .mcp-flat .mcp-doc-main table td.font-semibold {
+    font-weight: 600;
+  }
+
+  .mcp-flat .mcp-doc-main :is(button, [role='button'], [role='tab']) {
+    font-size: var(--mcp-fs-base);
+    line-height: 1.35;
+  }
+
+  .mcp-flat .mcp-quickstart-tabs {
+    background: hsl(var(--muted) / 0.3);
+  }
+
+  .mcp-flat .mcp-quickstart-tab {
+    border-color: transparent;
+    background: transparent;
+    color: hsl(var(--foreground) / 0.85);
+  }
+
+  .mcp-flat .mcp-quickstart-tab:hover {
+    background: hsl(var(--muted));
+    color: hsl(var(--foreground));
+  }
+
+  .mcp-flat .mcp-quickstart-tab[aria-selected='true'] {
+    border-color: hsl(var(--foreground));
+    background: hsl(var(--foreground));
+    color: hsl(var(--background));
+    font-weight: 600;
+  }
+
+  .mcp-flat .mcp-quickstart-tab[data-selected] {
+    border-color: hsl(var(--foreground));
+    background: hsl(var(--foreground));
+    color: hsl(var(--background));
+    font-weight: 600;
+  }
+
+  .mcp-flat main :is(code, pre code) {
+    font-size: var(--mcp-fs-sm);
+  }
+
+  .mcp-flat .mcp-doc-main :not(pre) > code {
+    font-size: var(--mcp-fs-sm);
+  }
+
+  .mcp-flat .mcp-code-content .shiki {
+    margin: 0;
+    padding: 1rem;
+    overflow-x: auto;
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    background: hsl(var(--background));
+  }
+
+  .mcp-flat .mcp-code-content {
+    overflow-x: auto;
+  }
+
+  .mcp-flat .mcp-code-content .shiki,
+  .mcp-flat .mcp-code-content .shiki code {
+    font-family: var(--font-mono), monospace;
+    font-size: var(--mcp-fs-sm);
+    line-height: 1.55;
+  }
+
+  .mcp-flat .mcp-code,
+  .mcp-flat .mcp-code-content,
+  .mcp-flat .mcp-code-content pre {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .mcp-flat .grid > * {
+    min-width: 0;
+  }
+
+  .mcp-flat .mcp-code-content .shiki code {
+    display: block;
+    white-space: pre;
+    word-break: normal;
+  }
+
+  .mcp-flat .mcp-code [style*='border-radius'] {
+    border-radius: 0;
+  }
+
+  .mcp-flat .mcp-doc-left a,
+  .mcp-flat .mcp-doc-right a {
+    font-size: var(--mcp-fs-sm);
+    line-height: 1.4;
+  }
+
+  .mcp-flat .mcp-sidebar-link {
+    border: 0;
+    color: hsl(var(--sidebar-foreground));
+    background: transparent;
+  }
+
+  .mcp-flat .mcp-sidebar-link:hover {
+    color: hsl(var(--foreground));
+    background: transparent;
+  }
+
+  .mcp-flat .mcp-sidebar-link-active,
+  .mcp-flat .mcp-doc-left a[aria-current='location'] {
+    border: 1px solid hsl(var(--foreground) / 0.35);
+    border-color: hsl(var(--foreground) / 0.35);
+    background: transparent;
+    color: hsl(var(--foreground));
+    font-weight: 600;
+  }
+
+  .mcp-flat .mcp-doc-main .border-info-foreground.bg-info,
+  .mcp-flat .mcp-doc-main .border-warning-foreground.bg-warning,
+  .mcp-flat .mcp-doc-main .border-success-foreground.bg-success,
+  .mcp-flat .mcp-doc-main .border-error-foreground.bg-error {
+    background-image: none;
+    box-shadow: none;
+  }
+
+  .mcp-flat .mcp-doc-main .border-info-foreground.bg-info {
+    background: hsl(var(--accent));
+    border-left-color: hsl(var(--foreground));
+    color: hsl(var(--foreground));
+  }
+
+  .mcp-flat .mcp-doc-main .border-warning-foreground.bg-warning {
+    background: hsl(var(--warning));
+    border-left-color: hsl(var(--foreground));
+    color: hsl(var(--foreground));
+  }
+
+  .mcp-flat .mcp-callout-title {
+    margin: 0;
+    font-size: var(--mcp-fs-base);
+    line-height: var(--mcp-lh-copy);
+    font-weight: 600;
+  }
+
+  .mcp-flat .mcp-callout-content {
+    margin-top: 0.375rem;
+    font-size: var(--mcp-fs-base);
+    line-height: var(--mcp-lh-copy);
+  }
+
+  .mcp-flat .mcp-connected-accordion {
+    border: 1px solid hsl(var(--border));
+    background: hsl(var(--background));
+  }
+
+  .mcp-flat .mcp-connected-accordion :is(h1, h2, h3, h4, h5, h6) {
+    margin: 0;
+  }
+
+  .mcp-flat .mcp-connected-accordion .mcp-connected-item {
+    margin: 0;
+    border-bottom: 0;
+  }
+
+  .mcp-flat .mcp-connected-accordion .mcp-connected-item + .mcp-connected-item {
+    border-top: 1px solid hsl(var(--border));
+  }
+
+  .mcp-flat .mcp-doc-main .mcp-connected-trigger {
+    min-height: 3rem;
+    align-items: center;
+    background: hsl(var(--background));
+    font-size: var(--mcp-fs-sm);
+    font-weight: 600;
+    line-height: 1.4;
+  }
+
+  .mcp-flat .mcp-doc-main .mcp-faq-trigger {
+    font-size: var(--mcp-fs-sm);
+    font-weight: 600;
+    line-height: 1.4;
+  }
+
+  .mcp-flat .mcp-doc-main .mcp-connected-content.mcp-body {
+    font-size: var(--mcp-fs-base);
+    line-height: 1.6;
+  }
+
+  .mcp-flat .mcp-doc-main code.mcp-tool-name {
+    font-size: var(--mcp-fs-base);
+    line-height: 1.4;
+  }
+
+  .mcp-flat-page
+    :is(
+      [data-kb-menu-content],
+      [data-kb-select-content],
+      [data-kb-popover-content],
+      [data-kb-hover-card-content],
+      [data-kb-tooltip-content],
+      [role='menu'],
+      [role='dialog']
+    ) {
+    border-radius: 0;
+    box-shadow: none;
+    background: hsl(var(--background));
+  }
+
+  .mcp-flat-page [aria-label='Notifications (alt+T)'] li,
+  .mcp-flat-page [aria-label='Notifications (alt+T)'] button {
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .mcp-flat .mcp-doc-main table th,
+  .mcp-flat .mcp-doc-main table td {
+    vertical-align: top;
+  }
+
+  @media (max-width: 640px) {
+    .mcp-flat {
+      --mcp-fs-xs: 0.75rem; /* 12 */
+      --mcp-fs-sm: 0.8125rem; /* 13 */
+      --mcp-fs-base: 0.9375rem; /* 15 */
+      --mcp-fs-h1: 1.875rem; /* 30 */
+      --mcp-fs-h2: 1.375rem; /* 22 */
+      --mcp-fs-h3: 1.125rem; /* 18 */
+      --mcp-fs-h4: 1rem; /* 16 */
+      --mcp-section-space: 1.5rem;
+    }
+
+    .mcp-flat .mcp-doc-section {
+      margin-top: var(--mcp-section-space);
+      padding-top: var(--mcp-section-space);
+    }
+
+    .mcp-flat .mcp-doc-left {
+      max-height: 18rem;
+      overflow-y: auto;
+    }
+
+    .mcp-flat .mcp-section-surface {
+      padding: 0;
+    }
+
+    .mcp-flat .mcp-code-content .shiki code {
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+  }
+}

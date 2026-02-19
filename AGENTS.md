@@ -43,6 +43,15 @@
 - Upload modal deep links are routed through `apps/frontend/src/pages/landing/usePublishFlow.ts` query params (`/?upload=1&draftId=<draft_id>`), which should be used when emitting MCP `editor_url` links.
 - `useEventExpansion` supports an `onPathChangeWithoutPopstate` callback for close flows where `closeEventHash()` uses `pushState` (direct-linked event pages without `lpEvent` history state), so consumers like `Landing` can resync URL-derived state (e.g., `cityContextSlug`) immediately.
 - MCP onboarding/docs page route is `/mcp` in the frontend SPA (`apps/frontend/src/pages/MCPConnect.tsx`) and is the canonical user-facing setup entrypoint.
+- `/mcp` visual hierarchy + typography overrides are centralized in `apps/frontend/src/styles-solidui.css`; the contents sidebar is sticky from the `md` breakpoint with active-section highlighting driven by `MCPConnect.tsx`.
+- `/mcp` token management now opens through a `ModalShell` dialog in `apps/frontend/src/pages/MCPConnect.tsx` from the header/auth CTA rather than hash-jumping to a section anchor.
+- `/mcp` copy notifications are rendered via SolidUI toast primitives in `apps/frontend/src/components/solidui/toast.tsx`; keep toast surfaces square (no rounded corners, no drop shadows).
+- `/mcp` presentation guardrails (flat corners/shadows, section rhythm, and typography hierarchy) are centralized in `apps/frontend/src/styles-solidui.css` under the `.mcp-flat` and `.mcp-flat-page` selectors; keep MCP-specific visual overrides scoped there.
+- `/mcp` uses a docs-style shell with a sticky left contents nav at `md+` and a mobile collapsible contents panel below that breakpoint; keep new sections in `NAV_ITEMS` so navigation and active-scroll tracking stay in sync.
+- `/mcp` doc interactions use Solid UI primitives from `apps/frontend/src/components/solidui/*` (Kobalte-backed wrappers), so future extension should reuse those wrappers instead of bespoke accordions/tabs/popovers.
+- `/mcp` flat visual mode intentionally enforces square corners and no drop shadows under `.mcp-flat-page`; strict overrides (including `!important` for radius/shadow reset) are acceptable in this page-local scope.
+- `/mcp` sticky left-contents behavior depends on route-scoped overflow override (`html.mcp-flat-page, body.mcp-flat-page { overflow-x: visible; }`) because global `overflow-x: hidden` on `html/body` can break sticky anchoring.
+- `/mcp` code recipe cards require explicit width guards (`.mcp-code { width: 100% }` plus `.grid > * { min-width: 0 }`) to prevent horizontal overflow in `Workflow Recipes`.
 - SPA search UX lives in `apps/frontend/src/pages/Landing.tsx` + `apps/frontend/src/pages/landing/useLandingSearch.ts`; results-page search bar is `apps/frontend/src/components/SearchResultsSearchBar.tsx` and quick-filter chips are `apps/frontend/src/components/SearchIntentChips.tsx` (styles in `apps/frontend/src/styles/design-system/components/_search-intent-chips.css`). `SearchModal` is `apps/frontend/src/components/SearchModal.tsx` (styles in `apps/frontend/src/styles/design-system/components/_search-modal.css`).
 - Landing source-event selection is centralized in `apps/frontend/src/pages/landing/sourceEvents.ts`; when search is active and `searchCity` is explicitly selected, city-context filtering is skipped to avoid double-filtering search results.
 - Pulse Script embeds (Spotify/SoundCloud) are rendered as deferred placeholders and activated on visibility/click in `apps/frontend/src/components/PulseScriptRenderer.tsx`; Spotify auto-activation is capped to 1 iframe per renderer to avoid multiple slow third-party loads competing during expansion.
@@ -69,6 +78,7 @@
 - IMPORTANT: Respect explicit scope/tone constraints (`spec-only`, `investigation-only`, “lighter review”); avoid implementation steps or overly strict critique when told not to.
 - IMPORTANT: DO NOT RUN uv run prek run --all-files when it isn't necessary.
 - IMPORTANT: Avoid `forceMount` on Kobalte `Dialog` (`ModalShell`) unless you also ensure it unmounts on close; otherwise `DismissableLayer` can leave `body { pointer-events: none }` stuck after the modal closes (bricks the page).
+- Frontend UI guardrails (`apps/frontend/scripts/check-ui-guardrails.ts`) block new direct `@kobalte/core/dialog` imports outside an allowlist; new dialogs should compose from existing `ModalShell`/`BaseModal` paths.
 
 ## Pipeline tooling map (static)
 

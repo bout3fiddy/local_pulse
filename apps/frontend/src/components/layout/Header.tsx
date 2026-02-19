@@ -98,7 +98,7 @@ function Header(props: HeaderProps) {
 
           <nav class="header-nav" aria-label="Primary">
             <A href="/mcp" class="header-nav-link">
-              Connect via MCP
+              Connect Agent
             </A>
           </nav>
 
