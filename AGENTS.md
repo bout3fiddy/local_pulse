@@ -52,6 +52,14 @@
 - `/mcp` flat visual mode intentionally enforces square corners and no drop shadows under `.mcp-flat-page`; strict overrides (including `!important` for radius/shadow reset) are acceptable in this page-local scope.
 - `/mcp` sticky left-contents behavior depends on route-scoped overflow override (`html.mcp-flat-page, body.mcp-flat-page { overflow-x: visible; }`) because global `overflow-x: hidden` on `html/body` can break sticky anchoring.
 - `/mcp` code recipe cards require explicit width guards (`.mcp-code { width: 100% }` plus `.grid > * { min-width: 0 }`) to prevent horizontal overflow in `Workflow Recipes`.
+- `/mcp` endpoint docs should resolve deployment from `window.location.hostname` (`local`/`staging`/`production`/`custom`) and display the matching MCP endpoint; production is pinned to canonical `https://localpulse.nl/mcp`.
+- `/mcp` token setup CTA visibility is controlled by the page-scoped `.mcp-token-cta` class in `apps/frontend/src/styles-solidui.css`; keep it explicit (fill + border + text color) rather than relying on generic utility color classes.
+- `/mcp` active/selected states (sidebar current link, selected quickstart tab, expanded toggles) should reuse the same green palette tokens (`--mcp-token-cta-*`) for visual consistency.
+- `/mcp` token setup modal is portal-rendered (`ModalShell`), so flat-corner overrides must target `.mcp-token-dialog` under `.mcp-flat-page` (not only `.mcp-flat` descendants).
+- `/mcp` token setup dialog hierarchy/spacing is now driven by `mcp-token-dialog-*` and `mcp-token-meta-*` classes in `apps/frontend/src/styles-solidui.css`; keep token-modal visual tweaks scoped to those selectors.
+- `/mcp` interactive docs controls (message-envelope toggle, quickstart tabs, copy buttons, startup toggle) must use `runWithoutScrollJump` in `apps/frontend/src/pages/MCPConnect.tsx` to prevent browser resets to `scrollY=0` during click-driven state updates.
+- MCP token API stores non-recoverable hashes (`token_hash`) and metadata (`token_prefix`, expiry); plaintext secrets are only returned on create, and revocation is available via `DELETE /api/mcp/tokens/{token_id}`.
+- MCP server tooling (`apps/mcp/tools/registry.py`, `apps/mcp/services/tool_handlers.py`) currently exposes draft/media CRUD and does not call agentic `prepare/apply`; end-to-end ingest currently lives in `apps/agent/api/routes.py`.
 - SPA search UX lives in `apps/frontend/src/pages/Landing.tsx` + `apps/frontend/src/pages/landing/useLandingSearch.ts`; results-page search bar is `apps/frontend/src/components/SearchResultsSearchBar.tsx` and quick-filter chips are `apps/frontend/src/components/SearchIntentChips.tsx` (styles in `apps/frontend/src/styles/design-system/components/_search-intent-chips.css`). `SearchModal` is `apps/frontend/src/components/SearchModal.tsx` (styles in `apps/frontend/src/styles/design-system/components/_search-modal.css`).
 - Landing source-event selection is centralized in `apps/frontend/src/pages/landing/sourceEvents.ts`; when search is active and `searchCity` is explicitly selected, city-context filtering is skipped to avoid double-filtering search results.
 - Pulse Script embeds (Spotify/SoundCloud) are rendered as deferred placeholders and activated on visibility/click in `apps/frontend/src/components/PulseScriptRenderer.tsx`; Spotify auto-activation is capped to 1 iframe per renderer to avoid multiple slow third-party loads competing during expansion.
@@ -78,6 +86,7 @@
 - IMPORTANT: Respect explicit scope/tone constraints (`spec-only`, `investigation-only`, “lighter review”); avoid implementation steps or overly strict critique when told not to.
 - IMPORTANT: DO NOT RUN uv run prek run --all-files when it isn't necessary.
 - IMPORTANT: Avoid `forceMount` on Kobalte `Dialog` (`ModalShell`) unless you also ensure it unmounts on close; otherwise `DismissableLayer` can leave `body { pointer-events: none }` stuck after the modal closes (bricks the page).
+- IMPORTANT: On `/mcp`, click-driven state updates can trigger unexpected scroll resets to `scrollY=0`; route affected handlers through `runWithoutScrollJump` in `apps/frontend/src/pages/MCPConnect.tsx` (toggles, quickstart tab changes, copy actions).
 - Frontend UI guardrails (`apps/frontend/scripts/check-ui-guardrails.ts`) block new direct `@kobalte/core/dialog` imports outside an allowlist; new dialogs should compose from existing `ModalShell`/`BaseModal` paths.
 
 ## Pipeline tooling map (static)
@@ -311,6 +320,7 @@ Key behaviors:
 - Run artifacts store **redacted** Instagram metadata (URLs + counts) rather than raw captions/mentions.
 - Agent `/api/agentic/ingest` now runs the agentic prepare/apply pipeline directly (no static ingestion/enrichment), auto-creates drafts via the frontend `/api/drafts` API when `draft_id` is missing, and updates draft status/metadata after apply.
 - `/api/agentic/ingest` (apps/agent/api/routes.py) now runs the orchestrator prompt to produce a prepared bundle, then applies it; `/api/agentic/prepare` + `/api/agentic/apply` expose the split flow, and the extension background posts to `/api/agentic/ingest` when ingestMode=agentic (default/enforced in sidepanel), so there is no UI toggle for manual apply yet.
+- `/api/agentic/ingest` currently calls `prepare_bundle(..., scraper_mode="exa", ...)` (hardcoded), while `/api/agentic/prepare` accepts `scraper_mode` (`exa|llm|hybrid`); this means ingest-path runs can still incur Exa usage unless the flow is changed.
 - Agent rate limits are enforced in-memory per user (`ingest_rate_limit_per_minute`, `status_rate_limit_per_minute`) via `apps/agent/api/rate_limiter.py`.
 - Agent service enables CORS via `create_app(..., enable_cors=True)` and currently inherits shared defaults `allow_origins=["*"]` + `allow_credentials=True` from `apps/shared/fastapi_app.py`; tighten origins explicitly for production.
 - Chrome extension MVP lives in `apps/agent/extension/` (manifest + background/content/popup/options) and uses `/?upload=1&draftId=` deep-links to open the upload modal for review.

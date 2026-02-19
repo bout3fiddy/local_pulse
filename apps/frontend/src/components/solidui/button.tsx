@@ -40,10 +40,11 @@ type ButtonProps<T extends ValidComponent = "button"> = ButtonPrimitive.ButtonRo
 const Button = <T extends ValidComponent = "button">(
   props: PolymorphicProps<T, ButtonProps<T>>
 ) => {
-  const [local, others] = splitProps(props as ButtonProps, ["variant", "size", "class"])
+  const [local, others] = splitProps(props as ButtonProps, ["variant", "size", "class", "type"])
   return (
     <ButtonPrimitive.Root
       class={cn(buttonVariants({ variant: local.variant, size: local.size }), local.class)}
+      type={local.type ?? "button"}
       {...others}
     />
   )

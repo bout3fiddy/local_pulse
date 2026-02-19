@@ -39,3 +39,14 @@ export async function createMcpToken(
     },
   });
 }
+
+export async function revokeMcpToken(
+  accessToken: string,
+  tokenId: string
+): Promise<{ revoked: boolean; token_id: string }> {
+  return api.delete<{ revoked: boolean; token_id: string }>(`/mcp/tokens/${tokenId}`, {
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+}

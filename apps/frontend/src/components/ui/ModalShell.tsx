@@ -17,6 +17,7 @@ interface ModalShellProps {
   contentProps?: JSX.HTMLAttributes<HTMLDivElement>;
   zIndexVar?: string;
   lockScroll?: boolean;
+  restoreFocusOnClose?: boolean;
   containerProps?: JSX.HTMLAttributes<HTMLDivElement>;
   children: JSX.Element;
 }
@@ -24,6 +25,7 @@ interface ModalShellProps {
 function ModalShell(props: ModalShellProps) {
   const zIndex = () => `var(${props.zIndexVar ?? '--z-modal'})`;
   const lockScroll = () => props.lockScroll ?? true;
+  const restoreFocusOnClose = () => props.restoreFocusOnClose ?? true;
   const overlayProps = () => props.overlayProps ?? {};
   const overlayClassName = () => {
     if (props.overlayClass === null) return null;
@@ -115,6 +117,11 @@ function ModalShell(props: ModalShellProps) {
             class={contentClassName()}
             style={contentStyle()}
             data-force-mount={props.forceMount ? '' : undefined}
+            onCloseAutoFocus={(event) => {
+              if (!restoreFocusOnClose()) {
+                event.preventDefault();
+              }
+            }}
             {...contentRestProps()}
           >
             {props.children}

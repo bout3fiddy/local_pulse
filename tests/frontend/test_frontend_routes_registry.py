@@ -35,6 +35,7 @@ def test_frontend_route_registry_contains_core_paths(monkeypatch: pytest.MonkeyP
         ("/api/users/avatar", "POST"),
         ("/api/mcp/tokens", "GET"),
         ("/api/mcp/tokens", "POST"),
+        ("/api/mcp/tokens/{token_id}", "DELETE"),
         ("/api/drafts", "GET"),
         ("/api/drafts", "POST"),
         ("/api/drafts/{draft_id}", "GET"),

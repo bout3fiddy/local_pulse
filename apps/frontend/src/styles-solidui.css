@@ -76,6 +76,14 @@
     --mcp-lh-copy: 1.55;
     --mcp-lh-heading: 1.2;
     --mcp-section-space: 1.875rem;
+    --mcp-token-cta-bg: 144 37% 83%;
+    --mcp-token-cta-bg-hover: 144 39% 77%;
+    --mcp-token-cta-border: 145 30% 32%;
+    --mcp-token-cta-text: 145 47% 16%;
+    --mcp-callout-soft-bg: 40 64% 90%;
+    --mcp-callout-soft-border: 34 54% 34%;
+    --mcp-callout-warn-bg: 35 78% 82%;
+    --mcp-callout-warn-border: 29 66% 30%;
     font-size: var(--mcp-fs-base);
     line-height: var(--mcp-lh-copy);
     color: hsl(var(--foreground));
@@ -237,6 +245,8 @@
     font-weight: 600;
     letter-spacing: 0.04em;
     text-transform: uppercase;
+    background: hsl(var(--mcp-callout-soft-bg));
+    color: hsl(var(--foreground));
   }
 
   .mcp-flat .mcp-doc-main table td {
@@ -254,8 +264,237 @@
     line-height: 1.35;
   }
 
+  .mcp-flat .mcp-token-cta {
+    border: 1px solid hsl(var(--mcp-token-cta-border));
+    background: hsl(var(--mcp-token-cta-bg));
+    color: hsl(var(--mcp-token-cta-text));
+    font-weight: 600;
+  }
+
+  .mcp-flat .mcp-token-cta:hover {
+    background: hsl(var(--mcp-token-cta-bg-hover));
+    color: hsl(var(--mcp-token-cta-text));
+  }
+
+  .mcp-flat .mcp-token-cta:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 1px hsl(var(--mcp-token-cta-border));
+  }
+
+  .mcp-flat-page .mcp-token-dialog-header {
+    padding: 1.25rem 1.5rem 1rem;
+    background: hsl(40 64% 90%);
+  }
+
+  .mcp-flat-page .mcp-token-dialog-header-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: flex-start;
+    gap: 1rem;
+  }
+
+  .mcp-flat-page .mcp-token-dialog-copy {
+    display: grid;
+    gap: 0.5rem;
+    min-width: 0;
+    max-width: 43ch;
+  }
+
+  .mcp-flat-page .mcp-token-dialog-title {
+    font-size: 1.125rem;
+    line-height: 1.25;
+  }
+
+  .mcp-flat-page .mcp-token-dialog-description {
+    color: hsl(var(--muted-foreground));
+    font-size: 0.875rem;
+    line-height: 1.45;
+  }
+
+  .mcp-flat-page .mcp-token-dialog-close {
+    border: 1px solid hsl(var(--border));
+    background: hsl(var(--background));
+    color: hsl(var(--foreground));
+    min-width: 4.75rem;
+  }
+
+  .mcp-flat-page .mcp-token-dialog-close:hover {
+    background: hsl(var(--muted) / 0.65);
+    color: hsl(var(--foreground));
+  }
+
+  .mcp-flat-page .mcp-token-dialog-body {
+    padding: 1.25rem 1.5rem 1.5rem;
+    min-width: 0;
+  }
+
+  .mcp-flat-page .mcp-token-dialog .mcp-code,
+  .mcp-flat-page .mcp-token-dialog .mcp-code-content,
+  .mcp-flat-page .mcp-token-dialog .mcp-code-content pre {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .mcp-flat-page .mcp-token-dialog .mcp-code-content {
+    overflow-x: auto;
+  }
+
+  .mcp-flat-page .mcp-token-dialog .mcp-code-content .shiki {
+    margin: 0;
+    padding: 1rem;
+    width: 100%;
+    max-width: 100%;
+    background: hsl(var(--background));
+  }
+
+  .mcp-flat-page .mcp-token-dialog .mcp-code-content .shiki,
+  .mcp-flat-page .mcp-token-dialog .mcp-code-content .shiki code {
+    font-family: var(--font-mono), monospace;
+    font-size: var(--mcp-fs-sm);
+    line-height: 1.55;
+  }
+
+  .mcp-flat-page .mcp-token-dialog .mcp-code-copy-button {
+    position: absolute;
+    top: 0.625rem;
+    right: 0.625rem;
+    z-index: 1;
+    min-height: 2rem;
+    padding: 0 0.75rem;
+    border: 1px solid hsl(var(--border));
+    background: hsl(var(--background) / 0.94);
+    color: hsl(var(--foreground));
+    font-size: var(--mcp-fs-sm);
+    font-weight: 600;
+    line-height: 1;
+  }
+
+  .mcp-flat-page .mcp-token-dialog .mcp-code-copy-button:hover {
+    background: hsl(var(--muted));
+    color: hsl(var(--foreground));
+  }
+
+  .mcp-flat-page .mcp-token-stack {
+    display: grid;
+    gap: 1rem;
+    min-width: 0;
+  }
+
+  .mcp-flat-page .mcp-token-action-row {
+    display: grid;
+    gap: 0.25rem;
+  }
+
+  .mcp-flat-page .mcp-token-create-button {
+    border: 1px solid hsl(145 30% 32%);
+    background: hsl(144 37% 83%);
+    color: hsl(145 47% 16%);
+    font-weight: 600;
+  }
+
+  .mcp-flat-page .mcp-token-create-button:hover:not(:disabled) {
+    background: hsl(144 39% 77%);
+    color: hsl(145 47% 16%);
+  }
+
+  .mcp-flat-page .mcp-token-create-button:disabled {
+    border-color: hsl(145 30% 32% / 0.45);
+    background: hsl(144 37% 83% / 0.65);
+    color: hsl(145 47% 16% / 0.7);
+  }
+
+  .mcp-flat-page .mcp-token-surface {
+    border: 1px solid hsl(var(--border));
+    background: hsl(var(--background));
+    padding: 0.875rem;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .mcp-flat-page .mcp-token-dialog .mcp-code-content .shiki code,
+  .mcp-flat-page .mcp-token-dialog .mcp-code > pre code {
+    display: block;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  .mcp-flat-page .mcp-token-meta-card {
+    border: 1px solid hsl(var(--border));
+    background: hsl(var(--background));
+  }
+
+  .mcp-flat-page .mcp-token-meta-content {
+    display: grid;
+    gap: 0.75rem;
+    padding: 1rem;
+  }
+
+  .mcp-flat-page .mcp-token-meta-name {
+    font-size: 1rem;
+    line-height: 1.35;
+    font-weight: 600;
+  }
+
+  .mcp-flat-page .mcp-token-meta-list {
+    display: grid;
+    gap: 0.5rem;
+  }
+
+  .mcp-flat-page .mcp-token-meta-row {
+    display: grid;
+    gap: 0.125rem;
+  }
+
+  .mcp-flat-page .mcp-token-meta-row dt {
+    color: hsl(var(--muted-foreground));
+    font-size: 0.875rem;
+    line-height: 1.4;
+  }
+
+  .mcp-flat-page .mcp-token-meta-row dd {
+    margin: 0;
+    color: hsl(var(--foreground));
+    font-size: 1rem;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
   .mcp-flat .mcp-quickstart-tabs {
     background: hsl(var(--muted) / 0.3);
+  }
+
+  .mcp-flat .mcp-quickstart-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: 0.9rem;
+  }
+
+  .mcp-flat .mcp-quickstart-item {
+    display: grid;
+    grid-template-columns: 2rem minmax(0, 1fr);
+    column-gap: 0.65rem;
+    align-items: start;
+  }
+
+  .mcp-flat .mcp-quickstart-step-index {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    line-height: 1.5;
+    color: hsl(var(--foreground));
+  }
+
+  .mcp-flat .mcp-quickstart-step-content {
+    min-width: 0;
+  }
+
+  .mcp-flat .mcp-quickstart-step-content .mcp-code {
+    margin-top: 0.6rem;
   }
 
   .mcp-flat .mcp-quickstart-tab {
@@ -270,17 +509,23 @@
   }
 
   .mcp-flat .mcp-quickstart-tab[aria-selected='true'] {
-    border-color: hsl(var(--foreground));
-    background: hsl(var(--foreground));
-    color: hsl(var(--background));
+    border-color: hsl(var(--foreground) / 0.4);
+    background: hsl(var(--foreground) / 0.08);
+    color: hsl(var(--foreground));
     font-weight: 600;
   }
 
   .mcp-flat .mcp-quickstart-tab[data-selected] {
-    border-color: hsl(var(--foreground));
-    background: hsl(var(--foreground));
-    color: hsl(var(--background));
+    border-color: hsl(var(--foreground) / 0.4);
+    background: hsl(var(--foreground) / 0.08);
+    color: hsl(var(--foreground));
     font-weight: 600;
+  }
+
+  .mcp-flat .mcp-toggle-button[aria-expanded='true'] {
+    border-color: hsl(var(--foreground) / 0.4);
+    background: hsl(var(--muted));
+    color: hsl(var(--foreground));
   }
 
   .mcp-flat main :is(code, pre code) {
@@ -334,6 +579,26 @@
     border-radius: 0;
   }
 
+  .mcp-flat .mcp-code-copy-button {
+    position: absolute;
+    top: 0.625rem;
+    right: 0.625rem;
+    z-index: 1;
+    min-height: 2rem;
+    padding: 0 0.75rem;
+    border: 1px solid hsl(var(--border));
+    background: hsl(var(--background) / 0.94);
+    color: hsl(var(--foreground));
+    font-size: var(--mcp-fs-sm);
+    font-weight: 600;
+    line-height: 1;
+  }
+
+  .mcp-flat .mcp-code-copy-button:hover {
+    background: hsl(var(--muted));
+    color: hsl(var(--foreground));
+  }
+
   .mcp-flat .mcp-doc-left a,
   .mcp-flat .mcp-doc-right a {
     font-size: var(--mcp-fs-sm);
@@ -341,7 +606,7 @@
   }
 
   .mcp-flat .mcp-sidebar-link {
-    border: 0;
+    border: 1px solid transparent;
     color: hsl(var(--sidebar-foreground));
     background: transparent;
   }
@@ -353,11 +618,12 @@
 
   .mcp-flat .mcp-sidebar-link-active,
   .mcp-flat .mcp-doc-left a[aria-current='location'] {
-    border: 1px solid hsl(var(--foreground) / 0.35);
-    border-color: hsl(var(--foreground) / 0.35);
-    background: transparent;
-    color: hsl(var(--foreground));
-    font-weight: 600;
+    border: 1px solid hsl(var(--mcp-token-cta-border) / 0.72);
+    border-left-width: 3px;
+    padding-left: calc(0.5rem - 2px);
+    background: hsl(var(--mcp-token-cta-bg));
+    color: hsl(var(--mcp-token-cta-text));
+    font-weight: 700;
   }
 
   .mcp-flat .mcp-doc-main .border-info-foreground.bg-info,
@@ -369,14 +635,14 @@
   }
 
   .mcp-flat .mcp-doc-main .border-info-foreground.bg-info {
-    background: hsl(var(--accent));
-    border-left-color: hsl(var(--foreground));
+    background: hsl(var(--mcp-callout-soft-bg));
+    border-left-color: hsl(var(--mcp-callout-soft-border));
     color: hsl(var(--foreground));
   }
 
   .mcp-flat .mcp-doc-main .border-warning-foreground.bg-warning {
-    background: hsl(var(--warning));
-    border-left-color: hsl(var(--foreground));
+    background: hsl(var(--mcp-callout-warn-bg));
+    border-left-color: hsl(var(--mcp-callout-warn-border));
     color: hsl(var(--foreground));
   }
 
@@ -436,6 +702,27 @@
     line-height: 1.4;
   }
 
+  .mcp-flat .mcp-doc-main .mcp-tool-trigger-row {
+    min-height: 2rem;
+    align-items: center;
+  }
+
+  .mcp-flat .mcp-doc-main code.mcp-tool-trigger-name {
+    display: inline-flex;
+    min-height: 2rem;
+    align-items: center;
+    line-height: 1.25;
+  }
+
+  .mcp-flat .mcp-doc-main .mcp-tool-trigger-badge {
+    display: inline-flex;
+    min-height: 2rem;
+    align-items: center;
+    padding-top: 0;
+    padding-bottom: 0;
+    line-height: 1;
+  }
+
   .mcp-flat-page
     :is(
       [data-kb-menu-content],
@@ -457,7 +744,20 @@
     box-shadow: none;
   }
 
-  .mcp-flat .mcp-doc-main table th,
+  .mcp-flat-page .mcp-toast-layer {
+    z-index: 9200;
+  }
+
+  .mcp-flat-page .mcp-token-dialog,
+  .mcp-flat-page .mcp-token-dialog :is(*, *::before, *::after) {
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .mcp-flat .mcp-doc-main table th {
+    vertical-align: middle;
+  }
+
   .mcp-flat .mcp-doc-main table td {
     vertical-align: top;
   }
@@ -486,6 +786,14 @@
 
     .mcp-flat .mcp-section-surface {
       padding: 0;
+    }
+
+    .mcp-flat-page .mcp-token-dialog-header {
+      padding: 1rem 1rem 0.875rem;
+    }
+
+    .mcp-flat-page .mcp-token-dialog-body {
+      padding: 1rem 1rem 1.25rem;
     }
 
     .mcp-flat .mcp-code-content .shiki code {

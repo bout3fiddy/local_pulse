@@ -182,3 +182,39 @@ async def create_mcp_token(
         "expires_at": row["expires_at"].isoformat() if row["expires_at"] else None,
         "created_at": row["created_at"].isoformat() if row["created_at"] else None,
     }
+
+
+@router.delete("/api/mcp/tokens/{token_id}")
+async def revoke_mcp_token(
+    token_id: str,
+    user: dict[str, Any] = Depends(get_current_user),  # noqa: B008
+) -> dict[str, Any]:
+    """Revoke an active MCP write token for the authenticated user."""
+
+    if not db.pool:
+        raise HTTPException(status_code=500, detail="Database unavailable")
+
+    try:
+        parsed_token_id = UUID(token_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail="MCP token not found") from exc
+
+    async with db.pool.acquire() as conn, conn.transaction():
+        user_id = await _resolve_auth_user_id_for_mcp(conn, user=user)
+        revoked_token_id = await conn.fetchval(
+            """
+            UPDATE mcp_api_tokens
+            SET revoked_at = NOW()
+            WHERE id = $1
+              AND user_id = $2
+              AND revoked_at IS NULL
+            RETURNING id
+            """,
+            parsed_token_id,
+            user_id,
+        )
+
+    if not revoked_token_id:
+        raise HTTPException(status_code=404, detail="MCP token not found")
+
+    return {"revoked": True, "token_id": str(revoked_token_id)}
