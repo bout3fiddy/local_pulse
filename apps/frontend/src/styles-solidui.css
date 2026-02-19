@@ -55,6 +55,7 @@
 }
 
 @layer utilities {
+
   html.mcp-flat-page,
   body.mcp-flat-page {
     overflow: visible;
@@ -66,13 +67,20 @@
 
   .mcp-flat {
     /* Hierarchy: 12/14/16 body scale, 18/20/24/36 headings */
-    --mcp-fs-xs: 0.75rem; /* 12 */
-    --mcp-fs-sm: 0.875rem; /* 14 */
-    --mcp-fs-base: 1rem; /* 16 */
-    --mcp-fs-h4: 1rem; /* 16 */
-    --mcp-fs-h3: 1.25rem; /* 20 */
-    --mcp-fs-h2: 1.5rem; /* 24 */
-    --mcp-fs-h1: 2.25rem; /* 36 */
+    --mcp-fs-xs: 0.75rem;
+    /* 12 */
+    --mcp-fs-sm: 0.875rem;
+    /* 14 */
+    --mcp-fs-base: 1rem;
+    /* 16 */
+    --mcp-fs-h4: 1rem;
+    /* 16 */
+    --mcp-fs-h3: 1.25rem;
+    /* 20 */
+    --mcp-fs-h2: 1.5rem;
+    /* 24 */
+    --mcp-fs-h1: 2.25rem;
+    /* 36 */
     --mcp-lh-copy: 1.55;
     --mcp-lh-heading: 1.2;
     --mcp-section-space: 1.875rem;
@@ -87,6 +95,7 @@
     font-size: var(--mcp-fs-base);
     line-height: var(--mcp-lh-copy);
     color: hsl(var(--foreground));
+    font-family: 'Chivo', var(--font-sans), sans-serif;
   }
 
   .mcp-flat :is(*, *::before, *::after) {
@@ -104,17 +113,20 @@
   .mcp-flat .mcp-title {
     font-size: var(--mcp-fs-h1);
     line-height: 1.1;
+    font-family: var(--font-mono), monospace;
   }
 
   .mcp-flat .mcp-section-title {
     font-size: var(--mcp-fs-h2);
     line-height: var(--mcp-lh-heading);
+    font-family: var(--font-mono), monospace;
   }
 
   .mcp-flat .mcp-subsection-title {
     font-size: var(--mcp-fs-h4);
     font-weight: 600;
     line-height: 1.3;
+    font-family: var(--font-mono), monospace;
   }
 
   .mcp-flat .mcp-body {
@@ -138,7 +150,8 @@
   }
 
   .mcp-flat .text-lg {
-    font-size: 1.125rem; /* 18 */
+    font-size: 1.125rem;
+    /* 18 */
     line-height: 1.5;
   }
 
@@ -146,7 +159,7 @@
     letter-spacing: -0.0125em;
   }
 
-  .mcp-flat .mcp-shell > .grid {
+  .mcp-flat .mcp-shell>.grid {
     align-items: start;
   }
 
@@ -188,7 +201,7 @@
     padding-top: 0;
   }
 
-  .mcp-flat .mcp-doc-main > .mcp-doc-section:first-of-type {
+  .mcp-flat .mcp-doc-main>.mcp-doc-section:first-of-type {
     border-top: 0;
     margin-top: 0;
     padding-top: 0;
@@ -203,7 +216,7 @@
     gap: 0.75rem;
   }
 
-  .mcp-flat .mcp-section-surface > * + * {
+  .mcp-flat .mcp-section-surface>*+* {
     margin-top: 0;
   }
 
@@ -216,7 +229,7 @@
     line-height: var(--mcp-lh-copy);
   }
 
-  .mcp-flat .mcp-doc-main :not(pre) > code {
+  .mcp-flat .mcp-doc-main :not(pre)>code {
     overflow-wrap: anywhere;
   }
 
@@ -237,6 +250,11 @@
     width: 100%;
     min-width: 0;
     border: 0;
+  }
+
+  .mcp-flat .mcp-table-wrap {
+    background: hsl(var(--card));
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
   }
 
   .mcp-flat .mcp-doc-main table th {
@@ -264,21 +282,26 @@
     line-height: 1.35;
   }
 
+
   .mcp-flat .mcp-token-cta {
     border: 1px solid hsl(var(--mcp-token-cta-border));
     background: hsl(var(--mcp-token-cta-bg));
     color: hsl(var(--mcp-token-cta-text));
     font-weight: 600;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1), 0 1px 2px rgba(0, 0, 0, 0.06);
+    transition: transform 0.1s, box-shadow 0.1s;
   }
 
   .mcp-flat .mcp-token-cta:hover {
     background: hsl(var(--mcp-token-cta-bg-hover));
     color: hsl(var(--mcp-token-cta-text));
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1), 0 2px 4px rgba(0, 0, 0, 0.06);
+    transform: translateY(-1px);
   }
 
   .mcp-flat .mcp-token-cta:focus-visible {
     outline: none;
-    box-shadow: inset 0 0 0 1px hsl(var(--mcp-token-cta-border));
+    box-shadow: inset 0 0 0 1px hsl(var(--mcp-token-cta-border)), 0 0 0 2px hsl(var(--ring));
   }
 
   .mcp-flat-page .mcp-token-dialog-header {
@@ -345,7 +368,7 @@
     padding: 1rem;
     width: 100%;
     max-width: 100%;
-    background: hsl(var(--background));
+    background: hsl(var(--card));
   }
 
   .mcp-flat-page .mcp-token-dialog .mcp-code-content .shiki,
@@ -368,11 +391,14 @@
     font-size: var(--mcp-fs-sm);
     font-weight: 600;
     line-height: 1;
+    border-radius: var(--radius);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
   }
 
   .mcp-flat-page .mcp-token-dialog .mcp-code-copy-button:hover {
     background: hsl(var(--muted));
     color: hsl(var(--foreground));
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
   }
 
   .mcp-flat-page .mcp-token-stack {
@@ -413,7 +439,7 @@
   }
 
   .mcp-flat-page .mcp-token-dialog .mcp-code-content .shiki code,
-  .mcp-flat-page .mcp-token-dialog .mcp-code > pre code {
+  .mcp-flat-page .mcp-token-dialog .mcp-code>pre code {
     display: block;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
@@ -532,7 +558,7 @@
     font-size: var(--mcp-fs-sm);
   }
 
-  .mcp-flat .mcp-doc-main :not(pre) > code {
+  .mcp-flat .mcp-doc-main :not(pre)>code {
     font-size: var(--mcp-fs-sm);
   }
 
@@ -543,7 +569,7 @@
     display: block;
     width: 100%;
     max-width: 100%;
-    background: hsl(var(--background));
+    background: hsl(var(--card));
   }
 
   .mcp-flat .mcp-code-content {
@@ -565,7 +591,13 @@
     min-width: 0;
   }
 
-  .mcp-flat .grid > * {
+  .mcp-flat .mcp-code {
+    border: 1px solid hsl(var(--border) / 0.8);
+    background: hsl(var(--card));
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
+  }
+
+  .mcp-flat .grid>* {
     min-width: 0;
   }
 
@@ -592,11 +624,14 @@
     font-size: var(--mcp-fs-sm);
     font-weight: 600;
     line-height: 1;
+    border-radius: var(--radius);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
   }
 
   .mcp-flat .mcp-code-copy-button:hover {
     background: hsl(var(--muted));
     color: hsl(var(--foreground));
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
   }
 
   .mcp-flat .mcp-doc-left a,
@@ -636,13 +671,15 @@
 
   .mcp-flat .mcp-doc-main .border-info-foreground.bg-info {
     background: hsl(var(--mcp-callout-soft-bg));
-    border-left-color: hsl(var(--mcp-callout-soft-border));
+    border: 1px solid hsl(var(--mcp-callout-soft-border));
+    border-left-width: 4px;
     color: hsl(var(--foreground));
   }
 
   .mcp-flat .mcp-doc-main .border-warning-foreground.bg-warning {
     background: hsl(var(--mcp-callout-warn-bg));
-    border-left-color: hsl(var(--mcp-callout-warn-border));
+    border: 1px solid hsl(var(--mcp-callout-warn-border));
+    border-left-width: 4px;
     color: hsl(var(--foreground));
   }
 
@@ -673,7 +710,7 @@
     border-bottom: 0;
   }
 
-  .mcp-flat .mcp-connected-accordion .mcp-connected-item + .mcp-connected-item {
+  .mcp-flat .mcp-connected-accordion .mcp-connected-item+.mcp-connected-item {
     border-top: 1px solid hsl(var(--border));
   }
 
@@ -723,16 +760,13 @@
     line-height: 1;
   }
 
-  .mcp-flat-page
-    :is(
-      [data-kb-menu-content],
-      [data-kb-select-content],
-      [data-kb-popover-content],
-      [data-kb-hover-card-content],
-      [data-kb-tooltip-content],
-      [role='menu'],
-      [role='dialog']
-    ) {
+  .mcp-flat-page :is([data-kb-menu-content],
+    [data-kb-select-content],
+    [data-kb-popover-content],
+    [data-kb-hover-card-content],
+    [data-kb-tooltip-content],
+    [role='menu'],
+    [role='dialog']) {
     border-radius: 0;
     box-shadow: none;
     background: hsl(var(--background));
@@ -764,13 +798,20 @@
 
   @media (max-width: 640px) {
     .mcp-flat {
-      --mcp-fs-xs: 0.75rem; /* 12 */
-      --mcp-fs-sm: 0.8125rem; /* 13 */
-      --mcp-fs-base: 0.9375rem; /* 15 */
-      --mcp-fs-h1: 1.875rem; /* 30 */
-      --mcp-fs-h2: 1.375rem; /* 22 */
-      --mcp-fs-h3: 1.125rem; /* 18 */
-      --mcp-fs-h4: 1rem; /* 16 */
+      --mcp-fs-xs: 0.75rem;
+      /* 12 */
+      --mcp-fs-sm: 0.8125rem;
+      /* 13 */
+      --mcp-fs-base: 0.9375rem;
+      /* 15 */
+      --mcp-fs-h1: 1.875rem;
+      /* 30 */
+      --mcp-fs-h2: 1.375rem;
+      /* 22 */
+      --mcp-fs-h3: 1.125rem;
+      /* 18 */
+      --mcp-fs-h4: 1rem;
+      /* 16 */
       --mcp-section-space: 1.5rem;
     }
 

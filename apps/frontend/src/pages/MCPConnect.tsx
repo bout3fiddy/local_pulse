@@ -6,6 +6,7 @@ import {
   For,
   onCleanup,
   Show,
+  Suspense,
   type JSX,
 } from 'solid-js';
 import { codeToHtml } from 'shiki';
@@ -45,6 +46,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/solidui/tabs';
 import { Toaster, showToast } from '@/components/solidui/toast';
 import ModalShell from '@/components/ui/ModalShell';
+import { Header, Footer } from '@/components/layout';
 
 const NAV_ITEMS = [
   { id: 'overview', label: 'Overview' },
@@ -518,9 +520,9 @@ export LOCAL_PULSE_MCP_TOKEN="lp_mcp_<token_id>_<secret>"`
         }
         const detail =
           typeof error.body === 'object' &&
-          error.body !== null &&
-          'detail' in error.body &&
-          typeof (error.body as { detail?: unknown }).detail === 'string'
+            error.body !== null &&
+            'detail' in error.body &&
+            typeof (error.body as { detail?: unknown }).detail === 'string'
             ? (error.body as { detail: string }).detail
             : '';
         if (!detail.toLowerCase().includes('maximum active mcp tokens')) {
@@ -544,12 +546,12 @@ export LOCAL_PULSE_MCP_TOKEN="lp_mcp_<token_id>_<secret>"`
     } catch (err) {
       const message =
         err instanceof ApiError &&
-        err.status === 409 &&
-        typeof err.body === 'object' &&
-        err.body !== null &&
-        'detail' in err.body &&
-        typeof (err.body as { detail?: unknown }).detail === 'string' &&
-        (err.body as { detail: string }).detail.toLowerCase().includes('maximum active mcp tokens')
+          err.status === 409 &&
+          typeof err.body === 'object' &&
+          err.body !== null &&
+          'detail' in err.body &&
+          typeof (err.body as { detail?: unknown }).detail === 'string' &&
+          (err.body as { detail: string }).detail.toLowerCase().includes('maximum active mcp tokens')
           ? 'Maximum active tokens reached. Existing token metadata cannot reveal the secret value. Use a previously copied token, or revoke one active token before creating a new one.'
           : err instanceof Error
             ? err.message
@@ -657,7 +659,9 @@ export LOCAL_PULSE_MCP_TOKEN="lp_mcp_<token_id>_<secret>"`
   };
 
   const preserveScrollPosition = () => {
-    runWithoutScrollJump(() => {});
+    // preserveScrollPosition is omitted since the Accordion's native focus handling
+    // combined with runWithoutScrollJump was causing rapid layout jerking.
+    // Simply letting default behavior occur is smoother for collapsibles.
   };
 
   const resolvedTokenValue = createMemo(() => (newToken() || cachedTokenValue()).trim());
@@ -849,9 +853,8 @@ export LOCAL_PULSE_MCP_TOKEN="${visibleTokenValue()}"`
 
     return (
       <div
-        class={`mcp-code relative w-full overflow-hidden border border-border bg-card ${
-          copyable() ? 'mcp-code-copyable' : ''
-        } ${props.class ?? ''}`}
+        class={`mcp-code relative w-full overflow-hidden border border-border bg-card ${copyable() ? 'mcp-code-copyable' : ''
+          } ${props.class ?? ''}`}
       >
         <Show when={copyable()}>
           <Button
@@ -867,16 +870,17 @@ export LOCAL_PULSE_MCP_TOKEN="${visibleTokenValue()}"`
             Copy
           </Button>
         </Show>
-        <Show
-          when={html()}
+        <Suspense
           fallback={
             <pre class="w-full overflow-x-auto bg-card p-4 font-mono text-sm whitespace-pre">
               <code class="block w-full text-foreground">{props.code}</code>
             </pre>
           }
         >
-          <div class="mcp-code-content" innerHTML={html() ?? ''} />
-        </Show>
+          <Show when={html()}>
+            <div class="mcp-code-content" innerHTML={html()} />
+          </Show>
+        </Suspense>
       </div>
     );
   };
@@ -966,580 +970,589 @@ export LOCAL_PULSE_MCP_TOKEN="${visibleTokenValue()}"`
   });
 
   return (
-    <div class="mcp-flat mx-auto max-w-[92rem] px-4 py-8 md:px-6">
-      <Toaster class="mcp-toast-layer" />
+    <>
+      <Header />
+      <div class="mcp-flat mx-auto max-w-[92rem] px-4 py-8 md:px-6">
+        <Toaster class="mcp-toast-layer" />
 
-      <div class="mb-4">
-        <Breadcrumb>
-          <BreadcrumbList>
-            <BreadcrumbItem>
-              <BreadcrumbLink href="/">Local Pulse</BreadcrumbLink>
-            </BreadcrumbItem>
-            <BreadcrumbSeparator />
-            <BreadcrumbItem>
-              <BreadcrumbLink current>MCP API</BreadcrumbLink>
-            </BreadcrumbItem>
-          </BreadcrumbList>
-        </Breadcrumb>
-      </div>
-
-      <header class="mb-8 space-y-4 border-b pb-6">
-        <div class="space-y-2">
-          <h1 class="mcp-title font-semibold tracking-tight">Local Pulse MCP API Reference</h1>
-          <p class="mcp-body text-muted-foreground">
-            A documentation-first setup page for connecting MCP clients to Local Pulse event search
-            and draft tooling.
-          </p>
+        <div class="mb-4">
+          <Breadcrumb>
+            <BreadcrumbList>
+              <BreadcrumbItem>
+                <BreadcrumbLink href="/">Local Pulse</BreadcrumbLink>
+              </BreadcrumbItem>
+              <BreadcrumbSeparator />
+              <BreadcrumbItem>
+                <BreadcrumbLink current>MCP API</BreadcrumbLink>
+              </BreadcrumbItem>
+            </BreadcrumbList>
+          </Breadcrumb>
         </div>
 
-        <div class="flex flex-wrap gap-2">
-          <Button
-            class="mcp-token-cta"
-            onClick={() => runWithoutScrollJump(() => setTokenDialogOpen(true))}
-          >
-            {isAuthenticated() ? 'Open Token Setup' : 'Sign In Then Open Token Setup'}
-          </Button>
-        </div>
-      </header>
+        <header class="mb-8 space-y-4 border-b pb-6">
+          <div class="space-y-2">
+            <h1 class="mcp-title font-semibold tracking-tight">Local Pulse MCP API Reference</h1>
+            <p class="mcp-body text-muted-foreground">
+              A documentation-first setup page for connecting MCP clients to Local Pulse event search
+              and draft tooling.
+            </p>
+          </div>
 
-      <ModalShell
-        open={tokenDialogOpen()}
-        onOpenChange={setTokenDialogOpen}
-        lockScroll={false}
-        restoreFocusOnClose={false}
-        contentClass="modal-content mcp-token-dialog w-[min(96vw,52rem)] max-h-[88vh] overflow-y-auto border border-border bg-background p-0"
-      >
-        <div class="mcp-token-dialog-header border-b">
-          <div class="mcp-token-dialog-header-row">
-            <div class="mcp-token-dialog-copy">
-              <h2 class="mcp-subsection-title mcp-token-dialog-title">Token Setup Dialog</h2>
-              <p class="mcp-body mcp-token-dialog-description">
-                Create, copy, and review MCP write token metadata without leaving this page.
-              </p>
-            </div>
+          <div class="flex flex-wrap gap-2">
             <Button
-              variant="outline"
-              size="sm"
-              class="mcp-token-dialog-close"
-              onClick={() => setTokenDialogOpen(false)}
-              aria-label="Close dialog"
+              class="mcp-token-cta"
+              onClick={() => runWithoutScrollJump(() => setTokenDialogOpen(true))}
             >
-              Close
+              {isAuthenticated() ? 'Open Token Setup' : 'Sign In Then Open Token Setup'}
             </Button>
           </div>
-        </div>
-        <div class="mcp-token-dialog-body">
-          <TokenSetupContent />
-        </div>
-      </ModalShell>
+        </header>
 
-      <div class="mcp-shell">
-        <div class="grid grid-cols-1 items-start gap-6 md:grid-cols-[13rem_minmax(0,1fr)] lg:grid-cols-[14rem_minmax(0,1fr)]">
-          <aside class="mcp-doc-left hidden border border-border p-4 sm:p-5 md:block">
-            <div class="space-y-3">
-              <p class="text-xs font-semibold tracking-wide uppercase">Contents</p>
-            </div>
-            <nav aria-label="Page contents" class="mt-4">
-              <ul class="space-y-1">
-                <For each={NAV_ITEMS}>
-                  {(item) => (
-                    <li>
-                      <a
-                        href={`#${item.id}`}
-                        class={`mcp-sidebar-link block px-2 py-1.5 text-sm ${
-                          activeSection() === item.id ? 'mcp-sidebar-link-active' : ''
-                        }`}
-                        aria-current={activeSection() === item.id ? 'location' : undefined}
-                        onClick={() => setActiveSection(item.id)}
-                      >
-                        {item.label}
-                      </a>
-                    </li>
-                  )}
-                </For>
-              </ul>
-            </nav>
-          </aside>
-
-          <main class="mcp-doc-main min-w-0 p-4 sm:p-5 md:p-0">
-            <div class="mb-5 md:hidden">
-              <Collapsible open={mobileContentsOpen()} onOpenChange={setMobileContentsOpen}>
-                <CollapsibleTrigger class="inline-flex h-10 w-full items-center justify-between gap-2 border border-input px-4 py-2 text-sm font-medium text-foreground ring-offset-background transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
-                  Contents
-                  <span class="text-xs text-muted-foreground">
-                    {mobileContentsOpen() ? 'Hide' : 'Show'}
-                  </span>
-                </CollapsibleTrigger>
-                <CollapsibleContent class="mt-2 border border-border bg-background p-3">
-                  <nav aria-label="Mobile page contents">
-                    <ul class="space-y-1">
-                      <For each={NAV_ITEMS}>
-                        {(item) => (
-                          <li>
-                            <a
-                              href={`#${item.id}`}
-                              class={`mcp-sidebar-link block px-2 py-1.5 text-sm ${
-                                activeSection() === item.id ? 'mcp-sidebar-link-active' : ''
-                              }`}
-                              aria-current={activeSection() === item.id ? 'location' : undefined}
-                              onClick={() => {
-                                setActiveSection(item.id);
-                                setMobileContentsOpen(false);
-                              }}
-                            >
-                              {item.label}
-                            </a>
-                          </li>
-                        )}
-                      </For>
-                    </ul>
-                  </nav>
-                </CollapsibleContent>
-              </Collapsible>
-            </div>
-
-            <section id="overview" class="mcp-doc-section scroll-mt-4">
-              <h2 class="mcp-section-title font-semibold tracking-tight">Overview</h2>
-              <p class="mcp-body text-muted-foreground">
-                Local Pulse MCP exposes event discovery and draft/media management through JSON-RPC
-                on Streamable HTTP.
-              </p>
-              <div class="mcp-section-surface space-y-4">
-                <div class="mcp-table-wrap">
-                  <Table class="w-full table-auto md:table-fixed">
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead class="md:w-[32%]">Topic</TableHead>
-                        <TableHead>Detail</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      <For each={OVERVIEW_AT_A_GLANCE}>
-                        {(row) => (
-                          <TableRow>
-                            <TableCell class="font-semibold">{row.topic}</TableCell>
-                            <TableCell>{row.detail}</TableCell>
-                          </TableRow>
-                        )}
-                      </For>
-                    </TableBody>
-                  </Table>
-                </div>
-                <p class="mcp-body text-muted-foreground">
-                  Read calls are public. Write calls require a valid
-                  <code> LOCAL_PULSE_MCP_TOKEN </code> and remain ownership-scoped to the
-                  authenticated principal.
+        <ModalShell
+          open={tokenDialogOpen()}
+          onOpenChange={setTokenDialogOpen}
+          lockScroll={false}
+          restoreFocusOnClose={false}
+          contentClass="modal-content mcp-token-dialog w-[min(96vw,52rem)] max-h-[88vh] overflow-y-auto border border-border bg-background p-0"
+        >
+          <div class="mcp-token-dialog-header border-b">
+            <div class="mcp-token-dialog-header-row">
+              <div class="mcp-token-dialog-copy">
+                <h2 class="mcp-subsection-title mcp-token-dialog-title">Token Setup Dialog</h2>
+                <p class="mcp-body mcp-token-dialog-description">
+                  Create, copy, and review MCP write token metadata without leaving this page.
                 </p>
-                <Callout variant="default">
-                  <CalloutTitle class="mcp-callout-title">Important boundary</CalloutTitle>
-                  <CalloutContent class="mcp-callout-content">
-                    MCP v1 lets clients prepare and maintain drafts. Final publish remains a website
-                    UI action by design.
-                  </CalloutContent>
-                </Callout>
               </div>
-            </section>
+              <Button
+                variant="outline"
+                size="sm"
+                class="mcp-token-dialog-close"
+                onClick={() => setTokenDialogOpen(false)}
+                aria-label="Close dialog"
+              >
+                Close
+              </Button>
+            </div>
+          </div>
+          <div class="mcp-token-dialog-body">
+            <TokenSetupContent />
+          </div>
+        </ModalShell>
 
-            <section id="quickstart" class="mcp-doc-section scroll-mt-4">
-              <h2 class="mcp-section-title font-semibold tracking-tight">Quickstart</h2>
-              <p class="mcp-body text-muted-foreground">Use this order for first-time setup.</p>
-              <div class="mcp-section-surface space-y-5">
-                <ol class="mcp-quickstart-list mcp-body text-muted-foreground">
-                  <li class="mcp-quickstart-item">
-                    <span class="mcp-quickstart-step-index" aria-hidden="true">
-                      1.
+        <div class="mcp-shell">
+          <div class="grid grid-cols-1 items-start gap-6 md:grid-cols-[13rem_minmax(0,1fr)] lg:grid-cols-[14rem_minmax(0,1fr)]">
+            <aside class="mcp-doc-left hidden border border-border p-4 sm:p-5 md:block">
+              <div class="space-y-3">
+                <p class="text-xs font-semibold tracking-wide uppercase">Contents</p>
+              </div>
+              <nav aria-label="Page contents" class="mt-4">
+                <ul class="space-y-1">
+                  <For each={NAV_ITEMS}>
+                    {(item) => (
+                      <li>
+                        <a
+                          href={`#${item.id}`}
+                          class={`mcp-sidebar-link block px-2 py-1.5 text-sm ${activeSection() === item.id ? 'mcp-sidebar-link-active' : ''
+                            }`}
+                          aria-current={activeSection() === item.id ? 'location' : undefined}
+                          onClick={() => setActiveSection(item.id)}
+                        >
+                          {item.label}
+                        </a>
+                      </li>
+                    )}
+                  </For>
+                </ul>
+              </nav>
+            </aside>
+
+            <main class="mcp-doc-main min-w-0 p-4 sm:p-5 md:p-0">
+              <div class="mb-5 md:hidden">
+                <Collapsible open={mobileContentsOpen()} onOpenChange={setMobileContentsOpen}>
+                  <CollapsibleTrigger class="inline-flex h-10 w-full items-center justify-between gap-2 border border-input px-4 py-2 text-sm font-medium text-foreground ring-offset-background transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
+                    Contents
+                    <span class="text-xs text-muted-foreground">
+                      {mobileContentsOpen() ? 'Hide' : 'Show'}
                     </span>
-                    <div class="mcp-quickstart-step-content">
-                      Deployment detected: <code>{deployment().label}</code>. Set the MCP endpoint
-                      to <code>{serverUrl()}</code>.
-                    </div>
-                  </li>
-                  <li class="mcp-quickstart-item">
-                    <span class="mcp-quickstart-step-index" aria-hidden="true">
-                      2.
-                    </span>
-                    <div class="mcp-quickstart-step-content">
-                      Export required environment variables.
-                      <CodeSnippet code={envExample()} label="Environment block" lang="bash" />
-                    </div>
-                  </li>
-                  <li class="mcp-quickstart-item">
-                    <span class="mcp-quickstart-step-index" aria-hidden="true">
-                      3.
-                    </span>
-                    <div class="mcp-quickstart-step-content">
-                      {inlineCodeFromTicks(
-                        'Call `initialize` and `tools/list` before invoking tool methods.',
-                      )}
-                    </div>
-                  </li>
-                  <li class="mcp-quickstart-item">
-                    <span class="mcp-quickstart-step-index" aria-hidden="true">
-                      4.
-                    </span>
-                    <div class="mcp-quickstart-step-content">
-                      Read calls are public. Write calls must include bearer token auth.
-                    </div>
-                  </li>
-                </ol>
-                <div class="space-y-4 pt-4">
-                  <h3 class="mcp-subsection-title">Quickstart command examples</h3>
-                  <Tabs
-                    class="mt-3"
-                    value={activeSnippet()}
-                    onChange={(value) =>
-                      runWithoutScrollJump(() => setActiveSnippet(value as SnippetKey))
-                    }
-                  >
-                    <TabsList class="mcp-quickstart-tabs h-auto w-full flex-wrap justify-start gap-0 border border-border bg-muted/30 p-0">
+                  </CollapsibleTrigger>
+                  <CollapsibleContent class="mt-2 border border-border bg-background p-3">
+                    <nav aria-label="Mobile page contents">
+                      <ul class="space-y-1">
+                        <For each={NAV_ITEMS}>
+                          {(item) => (
+                            <li>
+                              <a
+                                href={`#${item.id}`}
+                                class={`mcp-sidebar-link block px-2 py-1.5 text-sm ${activeSection() === item.id ? 'mcp-sidebar-link-active' : ''
+                                  }`}
+                                aria-current={activeSection() === item.id ? 'location' : undefined}
+                                onClick={() => {
+                                  setActiveSection(item.id);
+                                  setMobileContentsOpen(false);
+                                }}
+                              >
+                                {item.label}
+                              </a>
+                            </li>
+                          )}
+                        </For>
+                      </ul>
+                    </nav>
+                  </CollapsibleContent>
+                </Collapsible>
+              </div>
+
+              <section id="overview" class="mcp-doc-section scroll-mt-4">
+                <h2 class="mcp-section-title font-semibold tracking-tight">Overview</h2>
+                <p class="mcp-body text-muted-foreground">
+                  Local Pulse MCP exposes event discovery and draft/media management through JSON-RPC
+                  on Streamable HTTP.
+                </p>
+                <div class="mcp-section-surface space-y-4">
+                  <div class="mcp-table-wrap">
+                    <Table class="w-full table-auto md:table-fixed">
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead class="md:w-[32%]">Topic</TableHead>
+                          <TableHead>Detail</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        <For each={OVERVIEW_AT_A_GLANCE}>
+                          {(row) => (
+                            <TableRow>
+                              <TableCell class="font-semibold">{row.topic}</TableCell>
+                              <TableCell>{row.detail}</TableCell>
+                            </TableRow>
+                          )}
+                        </For>
+                      </TableBody>
+                    </Table>
+                  </div>
+                  <p class="mcp-body text-muted-foreground">
+                    Read calls are public. Write calls require a valid
+                    <code> LOCAL_PULSE_MCP_TOKEN </code> and remain ownership-scoped to the
+                    authenticated principal.
+                  </p>
+                  <Callout variant="default">
+                    <CalloutTitle class="mcp-callout-title">Important boundary</CalloutTitle>
+                    <CalloutContent class="mcp-callout-content">
+                      MCP v1 lets clients prepare and maintain drafts. Final publish remains a website
+                      UI action by design.
+                    </CalloutContent>
+                  </Callout>
+                </div>
+              </section>
+
+              <section id="quickstart" class="mcp-doc-section scroll-mt-4">
+                <h2 class="mcp-section-title font-semibold tracking-tight">Quickstart</h2>
+                <p class="mcp-body text-muted-foreground">Use this order for first-time setup.</p>
+                <div class="mcp-section-surface space-y-5">
+                  <ol class="mcp-quickstart-list mcp-body text-muted-foreground">
+                    <li class="mcp-quickstart-item">
+                      <span class="mcp-quickstart-step-index" aria-hidden="true">
+                        1.
+                      </span>
+                      <div class="mcp-quickstart-step-content">
+                        Deployment detected: <code>{deployment().label}</code>. Set the MCP endpoint
+                        to <code>{serverUrl()}</code>.
+                      </div>
+                    </li>
+                    <li class="mcp-quickstart-item">
+                      <span class="mcp-quickstart-step-index" aria-hidden="true">
+                        2.
+                      </span>
+                      <div class="mcp-quickstart-step-content">
+                        Export required environment variables.
+                        <CodeSnippet code={envExample()} label="Environment block" lang="bash" />
+                      </div>
+                    </li>
+                    <li class="mcp-quickstart-item">
+                      <span class="mcp-quickstart-step-index" aria-hidden="true">
+                        3.
+                      </span>
+                      <div class="mcp-quickstart-step-content">
+                        {inlineCodeFromTicks(
+                          'Call `initialize` and `tools/list` before invoking tool methods.',
+                        )}
+                      </div>
+                    </li>
+                    <li class="mcp-quickstart-item">
+                      <span class="mcp-quickstart-step-index" aria-hidden="true">
+                        4.
+                      </span>
+                      <div class="mcp-quickstart-step-content">
+                        Read calls are public. Write calls must include bearer token auth.
+                      </div>
+                    </li>
+                  </ol>
+                  <div class="space-y-4 pt-4">
+                    <h3 class="mcp-subsection-title">Quickstart command examples</h3>
+                    <Tabs
+                      class="mt-3"
+                      value={activeSnippet()}
+                      onChange={(value) =>
+                        runWithoutScrollJump(() => setActiveSnippet(value as SnippetKey))
+                      }
+                    >
+                      <TabsList class="mcp-quickstart-tabs h-auto w-full flex-wrap justify-start gap-0 border border-border bg-muted/30 p-0">
+                        <For each={QUICKSTART_SNIPPETS}>
+                          {(snippet) => (
+                            <TabsTrigger
+                              value={snippet.key}
+                              class="mcp-quickstart-tab border border-transparent px-4 py-2 text-base font-medium text-foreground/85 hover:bg-muted/60 hover:text-foreground"
+                            >
+                              {snippet.label}
+                            </TabsTrigger>
+                          )}
+                        </For>
+                      </TabsList>
                       <For each={QUICKSTART_SNIPPETS}>
                         {(snippet) => (
-                          <TabsTrigger
-                            value={snippet.key}
-                            class="mcp-quickstart-tab border border-transparent px-4 py-2 text-base font-medium text-foreground/85 hover:bg-muted/60 hover:text-foreground"
-                          >
-                            {snippet.label}
-                          </TabsTrigger>
+                          <TabsContent value={snippet.key}>
+                            <CodeSnippet code={snippet.code} label={snippet.label} lang="bash" />
+                          </TabsContent>
                         )}
                       </For>
-                    </TabsList>
-                    <For each={QUICKSTART_SNIPPETS}>
-                      {(snippet) => (
-                        <TabsContent value={snippet.key}>
-                          <CodeSnippet code={snippet.code} label={snippet.label} lang="bash" />
-                        </TabsContent>
+                    </Tabs>
+                  </div>
+                </div>
+              </section>
+
+              <section id="auth" class="mcp-doc-section scroll-mt-4">
+                <h2 class="mcp-section-title font-semibold tracking-tight">Authentication</h2>
+                <p class="mcp-body text-muted-foreground">
+                  Write scope uses bearer tokens formatted as{' '}
+                  <code>lp_mcp_&lt;token_id&gt;_&lt;secret&gt;</code>.
+                </p>
+                <div class="mcp-section-surface space-y-4">
+                  <ul class="list-disc space-y-2 pl-5 mcp-body text-muted-foreground">
+                    <li>{inlineCodeFromTicks('Write scope name: `write`')}</li>
+                    <li>Token TTL: 30 days</li>
+                    <li>Max active tokens per user: 1</li>
+                    <li>
+                      Token metadata can be listed; plaintext token is shown once at creation time.
+                    </li>
+                  </ul>
+                </div>
+              </section>
+
+              <section id="transport" class="mcp-doc-section scroll-mt-4">
+                <h2 class="mcp-section-title font-semibold tracking-tight">Transport Protocol</h2>
+                <div class="mcp-section-surface space-y-4">
+                  <ul class="list-disc space-y-2 pl-5 mcp-body text-muted-foreground">
+                    <li>
+                      Deployment: <code>{deployment().label}</code>
+                    </li>
+                    <li>
+                      Endpoint: <code>{serverUrl()}</code>
+                    </li>
+                    <li>{inlineCodeFromTicks('JSON-RPC version: `2.0`')}</li>
+                    <li>{inlineCodeFromTicks('Request methods: `initialize`, `tools/list`, `tools/call`')}</li>
+                    <li>{inlineCodeFromTicks('Notification methods like `notifications/initialized` are accepted.')}</li>
+                    <li>{inlineCodeFromTicks('`ping` returns an empty result object.')}</li>
+                  </ul>
+
+                  <div class="space-y-3">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      class="mcp-toggle-button inline-flex h-10 items-center justify-center gap-2 border border-input px-4 py-2 text-sm font-medium text-foreground ring-offset-background transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                      aria-expanded={transportEnvelopeOpen()}
+                      onClick={() =>
+                        runWithoutScrollJump(() => setTransportEnvelopeOpen((current) => !current))
+                      }
+                    >
+                      {transportEnvelopeOpen()
+                        ? 'Hide message envelope example'
+                        : 'Show message envelope example'}
+                    </Button>
+                    <Show when={transportEnvelopeOpen()}>
+                      <div class="mt-2">
+                        <CodeSnippet
+                          code={MESSAGE_ENVELOPE_EXAMPLE}
+                          label="Message envelope"
+                          lang="json"
+                        />
+                      </div>
+                    </Show>
+                  </div>
+                </div>
+              </section>
+
+              <section id="tools" class="mcp-doc-section scroll-mt-4">
+                <h2 class="mcp-section-title font-semibold tracking-tight">Tool Reference</h2>
+                <p class="mcp-body text-muted-foreground">
+                  Complete MCP v1 tool catalog. Start with the matrix, then expand details per tool.
+                </p>
+                <div class="mcp-section-surface space-y-5">
+                  <div class="mcp-table-wrap">
+                    <Table class="w-full table-auto md:table-fixed">
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead class="md:w-[34%]">Tool</TableHead>
+                          <TableHead class="md:w-[16%]">Auth</TableHead>
+                          <TableHead>Purpose</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        <For each={TOOL_DOCS}>
+                          {(tool) => (
+                            <TableRow>
+                              <TableCell>
+                                <code class="break-all sm:break-normal">{tool.name}</code>
+                              </TableCell>
+                              <TableCell class="break-words">
+                                {tool.auth === 'none' ? 'none' : 'write token'}
+                              </TableCell>
+                              <TableCell class="break-words">{tool.purpose}</TableCell>
+                            </TableRow>
+                          )}
+                        </For>
+                      </TableBody>
+                    </Table>
+                  </div>
+
+                  <Accordion multiple collapsible class="mcp-connected-accordion w-full">
+                    <For each={TOOL_DOCS}>
+                      {(tool) => (
+                        <AccordionItem value={tool.name} class="mcp-connected-item overflow-hidden">
+                          <AccordionTrigger
+                            class="mcp-connected-trigger px-4 py-3 text-left hover:no-underline"
+                            onPointerDown={(e) => e.preventDefault()}
+                          >
+                            <div class="mcp-tool-trigger-row flex flex-wrap items-center gap-3">
+                              <code class="mcp-tool-name mcp-tool-trigger-name font-semibold">
+                                {tool.name}
+                              </code>
+                              <Show when={tool.auth !== 'none'}>
+                                <svg
+                                  xmlns="http://www.w3.org/2000/svg"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  stroke-width="2"
+                                  stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                  class="h-3.5 w-3.5 text-warning-foreground"
+                                  aria-label="Requires write token"
+                                >
+                                  <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+                                  <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                                </svg>
+                              </Show>
+                            </div>
+                          </AccordionTrigger>
+                          <AccordionContent class="mcp-connected-content px-4 pb-4 mcp-body">
+                            <div class="space-y-4 border-t border-border pt-3">
+                              <p class="text-foreground">{tool.purpose}</p>
+                              <div class="space-y-2">
+                                <h4 class="mcp-subsection-title">Arguments</h4>
+                                <CodeSnippet
+                                  code={asYamlList(tool.arguments)}
+                                  label="Arguments"
+                                  lang="yaml"
+                                  copyable={false}
+                                />
+                              </div>
+                              <div class="space-y-2">
+                                <h4 class="mcp-subsection-title">Notes</h4>
+                                <CodeSnippet
+                                  code={asYamlList(tool.notes)}
+                                  label="Notes"
+                                  lang="yaml"
+                                  copyable={false}
+                                />
+                              </div>
+                            </div>
+                          </AccordionContent>
+                        </AccordionItem>
                       )}
                     </For>
-                  </Tabs>
+                  </Accordion>
                 </div>
-              </div>
-            </section>
+              </section>
 
-            <section id="auth" class="mcp-doc-section scroll-mt-4">
-              <h2 class="mcp-section-title font-semibold tracking-tight">Authentication</h2>
-              <p class="mcp-body text-muted-foreground">
-                Write scope uses bearer tokens formatted as{' '}
-                <code>lp_mcp_&lt;token_id&gt;_&lt;secret&gt;</code>.
-              </p>
-              <div class="mcp-section-surface space-y-4">
-                <ul class="list-disc space-y-2 pl-5 mcp-body text-muted-foreground">
-                  <li>{inlineCodeFromTicks('Write scope name: `write`')}</li>
-                  <li>Token TTL: 30 days</li>
-                  <li>Max active tokens per user: 1</li>
-                  <li>
-                    Token metadata can be listed; plaintext token is shown once at creation time.
-                  </li>
-                </ul>
-              </div>
-            </section>
-
-            <section id="transport" class="mcp-doc-section scroll-mt-4">
-              <h2 class="mcp-section-title font-semibold tracking-tight">Transport Protocol</h2>
-              <div class="mcp-section-surface space-y-4">
-                <ul class="list-disc space-y-2 pl-5 mcp-body text-muted-foreground">
-                  <li>
-                    Deployment: <code>{deployment().label}</code>
-                  </li>
-                  <li>
-                    Endpoint: <code>{serverUrl()}</code>
-                  </li>
-                  <li>{inlineCodeFromTicks('JSON-RPC version: `2.0`')}</li>
-                  <li>{inlineCodeFromTicks('Request methods: `initialize`, `tools/list`, `tools/call`')}</li>
-                  <li>{inlineCodeFromTicks('Notification methods like `notifications/initialized` are accepted.')}</li>
-                  <li>{inlineCodeFromTicks('`ping` returns an empty result object.')}</li>
-                </ul>
-
-                <div class="space-y-3">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    class="mcp-toggle-button inline-flex h-10 items-center justify-center gap-2 border border-input px-4 py-2 text-sm font-medium text-foreground ring-offset-background transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                    aria-expanded={transportEnvelopeOpen()}
-                    onClick={() =>
-                      runWithoutScrollJump(() => setTransportEnvelopeOpen((current) => !current))
-                    }
-                  >
-                    {transportEnvelopeOpen()
-                      ? 'Hide message envelope example'
-                      : 'Show message envelope example'}
-                  </Button>
-                  <Show when={transportEnvelopeOpen()}>
-                    <div class="mt-2">
-                      <CodeSnippet
-                        code={MESSAGE_ENVELOPE_EXAMPLE}
-                        label="Message envelope"
-                        lang="json"
-                      />
-                    </div>
-                  </Show>
-                </div>
-              </div>
-            </section>
-
-            <section id="tools" class="mcp-doc-section scroll-mt-4">
-              <h2 class="mcp-section-title font-semibold tracking-tight">Tool Reference</h2>
-              <p class="mcp-body text-muted-foreground">
-                Complete MCP v1 tool catalog. Start with the matrix, then expand details per tool.
-              </p>
-              <div class="mcp-section-surface space-y-5">
-                <div class="mcp-table-wrap">
-                  <Table class="w-full table-auto md:table-fixed">
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead class="md:w-[34%]">Tool</TableHead>
-                        <TableHead class="md:w-[16%]">Auth</TableHead>
-                        <TableHead>Purpose</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      <For each={TOOL_DOCS}>
-                        {(tool) => (
-                          <TableRow>
-                            <TableCell>
-                              <code class="break-all sm:break-normal">{tool.name}</code>
-                            </TableCell>
-                            <TableCell class="break-words">
-                              {tool.auth === 'none' ? 'none' : 'write token'}
-                            </TableCell>
-                            <TableCell class="break-words">{tool.purpose}</TableCell>
-                          </TableRow>
-                        )}
-                      </For>
-                    </TableBody>
-                  </Table>
-                </div>
-
-                <Accordion multiple collapsible class="mcp-connected-accordion w-full">
-                  <For each={TOOL_DOCS}>
-                    {(tool) => (
-                      <AccordionItem value={tool.name} class="mcp-connected-item overflow-hidden">
-                        <AccordionTrigger
-                          class="mcp-connected-trigger px-4 py-3 text-left hover:no-underline"
-                          onClick={preserveScrollPosition}
+              <section id="workflows" class="mcp-doc-section scroll-mt-4">
+                <h2 class="mcp-section-title font-semibold tracking-tight">Workflow Recipes</h2>
+                <div class="mcp-section-surface space-y-4">
+                  <div class="grid gap-5">
+                    <For each={WORKFLOW_SNIPPETS}>
+                      {(workflow, index) => (
+                        <div
+                          class={`space-y-4 ${index() === 0 ? '' : 'border-t border-border pt-6'}`}
                         >
-                          <div class="mcp-tool-trigger-row flex flex-wrap items-center gap-3">
-                            <code class="mcp-tool-name mcp-tool-trigger-name font-semibold">
-                              {tool.name}
-                            </code>
-                            <Badge
-                              class="mcp-tool-trigger-badge"
-                              variant={tool.auth === 'none' ? 'secondary' : 'warning'}
-                            >
-                              {tool.auth === 'none' ? 'Public read' : 'Write token'}
-                            </Badge>
-                          </div>
-                        </AccordionTrigger>
-                        <AccordionContent class="mcp-connected-content px-4 pb-4 mcp-body">
-                          <div class="space-y-4 border-t border-border pt-3">
-                            <p class="text-foreground">{tool.purpose}</p>
-                            <div class="space-y-2">
-                              <h4 class="mcp-subsection-title">Arguments</h4>
-                              <CodeSnippet
-                                code={asYamlList(tool.arguments)}
-                                label="Arguments"
-                                lang="yaml"
-                                copyable={false}
-                              />
-                            </div>
-                            <div class="space-y-2">
-                              <h4 class="mcp-subsection-title">Notes</h4>
-                              <CodeSnippet
-                                code={asYamlList(tool.notes)}
-                                label="Notes"
-                                lang="yaml"
-                                copyable={false}
-                              />
-                            </div>
-                          </div>
-                        </AccordionContent>
-                      </AccordionItem>
-                    )}
-                  </For>
-                </Accordion>
-              </div>
-            </section>
+                          <h3 class="mcp-subsection-title">{workflow.heading}</h3>
+                          <CodeSnippet code={workflow.code} lang="bash" label={workflow.heading} />
+                        </div>
+                      )}
+                    </For>
+                  </div>
+                  <ul class="list-disc space-y-2 pl-5 mcp-body text-muted-foreground">
+                    <li>
+                      {inlineCodeFromTicks('Use `lp_upload_<uuid>` from `create_upload_session` in the commit step.')}
+                    </li>
+                    <li>
+                      {inlineCodeFromTicks('Use `lp_media_<uuid>` from `commit_upload` in the attach step.')}
+                    </li>
+                    <li>
+                      {inlineCodeFromTicks(
+                        'After attaching media, call `lp.drafts.save` to persist metadata/status updates.',
+                      )}
+                    </li>
+                  </ul>
+                </div>
+              </section>
 
-            <section id="workflows" class="mcp-doc-section scroll-mt-4">
-              <h2 class="mcp-section-title font-semibold tracking-tight">Workflow Recipes</h2>
-              <div class="mcp-section-surface space-y-4">
-                <div class="grid gap-5">
-                  <For each={WORKFLOW_SNIPPETS}>
-                    {(workflow, index) => (
-                      <div
-                        class={`space-y-4 ${index() === 0 ? '' : 'border-t border-border pt-6'}`}
-                      >
-                        <h3 class="mcp-subsection-title">{workflow.heading}</h3>
-                        <CodeSnippet code={workflow.code} lang="bash" label={workflow.heading} />
+              <section id="limits" class="mcp-doc-section scroll-mt-4">
+                <h2 class="mcp-section-title font-semibold tracking-tight">
+                  Limits &amp; Constraints
+                </h2>
+                <div class="mcp-section-surface">
+                  <div class="mcp-table-wrap">
+                    <Table class="w-full table-auto md:table-fixed">
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead class="md:w-[34%]">Parameter</TableHead>
+                          <TableHead class="md:w-[19%]">Bound</TableHead>
+                          <TableHead>Notes</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        <For each={LIMIT_ROWS}>
+                          {(limit) => (
+                            <TableRow>
+                              <TableCell>
+                                <code class="break-all sm:break-normal">{limit.parameter}</code>
+                              </TableCell>
+                              <TableCell class="break-words">{limit.bound}</TableCell>
+                              <TableCell class="break-words">{limit.notes}</TableCell>
+                            </TableRow>
+                          )}
+                        </For>
+                      </TableBody>
+                    </Table>
+                  </div>
+                </div>
+              </section>
+
+              <section id="errors" class="mcp-doc-section scroll-mt-4">
+                <h2 class="mcp-section-title font-semibold tracking-tight">
+                  Errors &amp; Troubleshooting
+                </h2>
+                <div class="mcp-section-surface space-y-4">
+                  <ul class="list-disc space-y-2 pl-5 mcp-body text-muted-foreground">
+                    <li>{inlineCodeFromTicks('`-32001`: authentication required or invalid token.')}</li>
+                    <li>{inlineCodeFromTicks('`-32003`: forbidden operation (for example publish via MCP).')}</li>
+                    <li>
+                      {inlineCodeFromTicks(
+                        '`-32004`: entity not found (event/draft/upload handle/media handle).',
+                      )}
+                    </li>
+                    <li>{inlineCodeFromTicks('`-32601`: unknown method or unknown tool.')}</li>
+                    <li>{inlineCodeFromTicks('`-32602`: invalid params (schema/constraint mismatch).')}</li>
+                    <li>{inlineCodeFromTicks('`-32603`: internal server/tool execution failure.')}</li>
+                  </ul>
+
+                  <div class="space-y-3">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      class="mcp-toggle-button inline-flex h-10 items-center justify-center gap-2 border border-input px-4 py-2 text-sm font-medium text-foreground ring-offset-background transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                      aria-expanded={startupChecklistOpen()}
+                      onClick={() =>
+                        runWithoutScrollJump(() => setStartupChecklistOpen((current) => !current))
+                      }
+                    >
+                      {startupChecklistOpen()
+                        ? 'Hide common startup issues'
+                        : 'Show common startup issues'}
+                    </Button>
+                    <Show when={startupChecklistOpen()}>
+                      <div class="mt-2">
+                        <Callout variant="default">
+                          <CalloutTitle class="mcp-callout-title">Startup checklist</CalloutTitle>
+                          <CalloutContent class="mcp-callout-content">
+                            <ul class="list-disc space-y-2 pl-5 mcp-body">
+                              <li>
+                                Missing token env var in client config: export it before launching
+                                the MCP client.
+                              </li>
+                              <li>
+                                Endpoint mismatch: ensure client <code>url</code> points to the MCP
+                                endpoint exposed by your environment.
+                              </li>
+                              <li>
+                                Service unavailable: verify the MCP service is running and reachable
+                                from your client runtime network.
+                              </li>
+                            </ul>
+                          </CalloutContent>
+                        </Callout>
                       </div>
-                    )}
-                  </For>
+                    </Show>
+                  </div>
                 </div>
-                <ul class="list-disc space-y-2 pl-5 mcp-body text-muted-foreground">
-                  <li>
-                    {inlineCodeFromTicks('Use `lp_upload_<uuid>` from `create_upload_session` in the commit step.')}
-                  </li>
-                  <li>
-                    {inlineCodeFromTicks('Use `lp_media_<uuid>` from `commit_upload` in the attach step.')}
-                  </li>
-                  <li>
-                    {inlineCodeFromTicks(
-                      'After attaching media, call `lp.drafts.save` to persist metadata/status updates.',
-                    )}
-                  </li>
-                </ul>
-              </div>
-            </section>
+              </section>
 
-            <section id="limits" class="mcp-doc-section scroll-mt-4">
-              <h2 class="mcp-section-title font-semibold tracking-tight">
-                Limits &amp; Constraints
-              </h2>
-              <div class="mcp-section-surface">
-                <div class="mcp-table-wrap">
-                  <Table class="w-full table-auto md:table-fixed">
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead class="md:w-[34%]">Parameter</TableHead>
-                        <TableHead class="md:w-[19%]">Bound</TableHead>
-                        <TableHead>Notes</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      <For each={LIMIT_ROWS}>
-                        {(limit) => (
-                          <TableRow>
-                            <TableCell>
-                              <code class="break-all sm:break-normal">{limit.parameter}</code>
-                            </TableCell>
-                            <TableCell class="break-words">{limit.bound}</TableCell>
-                            <TableCell class="break-words">{limit.notes}</TableCell>
-                          </TableRow>
-                        )}
-                      </For>
-                    </TableBody>
-                  </Table>
+              <section id="security" class="mcp-doc-section scroll-mt-4">
+                <h2 class="mcp-section-title font-semibold tracking-tight">Security Model</h2>
+                <div class="mcp-section-surface">
+                  <ul class="list-disc space-y-2 pl-5 mcp-body text-muted-foreground">
+                    <li>Read tools are intentionally unauthenticated for discovery flows.</li>
+                    <li>Write tools require bearer token with explicit write scope.</li>
+                    <li>Token secret is hashed server-side; only hash is stored.</li>
+                    <li>Draft/media writes are ownership-scoped to authenticated principal.</li>
+                    <li>Publish path remains website-only in MCP v1.</li>
+                  </ul>
                 </div>
-              </div>
-            </section>
+              </section>
 
-            <section id="errors" class="mcp-doc-section scroll-mt-4">
-              <h2 class="mcp-section-title font-semibold tracking-tight">
-                Errors &amp; Troubleshooting
-              </h2>
-              <div class="mcp-section-surface space-y-4">
-                <ul class="list-disc space-y-2 pl-5 mcp-body text-muted-foreground">
-                  <li>{inlineCodeFromTicks('`-32001`: authentication required or invalid token.')}</li>
-                  <li>{inlineCodeFromTicks('`-32003`: forbidden operation (for example publish via MCP).')}</li>
-                  <li>
-                    {inlineCodeFromTicks(
-                      '`-32004`: entity not found (event/draft/upload handle/media handle).',
-                    )}
-                  </li>
-                  <li>{inlineCodeFromTicks('`-32601`: unknown method or unknown tool.')}</li>
-                  <li>{inlineCodeFromTicks('`-32602`: invalid params (schema/constraint mismatch).')}</li>
-                  <li>{inlineCodeFromTicks('`-32603`: internal server/tool execution failure.')}</li>
-                </ul>
-
-                <div class="space-y-3">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    class="mcp-toggle-button inline-flex h-10 items-center justify-center gap-2 border border-input px-4 py-2 text-sm font-medium text-foreground ring-offset-background transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                    aria-expanded={startupChecklistOpen()}
-                    onClick={() =>
-                      runWithoutScrollJump(() => setStartupChecklistOpen((current) => !current))
-                    }
-                  >
-                    {startupChecklistOpen()
-                      ? 'Hide common startup issues'
-                      : 'Show common startup issues'}
-                  </Button>
-                  <Show when={startupChecklistOpen()}>
-                    <div class="mt-2">
-                      <Callout variant="default">
-                        <CalloutTitle class="mcp-callout-title">Startup checklist</CalloutTitle>
-                        <CalloutContent class="mcp-callout-content">
-                          <ul class="list-disc space-y-2 pl-5 mcp-body">
-                            <li>
-                              Missing token env var in client config: export it before launching
-                              the MCP client.
-                            </li>
-                            <li>
-                              Endpoint mismatch: ensure client <code>url</code> points to the MCP
-                              endpoint exposed by your environment.
-                            </li>
-                            <li>
-                              Service unavailable: verify the MCP service is running and reachable
-                              from your client runtime network.
-                            </li>
-                          </ul>
-                        </CalloutContent>
-                      </Callout>
-                    </div>
-                  </Show>
+              <section id="faq" class="mcp-doc-section scroll-mt-4">
+                <h2 class="mcp-section-title font-semibold tracking-tight">FAQ</h2>
+                <div class="mcp-section-surface">
+                  <Accordion collapsible class="mcp-connected-accordion w-full">
+                    <AccordionItem value="faq-publish" class="mcp-connected-item overflow-hidden">
+                      <AccordionTrigger
+                        class="mcp-connected-trigger mcp-faq-trigger px-4 py-3 hover:no-underline"
+                      >
+                        Can I publish from MCP?
+                      </AccordionTrigger>
+                      <AccordionContent class="mcp-connected-content mcp-body px-4 pb-4 text-muted-foreground">
+                        No. MCP v1 rejects publish intent by design. Use website UI to publish.
+                      </AccordionContent>
+                    </AccordionItem>
+                    <AccordionItem value="faq-config" class="mcp-connected-item overflow-hidden">
+                      <AccordionTrigger
+                        class="mcp-connected-trigger mcp-faq-trigger px-4 py-3 hover:no-underline"
+                      >
+                        Can I use this server from Codex config?
+                      </AccordionTrigger>
+                      <AccordionContent class="mcp-connected-content mcp-body px-4 pb-4 text-muted-foreground">
+                        Yes. Configure <code>url</code> and <code>bearer_token_env_var</code> in MCP
+                        client config.
+                      </AccordionContent>
+                    </AccordionItem>
+                    <AccordionItem value="faq-detail" class="mcp-connected-item overflow-hidden">
+                      <AccordionTrigger
+                        class="mcp-connected-trigger mcp-faq-trigger px-4 py-3 hover:no-underline"
+                      >
+                        Why does detail fetch return not found?
+                      </AccordionTrigger>
+                      <AccordionContent class="mcp-connected-content mcp-body px-4 pb-4 text-muted-foreground">
+                        Event detail tools read public events. Unpublished drafts are accessible
+                        through write draft tools, not public event detail endpoints.
+                      </AccordionContent>
+                    </AccordionItem>
+                  </Accordion>
                 </div>
-              </div>
-            </section>
-
-            <section id="security" class="mcp-doc-section scroll-mt-4">
-              <h2 class="mcp-section-title font-semibold tracking-tight">Security Model</h2>
-              <div class="mcp-section-surface">
-                <ul class="list-disc space-y-2 pl-5 mcp-body text-muted-foreground">
-                  <li>Read tools are intentionally unauthenticated for discovery flows.</li>
-                  <li>Write tools require bearer token with explicit write scope.</li>
-                  <li>Token secret is hashed server-side; only hash is stored.</li>
-                  <li>Draft/media writes are ownership-scoped to authenticated principal.</li>
-                  <li>Publish path remains website-only in MCP v1.</li>
-                </ul>
-              </div>
-            </section>
-
-            <section id="faq" class="mcp-doc-section scroll-mt-4">
-              <h2 class="mcp-section-title font-semibold tracking-tight">FAQ</h2>
-              <div class="mcp-section-surface">
-                <Accordion collapsible class="mcp-connected-accordion w-full">
-                  <AccordionItem value="faq-publish" class="mcp-connected-item overflow-hidden">
-                    <AccordionTrigger
-                      class="mcp-connected-trigger mcp-faq-trigger px-4 py-3 hover:no-underline"
-                      onClick={preserveScrollPosition}
-                    >
-                      Can I publish from MCP?
-                    </AccordionTrigger>
-                    <AccordionContent class="mcp-connected-content mcp-body px-4 pb-4 text-muted-foreground">
-                      No. MCP v1 rejects publish intent by design. Use website UI to publish.
-                    </AccordionContent>
-                  </AccordionItem>
-                  <AccordionItem value="faq-config" class="mcp-connected-item overflow-hidden">
-                    <AccordionTrigger
-                      class="mcp-connected-trigger mcp-faq-trigger px-4 py-3 hover:no-underline"
-                      onClick={preserveScrollPosition}
-                    >
-                      Can I use this server from Codex config?
-                    </AccordionTrigger>
-                    <AccordionContent class="mcp-connected-content mcp-body px-4 pb-4 text-muted-foreground">
-                      Yes. Configure <code>url</code> and <code>bearer_token_env_var</code> in MCP
-                      client config.
-                    </AccordionContent>
-                  </AccordionItem>
-                  <AccordionItem value="faq-detail" class="mcp-connected-item overflow-hidden">
-                    <AccordionTrigger
-                      class="mcp-connected-trigger mcp-faq-trigger px-4 py-3 hover:no-underline"
-                      onClick={preserveScrollPosition}
-                    >
-                      Why does detail fetch return not found?
-                    </AccordionTrigger>
-                    <AccordionContent class="mcp-connected-content mcp-body px-4 pb-4 text-muted-foreground">
-                      Event detail tools read public events. Unpublished drafts are accessible
-                      through write draft tools, not public event detail endpoints.
-                    </AccordionContent>
-                  </AccordionItem>
-                </Accordion>
-              </div>
-            </section>
-          </main>
+              </section>
+            </main>
+          </div>
         </div>
       </div>
-    </div>
+      <Footer />
+    </>
   );
 }
 
