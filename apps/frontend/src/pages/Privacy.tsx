@@ -8,7 +8,7 @@ function Privacy() {
   return (
     <>
       <Header />
-      <main class="legal-page">
+      <main class="mcp-flat mx-auto max-w-[56rem] px-4 py-8 md:px-6">
         <div class="legal-container">
           <header class="legal-header">
             <h1 class="legal-title">Privacy Policy</h1>

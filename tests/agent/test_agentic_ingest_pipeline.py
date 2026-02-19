@@ -105,6 +105,8 @@ async def test_run_ingest_uses_prepare_and_apply(monkeypatch: pytest.MonkeyPatch
     assert "apply" in called
     assert called["pi"]["output_tool"] == "assemble_ingestion_metadata"
     assert called["prepare"]["user_provided_urls"] == ["https://example.com/event"]
+    assert called["prepare"]["scraper_mode"] == "structured"
+    assert called["prepare"]["allow_server_scraping"] is False
     assert called["apply"]["publish"] is False
     assert called["apply"]["prepared_bundle"] == prepared_bundle
 
@@ -124,7 +126,7 @@ async def test_run_ingest_emits_agentic_prepare_started_once(
         mode="agentic", draft_id=None, owner_email="test@example.com"
     )
 
-    async def fake_run_pi_agent(**kwargs: Any) -> PiAgentResult:
+    async def fake_run_pi_agent(**_kwargs: Any) -> PiAgentResult:
         run_dir = await ensure_run_dir_async(record.run_id)
         await append_event(run_dir, {"type": "agentic_inputs_started"})
         return PiAgentResult(
@@ -141,7 +143,7 @@ async def test_run_ingest_emits_agentic_prepare_started_once(
         },
     }
 
-    async def fake_prepare_bundle(**kwargs: Any) -> PrepareResult:
+    async def fake_prepare_bundle(**_kwargs: Any) -> PrepareResult:
         return PrepareResult(
             status="compiled",
             prepared_bundle=prepared_bundle,
@@ -157,14 +159,14 @@ async def test_run_ingest_emits_agentic_prepare_started_once(
             error_message=None,
         )
 
-    async def fake_apply_prepared_bundle(**kwargs: Any) -> ApplyResult:
+    async def fake_apply_prepared_bundle(**_kwargs: Any) -> ApplyResult:
         return ApplyResult(
             status="applied",
             poster_id="poster-123",
             event_url="https://example.com/event/poster-123",
         )
 
-    async def fake_update_draft(**kwargs: Any) -> None:
+    async def fake_update_draft(**_kwargs: Any) -> None:
         return None
 
     monkeypatch.setattr(routes, "run_pi_agent", fake_run_pi_agent)

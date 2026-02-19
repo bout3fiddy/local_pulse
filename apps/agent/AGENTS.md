@@ -10,6 +10,7 @@ Use this file for work in `apps/agent`.
 
 - Keep prepare/apply boundaries explicit; avoid reintroducing hidden side effects in prepare paths.
 - Maintain deterministic apply writes and transaction-safe behavior.
+- Keep `/api/agentic/*` BYOAH-safe: no server-side web scraping/model scrape calls; caller-supplied research artifacts are required.
 - Do not break CLI JSON outputs consumed by runtime tool adapters.
 - Keep auth, rate limits, and URL validation protections intact.
 - Preserve general-purpose extraction behavior; avoid event/location-specific hardcoding.

@@ -54,6 +54,7 @@ from apps.agent.api.state import (
 from apps.agent.pipeline.pi_orchestrator import run_pi_agent
 from apps.agent.pipeline.prepared_bundle import (
     ALLOWED_SCRAPER_MODES,
+    SCRAPER_MODE_STRUCTURED,
     ApplyResult,
     IncomingMedia,
     PrepareResult,
@@ -1134,7 +1135,8 @@ async def _run_ingest(
             metadata=metadata,
             pre_input_outputs=pre_input_outputs,
             budgets=None,
-            scraper_mode="exa",
+            scraper_mode=SCRAPER_MODE_STRUCTURED,
+            allow_server_scraping=False,
             enrichment_providers=None,
             force_prepare=False,
             dedupe_on_prepare=False,
@@ -1415,7 +1417,7 @@ async def prepare(
     budgets_payload = _parse_json_object(budgets, field_name="budgets")
     providers_list = _parse_string_list(enrichment_providers, field_name="enrichment_providers")
 
-    resolved_scraper_mode = (scraper_mode or "exa").strip().lower()
+    resolved_scraper_mode = (scraper_mode or SCRAPER_MODE_STRUCTURED).strip().lower()
     if resolved_scraper_mode not in ALLOWED_SCRAPER_MODES:
         raise HTTPException(status_code=400, detail="Invalid scraper_mode")
 
@@ -1572,6 +1574,7 @@ async def prepare(
         pre_input_outputs=pre_input_outputs,
         budgets=budgets_payload,
         scraper_mode=resolved_scraper_mode,
+        allow_server_scraping=False,
         enrichment_providers=set(providers_list) if providers_list else None,
         force_prepare=force_prepare,
         dedupe_on_prepare=False,

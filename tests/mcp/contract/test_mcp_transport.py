@@ -27,7 +27,14 @@ def test_tools_list_includes_v1_tools(mcp_client: TestClient) -> None:
     tools = response.json()["result"]["tools"]
     names = {tool["name"] for tool in tools}
     assert "lp.search.events" in names
+    assert "lp.ingest.get_directives" in names
+    assert "lp.ingest.generate_embedding" in names
+    assert "lp.ingest.validate_vision_result" in names
+    assert "lp.ingest.validate_apply_request" in names
     assert "lp.drafts.save" in names
+    assert "lp.drafts.get" in names
+    assert "lp.ingest.apply_draft" in names
+    assert "lp.ingest.get_run_status" in names
 
 
 def test_links_open_returns_structured_content(mcp_client: TestClient) -> None:
@@ -45,6 +52,30 @@ def test_links_open_returns_structured_content(mcp_client: TestClient) -> None:
     body = response.json()
     assert body["result"]["isError"] is False
     assert body["result"]["structuredContent"]["url"].endswith("/about")
+
+
+def test_invalid_tool_arguments_return_structured_validation_errors(
+    mcp_client: TestClient,
+) -> None:
+    response = mcp_client.post(
+        "/mcp",
+        json=_rpc_payload(
+            "tools/call",
+            {
+                "name": "lp.links.open",
+                "arguments": {},
+            },
+        ),
+    )
+    assert response.status_code == 400
+    body = response.json()
+    assert body["error"]["code"] == -32602
+    error_data = body["error"]["data"]
+    assert error_data["error_code"] == "invalid_tool_arguments"
+    assert error_data["tool_name"] == "lp.links.open"
+    assert error_data["validation_errors"]
+    assert error_data["validation_errors"][0]["code"] == "missing_required_field"
+    assert error_data["validation_errors"][0]["field"] == "url"
 
 
 def test_initialized_notification_is_accepted(mcp_client: TestClient) -> None:

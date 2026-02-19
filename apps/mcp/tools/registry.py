@@ -12,11 +12,18 @@ from apps.mcp.tools.schemas import (
     CapabilitiesGetArgs,
     DraftAttachMediaArgs,
     DraftCreateArgs,
+    DraftGetArgs,
     DraftListArgs,
     DraftSaveArgs,
     DraftUpdateArgs,
     EventDetailArgs,
     EventSummaryArgs,
+    IngestApplyDraftArgs,
+    IngestGenerateEmbeddingArgs,
+    IngestGetDirectivesArgs,
+    IngestGetRunStatusArgs,
+    IngestValidateApplyRequestArgs,
+    IngestValidateVisionResultArgs,
     LinksOpenArgs,
     MediaCommitUploadArgs,
     MediaCreateUploadSessionArgs,
@@ -61,11 +68,18 @@ def build_tool_registry() -> dict[str, ToolDefinition]:
         capabilities_get_handler,
         drafts_attach_media_handler,
         drafts_create_from_input_handler,
+        drafts_get_handler,
         drafts_list_handler,
         drafts_save_handler,
         drafts_update_handler,
         events_get_detail_handler,
         events_get_summary_handler,
+        ingest_apply_draft_handler,
+        ingest_generate_embedding_handler,
+        ingest_get_directives_handler,
+        ingest_get_run_status_handler,
+        ingest_validate_apply_request_handler,
+        ingest_validate_vision_result_handler,
         links_open_handler,
         media_commit_upload_handler,
         media_create_upload_session_handler,
@@ -102,11 +116,53 @@ def build_tool_registry() -> dict[str, ToolDefinition]:
             handler=events_get_detail_handler,
         ),
         ToolDefinition(
+            name="lp.ingest.get_directives",
+            description="Start here for ingest directives, quality rubric, and required version.",
+            args_model=IngestGetDirectivesArgs,
+            requires_write=False,
+            handler=ingest_get_directives_handler,
+        ),
+        ToolDefinition(
+            name="lp.ingest.generate_embedding",
+            description=(
+                "Generate a MobileNetV3 embedding from draft primary media using model service."
+            ),
+            args_model=IngestGenerateEmbeddingArgs,
+            requires_write=True,
+            handler=ingest_generate_embedding_handler,
+        ),
+        ToolDefinition(
+            name="lp.ingest.validate_vision_result",
+            description=(
+                "Validate caller-supplied vision_result + media provenance against ingest directives."
+            ),
+            args_model=IngestValidateVisionResultArgs,
+            requires_write=True,
+            handler=ingest_validate_vision_result_handler,
+        ),
+        ToolDefinition(
+            name="lp.ingest.validate_apply_request",
+            description=(
+                "Validate full lp.ingest.apply_draft payload (schema + contract + blockers) "
+                "without creating runs or applying writes."
+            ),
+            args_model=IngestValidateApplyRequestArgs,
+            requires_write=True,
+            handler=ingest_validate_apply_request_handler,
+        ),
+        ToolDefinition(
             name="lp.drafts.list",
             description="List caller-owned drafts with editor URLs.",
             args_model=DraftListArgs,
             requires_write=True,
             handler=drafts_list_handler,
+        ),
+        ToolDefinition(
+            name="lp.drafts.get",
+            description="Read a caller-owned draft with computed review-readiness blockers.",
+            args_model=DraftGetArgs,
+            requires_write=True,
+            handler=drafts_get_handler,
         ),
         ToolDefinition(
             name="lp.drafts.create_from_input",
@@ -149,6 +205,23 @@ def build_tool_registry() -> dict[str, ToolDefinition]:
             args_model=DraftSaveArgs,
             requires_write=True,
             handler=drafts_save_handler,
+        ),
+        ToolDefinition(
+            name="lp.ingest.apply_draft",
+            description=(
+                "Run deterministic apply-only ingest for a caller-owned draft. "
+                "Call lp.ingest.get_directives first in each new session."
+            ),
+            args_model=IngestApplyDraftArgs,
+            requires_write=True,
+            handler=ingest_apply_draft_handler,
+        ),
+        ToolDefinition(
+            name="lp.ingest.get_run_status",
+            description="Get durable status for a previously created ingest run.",
+            args_model=IngestGetRunStatusArgs,
+            requires_write=True,
+            handler=ingest_get_run_status_handler,
         ),
         ToolDefinition(
             name="lp.links.open",

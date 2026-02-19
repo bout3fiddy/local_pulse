@@ -184,6 +184,44 @@ async def test_prepare_invalid_mode_marks_run_failed() -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("scraper_mode", ["exa", "hybrid", "llm"])
+async def test_prepare_rejects_non_structured_scraper_modes(scraper_mode: str) -> None:
+    registry = RunRegistry()
+    limiter = RateLimiter(limit=1000, window_seconds=60)
+    file = UploadFile(
+        io.BytesIO(b"hello"),
+        filename="poster.png",
+        headers=Headers({"content-type": "image/png"}),
+    )
+
+    with pytest.raises(HTTPException) as exc_info:
+        await routes.prepare(
+            file=file,
+            registry=registry,
+            limiter=limiter,
+            db_pool=MagicMock(),
+            _user_email="user@example.com",
+            mode="agentic",
+            user_provided_urls=None,
+            metadata=None,
+            pre_input=None,
+            search_overrides=None,
+            budgets=None,
+            scraper_mode=scraper_mode,
+            enrichment_providers=None,
+            force_prepare=False,
+            location_hint=None,
+            venue_place_id=None,
+            extra_context=None,
+            ticketing_url=None,
+        )
+
+    assert exc_info.value.status_code == status.HTTP_400_BAD_REQUEST
+    assert exc_info.value.detail == "Invalid scraper_mode"
+    assert not registry._runs
+
+
+@pytest.mark.asyncio
 async def test_ingest_idempotency_hit_updates_returned_draft(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

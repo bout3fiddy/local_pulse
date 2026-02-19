@@ -40,7 +40,7 @@ from apps.agent.pipeline.pulse_script_verifier import (
     build_verifier_guidance,
     verify_pulse_script,
 )
-from apps.agent.pipeline.scrape_websites import scrape_websites as scrape_websites_exa
+from apps.agent.pipeline.scrape_websites import scrape_websites
 from apps.agent.pipeline.validate_pulse import validate_pulse_script
 from apps.agent.pipeline.vision_tool import run_vision_analysis
 from apps.agent.settings import get_agentic_settings
@@ -81,10 +81,7 @@ from apps.pipeline.enrichment.protocols import EnrichmentProviderRegistry
 from apps.pipeline.enrichment.repositories.base_repository import StatusUpdater
 from apps.pipeline.enrichment.repositories.compiler_repository import CompilerRepository
 from apps.pipeline.enrichment.repositories.event_repository import EventRepository
-from apps.pipeline.enrichment.scrapers.website_scraper import (
-    ScrapeBatchResult,
-    scrape_and_synthesize_websites,
-)
+from apps.pipeline.enrichment.scrapers.website_scraper import ScrapeBatchResult
 from apps.pipeline.enrichment.services.content_moderator import ContentModerator
 from apps.pipeline.enrichment.services.enriched_entity_store import EnrichedEntityStore
 from apps.pipeline.enrichment.services.entity_enrichment_runner import EntityEnrichmentRunner
@@ -103,7 +100,6 @@ from apps.shared.image_validator import (
     validate_extension,
     verify_image_content,
 )
-from apps.shared.llm_client import TextGenerationClient
 from apps.shared.locale_data import get_country_code
 from apps.shared.maps_url_builder import build_google_maps_url
 from apps.shared.path_utils import normalize_storage_key
@@ -119,10 +115,8 @@ from apps.shared.video_validator import (
 
 logger = logging.getLogger(__name__)
 
-SCRAPER_MODE_EXA = "exa"
-SCRAPER_MODE_LLM = "llm"
-SCRAPER_MODE_HYBRID = "hybrid"
-ALLOWED_SCRAPER_MODES = {SCRAPER_MODE_EXA, SCRAPER_MODE_LLM, SCRAPER_MODE_HYBRID}
+SCRAPER_MODE_STRUCTURED = "structured"
+ALLOWED_SCRAPER_MODES = {SCRAPER_MODE_STRUCTURED}
 MAX_VERIFIER_ATTEMPTS = 2
 URL_EXTRACT_PATTERN = re.compile(r"https?://[^\s)]+", re.IGNORECASE)
 TRAILING_URL_PUNCTUATION = ".,;:!?)\\\"]'>"
@@ -705,7 +699,6 @@ async def _scrape_urls(
     mode: str,
     poster_text: str | None,
     run_id: str,
-    text_client: TextGenerationClient | None = None,
 ) -> ScrapeBatchResult:
     if not urls:
         return ScrapeBatchResult(summary="", structured_content="", urls=[], used_llm=False)
@@ -713,48 +706,27 @@ async def _scrape_urls(
     if mode not in ALLOWED_SCRAPER_MODES:
         raise ValueError(f"Invalid scraper_mode: {mode}")
 
-    if mode in {SCRAPER_MODE_EXA, SCRAPER_MODE_HYBRID}:
-        try:
-            result = await scrape_websites_exa(
-                urls,
-                poster_text=poster_text,
-                run_id=run_id,
-                stage="scrape",
-            )
-            summary = result.get("summary", "")
-            structured = result.get("structured_content", "")
-            used_llm = bool(result.get("used_llm"))
-            if summary or structured:
-                return ScrapeBatchResult(
-                    summary=summary or structured,
-                    structured_content=structured,
-                    urls=result.get("urls", urls),
-                    used_llm=used_llm,
-                )
-            if mode == SCRAPER_MODE_EXA:
-                return ScrapeBatchResult(summary="", structured_content="", urls=[], used_llm=False)
-        except Exception as exc:
-            logger.warning("Exa scrape failed: %s", exc)
-            if mode == SCRAPER_MODE_EXA:
-                return ScrapeBatchResult(summary="", structured_content="", urls=[], used_llm=False)
-
-    config = load_config()
     try:
-        result = await scrape_and_synthesize_websites(
-            urls=urls,
-            api_key=config.openrouter_api_key,
-            model=config.scraper_model or config.text_model,
-            max_tokens=config.scraper_max_tokens,
-            poster_id=None,
+        result = await scrape_websites(
+            urls,
+            poster_text=poster_text,
             run_id=run_id,
             stage="scrape",
-            poster_text=poster_text,
-            text_client=text_client,
+            mode=mode,
         )
-        return result
+        summary = result.get("summary", "")
+        structured = result.get("structured_content", "")
+        used_llm = bool(result.get("used_llm"))
+        if summary or structured:
+            return ScrapeBatchResult(
+                summary=summary or structured,
+                structured_content=structured,
+                urls=result.get("urls", urls),
+                used_llm=used_llm,
+            )
     except Exception as exc:
-        logger.warning("LLM scrape failed: %s", exc)
-        return ScrapeBatchResult(summary="", structured_content="", urls=[], used_llm=False)
+        logger.warning("Scrape failed: %s", exc)
+    return ScrapeBatchResult(summary="", structured_content="", urls=[], used_llm=False)
 
 
 def _extract_region(location_hint: str | None) -> str:
@@ -856,6 +828,7 @@ async def prepare_bundle(
     pre_input_outputs: dict[str, Any] | None,
     budgets: dict[str, Any] | None,
     scraper_mode: str,
+    allow_server_scraping: bool,
     enrichment_providers: set[str] | None,
     force_prepare: bool,
     dedupe_on_prepare: bool,
@@ -1280,15 +1253,28 @@ async def prepare_bundle(
             error_message="Staged media path missing",
         )
 
-    scrape_task = asyncio.create_task(
-        _scrape_urls(
-            normalized_urls,
-            mode=scraper_mode,
-            poster_text=None,
-            run_id=run_id,
-            text_client=pi_text_client,
+    if allow_server_scraping:
+        scrape_task = asyncio.create_task(
+            _scrape_urls(
+                normalized_urls,
+                mode=scraper_mode,
+                poster_text=None,
+                run_id=run_id,
+            )
         )
-    )
+    else:
+        if normalized_urls:
+            warnings.append(
+                "Server-side URL scraping disabled; caller-supplied research artifacts are required."
+            )
+        scrape_task = asyncio.create_task(
+            asyncio.sleep(
+                0,
+                result=ScrapeBatchResult(
+                    summary="", structured_content="", urls=[], used_llm=False
+                ),
+            )
+        )
 
     vision_override, vision_override_time = _extract_vision_override(pre_input_outputs)
     vision_processing_time: float | None = None
@@ -1474,13 +1460,17 @@ async def prepare_bundle(
         )
 
     # Retry scrape with vision poster text when initial scrape empty
-    if not scrape_result.summary and not scrape_result.structured_content and normalized_urls:
+    if (
+        allow_server_scraping
+        and not scrape_result.summary
+        and not scrape_result.structured_content
+        and normalized_urls
+    ):
         retry_scrape = await _scrape_urls(
             normalized_urls,
             mode=scraper_mode,
             poster_text=vision_result.get("poster_text"),
             run_id=run_id,
-            text_client=pi_text_client,
         )
         if retry_scrape.summary or retry_scrape.structured_content:
             scrape_result = retry_scrape
