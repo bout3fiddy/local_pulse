@@ -1,5 +1,5 @@
 import type { JSX } from 'solid-js';
-import { fireEvent, render, screen } from '@solidjs/testing-library';
+import { fireEvent, render, screen, within } from '@solidjs/testing-library';
 import { describe, expect, it, vi } from 'vitest';
 import Layout from './Layout';
 import Footer from './Footer';
@@ -60,5 +60,18 @@ describe('layout components', () => {
     fireEvent.click(screen.getByRole('button', { name: /privacy settings/i }));
 
     expect(onPrivacySettings).toHaveBeenCalled();
+  });
+
+  it('places MCP link in Developers instead of Legal', () => {
+    render(() => <Footer />);
+
+    const developersColumn = screen.getByRole('heading', { name: /developers/i }).closest('.site-footer-column') as HTMLElement | null;
+    const legalColumn = screen.getByRole('heading', { name: /legal/i }).closest('.site-footer-column') as HTMLElement | null;
+
+    expect(developersColumn).not.toBeNull();
+    expect(legalColumn).not.toBeNull();
+
+    expect(within(developersColumn!).getByRole('link', { name: /connect via mcp/i })).toHaveAttribute('href', '/mcp');
+    expect(within(legalColumn!).queryByRole('link', { name: /connect via mcp/i })).not.toBeInTheDocument();
   });
 });
