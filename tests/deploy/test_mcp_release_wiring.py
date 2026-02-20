@@ -25,3 +25,10 @@ def test_changed_service_detection_emits_mcp() -> None:
     assert "Dockerfile.mcp" in detector
     assert "do_mcp" in detector
     assert "out+=(mcp)" in detector
+
+
+def test_mcp_requirements_include_frontend_sanitizer_dependencies() -> None:
+    requirements = Path("apps/mcp/requirements.txt").read_text()
+
+    assert "bleach" in requirements
+    assert "tinycss2" in requirements
