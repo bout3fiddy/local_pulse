@@ -327,28 +327,28 @@ const QUICKSTART_SNIPPETS: { key: SnippetKey; label: string; code: string }[] = 
   {
     key: 'initialize',
     label: 'Initialize',
-    code: `curl -s "$MCP_URL" \\
+    code: `curl -s "$LOCAL_PULSE_MCP_URL" \\
   -H 'content-type: application/json' \\
   -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}'`,
   },
   {
     key: 'tools-list',
     label: 'List tools',
-    code: `curl -s "$MCP_URL" \\
+    code: `curl -s "$LOCAL_PULSE_MCP_URL" \\
   -H 'content-type: application/json' \\
   -d '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}'`,
   },
   {
     key: 'search',
     label: 'Search (read)',
-    code: `curl -s "$MCP_URL" \\
+    code: `curl -s "$LOCAL_PULSE_MCP_URL" \\
   -H 'content-type: application/json' \\
   -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"lp.search.events","arguments":{"query":"music","city":"Amsterdam","limit":5}}}'`,
   },
   {
     key: 'write',
     label: 'Create draft (write)',
-    code: `curl -s "$MCP_URL" \\
+    code: `curl -s "$LOCAL_PULSE_MCP_URL" \\
   -H 'content-type: application/json' \\
   -H "Authorization: Bearer $LOCAL_PULSE_MCP_TOKEN" \\
   -d '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"lp.drafts.create_from_input","arguments":{"urls":["https://example.com/event"],"location_hint":"city center","status":"uploading"}}}'`,
@@ -358,13 +358,13 @@ const QUICKSTART_SNIPPETS: { key: SnippetKey; label: string; code: string }[] = 
 const WORKFLOW_SNIPPETS = [
   {
     heading: 'Read-only event search',
-    code: `curl -s "$MCP_URL" \\
+    code: `curl -s "$LOCAL_PULSE_MCP_URL" \\
   -H 'content-type: application/json' \\
   -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"lp.search.events","arguments":{"query":"music","city":"Amsterdam","limit":5}}}'`,
   },
   {
     heading: 'Create a draft (write)',
-    code: `curl -s "$MCP_URL" \\
+    code: `curl -s "$LOCAL_PULSE_MCP_URL" \\
   -H 'content-type: application/json' \\
   -H "Authorization: Bearer $LOCAL_PULSE_MCP_TOKEN" \\
   -d '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"lp.drafts.create_from_input","arguments":{"urls":["https://example.com/event"],"location_hint":"city center","status":"uploading"}}}'`,
@@ -467,7 +467,7 @@ function MCPConnect() {
   const serverUrl = createMemo(() => deployment().endpoint);
 
   const envExample = createMemo(
-    () => `export MCP_URL="${serverUrl()}"
+    () => `export LOCAL_PULSE_MCP_URL="${serverUrl()}"
 export LOCAL_PULSE_MCP_TOKEN="lp_mcp_<token_id>_<secret>"`
   );
 
@@ -681,7 +681,7 @@ export LOCAL_PULSE_MCP_TOKEN="lp_mcp_<token_id>_<secret>"`
   });
   const canRevealFullSecret = createMemo(() => resolvedTokenValue().length > 0);
   const tokenEnvExample = createMemo(
-    () => `export MCP_URL="${serverUrl()}"
+    () => `export LOCAL_PULSE_MCP_URL="${serverUrl()}"
 export LOCAL_PULSE_MCP_TOKEN="${visibleTokenValue()}"`
   );
 
@@ -1163,7 +1163,8 @@ export LOCAL_PULSE_MCP_TOKEN="${visibleTokenValue()}"`
                         2.
                       </span>
                       <div class="mcp-quickstart-step-content">
-                        Export required environment variables.
+                        Export environment variables (the URL variable is optional if your MCP
+                        client config already hardcodes the endpoint).
                         <CodeSnippet code={envExample()} label="Environment block" lang="bash" />
                       </div>
                     </li>
