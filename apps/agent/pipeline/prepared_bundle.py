@@ -408,6 +408,12 @@ def _coerce_non_empty_str(value: Any) -> str | None:
     return normalized or None
 
 
+def _coerce_dict(value: Any) -> dict[str, Any]:
+    if isinstance(value, dict):
+        return value
+    return {}
+
+
 def _coerce_str_list(value: Any, *, max_items: int = 25) -> list[str]:
     if not isinstance(value, list):
         return []
@@ -477,11 +483,14 @@ def _canonical_event_from_search_blob(
     recurrence_pattern = _coerce_non_empty_str(
         search_blob.get("recurrence_pattern")
     ) or _coerce_non_empty_str(fallback.get("recurrence_pattern"))
-    pricing = fallback.get("pricing") if isinstance(fallback.get("pricing"), dict) else {}
+    pricing = _coerce_dict(search_blob.get("pricing")) or _coerce_dict(fallback.get("pricing"))
+    description = _coerce_non_empty_str(search_blob.get("description")) or _coerce_non_empty_str(
+        fallback.get("description")
+    )
 
     return {
         "title": title,
-        "description": _coerce_non_empty_str(fallback.get("description")) or "",
+        "description": description or "",
         "schedule": schedule,
         "time_info": time_info,
         "location": location,
@@ -830,8 +839,11 @@ async def _scrape_urls(
     poster_text: str | None,
     run_id: str,
 ) -> ScrapeBatchResult:
-    if not urls:
+    def empty_scrape_result() -> ScrapeBatchResult:
         return ScrapeBatchResult(summary="", structured_content="", urls=[], used_llm=False)
+
+    if not urls:
+        return empty_scrape_result()
 
     if mode not in ALLOWED_SCRAPER_MODES:
         raise ValueError(f"Invalid scraper_mode: {mode}")
@@ -856,7 +868,7 @@ async def _scrape_urls(
             )
     except Exception as exc:
         logger.warning("Scrape failed: %s", exc)
-    return ScrapeBatchResult(summary="", structured_content="", urls=[], used_llm=False)
+    return empty_scrape_result()
 
 
 def _extract_region(location_hint: str | None) -> str:
@@ -1397,14 +1409,11 @@ async def prepare_bundle(
             warnings.append(
                 "Server-side URL scraping disabled; caller-supplied research artifacts are required."
             )
-        scrape_task = asyncio.create_task(
-            asyncio.sleep(
-                0,
-                result=ScrapeBatchResult(
-                    summary="", structured_content="", urls=[], used_llm=False
-                ),
-            )
-        )
+
+        async def _immediate_empty_scrape_result() -> ScrapeBatchResult:
+            return ScrapeBatchResult(summary="", structured_content="", urls=[], used_llm=False)
+
+        scrape_task = asyncio.create_task(_immediate_empty_scrape_result())
 
     vision_override, vision_override_time = _extract_vision_override(pre_input_outputs)
     vision_processing_time: float | None = None

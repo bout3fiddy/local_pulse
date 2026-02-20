@@ -1252,6 +1252,7 @@ async def _update_ingest_run(
     event_url: str | None = None,
     error_message: str | None = None,
     blockers: list[str] | None = None,
+    conn: Any | None = None,
 ) -> dict[str, Any] | None:
     updates: dict[str, Any] = {}
     if status is not None:
@@ -1266,6 +1267,19 @@ async def _update_ingest_run(
         updates["blockers"] = json.dumps(blockers)
 
     if not updates:
+        if conn is not None:
+            row = await conn.fetchrow(
+                f"""
+                SELECT {INGEST_RUN_RETURN_COLUMNS}
+                FROM mcp_ingest_runs
+                WHERE id = $1
+                  AND owner_email = $2
+                LIMIT 1
+                """,
+                run_id,
+                owner_email,
+            )
+            return dict(row) if row else None
         return await _fetch_ingest_run_for_owner(run_id=run_id, owner_email=owner_email)
 
     column_types = {"blockers": "::jsonb"}
@@ -1279,17 +1293,28 @@ async def _update_ingest_run(
         index += 1
     set_parts.append("updated_at = NOW()")
 
+    query = f"""
+        UPDATE mcp_ingest_runs
+        SET {", ".join(set_parts)}
+        WHERE id = ${index}
+          AND owner_email = ${index + 1}
+        RETURNING {INGEST_RUN_RETURN_COLUMNS}
+        """
+
+    if conn is not None:
+        row = await conn.fetchrow(
+            query,
+            *values,
+            run_id,
+            owner_email,
+        )
+        return dict(row) if row else None
+
     pool = _require_pool()
     try:
-        async with pool.acquire() as conn:
-            row = await conn.fetchrow(
-                f"""
-                UPDATE mcp_ingest_runs
-                SET {", ".join(set_parts)}
-                WHERE id = ${index}
-                  AND owner_email = ${index + 1}
-                RETURNING {INGEST_RUN_RETURN_COLUMNS}
-                """,
+        async with pool.acquire() as owned_conn:
+            row = await owned_conn.fetchrow(
+                query,
                 *values,
                 run_id,
                 owner_email,
@@ -2312,28 +2337,50 @@ async def _save_draft_processing_state(
     poster_id: str | None = None,
     event_url: str | None = None,
     error_message: str | None = None,
+    conn: Any | None = None,
 ) -> None:
-    row = await _fetch_draft_for_owner(draft_id=draft_id, user_email=user_email)
-    if row is None:
-        return
-    draft = _serialize_draft_row(row)
-    metadata = draft.get("metadata") if isinstance(draft.get("metadata"), dict) else {}
-    merged_metadata = dict(metadata)
-    merged_metadata["run_id"] = run_id
+    metadata_patch: dict[str, Any] = {"run_id": run_id}
     if poster_id:
-        merged_metadata["poster_id"] = poster_id
+        metadata_patch["poster_id"] = poster_id
     if event_url:
-        merged_metadata["event_url"] = event_url
-    updates: dict[str, Any] = {
-        "status": status,
-        "metadata": json.dumps(merged_metadata),
-        "error_message": error_message,
-    }
-    await _update_draft_row(
-        draft_id=draft_id,
-        user_email=user_email,
-        updates=updates,
-    )
+        metadata_patch["event_url"] = event_url
+
+    query = """
+        UPDATE poster_drafts
+        SET status = $1,
+            metadata = COALESCE(metadata, '{}'::jsonb) || $2::jsonb,
+            error_message = $3,
+            updated_at = NOW()
+        WHERE id = $4
+          AND user_email = $5
+        RETURNING id
+    """
+
+    if conn is not None:
+        await conn.fetchrow(
+            query,
+            status,
+            json.dumps(metadata_patch),
+            error_message,
+            draft_id,
+            user_email,
+        )
+        return
+
+    pool = _require_pool()
+    try:
+        async with pool.acquire() as owned_conn:
+            await owned_conn.fetchrow(
+                query,
+                status,
+                json.dumps(metadata_patch),
+                error_message,
+                draft_id,
+                user_email,
+            )
+    except Exception as exc:
+        _raise_mapped_ingest_schema_error(exc)
+        raise
 
 
 def _event_url_for_poster(poster_id: str) -> str:
@@ -2468,71 +2515,79 @@ async def _sync_processing_run_from_poster_state(
         except ValueError:
             draft_id = None
 
-    if poster_status in {POSTER_STATUS_ENRICHED, POSTER_STATUS_COMPILED}:
-        updated = await _update_ingest_run(
-            run_id=run_id,
-            owner_email=owner_email,
-            status=RUN_STATUS_COMPILED,
-            poster_id=poster_id,
-            event_url=event_url,
-            blockers=[],
-        )
-        if draft_id is not None:
-            await _save_draft_processing_state(
-                draft_id=draft_id,
-                user_email=owner_email,
-                run_id=run_id_str,
-                status=DRAFT_STATUS_READY,
+    async def _persist_run_and_draft_state(
+        *,
+        run_status: str,
+        draft_status: str,
+        error_message: str | None,
+        blockers: list[str],
+    ) -> dict[str, Any] | None:
+        if draft_id is None:
+            return await _update_ingest_run(
+                run_id=run_id,
+                owner_email=owner_email,
+                status=run_status,
                 poster_id=poster_id,
                 event_url=event_url,
-                error_message=None,
+                error_message=error_message,
+                blockers=blockers,
             )
+
+        pool = _require_pool()
+        try:
+            async with pool.acquire() as conn, conn.transaction():
+                updated_row = await _update_ingest_run(
+                    run_id=run_id,
+                    owner_email=owner_email,
+                    status=run_status,
+                    poster_id=poster_id,
+                    event_url=event_url,
+                    error_message=error_message,
+                    blockers=blockers,
+                    conn=conn,
+                )
+                await _save_draft_processing_state(
+                    draft_id=draft_id,
+                    user_email=owner_email,
+                    run_id=run_id_str,
+                    status=draft_status,
+                    poster_id=poster_id,
+                    event_url=event_url,
+                    error_message=error_message,
+                    conn=conn,
+                )
+        except Exception as exc:
+            _raise_mapped_ingest_schema_error(exc)
+            raise
+        return updated_row
+
+    if poster_status in {POSTER_STATUS_ENRICHED, POSTER_STATUS_COMPILED}:
+        updated = await _persist_run_and_draft_state(
+            run_status=RUN_STATUS_COMPILED,
+            draft_status=DRAFT_STATUS_READY,
+            error_message=None,
+            blockers=[],
+        )
         return updated or run_row
 
     if poster_status == "failed":
         error_message = str(poster_state.get("failed_reason") or "Poster processing failed")
-        updated = await _update_ingest_run(
-            run_id=run_id,
-            owner_email=owner_email,
-            status=RUN_STATUS_FAILED,
-            poster_id=poster_id,
-            event_url=event_url,
+        updated = await _persist_run_and_draft_state(
+            run_status=RUN_STATUS_FAILED,
+            draft_status="failed",
             error_message=error_message,
             blockers=[],
         )
-        if draft_id is not None:
-            await _save_draft_processing_state(
-                draft_id=draft_id,
-                user_email=owner_email,
-                run_id=run_id_str,
-                status="failed",
-                poster_id=poster_id,
-                event_url=event_url,
-                error_message=error_message,
-            )
         return updated or run_row
 
     if poster_status == POSTER_STATUS_REJECTED:
         rejection_reason = str(poster_state.get("rejection_reason") or "Poster rejected")
-        updated = await _update_ingest_run(
-            run_id=run_id,
-            owner_email=owner_email,
-            status=RUN_STATUS_REJECTED,
-            poster_id=poster_id,
-            event_url=event_url,
+        updated = await _persist_run_and_draft_state(
+            run_status=RUN_STATUS_REJECTED,
+            draft_status="failed",
             error_message=rejection_reason,
             blockers=["prepare_rejected"],
         )
-        if draft_id is not None:
-            await _save_draft_processing_state(
-                draft_id=draft_id,
-                user_email=owner_email,
-                run_id=run_id_str,
-                status="failed",
-                poster_id=poster_id,
-                event_url=event_url,
-                error_message=rejection_reason,
-            )
         return updated or run_row
 
     return run_row

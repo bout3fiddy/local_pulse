@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from datetime import datetime, timezone
 from types import SimpleNamespace
@@ -105,6 +106,37 @@ class _OwnershipConn:
     async def fetchrow(self, query: str, *args: object) -> dict[str, object] | None:
         self.calls.append((" ".join(query.split()), args))
         return self.poster_row
+
+
+class _FakeTransaction:
+    def __init__(self, conn: "_ConnWithTransaction") -> None:
+        self._conn = conn
+
+    async def __aenter__(self) -> "_FakeTransaction":
+        self._conn.transaction_entries += 1
+        return self
+
+    async def __aexit__(self, exc_type, exc, tb) -> bool:
+        self._conn.transaction_exits += 1
+        return False
+
+
+class _ConnWithTransaction:
+    def __init__(self) -> None:
+        self.transaction_entries = 0
+        self.transaction_exits = 0
+
+    def transaction(self) -> _FakeTransaction:
+        return _FakeTransaction(self)
+
+
+class _DraftUpdateConn:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, tuple[object, ...]]] = []
+
+    async def fetchrow(self, query: str, *args: object) -> dict[str, object] | None:
+        self.calls.append((" ".join(query.split()), args))
+        return {"id": UUID(DRAFT_ID)}
 
 
 def _research_payload() -> dict[str, object]:
@@ -551,18 +583,17 @@ async def test_sync_processing_run_marks_draft_ready_for_compiled_poster(
     synced_row = dict(run_row)
     synced_row["status"] = "compiled"
     synced_row["event_url"] = tool_handlers._event_url_for_poster(poster_id)  # noqa: SLF001
+    conn = _ConnWithTransaction()
+    update_ingest_run = AsyncMock(return_value=synced_row)
     save_draft_state = AsyncMock(return_value=None)
 
+    monkeypatch.setattr(tool_handlers.frontend_db, "pool", _FakePool(conn))
     monkeypatch.setattr(
         tool_handlers,
         "_fetch_poster_runtime_state",
         AsyncMock(return_value={"status": "compiled"}),
     )
-    monkeypatch.setattr(
-        tool_handlers,
-        "_update_ingest_run",
-        AsyncMock(return_value=synced_row),
-    )
+    monkeypatch.setattr(tool_handlers, "_update_ingest_run", update_ingest_run)
     monkeypatch.setattr(tool_handlers, "_save_draft_processing_state", save_draft_state)
 
     result = await tool_handlers._sync_processing_run_from_poster_state(  # noqa: SLF001
@@ -571,15 +602,47 @@ async def test_sync_processing_run_marks_draft_ready_for_compiled_poster(
     )
 
     assert result["status"] == "compiled"
-    save_draft_state.assert_awaited_once_with(
+    assert conn.transaction_entries == 1
+    assert conn.transaction_exits == 1
+
+    update_kwargs = update_ingest_run.await_args.kwargs
+    assert update_kwargs["conn"] is conn
+
+    save_kwargs = save_draft_state.await_args.kwargs
+    assert save_kwargs["conn"] is conn
+    assert save_kwargs["draft_id"] == UUID(DRAFT_ID)
+    assert save_kwargs["user_email"] == OWNER_EMAIL
+    assert save_kwargs["run_id"] == str(RUN_ID)
+    assert save_kwargs["status"] == tool_handlers.DRAFT_STATUS_READY
+    assert save_kwargs["poster_id"] == poster_id
+    assert save_kwargs["event_url"] == tool_handlers._event_url_for_poster(poster_id)  # noqa: SLF001
+    assert save_kwargs["error_message"] is None
+
+
+@pytest.mark.asyncio
+async def test_save_draft_processing_state_updates_metadata_in_single_query() -> None:
+    conn = _DraftUpdateConn()
+
+    await tool_handlers._save_draft_processing_state(  # noqa: SLF001
         draft_id=UUID(DRAFT_ID),
         user_email=OWNER_EMAIL,
         run_id=str(RUN_ID),
-        status=tool_handlers.DRAFT_STATUS_READY,
-        poster_id=poster_id,
-        event_url=tool_handlers._event_url_for_poster(poster_id),  # noqa: SLF001
+        status="processing",
+        poster_id="11111111-1111-1111-1111-111111111111",
+        event_url="https://localpulse.nl/event/11111111-1111-1111-1111-111111111111/",
         error_message=None,
+        conn=conn,
     )
+
+    assert len(conn.calls) == 1
+    query, args = conn.calls[0]
+    assert "COALESCE(metadata, '{}'::jsonb) || $2::jsonb" in query
+    metadata_patch = json.loads(str(args[1]))
+    assert metadata_patch == {
+        "run_id": str(RUN_ID),
+        "poster_id": "11111111-1111-1111-1111-111111111111",
+        "event_url": "https://localpulse.nl/event/11111111-1111-1111-1111-111111111111/",
+    }
 
 
 @pytest.mark.asyncio

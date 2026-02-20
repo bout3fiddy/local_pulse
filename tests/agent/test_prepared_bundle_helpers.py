@@ -120,6 +120,8 @@ def test_canonical_events_for_apply_prefers_search_blob_fields() -> None:
                     "datetime": "2026-04-04T10:00:00+02:00",
                     "schedule": ["Saturday, 4 April 2026"],
                     "time_info": ["10:00"],
+                    "description": "Fallback description",
+                    "pricing": {"is_free": False, "price_range": "20 EUR"},
                 }
             ]
         },
@@ -132,6 +134,8 @@ def test_canonical_events_for_apply_prefers_search_blob_fields() -> None:
             "venue_name": "VOGELFREI",
             "venue_address": "Nijverheidsweg 6, Utrecht",
             "participants": ["DJ Example"],
+            "description": "Search blob description",
+            "pricing": {"is_free": True, "price_range": "Free"},
         },
     )
 
@@ -140,6 +144,8 @@ def test_canonical_events_for_apply_prefers_search_blob_fields() -> None:
     assert events[0]["location"] == "VOGELFREI, Nijverheidsweg 6, Utrecht"
     assert events[0]["time_info"] == ["14:00-23:00", "10:00"]
     assert events[0]["datetime"] == "2026-04-04T14:00:00+02:00"
+    assert events[0]["description"] == "Search blob description"
+    assert events[0]["pricing"] == {"is_free": True, "price_range": "Free"}
 
 
 def test_event_type_for_apply_prefers_search_blob_event_type() -> None:
