@@ -80,3 +80,12 @@ def test_csp_allows_media_blobs(monkeypatch: pytest.MonkeyPatch) -> None:
     csp_header = response.headers.get("Content-Security-Policy", "")
     assert "media-src" in csp_header
     assert "blob:" in csp_header
+
+
+def test_csp_allows_wasm_eval_for_mcp_highlighting(monkeypatch: pytest.MonkeyPatch) -> None:
+    """CSP should allow wasm eval needed by Shiki on the MCP docs page."""
+    client = _build_frontend_client(monkeypatch)
+    response = client.get(STATIC_ASSET_PATH)
+
+    csp_header = response.headers.get("Content-Security-Policy", "")
+    assert "'wasm-unsafe-eval'" in csp_header

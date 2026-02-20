@@ -77,7 +77,10 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 
         # Content Security Policy - restricts sources for scripts, styles, etc.
         # Note: 'unsafe-inline' needed for inline styles (CSS-in-JS patterns)
-        # script-src includes CDNs used: cdnjs (GSAP, Cropper), unpkg (SplitType), apis.google.com (Google Sign-In popup), jsdelivr (Supabase), googletagmanager (GA4)
+        # script-src includes CDNs used: cdnjs (GSAP, Cropper), unpkg (SplitType),
+        # apis.google.com (Google Sign-In popup), jsdelivr (Supabase),
+        # googletagmanager (GA4). wasm-unsafe-eval is required for client-side
+        # Shiki syntax highlighting on /mcp.
         # frame-src allows Spotify embeds, Google Sign-In popup, and Supabase Auth
         # connect-src allows Google APIs, Cloud Run services (ingestion API), Supabase, and localhost for dev
         connect_src = "'self' https://*.googleapis.com https://*.run.app https://apis.google.com https://*.supabase.co https://*.google-analytics.com http://localhost:* ws://localhost:* http://127.0.0.1:*"
@@ -89,7 +92,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; "
-            "script-src 'self' https://cdnjs.cloudflare.com https://unpkg.com https://apis.google.com https://maps.googleapis.com https://cdn.jsdelivr.net https://www.googletagmanager.com; "
+            "script-src 'self' 'wasm-unsafe-eval' https://cdnjs.cloudflare.com https://unpkg.com https://apis.google.com https://maps.googleapis.com https://cdn.jsdelivr.net https://www.googletagmanager.com; "
             "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com; "
             f"img-src {img_src}; "
             f"media-src {media_src}; "
