@@ -71,7 +71,7 @@ describe('layout components', () => {
     expect(developersColumn).not.toBeNull();
     expect(legalColumn).not.toBeNull();
 
-    expect(within(developersColumn!).getByRole('link', { name: /connect via mcp/i })).toHaveAttribute('href', '/mcp');
+    expect(within(developersColumn!).getByRole('link', { name: /connect via mcp/i })).toHaveAttribute('href', '/mcp-api');
     expect(within(legalColumn!).queryByRole('link', { name: /connect via mcp/i })).not.toBeInTheDocument();
   });
 });

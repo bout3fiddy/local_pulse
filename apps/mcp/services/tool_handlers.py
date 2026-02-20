@@ -1422,7 +1422,7 @@ async def capabilities_get_handler(
             "max_active_tokens_per_user": mcp_settings.max_active_tokens_per_user,
         },
         "links": {
-            "onboarding_url": to_absolute_url("/mcp"),
+            "onboarding_url": to_absolute_url("/mcp-api"),
             "website_url": to_absolute_url("/"),
         },
         "ingest_bootstrap": {
@@ -1444,7 +1444,7 @@ async def ingest_get_directives_handler(
 
     payload = dict(_cached_ingest_directives_payload())
     payload["links"] = {
-        "onboarding_url": to_absolute_url("/mcp"),
+        "onboarding_url": to_absolute_url("/mcp-api"),
         "website_url": to_absolute_url("/"),
     }
     return payload

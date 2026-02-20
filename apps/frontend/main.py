@@ -80,7 +80,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         # script-src includes CDNs used: cdnjs (GSAP, Cropper), unpkg (SplitType),
         # apis.google.com (Google Sign-In popup), jsdelivr (Supabase),
         # googletagmanager (GA4). wasm-unsafe-eval is required for client-side
-        # Shiki syntax highlighting on /mcp.
+        # Shiki syntax highlighting on /mcp-api.
         # frame-src allows Spotify embeds, Google Sign-In popup, and Supabase Auth
         # connect-src allows Google APIs, Cloud Run services (ingestion API), Supabase, and localhost for dev
         connect_src = "'self' https://*.googleapis.com https://*.run.app https://apis.google.com https://*.supabase.co https://*.google-analytics.com http://localhost:* ws://localhost:* http://127.0.0.1:*"

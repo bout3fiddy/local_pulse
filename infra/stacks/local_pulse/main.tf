@@ -479,9 +479,10 @@ module "lb_https" {
   enable_http_redirect   = var.enable_http_redirect
   frontend_service_name  = module.frontend.name
   ingestion_service_name = module.ingestion_api.name
+  mcp_service_name       = module.mcp_service.name
   ingestion_path_pattern = var.ingestion_path_pattern
 
-  depends_on = [module.frontend, module.ingestion_api]
+  depends_on = [module.frontend, module.ingestion_api, module.mcp_service]
 }
 
 module "admin_domain_mapping" {

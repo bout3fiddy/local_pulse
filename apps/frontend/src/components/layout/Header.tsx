@@ -97,7 +97,7 @@ function Header(props: HeaderProps) {
           </div>
 
           <nav class="header-nav" aria-label="Primary">
-            <A href="/mcp" class="header-nav-link">
+            <A href="/mcp-api" class="header-nav-link">
               Connect Agent
             </A>
           </nav>

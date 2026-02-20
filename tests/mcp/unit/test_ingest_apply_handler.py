@@ -814,6 +814,17 @@ async def test_ingest_get_directives_returns_stage0_template_and_system_prompt_r
     keys = [item["prompt_key"] for item in result["prompt_receipts_expected"]]
     assert keys == ["system"]
     assert result["prompt_receipts_required"] is False
+    assert result["links"]["onboarding_url"].endswith("/mcp-api")
+
+
+@pytest.mark.asyncio
+async def test_capabilities_get_links_use_mcp_api_route() -> None:
+    result = await tool_handlers.capabilities_get_handler(
+        tool_handlers.CapabilitiesGetArgs(),
+        _build_context(),
+    )
+
+    assert result["links"]["onboarding_url"].endswith("/mcp-api")
 
 
 @pytest.mark.asyncio

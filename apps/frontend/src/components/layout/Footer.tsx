@@ -12,7 +12,7 @@ const FOOTER_SECTIONS = [
   {
     title: 'Developers',
     links: [
-      { label: 'Connect via MCP', href: '/mcp' },
+      { label: 'Connect via MCP', href: '/mcp-api' },
     ],
   },
   {

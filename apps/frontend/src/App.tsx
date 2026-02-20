@@ -36,7 +36,7 @@ function App() {
       <Route path="/events/e/:eventSlug" component={Landing} />
       <Route path="/events/:citySlug/e/:eventSlug" component={Landing} />
       <Route path="/about" component={About} />
-      <Route path="/mcp" component={MCPConnect} />
+      <Route path="/mcp-api" component={MCPConnect} />
       <Route path="/privacy" component={Privacy} />
       <Route path="/terms" component={Terms} />
       <Route path="*404" component={NotFound} />
