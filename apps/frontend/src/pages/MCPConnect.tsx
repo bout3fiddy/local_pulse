@@ -172,7 +172,8 @@ const OVERVIEW_AT_A_GLANCE = [
   },
   {
     topic: 'Publish path',
-    detail: 'Publish is website-only in MCP v1.',
+    detail:
+      'Final publish is intentionally manual in the website UI so the user can review and explicitly confirm before going live.',
   },
 ] as const;
 
@@ -316,7 +317,9 @@ const TOOL_DOCS: ToolDoc[] = [
       'status/error_message/metadata: optional',
       'publish: optional boolean (must remain false in v1)',
     ],
-    notes: ['Publish is intentionally rejected in MCP v1. Publish on website UI.'],
+    notes: [
+      'Publish is intentionally rejected in MCP v1. Final publish is manual in the website UI after user review and confirmation.',
+    ],
   },
 ];
 
@@ -383,6 +386,65 @@ tools/call: lp.media.commit_upload
 # 4) Attach media to draft
 tools/call: lp.drafts.attach_media`,
   },
+] as const;
+
+type OverviewUsageExample = {
+  heading: string;
+  purpose: string;
+  prompt: string;
+  agentActions: string[];
+  aftermath: string;
+};
+
+const OVERVIEW_USAGE_EXAMPLES: OverviewUsageExample[] = [
+  {
+    heading: 'Search events',
+    purpose: 'Ask an AI Agent to discover public events for you.',
+    prompt: `Use Local Pulse MCP to find 3 jazz events in Amsterdam this weekend.
+Return a shortlist with title, date/time, venue, and Local Pulse URL.
+Then fetch one deeper detail view per shortlisted event and summarize each in one line.`,
+    agentActions: [
+      'Calls `lp.search.events` with `time_intent` + `timezone` to get compact event cards.',
+      'Uses `poster_id` values to call `lp.events.get_summary` or `lp.events.get_detail` for richer context.',
+      'Returns only the top candidates with clear links for user follow-up.',
+    ],
+    aftermath:
+      'You get compact event cards and frontend URLs. The agent can then call lp.events.get_summary or lp.events.get_detail for any poster_id to enrich the shortlist.',
+  },
+  {
+    heading: 'Ingest an event draft',
+    purpose: 'Ask an AI Agent to research first, then ingest with high-quality draft inputs.',
+    prompt: `Ingest this event into my Local Pulse drafts from https://example.com/event.
+Before MCP writes, run web search to collect better entity context:
+- Find official event, venue, organizer, ticketing, and artist pages.
+- Use Playwright when needed to navigate JS-heavy pages and discover canonical links.
+- Find social profiles for key entities and add short factual notes about who they are.
+- Prefer scrapeable canonical URLs (avoid shorteners, login-only pages, or blocked pages).
+
+Then prepare MCP draft input with strong sources:
+- urls: best source pages
+- ticket_url: primary ticket page
+- location_hint: normalized city/area
+- extra_context: short event snippet (what the event is, key times/schedule, ticket prices or price range, and other notable details) + concise entity notes + source attribution
+
+After drafting, run MCP ingest to completion and report status, blockers, and warnings.`,
+    agentActions: [
+      'Creates draft input via `lp.drafts.create_from_input` and updates it via `lp.drafts.update` if better sources are found.',
+      'Attaches event-relevant media using `lp.media.create_upload_session` -> `lp.media.commit_upload` -> `lp.drafts.attach_media`.',
+      'Applies and monitors ingest via `lp.ingest.get_directives`, `lp.ingest.apply_draft`, and `lp.ingest.get_run_status`.',
+    ],
+    aftermath:
+      'Ingestion runs asynchronously. Media and metadata are validated, records are persisted, and the draft becomes ready or failed with diagnostics. Final publish is intentionally manual: the user reviews the draft and explicitly confirms in the website UI before going live.',
+  },
+];
+
+const ADVANCED_USE_CASE_SUMMARY =
+  "If users connect Local Pulse MCP to personal AI Agents, those agents can continuously discover events that match the user's interests and profile. Personalization can stay inside the user's own agent workflow, instead of requiring Local Pulse to build centralized user-tracking recommender systems.";
+
+const ADVANCED_USE_CASE_POINTS = [
+  'User-specific preference memory can remain local to the agent (favorite genres, recurring venues, artists, and timing preferences).',
+  'The agent can proactively run `lp.search.events` and `lp.events.get_detail` on a schedule, then produce short curated digests for the user.',
+  'The user controls what profile context is used, while Local Pulse focuses on high-quality event data and ingestion primitives.',
 ] as const;
 
 const LIMIT_ROWS = [
@@ -470,6 +532,159 @@ function MCPConnect() {
     () => `export LOCAL_PULSE_MCP_URL="${serverUrl()}"
 export LOCAL_PULSE_MCP_TOKEN="lp_mcp_<token_id>_<secret>"`
   );
+
+  const llmInstructionsMarkdown = createMemo(() => {
+    const lines: string[] = [];
+    const append = (...items: string[]) => {
+      lines.push(...items);
+    };
+    const appendNumbered = (items: readonly string[]) => {
+      items.forEach((item, index) => append(`${index + 1}. ${item}`));
+      append('');
+    };
+    const appendCodeBlock = (lang: CodeLang, code: string) => {
+      append(`\`\`\`${lang}`, code, '```', '');
+    };
+
+    append('# Local Pulse MCP API Reference', '');
+    append(
+      'Instructions for your AI Agent to understand Local Pulse MCP capabilities, limits, and recommended workflows.',
+      '',
+    );
+
+    append('## Overview', '');
+    append(
+      'Local Pulse MCP exposes event discovery and draft/media management through JSON-RPC on Streamable HTTP.',
+      '',
+    );
+    append('### At a glance', '');
+    OVERVIEW_AT_A_GLANCE.forEach((row, index) => {
+      append(`${index + 1}. **${row.topic}**: ${row.detail}`);
+    });
+    append('');
+    append(
+      'Read calls are public. Write calls require a valid `LOCAL_PULSE_MCP_TOKEN` and remain ownership-scoped to the authenticated principal.',
+      '',
+    );
+
+    append('### Usage examples', '');
+    OVERVIEW_USAGE_EXAMPLES.forEach((example) => {
+      append(`#### ${example.heading}`, '');
+      append(example.purpose, '');
+      append('Prompt to paste into your AI Agent:', '');
+      appendCodeBlock('text', example.prompt);
+      append('Typical agent flow:', '');
+      appendNumbered(example.agentActions);
+      append(`Aftermath: ${example.aftermath}`, '');
+    });
+
+    append('### Advanced use cases', '');
+    append(ADVANCED_USE_CASE_SUMMARY, '');
+    appendNumbered(ADVANCED_USE_CASE_POINTS);
+
+    append('## Quickstart', '');
+    appendNumbered([
+      `Deployment detected: ${deployment().label}. Set the MCP endpoint to \`${serverUrl()}\`.`,
+      'Export environment variables (the URL variable is optional if your MCP client config already hardcodes the endpoint).',
+      'Call `initialize` and `tools/list` before invoking tool methods.',
+      'Read calls are public. Write calls must include bearer token auth.',
+    ]);
+    appendCodeBlock('bash', envExample());
+    append('### Quickstart command examples', '');
+    QUICKSTART_SNIPPETS.forEach((snippet) => {
+      append(`#### ${snippet.label}`, '');
+      appendCodeBlock('bash', snippet.code);
+    });
+
+    append('## Authentication', '');
+    appendNumbered([
+      'Write scope uses bearer tokens formatted as `lp_mcp_<token_id>_<secret>`.',
+      'Write scope name is `write`.',
+      'Token TTL is 30 days.',
+      'Max active tokens per user is 1.',
+      'Token metadata can be listed, but plaintext token values are shown only at creation time.',
+    ]);
+
+    append('## Transport Protocol', '');
+    appendNumbered([
+      `Deployment: \`${deployment().label}\``,
+      `Endpoint: \`${serverUrl()}\``,
+      'JSON-RPC version: `2.0`',
+      'Request methods: `initialize`, `tools/list`, `tools/call`',
+      'Notification methods like `notifications/initialized` are accepted.',
+      '`ping` returns an empty result object.',
+    ]);
+    append('Message envelope example:', '');
+    appendCodeBlock('json', MESSAGE_ENVELOPE_EXAMPLE);
+
+    append('## Tool Reference', '');
+    TOOL_DOCS.forEach((tool) => {
+      append(`### \`${tool.name}\``, '');
+      appendNumbered([
+        `Auth: ${tool.auth === 'none' ? 'none (public read)' : 'write-token (bearer required)'}`,
+        `Purpose: ${tool.purpose}`,
+      ]);
+      append('Arguments:', '');
+      appendNumbered(tool.arguments);
+      append('Notes:', '');
+      appendNumbered(tool.notes);
+    });
+
+    append('## Workflow Recipes', '');
+    WORKFLOW_SNIPPETS.forEach((workflow) => {
+      append(`### ${workflow.heading}`, '');
+      appendCodeBlock('bash', workflow.code);
+    });
+
+    append('## Limits & Constraints', '');
+    append('| Parameter | Bound | Notes |');
+    append('| --- | --- | --- |');
+    LIMIT_ROWS.forEach((row) => {
+      append(`| \`${row.parameter}\` | ${row.bound} | ${row.notes} |`);
+    });
+    append('');
+
+    append('## Errors & Troubleshooting', '');
+    appendNumbered([
+      '`-32001`: authentication required or invalid token.',
+      '`-32003`: forbidden operation (for example publish via MCP).',
+      '`-32004`: entity not found (event/draft/upload handle/media handle).',
+      '`-32601`: unknown method or unknown tool.',
+      '`-32602`: invalid params (schema/constraint mismatch).',
+      '`-32603`: internal server/tool execution failure.',
+    ]);
+    append('Startup checklist:', '');
+    appendNumbered([
+      'Missing token env var in client config: export it before launching the MCP client.',
+      'Endpoint mismatch: ensure client `url` points to the MCP endpoint exposed by your environment.',
+      'Service unavailable: verify the MCP service is running and reachable from your client runtime network.',
+    ]);
+
+    append('## Security Model', '');
+    appendNumbered([
+      'Read tools are intentionally unauthenticated for discovery flows.',
+      'Write tools require bearer token with explicit write scope.',
+      'Token secret is hashed server-side; only hash is stored.',
+      'Draft/media writes are ownership-scoped to authenticated principal.',
+      'Publish path remains website-only in MCP v1 and is intentionally manual for user review and confirmation.',
+    ]);
+
+    append('## FAQ', '');
+    append('### Can I publish from MCP?', '');
+    append(
+      'No. MCP v1 rejects publish intent by design. Final publish is intentionally manual so users can review prepared drafts and explicitly confirm in the website UI.',
+      '',
+    );
+    append('### Can I use this server from Codex config?', '');
+    append('Yes. Configure `url` and `bearer_token_env_var` in MCP client config.', '');
+    append('### Can MCP read unpublished draft events?', '');
+    append(
+      'Event detail tools read public events. Unpublished drafts are accessible via draft tools only to the authenticated owner.',
+      '',
+    );
+
+    return lines.join('\n').trim();
+  });
 
   const loadTokens = async () => {
     if (!isAuthenticated() || !session()) {
@@ -1005,6 +1220,17 @@ export LOCAL_PULSE_MCP_TOKEN="${visibleTokenValue()}"`
             >
               {isAuthenticated() ? 'Open Token Setup' : 'Sign In Then Open Token Setup'}
             </Button>
+            <Button
+              class="mcp-token-cta"
+              title="Copy instructions for your LLM agent to familiarize it with the MCP server and its features."
+              onClick={() =>
+                runWithoutScrollJump(() => {
+                  void copyText(llmInstructionsMarkdown(), 'LLM instructions copied.');
+                })
+              }
+            >
+              Copy LLM Instructions
+            </Button>
           </div>
         </header>
 
@@ -1134,11 +1360,51 @@ export LOCAL_PULSE_MCP_TOKEN="${visibleTokenValue()}"`
                     <code> LOCAL_PULSE_MCP_TOKEN </code> and remain ownership-scoped to the
                     authenticated principal.
                   </p>
+                  <div class="space-y-4">
+                    <h3 class="mcp-subsection-title">Usage examples</h3>
+                    <For each={OVERVIEW_USAGE_EXAMPLES}>
+                      {(example) => (
+                        <Callout variant="default">
+                          <CalloutTitle class="mcp-callout-title">{example.heading}</CalloutTitle>
+                          <CalloutContent class="mcp-callout-content">
+                            <div class="space-y-3">
+                              <p class="mcp-body text-muted-foreground">{example.purpose}</p>
+                              <p class="mcp-body text-muted-foreground">
+                                Prompt to paste into your AI Agent:
+                              </p>
+                              <CodeSnippet
+                                code={example.prompt}
+                                label={`${example.heading} prompt`}
+                                lang="text"
+                              />
+                              <p class="mcp-body text-muted-foreground">
+                                Typical agent flow:
+                              </p>
+                              <ol class="list-decimal space-y-2 pl-5 mcp-body text-muted-foreground">
+                                <For each={example.agentActions}>
+                                  {(step) => <li>{inlineCodeFromTicks(step)}</li>}
+                                </For>
+                              </ol>
+                              <p class="mcp-body text-muted-foreground">{example.aftermath}</p>
+                            </div>
+                          </CalloutContent>
+                        </Callout>
+                      )}
+                    </For>
+                  </div>
                   <Callout variant="default">
-                    <CalloutTitle class="mcp-callout-title">Important boundary</CalloutTitle>
+                    <CalloutTitle class="mcp-callout-title">Advanced use cases</CalloutTitle>
                     <CalloutContent class="mcp-callout-content">
-                      MCP v1 lets clients prepare and maintain drafts. Final publish remains a website
-                      UI action by design.
+                      <div class="space-y-3">
+                        <p class="mcp-body text-muted-foreground">
+                          {ADVANCED_USE_CASE_SUMMARY}
+                        </p>
+                        <ol class="list-decimal space-y-2 pl-5 mcp-body text-muted-foreground">
+                          <For each={ADVANCED_USE_CASE_POINTS}>
+                            {(point) => <li>{inlineCodeFromTicks(point)}</li>}
+                          </For>
+                        </ol>
+                      </div>
                     </CalloutContent>
                   </Callout>
                 </div>
@@ -1347,21 +1613,23 @@ export LOCAL_PULSE_MCP_TOKEN="${visibleTokenValue()}"`
                           <AccordionContent class="mcp-connected-content px-4 pb-4 mcp-body">
                             <div class="space-y-4 border-t border-border pt-3">
                               <p class="text-foreground">{tool.purpose}</p>
-                              <div class="space-y-2">
+                              <div class="space-y-3">
                                 <h4 class="mcp-subsection-title">Arguments</h4>
                                 <CodeSnippet
                                   code={asYamlList(tool.arguments)}
                                   label="Arguments"
                                   lang="yaml"
+                                  class="mcp-tool-detail-block"
                                   copyable={false}
                                 />
                               </div>
-                              <div class="space-y-2">
+                              <div class="space-y-3">
                                 <h4 class="mcp-subsection-title">Notes</h4>
                                 <CodeSnippet
                                   code={asYamlList(tool.notes)}
                                   label="Notes"
                                   lang="yaml"
+                                  class="mcp-tool-detail-block"
                                   copyable={false}
                                 />
                               </div>
@@ -1504,7 +1772,10 @@ export LOCAL_PULSE_MCP_TOKEN="${visibleTokenValue()}"`
                     <li>Write tools require bearer token with explicit write scope.</li>
                     <li>Token secret is hashed server-side; only hash is stored.</li>
                     <li>Draft/media writes are ownership-scoped to authenticated principal.</li>
-                    <li>Publish path remains website-only in MCP v1.</li>
+                    <li>
+                      Publish path remains website-only in MCP v1 and is intentionally manual for
+                      user review and confirmation.
+                    </li>
                   </ul>
                 </div>
               </section>
@@ -1520,7 +1791,9 @@ export LOCAL_PULSE_MCP_TOKEN="${visibleTokenValue()}"`
                         Can I publish from MCP?
                       </AccordionTrigger>
                       <AccordionContent class="mcp-connected-content mcp-body px-4 pb-4 text-muted-foreground">
-                        No. MCP v1 rejects publish intent by design. Use website UI to publish.
+                        No. MCP v1 rejects publish intent by design. Final publish is intentionally
+                        manual so you can review the prepared draft and explicitly confirm in the
+                        website UI.
                       </AccordionContent>
                     </AccordionItem>
                     <AccordionItem value="faq-config" class="mcp-connected-item overflow-hidden">

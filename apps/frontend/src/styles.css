@@ -2303,26 +2303,50 @@
     }
   }
 
-  .header-nav-link {
+  .header-agent-btn {
     @apply font-mono uppercase font-semibold;
-    font-size: 0.7rem;
-    letter-spacing: 0.14em;
-    color: rgba(255, 255, 255, 0.9);
+    font-size: 0.75rem;
+    letter-spacing: 0.12em;
+    color: hsl(220 18% 8%);
     text-decoration: none;
-    border: 1px solid rgba(255, 255, 255, 0.35);
-    border-radius: var(--radius-default);
-    padding: 0.45rem 0.85rem;
+    border: 1px solid rgba(255, 255, 255, 0.82);
+    border-radius: var(--radius-md);
+    padding: 0.5rem 1rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: var(--btn-shadow-rest);
+    background: linear-gradient(
+      to bottom,
+      rgba(255, 255, 255, 0.96) 0%,
+      rgba(255, 255, 255, 0.89) 55%,
+      rgba(255, 255, 255, 0.8) 100%
+    );
     transition:
+      transform var(--transition-bounce),
+      box-shadow var(--transition-fast),
       border-color 0.2s ease,
       background 0.2s ease;
   }
 
-  .header-nav-link:hover {
-    border-color: rgba(255, 255, 255, 0.65);
-    background: rgba(255, 255, 255, 0.1);
+  .header-agent-btn:hover {
+    transform: translateY(-1px);
+    border-color: rgba(255, 255, 255, 0.96);
+    box-shadow: var(--btn-shadow-hover);
+    background: linear-gradient(
+      to bottom,
+      rgba(255, 255, 255, 1) 0%,
+      rgba(255, 255, 255, 0.94) 52%,
+      rgba(255, 255, 255, 0.86) 100%
+    );
   }
 
-  .header-nav-link:focus-visible {
+  .header-agent-btn:active {
+    transform: translateY(1px);
+    box-shadow: var(--btn-shadow-active);
+  }
+
+  .header-agent-btn:focus-visible {
     outline: 2px solid white;
     outline-offset: 2px;
   }
@@ -2383,14 +2407,15 @@
     outline-color: var(--color-focus-ring);
   }
 
-  .site-header--search-active .header-nav-link {
+  .site-header--search-active .header-agent-btn {
     color: var(--color-fg-primary);
     border-color: var(--color-border);
+    background: linear-gradient(to bottom, #ffffff 0%, #f7f2ed 100%);
   }
 
-  .site-header--search-active .header-nav-link:hover {
+  .site-header--search-active .header-agent-btn:hover {
     border-color: var(--color-border-hover);
-    background: var(--color-bg-secondary);
+    background: linear-gradient(to bottom, #ffffff 0%, #efe7de 100%);
   }
 
   .header-actions {
