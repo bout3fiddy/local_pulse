@@ -26,6 +26,7 @@ CPU_THROTTLING_FLAG="--cpu-throttling"
 if [ "${FRONTEND_CPU_THROTTLING:-1}" = "0" ]; then
   CPU_THROTTLING_FLAG="--no-cpu-throttling"
 fi
+CPU_BOOST_FLAG="--no-cpu-boost"
 
 echo "Building and deploying frontend..."
 if [ "${SKIP_BUILD:-0}" != "1" ]; then
@@ -80,6 +81,7 @@ gcloud run deploy ${SERVICE_NAME} \
   --concurrency "${FRONTEND_CONCURRENCY}" \
   --min-instances "${FRONTEND_MIN_INSTANCES}" \
   --max-instances "${FRONTEND_MAX_INSTANCES}" \
+  "${CPU_BOOST_FLAG}" \
   "${CPU_THROTTLING_FLAG}" \
   "${DEPLOY_TRAFFIC_FLAGS[@]}" \
   --project=${PROJECT_ID}
