@@ -8,13 +8,15 @@ import mimetypes
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from hashlib import md5, sha256
+from io import BytesIO
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 from uuid import UUID, uuid4
 
 import asyncpg
+from fastapi import HTTPException, UploadFile
 
-from apps.agent.pipeline.prepared_bundle_schema import PREPARED_BUNDLE_SCHEMA_VERSION
 from apps.frontend.database import db as frontend_db
 from apps.frontend.services.seo_url_service import to_absolute_url
 from apps.frontend.services.serialization_service import serialize_event_detail
@@ -39,7 +41,6 @@ from apps.mcp.tools.schemas import (
     DraftUpdateArgs,
     EventDetailArgs,
     EventSummaryArgs,
-    IngestAgentArtifactsArgs,
     IngestApplyDraftArgs,
     IngestGenerateEmbeddingArgs,
     IngestGetDirectivesArgs,
@@ -55,9 +56,11 @@ from apps.mcp.tools.schemas import (
     VisionMediaProvenanceArgs,
 )
 from apps.shared.constants import (
+    DRAFT_STATUS_READY,
     DRAFTS_PAGE_LIMIT,
     POSTER_STATUS_COMPILED,
     POSTER_STATUS_ENRICHED,
+    POSTER_STATUS_REJECTED,
 )
 from apps.shared.http_client import async_http_client
 from apps.shared.path_utils import normalize_storage_key
@@ -80,16 +83,11 @@ INGEST_RUN_RETURN_COLUMNS = """
     idempotency_key, created_at, updated_at
 """
 MAX_FILE_EXTENSION_CHARS = 8
-MIN_COMPILED_SCRIPT_CHARS = 120
 MCP_INGEST_RUNS_MIGRATION_ID = "20260219183000_add_mcp_ingest_runs.sql"
+HTTP_STATUS_BAD_REQUEST = 400
 INGEST_DIRECTIVES_VERSION = "2026-02-19.1"
 INGEST_DIRECTIVES_UPDATED_AT = "2026-02-19T00:00:00Z"
 INGEST_DIRECTIVES_FIRST_CALL = "lp.ingest.get_directives"
-_REPO_ROOT = Path(__file__).resolve().parents[3]
-_COMPILER_PROMPT_PATH = (
-    _REPO_ROOT / "apps/pipeline/enrichment/compiler/prompts/compiler_agent_prompt.md"
-)
-_VERIFIER_PROMPT_PATH = _REPO_ROOT / "apps/agent/prompts/pulse_script_verifier/instructions.txt"
 RUN_STATUS_QUEUED = "queued"
 RUN_STATUS_PROCESSING = "processing"
 RUN_STATUS_COMPILED = "compiled"
@@ -286,7 +284,6 @@ def _recommended_ingest_sequence() -> list[str]:
         "lp.media.create_upload_session",
         "lp.media.commit_upload",
         "lp.drafts.attach_media",
-        "lp.ingest.generate_embedding",
         "lp.ingest.validate_vision_result",
         "lp.ingest.validate_apply_request",
         "lp.ingest.apply_draft",
@@ -323,7 +320,7 @@ def _expected_prompt_hashes() -> dict[str, str]:
     if not isinstance(prompt_bundle, dict):
         return {}
     expected: dict[str, str] = {}
-    for key in ("system", "vision_analysis", "compiler", "verifier"):
+    for key in ("system",):
         payload = prompt_bundle.get(key)
         if not isinstance(payload, dict):
             continue
@@ -335,7 +332,7 @@ def _expected_prompt_hashes() -> dict[str, str]:
 
 def _prompt_receipts_expected_from_bundle(prompt_bundle: dict[str, Any]) -> list[dict[str, str]]:
     expected: list[dict[str, str]] = []
-    for key in ("system", "vision_analysis", "compiler", "verifier"):
+    for key in ("system",):
         payload = prompt_bundle.get(key)
         if not isinstance(payload, dict):
             continue
@@ -357,36 +354,33 @@ def _build_apply_request_template(prompt_bundle: dict[str, Any]) -> dict[str, An
         "draft_id": "00000000-0000-0000-0000-000000000123",
         "directives_version": INGEST_DIRECTIVES_VERSION,
         "idempotency_key": "event-slug-20260404-v1",
-        "research_payload": {
-            "schema_version": RESEARCH_PAYLOAD_SCHEMA_VERSION,
-            "sources": [
-                {
-                    "url": "https://example.com/event",
-                    "source_type": "event",
-                    "confidence": 0.99,
-                    "evidence_snippets": ["Event title", "Date and time", "Venue address"],
-                }
-            ],
-            "selection": {
-                "event_page_url": "https://example.com/event",
-                "ticketing_url": None,
-                "location_hint": "Venue Name, City, Country",
-                "venue_place_id": None,
-                "extra_context": "Optional caller context",
+        "stage0_payload": {
+            "research_payload": {
+                "schema_version": RESEARCH_PAYLOAD_SCHEMA_VERSION,
+                "sources": [
+                    {
+                        "url": "https://example.com/event",
+                        "source_type": "event",
+                        "confidence": 0.99,
+                        "evidence_snippets": ["Event title", "Date and time", "Venue address"],
+                    }
+                ],
+                "selection": {
+                    "event_page_url": "https://example.com/event",
+                    "ticketing_url": None,
+                    "location_hint": "Venue Name, City, Country",
+                    "venue_place_id": None,
+                    "extra_context": "Optional caller context",
+                },
+                "ingestion_metadata": {
+                    "user_provided_urls": ["https://example.com/event"],
+                    "ticketing_url": None,
+                    "location_hint": "Venue Name, City, Country",
+                    "venue_place_id": None,
+                    "extra_context": "Optional caller context",
+                    "metadata": {"source": "caller-agent"},
+                },
             },
-            "ingestion_metadata": {
-                "user_provided_urls": ["https://example.com/event"],
-                "ticketing_url": None,
-                "location_hint": "Venue Name, City, Country",
-                "venue_place_id": None,
-                "extra_context": "Optional caller context",
-                "metadata": {"source": "caller-agent"},
-            },
-        },
-        "prompt_receipts": prompt_receipts_expected,
-        "agent_artifacts": {
-            "compiled_pulse_script": "# Event Title\n\n## Event Details\n- Date: ...\n",
-            "embedding_vector": [0.0] * settings.embedding_dim,
             "vision_result": {
                 "poster_text": "Extracted poster text",
                 "events": [
@@ -405,7 +399,10 @@ def _build_apply_request_template(prompt_bundle: dict[str, Any]) -> dict[str, An
                     "is_primary": True,
                 }
             ],
+            "vision_model": "caller-multimodal-model",
+            "vision_processing_time": 0.0,
         },
+        "prompt_receipts": prompt_receipts_expected,
         "force_create": False,
     }
 
@@ -413,20 +410,9 @@ def _build_apply_request_template(prompt_bundle: dict[str, Any]) -> dict[str, An
 def _build_apply_fix_suggestions(
     *,
     blockers: list[str],
-    quality_failures: list[str],
 ) -> list[str]:
     suggestions: list[str] = []
     blocker_set = set(blockers)
-    if "directives_not_loaded" in blocker_set:
-        suggestions.append(
-            "Call lp.ingest.get_directives and pass directives_version exactly as returned."
-        )
-    if "missing_prompt_receipts" in blocker_set:
-        suggestions.append(
-            "Provide prompt_receipts for system, vision_analysis, compiler, and verifier."
-        )
-    if "directives_profile_mismatch" in blocker_set:
-        suggestions.append("Use prompt hashes exactly from directives.prompt_receipts_expected.")
     if "invalid_research_payload" in blocker_set:
         suggestions.append(
             "Set research_payload with schema_version=1.0, sources[], selection, and ingestion_metadata."
@@ -435,21 +421,13 @@ def _build_apply_fix_suggestions(
         suggestions.append("Include at least one research source with source_type='event'.")
     if "unsafe_source_url" in blocker_set:
         suggestions.append("Use only safe absolute http(s) source URLs.")
-    if "missing_agent_artifacts" in blocker_set:
-        suggestions.append(
-            "Provide agent_artifacts.compiled_pulse_script, embedding_vector, vision_result.events, and vision_media_provenance."
-        )
-    if "invalid_embedding_vector_dim" in blocker_set:
-        suggestions.append(
-            f"Generate embedding via lp.ingest.generate_embedding and pass vector length {settings.embedding_dim}."
-        )
     if "missing_vision_events" in blocker_set:
-        suggestions.append("Provide at least one event in agent_artifacts.vision_result.events.")
+        suggestions.append("Provide at least one event in stage0_payload.vision_result.events.")
     if "invalid_vision_result_schema" in blocker_set:
         suggestions.append("Send vision_result as an object with an events array.")
     if "insufficient_vision_evidence" in blocker_set:
         suggestions.append(
-            "Attach vision_media_provenance entries with source_url or media_handle."
+            "Attach stage0_payload.vision_media_provenance entries with source_url or media_handle."
         )
     if "screenshot_media_disallowed" in blocker_set:
         suggestions.append(
@@ -462,42 +440,44 @@ def _build_apply_fix_suggestions(
             "Attach primary draft media first via create_upload_session -> commit_upload -> drafts.attach_media."
         )
     if "invalid_media_items" in blocker_set:
-        suggestions.append("Ensure draft media storage paths and preview paths are valid.")
-    if "compiled_script_too_short" in set(quality_failures):
-        suggestions.append("Expand compiled_pulse_script to include complete event details.")
+        suggestions.append("Ensure draft media storage paths are valid and readable.")
+    if "prepare_failed_invalid_media" in blocker_set:
+        suggestions.append("Primary draft media could not be loaded. Re-attach media and retry.")
+    if "prepare_failed_vision" in blocker_set:
+        suggestions.append(
+            "Stage 0 vision evidence is insufficient. Provide event-relevant poster media and retry."
+        )
+    if "prepare_rejected" in blocker_set:
+        suggestions.append(
+            "Prepare rejected stage0_payload quality. Use a clearer event-relevant poster asset."
+        )
+    if "prepare_duplicate" in blocker_set:
+        suggestions.append("Potential duplicate event detected during prepare stage.")
+    if "apply_duplicate_existing" in blocker_set:
+        suggestions.append("This event already exists as a published poster.")
+    if "apply_failed_compile" in blocker_set:
+        suggestions.append(
+            "Compilation failed. Improve Stage 0 evidence and poster parsing quality."
+        )
+    if "apply_failed_verifier" in blocker_set:
+        suggestions.append("Verifier rejected compiled output. Increase Stage 0 evidence quality.")
+    if "apply_failed_invalid_media" in blocker_set:
+        suggestions.append(
+            "Apply failed due to media validation. Re-upload valid image/video media."
+        )
     return _dedupe_strings(suggestions)
 
 
 @lru_cache(maxsize=1)
 def _cached_ingest_directives_payload() -> dict[str, Any]:
     from apps.agent.prompts.system import build_system_prompt
-    from apps.pipeline.enrichment.prompts.vision_prompt_template import (
-        PROMPT_TEMPLATE as VISION_PROMPT_TEMPLATE,
-    )
 
     system_prompt = build_system_prompt()
-    compiler_prompt = _COMPILER_PROMPT_PATH.read_text(encoding="utf-8")
-    verifier_prompt = _VERIFIER_PROMPT_PATH.read_text(encoding="utf-8")
     prompt_bundle = {
         "system": {
             "id": "system.base",
             "hash": _prompt_hash(system_prompt),
             "text": system_prompt,
-        },
-        "vision_analysis": {
-            "id": "vision.analysis.v1",
-            "hash": _prompt_hash(VISION_PROMPT_TEMPLATE),
-            "text": VISION_PROMPT_TEMPLATE,
-        },
-        "compiler": {
-            "id": "compiler.agent.v1",
-            "hash": _prompt_hash(compiler_prompt),
-            "text": compiler_prompt,
-        },
-        "verifier": {
-            "id": "verifier.pulse_script.v1",
-            "hash": _prompt_hash(verifier_prompt),
-            "text": verifier_prompt,
         },
     }
     prompt_receipts_expected = _prompt_receipts_expected_from_bundle(prompt_bundle)
@@ -507,9 +487,6 @@ def _cached_ingest_directives_payload() -> dict[str, Any]:
             INGEST_DIRECTIVES_VERSION,
             RESEARCH_PAYLOAD_SCHEMA_VERSION,
             system_prompt,
-            VISION_PROMPT_TEMPLATE,
-            compiler_prompt,
-            verifier_prompt,
         )
     )
     checksum = sha256(checksum_source.encode("utf-8")).hexdigest()
@@ -522,19 +499,14 @@ def _cached_ingest_directives_payload() -> dict[str, Any]:
         "recommended_sequence": _recommended_ingest_sequence(),
         "done_criteria": _ingest_done_criteria(),
         "required_steps": [
-            "collect_research_payload",
-            "extract_vision_result",
-            "compile_pulse_script",
-            "generate_embedding_vector",
+            "collect_stage0_payload",
             "validate_apply_request",
             "apply_draft",
         ],
         "required_artifacts": [
-            "agent_artifacts.compiled_pulse_script",
-            "agent_artifacts.embedding_vector",
-            "agent_artifacts.vision_result.events",
-            "agent_artifacts.vision_media_provenance",
-            "prompt_receipts",
+            "stage0_payload.research_payload",
+            "stage0_payload.vision_result.events",
+            "stage0_payload.vision_media_provenance",
         ],
         "media_selection_rules": [
             "Explore event + adjacent organizer/ticketing/venue URLs before selecting media.",
@@ -545,10 +517,11 @@ def _cached_ingest_directives_payload() -> dict[str, Any]:
             "fatal_blockers": [
                 "missing_vision_events",
                 "screenshot_media_disallowed",
-                "invalid_embedding_vector_dim",
                 "invalid_vision_result_schema",
                 "insufficient_vision_evidence",
-                "directives_profile_mismatch",
+                "missing_event_source",
+                "invalid_research_payload",
+                "unsafe_source_url",
             ],
             "warnings": [
                 "vision_source_not_event_related",
@@ -557,16 +530,18 @@ def _cached_ingest_directives_payload() -> dict[str, Any]:
         "guidance": {
             "use_web_research": True,
             "single_event_only": True,
+            "prompt_receipts_optional": True,
             "quality_bar": [
                 "use reliable event/ticketing/venue sources",
                 "avoid hallucinated fields and unsafe URLs",
                 "produce complete date/time/venue/price/ticketing coverage",
+                "do not use webpage screenshots",
             ],
         },
         "prompt_bundle": prompt_bundle,
         "prompt_receipts_expected": prompt_receipts_expected,
         "apply_request_template": apply_request_template,
-        "prompt_receipts_required": True,
+        "prompt_receipts_required": False,
     }
 
 
@@ -604,6 +579,18 @@ def _build_directives_blockers(
     if mismatch:
         blockers.append("directives_profile_mismatch")
     return _dedupe_strings(blockers)
+
+
+def _build_directives_warnings(
+    directives_version: str | None,
+    *,
+    prompt_receipts: list[PromptReceiptArgs] | None = None,
+) -> list[str]:
+    return _build_directives_blockers(
+        directives_version,
+        prompt_receipts=prompt_receipts,
+        require_prompt_receipts=True,
+    )
 
 
 def _normalize_vision_provenance(
@@ -693,51 +680,16 @@ def _validate_vision_result_contract(
     }
 
 
-def _build_agent_artifact_blockers(
-    artifacts: IngestAgentArtifactsArgs | None,
-) -> list[str]:
-    if artifacts is None:
-        return ["missing_agent_artifacts"]
-
-    blockers: list[str] = []
-    vision_validation = _validate_vision_result_contract(
-        vision_result=artifacts.vision_result,
-        media_provenance=artifacts.vision_media_provenance,
+def _build_stage0_contract_validation(
+    *,
+    stage0_vision_result: dict[str, Any],
+    stage0_media_provenance: list[VisionMediaProvenanceArgs],
+) -> dict[str, Any]:
+    return _validate_vision_result_contract(
+        vision_result=stage0_vision_result,
+        media_provenance=stage0_media_provenance,
         strict_mode=True,
     )
-    blockers.extend(vision_validation.get("blockers", []))
-    if len(artifacts.embedding_vector) != settings.embedding_dim:
-        blockers.append("invalid_embedding_vector_dim")
-    return _dedupe_strings(blockers)
-
-
-def _evaluate_artifact_quality(
-    *,
-    artifacts: IngestAgentArtifactsArgs,
-    research_payload: ResearchPayloadArgs,
-) -> dict[str, list[str]]:
-    """Return deterministic quality diagnostics for review workflows."""
-
-    failures: list[str] = []
-    warnings: list[str] = []
-
-    compiled = artifacts.compiled_pulse_script.strip()
-    if len(compiled) < MIN_COMPILED_SCRIPT_CHARS:
-        failures.append("compiled_script_too_short")
-
-    if "## Event Details" not in compiled:
-        warnings.append("missing_event_details_section")
-    if "@venue" not in compiled:
-        warnings.append("missing_venue_link")
-
-    ticketing_url = research_payload.selection.ticketing_url
-    if ticketing_url and ticketing_url not in compiled:
-        warnings.append("missing_ticketing_reference")
-
-    return {
-        "quality_failures": _dedupe_strings(failures),
-        "quality_warnings": _dedupe_strings(warnings),
-    }
 
 
 def _safe_poster_id_from_metadata(metadata: dict[str, Any]) -> str | None:
@@ -751,11 +703,6 @@ def _safe_poster_id_from_metadata(metadata: dict[str, Any]) -> str | None:
         return str(UUID(stripped))
     except ValueError:
         return None
-
-
-def _content_type_for_storage_path(path: str) -> str:
-    guessed, _ = mimetypes.guess_type(path)
-    return guessed or "application/octet-stream"
 
 
 async def _fetch_draft_media_rows(
@@ -780,7 +727,7 @@ async def _fetch_draft_media_rows(
     return [dict(row) for row in rows]
 
 
-def _to_staged_media_path(path: str) -> str:
+def _normalize_draft_media_storage_path(path: str) -> str:
     raw = path.strip()
     if not raw:
         raise ValueError("Draft media storage path is empty")
@@ -796,12 +743,12 @@ def _to_staged_media_path(path: str) -> str:
     return f"supabase://{drafts_bucket}/{normalized_path}"
 
 
-def _build_apply_media_items(
+def _build_prepare_media_specs(
     *,
     media_rows: list[dict[str, Any]],
     draft_row: dict[str, Any],
 ) -> list[dict[str, Any]]:
-    media_items: list[dict[str, Any]] = []
+    media_specs: list[dict[str, Any]] = []
     for row in media_rows:
         raw_storage_path = str(row.get("storage_path") or "").strip()
         if not raw_storage_path:
@@ -819,61 +766,43 @@ def _build_apply_media_items(
             sort_order_int = 0
         sort_order_int = max(sort_order_int, 0)
 
-        storage_path = _to_staged_media_path(raw_storage_path)
-        preview_path_raw = row.get("preview_path")
-        preview_path = (
-            _to_staged_media_path(str(preview_path_raw))
-            if isinstance(preview_path_raw, str) and preview_path_raw.strip()
-            else None
-        )
-
-        media_items.append(
+        storage_path = _normalize_draft_media_storage_path(raw_storage_path)
+        media_specs.append(
             {
                 "media_type": media_type,
                 "storage_path": storage_path,
-                "preview_path": preview_path,
                 "sort_order": sort_order_int,
                 "is_primary": bool(row.get("is_primary")),
-                "width": None,
-                "height": None,
-                "duration_seconds": None,
-                "suffix": Path(storage_path).suffix or None,
             }
         )
 
-    if not media_items:
+    if not media_specs:
         legacy_path = str(draft_row.get("image_storage_path") or "").strip()
         if legacy_path:
-            staged_path = _to_staged_media_path(legacy_path)
-            media_items.append(
+            normalized_path = _normalize_draft_media_storage_path(legacy_path)
+            media_specs.append(
                 {
                     "media_type": "image",
-                    "storage_path": staged_path,
-                    "preview_path": None,
+                    "storage_path": normalized_path,
                     "sort_order": 0,
                     "is_primary": True,
-                    "width": None,
-                    "height": None,
-                    "duration_seconds": None,
-                    "suffix": Path(staged_path).suffix or None,
                 }
             )
 
-    if not media_items:
+    if not media_specs:
         return []
 
-    if not any(bool(item.get("is_primary")) for item in media_items):
-        media_items[0]["is_primary"] = True
+    if not any(bool(item.get("is_primary")) for item in media_specs):
+        media_specs[0]["is_primary"] = True
 
-    for item in media_items:
-        if (
-            item.get("is_primary")
-            and item.get("media_type") == "video"
-            and not item.get("preview_path")
-        ):
-            raise ValueError("Primary video requires preview_path")
+    return media_specs
 
-    return media_items
+
+def _filename_for_storage_path(storage_path: str, *, fallback: str) -> str:
+    parsed = urlparse(storage_path)
+    candidate_path = parsed.path if parsed.path else storage_path
+    filename = Path(candidate_path).name.strip()
+    return filename or fallback
 
 
 async def _resolve_primary_draft_media(
@@ -933,6 +862,97 @@ async def _download_draft_media_bytes(storage_path: str) -> bytes:
         response = await client.get(media_url)
         response.raise_for_status()
         return response.content
+
+
+def _upload_filename_for_media(storage_path: str, *, media_type: str, index: int) -> str:
+    fallback = f"draft-media-{index}"
+    filename = _filename_for_storage_path(storage_path, fallback=fallback)
+    if Path(filename).suffix:
+        return filename
+    extension = ".mp4" if media_type == "video" else ".jpg"
+    return f"{filename}{extension}"
+
+
+def _build_upload_file(
+    *,
+    filename: str,
+    content: bytes,
+) -> UploadFile:
+    return UploadFile(
+        file=BytesIO(content),
+        filename=filename,
+        size=len(content),
+    )
+
+
+async def _build_ingestion_upload_inputs(
+    *,
+    media_specs: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Build upload payload expected by ingestion /upload route."""
+
+    if not media_specs:
+        return {
+            "primary_file": None,
+            "primary_media_type": None,
+            "primary_sort_order": None,
+            "additional_files": [],
+            "media_types_json": None,
+            "media_order_json": None,
+        }
+
+    resolved_media: list[dict[str, Any]] = []
+    for index, item in enumerate(media_specs):
+        storage_path = str(item.get("storage_path") or "").strip()
+        if not storage_path:
+            continue
+        media_type = str(item.get("media_type") or "image").strip().lower()
+        if media_type not in {"image", "video"}:
+            media_type = "image"
+        sort_order_raw = item.get("sort_order")
+        try:
+            sort_order = int(sort_order_raw) if sort_order_raw is not None else index
+        except (TypeError, ValueError):
+            sort_order = index
+        filename = _upload_filename_for_media(
+            storage_path,
+            media_type=media_type,
+            index=index,
+        )
+        content = await _download_draft_media_bytes(storage_path)
+        resolved_media.append(
+            {
+                "media_type": media_type,
+                "sort_order": max(sort_order, 0),
+                "is_primary": bool(item.get("is_primary")),
+                "file": _build_upload_file(filename=filename, content=content),
+            }
+        )
+
+    if not resolved_media:
+        return {
+            "primary_file": None,
+            "primary_media_type": None,
+            "primary_sort_order": None,
+            "additional_files": [],
+            "media_types_json": None,
+            "media_order_json": None,
+        }
+
+    primary = next((item for item in resolved_media if item["is_primary"]), resolved_media[0])
+    additional = [item for item in resolved_media if item is not primary]
+    return {
+        "primary_file": primary["file"],
+        "primary_media_type": str(primary["media_type"]),
+        "primary_sort_order": int(primary["sort_order"]),
+        "additional_files": [item["file"] for item in additional],
+        "media_types_json": json.dumps([str(item["media_type"]) for item in additional])
+        if additional
+        else None,
+        "media_order_json": json.dumps([int(item["sort_order"]) for item in additional])
+        if additional
+        else None,
+    }
 
 
 def _resolve_embedding_source_path(
@@ -1494,23 +1514,21 @@ async def ingest_validate_vision_result_handler(
     if draft_row is None:
         raise MCPError(code=-32004, message="Draft not found", http_status=404)
 
-    directives_blockers = _build_directives_blockers(
-        args.directives_version,
-        require_prompt_receipts=False,
-    )
+    directives_warnings = _build_directives_warnings(args.directives_version)
     validation = _validate_vision_result_contract(
         vision_result=args.vision_result,
         media_provenance=args.media_provenance,
         strict_mode=args.strict_mode,
     )
-    merged_blockers = _dedupe_strings([*directives_blockers, *list(validation.get("blockers", []))])
+    merged_blockers = _dedupe_strings(list(validation.get("blockers", [])))
+    warnings = _dedupe_strings([*list(validation.get("warnings", [])), *directives_warnings])
     return {
         "draft_id": args.draft_id,
         "directives_version": args.directives_version,
         "ok": len(merged_blockers) == 0,
         "normalized_vision_result": validation.get("normalized_vision_result", {}),
         "blockers": merged_blockers,
-        "warnings": validation.get("warnings", []),
+        "warnings": warnings,
         "required_fixes": validation.get("required_fixes", []),
         "accepted_media_sources": validation.get("accepted_media_sources", []),
     }
@@ -1531,27 +1549,28 @@ async def ingest_validate_apply_request_handler(
     if draft_row is None:
         raise MCPError(code=-32004, message="Draft not found", http_status=404)
 
-    directives_blockers = _build_directives_blockers(
+    directives_warnings = _build_directives_warnings(
         args.directives_version,
         prompt_receipts=args.prompt_receipts,
-        require_prompt_receipts=True,
     )
-    research_blockers = _build_research_blockers(args.research_payload)
-    artifact_blockers = _build_agent_artifact_blockers(args.agent_artifacts)
+    research_payload = args.stage0_payload.research_payload
+    research_blockers = _build_research_blockers(research_payload)
+    stage0_validation = _build_stage0_contract_validation(
+        stage0_vision_result=args.stage0_payload.vision_result,
+        stage0_media_provenance=args.stage0_payload.vision_media_provenance,
+    )
     blockers: list[str] = _dedupe_strings(
-        [*directives_blockers, *research_blockers, *artifact_blockers]
+        [
+            *research_blockers,
+            *list(stage0_validation.get("blockers", [])),
+        ]
     )
 
-    warnings: list[str] = []
+    warnings: list[str] = _dedupe_strings(
+        [*list(stage0_validation.get("warnings", [])), *directives_warnings]
+    )
     quality_warnings: list[str] = []
     quality_failures: list[str] = []
-    if args.agent_artifacts is not None:
-        quality = _evaluate_artifact_quality(
-            artifacts=args.agent_artifacts,
-            research_payload=args.research_payload,
-        )
-        quality_warnings = quality["quality_warnings"]
-        quality_failures = quality["quality_failures"]
 
     media_items_count = 0
     try:
@@ -1559,9 +1578,9 @@ async def ingest_validate_apply_request_handler(
             draft_id=draft_id,
             user_email=principal.user_email,
         )
-        media_items = _build_apply_media_items(media_rows=media_rows, draft_row=draft_row)
-        media_items_count = len(media_items)
-        if not media_items:
+        media_specs = _build_prepare_media_specs(media_rows=media_rows, draft_row=draft_row)
+        media_items_count = len(media_specs)
+        if not media_specs:
             blockers.append("missing_primary_media")
     except ValueError as exc:
         blockers.append("invalid_media_items")
@@ -1570,12 +1589,16 @@ async def ingest_validate_apply_request_handler(
     blockers = _dedupe_strings(blockers)
     fix_suggestions = _build_apply_fix_suggestions(
         blockers=blockers,
-        quality_failures=quality_failures,
     )
     directives_payload = _cached_ingest_directives_payload()
     prompt_receipts_expected = directives_payload.get("prompt_receipts_expected")
     if not isinstance(prompt_receipts_expected, list):
         prompt_receipts_expected = []
+    normalized_payload = args.model_dump(mode="json")
+    if isinstance(normalized_payload.get("stage0_payload"), dict):
+        normalized_payload["stage0_payload"]["vision_result"] = stage0_validation.get(
+            "normalized_vision_result", {}
+        )
 
     return {
         "draft_id": args.draft_id,
@@ -1583,13 +1606,14 @@ async def ingest_validate_apply_request_handler(
         "ok": len(blockers) == 0,
         "can_apply": len(blockers) == 0,
         "blockers": blockers,
-        "warnings": _dedupe_strings(warnings),
+        "warnings": warnings,
+        "directive_warnings": directives_warnings,
         "quality_warnings": quality_warnings,
         "quality_failures": quality_failures,
         "fix_suggestions": fix_suggestions,
         "prompt_receipts_expected": prompt_receipts_expected,
         "media_items_count": media_items_count,
-        "normalized_payload": args.model_dump(mode="json"),
+        "normalized_payload": normalized_payload,
         "editor_url": build_draft_editor_url(args.draft_id),
     }
 
@@ -2197,6 +2221,11 @@ def _build_ingest_response(
     blockers = run_payload.get("blockers") or []
     if not isinstance(blockers, list):
         blockers = []
+    system_error_code = _infer_system_error_code(
+        status=str(run_payload.get("status") or ""),
+        blockers=blockers,
+        error_message=run_payload.get("error_message"),
+    )
     return {
         "run_id": run_payload.get("run_id"),
         "draft_id": run_payload.get("draft_id"),
@@ -2204,6 +2233,7 @@ def _build_ingest_response(
         "poster_id": run_payload.get("poster_id"),
         "event_url": run_payload.get("event_url"),
         "error_message": run_payload.get("error_message"),
+        "system_error_code": system_error_code,
         "ready_for_review": publish_ready,
         "publish_ready": publish_ready,
         "blocking_reason": _primary_blocking_reason(blockers),
@@ -2215,6 +2245,60 @@ def _build_ingest_response(
         "quality_warnings": quality_warnings or [],
         "quality_failures": quality_failures or [],
     }
+
+
+def _infer_system_error_code(
+    *,
+    status: str,
+    blockers: list[str],
+    error_message: Any,
+) -> str | None:
+    caller_actionable_blockers = {
+        "invalid_research_payload",
+        "missing_event_source",
+        "unsafe_source_url",
+        "missing_vision_events",
+        "invalid_vision_result_schema",
+        "insufficient_vision_evidence",
+        "screenshot_media_disallowed",
+        "vision_source_not_event_related",
+        "missing_primary_media",
+        "invalid_media_items",
+        "prepare_failed_invalid_media",
+        "prepare_rejected",
+        "prepare_failed_vision",
+        "prepare_failed_compile",
+        "apply_failed_invalid_media",
+        "apply_failed_compile",
+        "apply_failed_verifier",
+    }
+    if status != RUN_STATUS_FAILED:
+        return None
+    if any(blocker in caller_actionable_blockers for blocker in blockers):
+        return None
+    if not isinstance(error_message, str) or not error_message.strip():
+        return "ingest_runtime_failure"
+
+    message = error_message.lower()
+    if (
+        "openai codex error" in message
+        or "openai error" in message
+        or "openrouter error" in message
+    ) and ("model" in message or "provider" in message):
+        return "runtime_model_config"
+    if (
+        "api key is required" in message
+        or "access token is required" in message
+        or "required for pi_provider" in message
+    ):
+        return "runtime_model_auth"
+    if "model service unavailable" in message or "embedding extraction failed" in message:
+        return "runtime_embedding_unavailable"
+    if "agent pipeline unavailable" in message:
+        return "runtime_pipeline_unavailable"
+    if "database unavailable" in message:
+        return "runtime_database_unavailable"
+    return "ingest_runtime_failure"
 
 
 async def _save_draft_processing_state(
@@ -2250,146 +2334,213 @@ async def _save_draft_processing_state(
     )
 
 
-def _processing_time_seconds_from_vision(vision_result: dict[str, Any]) -> float:
-    raw = vision_result.get("vision_processing_time")
-    if isinstance(raw, (int, float)):
-        return float(raw)
-    return 0.0
+def _event_url_for_poster(poster_id: str) -> str:
+    site_url = str(settings.site_url or "").rstrip("/")
+    if not site_url:
+        return f"/event/{poster_id}/"
+    return f"{site_url}/event/{poster_id}/"
 
 
-def _build_prepared_bundle_for_apply(
+def _caller_blockers_for_ingestion_http_error(
     *,
-    run_id: str,
-    research_payload: ResearchPayloadArgs,
-    artifacts: IngestAgentArtifactsArgs,
-    media_items: list[dict[str, Any]],
+    status_code: int,
+    detail: str,
+) -> list[str]:
+    if status_code != HTTP_STATUS_BAD_REQUEST:
+        return []
+    lowered = detail.lower()
+    if "url" in lowered or "metadata" in lowered:
+        return ["invalid_research_payload"]
+    if any(token in lowered for token in ("media", "image", "video", "file")):
+        return ["invalid_media_items"]
+    return []
+
+
+async def _invoke_ingestion_upload(
+    *,
+    primary_file: UploadFile,
+    additional_files: list[UploadFile],
+    primary_media_type: str,
+    primary_sort_order: int,
+    media_types_json: str | None,
+    media_order_json: str | None,
     user_provided_urls: list[str],
-    ticketing_url: str | None,
     location_hint: str | None,
     venue_place_id: str | None,
     extra_context: str | None,
-    metadata_payload: dict[str, Any],
-    prompt_receipts: list[PromptReceiptArgs],
+    ticketing_url: str | None,
+    draft_id: str,
+    user_email: str,
 ) -> dict[str, Any]:
-    primary_item = next((item for item in media_items if item.get("is_primary")), media_items[0])
-    processing_time_seconds = _processing_time_seconds_from_vision(artifacts.vision_result)
+    from apps.ingestion.api.config import CombinedConfig
+    from apps.ingestion.api.routes import upload_poster
+    from apps.ingestion.core.combined_processor import CombinedProcessor
 
-    return {
-        "schema_version": PREPARED_BUNDLE_SCHEMA_VERSION,
-        "run_id": run_id,
-        "created_at": datetime.now(timezone.utc).isoformat(),
-        "inputs": {
-            "media": {
-                "draft_storage_path": primary_item.get("storage_path"),
-                "content_type": _content_type_for_storage_path(
-                    str(primary_item.get("storage_path") or "")
-                ),
-            },
-            "user_provided_urls": user_provided_urls,
-            "ticketing_url": ticketing_url,
-            "location_hint": location_hint,
-            "venue_place_id": venue_place_id,
-            "extra_context": extra_context,
-            "pre_input_outputs": {
-                "research_payload": research_payload.model_dump(mode="json"),
-                "prompt_receipts": [receipt.model_dump(mode="json") for receipt in prompt_receipts],
-            },
-            "metadata": metadata_payload,
-        },
-        "budgets": {},
-        "artifacts": {
-            "embedding": {
-                "embedding_model": artifacts.embedding_model,
-                "vector": artifacts.embedding_vector,
-                "text_hash": artifacts.text_hash,
-                "similarity_matches": artifacts.similarity_matches,
-                "dedupe_decision": None,
-                "embedding_vector_ref": None,
-            },
-            "vision": {
-                "vision_model": artifacts.vision_model,
-                "vision_result": artifacts.vision_result,
-                "vision_media_provenance": [
-                    item.model_dump(mode="json") for item in artifacts.vision_media_provenance
-                ],
-                "moderation": None,
-                "processing_time": processing_time_seconds,
-            },
-            "context_document": {
-                "stage2_context_doc": artifacts.context_document_stage2 or "",
-                "stage3_context_doc": (
-                    artifacts.context_document_final or artifacts.context_document_stage2 or ""
-                ),
-            },
-            "deep_enrichment": {
-                "ranked_entities": [],
-                "enriched_entities": artifacts.enriched_entities,
-                "cache_stats": {},
-                "providers": [],
-            },
-            "compile": {
-                "compiled_pulse_script": artifacts.compiled_pulse_script,
-                "sanitized_pulse_script": artifacts.compiled_pulse_script,
-                "search_blob": artifacts.search_blob or {},
-                "validation": {"valid": True, "errors": []},
-            },
-            "verifier": {"approved": True, "issues": [], "notes": [], "attempts": 0},
-        },
-        "evidence": {
-            "sources": [source.model_dump(mode="json") for source in research_payload.sources]
-        },
-        "checks": {
-            "schema_valid": True,
-            "pulse_valid": True,
-            "required_fields_missing": [],
-            "hallucinated_urls": [],
-            "duplicate_candidate": None,
-            "budget_exceeded": False,
-            "verifier_passed": True,
-            "verifier_issues": [],
-        },
-        "apply_payload": {
-            "ingestion_metadata": {
-                "user_provided_urls": user_provided_urls,
-                "location_hint": location_hint,
-                "venue_place_id": venue_place_id,
-                "extra_context": extra_context,
-                "ticketing_url": ticketing_url,
-            },
-            "embedding_vector": artifacts.embedding_vector,
-            "embedding_vector_ref": None,
-            "embedding_model": artifacts.embedding_model,
-            "text_hash": artifacts.text_hash,
-            "similarity_matches": artifacts.similarity_matches,
-            "vision_model": artifacts.vision_model,
-            "vision_result": artifacts.vision_result,
-            "vision_media_provenance": [
-                item.model_dump(mode="json") for item in artifacts.vision_media_provenance
-            ],
-            "prompt_receipts": [receipt.model_dump(mode="json") for receipt in prompt_receipts],
-            "context_document_stage2": artifacts.context_document_stage2 or "",
-            "context_document_final": (
-                artifacts.context_document_final or artifacts.context_document_stage2 or ""
-            ),
-            "venue_entity": artifacts.venue_entity,
-            "venue_data": artifacts.venue_data,
-            "enriched_entities": artifacts.enriched_entities,
-            "compiled_pulse_script": artifacts.compiled_pulse_script,
-            "search_blob": artifacts.search_blob or {},
-            "media_items": media_items,
-            "primary_media_type": primary_item.get("media_type"),
-            "primary_sort_order": primary_item.get("sort_order"),
-            "processing_time_seconds": processing_time_seconds,
-            "region": None,
-        },
-    }
+    db_pool = _require_pool()
+    processor = CombinedProcessor(db_pool=db_pool, config=CombinedConfig())
+    response = await upload_poster(
+        file=primary_file,
+        user_provided_urls=json.dumps(user_provided_urls) if user_provided_urls else None,
+        location_hint=location_hint,
+        venue_place_id=venue_place_id,
+        extra_context=extra_context,
+        ticketing_url=ticketing_url,
+        draft_id=draft_id,
+        primary_media_type=primary_media_type,
+        primary_sort_order=primary_sort_order,
+        media_files=additional_files or None,
+        media_types=media_types_json,
+        media_order=media_order_json,
+        processor=processor,
+        user_email=user_email,
+        db_pool=db_pool,
+    )
+    if hasattr(response, "model_dump"):
+        return response.model_dump(mode="json")
+    if isinstance(response, dict):
+        return response
+    return {}
+
+
+async def _fetch_poster_runtime_state(
+    *,
+    poster_id: str,
+    owner_email: str,
+) -> dict[str, Any] | None:
+    pool = _require_pool()
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow(
+            """
+            SELECT
+                p.poster_id,
+                p.status,
+                p.failed_reason,
+                p.uploaded_by,
+                va.is_safe,
+                va.rejection_reason
+            FROM posters p
+            LEFT JOIN vision_analysis va ON va.poster_id = p.poster_id
+            WHERE p.poster_id = $1
+              AND p.uploaded_by = $2
+            LIMIT 1
+            """,
+            poster_id,
+            owner_email,
+        )
+    return dict(row) if row else None
+
+
+async def _sync_processing_run_from_poster_state(
+    *,
+    run_row: dict[str, Any],
+    owner_email: str,
+) -> dict[str, Any]:
+    status = str(run_row.get("status") or "")
+    if status not in {RUN_STATUS_QUEUED, RUN_STATUS_PROCESSING}:
+        return run_row
+
+    raw_poster_id = run_row.get("poster_id")
+    poster_id = str(raw_poster_id) if raw_poster_id else None
+    if not poster_id:
+        return run_row
+
+    poster_state = await _fetch_poster_runtime_state(
+        poster_id=poster_id,
+        owner_email=owner_email,
+    )
+    if poster_state is None:
+        return run_row
+
+    poster_status = str(poster_state.get("status") or "").strip().lower()
+    event_url = _event_url_for_poster(poster_id)
+    run_id = run_row.get("id")
+    if not isinstance(run_id, UUID):
+        return run_row
+    run_id_str = str(run_id)
+
+    raw_draft_id = run_row.get("draft_id")
+    draft_id: UUID | None = raw_draft_id if isinstance(raw_draft_id, UUID) else None
+    if draft_id is None and isinstance(raw_draft_id, str):
+        try:
+            draft_id = UUID(raw_draft_id)
+        except ValueError:
+            draft_id = None
+
+    if poster_status in {POSTER_STATUS_ENRICHED, POSTER_STATUS_COMPILED}:
+        updated = await _update_ingest_run(
+            run_id=run_id,
+            owner_email=owner_email,
+            status=RUN_STATUS_COMPILED,
+            poster_id=poster_id,
+            event_url=event_url,
+            blockers=[],
+        )
+        if draft_id is not None:
+            await _save_draft_processing_state(
+                draft_id=draft_id,
+                user_email=owner_email,
+                run_id=run_id_str,
+                status=DRAFT_STATUS_READY,
+                poster_id=poster_id,
+                event_url=event_url,
+                error_message=None,
+            )
+        return updated or run_row
+
+    if poster_status == "failed":
+        error_message = str(poster_state.get("failed_reason") or "Poster processing failed")
+        updated = await _update_ingest_run(
+            run_id=run_id,
+            owner_email=owner_email,
+            status=RUN_STATUS_FAILED,
+            poster_id=poster_id,
+            event_url=event_url,
+            error_message=error_message,
+            blockers=[],
+        )
+        if draft_id is not None:
+            await _save_draft_processing_state(
+                draft_id=draft_id,
+                user_email=owner_email,
+                run_id=run_id_str,
+                status="failed",
+                poster_id=poster_id,
+                event_url=event_url,
+                error_message=error_message,
+            )
+        return updated or run_row
+
+    if poster_status == POSTER_STATUS_REJECTED:
+        rejection_reason = str(poster_state.get("rejection_reason") or "Poster rejected")
+        updated = await _update_ingest_run(
+            run_id=run_id,
+            owner_email=owner_email,
+            status=RUN_STATUS_REJECTED,
+            poster_id=poster_id,
+            event_url=event_url,
+            error_message=rejection_reason,
+            blockers=["prepare_rejected"],
+        )
+        if draft_id is not None:
+            await _save_draft_processing_state(
+                draft_id=draft_id,
+                user_email=owner_email,
+                run_id=run_id_str,
+                status="failed",
+                poster_id=poster_id,
+                event_url=event_url,
+                error_message=rejection_reason,
+            )
+        return updated or run_row
+
+    return run_row
 
 
 async def ingest_apply_draft_handler(
     args: IngestApplyDraftArgs,
     context: ToolContext,
 ) -> dict[str, Any]:
-    """Run deterministic apply-only ingest for a caller-owned draft."""
+    """Run ingest for a caller-owned draft using Stage 0 + server pipeline."""
 
     principal = _require_principal(context)
     draft_id = _parse_uuid(args.draft_id, "draft_id")
@@ -2407,15 +2558,6 @@ async def ingest_apply_draft_handler(
                 draft_id=draft_id,
                 user_email=principal.user_email,
             )
-            quality_diagnostics = {
-                "quality_warnings": [],
-                "quality_failures": [],
-            }
-            if args.agent_artifacts is not None:
-                quality_diagnostics = _evaluate_artifact_quality(
-                    artifacts=args.agent_artifacts,
-                    research_payload=args.research_payload,
-                )
             readiness = {
                 "publish_ready": False,
                 "ready_for_review": False,
@@ -2431,8 +2573,8 @@ async def ingest_apply_draft_handler(
                 editor_url=build_draft_editor_url(args.draft_id),
                 publish_ready=bool(readiness.get("publish_ready")),
                 idempotency_hit=True,
-                quality_warnings=quality_diagnostics["quality_warnings"],
-                quality_failures=quality_diagnostics["quality_failures"],
+                quality_warnings=[],
+                quality_failures=[],
                 owner_review_url=build_draft_editor_url(args.draft_id),
             )
 
@@ -2452,37 +2594,27 @@ async def ingest_apply_draft_handler(
     run_uuid = UUID(run_id)
     editor_url = build_draft_editor_url(args.draft_id)
 
-    directives_blockers = _build_directives_blockers(
+    directives_warnings = _build_directives_warnings(
         args.directives_version,
         prompt_receipts=args.prompt_receipts,
-        require_prompt_receipts=True,
     )
-    if directives_blockers:
-        updated = await _update_ingest_run(
-            run_id=run_uuid,
-            owner_email=principal.user_email,
-            status=RUN_STATUS_FAILED,
-            error_message=(
-                "Ingest directives are not loaded. "
-                "Call lp.ingest.get_directives and pass directives_version + prompt_receipts."
-            ),
-            blockers=directives_blockers,
-        )
-        serialized = _serialize_ingest_run_row(updated or run_row)
-        return _build_ingest_response(
-            run_payload=serialized,
-            editor_url=editor_url,
-            publish_ready=False,
-            idempotency_hit=False,
-        )
-
-    blockers = _build_research_blockers(args.research_payload)
+    research_payload = args.stage0_payload.research_payload
+    research_blockers = _build_research_blockers(research_payload)
+    stage0_validation = _build_stage0_contract_validation(
+        stage0_vision_result=args.stage0_payload.vision_result,
+        stage0_media_provenance=args.stage0_payload.vision_media_provenance,
+    )
+    stage0_blockers = list(stage0_validation.get("blockers", []))
+    request_warnings = _dedupe_strings(
+        [*directives_warnings, *list(stage0_validation.get("warnings", []))]
+    )
+    blockers = _dedupe_strings([*research_blockers, *stage0_blockers])
     if blockers:
         updated = await _update_ingest_run(
             run_id=run_uuid,
             owner_email=principal.user_email,
             status=RUN_STATUS_FAILED,
-            error_message="Invalid research_payload",
+            error_message="Invalid stage0_payload",
             blockers=blockers,
         )
         serialized = _serialize_ingest_run_row(updated or run_row)
@@ -2491,44 +2623,28 @@ async def ingest_apply_draft_handler(
             editor_url=editor_url,
             publish_ready=False,
             idempotency_hit=False,
-        )
-
-    artifact_blockers = _build_agent_artifact_blockers(args.agent_artifacts)
-    if artifact_blockers:
-        updated = await _update_ingest_run(
-            run_id=run_uuid,
-            owner_email=principal.user_email,
-            status=RUN_STATUS_FAILED,
-            error_message="Missing caller-supplied agent_artifacts",
-            blockers=artifact_blockers,
-        )
-        serialized = _serialize_ingest_run_row(updated or run_row)
-        return _build_ingest_response(
-            run_payload=serialized,
-            editor_url=editor_url,
-            publish_ready=False,
-            idempotency_hit=False,
+            quality_warnings=request_warnings,
         )
 
     location_hint = _coalesce_non_empty(
-        args.research_payload.selection.location_hint,
-        args.research_payload.ingestion_metadata.location_hint,
+        research_payload.selection.location_hint,
+        research_payload.ingestion_metadata.location_hint,
         draft_row.get("location_hint"),
     )
     venue_place_id = _coalesce_non_empty(
-        args.research_payload.selection.venue_place_id,
-        args.research_payload.ingestion_metadata.venue_place_id,
+        research_payload.selection.venue_place_id,
+        research_payload.ingestion_metadata.venue_place_id,
     )
-    research_urls = _extract_research_urls(args.research_payload)
+    research_urls = _extract_research_urls(research_payload)
     ticketing_url = _coalesce_non_empty(
-        args.research_payload.selection.ticketing_url,
-        args.research_payload.ingestion_metadata.ticketing_url,
+        research_payload.selection.ticketing_url,
+        research_payload.ingestion_metadata.ticketing_url,
         draft_row.get("ticket_url"),
     )
-    research_context = _build_research_context(args.research_payload)
+    research_context = _build_research_context(research_payload)
     extra_context = _coalesce_non_empty(
-        args.research_payload.selection.extra_context,
-        args.research_payload.ingestion_metadata.extra_context,
+        research_payload.selection.extra_context,
+        research_payload.ingestion_metadata.extra_context,
         draft_row.get("extra_context"),
     )
     if extra_context:
@@ -2536,18 +2652,12 @@ async def ingest_apply_draft_handler(
     else:
         merged_extra_context = research_context
 
-    metadata_payload = dict(args.research_payload.ingestion_metadata.metadata)
-    metadata_payload["research_payload_schema_version"] = args.research_payload.schema_version
-    metadata_payload["research_source_urls"] = research_urls
-    metadata_payload["directives_version"] = args.directives_version
-    metadata_payload["ingest_mode"] = "apply_only"
-
     try:
         media_rows = await _fetch_draft_media_rows(
             draft_id=draft_id,
             user_email=principal.user_email,
         )
-        media_items = _build_apply_media_items(media_rows=media_rows, draft_row=draft_row)
+        media_specs = _build_prepare_media_specs(media_rows=media_rows, draft_row=draft_row)
     except ValueError as exc:
         updated = await _update_ingest_run(
             run_id=run_uuid,
@@ -2569,9 +2679,10 @@ async def ingest_apply_draft_handler(
             editor_url=editor_url,
             publish_ready=False,
             idempotency_hit=False,
+            quality_warnings=request_warnings,
         )
 
-    if not media_items:
+    if not media_specs:
         updated = await _update_ingest_run(
             run_id=run_uuid,
             owner_email=principal.user_email,
@@ -2592,10 +2703,37 @@ async def ingest_apply_draft_handler(
             editor_url=editor_url,
             publish_ready=False,
             idempotency_hit=False,
+            quality_warnings=request_warnings,
         )
 
-    primary_item = next((item for item in media_items if item.get("is_primary")), None)
-    if primary_item is None:
+    try:
+        upload_inputs = await _build_ingestion_upload_inputs(media_specs=media_specs)
+    except Exception as exc:
+        updated = await _update_ingest_run(
+            run_id=run_uuid,
+            owner_email=principal.user_email,
+            status=RUN_STATUS_FAILED,
+            error_message=f"Failed to load draft media: {exc}",
+            blockers=["invalid_media_items"],
+        )
+        await _save_draft_processing_state(
+            draft_id=draft_id,
+            user_email=principal.user_email,
+            run_id=run_id,
+            status="failed",
+            error_message=f"Failed to load draft media: {exc}",
+        )
+        serialized = _serialize_ingest_run_row(updated or run_row)
+        return _build_ingest_response(
+            run_payload=serialized,
+            editor_url=editor_url,
+            publish_ready=False,
+            idempotency_hit=False,
+            quality_warnings=request_warnings,
+        )
+
+    primary_file = upload_inputs.get("primary_file")
+    if not isinstance(primary_file, UploadFile):
         updated = await _update_ingest_run(
             run_id=run_uuid,
             owner_email=principal.user_email,
@@ -2609,6 +2747,7 @@ async def ingest_apply_draft_handler(
             editor_url=editor_url,
             publish_ready=False,
             idempotency_hit=False,
+            quality_warnings=request_warnings,
         )
 
     await _update_ingest_run(
@@ -2626,58 +2765,51 @@ async def ingest_apply_draft_handler(
         error_message=None,
     )
 
-    try:
-        from apps.agent.pipeline.prepared_bundle import apply_prepared_bundle
-    except Exception as exc:
-        raise MCPError(code=-32603, message="Agent pipeline unavailable", http_status=500) from exc
+    stage0_quality_warnings = list(request_warnings)
 
-    artifacts = args.agent_artifacts
-    assert artifacts is not None  # guarded by _build_agent_artifact_blockers
-    quality_diagnostics = _evaluate_artifact_quality(
-        artifacts=artifacts,
-        research_payload=args.research_payload,
-    )
-    prepared_bundle = _build_prepared_bundle_for_apply(
-        run_id=run_id,
-        research_payload=args.research_payload,
-        artifacts=artifacts,
-        media_items=media_items,
-        user_provided_urls=research_urls,
-        ticketing_url=ticketing_url,
-        location_hint=location_hint,
-        venue_place_id=venue_place_id,
-        extra_context=merged_extra_context,
-        metadata_payload=metadata_payload,
-        prompt_receipts=args.prompt_receipts,
-    )
-
-    pool = _require_pool()
     try:
-        apply_result = await apply_prepared_bundle(
-            prepared_bundle=prepared_bundle,
-            run_id=run_id,
+        upload_result = await _invoke_ingestion_upload(
+            primary_file=primary_file,
+            additional_files=list(upload_inputs.get("additional_files") or []),
+            primary_media_type=str(upload_inputs.get("primary_media_type") or "image"),
+            primary_sort_order=int(upload_inputs.get("primary_sort_order") or 0),
+            media_types_json=(
+                str(upload_inputs["media_types_json"])
+                if isinstance(upload_inputs.get("media_types_json"), str)
+                else None
+            ),
+            media_order_json=(
+                str(upload_inputs["media_order_json"])
+                if isinstance(upload_inputs.get("media_order_json"), str)
+                else None
+            ),
+            user_provided_urls=research_urls,
+            location_hint=location_hint,
+            venue_place_id=venue_place_id,
+            extra_context=merged_extra_context,
+            ticketing_url=ticketing_url,
+            draft_id=args.draft_id,
             user_email=principal.user_email,
-            publish=False,
-            force_create=args.force_create,
-            final_pulse_script=None,
-            final_overrides=None,
-            db_pool=pool,
         )
-    except Exception as exc:
-        logger.exception("Apply step failed for run_id=%s", run_id, exc_info=exc)
+    except HTTPException as exc:
+        detail = str(exc.detail) if exc.detail is not None else "Upload handoff failed"
+        blockers = _caller_blockers_for_ingestion_http_error(
+            status_code=exc.status_code,
+            detail=detail,
+        )
         updated = await _update_ingest_run(
             run_id=run_uuid,
             owner_email=principal.user_email,
             status=RUN_STATUS_FAILED,
-            error_message=f"Apply failed: {exc}",
-            blockers=["apply_failed"],
+            error_message=detail,
+            blockers=blockers,
         )
         await _save_draft_processing_state(
             draft_id=draft_id,
             user_email=principal.user_email,
             run_id=run_id,
             status="failed",
-            error_message=f"Apply failed: {exc}",
+            error_message=detail,
         )
         serialized = _serialize_ingest_run_row(updated or run_row)
         return _build_ingest_response(
@@ -2685,68 +2817,24 @@ async def ingest_apply_draft_handler(
             editor_url=editor_url,
             publish_ready=False,
             idempotency_hit=False,
+            quality_warnings=stage0_quality_warnings,
         )
-
-    if apply_result.status == "applied":
+    except Exception as exc:
+        logger.exception("Ingestion upload handoff failed for run_id=%s", run_id, exc_info=exc)
+        error_message = f"Upload handoff failed: {exc}"
         updated = await _update_ingest_run(
             run_id=run_uuid,
             owner_email=principal.user_email,
-            status=RUN_STATUS_COMPILED,
-            poster_id=apply_result.poster_id,
-            event_url=apply_result.event_url,
-            error_message=None,
+            status=RUN_STATUS_FAILED,
+            error_message=error_message,
             blockers=[],
         )
         await _save_draft_processing_state(
             draft_id=draft_id,
             user_email=principal.user_email,
             run_id=run_id,
-            status="ready",
-            poster_id=apply_result.poster_id,
-            event_url=apply_result.event_url,
-            error_message=None,
-        )
-        draft = _serialize_draft_row(
-            await _fetch_draft_for_owner(
-                draft_id=draft_id,
-                user_email=principal.user_email,
-            )
-            or draft_row
-        )
-        readiness = await _compute_draft_publishability(
-            draft_id=draft_id,
-            draft_payload=draft,
-            user_email=principal.user_email,
-        )
-        serialized = _serialize_ingest_run_row(updated or run_row)
-        return _build_ingest_response(
-            run_payload=serialized,
-            editor_url=editor_url,
-            publish_ready=bool(readiness.get("publish_ready")),
-            idempotency_hit=False,
-            quality_warnings=quality_diagnostics["quality_warnings"],
-            quality_failures=quality_diagnostics["quality_failures"],
-            owner_review_url=build_draft_editor_url(args.draft_id),
-        )
-
-    if apply_result.status == "duplicate_existing":
-        updated = await _update_ingest_run(
-            run_id=run_uuid,
-            owner_email=principal.user_email,
-            status=RUN_STATUS_DUPLICATE,
-            poster_id=apply_result.existing_poster_id,
-            event_url=apply_result.event_url,
-            error_message="Duplicate poster detected",
-            blockers=["duplicate_existing"],
-        )
-        await _save_draft_processing_state(
-            draft_id=draft_id,
-            user_email=principal.user_email,
-            run_id=run_id,
             status="failed",
-            poster_id=apply_result.existing_poster_id,
-            event_url=apply_result.event_url,
-            error_message="Duplicate poster detected",
+            error_message=error_message,
         )
         serialized = _serialize_ingest_run_row(updated or run_row)
         return _build_ingest_response(
@@ -2754,30 +2842,151 @@ async def ingest_apply_draft_handler(
             editor_url=editor_url,
             publish_ready=False,
             idempotency_hit=False,
+            quality_warnings=stage0_quality_warnings,
         )
 
-    errors = apply_result.errors or []
-    error_message = "; ".join([str(error) for error in errors]) or "Apply failed"
+    accepted = bool(upload_result.get("accepted"))
+    is_duplicate = bool(upload_result.get("is_duplicate"))
+    poster_id_raw = upload_result.get("poster_id")
+    poster_id = (
+        str(poster_id_raw).strip()
+        if isinstance(poster_id_raw, (str, UUID)) and poster_id_raw
+        else None
+    )
+    event_url = (
+        str(upload_result.get("event_url")).strip()
+        if isinstance(upload_result.get("event_url"), str)
+        and str(upload_result.get("event_url")).strip()
+        else (_event_url_for_poster(poster_id) if poster_id else None)
+    )
+    message = str(upload_result.get("message") or "").strip()
+
+    if not accepted:
+        error_message = message or "Ingestion upload rejected request"
+        updated = await _update_ingest_run(
+            run_id=run_uuid,
+            owner_email=principal.user_email,
+            status=RUN_STATUS_FAILED,
+            error_message=error_message,
+            blockers=[],
+        )
+        await _save_draft_processing_state(
+            draft_id=draft_id,
+            user_email=principal.user_email,
+            run_id=run_id,
+            status="failed",
+            error_message=error_message,
+        )
+        serialized = _serialize_ingest_run_row(updated or run_row)
+        return _build_ingest_response(
+            run_payload=serialized,
+            editor_url=editor_url,
+            publish_ready=False,
+            idempotency_hit=False,
+            quality_warnings=stage0_quality_warnings,
+        )
+
+    if is_duplicate:
+        duplicate_event_url = (
+            str(upload_result.get("existing_event_url")).strip()
+            if isinstance(upload_result.get("existing_event_url"), str)
+            and str(upload_result.get("existing_event_url")).strip()
+            else event_url
+        )
+        duplicate_message = message or "Duplicate poster detected"
+        updated = await _update_ingest_run(
+            run_id=run_uuid,
+            owner_email=principal.user_email,
+            status=RUN_STATUS_DUPLICATE,
+            poster_id=poster_id,
+            event_url=duplicate_event_url,
+            error_message=duplicate_message,
+            blockers=[],
+        )
+        await _save_draft_processing_state(
+            draft_id=draft_id,
+            user_email=principal.user_email,
+            run_id=run_id,
+            status="failed",
+            poster_id=poster_id,
+            event_url=duplicate_event_url,
+            error_message=duplicate_message,
+        )
+        serialized = _serialize_ingest_run_row(updated or run_row)
+        return _build_ingest_response(
+            run_payload=serialized,
+            editor_url=editor_url,
+            publish_ready=False,
+            idempotency_hit=False,
+            quality_warnings=stage0_quality_warnings,
+        )
+
+    if not poster_id:
+        updated = await _update_ingest_run(
+            run_id=run_uuid,
+            owner_email=principal.user_email,
+            status=RUN_STATUS_FAILED,
+            error_message="Ingestion upload did not return poster_id",
+            blockers=[],
+        )
+        await _save_draft_processing_state(
+            draft_id=draft_id,
+            user_email=principal.user_email,
+            run_id=run_id,
+            status="failed",
+            error_message="Ingestion upload did not return poster_id",
+        )
+        serialized = _serialize_ingest_run_row(updated or run_row)
+        return _build_ingest_response(
+            run_payload=serialized,
+            editor_url=editor_url,
+            publish_ready=False,
+            idempotency_hit=False,
+            quality_warnings=stage0_quality_warnings,
+        )
+
     updated = await _update_ingest_run(
         run_id=run_uuid,
         owner_email=principal.user_email,
-        status=RUN_STATUS_FAILED,
-        error_message=error_message,
-        blockers=["apply_failed"],
+        status=RUN_STATUS_PROCESSING,
+        poster_id=poster_id,
+        event_url=event_url,
+        blockers=[],
     )
     await _save_draft_processing_state(
         draft_id=draft_id,
         user_email=principal.user_email,
         run_id=run_id,
-        status="failed",
-        error_message=error_message,
+        status="processing",
+        poster_id=poster_id,
+        event_url=event_url,
+        error_message=None,
     )
-    serialized = _serialize_ingest_run_row(updated or run_row)
+    synced_row = await _sync_processing_run_from_poster_state(
+        run_row=updated or run_row,
+        owner_email=principal.user_email,
+    )
+    serialized = _serialize_ingest_run_row(synced_row)
+    draft = _serialize_draft_row(
+        await _fetch_draft_for_owner(
+            draft_id=draft_id,
+            user_email=principal.user_email,
+        )
+        or draft_row
+    )
+    readiness = await _compute_draft_publishability(
+        draft_id=draft_id,
+        draft_payload=draft,
+        user_email=principal.user_email,
+    )
     return _build_ingest_response(
         run_payload=serialized,
         editor_url=editor_url,
-        publish_ready=False,
+        publish_ready=bool(readiness.get("publish_ready")),
         idempotency_hit=False,
+        quality_warnings=stage0_quality_warnings,
+        quality_failures=[],
+        owner_review_url=build_draft_editor_url(args.draft_id),
     )
 
 
@@ -2795,6 +3004,10 @@ async def ingest_get_run_status_handler(
     )
     if row is None:
         raise MCPError(code=-32004, message="Ingest run not found", http_status=404)
+    row = await _sync_processing_run_from_poster_state(
+        run_row=row,
+        owner_email=principal.user_email,
+    )
 
     serialized = _serialize_ingest_run_row(row)
     draft_id = serialized.get("draft_id")

@@ -5,6 +5,8 @@ from pathlib import Path
 from apps.agent.pipeline import prepared_bundle
 from apps.agent.pipeline.prepared_bundle import (
     PREPARED_BUNDLE_SCHEMA_VERSION,
+    _canonical_events_for_apply,
+    _event_type_for_apply,
     _extract_vision_override,
     _download_to_temp,
     _extract_script_urls,
@@ -106,6 +108,52 @@ def test_vision_has_extractable_event_data_accepts_datetime() -> None:
         )
         is True
     )
+
+
+def test_canonical_events_for_apply_prefers_search_blob_fields() -> None:
+    events = _canonical_events_for_apply(
+        vision_result={
+            "events": [
+                {
+                    "title": "Incorrect Title",
+                    "location": "Amsterdam",
+                    "datetime": "2026-04-04T10:00:00+02:00",
+                    "schedule": ["Saturday, 4 April 2026"],
+                    "time_info": ["10:00"],
+                }
+            ]
+        },
+        search_blob={
+            "title": "Eggshibition 2026",
+            "date": "Saturday, 4 April 2026",
+            "time": "14:00-23:00",
+            "event_datetime": "2026-04-04T14:00:00+02:00",
+            "event_datetimes": ["2026-04-04T14:00:00+02:00"],
+            "venue_name": "VOGELFREI",
+            "venue_address": "Nijverheidsweg 6, Utrecht",
+            "participants": ["DJ Example"],
+        },
+    )
+
+    assert len(events) == 1
+    assert events[0]["title"] == "Eggshibition 2026"
+    assert events[0]["location"] == "VOGELFREI, Nijverheidsweg 6, Utrecht"
+    assert events[0]["time_info"] == ["14:00-23:00", "10:00"]
+    assert events[0]["datetime"] == "2026-04-04T14:00:00+02:00"
+
+
+def test_event_type_for_apply_prefers_search_blob_event_type() -> None:
+    event_type = _event_type_for_apply(
+        search_blob={"event_type": "exhibition", "type_tags": ["community"]},
+        vision_result={"vision_context": {"event_type": "festival"}},
+    )
+    assert event_type == "exhibition"
+
+    fallback_event_type = _event_type_for_apply(
+        search_blob={},
+        vision_result={"vision_context": {"event_type": "festival"}},
+    )
+    assert fallback_event_type == "festival"
 
 
 def test_validated_staged_media_path_allows_local_url_in_local_mode(

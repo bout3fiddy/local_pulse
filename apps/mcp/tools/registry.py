@@ -143,7 +143,7 @@ def build_tool_registry() -> dict[str, ToolDefinition]:
         ToolDefinition(
             name="lp.ingest.validate_apply_request",
             description=(
-                "Validate full lp.ingest.apply_draft payload (schema + contract + blockers) "
+                "Validate lp.ingest.apply_draft Stage 0 payload; directives/prompt receipts are advisory "
                 "without creating runs or applying writes."
             ),
             args_model=IngestValidateApplyRequestArgs,
@@ -209,8 +209,8 @@ def build_tool_registry() -> dict[str, ToolDefinition]:
         ToolDefinition(
             name="lp.ingest.apply_draft",
             description=(
-                "Run deterministic apply-only ingest for a caller-owned draft. "
-                "Call lp.ingest.get_directives first in each new session."
+                "Run caller Stage 0 handoff through the server ingestion upload pipeline for a draft. "
+                "lp.ingest.get_directives is recommended but not required."
             ),
             args_model=IngestApplyDraftArgs,
             requires_write=True,

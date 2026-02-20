@@ -39,3 +39,11 @@ Implemented v1 tools:
 - `lp.ingest.apply_draft`
 - `lp.ingest.get_run_status`
 - `lp.links.open`
+
+`lp.ingest.apply_draft` expects caller-owned `stage0_payload` (research + vision + provenance),
+then hands off to the same Stage 1+ ingestion upload flow used by the web upload modal (`/ingestion/api/v1/upload`).
+Server-side Stage 0 scraping is not performed in MCP, and webpage screenshots are rejected as vision provenance.
+
+Directive/prompt-receipt checks are advisory (warnings), not hard blockers for apply.
+Runtime/operator failures are surfaced via `system_error_code`; `blockers` are reserved for
+caller-actionable Stage 0/media issues.

@@ -401,6 +401,136 @@ def _apply_overrides(search_blob: dict[str, Any], overrides: dict[str, Any]) -> 
     return updated
 
 
+def _coerce_non_empty_str(value: Any) -> str | None:
+    if not isinstance(value, str):
+        return None
+    normalized = value.strip()
+    return normalized or None
+
+
+def _coerce_str_list(value: Any, *, max_items: int = 25) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    normalized: list[str] = []
+    for item in value:
+        if not isinstance(item, str):
+            continue
+        cleaned = item.strip()
+        if not cleaned or cleaned in normalized:
+            continue
+        normalized.append(cleaned)
+        if len(normalized) >= max_items:
+            break
+    return normalized
+
+
+def _canonical_event_from_search_blob(
+    *,
+    search_blob: dict[str, Any] | None,
+    fallback_event: dict[str, Any] | None,
+) -> dict[str, Any] | None:
+    if not isinstance(search_blob, dict):
+        return None
+    fallback = fallback_event if isinstance(fallback_event, dict) else {}
+
+    title = _coerce_non_empty_str(search_blob.get("title")) or _coerce_non_empty_str(
+        fallback.get("title")
+    )
+    if not title:
+        return None
+
+    date_value = _coerce_non_empty_str(search_blob.get("date"))
+    time_value = _coerce_non_empty_str(search_blob.get("time"))
+    event_datetime = _coerce_non_empty_str(
+        search_blob.get("event_datetime")
+    ) or _coerce_non_empty_str(fallback.get("datetime"))
+    parsed_datetimes = _coerce_str_list(search_blob.get("event_datetimes")) or _coerce_str_list(
+        fallback.get("datetimes")
+    )
+
+    venue_name = _coerce_non_empty_str(search_blob.get("venue_name"))
+    venue_address = _coerce_non_empty_str(search_blob.get("venue_address"))
+    location = ", ".join(part for part in (venue_name, venue_address) if part).strip()
+    if not location:
+        location = _coerce_non_empty_str(fallback.get("location")) or ""
+
+    schedule = _coerce_str_list([date_value] if date_value else [])
+    if not schedule:
+        schedule = _coerce_str_list(fallback.get("schedule"))
+
+    time_info = _coerce_str_list([time_value] if time_value else [])
+    for fallback_time in _coerce_str_list(fallback.get("time_info")):
+        if fallback_time not in time_info:
+            time_info.append(fallback_time)
+
+    performers = _coerce_str_list(search_blob.get("participants"))
+    if not performers:
+        performers = _coerce_str_list(search_blob.get("artists"))
+    if not performers:
+        performers = _coerce_str_list(fallback.get("performers"))
+
+    is_recurring = (
+        bool(search_blob.get("is_recurring"))
+        if "is_recurring" in search_blob
+        else bool(fallback.get("is_recurring"))
+    )
+    recurrence_pattern = _coerce_non_empty_str(
+        search_blob.get("recurrence_pattern")
+    ) or _coerce_non_empty_str(fallback.get("recurrence_pattern"))
+    pricing = fallback.get("pricing") if isinstance(fallback.get("pricing"), dict) else {}
+
+    return {
+        "title": title,
+        "description": _coerce_non_empty_str(fallback.get("description")) or "",
+        "schedule": schedule,
+        "time_info": time_info,
+        "location": location,
+        "performers": performers,
+        "datetime": event_datetime,
+        "datetimes": parsed_datetimes,
+        "pricing": pricing,
+        "is_recurring": is_recurring,
+        "recurrence_pattern": recurrence_pattern,
+    }
+
+
+def _canonical_events_for_apply(
+    *,
+    vision_result: dict[str, Any],
+    search_blob: dict[str, Any] | None,
+) -> list[dict[str, Any]]:
+    raw_events = vision_result.get("events") if isinstance(vision_result, dict) else []
+    fallback_event = raw_events[0] if isinstance(raw_events, list) and raw_events else None
+    canonical = _canonical_event_from_search_blob(
+        search_blob=search_blob if isinstance(search_blob, dict) else None,
+        fallback_event=fallback_event if isinstance(fallback_event, dict) else None,
+    )
+    if canonical:
+        return [canonical]
+    if not isinstance(raw_events, list):
+        return []
+    return [event for event in raw_events if isinstance(event, dict)]
+
+
+def _event_type_for_apply(
+    *,
+    search_blob: dict[str, Any] | None,
+    vision_result: dict[str, Any],
+) -> str | None:
+    if isinstance(search_blob, dict):
+        event_type = _coerce_non_empty_str(search_blob.get("event_type"))
+        if event_type:
+            return event_type
+        type_tags = _coerce_str_list(search_blob.get("type_tags"), max_items=1)
+        if type_tags:
+            return type_tags[0]
+
+    vision_context = vision_result.get("vision_context") if isinstance(vision_result, dict) else {}
+    if not isinstance(vision_context, dict):
+        return None
+    return _coerce_non_empty_str(vision_context.get("event_type"))
+
+
 def _parse_sort_order(value: Any, *, field_name: str) -> int:
     if value is None:
         return 0
@@ -2024,16 +2154,21 @@ async def apply_prepared_bundle(
 
     processing_time = float(payload.get("processing_time_seconds") or 0.0)
 
-    vision_result = payload.get("vision_result") or {}
+    raw_vision_result = payload.get("vision_result")
+    vision_result = raw_vision_result if isinstance(raw_vision_result, dict) else {}
+    canonical_events = _canonical_events_for_apply(
+        vision_result=vision_result,
+        search_blob=search_blob,
+    )
     context_doc_stage2 = payload.get("context_document_stage2") or ""
     venue_entity = payload.get("venue_entity")
     venue_data = payload.get("venue_data")
     pi_settings = get_agentic_settings()
     vision_model = payload.get("vision_model") or pi_settings.pi_model
-    vision_context = (
-        vision_result.get("vision_context", {}) if isinstance(vision_result, dict) else {}
+    event_type = _event_type_for_apply(
+        search_blob=search_blob,
+        vision_result=vision_result,
     )
-    event_type = vision_context.get("event_type") if isinstance(vision_context, dict) else None
 
     poster_id: str | None = None
     try:
@@ -2240,7 +2375,7 @@ async def apply_prepared_bundle(
             event_repo = EventRepository(db_pool)
             vision_storage = VisionResultStorage(db_pool)
             venue_resolver = VenueResolver(db_pool)
-            await event_repo.store_events(poster_id, vision_result.get("events", []), conn=conn)
+            await event_repo.store_events(poster_id, canonical_events, conn=conn)
             if venue_entity:
                 await venue_resolver.store_venue_entity(
                     poster_id,

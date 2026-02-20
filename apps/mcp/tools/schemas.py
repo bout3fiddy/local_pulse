@@ -202,7 +202,7 @@ class VisionMediaProvenanceArgs(BaseToolArgs):
 class PromptReceiptArgs(BaseToolArgs):
     """Prompt usage receipt sent by caller harness for contract verification."""
 
-    prompt_key: Literal["system", "vision_analysis", "compiler", "verifier"]
+    prompt_key: Literal["system"]
     prompt_hash: str = Field(..., min_length=8, max_length=128)
     model: str | None = Field(default=None, max_length=255)
 
@@ -324,25 +324,16 @@ class ResearchPayloadArgs(BaseToolArgs):
         return value
 
 
-class IngestAgentArtifactsArgs(BaseToolArgs):
-    """Caller-supplied deterministic artifacts for apply-only ingest."""
+class Stage0PayloadArgs(BaseToolArgs):
+    """Caller-owned Stage 0 discovery payload for server pipeline handoff."""
 
-    compiled_pulse_script: str = Field(..., min_length=1, max_length=120_000)
-    embedding_vector: list[float] = Field(..., min_length=1, max_length=8192)
+    research_payload: ResearchPayloadArgs
     vision_result: dict[str, Any] = Field(default_factory=dict)
     vision_media_provenance: list[VisionMediaProvenanceArgs] = Field(
-        default_factory=list, max_length=100
+        ..., min_length=1, max_length=100
     )
     vision_model: str | None = Field(default=None, max_length=255)
-    embedding_model: str | None = Field(default=None, max_length=255)
-    text_hash: str | None = Field(default=None, min_length=8, max_length=128)
-    similarity_matches: list[dict[str, Any]] = Field(default_factory=list, max_length=200)
-    context_document_stage2: str | None = Field(default=None, max_length=200_000)
-    context_document_final: str | None = Field(default=None, max_length=200_000)
-    venue_entity: dict[str, Any] | None = None
-    venue_data: dict[str, Any] | None = None
-    enriched_entities: list[dict[str, Any]] = Field(default_factory=list, max_length=200)
-    search_blob: dict[str, Any] | None = None
+    vision_processing_time: float | None = Field(default=None, ge=0.0)
 
 
 class IngestGenerateEmbeddingArgs(BaseToolArgs):
@@ -364,13 +355,12 @@ class IngestValidateVisionResultArgs(BaseToolArgs):
 
 
 class IngestApplyDraftArgs(BaseToolArgs):
-    """Run deterministic apply for a caller-owned draft."""
+    """Run ingest for a caller-owned draft using Stage 0 + server pipeline."""
 
     draft_id: str = Field(..., min_length=8, max_length=64)
-    research_payload: ResearchPayloadArgs
+    stage0_payload: Stage0PayloadArgs
     directives_version: str | None = Field(default=None, min_length=1, max_length=64)
     prompt_receipts: list[PromptReceiptArgs] = Field(default_factory=list, max_length=16)
-    agent_artifacts: IngestAgentArtifactsArgs | None = None
     force_create: bool = False
     idempotency_key: str | None = Field(default=None, min_length=8, max_length=200)
 

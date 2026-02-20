@@ -116,48 +116,37 @@ def _research_payload() -> dict[str, object]:
     }
 
 
-def _compiled_script() -> str:
-    return """# Jazz Night at TivoliVredenburg
+def _stage0_payload(
+    *,
+    retrieval_method: str = "direct_image_url",
+    include_events: bool = True,
+) -> dict[str, object]:
+    events: list[dict[str, object]] = []
+    if include_events:
+        events = [
+            {
+                "title": "Jazz Night at TivoliVredenburg",
+                "datetime": "2026-01-15T20:00:00+01:00",
+                "location": "Utrecht",
+            }
+        ]
 
-- **Date:** Wednesday, January 15, 2026
-- **Time:** 20:00
-- **Price:** EUR 15-25
-- **Venue:** [TivoliVredenburg](@venue), Vredenburgkade 11, Utrecht
-- **Ticketing:** https://example.com/tickets
-
-Featuring [Amsterdam Jazz Quartet](@artist)
-"""
-
-
-def _agent_artifacts() -> dict[str, object]:
     return {
-        "compiled_pulse_script": _compiled_script(),
-        "embedding_vector": [0.1] * 960,
-        "embedding_model": "text-embedding-3-large",
-        "text_hash": "1234567890abcdef",
-        "similarity_matches": [],
+        "research_payload": _research_payload(),
+        "vision_result": {
+            "poster_text": "Jazz Night",
+            "events": events,
+        },
         "vision_media_provenance": [
             {
                 "source_url": "https://example.com/poster.jpg",
                 "source_domain": "example.com",
-                "retrieval_method": "direct_image_url",
+                "retrieval_method": retrieval_method,
                 "is_primary": True,
             }
         ],
-        "vision_result": {
-            "poster_text": "Jazz Night",
-            "events": [
-                {
-                    "title": "Jazz Night at TivoliVredenburg",
-                    "datetime": "2026-01-15T20:00:00+01:00",
-                    "location": "Utrecht",
-                }
-            ],
-        },
-        "context_document_stage2": "context stage2",
-        "context_document_final": "context final",
-        "enriched_entities": [],
-        "search_blob": {"title": "Jazz Night at TivoliVredenburg"},
+        "vision_model": "gpt-4.1-mini",
+        "vision_processing_time": 0.25,
     }
 
 
@@ -173,178 +162,7 @@ def _prompt_receipts() -> list[dict[str, str]]:
     ]
 
 
-@pytest.mark.asyncio
-async def test_ingest_apply_returns_blocker_when_agent_artifacts_missing(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    run_row = _base_run_row()
-    draft_row = _draft_row()
-
-    async def fake_update_ingest_run(**kwargs: object) -> dict[str, object]:
-        updated = dict(run_row)
-        status = kwargs.get("status")
-        if isinstance(status, str):
-            updated["status"] = status
-        updated["error_message"] = kwargs.get("error_message")
-        blockers = kwargs.get("blockers")
-        updated["blockers"] = blockers if isinstance(blockers, list) else []
-        return updated
-
-    monkeypatch.setattr(tool_handlers, "_fetch_ingest_run_by_idempotency", AsyncMock(return_value=None))
-    monkeypatch.setattr(tool_handlers, "_fetch_draft_for_owner", AsyncMock(return_value=draft_row))
-    monkeypatch.setattr(tool_handlers, "_create_ingest_run", AsyncMock(return_value=run_row))
-    monkeypatch.setattr(tool_handlers, "_update_ingest_run", AsyncMock(side_effect=fake_update_ingest_run))
-    monkeypatch.setattr(tool_handlers.frontend_db, "pool", object())
-
-    args = IngestApplyDraftArgs(
-        draft_id=DRAFT_ID,
-        research_payload=_research_payload(),
-        directives_version="2026-02-19.1",
-        prompt_receipts=_prompt_receipts(),
-    )
-    result = await tool_handlers.ingest_apply_draft_handler(args, _build_context())
-
-    assert result["status"] == "failed"
-    assert result["publish_ready"] is False
-    assert result["blocking_reason"] == "missing_agent_artifacts"
-    assert "missing_agent_artifacts" in result["blockers"]
-
-
-@pytest.mark.asyncio
-async def test_ingest_apply_requires_matching_prompt_receipts(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    run_row = _base_run_row()
-    draft_row = _draft_row()
-
-    async def fake_update_ingest_run(**kwargs: object) -> dict[str, object]:
-        updated = dict(run_row)
-        status = kwargs.get("status")
-        if isinstance(status, str):
-            updated["status"] = status
-        updated["error_message"] = kwargs.get("error_message")
-        blockers = kwargs.get("blockers")
-        updated["blockers"] = blockers if isinstance(blockers, list) else []
-        return updated
-
-    monkeypatch.setattr(tool_handlers, "_fetch_ingest_run_by_idempotency", AsyncMock(return_value=None))
-    monkeypatch.setattr(tool_handlers, "_fetch_draft_for_owner", AsyncMock(return_value=draft_row))
-    monkeypatch.setattr(tool_handlers, "_create_ingest_run", AsyncMock(return_value=run_row))
-    monkeypatch.setattr(tool_handlers, "_update_ingest_run", AsyncMock(side_effect=fake_update_ingest_run))
-    monkeypatch.setattr(tool_handlers.frontend_db, "pool", object())
-
-    args = IngestApplyDraftArgs(
-        draft_id=DRAFT_ID,
-        research_payload=_research_payload(),
-        directives_version="2026-02-19.1",
-        prompt_receipts=[
-            {"prompt_key": "system", "prompt_hash": "ffffffff"},
-            {"prompt_key": "vision_analysis", "prompt_hash": "ffffffff"},
-            {"prompt_key": "compiler", "prompt_hash": "ffffffff"},
-            {"prompt_key": "verifier", "prompt_hash": "ffffffff"},
-        ],
-    )
-    result = await tool_handlers.ingest_apply_draft_handler(args, _build_context())
-
-    assert result["status"] == "failed"
-    assert result["publish_ready"] is False
-    assert "directives_profile_mismatch" in result["blockers"]
-
-
-@pytest.mark.asyncio
-async def test_ingest_apply_returns_blocker_when_embedding_dim_invalid(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    run_row = _base_run_row()
-    draft_row = _draft_row()
-
-    async def fake_update_ingest_run(**kwargs: object) -> dict[str, object]:
-        updated = dict(run_row)
-        status = kwargs.get("status")
-        if isinstance(status, str):
-            updated["status"] = status
-        updated["error_message"] = kwargs.get("error_message")
-        blockers = kwargs.get("blockers")
-        updated["blockers"] = blockers if isinstance(blockers, list) else []
-        return updated
-
-    artifacts = _agent_artifacts()
-    artifacts["embedding_vector"] = [0.1, 0.2]
-
-    monkeypatch.setattr(tool_handlers, "_fetch_ingest_run_by_idempotency", AsyncMock(return_value=None))
-    monkeypatch.setattr(tool_handlers, "_fetch_draft_for_owner", AsyncMock(return_value=draft_row))
-    monkeypatch.setattr(tool_handlers, "_create_ingest_run", AsyncMock(return_value=run_row))
-    monkeypatch.setattr(tool_handlers, "_update_ingest_run", AsyncMock(side_effect=fake_update_ingest_run))
-    monkeypatch.setattr(tool_handlers.frontend_db, "pool", object())
-
-    args = IngestApplyDraftArgs(
-        draft_id=DRAFT_ID,
-        research_payload=_research_payload(),
-        directives_version="2026-02-19.1",
-        prompt_receipts=_prompt_receipts(),
-        agent_artifacts=artifacts,
-    )
-    result = await tool_handlers.ingest_apply_draft_handler(args, _build_context())
-
-    assert result["status"] == "failed"
-    assert result["publish_ready"] is False
-    assert "invalid_embedding_vector_dim" in result["blockers"]
-
-
-@pytest.mark.asyncio
-async def test_ingest_apply_rejects_webpage_screenshot_vision_provenance(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    run_row = _base_run_row()
-    draft_row = _draft_row()
-
-    async def fake_update_ingest_run(**kwargs: object) -> dict[str, object]:
-        updated = dict(run_row)
-        status = kwargs.get("status")
-        if isinstance(status, str):
-            updated["status"] = status
-        updated["error_message"] = kwargs.get("error_message")
-        blockers = kwargs.get("blockers")
-        updated["blockers"] = blockers if isinstance(blockers, list) else []
-        return updated
-
-    artifacts = _agent_artifacts()
-    artifacts["vision_media_provenance"] = [
-        {
-            "source_url": "https://example.com/event-page.png",
-            "retrieval_method": "webpage_screenshot",
-            "is_primary": True,
-        }
-    ]
-
-    monkeypatch.setattr(tool_handlers, "_fetch_ingest_run_by_idempotency", AsyncMock(return_value=None))
-    monkeypatch.setattr(tool_handlers, "_fetch_draft_for_owner", AsyncMock(return_value=draft_row))
-    monkeypatch.setattr(tool_handlers, "_create_ingest_run", AsyncMock(return_value=run_row))
-    monkeypatch.setattr(tool_handlers, "_update_ingest_run", AsyncMock(side_effect=fake_update_ingest_run))
-    monkeypatch.setattr(tool_handlers.frontend_db, "pool", object())
-
-    args = IngestApplyDraftArgs(
-        draft_id=DRAFT_ID,
-        research_payload=_research_payload(),
-        directives_version="2026-02-19.1",
-        prompt_receipts=_prompt_receipts(),
-        agent_artifacts=artifacts,
-    )
-    result = await tool_handlers.ingest_apply_draft_handler(args, _build_context())
-
-    assert result["status"] == "failed"
-    assert result["publish_ready"] is False
-    assert "screenshot_media_disallowed" in result["blockers"]
-
-
-@pytest.mark.asyncio
-async def test_ingest_apply_uses_apply_only_bundle_and_propagates_research_urls(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    run_row = _base_run_row()
-    draft_row = _draft_row()
-    captured_kwargs: dict[str, object] = {}
-
+def _make_run_update_stub(run_row: dict[str, object]) -> AsyncMock:
     async def fake_update_ingest_run(**kwargs: object) -> dict[str, object]:
         updated = dict(run_row)
         status = kwargs.get("status")
@@ -361,15 +179,113 @@ async def test_ingest_apply_uses_apply_only_bundle_and_propagates_research_urls(
         updated["blockers"] = blockers if isinstance(blockers, list) else []
         return updated
 
-    async def fake_apply_prepared_bundle(**kwargs: object) -> SimpleNamespace:
-        captured_kwargs.update(kwargs)
-        return SimpleNamespace(
-            status="applied",
-            poster_id="11111111-1111-1111-1111-111111111111",
-            event_url="https://localpulse.test/event/11111111-1111-1111-1111-111111111111/",
-            errors=None,
-            existing_poster_id=None,
-        )
+    return AsyncMock(side_effect=fake_update_ingest_run)
+
+
+@pytest.mark.asyncio
+async def test_ingest_apply_returns_blocker_when_stage0_events_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run_row = _base_run_row()
+    draft_row = _draft_row()
+
+    monkeypatch.setattr(tool_handlers, "_fetch_ingest_run_by_idempotency", AsyncMock(return_value=None))
+    monkeypatch.setattr(tool_handlers, "_fetch_draft_for_owner", AsyncMock(return_value=draft_row))
+    monkeypatch.setattr(tool_handlers, "_create_ingest_run", AsyncMock(return_value=run_row))
+    monkeypatch.setattr(tool_handlers, "_update_ingest_run", _make_run_update_stub(run_row))
+    monkeypatch.setattr(tool_handlers.frontend_db, "pool", object())
+
+    args = IngestApplyDraftArgs(
+        draft_id=DRAFT_ID,
+        stage0_payload=_stage0_payload(include_events=False),
+        directives_version="2026-02-19.1",
+        prompt_receipts=_prompt_receipts(),
+    )
+    result = await tool_handlers.ingest_apply_draft_handler(args, _build_context())
+
+    assert result["status"] == "failed"
+    assert result["publish_ready"] is False
+    assert "missing_vision_events" in result["blockers"]
+
+
+@pytest.mark.asyncio
+async def test_ingest_apply_treats_prompt_receipt_mismatch_as_warning(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run_row = _base_run_row()
+    draft_row = _draft_row()
+
+    monkeypatch.setattr(tool_handlers, "_fetch_ingest_run_by_idempotency", AsyncMock(return_value=None))
+    monkeypatch.setattr(tool_handlers, "_fetch_draft_for_owner", AsyncMock(return_value=draft_row))
+    monkeypatch.setattr(tool_handlers, "_create_ingest_run", AsyncMock(return_value=run_row))
+    monkeypatch.setattr(tool_handlers, "_update_ingest_run", _make_run_update_stub(run_row))
+    monkeypatch.setattr(
+        tool_handlers,
+        "_fetch_draft_media_rows",
+        AsyncMock(return_value=[]),
+    )
+    monkeypatch.setattr(tool_handlers, "_save_draft_processing_state", AsyncMock(return_value=None))
+    monkeypatch.setattr(tool_handlers.frontend_db, "pool", object())
+
+    args = IngestApplyDraftArgs(
+        draft_id=DRAFT_ID,
+        stage0_payload=_stage0_payload(),
+        directives_version="2026-02-19.1",
+        prompt_receipts=[{"prompt_key": "system", "prompt_hash": "ffffffff"}],
+    )
+    result = await tool_handlers.ingest_apply_draft_handler(args, _build_context())
+
+    assert result["status"] == "failed"
+    assert result["publish_ready"] is False
+    assert "missing_primary_media" in result["blockers"]
+    assert "directives_profile_mismatch" not in result["blockers"]
+    assert "directives_profile_mismatch" in result["quality_warnings"]
+
+
+@pytest.mark.asyncio
+async def test_ingest_apply_rejects_webpage_screenshot_vision_provenance(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run_row = _base_run_row()
+    draft_row = _draft_row()
+
+    monkeypatch.setattr(tool_handlers, "_fetch_ingest_run_by_idempotency", AsyncMock(return_value=None))
+    monkeypatch.setattr(tool_handlers, "_fetch_draft_for_owner", AsyncMock(return_value=draft_row))
+    monkeypatch.setattr(tool_handlers, "_create_ingest_run", AsyncMock(return_value=run_row))
+    monkeypatch.setattr(tool_handlers, "_update_ingest_run", _make_run_update_stub(run_row))
+    monkeypatch.setattr(tool_handlers.frontend_db, "pool", object())
+
+    args = IngestApplyDraftArgs(
+        draft_id=DRAFT_ID,
+        stage0_payload=_stage0_payload(retrieval_method="webpage_screenshot"),
+        directives_version="2026-02-19.1",
+        prompt_receipts=_prompt_receipts(),
+    )
+    result = await tool_handlers.ingest_apply_draft_handler(args, _build_context())
+
+    assert result["status"] == "failed"
+    assert result["publish_ready"] is False
+    assert "screenshot_media_disallowed" in result["blockers"]
+
+
+@pytest.mark.asyncio
+async def test_ingest_apply_hands_off_to_ingestion_upload(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run_row = _base_run_row()
+    draft_row = _draft_row()
+    captured_upload: dict[str, object] = {}
+
+    async def fake_invoke_ingestion_upload(**kwargs: object) -> dict[str, object]:
+        captured_upload.update(kwargs)
+        return {
+            "success": True,
+            "accepted": True,
+            "poster_id": "11111111-1111-1111-1111-111111111111",
+            "event_url": "https://localpulse.test/event/11111111-1111-1111-1111-111111111111/",
+            "is_duplicate": False,
+            "message": "Poster uploaded successfully",
+        }
 
     monkeypatch.setattr(tool_handlers, "_fetch_ingest_run_by_idempotency", AsyncMock(return_value=None))
     monkeypatch.setattr(
@@ -378,7 +294,7 @@ async def test_ingest_apply_uses_apply_only_bundle_and_propagates_research_urls(
         AsyncMock(side_effect=[draft_row, draft_row]),
     )
     monkeypatch.setattr(tool_handlers, "_create_ingest_run", AsyncMock(return_value=run_row))
-    monkeypatch.setattr(tool_handlers, "_update_ingest_run", AsyncMock(side_effect=fake_update_ingest_run))
+    monkeypatch.setattr(tool_handlers, "_update_ingest_run", _make_run_update_stub(run_row))
     monkeypatch.setattr(tool_handlers, "_save_draft_processing_state", AsyncMock(return_value=None))
     monkeypatch.setattr(
         tool_handlers,
@@ -397,37 +313,136 @@ async def test_ingest_apply_uses_apply_only_bundle_and_propagates_research_urls(
     )
     monkeypatch.setattr(
         tool_handlers,
+        "_download_draft_media_bytes",
+        AsyncMock(return_value=b"poster-bytes"),
+    )
+    monkeypatch.setattr(
+        tool_handlers,
+        "_invoke_ingestion_upload",
+        AsyncMock(side_effect=fake_invoke_ingestion_upload),
+    )
+    monkeypatch.setattr(
+        tool_handlers,
+        "_sync_processing_run_from_poster_state",
+        AsyncMock(side_effect=lambda **kwargs: kwargs["run_row"]),
+    )
+    monkeypatch.setattr(
+        tool_handlers,
         "_compute_draft_publishability",
         AsyncMock(return_value={"publish_ready": True}),
     )
     monkeypatch.setattr(tool_handlers.frontend_db, "pool", object())
-    monkeypatch.setattr(
-        "apps.agent.pipeline.prepared_bundle.apply_prepared_bundle",
-        fake_apply_prepared_bundle,
-    )
 
     args = IngestApplyDraftArgs(
         draft_id=DRAFT_ID,
-        research_payload=_research_payload(),
+        stage0_payload=_stage0_payload(),
         directives_version="2026-02-19.1",
         prompt_receipts=_prompt_receipts(),
-        agent_artifacts=_agent_artifacts(),
     )
     result = await tool_handlers.ingest_apply_draft_handler(args, _build_context())
 
-    assert result["status"] == "compiled"
+    assert result["status"] == "processing"
     assert result["publish_ready"] is True
+    assert result["poster_id"] == "11111111-1111-1111-1111-111111111111"
+    assert captured_upload["draft_id"] == DRAFT_ID
+    assert captured_upload["user_provided_urls"] == [
+        "https://example.com/event",
+        "https://example.com/tickets",
+    ]
 
-    prepared_bundle = captured_kwargs["prepared_bundle"]
-    assert isinstance(prepared_bundle, dict)
-    apply_payload = prepared_bundle["apply_payload"]
-    assert apply_payload["compiled_pulse_script"].strip() == _compiled_script().strip()
-    assert apply_payload["media_items"][0]["storage_path"].startswith("supabase://")
 
-    metadata = apply_payload["ingestion_metadata"]
-    urls = metadata["user_provided_urls"]
-    assert "https://example.com/event" in urls
-    assert "https://example.com/tickets" in urls
+@pytest.mark.asyncio
+async def test_ingest_apply_maps_upload_runtime_model_failure_to_system_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run_row = _base_run_row()
+    draft_row = _draft_row()
+
+    async def fake_invoke_ingestion_upload(**_: object) -> dict[str, object]:
+        raise RuntimeError("OpenAI Codex error 400: model anthropic/claude-haiku-4.5 is not supported")
+
+    monkeypatch.setattr(tool_handlers, "_fetch_ingest_run_by_idempotency", AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        tool_handlers,
+        "_fetch_draft_for_owner",
+        AsyncMock(return_value=draft_row),
+    )
+    monkeypatch.setattr(tool_handlers, "_create_ingest_run", AsyncMock(return_value=run_row))
+    monkeypatch.setattr(tool_handlers, "_update_ingest_run", _make_run_update_stub(run_row))
+    monkeypatch.setattr(tool_handlers, "_save_draft_processing_state", AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        tool_handlers,
+        "_fetch_draft_media_rows",
+        AsyncMock(
+            return_value=[
+                {
+                    "media_type": "image",
+                    "storage_path": "owner/poster.jpg",
+                    "preview_path": None,
+                    "sort_order": 0,
+                    "is_primary": True,
+                }
+            ]
+        ),
+    )
+    monkeypatch.setattr(
+        tool_handlers,
+        "_download_draft_media_bytes",
+        AsyncMock(return_value=b"poster-bytes"),
+    )
+    monkeypatch.setattr(
+        tool_handlers,
+        "_invoke_ingestion_upload",
+        AsyncMock(side_effect=fake_invoke_ingestion_upload),
+    )
+    monkeypatch.setattr(tool_handlers.frontend_db, "pool", object())
+
+    args = IngestApplyDraftArgs(
+        draft_id=DRAFT_ID,
+        stage0_payload=_stage0_payload(),
+        directives_version="2026-02-19.1",
+        prompt_receipts=_prompt_receipts(),
+    )
+    result = await tool_handlers.ingest_apply_draft_handler(args, _build_context())
+
+    assert result["status"] == "failed"
+    assert result["blockers"] == []
+    assert result["system_error_code"] == "runtime_model_config"
+
+
+@pytest.mark.asyncio
+async def test_ingest_apply_missing_directives_is_warning_not_blocker(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run_row = _base_run_row()
+    draft_row = _draft_row()
+    fetch_media_rows = AsyncMock(return_value=[])
+
+    monkeypatch.setattr(tool_handlers, "_fetch_ingest_run_by_idempotency", AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        tool_handlers,
+        "_fetch_draft_for_owner",
+        AsyncMock(return_value=draft_row),
+    )
+    monkeypatch.setattr(tool_handlers, "_create_ingest_run", AsyncMock(return_value=run_row))
+    monkeypatch.setattr(tool_handlers, "_update_ingest_run", _make_run_update_stub(run_row))
+    monkeypatch.setattr(tool_handlers, "_fetch_draft_media_rows", fetch_media_rows)
+    monkeypatch.setattr(tool_handlers, "_save_draft_processing_state", AsyncMock(return_value=None))
+    monkeypatch.setattr(tool_handlers.frontend_db, "pool", object())
+
+    args = IngestApplyDraftArgs(
+        draft_id=DRAFT_ID,
+        stage0_payload=_stage0_payload(),
+        directives_version=None,
+        prompt_receipts=[],
+    )
+    result = await tool_handlers.ingest_apply_draft_handler(args, _build_context())
+
+    assert result["status"] == "failed"
+    assert "missing_primary_media" in result["blockers"]
+    assert "directives_not_loaded" not in result["blockers"]
+    assert "directives_not_loaded" in result["quality_warnings"]
+    fetch_media_rows.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -452,7 +467,7 @@ async def test_ingest_apply_idempotency_reuses_failed_run_without_insert(
 
     args = IngestApplyDraftArgs(
         draft_id=DRAFT_ID,
-        research_payload=_research_payload(),
+        stage0_payload=_stage0_payload(),
         directives_version="2026-02-19.1",
         idempotency_key="dedupe-key-1",
         prompt_receipts=_prompt_receipts(),
@@ -462,6 +477,80 @@ async def test_ingest_apply_idempotency_reuses_failed_run_without_insert(
     assert result["idempotency_hit"] is True
     assert result["status"] == "failed"
     create_run_mock.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_ingest_get_run_status_syncs_processing_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run_row = _base_run_row()
+    run_row["status"] = "processing"
+    run_row["poster_id"] = UUID("11111111-1111-1111-1111-111111111111")
+    synced_row = dict(run_row)
+    synced_row["status"] = "compiled"
+    draft_row = _draft_row()
+
+    monkeypatch.setattr(tool_handlers, "_fetch_ingest_run_for_owner", AsyncMock(return_value=run_row))
+    monkeypatch.setattr(
+        tool_handlers,
+        "_sync_processing_run_from_poster_state",
+        AsyncMock(return_value=synced_row),
+    )
+    monkeypatch.setattr(tool_handlers, "_fetch_draft_for_owner", AsyncMock(return_value=draft_row))
+    monkeypatch.setattr(
+        tool_handlers,
+        "_compute_draft_publishability",
+        AsyncMock(return_value={"publish_ready": False}),
+    )
+
+    result = await tool_handlers.ingest_get_run_status_handler(
+        tool_handlers.IngestGetRunStatusArgs(run_id=str(RUN_ID)),
+        _build_context(),
+    )
+
+    assert result["status"] == "compiled"
+
+
+@pytest.mark.asyncio
+async def test_sync_processing_run_marks_draft_ready_for_compiled_poster(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    poster_id = "11111111-1111-1111-1111-111111111111"
+    run_row = _base_run_row()
+    run_row["status"] = "processing"
+    run_row["poster_id"] = UUID(poster_id)
+    synced_row = dict(run_row)
+    synced_row["status"] = "compiled"
+    synced_row["event_url"] = tool_handlers._event_url_for_poster(poster_id)  # noqa: SLF001
+    save_draft_state = AsyncMock(return_value=None)
+
+    monkeypatch.setattr(
+        tool_handlers,
+        "_fetch_poster_runtime_state",
+        AsyncMock(return_value={"status": "compiled"}),
+    )
+    monkeypatch.setattr(
+        tool_handlers,
+        "_update_ingest_run",
+        AsyncMock(return_value=synced_row),
+    )
+    monkeypatch.setattr(tool_handlers, "_save_draft_processing_state", save_draft_state)
+
+    result = await tool_handlers._sync_processing_run_from_poster_state(  # noqa: SLF001
+        run_row=run_row,
+        owner_email=OWNER_EMAIL,
+    )
+
+    assert result["status"] == "compiled"
+    save_draft_state.assert_awaited_once_with(
+        draft_id=UUID(DRAFT_ID),
+        user_email=OWNER_EMAIL,
+        run_id=str(RUN_ID),
+        status=tool_handlers.DRAFT_STATUS_READY,
+        poster_id=poster_id,
+        event_url=tool_handlers._event_url_for_poster(poster_id),  # noqa: SLF001
+        error_message=None,
+    )
 
 
 @pytest.mark.asyncio
@@ -589,7 +678,7 @@ async def test_ingest_validate_vision_result_flags_screenshot_media(
 
 
 @pytest.mark.asyncio
-async def test_ingest_get_directives_returns_apply_template_and_prompt_receipts() -> None:
+async def test_ingest_get_directives_returns_stage0_template_and_system_prompt_receipt() -> None:
     result = await tool_handlers.ingest_get_directives_handler(
         tool_handlers.IngestGetDirectivesArgs(),
         _build_context(),
@@ -597,10 +686,12 @@ async def test_ingest_get_directives_returns_apply_template_and_prompt_receipts(
 
     assert result["directives_version"] == "2026-02-19.1"
     assert "apply_request_template" in result
-    assert result["apply_request_template"]["research_payload"]["schema_version"] == "1.0"
+    stage0_template = result["apply_request_template"]["stage0_payload"]
+    assert stage0_template["research_payload"]["schema_version"] == "1.0"
     assert "prompt_receipts_expected" in result
     keys = [item["prompt_key"] for item in result["prompt_receipts_expected"]]
-    assert keys == ["system", "vision_analysis", "compiler", "verifier"]
+    assert keys == ["system"]
+    assert result["prompt_receipts_required"] is False
 
 
 @pytest.mark.asyncio
@@ -632,10 +723,9 @@ async def test_ingest_validate_apply_request_accepts_golden_payload(
 
     args = IngestValidateApplyRequestArgs(
         draft_id=DRAFT_ID,
-        research_payload=_research_payload(),
+        stage0_payload=_stage0_payload(),
         directives_version="2026-02-19.1",
         prompt_receipts=_prompt_receipts(),
-        agent_artifacts=_agent_artifacts(),
     )
     result = await tool_handlers.ingest_validate_apply_request_handler(args, _build_context())
 
@@ -643,3 +733,43 @@ async def test_ingest_validate_apply_request_accepts_golden_payload(
     assert result["can_apply"] is True
     assert result["blockers"] == []
     assert result["media_items_count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_ingest_validate_apply_request_treats_directives_mismatch_as_warning(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    draft_row = _draft_row()
+    monkeypatch.setattr(
+        tool_handlers,
+        "_fetch_draft_for_owner",
+        AsyncMock(return_value=draft_row),
+    )
+    monkeypatch.setattr(
+        tool_handlers,
+        "_fetch_draft_media_rows",
+        AsyncMock(
+            return_value=[
+                {
+                    "media_type": "image",
+                    "storage_path": "owner/poster.jpg",
+                    "preview_path": None,
+                    "sort_order": 0,
+                    "is_primary": True,
+                }
+            ]
+        ),
+    )
+    args = IngestValidateApplyRequestArgs(
+        draft_id=DRAFT_ID,
+        stage0_payload=_stage0_payload(),
+        directives_version="2026-02-19.1",
+        prompt_receipts=[{"prompt_key": "system", "prompt_hash": "ffffffff"}],
+    )
+    result = await tool_handlers.ingest_validate_apply_request_handler(args, _build_context())
+
+    assert result["ok"] is True
+    assert result["can_apply"] is True
+    assert result["blockers"] == []
+    assert "directives_profile_mismatch" in result["warnings"]
+    assert "directives_profile_mismatch" in result["directive_warnings"]

@@ -45,6 +45,25 @@ def _research_payload() -> dict[str, object]:
     }
 
 
+def _stage0_payload() -> dict[str, object]:
+    return {
+        "research_payload": _research_payload(),
+        "vision_result": {
+            "poster_text": "Eggshibition",
+            "events": [{"title": "Eggshibition"}],
+        },
+        "vision_media_provenance": [
+            {
+                "source_url": "https://example.com/poster.jpg",
+                "retrieval_method": "direct_image_url",
+                "is_primary": True,
+            }
+        ],
+        "vision_model": "gpt-4.1-mini",
+        "vision_processing_time": 0.25,
+    }
+
+
 @pytest.mark.parametrize("args_model", [DraftCreateArgs, DraftUpdateArgs, DraftSaveArgs])
 def test_client_cannot_set_ready_status(args_model: type[object]) -> None:
     with pytest.raises(ValidationError):
@@ -66,17 +85,14 @@ def test_client_cannot_set_ready_status(args_model: type[object]) -> None:
 def test_ingest_apply_draft_accepts_object_payload() -> None:
     args = IngestApplyDraftArgs(
         draft_id="00000000-0000-0000-0000-000000000123",
-        research_payload=_research_payload(),
+        stage0_payload=_stage0_payload(),
         directives_version="2026-02-19.1",
         prompt_receipts=[
             {"prompt_key": "system", "prompt_hash": "abc12345"},
-            {"prompt_key": "vision_analysis", "prompt_hash": "def67890"},
-            {"prompt_key": "compiler", "prompt_hash": "deadbeef"},
-            {"prompt_key": "verifier", "prompt_hash": "feedcafe"},
         ],
         force_create=False,
     )
-    assert args.research_payload.schema_version == "1.0"
+    assert args.stage0_payload.research_payload.schema_version == "1.0"
     assert args.directives_version == "2026-02-19.1"
 
 
@@ -84,32 +100,18 @@ def test_ingest_apply_draft_rejects_string_payload() -> None:
     with pytest.raises(ValidationError):
         IngestApplyDraftArgs(
             draft_id="00000000-0000-0000-0000-000000000123",
-            research_payload='{"schema_version":"1.0"}',  # type: ignore[arg-type]
+            stage0_payload='{"schema_version":"1.0"}',  # type: ignore[arg-type]
         )
 
 
 def test_ingest_validate_apply_request_shares_apply_shape() -> None:
     args = IngestValidateApplyRequestArgs(
         draft_id="00000000-0000-0000-0000-000000000123",
-        research_payload=_research_payload(),
+        stage0_payload=_stage0_payload(),
         directives_version="2026-02-19.1",
         prompt_receipts=[
             {"prompt_key": "system", "prompt_hash": "abc12345"},
-            {"prompt_key": "vision_analysis", "prompt_hash": "def67890"},
-            {"prompt_key": "compiler", "prompt_hash": "deadbeef"},
-            {"prompt_key": "verifier", "prompt_hash": "feedcafe"},
         ],
-        agent_artifacts={
-            "compiled_pulse_script": "# Event\n\n## Event Details\n- Date: ...\n",
-            "embedding_vector": [0.0],
-            "vision_result": {"events": [{"title": "Event"}]},
-            "vision_media_provenance": [
-                {
-                    "source_url": "https://example.com/poster.jpg",
-                    "retrieval_method": "direct_image_url",
-                }
-            ],
-        },
     )
     assert args.draft_id == "00000000-0000-0000-0000-000000000123"
 
