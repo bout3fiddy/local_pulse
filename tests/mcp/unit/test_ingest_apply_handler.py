@@ -78,6 +78,35 @@ def _draft_row() -> dict[str, object]:
     }
 
 
+class _FakeAcquire:
+    def __init__(self, conn: object) -> None:
+        self._conn = conn
+
+    async def __aenter__(self) -> object:
+        return self._conn
+
+    async def __aexit__(self, exc_type, exc, tb) -> bool:
+        return False
+
+
+class _FakePool:
+    def __init__(self, conn: object) -> None:
+        self._conn = conn
+
+    def acquire(self) -> _FakeAcquire:
+        return _FakeAcquire(self._conn)
+
+
+class _OwnershipConn:
+    def __init__(self, poster_row: dict[str, object] | None) -> None:
+        self.poster_row = poster_row
+        self.calls: list[tuple[str, tuple[object, ...]]] = []
+
+    async def fetchrow(self, query: str, *args: object) -> dict[str, object] | None:
+        self.calls.append((" ".join(query.split()), args))
+        return self.poster_row
+
+
 def _research_payload() -> dict[str, object]:
     return {
         "schema_version": "1.0",
@@ -551,6 +580,36 @@ async def test_sync_processing_run_marks_draft_ready_for_compiled_poster(
         event_url=tool_handlers._event_url_for_poster(poster_id),  # noqa: SLF001
         error_message=None,
     )
+
+
+@pytest.mark.asyncio
+async def test_publishability_scopes_poster_lookup_to_owner(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    conn = _OwnershipConn(poster_row=None)
+    monkeypatch.setattr(tool_handlers.frontend_db, "pool", _FakePool(conn))
+    monkeypatch.setattr(
+        tool_handlers,
+        "_resolve_primary_draft_media",
+        AsyncMock(return_value=("image", "owner/poster.jpg")),
+    )
+
+    draft_id = UUID(DRAFT_ID)
+    result = await tool_handlers._compute_draft_publishability(  # noqa: SLF001
+        draft_id=draft_id,
+        draft_payload={
+            **_draft_row(),
+            "metadata": {"poster_id": "11111111-1111-1111-1111-111111111111"},
+        },
+        user_email=OWNER_EMAIL,
+    )
+
+    assert result["ready_for_review"] is False
+    assert "poster_not_found" in result["blockers"]
+    assert len(conn.calls) == 1
+    query, args = conn.calls[0]
+    assert "uploaded_by = $2" in query
+    assert args == ("11111111-1111-1111-1111-111111111111", OWNER_EMAIL)
 
 
 @pytest.mark.asyncio

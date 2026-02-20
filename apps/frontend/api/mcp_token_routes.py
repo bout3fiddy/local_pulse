@@ -79,6 +79,19 @@ async def _resolve_auth_user_id_for_mcp(
     raise HTTPException(status_code=401, detail="Token user id not found in auth.users")
 
 
+async def _lock_mcp_token_quota_row(conn: Any, *, user_id: UUID) -> None:
+    """Serialize token creation per user to enforce active-token quota atomically."""
+    await conn.fetchval(
+        """
+        SELECT id
+        FROM auth.users
+        WHERE id = $1
+        FOR UPDATE
+        """,
+        user_id,
+    )
+
+
 @router.get("/api/mcp/tokens")
 async def list_mcp_tokens(
     user: dict[str, Any] = Depends(get_current_user),  # noqa: B008
@@ -132,6 +145,7 @@ async def create_mcp_token(
 
     async with db.pool.acquire() as conn, conn.transaction():
         user_id = await _resolve_auth_user_id_for_mcp(conn, user=user)
+        await _lock_mcp_token_quota_row(conn, user_id=user_id)
         active_count = await conn.fetchval(
             """
             SELECT COUNT(*)

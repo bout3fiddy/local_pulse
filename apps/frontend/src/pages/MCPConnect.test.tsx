@@ -1,12 +1,18 @@
 import { fireEvent, render, screen } from '@solidjs/testing-library';
+import { Route, Router } from '@solidjs/router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import MCPConnect, { resolveActiveNavSection, resolveMcpDeployment } from './MCPConnect';
 
 vi.mock('@/stores/auth', () => ({
   useAuth: () => ({
+    user: () => null,
+    profile: () => null,
+    loading: () => false,
+    initialized: () => true,
     session: () => null,
     isAuthenticated: () => false,
   }),
+  getAccessToken: () => null,
 }));
 
 vi.mock('@/lib/api/mcp', () => ({
@@ -18,6 +24,13 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
+
+const renderMcpConnect = () =>
+  render(() => (
+    <Router root={(props) => props.children}>
+      <Route path="/" component={MCPConnect} />
+    </Router>
+  ));
 
 describe('resolveMcpDeployment', () => {
   it('returns local deployment info for localhost', () => {
@@ -75,7 +88,7 @@ describe('resolveActiveNavSection', () => {
 
 describe('MCPConnect', () => {
   it('renders documentation-first layout and unauthenticated fallback', () => {
-    render(() => <MCPConnect />);
+    renderMcpConnect();
 
     expect(screen.getByRole('heading', { name: /local pulse mcp api reference/i })).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /sign in then open token setup/i }).length).toBeGreaterThan(0);
@@ -91,7 +104,7 @@ describe('MCPConnect', () => {
   });
 
   it('keeps code snippet containers constrained to section width', () => {
-    const { container } = render(() => <MCPConnect />);
+    const { container } = renderMcpConnect();
     const snippets = Array.from(container.querySelectorAll('.mcp-code'));
     expect(snippets.length).toBeGreaterThan(0);
     for (const snippet of snippets) {
@@ -100,7 +113,7 @@ describe('MCPConnect', () => {
   });
 
   it('restores scroll position after toggling message envelope details', () => {
-    render(() => <MCPConnect />);
+    renderMcpConnect();
 
     vi.useFakeTimers();
 
@@ -138,8 +151,8 @@ describe('MCPConnect', () => {
     }
   });
 
-  it('restores scroll position after toggling tool and faq accordion items', () => {
-    render(() => <MCPConnect />);
+  it('does not force scroll restoration for tool and faq accordion toggles', () => {
+    renderMcpConnect();
 
     vi.useFakeTimers();
 
@@ -172,8 +185,7 @@ describe('MCPConnect', () => {
       mockedScrollY = 0;
       vi.advanceTimersByTime(400);
 
-      expect(scrollToSpy).toHaveBeenCalledWith({ top: 910, left: 0, behavior: 'auto' });
-      expect(scrollToSpy).toHaveBeenCalledTimes(2);
+      expect(scrollToSpy).not.toHaveBeenCalled();
     } finally {
       if (originalScrollYDescriptor) {
         Object.defineProperty(window, 'scrollY', originalScrollYDescriptor);

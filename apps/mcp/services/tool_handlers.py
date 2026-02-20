@@ -1029,9 +1029,11 @@ async def _compute_draft_publishability(
             SELECT poster_id, status
             FROM posters
             WHERE poster_id = $1
+              AND uploaded_by = $2
             LIMIT 1
             """,
             poster_id,
+            user_email,
         )
     if not poster_row:
         blockers.append("poster_not_found")

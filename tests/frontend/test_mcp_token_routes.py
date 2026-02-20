@@ -90,3 +90,19 @@ async def test_resolve_auth_user_id_rejects_missing_bypass_user(
 
     assert exc_info.value.status_code == 401
     assert "Auth bypass user is not present in auth.users" in str(exc_info.value.detail)
+
+
+@pytest.mark.asyncio
+async def test_lock_mcp_token_quota_row_uses_for_update(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    mcp_token_routes = _import_mcp_token_routes(monkeypatch)
+    user_id = UUID("33333333-3333-3333-3333-333333333333")
+    conn = _FakeConn(responses=[user_id])
+
+    await mcp_token_routes._lock_mcp_token_quota_row(conn, user_id=user_id)
+
+    assert len(conn.calls) == 1
+    query, value = conn.calls[0]
+    assert "FOR UPDATE" in query
+    assert value == user_id
