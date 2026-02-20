@@ -63,3 +63,27 @@ async def test_scrape_websites_unsupported_mode_defaults_to_structured(monkeypat
     assert calls["structured"] is True
     assert result["summary"] == "summary"
     assert result["used_llm"] is False
+
+
+async def test_scrape_websites_includes_urls_from_poster_text(monkeypatch) -> None:
+    captured: dict[str, list[str]] = {}
+
+    async def _fake_structured(urls: list[str]) -> ScrapeBatchResult:
+        captured["urls"] = urls
+        return ScrapeBatchResult(
+            summary="summary",
+            structured_content="structured",
+            urls=urls,
+            used_llm=False,
+        )
+
+    monkeypatch.setattr(scrape_websites, "_scrape_structured_only", _fake_structured)
+
+    result = await scrape_websites.scrape_websites(
+        [],
+        poster_text="Extra context with https://example.com/event). and details",
+        mode="structured",
+    )
+
+    assert captured["urls"] == ["https://example.com/event"]
+    assert result["urls"] == ["https://example.com/event"]

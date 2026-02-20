@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from typing import Any
 from urllib.parse import urlparse
 
@@ -21,6 +22,8 @@ from apps.shared.constants import WEBSITE_SCRAPER_MAX_PARAGRAPH_CHARS
 from apps.shared.url_validator import URLValidationError, async_safe_fetch
 
 logger = logging.getLogger(__name__)
+
+INLINE_URL_RE = re.compile(r"https?://[^\s<>()\"']+")
 
 SOCIAL_DOMAIN_SUFFIXES = {
     "facebook.com",
@@ -69,6 +72,16 @@ def _extract_minimal_text(html_content: bytes) -> str | None:
         return None
     cleaned = " ".join(text.split())
     return cleaned or None
+
+
+def _extract_urls_from_poster_text(poster_text: str | None) -> list[str]:
+    if not poster_text:
+        return []
+    matches = INLINE_URL_RE.findall(poster_text)
+    if not matches:
+        return []
+    cleaned = [match.rstrip(".,;:!?)\\]}") for match in matches]
+    return normalize_urls(cleaned, validate=False)
 
 
 async def _scrape_structured_only(urls: list[str]) -> ScrapeBatchResult:
@@ -139,9 +152,12 @@ async def scrape_websites(
     stage: str | None = None,
     mode: str | None = None,
 ) -> dict[str, Any]:
-    _ = poster_id, poster_text, run_id, stage
+    _ = poster_id, run_id, stage
     requested_mode = (mode or "").strip().lower() or "structured"
     normalized = normalize_urls(urls, validate=False)
+    poster_text_urls = _extract_urls_from_poster_text(poster_text)
+    if poster_text_urls:
+        normalized = normalize_urls([*normalized, *poster_text_urls], validate=False)
     if not normalized:
         result = ScrapeBatchResult(summary="", structured_content="", urls=[], used_llm=False)
         return {
