@@ -32,3 +32,9 @@ def test_mcp_requirements_include_frontend_sanitizer_dependencies() -> None:
 
     assert "bleach" in requirements
     assert "tinycss2" in requirements
+
+
+def test_frontend_image_includes_mcp_package_for_token_routes() -> None:
+    dockerfile = Path("infra/deploy/dockerfiles/Dockerfile.frontend").read_text()
+
+    assert "COPY apps/mcp/ ./apps/mcp/" in dockerfile

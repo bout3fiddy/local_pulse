@@ -42,6 +42,7 @@ COPY apps/__init__.py ./apps/__init__.py
 COPY apps/shared/ ./apps/shared/
 COPY apps/pipeline/ ./apps/pipeline/
 COPY apps/integrations/ ./apps/integrations/
+COPY apps/mcp/ ./apps/mcp/
 
 COPY apps/frontend/ ./apps/frontend/
 COPY --from=ui_builder /app/apps/frontend/dist ./apps/frontend/dist
