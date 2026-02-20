@@ -782,33 +782,40 @@
     background: hsl(var(--background));
   }
 
+  .mcp-flat-page .mcp-toast-layer>li,
   .mcp-flat-page [aria-label='Notifications (alt+T)'] li {
     border-radius: 0;
     box-shadow: none;
     background: hsl(var(--background));
     border: 1px solid hsl(var(--border));
     color: hsl(var(--foreground));
-    opacity: 1;
+    backdrop-filter: none;
+    background-image: none;
   }
 
+  .mcp-flat-page .mcp-toast-layer>li.success,
   .mcp-flat-page [aria-label='Notifications (alt+T)'] li.success {
     background: hsl(var(--mcp-token-cta-bg));
     border-color: hsl(var(--mcp-token-cta-border));
     color: hsl(var(--mcp-token-cta-text));
   }
 
+  .mcp-flat-page .mcp-toast-layer>li.info,
   .mcp-flat-page [aria-label='Notifications (alt+T)'] li.info {
     background: hsl(var(--info));
     border-color: hsl(var(--info-foreground) / 0.5);
     color: hsl(var(--info-foreground));
   }
 
+  .mcp-flat-page .mcp-toast-layer>li.warning,
   .mcp-flat-page [aria-label='Notifications (alt+T)'] li.warning {
     background: hsl(var(--warning));
     border-color: hsl(var(--warning-foreground) / 0.5);
     color: hsl(var(--warning-foreground));
   }
 
+  .mcp-flat-page .mcp-toast-layer>li.error,
+  .mcp-flat-page .mcp-toast-layer>li.destructive,
   .mcp-flat-page [aria-label='Notifications (alt+T)'] li.error,
   .mcp-flat-page [aria-label='Notifications (alt+T)'] li.destructive {
     background: hsl(var(--error));
@@ -816,6 +823,11 @@
     color: hsl(var(--error-foreground));
   }
 
+  .mcp-flat-page .mcp-toast-layer>li.success :is(button, svg),
+  .mcp-flat-page .mcp-toast-layer>li.info :is(button, svg),
+  .mcp-flat-page .mcp-toast-layer>li.warning :is(button, svg),
+  .mcp-flat-page .mcp-toast-layer>li.error :is(button, svg),
+  .mcp-flat-page .mcp-toast-layer>li.destructive :is(button, svg),
   .mcp-flat-page [aria-label='Notifications (alt+T)'] li.success :is(button, svg),
   .mcp-flat-page [aria-label='Notifications (alt+T)'] li.info :is(button, svg),
   .mcp-flat-page [aria-label='Notifications (alt+T)'] li.warning :is(button, svg),
@@ -824,6 +836,7 @@
     color: currentColor;
   }
 
+  .mcp-flat-page .mcp-toast-layer button,
   .mcp-flat-page [aria-label='Notifications (alt+T)'] button {
     border-radius: 0;
     box-shadow: none;
