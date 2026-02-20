@@ -95,6 +95,12 @@ variable "enable_admin_domain_mapping" {
   default     = true
 }
 
+variable "enable_mcp_domain_mapping" {
+  description = "Create Cloud Run domain mapping for MCP when mcp_domain is set."
+  type        = bool
+  default     = true
+}
+
 variable "enable_admin_analytics" {
   description = "Deploy admin analytics Cloud Run service and related secret access."
   type        = bool
@@ -103,6 +109,12 @@ variable "enable_admin_analytics" {
 
 variable "admin_domain" {
   description = "Domain mapped to admin analytics Cloud Run service (null to disable)."
+  type        = string
+  default     = null
+}
+
+variable "mcp_domain" {
+  description = "Domain mapped to MCP Cloud Run service (null to disable)."
   type        = string
   default     = null
 }
@@ -120,7 +132,7 @@ variable "frontend_min_instance_count" {
 }
 
 variable "service_images" {
-  description = "Optional image overrides keyed by service key: frontend, ingestion, enrichment, model, admin."
+  description = "Optional image overrides keyed by service key: frontend, ingestion, enrichment, model, mcp, admin."
   type        = map(string)
   default     = {}
 }

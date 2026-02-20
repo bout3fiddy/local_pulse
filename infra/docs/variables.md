@@ -11,6 +11,8 @@ Non-secret variables:
   - `site_url`
   - `service_name_prefix`
   - `enable_admin_analytics`
+  - `enable_mcp_domain_mapping`
+  - `mcp_domain`
   - `admin_analytics_env_vars`
 
 Secret values:
@@ -29,6 +31,7 @@ Recommended production default:
 
 Image references:
 - `service_images` map in `terraform.tfvars`.
+- Service keys: `frontend`, `ingestion`, `enrichment`, `model`, `mcp`, `admin`.
 - Defaults are computed from Artifact Registry path and `:latest`.
 
 ## Auto-discovery from live GCP

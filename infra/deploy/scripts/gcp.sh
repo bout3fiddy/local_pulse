@@ -14,8 +14,9 @@ Options:
   --ingestion       Deploy ingestion service
   --enrichment      Deploy enrichment service
   --model-service   Deploy model service
+  --mcp-service     Deploy MCP service
   --base            Build and push shared base image
-  --all             Deploy all services (frontend, admin-analytics, ingestion, enrichment, model)
+  --all             Deploy all services (frontend, admin-analytics, ingestion, enrichment, model, mcp)
   -h, --help        Show this help message
 EOM
 }
@@ -25,6 +26,7 @@ DO_ADMIN_ANALYTICS=false
 DO_INGESTION=false
 DO_ENRICHMENT=false
 DO_MODEL=false
+DO_MCP=false
 DO_BASE=false
 
 while [ $# -gt 0 ]; do
@@ -44,6 +46,9 @@ while [ $# -gt 0 ]; do
         --model-service)
             DO_MODEL=true
             ;;
+        --mcp-service)
+            DO_MCP=true
+            ;;
         --base)
             DO_BASE=true
             ;;
@@ -53,6 +58,7 @@ while [ $# -gt 0 ]; do
             DO_INGESTION=true
             DO_ENRICHMENT=true
             DO_MODEL=true
+            DO_MCP=true
             ;;
         -h|--help)
             usage
@@ -67,7 +73,7 @@ while [ $# -gt 0 ]; do
     shift
 done
 
-if ! $DO_FRONTEND && ! $DO_ADMIN_ANALYTICS && ! $DO_INGESTION && ! $DO_ENRICHMENT && ! $DO_MODEL && ! $DO_BASE; then
+if ! $DO_FRONTEND && ! $DO_ADMIN_ANALYTICS && ! $DO_INGESTION && ! $DO_ENRICHMENT && ! $DO_MODEL && ! $DO_MCP && ! $DO_BASE; then
     usage
     exit 1
 fi
@@ -87,6 +93,9 @@ if $DO_ENRICHMENT; then
 fi
 if $DO_MODEL; then
     preflight_args+=("--model-service")
+fi
+if $DO_MCP; then
+    preflight_args+=("--mcp-service")
 fi
 
 if [ ${#preflight_args[@]} -gt 0 ]; then
@@ -140,6 +149,7 @@ if [ "${DEPLOY_PARALLEL}" = "1" ]; then
     if $DO_MODEL; then args+=("model" "${SCRIPT_DIR}/model_service.sh"); fi
     if $DO_ENRICHMENT; then args+=("enrichment" "${SCRIPT_DIR}/enrichment.sh"); fi
     if $DO_INGESTION; then args+=("ingestion" "${SCRIPT_DIR}/ingestion.sh"); fi
+    if $DO_MCP; then args+=("mcp" "${SCRIPT_DIR}/mcp.sh"); fi
     if $DO_FRONTEND; then args+=("frontend" "${SCRIPT_DIR}/frontend.sh"); fi
     if $DO_ADMIN_ANALYTICS; then args+=("admin" "${SCRIPT_DIR}/admin_analytics.sh"); fi
 
@@ -156,6 +166,9 @@ else
     fi
     if $DO_INGESTION; then
         "${SCRIPT_DIR}/ingestion.sh"
+    fi
+    if $DO_MCP; then
+        "${SCRIPT_DIR}/mcp.sh"
     fi
     if $DO_FRONTEND; then
         "${SCRIPT_DIR}/frontend.sh"

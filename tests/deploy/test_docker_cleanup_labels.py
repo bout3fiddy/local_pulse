@@ -8,6 +8,7 @@ DEPLOY_SCRIPTS = [
     "infra/deploy/scripts/ingestion.sh",
     "infra/deploy/scripts/enrichment.sh",
     "infra/deploy/scripts/model_service.sh",
+    "infra/deploy/scripts/mcp.sh",
     "infra/deploy/scripts/admin_analytics.sh",
 ]
 

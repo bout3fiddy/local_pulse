@@ -18,7 +18,9 @@ enable_http_redirect = true
 
 enable_admin_analytics      = true
 enable_admin_domain_mapping = true
+enable_mcp_domain_mapping   = true
 admin_domain                = "admin.localpulse.nl"
+mcp_domain                  = "mcp.localpulse.nl"
 frontend_min_instance_count = 1
 
 enrichment_topic_name        = "poster-enrichment"

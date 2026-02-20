@@ -6,7 +6,7 @@ usage() {
 Usage: ./infra/scripts/detect_changed_services.sh [--base-ref <ref>]
 
 Outputs a comma-separated list of services to build/deploy:
-  base,frontend,ingestion,enrichment,model,admin
+  base,frontend,ingestion,enrichment,model,mcp,admin
 
 Heuristics are conservative: shared/pipeline changes typically trigger multiple services.
 EOF
@@ -60,6 +60,7 @@ do_frontend=0
 do_ingestion=0
 do_enrichment=0
 do_model=0
+do_mcp=0
 do_admin=0
 
 while IFS= read -r f; do
@@ -100,6 +101,12 @@ while IFS= read -r f; do
       do_admin=1
       ;;
   esac
+
+  case "${f}" in
+    infra/deploy/dockerfiles/Dockerfile.mcp|infra/deploy/scripts/mcp.sh|apps/mcp/*|apps/mcp/**|apps/shared/*|apps/shared/**|apps/frontend/*|apps/frontend/**|apps/ingestion/*|apps/ingestion/**)
+      do_mcp=1
+      ;;
+  esac
 done <<<"${changed_files}"
 
 out=()
@@ -108,6 +115,7 @@ if [ "${do_frontend}" = "1" ]; then out+=(frontend); fi
 if [ "${do_ingestion}" = "1" ]; then out+=(ingestion); fi
 if [ "${do_enrichment}" = "1" ]; then out+=(enrichment); fi
 if [ "${do_model}" = "1" ]; then out+=(model); fi
+if [ "${do_mcp}" = "1" ]; then out+=(mcp); fi
 if [ "${do_admin}" = "1" ]; then out+=(admin); fi
 
 if [ ${#out[@]} -eq 0 ]; then

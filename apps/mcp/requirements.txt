@@ -1,0 +1,29 @@
+# MCP Service Dependencies
+# Covers MCP runtime plus imported frontend/shared/ingestion primitives.
+
+# Web framework
+fastapi>=0.110.0,<1.0.0
+uvicorn[standard]>=0.23.2,<1.0.0
+python-multipart>=0.0.6,<1.0.0
+
+# Database
+asyncpg>=0.30.0,<1.0.0
+pgvector>=0.4.1
+
+# Configuration and secrets
+google-cloud-secret-manager>=2.16.0,<3.0.0
+pydantic-settings>=2.0.0,<3.0.0
+python-dotenv>=1.0.0,<2.0.0
+
+# HTTP + storage integrations
+requests>=2.31.0,<3.0.0
+httpx>=0.27.0,<1.0.0
+aiofiles>=25.1.0,<26.0.0
+supabase>=2.26.0,<3.0.0
+
+# Data processing
+numpy>=1.24.3
+python-dateutil>=2.8.0,<3.0.0
+
+# Error tracking
+sentry-sdk[fastapi]>=1.40.0,<3.0.0

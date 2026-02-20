@@ -30,7 +30,7 @@ Default staging behavior:
 ### Staging options
 
 - `--image-tag <tag>`: release image tag (default: current short git SHA)
-- `--services <csv>`: deploy a service subset (`base,frontend,ingestion,enrichment,model,admin`)
+- `--services <csv>`: deploy a service subset (`base,frontend,ingestion,enrichment,model,mcp,admin`)
 - `--base-ref <ref>`: base ref for changed-services detection
 - `--secret-version-default <version>`: release-time secret version default (staging defaults to `latest`)
 - `--no-traffic`: deploy without promoting traffic
@@ -82,6 +82,20 @@ Suspend options:
    - `./infra/scripts/release.sh staging --image-tag "$(git rev-parse --short HEAD)"`
 2. Promote after staging verification:
    - `./infra/scripts/release.sh promote`
+
+## MCP verification
+
+After MCP is included in a release (either via auto-detection or explicit `--services ...`), verify health:
+
+```bash
+curl -fsS "$(./infra/scripts/tf.sh staging output -json service_urls | jq -r '.mcp')/health"
+```
+
+Expected response:
+
+```json
+{"service":"mcp","status":"ok"}
+```
 
 ## Frontend-only deploy
 
