@@ -2704,10 +2704,9 @@ async def ingest_apply_draft_handler(
     )
     blockers = _dedupe_strings([*research_blockers, *stage0_blockers])
     if blockers:
-        updated = await _update_ingest_run(
-            run_id=run_uuid,
-            owner_email=principal.user_email,
-            status=RUN_STATUS_FAILED,
+        updated = await _persist_run_and_draft_state(
+            run_status=RUN_STATUS_FAILED,
+            draft_status="failed",
             error_message="Invalid stage0_payload",
             blockers=blockers,
         )
@@ -2804,10 +2803,9 @@ async def ingest_apply_draft_handler(
 
     primary_file = upload_inputs.get("primary_file")
     if not isinstance(primary_file, UploadFile):
-        updated = await _update_ingest_run(
-            run_id=run_uuid,
-            owner_email=principal.user_email,
-            status=RUN_STATUS_FAILED,
+        updated = await _persist_run_and_draft_state(
+            run_status=RUN_STATUS_FAILED,
+            draft_status="failed",
             error_message="Draft has no primary media",
             blockers=["missing_primary_media"],
         )
