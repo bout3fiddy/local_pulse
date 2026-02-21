@@ -32,6 +32,19 @@ def test_mcp_requirements_include_frontend_sanitizer_dependencies() -> None:
 
     assert "bleach" in requirements
     assert "tinycss2" in requirements
+    assert "google-cloud-pubsub" in requirements
+
+
+def test_mcp_release_defaults_keep_warm_instance_outside_staging() -> None:
+    config = Path("infra/deploy/scripts/config.sh").read_text()
+    release_core = Path("infra/scripts/lib/release-core.sh").read_text()
+
+    assert 'if [ -z "${MCP_MIN_INSTANCES:-}" ]; then' in config
+    assert 'if [ "${DEPLOY_ENVIRONMENT:-}" = "staging" ]; then' in config
+    assert 'export MCP_MIN_INSTANCES="1"' in config
+
+    assert "MCP_MIN_INSTANCE_COUNT" in release_core
+    assert 'export MCP_MIN_INSTANCES="${MCP_MIN_INSTANCES:-${MCP_MIN_INSTANCE_COUNT}}"' in release_core
 
 
 def test_frontend_image_includes_mcp_package_for_token_routes() -> None:

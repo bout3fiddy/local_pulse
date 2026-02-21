@@ -155,6 +155,7 @@ run_release_core() {
   ARTIFACT_REPOSITORY_ID="${ARTIFACT_REPOSITORY_ID:-$(read_tfvar_string "$TFVARS_FILE" "artifact_repository_id")}"
   local FRONTEND_MIN_INSTANCE_COUNT
   FRONTEND_MIN_INSTANCE_COUNT="$(read_tfvar_number "$TFVARS_FILE" "frontend_min_instance_count")"
+  local MCP_MIN_INSTANCE_COUNT=""
 
   if [ -z "${SERVICE_ACCOUNT_PREFIX}" ]; then
     SERVICE_ACCOUNT_PREFIX="$SERVICE_PREFIX"
@@ -261,7 +262,14 @@ run_release_core() {
   export MODEL_MAX_INSTANCES="${MODEL_MAX_INSTANCES:-5}"
   export MODEL_CONCURRENCY="${MODEL_CONCURRENCY:-80}"
   export MODEL_CPU_THROTTLING="${MODEL_CPU_THROTTLING:-1}"
-  export MCP_MIN_INSTANCES="${MCP_MIN_INSTANCES:-0}"
+  if [ -z "${MCP_MIN_INSTANCE_COUNT}" ]; then
+    if [ "${ENVIRONMENT}" = "staging" ]; then
+      MCP_MIN_INSTANCE_COUNT="0"
+    else
+      MCP_MIN_INSTANCE_COUNT="1"
+    fi
+  fi
+  export MCP_MIN_INSTANCES="${MCP_MIN_INSTANCES:-${MCP_MIN_INSTANCE_COUNT}}"
   export MCP_MAX_INSTANCES="${MCP_MAX_INSTANCES:-10}"
   export MCP_CONCURRENCY="${MCP_CONCURRENCY:-80}"
   export MCP_CPU_THROTTLING="${MCP_CPU_THROTTLING:-1}"
