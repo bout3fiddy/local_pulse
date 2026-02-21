@@ -275,6 +275,7 @@ async def test_ingest_apply_treats_prompt_receipt_mismatch_as_warning(
 ) -> None:
     run_row = _base_run_row()
     draft_row = _draft_row()
+    conn = _ConnWithTransaction()
 
     monkeypatch.setattr(tool_handlers, "_fetch_ingest_run_by_idempotency", AsyncMock(return_value=None))
     monkeypatch.setattr(tool_handlers, "_fetch_draft_for_owner", AsyncMock(return_value=draft_row))
@@ -286,7 +287,7 @@ async def test_ingest_apply_treats_prompt_receipt_mismatch_as_warning(
         AsyncMock(return_value=[]),
     )
     monkeypatch.setattr(tool_handlers, "_save_draft_processing_state", AsyncMock(return_value=None))
-    monkeypatch.setattr(tool_handlers.frontend_db, "pool", object())
+    monkeypatch.setattr(tool_handlers.frontend_db, "pool", _FakePool(conn))
 
     args = IngestApplyDraftArgs(
         draft_id=DRAFT_ID,
@@ -336,6 +337,7 @@ async def test_ingest_apply_hands_off_to_ingestion_upload(
     run_row = _base_run_row()
     draft_row = _draft_row()
     captured_upload: dict[str, object] = {}
+    conn = _ConnWithTransaction()
 
     async def fake_invoke_ingestion_upload(**kwargs: object) -> dict[str, object]:
         captured_upload.update(kwargs)
@@ -392,7 +394,7 @@ async def test_ingest_apply_hands_off_to_ingestion_upload(
         "_compute_draft_publishability",
         AsyncMock(return_value={"publish_ready": True}),
     )
-    monkeypatch.setattr(tool_handlers.frontend_db, "pool", object())
+    monkeypatch.setattr(tool_handlers.frontend_db, "pool", _FakePool(conn))
 
     args = IngestApplyDraftArgs(
         draft_id=DRAFT_ID,
@@ -418,6 +420,7 @@ async def test_ingest_apply_maps_upload_runtime_model_failure_to_system_error(
 ) -> None:
     run_row = _base_run_row()
     draft_row = _draft_row()
+    conn = _ConnWithTransaction()
 
     async def fake_invoke_ingestion_upload(**_: object) -> dict[str, object]:
         raise RuntimeError("OpenAI Codex error 400: model anthropic/claude-haiku-4.5 is not supported")
@@ -456,7 +459,7 @@ async def test_ingest_apply_maps_upload_runtime_model_failure_to_system_error(
         "_invoke_ingestion_upload",
         AsyncMock(side_effect=fake_invoke_ingestion_upload),
     )
-    monkeypatch.setattr(tool_handlers.frontend_db, "pool", object())
+    monkeypatch.setattr(tool_handlers.frontend_db, "pool", _FakePool(conn))
 
     args = IngestApplyDraftArgs(
         draft_id=DRAFT_ID,
@@ -478,6 +481,7 @@ async def test_ingest_apply_missing_directives_is_warning_not_blocker(
     run_row = _base_run_row()
     draft_row = _draft_row()
     fetch_media_rows = AsyncMock(return_value=[])
+    conn = _ConnWithTransaction()
 
     monkeypatch.setattr(tool_handlers, "_fetch_ingest_run_by_idempotency", AsyncMock(return_value=None))
     monkeypatch.setattr(
@@ -489,7 +493,7 @@ async def test_ingest_apply_missing_directives_is_warning_not_blocker(
     monkeypatch.setattr(tool_handlers, "_update_ingest_run", _make_run_update_stub(run_row))
     monkeypatch.setattr(tool_handlers, "_fetch_draft_media_rows", fetch_media_rows)
     monkeypatch.setattr(tool_handlers, "_save_draft_processing_state", AsyncMock(return_value=None))
-    monkeypatch.setattr(tool_handlers.frontend_db, "pool", object())
+    monkeypatch.setattr(tool_handlers.frontend_db, "pool", _FakePool(conn))
 
     args = IngestApplyDraftArgs(
         draft_id=DRAFT_ID,
@@ -570,6 +574,47 @@ async def test_ingest_get_run_status_syncs_processing_run(
     )
 
     assert result["status"] == "compiled"
+
+
+@pytest.mark.asyncio
+async def test_ingest_apply_persists_run_and_draft_state_in_single_transaction(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run_row = _base_run_row()
+    draft_row = _draft_row()
+    conn = _ConnWithTransaction()
+    update_ingest_run = _make_run_update_stub(run_row)
+    save_draft_state = AsyncMock(return_value=None)
+
+    monkeypatch.setattr(tool_handlers, "_fetch_ingest_run_by_idempotency", AsyncMock(return_value=None))
+    monkeypatch.setattr(tool_handlers, "_fetch_draft_for_owner", AsyncMock(return_value=draft_row))
+    monkeypatch.setattr(tool_handlers, "_create_ingest_run", AsyncMock(return_value=run_row))
+    monkeypatch.setattr(tool_handlers, "_update_ingest_run", update_ingest_run)
+    monkeypatch.setattr(tool_handlers, "_save_draft_processing_state", save_draft_state)
+    monkeypatch.setattr(tool_handlers, "_fetch_draft_media_rows", AsyncMock(return_value=[]))
+    monkeypatch.setattr(tool_handlers.frontend_db, "pool", _FakePool(conn))
+
+    args = IngestApplyDraftArgs(
+        draft_id=DRAFT_ID,
+        stage0_payload=_stage0_payload(),
+        directives_version="2026-02-19.1",
+        prompt_receipts=_prompt_receipts(),
+    )
+    result = await tool_handlers.ingest_apply_draft_handler(args, _build_context())
+
+    assert result["status"] == "failed"
+    assert "missing_primary_media" in result["blockers"]
+    assert conn.transaction_entries == 1
+    assert conn.transaction_exits == 1
+
+    update_kwargs = update_ingest_run.await_args.kwargs
+    assert update_kwargs["conn"] is conn
+    assert update_kwargs["status"] == tool_handlers.RUN_STATUS_FAILED
+
+    save_kwargs = save_draft_state.await_args.kwargs
+    assert save_kwargs["conn"] is conn
+    assert save_kwargs["status"] == "failed"
+    assert save_kwargs["error_message"] == "Draft has no primary media"
 
 
 @pytest.mark.asyncio

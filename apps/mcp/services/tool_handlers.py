@@ -2651,6 +2651,43 @@ async def ingest_apply_draft_handler(
     run_uuid = UUID(run_id)
     editor_url = build_draft_editor_url(args.draft_id)
 
+    async def _persist_run_and_draft_state(
+        *,
+        run_status: str,
+        draft_status: str,
+        error_message: str | None,
+        blockers: list[str],
+        poster_id: str | None = None,
+        event_url: str | None = None,
+    ) -> dict[str, Any] | None:
+        pool = _require_pool()
+        try:
+            async with pool.acquire() as conn, conn.transaction():
+                updated_row = await _update_ingest_run(
+                    run_id=run_uuid,
+                    owner_email=principal.user_email,
+                    status=run_status,
+                    poster_id=poster_id,
+                    event_url=event_url,
+                    error_message=error_message,
+                    blockers=blockers,
+                    conn=conn,
+                )
+                await _save_draft_processing_state(
+                    draft_id=draft_id,
+                    user_email=principal.user_email,
+                    run_id=run_id,
+                    status=draft_status,
+                    poster_id=poster_id,
+                    event_url=event_url,
+                    error_message=error_message,
+                    conn=conn,
+                )
+        except Exception as exc:
+            _raise_mapped_ingest_schema_error(exc)
+            raise
+        return updated_row
+
     directives_warnings = _build_directives_warnings(
         args.directives_version,
         prompt_receipts=args.prompt_receipts,
@@ -2716,19 +2753,11 @@ async def ingest_apply_draft_handler(
         )
         media_specs = _build_prepare_media_specs(media_rows=media_rows, draft_row=draft_row)
     except ValueError as exc:
-        updated = await _update_ingest_run(
-            run_id=run_uuid,
-            owner_email=principal.user_email,
-            status=RUN_STATUS_FAILED,
+        updated = await _persist_run_and_draft_state(
+            run_status=RUN_STATUS_FAILED,
+            draft_status="failed",
             error_message=str(exc),
             blockers=["invalid_media_items"],
-        )
-        await _save_draft_processing_state(
-            draft_id=draft_id,
-            user_email=principal.user_email,
-            run_id=run_id,
-            status="failed",
-            error_message=str(exc),
         )
         serialized = _serialize_ingest_run_row(updated or run_row)
         return _build_ingest_response(
@@ -2740,19 +2769,11 @@ async def ingest_apply_draft_handler(
         )
 
     if not media_specs:
-        updated = await _update_ingest_run(
-            run_id=run_uuid,
-            owner_email=principal.user_email,
-            status=RUN_STATUS_FAILED,
+        updated = await _persist_run_and_draft_state(
+            run_status=RUN_STATUS_FAILED,
+            draft_status="failed",
             error_message="Draft has no primary media",
             blockers=["missing_primary_media"],
-        )
-        await _save_draft_processing_state(
-            draft_id=draft_id,
-            user_email=principal.user_email,
-            run_id=run_id,
-            status="failed",
-            error_message="Draft has no primary media",
         )
         serialized = _serialize_ingest_run_row(updated or run_row)
         return _build_ingest_response(
@@ -2766,19 +2787,11 @@ async def ingest_apply_draft_handler(
     try:
         upload_inputs = await _build_ingestion_upload_inputs(media_specs=media_specs)
     except Exception as exc:
-        updated = await _update_ingest_run(
-            run_id=run_uuid,
-            owner_email=principal.user_email,
-            status=RUN_STATUS_FAILED,
+        updated = await _persist_run_and_draft_state(
+            run_status=RUN_STATUS_FAILED,
+            draft_status="failed",
             error_message=f"Failed to load draft media: {exc}",
             blockers=["invalid_media_items"],
-        )
-        await _save_draft_processing_state(
-            draft_id=draft_id,
-            user_email=principal.user_email,
-            run_id=run_id,
-            status="failed",
-            error_message=f"Failed to load draft media: {exc}",
         )
         serialized = _serialize_ingest_run_row(updated or run_row)
         return _build_ingest_response(
@@ -2807,19 +2820,11 @@ async def ingest_apply_draft_handler(
             quality_warnings=request_warnings,
         )
 
-    await _update_ingest_run(
-        run_id=run_uuid,
-        owner_email=principal.user_email,
-        status=RUN_STATUS_PROCESSING,
+    await _persist_run_and_draft_state(
+        run_status=RUN_STATUS_PROCESSING,
+        draft_status="processing",
+        error_message=None,
         blockers=[],
-        error_message=None,
-    )
-    await _save_draft_processing_state(
-        draft_id=draft_id,
-        user_email=principal.user_email,
-        run_id=run_id,
-        status="processing",
-        error_message=None,
     )
 
     stage0_quality_warnings = list(request_warnings)
@@ -2854,19 +2859,11 @@ async def ingest_apply_draft_handler(
             status_code=exc.status_code,
             detail=detail,
         )
-        updated = await _update_ingest_run(
-            run_id=run_uuid,
-            owner_email=principal.user_email,
-            status=RUN_STATUS_FAILED,
+        updated = await _persist_run_and_draft_state(
+            run_status=RUN_STATUS_FAILED,
+            draft_status="failed",
             error_message=detail,
             blockers=blockers,
-        )
-        await _save_draft_processing_state(
-            draft_id=draft_id,
-            user_email=principal.user_email,
-            run_id=run_id,
-            status="failed",
-            error_message=detail,
         )
         serialized = _serialize_ingest_run_row(updated or run_row)
         return _build_ingest_response(
@@ -2879,19 +2876,11 @@ async def ingest_apply_draft_handler(
     except Exception as exc:
         logger.exception("Ingestion upload handoff failed for run_id=%s", run_id, exc_info=exc)
         error_message = f"Upload handoff failed: {exc}"
-        updated = await _update_ingest_run(
-            run_id=run_uuid,
-            owner_email=principal.user_email,
-            status=RUN_STATUS_FAILED,
+        updated = await _persist_run_and_draft_state(
+            run_status=RUN_STATUS_FAILED,
+            draft_status="failed",
             error_message=error_message,
             blockers=[],
-        )
-        await _save_draft_processing_state(
-            draft_id=draft_id,
-            user_email=principal.user_email,
-            run_id=run_id,
-            status="failed",
-            error_message=error_message,
         )
         serialized = _serialize_ingest_run_row(updated or run_row)
         return _build_ingest_response(
@@ -2920,19 +2909,11 @@ async def ingest_apply_draft_handler(
 
     if not accepted:
         error_message = message or "Ingestion upload rejected request"
-        updated = await _update_ingest_run(
-            run_id=run_uuid,
-            owner_email=principal.user_email,
-            status=RUN_STATUS_FAILED,
+        updated = await _persist_run_and_draft_state(
+            run_status=RUN_STATUS_FAILED,
+            draft_status="failed",
             error_message=error_message,
             blockers=[],
-        )
-        await _save_draft_processing_state(
-            draft_id=draft_id,
-            user_email=principal.user_email,
-            run_id=run_id,
-            status="failed",
-            error_message=error_message,
         )
         serialized = _serialize_ingest_run_row(updated or run_row)
         return _build_ingest_response(
@@ -2951,23 +2932,13 @@ async def ingest_apply_draft_handler(
             else event_url
         )
         duplicate_message = message or "Duplicate poster detected"
-        updated = await _update_ingest_run(
-            run_id=run_uuid,
-            owner_email=principal.user_email,
-            status=RUN_STATUS_DUPLICATE,
-            poster_id=poster_id,
-            event_url=duplicate_event_url,
+        updated = await _persist_run_and_draft_state(
+            run_status=RUN_STATUS_DUPLICATE,
+            draft_status="failed",
             error_message=duplicate_message,
             blockers=[],
-        )
-        await _save_draft_processing_state(
-            draft_id=draft_id,
-            user_email=principal.user_email,
-            run_id=run_id,
-            status="failed",
             poster_id=poster_id,
             event_url=duplicate_event_url,
-            error_message=duplicate_message,
         )
         serialized = _serialize_ingest_run_row(updated or run_row)
         return _build_ingest_response(
@@ -2979,19 +2950,11 @@ async def ingest_apply_draft_handler(
         )
 
     if not poster_id:
-        updated = await _update_ingest_run(
-            run_id=run_uuid,
-            owner_email=principal.user_email,
-            status=RUN_STATUS_FAILED,
+        updated = await _persist_run_and_draft_state(
+            run_status=RUN_STATUS_FAILED,
+            draft_status="failed",
             error_message="Ingestion upload did not return poster_id",
             blockers=[],
-        )
-        await _save_draft_processing_state(
-            draft_id=draft_id,
-            user_email=principal.user_email,
-            run_id=run_id,
-            status="failed",
-            error_message="Ingestion upload did not return poster_id",
         )
         serialized = _serialize_ingest_run_row(updated or run_row)
         return _build_ingest_response(
@@ -3002,22 +2965,13 @@ async def ingest_apply_draft_handler(
             quality_warnings=stage0_quality_warnings,
         )
 
-    updated = await _update_ingest_run(
-        run_id=run_uuid,
-        owner_email=principal.user_email,
-        status=RUN_STATUS_PROCESSING,
-        poster_id=poster_id,
-        event_url=event_url,
-        blockers=[],
-    )
-    await _save_draft_processing_state(
-        draft_id=draft_id,
-        user_email=principal.user_email,
-        run_id=run_id,
-        status="processing",
-        poster_id=poster_id,
-        event_url=event_url,
+    updated = await _persist_run_and_draft_state(
+        run_status=RUN_STATUS_PROCESSING,
+        draft_status="processing",
         error_message=None,
+        blockers=[],
+        poster_id=poster_id,
+        event_url=event_url,
     )
     synced_row = await _sync_processing_run_from_poster_state(
         run_row=updated or run_row,
