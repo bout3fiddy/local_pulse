@@ -574,44 +574,14 @@ class TestUploadPoster:
 
         assert response.status_code == HTTPStatus.UNAUTHORIZED
 
-    def test_upload_poster_upload_limit_reached(
+    def test_upload_poster_no_account_quota_gate(
         self,
         client_with_mocked_auth: TestClient,
-        mock_db_pool: MagicMock,
         mock_processor: MagicMock,
         valid_image_bytes: bytes,
     ) -> None:
-        """Returns 403 when user exceeds upload quota."""
-        from apps.shared.constants import MAX_POSTERS_PER_USER
-        from apps.shared.error_messages import AuthErrorMessages
-
-        conn = mock_db_pool.acquire.return_value.__aenter__.return_value
-        conn.fetchval = AsyncMock(return_value=MAX_POSTERS_PER_USER)
-        mock_processor.process_image = AsyncMock(return_value=MockProcessingResult())
-
-        response = client_with_mocked_auth.post(
-            "/api/v1/upload",
-            files={"file": ("test.jpg", valid_image_bytes, "image/jpeg")},
-            headers={"Authorization": "Bearer valid-token"},
-        )
-
-        assert response.status_code == HTTPStatus.FORBIDDEN
-        assert response.json()["detail"] == AuthErrorMessages.UPLOAD_LIMIT_REACHED
-        mock_processor.process_image.assert_not_called()
-
-    def test_upload_poster_upload_limit_ignored_in_local_mode(
-        self,
-        client_with_mocked_auth: TestClient,
-        mock_db_pool: MagicMock,
-        mock_processor: MagicMock,
-        valid_image_bytes: bytes,
-    ) -> None:
-        """Skips upload quota enforcement in LOCAL_MODE."""
+        """Uploads are no longer blocked by per-account quota checks."""
         from apps.ingestion.api.routes import EnrichmentResult
-        from apps.shared.constants import MAX_POSTERS_PER_USER
-
-        conn = mock_db_pool.acquire.return_value.__aenter__.return_value
-        conn.fetchval = AsyncMock(return_value=MAX_POSTERS_PER_USER)
         mock_processor.process_image = AsyncMock(return_value=MockProcessingResult())
 
         with (
