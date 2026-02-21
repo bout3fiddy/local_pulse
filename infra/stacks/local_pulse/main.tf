@@ -284,7 +284,10 @@ module "model_service" {
   image                 = local.service_images.model
   service_account_email = module.service_accounts.emails.model
   allow_unauthenticated = false
-  invoker_members       = toset(["serviceAccount:${module.service_accounts.emails.ingestion}"])
+  invoker_members = toset([
+    "serviceAccount:${module.service_accounts.emails.ingestion}",
+    "serviceAccount:${module.service_accounts.emails.mcp}",
+  ])
   min_instance_count    = 0
   max_instance_count    = 5
   concurrency           = 80
