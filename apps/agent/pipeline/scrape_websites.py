@@ -23,7 +23,7 @@ from apps.shared.url_validator import URLValidationError, async_safe_fetch
 
 logger = logging.getLogger(__name__)
 
-INLINE_URL_RE = re.compile(r"https?://[^\s<>()\"']+")
+INLINE_URL_RE = re.compile(r"https?://[^\s<>()\"']+", re.IGNORECASE)
 
 SOCIAL_DOMAIN_SUFFIXES = {
     "facebook.com",
