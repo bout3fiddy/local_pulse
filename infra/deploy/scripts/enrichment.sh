@@ -131,6 +131,14 @@ gcloud run deploy ${SERVICE_NAME} \
   "${DEPLOY_TRAFFIC_FLAGS[@]}" \
   --project=${PROJECT_ID}
 
+if [ -n "${effective_pubsub_audience}" ]; then
+  gcloud run services update "${SERVICE_NAME}" \
+    --region "${REGION}" \
+    --project "${PROJECT_ID}" \
+    --update-annotations "run.googleapis.com/custom-audiences=[\"${effective_pubsub_audience}\"]" \
+    >/dev/null
+fi
+
 echo ""
 echo "✅ Enrichment Worker deployed (authenticated)"
 
