@@ -26,7 +26,10 @@ CPU_THROTTLING_FLAG="--cpu-throttling"
 if [ "${MCP_CPU_THROTTLING:-1}" = "0" ]; then
   CPU_THROTTLING_FLAG="--no-cpu-throttling"
 fi
-CPU_BOOST_FLAG="--no-cpu-boost"
+CPU_BOOST_FLAG="--cpu-boost"
+if [ "${MCP_CPU_BOOST:-1}" = "0" ]; then
+  CPU_BOOST_FLAG="--no-cpu-boost"
+fi
 
 echo "Building and deploying MCP Service..."
 if [ "${SKIP_BUILD:-0}" != "1" ]; then

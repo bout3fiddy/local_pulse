@@ -158,6 +158,7 @@ export ENRICHMENT_CPU_THROTTLING="${ENRICHMENT_CPU_THROTTLING:-1}"
 export MODEL_CPU_THROTTLING="${MODEL_CPU_THROTTLING:-1}"
 export MCP_CPU_THROTTLING="${MCP_CPU_THROTTLING:-1}"
 export ADMIN_CPU_THROTTLING="${ADMIN_CPU_THROTTLING:-1}"
+export MCP_CPU_BOOST="${MCP_CPU_BOOST:-1}"
 
 # =============================================================================
 # Secret versioning
