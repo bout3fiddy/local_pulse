@@ -14,6 +14,7 @@ locals {
     ingestion  = "${var.service_name_prefix}ingestion-api"
     enrichment = "${var.service_name_prefix}enrichment-worker"
     model      = "${var.service_name_prefix}model-service"
+    mcp        = "${var.service_name_prefix}mcp-service"
     admin      = "${var.service_name_prefix}admin-analytics"
   }
 
@@ -22,6 +23,7 @@ locals {
     ingestion  = "${var.service_account_prefix}ingestion-sa"
     enrichment = "${var.service_account_prefix}enrichment-sa"
     model      = "${var.service_account_prefix}model-service-sa"
+    mcp        = "${var.service_account_prefix}mcp-service-sa"
     admin      = "${var.service_account_prefix}admin-analytics-sa"
     pubsub     = "${var.service_account_prefix}${var.pubsub_push_service_account_id}"
   }
@@ -47,6 +49,11 @@ locals {
       display_name  = "${var.environment} model service"
       project_roles = toset([])
     }
+    mcp = {
+      account_id    = local.service_account_ids.mcp
+      display_name  = "${var.environment} mcp service"
+      project_roles = toset([])
+    }
     admin = {
       account_id    = local.service_account_ids.admin
       display_name  = "${var.environment} admin analytics service"
@@ -64,6 +71,7 @@ locals {
     ingestion  = "${var.region}-docker.pkg.dev/${var.project_id}/${var.artifact_repository_id}/ingestion-api:latest"
     enrichment = "${var.region}-docker.pkg.dev/${var.project_id}/${var.artifact_repository_id}/enrichment-worker:latest"
     model      = "${var.region}-docker.pkg.dev/${var.project_id}/${var.artifact_repository_id}/model-service:latest"
+    mcp        = "${var.region}-docker.pkg.dev/${var.project_id}/${var.artifact_repository_id}/mcp-service:latest"
     admin      = "${var.region}-docker.pkg.dev/${var.project_id}/${var.artifact_repository_id}/admin-analytics:latest"
   }
 
@@ -110,6 +118,14 @@ locals {
     "SENTRY_DSN",
   ])
 
+  mcp_secret_names = toset([
+    "SUPABASE_DATABASE_URL",
+    "SUPABASE_URL",
+    "SUPABASE_SECRET_KEY",
+    "MODEL_SERVICE_URL",
+    "SENTRY_DSN",
+  ])
+
   admin_secret_names = toset([
     "SUPABASE_DATABASE_URL",
     "SUPABASE_URL",
@@ -123,6 +139,7 @@ locals {
     tolist(local.ingestion_secret_names),
     tolist(local.enrichment_secret_names),
     tolist(local.model_secret_names),
+    tolist(local.mcp_secret_names),
     tolist(local.admin_secret_names),
     tolist(var.admin_optional_secret_names),
   ))
@@ -205,6 +222,14 @@ module "model_secret_access" {
   secret_names = local.model_secret_names
 }
 
+module "mcp_secret_access" {
+  source = "../../modules/secret_access"
+
+  project_id   = var.project_id
+  member       = "serviceAccount:${module.service_accounts.emails.mcp}"
+  secret_names = local.mcp_secret_names
+}
+
 module "admin_secret_access" {
   count = var.enable_admin_analytics ? 1 : 0
 
@@ -259,7 +284,10 @@ module "model_service" {
   image                 = local.service_images.model
   service_account_email = module.service_accounts.emails.model
   allow_unauthenticated = false
-  invoker_members       = toset(["serviceAccount:${module.service_accounts.emails.ingestion}"])
+  invoker_members = toset([
+    "serviceAccount:${module.service_accounts.emails.ingestion}",
+    "serviceAccount:${module.service_accounts.emails.mcp}",
+  ])
   min_instance_count    = 0
   max_instance_count    = 5
   concurrency           = 80
@@ -283,6 +311,38 @@ module "model_service" {
   }
 
   depends_on = [module.model_secret_access]
+}
+
+module "mcp_service" {
+  source = "../../modules/cloud_run_service"
+
+  project_id            = var.project_id
+  region                = var.region
+  name                  = local.service_names.mcp
+  image                 = local.service_images.mcp
+  service_account_email = module.service_accounts.emails.mcp
+  allow_unauthenticated = true
+  invoker_members       = toset([])
+  min_instance_count    = 0
+  max_instance_count    = 10
+  concurrency           = 80
+  timeout_seconds       = 300
+  cpu                   = "1"
+  memory                = "512Mi"
+  labels                = var.labels
+  deletion_protection   = var.cloud_run_deletion_protection
+  env_vars = {
+    SITE_URL       = var.site_url
+    GCP_PROJECT_ID = var.project_id
+  }
+  secret_env_vars = {
+    for secret_name in local.mcp_secret_names : secret_name => {
+      secret  = secret_name
+      version = local.secret_versions[secret_name]
+    }
+  }
+
+  depends_on = [module.mcp_secret_access]
 }
 
 module "ingestion_api" {
@@ -405,7 +465,10 @@ module "pubsub_push" {
   push_endpoint              = "${module.enrichment_worker.url}/pubsub-push"
   push_service_account_email = module.service_accounts.emails.pubsub_push
   push_audience              = local.pubsub_audience
-  publisher_members          = toset(["serviceAccount:${module.service_accounts.emails.ingestion}"])
+  publisher_members = toset([
+    "serviceAccount:${module.service_accounts.emails.ingestion}",
+    "serviceAccount:${module.service_accounts.emails.mcp}",
+  ])
 
   depends_on = [module.ingestion_api, module.enrichment_worker]
 }
@@ -422,9 +485,10 @@ module "lb_https" {
   enable_http_redirect   = var.enable_http_redirect
   frontend_service_name  = module.frontend.name
   ingestion_service_name = module.ingestion_api.name
+  mcp_service_name       = module.mcp_service.name
   ingestion_path_pattern = var.ingestion_path_pattern
 
-  depends_on = [module.frontend, module.ingestion_api]
+  depends_on = [module.frontend, module.ingestion_api, module.mcp_service]
 }
 
 module "admin_domain_mapping" {
@@ -436,6 +500,21 @@ module "admin_domain_mapping" {
   region       = var.region
   domain       = var.admin_domain
   service_name = module.admin_analytics[0].name
+
+  providers = {
+    google-beta = google-beta
+  }
+}
+
+module "mcp_domain_mapping" {
+  count = var.enable_mcp_domain_mapping && var.mcp_domain != null ? 1 : 0
+
+  source = "../../modules/cloud_run_domain_mapping"
+
+  project_id   = var.project_id
+  region       = var.region
+  domain       = var.mcp_domain
+  service_name = module.mcp_service.name
 
   providers = {
     google-beta = google-beta

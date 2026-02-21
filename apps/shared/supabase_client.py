@@ -20,6 +20,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 SUPABASE_STORAGE_TIMEOUT_SECONDS = 30.0
+HTTP_NOT_FOUND = 404
 
 _supabase_client: "Client | None" = None
 
@@ -88,6 +89,56 @@ async def create_signed_storage_url(
     return f"{base_url}/storage/v1{signed_path}"
 
 
+def _build_storage_signed_url(base_url: str, signed_path: str) -> str:
+    if signed_path.startswith(("http://", "https://")):
+        return signed_path
+    if signed_path.startswith("/object/"):
+        return f"{base_url}/storage/v1{signed_path}"
+    if signed_path.startswith("/"):
+        return f"{base_url}{signed_path}"
+    return f"{base_url}/storage/v1/{signed_path.lstrip('/')}"
+
+
+async def create_signed_upload_storage_url(
+    bucket: str,
+    object_path: str,
+    expires_in_seconds: int | None = None,
+) -> dict[str, str]:
+    """
+    Create a signed upload URL for direct client uploads.
+
+    Returns a dict with at least `upload_url`.
+    """
+    safe_path = normalize_storage_key(object_path)
+    ttl_seconds = expires_in_seconds or DRAFT_SIGNED_URL_TTL_SECONDS
+    base_url = get_supabase_url().rstrip("/")
+    secret_key = get_supabase_secret_key()
+    encoded_path = urllib.parse.quote(safe_path, safe="/")
+    url = f"{base_url}/storage/v1/object/upload/sign/{bucket}/{encoded_path}"
+    headers = {
+        "apikey": secret_key,
+        "Authorization": f"Bearer {secret_key}",
+    }
+
+    async with httpx.AsyncClient(timeout=SUPABASE_STORAGE_TIMEOUT_SECONDS) as client:
+        response = await client.post(url, headers=headers, json={"expiresIn": ttl_seconds})
+
+    response.raise_for_status()
+    payload = response.json()
+    signed_path = payload.get("signedURL") or payload.get("signedUrl") or payload.get("url")
+    if not signed_path:
+        raise ValueError(f"Supabase signed upload response missing URL field: {payload}")
+
+    result = {"upload_url": _build_storage_signed_url(base_url, str(signed_path))}
+    token = payload.get("token")
+    if isinstance(token, str) and token:
+        result["token"] = token
+    path = payload.get("path")
+    if isinstance(path, str) and path:
+        result["path"] = path
+    return result
+
+
 async def upload_storage_object(
     bucket: str,
     object_path: str,
@@ -130,6 +181,30 @@ async def delete_storage_object(
         response = await client.delete(url, headers=headers)
 
     response.raise_for_status()
+
+
+async def get_storage_object_info(bucket: str, object_path: str) -> dict[str, Any]:
+    """Fetch object metadata from Supabase Storage."""
+    safe_path = normalize_storage_key(object_path)
+    base_url = get_supabase_url().rstrip("/")
+    secret_key = get_supabase_secret_key()
+    encoded_path = urllib.parse.quote(safe_path, safe="/")
+    url = f"{base_url}/storage/v1/object/info/{bucket}/{encoded_path}"
+    headers = {
+        "apikey": secret_key,
+        "Authorization": f"Bearer {secret_key}",
+    }
+
+    async with httpx.AsyncClient(timeout=SUPABASE_STORAGE_TIMEOUT_SECONDS) as client:
+        response = await client.get(url, headers=headers)
+
+    if response.status_code == HTTP_NOT_FOUND:
+        raise FileNotFoundError(f"Storage object not found: {bucket}/{safe_path}")
+    response.raise_for_status()
+    payload = response.json()
+    if not isinstance(payload, dict):
+        raise ValueError("Unexpected storage object info response shape")
+    return payload
 
 
 async def update_user_metadata(

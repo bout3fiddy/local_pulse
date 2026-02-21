@@ -20,7 +20,9 @@ enable_http_redirect = false
 
 enable_admin_analytics      = false
 enable_admin_domain_mapping = false
+enable_mcp_domain_mapping   = false
 admin_domain                = null
+mcp_domain                  = null
 frontend_min_instance_count = 0
 cloud_run_deletion_protection = false
 

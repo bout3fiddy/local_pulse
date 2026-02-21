@@ -24,6 +24,7 @@ CPU_THROTTLING_FLAG="--cpu-throttling"
 if [ "${ENRICHMENT_CPU_THROTTLING:-1}" = "0" ]; then
   CPU_THROTTLING_FLAG="--no-cpu-throttling"
 fi
+CPU_BOOST_FLAG="--no-cpu-boost"
 
 echo "Building and deploying Enrichment Worker..."
 
@@ -125,9 +126,18 @@ gcloud run deploy ${SERVICE_NAME} \
   --timeout 3600 \
   --min-instances "${ENRICHMENT_MIN_INSTANCES}" \
   --max-instances "${ENRICHMENT_MAX_INSTANCES}" \
+  "${CPU_BOOST_FLAG}" \
   "${CPU_THROTTLING_FLAG}" \
   "${DEPLOY_TRAFFIC_FLAGS[@]}" \
   --project=${PROJECT_ID}
+
+if [ -n "${effective_pubsub_audience}" ]; then
+  gcloud run services update "${SERVICE_NAME}" \
+    --region "${REGION}" \
+    --project "${PROJECT_ID}" \
+    --update-annotations "run.googleapis.com/custom-audiences=[\"${effective_pubsub_audience}\"]" \
+    >/dev/null
+fi
 
 echo ""
 echo "✅ Enrichment Worker deployed (authenticated)"

@@ -52,10 +52,8 @@ from apps.shared.constants import (
     DRAFT_STATUS_FAILED,
     DRAFT_STATUS_PROCESSING,
     DRAFT_STATUS_READY,
-    MAX_POSTERS_PER_USER,
 )
 from apps.shared.database import register_pgvector
-from apps.shared.error_messages import AuthErrorMessages
 from apps.shared.image_validator import ImageValidationError, validate_image_upload
 from apps.shared.settings import settings
 from apps.shared.video_validator import VideoValidationError, validate_video_upload
@@ -368,23 +366,6 @@ def _build_upload_response(
     )
 
 
-async def _enforce_upload_quota(user_email: str, db_pool: Pool) -> None:
-    """Enforce per-user upload quota for all authenticated users."""
-    if _is_local_mode():
-        return
-    async with db_pool.acquire() as conn:
-        count = await conn.fetchval(
-            "SELECT COUNT(*) FROM posters WHERE uploaded_by = $1",
-            user_email,
-        )
-
-    if count is None:
-        count = 0
-
-    if count >= MAX_POSTERS_PER_USER:
-        raise HTTPException(status_code=403, detail=AuthErrorMessages.UPLOAD_LIMIT_REACHED)
-
-
 @router.post("/upload", response_model=UploadResponse)
 async def upload_poster(
     file: UploadFile = File(...),  # noqa: B008
@@ -406,8 +387,7 @@ async def upload_poster(
     """
     Upload and process a poster through Stage 1 ingestion pipeline.
 
-    Requires Supabase authentication. All users are limited to a maximum
-    number of uploads.
+    Requires Supabase authentication.
 
     Stage 1 Pipeline: SSCD Dedupe → Store (no vision)
 
@@ -426,7 +406,6 @@ async def upload_poster(
     - **Returns**: UploadResponse with acceptance status and existing_event_url if duplicate
     """
     logger.info(f"Received upload from {user_email}: {file.filename}")
-    await _enforce_upload_quota(user_email, db_pool)
 
     primary_media_type = _normalize_media_type(
         primary_media_type,

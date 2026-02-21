@@ -17,7 +17,6 @@ class AuthErrorMessages:
     TOKEN_MISSING_EMAIL = "Token missing email claim"  # nosec B105
     TOKEN_EXPIRED_SIGN_IN = "Invalid or expired token. Please sign in again."  # nosec B105
     UPLOAD_NOT_CONFIGURED = "Upload feature is not configured. Contact administrator."
-    UPLOAD_LIMIT_REACHED = "Upload limit reached. Please contact support if you need more capacity."
 
 
 class StateErrorMessages:

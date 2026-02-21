@@ -1,0 +1,21 @@
+---
+owner: platform
+last_verified: 2026-02-19
+---
+
+# Local Pulse Deep Context Index
+
+Use this directory for detailed, domain-heavy, or volatile repo guidance that should not live in root `AGENTS.md`.
+
+## Domain guides
+
+- Frontend and SEO runtime details: `.agents/repo-context/frontend.md`
+- Infrastructure, release, and deploy notes: `.agents/repo-context/infra.md`
+- Backend static pipeline map and service boundaries: `.agents/repo-context/backend.md`
+- Agentic ingest/runtime/extension details: `.agents/repo-context/agent.md`
+
+## Scoped instruction files
+
+- Frontend scope: `apps/frontend/AGENTS.md`
+- Agent scope: `apps/agent/AGENTS.md`
+- Infra scope: `infra/AGENTS.md`

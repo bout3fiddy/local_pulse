@@ -5,6 +5,7 @@ import { initAuth } from '@/stores/auth';
 
 const Landing = lazy(() => import('@/pages/Landing'));
 const About = lazy(() => import('@/pages/About'));
+const MCPConnect = lazy(() => import('@/pages/MCPConnect'));
 const Privacy = lazy(() => import('@/pages/Privacy'));
 const Terms = lazy(() => import('@/pages/Terms'));
 const NotFound = lazy(() => import('@/pages/NotFound'));
@@ -35,6 +36,7 @@ function App() {
       <Route path="/events/e/:eventSlug" component={Landing} />
       <Route path="/events/:citySlug/e/:eventSlug" component={Landing} />
       <Route path="/about" component={About} />
+      <Route path="/mcp-api" component={MCPConnect} />
       <Route path="/privacy" component={Privacy} />
       <Route path="/terms" component={Terms} />
       <Route path="*404" component={NotFound} />
@@ -45,6 +47,9 @@ function App() {
 function scheduleRoutePrefetch() {
   const prefetch = () => {
     void import('@/pages/About').catch(() => {
+      // Prefetch failures are non-critical and should not block the UI.
+    });
+    void import('@/pages/MCPConnect').catch(() => {
       // Prefetch failures are non-critical and should not block the UI.
     });
   };

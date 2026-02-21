@@ -19,7 +19,9 @@ module "local_pulse" {
   ingestion_path_pattern         = var.ingestion_path_pattern
   enable_admin_analytics         = var.enable_admin_analytics
   enable_admin_domain_mapping    = var.enable_admin_domain_mapping
+  enable_mcp_domain_mapping      = var.enable_mcp_domain_mapping
   admin_domain                   = var.admin_domain
+  mcp_domain                     = var.mcp_domain
   cloud_run_deletion_protection  = var.cloud_run_deletion_protection
   frontend_min_instance_count    = var.frontend_min_instance_count
   service_images                 = var.service_images

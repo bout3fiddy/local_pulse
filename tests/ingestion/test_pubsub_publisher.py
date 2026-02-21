@@ -1,6 +1,5 @@
 """Tests for Pub/Sub publishing helpers."""
 
-import os
 from unittest.mock import MagicMock, patch
 
 from apps.ingestion.core.pubsub_publisher import publish_to_pubsub
@@ -8,41 +7,58 @@ from apps.ingestion.core.pubsub_publisher import publish_to_pubsub
 
 class TestPublishToPubsub:
     def test_publish_to_pubsub_success(self) -> None:
-        with patch.dict(
-            os.environ,
-            {"GCP_PROJECT_ID": "test-project", "ENRICHMENT_TOPIC": "test-topic"},
-            clear=True,
-        ):
-            with patch("apps.ingestion.core.pubsub_publisher.pubsub_v1.PublisherClient") as mock_client:
-                mock_publisher = MagicMock()
-                mock_future = MagicMock()
-                mock_future.result.return_value = "msg-12345"
-                mock_publisher.publish.return_value = mock_future
-                mock_publisher.topic_path.return_value = "projects/test-project/topics/test-topic"
-                mock_client.return_value = mock_publisher
+        mock_publisher = MagicMock()
+        mock_future = MagicMock()
+        mock_future.result.return_value = "msg-12345"
+        mock_publisher.publish.return_value = mock_future
+        mock_publisher.topic_path.return_value = "projects/test-project/topics/test-topic"
 
-                result = publish_to_pubsub("poster-uuid-123", timeout_seconds=2.0)
+        with (
+            patch(
+                "apps.ingestion.core.pubsub_publisher._build_publisher_client",
+                return_value=mock_publisher,
+            ),
+            patch("apps.ingestion.core.pubsub_publisher.settings.gcp_project_id_raw", new="test-project"),
+            patch("apps.ingestion.core.pubsub_publisher.settings.enrichment_topic", new="test-topic"),
+        ):
+            result = publish_to_pubsub("poster-uuid-123", timeout_seconds=2.0)
 
         assert result == "msg-12345"
+        mock_publisher.topic_path.assert_called_once_with("test-project", "test-topic")
+        mock_publisher.publish.assert_called_once()
 
     def test_publish_to_pubsub_missing_project_id(self) -> None:
-        with patch.dict(os.environ, {}, clear=True):
+        with patch("apps.ingestion.core.pubsub_publisher.settings.gcp_project_id_raw", new=None):
+            result = publish_to_pubsub("poster-uuid-123", timeout_seconds=2.0)
+
+        assert result is None
+
+    def test_publish_to_pubsub_missing_dependency(self) -> None:
+        with (
+            patch(
+                "apps.ingestion.core.pubsub_publisher._build_publisher_client",
+                return_value=None,
+            ),
+            patch("apps.ingestion.core.pubsub_publisher.settings.gcp_project_id_raw", new="test-project"),
+            patch("apps.ingestion.core.pubsub_publisher.settings.enrichment_topic", new="test-topic"),
+        ):
             result = publish_to_pubsub("poster-uuid-123", timeout_seconds=2.0)
 
         assert result is None
 
     def test_publish_to_pubsub_publish_failure(self) -> None:
-        with patch.dict(
-            os.environ,
-            {"GCP_PROJECT_ID": "test-project", "ENRICHMENT_TOPIC": "test-topic"},
-            clear=True,
-        ):
-            with patch("apps.ingestion.core.pubsub_publisher.pubsub_v1.PublisherClient") as mock_client:
-                mock_publisher = MagicMock()
-                mock_publisher.topic_path.return_value = "projects/test-project/topics/test-topic"
-                mock_publisher.publish.side_effect = Exception("Pub/Sub connection failed")
-                mock_client.return_value = mock_publisher
+        mock_publisher = MagicMock()
+        mock_publisher.topic_path.return_value = "projects/test-project/topics/test-topic"
+        mock_publisher.publish.side_effect = Exception("Pub/Sub connection failed")
 
-                result = publish_to_pubsub("poster-uuid-123", timeout_seconds=2.0)
+        with (
+            patch(
+                "apps.ingestion.core.pubsub_publisher._build_publisher_client",
+                return_value=mock_publisher,
+            ),
+            patch("apps.ingestion.core.pubsub_publisher.settings.gcp_project_id_raw", new="test-project"),
+            patch("apps.ingestion.core.pubsub_publisher.settings.enrichment_topic", new="test-topic"),
+        ):
+            result = publish_to_pubsub("poster-uuid-123", timeout_seconds=2.0)
 
         assert result is None

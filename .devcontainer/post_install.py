@@ -72,9 +72,9 @@ CODEX_MCP_URL_RE = re.compile(
 )
 CODEX_MCP_SECTION_RE = re.compile(r"^\[(?P<section>[^\]]+)\]\s*$")
 CODEX_WEB_SEARCH_REQUEST_RE = re.compile(r"^(?P<indent>\s*)web_search_request\s*=\s*(?P<value>.+?)\s*$")
-URL_SCHEME_RE = re.compile(r"^https?://|^wss?://", re.IGNORECASE)
 CODEX_MCP_STARTUP_TIMEOUT_SEC = 60
 DEVC_DISABLE_MCP_SERVERS_ENV = "DEVC_DISABLE_MCP_SERVERS"
+URL_SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*://")
 
 
 def log(message: str) -> None:

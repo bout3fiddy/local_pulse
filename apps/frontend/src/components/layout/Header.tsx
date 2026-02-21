@@ -96,7 +96,13 @@ function Header(props: HeaderProps) {
             </A>
           </div>
 
-        <div class="header-actions">
+          <nav class="header-nav" aria-label="Primary">
+            <A href="/mcp-api" class="header-agent-btn">
+              Connect Agent
+            </A>
+          </nav>
+
+          <div class="header-actions">
           <Show
             when={user() || isMobile()}
               fallback={(

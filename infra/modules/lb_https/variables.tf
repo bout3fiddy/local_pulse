@@ -28,10 +28,21 @@ variable "ingestion_service_name" {
   type        = string
 }
 
+variable "mcp_service_name" {
+  description = "Cloud Run MCP service name."
+  type        = string
+}
+
 variable "ingestion_path_pattern" {
   description = "Path pattern routed to ingestion backend."
   type        = string
   default     = "/ingestion/*"
+}
+
+variable "mcp_path_patterns" {
+  description = "Path patterns routed to MCP backend."
+  type        = list(string)
+  default     = ["/mcp", "/mcp/*"]
 }
 
 variable "enable_http_redirect" {

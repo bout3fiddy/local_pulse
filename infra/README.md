@@ -100,9 +100,9 @@ Staging defaults are committed in `infra/environments/staging/terraform.tfvars` 
 Staging release safety guard:
 - `./infra/scripts/release.sh staging` fails fast if DNS for `site_url` does not include the active staging LB HTTPS IP (`<lb_name_prefix>-https-fr`), preventing silent certificate and reachability regressions. Use `--skip-dns-check` only as break-glass.
 
-## Current staging runtime (as of 2026-02-06)
+## Current staging runtime (as of 2026-02-20)
 
-- Service names: `staging-frontend`, `staging-ingestion-api`, `staging-enrichment-worker`, `staging-model-service`
+- Service names: `staging-frontend`, `staging-ingestion-api`, `staging-enrichment-worker`, `staging-model-service`, `staging-mcp-service` (when enabled in release selection)
 - Public frontend URL: `https://staging.localpulse.nl` (fallback: `https://staging-frontend-940133235587.europe-west1.run.app`)
 - DB binding: staging services read DB credentials from GCP Secret Manager, not local `.env`.
   - shared-DB staging expects `SUPABASE_*:prod` (Secret Manager version alias)
@@ -127,12 +127,14 @@ gcloud run services describe staging-ingestion-api \
   - ingestion-api
   - enrichment-worker
   - model-service
+  - mcp-service
   - admin-analytics (optional via `enable_admin_analytics`)
 - Pub/Sub topic + authenticated push subscription to enrichment
 - HTTPS load balancer for frontend + routed paths:
   - `/events/*` -> `frontend`
   - `/ingestion/*` -> `ingestion-api`
 - Cloud Run domain mapping for admin analytics
+- Cloud Run domain mapping for MCP (optional via `enable_mcp_domain_mapping`)
 
 ## What Terraform intentionally does not manage
 
@@ -180,7 +182,7 @@ For this repo, treat release as a two-step flow:
   - One-time setup: `./infra/scripts/ensure_secret_aliases.sh --alias prod`
   - You can override per release with `--secret-version-default`, or per-secret via `SECRET_VERSION_<NAME>=<version|alias>`.
 - Frontend deploy script builds `apps/frontend/dist` locally (`bun install --frozen-lockfile && bun run build`) before Docker packaging.
-- `apps/agent` is intentionally excluded from this stack because it is not part of current prod deploy scope.
+- Ingest entrypoints are provided by the MCP service (`apps/mcp`) and ingestion service (`apps/ingestion`) in this stack.
 
 ## Notes on build speed
 

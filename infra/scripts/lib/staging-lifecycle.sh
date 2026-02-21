@@ -156,6 +156,7 @@ suspend_staging_services() {
   if want_service model; then targets+=("${SERVICE_PREFIX}model-service"); fi
   if want_service enrichment; then targets+=("${SERVICE_PREFIX}enrichment-worker"); fi
   if want_service ingestion; then targets+=("${SERVICE_PREFIX}ingestion-api"); fi
+  if want_service mcp; then targets+=("${SERVICE_PREFIX}mcp-service"); fi
   if want_service frontend; then targets+=("${SERVICE_PREFIX}frontend"); fi
   if want_service admin; then targets+=("${SERVICE_PREFIX}admin-analytics"); fi
 
@@ -185,7 +186,7 @@ suspend_staging_services() {
     updated_services+=("${svc}")
 
     case "$svc" in
-      "${SERVICE_PREFIX}frontend"|"${SERVICE_PREFIX}ingestion-api")
+      "${SERVICE_PREFIX}frontend"|"${SERVICE_PREFIX}ingestion-api"|"${SERVICE_PREFIX}mcp-service")
         echo "    ${svc}: removing public invoker (allUsers)"
         remove_public_invoker "$svc"
         ;;

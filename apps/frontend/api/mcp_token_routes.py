@@ -1,0 +1,234 @@
+"""Website-authenticated MCP token endpoints."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+from typing import Any
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, ConfigDict, Field
+
+from apps.frontend.database import db
+from apps.mcp.security.tokens import build_plaintext_token, generate_token_secret, hash_token_secret
+from apps.mcp.settings import get_mcp_settings
+from apps.shared.auth import get_current_user
+
+router = APIRouter()
+
+
+class CreateMCPTokenRequest(BaseModel):
+    """Request body for token creation."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+    name: str = Field(default="Primary MCP Token", min_length=1, max_length=120)
+
+
+def _require_user_id(user: dict[str, Any]) -> UUID:
+    raw_user_id = user.get("id")
+    if not raw_user_id:
+        raise HTTPException(status_code=401, detail="Token missing user id claim")
+    try:
+        return UUID(str(raw_user_id))
+    except ValueError as exc:
+        raise HTTPException(status_code=401, detail="Token contains invalid user id") from exc
+
+
+async def _resolve_auth_user_id_for_mcp(
+    conn: Any,
+    *,
+    user: dict[str, Any],
+) -> UUID:
+    user_id = _require_user_id(user)
+    resolved_user_id = await conn.fetchval(
+        """
+        SELECT id
+        FROM auth.users
+        WHERE id = $1
+        LIMIT 1
+        """,
+        user_id,
+    )
+    if resolved_user_id:
+        return UUID(str(resolved_user_id))
+
+    user_metadata = user.get("user_metadata")
+    is_auth_bypass = bool(isinstance(user_metadata, dict) and user_metadata.get("auth_bypass"))
+    user_email = user.get("email")
+    if is_auth_bypass and isinstance(user_email, str) and user_email.strip():
+        bypass_user_id = await conn.fetchval(
+            """
+            SELECT id
+            FROM auth.users
+            WHERE lower(email) = lower($1)
+            LIMIT 1
+            """,
+            user_email.strip(),
+        )
+        if bypass_user_id:
+            return UUID(str(bypass_user_id))
+
+        raise HTTPException(
+            status_code=401,
+            detail=(
+                "Auth bypass user is not present in auth.users. "
+                "Sign in once locally or set AUTH_BYPASS_USER_ID to an existing auth user id."
+            ),
+        )
+
+    raise HTTPException(status_code=401, detail="Token user id not found in auth.users")
+
+
+async def _lock_mcp_token_quota_row(conn: Any, *, user_id: UUID) -> None:
+    """Serialize token creation per user to enforce active-token quota atomically."""
+    await conn.fetchval(
+        """
+        SELECT id
+        FROM auth.users
+        WHERE id = $1
+        FOR UPDATE
+        """,
+        user_id,
+    )
+
+
+@router.get("/api/mcp/tokens")
+async def list_mcp_tokens(
+    user: dict[str, Any] = Depends(get_current_user),  # noqa: B008
+) -> dict[str, Any]:
+    """List active MCP tokens for the authenticated user."""
+
+    if not db.pool:
+        raise HTTPException(status_code=500, detail="Database unavailable")
+
+    async with db.pool.acquire() as conn:
+        user_id = await _resolve_auth_user_id_for_mcp(conn, user=user)
+        rows = await conn.fetch(
+            """
+            SELECT id, name, scopes, token_prefix, expires_at, created_at, last_used_at
+            FROM mcp_api_tokens
+            WHERE user_id = $1
+              AND revoked_at IS NULL
+              AND expires_at > NOW()
+            ORDER BY created_at DESC
+            LIMIT 10
+            """,
+            user_id,
+        )
+
+    tokens = []
+    for row in rows:
+        tokens.append(
+            {
+                "id": str(row["id"]),
+                "name": row["name"],
+                "scopes": row["scopes"] or [],
+                "token_prefix": row["token_prefix"],
+                "expires_at": row["expires_at"].isoformat() if row["expires_at"] else None,
+                "created_at": row["created_at"].isoformat() if row["created_at"] else None,
+                "last_used_at": row["last_used_at"].isoformat() if row["last_used_at"] else None,
+            }
+        )
+    return {"tokens": tokens}
+
+
+@router.post("/api/mcp/tokens")
+async def create_mcp_token(
+    request: CreateMCPTokenRequest,
+    user: dict[str, Any] = Depends(get_current_user),  # noqa: B008
+) -> dict[str, Any]:
+    """Create a new MCP write token for the authenticated user."""
+
+    mcp_settings = get_mcp_settings()
+    if not db.pool:
+        raise HTTPException(status_code=500, detail="Database unavailable")
+
+    async with db.pool.acquire() as conn, conn.transaction():
+        user_id = await _resolve_auth_user_id_for_mcp(conn, user=user)
+        await _lock_mcp_token_quota_row(conn, user_id=user_id)
+        active_count = await conn.fetchval(
+            """
+            SELECT COUNT(*)
+            FROM mcp_api_tokens
+            WHERE user_id = $1
+              AND revoked_at IS NULL
+              AND expires_at > NOW()
+            """,
+            user_id,
+        )
+        if int(active_count or 0) >= mcp_settings.max_active_tokens_per_user:
+            raise HTTPException(
+                status_code=409,
+                detail="Maximum active MCP tokens reached for this user",
+            )
+
+        token_id = uuid4()
+        secret = generate_token_secret()
+        token_hash = hash_token_secret(secret)
+        token_prefix = f"lp_mcp_{token_id}"
+        expires_at = datetime.now(timezone.utc) + timedelta(days=mcp_settings.token_ttl_days)
+        row = await conn.fetchrow(
+            """
+            INSERT INTO mcp_api_tokens (
+                id, user_id, name, token_hash, token_prefix, scopes, expires_at, created_at
+            )
+            VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
+            RETURNING id, name, scopes, token_prefix, expires_at, created_at
+            """,
+            token_id,
+            user_id,
+            request.name,
+            token_hash,
+            token_prefix,
+            [mcp_settings.write_scope],
+            expires_at,
+        )
+        if not row:
+            raise HTTPException(status_code=500, detail="Failed to create MCP token")
+
+    plaintext_token = build_plaintext_token(token_id, secret)
+    return {
+        "token": plaintext_token,
+        "token_id": str(row["id"]),
+        "name": row["name"],
+        "scopes": row["scopes"] or [],
+        "token_prefix": row["token_prefix"],
+        "expires_at": row["expires_at"].isoformat() if row["expires_at"] else None,
+        "created_at": row["created_at"].isoformat() if row["created_at"] else None,
+    }
+
+
+@router.delete("/api/mcp/tokens/{token_id}")
+async def revoke_mcp_token(
+    token_id: str,
+    user: dict[str, Any] = Depends(get_current_user),  # noqa: B008
+) -> dict[str, Any]:
+    """Revoke an active MCP write token for the authenticated user."""
+
+    if not db.pool:
+        raise HTTPException(status_code=500, detail="Database unavailable")
+
+    try:
+        parsed_token_id = UUID(token_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail="MCP token not found") from exc
+
+    async with db.pool.acquire() as conn, conn.transaction():
+        user_id = await _resolve_auth_user_id_for_mcp(conn, user=user)
+        revoked_token_id = await conn.fetchval(
+            """
+            UPDATE mcp_api_tokens
+            SET revoked_at = NOW()
+            WHERE id = $1
+              AND user_id = $2
+              AND revoked_at IS NULL
+            RETURNING id
+            """,
+            parsed_token_id,
+            user_id,
+        )
+
+    if not revoked_token_id:
+        raise HTTPException(status_code=404, detail="MCP token not found")
+
+    return {"revoked": True, "token_id": str(revoked_token_id)}
