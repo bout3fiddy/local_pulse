@@ -465,7 +465,10 @@ module "pubsub_push" {
   push_endpoint              = "${module.enrichment_worker.url}/pubsub-push"
   push_service_account_email = module.service_accounts.emails.pubsub_push
   push_audience              = local.pubsub_audience
-  publisher_members          = toset(["serviceAccount:${module.service_accounts.emails.ingestion}"])
+  publisher_members = toset([
+    "serviceAccount:${module.service_accounts.emails.ingestion}",
+    "serviceAccount:${module.service_accounts.emails.mcp}",
+  ])
 
   depends_on = [module.ingestion_api, module.enrichment_worker]
 }
