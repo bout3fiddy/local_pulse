@@ -470,7 +470,7 @@ def _build_apply_fix_suggestions(
 
 @lru_cache(maxsize=1)
 def _cached_ingest_directives_payload() -> dict[str, Any]:
-    from apps.agent.prompts.system import build_system_prompt
+    from apps.mcp.prompts.system import build_system_prompt
 
     system_prompt = build_system_prompt()
     prompt_bundle = {

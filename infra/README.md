@@ -182,7 +182,7 @@ For this repo, treat release as a two-step flow:
   - One-time setup: `./infra/scripts/ensure_secret_aliases.sh --alias prod`
   - You can override per release with `--secret-version-default`, or per-secret via `SECRET_VERSION_<NAME>=<version|alias>`.
 - Frontend deploy script builds `apps/frontend/dist` locally (`bun install --frozen-lockfile && bun run build`) before Docker packaging.
-- `apps/agent` is intentionally excluded from this stack because it is not part of current prod deploy scope.
+- Ingest entrypoints are provided by the MCP service (`apps/mcp`) and ingestion service (`apps/ingestion`) in this stack.
 
 ## Notes on build speed
 

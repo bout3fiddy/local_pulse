@@ -3,8 +3,8 @@
 ## Repo scope
 
 - Local Pulse is an event-poster ingestion and enrichment platform.
-- Core domains: frontend (`apps/frontend`), agentic ingest (`apps/agent`), ingestion/enrichment/model services (`apps/ingestion`, `apps/pipeline`, `apps/model_service`), and infrastructure (`infra`).
-- MCP ingest writes (`lp.ingest.apply_draft`) must follow the production upload pipeline semantics (`apps/ingestion/api/routes.py` `upload_poster`), not the local-only `apps/agent` prepare/apply path.
+- Core domains: frontend (`apps/frontend`), MCP ingest (`apps/mcp`), ingestion/enrichment/model services (`apps/ingestion`, `apps/pipeline`, `apps/model_service`), and infrastructure (`infra`).
+- MCP ingest writes (`lp.ingest.apply_draft`) must follow the production upload pipeline semantics (`apps/ingestion/api/routes.py` `upload_poster`).
 
 ## Critical guardrails
 
@@ -20,7 +20,6 @@
 ## Task router
 
 - Frontend/UI/SEO/MCP docs page: `apps/frontend/AGENTS.md`
-- Agentic ingest/runtime/extension: `apps/agent/AGENTS.md`
 - Infra/deploy/Terraform/release: `infra/AGENTS.md`
 - Shared backend pipeline and repo-wide deep context: `.agents/repo-context/index.md`
 
