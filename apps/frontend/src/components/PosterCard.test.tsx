@@ -150,4 +150,18 @@ describe('PosterCard', () => {
 
     expect(footer).toHaveClass('poster-card-footer--roomy');
   });
+
+  it('applies two-line title clamp class for poster card titles', () => {
+    const longTitleEvent: EventSummary = {
+      ...EVENT,
+      title: "Kid Congo & The Pink Monkeybirds at DB's",
+      venue_name: "DB's",
+      venue_city: 'Utrecht',
+    };
+
+    const { container } = render(() => <PosterCard event={longTitleEvent} />);
+    const titleLink = container.querySelector('.poster-card-title-link');
+
+    expect(titleLink).toHaveClass('poster-card-title-link--clamped');
+  });
 });

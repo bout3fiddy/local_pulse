@@ -163,7 +163,7 @@ function PosterCard(props: PosterCardProps) {
           <h3 class="poster-card-title">
             <a
               href={eventPath()}
-              class="poster-card-title-link"
+              class="poster-card-title-link poster-card-title-link--clamped"
               onClick={handleTitleLinkClick}
               title={displayTitle()}
             >
