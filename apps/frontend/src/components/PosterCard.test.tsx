@@ -95,7 +95,7 @@ describe('PosterCard', () => {
     expect(card).toHaveClass('poster-card--hidden');
   });
 
-  it('hides redundant location when title already includes venue', () => {
+  it('strips trailing venue from title and keeps location in metadata row', () => {
     const eventWithVenueInTitle: EventSummary = {
       ...EVENT,
       title: 'Utrecht Blues Festival at TivoliVredenburg',
@@ -103,9 +103,11 @@ describe('PosterCard', () => {
       venue_city: 'Utrecht',
     };
 
-    const { container } = render(() => <PosterCard event={eventWithVenueInTitle} />);
+    render(() => <PosterCard event={eventWithVenueInTitle} />);
 
-    expect(container.querySelector('.poster-card-location')).not.toBeInTheDocument();
+    expect(screen.queryByText('Utrecht Blues Festival at TivoliVredenburg')).not.toBeInTheDocument();
+    expect(screen.getByText('Utrecht Blues Festival')).toBeInTheDocument();
+    expect(screen.getByText('TivoliVredenburg')).toBeInTheDocument();
   });
 
   it('renders location when title does not include venue name', () => {
@@ -120,6 +122,19 @@ describe('PosterCard', () => {
 
     expect(container.querySelector('.poster-card-location')).toBeInTheDocument();
     expect(screen.getByText('TivoliVredenburg')).toBeInTheDocument();
+  });
+
+  it('does not strip title when trailing segment does not match venue', () => {
+    const eventWithNonVenueAtSegment: EventSummary = {
+      ...EVENT,
+      title: 'Party at Dawn',
+      venue_name: 'TivoliVredenburg',
+      venue_city: 'Utrecht',
+    };
+
+    render(() => <PosterCard event={eventWithNonVenueAtSegment} />);
+
+    expect(screen.getByText('Party at Dawn')).toBeInTheDocument();
   });
 
   it('adds roomy footer mode for long titles to reduce early clipping', () => {

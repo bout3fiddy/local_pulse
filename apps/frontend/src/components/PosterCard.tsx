@@ -40,6 +40,25 @@ function titleContainsVenue(title: string, venueName: string): boolean {
   return venuePattern.test(normalizedTitle);
 }
 
+function stripTrailingVenueFromTitle(title: string, venueName: string | null | undefined): string {
+  const trimmedTitle = title.trim();
+  if (!trimmedTitle || !venueName) return trimmedTitle;
+
+  const marker = ' at ';
+  const markerIndex = trimmedTitle.toLowerCase().lastIndexOf(marker);
+  if (markerIndex <= 0) return trimmedTitle;
+
+  const beforeMarker = trimmedTitle.slice(0, markerIndex).trim();
+  const trailingSegment = trimmedTitle
+    .slice(markerIndex + marker.length)
+    .replace(/[.,;:!?]+$/g, '')
+    .trim();
+
+  if (!beforeMarker || !trailingSegment) return trimmedTitle;
+  if (!titleContainsVenue(trailingSegment, venueName)) return trimmedTitle;
+  return beforeMarker;
+}
+
 function getFirstGenre(event: EventSummary): string | null {
   const genres = event.genres;
   if (genres && genres.length > 0) return genres[0];
@@ -56,24 +75,24 @@ function PosterCard(props: PosterCardProps) {
   const accentColor = createMemo(() => getEventAccentColor(props.event));
   const venueName = createMemo(() => props.event.venue_name?.trim() || null);
   const venueCity = createMemo(() => props.event.venue_city?.trim() || null);
+  const displayTitle = createMemo(() => {
+    const stripped = stripTrailingVenueFromTitle(props.event.title, venueName());
+    return stripped || props.event.title.trim();
+  });
   const eventSlug = createMemo(() => createEventSlug(props.event));
   const eventPath = createMemo(() => createEventPath(props.event));
   const eventTypeLabel = createMemo(() => formatEventType(props.event.event_type));
   const genreTag = createMemo(() => getFirstGenre(props.event));
   const priceDisplay = createMemo(() => formatPriceSummary(props.event.pricing));
-  const shouldShowLocation = createMemo(() => {
-    if (!venueName() && !venueCity()) return false;
-    if (!venueName()) return true;
-    return !titleContainsVenue(props.event.title, venueName() ?? '');
-  });
+  const shouldShowLocation = createMemo(() => !!(venueName() || venueCity()));
   const useRoomyFooter = createMemo(() => {
-    const titleLength = getSafeTextLength(props.event.title);
+    const titleLength = getSafeTextLength(displayTitle());
     const locationLength = shouldShowLocation()
       ? getSafeTextLength(venueName()) + getSafeTextLength(venueCity())
       : 0;
 
     // Give long titles / detailed locations extra vertical room before overflow scrolling.
-    return titleLength >= 30 || locationLength >= 22;
+    return titleLength >= 24 || locationLength >= 20;
   });
 
   const handlePrefetch = () => {
@@ -113,7 +132,7 @@ function PosterCard(props: PosterCardProps) {
       onFocus={handlePrefetch}
       tabIndex={0}
       role="button"
-      aria-label={`${props.event.title} details`}
+      aria-label={`${displayTitle()} details`}
       aria-haspopup="dialog"
       data-poster-id={props.event.poster_id}
       data-slug={eventSlug()}
@@ -146,9 +165,9 @@ function PosterCard(props: PosterCardProps) {
               href={eventPath()}
               class="poster-card-title-link"
               onClick={handleTitleLinkClick}
-              title={props.event.title}
+              title={displayTitle()}
             >
-              {props.event.title}
+              {displayTitle()}
             </a>
           </h3>
           <Show when={shouldShowLocation()}>

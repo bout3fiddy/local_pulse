@@ -615,8 +615,8 @@
   }
 
   .poster-card-footer {
-    --poster-card-footer-min-height: clamp(6.5rem, 22vw, 8.25rem);
-    --poster-card-footer-max-height: clamp(8.5rem, 30vw, 10rem);
+    --poster-card-footer-min-height: clamp(5.5rem, 18vw, 6.5rem);
+    --poster-card-footer-max-height: clamp(7rem, 24vw, 8.75rem);
     @apply flex flex-col px-3 py-2.5;
     min-height: var(--poster-card-footer-min-height);
     max-height: var(--poster-card-footer-max-height);
@@ -626,17 +626,17 @@
   }
 
   .poster-card-footer--roomy {
-    --poster-card-footer-max-height: clamp(9rem, 33vw, 11rem);
+    --poster-card-footer-max-height: clamp(8.25rem, 30vw, 10.5rem);
   }
 
   .poster-card-content {
     @apply flex flex-col;
-    gap: 0.3125rem;
+    gap: 0.25rem;
     min-height: 0;
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior-y: contain;
-    flex: 1 1 auto;
+    flex: 0 1 auto;
   }
 
   .poster-card-title {
@@ -725,7 +725,7 @@
     font-weight: 700;
     color: var(--color-accent-green);
     text-align: right;
-    margin-top: 0.25rem;
+    margin-top: 0.1875rem;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -734,13 +734,13 @@
 
   @media (min-width: 900px) {
     .poster-card-footer {
-      --poster-card-footer-min-height: clamp(7rem, 12vw, 8.5rem);
-      --poster-card-footer-max-height: clamp(8.75rem, 14vw, 10.75rem);
+      --poster-card-footer-min-height: clamp(5.75rem, 10vw, 7rem);
+      --poster-card-footer-max-height: clamp(7.25rem, 12vw, 9.25rem);
       @apply px-4 py-3;
     }
 
     .poster-card-footer--roomy {
-      --poster-card-footer-max-height: clamp(9.25rem, 16vw, 11.5rem);
+      --poster-card-footer-max-height: clamp(8.5rem, 14vw, 10.5rem);
     }
 
     .poster-card-content {
