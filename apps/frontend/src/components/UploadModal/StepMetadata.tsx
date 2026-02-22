@@ -3,6 +3,7 @@ import type { StepProps, UploadMediaItem, UploadState } from './types';
 import { AutocompleteInput, Button, Input, type AutocompleteSuggestion } from '@/components/ui';
 import { updateDraft, createDraft } from '@/lib/api/drafts';
 import { handleAuthError } from '@/lib/api/authErrors';
+import { showErrorWithFallback } from '@/lib/toast/showErrorWithFallback';
 import { showError } from '@/stores/toast';
 import { fetchVenueSuggestions, type VenueSuggestion } from '@/lib/api';
 import { buildDraftPayload } from './draftHelpers';
@@ -122,8 +123,7 @@ function StepMetadata(props: StepMetadataProps) {
         setAuthBlocked(true);
         return;
       }
-      const message = err instanceof Error ? err.message : 'Failed to save draft';
-      showError(message);
+      showErrorWithFallback(err, 'Failed to save draft', showError);
     } finally {
       setSaving(false);
     }

@@ -2,6 +2,7 @@ import { createSignal, createMemo, For, Show } from 'solid-js';
 import { BaseModal } from '@/components/ui';
 import type { EventSummary } from '@/types/event';
 import { buildEventShareUrl } from '@/utils/event';
+import { copyWithToast } from '@/lib/clipboard/copyWithToast';
 import { showSuccess, showError } from '@/stores/toast';
 import { submitCopyLinkTelemetry, submitShareClickedTelemetry } from '@/lib/telemetry';
 
@@ -41,24 +42,29 @@ function ShareModal(props: ShareModalProps) {
   };
 
   const handleCopyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(shareUrl());
+    const copied = await copyWithToast({
+      value: shareUrl(),
+      successMessage: 'Link copied to clipboard',
+      errorMessage: 'Failed to copy link',
+      onSuccess: showSuccess,
+      onError: showError,
+    });
+
+    if (copied) {
       setCopied(true);
-      showSuccess('Link copied to clipboard');
       void submitCopyLinkTelemetry(props.event.poster_id);
       setTimeout(() => setCopied(false), 2000);
-    } catch {
-      showError('Failed to copy link');
     }
   };
 
   const copyAndNotify = async (url: string, platform: string) => {
-    try {
-      await navigator.clipboard.writeText(url);
-      showSuccess(`Link copied! Paste it in ${platform}`);
-    } catch {
-      showError('Failed to copy link');
-    }
+    await copyWithToast({
+      value: url,
+      successMessage: `Link copied! Paste it in ${platform}`,
+      errorMessage: 'Failed to copy link',
+      onSuccess: showSuccess,
+      onError: showError,
+    });
   };
 
   const shareOptions: ShareOption[] = [

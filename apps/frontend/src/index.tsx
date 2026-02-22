@@ -1,7 +1,7 @@
 /* @refresh reload */
 import { render } from 'solid-js/web';
 import App from './App';
-import './styles.css';
+import './styles/index.css';
 
 const SERVICE_WORKER_PATH = '/sw.js';
 const AUTH_HASH_KEYS = ['access_token=', 'refresh_token=', 'error='];

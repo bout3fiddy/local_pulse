@@ -5,15 +5,13 @@ import type { Draft } from '@/lib/api/drafts';
 import type { EventDetail } from '@/types/event';
 import { useUploadModalState, parseUrlsFromBackend } from './useUploadModalState';
 import type { UploadMediaItem } from './types';
+import { resetMockToastStore, toastStoreMock } from '@/test-utils/mockToast';
 
 const fetchDraftsMock = vi.fn();
 const fetchUserPostersMock = vi.fn();
 const deleteUserPosterMock = vi.fn();
 const deleteDraftMock = vi.fn();
 const getDraftImageUrlMock = vi.fn();
-const showErrorMock = vi.fn();
-const showSuccessMock = vi.fn();
-const showInfoMock = vi.fn();
 const createDraftMock = vi.fn();
 const updateDraftMock = vi.fn();
 const retryDraftMock = vi.fn();
@@ -34,6 +32,9 @@ const dispatchPosterPublishedMock = vi.fn();
 const dispatchPosterDeletedMock = vi.fn();
 const invalidateEventDetailsByEntityMock = vi.fn();
 const clearEventListCacheMock = vi.fn();
+const showErrorMock = toastStoreMock.showError;
+const showSuccessMock = toastStoreMock.showSuccess;
+const showInfoMock = toastStoreMock.showInfo;
 
 let authValue = true;
 let userValue: { id: string; email: string } | null = { id: 'user-1', email: 'user@example.com' };
@@ -131,11 +132,7 @@ vi.mock('@/stores/auth', () => ({
   getAccessToken: () => tokenValue,
 }));
 
-vi.mock('@/stores/toast', () => ({
-  showError: (msg: string) => showErrorMock(msg),
-  showSuccess: (msg: string) => showSuccessMock(msg),
-  showInfo: (msg: string) => showInfoMock(msg),
-}));
+vi.mock('@/stores/toast', async () => (await import('@/test-utils/mockToast')).mockToastStore());
 
 vi.mock('@/lib/api/drafts', () => ({
   fetchDrafts: () => fetchDraftsMock(),
@@ -271,9 +268,7 @@ describe('useUploadModalState', () => {
     deleteUserPosterMock.mockResolvedValue({ status: 'success' });
     deleteDraftMock.mockResolvedValue(undefined);
     getDraftImageUrlMock.mockResolvedValue('');
-    showErrorMock.mockReset();
-    showSuccessMock.mockReset();
-    showInfoMock.mockReset();
+    resetMockToastStore();
     createDraftMock.mockReset();
     updateDraftMock.mockReset();
     retryDraftMock.mockReset();

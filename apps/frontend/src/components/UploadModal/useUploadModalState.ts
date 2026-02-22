@@ -2,6 +2,7 @@ import { batch, createEffect, createMemo, createSignal, onCleanup } from 'solid-
 import type { Accessor, Setter } from 'solid-js';
 import { useAuth, getAccessToken } from '@/stores/auth';
 import { showError, showSuccess, showInfo } from '@/stores/toast';
+import { showErrorWithFallback } from '@/lib/toast/showErrorWithFallback';
 import type { Draft } from '@/lib/api/drafts';
 import {
   fetchDrafts,
@@ -338,8 +339,7 @@ function usePublishedPostersState(options: PublishedPostersStateOptions) {
     } catch (err) {
       clearPosterDeleted(userKey, posterId);
       setOptimisticDeletedPosters((prev) => prev.filter((id) => id !== posterId));
-      const message = err instanceof Error ? err.message : 'Failed to delete poster';
-      showError(message);
+      showErrorWithFallback(err, 'Failed to delete poster', showError);
     }
   };
 
@@ -622,8 +622,7 @@ function useUploadProcessActions(options: UploadProcessActionsOptions) {
         options.refetchDrafts();
         return;
       }
-      const message = err instanceof Error ? err.message : 'Background upload failed';
-      showError(message);
+      const message = showErrorWithFallback(err, 'Background upload failed', showError);
       try {
         await updateDraft(draftId, { status: 'failed', error_message: message });
         if (options.state().draftId === draftId) {
@@ -664,8 +663,7 @@ function useUploadProcessActions(options: UploadProcessActionsOptions) {
       options.refetchDrafts();
       options.handleClose();
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to start processing';
-      showError(message);
+      const message = showErrorWithFallback(err, 'Failed to start processing', showError);
       if (draftId) {
         options.setState((prev) => ({ ...prev, draftStatus: 'failed', draftError: message }));
       }
@@ -803,8 +801,7 @@ function useUploadDraftActions(options: UploadDraftActionsOptions) {
       options.refetchDrafts();
       showSuccess('Draft deleted');
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to delete draft';
-      showError(message);
+      showErrorWithFallback(err, 'Failed to delete draft', showError);
     }
   };
 
@@ -885,8 +882,7 @@ function useUploadDraftActions(options: UploadDraftActionsOptions) {
 
       void options.startBackgroundUpload(draftId, token, retryState);
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to retry draft';
-      showError(message);
+      showErrorWithFallback(err, 'Failed to retry draft', showError);
     }
   };
 

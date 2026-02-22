@@ -13,6 +13,8 @@ Use this file for work in `apps/frontend`.
 - Reuse existing SolidUI/Kobalte wrapper components (`ModalShell`, `BaseModal`, etc.) instead of direct raw dialog primitives.
 - For `/mcp-api`, keep flat visual overrides and interaction behavior scoped to existing page-specific style selectors.
 - Use `runWithoutScrollJump` patterns for click-driven state transitions on `/mcp-api` where browser scroll resets are known.
+- Keep the global stylesheet entrypoint at `apps/frontend/src/styles/index.css`; do not reintroduce root-level `apps/frontend/src/styles.css`.
+- Keep toast renderer mounting app-level via `apps/frontend/src/components/ui/AppToaster.tsx` in `apps/frontend/src/components/layout/Layout.tsx`; avoid page-local `<Toaster>` mounts.
 
 ## Commands
 

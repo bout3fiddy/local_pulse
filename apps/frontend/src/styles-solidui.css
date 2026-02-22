@@ -843,7 +843,7 @@
   }
 
   .mcp-flat-page .mcp-toast-layer {
-    z-index: 9200;
+    z-index: var(--z-toast);
   }
 
   .mcp-flat-page .mcp-token-dialog,

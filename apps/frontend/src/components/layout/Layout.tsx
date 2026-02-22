@@ -1,13 +1,13 @@
 import { Suspense, type ParentProps } from 'solid-js';
-import { ToastContainer } from '@/components/ui';
+import AppToaster from '@/components/ui/AppToaster';
 
 function Layout(props: ParentProps) {
   return (
     <div class="min-h-screen bg-bg-primary">
+      <AppToaster />
       <Suspense fallback={<PageLoadingFallback />}>
         {props.children}
       </Suspense>
-      <ToastContainer />
     </div>
   );
 }

@@ -32,7 +32,7 @@ const MOBILE_BREAKPOINT = 768;
 const DEFAULT_MAX_ROWS_PER_PAGE = 3;
 const MOBILE_PORTRAIT_MAX_ROWS_PER_PAGE = 10;
 const MOBILE_LANDSCAPE_MAX_ROWS_PER_PAGE = 3;
-// Keep these in sync with the `.poster-masonry` media query breakpoints in `apps/frontend/src/styles.css`.
+// Keep these in sync with the `.poster-masonry` media query breakpoints in `apps/frontend/src/styles/index.css`.
 const POSTER_GRID_BREAKPOINTS = {
   sm: 0,
   md: 900,

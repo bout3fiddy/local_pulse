@@ -1,23 +1,21 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import type { EventSummary } from '@/types/event';
 import { shareEventLink } from './share';
+import { resetMockToastStore, toastStoreMock } from '@/test-utils/mockToast';
 
 const SHARE_COPY_SUCCESS_MESSAGE = 'Link copied to clipboard';
 const SHARE_UNAVAILABLE_MESSAGE = 'Sharing is not available on this device.';
 const SHARE_FAILED_MESSAGE = 'Unable to share this event right now.';
 
-const mockShowSuccess = vi.fn();
-const mockShowError = vi.fn();
+const mockShowSuccess = toastStoreMock.showSuccess;
+const mockShowError = toastStoreMock.showError;
 
 vi.mock('@/utils/event', () => ({
   createEventSlug: () => 'test-event',
   buildEventShareUrl: () => 'https://localpulse.app/events/city/e/test-event--poster-1/',
 }));
 
-vi.mock('@/stores/toast', () => ({
-  showSuccess: (message: string) => mockShowSuccess(message),
-  showError: (message: string) => mockShowError(message),
-}));
+vi.mock('@/stores/toast', async () => (await import('@/test-utils/mockToast')).mockToastStore());
 
 const event: EventSummary = {
   poster_id: 'poster-1',
@@ -53,8 +51,7 @@ describe('shareEventLink', () => {
   const originalLocation = window.location;
 
   beforeEach(() => {
-    mockShowSuccess.mockClear();
-    mockShowError.mockClear();
+    resetMockToastStore();
 
     Object.defineProperty(window, 'location', {
       value: {

@@ -10,6 +10,7 @@ import {
 import { syncGaConsent } from '@/lib/ga4';
 import { deleteAnalyticsData } from '@/lib/telemetry';
 import { showError, showSuccess } from '@/stores/toast';
+import { showErrorWithFallback } from '@/lib/toast/showErrorWithFallback';
 
 interface ConsentState {
   showConsentBanner: () => boolean;
@@ -55,8 +56,7 @@ export function useConsentState(): ConsentState {
       setShowConsentBanner(false);
     } catch (err) {
       // Consent writes can fail due to network errors; keep UI open so users can retry.
-      const message = err instanceof Error ? err.message : 'Failed to save consent preferences';
-      showError(message);
+      showErrorWithFallback(err, 'Failed to save consent preferences', showError);
     }
   };
 
@@ -80,8 +80,7 @@ export function useConsentState(): ConsentState {
       clearAnonId();
       showSuccess('Analytics data deleted');
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to delete analytics data';
-      showError(message);
+      showErrorWithFallback(err, 'Failed to delete analytics data', showError);
     }
   };
 
@@ -98,9 +97,7 @@ export function useConsentState(): ConsentState {
         }
       } catch (err) {
         // Consent fetch failures should not block access; default to showing banner.
-        const message =
-          err instanceof Error ? err.message : 'Failed to load consent preferences';
-        showError(message);
+        showErrorWithFallback(err, 'Failed to load consent preferences', showError);
         syncGaConsent(null);
         setShowConsentBanner(true);
       }

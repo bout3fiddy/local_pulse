@@ -1,5 +1,5 @@
 import type { JSX, ValidComponent } from "solid-js"
-import { Match, splitProps, Switch } from "solid-js"
+import { Match, Show, createSignal, onCleanup, onMount, splitProps, Switch } from "solid-js"
 import { Portal } from "solid-js/web"
 
 import type { PolymorphicProps } from "@kobalte/core/polymorphic"
@@ -8,18 +8,19 @@ import type { VariantProps } from "class-variance-authority"
 import { cva } from "class-variance-authority"
 
 import { cn } from "@/lib/solidui-utils"
+import { toSolidToastVariant, type ToastVariant } from "@/lib/toast/variants"
 
 const toastVariants = cva(
-  "group pointer-events-auto relative flex w-full items-center justify-between space-x-4 overflow-hidden border p-6 pr-8 rounded-none shadow-none transition-all data-[swipe=cancel]:translate-x-0 data-[swipe=end]:translate-x-[var(--kb-toast-swipe-end-x)] data-[swipe=move]:translate-x-[var(--kb-toast-swipe-move-x)] data-[swipe=move]:transition-none data-[opened]:animate-in data-[closed]:animate-out data-[swipe=end]:animate-out data-[closed]:fade-out-80 data-[closed]:slide-out-to-right-full data-[opened]:slide-in-from-top-full data-[opened]:sm:slide-in-from-bottom-full",
+  "app-toast group pointer-events-auto relative flex w-full items-center justify-between space-x-4 overflow-hidden border p-6 pr-8 rounded-none shadow-none transition-all data-[swipe=cancel]:translate-x-0 data-[swipe=end]:translate-x-[var(--kb-toast-swipe-end-x)] data-[swipe=move]:translate-x-[var(--kb-toast-swipe-move-x)] data-[swipe=move]:transition-none data-[opened]:animate-in data-[closed]:animate-out data-[swipe=end]:animate-out data-[closed]:fade-out-80 data-[closed]:slide-out-to-right-full data-[opened]:slide-in-from-top-full data-[opened]:sm:slide-in-from-bottom-full",
   {
     variants: {
       variant: {
-        default: "border bg-background text-foreground",
-        destructive:
-          "destructive group border-destructive bg-destructive text-destructive-foreground",
-        success: "success border-success-foreground bg-success text-success-foreground",
-        warning: "warning border-warning-foreground bg-warning text-warning-foreground",
-        error: "error border-error-foreground bg-error text-error-foreground"
+        default: "default app-toast-default",
+        destructive: "destructive app-toast-error",
+        success: "success app-toast-success",
+        warning: "warning app-toast-warning",
+        error: "error app-toast-error",
+        info: "info app-toast-info"
       }
     },
     defaultVariants: {
@@ -27,7 +28,8 @@ const toastVariants = cva(
     }
   }
 )
-type ToastVariant = NonNullable<VariantProps<typeof toastVariants>["variant"]>
+
+let toastRegionOwner: symbol | null = null
 
 type ToastListProps<T extends ValidComponent = "ol"> = ToastPrimitive.ToastListProps<T> & {
   class?: string | undefined
@@ -37,18 +39,36 @@ const Toaster = <T extends ValidComponent = "ol">(
   props: PolymorphicProps<T, ToastListProps<T>>
 ) => {
   const [local, others] = splitProps(props as ToastListProps, ["class"])
+  const ownerId = Symbol("toast-region")
+  const [isOwner, setIsOwner] = createSignal(false)
+
+  onMount(() => {
+    if (toastRegionOwner === null) {
+      toastRegionOwner = ownerId
+      setIsOwner(true)
+    }
+  })
+
+  onCleanup(() => {
+    if (toastRegionOwner === ownerId) {
+      toastRegionOwner = null
+    }
+  })
+
   return (
-    <Portal>
-      <ToastPrimitive.Region>
-        <ToastPrimitive.List
-          class={cn(
-            "fixed top-0 z-[100] flex max-h-screen w-full flex-col-reverse gap-2 p-4 sm:bottom-0 sm:right-0 sm:top-auto sm:flex-col md:max-w-[420px]",
-            local.class
-          )}
-          {...others}
-        />
-      </ToastPrimitive.Region>
-    </Portal>
+    <Show when={isOwner()}>
+      <Portal>
+        <ToastPrimitive.Region>
+          <ToastPrimitive.List
+            class={cn(
+              "app-toast-layer fixed top-0 flex max-h-screen w-full flex-col-reverse gap-2 p-4 sm:bottom-0 sm:right-0 sm:top-auto sm:flex-col md:max-w-[420px]",
+              local.class
+            )}
+            {...others}
+          />
+        </ToastPrimitive.Region>
+      </Portal>
+    </Show>
   )
 }
 
@@ -75,7 +95,7 @@ const ToastClose = <T extends ValidComponent = "button">(
   return (
     <ToastPrimitive.CloseButton
       class={cn(
-        "absolute right-2 top-2 p-1 rounded-none shadow-none text-foreground/50 opacity-0 transition-opacity focus:opacity-100 focus:outline-none focus:ring-2 group-hover:opacity-100 group-[.destructive]:text-destructive-foreground group-[.error]:text-error-foreground group-[.success]:text-success-foreground group-[.warning]:text-warning-foreground",
+        "absolute right-2 top-2 p-1 rounded-none shadow-none text-foreground/50 opacity-0 transition-opacity focus:opacity-100 focus:outline-none focus:ring-2 group-hover:opacity-100",
         local.class
       )}
       {...others}
@@ -124,9 +144,10 @@ function showToast(props: {
   variant?: ToastVariant
   duration?: number
 }) {
+  const variant = toSolidToastVariant(props.variant)
   ToastPrimitive.toaster.show((data) => (
-    <Toast toastId={data.toastId} variant={props.variant} duration={props.duration}>
-      <div class="grid gap-1">
+    <Toast toastId={data.toastId} variant={variant} duration={props.duration}>
+      <div class="app-toast-body grid gap-1">
         {props.title && <ToastTitle>{props.title}</ToastTitle>}
         {props.description && <ToastDescription>{props.description}</ToastDescription>}
       </div>

@@ -328,7 +328,7 @@ describe('EventExpansion', () => {
   });
 
   it('hides action-row scrollbar chrome while preserving horizontal scroll', () => {
-    const css = readFileSync(`${process.cwd()}/src/styles.css`, 'utf8');
+    const css = readFileSync(`${process.cwd()}/src/styles/index.css`, 'utf8');
 
     expect(css).toMatch(/\.event-expansion-actions\s*{[\s\S]*scrollbar-width:\s*none;/);
     expect(css).toMatch(/\.event-expansion-actions::-webkit-scrollbar\s*{[\s\S]*display:\s*none;/);

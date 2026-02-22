@@ -1,4 +1,9 @@
 @layer components {
+  .toast-stack,
+  .app-toast-layer {
+    z-index: var(--z-toast);
+  }
+
   .toast-stack {
     position: fixed;
     bottom: 1rem;
@@ -8,55 +13,98 @@
     gap: 0.5rem;
     width: min(100%, 380px);
     pointer-events: none;
-    z-index: var(--z-toast);
   }
 
-  .toast {
+  .app-toast-layer {
+    pointer-events: none;
+  }
+
+  .app-toast-layer > li {
+    pointer-events: auto;
+  }
+
+  .toast,
+  .app-toast-layer > li {
     --toast-tint: var(--color-accent-blue);
     --toast-border: color-mix(in srgb, var(--toast-tint) 35%, var(--color-border));
     --toast-icon: var(--toast-tint);
-    pointer-events: auto;
+    --toast-background: color-mix(in srgb, var(--toast-tint) 12%, var(--color-bg-primary));
     border: 1px solid var(--toast-border);
     border-radius: var(--radius-default);
-    background: color-mix(in srgb, var(--toast-tint) 12%, var(--color-bg-primary));
+    background: var(--toast-background);
     box-shadow: var(--shadow-soft-md);
+    color: var(--color-fg-primary);
+    backdrop-filter: blur(10px);
+  }
+
+  .toast {
+    pointer-events: auto;
     padding: 1rem;
     animation: slide-in-right var(--duration-normal) var(--ease-smooth);
-    backdrop-filter: blur(10px);
+  }
+
+  .toast[data-variant='default'],
+  .app-toast-layer > li.default,
+  .app-toast-layer > li.app-toast-default {
+    --toast-tint: var(--color-accent-blue);
   }
 
   .toast[data-variant='success'] {
     --toast-tint: var(--color-accent-green);
   }
 
-  .toast[data-variant='error'] {
-    --toast-tint: var(--color-accent-red);
-  }
-
   .toast[data-variant='warning'] {
-    --toast-tint: var(--color-accent-blue);
+    --toast-tint: var(--color-warning);
   }
 
   .toast[data-variant='info'] {
     --toast-tint: var(--color-accent-cyan);
   }
 
+  .toast[data-variant='error'] {
+    --toast-tint: var(--color-accent-red);
+  }
+
+  .app-toast-layer > li.success,
+  .app-toast-layer > li.app-toast-success {
+    --toast-tint: var(--color-accent-green);
+  }
+
+  .app-toast-layer > li.warning,
+  .app-toast-layer > li.app-toast-warning {
+    --toast-tint: var(--color-warning);
+  }
+
+  .app-toast-layer > li.info,
+  .app-toast-layer > li.app-toast-info {
+    --toast-tint: var(--color-accent-cyan);
+  }
+
+  .app-toast-layer > li.error,
+  .app-toast-layer > li.destructive,
+  .app-toast-layer > li.app-toast-error {
+    --toast-tint: var(--color-accent-red);
+  }
+
   .toast-icon {
     color: var(--toast-icon);
   }
 
-  .toast-message {
+  .toast-message,
+  .app-toast-body {
     font-family: var(--font-mono);
     font-size: 0.875rem;
     color: var(--color-fg-primary);
   }
 
-  .toast-close {
+  .toast-close,
+  .app-toast-layer > li button {
     color: var(--color-fg-tertiary);
     transition: color var(--duration-fast) var(--ease-smooth);
   }
 
-  .toast-close:hover {
+  .toast-close:hover,
+  .app-toast-layer > li button:hover {
     color: var(--color-fg-primary);
   }
 

@@ -3,6 +3,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import type { JSX } from 'solid-js';
 import ShareModal from './ShareModal';
 import type { EventSummary } from '@/types/event';
+import { resetMockToastStore, toastStoreMock } from '@/test-utils/mockToast';
 
 vi.mock('@/components/ui', () => ({
   BaseModal: (props: { open: boolean; children: JSX.Element; title: string }) => (
@@ -56,13 +57,10 @@ vi.mock('@/components/icons', () => ({
   CloseIcon: () => <span>×</span>,
 }));
 
-const mockShowSuccess = vi.fn();
-const mockShowError = vi.fn();
+vi.mock('@/stores/toast', async () => (await import('@/test-utils/mockToast')).mockToastStore());
 
-vi.mock('@/stores/toast', () => ({
-  showSuccess: (msg: string) => mockShowSuccess(msg),
-  showError: (msg: string) => mockShowError(msg),
-}));
+const mockShowSuccess = toastStoreMock.showSuccess;
+const mockShowError = toastStoreMock.showError;
 
 vi.mock('@/lib/telemetry', () => ({
   submitCopyLinkTelemetry: vi.fn(),
@@ -130,8 +128,7 @@ describe('ShareModal', () => {
       configurable: true,
     });
 
-    mockShowSuccess.mockClear();
-    mockShowError.mockClear();
+    resetMockToastStore();
   });
 
   afterEach(() => {

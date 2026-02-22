@@ -44,9 +44,11 @@ import {
   TableRow,
 } from '@/components/solidui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/solidui/tabs';
-import { Toaster, showToast } from '@/components/solidui/toast';
+import { showToast } from '@/components/solidui/toast';
 import ModalShell from '@/components/ui/ModalShell';
 import { Header, Footer } from '@/components/layout';
+import { copyWithToast } from '@/lib/clipboard/copyWithToast';
+import { showErrorWithFallback } from '@/lib/toast/showErrorWithFallback';
 
 const NAV_ITEMS = [
   { id: 'overview', label: 'Overview' },
@@ -698,12 +700,13 @@ export LOCAL_PULSE_MCP_TOKEN="lp_mcp_<token_id>_<secret>"`
       const records = await listMcpTokens(session()!.access_token);
       setTokens(records);
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to load MCP tokens';
-      setError(message);
-      showToast({
-        title: 'Token metadata unavailable',
-        description: message,
-        variant: 'error',
+      showErrorWithFallback(err, 'Failed to load MCP tokens', (message) => {
+        setError(message);
+        showToast({
+          title: 'Token metadata unavailable',
+          description: message,
+          variant: 'error',
+        });
       });
     } finally {
       setLoading(false);
@@ -796,11 +799,12 @@ export LOCAL_PULSE_MCP_TOKEN="lp_mcp_<token_id>_<secret>"`
         variant: 'success',
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to revoke token';
-      showToast({
-        title: 'Token revoke failed',
-        description: message,
-        variant: 'error',
+      showErrorWithFallback(err, 'Failed to revoke token', (message) => {
+        showToast({
+          title: 'Token revoke failed',
+          description: message,
+          variant: 'error',
+        });
       });
     } finally {
       setRevokingTokenId(null);
@@ -808,22 +812,25 @@ export LOCAL_PULSE_MCP_TOKEN="lp_mcp_<token_id>_<secret>"`
   };
 
   const copyText = async (value: string, successLabel: string) => {
-    try {
-      await navigator.clipboard.writeText(value);
-      showToast({
-        title: 'Copied',
-        description: successLabel,
-        variant: 'success',
-      });
-      return true;
-    } catch {
-      showToast({
-        title: 'Copy failed',
-        description: 'Clipboard write failed. Copy manually from the block.',
-        variant: 'error',
-      });
-      return false;
-    }
+    return copyWithToast({
+      value,
+      successMessage: successLabel,
+      errorMessage: 'Clipboard write failed. Copy manually from the block.',
+      onSuccess: (message) => {
+        showToast({
+          title: 'Copied',
+          description: message,
+          variant: 'success',
+        });
+      },
+      onError: (message) => {
+        showToast({
+          title: 'Copy failed',
+          description: message,
+          variant: 'error',
+        });
+      },
+    });
   };
 
   const applyInstantScroll = (targetTop: number) => {
@@ -1188,8 +1195,6 @@ export LOCAL_PULSE_MCP_TOKEN="${visibleTokenValue()}"`
     <>
       <Header />
       <div class="mcp-flat mx-auto max-w-[92rem] px-4 py-8 md:px-6">
-        <Toaster class="mcp-toast-layer" />
-
         <div class="mb-4">
           <Breadcrumb>
             <BreadcrumbList>

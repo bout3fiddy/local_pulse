@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@solidjs/testing-library';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import AutocompleteInput from './AutocompleteInput';
 import Badge from './Badge';
 import ErrorMessage from './ErrorMessage';
@@ -7,21 +7,21 @@ import Skeleton from './Skeleton';
 import Spinner from './Spinner';
 import StatusBadge from './StatusBadge';
 import ToastContainer from './ToastContainer';
+import {
+  resetMockToastStore,
+  setMockToasts,
+  toastStoreMock,
+} from '@/test-utils/mockToast';
 
-const toastState = vi.hoisted(() => ({
-  toasts: [
-    { id: 'toast-1', type: 'success', message: 'Saved' },
-  ],
-}));
+vi.mock('@/stores/toast', async () => (await import('@/test-utils/mockToast')).mockToastStore());
 
-const removeToastMock = vi.hoisted(() => vi.fn());
-
-vi.mock('@/stores/toast', () => ({
-  useToasts: () => () => toastState.toasts,
-  removeToast: (id: string) => removeToastMock(id),
-}));
+const removeToastMock = toastStoreMock.removeToast;
 
 describe('ui basics', () => {
+  beforeEach(() => {
+    resetMockToastStore();
+  });
+
   it('renders badges and skeletons', () => {
     render(() => (
       <div>
@@ -67,6 +67,10 @@ describe('ui basics', () => {
   });
 
   it('renders toast container and removes toast', () => {
+    setMockToasts([
+      { id: 'toast-1', type: 'success', message: 'Saved' },
+    ]);
+
     render(() => <ToastContainer />);
 
     fireEvent.click(screen.getByRole('button'));
