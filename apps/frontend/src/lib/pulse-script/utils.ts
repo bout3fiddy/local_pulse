@@ -8,6 +8,29 @@ export function escapeHtml(text: string): string {
     .replace(/'/g, '&#039;');
 }
 
+const ENTITY_FALLBACKS: Record<string, string> = {
+  '&gt;': '>',
+  '&lt;': '<',
+  '&amp;': '&',
+  '&#39;': "'",
+  '&quot;': '"',
+};
+
+export function decodeHtmlEntities(text: string): string {
+  if (!text || !text.includes('&')) return text;
+
+  if (typeof DOMParser !== 'undefined') {
+    const decoded = new DOMParser().parseFromString(text, 'text/html').documentElement.textContent;
+    return decoded ?? text;
+  }
+
+  let decoded = text;
+  for (const [entity, value] of Object.entries(ENTITY_FALLBACKS)) {
+    decoded = decoded.replace(new RegExp(entity, 'gi'), value);
+  }
+  return decoded;
+}
+
 /**
  * Allowed URL schemes for external links.
  * Only these schemes are considered safe for href attributes.

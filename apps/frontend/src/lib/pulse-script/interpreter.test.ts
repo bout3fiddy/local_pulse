@@ -143,6 +143,21 @@ Dutch DJ.
       expect(result).toContain('Just a Title');
       expect(result).toContain('Some content');
     });
+
+    it('decodes HTML entities in entity titles before escaping', () => {
+      const markdown = `# Event
+
+## Entity: M&gt;O&gt;S
+
+# M&gt;O&gt;S
+
+Entity details.`;
+
+      const result = renderDocument(markdown);
+
+      expect(result).toContain('M&gt;O&gt;S');
+      expect(result).not.toContain('M&amp;GT;O&amp;GT;S');
+    });
   });
 
   describe('parseDocument', () => {

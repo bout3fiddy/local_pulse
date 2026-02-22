@@ -1,7 +1,7 @@
 import { marked } from 'marked';
 import { createRenderer, createRenderContext, type RenderOptions } from './renderer';
 import { parseDocument, isVenueEntity, extractOrigin, injectInlineGenreTags } from './parser';
-import { escapeHtml } from './utils';
+import { decodeHtmlEntities, escapeHtml } from './utils';
 
 export { parseDocument } from './parser';
 export type { ParsedDocument } from './types';
@@ -68,7 +68,8 @@ export function renderDocument(markdown: string, options: RenderOptions = {}): s
     html += `<div class="expanded-entity-card" id="entity-${escapeHtml(anchorId)}">`;
 
     html += `<div class="expanded-entity-title-row">`;
-    html += `<h2 class="expanded-event-title">${escapeHtml(displayName.toUpperCase())}</h2>`;
+    const normalizedDisplayName = decodeHtmlEntities(displayName);
+    html += `<h2 class="expanded-event-title">${escapeHtml(normalizedDisplayName.toUpperCase())}</h2>`;
     if (origin) {
       html += `<span class="expanded-entity-location">${escapeHtml(origin)}</span>`;
     }
