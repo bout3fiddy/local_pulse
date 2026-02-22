@@ -28,28 +28,56 @@ const MASONRY_MIN_SPAN = 1;
 
 const MasonryResizeContext = createContext<Accessor<number> | null>(null);
 
+const MOBILE_BREAKPOINT = 768;
 const DEFAULT_MAX_ROWS_PER_PAGE = 3;
+const MOBILE_PORTRAIT_MAX_ROWS_PER_PAGE = 10;
+const MOBILE_LANDSCAPE_MAX_ROWS_PER_PAGE = 3;
 // Keep these in sync with the `.poster-masonry` media query breakpoints in `apps/frontend/src/styles.css`.
 const POSTER_GRID_BREAKPOINTS = {
-  sm: 640,
+  sm: 0,
   md: 900,
   lg: 1200,
   xl: 1500,
 } as const;
 
-export function getPosterMasonryColumnCount(viewportWidth: number): number {
+export function getPosterMasonryColumnCount(
+  viewportWidth: number,
+  isLandscape = false
+): number {
+  if (isLandscape && viewportWidth < POSTER_GRID_BREAKPOINTS.md) {
+    return 3;
+  }
   if (viewportWidth >= POSTER_GRID_BREAKPOINTS.xl) return 5;
   if (viewportWidth >= POSTER_GRID_BREAKPOINTS.lg) return 4;
   if (viewportWidth >= POSTER_GRID_BREAKPOINTS.md) return 3;
-  if (viewportWidth >= POSTER_GRID_BREAKPOINTS.sm) return 2;
-  return 1;
+  return 2;
+}
+
+function isLandscapeOrientation(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return false;
+  }
+  return window.matchMedia('(orientation: landscape)').matches;
+}
+
+function getPosterGridRowsPerPage(viewportWidth: number, isLandscape: boolean): number {
+  if (!isLandscape && viewportWidth < MOBILE_BREAKPOINT) {
+    return MOBILE_PORTRAIT_MAX_ROWS_PER_PAGE;
+  }
+  if (isLandscape && viewportWidth < POSTER_GRID_BREAKPOINTS.md) {
+    return MOBILE_LANDSCAPE_MAX_ROWS_PER_PAGE;
+  }
+  return DEFAULT_MAX_ROWS_PER_PAGE;
 }
 
 function getPosterGridItemsPerPage(): number {
   if (typeof window === 'undefined') {
-    return DEFAULT_MAX_ROWS_PER_PAGE;
+    return DEFAULT_MAX_ROWS_PER_PAGE * 2;
   }
-  return getPosterMasonryColumnCount(window.innerWidth) * DEFAULT_MAX_ROWS_PER_PAGE;
+  const landscape = isLandscapeOrientation();
+  const columns = getPosterMasonryColumnCount(window.innerWidth, landscape);
+  const rows = getPosterGridRowsPerPage(window.innerWidth, landscape);
+  return columns * rows;
 }
 
 export type PaginationItem = number | 'ellipsis';

@@ -707,7 +707,7 @@
      ------------------------------------------ */
   .poster-masonry {
     display: grid;
-    grid-template-columns: repeat(1, minmax(var(--masonry-column-min), 1fr));
+    grid-template-columns: repeat(2, minmax(var(--masonry-column-min), 1fr));
     column-gap: var(--masonry-gap);
     row-gap: var(--masonry-gap);
     grid-auto-rows: var(--masonry-row-height);
@@ -727,7 +727,7 @@
     align-self: start;
   }
 
-  /* Poster grid pagination (desktop/tablet) */
+  /* Poster grid pagination */
   .poster-grid-pagination {
     @apply mt-10 flex items-center justify-end;
     user-select: none;
@@ -795,9 +795,23 @@
     padding: 0 0.75rem;
   }
 
-  @media (min-width: 640px) {
+  @media (max-width: 767px) {
+    .poster-grid-pagination {
+      @apply mt-6 justify-center;
+    }
+
+    .poster-grid-pagination-bar {
+      @apply w-full max-w-[22rem] justify-between;
+    }
+
+    .poster-grid-pagination-pages {
+      @apply flex-1 justify-center;
+    }
+  }
+
+  @media (max-width: 899px) and (orientation: landscape) {
     .poster-masonry {
-      grid-template-columns: repeat(2, minmax(var(--masonry-column-min), 1fr));
+      grid-template-columns: repeat(3, minmax(var(--masonry-column-min), 1fr));
     }
   }
 

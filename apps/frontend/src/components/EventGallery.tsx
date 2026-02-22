@@ -3,8 +3,6 @@ import type { Component } from 'solid-js';
 import type { EventSummary } from '@/types/event';
 import type { ExpansionOpenOptions } from '@/types/expansion';
 import PosterGrid, { EmptyState, ErrorState } from '@/components/PosterGrid';
-import { PosterCarousel } from '@/components/PosterCarousel';
-import { useMobile } from '@/hooks/useMobile';
 
 interface EventGalleryProps {
   events: EventSummary[];
@@ -27,7 +25,6 @@ interface EventGalleryProps {
  * Handles loading, optional empty states, and overlay loading indicators.
  */
 const EventGallery: Component<EventGalleryProps> = (props) => {
-  const isMobile = useMobile();
   const showEmpty = () =>
     Boolean(props.showEmptyState) && !props.loading && props.events.length === 0;
 
@@ -49,28 +46,14 @@ const EventGallery: Component<EventGalleryProps> = (props) => {
           class={`search-grid-shell ${props.class ?? ''}`}
           classList={{ 'search-grid-shell--animate': props.animate }}
         >
-          <Show
-            when={isMobile()}
-            fallback={(
-              <PosterGrid
-                events={props.events}
-                loading={props.loading}
-                skeletonCount={props.skeletonCount}
-                onEventClick={props.onEventClick}
-                onEventHover={props.onEventHover}
-                activePosterId={props.activePosterId}
-              />
-            )}
-          >
-            <PosterCarousel
-              events={props.events}
-              loading={props.loading}
-              skeletonCount={Math.min(props.skeletonCount ?? 4, 4)}
-              onEventClick={props.onEventClick}
-              onEventHover={props.onEventHover}
-              activePosterId={props.activePosterId}
-            />
-          </Show>
+          <PosterGrid
+            events={props.events}
+            loading={props.loading}
+            skeletonCount={props.skeletonCount}
+            onEventClick={props.onEventClick}
+            onEventHover={props.onEventHover}
+            activePosterId={props.activePosterId}
+          />
           <Show when={props.overlayLoading}>
             <div class="search-grid-overlay" aria-hidden="true">
               <span class="search-grid-overlay-bar" />
