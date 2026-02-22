@@ -629,7 +629,7 @@ function EventExpansion(props: EventExpansionProps) {
               </Show>
             }
           >
-            <div class="mb-4 overflow-x-auto" aria-label="Event actions">
+            <div class="mb-4 event-expansion-actions overflow-x-auto overflow-y-hidden" aria-label="Event actions">
               <div class="flex min-w-max items-center gap-2 pr-1">
                 <LikeButton posterId={props.event.poster_id} />
 

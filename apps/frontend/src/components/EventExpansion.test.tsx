@@ -1,3 +1,5 @@
+/// <reference types="node" />
+import { readFileSync } from 'node:fs';
 import { render, screen, waitFor, fireEvent } from '@solidjs/testing-library';
 import type { JSX } from 'solid-js';
 import { createSignal } from 'solid-js';
@@ -312,6 +314,7 @@ describe('EventExpansion', () => {
     ));
 
     const actionRow = screen.getByLabelText(/event actions/i);
+    expect(actionRow).toHaveClass('event-expansion-actions');
     expect(actionRow).toHaveClass('overflow-x-auto');
 
     const actionTrack = actionRow.firstElementChild as HTMLElement;
@@ -322,6 +325,13 @@ describe('EventExpansion', () => {
 
     expect(ticketsLink).toHaveClass('whitespace-nowrap');
     expect(editButton).toHaveClass('whitespace-nowrap');
+  });
+
+  it('hides action-row scrollbar chrome while preserving horizontal scroll', () => {
+    const css = readFileSync(`${process.cwd()}/src/styles.css`, 'utf8');
+
+    expect(css).toMatch(/\.event-expansion-actions\s*{[\s\S]*scrollbar-width:\s*none;/);
+    expect(css).toMatch(/\.event-expansion-actions::-webkit-scrollbar\s*{[\s\S]*display:\s*none;/);
   });
 
   it('auto-opens editor for draft events once can-edit resolves', async () => {

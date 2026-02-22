@@ -1374,6 +1374,17 @@
     @apply flex flex-col p-8 overflow-y-auto h-full;
   }
 
+  .event-expansion-actions {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    touch-action: pan-x;
+    overscroll-behavior-x: contain;
+  }
+
+  .event-expansion-actions::-webkit-scrollbar {
+    display: none;
+  }
+
   /* Mobile: make entire expansion scrollable (poster + content together) */
   @media (max-width: 767px) {
     .expansion-shell {
