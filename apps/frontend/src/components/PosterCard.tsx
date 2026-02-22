@@ -46,6 +46,10 @@ function getFirstGenre(event: EventSummary): string | null {
   return null;
 }
 
+function getSafeTextLength(value: string | null | undefined): number {
+  return value?.trim().length ?? 0;
+}
+
 function PosterCard(props: PosterCardProps) {
   let articleRef: HTMLElement | undefined;
 
@@ -61,6 +65,15 @@ function PosterCard(props: PosterCardProps) {
     if (!venueName() && !venueCity()) return false;
     if (!venueName()) return true;
     return !titleContainsVenue(props.event.title, venueName() ?? '');
+  });
+  const useRoomyFooter = createMemo(() => {
+    const titleLength = getSafeTextLength(props.event.title);
+    const locationLength = shouldShowLocation()
+      ? getSafeTextLength(venueName()) + getSafeTextLength(venueCity())
+      : 0;
+
+    // Give long titles / detailed locations extra vertical room before overflow scrolling.
+    return titleLength >= 30 || locationLength >= 22;
   });
 
   const handlePrefetch = () => {
@@ -112,7 +125,7 @@ function PosterCard(props: PosterCardProps) {
         showCityBadge={false}
       />
 
-      <div class="poster-card-footer">
+      <div class="poster-card-footer" classList={{ 'poster-card-footer--roomy': useRoomyFooter() }}>
         <div class="poster-card-content">
           <Show when={eventTypeLabel() || genreTag()}>
             <div class="poster-card-tags" aria-label="Event tags">

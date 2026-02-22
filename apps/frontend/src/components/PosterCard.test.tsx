@@ -121,4 +121,18 @@ describe('PosterCard', () => {
     expect(container.querySelector('.poster-card-location')).toBeInTheDocument();
     expect(screen.getByText('TivoliVredenburg')).toBeInTheDocument();
   });
+
+  it('adds roomy footer mode for long titles to reduce early clipping', () => {
+    const longTitleEvent: EventSummary = {
+      ...EVENT,
+      title: 'Walk & Talk at TivoliVredenburg with extra community introductions',
+      venue_name: 'TivoliVredenburg',
+      venue_city: 'Utrecht',
+    };
+
+    const { container } = render(() => <PosterCard event={longTitleEvent} />);
+    const footer = container.querySelector('.poster-card-footer');
+
+    expect(footer).toHaveClass('poster-card-footer--roomy');
+  });
 });
