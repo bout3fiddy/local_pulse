@@ -668,9 +668,19 @@
 
   .poster-card-location {
     @apply font-mono text-xs text-fg-tertiary;
-    white-space: normal;
-    overflow-wrap: anywhere;
+    display: block;
+    white-space: nowrap;
     min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    touch-action: pan-x;
+    overscroll-behavior-x: contain;
+  }
+
+  .poster-card-location::-webkit-scrollbar {
+    display: none;
   }
 
   .poster-card-city {

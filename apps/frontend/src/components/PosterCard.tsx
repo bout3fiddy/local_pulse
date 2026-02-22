@@ -69,12 +69,23 @@ function getSafeTextLength(value: string | null | undefined): number {
   return value?.trim().length ?? 0;
 }
 
+function formatLocationLabel(
+  venueName: string | null | undefined,
+  venueCity: string | null | undefined
+): string | null {
+  const venue = venueName?.trim() || null;
+  const city = venueCity?.trim() || null;
+  if (venue && city) return `${venue}, ${city}`;
+  return venue ?? city;
+}
+
 function PosterCard(props: PosterCardProps) {
   let articleRef: HTMLElement | undefined;
 
   const accentColor = createMemo(() => getEventAccentColor(props.event));
   const venueName = createMemo(() => props.event.venue_name?.trim() || null);
   const venueCity = createMemo(() => props.event.venue_city?.trim() || null);
+  const locationLabel = createMemo(() => formatLocationLabel(venueName(), venueCity()));
   const displayTitle = createMemo(() => {
     const stripped = stripTrailingVenueFromTitle(props.event.title, venueName());
     return stripped || props.event.title.trim();
@@ -84,12 +95,10 @@ function PosterCard(props: PosterCardProps) {
   const eventTypeLabel = createMemo(() => formatEventType(props.event.event_type));
   const genreTag = createMemo(() => getFirstGenre(props.event));
   const priceDisplay = createMemo(() => formatPriceSummary(props.event.pricing));
-  const shouldShowLocation = createMemo(() => !!(venueName() || venueCity()));
+  const shouldShowLocation = createMemo(() => !!locationLabel());
   const useRoomyFooter = createMemo(() => {
     const titleLength = getSafeTextLength(displayTitle());
-    const locationLength = shouldShowLocation()
-      ? getSafeTextLength(venueName()) + getSafeTextLength(venueCity())
-      : 0;
+    const locationLength = shouldShowLocation() ? getSafeTextLength(locationLabel()) : 0;
 
     // Give long titles / detailed locations extra vertical room before overflow scrolling.
     return titleLength >= 24 || locationLength >= 20;
@@ -171,7 +180,7 @@ function PosterCard(props: PosterCardProps) {
             </a>
           </h3>
           <Show when={shouldShowLocation()}>
-            <p class="poster-card-location">
+            <p class="poster-card-location" title={locationLabel() ?? undefined}>
               <Show when={venueName()}>
                 <span>{venueName()}</span>
                 <Show when={venueCity()}>, </Show>

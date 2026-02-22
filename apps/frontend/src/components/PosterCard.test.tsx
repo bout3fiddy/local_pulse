@@ -124,6 +124,22 @@ describe('PosterCard', () => {
     expect(screen.getByText('TivoliVredenburg')).toBeInTheDocument();
   });
 
+  it('renders venue and city on a single location lane with full tooltip text', () => {
+    const eventWithLocation: EventSummary = {
+      ...EVENT,
+      title: 'Radio Winter',
+      venue_name: 'NAR',
+      venue_city: 'Utrecht',
+    };
+
+    const { container } = render(() => <PosterCard event={eventWithLocation} />);
+    const location = container.querySelector('.poster-card-location');
+
+    expect(location).toBeInTheDocument();
+    expect(location).toHaveAttribute('title', 'NAR, Utrecht');
+    expect(location).toHaveTextContent('NAR, Utrecht');
+  });
+
   it('does not strip title when trailing segment does not match venue', () => {
     const eventWithNonVenueAtSegment: EventSummary = {
       ...EVENT,
