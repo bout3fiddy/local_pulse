@@ -1,7 +1,7 @@
 import { For, createMemo, createSignal, createEffect, onMount } from 'solid-js';
 
 const MAX_VISIBLE_DOTS = 7;
-const WINDOW_SIZE = 5;
+const CORE_WINDOW_SIZE = 3;
 const ACTIVE_DOT_WIDTH = 24;
 const PROGRESS_EPSILON = 0.02;
 
@@ -24,8 +24,8 @@ interface IndicatorPosition {
 }
 
 /**
- * Calculates which dots to show and their sizes for a sliding window effect.
- * When there are many items, shows a subset of dots that "slides" with the active position.
+ * Calculates a fixed-size set of dots with edge hints.
+ * For long carousels this keeps the row centered and visually bounded.
  */
 export function calculateVisibleDots(total: number, active: number): DotInfo[] {
   if (total <= MAX_VISIBLE_DOTS) {
@@ -35,24 +35,17 @@ export function calculateVisibleDots(total: number, active: number): DotInfo[] {
     }));
   }
 
-  const halfWindow = Math.floor(WINDOW_SIZE / 2);
-  let start = Math.max(0, active - halfWindow);
-  let end = Math.min(total - 1, active + halfWindow);
-
-  if (active < halfWindow) {
-    end = WINDOW_SIZE - 1;
-  } else if (active > total - 1 - halfWindow) {
-    start = total - WINDOW_SIZE;
-  }
+  const clampedActive = Math.max(0, Math.min(active, total - 1));
+  const halfWindow = Math.floor(CORE_WINDOW_SIZE / 2);
+  const maxStart = total - CORE_WINDOW_SIZE;
+  const start = Math.max(0, Math.min(clampedActive - halfWindow, maxStart));
+  const end = start + CORE_WINDOW_SIZE - 1;
 
   const dots: DotInfo[] = [];
 
   if (start > 0) {
     dots.push({ index: 0, scale: 'small' });
     if (start > 1) {
-      for (let i = 1; i < start - 1; i++) {
-        dots.push({ index: i, scale: 'small' });
-      }
       dots.push({ index: start - 1, scale: 'medium' });
     }
   }
@@ -62,13 +55,10 @@ export function calculateVisibleDots(total: number, active: number): DotInfo[] {
   }
 
   if (end < total - 1) {
-    // Add medium transition dot adjacent to window
-    dots.push({ index: end + 1, scale: 'medium' });
-
-    // Add all remaining indices as small dots (ensures no indices are skipped)
-    for (let i = end + 2; i < total; i++) {
-      dots.push({ index: i, scale: 'small' });
+    if (end < total - 2) {
+      dots.push({ index: end + 1, scale: 'medium' });
     }
+    dots.push({ index: total - 1, scale: 'small' });
   }
 
   return dots;

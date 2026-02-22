@@ -646,6 +646,7 @@ function Landing() {
       <UploadModal
         open={publishFlow.showUploadModal()}
         onOpenChange={publishFlow.setShowUploadModal}
+        onRequestReviewDraft={publishFlow.openUploadModalForDraft}
         initialDraftId={publishFlow.initialDraftId()}
       />
     </div>

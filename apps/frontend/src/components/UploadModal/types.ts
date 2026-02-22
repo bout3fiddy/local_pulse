@@ -20,6 +20,7 @@ export interface UploadMediaItem {
 export interface UploadModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onRequestReviewDraft?: (draftId: string) => void;
   initialDraftId?: string | null;
 }
 

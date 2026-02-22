@@ -4,6 +4,7 @@ import { useAuth, getAccessToken } from '@/stores/auth';
 import { showError, showSuccess, showInfo } from '@/stores/toast';
 import type { Draft } from '@/lib/api/drafts';
 import {
+  fetchDrafts,
   deleteDraft,
   getDraftImageUrl,
   createDraft,
@@ -213,6 +214,10 @@ function buildDraftState(draft: Draft, media: UploadMediaItem[]): UploadState {
     draftError: draft.error_message ?? null,
     draftMetadata: draft.metadata ?? null,
   };
+}
+
+function findNextReviewDraftId(drafts: Draft[], excludedDraftId: string): string | null {
+  return drafts.find((draft) => draft.id !== excludedDraftId && draft.status === 'ready')?.id ?? null;
 }
 
 function useUploadPreviewState() {
@@ -690,6 +695,8 @@ interface UploadDraftActionsOptions {
   refetchPublishedPosters: () => void;
   resetState: () => void;
   triggerFilePicker: () => void;
+  setPostPublishReviewDraftId: Setter<string | null>;
+  setPostPublishLookupFailed: Setter<boolean>;
   startBackgroundUpload: (
     draftId: string,
     token: string,
@@ -894,15 +901,26 @@ function useUploadDraftActions(options: UploadDraftActionsOptions) {
       return;
     }
 
+    let nextReviewDraftId: string | null = null;
     try {
       await deleteDraft(draftId);
     } catch {
       // Draft deletion is best effort; refetch below will reconcile.
     }
 
+    try {
+      const remainingDrafts = await fetchDrafts();
+      nextReviewDraftId = findNextReviewDraftId(remainingDrafts, draftId);
+      options.setPostPublishLookupFailed(false);
+    } catch {
+      options.setPostPublishLookupFailed(true);
+      showError('Unable to load remaining drafts. Returning to home.');
+    }
+
     handleDraftRemoved(draftId);
     options.refetchPublishedPosters();
     options.setPreviewDraftId(null);
+    options.setPostPublishReviewDraftId(nextReviewDraftId);
   };
 
   const handleViewPoster = () => {
@@ -943,6 +961,8 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
   const [draftsExpanded, setDraftsExpanded] = createSignal(true);
   const [publishedExpanded, setPublishedExpanded] = createSignal(false);
   const [initialSelectionHandled, setInitialSelectionHandled] = createSignal(false);
+  const [postPublishReviewDraftId, setPostPublishReviewDraftId] = createSignal<string | null>(null);
+  const [postPublishLookupFailed, setPostPublishLookupFailed] = createSignal(false);
   let modalCloseHashHandled = false;
   let modalHasOpened = props.open;
 
@@ -988,6 +1008,8 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
       setSelectedDraftId(null);
       setSidebarCollapsed(false);
       setLastPublishedPosterId(null);
+      setPostPublishReviewDraftId(null);
+      setPostPublishLookupFailed(false);
       resetOptimisticDeletedPosters();
       if (!options?.skipPreviewReset) {
         resetPreview();
@@ -1114,6 +1136,8 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
     refetchPublishedPosters,
     resetState,
     triggerFilePicker,
+    setPostPublishReviewDraftId,
+    setPostPublishLookupFailed,
     startBackgroundUpload: processActions.startBackgroundUpload,
   });
 
@@ -1138,7 +1162,18 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
       closePreview();
       return;
     }
-    resetPreview();
+    const nextDraftId = postPublishReviewDraftId();
+    const shouldReopenReview = !!nextDraftId && !postPublishLookupFailed() && !!props.onRequestReviewDraft;
+
+    batch(() => {
+      setPostPublishReviewDraftId(null);
+      setPostPublishLookupFailed(false);
+      resetPreview();
+    });
+
+    if (shouldReopenReview && nextDraftId) {
+      props.onRequestReviewDraft?.(nextDraftId);
+    }
   };
 
   createEffect(() => {

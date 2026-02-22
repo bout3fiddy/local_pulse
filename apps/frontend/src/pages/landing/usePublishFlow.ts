@@ -5,6 +5,7 @@ interface PublishFlowState {
   showLoginModal: () => boolean;
   showUploadModal: () => boolean;
   setShowUploadModal: (open: boolean) => void;
+  openUploadModalForDraft: (draftId: string | null) => void;
   handlePublishClick: () => void;
   handleLoginModalChange: (open: boolean) => void;
   initialDraftId: () => string | null;
@@ -12,14 +13,27 @@ interface PublishFlowState {
 
 export function usePublishFlow(user: () => { id: string } | null): PublishFlowState {
   const [showLoginModal, setShowLoginModal] = createSignal(false);
-  const [showUploadModal, setShowUploadModal] = createSignal(false);
+  const [showUploadModal, setUploadModalVisible] = createSignal(false);
   const [initialDraftId, setInitialDraftId] = createSignal<string | null>(null);
   const [pendingDeepLink, setPendingDeepLink] = createSignal(false);
   let deepLinkHandled = false;
 
+  const setShowUploadModal = (open: boolean) => {
+    setUploadModalVisible(open);
+    if (!open) {
+      setInitialDraftId(null);
+    }
+  };
+
+  const openUploadModalForDraft = (draftId: string | null) => {
+    setInitialDraftId(draftId);
+    setUploadModalVisible(true);
+  };
+
   const handlePublishClick = () => {
     if (user()) {
-      setShowUploadModal(true);
+      setInitialDraftId(null);
+      setUploadModalVisible(true);
     } else {
       setAuthIntent('upload');
       setShowLoginModal(true);
@@ -37,7 +51,8 @@ export function usePublishFlow(user: () => { id: string } | null): PublishFlowSt
     if (!user()) return;
     const intent = consumeAuthIntent();
     if (intent === 'upload') {
-      setShowUploadModal(true);
+      setInitialDraftId(null);
+      setUploadModalVisible(true);
     }
   });
 
@@ -61,7 +76,7 @@ export function usePublishFlow(user: () => { id: string } | null): PublishFlowSt
   createEffect(() => {
     if (!pendingDeepLink()) return;
     if (user()) {
-      setShowUploadModal(true);
+      setUploadModalVisible(true);
     } else {
       setAuthIntent('upload');
       setShowLoginModal(true);
@@ -72,6 +87,7 @@ export function usePublishFlow(user: () => { id: string } | null): PublishFlowSt
     showLoginModal,
     showUploadModal,
     setShowUploadModal,
+    openUploadModalForDraft,
     handlePublishClick,
     handleLoginModalChange,
     initialDraftId,

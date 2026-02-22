@@ -1048,6 +1048,222 @@ describe('useUploadModalState', () => {
     });
   });
 
+  it('reopens upload review flow when another ready draft remains after publish', async () => {
+    const readyDraft = buildDraft({
+      id: 'draft-ready',
+      image_storage_path: 'img/path',
+      location_hint: 'Venue',
+      status: 'ready',
+      metadata: { poster_id: 'poster-123', poster_url: '/poster.jpg', event_title: 'Title' },
+    });
+    const nextReadyDraft = buildDraft({
+      id: 'draft-next',
+      status: 'ready',
+    });
+
+    fetchDraftsMock.mockResolvedValueOnce([]).mockResolvedValueOnce([readyDraft, nextReadyDraft]);
+    fetchEventDetailCachedMock.mockResolvedValue(
+      buildEventDetail({
+        poster: { poster_id: 'poster-123', compiled_pulse_script: 'script' },
+        event: { title: 'Title' },
+        poster_url: 'https://example.com/poster.jpg',
+        poster_media: [],
+      })
+    );
+    createEventSummaryFromDetailMock.mockReturnValue({
+      poster_id: 'poster-123',
+      title: 'Title',
+      poster_url: '/poster.jpg',
+      poster_media: [],
+      published: false,
+      schedule: null,
+      event_datetime: null,
+      event_datetimes: null,
+      location: null,
+      venue_name: null,
+      venue_city: null,
+      venue_maps_url: null,
+      performers: null,
+      pricing: null,
+      overall_theme: null,
+      atmosphere: null,
+      atmosphere_tags: null,
+      event_type: null,
+      is_recurring: false,
+      recurrence_pattern: null,
+      is_multi_day: false,
+      is_series_instance: false,
+      series_name: null,
+      is_rejected: false,
+      rejection_reason: null,
+      rejection_details: null,
+    });
+
+    await createRoot(async (dispose) => {
+      const [open, setOpen] = createSignal(true);
+      const onRequestReviewDraft = vi.fn();
+      const state = useUploadModalState({
+        get open() {
+          return open();
+        },
+        onOpenChange: (value: boolean) => setOpen(value),
+        onRequestReviewDraft,
+      });
+
+      await state.handleSelectDraft(readyDraft);
+      await state.handlePublishSuccess('poster-123');
+
+      state.handlePreviewClose();
+
+      expect(onRequestReviewDraft).toHaveBeenCalledWith('draft-next');
+      expect(state.previewEvent()).toBeNull();
+      dispose();
+    });
+  });
+
+  it('falls back to home when no ready drafts remain after publish', async () => {
+    const readyDraft = buildDraft({
+      id: 'draft-ready',
+      image_storage_path: 'img/path',
+      location_hint: 'Venue',
+      status: 'ready',
+      metadata: { poster_id: 'poster-123', poster_url: '/poster.jpg', event_title: 'Title' },
+    });
+    const nonReviewableDraft = buildDraft({
+      id: 'draft-processing',
+      status: 'processing',
+    });
+
+    fetchDraftsMock.mockResolvedValueOnce([]).mockResolvedValueOnce([nonReviewableDraft]);
+    fetchEventDetailCachedMock.mockResolvedValue(
+      buildEventDetail({
+        poster: { poster_id: 'poster-123', compiled_pulse_script: 'script' },
+        event: { title: 'Title' },
+        poster_url: 'https://example.com/poster.jpg',
+        poster_media: [],
+      })
+    );
+    createEventSummaryFromDetailMock.mockReturnValue({
+      poster_id: 'poster-123',
+      title: 'Title',
+      poster_url: '/poster.jpg',
+      poster_media: [],
+      published: false,
+      schedule: null,
+      event_datetime: null,
+      event_datetimes: null,
+      location: null,
+      venue_name: null,
+      venue_city: null,
+      venue_maps_url: null,
+      performers: null,
+      pricing: null,
+      overall_theme: null,
+      atmosphere: null,
+      atmosphere_tags: null,
+      event_type: null,
+      is_recurring: false,
+      recurrence_pattern: null,
+      is_multi_day: false,
+      is_series_instance: false,
+      series_name: null,
+      is_rejected: false,
+      rejection_reason: null,
+      rejection_details: null,
+    });
+
+    await createRoot(async (dispose) => {
+      const [open, setOpen] = createSignal(true);
+      const onRequestReviewDraft = vi.fn();
+      const state = useUploadModalState({
+        get open() {
+          return open();
+        },
+        onOpenChange: (value: boolean) => setOpen(value),
+        onRequestReviewDraft,
+      });
+
+      await state.handleSelectDraft(readyDraft);
+      await state.handlePublishSuccess('poster-123');
+
+      state.handlePreviewClose();
+
+      expect(onRequestReviewDraft).not.toHaveBeenCalled();
+      expect(state.previewEvent()).toBeNull();
+      dispose();
+    });
+  });
+
+  it('falls back to home and reports error when remaining draft lookup fails', async () => {
+    const readyDraft = buildDraft({
+      id: 'draft-ready',
+      image_storage_path: 'img/path',
+      location_hint: 'Venue',
+      status: 'ready',
+      metadata: { poster_id: 'poster-123', poster_url: '/poster.jpg', event_title: 'Title' },
+    });
+
+    fetchDraftsMock
+      .mockResolvedValueOnce([])
+      .mockRejectedValueOnce(new Error('draft fetch failed'));
+    fetchEventDetailCachedMock.mockResolvedValue(
+      buildEventDetail({
+        poster: { poster_id: 'poster-123', compiled_pulse_script: 'script' },
+        event: { title: 'Title' },
+        poster_url: 'https://example.com/poster.jpg',
+        poster_media: [],
+      })
+    );
+    createEventSummaryFromDetailMock.mockReturnValue({
+      poster_id: 'poster-123',
+      title: 'Title',
+      poster_url: '/poster.jpg',
+      poster_media: [],
+      published: false,
+      schedule: null,
+      event_datetime: null,
+      event_datetimes: null,
+      location: null,
+      venue_name: null,
+      venue_city: null,
+      venue_maps_url: null,
+      performers: null,
+      pricing: null,
+      overall_theme: null,
+      atmosphere: null,
+      atmosphere_tags: null,
+      event_type: null,
+      is_recurring: false,
+      recurrence_pattern: null,
+      is_multi_day: false,
+      is_series_instance: false,
+      series_name: null,
+      is_rejected: false,
+      rejection_reason: null,
+      rejection_details: null,
+    });
+
+    await createRoot(async (dispose) => {
+      const [open, setOpen] = createSignal(true);
+      const onRequestReviewDraft = vi.fn();
+      const state = useUploadModalState({
+        get open() {
+          return open();
+        },
+        onOpenChange: (value: boolean) => setOpen(value),
+        onRequestReviewDraft,
+      });
+
+      await state.handleSelectDraft(readyDraft);
+      await state.handlePublishSuccess('poster-123');
+      state.handlePreviewClose();
+
+      expect(onRequestReviewDraft).not.toHaveBeenCalled();
+      expect(showErrorMock).toHaveBeenCalledWith('Unable to load remaining drafts. Returning to home.');
+      dispose();
+    });
+  });
+
   it('sets preview event when viewing a poster', () => {
     createRoot((dispose) => {
       const state = useUploadModalState({ open: true, onOpenChange: vi.fn() });
