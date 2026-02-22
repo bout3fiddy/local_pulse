@@ -31,8 +31,8 @@ function SearchResultsSearchBar(props: SearchResultsSearchBarProps): JSX.Element
           onSubmit={props.onSubmit}
           onEscape={props.onCancel}
           submitDisabled={props.submitDisabled}
-          autoFocus={props.autoFocus !== false}
-          selectOnFocus={props.autoFocus !== false}
+          autoFocus={props.autoFocus === true}
+          selectOnFocus={false}
         />
         <div class="search-results-search-actions">
           <button

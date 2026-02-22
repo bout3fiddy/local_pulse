@@ -231,4 +231,11 @@
       transform: translateY(0);
     }
   }
+
+  @media (max-width: 640px) {
+    /* Prevent iOS focus zoom/viewport drift on search fields. */
+    .search-results-search-input {
+      font-size: 16px;
+    }
+  }
 }

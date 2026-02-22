@@ -175,5 +175,10 @@
     .search-modal-input-row {
       gap: 0.5rem;
     }
+
+    /* Prevent iOS focus zoom/viewport drift on search fields. */
+    .search-modal-input {
+      font-size: 16px;
+    }
   }
 }

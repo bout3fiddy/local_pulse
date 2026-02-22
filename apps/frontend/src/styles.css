@@ -2863,6 +2863,11 @@
       width: 100%;
     }
 
+    /* Prevent iOS focus zoom/viewport drift on search fields. */
+    .hero-search-input {
+      font-size: 16px;
+    }
+
     .hero-btn-explore,
     .hero-btn-publish {
       width: 100%;

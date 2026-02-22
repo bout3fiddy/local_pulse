@@ -100,7 +100,7 @@ const LandingEventsSection: Component<LandingEventsSectionProps> = (props) => {
                 onSubmit={props.onSearchSubmit!}
                 onCancel={props.onClearSearch!}
                 submitDisabled={props.searchSubmitDisabled ?? false}
-                autoFocus={true}
+                autoFocus={false}
               />
             </Show>
             <Show
