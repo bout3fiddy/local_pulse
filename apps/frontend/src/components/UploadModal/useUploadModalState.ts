@@ -986,6 +986,7 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
       setUploadReturnStep(null);
       setViewMode('empty');
       setSelectedDraftId(null);
+      setSidebarCollapsed(false);
       setLastPublishedPosterId(null);
       resetOptimisticDeletedPosters();
       if (!options?.skipPreviewReset) {
@@ -1176,6 +1177,9 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
 
   const showSidebar = createMemo(() => {
     if (isMobile()) {
+      if (viewMode() === 'empty') {
+        return true;
+      }
       return !sidebarCollapsed();
     }
     return true;

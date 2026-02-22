@@ -81,11 +81,30 @@ vi.mock('@/lib/telemetry', () => ({
 vi.mock('@/components/ui', () => ({
   DateBadge: () => <div data-testid="date-badge" />,
   Spinner: () => <div data-testid="spinner" />,
-  Button: (props: { children?: JSX.Element; onClick?: () => void }) => (
-    <button type="button" onClick={props.onClick}>
-      {props.children}
-    </button>
-  ),
+  Button: (props: {
+    as?: 'button' | 'a';
+    children?: JSX.Element;
+    class?: string;
+    href?: string;
+    onClick?: () => void;
+    rel?: string;
+    target?: string;
+  }) =>
+    props.as === 'a' ? (
+      <a
+        href={props.href}
+        class={props.class}
+        onClick={props.onClick}
+        target={props.target}
+        rel={props.rel}
+      >
+        {props.children}
+      </a>
+    ) : (
+      <button type="button" class={props.class} onClick={props.onClick}>
+        {props.children}
+      </button>
+    ),
   ModalShell: (props: {
     children?: JSX.Element;
     contentProps?: { ref?: (el: HTMLDivElement) => void };
@@ -279,6 +298,30 @@ describe('EventExpansion', () => {
     await waitFor(() => {
       expect(screen.getByTestId('pulse-editor')).toBeInTheDocument();
     });
+  });
+
+  it('keeps action buttons reachable in a horizontal scroll row on compact screens', async () => {
+    checkCanEditMock.mockResolvedValue({ can_edit: true, reason: '' });
+
+    const event = buildEventSummary('poster-1', 'Event One');
+    const detail = buildDetail(event);
+    detail.poster.ticketing_url = 'https://tickets.example.com/event-one';
+
+    render(() => (
+      <EventExpansion event={event} detail={detail} onClose={() => {}} />
+    ));
+
+    const actionRow = screen.getByLabelText(/event actions/i);
+    expect(actionRow).toHaveClass('overflow-x-auto');
+
+    const actionTrack = actionRow.firstElementChild as HTMLElement;
+    expect(actionTrack).toHaveClass('min-w-max');
+
+    const ticketsLink = await screen.findByRole('link', { name: /get tickets/i });
+    const editButton = await screen.findByRole('button', { name: /edit/i });
+
+    expect(ticketsLink).toHaveClass('whitespace-nowrap');
+    expect(editButton).toHaveClass('whitespace-nowrap');
   });
 
   it('auto-opens editor for draft events once can-edit resolves', async () => {

@@ -629,11 +629,16 @@ function EventExpansion(props: EventExpansionProps) {
               </Show>
             }
           >
-            <div class="flex items-center justify-between mb-4">
-              <div class="flex items-center gap-2">
+            <div class="mb-4 overflow-x-auto" aria-label="Event actions">
+              <div class="flex min-w-max items-center gap-2 pr-1">
                 <LikeButton posterId={props.event.poster_id} />
 
-                <Button variant="ghost" size="sm" onClick={handleShare}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleShare}
+                  class="shrink-0 whitespace-nowrap"
+                >
                   <svg
                     xmlns="http://www.w3.org/2000/svg"
                     fill="none"
@@ -659,6 +664,7 @@ function EventExpansion(props: EventExpansionProps) {
                     rel="noopener noreferrer"
                     variant="action"
                     size="sm"
+                    class="shrink-0 whitespace-nowrap"
                   >
                     <svg
                       xmlns="http://www.w3.org/2000/svg"
@@ -679,7 +685,12 @@ function EventExpansion(props: EventExpansionProps) {
                 </Show>
 
                 <Show when={canEdit()}>
-                  <Button variant="warning" size="sm" onClick={() => setShowEditor(true)}>
+                  <Button
+                    variant="warning"
+                    size="sm"
+                    onClick={() => setShowEditor(true)}
+                    class="shrink-0 whitespace-nowrap"
+                  >
                     <svg
                       xmlns="http://www.w3.org/2000/svg"
                       fill="none"

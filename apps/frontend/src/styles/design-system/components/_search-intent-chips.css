@@ -24,10 +24,19 @@
     --event-filter-indicator-motion-easing: var(--ease-spring);
     --event-filter-active-fallback-bg: var(--color-action-primary);
     --event-filter-active-fallback-fg: white;
+    position: relative;
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     gap: 0.5rem;
     align-items: center;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .search-intent-chips::-webkit-scrollbar {
+    display: none;
   }
 
   .search-intent-divider {
@@ -47,11 +56,16 @@
     --event-filter-active-border: transparent;
     --event-filter-active-bg: transparent;
     --event-filter-active-fg: white;
+    flex: 0 0 auto;
     min-width: 0;
     padding: 0 0.9rem;
     font-size: 0.72rem;
     text-transform: uppercase;
     letter-spacing: 0.06em;
+  }
+
+  .search-intent-chips .event-filter-indicator {
+    height: var(--event-filter-chip-height);
   }
 
   .search-intent-chip--active {

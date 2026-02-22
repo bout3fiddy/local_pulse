@@ -11,7 +11,7 @@ export interface DateBadgeData {
 }
 
 function parseIsoDateParts(isoString: string): { year: number; month: number; day: number } | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(isoString);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoString);
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -27,7 +27,18 @@ function toUtcDateForDisplay(isoString: string): Date {
   if (parts) {
     return new Date(Date.UTC(parts.year, parts.month - 1, parts.day));
   }
-  return new Date(isoString);
+
+  const parsed = new Date(isoString);
+  if (!Number.isNaN(parsed.getTime())) return parsed;
+
+  const fallbackParts = /^(\d{4})-(\d{2})-(\d{2})/.exec(isoString);
+  if (fallbackParts) {
+    return new Date(
+      Date.UTC(Number(fallbackParts[1]), Number(fallbackParts[2]) - 1, Number(fallbackParts[3]))
+    );
+  }
+
+  return parsed;
 }
 
 export function formatSingleDate(isoString: string): FormattedDate {

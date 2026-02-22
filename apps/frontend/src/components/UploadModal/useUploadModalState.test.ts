@@ -38,6 +38,7 @@ const clearEventListCacheMock = vi.fn();
 let authValue = true;
 let userValue: { id: string; email: string } | null = { id: 'user-1', email: 'user@example.com' };
 let tokenValue: string | null = 'token-123';
+let isMobileValue = false;
 
 const baseDraft: Draft = {
   id: 'draft-1',
@@ -172,7 +173,7 @@ vi.mock('@/lib/cache/optimisticActions', () => ({
 }));
 
 vi.mock('@/hooks/useMobile', () => ({
-  useMobile: () => () => false,
+  useMobile: () => () => isMobileValue,
 }));
 
 vi.mock('@/utils/objectUrl', () => ({
@@ -307,6 +308,7 @@ describe('useUploadModalState', () => {
     authValue = true;
     tokenValue = 'token-123';
     userValue = { id: 'user-1', email: 'user@example.com' };
+    isMobileValue = false;
   });
 
   it('keeps upload step on file selection and advances on next', () => {
@@ -357,6 +359,39 @@ describe('useUploadModalState', () => {
       expect(state.step()).toBe('upload');
       expect(state.viewMode()).toBe('empty');
       expect(onOpenChange).toHaveBeenCalledWith(false);
+
+      dispose();
+    });
+  });
+
+  it('resets collapsed mobile sidebar on close and keeps sidebar visible on reopen', async () => {
+    isMobileValue = true;
+
+    await createRoot(async (dispose) => {
+      const [open, setOpen] = createSignal(true);
+      const state = useUploadModalState({
+        get open() {
+          return open();
+        },
+        onOpenChange: (nextOpen: boolean) => setOpen(nextOpen),
+      });
+
+      state.handleNewUpload();
+      expect(state.sidebarCollapsed()).toBe(true);
+
+      state.handleOpenChange(false);
+      await Promise.resolve();
+
+      setOpen(true);
+      await Promise.resolve();
+
+      expect(state.sidebarCollapsed()).toBe(false);
+      expect(state.showSidebar()).toBe(true);
+      expect(state.showContent()).toBe(false);
+
+      state.setSidebarCollapsed(true);
+      expect(state.showSidebar()).toBe(true);
+      expect(state.showContent()).toBe(false);
 
       dispose();
     });

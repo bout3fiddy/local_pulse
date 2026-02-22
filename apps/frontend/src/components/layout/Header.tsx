@@ -1,4 +1,4 @@
-import { A } from '@solidjs/router';
+import { A, useNavigate } from '@solidjs/router';
 import { batch, createSignal, Show, createMemo } from 'solid-js';
 import { useAuth, signOut } from '@/stores/auth';
 import AuthModal from '@/components/AuthModal';
@@ -18,7 +18,10 @@ interface HeaderProps {
   readyDrafts?: ReadyDraftsResult;
 }
 
+const PUBLISH_FALLBACK_URL = '/?upload=1';
+
 function Header(props: HeaderProps) {
+  const navigate = useNavigate();
   const { user, profile, loading, initialized, isAuthenticated } = useAuth();
   const [showAuthModal, setShowAuthModal] = createSignal(false);
   const [showPublishAuthModal, setShowPublishAuthModal] = createSignal(false);
@@ -56,8 +59,14 @@ function Header(props: HeaderProps) {
 
   const handlePublishClick = () => {
     if (user()) {
-      props.onPublish?.();
-    } else if (isMobile()) {
+      if (props.onPublish) {
+        props.onPublish();
+        return;
+      }
+      void navigate(PUBLISH_FALLBACK_URL);
+      return;
+    }
+    if (isMobile()) {
       batch(() => {
         setAuthIntent('upload');
         setShowPublishAuthModal(true);

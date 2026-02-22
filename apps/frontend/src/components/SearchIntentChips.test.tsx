@@ -1,3 +1,5 @@
+/// <reference types="node" />
+import { readFileSync } from 'node:fs';
 import { fireEvent, render, screen } from '@solidjs/testing-library';
 import { describe, expect, it, vi } from 'vitest';
 import SearchIntentChips from './SearchIntentChips';
@@ -65,5 +67,16 @@ describe('SearchIntentChips', () => {
     expect(screen.getByRole('button', { name: /amsterdam/i })).toHaveClass(
       'event-filter-tab--active'
     );
+  });
+
+  it('keeps quick-filter indicator anchored to a contained horizontal track', () => {
+    const css = readFileSync(
+      `${process.cwd()}/src/styles/design-system/components/_search-intent-chips.css`,
+      'utf8'
+    );
+
+    expect(css).toMatch(/\.search-intent-chips\s*{[\s\S]*position:\s*relative;/);
+    expect(css).toMatch(/\.search-intent-chips\s*{[\s\S]*flex-wrap:\s*nowrap;/);
+    expect(css).toMatch(/\.search-intent-chips\s*{[\s\S]*overflow-x:\s*auto;/);
   });
 });

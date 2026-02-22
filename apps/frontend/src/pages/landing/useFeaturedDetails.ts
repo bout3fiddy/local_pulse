@@ -1,7 +1,9 @@
-import { createEffect, createMemo, createResource, createSignal } from 'solid-js';
+import { createEffect, createMemo, createResource, createSignal, onCleanup } from 'solid-js';
 import { fetchEventDetailsBatchCached } from '@/lib/cache/eventDetails';
 import type { EventDetail, EventSummary } from '@/types/event';
 import { filterUpcomingEvents, pickRandomEvents, sortEventsByDate } from '@/utils/event';
+
+const FEATURED_CLOCK_TICK_MS = 60 * 1000;
 
 export interface FeaturedDetailsState {
   featuredEvents: () => EventSummary[];
@@ -14,10 +16,22 @@ export function useFeaturedDetails(
 ): FeaturedDetailsState {
   const [featuredEvents, setFeaturedEvents] = createSignal<EventSummary[]>([]);
   const [featuredDetails, setFeaturedDetails] = createSignal<Record<string, EventDetail> | null>(null);
+  const [referenceNow, setReferenceNow] = createSignal(new Date());
 
-  const candidateEvents = createMemo(() =>
-    sortEventsByDate(filterUpcomingEvents(events()))
-  );
+  createEffect(() => {
+    const timerId = setInterval(() => {
+      setReferenceNow(new Date());
+    }, FEATURED_CLOCK_TICK_MS);
+
+    onCleanup(() => {
+      clearInterval(timerId);
+    });
+  });
+
+  const candidateEvents = createMemo(() => {
+    const now = referenceNow();
+    return sortEventsByDate(filterUpcomingEvents(events(), now));
+  });
 
   const featuredPosterIds = createMemo(() => featuredEvents().map((event) => event.poster_id));
 

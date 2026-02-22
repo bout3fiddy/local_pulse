@@ -5,6 +5,7 @@ const UNTITLED_EVENT_TITLE = 'Untitled';
 const EMPTY_POSTER_URL = '';
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const HTML_ENTITY_PATTERN = /&[a-zA-Z0-9#]+;/;
+const MS_IN_DAY = 24 * 60 * 60 * 1000;
 let htmlParser: DOMParser | null = null;
 
 const DEFAULT_EVENT_SUMMARY_FIELDS = {
@@ -183,61 +184,101 @@ export function getAccentColor(eventType: string | null): string {
   return ACCENT_PALETTE[index];
 }
 
-function parseLocalDate(value: string): Date | null {
+interface EventDatePoint {
+  isDateOnly: boolean;
+  startMs: number;
+  endExclusiveMs: number;
+}
+
+function parseDateOnlyToUtcMs(value: string): number | null {
+  const [year, month, day] = value.split('-').map((part) => Number(part));
+  if (!Number.isFinite(year) || !Number.isFinite(month) || !Number.isFinite(day)) return null;
+
+  const utcMs = Date.UTC(year, month - 1, day);
+  const parsed = new Date(utcMs);
+  if (
+    parsed.getUTCFullYear() !== year ||
+    parsed.getUTCMonth() !== month - 1 ||
+    parsed.getUTCDate() !== day
+  ) {
+    return null;
+  }
+
+  return utcMs;
+}
+
+function parseEventDatePoint(value: string): EventDatePoint | null {
   if (!value) return null;
 
   if (DATE_ONLY_PATTERN.test(value)) {
-    const [year, month, day] = value.split('-').map((part) => Number(part));
-    return new Date(year, month - 1, day);
+    const startMs = parseDateOnlyToUtcMs(value);
+    if (startMs === null) return null;
+    return {
+      isDateOnly: true,
+      startMs,
+      endExclusiveMs: startMs + MS_IN_DAY,
+    };
   }
 
   const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return null;
-  return new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
+  const startMs = parsed.getTime();
+  if (Number.isNaN(startMs)) return null;
+  return {
+    isDateOnly: false,
+    startMs,
+    endExclusiveMs: startMs,
+  };
 }
 
-function collectEventDates(event: EventSummary): Date[] {
-  const dates: Date[] = [];
+function collectEventDatePoints(event: EventSummary): EventDatePoint[] {
+  const dates: EventDatePoint[] = [];
   if (event.event_datetime) {
-    const parsed = parseLocalDate(event.event_datetime);
+    const parsed = parseEventDatePoint(event.event_datetime);
     if (parsed) dates.push(parsed);
   }
   if (event.event_datetimes) {
     event.event_datetimes.forEach((date) => {
-      const parsed = parseLocalDate(date);
+      const parsed = parseEventDatePoint(date);
       if (parsed) dates.push(parsed);
     });
   }
   return dates;
 }
 
-function getReferenceDay(referenceDate: Date): Date {
-  return new Date(
-    referenceDate.getFullYear(),
-    referenceDate.getMonth(),
-    referenceDate.getDate()
-  );
+function isDatePointUpcoming(point: EventDatePoint, referenceMs: number): boolean {
+  if (point.isDateOnly) {
+    return referenceMs < point.endExclusiveMs;
+  }
+
+  return point.startMs >= referenceMs;
+}
+
+function isDatePointPast(point: EventDatePoint, referenceMs: number): boolean {
+  if (point.isDateOnly) {
+    return referenceMs >= point.endExclusiveMs;
+  }
+
+  return point.startMs < referenceMs;
 }
 
 export function isEventUpcoming(
   event: EventSummary,
   referenceDate: Date = new Date()
 ): boolean {
-  const today = getReferenceDay(referenceDate);
-
-  const dates = collectEventDates(event);
+  const referenceMs = referenceDate.getTime();
+  const dates = collectEventDatePoints(event);
   if (dates.length === 0) return false;
-  return dates.some((date) => date >= today);
+  return dates.some((date) => isDatePointUpcoming(date, referenceMs));
 }
 
 export function isEventPast(
   event: EventSummary,
   referenceDate: Date = new Date()
 ): boolean {
-  const today = getReferenceDay(referenceDate);
-  const dates = collectEventDates(event);
+  const referenceMs = referenceDate.getTime();
+  const dates = collectEventDatePoints(event);
   if (dates.length === 0) return false;
-  return dates.every((date) => date < today);
+  return dates.every((date) => isDatePointPast(date, referenceMs));
 }
 
 export function filterUpcomingEvents(
@@ -271,9 +312,10 @@ export function pickRandomEvents(
 }
 
 export function getEarliestEventDate(event: EventSummary): Date | null {
-  const dates = collectEventDates(event);
+  const dates = collectEventDatePoints(event);
   if (dates.length === 0) return null;
-  return dates.reduce((earliest, date) => (date < earliest ? date : earliest));
+  const earliest = dates.reduce((min, date) => (date.startMs < min ? date.startMs : min), dates[0].startMs);
+  return new Date(earliest);
 }
 
 export function sortEventsByDate(events: EventSummary[]): EventSummary[] {
