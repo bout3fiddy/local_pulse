@@ -11,22 +11,52 @@ from __future__ import annotations
 from typing import Any
 
 
+def _clean_text(value: Any) -> str | None:
+    if not isinstance(value, str):
+        return None
+    cleaned = value.strip()
+    return cleaned or None
+
+
 def _select_display_name(place: dict[str, Any], fallback_name: str | None) -> str:
     display_name = place.get("displayName")
     if isinstance(display_name, dict):
-        name = display_name.get("text")
-        if isinstance(name, str) and name.strip():
-            return name.strip()
-    if isinstance(display_name, str) and display_name.strip():
-        return display_name.strip()
+        name = _clean_text(display_name.get("text"))
+        if name:
+            return name
 
-    name = place.get("name")
-    if isinstance(name, str) and name.strip():
-        return name.strip()
-
-    if isinstance(fallback_name, str):
-        return fallback_name.strip()
+    for candidate in (
+        _clean_text(display_name),
+        _clean_text(place.get("name")),
+        _clean_text(fallback_name),
+    ):
+        if candidate:
+            return candidate
     return ""
+
+
+def _extract_address(place: dict[str, Any]) -> str:
+    return (
+        _clean_text(place.get("address"))
+        or _clean_text(place.get("formattedAddress"))
+        or _clean_text(place.get("formatted_address"))
+        or ""
+    )
+
+
+def _extract_editorial_summary(place: dict[str, Any]) -> str:
+    editorial_summary = place.get("editorialSummary")
+    if isinstance(editorial_summary, dict):
+        return _clean_text(editorial_summary.get("text")) or ""
+    return _clean_text(editorial_summary) or _clean_text(place.get("editorial_summary")) or ""
+
+
+def _extract_provider(
+    place: dict[str, Any],
+    *,
+    provider_override: str | None = None,
+) -> str | None:
+    return _clean_text(place.get("provider")) or _clean_text(provider_override)
 
 
 def build_venue_data(
@@ -45,21 +75,9 @@ def build_venue_data(
     """
     fallback_name = venue_entity.get("name") if venue_entity else None
     name = _select_display_name(place, fallback_name)
-
-    address = (
-        place.get("address")
-        or place.get("formattedAddress")
-        or place.get("formatted_address")
-        or ""
-    )
-
-    editorial_summary = place.get("editorialSummary")
-    if isinstance(editorial_summary, dict):
-        editorial_summary = editorial_summary.get("text", "")
-    elif editorial_summary is None:
-        editorial_summary = place.get("editorial_summary", "")
-
-    provider_value = place.get("provider") or provider
+    address = _extract_address(place)
+    editorial_summary = _extract_editorial_summary(place)
+    provider_value = _extract_provider(place, provider_override=provider)
 
     result: dict[str, Any] = {
         "name": name or (fallback_name or ""),
@@ -93,11 +111,11 @@ def build_venue_data(
         result["location"] = location
 
     city = (
-        place.get("city")
-        or place.get("town")
-        or place.get("village")
-        or place.get("municipality")
-        or place.get("locality")
+        _clean_text(place.get("city"))
+        or _clean_text(place.get("town"))
+        or _clean_text(place.get("village"))
+        or _clean_text(place.get("municipality"))
+        or _clean_text(place.get("locality"))
     )
     if city:
         result["city"] = city

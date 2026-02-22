@@ -228,6 +228,36 @@ class TestParseUploadMetadata:
 
 
 # =============================================================================
+# Test: _build_processing_metadata
+# =============================================================================
+
+
+class TestBuildProcessingMetadata:
+    """Tests for _build_processing_metadata helper."""
+
+    def test_build_processing_metadata_includes_uploaded_by(self) -> None:
+        from apps.ingestion.api.routes import _build_processing_metadata, _parse_upload_metadata
+
+        with patch("apps.ingestion.api.requests.validate_url_safe", side_effect=lambda x, **_kw: x):
+            metadata = _parse_upload_metadata(
+                user_provided_urls='["https://example.com"]',
+                location_hint="Berlin",
+                venue_place_id="place-123",
+                extra_context="extra",
+                ticketing_url="https://tickets.example.com",
+            )
+
+        result = _build_processing_metadata(metadata, user_email="User@Example.com ")
+
+        assert result["uploaded_by"] == "User@Example.com "
+        assert result["user_provided_urls"] == ["https://example.com"]
+        assert result["location_hint"] == "Berlin"
+        assert result["venue_place_id"] == "place-123"
+        assert result["extra_context"] == "extra"
+        assert result["ticketing_url"] == "https://tickets.example.com"
+
+
+# =============================================================================
 # Test: _build_upload_response (Item 15)
 # =============================================================================
 
@@ -477,6 +507,8 @@ class TestHealthCheck:
         self, client_with_mocked_auth: TestClient, mock_db_pool: MagicMock
     ) -> None:
         """Returns healthy status when database is connected."""
+        from apps.ingestion import __version__
+
         # Mock successful database query
         self._configure_db_pool(mock_db_pool, connected=True)
 
@@ -486,6 +518,7 @@ class TestHealthCheck:
         data = response.json()
         assert data["status"] == "healthy"
         assert data["database_connected"] is True
+        assert data["version"] == __version__
 
     def test_health_check_database_disconnected(
         self, client_with_mocked_auth: TestClient, mock_db_pool: MagicMock

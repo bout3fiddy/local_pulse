@@ -134,7 +134,8 @@ class CostTracker:
         stage: str | None = None,
     ) -> tuple[list[APICall], dict[str, Any]]:
         with self._lock:
-            filtered_calls = self._api_calls
+            # Snapshot the list under lock so downstream filtering is stable.
+            filtered_calls = list(self._api_calls)
 
             if poster_id:
                 filtered_calls = [c for c in filtered_calls if c.poster_id == poster_id]
@@ -208,6 +209,22 @@ _global_cost_tracker: CostTracker | None = None
 _tracker_lock = threading.Lock()
 
 
+def create_cost_tracker(
+    *,
+    max_history: int = 1000,
+    repository: CostRepository | None = None,
+) -> CostTracker:
+    """Create a tracker instance with optional injected repository."""
+    return CostTracker(max_history=max_history, repository=repository)
+
+
+def set_global_cost_tracker(tracker: CostTracker | None) -> None:
+    """Override global tracker instance (useful in tests)."""
+    global _global_cost_tracker
+    with _tracker_lock:
+        _global_cost_tracker = tracker
+
+
 def get_global_cost_tracker() -> CostTracker:
     """Get or create global cost tracker instance (thread-safe singleton)."""
     global _global_cost_tracker
@@ -215,6 +232,6 @@ def get_global_cost_tracker() -> CostTracker:
     if _global_cost_tracker is None:
         with _tracker_lock:
             if _global_cost_tracker is None:
-                _global_cost_tracker = CostTracker()
+                _global_cost_tracker = create_cost_tracker()
 
     return _global_cost_tracker

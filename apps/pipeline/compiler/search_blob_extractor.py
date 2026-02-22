@@ -12,7 +12,7 @@ Design Philosophy:
     - Full-text search blob for flexible querying
 
 Architecture:
-    - DateParser: Handles all date parsing and normalization (SRP)
+    - Shared date parser module handles all date parsing and normalization
     - MarkdownFieldExtractor: Extracts structured fields from markdown (SRP)
     - SearchBlobBuilder: Orchestrates extraction and builds final blob (SRP)
 
@@ -66,26 +66,6 @@ logger = logging.getLogger(__name__)
 
 DateToISOCallable = Callable[[str, str | None], str | None]
 MultiDayDatesCallable = Callable[[str], list[str]]
-
-
-class DateParser:
-    """
-    Adapter for shared date parsing utilities.
-
-    Wraps the shared date_parser module functions to maintain backwards
-    compatibility with the class-based interface used by SearchBlobBuilder.
-    """
-
-    def __init__(self, region: str | None = None) -> None:
-        self._region = region
-
-    def parse_to_iso(self, date_str: str, time_str: str | None = None) -> str | None:
-        """Delegate to shared parse_date_to_iso."""
-        return parse_date_to_iso(date_str, time_str, region=self._region)
-
-    def parse_multi_day_dates(self, date_str: str) -> list[str]:
-        """Delegate to shared parse_multi_day_dates."""
-        return shared_parse_multi_day_dates(date_str, region=self._region)
 
 
 # =============================================================================
@@ -530,7 +510,7 @@ class SearchBlobBuilder:
     def __init__(
         self,
         field_extractor: MarkdownFieldExtractor | None = None,
-        date_parser: DateParser | None = None,
+        date_parser: Any | None = None,
         recurrence_detector: RecurrenceDetector | None = None,
         *,
         region: str | None = None,
@@ -541,11 +521,10 @@ class SearchBlobBuilder:
         Initialize with optional dependency injection.
 
         @param field_extractor: Markdown field extractor
-        @param date_parser: Date parser
+        @param date_parser: Optional legacy adapter with parse_to_iso/parse_multi_day_dates
         @param recurrence_detector: Recurrence pattern detector
         """
         self.field_extractor = field_extractor or MarkdownFieldExtractor()
-        self.date_parser = date_parser
         if date_parser is not None:
             self._parse_to_iso = date_parser.parse_to_iso
             self._parse_multi_day_dates = date_parser.parse_multi_day_dates
@@ -726,6 +705,5 @@ __all__ = [
     "SearchBlobBuilder",
     "SearchBlob",
     "MarkdownFieldExtractor",
-    "DateParser",
     "RecurrenceDetector",
 ]

@@ -105,6 +105,7 @@ async def test_get_optional_user_email_returns_normalized_email(
 @pytest.mark.asyncio
 async def test_get_optional_user_email_swallows_exceptions(
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     monkeypatch.setattr(
         frontend_auth,
@@ -115,3 +116,21 @@ async def test_get_optional_user_email_swallows_exceptions(
     result = await frontend_auth.get_optional_user_email(AUTH_HEADER)
 
     assert result is None
+    assert "Optional auth failed unexpectedly" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_get_optional_user_email_handles_http_exception(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    monkeypatch.setattr(
+        frontend_auth,
+        "get_current_user",
+        AsyncMock(side_effect=HTTPException(status_code=401, detail="bad token")),
+    )
+
+    result = await frontend_auth.get_optional_user_email(AUTH_HEADER)
+
+    assert result is None
+    assert "Optional auth rejected token" in caplog.text

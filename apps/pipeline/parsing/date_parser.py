@@ -332,7 +332,11 @@ def parse_multi_day_dates(date_str: str, *, region: str | None = None) -> list[s
     return []
 
 
-def parse_event_datetime(event: dict[str, Any]) -> datetime | None:
+def parse_event_datetime(
+    event: dict[str, Any],
+    *,
+    reference_date: date | None = None,
+) -> datetime | None:
     """
     Parse event_datetime from event dict.
 
@@ -341,6 +345,8 @@ def parse_event_datetime(event: dict[str, Any]) -> datetime | None:
 
     @param event: Event dict with 'datetime' or 'event_datetime' key
     @type event: dict[str, Any]
+    @param reference_date: Optional reference date used for recurrence normalization
+    @type reference_date: Optional[date]
     @return: Parsed datetime normalized to next occurrence, or None
     @rtype: Optional[datetime]
     """
@@ -361,7 +367,7 @@ def parse_event_datetime(event: dict[str, Any]) -> datetime | None:
         return None
 
     if event.get("is_recurring") or event.get("recurrence_pattern"):
-        return normalize_to_next_occurrence(parsed)
+        return normalize_to_next_occurrence(parsed, reference_date=reference_date)
 
     return parsed
 
@@ -369,6 +375,8 @@ def parse_event_datetime(event: dict[str, Any]) -> datetime | None:
 def parse_event_datetimes(
     event: dict[str, Any],
     primary_datetime: datetime | None,
+    *,
+    reference_date: date | None = None,
 ) -> list[datetime]:
     """
     Parse event_datetimes array from event dict.
@@ -380,6 +388,8 @@ def parse_event_datetimes(
     @type event: dict[str, Any]
     @param primary_datetime: Primary datetime (added if datetimes array is empty)
     @type primary_datetime: Optional[datetime]
+    @param reference_date: Optional reference date used for recurrence normalization
+    @type reference_date: Optional[date]
     @return: List of parsed datetimes, sorted chronologically
     @rtype: list[datetime]
     """
@@ -398,7 +408,7 @@ def parse_event_datetimes(
             else:
                 dt = dt_str
             if normalize:
-                dt = normalize_to_next_occurrence(dt)
+                dt = normalize_to_next_occurrence(dt, reference_date=reference_date)
             parsed_datetimes.append(dt)
 
     # Add primary datetime if no datetimes parsed
