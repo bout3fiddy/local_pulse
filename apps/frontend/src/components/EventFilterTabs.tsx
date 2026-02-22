@@ -1,6 +1,7 @@
 import { createMemo } from 'solid-js';
 import type { Component } from 'solid-js';
 import FilterChipTrack, { type FilterChipTrackItem } from './FilterChipTrack';
+import type { SearchTimeIntent } from './SearchIntentChips';
 
 export const PAST_EVENTS_TAB = 'past';
 export type FilterTab = 'all' | 'likes' | typeof PAST_EVENTS_TAB | string;
@@ -15,6 +16,9 @@ interface EventFilterTabsProps {
   onTabChange: (tab: FilterTab) => void;
   eventTypeTabs?: EventTypeTab[];
   showLikesTab?: boolean;
+  showTimeIntentTabs?: boolean;
+  searchTimeIntent?: SearchTimeIntent | null;
+  onSearchTimeIntentChange?: (intent: SearchTimeIntent | null) => void;
 }
 
 function HeartIcon() {
@@ -38,9 +42,20 @@ function HeartIcon() {
 
 const EventFilterTabs: Component<EventFilterTabsProps> = (props) => {
   const isActive = (tab: FilterTab) => props.activeTab === tab;
+  const isAllActive = () =>
+    isActive('all') && (!props.showTimeIntentTabs || !props.searchTimeIntent);
+  const toggleTimeIntent = (intent: SearchTimeIntent) => {
+    if (!props.onSearchTimeIntentChange) return;
+    props.onSearchTimeIntentChange(props.searchTimeIntent === intent ? null : intent);
+  };
   const layoutDependency = createMemo(() => {
     const eventTypes = (props.eventTypeTabs ?? []).map((tab) => tab.type).join('|');
-    return `${props.showLikesTab ? 'likes' : 'no-likes'}:${eventTypes}`;
+    return [
+      props.showLikesTab ? 'likes' : 'no-likes',
+      props.showTimeIntentTabs ? 'time-intents' : 'no-time-intents',
+      props.searchTimeIntent ?? 'time:none',
+      eventTypes,
+    ].join(':');
   });
 
   const items = createMemo<FilterChipTrackItem[]>(() => {
@@ -48,11 +63,35 @@ const EventFilterTabs: Component<EventFilterTabsProps> = (props) => {
       {
         key: 'all',
         label: 'All',
-        active: isActive('all'),
+        active: isAllActive(),
         role: 'tab',
-        ariaSelected: isActive('all'),
+        ariaSelected: isAllActive(),
         onClick: () => props.onTabChange('all'),
       },
+    ];
+
+    if (props.showTimeIntentTabs) {
+      next.push(
+        {
+          key: 'today',
+          label: 'Today',
+          active: props.searchTimeIntent === 'today',
+          role: 'tab',
+          ariaSelected: props.searchTimeIntent === 'today',
+          onClick: () => toggleTimeIntent('today'),
+        },
+        {
+          key: 'weekend',
+          label: 'Weekends',
+          active: props.searchTimeIntent === 'weekend',
+          role: 'tab',
+          ariaSelected: props.searchTimeIntent === 'weekend',
+          onClick: () => toggleTimeIntent('weekend'),
+        }
+      );
+    }
+
+    next.push(
       {
         key: PAST_EVENTS_TAB,
         label: 'Past Events',
@@ -60,8 +99,8 @@ const EventFilterTabs: Component<EventFilterTabsProps> = (props) => {
         role: 'tab',
         ariaSelected: isActive(PAST_EVENTS_TAB),
         onClick: () => props.onTabChange(PAST_EVENTS_TAB),
-      },
-    ];
+      }
+    );
 
     if (props.showLikesTab) {
       next.push({

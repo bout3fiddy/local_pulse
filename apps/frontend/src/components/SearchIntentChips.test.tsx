@@ -69,6 +69,23 @@ describe('SearchIntentChips', () => {
     );
   });
 
+  it('can render city-only chips when time intents are hidden', () => {
+    render(() => (
+      <SearchIntentChips
+        timeIntent={null}
+        onTimeIntentChange={() => undefined}
+        city={null}
+        cityOptions={['Amsterdam']}
+        onCityChange={() => undefined}
+        showTimeIntents={false}
+      />
+    ));
+
+    expect(screen.queryByRole('button', { name: /today/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /weekend/i })).toBeNull();
+    expect(screen.getByRole('button', { name: /amsterdam/i })).toBeInTheDocument();
+  });
+
   it('keeps quick-filter indicator anchored to a contained horizontal track', () => {
     const css = readFileSync(
       `${process.cwd()}/src/styles/design-system/components/_search-intent-chips.css`,

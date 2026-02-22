@@ -39,6 +39,7 @@ import {
   getCitySlugFromPath,
 } from '@/utils/cityContext';
 import { submitFilterAppliedTelemetry, submitSearchResultClickedTelemetry } from '@/lib/telemetry';
+import type { SearchTimeIntent } from '@/components/SearchIntentChips';
 
 const INITIAL_PREFETCH_COUNT = 8;
 const EVENTS_PAGE_LIMIT = 50;
@@ -441,8 +442,18 @@ function Landing() {
     handleEventClick(event, options);
   };
 
+  const handleSearchTimeIntentTabChange = (intent: SearchTimeIntent | null) => {
+    if (activeTab() !== 'all') {
+      setActiveTab('all');
+    }
+    search.handleSearchTimeIntentChange(intent);
+  };
+
   const handleTabChange = (tab: FilterTab) => {
     setActiveTab(tab);
+    if (search.searchActive() && search.searchTimeIntent() && (tab === 'all' || tab === PAST_EVENTS_TAB)) {
+      search.handleSearchTimeIntentChange(null);
+    }
     void submitFilterAppliedTelemetry(
       {
         filter: tab,
@@ -581,7 +592,7 @@ function Landing() {
           searchCount={visibleSearchCount()}
           onClearSearch={search.handleSearchClear}
           searchTimeIntent={search.searchTimeIntent()}
-          onSearchTimeIntentChange={search.handleSearchTimeIntentChange}
+          onSearchTimeIntentChange={handleSearchTimeIntentTabChange}
           searchCity={search.searchCity()}
           searchCityOptions={search.searchCityOptions()}
           onSearchCityChange={search.handleSearchCityChange}

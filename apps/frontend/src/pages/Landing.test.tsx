@@ -124,7 +124,11 @@ vi.mock('@/components/OnboardingModal', () => ({
 }));
 
 vi.mock('./landing/LandingEventsSection', () => ({
-  default: (props: { events: EventSummary[]; onTabChange?: (tab: string) => void }) => (
+  default: (props: {
+    events: EventSummary[];
+    onTabChange?: (tab: string) => void;
+    onSearchTimeIntentChange?: (intent: 'today' | 'weekend' | null) => void;
+  }) => (
     <section>
       <button
         type="button"
@@ -139,6 +143,13 @@ vi.mock('./landing/LandingEventsSection', () => ({
         onClick={() => props.onTabChange?.('past')}
       >
         Show past events
+      </button>
+      <button
+        type="button"
+        data-testid="show-weekend-events"
+        onClick={() => props.onSearchTimeIntentChange?.('weekend')}
+      >
+        Show weekend events
       </button>
       <ul>
         {props.events.map((event) => (
@@ -338,6 +349,64 @@ describe('Landing', () => {
     await waitFor(() => {
       expect(screen.queryByText('Event One')).not.toBeInTheDocument();
     });
+  });
+
+  it('restores query results when returning to All after weekend filter is applied', async () => {
+    const response: EventsResponse = {
+      events: [buildEvent('1', 'Event One')],
+      count: 1,
+      has_more: false,
+    };
+    mockFetchEvents.mockResolvedValue(response);
+    mockSearchEvents
+      .mockResolvedValueOnce({
+        events: [buildEvent('3', 'Amsterdam Weekend'), buildEvent('4', 'Amsterdam Weekday')],
+        count: 2,
+        has_more: false,
+      })
+      .mockResolvedValueOnce({
+        events: [buildEvent('3', 'Amsterdam Weekend')],
+        count: 1,
+        has_more: false,
+      })
+      .mockResolvedValueOnce({
+        events: [buildEvent('3', 'Amsterdam Weekend'), buildEvent('4', 'Amsterdam Weekday')],
+        count: 2,
+        has_more: false,
+      });
+
+    render(() => <Landing />);
+
+    await screen.findByText('Event One');
+
+    fireEvent.input(screen.getByLabelText('Search events'), { target: { value: 'amst' } });
+    fireEvent.click(screen.getByRole('button', { name: /explore/i }));
+
+    await waitFor(() => {
+      expect(mockSearchEvents).toHaveBeenCalledTimes(1);
+    });
+    expect(await screen.findByText('Amsterdam Weekday')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('show-weekend-events'));
+
+    await waitFor(() => {
+      expect(mockSearchEvents).toHaveBeenCalledTimes(2);
+    });
+    expect(mockSearchEvents.mock.calls[1]?.[0]).toEqual(
+      expect.objectContaining({ query: 'amst', time_intent: 'weekend' })
+    );
+
+    fireEvent.click(screen.getByTestId('show-all-events'));
+
+    await waitFor(() => {
+      expect(mockSearchEvents).toHaveBeenCalledTimes(3);
+    });
+
+    const latestRequest = mockSearchEvents.mock.calls[2]?.[0] as
+      | { query?: string; time_intent?: 'today' | 'weekend' }
+      | undefined;
+    expect(latestRequest?.query).toBe('amst');
+    expect(latestRequest?.time_intent).toBeUndefined();
   });
 
   it('hides past events by default and shows them when Past Events is selected', async () => {

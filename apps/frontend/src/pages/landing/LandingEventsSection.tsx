@@ -63,6 +63,9 @@ const LandingEventsSection: Component<LandingEventsSectionProps> = (props) => {
         onTabChange={props.onTabChange!}
         eventTypeTabs={props.eventTypeTabs}
         showLikesTab={props.isAuthenticated}
+        showTimeIntentTabs={props.searchActive}
+        searchTimeIntent={props.searchTimeIntent ?? null}
+        onSearchTimeIntentChange={props.onSearchTimeIntentChange}
       />
     </Show>
   );
@@ -104,7 +107,8 @@ const LandingEventsSection: Component<LandingEventsSectionProps> = (props) => {
               when={
                 props.onSearchTimeIntentChange &&
                 props.onSearchCityChange &&
-                props.searchCityOptions
+                props.searchCityOptions &&
+                props.searchCityOptions.length > 0
               }
             >
               <SearchIntentChips
@@ -113,6 +117,7 @@ const LandingEventsSection: Component<LandingEventsSectionProps> = (props) => {
                 city={props.searchCity ?? null}
                 cityOptions={props.searchCityOptions ?? []}
                 onCityChange={props.onSearchCityChange!}
+                showTimeIntents={false}
                 disabled={props.searchLoading}
               />
             </Show>

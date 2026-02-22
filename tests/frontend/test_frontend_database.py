@@ -444,6 +444,33 @@ async def test_search_events_allows_filter_only_time_intent(db: Database) -> Non
 
 
 @pytest.mark.asyncio
+async def test_search_events_weekend_filters_future_weekend_dates(db: Database) -> None:
+    event_queries = db._event_queries
+    event_queries.fetch_search_rows = AsyncMock(return_value=[])
+
+    await db.search_events("amst", limit=5, time_intent="weekend", timezone="Europe/Amsterdam")
+
+    kwargs = event_queries.fetch_search_rows.await_args.kwargs
+    assert isinstance(kwargs["window_start"], datetime)
+    assert kwargs["window_start"].tzinfo is not None
+    assert kwargs["window_end"] is None
+    assert kwargs["weekend_only"] is True
+    assert kwargs["weekend_timezone"] == "Europe/Amsterdam"
+
+
+@pytest.mark.asyncio
+async def test_search_events_weekend_falls_back_to_utc_timezone(db: Database) -> None:
+    event_queries = db._event_queries
+    event_queries.fetch_search_rows = AsyncMock(return_value=[])
+
+    await db.search_events("amst", limit=5, time_intent="weekend", timezone="Not/A_Real_Zone")
+
+    kwargs = event_queries.fetch_search_rows.await_args.kwargs
+    assert kwargs["weekend_only"] is True
+    assert kwargs["weekend_timezone"] == "UTC"
+
+
+@pytest.mark.asyncio
 async def test_get_event_detail_returns_none_when_missing(db: Database) -> None:
     event_queries = db._event_queries
     event_queries.fetch_poster_row = AsyncMock(return_value=None)
