@@ -479,6 +479,27 @@ class TestPulseScriptCompilerCompile:
         mock_output_cleaner.clean.assert_any_call(raw_output)
 
     @pytest.mark.asyncio
+    async def test_compile_normalizes_html_entities_before_store(
+        self,
+        compiler: PulseScriptCompiler,
+        mock_llm_client: MagicMock,
+        mock_output_cleaner: MagicMock,
+        mock_repository: MagicMock,
+    ) -> None:
+        """Compile should decode HTML entities before persistence."""
+        encoded_output = "# M&gt;O&gt;S\n\nAT&amp;T &#39;Live&#39; &quot;Tonight&quot;"
+        mock_llm_client.generate_text_async.side_effect = [encoded_output]
+        mock_output_cleaner.clean.side_effect = [encoded_output]
+
+        result = await compiler.compile("test-poster-123")
+
+        assert result.success is True
+        assert result.pulse_script == '# M>O>S\n\nAT&T \'Live\' "Tonight"'
+        store_call = mock_repository.store_compilation_result.call_args
+        assert store_call is not None
+        assert store_call.args[1] == '# M>O>S\n\nAT&T \'Live\' "Tonight"'
+
+    @pytest.mark.asyncio
     async def test_compile_whitespace_only_returns_failure(
         self,
         compiler: PulseScriptCompiler,
@@ -595,3 +616,31 @@ class TestPulseScriptCompilerHeadlinerDedupe:
         main_content = result.split("## Entity:")[0]
         assert other_url not in main_content
         assert headliner_url in result
+
+
+class TestPulseScriptCompilerEntityNormalization:
+    """Tests for compiler-level HTML entity normalization."""
+
+    def test_finalize_normalizes_html_entities(self, compiler: PulseScriptCompiler) -> None:
+        pulse_script = "M&gt;O&gt;S &amp; Friends &#39;Night&#39; &quot;Live&quot;"
+
+        result = compiler._finalize_pulse_script(pulse_script, None)
+
+        assert result == 'M>O>S & Friends \'Night\' "Live"'
+
+    def test_finalize_preserves_cleaned_output_when_unescape_fails(
+        self,
+        compiler: PulseScriptCompiler,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        def _raise_unescape_failure(_: str) -> str:
+            raise ValueError("boom")
+
+        monkeypatch.setattr(
+            "apps.pipeline.enrichment.compiler.pulse_compiler.unescape",
+            _raise_unescape_failure,
+        )
+
+        result = compiler._finalize_pulse_script("M&gt;O&gt;S", None)
+
+        assert result == "M&gt;O&gt;S"

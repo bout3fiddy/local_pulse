@@ -46,7 +46,6 @@ function SearchResultsSearchBar(props: SearchResultsSearchBarProps): JSX.Element
           >
             <XIcon class="search-results-search-cancel-icon" />
           </button>
-          <span class="search-results-search-divider" aria-hidden="true" />
           <button
             type="submit"
             class="search-results-search-submit"

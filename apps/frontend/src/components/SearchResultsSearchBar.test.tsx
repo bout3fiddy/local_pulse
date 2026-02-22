@@ -17,6 +17,7 @@ describe('SearchResultsSearchBar', () => {
     expect(screen.getByLabelText(/search events/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /cancel search/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /submit search/i })).toBeInTheDocument();
+    expect(document.querySelector('.search-results-search-divider')).not.toBeInTheDocument();
   });
 
   it('calls onInput when typing', () => {
