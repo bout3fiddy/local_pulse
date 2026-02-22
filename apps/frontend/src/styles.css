@@ -634,8 +634,7 @@
     gap: 0.25rem;
     min-height: 0;
     overflow-x: hidden;
-    overflow-y: auto;
-    overscroll-behavior-y: contain;
+    overflow-y: hidden;
     flex: 0 1 auto;
   }
 
