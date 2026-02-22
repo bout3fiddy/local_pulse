@@ -43,6 +43,112 @@ export interface LandingSearchState {
   setSearchFocus: (open: boolean) => void;
 }
 
+interface SearchRequestKey {
+  query: string;
+  nonce: number;
+  timeIntent: SearchTimeIntent | null;
+  city: string | null;
+  timezone: string | null;
+}
+
+interface SearchResourceResult {
+  query: string;
+  results: EventSummary[];
+  nonce: number;
+  error: Error | null;
+}
+
+function normalizeSearchQuery(query: string): string {
+  return query.trim();
+}
+
+function hasSearchableQuery(query: string): boolean {
+  return normalizeSearchQuery(query).length >= SEARCH_QUERY_MIN_LENGTH;
+}
+
+function hasQuickFilters(timeIntent: SearchTimeIntent | null, city: string | null): boolean {
+  return Boolean(timeIntent || city);
+}
+
+function isSearchRequestValid(
+  query: string,
+  timeIntent: SearchTimeIntent | null,
+  city: string | null
+): boolean {
+  if (hasSearchableQuery(query)) return true;
+  return Boolean(timeIntent || (city && normalizeSearchQuery(city)));
+}
+
+function resolveClientTimezone(): string | null {
+  if (typeof Intl === 'undefined') return null;
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || null;
+}
+
+function resolveEffectiveSearchCity(
+  explicitCity: string | null,
+  cityContextCity: string | null
+): string | null {
+  const normalizedExplicitCity = normalizeSearchQuery(explicitCity ?? '');
+  if (normalizedExplicitCity) return normalizedExplicitCity;
+  const normalizedContextCity = normalizeSearchQuery(cityContextCity ?? '');
+  return normalizedContextCity || null;
+}
+
+function buildSearchRequestKey(params: {
+  query: string;
+  previousNonce: number;
+  timeIntent: SearchTimeIntent | null;
+  city: string | null;
+  timezone: string | null;
+}): SearchRequestKey {
+  return {
+    query: params.query,
+    nonce: params.previousNonce + 1,
+    timeIntent: params.timeIntent,
+    city: params.city,
+    timezone: params.timezone,
+  };
+}
+
+async function runSearchRequest(key: SearchRequestKey): Promise<SearchResourceResult> {
+  try {
+    const response = await searchEvents({
+      query: key.query,
+      limit: SEARCH_RESULTS_LIMIT,
+      time_intent: key.timeIntent ?? undefined,
+      city: key.city ?? undefined,
+      timezone: key.timezone ?? undefined,
+    });
+    return { query: key.query, results: response.events ?? [], nonce: key.nonce, error: null };
+  } catch (err) {
+    return {
+      query: key.query,
+      results: [],
+      nonce: key.nonce,
+      error: err instanceof Error ? err : new Error(SEARCH_ERROR_MESSAGE),
+    };
+  }
+}
+
+function focusSearchInput(): void {
+  if (typeof document === 'undefined') {
+    return;
+  }
+
+  const input = document.getElementById(getSearchFieldId('modal'));
+  if (input instanceof HTMLInputElement) {
+    input.focus();
+  }
+}
+
+function focusSearchInputSoon(): void {
+  if (typeof queueMicrotask === 'function') {
+    queueMicrotask(() => focusSearchInput());
+    return;
+  }
+  setTimeout(() => focusSearchInput(), 0);
+}
+
 export function useLandingSearch(options: UseLandingSearchOptions): LandingSearchState {
   const [searchFocus, setSearchFocus] = createSignal(false);
   const [searchActive, setSearchActive] = createSignal(false);
@@ -58,41 +164,121 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
   const [searchTimeIntent, setSearchTimeIntent] = createSignal<SearchTimeIntent | null>(null);
   const [searchCity, setSearchCity] = createSignal<string | null>(null);
   const [searchRetryNonce, setSearchRetryNonce] = createSignal(0);
-  const [searchKey, setSearchKey] = createSignal<{
-    query: string;
-    nonce: number;
-    timeIntent: SearchTimeIntent | null;
-    city: string | null;
-    timezone: string | null;
-  } | null>(null);
+  const [searchKey, setSearchKey] = createSignal<SearchRequestKey | null>(null);
   let searchAnimationTimeout: ReturnType<typeof setTimeout> | null = null;
-  const focusSearchInput = () => {
-    if (typeof document === 'undefined') {
-      return;
-    }
 
-    const input = document.getElementById(getSearchFieldId('modal'));
-    if (input instanceof HTMLInputElement) {
-      input.focus();
+  const clearSearchAnimation = (): void => {
+    if (searchAnimationTimeout) {
+      clearTimeout(searchAnimationTimeout);
+      searchAnimationTimeout = null;
     }
   };
 
-  const resetSearchState = () => {
-    setSearchQuery('');
+  const startSearchAnimation = (): void => {
+    clearSearchAnimation();
+    setSearchAnimating(true);
+    searchAnimationTimeout = setTimeout(() => {
+      setSearchAnimating(false);
+      searchAnimationTimeout = null;
+    }, SEARCH_RESULTS_ANIMATION_DURATION_MS);
+  };
+
+  const normalizedSearchQuery = createMemo(() => normalizeSearchQuery(searchQuery()));
+  const searchCityOptions = createMemo(() => options.cityOptions?.() ?? []);
+  const hasQuickFilterSelection = createMemo(() =>
+    hasQuickFilters(searchTimeIntent(), searchCity())
+  );
+  const searchReady = createMemo(() =>
+    hasSearchableQuery(normalizedSearchQuery()) || hasQuickFilterSelection()
+  );
+
+  const resolveCityForSearch = (explicitCity: string | null): string | null => {
+    return resolveEffectiveSearchCity(explicitCity, options.cityContextCity?.() ?? null);
+  };
+
+  const clearActiveSearchResults = (): void => {
     setSearchSubmittedQuery('');
     setSearchResults([]);
     setSearchError(null);
     setSearchLoading(false);
     setSearchActive(false);
     setSearchAnimating(false);
+    setSearchKey(null);
+    clearSearchAnimation();
+  };
+
+  const resetSearchState = (): void => {
+    setSearchQuery('');
     setSearchTimeIntent(null);
     setSearchCity(null);
-    setSearchKey(null);
-    if (searchAnimationTimeout) {
-      clearTimeout(searchAnimationTimeout);
-      searchAnimationTimeout = null;
-    }
+    clearActiveSearchResults();
   };
+
+  const triggerSearch = (query: string): void => {
+    setSearchSubmittedQuery(query);
+    setSearchLoading(true);
+    setSearchError(null);
+    clearSearchAnimation();
+    setSearchAnimating(false);
+    setSearchKey((previousKey) =>
+      buildSearchRequestKey({
+        query,
+        previousNonce: previousKey?.nonce ?? 0,
+        timeIntent: searchTimeIntent(),
+        city: resolveCityForSearch(searchCity()),
+        timezone: searchTimeIntent() ? resolveClientTimezone() : null,
+      })
+    );
+  };
+
+  const [searchResultsResource] = createResource(
+    () => searchKey(),
+    async (key) => {
+      if (!key) return null;
+      return await runSearchRequest(key);
+    },
+    { initialValue: null }
+  );
+
+  createEffect(() => {
+    const key = searchKey();
+    if (!key) return;
+    const result = searchResultsResource();
+    if (searchResultsResource.loading) return;
+
+    if (result?.error) {
+      const message = result.error instanceof Error ? result.error.message : SEARCH_ERROR_MESSAGE;
+      setSearchError(SEARCH_ERROR_MESSAGE);
+      setSearchLoading(false);
+      if (hasSearchableQuery(key.query)) {
+        void submitSearchTelemetry(
+          {
+            query: key.query,
+            resultsCount: 0,
+            status: 'error',
+            errorMessage: message,
+          },
+          options.consent()
+        );
+      }
+      return;
+    }
+
+    if (!result || result.nonce !== key.nonce) return;
+    setSearchResults(result.results);
+    startSearchAnimation();
+    setSearchLoading(false);
+    if (hasSearchableQuery(result.query)) {
+      void submitSearchTelemetry(
+        {
+          query: result.query,
+          resultsCount: result.results.length,
+          status: 'success',
+        },
+        options.consent()
+      );
+    }
+  });
 
   const handleSearchOpen = () => {
     setSearchFocus(true);
@@ -118,148 +304,11 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
     setSearchRetryNonce((prev) => prev + 1);
   };
 
-  const normalizedSearchQuery = createMemo(() => searchQuery().trim());
-  const searchCityOptions = createMemo(() => options.cityOptions?.() ?? []);
-  const hasQuickFilters = createMemo(() => Boolean(searchTimeIntent() || searchCity()));
-  const searchReady = createMemo(() => {
-    if (normalizedSearchQuery().length >= SEARCH_QUERY_MIN_LENGTH) return true;
-    return hasQuickFilters();
-  });
-  const resolveClientTimezone = () => {
-    if (typeof Intl === 'undefined') return null;
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || null;
-  };
-  const resolveEffectiveSearchCity = (explicitCity: string | null): string | null => {
-    const normalizedExplicitCity = explicitCity?.trim() ?? '';
-    if (normalizedExplicitCity) return normalizedExplicitCity;
-    const normalizedContextCity = options.cityContextCity?.()?.trim() ?? '';
-    return normalizedContextCity || null;
-  };
-  const focusOnOpen = () => {
-    if (!searchFocus()) return;
-    if (typeof queueMicrotask === 'function') {
-      queueMicrotask(() => focusSearchInput());
-      return;
-    }
-    setTimeout(() => focusSearchInput(), 0);
-  };
-
-  const triggerSearch = (query: string) => {
-    setSearchSubmittedQuery(query);
-    setSearchLoading(true);
-    setSearchError(null);
-    if (searchAnimationTimeout) {
-      clearTimeout(searchAnimationTimeout);
-      searchAnimationTimeout = null;
-    }
-    setSearchAnimating(false);
-    setSearchKey((prev) => ({
-      query,
-      nonce: (prev?.nonce ?? 0) + 1,
-      timeIntent: searchTimeIntent(),
-      city: resolveEffectiveSearchCity(searchCity()),
-      timezone: searchTimeIntent() ? resolveClientTimezone() : null,
-    }));
-  };
-
-  const isValidSearchRequest = (
-    query: string,
-    timeIntent: SearchTimeIntent | null,
-    city: string | null
-  ) => {
-    const normalizedQuery = query.trim();
-    if (normalizedQuery.length >= SEARCH_QUERY_MIN_LENGTH) return true;
-    return Boolean(timeIntent || (city && city.trim()));
-  };
-
-  const clearActiveSearchResults = () => {
-    setSearchSubmittedQuery('');
-    setSearchResults([]);
-    setSearchError(null);
-    setSearchLoading(false);
-    setSearchActive(false);
-    setSearchAnimating(false);
-    setSearchKey(null);
-    if (searchAnimationTimeout) {
-      clearTimeout(searchAnimationTimeout);
-      searchAnimationTimeout = null;
-    }
-  };
-
-  const [searchResultsResource] = createResource(
-    () => searchKey(),
-    async (key) => {
-      if (!key) return null;
-      try {
-        const response = await searchEvents({
-          query: key.query,
-          limit: SEARCH_RESULTS_LIMIT,
-          time_intent: key.timeIntent ?? undefined,
-          city: key.city ?? undefined,
-          timezone: key.timezone ?? undefined,
-        });
-        return { query: key.query, results: response.events ?? [], nonce: key.nonce, error: null };
-      } catch (err) {
-        return {
-          query: key.query,
-          results: [],
-          nonce: key.nonce,
-          error: err instanceof Error ? err : new Error(SEARCH_ERROR_MESSAGE),
-        };
-      }
-    },
-    { initialValue: null }
-  );
-
-  createEffect(() => {
-    const key = searchKey();
-    if (!key) return;
-    const result = searchResultsResource();
-    if (searchResultsResource.loading) return;
-
-    if (result?.error) {
-      const message = result.error instanceof Error ? result.error.message : SEARCH_ERROR_MESSAGE;
-      setSearchError(SEARCH_ERROR_MESSAGE);
-      setSearchLoading(false);
-      if (key.query.trim().length >= SEARCH_QUERY_MIN_LENGTH) {
-        void submitSearchTelemetry(
-          {
-            query: key.query,
-            resultsCount: 0,
-            status: 'error',
-            errorMessage: message,
-          },
-          options.consent()
-        );
-      }
-      return;
-    }
-
-    if (!result || result.nonce !== key.nonce) return;
-    setSearchResults(result.results);
-    setSearchAnimating(true);
-    searchAnimationTimeout = setTimeout(() => {
-      setSearchAnimating(false);
-      searchAnimationTimeout = null;
-    }, SEARCH_RESULTS_ANIMATION_DURATION_MS);
-    setSearchLoading(false);
-    if (result.query.trim().length >= SEARCH_QUERY_MIN_LENGTH) {
-      void submitSearchTelemetry(
-        {
-          query: result.query,
-          resultsCount: result.results.length,
-          status: 'success',
-        },
-        options.consent()
-      );
-    }
-  });
-
   const handleSearchTimeIntentChange = (intent: SearchTimeIntent | null) => {
     setSearchTimeIntent(intent);
     if (!searchActive()) return;
-    const submittedQuery = searchSubmittedQuery().trim();
-    if (!isValidSearchRequest(submittedQuery, intent, resolveEffectiveSearchCity(searchCity()))) {
+    const submittedQuery = normalizeSearchQuery(searchSubmittedQuery());
+    if (!isSearchRequestValid(submittedQuery, intent, resolveCityForSearch(searchCity()))) {
       clearActiveSearchResults();
       return;
     }
@@ -269,15 +318,15 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
   const handleSearchCityChange = (city: string | null) => {
     setSearchCity(city);
     if (!searchActive()) return;
-    const submittedQuery = searchSubmittedQuery().trim();
-    if (!isValidSearchRequest(submittedQuery, searchTimeIntent(), resolveEffectiveSearchCity(city))) {
+    const submittedQuery = normalizeSearchQuery(searchSubmittedQuery());
+    if (!isSearchRequestValid(submittedQuery, searchTimeIntent(), resolveCityForSearch(city))) {
       clearActiveSearchResults();
       return;
     }
     triggerSearch(submittedQuery);
   };
 
-  const handleSearchSubmit = async () => {
+  const handleSearchSubmit = () => {
     if (!searchReady()) return;
     const query = normalizedSearchQuery();
     setSearchActive(true);
@@ -285,7 +334,7 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
     triggerSearch(query);
   };
 
-  const handleSearchRetryInternal = () => {
+  const handleSearchRetryInternal = (): void => {
     const query = normalizedSearchQuery();
     if (!searchReady()) return;
     triggerSearch(query);
@@ -299,7 +348,8 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
   });
 
   createEffect(() => {
-    focusOnOpen();
+    if (!searchFocus()) return;
+    focusSearchInputSoon();
   });
 
   createEffect(
@@ -308,12 +358,12 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
       () => {
         if (!searchActive()) return;
         if (searchCity()) return;
-        const submittedQuery = searchSubmittedQuery().trim();
+        const submittedQuery = normalizeSearchQuery(searchSubmittedQuery());
         if (
-          !isValidSearchRequest(
+          !isSearchRequestValid(
             submittedQuery,
             searchTimeIntent(),
-            resolveEffectiveSearchCity(null)
+            resolveCityForSearch(null)
           )
         ) {
           clearActiveSearchResults();

@@ -1,6 +1,7 @@
-import { Accessor, createSignal, onCleanup } from 'solid-js';
+import { createSignal, onCleanup, type Accessor } from 'solid-js';
 
 type CropperType = import('cropperjs').default;
+type GetCroppedCanvasOptions = Parameters<CropperType['getCroppedCanvas']>[0];
 
 export interface UseAvatarCropOptions {
   /** Size of the output cropped image */
@@ -32,109 +33,89 @@ export interface UseAvatarCropReturn {
 const DEFAULT_OUTPUT_SIZE = 512;
 const DEFAULT_QUALITY = 0.92;
 
-export function useAvatarCrop(options: UseAvatarCropOptions = {}): UseAvatarCropReturn {
-  const outputSize = options.outputSize ?? DEFAULT_OUTPUT_SIZE;
-  const quality = options.quality ?? DEFAULT_QUALITY;
+interface AvatarFilePickerAdapter {
+  openFilePicker: () => void;
+  onFileInputChange: (event: Event) => void;
+  cleanup: () => void;
+}
 
-  // Final cropped result state
-  const [croppedAvatarUrl, setCroppedAvatarUrl] = createSignal<string | null>(null);
-  const [croppedAvatarFile, setCroppedAvatarFile] = createSignal<File | null>(null);
+interface AvatarCropperController {
+  cropperReady: Accessor<boolean>;
+  hasCropper: () => boolean;
+  initCropper: (imageElement: HTMLImageElement) => Promise<void>;
+  destroyCropper: () => void;
+  getCroppedCanvas: (options: GetCroppedCanvasOptions) => ReturnType<CropperType['getCroppedCanvas']> | null;
+}
 
-  // Crop modal state
-  const [cropModalOpen, setCropModalOpen] = createSignal(false);
-  const [cropImageUrl, setCropImageUrl] = createSignal<string | null>(null);
-  const [cropperReady, setCropperReady] = createSignal(false);
+function readInputFile(target: HTMLInputElement | null | undefined): File | null {
+  return target?.files?.[0] ?? null;
+}
 
-  let cropper: CropperType | undefined;
+function resetInput(target: HTMLInputElement | null | undefined): void {
+  if (target) {
+    target.value = '';
+  }
+}
+
+function createAvatarFilePickerAdapter(onFileSelected: (file: File) => void): AvatarFilePickerAdapter {
   let fileInputRef: HTMLInputElement | undefined;
+  let domChangeHandler: ((event: Event) => void) | undefined;
 
-  // Create hidden file input
+  const handleInput = (input: HTMLInputElement | null | undefined) => {
+    const file = readInputFile(input);
+    if (file) {
+      onFileSelected(file);
+    }
+    resetInput(input);
+  };
+
   if (typeof document !== 'undefined') {
     fileInputRef = document.createElement('input');
     fileInputRef.type = 'file';
     fileInputRef.accept = 'image/*';
     fileInputRef.style.display = 'none';
-    fileInputRef.addEventListener('change', (e) => {
-      const target = e.target as HTMLInputElement;
-      const file = target.files?.[0];
-      if (file) {
-        handleFileSelect(file);
-      }
-      // Reset so same file can be selected again
-      target.value = '';
-    });
+
+    domChangeHandler = (event: Event) => {
+      handleInput(event.currentTarget as HTMLInputElement | null);
+    };
+
+    fileInputRef.addEventListener('change', domChangeHandler);
     document.body.appendChild(fileInputRef);
   }
 
-  onCleanup(() => {
-    // Clean up cropper
-    if (cropper) {
-      cropper.destroy();
-      cropper = undefined;
-    }
-    // Clean up URLs
-    const cropUrl = cropImageUrl();
-    if (cropUrl) {
-      URL.revokeObjectURL(cropUrl);
-    }
-    const avatarUrl = croppedAvatarUrl();
-    if (avatarUrl) {
-      URL.revokeObjectURL(avatarUrl);
-    }
-    // Remove file input from DOM
-    if (fileInputRef?.parentNode) {
-      fileInputRef.parentNode.removeChild(fileInputRef);
-    }
-  });
+  return {
+    openFilePicker: () => {
+      fileInputRef?.click();
+    },
+    onFileInputChange: (event: Event) => {
+      handleInput(event.currentTarget as HTMLInputElement | null);
+    },
+    cleanup: () => {
+      if (fileInputRef && domChangeHandler) {
+        fileInputRef.removeEventListener('change', domChangeHandler);
+      }
+      if (fileInputRef?.parentNode) {
+        fileInputRef.parentNode.removeChild(fileInputRef);
+      }
+      fileInputRef = undefined;
+      domChangeHandler = undefined;
+    },
+  };
+}
 
-  function destroyCropper(): void {
+function createAvatarCropperController(): AvatarCropperController {
+  const [cropperReady, setCropperReady] = createSignal(false);
+  let cropper: CropperType | undefined;
+
+  const destroyCropper = () => {
     if (cropper) {
       cropper.destroy();
       cropper = undefined;
     }
     setCropperReady(false);
-  }
+  };
 
-  function cleanupCropImageUrl(): void {
-    const url = cropImageUrl();
-    if (url) {
-      URL.revokeObjectURL(url);
-      setCropImageUrl(null);
-    }
-  }
-
-  function openFilePicker(): void {
-    fileInputRef?.click();
-  }
-
-  function handleFileSelect(file: File): void {
-    // Destroy existing cropper (but DON'T close modal)
-    destroyCropper();
-
-    // Clean up old crop image URL
-    cleanupCropImageUrl();
-
-    // Create new URL for the selected file
-    const url = URL.createObjectURL(file);
-    setCropImageUrl(url);
-
-    // Open modal if not already open
-    setCropModalOpen(true);
-  }
-
-  // Handler for <input type="file" onChange={...} />
-  function onFileInputChange(event: Event): void {
-    const target = event.currentTarget as HTMLInputElement;
-    const file = target.files?.[0];
-    if (file) {
-      handleFileSelect(file);
-    }
-    // Reset so same file can be selected again
-    target.value = '';
-  }
-
-  async function initCropper(imageElement: HTMLImageElement): Promise<void> {
-    // Don't initialize if already have a cropper
+  const initCropper = async (imageElement: HTMLImageElement): Promise<void> => {
     if (cropper) return;
 
     const [{ default: Cropper }] = await Promise.all([
@@ -142,7 +123,6 @@ export function useAvatarCrop(options: UseAvatarCropOptions = {}): UseAvatarCrop
       import('cropperjs/dist/cropper.css'),
     ]);
 
-    // Create cropper and wait for it to be ready
     await new Promise<void>((resolve) => {
       cropper = new Cropper(imageElement, {
         aspectRatio: 1,
@@ -157,22 +137,79 @@ export function useAvatarCrop(options: UseAvatarCropOptions = {}): UseAvatarCrop
         cropBoxResizable: true,
         highlight: true,
         modal: true,
-        checkCrossOrigin: false, // Not needed for blob URLs
-        ready: () => {
-          resolve();
-        },
+        checkCrossOrigin: false,
+        ready: () => resolve(),
       });
     });
 
     setCropperReady(true);
+  };
+
+  const getCroppedCanvas = (options: GetCroppedCanvasOptions): ReturnType<CropperType['getCroppedCanvas']> | null => {
+    if (!cropper) return null;
+    return cropper.getCroppedCanvas(options);
+  };
+
+  return {
+    cropperReady,
+    hasCropper: () => Boolean(cropper),
+    initCropper,
+    destroyCropper,
+    getCroppedCanvas,
+  };
+}
+
+export function useAvatarCrop(options: UseAvatarCropOptions = {}): UseAvatarCropReturn {
+  const outputSize = options.outputSize ?? DEFAULT_OUTPUT_SIZE;
+  const quality = options.quality ?? DEFAULT_QUALITY;
+
+  // Final cropped result state
+  const [croppedAvatarUrl, setCroppedAvatarUrl] = createSignal<string | null>(null);
+  const [croppedAvatarFile, setCroppedAvatarFile] = createSignal<File | null>(null);
+
+  // Crop modal state
+  const [cropModalOpen, setCropModalOpen] = createSignal(false);
+  const [cropImageUrl, setCropImageUrl] = createSignal<string | null>(null);
+  const cropperController = createAvatarCropperController();
+  const filePicker = createAvatarFilePickerAdapter(handleFileSelect);
+
+  function cleanupCropImageUrl(): void {
+    const url = cropImageUrl();
+    if (url) {
+      URL.revokeObjectURL(url);
+      setCropImageUrl(null);
+    }
+  }
+
+  function cleanupCroppedAvatarUrl(): void {
+    const url = croppedAvatarUrl();
+    if (url) {
+      URL.revokeObjectURL(url);
+      setCroppedAvatarUrl(null);
+    }
+  }
+
+  function handleFileSelect(file: File): void {
+    // Destroy existing cropper (but DON'T close modal)
+    cropperController.destroyCropper();
+
+    // Clean up old crop image URL
+    cleanupCropImageUrl();
+
+    // Create new URL for the selected file
+    const url = URL.createObjectURL(file);
+    setCropImageUrl(url);
+
+    // Open modal if not already open
+    setCropModalOpen(true);
   }
 
   async function saveCrop(): Promise<boolean> {
-    if (!cropper) {
+    if (!cropperController.hasCropper()) {
       throw new Error('Cropper not initialized');
     }
 
-    const canvas = cropper.getCroppedCanvas({
+    const canvas = cropperController.getCroppedCanvas({
       width: outputSize,
       height: outputSize,
       imageSmoothingEnabled: true,
@@ -192,10 +229,7 @@ export function useAvatarCrop(options: UseAvatarCropOptions = {}): UseAvatarCrop
     }
 
     // Clean up old cropped avatar URL
-    const oldUrl = croppedAvatarUrl();
-    if (oldUrl) {
-      URL.revokeObjectURL(oldUrl);
-    }
+    cleanupCroppedAvatarUrl();
 
     // Store the cropped result
     const file = new File([blob], 'avatar.jpg', { type: 'image/jpeg' });
@@ -205,7 +239,7 @@ export function useAvatarCrop(options: UseAvatarCropOptions = {}): UseAvatarCrop
     setCroppedAvatarUrl(previewUrl);
 
     // Close crop modal and cleanup
-    destroyCropper();
+    cropperController.destroyCropper();
     cleanupCropImageUrl();
     setCropModalOpen(false);
 
@@ -213,19 +247,22 @@ export function useAvatarCrop(options: UseAvatarCropOptions = {}): UseAvatarCrop
   }
 
   function cancelCrop(): void {
-    destroyCropper();
+    cropperController.destroyCropper();
     cleanupCropImageUrl();
     setCropModalOpen(false);
   }
 
   function removeAvatar(): void {
-    const url = croppedAvatarUrl();
-    if (url) {
-      URL.revokeObjectURL(url);
-    }
-    setCroppedAvatarUrl(null);
+    cleanupCroppedAvatarUrl();
     setCroppedAvatarFile(null);
   }
+
+  onCleanup(() => {
+    cropperController.destroyCropper();
+    cleanupCropImageUrl();
+    cleanupCroppedAvatarUrl();
+    filePicker.cleanup();
+  });
 
   return {
     // Reactive state
@@ -233,15 +270,15 @@ export function useAvatarCrop(options: UseAvatarCropOptions = {}): UseAvatarCrop
     croppedAvatarFile,
     cropModalOpen,
     cropImageUrl,
-    cropperReady,
+    cropperReady: cropperController.cropperReady,
 
     // Actions
-    openFilePicker,
+    openFilePicker: filePicker.openFilePicker,
     handleFileSelect,
     saveCrop,
     cancelCrop,
     removeAvatar,
-    initCropper,
-    onFileInputChange,
+    initCropper: cropperController.initCropper,
+    onFileInputChange: filePicker.onFileInputChange,
   };
 }

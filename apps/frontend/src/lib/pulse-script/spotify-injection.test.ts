@@ -10,6 +10,42 @@ import {
 import { renderDocument } from './interpreter';
 import type { Entity } from '@/types/event';
 
+function createPerformer(name: string, spotify: Entity['spotify'] = null): Entity {
+  return {
+    entity_id: name,
+    name,
+    entity_type: 'performer',
+    confidence: 1,
+    is_musical: true,
+    description: null,
+    event_role: null,
+    social_media: null,
+    google_places: null,
+    spotify,
+    soundcloud: null,
+    google_kg: null,
+    enriched_at: null,
+  };
+}
+
+function createPerformerWithSpotifyUrl(name: string, spotifyUrl: string | null): Entity {
+  return createPerformer(name, spotifyUrl ? { url: spotifyUrl } : null);
+}
+
+function createContainer(innerHtml = ''): HTMLElement {
+  const container = document.createElement('div');
+  container.innerHTML = innerHtml;
+  return container;
+}
+
+function buildEntityCard(id: string, content: string): string {
+  return `<div id="${id}" class="entity-card">${content}</div>`;
+}
+
+function buildEntityCards(cards: Array<{ id: string; content: string }>): string {
+  return cards.map((card) => buildEntityCard(card.id, card.content)).join('\n');
+}
+
 describe('spotify-injection', () => {
   describe('normalizeToAnchorId', () => {
     it('converts name to lowercase', () => {
@@ -43,100 +79,34 @@ describe('spotify-injection', () => {
 
   describe('getSpotifyUrl', () => {
     it('returns url from spotify.url', () => {
-      const performer: Entity = {
-        entity_id: '1',
-        name: 'Test',
-        entity_type: 'performer',
-        confidence: 1,
-        is_musical: true,
-        description: null,
-        event_role: null,
-        social_media: null,
-        google_places: null,
-        spotify: { url: 'https://open.spotify.com/artist/123' },
-        soundcloud: null,
-        google_kg: null,
-        enriched_at: null,
-      };
+      const performer = createPerformer('Test', {
+        url: 'https://open.spotify.com/artist/123',
+      });
       expect(getSpotifyUrl(performer)).toBe('https://open.spotify.com/artist/123');
     });
 
     it('returns url from spotify.external_urls.spotify as fallback', () => {
-      const performer: Entity = {
-        entity_id: '1',
-        name: 'Test',
-        entity_type: 'performer',
-        confidence: 1,
-        is_musical: true,
-        description: null,
-        event_role: null,
-        social_media: null,
-        google_places: null,
-        spotify: { external_urls: { spotify: 'https://open.spotify.com/artist/456' } },
-        soundcloud: null,
-        google_kg: null,
-        enriched_at: null,
-      };
+      const performer = createPerformer('Test', {
+        external_urls: { spotify: 'https://open.spotify.com/artist/456' },
+      });
       expect(getSpotifyUrl(performer)).toBe('https://open.spotify.com/artist/456');
     });
 
     it('prefers spotify.url over external_urls.spotify', () => {
-      const performer: Entity = {
-        entity_id: '1',
-        name: 'Test',
-        entity_type: 'performer',
-        confidence: 1,
-        is_musical: true,
-        description: null,
-        event_role: null,
-        social_media: null,
-        google_places: null,
-        spotify: {
-          url: 'https://open.spotify.com/artist/primary',
-          external_urls: { spotify: 'https://open.spotify.com/artist/fallback' },
-        },
-        soundcloud: null,
-        google_kg: null,
-        enriched_at: null,
-      };
+      const performer = createPerformer('Test', {
+        url: 'https://open.spotify.com/artist/primary',
+        external_urls: { spotify: 'https://open.spotify.com/artist/fallback' },
+      });
       expect(getSpotifyUrl(performer)).toBe('https://open.spotify.com/artist/primary');
     });
 
     it('returns null when no spotify data', () => {
-      const performer: Entity = {
-        entity_id: '1',
-        name: 'Test',
-        entity_type: 'performer',
-        confidence: 1,
-        is_musical: true,
-        description: null,
-        event_role: null,
-        social_media: null,
-        google_places: null,
-        spotify: null,
-        soundcloud: null,
-        google_kg: null,
-        enriched_at: null,
-      };
+      const performer = createPerformer('Test');
       expect(getSpotifyUrl(performer)).toBeNull();
     });
 
     it('returns null when spotify object exists but has no urls', () => {
-      const performer: Entity = {
-        entity_id: '1',
-        name: 'Test',
-        entity_type: 'performer',
-        confidence: 1,
-        is_musical: true,
-        description: null,
-        event_role: null,
-        social_media: null,
-        google_places: null,
-        spotify: { genres: ['rock'] },
-        soundcloud: null,
-        google_kg: null,
-        enriched_at: null,
-      };
+      const performer = createPerformer('Test', { genres: ['rock'] });
       expect(getSpotifyUrl(performer)).toBeNull();
     });
   });
@@ -145,30 +115,30 @@ describe('spotify-injection', () => {
     let container: HTMLElement;
 
     beforeEach(() => {
-      container = document.createElement('div');
+      container = createContainer();
     });
 
     it('finds entity card by normalized name', () => {
-      container.innerHTML = '<div id="entity-blonde-redhead" class="entity-card">Blonde Redhead</div>';
+      container.innerHTML = buildEntityCard('entity-blonde-redhead', 'Blonde Redhead');
       const card = findEntityCardForPerformer(container, 'Blonde Redhead');
       expect(card).not.toBeNull();
       expect(card?.id).toBe('entity-blonde-redhead');
     });
 
     it('handles names with special characters', () => {
-      container.innerHTML = '<div id="entity-dj-shredley" class="entity-card">DJ Shredley</div>';
+      container.innerHTML = buildEntityCard('entity-dj-shredley', 'DJ Shredley');
       const card = findEntityCardForPerformer(container, "DJ Shredley's");
       expect(card).toBeNull();
     });
 
     it('returns null when card not found', () => {
-      container.innerHTML = '<div id="entity-other-artist" class="entity-card">Other Artist</div>';
+      container.innerHTML = buildEntityCard('entity-other-artist', 'Other Artist');
       const card = findEntityCardForPerformer(container, 'Blonde Redhead');
       expect(card).toBeNull();
     });
 
     it('is case insensitive', () => {
-      container.innerHTML = '<div id="entity-test-artist" class="entity-card">Test Artist</div>';
+      container.innerHTML = buildEntityCard('entity-test-artist', 'Test Artist');
       const card = findEntityCardForPerformer(container, 'TEST ARTIST');
       expect(card).not.toBeNull();
     });
@@ -224,34 +194,18 @@ describe('spotify-injection', () => {
     let container: HTMLElement;
 
     beforeEach(() => {
-      container = document.createElement('div');
-    });
-
-    const createPerformer = (name: string, spotifyUrl: string | null): Entity => ({
-      entity_id: name,
-      name,
-      entity_type: 'performer',
-      confidence: 1,
-      is_musical: true,
-      description: null,
-      event_role: null,
-      social_media: null,
-      google_places: null,
-      spotify: spotifyUrl ? { url: spotifyUrl } : null,
-      soundcloud: null,
-      google_kg: null,
-      enriched_at: null,
+      container = createContainer();
     });
 
     it('injects embeds for all performers with matching entity cards', () => {
-      container.innerHTML = `
-        <div id="entity-artist-one" class="entity-card">Artist One</div>
-        <div id="entity-artist-two" class="entity-card">Artist Two</div>
-      `;
+      container.innerHTML = buildEntityCards([
+        { id: 'entity-artist-one', content: 'Artist One' },
+        { id: 'entity-artist-two', content: 'Artist Two' },
+      ]);
 
       const performers = [
-        createPerformer('Artist One', 'https://open.spotify.com/artist/111'),
-        createPerformer('Artist Two', 'https://open.spotify.com/artist/222'),
+        createPerformerWithSpotifyUrl('Artist One', 'https://open.spotify.com/artist/111'),
+        createPerformerWithSpotifyUrl('Artist Two', 'https://open.spotify.com/artist/222'),
       ];
 
       const results = injectSpotifyEmbeds(container, performers);
@@ -265,9 +219,9 @@ describe('spotify-injection', () => {
     });
 
     it('reports performers without spotify URLs', () => {
-      container.innerHTML = '<div id="entity-artist-one" class="entity-card">Artist One</div>';
+      container.innerHTML = buildEntityCard('entity-artist-one', 'Artist One');
 
-      const performers = [createPerformer('Artist One', null)];
+      const performers = [createPerformerWithSpotifyUrl('Artist One', null)];
       const results = injectSpotifyEmbeds(container, performers);
 
       expect(results[0].embedInjected).toBe(false);
@@ -275,9 +229,11 @@ describe('spotify-injection', () => {
     });
 
     it('reports performers without matching entity cards', () => {
-      container.innerHTML = '<div id="entity-other" class="entity-card">Other</div>';
+      container.innerHTML = buildEntityCard('entity-other', 'Other');
 
-      const performers = [createPerformer('Blonde Redhead', 'https://open.spotify.com/artist/123')];
+      const performers = [
+        createPerformerWithSpotifyUrl('Blonde Redhead', 'https://open.spotify.com/artist/123'),
+      ];
       const results = injectSpotifyEmbeds(container, performers);
 
       expect(results[0].embedInjected).toBe(false);
@@ -295,7 +251,9 @@ describe('spotify-injection', () => {
         </div>
       `;
 
-      const performers = [createPerformer('Artist One', 'https://open.spotify.com/artist/111')];
+      const performers = [
+        createPerformerWithSpotifyUrl('Artist One', 'https://open.spotify.com/artist/111'),
+      ];
       const results = injectSpotifyEmbeds(container, performers);
 
       expect(results[0].embedInjected).toBe(true);
@@ -314,7 +272,9 @@ describe('spotify-injection', () => {
         </div>
       `;
 
-      const performers = [createPerformer('Artist One', 'https://open.spotify.com/artist/111')];
+      const performers = [
+        createPerformerWithSpotifyUrl('Artist One', 'https://open.spotify.com/artist/111'),
+      ];
       const results = injectSpotifyEmbeds(container, performers);
 
       expect(results[0].embedInjected).toBe(true);
@@ -327,15 +287,15 @@ describe('spotify-injection', () => {
     });
 
     it('handles mixed scenario - some matches, some not', () => {
-      container.innerHTML = `
-        <div id="entity-artist-one" class="entity-card">Artist One</div>
-        <div id="entity-artist-three" class="entity-card">Artist Three</div>
-      `;
+      container.innerHTML = buildEntityCards([
+        { id: 'entity-artist-one', content: 'Artist One' },
+        { id: 'entity-artist-three', content: 'Artist Three' },
+      ]);
 
       const performers = [
-        createPerformer('Artist One', 'https://open.spotify.com/artist/111'),
-        createPerformer('Artist Two', 'https://open.spotify.com/artist/222'),
-        createPerformer('Artist Three', null),
+        createPerformerWithSpotifyUrl('Artist One', 'https://open.spotify.com/artist/111'),
+        createPerformerWithSpotifyUrl('Artist Two', 'https://open.spotify.com/artist/222'),
+        createPerformerWithSpotifyUrl('Artist Three', null),
       ];
 
       const results = injectSpotifyEmbeds(container, performers);
@@ -349,9 +309,11 @@ describe('spotify-injection', () => {
     });
 
     it('returns correct anchorId for debugging', () => {
-      container.innerHTML = '<div id="entity-blonde-redhead" class="entity-card">Blonde Redhead</div>';
+      container.innerHTML = buildEntityCard('entity-blonde-redhead', 'Blonde Redhead');
 
-      const performers = [createPerformer('Blonde Redhead', 'https://open.spotify.com/artist/123')];
+      const performers = [
+        createPerformerWithSpotifyUrl('Blonde Redhead', 'https://open.spotify.com/artist/123'),
+      ];
       const results = injectSpotifyEmbeds(container, performers);
 
       expect(results[0].anchorId).toBe('blonde-redhead');
@@ -360,20 +322,20 @@ describe('spotify-injection', () => {
 
   describe('getAllEntityCardIds', () => {
     it('returns all entity card IDs', () => {
-      const container = document.createElement('div');
-      container.innerHTML = `
-        <div id="entity-artist-one" class="entity-card">Artist One</div>
-        <div id="entity-artist-two" class="entity-card">Artist Two</div>
+      const container = createContainer(`
+        ${buildEntityCards([
+          { id: 'entity-artist-one', content: 'Artist One' },
+          { id: 'entity-artist-two', content: 'Artist Two' },
+        ])}
         <div id="other-element">Not an entity</div>
-      `;
+      `);
 
       const ids = getAllEntityCardIds(container);
       expect(ids).toEqual(['entity-artist-one', 'entity-artist-two']);
     });
 
     it('returns empty array when no entity cards', () => {
-      const container = document.createElement('div');
-      container.innerHTML = '<div>No entities here</div>';
+      const container = createContainer('<div>No entities here</div>');
 
       const ids = getAllEntityCardIds(container);
       expect(ids).toEqual([]);
@@ -381,22 +343,6 @@ describe('spotify-injection', () => {
   });
 
   describe('integration with renderDocument', () => {
-    const createPerformer = (name: string, spotifyUrl: string | null): Entity => ({
-      entity_id: name,
-      name,
-      entity_type: 'performer',
-      confidence: 1,
-      is_musical: true,
-      description: null,
-      event_role: null,
-      social_media: null,
-      google_places: null,
-      spotify: spotifyUrl ? { url: spotifyUrl } : null,
-      soundcloud: null,
-      google_kg: null,
-      enriched_at: null,
-    });
-
     it('matches entity cards when markdown heading matches performer name exactly', () => {
       const markdown = `
 # Test Event
@@ -413,14 +359,13 @@ Some description.
 A noise pop band from NYC.
       `.trim();
 
-      const container = document.createElement('div');
-      container.innerHTML = renderDocument(markdown);
+      const container = createContainer(renderDocument(markdown));
 
       const entityIds = getAllEntityCardIds(container);
       expect(entityIds).toContain('entity-blonde-redhead');
 
       const performers = [
-        createPerformer('Blonde Redhead', 'https://open.spotify.com/artist/123'),
+        createPerformerWithSpotifyUrl('Blonde Redhead', 'https://open.spotify.com/artist/123'),
       ];
 
       const results = injectSpotifyEmbeds(container, performers);
@@ -444,15 +389,14 @@ A noise pop band from NYC.
 A noise pop band.
       `.trim();
 
-      const container = document.createElement('div');
-      container.innerHTML = renderDocument(markdown);
+      const container = createContainer(renderDocument(markdown));
 
       const entityIds = getAllEntityCardIds(container);
       // Entity card ID comes from marker name "Blonde Redhead" (not heading)
       expect(entityIds).toContain('entity-blonde-redhead');
 
       const performers = [
-        createPerformer('Blonde Redhead', 'https://open.spotify.com/artist/123'),
+        createPerformerWithSpotifyUrl('Blonde Redhead', 'https://open.spotify.com/artist/123'),
       ];
 
       const results = injectSpotifyEmbeds(container, performers);
@@ -477,8 +421,7 @@ A noise pop band.
 Electronic artist.
       `.trim();
 
-      const container = document.createElement('div');
-      container.innerHTML = renderDocument(markdown);
+      const container = createContainer(renderDocument(markdown));
 
       const entityIds = getAllEntityCardIds(container);
       // Uses heading "Birth Of Manuel" (capital O)
@@ -486,7 +429,7 @@ Electronic artist.
 
       const performers = [
         // API might have different capitalization stored
-        createPerformer('Birth of Manuel', 'https://open.spotify.com/artist/456'),
+        createPerformerWithSpotifyUrl('Birth of Manuel', 'https://open.spotify.com/artist/456'),
       ];
 
       const results = injectSpotifyEmbeds(container, performers);

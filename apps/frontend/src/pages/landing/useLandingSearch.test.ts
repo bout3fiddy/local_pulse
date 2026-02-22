@@ -7,6 +7,7 @@ import {
   SEARCH_RESULTS_LIMIT,
 } from './searchConstants';
 import type { EventSummary } from '@/types/event';
+import { buildLandingEvent, buildLandingEventsResponse } from './testUtils';
 
 const mockSearchEvents = vi.fn();
 const mockSubmitSearchTelemetry = vi.fn().mockResolvedValue(undefined);
@@ -31,34 +32,6 @@ const flushPromises = async () => {
   await Promise.resolve();
 };
 
-const buildEvent = (posterId: string): EventSummary => ({
-  poster_id: posterId,
-  title: `Event ${posterId}`,
-  schedule: null,
-  event_datetime: null,
-  event_datetimes: null,
-  location: null,
-  venue_name: null,
-  venue_city: null,
-  venue_maps_url: null,
-  performers: null,
-  pricing: null,
-  overall_theme: null,
-  atmosphere: null,
-  atmosphere_tags: null,
-  event_type: null,
-  poster_url: `/api/posters/${posterId}.jpg`,
-  poster_media: [],
-  is_recurring: false,
-  recurrence_pattern: null,
-  is_multi_day: false,
-  is_series_instance: false,
-  series_name: null,
-  is_rejected: false,
-  rejection_reason: null,
-  rejection_details: null,
-});
-
 describe('useLandingSearch', () => {
   beforeEach(() => {
     mockSearchEvents.mockReset();
@@ -66,7 +39,7 @@ describe('useLandingSearch', () => {
   });
 
   it('only searches after submit', async () => {
-    mockSearchEvents.mockResolvedValue({ events: [], count: 0, has_more: false });
+    mockSearchEvents.mockResolvedValue(buildLandingEventsResponse([]));
     let search!: ReturnType<typeof useLandingSearch>;
     let dispose: () => void = () => {};
 
@@ -96,7 +69,7 @@ describe('useLandingSearch', () => {
   });
 
   it('clears search state on clear', async () => {
-    mockSearchEvents.mockResolvedValue({ events: [], count: 0, has_more: false });
+    mockSearchEvents.mockResolvedValue(buildLandingEventsResponse([]));
 
     let search!: ReturnType<typeof useLandingSearch>;
     let dispose: () => void = () => {};
@@ -119,7 +92,7 @@ describe('useLandingSearch', () => {
   });
 
   it('tracks submitted query separately from the input value', async () => {
-    mockSearchEvents.mockResolvedValue({ events: [], count: 0, has_more: false });
+    mockSearchEvents.mockResolvedValue(buildLandingEventsResponse([]));
 
     let search!: ReturnType<typeof useLandingSearch>;
     let dispose: () => void = () => {};
@@ -170,7 +143,7 @@ describe('useLandingSearch', () => {
   });
 
   it('submits telemetry on search submit', async () => {
-    mockSearchEvents.mockResolvedValue({ events: [], count: 0, has_more: false });
+    mockSearchEvents.mockResolvedValue(buildLandingEventsResponse([]));
 
     let search!: ReturnType<typeof useLandingSearch>;
     let dispose: () => void = () => {};
@@ -194,12 +167,12 @@ describe('useLandingSearch', () => {
   });
 
   it('keeps existing results while a new search is in flight', async () => {
-    const firstResult = buildEvent('1');
-    const nextResult = buildEvent('2');
+    const firstResult = buildLandingEvent('1');
+    const nextResult = buildLandingEvent('2');
     let resolveNext: ((value: { events: EventSummary[]; count: number; has_more: boolean }) => void) | null = null;
 
     mockSearchEvents
-      .mockResolvedValueOnce({ events: [firstResult], count: 1, has_more: false })
+      .mockResolvedValueOnce(buildLandingEventsResponse([firstResult]))
       .mockImplementationOnce(
         () =>
           new Promise((resolve) => {
@@ -227,7 +200,7 @@ describe('useLandingSearch', () => {
     expect(search.searchLoading()).toBe(true);
     expect(search.searchResults()).toEqual([firstResult]);
 
-    resolveNext!({ events: [nextResult], count: 1, has_more: false });
+    resolveNext!(buildLandingEventsResponse([nextResult]));
     await flushPromises();
 
     expect(search.searchResults()).toEqual([nextResult]);
@@ -237,7 +210,7 @@ describe('useLandingSearch', () => {
 
   it('toggles search animation after results arrive', async () => {
     vi.useFakeTimers();
-    mockSearchEvents.mockResolvedValue({ events: [], count: 0, has_more: false });
+    mockSearchEvents.mockResolvedValue(buildLandingEventsResponse([]));
 
     let search!: ReturnType<typeof useLandingSearch>;
     let dispose: () => void = () => {};
@@ -263,7 +236,7 @@ describe('useLandingSearch', () => {
   });
 
   it('allows filter-only searches (time intent) without a text query', async () => {
-    mockSearchEvents.mockResolvedValue({ events: [], count: 0, has_more: false });
+    mockSearchEvents.mockResolvedValue(buildLandingEventsResponse([]));
 
     let search!: ReturnType<typeof useLandingSearch>;
     let dispose: () => void = () => {};
@@ -286,7 +259,7 @@ describe('useLandingSearch', () => {
   });
 
   it('includes city context in API search when no explicit search city is set', async () => {
-    mockSearchEvents.mockResolvedValue({ events: [], count: 0, has_more: false });
+    mockSearchEvents.mockResolvedValue(buildLandingEventsResponse([]));
 
     let search!: ReturnType<typeof useLandingSearch>;
     let dispose: () => void = () => {};
@@ -311,7 +284,7 @@ describe('useLandingSearch', () => {
   });
 
   it('re-runs active search when city context changes and no explicit city filter is set', async () => {
-    mockSearchEvents.mockResolvedValue({ events: [], count: 0, has_more: false });
+    mockSearchEvents.mockResolvedValue(buildLandingEventsResponse([]));
 
     let search!: ReturnType<typeof useLandingSearch>;
     let setCityContext!: (value: string | null) => void;
@@ -341,7 +314,7 @@ describe('useLandingSearch', () => {
   });
 
   it('clears an active filter-only search when the last quick filter is deselected', async () => {
-    mockSearchEvents.mockResolvedValue({ events: [], count: 0, has_more: false });
+    mockSearchEvents.mockResolvedValue(buildLandingEventsResponse([]));
 
     let search!: ReturnType<typeof useLandingSearch>;
     let dispose: () => void = () => {};

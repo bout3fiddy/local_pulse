@@ -1,33 +1,22 @@
-import { Show, createResource, createMemo, createSignal, createEffect, onCleanup } from 'solid-js';
-import type { Accessor } from 'solid-js';
+import { Show, createEffect, onCleanup } from 'solid-js';
 import type { EventDetail, EventSummary } from '@/types/event';
 import type { ExpansionAnchor } from '@/types/expansion';
-import { checkCanEdit } from '@/lib/api';
-import { fetchEventDetail } from '@/lib/api/events';
-import { getDisplayLocation } from '@/utils/event';
-import { useAuth, getAccessToken } from '@/stores/auth';
+import { useAuth } from '@/stores/auth';
 import PulseScriptRenderer from './PulseScriptRenderer';
 import PulseEditor from './PulseEditor';
 import ShareModal from './ShareModal';
 import { Button, Spinner, ModalShell } from '@/components/ui';
-import { splitPulseScriptAtFirstSection } from '@/lib/pulse-script/utils';
-import { buildSpotifyEmbedUrl } from '@/lib/pulse-script/embeds';
-import { getNavigatorConnection, shouldPrefetch } from '@/lib/prefetch/network';
-import {
-  DEFAULT_SPOTIFY_IFRAME_ALLOW,
-  DEFAULT_SPOTIFY_IFRAME_TITLE,
-  prewarmSpotifyEmbedIframe,
-} from '@/lib/spotify/embedPrewarm';
-import {
-  fetchEventDetailCached,
-  getCachedEventDetail,
-  setCachedEventDetail,
-  subscribeEventDetailInvalidation,
-} from '@/lib/cache/eventDetails';
 import LikeButton from '@/components/LikeButton';
-import { submitEventDwellTelemetry, submitEventViewTelemetry } from '@/lib/telemetry';
 import EventExpansionPosterPane from '@/components/EventExpansionPosterPane';
 import { animate } from 'animejs';
+import {
+  useBackdropClose,
+  useEventDetailState,
+  useEventEditPermission,
+  useEventExpansionTelemetry,
+  useEventExpansionUi,
+  useResolvedEventContent,
+} from './EventExpansion.hooks';
 
 interface EventExpansionProps {
   open?: boolean;
@@ -38,238 +27,6 @@ interface EventExpansionProps {
   anchor?: ExpansionAnchor | null;
   closing?: boolean;
   onClosed?: () => void;
-}
-
-const BACKDROP_GUARD_MS = 250;
-const SPOTIFY_EMBED_URL_REGEX =
-  /(?:https?:\/\/)?(?:open\.)?spotify\.com\/(?:embed\/)?(?:artist|track|album|playlist)\/[a-zA-Z0-9]+/i;
-
-function useEventDetailState(
-  event: Accessor<EventSummary>,
-  initialDetail?: Accessor<EventDetail | null | undefined>
-) {
-  const [detailError, setDetailError] = createSignal<Error | null>(null);
-  const [overrideDetail, setOverrideDetail] = createSignal<EventDetail | null>(null);
-
-  const detailFetchKey = createMemo(() => {
-    if (initialDetail?.()) return null;
-    const currentEvent = event();
-    if (currentEvent.published === false) {
-      const token = getAccessToken();
-      if (!token) return null;
-      return { id: currentEvent.poster_id, token };
-    }
-    return { id: currentEvent.poster_id, token: undefined as string | undefined };
-  });
-
-  const [eventDetail, { refetch: refetchEventDetail }] = createResource(
-    () => detailFetchKey(),
-    async (input) => {
-      if (!input) return null;
-      const token = input.token;
-      try {
-        const detail = await fetchEventDetailCached(input.id, token);
-        setDetailError(null);
-        return detail;
-      } catch (err) {
-        setDetailError(err instanceof Error ? err : new Error('Failed to load event'));
-        return null;
-      }
-    },
-    {
-      initialValue: null,
-    }
-  );
-
-  const resolvedDetail = createMemo(() => {
-    const currentEvent = event();
-    const token = currentEvent.published === false ? getAccessToken() || undefined : undefined;
-    const cached = getCachedEventDetail(currentEvent.poster_id, token);
-    return overrideDetail() ?? initialDetail?.() ?? cached ?? eventDetail();
-  });
-
-  const detailLoading = createMemo(() => !initialDetail?.() && eventDetail.loading);
-
-  const revalidateDetail = async (): Promise<void> => {
-    const currentEvent = event();
-    const token = currentEvent.published === false ? getAccessToken() || undefined : undefined;
-    try {
-      const latest = await fetchEventDetail(currentEvent.poster_id, token, { cache: 'no-store' });
-      if (latest) {
-        setCachedEventDetail(currentEvent.poster_id, latest, token);
-        setOverrideDetail(latest);
-      }
-    } catch {
-      // Best-effort revalidation; keep current detail if fetch fails.
-    }
-  };
-
-  const refreshDetail = async (content: string) => {
-    const current = resolvedDetail();
-    const currentEvent = event();
-    const token = currentEvent.published === false ? getAccessToken() || undefined : undefined;
-    if (current?.poster) {
-      const optimistic: EventDetail = {
-        ...current,
-        poster: {
-          ...current.poster,
-          compiled_pulse_script: content,
-        },
-      };
-      setCachedEventDetail(currentEvent.poster_id, optimistic, token);
-      setOverrideDetail(optimistic);
-    }
-
-    try {
-      const latest = await fetchEventDetail(currentEvent.poster_id, token, {
-        cache: 'no-store',
-      });
-      if (latest) {
-        setCachedEventDetail(currentEvent.poster_id, latest, token);
-        setOverrideDetail(latest);
-      }
-    } catch {
-      // Best-effort refresh; keep optimistic detail if fetch fails.
-    }
-  };
-
-  createEffect(() => {
-    const posterId = event().poster_id;
-    if (!posterId) return;
-    const unsubscribe = subscribeEventDetailInvalidation((invalidatedPosterIds) => {
-      if (invalidatedPosterIds.includes(posterId)) {
-        void revalidateDetail();
-      }
-    });
-    onCleanup(() => unsubscribe());
-  });
-
-  const retryDetail = () => {
-    setOverrideDetail(null);
-    setDetailError(null);
-    void refetchEventDetail();
-  };
-
-  return {
-    detailError,
-    detailLoading,
-    resolvedDetail,
-    refreshDetail,
-    retryDetail,
-  };
-}
-
-function useEventEditPermission(event: Accessor<EventSummary>, isAuthenticated: Accessor<boolean>) {
-  const permissionKey = createMemo(() => {
-    const posterId = event().poster_id;
-    if (!isAuthenticated() || !posterId) return null;
-    const token = getAccessToken();
-    if (!token) return null;
-    return { posterId, token };
-  });
-
-  const [permission] = createResource(
-    () => permissionKey(),
-    async (input) => {
-      if (!input) return false;
-      try {
-        const result = await checkCanEdit(input.posterId, input.token);
-        return result.can_edit;
-      } catch {
-        return false;
-      }
-    },
-    { initialValue: false }
-  );
-
-  return createMemo(() => permission() ?? false);
-}
-
-function useEventExpansionUi(event: Accessor<EventSummary>, canEdit: Accessor<boolean>) {
-  const [showEditor, setShowEditor] = createSignal(false);
-  const [autoOpenEditor, setAutoOpenEditor] = createSignal(false);
-  const [showShareModal, setShowShareModal] = createSignal(false);
-  const isDraft = createMemo(() => event().published === false);
-
-  createEffect(() => {
-    event().poster_id;
-    const shouldAutoOpen = isDraft();
-    setShowEditor(false);
-    setAutoOpenEditor(shouldAutoOpen);
-  });
-
-  createEffect(() => {
-    if (!autoOpenEditor() || !isDraft() || !canEdit()) {
-      return;
-    }
-    setShowEditor(true);
-    setAutoOpenEditor(false);
-  });
-
-  const handleShare = (): void => {
-    setShowShareModal(true);
-  };
-
-  return {
-    showEditor,
-    setShowEditor,
-    showShareModal,
-    setShowShareModal,
-    handleShare,
-  };
-}
-
-function useEventExpansionTelemetry(event: Accessor<EventSummary>, open: Accessor<boolean>) {
-  let currentPosterId: string | null = null;
-  let openedAt = 0;
-
-  const recordDwell = (posterId: string | null, startMs: number) => {
-    if (!posterId || startMs <= 0) return;
-    const dwellMs = Date.now() - startMs;
-    if (dwellMs <= 0) return;
-    void submitEventDwellTelemetry(posterId, dwellMs);
-  };
-
-  createEffect(() => {
-    if (!open()) return;
-    const posterId = event().poster_id;
-    if (!posterId) return;
-    if (currentPosterId && currentPosterId !== posterId) {
-      recordDwell(currentPosterId, openedAt);
-    }
-    currentPosterId = posterId;
-    openedAt = Date.now();
-    void submitEventViewTelemetry(posterId);
-  });
-
-  createEffect(() => {
-    if (open()) return;
-    recordDwell(currentPosterId, openedAt);
-    openedAt = 0;
-  });
-
-  onCleanup(() => {
-    recordDwell(currentPosterId, openedAt);
-  });
-}
-
-function useBackdropClose(open: Accessor<boolean>, onClose: () => void) {
-  let openedAt = 0;
-
-  createEffect(() => {
-    if (open()) {
-      openedAt = Date.now();
-    }
-  });
-
-  const handleBackdropClick = () => {
-    if (Date.now() - openedAt < BACKDROP_GUARD_MS) {
-      return;
-    }
-    onClose();
-  };
-
-  return { handleBackdropClick };
 }
 
 function EventExpansion(props: EventExpansionProps) {
@@ -473,63 +230,20 @@ function EventExpansion(props: EventExpansionProps) {
     useEventExpansionUi(eventAccessor, canEdit);
   const { handleBackdropClick } = useBackdropClose(isOpen, props.onClose);
 
-  const displayLocation = createMemo(() => getDisplayLocation(props.event));
-  const resolvedTitle = createMemo(() => resolvedDetail()?.event.title ?? props.event.title);
-  const resolvedPosterUrl = createMemo(
-    () => resolvedDetail()?.poster_url ?? props.event.poster_url
-  );
-  const resolvedPosterMedia = createMemo(
-    () => resolvedDetail()?.poster_media ?? props.event.poster_media ?? []
-  );
-  const resolvedEventDatetime = createMemo(
-    () => resolvedDetail()?.event.event_datetime ?? props.event.event_datetime
-  );
-  const resolvedEventDatetimes = createMemo(
-    () => resolvedDetail()?.event.event_datetimes ?? props.event.event_datetimes
-  );
-  const resolvedVenueMapsUrl = createMemo(
-    () => resolvedDetail()?.venue?.google_places?.google_maps_uri ?? props.event.venue_maps_url
-  );
-  const resolvedVenueOverride = createMemo(() => {
-    const venue = resolvedDetail()?.venue;
-    if (!venue?.google_places) return undefined;
-    return {
-      name: venue.name ?? undefined,
-      googlePlaces: venue.google_places,
-    };
-  });
-  const resolvedPulseScript = createMemo(() => resolvedDetail()?.poster?.compiled_pulse_script);
-  const splitPulseScript = createMemo(() => {
-    const script = resolvedPulseScript();
-    if (!script) return { header: '', body: '' };
-    return splitPulseScriptAtFirstSection(script);
-  });
-
-  const resolvedTicketingUrl = createMemo(() => resolvedDetail()?.poster?.ticketing_url);
-
-  createEffect(() => {
-    if (!isOpen()) return;
-    const script = resolvedPulseScript();
-    if (!script) return;
-    const connection = getNavigatorConnection();
-    if (!shouldPrefetch(connection)) return;
-    const match = script.match(SPOTIFY_EMBED_URL_REGEX);
-    if (!match) return;
-    const embedUrl = buildSpotifyEmbedUrl(match[0]);
-    if (!embedUrl) return;
-    prewarmSpotifyEmbedIframe(embedUrl, {
-      allow: DEFAULT_SPOTIFY_IFRAME_ALLOW,
-      title: DEFAULT_SPOTIFY_IFRAME_TITLE,
-    });
-  });
-
-  // Extract event type (e.g., "music", "comedy") from pulse script for poster badge
-  const eventType = createMemo(() => {
-    const script = resolvedPulseScript();
-    if (!script) return null;
-    const match = script.match(/\*\*Type:\*\*\s*([^\n]+)/i);
-    return match ? match[1].trim() : null;
-  });
+  const {
+    displayLocation,
+    resolvedTitle,
+    resolvedPosterUrl,
+    resolvedPosterMedia,
+    resolvedEventDatetime,
+    resolvedEventDatetimes,
+    resolvedVenueMapsUrl,
+    resolvedVenueOverride,
+    resolvedPulseScript,
+    splitPulseScript,
+    resolvedTicketingUrl,
+    eventType,
+  } = useResolvedEventContent(eventAccessor, resolvedDetail, isOpen);
 
   createEffect(() => {
     const anchor = props.anchor ?? null;

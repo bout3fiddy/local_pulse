@@ -1,11 +1,42 @@
 import type { Tokens, Renderer } from 'marked';
-import { escapeHtml, highlightNumbers, isCTA, isTagKey, KEY_VALUE_PATTERN, sanitizeUrl, EXTERNAL_LINK_REL } from './utils';
-import { detectEmbed, normalizeSoundCloudUrl, normalizeSpotifyUrl, renderSoundCloudEmbed, renderSpotifyEmbed, renderYouTubeEmbed, EMBED_PATTERNS, SOCIAL_PATTERNS, SOCIAL_ICONS } from './embeds';
+import {
+  escapeHtml,
+  highlightNumbers,
+  isCTA,
+  isTagKey,
+  KEY_VALUE_PATTERN,
+  sanitizeUrl,
+  EXTERNAL_LINK_REL,
+} from './utils';
+import {
+  detectEmbed,
+  normalizeSoundCloudUrl,
+  normalizeSpotifyUrl,
+  renderSoundCloudEmbed,
+  renderSpotifyEmbed,
+  renderYouTubeEmbed,
+  EMBED_PATTERNS,
+  SOCIAL_PATTERNS,
+  SOCIAL_ICONS,
+} from './embeds';
 import { renderTags, renderInlineVenueCard, type VenueInlineOverride } from './entities';
 import { formatPricingPayloadJson } from '../../utils/pricing';
 
 type InlineParser = (tokens: Tokens.Generic[]) => string;
 type BlockParser = (tokens: Tokens.Generic[]) => string;
+type InlineRendererThis = { parser: { parseInline: InlineParser } };
+type BlockRendererThis = { parser: { parse: BlockParser } };
+
+interface KeyValueItemMatch {
+  key: string;
+  keyLower: string;
+  value: string;
+}
+
+interface TagEntry {
+  value: string;
+  category: string;
+}
 
 const BARE_URL_PATTERN = /^https?:\/\/[^\s]+$/;
 const WEBSITE_LINK_PATTERN = /^(official\s*site|website|site|homepage|home\s*page|official)$/i;
@@ -103,157 +134,205 @@ function findSocialIcon(href: string, linkText: string): { label: string; icon: 
   return null;
 }
 
+function getKeyValueItemMatch(item: Tokens.ListItem): KeyValueItemMatch | null {
+  const text = (item.text || '').trim();
+  const match = text.match(KEY_VALUE_PATTERN);
+  if (!match) {
+    return null;
+  }
+
+  const [, key, value] = match;
+  return {
+    key,
+    keyLower: key.toLowerCase().trim(),
+    value,
+  };
+}
+
+function isEntityMetadataList(keys: string[]): boolean {
+  return keys.includes('origin') && (keys.includes('type') || keys.includes('genre'));
+}
+
+function getEntityOrigin(matches: KeyValueItemMatch[]): string {
+  let origin = '';
+  matches.forEach((match) => {
+    if (match.keyLower === 'origin') {
+      origin = match.value;
+    }
+  });
+  return origin;
+}
+
+function collectTagEntries(matches: KeyValueItemMatch[]): { tags: TagEntry[]; eventType: string } {
+  const tags: TagEntry[] = [];
+  let eventType = '';
+
+  matches.forEach((match) => {
+    if (match.keyLower === 'type') {
+      eventType = match.value.trim();
+      return;
+    }
+
+    const values = match.value
+      .split(',')
+      .map((value) => value.trim())
+      .filter(Boolean);
+    values.forEach((value) => {
+      tags.push({ value, category: match.keyLower });
+    });
+  });
+
+  return { tags, eventType };
+}
+
+function interleaveTagEntries(tags: TagEntry[]): TagEntry[] {
+  const genreTags = tags.filter((tag) => tag.category === 'genre');
+  const vibeTags = tags.filter((tag) => tag.category === 'vibe');
+  const otherTags = tags.filter(
+    (tag) => tag.category !== 'genre' && tag.category !== 'vibe'
+  );
+
+  const interleavedTags: TagEntry[] = [];
+  const maxLen = Math.max(genreTags.length, vibeTags.length);
+  for (let i = 0; i < maxLen; i += 1) {
+    if (i < genreTags.length) interleavedTags.push(genreTags[i]);
+    if (i < vibeTags.length) interleavedTags.push(vibeTags[i]);
+  }
+  interleavedTags.push(...otherTags);
+  return interleavedTags;
+}
+
+function renderTagListHtml(tags: TagEntry[]): string {
+  return tags
+    .map((tag) => {
+      const categoryClass = `expanded-tag--${tag.category}`;
+      return `<span class="expanded-tag ${categoryClass}">${escapeHtml(tag.value.toUpperCase())}</span>`;
+    })
+    .join('');
+}
+
+function renderTagOnlyList(matches: KeyValueItemMatch[]): string {
+  const { tags, eventType } = collectTagEntries(matches);
+  const tagsHtml = renderTagListHtml(interleaveTagEntries(tags));
+
+  let html = '';
+  if (eventType) {
+    html += `<div class="expanded-event-type-data" data-event-type="${escapeHtml(eventType)}" style="display:none;"></div>`;
+  }
+  if (tagsHtml) {
+    html += `<div class="expanded-tags-list">${tagsHtml}</div>`;
+  }
+  return html;
+}
+
+function renderVenueInfoRow(
+  item: Tokens.ListItem,
+  value: string,
+  parseInline: InlineParser,
+  ctx: RenderContext
+): string {
+  const venueMatch = value.match(/\[([^\]]+)\]\(@venue\)(?:,\s*(.+))?/);
+  if (venueMatch) {
+    const venueName = venueMatch[1];
+    const address = venueMatch[2] ? venueMatch[2].trim() : null;
+    return renderInlineVenueCard(venueName, address, ctx.options.venueOverride);
+  }
+
+  return `
+    <div class="expanded-info-row" data-field="venue">
+      <span class="expanded-info-label">VENUE</span>
+      <span class="expanded-info-value">${item.tokens ? parseInline(item.tokens) : escapeHtml(value)}</span>
+    </div>
+  `.trim();
+}
+
+function renderDefaultInfoRow(
+  item: Tokens.ListItem,
+  match: KeyValueItemMatch,
+  parseInline: InlineParser
+): string {
+  const isPriceField = ['price', 'pricing', 'cost'].includes(match.keyLower);
+  const formattedPrice = isPriceField ? formatJsonPrice(match.value) : null;
+  const shouldHighlightNumbers = ['time', 'price', 'date'].includes(match.keyLower);
+  const processedValue = formattedPrice
+    ? highlightNumbers(formattedPrice)
+    : shouldHighlightNumbers
+      ? highlightNumbers(match.value)
+      : item.tokens
+        ? parseInline(item.tokens)
+        : escapeHtml(match.value);
+
+  return `
+    <div class="expanded-info-row" data-field="${escapeHtml(match.keyLower)}">
+      <span class="expanded-info-label">${escapeHtml(match.key.toUpperCase())}</span>
+      <span class="expanded-info-value">${processedValue}</span>
+    </div>
+  `.trim();
+}
+
+function renderInfoTableRow(
+  item: Tokens.ListItem,
+  parseInline: InlineParser,
+  ctx: RenderContext
+): string | null {
+  const match = getKeyValueItemMatch(item);
+  if (!match) {
+    const processed = item.tokens
+      ? parseInline(item.tokens)
+      : escapeHtml((item.text || '').trim());
+    return `<div class="expanded-info-value">${processed}</div>`;
+  }
+
+  if (isTagKey(match.keyLower)) {
+    return `
+      <div class="expanded-info-row" data-field="${escapeHtml(match.keyLower)}">
+        <span class="expanded-info-label">${escapeHtml(match.key.toUpperCase())}</span>
+        <span class="expanded-info-value">${renderTags(match.value, match.keyLower)}</span>
+      </div>
+    `.trim();
+  }
+
+  if (match.keyLower.replace(/\s+/g, '').includes('ticket')) {
+    return null;
+  }
+
+  if (match.keyLower === 'venue') {
+    return renderVenueInfoRow(item, match.value, parseInline, ctx);
+  }
+
+  return renderDefaultInfoRow(item, match, parseInline);
+}
+
 function renderKeyValueList(
   items: Tokens.ListItem[],
   parseInline: InlineParser,
   ctx: RenderContext
 ): string | null {
-  const keys = items.map(item => {
-    const match = (item.text || '').match(KEY_VALUE_PATTERN);
-    return match ? match[1].toLowerCase().trim() : '';
-  }).filter(Boolean);
-
-  if (keys.length === 0) {
+  const matches = items
+    .map((item) => getKeyValueItemMatch(item))
+    .filter((match): match is KeyValueItemMatch => match !== null);
+  if (matches.length === 0) {
     return null;
   }
 
-  // Entity metadata requires 'origin' (e.g., "Origin: Amsterdam, Netherlands")
-  // Event-level tags (Genre/Vibe/Type) don't have origin, so they render as marquee
-  const isEntityMeta = keys.includes('origin') &&
-    (keys.includes('type') || keys.includes('genre'));
-
-  if (isEntityMeta) {
-    let origin = '';
-    items.forEach(item => {
-      const text = (item.text || '').trim();
-      const match = text.match(KEY_VALUE_PATTERN);
-      if (match) {
-        const [, key, value] = match;
-        if (key.toLowerCase().trim() === 'origin') {
-          origin = value;
-        }
-      }
-    });
-
+  const keys = matches.map((match) => match.keyLower);
+  if (isEntityMetadataList(keys)) {
+    const origin = getEntityOrigin(matches);
     if (origin) {
       return `<div class="expanded-entity-origin-data" data-origin="${escapeHtml(origin)}" style="display:none;"></div>`;
     }
     return '';
   }
 
-  const isTagOnlyList = keys.every(k => isTagKey(k));
-
-  if (isTagOnlyList) {
-    // Collect all tags from all categories
-    const allTags: Array<{ value: string; category: string }> = [];
-    let eventType = '';
-
-    items.forEach(item => {
-      const text = (item.text || '').trim();
-      const match = text.match(KEY_VALUE_PATTERN);
-      if (match) {
-        const [, key, value] = match;
-        const keyLower = key.toLowerCase().trim();
-
-        // Extract event type separately (goes on poster overlay, not in marquee)
-        if (keyLower === 'type') {
-          eventType = value.trim();
-          return;
-        }
-
-        const values = value.split(',').map(v => v.trim()).filter(Boolean);
-        values.forEach(v => {
-          allTags.push({ value: v, category: keyLower });
-        });
-      }
-    });
-
-    // Interleave tags from different categories for visual variety
-    const genreTags = allTags.filter(t => t.category === 'genre');
-    const vibeTags = allTags.filter(t => t.category === 'vibe');
-    const otherTags = allTags.filter(t => t.category !== 'genre' && t.category !== 'vibe');
-
-    const interleavedTags: typeof allTags = [];
-    const maxLen = Math.max(genreTags.length, vibeTags.length);
-    for (let i = 0; i < maxLen; i++) {
-      if (i < genreTags.length) interleavedTags.push(genreTags[i]);
-      if (i < vibeTags.length) interleavedTags.push(vibeTags[i]);
-    }
-    interleavedTags.push(...otherTags);
-
-    // Build tags list
-    let tagsHtml = '';
-    interleavedTags.forEach(tag => {
-      const categoryClass = `expanded-tag--${tag.category}`;
-      tagsHtml += `<span class="expanded-tag ${categoryClass}">${escapeHtml(tag.value.toUpperCase())}</span>`;
-    });
-
-    let html = '';
-
-    // Output event type as hidden data for poster overlay positioning
-    if (eventType) {
-      html += `<div class="expanded-event-type-data" data-event-type="${escapeHtml(eventType)}" style="display:none;"></div>`;
-    }
-
-    // Display genre/vibe tags as static list
-    if (tagsHtml) {
-      html += `<div class="expanded-tags-list">${tagsHtml}</div>`;
-    }
-
-    return html;
+  if (keys.every((key) => isTagKey(key))) {
+    return renderTagOnlyList(matches);
   }
 
   let html = '<div class="expanded-info-table">';
-  items.forEach(item => {
-    const text = (item.text || '').trim();
-    const match = text.match(KEY_VALUE_PATTERN);
-
-    if (match) {
-      const [, key, value] = match;
-      const keyLower = key.toLowerCase().trim();
-
-      if (isTagKey(keyLower)) {
-        html += `
-          <div class="expanded-info-row" data-field="${escapeHtml(keyLower)}">
-            <span class="expanded-info-label">${escapeHtml(key.toUpperCase())}</span>
-            <span class="expanded-info-value">${renderTags(value, keyLower)}</span>
-          </div>
-        `.trim();
-      } else if (keyLower.replace(/\s+/g, '').includes('ticket')) {
-        return;
-      } else if (keyLower === 'venue') {
-        const venueMatch = value.match(/\[([^\]]+)\]\(@venue\)(?:,\s*(.+))?/);
-        if (venueMatch) {
-          const venueName = venueMatch[1];
-          const address = venueMatch[2] ? venueMatch[2].trim() : null;
-          html += renderInlineVenueCard(venueName, address, ctx.options.venueOverride);
-        } else {
-          html += `
-            <div class="expanded-info-row" data-field="venue">
-              <span class="expanded-info-label">VENUE</span>
-              <span class="expanded-info-value">${item.tokens ? parseInline(item.tokens) : escapeHtml(value)}</span>
-            </div>
-          `.trim();
-        }
-      } else {
-        const isPriceField = ['price', 'pricing', 'cost'].includes(keyLower);
-        const formattedPrice = isPriceField ? formatJsonPrice(value) : null;
-        const shouldHighlightNumbers = ['time', 'price', 'date'].includes(keyLower);
-        const processedValue = formattedPrice
-          ? highlightNumbers(formattedPrice)
-          : shouldHighlightNumbers
-            ? highlightNumbers(value)
-            : (item.tokens ? parseInline(item.tokens) : escapeHtml(value));
-        html += `
-          <div class="expanded-info-row" data-field="${escapeHtml(keyLower)}">
-            <span class="expanded-info-label">${escapeHtml(key.toUpperCase())}</span>
-            <span class="expanded-info-value">${processedValue}</span>
-          </div>
-        `.trim();
-      }
-    } else {
-      const processed = item.tokens ? parseInline(item.tokens) : escapeHtml(text);
-      html += `<div class="expanded-info-value">${processed}</div>`;
+  items.forEach((item) => {
+    const row = renderInfoTableRow(item, parseInline, ctx);
+    if (row) {
+      html += row;
     }
   });
   html += '</div>';
@@ -334,25 +413,47 @@ function renderList(token: Tokens.List, parseInline: InlineParser, ctx: RenderCo
   return renderStandardList(ordered, items, parseInline);
 }
 
-function renderLink(token: Tokens.Link, parseInline: InlineParser, ctx: RenderContext): string {
-  const { href, title } = token;
-  const text = token.tokens ? parseInline(token.tokens) : escapeHtml(token.text);
+function renderEntityReferenceLink(token: Tokens.Link, text: string): string {
+  const entityType = token.href.substring(1);
+  const anchorId = token.text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  return `<a href="#entity-${escapeHtml(anchorId)}" class="entity-ref" data-entity-type="${escapeHtml(entityType)}" data-entity-name="${escapeHtml(token.text)}">${text}</a>`;
+}
 
-  if (href.startsWith('@')) {
-    const entityType = href.substring(1);
-    const anchorId = token.text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-    return `<a href="#entity-${escapeHtml(anchorId)}" class="entity-ref" data-entity-type="${escapeHtml(entityType)}" data-entity-name="${escapeHtml(token.text)}">${text}</a>`;
-  }
-
-  const spotifyMatch = href.match(EMBED_PATTERNS.spotify);
-  if (spotifyMatch && token.text.toLowerCase() === 'spotify') {
+function renderEmbeddedLink(href: string, linkText: string, ctx: RenderContext): string | null {
+  const normalizedLinkText = linkText.toLowerCase();
+  if (href.match(EMBED_PATTERNS.spotify) && normalizedLinkText === 'spotify') {
     return renderSpotifyEmbedIfAllowed(href, ctx);
   }
 
-  const soundcloudMatch = href.match(EMBED_PATTERNS.soundcloud) || href.match(EMBED_PATTERNS.soundcloudEmbed);
-  if (soundcloudMatch && token.text.toLowerCase() === 'soundcloud') {
+  const hasSoundCloudMatch =
+    href.match(EMBED_PATTERNS.soundcloud) || href.match(EMBED_PATTERNS.soundcloudEmbed);
+  if (hasSoundCloudMatch && normalizedLinkText === 'soundcloud') {
     const normalized = normalizeSoundCloudUrl(href) ?? href;
     return renderSoundCloudEmbed(normalized);
+  }
+
+  return null;
+}
+
+function renderCtaOrDefaultLink(token: Tokens.Link, text: string): string {
+  const titleAttr = token.title ? ` title="${escapeHtml(token.title)}"` : '';
+  if (isCTA(token.text)) {
+    return `<a href="${escapeHtml(sanitizeUrl(token.href))}" target="_blank" rel="${EXTERNAL_LINK_REL}" class="expanded-btn expanded-btn--primary">🎟 ${text}</a>`;
+  }
+  return `<a href="${escapeHtml(sanitizeUrl(token.href))}" target="_blank" rel="${EXTERNAL_LINK_REL}" class="expanded-btn"${titleAttr}>${text}</a>`;
+}
+
+function renderLink(token: Tokens.Link, parseInline: InlineParser, ctx: RenderContext): string {
+  const { href } = token;
+  const text = token.tokens ? parseInline(token.tokens) : escapeHtml(token.text);
+
+  if (href.startsWith('@')) {
+    return renderEntityReferenceLink(token, text);
+  }
+
+  const embeddedLink = renderEmbeddedLink(href, token.text, ctx);
+  if (embeddedLink !== null) {
+    return embeddedLink;
   }
 
   const socialIcon = findSocialIcon(href, token.text);
@@ -360,74 +461,93 @@ function renderLink(token: Tokens.Link, parseInline: InlineParser, ctx: RenderCo
     return renderSocialIconLink(href, socialIcon.label, socialIcon.icon);
   }
 
-  if (isCTA(token.text)) {
-    return `<a href="${escapeHtml(sanitizeUrl(href))}" target="_blank" rel="${EXTERNAL_LINK_REL}" class="expanded-btn expanded-btn--primary">🎟 ${text}</a>`;
-  }
+  return renderCtaOrDefaultLink(token, text);
+}
 
-  const titleAttr = title ? ` title="${escapeHtml(title)}"` : '';
-  return `<a href="${escapeHtml(sanitizeUrl(href))}" target="_blank" rel="${EXTERNAL_LINK_REL}" class="expanded-btn"${titleAttr}>${text}</a>`;
+function getInlineParserFromRendererContext(rendererContext: InlineRendererThis): InlineParser {
+  return rendererContext.parser.parseInline.bind(rendererContext.parser);
+}
+
+function getBlockParserFromRendererContext(rendererContext: BlockRendererThis): BlockParser {
+  return rendererContext.parser.parse.bind(rendererContext.parser);
+}
+
+function withInlineParser<TToken>(
+  renderToken: (token: TToken, parseInline: InlineParser) => string
+): (this: InlineRendererThis, token: TToken) => string {
+  return function inlineRenderer(this: InlineRendererThis, token: TToken): string {
+    return renderToken(token, getInlineParserFromRendererContext(this));
+  };
+}
+
+function withInlineParserAndContext<TToken>(
+  renderToken: (token: TToken, parseInline: InlineParser, ctx: RenderContext) => string,
+  ctx: RenderContext
+): (this: InlineRendererThis, token: TToken) => string {
+  return function inlineContextRenderer(this: InlineRendererThis, token: TToken): string {
+    return renderToken(token, getInlineParserFromRendererContext(this), ctx);
+  };
+}
+
+function withBlockParser<TToken>(
+  renderToken: (token: TToken, parseBlock: BlockParser) => string
+): (this: BlockRendererThis, token: TToken) => string {
+  return function blockRenderer(this: BlockRendererThis, token: TToken): string {
+    return renderToken(token, getBlockParserFromRendererContext(this));
+  };
+}
+
+function renderListItem(token: Tokens.ListItem, parseInline: InlineParser): string {
+  const content = token.tokens ? parseInline(token.tokens) : escapeHtml(token.text);
+  return `<li>${content}</li>`;
+}
+
+function renderBlockquote(token: Tokens.Blockquote, parseBlock: BlockParser): string {
+  const content = token.tokens ? parseBlock(token.tokens) : token.text;
+  return `<blockquote class="expanded-event-description expanded-event-description--quote">${content}</blockquote>`;
+}
+
+function renderStrong(token: Tokens.Strong, parseInline: InlineParser): string {
+  const content = token.tokens ? parseInline(token.tokens) : escapeHtml(token.text);
+  return `<span class="pulse-inline-tag">${content}</span>`;
+}
+
+function renderEmphasis(token: Tokens.Em, parseInline: InlineParser): string {
+  const content = token.tokens ? parseInline(token.tokens) : escapeHtml(token.text);
+  return `<span class="pulse-inline-italic">${content}</span>`;
+}
+
+function renderCodespan({ text }: Tokens.Codespan): string {
+  return `<code>${escapeHtml(text)}</code>`;
+}
+
+function renderCodeBlock({ text }: Tokens.Code): string {
+  return `<pre class="expanded-code-block"><code>${escapeHtml(text)}</code></pre>`;
+}
+
+function renderHorizontalRule(): string {
+  return '<hr class="expanded-divider">';
+}
+
+function renderImage(token: Tokens.Image): string {
+  const titleAttr = token.title ? ` title="${escapeHtml(token.title)}"` : '';
+  return `<img src="${escapeHtml(token.href)}" alt="${escapeHtml(token.text)}"${titleAttr} class="expanded-image" loading="lazy">`;
 }
 
 export function createRenderer(context?: RenderContext): Partial<Renderer> {
   const ctx = context ?? createRenderContext();
   return {
-    heading(this: { parser: { parseInline: InlineParser } }, token: Tokens.Heading): string {
-      const parseInline = this.parser.parseInline.bind(this.parser);
-      return renderHeading(token, parseInline);
-    },
-
-    paragraph(this: { parser: { parseInline: InlineParser } }, token: Tokens.Paragraph): string {
-      const parseInline = this.parser.parseInline.bind(this.parser);
-      return renderParagraph(token, parseInline, ctx);
-    },
-
-    list(this: { parser: { parseInline: InlineParser } }, token: Tokens.List): string {
-      const parseInline = this.parser.parseInline.bind(this.parser);
-      return renderList(token, parseInline, ctx);
-    },
-
-    listitem(this: { parser: { parseInline: InlineParser } }, token: Tokens.ListItem): string {
-      const content = token.tokens ? this.parser.parseInline(token.tokens) : escapeHtml(token.text);
-      return `<li>${content}</li>`;
-    },
-
-    link(this: { parser: { parseInline: InlineParser } }, token: Tokens.Link): string {
-      const parseInline = this.parser.parseInline.bind(this.parser);
-      return renderLink(token, parseInline, ctx);
-    },
-
-    blockquote(this: { parser: { parse: BlockParser } }, token: Tokens.Blockquote): string {
-      const content = token.tokens ? this.parser.parse(token.tokens) : token.text;
-      return `<blockquote class="expanded-event-description expanded-event-description--quote">${content}</blockquote>`;
-    },
-
-    strong(this: { parser: { parseInline: InlineParser } }, token: Tokens.Strong): string {
-      const parseInline = this.parser.parseInline.bind(this.parser);
-      const content = token.tokens ? parseInline(token.tokens) : escapeHtml(token.text);
-      return `<span class="pulse-inline-tag">${content}</span>`;
-    },
-
-    em(this: { parser: { parseInline: InlineParser } }, token: Tokens.Em): string {
-      const parseInline = this.parser.parseInline.bind(this.parser);
-      const content = token.tokens ? parseInline(token.tokens) : escapeHtml(token.text);
-      return `<span class="pulse-inline-italic">${content}</span>`;
-    },
-
-    codespan({ text }: Tokens.Codespan): string {
-      return `<code>${escapeHtml(text)}</code>`;
-    },
-
-    code({ text }: Tokens.Code): string {
-      return `<pre class="expanded-code-block"><code>${escapeHtml(text)}</code></pre>`;
-    },
-
-    hr(): string {
-      return '<hr class="expanded-divider">';
-    },
-
-    image({ href, text, title }: Tokens.Image): string {
-      const titleAttr = title ? ` title="${escapeHtml(title)}"` : '';
-      return `<img src="${escapeHtml(href)}" alt="${escapeHtml(text)}"${titleAttr} class="expanded-image" loading="lazy">`;
-    },
+    heading: withInlineParser(renderHeading),
+    paragraph: withInlineParserAndContext(renderParagraph, ctx),
+    list: withInlineParserAndContext(renderList, ctx),
+    listitem: withInlineParser(renderListItem),
+    link: withInlineParserAndContext(renderLink, ctx),
+    blockquote: withBlockParser(renderBlockquote),
+    strong: withInlineParser(renderStrong),
+    em: withInlineParser(renderEmphasis),
+    codespan: renderCodespan,
+    code: renderCodeBlock,
+    hr: renderHorizontalRule,
+    image: renderImage,
   };
 }

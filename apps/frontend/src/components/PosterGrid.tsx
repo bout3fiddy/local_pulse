@@ -60,7 +60,7 @@ function isLandscapeOrientation(): boolean {
   return window.matchMedia('(orientation: landscape)').matches;
 }
 
-function getPosterGridRowsPerPage(viewportWidth: number, isLandscape: boolean): number {
+export function getPosterGridRowsPerPage(viewportWidth: number, isLandscape: boolean): number {
   if (!isLandscape && viewportWidth < MOBILE_BREAKPOINT) {
     return MOBILE_PORTRAIT_MAX_ROWS_PER_PAGE;
   }
@@ -70,14 +70,20 @@ function getPosterGridRowsPerPage(viewportWidth: number, isLandscape: boolean): 
   return DEFAULT_MAX_ROWS_PER_PAGE;
 }
 
+export function getPosterGridItemsPerPageForViewport(
+  viewportWidth: number,
+  isLandscape: boolean
+): number {
+  const columns = getPosterMasonryColumnCount(viewportWidth, isLandscape);
+  const rows = getPosterGridRowsPerPage(viewportWidth, isLandscape);
+  return columns * rows;
+}
+
 function getPosterGridItemsPerPage(): number {
   if (typeof window === 'undefined') {
     return DEFAULT_MAX_ROWS_PER_PAGE * 2;
   }
-  const landscape = isLandscapeOrientation();
-  const columns = getPosterMasonryColumnCount(window.innerWidth, landscape);
-  const rows = getPosterGridRowsPerPage(window.innerWidth, landscape);
-  return columns * rows;
+  return getPosterGridItemsPerPageForViewport(window.innerWidth, isLandscapeOrientation());
 }
 
 export type PaginationItem = number | 'ellipsis';
@@ -114,6 +120,67 @@ export function buildPaginationItems(totalPages: number, currentPage: number): P
   return [...leftPages, 'ellipsis', ...lastPages];
 }
 
+interface PosterPaginationScrollRestore {
+  page: number;
+  scrollY: number;
+}
+
+interface PosterPaginationScrollMemory {
+  clear: () => void;
+  prepareRestore: (fromPage: number, toPage: number, currentScrollY: number) => void;
+  consumeRestore: (page: number) => PosterPaginationScrollRestore | null;
+}
+
+interface MasonrySpanStore {
+  get: (posterId: string) => number | undefined;
+  set: (posterId: string, span: number) => void;
+}
+
+function createPosterPaginationScrollMemory(): PosterPaginationScrollMemory {
+  const scrollYByPage = new Map<number, number>();
+  let pendingRestore: PosterPaginationScrollRestore | null = null;
+
+  return {
+    clear: () => {
+      scrollYByPage.clear();
+      pendingRestore = null;
+    },
+    prepareRestore: (fromPage: number, toPage: number, currentScrollY: number) => {
+      scrollYByPage.set(fromPage, currentScrollY);
+      const targetScrollY = scrollYByPage.get(toPage) ?? currentScrollY;
+      pendingRestore = { page: toPage, scrollY: targetScrollY };
+    },
+    consumeRestore: (page: number) => {
+      if (!pendingRestore || pendingRestore.page !== page) {
+        return null;
+      }
+      const restore = pendingRestore;
+      pendingRestore = null;
+      return restore;
+    },
+  };
+}
+
+function createMasonrySpanStore(): MasonrySpanStore {
+  const spanByPosterId = new Map<string, number>();
+  return {
+    get: (posterId: string) => spanByPosterId.get(posterId),
+    set: (posterId: string, span: number) => {
+      spanByPosterId.set(posterId, span);
+    },
+  };
+}
+
+function clampPaginationPage(page: number, totalPages: number): number {
+  return Math.max(1, Math.min(page, totalPages));
+}
+
+function getPaginatedItems<T>(items: T[], page: number, itemsPerPage: number): T[] {
+  if (itemsPerPage <= 0) return items;
+  const start = (page - 1) * itemsPerPage;
+  return items.slice(start, start + itemsPerPage);
+}
+
 interface PosterGridProps {
   events: EventSummary[];
   loading?: boolean;
@@ -135,9 +202,8 @@ function PosterGrid(props: PosterGridProps) {
   const [currentPage, setCurrentPage] = createSignal(1);
   let gridRef: HTMLDivElement | undefined;
   let gridObserver: ResizeObserver | null = null;
-  const spanByPosterId = new Map<string, number>();
-  const scrollYByPage = new Map<number, number>();
-  let pendingScrollRestore: { page: number; scrollY: number } | null = null;
+  const masonrySpanStore = createMasonrySpanStore();
+  const paginationScrollMemory = createPosterPaginationScrollMemory();
 
   const notifyResize = () => setResizeTick((value) => value + 1);
 
@@ -171,14 +237,13 @@ function PosterGrid(props: PosterGridProps) {
   createEffect(() => {
     // Reset pagination when the source list changes (filters/search).
     props.events;
-    scrollYByPage.clear();
-    pendingScrollRestore = null;
+    paginationScrollMemory.clear();
     setCurrentPage(1);
   });
 
   createEffect(() => {
     // Clamp page on resize / data changes.
-    const clamped = Math.max(1, Math.min(currentPage(), totalPages()));
+    const clamped = clampPaginationPage(currentPage(), totalPages());
     if (clamped !== currentPage()) {
       setCurrentPage(clamped);
     }
@@ -189,11 +254,9 @@ function PosterGrid(props: PosterGridProps) {
   //
   // This adjustment happens during layout, so we force layout first, then restore scroll before paint.
   createRenderEffect(() => {
-    const restore = pendingScrollRestore;
     const page = currentPage();
+    const restore = paginationScrollMemory.consumeRestore(page);
     if (!restore) return;
-    if (restore.page !== page) return;
-    pendingScrollRestore = null;
 
     if (typeof window === 'undefined') return;
     const desired = restore.scrollY;
@@ -205,10 +268,7 @@ function PosterGrid(props: PosterGridProps) {
 
   const visibleEvents = createMemo(() => {
     if (!shouldPaginate()) return props.events;
-    const page = currentPage();
-    const perPage = itemsPerPage();
-    const start = (page - 1) * perPage;
-    return props.events.slice(start, start + perPage);
+    return getPaginatedItems(props.events, currentPage(), itemsPerPage());
   });
 
   const visibleSkeletonCount = createMemo(() => Math.min(skeletonCount(), itemsPerPage()));
@@ -240,13 +300,11 @@ function PosterGrid(props: PosterGridProps) {
   });
 
   const goToPage = (page: number) => {
-    const clamped = Math.max(1, Math.min(page, totalPages()));
+    const clamped = clampPaginationPage(page, totalPages());
     const previousPage = currentPage();
     if (clamped === previousPage) return;
     if (typeof window !== 'undefined') {
-      scrollYByPage.set(previousPage, window.scrollY);
-      const targetScrollY = scrollYByPage.get(clamped) ?? window.scrollY;
-      pendingScrollRestore = { page: clamped, scrollY: targetScrollY };
+      paginationScrollMemory.prepareRestore(previousPage, clamped, window.scrollY);
     }
     setCurrentPage(clamped);
   };
@@ -271,9 +329,9 @@ function PosterGrid(props: PosterGridProps) {
               {(event) => (
                 <MasonryItem
                   posterId={event.poster_id}
-                  initialSpan={spanByPosterId.get(event.poster_id)}
+                  initialSpan={masonrySpanStore.get(event.poster_id)}
                   onSpanMeasured={(posterId, span) => {
-                    spanByPosterId.set(posterId, span);
+                    masonrySpanStore.set(posterId, span);
                   }}
                 >
                   <PosterCard
@@ -361,9 +419,9 @@ function MasonryItem(props: MasonryItemProps) {
     const container = itemRef.parentElement;
     if (!container) return;
 
-    const { rowHeight, rowGap } = getMasonryMetrics(container);
+    const metrics = getMasonryMetrics(container);
     const height = itemRef.getBoundingClientRect().height;
-    const span = Math.max(MASONRY_MIN_SPAN, Math.ceil((height + rowGap) / (rowHeight + rowGap)));
+    const span = calculateMasonrySpan(height, metrics);
 
     itemRef.style.setProperty(MASONRY_SPAN_VAR, span.toString());
     if (props.posterId) {
@@ -416,7 +474,18 @@ function MasonryItem(props: MasonryItemProps) {
   );
 }
 
-function getMasonryMetrics(container: Element): { rowHeight: number; rowGap: number } {
+interface MasonryMetrics {
+  rowHeight: number;
+  rowGap: number;
+}
+
+function calculateMasonrySpan(height: number, metrics: MasonryMetrics): number {
+  const denominator = metrics.rowHeight + metrics.rowGap;
+  if (denominator <= 0) return MASONRY_MIN_SPAN;
+  return Math.max(MASONRY_MIN_SPAN, Math.ceil((height + metrics.rowGap) / denominator));
+}
+
+function getMasonryMetrics(container: Element): MasonryMetrics {
   const styles = getComputedStyle(container);
   const rowHeight = parseCssNumber(styles.getPropertyValue(MASONRY_ROW_HEIGHT_VAR));
   const rowGap = parseCssNumber(styles.getPropertyValue(MASONRY_GAP_VAR));

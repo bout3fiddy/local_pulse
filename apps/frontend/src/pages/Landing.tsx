@@ -1,4 +1,5 @@
 import { batch, createResource, Show, createMemo, onMount, onCleanup, createEffect, createSignal } from 'solid-js';
+import type { Accessor } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import { fetchEvents } from '@/lib/api';
 import type { EventSummary, EventsResponse } from '@/types/event';
@@ -92,6 +93,138 @@ function buildCityNavigationHistoryState(state: unknown): Record<string, unknown
   return nextState;
 }
 
+function createEmptyEventsResponse(): EventsResponse {
+  return { events: [], count: 0, has_more: false };
+}
+
+function useLandingEventsData(isBrowser: boolean): {
+  events: Accessor<EventsResponse['events']>;
+  isLoading: Accessor<boolean>;
+  error: Accessor<unknown>;
+  refetch: () => void;
+} {
+  const cachedEvents = isBrowser ? readEventListCache() : null;
+
+  const [eventsData, { refetch }] = createResource(
+    async (): Promise<EventsResponse> => {
+      return await fetchEvents({ limit: EVENTS_PAGE_LIMIT });
+    },
+    {
+      initialValue: cachedEvents ?? undefined,
+    }
+  );
+
+  const [eventsStore, setEventsStore] = createStore<EventsResponse>(
+    cachedEvents ?? createEmptyEventsResponse()
+  );
+
+  createEffect(() => {
+    const data = eventsData();
+    if (!data) return;
+    setEventsStore('events', reconcile(data.events, { key: 'poster_id' }));
+    setEventsStore('count', data.count);
+    setEventsStore('has_more', data.has_more);
+  });
+
+  createEffect(() => {
+    const data = eventsData();
+    if (!eventsData.loading && data) {
+      writeEventListCache(data);
+    }
+  });
+
+  return {
+    events: createMemo(() => eventsStore.events),
+    isLoading: createMemo(() => eventsData.loading),
+    error: createMemo(() => eventsData.error),
+    refetch: () => {
+      void refetch();
+    },
+  };
+}
+
+function useLandingCityContext(isBrowser: boolean): {
+  cityContextSlug: Accessor<string | null>;
+  setCityContextSlug: (slug: string | null) => void;
+  handleCityContextChange: (nextCitySlug: string | null) => void;
+} {
+  const initialCityContextSlug = isBrowser
+    ? getCitySlugFromPath(window.location.pathname)
+    : null;
+  const [cityContextSlug, setCityContextSlug] = createSignal<string | null>(initialCityContextSlug);
+
+  onMount(() => {
+    if (!isBrowser) return;
+    const syncCityContextFromLocation = () => {
+      setCityContextSlug(getCitySlugFromPath(window.location.pathname));
+    };
+    window.addEventListener('popstate', syncCityContextFromLocation);
+    onCleanup(() => {
+      window.removeEventListener('popstate', syncCityContextFromLocation);
+    });
+  });
+
+  const handleCityContextChange = (nextCitySlug: string | null): void => {
+    if (cityContextSlug() === nextCitySlug) return;
+    setCityContextSlug(nextCitySlug);
+    if (!isBrowser) return;
+
+    const targetPath = buildCityPath(nextCitySlug);
+    if (normalizePathname(window.location.pathname) === normalizePathname(targetPath)) return;
+    history.pushState(buildCityNavigationHistoryState(history.state), '', targetPath);
+  };
+
+  return {
+    cityContextSlug,
+    setCityContextSlug,
+    handleCityContextChange,
+  };
+}
+
+function useLandingPosterEventBridge(options: {
+  showUploadModal: Accessor<boolean>;
+  refetch: () => void;
+  onPosterLike: (posterId: string) => void;
+  onPosterUnlike: (posterId: string) => void;
+}): void {
+  let pendingRefetch = false;
+
+  const refetchWhenUploadModalClosed = (): void => {
+    if (options.showUploadModal()) {
+      pendingRefetch = true;
+      return;
+    }
+    options.refetch();
+  };
+
+  onMount(() => {
+    const cleanupPosterListener = onPosterPublished(refetchWhenUploadModalClosed);
+    const cleanupPosterDeleteListener = onPosterDeleted(refetchWhenUploadModalClosed);
+
+    const cleanupLikeListener = onPosterLiked(({ posterId }) => {
+      options.onPosterLike(posterId);
+    });
+
+    const cleanupUnlikeListener = onPosterUnliked(({ posterId }) => {
+      options.onPosterUnlike(posterId);
+    });
+
+    onCleanup(() => {
+      cleanupPosterListener();
+      cleanupPosterDeleteListener();
+      cleanupLikeListener();
+      cleanupUnlikeListener();
+    });
+  });
+
+  createEffect(() => {
+    if (!options.showUploadModal() && pendingRefetch) {
+      pendingRefetch = false;
+      options.refetch();
+    }
+  });
+}
+
 function Landing() {
   const { user, profile, profileLoaded, initialized, authEvent } = useAuth();
   const publishFlow = usePublishFlow(user);
@@ -119,37 +252,9 @@ function Landing() {
   const readyDrafts = useReadyDrafts(isAuthenticated, () => !publishFlow.showUploadModal());
 
   const isBrowser = typeof window !== 'undefined';
-  const cachedEvents = isBrowser ? readEventListCache() : null;
-  const initialCityContextSlug = isBrowser
-    ? getCitySlugFromPath(window.location.pathname)
-    : null;
-  const [cityContextSlug, setCityContextSlug] = createSignal<string | null>(initialCityContextSlug);
-
-  const [eventsData, { refetch }] = createResource(
-    async (): Promise<EventsResponse> => {
-      return await fetchEvents({ limit: EVENTS_PAGE_LIMIT });
-    },
-    {
-      initialValue: cachedEvents ?? undefined,
-    }
-  );
-
-  const [eventsStore, setEventsStore] = createStore<EventsResponse>(
-    cachedEvents ?? { events: [], count: 0, has_more: false }
-  );
-
-  createEffect(() => {
-    const data = eventsData();
-    if (!data) return;
-    setEventsStore('events', reconcile(data.events, { key: 'poster_id' }));
-    setEventsStore('count', data.count);
-    setEventsStore('has_more', data.has_more);
-  });
-
-  const events = createMemo(() => eventsStore.events);
+  const { cityContextSlug, setCityContextSlug, handleCityContextChange } = useLandingCityContext(isBrowser);
+  const { events, isLoading, error, refetch } = useLandingEventsData(isBrowser);
   const baselineEvents = createMemo(() => events());
-  const isLoading = createMemo(() => eventsData.loading);
-  const error = createMemo(() => eventsData.error);
   const featuredSourceEvents = createMemo(() =>
     filterEventsByCitySlug(baselineEvents(), cityContextSlug())
   );
@@ -218,13 +323,6 @@ function Landing() {
   });
 
   createEffect(() => {
-    const data = eventsData();
-    if (!eventsData.loading && data) {
-      writeEventListCache(data);
-    }
-  });
-
-  createEffect(() => {
     userId();
     clearLikeStates();
   });
@@ -239,83 +337,45 @@ function Landing() {
     });
     mergeLikeStates(next);
   });
-  // Track if we need to refetch after modal closes
-  let pendingRefetch = false;
-
-  onMount(() => {
-    if (!isBrowser) return;
-    const syncCityContextFromLocation = () => {
-      setCityContextSlug(getCitySlugFromPath(window.location.pathname));
-    };
-    window.addEventListener('popstate', syncCityContextFromLocation);
-    onCleanup(() => {
-      window.removeEventListener('popstate', syncCityContextFromLocation);
-    });
-  });
-
-  onMount(() => {
-    const cleanupPosterListener = onPosterPublished(() => {
-      // Don't refetch while modal is open - it causes background glitching
-      if (publishFlow.showUploadModal()) {
-        pendingRefetch = true;
-        return;
-      }
-      refetch();
-    });
-
-    const cleanupPosterDeleteListener = onPosterDeleted(() => {
-      // Same rationale as publish: avoid background flicker while modal is open.
-      if (publishFlow.showUploadModal()) {
-        pendingRefetch = true;
-        return;
-      }
-      refetch();
-    });
-
-    const cleanupLikeListener = onPosterLiked(({ posterId }) => {
-      batch(() => {
-        setSessionLikedIds((prev) => new Set([...prev, posterId]));
-        setSessionUnlikedIds((prev) => {
-          const next = new Set(prev);
-          next.delete(posterId);
-          return next;
-        });
+  const applySessionLike = (posterId: string): void => {
+    batch(() => {
+      setSessionLikedIds((prev) => new Set([...prev, posterId]));
+      setSessionUnlikedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(posterId);
+        return next;
       });
     });
+  };
 
-    const cleanupUnlikeListener = onPosterUnliked(({ posterId }) => {
-      batch(() => {
-        setSessionUnlikedIds((prev) => new Set([...prev, posterId]));
-        setSessionLikedIds((prev) => {
-          const next = new Set(prev);
-          next.delete(posterId);
-          return next;
-        });
+  const applySessionUnlike = (posterId: string): void => {
+    batch(() => {
+      setSessionUnlikedIds((prev) => new Set([...prev, posterId]));
+      setSessionLikedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(posterId);
+        return next;
       });
     });
+  };
 
-    onCleanup(() => {
-      cleanupPosterListener();
-      cleanupPosterDeleteListener();
-      cleanupLikeListener();
-      cleanupUnlikeListener();
-    });
+  useLandingPosterEventBridge({
+    showUploadModal: publishFlow.showUploadModal,
+    refetch,
+    onPosterLike: applySessionLike,
+    onPosterUnlike: applySessionUnlike,
   });
 
-  // Refetch when modal closes if there were pending updates
-  createEffect(() => {
-    if (!publishFlow.showUploadModal() && pendingRefetch) {
-      pendingRefetch = false;
-      refetch();
-    }
-  });
+  const resetSessionLikes = (): void => {
+    setSessionLikedIds(new Set<string>());
+    setSessionUnlikedIds(new Set<string>());
+  };
 
   // Reset to "All" tab and clear session likes when user logs out
   createEffect(() => {
     if (!user()) {
       setActiveTab('all');
-      setSessionLikedIds(new Set<string>());
-      setSessionUnlikedIds(new Set<string>());
+      resetSessionLikes();
     }
   });
 
@@ -332,15 +392,6 @@ function Landing() {
     }
   };
   const handlePublishClick = publishFlow.handlePublishClick;
-  const handleCityContextChange = (nextCitySlug: string | null): void => {
-    if (cityContextSlug() === nextCitySlug) return;
-    setCityContextSlug(nextCitySlug);
-    if (!isBrowser) return;
-
-    const targetPath = buildCityPath(nextCitySlug);
-    if (normalizePathname(window.location.pathname) === normalizePathname(targetPath)) return;
-    history.pushState(buildCityNavigationHistoryState(history.state), '', targetPath);
-  };
 
   const handleLogoClick = () => {
     // Clicking the logo should always return to the baseline landing experience
@@ -393,7 +444,12 @@ function Landing() {
   });
 
   const baselineLoading = createMemo(() => isLoading());
-  const baselineErrorMessage = createMemo(() => error()?.message ?? null);
+  const baselineErrorMessage = createMemo(() => {
+    const currentError = error();
+    if (currentError instanceof Error) return currentError.message;
+    if (typeof currentError === 'string') return currentError;
+    return null;
+  });
   const searchErrorMessage = createMemo(() => search.searchError());
 
   const visibleEvents = createMemo(() => {

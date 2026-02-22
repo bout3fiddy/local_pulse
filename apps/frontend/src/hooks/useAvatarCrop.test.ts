@@ -71,6 +71,46 @@ describe('useAvatarCrop', () => {
     });
   });
 
+  describe('file picker adapter', () => {
+    it('openFilePicker triggers the hidden input click', () => {
+      const clickSpy = vi.spyOn(HTMLInputElement.prototype, 'click');
+
+      createRoot((dispose) => {
+        const hook = useAvatarCrop();
+
+        hook.openFilePicker();
+
+        expect(clickSpy).toHaveBeenCalledTimes(1);
+
+        dispose();
+      });
+
+      clickSpy.mockRestore();
+    });
+
+    it('onFileInputChange selects file and clears input value', () => {
+      createRoot((dispose) => {
+        const hook = useAvatarCrop();
+        const input = document.createElement('input');
+        const file = new File(['test'], 'avatar.png', { type: 'image/png' });
+
+        Object.defineProperty(input, 'files', {
+          configurable: true,
+          get: () => [file] as unknown as FileList,
+        });
+        input.value = 'avatar.png';
+
+        hook.onFileInputChange({ currentTarget: input } as unknown as Event);
+
+        expect(hook.cropModalOpen()).toBe(true);
+        expect(hook.cropImageUrl()).toBe('blob:test-0');
+        expect(input.value).toBe('');
+
+        dispose();
+      });
+    });
+  });
+
   describe('handleFileSelect', () => {
     it('opens crop modal when file is selected', () => {
       createRoot((dispose) => {
