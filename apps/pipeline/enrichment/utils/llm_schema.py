@@ -9,10 +9,12 @@ Purpose:
 from __future__ import annotations
 
 import logging
+import re
 from datetime import datetime, timezone
 from typing import Any
 
 logger = logging.getLogger(__name__)
+MIN_LOCATION_TOKEN_LENGTH = 3
 
 
 def _ensure_str(value: Any) -> str:
@@ -79,6 +81,62 @@ def _clamp(value: float, min_value: float = 0.0, max_value: float = 1.0) -> floa
     return max(min_value, min(max_value, value))
 
 
+def _normalize_for_match(value: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", value.lower()).strip()
+
+
+def _build_location_candidates(location: str) -> list[str]:
+    raw_location = location.strip()
+    if not raw_location:
+        return []
+
+    split_candidates = [part.strip() for part in re.split(r"[,/|]", raw_location) if part.strip()]
+    ordered = [raw_location, *split_candidates]
+
+    seen: set[str] = set()
+    candidates: list[str] = []
+    for candidate in ordered:
+        normalized = _normalize_for_match(candidate)
+        if len(normalized) < MIN_LOCATION_TOKEN_LENGTH or normalized in seen:
+            continue
+        seen.add(normalized)
+        candidates.append(candidate)
+    return candidates
+
+
+def _strip_redundant_location_from_title(title: str, location: str) -> str:
+    cleaned_title = title.strip()
+    if not cleaned_title:
+        return ""
+
+    candidates = _build_location_candidates(location)
+    if not candidates:
+        return cleaned_title
+
+    loc_match = re.match(
+        r"^(?P<base>.+?)\s+(?:at|@)\s+(?P<suffix>.+)$",
+        cleaned_title,
+        flags=re.IGNORECASE,
+    )
+    if not loc_match:
+        return cleaned_title
+
+    suffix = _normalize_for_match(loc_match.group("suffix"))
+    if not suffix:
+        return cleaned_title
+
+    for candidate in candidates:
+        normalized_candidate = _normalize_for_match(candidate)
+        if (
+            suffix == normalized_candidate
+            or suffix.endswith(normalized_candidate)
+            or normalized_candidate.endswith(suffix)
+        ):
+            return loc_match.group("base").rstrip(" -–—|,:").strip()
+
+    return cleaned_title
+
+
 def normalize_pricing(pricing: Any) -> dict[str, Any]:
     """Normalize pricing payloads to a predictable dict."""
     if isinstance(pricing, dict):
@@ -116,7 +174,9 @@ def normalize_event(event: Any) -> dict[str, Any]:
     raw = event if isinstance(event, dict) else {}
     normalized = dict(raw)
 
-    normalized["title"] = _ensure_str(raw.get("title"))
+    raw_title = _ensure_str(raw.get("title"))
+    raw_location = _ensure_str(raw.get("location"))
+    normalized["title"] = _strip_redundant_location_from_title(raw_title, raw_location)
     normalized["description"] = _ensure_str(raw.get("description"))
     normalized["datetime"] = _ensure_str(raw.get("datetime"))
     if not normalized["datetime"] and raw.get("date"):
@@ -125,7 +185,7 @@ def normalize_event(event: Any) -> dict[str, Any]:
     normalized["datetimes"] = _ensure_list(raw.get("datetimes"))
     normalized["schedule"] = _ensure_list(raw.get("schedule"))
     normalized["time_info"] = _ensure_list(raw.get("time_info"))
-    normalized["location"] = _ensure_str(raw.get("location"))
+    normalized["location"] = raw_location
     normalized["performers"] = _ensure_list(raw.get("performers"))
     normalized["is_recurring"] = _ensure_bool(raw.get("is_recurring"), default=False)
     normalized["recurrence_pattern"] = _ensure_str(raw.get("recurrence_pattern"))

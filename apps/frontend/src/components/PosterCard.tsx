@@ -13,6 +13,33 @@ interface PosterCardProps {
   hidden?: boolean;
 }
 
+function normalizeTextForComparison(value: string | null | undefined): string {
+  if (!value) return '';
+  return value
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function titleContainsVenue(title: string, venueName: string): boolean {
+  const normalizedTitle = normalizeTextForComparison(title);
+  const normalizedVenue = normalizeTextForComparison(venueName);
+
+  if (!normalizedTitle || !normalizedVenue || normalizedVenue.length < 3) {
+    return false;
+  }
+
+  if (normalizedTitle === normalizedVenue) {
+    return true;
+  }
+
+  const escapedVenue = normalizedVenue.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const venuePattern = new RegExp(`(?:^|\\s)${escapedVenue}(?:$|\\s)`);
+  return venuePattern.test(normalizedTitle);
+}
+
 function getFirstGenre(event: EventSummary): string | null {
   const genres = event.genres;
   if (genres && genres.length > 0) return genres[0];
@@ -30,6 +57,11 @@ function PosterCard(props: PosterCardProps) {
   const eventTypeLabel = createMemo(() => formatEventType(props.event.event_type));
   const genreTag = createMemo(() => getFirstGenre(props.event));
   const priceDisplay = createMemo(() => formatPriceSummary(props.event.pricing));
+  const shouldShowLocation = createMemo(() => {
+    if (!venueName() && !venueCity()) return false;
+    if (!venueName()) return true;
+    return !titleContainsVenue(props.event.title, venueName() ?? '');
+  });
 
   const handlePrefetch = () => {
     props.onHover?.(props.event);
@@ -81,36 +113,43 @@ function PosterCard(props: PosterCardProps) {
       />
 
       <div class="poster-card-footer">
-        <Show when={eventTypeLabel() || genreTag()}>
-          <div class="poster-card-tags">
-            <Show when={eventTypeLabel()}>
-              <span class="poster-card-type-tag">{eventTypeLabel()}</span>
-            </Show>
-            <Show when={genreTag()}>
-              <span class="poster-card-genre-tag">{genreTag()}</span>
-            </Show>
-          </div>
-        </Show>
-        <h3 class="poster-card-title">
-          <a
-            href={eventPath()}
-            class="poster-card-title-link"
-            onClick={handleTitleLinkClick}
-          >
-            {props.event.title}
-          </a>
-        </h3>
-        <Show when={venueName() || venueCity()}>
-          <p class="poster-card-location">
-            <Show when={venueName()}>
-              <span>{venueName()}</span>
-              <Show when={venueCity()}>, </Show>
-            </Show>
-            <Show when={venueCity()}>
-              <span class="poster-card-city">{venueCity()}</span>
-            </Show>
-          </p>
-        </Show>
+        <div class="poster-card-content">
+          <Show when={eventTypeLabel() || genreTag()}>
+            <div class="poster-card-tags" aria-label="Event tags">
+              <Show when={eventTypeLabel()}>
+                <span class="poster-card-type-tag" title={eventTypeLabel() ?? ''}>
+                  {eventTypeLabel()}
+                </span>
+              </Show>
+              <Show when={genreTag()}>
+                <span class="poster-card-genre-tag" title={genreTag() ?? ''}>
+                  {genreTag()}
+                </span>
+              </Show>
+            </div>
+          </Show>
+          <h3 class="poster-card-title">
+            <a
+              href={eventPath()}
+              class="poster-card-title-link"
+              onClick={handleTitleLinkClick}
+              title={props.event.title}
+            >
+              {props.event.title}
+            </a>
+          </h3>
+          <Show when={shouldShowLocation()}>
+            <p class="poster-card-location">
+              <Show when={venueName()}>
+                <span>{venueName()}</span>
+                <Show when={venueCity()}>, </Show>
+              </Show>
+              <Show when={venueCity()}>
+                <span class="poster-card-city">{venueCity()}</span>
+              </Show>
+            </p>
+          </Show>
+        </div>
         <Show when={priceDisplay()}>
           <span class="poster-card-price">{priceDisplay()}</span>
         </Show>

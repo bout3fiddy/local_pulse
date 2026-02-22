@@ -145,11 +145,13 @@ For venues: Score based on visual prominence relative to event title:
 
 CRITICAL TITLE GENERATION RULES:
 - The "title" field MUST be an attractive, descriptive event name that people would want to click on
-- Format: "Artist/Performer at Venue" or "Event Name" (e.g., "HENGE at Tivoli Vredenburg", "Joan as Police Woman", "Illustratiemarkt")
+- Format: "Artist/Performer" or "Event Name" (e.g., "HENGE", "Joan as Police Woman", "Illustratiemarkt")
 - NEVER use generic descriptions like "Music performance with a theatrical, costumed group" or "Concert featuring..."
 - ALWAYS prioritize the actual performer/artist name if visible on the poster
-- If multiple performers, use the main headliner or combine them: "Artist A & Artist B at Venue"
+- If multiple performers, use the main headliner or combine them: "Artist A & Artist B"
 - If no clear performer name, use the event name from the poster (e.g., "Illustratiemarkt", "Jazz Night")
+- Do NOT include venue, city, date, day, or time in the title string
+- Do NOT append "at <venue>" to the title; venue belongs in the location/venue fields only
 - The title should be SHORT (max 60 characters) and immediately recognizable
 - Generic descriptions belong in the "description" field, NOT the title
 

@@ -94,4 +94,31 @@ describe('PosterCard', () => {
     const card = screen.getByRole('button', { name: /test event details/i });
     expect(card).toHaveClass('poster-card--hidden');
   });
+
+  it('hides redundant location when title already includes venue', () => {
+    const eventWithVenueInTitle: EventSummary = {
+      ...EVENT,
+      title: 'Utrecht Blues Festival at TivoliVredenburg',
+      venue_name: 'TivoliVredenburg',
+      venue_city: 'Utrecht',
+    };
+
+    const { container } = render(() => <PosterCard event={eventWithVenueInTitle} />);
+
+    expect(container.querySelector('.poster-card-location')).not.toBeInTheDocument();
+  });
+
+  it('renders location when title does not include venue name', () => {
+    const eventWithDistinctVenue: EventSummary = {
+      ...EVENT,
+      title: 'Utrecht Blues Festival',
+      venue_name: 'TivoliVredenburg',
+      venue_city: 'Utrecht',
+    };
+
+    const { container } = render(() => <PosterCard event={eventWithDistinctVenue} />);
+
+    expect(container.querySelector('.poster-card-location')).toBeInTheDocument();
+    expect(screen.getByText('TivoliVredenburg')).toBeInTheDocument();
+  });
 });
