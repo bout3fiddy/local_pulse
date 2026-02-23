@@ -1,5 +1,6 @@
 import { render, screen } from '@solidjs/testing-library';
 import { describe, expect, it, vi } from 'vitest';
+import type { JSX } from 'solid-js';
 import AuthModal from './AuthModal';
 
 const authPanelMock = vi.fn();
@@ -11,8 +12,8 @@ vi.mock('@/components/AuthPanel', () => ({
   },
 }));
 
-vi.mock('@/components/ui', () => ({
-  BaseModal: (props: { children: Element }) => <div>{props.children}</div>,
+vi.mock('@/components/ui/ModalShell', () => ({
+  default: (props: { children: JSX.Element }) => <div>{props.children}</div>,
 }));
 
 describe('AuthModal', () => {
