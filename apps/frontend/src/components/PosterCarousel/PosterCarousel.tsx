@@ -5,9 +5,6 @@ import PosterCard from '@/components/PosterCard';
 import PosterCardSkeleton from '@/components/PosterCardSkeleton';
 import CarouselDots from './CarouselDots';
 
-const CARD_WIDTH_RATIO = 0.85;
-const CARD_MAX_WIDTH = 400;
-
 interface PosterCarouselProps {
   events: EventSummary[];
   loading?: boolean;
@@ -17,29 +14,37 @@ interface PosterCarouselProps {
   activePosterId?: string | null;
 }
 
-/**
- * Calculates the effective card width matching CSS: 85vw capped at 400px.
- * Uses viewport width (not container) to match CSS `85vw` unit.
- */
-export function getEffectiveCardWidth(): number {
-  if (typeof window === 'undefined') return CARD_MAX_WIDTH;
-  const rawWidth = window.innerWidth * CARD_WIDTH_RATIO;
-  return Math.min(rawWidth, CARD_MAX_WIDTH);
-}
+type ScrollProgress = {
+  progress: number;
+  activeIndex: number;
+};
 
 /**
- * Calculates the active card index based on scroll position.
+ * Derives fractional progress and active index from native scroll metrics.
+ * This intentionally avoids duplicating CSS card width logic in JS.
  */
-export function calculateActiveIndex(
+export function calculateScrollProgress(
   scrollLeft: number,
-  cardCount: number,
-  gap: number
-): number {
-  if (cardCount === 0) return 0;
-  const cardWidth = getEffectiveCardWidth();
-  const totalCardWidth = cardWidth + gap;
-  const index = Math.round(scrollLeft / totalCardWidth);
-  return Math.max(0, Math.min(index, cardCount - 1));
+  scrollWidth: number,
+  clientWidth: number,
+  cardCount: number
+): ScrollProgress {
+  const clampedCount = Math.max(0, cardCount);
+  if (clampedCount <= 1) {
+    return { progress: 0, activeIndex: 0 };
+  }
+
+  const maxIndex = clampedCount - 1;
+  const maxScrollable = Math.max(0, scrollWidth - clientWidth);
+  if (maxScrollable <= 0) {
+    return { progress: 0, activeIndex: 0 };
+  }
+
+  const normalizedScroll = Math.max(0, Math.min(scrollLeft, maxScrollable));
+  const rawProgress = (normalizedScroll / maxScrollable) * maxIndex;
+  const progress = Math.max(0, Math.min(rawProgress, maxIndex));
+  const activeIndex = Math.max(0, Math.min(Math.round(progress), maxIndex));
+  return { progress, activeIndex };
 }
 
 /**
@@ -68,16 +73,14 @@ function PosterCarousel(props: PosterCarouselProps) {
   const updateScrollState = () => {
     if (!trackRef) return;
     const count = eventCount();
-    const gap = parseFloat(getComputedStyle(trackRef).gap) || 16;
-    const cardWidth = getEffectiveCardWidth();
-    const totalCardWidth = cardWidth + gap;
-
-    const rawProgress = totalCardWidth > 0 ? trackRef.scrollLeft / totalCardWidth : 0;
-    const maxProgress = Math.max(0, count - 1);
-    setScrollProgress(Math.max(0, Math.min(rawProgress, maxProgress)));
-
-    const index = calculateActiveIndex(trackRef.scrollLeft, count, gap);
-    setActiveIndex(index);
+    const { progress, activeIndex } = calculateScrollProgress(
+      trackRef.scrollLeft,
+      trackRef.scrollWidth,
+      trackRef.clientWidth,
+      count
+    );
+    setScrollProgress(progress);
+    setActiveIndex(activeIndex);
   };
 
   const handleScroll = () => {
@@ -90,12 +93,22 @@ function PosterCarousel(props: PosterCarouselProps) {
 
   const scrollToIndex = (index: number) => {
     if (!trackRef) return;
-    const gap = parseFloat(getComputedStyle(trackRef).gap) || 16;
-    const cardWidth = getEffectiveCardWidth();
-    const scrollPosition = index * (cardWidth + gap);
-    setActiveIndex(index);
-    setScrollProgress(index);
-    trackRef.scrollTo({ left: scrollPosition, behavior: 'smooth' });
+    const count = eventCount();
+    const maxIndex = Math.max(0, count - 1);
+    const clampedIndex = Math.max(0, Math.min(index, maxIndex));
+    setActiveIndex(clampedIndex);
+    setScrollProgress(clampedIndex);
+
+    const targetCard = trackRef.querySelectorAll<HTMLElement>('.poster-carousel-card')[clampedIndex];
+    if (targetCard) {
+      targetCard.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+      return;
+    }
+
+    const maxScrollable = Math.max(0, trackRef.scrollWidth - trackRef.clientWidth);
+    const fallbackLeft =
+      maxIndex <= 0 ? 0 : (clampedIndex / maxIndex) * maxScrollable;
+    trackRef.scrollTo({ left: fallbackLeft, behavior: 'smooth' });
   };
 
   onMount(() => {

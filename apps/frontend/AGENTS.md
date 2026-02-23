@@ -14,6 +14,8 @@ Use this file for work in `apps/frontend`.
 - For `/mcp-api`, keep flat visual overrides and interaction behavior scoped to existing page-specific style selectors.
 - Use `runWithoutScrollJump` patterns for click-driven state transitions on `/mcp-api` where browser scroll resets are known.
 - Keep the global stylesheet entrypoint at `apps/frontend/src/styles/index.css`; do not reintroduce root-level `apps/frontend/src/styles.css`.
+- Keep SolidUI bridge tokens and MCP flat-page utility rules in `apps/frontend/src/styles/index.css`; do not reintroduce `apps/frontend/src/styles-solidui.css`.
+- Keep cross-app shared component/view CSS in `apps/design-system/styles/*` and import shared files from that location in both `frontend` and `admin_platform`.
 - Keep toast renderer mounting app-level via `apps/frontend/src/components/ui/AppToaster.tsx` in `apps/frontend/src/components/layout/Layout.tsx`; avoid page-local `<Toaster>` mounts.
 - Keep the canonical toast dispatch path in `apps/frontend/src/lib/toast/runtime.ts`; treat `apps/frontend/src/stores/toast.ts` as compatibility-only and do not reintroduce `ToastContainer.tsx` or parallel toast runtimes.
 - Keep `apps/frontend/src/components/ui/ModalShell.tsx` aligned with Kobalte-managed scroll locking (`preventScroll`); do not reintroduce manual `document.body.style.paddingRight` compensation logic.
