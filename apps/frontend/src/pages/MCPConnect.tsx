@@ -19,7 +19,6 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from '@/components/solidui/accordion';
-import { Badge } from '@/components/solidui/badge';
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -47,21 +46,31 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/solidui/t
 import { showToast } from '@/components/solidui/toast';
 import ModalShell from '@/components/ui/ModalShell';
 import { Header, Footer } from '@/components/layout';
+import {
+  ADVANCED_USE_CASE_POINTS,
+  ADVANCED_USE_CASE_SUMMARY,
+  AUTHENTICATION_POINTS,
+  type CodeLang,
+  ERROR_POINTS,
+  FAQ_ACCORDION_ITEMS,
+  FAQ_DOC_POINTS,
+  LIMIT_ROWS,
+  MESSAGE_ENVELOPE_EXAMPLE,
+  NAV_ITEMS,
+  type NavSectionId,
+  OVERVIEW_AT_A_GLANCE,
+  OVERVIEW_USAGE_EXAMPLES,
+  QUICKSTART_SETUP_POINTS,
+  QUICKSTART_SNIPPETS,
+  SECURITY_POINTS,
+  type SnippetKey,
+  STARTUP_CHECKLIST_POINTS,
+  TOOL_DOCS,
+  TRANSPORT_POINTS,
+  WORKFLOW_SNIPPETS,
+} from '@/content/mcp/referenceContent';
 import { copyWithToast } from '@/lib/clipboard/copyWithToast';
 import { showErrorWithFallback } from '@/lib/toast/showErrorWithFallback';
-
-const NAV_ITEMS = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'quickstart', label: 'Quickstart' },
-  { id: 'auth', label: 'Authentication' },
-  { id: 'transport', label: 'Transport Protocol' },
-  { id: 'tools', label: 'Tool Reference' },
-  { id: 'workflows', label: 'Workflow Recipes' },
-  { id: 'limits', label: 'Limits & Constraints' },
-  { id: 'errors', label: 'Errors & Troubleshooting' },
-  { id: 'security', label: 'Security Model' },
-  { id: 'faq', label: 'FAQ' },
-] as const;
 
 type McpDeploymentEnvironment = 'local' | 'staging' | 'production' | 'custom';
 type McpDeploymentInfo = {
@@ -110,7 +119,6 @@ export const resolveMcpDeployment = (origin: string, hostname: string): McpDeplo
   return { environment: 'custom', label: 'Custom', endpoint: endpointFromOrigin };
 };
 
-type NavSectionId = (typeof NAV_ITEMS)[number]['id'];
 const NAV_SCROLL_OFFSET = 176;
 
 const isNavSectionId = (value: string): value is NavSectionId =>
@@ -155,38 +163,6 @@ export const resolveActiveNavSection = (
   return sectionIds[sectionIds.length - 1];
 };
 
-const OVERVIEW_AT_A_GLANCE = [
-  {
-    topic: 'Transport',
-    detail: 'JSON-RPC over Streamable HTTP at /mcp.',
-  },
-  {
-    topic: 'Read tools',
-    detail: 'Public access for discovery tools.',
-  },
-  {
-    topic: 'Write tools',
-    detail: 'Bearer token required via LOCAL_PULSE_MCP_TOKEN.',
-  },
-  {
-    topic: 'Write scope',
-    detail: 'All write operations are ownership-restricted to the authenticated principal.',
-  },
-  {
-    topic: 'Publish path',
-    detail:
-      'Final publish is intentionally manual in the website UI so the user can review and explicitly confirm before going live.',
-  },
-] as const;
-
-type ToolDoc = {
-  name: string;
-  auth: 'none' | 'write-token';
-  purpose: string;
-  arguments: string[];
-  notes: string[];
-};
-
 const asYamlList = (items: string[]): string => items.map((item) => `- ${item}`).join('\n');
 
 const inlineCodeFromTicks = (text: string): JSX.Element => {
@@ -197,310 +173,6 @@ const inlineCodeFromTicks = (text: string): JSX.Element => {
     </>
   );
 };
-
-const TOOL_DOCS: ToolDoc[] = [
-  {
-    name: 'lp.capabilities.get',
-    auth: 'none',
-    purpose: 'Returns MCP version, tool groups, and auth model.',
-    arguments: ['No arguments.'],
-    notes: ['Use this first to discover current server capabilities.'],
-  },
-  {
-    name: 'lp.search.events',
-    auth: 'none',
-    purpose: 'Searches public events with compact cards and frontend URLs.',
-    arguments: [
-      'query: string (max 200)',
-      'city: optional string',
-      'time_intent: optional today|weekend',
-      'timezone: optional IANA timezone (required when time_intent is used)',
-      'limit: 1-25',
-      'cursor: 0-200',
-    ],
-    notes: ['If cursor >= max window, results are empty by design.'],
-  },
-  {
-    name: 'lp.events.get_summary',
-    auth: 'none',
-    purpose: 'Returns compact event summary by poster id.',
-    arguments: ['poster_id: required string'],
-    notes: ['Returns 404 if event is not publicly visible.'],
-  },
-  {
-    name: 'lp.events.get_detail',
-    auth: 'none',
-    purpose: 'Returns bounded event detail sections by poster id.',
-    arguments: [
-      'poster_id: required string',
-      'sections: optional array of event|poster|performers|venue|media|pulse_script|links',
-    ],
-    notes: ['Use sections to control payload size and only fetch what you need.'],
-  },
-  {
-    name: 'lp.links.open',
-    auth: 'none',
-    purpose: 'Validates and normalizes a URL for safe user navigation.',
-    arguments: ['url: required string'],
-    notes: ['Relative paths are resolved against the website base URL.'],
-  },
-  {
-    name: 'lp.drafts.list',
-    auth: 'write-token',
-    purpose: 'Lists caller-owned drafts with editor URLs.',
-    arguments: ['limit: 1-50', 'cursor: 0-500'],
-    notes: ['Ownership is enforced by authenticated principal.'],
-  },
-  {
-    name: 'lp.drafts.create_from_input',
-    auth: 'write-token',
-    purpose: 'Creates a caller-owned draft from text inputs.',
-    arguments: [
-      'urls: optional list of source URLs',
-      'ticket_url: optional URL',
-      'location_hint: optional text',
-      'extra_context: optional text',
-      'status: uploading|processing|ready|failed',
-      'error_message: optional text',
-      'metadata: optional object',
-    ],
-    notes: ['Returns both draft payload and editor_url.'],
-  },
-  {
-    name: 'lp.drafts.update',
-    auth: 'write-token',
-    purpose: 'Updates a caller-owned draft.',
-    arguments: [
-      'draft_id: required UUID string',
-      'Any subset of urls/ticket_url/location_hint/extra_context/status/error_message/metadata',
-    ],
-    notes: ['At least one update field must be provided.'],
-  },
-  {
-    name: 'lp.media.create_upload_session',
-    auth: 'write-token',
-    purpose: 'Creates short-lived signed upload session for draft media.',
-    arguments: [
-      'draft_id: required UUID string',
-      'media_type: image|video',
-      'content_type: required MIME string',
-      'size_bytes: 1-52,428,800',
-      'filename/checksum_sha256/sort_order/is_primary: optional',
-    ],
-    notes: ['Returns upload_handle and signed upload_url.'],
-  },
-  {
-    name: 'lp.media.commit_upload',
-    auth: 'write-token',
-    purpose: 'Validates uploaded object against session and marks it committed.',
-    arguments: [
-      'upload_handle: required (lp_upload_<uuid>)',
-      'actual_size_bytes/actual_content_type/checksum_sha256: optional verification hints',
-    ],
-    notes: ['Returns media_handle (lp_media_<uuid>) when commit succeeds.'],
-  },
-  {
-    name: 'lp.drafts.attach_media',
-    auth: 'write-token',
-    purpose: 'Attaches committed media to a caller-owned draft.',
-    arguments: [
-      'draft_id: required UUID string',
-      'media_handle: required (lp_media_<uuid>)',
-      'sort_order/is_primary: optional overrides',
-    ],
-    notes: ['Media handle must be in committed state and belong to same draft.'],
-  },
-  {
-    name: 'lp.drafts.save',
-    auth: 'write-token',
-    purpose: 'Persists draft status and metadata.',
-    arguments: [
-      'draft_id: required UUID string',
-      'status/error_message/metadata: optional',
-      'publish: optional boolean (must remain false in v1)',
-    ],
-    notes: [
-      'Publish is intentionally rejected in MCP v1. Final publish is manual in the website UI after user review and confirmation.',
-    ],
-  },
-];
-
-type SnippetKey = 'initialize' | 'tools-list' | 'search' | 'write';
-type CodeLang = 'bash' | 'json' | 'text' | 'yaml';
-
-const QUICKSTART_SNIPPETS: { key: SnippetKey; label: string; code: string }[] = [
-  {
-    key: 'initialize',
-    label: 'Initialize',
-    code: `curl -s "$LOCAL_PULSE_MCP_URL" \\
-  -H 'content-type: application/json' \\
-  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}'`,
-  },
-  {
-    key: 'tools-list',
-    label: 'List tools',
-    code: `curl -s "$LOCAL_PULSE_MCP_URL" \\
-  -H 'content-type: application/json' \\
-  -d '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}'`,
-  },
-  {
-    key: 'search',
-    label: 'Search (read)',
-    code: `curl -s "$LOCAL_PULSE_MCP_URL" \\
-  -H 'content-type: application/json' \\
-  -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"lp.search.events","arguments":{"query":"music","city":"Amsterdam","limit":5}}}'`,
-  },
-  {
-    key: 'write',
-    label: 'Create draft (write)',
-    code: `curl -s "$LOCAL_PULSE_MCP_URL" \\
-  -H 'content-type: application/json' \\
-  -H "Authorization: Bearer $LOCAL_PULSE_MCP_TOKEN" \\
-  -d '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"lp.drafts.create_from_input","arguments":{"urls":["https://example.com/event"],"location_hint":"city center","status":"uploading"}}}'`,
-  },
-];
-
-const WORKFLOW_SNIPPETS = [
-  {
-    heading: 'Read-only event search',
-    code: `curl -s "$LOCAL_PULSE_MCP_URL" \\
-  -H 'content-type: application/json' \\
-  -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"lp.search.events","arguments":{"query":"music","city":"Amsterdam","limit":5}}}'`,
-  },
-  {
-    heading: 'Create a draft (write)',
-    code: `curl -s "$LOCAL_PULSE_MCP_URL" \\
-  -H 'content-type: application/json' \\
-  -H "Authorization: Bearer $LOCAL_PULSE_MCP_TOKEN" \\
-  -d '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"lp.drafts.create_from_input","arguments":{"urls":["https://example.com/event"],"location_hint":"city center","status":"uploading"}}}'`,
-  },
-  {
-    heading: 'Media upload flow (write)',
-    code: `# 1) Create upload session
-tools/call: lp.media.create_upload_session
-
-# 2) PUT file bytes to upload_url returned by step 1
-curl -X PUT "$UPLOAD_URL" --data-binary @poster.jpg
-
-# 3) Commit upload and get media_handle
-tools/call: lp.media.commit_upload
-
-# 4) Attach media to draft
-tools/call: lp.drafts.attach_media`,
-  },
-] as const;
-
-type OverviewUsageExample = {
-  heading: string;
-  purpose: string;
-  prompt: string;
-  agentActions: string[];
-  aftermath: string;
-};
-
-const OVERVIEW_USAGE_EXAMPLES: OverviewUsageExample[] = [
-  {
-    heading: 'Search events',
-    purpose: 'Ask an AI Agent to discover public events for you.',
-    prompt: `Use Local Pulse MCP to find 3 jazz events in Amsterdam this weekend.
-Return a shortlist with title, date/time, venue, and Local Pulse URL.
-Then fetch one deeper detail view per shortlisted event and summarize each in one line.`,
-    agentActions: [
-      'Calls `lp.search.events` with `time_intent` + `timezone` to get compact event cards.',
-      'Uses `poster_id` values to call `lp.events.get_summary` or `lp.events.get_detail` for richer context.',
-      'Returns only the top candidates with clear links for user follow-up.',
-    ],
-    aftermath:
-      'You get compact event cards and frontend URLs. The agent can then call lp.events.get_summary or lp.events.get_detail for any poster_id to enrich the shortlist.',
-  },
-  {
-    heading: 'Ingest an event draft',
-    purpose: 'Ask an AI Agent to research first, then ingest with high-quality draft inputs.',
-    prompt: `Ingest this event into my Local Pulse drafts from https://example.com/event.
-Before MCP writes, run web search to collect better entity context:
-- Find official event, venue, organizer, ticketing, and artist pages.
-- Use Playwright when needed to navigate JS-heavy pages and discover canonical links.
-- Find social profiles for key entities and add short factual notes about who they are.
-- Prefer scrapeable canonical URLs (avoid shorteners, login-only pages, or blocked pages).
-
-Then prepare MCP draft input with strong sources:
-- urls: best source pages
-- ticket_url: primary ticket page
-- location_hint: normalized city/area
-- extra_context: short event snippet (what the event is, key times/schedule, ticket prices or price range, and other notable details) + concise entity notes + source attribution
-
-After drafting, run MCP ingest to completion and report status, blockers, and warnings.`,
-    agentActions: [
-      'Creates draft input via `lp.drafts.create_from_input` and updates it via `lp.drafts.update` if better sources are found.',
-      'Attaches event-relevant media using `lp.media.create_upload_session` -> `lp.media.commit_upload` -> `lp.drafts.attach_media`.',
-      'Applies and monitors ingest via `lp.ingest.get_directives`, `lp.ingest.apply_draft`, and `lp.ingest.get_run_status`.',
-    ],
-    aftermath:
-      'Ingestion runs asynchronously. Media and metadata are validated, records are persisted, and the draft becomes ready or failed with diagnostics. Final publish is intentionally manual: the user reviews the draft and explicitly confirms in the website UI before going live.',
-  },
-];
-
-const ADVANCED_USE_CASE_SUMMARY =
-  "If users connect Local Pulse MCP to personal AI Agents, those agents can continuously discover events that match the user's interests and profile. Personalization can stay inside the user's own agent workflow, instead of requiring Local Pulse to build centralized user-tracking recommender systems.";
-
-const ADVANCED_USE_CASE_POINTS = [
-  'User-specific preference memory can remain local to the agent (favorite genres, recurring venues, artists, and timing preferences).',
-  'The agent can proactively run `lp.search.events` and `lp.events.get_detail` on a schedule, then produce short curated digests for the user.',
-  'The user controls what profile context is used, while Local Pulse focuses on high-quality event data and ingestion primitives.',
-] as const;
-
-const LIMIT_ROWS = [
-  {
-    parameter: 'lp.search.events.limit',
-    bound: '1-25',
-    notes: 'Maximum result count per request.',
-  },
-  {
-    parameter: 'lp.search.events.cursor',
-    bound: '0-200',
-    notes: 'Requests beyond 200 return an empty page.',
-  },
-  {
-    parameter: 'lp.drafts.list.limit',
-    bound: '1-50',
-    notes: 'Caller-owned drafts only.',
-  },
-  {
-    parameter: 'lp.drafts.list.cursor',
-    bound: '0-500',
-    notes: 'Pagination window for draft listing.',
-  },
-  {
-    parameter: 'lp.events.get_detail.sections',
-    bound: '1-6',
-    notes: 'Use section filters to keep payloads bounded.',
-  },
-  {
-    parameter: 'lp.media.create_upload_session.size_bytes',
-    bound: '1-52,428,800',
-    notes: 'Upload payload bytes per media object.',
-  },
-  {
-    parameter: 'lp.media.create_upload_session.ttl',
-    bound: '900s',
-    notes: 'Signed upload URL expiration time.',
-  },
-  {
-    parameter: 'lp.search.events.timezone',
-    bound: 'Required when time_intent is set',
-    notes: 'Use an IANA timezone (for example Europe/Amsterdam).',
-  },
-] as const;
-
-const MESSAGE_ENVELOPE_EXAMPLE = `{
-  "jsonrpc": "2.0",
-  "id": 123,
-  "method": "tools/call",
-  "params": {
-    "name": "lp.search.events",
-    "arguments": {"query": "music"}
-  }
-}`;
 
 function MCPConnect() {
   const { session, isAuthenticated } = useAuth();
@@ -585,12 +257,7 @@ export LOCAL_PULSE_MCP_TOKEN="lp_mcp_<token_id>_<secret>"`
     appendNumbered(ADVANCED_USE_CASE_POINTS);
 
     append('## Quickstart', '');
-    appendNumbered([
-      `Deployment detected: ${deployment().label}. Set the MCP endpoint to \`${serverUrl()}\`.`,
-      'Export environment variables (the URL variable is optional if your MCP client config already hardcodes the endpoint).',
-      'Call `initialize` and `tools/list` before invoking tool methods.',
-      'Read calls are public. Write calls must include bearer token auth.',
-    ]);
+    appendNumbered(QUICKSTART_SETUP_POINTS(deployment().label, serverUrl()));
     appendCodeBlock('bash', envExample());
     append('### Quickstart command examples', '');
     QUICKSTART_SNIPPETS.forEach((snippet) => {
@@ -599,23 +266,10 @@ export LOCAL_PULSE_MCP_TOKEN="lp_mcp_<token_id>_<secret>"`
     });
 
     append('## Authentication', '');
-    appendNumbered([
-      'Write scope uses bearer tokens formatted as `lp_mcp_<token_id>_<secret>`.',
-      'Write scope name is `write`.',
-      'Token TTL is 30 days.',
-      'Max active tokens per user is 1.',
-      'Token metadata can be listed, but plaintext token values are shown only at creation time.',
-    ]);
+    appendNumbered(AUTHENTICATION_POINTS);
 
     append('## Transport Protocol', '');
-    appendNumbered([
-      `Deployment: \`${deployment().label}\``,
-      `Endpoint: \`${serverUrl()}\``,
-      'JSON-RPC version: `2.0`',
-      'Request methods: `initialize`, `tools/list`, `tools/call`',
-      'Notification methods like `notifications/initialized` are accepted.',
-      '`ping` returns an empty result object.',
-    ]);
+    appendNumbered(TRANSPORT_POINTS(deployment().label, serverUrl()));
     append('Message envelope example:', '');
     appendCodeBlock('json', MESSAGE_ENVELOPE_EXAMPLE);
 
@@ -647,43 +301,18 @@ export LOCAL_PULSE_MCP_TOKEN="lp_mcp_<token_id>_<secret>"`
     append('');
 
     append('## Errors & Troubleshooting', '');
-    appendNumbered([
-      '`-32001`: authentication required or invalid token.',
-      '`-32003`: forbidden operation (for example publish via MCP).',
-      '`-32004`: entity not found (event/draft/upload handle/media handle).',
-      '`-32601`: unknown method or unknown tool.',
-      '`-32602`: invalid params (schema/constraint mismatch).',
-      '`-32603`: internal server/tool execution failure.',
-    ]);
+    appendNumbered(ERROR_POINTS);
     append('Startup checklist:', '');
-    appendNumbered([
-      'Missing token env var in client config: export it before launching the MCP client.',
-      'Endpoint mismatch: ensure client `url` points to the MCP endpoint exposed by your environment.',
-      'Service unavailable: verify the MCP service is running and reachable from your client runtime network.',
-    ]);
+    appendNumbered(STARTUP_CHECKLIST_POINTS);
 
     append('## Security Model', '');
-    appendNumbered([
-      'Read tools are intentionally unauthenticated for discovery flows.',
-      'Write tools require bearer token with explicit write scope.',
-      'Token secret is hashed server-side; only hash is stored.',
-      'Draft/media writes are ownership-scoped to authenticated principal.',
-      'Publish path remains website-only in MCP v1 and is intentionally manual for user review and confirmation.',
-    ]);
+    appendNumbered(SECURITY_POINTS);
 
     append('## FAQ', '');
-    append('### Can I publish from MCP?', '');
-    append(
-      'No. MCP v1 rejects publish intent by design. Final publish is intentionally manual so users can review prepared drafts and explicitly confirm in the website UI.',
-      '',
-    );
-    append('### Can I use this server from Codex config?', '');
-    append('Yes. Configure `url` and `bearer_token_env_var` in MCP client config.', '');
-    append('### Can MCP read unpublished draft events?', '');
-    append(
-      'Event detail tools read public events. Unpublished drafts are accessible via draft tools only to the authenticated owner.',
-      '',
-    );
+    FAQ_DOC_POINTS.forEach((item) => {
+      append(`### ${item.heading}`, '');
+      append(item.answer, '');
+    });
 
     return lines.join('\n').trim();
   });
@@ -878,12 +507,6 @@ export LOCAL_PULSE_MCP_TOKEN="lp_mcp_<token_id>_<secret>"`
     const capturedScrollY = window.scrollY;
     action();
     scheduleScrollRestore(capturedScrollY);
-  };
-
-  const preserveScrollPosition = () => {
-    // preserveScrollPosition is omitted since the Accordion's native focus handling
-    // combined with runWithoutScrollJump was causing rapid layout jerking.
-    // Simply letting default behavior occur is smoother for collapsibles.
   };
 
   const resolvedTokenValue = createMemo(() => (newToken() || cachedTokenValue()).trim());
@@ -1494,17 +1117,13 @@ export LOCAL_PULSE_MCP_TOKEN="${visibleTokenValue()}"`
               <section id="auth" class="mcp-doc-section scroll-mt-4">
                 <h2 class="mcp-section-title font-semibold tracking-tight">Authentication</h2>
                 <p class="mcp-body text-muted-foreground">
-                  Write scope uses bearer tokens formatted as{' '}
-                  <code>lp_mcp_&lt;token_id&gt;_&lt;secret&gt;</code>.
+                  {inlineCodeFromTicks(AUTHENTICATION_POINTS[0])}
                 </p>
                 <div class="mcp-section-surface space-y-4">
                   <ul class="list-disc space-y-2 pl-5 mcp-body text-muted-foreground">
-                    <li>{inlineCodeFromTicks('Write scope name: `write`')}</li>
-                    <li>Token TTL: 30 days</li>
-                    <li>Max active tokens per user: 1</li>
-                    <li>
-                      Token metadata can be listed; plaintext token is shown once at creation time.
-                    </li>
+                    <For each={AUTHENTICATION_POINTS.slice(1)}>
+                      {(point) => <li>{inlineCodeFromTicks(point)}</li>}
+                    </For>
                   </ul>
                 </div>
               </section>
@@ -1513,16 +1132,9 @@ export LOCAL_PULSE_MCP_TOKEN="${visibleTokenValue()}"`
                 <h2 class="mcp-section-title font-semibold tracking-tight">Transport Protocol</h2>
                 <div class="mcp-section-surface space-y-4">
                   <ul class="list-disc space-y-2 pl-5 mcp-body text-muted-foreground">
-                    <li>
-                      Deployment: <code>{deployment().label}</code>
-                    </li>
-                    <li>
-                      Endpoint: <code>{serverUrl()}</code>
-                    </li>
-                    <li>{inlineCodeFromTicks('JSON-RPC version: `2.0`')}</li>
-                    <li>{inlineCodeFromTicks('Request methods: `initialize`, `tools/list`, `tools/call`')}</li>
-                    <li>{inlineCodeFromTicks('Notification methods like `notifications/initialized` are accepted.')}</li>
-                    <li>{inlineCodeFromTicks('`ping` returns an empty result object.')}</li>
+                    <For each={TRANSPORT_POINTS(deployment().label, serverUrl())}>
+                      {(point) => <li>{inlineCodeFromTicks(point)}</li>}
+                    </For>
                   </ul>
 
                   <div class="space-y-3">
@@ -1716,16 +1328,9 @@ export LOCAL_PULSE_MCP_TOKEN="${visibleTokenValue()}"`
                 </h2>
                 <div class="mcp-section-surface space-y-4">
                   <ul class="list-disc space-y-2 pl-5 mcp-body text-muted-foreground">
-                    <li>{inlineCodeFromTicks('`-32001`: authentication required or invalid token.')}</li>
-                    <li>{inlineCodeFromTicks('`-32003`: forbidden operation (for example publish via MCP).')}</li>
-                    <li>
-                      {inlineCodeFromTicks(
-                        '`-32004`: entity not found (event/draft/upload handle/media handle).',
-                      )}
-                    </li>
-                    <li>{inlineCodeFromTicks('`-32601`: unknown method or unknown tool.')}</li>
-                    <li>{inlineCodeFromTicks('`-32602`: invalid params (schema/constraint mismatch).')}</li>
-                    <li>{inlineCodeFromTicks('`-32603`: internal server/tool execution failure.')}</li>
+                    <For each={ERROR_POINTS}>
+                      {(point) => <li>{inlineCodeFromTicks(point)}</li>}
+                    </For>
                   </ul>
 
                   <div class="space-y-3">
@@ -1748,18 +1353,9 @@ export LOCAL_PULSE_MCP_TOKEN="${visibleTokenValue()}"`
                           <CalloutTitle class="mcp-callout-title">Startup checklist</CalloutTitle>
                           <CalloutContent class="mcp-callout-content">
                             <ul class="list-disc space-y-2 pl-5 mcp-body">
-                              <li>
-                                Missing token env var in client config: export it before launching
-                                the MCP client.
-                              </li>
-                              <li>
-                                Endpoint mismatch: ensure client <code>url</code> points to the MCP
-                                endpoint exposed by your environment.
-                              </li>
-                              <li>
-                                Service unavailable: verify the MCP service is running and reachable
-                                from your client runtime network.
-                              </li>
+                              <For each={STARTUP_CHECKLIST_POINTS}>
+                                {(point) => <li>{inlineCodeFromTicks(point)}</li>}
+                              </For>
                             </ul>
                           </CalloutContent>
                         </Callout>
@@ -1773,14 +1369,9 @@ export LOCAL_PULSE_MCP_TOKEN="${visibleTokenValue()}"`
                 <h2 class="mcp-section-title font-semibold tracking-tight">Security Model</h2>
                 <div class="mcp-section-surface">
                   <ul class="list-disc space-y-2 pl-5 mcp-body text-muted-foreground">
-                    <li>Read tools are intentionally unauthenticated for discovery flows.</li>
-                    <li>Write tools require bearer token with explicit write scope.</li>
-                    <li>Token secret is hashed server-side; only hash is stored.</li>
-                    <li>Draft/media writes are ownership-scoped to authenticated principal.</li>
-                    <li>
-                      Publish path remains website-only in MCP v1 and is intentionally manual for
-                      user review and confirmation.
-                    </li>
+                    <For each={SECURITY_POINTS}>
+                      {(point) => <li>{inlineCodeFromTicks(point)}</li>}
+                    </For>
                   </ul>
                 </div>
               </section>
@@ -1789,40 +1380,20 @@ export LOCAL_PULSE_MCP_TOKEN="${visibleTokenValue()}"`
                 <h2 class="mcp-section-title font-semibold tracking-tight">FAQ</h2>
                 <div class="mcp-section-surface">
                   <Accordion collapsible class="mcp-connected-accordion w-full">
-                    <AccordionItem value="faq-publish" class="mcp-connected-item overflow-hidden">
-                      <AccordionTrigger
-                        class="mcp-connected-trigger mcp-faq-trigger px-4 py-3 hover:no-underline"
-                      >
-                        Can I publish from MCP?
-                      </AccordionTrigger>
-                      <AccordionContent class="mcp-connected-content mcp-body px-4 pb-4 text-muted-foreground">
-                        No. MCP v1 rejects publish intent by design. Final publish is intentionally
-                        manual so you can review the prepared draft and explicitly confirm in the
-                        website UI.
-                      </AccordionContent>
-                    </AccordionItem>
-                    <AccordionItem value="faq-config" class="mcp-connected-item overflow-hidden">
-                      <AccordionTrigger
-                        class="mcp-connected-trigger mcp-faq-trigger px-4 py-3 hover:no-underline"
-                      >
-                        Can I use this server from Codex config?
-                      </AccordionTrigger>
-                      <AccordionContent class="mcp-connected-content mcp-body px-4 pb-4 text-muted-foreground">
-                        Yes. Configure <code>url</code> and <code>bearer_token_env_var</code> in MCP
-                        client config.
-                      </AccordionContent>
-                    </AccordionItem>
-                    <AccordionItem value="faq-detail" class="mcp-connected-item overflow-hidden">
-                      <AccordionTrigger
-                        class="mcp-connected-trigger mcp-faq-trigger px-4 py-3 hover:no-underline"
-                      >
-                        Why does detail fetch return not found?
-                      </AccordionTrigger>
-                      <AccordionContent class="mcp-connected-content mcp-body px-4 pb-4 text-muted-foreground">
-                        Event detail tools read public events. Unpublished drafts are accessible
-                        through write draft tools, not public event detail endpoints.
-                      </AccordionContent>
-                    </AccordionItem>
+                    <For each={FAQ_ACCORDION_ITEMS}>
+                      {(item) => (
+                        <AccordionItem value={item.id} class="mcp-connected-item overflow-hidden">
+                          <AccordionTrigger
+                            class="mcp-connected-trigger mcp-faq-trigger px-4 py-3 hover:no-underline"
+                          >
+                            {item.question}
+                          </AccordionTrigger>
+                          <AccordionContent class="mcp-connected-content mcp-body px-4 pb-4 text-muted-foreground">
+                            {item.answer}
+                          </AccordionContent>
+                        </AccordionItem>
+                      )}
+                    </For>
                   </Accordion>
                 </div>
               </section>
