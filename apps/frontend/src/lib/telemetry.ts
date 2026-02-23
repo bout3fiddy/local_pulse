@@ -8,15 +8,8 @@ import {
   shouldTrackFullAnalytics,
   type ConsentPreferences,
 } from '@/lib/consent';
-import { MOBILE_BREAKPOINT } from '@/hooks/useMobile';
+import { buildFullTelemetryContext, resolveTelemetryRoute } from '@/lib/telemetryContext';
 
-const BROWSER_MATCHERS: Array<{ label: string; matcher: RegExp }> = [
-  { label: 'edge', matcher: /Edg\// },
-  { label: 'chrome', matcher: /Chrome\// },
-  { label: 'safari', matcher: /Safari\// },
-  { label: 'firefox', matcher: /Firefox\// },
-];
-const DEFAULT_ROUTE = '/';
 const TELEMETRY_EVENT_NAMES = {
   SEARCH_SUBMITTED: 'search_submitted',
   SEARCH_RESULT_CLICKED: 'search_result_clicked',
@@ -36,69 +29,8 @@ const BASELINE_EVENT_NAMES = new Set<TelemetryEventName>([
   TELEMETRY_EVENT_NAMES.SEARCH_SUBMITTED,
   TELEMETRY_EVENT_NAMES.EVENT_VIEWED,
 ]);
-const UTM_KEYS = [
-  'utm_source',
-  'utm_medium',
-  'utm_campaign',
-  'utm_term',
-  'utm_content',
-] as const;
-type UtmParams = Record<typeof UTM_KEYS[number], string | null>;
-const EMPTY_UTM_PARAMS: UtmParams = {
-  utm_source: null,
-  utm_medium: null,
-  utm_campaign: null,
-  utm_term: null,
-  utm_content: null,
-};
 
 export type TelemetryEventName = typeof TELEMETRY_EVENT_NAMES[keyof typeof TELEMETRY_EVENT_NAMES];
-
-function getBrowserLabel(): string | null {
-  if (typeof navigator === 'undefined') return null;
-  const agent = navigator.userAgent || '';
-  const match = BROWSER_MATCHERS.find(({ matcher }) => matcher.test(agent));
-  return match ? match.label : null;
-}
-
-function getDeviceType(): string | null {
-  if (typeof window === 'undefined') return null;
-  return window.innerWidth < MOBILE_BREAKPOINT ? 'mobile' : 'desktop';
-}
-
-function getTimezone(): string | null {
-  if (typeof Intl === 'undefined') return null;
-  return Intl.DateTimeFormat().resolvedOptions().timeZone || null;
-}
-
-function getLanguage(): string | null {
-  if (typeof navigator === 'undefined') return null;
-  return navigator.language || null;
-}
-
-function getRoute(): string | null {
-  if (typeof window === 'undefined') return null;
-  const path = window.location.pathname || '';
-  const hash = window.location.hash || '';
-  return (path + hash) || DEFAULT_ROUTE;
-}
-
-function getReferrer(): string | null {
-  if (typeof document === 'undefined') return null;
-  return document.referrer || null;
-}
-
-function getUtmParams(): UtmParams {
-  if (typeof window === 'undefined') return { ...EMPTY_UTM_PARAMS };
-  const params = new URLSearchParams(window.location.search);
-  const utm: UtmParams = { ...EMPTY_UTM_PARAMS };
-
-  for (const key of UTM_KEYS) {
-    utm[key] = params.get(key);
-  }
-
-  return utm;
-}
 
 export interface SearchTelemetryInput {
   query: string;
@@ -122,7 +54,7 @@ export async function submitTelemetryEvent(input: TelemetryEventInput): Promise<
   const analyticsLevel = resolveAnalyticsLevel(consent);
   const eventName = input.eventName;
   const isBaselineEvent = BASELINE_EVENT_NAMES.has(eventName);
-  const route = input.route ?? getRoute();
+  const route = resolveTelemetryRoute(input.route);
 
   if (!route) return;
   if (analyticsLevel === 'minimal' && !isBaselineEvent) return;
@@ -137,15 +69,17 @@ export async function submitTelemetryEvent(input: TelemetryEventInput): Promise<
     if (!anonId) {
       if (!isBaselineEvent) return;
     } else {
+      const fullContext = buildFullTelemetryContext();
+
       payload.anon_id = anonId;
-      payload.timezone = getTimezone();
-      payload.device_type = getDeviceType();
-      payload.browser = getBrowserLabel();
-      payload.language = getLanguage();
-      payload.referrer = getReferrer();
+      payload.timezone = fullContext.timezone;
+      payload.device_type = fullContext.deviceType;
+      payload.browser = fullContext.browser;
+      payload.language = fullContext.language;
+      payload.referrer = fullContext.referrer;
       payload.event_properties = input.eventProperties ?? null;
 
-      Object.assign(payload, getUtmParams());
+      Object.assign(payload, fullContext.utmParams);
 
       if (input.search) {
         payload.query = input.search.query;

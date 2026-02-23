@@ -30,6 +30,7 @@ Use this file for work in `apps/frontend`.
 - Keep badge primitives canonical via `apps/frontend/src/components/solidui/badge.tsx`; do not reintroduce duplicate `apps/frontend/src/components/ui/Badge.tsx`.
 - Keep `apps/frontend/src/components/ui/Input.tsx` as a compatibility facade over `apps/frontend/src/components/solidui/input.tsx`; preserve legacy label/hint/error behavior there instead of creating a second input runtime.
 - Reuse `apps/frontend/src/lib/api/session.ts` for API auth policy (`requireAccessToken` / `requireAuthHeaders` / `requireAuthHeadersFromToken` / `authHeadersFromOptionalToken` / `optionalAuthHeadersFromToken`) instead of duplicating token/header guards across API modules.
+- Keep telemetry browser/route/UTM context derivation in `apps/frontend/src/lib/telemetryContext.ts`; keep `apps/frontend/src/lib/telemetry.ts` focused on consent gating and payload submission.
 - Keep ShareModal styling colocated in `apps/frontend/src/components/ShareModal.tsx`; do not reintroduce detached `_share-modal.css` selectors.
 - Keep ShareModal platform metadata and static copy in `apps/frontend/src/content/share/shareModalContent.ts`; keep `ShareModal.tsx` focused on interaction handlers.
 - Keep `EventExpansion` domain/state logic in `apps/frontend/src/components/EventExpansion.hooks.ts`; keep `EventExpansion.tsx` focused on view composition.
