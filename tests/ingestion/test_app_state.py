@@ -109,11 +109,8 @@ class TestInitAppState:
                 ),
                 patch("apps.ingestion.api.state.CombinedProcessor", mock_processor_class),
                 patch("apps.ingestion.api.state.CombinedConfig", mock_config_class),
-                patch("apps.shared.supabase_client.get_supabase_client", return_value=MagicMock()),
-                patch(
-                    "apps.shared.supabase_client.get_supabase_url",
-                    return_value="https://test.supabase.co",
-                ),
+                patch("apps.ingestion.api.state.get_supabase_client", return_value=MagicMock()),
+                patch("apps.ingestion.api.state.get_supabase_url", return_value="https://test.supabase.co"),
             ):
                 await state.init_app_state()
 
