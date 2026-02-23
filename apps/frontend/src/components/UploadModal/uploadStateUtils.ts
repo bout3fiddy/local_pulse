@@ -1,4 +1,4 @@
-import type { Draft } from '@/lib/api/drafts';
+import type { Draft, DraftMedia } from '@/lib/api/drafts';
 import { revokeObjectUrl } from '@/utils/objectUrl';
 import { getMediaType } from '@/utils/fileValidation';
 import type { UploadMediaItem, UploadState } from './types';
@@ -16,6 +16,34 @@ export const buildMediaItem = (file: File, sortOrder: number): UploadMediaItem =
   mediaType: getMediaType(file) ?? 'image',
   sortOrder,
   isPrimary: false,
+  draftMediaId: null,
+});
+
+export const mapDraftMediaItems = (draftMedia: DraftMedia[]): UploadMediaItem[] =>
+  [...draftMedia]
+    .sort((a, b) => a.sort_order - b.sort_order)
+    .map((item, index) => ({
+      id: item.id,
+      file: null,
+      previewUrl: item.preview_url || item.media_url || null,
+      storagePath: item.storage_path,
+      mediaType: item.media_type,
+      sortOrder: item.sort_order ?? index,
+      isPrimary: item.is_primary,
+      draftMediaId: item.id,
+    }));
+
+export const buildLegacyDraftMediaItem = (
+  imageStoragePath: string,
+  previewUrl: string
+): UploadMediaItem => ({
+  id: createMediaId(),
+  file: null,
+  previewUrl,
+  storagePath: imageStoragePath,
+  mediaType: 'image',
+  sortOrder: 0,
+  isPrimary: true,
   draftMediaId: null,
 });
 

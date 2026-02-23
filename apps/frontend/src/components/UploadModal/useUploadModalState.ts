@@ -44,11 +44,12 @@ import { buildDraftPayload } from './draftHelpers';
 import { useFilePicker } from './useFilePicker';
 import { useUploadResources } from './useUploadResources';
 import {
+  buildLegacyDraftMediaItem,
   buildDraftState,
   buildMediaItem,
   buildPrimaryState,
-  createMediaId,
   findNextReviewDraftId,
+  mapDraftMediaItems,
   resolvePrimaryMedia,
   revokeMediaPreview,
 } from './uploadStateUtils';
@@ -626,18 +627,7 @@ function useUploadDraftActions(options: UploadDraftActionsOptions) {
 
     try {
       const draftMedia = await fetchDraftMedia(draft.id);
-      mediaItems = draftMedia
-        .sort((a, b) => a.sort_order - b.sort_order)
-        .map((item, index) => ({
-          id: item.id,
-          file: null,
-          previewUrl: item.preview_url || item.media_url || null,
-          storagePath: item.storage_path,
-          mediaType: item.media_type,
-          sortOrder: item.sort_order ?? index,
-          isPrimary: item.is_primary,
-          draftMediaId: item.id,
-        }));
+      mediaItems = mapDraftMediaItems(draftMedia);
     } catch {
       // Ignore media fetch errors and fall back to legacy image path.
     }
@@ -645,18 +635,7 @@ function useUploadDraftActions(options: UploadDraftActionsOptions) {
     if (mediaItems.length === 0 && draft.image_storage_path) {
       try {
         const previewUrl = await getDraftImageUrl(draft.id);
-        mediaItems = [
-          {
-            id: createMediaId(),
-            file: null,
-            previewUrl,
-            storagePath: draft.image_storage_path,
-            mediaType: 'image',
-            sortOrder: 0,
-            isPrimary: true,
-            draftMediaId: null,
-          },
-        ];
+        mediaItems = [buildLegacyDraftMediaItem(draft.image_storage_path, previewUrl)];
       } catch {
         // Failed to get image URL - continue without it.
       }
@@ -751,18 +730,7 @@ function useUploadDraftActions(options: UploadDraftActionsOptions) {
       if (mediaItems.length === 0) {
         try {
           const draftMedia = await fetchDraftMedia(draftId);
-          mediaItems = draftMedia
-            .sort((a, b) => a.sort_order - b.sort_order)
-            .map((item, index) => ({
-              id: item.id,
-              file: null,
-              previewUrl: item.preview_url || item.media_url || null,
-              storagePath: item.storage_path,
-              mediaType: item.media_type,
-              sortOrder: item.sort_order ?? index,
-              isPrimary: item.is_primary,
-              draftMediaId: item.id,
-            }));
+          mediaItems = mapDraftMediaItems(draftMedia);
         } catch {
           // ignore media fetch errors
         }
@@ -774,18 +742,7 @@ function useUploadDraftActions(options: UploadDraftActionsOptions) {
           return;
         }
         const previewUrl = await getDraftImageUrl(draftId);
-        mediaItems = [
-          {
-            id: createMediaId(),
-            file: null,
-            previewUrl,
-            storagePath: retriedDraft.image_storage_path,
-            mediaType: 'image',
-            sortOrder: 0,
-            isPrimary: true,
-            draftMediaId: null,
-          },
-        ];
+        mediaItems = [buildLegacyDraftMediaItem(retriedDraft.image_storage_path, previewUrl)];
       }
 
       const retryState = buildDraftState(retriedDraft, mediaItems, INITIAL_STATE);
