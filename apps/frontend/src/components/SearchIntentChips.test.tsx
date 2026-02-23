@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs';
 import { fireEvent, render, screen } from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 import SearchIntentChips from './SearchIntentChips';
 
@@ -84,6 +85,26 @@ describe('SearchIntentChips', () => {
     expect(screen.queryByRole('button', { name: /today/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /weekend/i })).toBeNull();
     expect(screen.getByRole('button', { name: /amsterdam/i })).toBeInTheDocument();
+  });
+
+  it('reactively renders chips when options load after first render', async () => {
+    const [cityOptions, setCityOptions] = createSignal<string[]>([]);
+    render(() => (
+      <SearchIntentChips
+        timeIntent={null}
+        onTimeIntentChange={() => undefined}
+        city={null}
+        cityOptions={cityOptions()}
+        onCityChange={() => undefined}
+        showTimeIntents={false}
+      />
+    ));
+
+    expect(screen.queryByLabelText(/quick filters/i)).toBeNull();
+
+    setCityOptions(['Amsterdam']);
+
+    expect(await screen.findByRole('button', { name: /amsterdam/i })).toBeInTheDocument();
   });
 
   it('keeps quick-filter indicator anchored to a contained horizontal track', () => {

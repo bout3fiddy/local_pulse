@@ -386,7 +386,12 @@ class Database:
 
         has_window = window_start is not None and window_end is not None
         has_structured_filters = bool(
-            normalized_city or normalized_venue or normalized_event_type or genre_tags or has_window
+            normalized_city
+            or normalized_venue
+            or normalized_event_type
+            or genre_tags
+            or has_window
+            or weekend_only
         )
 
         rows_start = start_timer()

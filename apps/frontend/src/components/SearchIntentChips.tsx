@@ -1,4 +1,4 @@
-import { createMemo, type JSX } from 'solid-js';
+import { Show, createMemo, type JSX } from 'solid-js';
 import FilterChipTrack, { type FilterChipTrackItem } from './FilterChipTrack';
 
 export type SearchTimeIntent = 'today' | 'weekend';
@@ -69,23 +69,20 @@ function SearchIntentChips(props: SearchIntentChipsProps): JSX.Element {
     return next;
   });
 
-  const chipItems = items();
-  if (chipItems.length === 0) {
-    return <></>;
-  }
-
   return (
-    <div class="search-intent-row" aria-label="Quick filters">
-      <span class="search-intent-label" aria-hidden="true">
-        Quick filters
-      </span>
-      <FilterChipTrack
-        items={chipItems}
-        variant="search-intent"
-        showIndicator
-        layoutDependency={layoutDependency}
-      />
-    </div>
+    <Show when={items().length > 0}>
+      <div class="search-intent-row" aria-label="Quick filters">
+        <span class="search-intent-label" aria-hidden="true">
+          Quick filters
+        </span>
+        <FilterChipTrack
+          items={items()}
+          variant="search-intent"
+          showIndicator
+          layoutDependency={layoutDependency}
+        />
+      </div>
+    </Show>
   );
 }
 

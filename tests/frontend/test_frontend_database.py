@@ -459,6 +459,24 @@ async def test_search_events_weekend_filters_future_weekend_dates(db: Database) 
 
 
 @pytest.mark.asyncio
+async def test_search_events_weekend_only_without_query_uses_structured_filters(
+    db: Database,
+) -> None:
+    event_queries = db._event_queries
+    event_queries.fetch_search_rows = AsyncMock(return_value=[])
+    event_queries.fetch_event_rows = AsyncMock(return_value=[])
+
+    await db.search_events("", limit=5, time_intent="weekend", timezone="Europe/Amsterdam")
+
+    assert event_queries.fetch_event_rows.await_count == 1
+    assert event_queries.fetch_search_rows.await_count == 0
+    kwargs = event_queries.fetch_event_rows.await_args.kwargs
+    assert kwargs["weekend_only"] is True
+    assert kwargs["weekend_timezone"] == "Europe/Amsterdam"
+    assert kwargs["window_end"] is None
+
+
+@pytest.mark.asyncio
 async def test_search_events_weekend_falls_back_to_utc_timezone(db: Database) -> None:
     event_queries = db._event_queries
     event_queries.fetch_search_rows = AsyncMock(return_value=[])
