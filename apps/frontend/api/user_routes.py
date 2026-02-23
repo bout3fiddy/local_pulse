@@ -178,11 +178,10 @@ async def get_current_user_profile(
             )
             log_timing(logger=logger, label="api.users.me.avatar_signed_url", start=avatar_start)
         except Exception as exc:
-            raise_internal_error(
-                logger=logger,
-                exc=exc,
-                log_message="Failed to create avatar signed URL",
-                detail="Failed to load avatar URL",
+            logger.error(
+                "Failed to create avatar signed URL: %s",
+                exc,
+                exc_info=True,
             )
 
     log_timing_always(logger=logger, label="api.users.me.total", start=total_start)

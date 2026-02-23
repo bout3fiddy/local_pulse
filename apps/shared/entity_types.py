@@ -36,6 +36,8 @@ from enum import Enum
 logger = logging.getLogger(__name__)
 
 UNKNOWN_ENTITY_TYPE_EMPTY_LABEL = "<empty>"
+UNKNOWN_ENTITY_TYPE_OVERFLOW_LABEL = "<overflow>"
+UNKNOWN_ENTITY_TYPE_TRACKING_MAX_LABELS = 256
 _UNKNOWN_ENTITY_TYPE_COUNTS: dict[str, int] = {}
 
 
@@ -230,8 +232,17 @@ TYPE_KEYWORD_MAPPINGS: dict[EntityType, tuple[str, ...]] = {
 
 def _track_unknown_entity_type(raw_type: str) -> None:
     normalized_raw = raw_type.strip().lower() or UNKNOWN_ENTITY_TYPE_EMPTY_LABEL
-    _UNKNOWN_ENTITY_TYPE_COUNTS[normalized_raw] = (
-        _UNKNOWN_ENTITY_TYPE_COUNTS.get(normalized_raw, 0) + 1
+    if normalized_raw in _UNKNOWN_ENTITY_TYPE_COUNTS:
+        _UNKNOWN_ENTITY_TYPE_COUNTS[normalized_raw] += 1
+        return
+
+    distinct_label_limit = UNKNOWN_ENTITY_TYPE_TRACKING_MAX_LABELS - 1
+    if len(_UNKNOWN_ENTITY_TYPE_COUNTS) < distinct_label_limit:
+        _UNKNOWN_ENTITY_TYPE_COUNTS[normalized_raw] = 1
+        return
+
+    _UNKNOWN_ENTITY_TYPE_COUNTS[UNKNOWN_ENTITY_TYPE_OVERFLOW_LABEL] = (
+        _UNKNOWN_ENTITY_TYPE_COUNTS.get(UNKNOWN_ENTITY_TYPE_OVERFLOW_LABEL, 0) + 1
     )
 
 

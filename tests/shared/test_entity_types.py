@@ -2,7 +2,14 @@
 
 import pytest
 
-from apps.shared.entity_types import EntityType, TYPE_KEYWORD_MAPPINGS
+from apps.shared.entity_types import (
+    UNKNOWN_ENTITY_TYPE_OVERFLOW_LABEL,
+    UNKNOWN_ENTITY_TYPE_TRACKING_MAX_LABELS,
+    EntityType,
+    TYPE_KEYWORD_MAPPINGS,
+    _UNKNOWN_ENTITY_TYPE_COUNTS,
+    normalize_entity_type,
+)
 
 
 class TestTypeKeywordMappings:
@@ -142,3 +149,29 @@ class TestEntityTypeProperties:
         assert EntityType.VISUAL_ARTIST.is_performer is True
         assert EntityType.VENUE.is_performer is False
         assert EntityType.ORGANIZATION.is_performer is False
+
+
+class TestUnknownEntityTypeTracking:
+    """Tests for bounded unknown-type tracking."""
+
+    def test_tracking_caps_distinct_unknown_labels(self):
+        _UNKNOWN_ENTITY_TYPE_COUNTS.clear()
+        try:
+            for index in range(UNKNOWN_ENTITY_TYPE_TRACKING_MAX_LABELS + 25):
+                normalize_entity_type(f"unknown-type-{index}")
+
+            assert len(_UNKNOWN_ENTITY_TYPE_COUNTS) == UNKNOWN_ENTITY_TYPE_TRACKING_MAX_LABELS
+            assert _UNKNOWN_ENTITY_TYPE_COUNTS[UNKNOWN_ENTITY_TYPE_OVERFLOW_LABEL] == 26
+        finally:
+            _UNKNOWN_ENTITY_TYPE_COUNTS.clear()
+
+    def test_tracking_increments_existing_label_without_overflow(self):
+        _UNKNOWN_ENTITY_TYPE_COUNTS.clear()
+        try:
+            normalize_entity_type("unknown-type")
+            normalize_entity_type("unknown-type")
+
+            assert _UNKNOWN_ENTITY_TYPE_COUNTS["unknown-type"] == 2
+            assert UNKNOWN_ENTITY_TYPE_OVERFLOW_LABEL not in _UNKNOWN_ENTITY_TYPE_COUNTS
+        finally:
+            _UNKNOWN_ENTITY_TYPE_COUNTS.clear()

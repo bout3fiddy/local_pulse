@@ -91,11 +91,9 @@ async def test_get_current_user_profile_handles_signed_url_failure(
     )
 
     user = {"id": "user-1", "email": "test@example.com", "user_metadata": {}}
-    with pytest.raises(HTTPException) as exc_info:
-        await user_routes.get_current_user_profile(user=user)
+    result = await user_routes.get_current_user_profile(user=user)
 
-    assert exc_info.value.status_code == 500
-    assert exc_info.value.detail == "Failed to load avatar URL"
+    assert result["avatar_url"] is None
     assert "Failed to create avatar signed URL" in caplog.text
 
 

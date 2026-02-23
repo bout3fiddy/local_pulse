@@ -472,12 +472,12 @@ async def record_product_telemetry(
     try:
         await db.record_product_telemetry(payload)
     except Exception as exc:
-        raise_internal_error(
-            logger=logger,
-            exc=exc,
-            log_message="Failed to record product telemetry",
-            detail="Failed to record product telemetry",
+        logger.error(
+            "Failed to record product telemetry: %s",
+            exc,
+            exc_info=True,
         )
+        return Response(status_code=204)
 
     return Response(status_code=204)
 
