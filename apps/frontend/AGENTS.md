@@ -18,6 +18,7 @@ Use this file for work in `apps/frontend`.
 - Keep `EventExpansion` domain/state logic in `apps/frontend/src/components/EventExpansion.hooks.ts`; keep `EventExpansion.tsx` focused on view composition.
 - Keep landing-page test fixtures/render setup in `apps/frontend/src/test-utils/landing.ts` to avoid duplicate test builders.
 - Keep `useCityInput` focused on city-state mutations; keep keyboard/DOM event handlers in consuming view components.
+- Keep legal long-form static copy in `apps/frontend/src/content/legal/*`; keep `src/pages/Privacy.tsx` and `src/pages/Terms.tsx` as thin route wrappers.
 - Centralize shared modal/filter-chip/search-control CSS primitives and token usage in design-system styles; avoid component-specific duplication/hardcoded brand/focus values when touching related styles.
 
 ## Commands
