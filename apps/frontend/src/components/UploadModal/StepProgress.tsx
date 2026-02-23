@@ -1,221 +1,21 @@
-import { onMount, onCleanup, createSignal } from 'solid-js';
-import { getAccessToken } from '@/stores/auth';
 import type { StepProps } from './types';
 import { Button } from '@/components/ui';
 import EnrichmentProgress from './EnrichmentProgress';
-import { deleteDraft } from '@/lib/api/drafts';
-import { dispatchPosterPublished } from '@/utils/posterEvents';
-import { submitUploadCompletedTelemetry, submitUploadStartedTelemetry } from '@/lib/telemetry';
-import { buildUploadFormData, resolveUploadMedia } from './uploadHelpers';
-import {
-  ApiError,
-  fetchPosterStatus,
-  uploadIngestionMedia,
-  type IngestionUploadResponse,
-} from '@/lib/api';
+import { useUploadProgressFlow } from './useUploadProgressFlow';
 
 interface StepProgressProps extends StepProps {
   draftId: string | null;
   onDraftRemoved: (draftId: string) => void;
 }
 
-const ERROR_MESSAGES: Record<string, string> = {
-  'Not authenticated': 'Please sign in to upload posters',
-  'No media to upload': 'No media selected. Please go back and select a file',
-  'Failed to fetch': 'Network error. Please check your connection and try again',
-  NetworkError: 'Network error. Please check your connection and try again',
-  'Request timeout': 'Upload is taking longer than expected. Please try again shortly.',
-  '401': 'Your session has expired. Please sign in again',
-  '403': 'You do not have permission to upload posters',
-  '413': 'Image is too large. Please use a smaller image (max 20MB)',
-  '415': 'Unsupported image format. Please use JPEG or PNG',
-  '429': 'Too many uploads. Please wait a moment and try again',
-  '500': 'Server error. Our team has been notified. Please try again later',
-  '502': 'Server is temporarily unavailable. Please try again in a moment',
-  '503': 'Service is temporarily unavailable. Please try again in a moment',
-};
-
-const POLL_INTERVAL_MS = 2000;
-const MAX_POLL_TIME_MS = 120000; // 2 minutes max
-const UPLOAD_SOURCE_MODAL = 'upload_modal';
-
-function getFriendlyError(error: string): string {
-  if (ERROR_MESSAGES[error]) {
-    return ERROR_MESSAGES[error];
-  }
-
-  for (const [key, message] of Object.entries(ERROR_MESSAGES)) {
-    if (error.includes(key)) {
-      return message;
-    }
-  }
-
-  if (error.toLowerCase().includes('network') || error.toLowerCase().includes('fetch')) {
-    return ERROR_MESSAGES['Failed to fetch'];
-  }
-
-  return error.length > 100 ? `${error.slice(0, 100)}...` : error;
-}
-
 function StepProgress(props: StepProgressProps) {
-  const [phase, setPhase] = createSignal<'uploading' | 'processing' | 'complete' | 'rejected'>(
-    'uploading'
-  );
-  const [statusMessage, setStatusMessage] = createSignal('');
-  let pollTimeout: ReturnType<typeof setTimeout> | null = null;
-  let pollStartTime: number | null = null;
-  let pollingActive = true;
-  let uploadController: AbortController | null = null;
-
-  onMount(async () => {
-    uploadController = new AbortController();
-    await uploadPoster(uploadController.signal);
+  const { phase, statusMessage, retryUpload } = useUploadProgressFlow({
+    getState: () => props.state,
+    getDraftId: () => props.draftId,
+    onUpdate: props.onUpdate,
+    onNext: props.onNext,
+    onDraftRemoved: props.onDraftRemoved,
   });
-
-  onCleanup(() => {
-    pollingActive = false;
-    if (pollTimeout) {
-      clearTimeout(pollTimeout);
-    }
-    if (uploadController) {
-      uploadController.abort();
-      uploadController = null;
-    }
-  });
-
-  const scheduleNextPoll = (posterId: string, token: string) => {
-    if (!pollingActive) return;
-    if (pollTimeout) {
-      clearTimeout(pollTimeout);
-    }
-    pollTimeout = setTimeout(() => {
-      void pollOnce(posterId, token);
-    }, POLL_INTERVAL_MS);
-  };
-
-  const pollOnce = async (posterId: string, token: string) => {
-    if (!pollingActive) return;
-
-    try {
-      const status = await fetchPosterStatus(posterId, token);
-
-      if (!pollingActive) return;
-
-      if (status.status === 'pending_enrichment') {
-        props.onUpdate({ progress: 70 });
-        setStatusMessage('analyzing and enriching event data...');
-      } else if (status.status === 'enriched') {
-        props.onUpdate({ progress: 90 });
-        setStatusMessage('finalizing poster card...');
-      } else if (status.status === 'compiled') {
-        // Success!
-        setPhase('complete');
-        props.onUpdate({ progress: 100, uploading: false });
-        dispatchPosterPublished(status.poster_id);
-        void submitUploadCompletedTelemetry(status.poster_id);
-
-        // Delete draft on successful upload
-        if (props.draftId) {
-          try {
-            await deleteDraft(props.draftId);
-          } catch {
-            // Draft deletion failed - not critical
-          }
-          props.onDraftRemoved(props.draftId);
-        }
-
-        props.onUpdate({ draftId: null });
-        props.onNext();
-        return;
-      } else if (status.is_rejected) {
-        // Poster was rejected
-        setPhase('rejected');
-        props.onUpdate({
-          error: status.rejection_reason || 'Poster was rejected',
-          uploading: false,
-        });
-        return;
-      } else if (status.is_failed || status.status === 'failed') {
-        props.onUpdate({
-          error: status.failed_reason || 'Upload failed during enrichment.',
-          uploading: false,
-        });
-        return;
-      }
-
-      if (pollStartTime && Date.now() - pollStartTime > MAX_POLL_TIME_MS) {
-        props.onUpdate({
-          error:
-            'Processing is taking longer than expected. Your poster will be processed in the background.',
-          uploading: false,
-        });
-        return;
-      }
-    } catch {
-      // Status check failed - retrying is safe because uploads can be transiently unavailable.
-      if (pollStartTime && Date.now() - pollStartTime > MAX_POLL_TIME_MS) {
-        props.onUpdate({
-          error:
-            'Processing is taking longer than expected. Your poster will be processed in the background.',
-          uploading: false,
-        });
-        return;
-      }
-    }
-
-    scheduleNextPoll(posterId, token);
-  };
-
-  const startPolling = (posterId: string, token: string) => {
-    pollStartTime = Date.now();
-    setPhase('processing');
-    props.onUpdate({ progress: 50 });
-    scheduleNextPoll(posterId, token);
-  };
-
-  const uploadPoster = async (signal?: AbortSignal) => {
-    const token = getAccessToken();
-    if (!token) {
-      props.onUpdate({ error: 'Not authenticated', uploading: false });
-      return;
-    }
-
-    props.onUpdate({ uploading: true, progress: 0, error: null });
-    setPhase('uploading');
-    void submitUploadStartedTelemetry(UPLOAD_SOURCE_MODAL);
-
-    try {
-      const resolved = await resolveUploadMedia(props.state, {
-        previewErrorMessage: 'Failed to load draft media. Please try selecting new files.',
-      });
-      const formData = buildUploadFormData(props.state, resolved);
-
-      props.onUpdate({ progress: 10 });
-
-      let result: IngestionUploadResponse;
-      try {
-        result = await uploadIngestionMedia(formData, token, { signal });
-      } finally {
-        props.onUpdate({ progress: 40 });
-      }
-
-      props.onUpdate({
-        posterId: result.poster_id,
-      });
-
-      // Start polling for enrichment completion
-      startPolling(result.poster_id, token);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 499) {
-        return;
-      }
-      const rawError = err instanceof Error ? err.message : 'Upload failed';
-      props.onUpdate({
-        error: getFriendlyError(rawError),
-        uploading: false,
-      });
-    }
-  };
 
   const progressWidth = () => `${props.state.progress}%`;
 
@@ -244,7 +44,7 @@ function StepProgress(props: StepProgressProps) {
             </p>
             <p class="font-mono text-sm text-fg-secondary mb-6">{props.state.error}</p>
             {phase() !== 'rejected' && (
-              <Button variant="primary" onClick={() => uploadPoster()}>
+              <Button variant="primary" onClick={retryUpload}>
                 Retry
               </Button>
             )}
