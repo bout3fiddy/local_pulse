@@ -41,7 +41,7 @@ Use this file for work in `apps/frontend`.
 - Keep draft metadata/filename normalization helpers in `apps/frontend/src/lib/api/draftNormalization.ts`; keep `apps/frontend/src/lib/api/drafts.ts` focused on transport endpoints and request wiring.
 - Keep API client URL/header/response parsing helpers in `apps/frontend/src/lib/api/clientRequestUtils.ts`; keep `apps/frontend/src/lib/api/client.ts` focused on request orchestration, in-flight dedupe, and error mapping.
 - Keep product-telemetry transport helpers and request types in `apps/frontend/src/lib/api/telemetry.ts`; keep `apps/frontend/src/lib/api/events.ts` focused on event/poster API concerns.
-- Keep telemetry browser/route/UTM context derivation in `apps/frontend/src/lib/telemetryContext.ts`; keep `apps/frontend/src/lib/telemetry.ts` focused on consent gating and payload submission.
+- Keep telemetry browser/route/UTM context derivation in `apps/frontend/src/lib/telemetryContext.ts` and payload-building policy in `apps/frontend/src/lib/telemetryPayloadBuilder.ts`; keep `apps/frontend/src/lib/telemetry.ts` focused on consent gating and payload submission.
 - Keep event-detail cache state/batch-fetch/invalidation primitives in `apps/frontend/src/lib/cache/eventDetailCacheState.ts`, `apps/frontend/src/lib/cache/eventDetailBatchFetcher.ts`, and `apps/frontend/src/lib/cache/eventDetailInvalidationBus.ts`; keep `eventDetails.ts` as the public facade.
 - Keep ShareModal styling colocated in `apps/frontend/src/components/ShareModal.tsx`; do not reintroduce detached `_share-modal.css` selectors.
 - Keep ShareModal platform metadata and static copy in `apps/frontend/src/content/share/shareModalContent.ts`; keep `ShareModal.tsx` focused on interaction handlers.
