@@ -159,23 +159,22 @@ function ShareModal(props: ShareModalProps) {
       size="md"
       mobileSheet
     >
-      <div class="share-modal-body">
-        <div class="share-modal-options">
+      <div class="flex flex-col gap-6">
+        <div class="flex flex-wrap items-center justify-center gap-4 py-2">
           <For each={shareOptions}>
             {(option) => (
               <button
                 type="button"
                 onClick={() => handleShare(option)}
-                class="share-modal-option"
+                class="group flex flex-col items-center gap-2 transition-transform duration-300 hover:-translate-y-1"
               >
                 <img
                   src={option.icon}
                   alt={option.label}
                   width="40"
                   height="40"
-                  class="share-modal-option__icon"
                 />
-                <span class="share-modal-option__label">
+                <span class="font-mono text-xs text-fg-secondary transition-colors duration-300 group-hover:text-fg-primary">
                   {option.label}
                 </span>
               </button>
@@ -186,10 +185,10 @@ function ShareModal(props: ShareModalProps) {
         <button
           type="button"
           onClick={handleCopyLink}
-          class="share-modal-copy"
+          class="flex w-full items-center justify-center gap-2 rounded border border-border bg-bg-secondary p-3 transition-colors duration-150 hover:border-fg-secondary hover:bg-bg-tertiary"
         >
           <LinkIcon />
-          <span class="share-modal-copy__label">
+          <span class="font-mono text-sm font-medium">
             <Show when={copied()} fallback="Copy Link">
               Copied!
             </Show>

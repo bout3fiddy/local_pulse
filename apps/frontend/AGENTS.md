@@ -20,6 +20,7 @@ Use this file for work in `apps/frontend`.
 - Keep pure UploadModal media/draft state normalization helpers in `apps/frontend/src/components/UploadModal/uploadStateUtils.ts`; keep `useUploadModalState.ts` focused on orchestration.
 - Keep badge primitives canonical via `apps/frontend/src/components/solidui/badge.tsx`; do not reintroduce duplicate `apps/frontend/src/components/ui/Badge.tsx`.
 - Reuse `apps/frontend/src/lib/api/session.ts` for authenticated API-session policy (`requireAccessToken` / `requireAuthHeaders`) instead of duplicating token/header guards across API modules.
+- Keep ShareModal styling colocated in `apps/frontend/src/components/ShareModal.tsx`; do not reintroduce detached `_share-modal.css` selectors.
 - Keep `EventExpansion` domain/state logic in `apps/frontend/src/components/EventExpansion.hooks.ts`; keep `EventExpansion.tsx` focused on view composition.
 - Keep landing/event-expansion orchestration free of no-op chunk-loader plumbing; only add `loadExpansionChunk` paths when an actual lazy boundary exists.
 - Keep landing-page test fixtures/render setup in `apps/frontend/src/test-utils/landing.ts` to avoid duplicate test builders.
