@@ -100,13 +100,14 @@ class TestInitAppState:
 
         original_pool = state._db_pool
         original_processor = state._combined_processor
+        original_owns_pool = state._owns_db_pool
         try:
             with (
                 patch(
                     "apps.ingestion.api.state.get_database_pool",
                     new_callable=AsyncMock,
                     return_value=mock_pool,
-                ),
+                ) as get_pool,
                 patch("apps.ingestion.api.state.CombinedProcessor", mock_processor_class),
                 patch("apps.ingestion.api.state.CombinedConfig", mock_config_class),
                 patch("apps.ingestion.api.state.get_supabase_client", return_value=MagicMock()),
@@ -114,12 +115,51 @@ class TestInitAppState:
             ):
                 await state.init_app_state()
 
+                get_pool.assert_awaited_once()
                 assert state._db_pool is mock_pool
+                assert state._owns_db_pool is True
                 assert state._combined_processor is not None
                 mock_processor_class.assert_called_once()
         finally:
             state._db_pool = original_pool
             state._combined_processor = original_processor
+            state._owns_db_pool = original_owns_pool
+
+    @pytest.mark.asyncio
+    async def test_init_app_state_reuses_external_pool(self) -> None:
+        """Uses externally managed pools in unified runtime."""
+        from apps.ingestion.api import state
+
+        external_pool = MagicMock()
+        mock_processor_class = MagicMock()
+        mock_config_class = MagicMock()
+
+        original_pool = state._db_pool
+        original_processor = state._combined_processor
+        original_owns_pool = state._owns_db_pool
+        try:
+            with (
+                patch(
+                    "apps.ingestion.api.state.get_database_pool",
+                    new_callable=AsyncMock,
+                ) as get_pool,
+                patch("apps.ingestion.api.state.CombinedProcessor", mock_processor_class),
+                patch("apps.ingestion.api.state.CombinedConfig", mock_config_class),
+                patch("apps.ingestion.api.state.get_supabase_client", return_value=MagicMock()),
+                patch("apps.ingestion.api.state.get_supabase_url", return_value="https://test.supabase.co"),
+            ):
+                await state.init_app_state(external_pool)
+
+                get_pool.assert_not_awaited()
+                assert state._db_pool is external_pool
+                assert state._owns_db_pool is False
+                mock_processor_class.assert_called_once_with(
+                    db_pool=external_pool, config=mock_config_class.return_value
+                )
+        finally:
+            state._db_pool = original_pool
+            state._combined_processor = original_processor
+            state._owns_db_pool = original_owns_pool
 
     @pytest.mark.asyncio
     async def test_init_app_state_raises_when_supabase_init_fails(self) -> None:
@@ -128,6 +168,7 @@ class TestInitAppState:
         mock_pool = MagicMock()
         original_pool = state._db_pool
         original_processor = state._combined_processor
+        original_owns_pool = state._owns_db_pool
         try:
             with (
                 patch(
@@ -151,6 +192,7 @@ class TestInitAppState:
         finally:
             state._db_pool = original_pool
             state._combined_processor = original_processor
+            state._owns_db_pool = original_owns_pool
 
 
 class TestShutdownAppState:
@@ -163,9 +205,11 @@ class TestShutdownAppState:
 
         original_pool = state._db_pool
         original_processor = state._combined_processor
+        original_owns_pool = state._owns_db_pool
         try:
             state._db_pool = MagicMock()
             state._combined_processor = MagicMock()
+            state._owns_db_pool = True
             with patch(
                 "apps.ingestion.api.state.close_database_pool",
                 new_callable=AsyncMock,
@@ -175,9 +219,38 @@ class TestShutdownAppState:
             close_pool.assert_awaited_once()
             assert state._db_pool is None
             assert state._combined_processor is None
+            assert state._owns_db_pool is False
         finally:
             state._db_pool = original_pool
             state._combined_processor = original_processor
+            state._owns_db_pool = original_owns_pool
+
+    @pytest.mark.asyncio
+    async def test_shutdown_app_state_does_not_close_external_pool(self) -> None:
+        """Leaves externally managed pool lifecycle to its owner."""
+        from apps.ingestion.api import state
+
+        original_pool = state._db_pool
+        original_processor = state._combined_processor
+        original_owns_pool = state._owns_db_pool
+        try:
+            state._db_pool = MagicMock()
+            state._combined_processor = MagicMock()
+            state._owns_db_pool = False
+            with patch(
+                "apps.ingestion.api.state.close_database_pool",
+                new_callable=AsyncMock,
+            ) as close_pool:
+                await state.shutdown_app_state()
+
+            close_pool.assert_not_awaited()
+            assert state._db_pool is None
+            assert state._combined_processor is None
+            assert state._owns_db_pool is False
+        finally:
+            state._db_pool = original_pool
+            state._combined_processor = original_processor
+            state._owns_db_pool = original_owns_pool
 
     @pytest.mark.asyncio
     async def test_shutdown_app_state_handles_none_pool(self) -> None:
@@ -185,12 +258,21 @@ class TestShutdownAppState:
         from apps.ingestion.api import state
 
         original_pool = state._db_pool
+        original_processor = state._combined_processor
+        original_owns_pool = state._owns_db_pool
         try:
             state._db_pool = None
+            state._combined_processor = MagicMock()
+            state._owns_db_pool = True
             # Should not raise any exception
             await state.shutdown_app_state()
+            assert state._db_pool is None
+            assert state._combined_processor is None
+            assert state._owns_db_pool is False
         finally:
             state._db_pool = original_pool
+            state._combined_processor = original_processor
+            state._owns_db_pool = original_owns_pool
 
 
 class TestStateErrorMessages:

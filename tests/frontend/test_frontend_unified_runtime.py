@@ -58,6 +58,8 @@ def test_unified_runtime_invokes_ingestion_lifecycle_hooks(
 
     ingestion_startup = AsyncMock(return_value=None)
     ingestion_shutdown = AsyncMock(return_value=None)
+    shared_pool = object()
+    monkeypatch.setattr(frontend_db, "pool", shared_pool)
     monkeypatch.setattr(frontend_db, "connect", AsyncMock(return_value=None))
     monkeypatch.setattr(frontend_db, "disconnect", AsyncMock(return_value=None))
     monkeypatch.setattr(frontend_main, "_ingestion_startup", ingestion_startup)
@@ -66,5 +68,5 @@ def test_unified_runtime_invokes_ingestion_lifecycle_hooks(
     with TestClient(frontend_main.app, raise_server_exceptions=False):
         pass
 
-    ingestion_startup.assert_awaited_once()
+    ingestion_startup.assert_awaited_once_with(shared_pool)
     ingestion_shutdown.assert_awaited_once()

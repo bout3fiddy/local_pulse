@@ -30,21 +30,28 @@ class StateErrorMessages:
 # Global database pool (initialized on startup)
 _db_pool: Pool | None = None
 _combined_processor: CombinedProcessor | None = None
+_owns_db_pool: bool = False
 
 
-async def init_app_state() -> None:
+async def init_app_state(db_pool: Pool | None = None) -> None:
     """
     Initialize application state (database, services).
 
     Call this on FastAPI startup event.
     """
-    global _db_pool, _combined_processor
+    global _db_pool, _combined_processor, _owns_db_pool
 
     logger.info("Initializing application state...")
 
     # Initialize database pool
-    _db_pool = await get_database_pool()
-    logger.info("✅ Database pool initialized")
+    if db_pool is None:
+        _db_pool = await get_database_pool()
+        _owns_db_pool = True
+        logger.info("✅ Database pool initialized")
+    else:
+        _db_pool = db_pool
+        _owns_db_pool = False
+        logger.info("✅ Reusing externally managed database pool")
 
     # Initialize combined processor (/upload endpoint)
     config = CombinedConfig()
@@ -67,13 +74,15 @@ async def shutdown_app_state() -> None:
 
     Call this on FastAPI shutdown event.
     """
-    global _db_pool, _combined_processor
+    global _db_pool, _combined_processor, _owns_db_pool
 
-    if _db_pool:
+    if _db_pool and _owns_db_pool:
         await close_database_pool()
-        _db_pool = None
-        _combined_processor = None
         logger.info("✅ Database pool closed")
+
+    _db_pool = None
+    _combined_processor = None
+    _owns_db_pool = False
 
 
 async def get_db_pool() -> Pool:

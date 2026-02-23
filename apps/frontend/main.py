@@ -179,7 +179,7 @@ def _normalize_prefix(prefix: str) -> str | None:
     return cleaned.rstrip("/")
 
 
-_ingestion_startup: Callable[[], Awaitable[None]] | None = None
+_ingestion_startup: Callable[[object | None], Awaitable[None]] | None = None
 _ingestion_shutdown: Callable[[], Awaitable[None]] | None = None
 
 if UNIFIED_PUBLIC_RUNTIME:
@@ -286,7 +286,7 @@ async def startup_event() -> None:
     try:
         await db.connect()
         if _ingestion_startup is not None:
-            await _ingestion_startup()
+            await _ingestion_startup(db.pool)
         logger.info("✅ Startup complete!")
     except Exception as exc:
         logger.error("❌ Startup failed: %s", exc)

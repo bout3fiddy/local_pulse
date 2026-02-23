@@ -55,6 +55,7 @@ Finish the remaining consolidation work so Local Pulse runs with a two-app-conta
 ### WP-5 Validation, PR Loop, and Staging Release
 - [x] Run targeted tests for modified app/infra/release behavior.
 - [x] Run `uv run prek run --all-files` and fix resulting issues.
+- [x] Address bot review feedback about duplicate DB pools in unified runtime (reuse frontend pool in ingestion state init).
 - [ ] Commit and push to current PR branch.
 - [ ] Verify PR comments; resolve actionable feedback and respond.
 - [ ] Verify CI checks are passing on PR head.
@@ -66,7 +67,9 @@ Finish the remaining consolidation work so Local Pulse runs with a two-app-conta
 - [ ] `WP-1` implementation commit(s)
 - [ ] `WP-2` implementation commit(s)
 - [ ] `WP-3` implementation commit(s)
+- [ ] `WP-5` follow-up commit(s): shared pool startup wiring + ingestion state ownership tests
 - [x] Validation command outputs captured in local run logs:
   - `uv run pytest tests/frontend/test_frontend_unified_runtime.py tests/frontend/test_frontend_routes_registry.py tests/deploy/test_mcp_release_wiring.py tests/deploy/test_docker_cleanup_labels.py`
+  - `uv run pytest tests/ingestion/test_app_state.py tests/frontend/test_frontend_unified_runtime.py tests/frontend/test_frontend_routes_registry.py tests/deploy/test_mcp_release_wiring.py tests/deploy/test_docker_cleanup_labels.py`
   - `uv run prek run --all-files`
 - [ ] Staging release summary updated (`infra/generated/staging/staging-release-latest.json`)
