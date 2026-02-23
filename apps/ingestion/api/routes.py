@@ -227,10 +227,10 @@ def _parse_upload_metadata(
     venue_place_id: str | None,
     extra_context: str | None,
     ticketing_url: str | None,
-    event_title: str | None,
-    event_datetime: str | None,
-    venue_name: str | None,
-    venue_city: str | None,
+    event_title: str | None = None,
+    event_datetime: str | None = None,
+    venue_name: str | None = None,
+    venue_city: str | None = None,
 ) -> UploadRequest:
     """
     Parse and validate upload metadata from form fields.
