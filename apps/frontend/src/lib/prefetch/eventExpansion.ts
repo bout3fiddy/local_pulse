@@ -9,7 +9,6 @@ import {
 } from '@/lib/spotify/embedPrewarm';
 
 interface EventHoverPrefetcherOptions {
-  loadExpansionChunk: () => Promise<unknown>;
   isBrowser?: boolean;
   prefetchDetail?: (posterId: string) => Promise<void>;
   getConnection?: () => PrefetchConnectionInfo | null;
@@ -45,7 +44,6 @@ export function createEventHoverPrefetcher(
   const prefetchedIds = new Set<string>();
   const spotifyPrewarmIds = new Set<string>();
   const MAX_SPOTIFY_PREWARMED = 3;
-  let expansionChunkPrefetched = false;
   const isBrowser = options.isBrowser ?? typeof window !== 'undefined';
   const prefetchDetail = options.prefetchDetail ?? prefetchEventDetail;
   const getConnection = options.getConnection ?? getNavigatorConnection;
@@ -59,13 +57,6 @@ export function createEventHoverPrefetcher(
     const connection = getConnection();
     if (!shouldPrefetchFn(connection)) {
       return;
-    }
-
-    if (!expansionChunkPrefetched) {
-      expansionChunkPrefetched = true;
-      void options.loadExpansionChunk().catch(() => {
-        // Prefetch failures are non-critical and should not block user interactions.
-      });
     }
 
     if (options.enableSpotifyPrewarm ?? true) {

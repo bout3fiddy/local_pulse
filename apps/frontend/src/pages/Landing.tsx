@@ -46,14 +46,10 @@ const INITIAL_PREFETCH_COUNT = 8;
 const EVENTS_PAGE_LIMIT = 50;
 const LIKE_STATUS_BATCH_LIMIT = EVENTS_PAGE_LIMIT;
 const GRID_SKELETON_COUNT = 12;
-const EVENT_EXPANSION_PREFETCH_IDLE_TIMEOUT_MS = 2000;
-const EVENT_EXPANSION_PREFETCH_FALLBACK_DELAY_MS = 0;
 const FEATURED_EVENTS_COUNT = 10;
 const MAX_EVENT_TYPE_TABS = 4;
 const CITY_CONTEXT_CHIP_LIMIT = 8;
 const EVENT_HISTORY_STATE_KEY = 'lpEvent';
-
-const loadEventExpansion = () => Promise.resolve();
 
 function buildEventTypeTabs(events: EventsResponse['events'], limit: number): EventTypeTab[] {
   const counts = new Map<string, number>();
@@ -290,7 +286,6 @@ function Landing() {
     handleCloseExpansion,
     finishCloseExpansion,
   } = useEventExpansion(events, {
-    loadExpansionChunk: loadEventExpansion,
     onPathChangeWithoutPopstate: () => {
       if (!isBrowser) return;
       setCityContextSlug(getCitySlugFromPath(window.location.pathname));
@@ -313,14 +308,9 @@ function Landing() {
     events,
     isLoading,
     initialPrefetchCount: INITIAL_PREFETCH_COUNT,
-    expansionPrefetchIdleTimeoutMs: EVENT_EXPANSION_PREFETCH_IDLE_TIMEOUT_MS,
-    expansionPrefetchFallbackDelayMs: EVENT_EXPANSION_PREFETCH_FALLBACK_DELAY_MS,
-    loadExpansionChunk: loadEventExpansion,
   });
 
-  const handleEventHover = createEventHoverPrefetcher({
-    loadExpansionChunk: loadEventExpansion,
-  });
+  const handleEventHover = createEventHoverPrefetcher({});
 
   createEffect(() => {
     userId();

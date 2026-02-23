@@ -26,7 +26,6 @@ interface EventExpansionState {
 }
 
 interface EventExpansionOptions {
-  loadExpansionChunk?: () => Promise<unknown>;
   onPathChangeWithoutPopstate?: () => void;
 }
 
@@ -226,11 +225,6 @@ export function useEventExpansion(
     setExpansionAnchor(
       clickOptions?.anchorEl ? buildAnchor(event.poster_id, source, clickOptions.anchorEl) : null
     );
-
-    // Don't block the animation on JS chunk loading; we can render a staged shell while it loads.
-    void options.loadExpansionChunk?.().catch(() => {
-      // Best-effort: if preloading fails, still open the modal.
-    });
 
     open();
   };
