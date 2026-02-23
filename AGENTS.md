@@ -13,6 +13,7 @@
 - Do not hardcode location/language/event-specific business logic; keep behavior general-purpose and model-driven where needed.
 - Dedupe is metadata-first in ingestion (`StructuredDedupeService`); do not reintroduce model-service or embedding-runtime dependencies.
 - Runtime topology is two app containers (`frontend` unified public runtime + `enrichment-worker`); do not reintroduce dedicated ingestion/mcp Cloud Run services.
+- MCP clients must target unified frontend MCP endpoints (`https://localpulse.nl/mcp` or `https://staging.localpulse.nl/mcp`); legacy `mcp-service-*.run.app` URLs are retired and return HTML 404s.
 - Ignore unrelated working tree changes outside the current task.
 - Use `uv` for Python workflows and `bun` for JS/TS workflows when the repo supports them.
 - Use `prek` (not `pre-commit`) for hooks: `uv run prek ...`.
