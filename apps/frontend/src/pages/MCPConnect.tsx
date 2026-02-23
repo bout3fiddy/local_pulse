@@ -10,8 +10,6 @@ import {
   type JSX,
 } from 'solid-js';
 import { codeToHtml } from 'shiki';
-import { createMcpToken, listMcpTokens, revokeMcpToken, type MCPTokenRecord } from '@/lib/api/mcp';
-import { ApiError } from '@/lib/api/client';
 import { useAuth } from '@/stores/auth';
 import {
   Accordion,
@@ -57,7 +55,6 @@ import {
   LIMIT_ROWS,
   MESSAGE_ENVELOPE_EXAMPLE,
   NAV_ITEMS,
-  type NavSectionId,
   OVERVIEW_AT_A_GLANCE,
   OVERVIEW_USAGE_EXAMPLES,
   QUICKSTART_SETUP_POINTS,
@@ -70,7 +67,10 @@ import {
   WORKFLOW_SNIPPETS,
 } from '@/content/mcp/referenceContent';
 import { copyWithToast } from '@/lib/clipboard/copyWithToast';
-import { showErrorWithFallback } from '@/lib/toast/showErrorWithFallback';
+import { useMcpScrollSpy } from '@/pages/mcp/useMcpScrollSpy';
+import { useMcpTokenManager } from '@/pages/mcp/useMcpTokenManager';
+
+export { resolveActiveNavSection } from '@/pages/mcp/useMcpScrollSpy';
 
 type McpDeploymentEnvironment = 'local' | 'staging' | 'production' | 'custom';
 type McpDeploymentInfo = {
@@ -81,7 +81,6 @@ type McpDeploymentInfo = {
 
 const PRODUCTION_MCP_HOST = 'localpulse.nl';
 const PRODUCTION_MCP_ENDPOINT = `https://${PRODUCTION_MCP_HOST}/mcp`;
-const MCP_TOKEN_LOCAL_STORAGE_KEY = 'lp_mcp_token_value';
 
 const normalizeOrigin = (origin: string): string => origin.replace(/\/+$/, '');
 
@@ -119,50 +118,6 @@ export const resolveMcpDeployment = (origin: string, hostname: string): McpDeplo
   return { environment: 'custom', label: 'Custom', endpoint: endpointFromOrigin };
 };
 
-const NAV_SCROLL_OFFSET = 176;
-
-const isNavSectionId = (value: string): value is NavSectionId =>
-  NAV_ITEMS.some((item) => item.id === value);
-
-type NavSectionSnapshot = {
-  id: NavSectionId;
-  offsetTop: number;
-  isVisible: boolean;
-};
-
-export const resolveActiveNavSection = (
-  sectionIds: readonly NavSectionId[],
-  sections: readonly NavSectionSnapshot[],
-  scrollY: number,
-  innerHeight: number,
-  documentHeight: number,
-  hash: string,
-): NavSectionId => {
-  const scrollPosition = scrollY + NAV_SCROLL_OFFSET;
-  let current: NavSectionId = sectionIds[0];
-
-  for (const section of sections) {
-    if (section.offsetTop <= scrollPosition) {
-      current = section.id;
-      continue;
-    }
-    break;
-  }
-
-  const atBottom = innerHeight + Math.ceil(scrollY) >= documentHeight - 2;
-  if (!atBottom) return current;
-
-  const hashId = hash.replace('#', '');
-  if (isNavSectionId(hashId)) {
-    const hashSection = sections.find((section) => section.id === hashId);
-    if (hashSection?.isVisible) {
-      return hashId;
-    }
-  }
-
-  return sectionIds[sectionIds.length - 1];
-};
-
 const asYamlList = (items: string[]): string => items.map((item) => `- ${item}`).join('\n');
 
 const inlineCodeFromTicks = (text: string): JSX.Element => {
@@ -176,19 +131,14 @@ const inlineCodeFromTicks = (text: string): JSX.Element => {
 
 function MCPConnect() {
   const { session, isAuthenticated } = useAuth();
-  const [activeSection, setActiveSection] = createSignal<NavSectionId>(NAV_ITEMS[0].id);
-  const [tokens, setTokens] = createSignal<MCPTokenRecord[]>([]);
-  const [loading, setLoading] = createSignal(false);
-  const [error, setError] = createSignal<string | null>(null);
-  const [newToken, setNewToken] = createSignal<string | null>(null);
   const [activeSnippet, setActiveSnippet] = createSignal<SnippetKey>('initialize');
   const [tokenDialogOpen, setTokenDialogOpen] = createSignal(false);
   const [mobileContentsOpen, setMobileContentsOpen] = createSignal(false);
   const [transportEnvelopeOpen, setTransportEnvelopeOpen] = createSignal(false);
   const [startupChecklistOpen, setStartupChecklistOpen] = createSignal(false);
-  const [cachedTokenValue, setCachedTokenValue] = createSignal('');
-  const [showSecretToken, setShowSecretToken] = createSignal(false);
-  const [revokingTokenId, setRevokingTokenId] = createSignal<string | null>(null);
+  const { activeSection, setActiveSection } = useMcpScrollSpy({
+    onHashSectionChange: () => setMobileContentsOpen(false),
+  });
 
   const deployment = createMemo<McpDeploymentInfo>(() => {
     if (typeof window === 'undefined') {
@@ -201,6 +151,25 @@ function MCPConnect() {
     return resolveMcpDeployment(window.location.origin, window.location.hostname);
   });
   const serverUrl = createMemo(() => deployment().endpoint);
+  const {
+    canRevealFullSecret,
+    createToken,
+    error,
+    formatTokenExpiry,
+    loading,
+    newToken,
+    revokeToken,
+    revokingTokenId,
+    setShowSecretToken,
+    showSecretToken,
+    tokenEnvExample,
+    tokens,
+    visibleTokenValue,
+  } = useMcpTokenManager({
+    isAuthenticated,
+    serverUrl,
+    session,
+  });
 
   const envExample = createMemo(
     () => `export LOCAL_PULSE_MCP_URL="${serverUrl()}"
@@ -317,129 +286,6 @@ export LOCAL_PULSE_MCP_TOKEN="lp_mcp_<token_id>_<secret>"`
     return lines.join('\n').trim();
   });
 
-  const loadTokens = async () => {
-    if (!isAuthenticated() || !session()) {
-      setTokens([]);
-      return;
-    }
-
-    setLoading(true);
-    setError(null);
-    try {
-      const records = await listMcpTokens(session()!.access_token);
-      setTokens(records);
-    } catch (err) {
-      showErrorWithFallback(err, 'Failed to load MCP tokens', (message) => {
-        setError(message);
-        showToast({
-          title: 'Token metadata unavailable',
-          description: message,
-          variant: 'error',
-        });
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleCreateToken = async () => {
-    if (!session()) {
-      const message = 'Sign in to create an MCP write token.';
-      setError(message);
-      showToast({
-        title: 'Authentication required',
-        description: message,
-        variant: 'warning',
-      });
-      return;
-    }
-
-    setLoading(true);
-    setError(null);
-    try {
-      const accessToken = session()!.access_token;
-      let response;
-      try {
-        response = await createMcpToken(accessToken);
-      } catch (error) {
-        if (!(error instanceof ApiError) || error.status !== 409) {
-          throw error;
-        }
-        const detail =
-          typeof error.body === 'object' &&
-            error.body !== null &&
-            'detail' in error.body &&
-            typeof (error.body as { detail?: unknown }).detail === 'string'
-            ? (error.body as { detail: string }).detail
-            : '';
-        if (!detail.toLowerCase().includes('maximum active mcp tokens')) {
-          const uniqueName = `MCP Write Token ${new Date().toISOString().replace(/[:.]/g, '-')}`;
-          response = await createMcpToken(accessToken, { name: uniqueName });
-        } else {
-          throw error;
-        }
-      }
-      setNewToken(response.token);
-      setCachedTokenValue(response.token);
-      if (typeof window !== 'undefined') {
-        window.localStorage.setItem(MCP_TOKEN_LOCAL_STORAGE_KEY, response.token);
-      }
-      await loadTokens();
-      showToast({
-        title: 'Token created',
-        description: 'Copy and store the token now. It is only shown once.',
-        variant: 'success',
-      });
-    } catch (err) {
-      const message =
-        err instanceof ApiError &&
-          err.status === 409 &&
-          typeof err.body === 'object' &&
-          err.body !== null &&
-          'detail' in err.body &&
-          typeof (err.body as { detail?: unknown }).detail === 'string' &&
-          (err.body as { detail: string }).detail.toLowerCase().includes('maximum active mcp tokens')
-          ? 'Maximum active tokens reached. Existing token metadata cannot reveal the secret value. Use a previously copied token, or revoke one active token before creating a new one.'
-          : err instanceof Error
-            ? err.message
-            : 'Failed to create MCP token';
-      setError(message);
-      showToast({
-        title: 'Token creation failed',
-        description: message,
-        variant: 'error',
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleRevokeToken = async (token: MCPTokenRecord) => {
-    if (!session()) {
-      return;
-    }
-    setRevokingTokenId(token.id);
-    try {
-      await revokeMcpToken(session()!.access_token, token.id);
-      await loadTokens();
-      showToast({
-        title: 'Token revoked',
-        description: `${token.name} was revoked.`,
-        variant: 'success',
-      });
-    } catch (err) {
-      showErrorWithFallback(err, 'Failed to revoke token', (message) => {
-        showToast({
-          title: 'Token revoke failed',
-          description: message,
-          variant: 'error',
-        });
-      });
-    } finally {
-      setRevokingTokenId(null);
-    }
-  };
-
   const copyText = async (value: string, successLabel: string) => {
     return copyWithToast({
       value,
@@ -509,49 +355,6 @@ export LOCAL_PULSE_MCP_TOKEN="lp_mcp_<token_id>_<secret>"`
     scheduleScrollRestore(capturedScrollY);
   };
 
-  const resolvedTokenValue = createMemo(() => (newToken() || cachedTokenValue()).trim());
-  const resolvedTokenPrefix = createMemo(() => {
-    const fullToken = resolvedTokenValue();
-    if (fullToken) {
-      const separatorIndex = fullToken.lastIndexOf('_');
-      if (separatorIndex > 0) return fullToken.slice(0, separatorIndex);
-    }
-    return tokens()[0]?.token_prefix?.trim() || 'lp_mcp_<token_id>';
-  });
-  const maskedTokenValue = createMemo(() => `${resolvedTokenPrefix()}_********`);
-  const visibleTokenValue = createMemo(() => {
-    const fullToken = resolvedTokenValue();
-    if (showSecretToken() && fullToken) return fullToken;
-    return maskedTokenValue();
-  });
-  const canRevealFullSecret = createMemo(() => resolvedTokenValue().length > 0);
-  const tokenEnvExample = createMemo(
-    () => `export LOCAL_PULSE_MCP_URL="${serverUrl()}"
-export LOCAL_PULSE_MCP_TOKEN="${visibleTokenValue()}"`
-  );
-
-  createEffect(() => {
-    if (typeof window === 'undefined') return;
-    const savedToken = window.localStorage.getItem(MCP_TOKEN_LOCAL_STORAGE_KEY);
-    if (savedToken && savedToken.trim().length > 0) {
-      setCachedTokenValue(savedToken.trim());
-    }
-  });
-
-  const formatTokenExpiry = (expiresAt: string | null): string => {
-    if (!expiresAt) return 'Unknown';
-    const parsed = new Date(expiresAt);
-    if (Number.isNaN(parsed.getTime())) return expiresAt;
-    return new Intl.DateTimeFormat(undefined, {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: 'numeric',
-      minute: '2-digit',
-      timeZoneName: 'short',
-    }).format(parsed);
-  };
-
   const TokenSetupContent = () => (
     <Show
       when={isAuthenticated()}
@@ -573,7 +376,7 @@ export LOCAL_PULSE_MCP_TOKEN="${visibleTokenValue()}"`
               class="mcp-token-create-button"
               onClick={() =>
                 runWithoutScrollJump(() => {
-                  void handleCreateToken();
+                  void createToken();
                 })
               }
               disabled={loading()}
@@ -644,7 +447,7 @@ export LOCAL_PULSE_MCP_TOKEN="${visibleTokenValue()}"`
                           disabled={revokingTokenId() === token.id || loading()}
                           onClick={() =>
                             runWithoutScrollJump(() => {
-                              void handleRevokeToken(token);
+                              void revokeToken(token);
                             })
                           }
                         >
@@ -731,86 +534,12 @@ export LOCAL_PULSE_MCP_TOKEN="${visibleTokenValue()}"`
   };
 
   createEffect(() => {
-    void loadTokens();
-  });
-
-  createEffect(() => {
     if (typeof document === 'undefined') return;
     document.documentElement.classList.add('mcp-flat-page');
     document.body.classList.add('mcp-flat-page');
     onCleanup(() => {
       document.documentElement.classList.remove('mcp-flat-page');
       document.body.classList.remove('mcp-flat-page');
-    });
-  });
-
-  createEffect(() => {
-    if (typeof window === 'undefined') return;
-
-    const sectionIds: NavSectionId[] = NAV_ITEMS.map((item) => item.id);
-    const sections = sectionIds
-      .map((id) => document.getElementById(id))
-      .filter((section): section is HTMLElement => section instanceof HTMLElement);
-    if (sections.length === 0) return;
-
-    const applyHashSelection = () => {
-      const hash = window.location.hash.replace('#', '');
-      if (isNavSectionId(hash)) {
-        setActiveSection(hash);
-      }
-    };
-
-    const updateActiveSection = () => {
-      const snapshots: NavSectionSnapshot[] = sections.map((section) => {
-        const rect = section.getBoundingClientRect();
-        return {
-          id: section.id as NavSectionId,
-          offsetTop: section.offsetTop,
-          isVisible: rect.bottom > 0 && rect.top < window.innerHeight,
-        };
-      });
-
-      const nextActive = resolveActiveNavSection(
-        sectionIds,
-        snapshots,
-        window.scrollY,
-        window.innerHeight,
-        document.documentElement.scrollHeight,
-        window.location.hash,
-      );
-      setActiveSection(nextActive);
-    };
-
-    let ticking = false;
-    const scheduleUpdate = () => {
-      if (ticking) return;
-      ticking = true;
-      window.requestAnimationFrame(() => {
-        updateActiveSection();
-        ticking = false;
-      });
-    };
-
-    const onHashChange = () => {
-      const hash = window.location.hash.replace('#', '');
-      if (isNavSectionId(hash)) {
-        setActiveSection(hash);
-        setMobileContentsOpen(false);
-        return;
-      }
-      updateActiveSection();
-    };
-
-    applyHashSelection();
-    updateActiveSection();
-    window.addEventListener('scroll', scheduleUpdate, { passive: true });
-    window.addEventListener('resize', scheduleUpdate);
-    window.addEventListener('hashchange', onHashChange);
-
-    onCleanup(() => {
-      window.removeEventListener('scroll', scheduleUpdate);
-      window.removeEventListener('resize', scheduleUpdate);
-      window.removeEventListener('hashchange', onHashChange);
     });
   });
 
