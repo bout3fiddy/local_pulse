@@ -8,7 +8,6 @@ const TEST_FILE_REGEX = /\.test\.(ts|tsx)$/;
 const DIALOG_IMPORT = '@kobalte/core/dialog';
 const ALLOWED_DIALOG_IMPORTS = new Set([
   'components/ui/ModalShell.tsx',
-  'components/ui/BaseModal.tsx',
   'components/ui/ConfirmDialog.tsx',
   'components/UploadModal/UploadModalHeader.tsx',
 ]);
