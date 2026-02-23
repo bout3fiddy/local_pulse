@@ -454,9 +454,9 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("GCP_BILLING_ACCOUNT_ID", "BILLING_ACCOUNT_ID"),
     )
     gcp_billing_access_token: str | None = Field(
-        default_factory=lambda: get_secret("GCP_BILLING_ACCESS_TOKEN")
-        or DEFAULT_GCP_BILLING_ACCESS_TOKEN,
+        DEFAULT_GCP_BILLING_ACCESS_TOKEN,
         description="Access token for BigQuery API (placeholder until configured).",
+        validation_alias=AliasChoices("GCP_BILLING_ACCESS_TOKEN"),
     )
     ga4_api_base_url: str = Field(
         DEFAULT_GA4_API_BASE_URL,
@@ -469,8 +469,9 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("GA4_PROPERTY_ID", "GA4_PROPERTY"),
     )
     ga4_access_token: str | None = Field(
-        default_factory=lambda: get_secret("GA4_ACCESS_TOKEN") or DEFAULT_GA4_ACCESS_TOKEN,
+        DEFAULT_GA4_ACCESS_TOKEN,
         description="GA4 Data API access token (placeholder until configured).",
+        validation_alias=AliasChoices("GA4_ACCESS_TOKEN"),
     )
 
     @computed_field

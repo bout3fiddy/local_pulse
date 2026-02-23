@@ -70,3 +70,5 @@ def test_settings_do_not_eagerly_fetch_optional_admin_tokens() -> None:
     assert settings.openrouter_analytics_api_key is None
     assert "SENTRY_API_TOKEN" not in requested
     assert "OPENROUTER_PROVISIONING_KEY" not in requested
+    assert "GCP_BILLING_ACCESS_TOKEN" not in requested
+    assert "GA4_ACCESS_TOKEN" not in requested
