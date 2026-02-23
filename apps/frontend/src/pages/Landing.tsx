@@ -29,6 +29,7 @@ import { useOnboardingGate } from './landing/useOnboardingGate';
 import { useEventExpansion } from './landing/useEventExpansion';
 import { useEventPrefetch } from './landing/useEventPrefetch';
 import { usePublishFlow } from './landing/usePublishFlow';
+import { useSessionLikes } from './landing/useSessionLikes';
 import { createEventHoverPrefetcher } from '@/lib/prefetch/eventExpansion';
 import { filterPastEvents, formatEventType, isEventPast } from '@/utils/event';
 import {
@@ -211,21 +212,12 @@ function Landing() {
   const consent = useConsentState();
   const onboarding = useOnboardingGate({ user, profile, profileLoaded, initialized, authEvent });
   const [activeTab, setActiveTab] = createSignal<FilterTab>('all');
-  const [sessionLikedIds, setSessionLikedIds] = createSignal<Set<string>>(new Set());
-  const [sessionUnlikedIds, setSessionUnlikedIds] = createSignal<Set<string>>(new Set());
-
-  const likedPosterIds = createMemo(() => {
-    const p = profile();
-    const profileLikes = p?.likes ? new Set(p.likes.map((like) => like.poster_id)) : new Set<string>();
-    const sessionLikes = sessionLikedIds();
-    const sessionUnlikes = sessionUnlikedIds();
-
-    // Start with profile likes, add session likes, remove session unlikes
-    const result = new Set(profileLikes);
-    sessionLikes.forEach((id) => result.add(id));
-    sessionUnlikes.forEach((id) => result.delete(id));
-    return result;
-  });
+  const {
+    likedPosterIds,
+    applySessionLike,
+    applySessionUnlike,
+    resetSessionLikes,
+  } = useSessionLikes(profile);
 
   const isAuthenticated = createMemo(() => !!user());
   const userId = createMemo(() => user()?.id ?? null);
@@ -311,39 +303,12 @@ function Landing() {
     });
     mergeLikeStates(next);
   });
-  const applySessionLike = (posterId: string): void => {
-    batch(() => {
-      setSessionLikedIds((prev) => new Set([...prev, posterId]));
-      setSessionUnlikedIds((prev) => {
-        const next = new Set(prev);
-        next.delete(posterId);
-        return next;
-      });
-    });
-  };
-
-  const applySessionUnlike = (posterId: string): void => {
-    batch(() => {
-      setSessionUnlikedIds((prev) => new Set([...prev, posterId]));
-      setSessionLikedIds((prev) => {
-        const next = new Set(prev);
-        next.delete(posterId);
-        return next;
-      });
-    });
-  };
-
   useLandingPosterEventBridge({
     showUploadModal: publishFlow.showUploadModal,
     refetch,
     onPosterLike: applySessionLike,
     onPosterUnlike: applySessionUnlike,
   });
-
-  const resetSessionLikes = (): void => {
-    setSessionLikedIds(new Set<string>());
-    setSessionUnlikedIds(new Set<string>());
-  };
 
   // Reset to "All" tab and clear session likes when user logs out
   createEffect(() => {
