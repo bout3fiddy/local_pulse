@@ -312,8 +312,6 @@ module "lb_https" {
   domains                = var.domain_names
   enable_http_redirect   = var.enable_http_redirect
   frontend_service_name  = module.frontend.name
-  ingestion_service_name = module.frontend.name
-  mcp_service_name       = module.frontend.name
   ingestion_path_pattern = var.ingestion_path_pattern
 
   depends_on = [module.frontend]

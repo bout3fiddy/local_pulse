@@ -56,6 +56,7 @@ Finish the remaining consolidation work so Local Pulse runs with a two-app-conta
 - [x] Run targeted tests for modified app/infra/release behavior.
 - [x] Run `uv run prek run --all-files` and fix resulting issues.
 - [x] Address bot review feedback about duplicate DB pools in unified runtime (reuse frontend pool in ingestion state init).
+- [x] Fix staging Terraform apply failure caused by ingestion/MCP NEG replacement ordering (`resourceInUseByAnotherResource`) by collapsing LB path routing to frontend backend.
 - [ ] Commit and push to current PR branch.
 - [ ] Verify PR comments; resolve actionable feedback and respond.
 - [ ] Verify CI checks are passing on PR head.
@@ -68,6 +69,7 @@ Finish the remaining consolidation work so Local Pulse runs with a two-app-conta
 - [ ] `WP-2` implementation commit(s)
 - [ ] `WP-3` implementation commit(s)
 - [ ] `WP-5` follow-up commit(s): shared pool startup wiring + ingestion state ownership tests
+- [ ] `WP-5` follow-up commit(s): LB module routing simplification to avoid NEG replacement conflict during staging apply
 - [x] Validation command outputs captured in local run logs:
   - `uv run pytest tests/frontend/test_frontend_unified_runtime.py tests/frontend/test_frontend_routes_registry.py tests/deploy/test_mcp_release_wiring.py tests/deploy/test_docker_cleanup_labels.py`
   - `uv run pytest tests/ingestion/test_app_state.py tests/frontend/test_frontend_unified_runtime.py tests/frontend/test_frontend_routes_registry.py tests/deploy/test_mcp_release_wiring.py tests/deploy/test_docker_cleanup_labels.py`
