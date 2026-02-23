@@ -37,91 +37,25 @@ import {
   createEventSlug,
   openEventHash,
 } from '@/utils/event';
-import { getMediaType, validateMediaFile, validateMediaSelection } from '@/utils/fileValidation';
+import { validateMediaFile, validateMediaSelection } from '@/utils/fileValidation';
 import type { FlowStep, UploadMediaItem, UploadModalProps, UploadState, ViewMode } from './types';
 import { buildUploadFormData, resolveUploadMedia } from './uploadHelpers';
 import { buildDraftPayload } from './draftHelpers';
 import { useFilePicker } from './useFilePicker';
 import { useUploadResources } from './useUploadResources';
+import {
+  buildDraftState,
+  buildMediaItem,
+  buildPrimaryState,
+  createMediaId,
+  findNextReviewDraftId,
+  resolvePrimaryMedia,
+  revokeMediaPreview,
+} from './uploadStateUtils';
 
 const FILE_PICKER_DELAY_MS = 100;
 const DRAFT_NOT_READY_MESSAGE = 'This draft is still processing. Please try again in a moment.';
-
-const createMediaId = () =>
-  typeof crypto !== 'undefined' && 'randomUUID' in crypto
-    ? crypto.randomUUID()
-    : `media-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-
-const buildMediaItem = (file: File, sortOrder: number): UploadMediaItem => ({
-  id: createMediaId(),
-  file,
-  previewUrl: URL.createObjectURL(file),
-  storagePath: null,
-  mediaType: getMediaType(file) ?? 'image',
-  sortOrder,
-  isPrimary: false,
-  draftMediaId: null,
-});
-
-const revokeMediaPreview = (media: UploadMediaItem) => {
-  if (media.previewUrl?.startsWith('blob:')) {
-    revokeObjectUrl(media.previewUrl);
-  }
-};
-
-const resolvePrimaryMedia = (media: UploadMediaItem[], primaryMediaId: string | null) => {
-  if (primaryMediaId) {
-    const found = media.find((item) => item.id === primaryMediaId);
-    if (found) return found;
-  }
-  return media.find((item) => item.isPrimary) ?? media[0] ?? null;
-};
-
-const buildPrimaryState = (
-  media: UploadMediaItem[],
-  primaryMediaId: string | null
-): Pick<UploadState, 'primaryMediaId' | 'file' | 'previewUrl' | 'imageStoragePath'> => {
-  const primary = resolvePrimaryMedia(media, primaryMediaId);
-  return {
-    primaryMediaId: primary?.id ?? null,
-    file: primary?.file ?? null,
-    previewUrl: primary?.previewUrl ?? null,
-    imageStoragePath: primary && primary.mediaType === 'image' ? primary.storagePath : null,
-  };
-};
-
-/**
- * Parse URLs from unknown input, handling edge cases where backend returns
- * a JSON string instead of an array.
- */
-export function parseUrlsFromBackend(urls: unknown): string[] {
-  if (!urls) return [];
-
-  if (Array.isArray(urls)) {
-    return urls.filter((url): url is string => typeof url === 'string' && url.trim().length > 0);
-  }
-
-  if (typeof urls === 'string') {
-    const trimmed = urls.trim();
-    if (!trimmed || trimmed === '[]') return [];
-
-    try {
-      const parsed = JSON.parse(trimmed);
-      if (Array.isArray(parsed)) {
-        return parsed.filter(
-          (url): url is string => typeof url === 'string' && url.trim().length > 0
-        );
-      }
-    } catch {
-      // Not valid JSON - could be a single URL
-      if (!trimmed.startsWith('[') && trimmed.length > 0) {
-        return [trimmed];
-      }
-    }
-  }
-
-  return [];
-}
+export { parseUrlsFromBackend } from './uploadStateUtils';
 
 const INITIAL_STATE: UploadState = {
   media: [],
@@ -197,28 +131,6 @@ interface UploadModalState {
   setSidebarCollapsed: (collapsed: boolean) => void;
   setDraftsExpanded: (expanded: boolean) => void;
   setPublishedExpanded: (expanded: boolean) => void;
-}
-
-function buildDraftState(draft: Draft, media: UploadMediaItem[]): UploadState {
-  const primaryState = buildPrimaryState(media, null);
-  return {
-    ...INITIAL_STATE,
-    ...primaryState,
-    media,
-    urls: parseUrlsFromBackend(draft.urls),
-    ticketUrl: draft.ticket_url ?? '',
-    locationHint: draft.location_hint ?? '',
-    venuePlaceId: null,
-    extraContext: draft.extra_context ?? '',
-    draftId: draft.id,
-    draftStatus: draft.status ?? null,
-    draftError: draft.error_message ?? null,
-    draftMetadata: draft.metadata ?? null,
-  };
-}
-
-function findNextReviewDraftId(drafts: Draft[], excludedDraftId: string): string | null {
-  return drafts.find((draft) => draft.id !== excludedDraftId && draft.status === 'ready')?.id ?? null;
 }
 
 function useUploadPreviewState() {
@@ -750,7 +662,7 @@ function useUploadDraftActions(options: UploadDraftActionsOptions) {
       }
     }
 
-    const draftState = buildDraftState(draft, mediaItems);
+    const draftState = buildDraftState(draft, mediaItems, INITIAL_STATE);
     options.setState(draftState);
 
     if (draft.status === 'ready') {
@@ -876,7 +788,7 @@ function useUploadDraftActions(options: UploadDraftActionsOptions) {
         ];
       }
 
-      const retryState = buildDraftState(retriedDraft, mediaItems);
+      const retryState = buildDraftState(retriedDraft, mediaItems, INITIAL_STATE);
       retryState.draftStatus = 'processing';
       retryState.draftError = null;
 
