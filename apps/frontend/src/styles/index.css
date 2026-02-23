@@ -14,6 +14,7 @@
 @import './design-system/components/_toast.css';
 @import './design-system/components/_date-badge.css';
 @import './design-system/components/_featured-carousel.css';
+@import './design-system/components/_footer.css';
 @import '../../../design-system/styles/views/_legal.css';
 @layer base {
   :root {
@@ -3752,48 +3753,6 @@
     line-height: 1.5;
   }
 
-  /* ------------------------------------------
-     FOOTER
-     ------------------------------------------ */
-  .site-footer {
-    @apply border-t border-border bg-bg-secondary;
-  }
-
-  .site-footer-inner {
-    @apply max-w-7xl mx-auto px-4 py-10;
-  }
-
-  .site-footer-grid {
-    @apply grid gap-8 sm:grid-cols-2 lg:grid-cols-4;
-  }
-
-  .site-footer-title {
-    @apply font-mono text-xs font-bold uppercase tracking-widest text-fg-secondary mb-4;
-  }
-
-  .site-footer-links {
-    @apply flex flex-col gap-2;
-  }
-
-  .site-footer-link {
-    @apply font-mono text-sm text-fg-secondary transition-colors;
-    background: none;
-    border: none;
-    padding: 0;
-    text-align: left;
-    cursor: pointer;
-  }
-
-  .site-footer-link:hover {
-    @apply text-fg-primary;
-  }
-
-  .site-footer-link:hover,
-  .site-footer-link:focus-visible {
-    color: var(--color-fg-primary);
-    text-decoration: underline;
-    text-underline-offset: 0.2em;
-  }
 }
 
 /* ============================================

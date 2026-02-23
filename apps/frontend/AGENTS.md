@@ -65,6 +65,7 @@ Use this file for work in `apps/frontend`.
 - Centralize shared modal/filter-chip/search-control CSS primitives and token usage in design-system styles; avoid component-specific duplication/hardcoded brand/focus values when touching related styles.
 - Keep date-badge styling in `apps/frontend/src/styles/design-system/components/_date-badge.css`; avoid re-embedding date-badge selectors in `apps/frontend/src/styles/index.css`.
 - Keep featured-carousel component styling in `apps/frontend/src/styles/design-system/components/_featured-carousel.css`; avoid re-embedding featured-carousel selectors in `apps/frontend/src/styles/index.css`.
+- Keep footer component styling in `apps/frontend/src/styles/design-system/components/_footer.css`; avoid re-embedding footer selectors in `apps/frontend/src/styles/index.css`.
 
 ## Commands
 
