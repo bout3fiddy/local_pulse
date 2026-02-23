@@ -1,7 +1,7 @@
 @import 'tailwindcss';
 @import '../../design-system/styles/components/_auth.css';
 @import '../../design-system/styles/components/_autocomplete.css';
-@import './styles/design-system/components/_modal-shell.css';
+@import '../../design-system/styles/components/_modal-shell.css';
 @import './styles/design-system/components/_search-modal.css';
 @import './styles/design-system/components/_share-modal.css';
 @import '../../design-system/styles/components/_profile-menu.css';
