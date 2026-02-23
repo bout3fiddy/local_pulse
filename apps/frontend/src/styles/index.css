@@ -10,6 +10,7 @@
 @import '../../../design-system/styles/components/_consent-modal.css';
 @import '../../../design-system/styles/components/_consent-banner.css';
 @import '../../../design-system/styles/components/_onboarding-modal.css';
+@import '../../../design-system/styles/components/_search-results-base.css';
 @import './design-system/components/_search-results.css';
 @import '../../../design-system/styles/components/_toast.css';
 @import './design-system/components/_date-badge.css';

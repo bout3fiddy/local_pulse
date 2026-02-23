@@ -18,6 +18,7 @@ Use this file for work in `apps/frontend`.
 - Keep cross-app shared component/view CSS in `apps/design-system/styles/*` and import shared files from that location in both `frontend` and `admin_platform`.
 - Do not reintroduce app-local copies for shared styles (`_auth`, `_autocomplete`, `_profile-menu`, `_consent-modal`, `_consent-banner`); keep those canonical in `apps/design-system/styles/components/`.
 - Keep toast styling canonical in `apps/design-system/styles/components/_toast.css`; do not reintroduce app-local `src/styles/design-system/components/_toast.css`.
+- Keep shared search-results base primitives canonical in `apps/design-system/styles/components/_search-results-base.css`; keep landing-specific search input/shimmer overrides in `apps/frontend/src/styles/design-system/components/_search-results.css`.
 - Keep modal-shell/search-modal primitives canonical in `apps/design-system/styles/components/_modal-shell.css` and `apps/design-system/styles/components/_search-modal.css`; do not reintroduce app-local `_modal-shell.css`/`_search-modal.css` copies.
 - Keep onboarding/avatar-crop primitives canonical in `apps/design-system/styles/components/_onboarding-modal.css` and `apps/design-system/styles/components/_avatar-crop-modal.css`; do not reintroduce app-local `_onboarding-modal.css` or `_avatar-crop-modal.css` copies.
 - Keep legal long-form view styling canonical in `apps/design-system/styles/views/_legal.css`; do not reintroduce app-local `src/styles/design-system/views/_legal.css`.
