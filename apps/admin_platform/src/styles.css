@@ -3121,10 +3121,6 @@ button:focus-visible,
   outline: none;
 }
 
-body.modal-open {
-  @apply overflow-hidden;
-}
-
 /* ============================================
    REDUCED MOTION - Accessibility
    ============================================ */
