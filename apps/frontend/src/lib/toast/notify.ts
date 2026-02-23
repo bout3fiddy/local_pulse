@@ -1,7 +1,7 @@
 import type { JSX } from 'solid-js';
 import { showToast, showToastPromise } from '@/components/solidui/toast';
-import { showError, showInfo, showSuccess, showWarning } from '@/stores/toast';
-import { toSolidToastVariant, toStoreToastType, type ToastVariant } from './variants';
+import { dispatchToast } from './runtime';
+import { resolveToastVariantMeta, toSolidToastVariant, type ToastVariant } from './variants';
 
 export type NotifyRenderer = 'auto' | 'legacy' | 'solid';
 
@@ -22,13 +22,6 @@ export type NotifyPromiseOptions<T, U> = {
 };
 
 type NotifyShorthandOptions = Omit<NotifyOptions, 'message' | 'variant'>;
-
-const storeNotifyByType = {
-  success: showSuccess,
-  error: showError,
-  warning: showWarning,
-  info: showInfo,
-} as const;
 
 function asText(value?: JSX.Element): string | null {
   if (typeof value === 'string') return value;
@@ -56,8 +49,9 @@ function dispatchNotify(options: NotifyOptions): string | void {
   if (renderer === 'legacy') {
     const message = resolveLegacyMessage(options);
     if (message) {
-      const notifyLegacy = storeNotifyByType[toStoreToastType(options.variant)];
-      return notifyLegacy(message, { duration: options.duration });
+      return dispatchToast(resolveToastVariantMeta(options.variant).storeType, message, {
+        duration: options.duration,
+      });
     }
   }
 

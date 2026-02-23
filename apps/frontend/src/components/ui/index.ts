@@ -11,5 +11,4 @@ export { default as Input } from './Input';
 export { default as ModalShell } from './ModalShell';
 export { default as Skeleton } from './Skeleton';
 export { default as Spinner } from './Spinner';
-export { default as ToastContainer } from './ToastContainer';
 export { default as SearchInputField } from './SearchInputField';

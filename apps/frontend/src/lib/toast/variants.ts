@@ -1,4 +1,4 @@
-import type { ToastType } from '@/stores/toast';
+export type ToastType = 'success' | 'error' | 'warning' | 'info';
 
 export const TOAST_VARIANTS = [
   'default',

@@ -1,26 +1,12 @@
 import { fireEvent, render, screen } from '@solidjs/testing-library';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import AutocompleteInput from './AutocompleteInput';
 import Badge from './Badge';
 import ErrorMessage from './ErrorMessage';
 import Skeleton from './Skeleton';
 import Spinner from './Spinner';
-import ToastContainer from './ToastContainer';
-import {
-  resetMockToastStore,
-  setMockToasts,
-  toastStoreMock,
-} from '@/test-utils/mockToast';
-
-vi.mock('@/stores/toast', async () => (await import('@/test-utils/mockToast')).mockToastStore());
-
-const removeToastMock = toastStoreMock.removeToast;
 
 describe('ui basics', () => {
-  beforeEach(() => {
-    resetMockToastStore();
-  });
-
   it('renders badges and skeletons', () => {
     render(() => (
       <div>
@@ -63,17 +49,5 @@ describe('ui basics', () => {
     fireEvent.input(screen.getByRole('textbox'), { target: { value: 'tech' } });
 
     expect(onValueChange).toHaveBeenCalledWith('tech');
-  });
-
-  it('renders toast container and removes toast', () => {
-    setMockToasts([
-      { id: 'toast-1', type: 'success', message: 'Saved' },
-    ]);
-
-    render(() => <ToastContainer />);
-
-    fireEvent.click(screen.getByRole('button'));
-
-    expect(removeToastMock).toHaveBeenCalledWith('toast-1');
   });
 });
