@@ -21,11 +21,13 @@ import {
 } from './embeds';
 import { renderTags, renderInlineVenueCard, type VenueInlineOverride } from './entities';
 import { formatPricingPayloadJson } from '../../utils/pricing';
-
-type InlineParser = (tokens: Tokens.Generic[]) => string;
-type BlockParser = (tokens: Tokens.Generic[]) => string;
-type InlineRendererThis = { parser: { parseInline: InlineParser } };
-type BlockRendererThis = { parser: { parse: BlockParser } };
+import {
+  type InlineParser,
+  type BlockParser,
+  withInlineParser,
+  withInlineParserAndContext,
+  withBlockParser,
+} from './rendererParserAdapters';
 
 interface KeyValueItemMatch {
   key: string;
@@ -462,39 +464,6 @@ function renderLink(token: Tokens.Link, parseInline: InlineParser, ctx: RenderCo
   }
 
   return renderCtaOrDefaultLink(token, text);
-}
-
-function getInlineParserFromRendererContext(rendererContext: InlineRendererThis): InlineParser {
-  return rendererContext.parser.parseInline.bind(rendererContext.parser);
-}
-
-function getBlockParserFromRendererContext(rendererContext: BlockRendererThis): BlockParser {
-  return rendererContext.parser.parse.bind(rendererContext.parser);
-}
-
-function withInlineParser<TToken>(
-  renderToken: (token: TToken, parseInline: InlineParser) => string
-): (this: InlineRendererThis, token: TToken) => string {
-  return function inlineRenderer(this: InlineRendererThis, token: TToken): string {
-    return renderToken(token, getInlineParserFromRendererContext(this));
-  };
-}
-
-function withInlineParserAndContext<TToken>(
-  renderToken: (token: TToken, parseInline: InlineParser, ctx: RenderContext) => string,
-  ctx: RenderContext
-): (this: InlineRendererThis, token: TToken) => string {
-  return function inlineContextRenderer(this: InlineRendererThis, token: TToken): string {
-    return renderToken(token, getInlineParserFromRendererContext(this), ctx);
-  };
-}
-
-function withBlockParser<TToken>(
-  renderToken: (token: TToken, parseBlock: BlockParser) => string
-): (this: BlockRendererThis, token: TToken) => string {
-  return function blockRenderer(this: BlockRendererThis, token: TToken): string {
-    return renderToken(token, getBlockParserFromRendererContext(this));
-  };
 }
 
 function renderListItem(token: Tokens.ListItem, parseInline: InlineParser): string {
