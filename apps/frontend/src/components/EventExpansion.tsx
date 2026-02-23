@@ -10,6 +10,13 @@ import LikeButton from '@/components/LikeButton';
 import EventExpansionPosterPane from '@/components/EventExpansionPosterPane';
 import { animate } from 'animejs';
 import {
+  applyClipStyles,
+  computeClipVars as computeClipVarsForViewport,
+  EVENT_EXPANSION_ANIMATION_MS,
+  setCloseButtonHiddenTransform,
+  setSecondaryUiVisibility,
+} from './eventExpansionAnimationUtils';
+import {
   useBackdropClose,
   useEventDetailState,
   useEventEditPermission,
@@ -52,68 +59,22 @@ function EventExpansion(props: EventExpansionProps) {
     uiAnimation?.cancel();
   };
 
-  // User requested: make the expansion extremely fast (desktop web).
-  const OPEN_CLIP_DURATION_MS = 120;
-  const CLOSE_CLIP_DURATION_MS = 95;
-  const SECONDARY_IN_DELAY_MS = 0;
-  const SECONDARY_IN_DURATION_MS = 70;
-  const SECONDARY_OUT_DURATION_MS = 55;
-  const CLOSE_FADE_DURATION_MS = 80;
-
   const prefersReducedMotion = (): boolean => {
     if (typeof window === 'undefined') return true;
     if (typeof window.matchMedia !== 'function') return false;
     return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   };
 
-  const clamp = (value: number, min: number, max: number) =>
-    Math.min(max, Math.max(min, value));
-
-  const computeClipVars = (rect: ExpansionAnchor['rect']) => {
+  const computeAnchorClipVars = (rect: ExpansionAnchor['rect']) => {
     if (typeof window === 'undefined') {
       return { top: 0, right: 0, bottom: 0, left: 0 };
     }
-
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const top = clamp(rect.top, 0, vh);
-    const left = clamp(rect.left, 0, vw);
-    const right = clamp(vw - (rect.left + rect.width), 0, vw);
-    const bottom = clamp(vh - (rect.top + rect.height), 0, vh);
-
-    return { top, right, bottom, left };
-  };
-
-  const applyClip = (
-    vars: { top: number; right: number; bottom: number; left: number },
-    radiusPx: number,
-    borderAlpha: number
-  ) => {
-    if (!shellRef) return;
-    shellRef.style.setProperty('--clip-top', `${vars.top}px`);
-    shellRef.style.setProperty('--clip-right', `${vars.right}px`);
-    shellRef.style.setProperty('--clip-bottom', `${vars.bottom}px`);
-    shellRef.style.setProperty('--clip-left', `${vars.left}px`);
-    shellRef.style.setProperty('--clip-radius', `${radiusPx}px`);
-    shellRef.style.setProperty('--expansion-border-alpha', `${borderAlpha}`);
+    return computeClipVarsForViewport(rect, window.innerWidth, window.innerHeight);
   };
 
   const setSecondaryUi = (visible: boolean) => {
-    const detail = detailPaneRef;
-    const closeBtn = closeBtnRef;
-    const targets: HTMLElement[] = [];
-    if (detail) targets.push(detail);
-    if (closeBtn) targets.push(closeBtn);
-
-    targets.forEach((el) => {
-      if (visible) {
-        el.style.removeProperty('opacity');
-        el.style.removeProperty('transform');
-      } else {
-        el.style.opacity = '0';
-        el.style.transform = el === closeBtn ? 'translateY(-6px)' : 'translateY(10px)';
-      }
-    });
+    setSecondaryUiVisibility([detailPaneRef], visible);
+    setCloseButtonHiddenTransform(closeBtnRef, visible);
   };
 
   const runOpenAnimation = (anchor: ExpansionAnchor) => {
@@ -125,11 +86,11 @@ function EventExpansion(props: EventExpansionProps) {
 
     setSecondaryUi(false);
 
-    const from = computeClipVars(anchor.rect);
-    applyClip(from, anchor.radiusPx, 1);
+    const from = computeAnchorClipVars(anchor.rect);
+    applyClipStyles(shellRef, from, anchor.radiusPx, 1);
 
     if (prefersReducedMotion()) {
-      applyClip({ top: 0, right: 0, bottom: 0, left: 0 }, 0, 0);
+      applyClipStyles(shellRef, { top: 0, right: 0, bottom: 0, left: 0 }, 0, 0);
       setSecondaryUi(true);
       return;
     }
@@ -145,7 +106,7 @@ function EventExpansion(props: EventExpansionProps) {
         '--clip-radius': [`${anchor.radiusPx}px`, '0px'],
         '--expansion-border-alpha': ['1', '0'],
         ease: 'outCubic',
-        duration: OPEN_CLIP_DURATION_MS,
+        duration: EVENT_EXPANSION_ANIMATION_MS.openClip,
         onComplete: () => {
           setSecondaryUi(true);
         },
@@ -156,8 +117,8 @@ function EventExpansion(props: EventExpansionProps) {
         uiAnimation = animate(secondaryTargets, {
           opacity: [0, 1],
           y: [8, 0],
-          delay: SECONDARY_IN_DELAY_MS,
-          duration: SECONDARY_IN_DURATION_MS,
+          delay: EVENT_EXPANSION_ANIMATION_MS.secondaryInDelay,
+          duration: EVENT_EXPANSION_ANIMATION_MS.secondaryIn,
           ease: 'outQuad',
         });
       }
@@ -171,14 +132,14 @@ function EventExpansion(props: EventExpansionProps) {
     clipAnimation?.cancel();
     uiAnimation?.cancel();
 
-    const to = computeClipVars(anchor.rect);
+    const to = computeAnchorClipVars(anchor.rect);
 
     const secondaryTargets = [detailPaneRef, closeBtnRef].filter(Boolean) as HTMLElement[];
     if (secondaryTargets.length > 0) {
       animate(secondaryTargets, {
         opacity: [1, 0],
         y: [0, 8],
-        duration: SECONDARY_OUT_DURATION_MS,
+        duration: EVENT_EXPANSION_ANIMATION_MS.secondaryOut,
         ease: 'inQuad',
       });
     }
@@ -196,7 +157,7 @@ function EventExpansion(props: EventExpansionProps) {
       '--clip-radius': ['0px', `${anchor.radiusPx}px`],
       '--expansion-border-alpha': ['0', '1'],
       ease: 'inCubic',
-      duration: CLOSE_CLIP_DURATION_MS,
+      duration: EVENT_EXPANSION_ANIMATION_MS.closeClip,
       onComplete: () => {
         props.onClosed?.();
       },
@@ -217,7 +178,7 @@ function EventExpansion(props: EventExpansionProps) {
 
     clipAnimation = animate(shellRef, {
       opacity: [1, 0],
-      duration: CLOSE_FADE_DURATION_MS,
+      duration: EVENT_EXPANSION_ANIMATION_MS.closeFade,
       ease: 'outQuad',
       onComplete: () => props.onClosed?.(),
     });
@@ -259,7 +220,7 @@ function EventExpansion(props: EventExpansionProps) {
     // URL-opened expansions (no click anchor) should render immediately.
     resetOpenState();
     shellRef.style.removeProperty('opacity');
-    applyClip({ top: 0, right: 0, bottom: 0, left: 0 }, 0, 0);
+    applyClipStyles(shellRef, { top: 0, right: 0, bottom: 0, left: 0 }, 0, 0);
     setSecondaryUi(true);
   });
 

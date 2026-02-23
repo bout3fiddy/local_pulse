@@ -29,6 +29,7 @@ Use this file for work in `apps/frontend`.
 - Keep ShareModal styling colocated in `apps/frontend/src/components/ShareModal.tsx`; do not reintroduce detached `_share-modal.css` selectors.
 - Keep ShareModal platform metadata and static copy in `apps/frontend/src/content/share/shareModalContent.ts`; keep `ShareModal.tsx` focused on interaction handlers.
 - Keep `EventExpansion` domain/state logic in `apps/frontend/src/components/EventExpansion.hooks.ts`; keep `EventExpansion.tsx` focused on view composition.
+- Keep EventExpansion clip/secondary-UI animation helpers in `apps/frontend/src/components/eventExpansionAnimationUtils.ts`; keep `EventExpansion.tsx` focused on animation orchestration and rendering.
 - Keep landing/event-expansion orchestration free of no-op chunk-loader plumbing; only add `loadExpansionChunk` paths when an actual lazy boundary exists.
 - Keep landing event-list state single-sourced in `useLandingEventsData` (`apps/frontend/src/pages/Landing.tsx`) via `createResource`; do not reintroduce parallel `createStore` mirrors for the same payload.
 - Keep landing session-like reconciliation (`profile` likes + optimistic session likes/unlikes) in `apps/frontend/src/pages/landing/useSessionLikes.ts`; keep `Landing.tsx` focused on orchestration.
