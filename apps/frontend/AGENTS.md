@@ -23,6 +23,7 @@ Use this file for work in `apps/frontend`.
 - Keep the canonical toast dispatch path in `apps/frontend/src/lib/toast/runtime.ts`; treat `apps/frontend/src/stores/toast.ts` as compatibility-only and do not reintroduce `ToastContainer.tsx` or parallel toast runtimes.
 - Keep `apps/frontend/src/components/ui/ModalShell.tsx` aligned with Kobalte-managed scroll locking (`preventScroll`); do not reintroduce manual `document.body.style.paddingRight` compensation logic.
 - Keep `apps/frontend/src/components/AuthModal.tsx` directly composed on `ModalShell` (`Dialog` header primitives) rather than reintroducing a `BaseModal` wrapper for auth-only modal flow.
+- Keep `apps/frontend/src/components/ConsentModal.tsx` directly composed on `ModalShell` rather than routing through `BaseModal`; preserve existing footer action layout and scrollable body behavior.
 - Keep pure UploadModal media/draft state normalization helpers in `apps/frontend/src/components/UploadModal/uploadStateUtils.ts`; keep `useUploadModalState.ts` focused on orchestration.
 - Keep UploadModal preview-hash state and published-poster optimistic-delete state in `apps/frontend/src/components/UploadModal/useUploadPreviewState.ts` and `apps/frontend/src/components/UploadModal/usePublishedPostersState.ts`; keep `useUploadModalState.ts` orchestration-focused.
 - Keep UploadModal media-mutation and draft-media persistence actions in `apps/frontend/src/components/UploadModal/useUploadMediaActions.ts`; keep `useUploadModalState.ts` focused on flow orchestration.
