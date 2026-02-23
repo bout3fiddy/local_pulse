@@ -24,25 +24,31 @@ RUN bun run build
 # ====================================================================================
 FROM ${BASE_IMAGE}
 
-# Build deps required for supabase/storage3 (pyroaring) on Python 3.14.
+# Build deps required for runtime wheels plus video upload handling.
 USER root
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    ffmpeg \
     gcc \
     g++ \
     libc6-dev \
     && rm -rf /var/lib/apt/lists/*
 USER appuser
 
-# Install frontend-specific Python dependencies
-# (base already has fastapi, uvicorn, asyncpg, sentry-sdk, etc.)
-COPY apps/frontend/requirements.txt ./requirements.txt
-RUN pip install --no-cache-dir -r requirements.txt
+# Install unified runtime dependencies (frontend + ingestion + MCP).
+COPY apps/frontend/requirements.txt ./requirements.frontend.txt
+COPY apps/ingestion/requirements.txt ./requirements.ingestion.txt
+COPY apps/mcp/requirements.txt ./requirements.mcp.txt
+RUN pip install --no-cache-dir \
+    -r requirements.frontend.txt \
+    -r requirements.ingestion.txt \
+    -r requirements.mcp.txt
 
-# Copy application code (selective - only what frontend needs)
+# Copy application code (unified public runtime).
 COPY apps/__init__.py ./apps/__init__.py
 COPY apps/shared/ ./apps/shared/
 COPY apps/pipeline/ ./apps/pipeline/
 COPY apps/integrations/ ./apps/integrations/
+COPY apps/ingestion/ ./apps/ingestion/
 COPY apps/mcp/ ./apps/mcp/
 
 COPY apps/frontend/ ./apps/frontend/

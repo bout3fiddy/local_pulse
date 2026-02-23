@@ -58,11 +58,12 @@ FRONTEND_SA_TO_USE=$(get_service_account "$FRONTEND_SA")
 ensure_act_as_permission "$FRONTEND_SA_TO_USE"
 
 FRONTEND_SECRETS="$(
-  printf '%s,%s,%s,%s,%s' \
+  printf '%s,%s,%s,%s,%s,%s' \
     "$(secret_ref SUPABASE_DATABASE_URL)" \
     "$(secret_ref SUPABASE_URL)" \
     "$(secret_ref SUPABASE_PUBLISHABLE_KEY)" \
     "$(secret_ref SUPABASE_SECRET_KEY)" \
+    "$(secret_ref OPENROUTER_API_KEY)" \
     "$(secret_ref SENTRY_DSN)"
 )"
 if secret_exists "INDEXNOW_KEY"; then
@@ -74,7 +75,7 @@ gcloud run deploy ${SERVICE_NAME} \
   --region ${REGION} \
   --allow-unauthenticated \
   --service-account="${FRONTEND_SA_TO_USE}" \
-  --set-env-vars="SITE_URL=${SITE_URL},GCP_PROJECT_ID=${PROJECT_ID},ENVIRONMENT=${APP_ENVIRONMENT}" \
+  --set-env-vars="SITE_URL=${SITE_URL},GCP_PROJECT_ID=${PROJECT_ID},ENVIRONMENT=${APP_ENVIRONMENT},SUPABASE_STORAGE_BUCKET=${SUPABASE_STORAGE_BUCKET},ENRICHMENT_TOPIC=${ENRICHMENT_TOPIC},GCS_BUCKET_NAME=${GCS_BUCKET_NAME},STORAGE_DIR=${STORAGE_DIR},UNIFIED_PUBLIC_RUNTIME=true" \
   --set-secrets="${FRONTEND_SECRETS}" \
   --memory 512Mi \
   --cpu 1 \

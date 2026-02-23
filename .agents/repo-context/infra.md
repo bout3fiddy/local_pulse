@@ -8,7 +8,7 @@ last_verified: 2026-02-23
 ## Release and deploy shape
 
 - Canonical release script: `infra/scripts/release.sh`.
-- Standard release flow deploys enrichment -> ingestion -> mcp -> frontend (admin optional).
+- Standard release flow deploys enrichment -> frontend (admin optional); frontend is the unified public runtime for frontend + ingestion + MCP paths.
 - Promote flow enforces production Terraform apply and then suspends staging.
 - Staging releases can auto-detect changed services and write image pins to `infra/environments/staging/service_images.auto.tfvars.json`.
 

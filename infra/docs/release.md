@@ -11,7 +11,7 @@ Important:
 
 - `./infra/scripts/release.sh staging ...`: create/update staging and write `infra/generated/staging/staging-release-latest.json`.
 - `./infra/scripts/release.sh promote ...`: promote the latest staging image tag to production, defaulting to `--skip-build` and staging suspension.
-- `./infra/scripts/release.sh suspend-staging ...`: suspend staging Cloud Run services (min-instances 0, remove public frontend/ingestion invoker bindings) and remove staging LB forwarding rules by default.
+- `./infra/scripts/release.sh suspend-staging ...`: suspend staging Cloud Run services (min-instances 0, remove public frontend invoker binding) and remove staging LB forwarding rules by default.
 
 ## Staging release
 
@@ -29,7 +29,7 @@ Default staging behavior:
 ### Staging options
 
 - `--image-tag <tag>`: release image tag (default: current short git SHA)
-- `--services <csv>`: deploy a service subset (`base,frontend,ingestion,enrichment,mcp,admin`)
+- `--services <csv>`: deploy a service subset (`base,frontend,enrichment,admin`)
 - `--base-ref <ref>`: base ref for changed-services detection
 - `--secret-version-default <version>`: release-time secret version default (staging defaults to `latest`)
 - `--no-traffic`: deploy without promoting traffic
@@ -84,10 +84,10 @@ Suspend options:
 
 ## MCP verification
 
-After MCP is included in a release (either via auto-detection or explicit `--services ...`), verify health:
+After frontend is included in a release, verify MCP transport health from the unified runtime:
 
 ```bash
-curl -fsS "$(./infra/scripts/tf.sh staging output -json service_urls | jq -r '.mcp')/health"
+curl -fsS "$(./infra/scripts/tf.sh staging output -json service_urls | jq -r '.frontend')/mcp/health"
 ```
 
 Expected response:

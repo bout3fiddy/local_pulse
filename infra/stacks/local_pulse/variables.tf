@@ -66,7 +66,7 @@ variable "site_url" {
 }
 
 variable "enable_https_lb" {
-  description = "Create HTTPS load balancer + URL map for frontend and ingestion."
+  description = "Create HTTPS load balancer + URL map for frontend and routed API paths."
   type        = bool
   default     = true
 }
@@ -84,7 +84,7 @@ variable "lb_name_prefix" {
 }
 
 variable "ingestion_path_pattern" {
-  description = "Path pattern routed to ingestion service."
+  description = "Path pattern routed to ingestion API paths on unified frontend runtime."
   type        = string
   default     = "/ingestion/*"
 }
@@ -132,7 +132,7 @@ variable "frontend_min_instance_count" {
 }
 
 variable "service_images" {
-  description = "Optional image overrides keyed by service key: frontend, ingestion, enrichment, mcp, admin."
+  description = "Optional image overrides keyed by service key: frontend, enrichment, admin."
   type        = map(string)
   default     = {}
 }

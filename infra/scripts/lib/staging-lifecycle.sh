@@ -154,9 +154,7 @@ suspend_staging_services() {
   declare -a lb_missing=()
   declare -a lb_failed=()
   if want_service enrichment; then targets+=("${SERVICE_PREFIX}enrichment-worker"); fi
-  if want_service ingestion; then targets+=("${SERVICE_PREFIX}ingestion-api"); fi
-  if want_service mcp; then targets+=("${SERVICE_PREFIX}mcp-service"); fi
-  if want_service frontend; then targets+=("${SERVICE_PREFIX}frontend"); fi
+  if want_service frontend || want_service ingestion || want_service mcp; then targets+=("${SERVICE_PREFIX}frontend"); fi
   if want_service admin; then targets+=("${SERVICE_PREFIX}admin-analytics"); fi
 
   if [ ${#targets[@]} -eq 0 ]; then
@@ -184,12 +182,10 @@ suspend_staging_services() {
     fi
     updated_services+=("${svc}")
 
-    case "$svc" in
-      "${SERVICE_PREFIX}frontend"|"${SERVICE_PREFIX}ingestion-api"|"${SERVICE_PREFIX}mcp-service")
-        echo "    ${svc}: removing public invoker (allUsers)"
-        remove_public_invoker "$svc"
-        ;;
-    esac
+    if [ "$svc" = "${SERVICE_PREFIX}frontend" ]; then
+      echo "    ${svc}: removing public invoker (allUsers)"
+      remove_public_invoker "$svc"
+    fi
   done
 
   if [ "${SUSPEND_LB_FORWARDING_RULES}" = "1" ]; then

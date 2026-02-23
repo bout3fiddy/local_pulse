@@ -3,7 +3,7 @@
 ## Repo scope
 
 - Local Pulse is an event-poster ingestion and enrichment platform.
-- Core domains: frontend (`apps/frontend`), MCP ingest (`apps/mcp`), ingestion/enrichment services (`apps/ingestion`, `apps/pipeline`), and infrastructure (`infra`).
+- Core domains: unified public runtime (`apps/frontend`), MCP ingest tooling (`apps/mcp`), ingestion/enrichment pipeline code (`apps/ingestion`, `apps/pipeline`), and infrastructure (`infra`).
 - Shared cross-app UI styles and SolidUI import entrypoints live under `apps/design-system` (consumed by `apps/frontend`, with shared style subsets consumed by `apps/admin_platform`).
 - MCP ingest writes (`lp.ingest.apply_draft`) must follow the production upload pipeline semantics (`apps/ingestion/api/routes.py` `upload_poster`).
 
@@ -12,6 +12,7 @@
 - Keep this root file concise; put deep domain guidance in scoped `AGENTS.md` files and `.agents/repo-context/*`.
 - Do not hardcode location/language/event-specific business logic; keep behavior general-purpose and model-driven where needed.
 - Dedupe is metadata-first in ingestion (`StructuredDedupeService`); do not reintroduce model-service or embedding-runtime dependencies.
+- Runtime topology is two app containers (`frontend` unified public runtime + `enrichment-worker`); do not reintroduce dedicated ingestion/mcp Cloud Run services.
 - Ignore unrelated working tree changes outside the current task.
 - Use `uv` for Python workflows and `bun` for JS/TS workflows when the repo supports them.
 - Use `prek` (not `pre-commit`) for hooks: `uv run prek ...`.

@@ -11,12 +11,12 @@ gcloud logs tail \
   --region=europe-west1
 ```
 
-Tail ingestion API logs:
+Tail unified frontend runtime logs (frontend + ingestion + MCP):
 
 ```bash
 gcloud logs tail \
   --project <project-id> \
-  --service=ingestion-api \
+  --service=frontend \
   --region=europe-west1
 ```
 

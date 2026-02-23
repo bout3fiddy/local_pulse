@@ -11,20 +11,18 @@ Usage: ./infra/deploy/scripts/gcp.sh [options]
 Options:
   --frontend        Deploy frontend service
   --admin-analytics Deploy admin analytics service
-  --ingestion       Deploy ingestion service
+  --ingestion       Alias for --frontend (ingestion now runs in frontend runtime)
   --enrichment      Deploy enrichment service
-  --mcp-service     Deploy MCP service
+  --mcp-service     Alias for --frontend (MCP now runs in frontend runtime)
   --base            Build and push shared base image
-  --all             Deploy all services (frontend, admin-analytics, ingestion, enrichment, mcp)
+  --all             Deploy all services (frontend, admin-analytics, enrichment)
   -h, --help        Show this help message
 EOM
 }
 
 DO_FRONTEND=false
 DO_ADMIN_ANALYTICS=false
-DO_INGESTION=false
 DO_ENRICHMENT=false
-DO_MCP=false
 DO_BASE=false
 
 while [ $# -gt 0 ]; do
@@ -36,13 +34,13 @@ while [ $# -gt 0 ]; do
             DO_ADMIN_ANALYTICS=true
             ;;
         --ingestion)
-            DO_INGESTION=true
+            DO_FRONTEND=true
             ;;
         --enrichment)
             DO_ENRICHMENT=true
             ;;
         --mcp-service)
-            DO_MCP=true
+            DO_FRONTEND=true
             ;;
         --base)
             DO_BASE=true
@@ -50,9 +48,7 @@ while [ $# -gt 0 ]; do
         --all)
             DO_FRONTEND=true
             DO_ADMIN_ANALYTICS=true
-            DO_INGESTION=true
             DO_ENRICHMENT=true
-            DO_MCP=true
             ;;
         -h|--help)
             usage
@@ -67,7 +63,7 @@ while [ $# -gt 0 ]; do
     shift
 done
 
-if ! $DO_FRONTEND && ! $DO_ADMIN_ANALYTICS && ! $DO_INGESTION && ! $DO_ENRICHMENT && ! $DO_MCP && ! $DO_BASE; then
+if ! $DO_FRONTEND && ! $DO_ADMIN_ANALYTICS && ! $DO_ENRICHMENT && ! $DO_BASE; then
     usage
     exit 1
 fi
@@ -79,14 +75,8 @@ fi
 if $DO_ADMIN_ANALYTICS; then
     preflight_args+=("--admin-analytics")
 fi
-if $DO_INGESTION; then
-    preflight_args+=("--ingestion")
-fi
 if $DO_ENRICHMENT; then
     preflight_args+=("--enrichment")
-fi
-if $DO_MCP; then
-    preflight_args+=("--mcp-service")
 fi
 
 if [ ${#preflight_args[@]} -gt 0 ]; then
@@ -138,8 +128,6 @@ if [ "${DEPLOY_PARALLEL}" = "1" ]; then
     args=()
     if $DO_BASE; then args+=("base" "${SCRIPT_DIR}/base.sh"); fi
     if $DO_ENRICHMENT; then args+=("enrichment" "${SCRIPT_DIR}/enrichment.sh"); fi
-    if $DO_INGESTION; then args+=("ingestion" "${SCRIPT_DIR}/ingestion.sh"); fi
-    if $DO_MCP; then args+=("mcp" "${SCRIPT_DIR}/mcp.sh"); fi
     if $DO_FRONTEND; then args+=("frontend" "${SCRIPT_DIR}/frontend.sh"); fi
     if $DO_ADMIN_ANALYTICS; then args+=("admin" "${SCRIPT_DIR}/admin_analytics.sh"); fi
 
@@ -150,12 +138,6 @@ else
     fi
     if $DO_ENRICHMENT; then
         "${SCRIPT_DIR}/enrichment.sh"
-    fi
-    if $DO_INGESTION; then
-        "${SCRIPT_DIR}/ingestion.sh"
-    fi
-    if $DO_MCP; then
-        "${SCRIPT_DIR}/mcp.sh"
     fi
     if $DO_FRONTEND; then
         "${SCRIPT_DIR}/frontend.sh"
