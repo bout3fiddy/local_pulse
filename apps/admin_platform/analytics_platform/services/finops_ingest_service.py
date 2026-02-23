@@ -913,11 +913,11 @@ def _parse_openrouter_activity_item_current(
     return (
         day,
         str(model),
-        _int_value(item.get("requests")),
-        _int_value(item.get("prompt_tokens")),
-        _int_value(item.get("completion_tokens")),
+        _int_value(_coalesce_field(item, "requests", "count")),
+        _int_value(_coalesce_field(item, "prompt_tokens", "input_tokens")),
+        _int_value(_coalesce_field(item, "completion_tokens", "output_tokens")),
         _int_value(item.get("reasoning_tokens")),
-        _parse_usage_cost(item.get("usage")),
+        _parse_usage_cost(_coalesce_field(item, "usage", "cost")),
     )
 
 
@@ -986,6 +986,14 @@ def _parse_activity_day(value: Any) -> dt.date | None:
             return dt.datetime.fromisoformat(text).date()
         except ValueError:
             return None
+    return None
+
+
+def _coalesce_field(item: dict[str, Any], *keys: str) -> Any:
+    for key in keys:
+        value = item.get(key)
+        if value is not None:
+            return value
     return None
 
 

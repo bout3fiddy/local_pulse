@@ -16,6 +16,7 @@ from apps.admin_platform.analytics_platform.services.finops_ingest_service impor
     FixedCostDefinition,
     _build_fixed_cost_rows,
     _fetch_billing_partition_bounds,
+    _parse_openrouter_activity_item_current,
 )
 from apps.shared.settings import settings
 
@@ -265,3 +266,27 @@ def test_build_fixed_cost_rows_handles_intervals_and_fx() -> None:
     assert rows[0].cost_usd == pytest.approx(1.0)
     assert rows[1].cost_usd == pytest.approx(24.0)
     assert rows[2].cost_usd == pytest.approx(20 / 31)
+
+
+def test_parse_openrouter_activity_item_current_accepts_legacy_count_and_cost_fields() -> None:
+    parsed = _parse_openrouter_activity_item_current(
+        {
+            "date": "2026-01-18T00:00:00Z",
+            "model": "openrouter/test-model",
+            "count": 3,
+            "input_tokens": 11,
+            "output_tokens": 22,
+            "reasoning_tokens": 1,
+            "cost": 0.75,
+        }
+    )
+
+    assert parsed is not None
+    day, model, requests, prompt_tokens, completion_tokens, reasoning_tokens, cost = parsed
+    assert day == dt.date(2026, 1, 18)
+    assert model == "openrouter/test-model"
+    assert requests == 3
+    assert prompt_tokens == 11
+    assert completion_tokens == 22
+    assert reasoning_tokens == 1
+    assert cost == pytest.approx(0.75)
