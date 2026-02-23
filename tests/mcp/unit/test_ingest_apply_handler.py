@@ -176,13 +176,14 @@ def _stage0_payload(
     *,
     retrieval_method: str = "direct_image_url",
     include_events: bool = True,
+    event_datetime: str = "2026-01-15T20:00:00+01:00",
 ) -> dict[str, object]:
     events: list[dict[str, object]] = []
     if include_events:
         events = [
             {
                 "title": "Jazz Night at TivoliVredenburg",
-                "datetime": "2026-01-15T20:00:00+01:00",
+                "datetime": event_datetime,
                 "location": "Utrecht",
             }
         ]
@@ -440,6 +441,84 @@ async def test_ingest_apply_hands_off_to_ingestion_upload(
     assert captured_upload["event_title"] == "Jazz Night at TivoliVredenburg"
     assert captured_upload["event_datetime"] == "2026-01-15T20:00:00+01:00"
     assert captured_upload["venue_name"] == "Utrecht"
+
+
+@pytest.mark.asyncio
+async def test_ingest_apply_drops_non_iso_stage0_datetime_hint(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run_row = _base_run_row()
+    draft_row = _draft_row()
+    captured_upload: dict[str, object] = {}
+    conn = _ConnWithTransaction()
+
+    async def fake_invoke_ingestion_upload(**kwargs: object) -> dict[str, object]:
+        captured_upload.update(kwargs)
+        return {
+            "success": True,
+            "accepted": True,
+            "poster_id": "11111111-1111-1111-1111-111111111111",
+            "event_url": "https://localpulse.test/event/11111111-1111-1111-1111-111111111111/",
+            "is_duplicate": False,
+            "message": "Poster uploaded successfully",
+        }
+
+    monkeypatch.setattr(tool_handlers, "_fetch_ingest_run_by_idempotency", AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        tool_handlers,
+        "_fetch_draft_for_owner",
+        AsyncMock(side_effect=[draft_row, draft_row]),
+    )
+    monkeypatch.setattr(tool_handlers, "_create_ingest_run", AsyncMock(return_value=run_row))
+    monkeypatch.setattr(tool_handlers, "_update_ingest_run", _make_run_update_stub(run_row))
+    monkeypatch.setattr(tool_handlers, "_save_draft_processing_state", AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        tool_handlers,
+        "_fetch_draft_media_rows",
+        AsyncMock(
+            return_value=[
+                {
+                    "media_type": "image",
+                    "storage_path": "owner/poster.jpg",
+                    "preview_path": None,
+                    "sort_order": 0,
+                    "is_primary": True,
+                }
+            ]
+        ),
+    )
+    monkeypatch.setattr(
+        tool_handlers,
+        "_download_draft_media_bytes",
+        AsyncMock(return_value=b"poster-bytes"),
+    )
+    monkeypatch.setattr(
+        tool_handlers,
+        "_invoke_ingestion_upload",
+        AsyncMock(side_effect=fake_invoke_ingestion_upload),
+    )
+    monkeypatch.setattr(
+        tool_handlers,
+        "_sync_processing_run_from_poster_state",
+        AsyncMock(side_effect=lambda **kwargs: kwargs["run_row"]),
+    )
+    monkeypatch.setattr(
+        tool_handlers,
+        "_compute_draft_publishability",
+        AsyncMock(return_value={"publish_ready": True}),
+    )
+    monkeypatch.setattr(tool_handlers.frontend_db, "pool", _FakePool(conn))
+
+    args = IngestApplyDraftArgs(
+        draft_id=DRAFT_ID,
+        stage0_payload=_stage0_payload(event_datetime="next friday at 8pm"),
+        directives_version="2026-02-19.1",
+        prompt_receipts=_prompt_receipts(),
+    )
+    result = await tool_handlers.ingest_apply_draft_handler(args, _build_context())
+
+    assert result["status"] == "processing"
+    assert captured_upload["event_datetime"] is None
 
 
 @pytest.mark.asyncio

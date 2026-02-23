@@ -715,10 +715,11 @@ def _extract_stage0_dedupe_hints(vision_result: dict[str, Any]) -> dict[str, str
         str(first_event.get("title") or "").strip() or None,
         str(first_event.get("event_title") or "").strip() or None,
     )
-    event_datetime = _coalesce_non_empty(
+    event_datetime_raw = _coalesce_non_empty(
         str(first_event.get("datetime") or "").strip() or None,
         str(first_event.get("event_datetime") or "").strip() or None,
     )
+    event_datetime = _normalize_iso_datetime_hint(event_datetime_raw)
     venue_name = _coalesce_non_empty(
         str(first_event.get("venue_name") or "").strip() or None,
         str(first_event.get("venue") or "").strip() or None,
@@ -734,6 +735,22 @@ def _extract_stage0_dedupe_hints(vision_result: dict[str, Any]) -> dict[str, str
         "venue_name": venue_name,
         "venue_city": venue_city,
     }
+
+
+def _normalize_iso_datetime_hint(value: str | None) -> str | None:
+    """Return ISO-8601 datetime hint when parseable, otherwise None."""
+
+    candidate = _coalesce_non_empty(value)
+    if candidate is None:
+        return None
+
+    iso_candidate = candidate[:-1] + "+00:00" if candidate.endswith("Z") else candidate
+    try:
+        datetime.fromisoformat(iso_candidate)
+    except ValueError:
+        logger.info("Dropping non-ISO stage0 event_datetime hint", extra={"value": candidate})
+        return None
+    return candidate
 
 
 def _safe_poster_id_from_metadata(metadata: dict[str, Any]) -> str | None:

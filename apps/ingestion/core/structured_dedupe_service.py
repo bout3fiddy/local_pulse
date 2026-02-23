@@ -16,6 +16,16 @@ logger = logging.getLogger(__name__)
 
 DEDUP_DATETIME_STRONG_MATCH_HOURS = 6.0
 DEDUP_DATETIME_MEDIUM_MATCH_HOURS = 24.0
+DEDUP_DATETIME_MEDIUM_MATCH_SCORE = 0.75
+DEDUP_DATETIME_WEAK_MATCH_SCORE = 0.35
+
+DEDUP_URL_EXACT_MATCH_SCORE = 0.95
+DEDUP_TITLE_COMPONENT_WEIGHT = 0.42
+DEDUP_VENUE_COMPONENT_WEIGHT = 0.26
+DEDUP_CITY_COMPONENT_WEIGHT = 0.10
+DEDUP_DATETIME_COMPONENT_WEIGHT = 0.22
+DEDUP_MIN_STRUCTURED_SIGNALS_FOR_STRONG_MATCH = 2
+DEDUP_SINGLE_SIGNAL_MAX_SCORE = 0.79
 
 
 @dataclass(frozen=True)
@@ -201,6 +211,11 @@ class StructuredDedupeService:
                         AND (
                             LOWER(COALESCE(e.event_page_url, '')) = ANY($5::text[])
                             OR LOWER(COALESCE(p.ticketing_url, '')) = ANY($5::text[])
+                            OR EXISTS (
+                                SELECT 1
+                                FROM unnest(COALESCE(p.user_provided_urls, ARRAY[]::text[])) AS item(url)
+                                WHERE LOWER(item.url) = ANY($5::text[])
+                            )
                         )
                     )
               )
@@ -249,18 +264,57 @@ class StructuredDedupeService:
             float(datetime_distance_hours_raw) if datetime_distance_hours_raw is not None else None
         )
 
-        score = 0.0
-        score += 0.62 * min(url_exact_match, 1.0)
-        score += 0.18 * min(title_similarity, 1.0)
-        score += 0.10 * min(max(venue_similarity, location_similarity), 1.0)
-        score += 0.06 * min(city_similarity, 1.0)
+        metadata_components: list[tuple[float, float]] = []
 
-        if dedupe_input.event_datetime is not None and datetime_distance_hours is not None:
-            if datetime_distance_hours <= DEDUP_DATETIME_STRONG_MATCH_HOURS:
-                score += 0.18
-            elif datetime_distance_hours <= DEDUP_DATETIME_MEDIUM_MATCH_HOURS:
-                score += 0.12
-            elif datetime_distance_hours <= float(settings.dedup_date_window_hours):
-                score += 0.05
+        if dedupe_input.event_title is not None:
+            metadata_components.append((DEDUP_TITLE_COMPONENT_WEIGHT, min(title_similarity, 1.0)))
 
-        return min(score, 1.0)
+        if dedupe_input.venue_name is not None or dedupe_input.location_hint is not None:
+            metadata_components.append(
+                (
+                    DEDUP_VENUE_COMPONENT_WEIGHT,
+                    min(max(venue_similarity, location_similarity), 1.0),
+                )
+            )
+
+        if dedupe_input.venue_city is not None:
+            metadata_components.append((DEDUP_CITY_COMPONENT_WEIGHT, min(city_similarity, 1.0)))
+
+        datetime_similarity = self._datetime_similarity(
+            dedupe_input=dedupe_input,
+            datetime_distance_hours=datetime_distance_hours,
+        )
+        if datetime_similarity is not None:
+            metadata_components.append((DEDUP_DATETIME_COMPONENT_WEIGHT, datetime_similarity))
+
+        metadata_score = 0.0
+        if metadata_components:
+            weighted_sum = sum(weight * component for weight, component in metadata_components)
+            total_weight = sum(weight for weight, _ in metadata_components)
+            if total_weight > 0.0:
+                metadata_score = weighted_sum / total_weight
+
+        if url_exact_match >= 1.0:
+            return max(metadata_score, DEDUP_URL_EXACT_MATCH_SCORE)
+
+        if len(metadata_components) < DEDUP_MIN_STRUCTURED_SIGNALS_FOR_STRONG_MATCH:
+            return min(metadata_score, DEDUP_SINGLE_SIGNAL_MAX_SCORE)
+
+        return min(metadata_score, 1.0)
+
+    def _datetime_similarity(
+        self,
+        *,
+        dedupe_input: DedupeInput,
+        datetime_distance_hours: float | None,
+    ) -> float | None:
+        if dedupe_input.event_datetime is None or datetime_distance_hours is None:
+            return None
+
+        if datetime_distance_hours <= DEDUP_DATETIME_STRONG_MATCH_HOURS:
+            return 1.0
+        if datetime_distance_hours <= DEDUP_DATETIME_MEDIUM_MATCH_HOURS:
+            return DEDUP_DATETIME_MEDIUM_MATCH_SCORE
+        if datetime_distance_hours <= float(settings.dedup_date_window_hours):
+            return DEDUP_DATETIME_WEAK_MATCH_SCORE
+        return 0.0
