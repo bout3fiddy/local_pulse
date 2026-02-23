@@ -255,6 +255,19 @@ function OnboardingModal(props: OnboardingModalProps) {
     return hasDisplayName || hasCities || hasAvatarUpdate;
   };
 
+  const handleCityFieldKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      cityInput.addCity();
+      return;
+    }
+
+    if (event.key === 'Backspace' && !cityInput.cityInput() && cityInput.cities().length > 0) {
+      const currentCities = cityInput.cities();
+      cityInput.removeCity(currentCities[currentCities.length - 1]);
+    }
+  };
+
   const handleSave = async () => {
     if (!canSave()) return;
     setSaving(true);
@@ -375,7 +388,7 @@ function OnboardingModal(props: OnboardingModalProps) {
                         cityInput.cities().length === 0 ? 'Type a city and press Enter' : 'Add another...'
                       }
                       onInput={(e) => cityInput.setCityInput(e.currentTarget.value)}
-                      onKeyDown={cityInput.handleCityKeyDown}
+                      onKeyDown={handleCityFieldKeyDown}
                     />
                   </Show>
                 </div>

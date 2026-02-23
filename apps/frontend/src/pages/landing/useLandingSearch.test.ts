@@ -7,7 +7,7 @@ import {
   SEARCH_RESULTS_LIMIT,
 } from './searchConstants';
 import type { EventSummary } from '@/types/event';
-import { buildLandingEvent, buildLandingEventsResponse } from './testUtils';
+import { buildLandingEvent, buildLandingEventsResponse } from '@/test-utils/landing';
 
 const mockSearchEvents = vi.fn();
 const mockSubmitSearchTelemetry = vi.fn().mockResolvedValue(undefined);

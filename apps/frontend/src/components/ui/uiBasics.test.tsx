@@ -5,7 +5,6 @@ import Badge from './Badge';
 import ErrorMessage from './ErrorMessage';
 import Skeleton from './Skeleton';
 import Spinner from './Spinner';
-import StatusBadge from './StatusBadge';
 import ToastContainer from './ToastContainer';
 import {
   resetMockToastStore,
@@ -28,7 +27,7 @@ describe('ui basics', () => {
         <Badge>New</Badge>
         <Skeleton class="test-skeleton" />
         <Spinner size="sm" />
-        <StatusBadge color="green" label="Done" />
+        <Badge color="green">Done</Badge>
       </div>
     ));
 

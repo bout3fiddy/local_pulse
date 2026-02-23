@@ -2,7 +2,7 @@ import { screen, waitFor } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EventSummary, EventsResponse } from '@/types/event';
-import { buildLandingEvent, buildLandingEventsResponse, renderLandingView } from './landing/testUtils';
+import { buildLandingEvent, buildLandingEventsResponse, renderLandingView } from '@/test-utils/landing';
 import Landing from './Landing';
 
 const fetchEventsMock = vi.fn();

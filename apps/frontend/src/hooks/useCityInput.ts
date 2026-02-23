@@ -13,7 +13,6 @@ interface UseCityInputReturn {
   setCities: (value: string[]) => void;
   addCity: (value?: string) => void;
   removeCity: (value: string) => void;
-  handleCityKeyDown: (event: KeyboardEvent) => void;
 }
 
 function normalizeCityValue(value: string): string {
@@ -55,19 +54,6 @@ export function useCityInput(options: UseCityInputOptions): UseCityInputReturn {
     focusInput();
   };
 
-  const handleCityKeyDown = (event: KeyboardEvent) => {
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      addCity();
-      return;
-    }
-
-    if (event.key === 'Backspace' && !cityInput() && cities().length > 0) {
-      const currentCities = cities();
-      removeCity(currentCities[currentCities.length - 1]);
-    }
-  };
-
   return {
     cities,
     cityInput,
@@ -75,6 +61,5 @@ export function useCityInput(options: UseCityInputOptions): UseCityInputReturn {
     setCities,
     addCity,
     removeCity,
-    handleCityKeyDown,
   };
 }

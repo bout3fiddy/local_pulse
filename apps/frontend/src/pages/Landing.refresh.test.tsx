@@ -4,7 +4,7 @@ import type { JSX } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EventSummary, EventsResponse } from '@/types/event';
 import Layout from '@/components/layout/Layout';
-import { buildLandingEvent, buildLandingEventsResponse, renderLandingView } from './landing/testUtils';
+import { buildLandingEvent, buildLandingEventsResponse, renderLandingView } from '@/test-utils/landing';
 import Landing from './Landing';
 import { decrementModalCount, isModalOpen } from '@/stores/modal';
 
