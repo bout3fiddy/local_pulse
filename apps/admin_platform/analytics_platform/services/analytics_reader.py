@@ -83,7 +83,13 @@ class AnalyticsReader(Protocol):
         self, start_date: dt.date, end_date: dt.date, limit: int = 50
     ) -> list[dict]: ...
 
-    async def fetch_gcp_costs_preview(self, day: dt.date | None, limit: int = 50) -> list[dict]: ...
+    async def fetch_gcp_costs_preview(
+        self,
+        day: dt.date | None,
+        limit: int = 50,
+        *,
+        allow_fallback_day: bool = False,
+    ) -> list[dict]: ...
 
     async def fetch_gcp_costs_preview_range(
         self, start_date: dt.date, end_date: dt.date, limit: int = 50

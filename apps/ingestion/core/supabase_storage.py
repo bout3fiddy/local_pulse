@@ -9,6 +9,12 @@ Purpose:
 import logging
 import os
 
+from apps.ingestion.core.storage_outcomes import (
+    StorageDeleteOutcome,
+    StorageDeleteStatus,
+    StorageExistsOutcome,
+    StorageExistsStatus,
+)
 from apps.ingestion.core.storage_utils import (
     normalize_supabase_storage_path,
     validate_destination_key,
@@ -130,6 +136,32 @@ class SupabaseStorageBackend:
         """
         return self.client.storage.from_(self.bucket_name).get_public_url(file_path)
 
+    def _classify_storage_exception(
+        self,
+        exc: Exception,
+    ) -> tuple[StorageDeleteStatus, StorageExistsStatus]:
+        detail = str(exc).lower()
+        if "not found" in detail or "404" in detail:
+            return StorageDeleteStatus.MISSING, StorageExistsStatus.MISSING
+        if "permission" in detail or "forbidden" in detail or "403" in detail:
+            return StorageDeleteStatus.PERMISSION_DENIED, StorageExistsStatus.PERMISSION_DENIED
+        if "timeout" in detail or "unavailable" in detail or "connection" in detail:
+            return StorageDeleteStatus.UNAVAILABLE, StorageExistsStatus.UNAVAILABLE
+        return StorageDeleteStatus.IO_ERROR, StorageExistsStatus.IO_ERROR
+
+    def delete_file_outcome(self, file_path: str) -> StorageDeleteOutcome:
+        """Delete file and return typed outcome for callers needing richer semantics."""
+        try:
+            normalized_path = normalize_supabase_storage_path(file_path, self.bucket_name)
+            self.client.storage.from_(self.bucket_name).remove([normalized_path])
+            logger.info(f"Deleted from Supabase Storage: {normalized_path}")
+            return StorageDeleteOutcome(status=StorageDeleteStatus.DELETED)
+        except ValueError as exc:
+            return StorageDeleteOutcome(status=StorageDeleteStatus.INVALID_PATH, detail=str(exc))
+        except Exception as exc:
+            delete_status, _ = self._classify_storage_exception(exc)
+            return StorageDeleteOutcome(status=delete_status, detail=str(exc))
+
     def delete_file(self, file_path: str) -> bool:
         """
         Delete a file from storage.
@@ -137,14 +169,29 @@ class SupabaseStorageBackend:
         @param file_path: Path to file in bucket
         @return: True if deleted successfully
         """
+        outcome = self.delete_file_outcome(file_path)
+        if not outcome.ok:
+            logger.error(
+                "Supabase Storage removal failed (status=%s): %s",
+                outcome.status.value,
+                outcome.detail,
+            )
+        return outcome.ok
+
+    def file_exists_outcome(self, file_path: str) -> StorageExistsOutcome:
+        """Check existence and return typed outcome instead of flattened booleans."""
         try:
-            normalized_path = normalize_supabase_storage_path(file_path, self.bucket_name)
-            self.client.storage.from_(self.bucket_name).remove([normalized_path])
-            logger.info(f"Deleted from Supabase Storage: {normalized_path}")
-            return True
-        except Exception as e:
-            logger.error(f"Supabase Storage removal failed: {e}")
-            return False
+            directory = "/".join(file_path.split("/")[:-1]) or ""
+            filename = file_path.split("/")[-1]
+
+            files = self.client.storage.from_(self.bucket_name).list(directory)
+            exists = any(f["name"] == filename for f in files)
+            return StorageExistsOutcome(
+                status=StorageExistsStatus.EXISTS if exists else StorageExistsStatus.MISSING
+            )
+        except Exception as exc:
+            _, exists_status = self._classify_storage_exception(exc)
+            return StorageExistsOutcome(status=exists_status, detail=str(exc))
 
     def file_exists(self, file_path: str) -> bool:
         """
@@ -153,14 +200,11 @@ class SupabaseStorageBackend:
         @param file_path: Path to file in bucket
         @return: True if file exists
         """
-        try:
-            # List files in the directory
-            directory = "/".join(file_path.split("/")[:-1]) or ""
-            filename = file_path.split("/")[-1]
-
-            files = self.client.storage.from_(self.bucket_name).list(directory)
-            return any(f["name"] == filename for f in files)
-        except Exception as e:
-            # Safe fallback: treat unknown errors as non-existent to avoid blocking uploads.
-            logger.error(f"Supabase Storage list failed: {e}")
-            return False
+        outcome = self.file_exists_outcome(file_path)
+        if outcome.status not in {StorageExistsStatus.EXISTS, StorageExistsStatus.MISSING}:
+            logger.error(
+                "Supabase Storage list failed (status=%s): %s",
+                outcome.status.value,
+                outcome.detail,
+            )
+        return outcome.exists

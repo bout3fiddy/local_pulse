@@ -35,6 +35,22 @@ from enum import Enum
 
 logger = logging.getLogger(__name__)
 
+UNKNOWN_ENTITY_TYPE_EMPTY_LABEL = "<empty>"
+_UNKNOWN_ENTITY_TYPE_COUNTS: dict[str, int] = {}
+
+
+class UnknownEntityTypeError(ValueError):
+    """Raised when strict normalization rejects an unknown entity type."""
+
+
+@dataclass(frozen=True)
+class EntityNormalizationResult:
+    """Normalization outcome with explicit unknown-type signaling metadata."""
+
+    raw_type: str
+    normalized_type: "EntityType"
+    is_unknown: bool
+
 
 class EntityType(str, Enum):
     """
@@ -81,7 +97,12 @@ class EntityType(str, Enum):
     UNKNOWN = "unknown"
 
     @classmethod
-    def normalize(cls, raw_type: str) -> "EntityType":
+    def normalize(
+        cls,
+        raw_type: str | None,
+        *,
+        strict: bool = False,
+    ) -> "EntityType":
         """
         Normalize freeform entity type string to standard enum.
 
@@ -105,20 +126,8 @@ class EntityType(str, Enum):
         @rtype: EntityType
         @return: Normalized EntityType enum value
         """
-        if not raw_type:
-            return cls.UNKNOWN
-
-        # Normalize to lowercase for matching
-        normalized = raw_type.lower().strip()
-
-        # Check each entity type's keywords (order matters - more specific first)
-        for entity_type, keywords in TYPE_KEYWORD_MAPPINGS.items():
-            if any(keyword in normalized for keyword in keywords):
-                return entity_type
-
-        # Fallback for unrecognized types
-        logger.warning(f"Unknown entity type encountered: '{raw_type}' - defaulting to UNKNOWN")
-        return cls.UNKNOWN
+        result = normalize_entity_type(raw_type, strict=strict)
+        return result.normalized_type
 
     @property
     def is_venue(self) -> bool:
@@ -219,6 +228,61 @@ TYPE_KEYWORD_MAPPINGS: dict[EntityType, tuple[str, ...]] = {
 }
 
 
+def _track_unknown_entity_type(raw_type: str) -> None:
+    normalized_raw = raw_type.strip().lower() or UNKNOWN_ENTITY_TYPE_EMPTY_LABEL
+    _UNKNOWN_ENTITY_TYPE_COUNTS[normalized_raw] = (
+        _UNKNOWN_ENTITY_TYPE_COUNTS.get(normalized_raw, 0) + 1
+    )
+
+
+def normalize_entity_type(
+    raw_type: str | None,
+    *,
+    strict: bool = False,
+) -> EntityNormalizationResult:
+    """Normalize an entity type and return explicit unknown-state metadata."""
+    normalized_raw = raw_type or ""
+    if not normalized_raw.strip():
+        _track_unknown_entity_type(normalized_raw)
+        if strict:
+            raise UnknownEntityTypeError("Entity type is required in strict mode")
+        return EntityNormalizationResult(
+            raw_type=normalized_raw,
+            normalized_type=EntityType.UNKNOWN,
+            is_unknown=True,
+        )
+
+    candidate = normalized_raw.lower().strip()
+    for entity_type, keywords in TYPE_KEYWORD_MAPPINGS.items():
+        if any(keyword in candidate for keyword in keywords):
+            return EntityNormalizationResult(
+                raw_type=normalized_raw,
+                normalized_type=entity_type,
+                is_unknown=False,
+            )
+
+    _track_unknown_entity_type(normalized_raw)
+    logger.warning("Unknown entity type encountered: '%s' - defaulting to UNKNOWN", normalized_raw)
+    if strict:
+        raise UnknownEntityTypeError(f"Unknown entity type: {normalized_raw}")
+
+    return EntityNormalizationResult(
+        raw_type=normalized_raw,
+        normalized_type=EntityType.UNKNOWN,
+        is_unknown=True,
+    )
+
+
+def get_unknown_entity_type_counts(*, limit: int = 10) -> list[tuple[str, int]]:
+    """Return top unknown entity type labels for taxonomy drift monitoring."""
+    sorted_counts = sorted(
+        _UNKNOWN_ENTITY_TYPE_COUNTS.items(),
+        key=lambda item: item[1],
+        reverse=True,
+    )
+    return sorted_counts[:limit]
+
+
 @dataclass
 class PosterResultBase:
     success: bool
@@ -227,4 +291,12 @@ class PosterResultBase:
     error: str | None = None
 
 
-__all__ = ["EntityType", "TYPE_KEYWORD_MAPPINGS", "PosterResultBase"]
+__all__ = [
+    "EntityType",
+    "TYPE_KEYWORD_MAPPINGS",
+    "PosterResultBase",
+    "EntityNormalizationResult",
+    "UnknownEntityTypeError",
+    "normalize_entity_type",
+    "get_unknown_entity_type_counts",
+]

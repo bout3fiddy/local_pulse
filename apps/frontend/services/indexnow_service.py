@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+from typing import Any
 from urllib.parse import urlparse
 
 import httpx
@@ -78,6 +79,13 @@ def _is_indexnow_enabled() -> bool:
     return bool(get_indexnow_key()) and bool(_get_site_host())
 
 
+def _log_submit_task_result(task: asyncio.Task[Any], *, url: str) -> None:
+    try:
+        task.result()
+    except Exception as exc:  # pragma: no cover - callback safety
+        logger.error("IndexNow notify failed for url=%s: %s", url, exc, exc_info=True)
+
+
 async def _submit_with_retries(urls: list[str]) -> None:
     key = get_indexnow_key()
     host = _get_site_host()
@@ -96,6 +104,9 @@ async def _submit_with_retries(urls: list[str]) -> None:
         "urlList": urls,
     }
 
+    last_error: Exception | None = None
+    last_status: int | None = None
+
     async with httpx.AsyncClient(timeout=timeout_seconds) as client:
         for attempt in range(1, max_retries + 1):
             try:
@@ -107,6 +118,7 @@ async def _submit_with_retries(urls: list[str]) -> None:
                         response.status_code,
                     )
                     return
+                last_status = response.status_code
                 logger.warning(
                     "IndexNow submit failed attempt=%s/%s status=%s body=%s",
                     attempt,
@@ -115,6 +127,7 @@ async def _submit_with_retries(urls: list[str]) -> None:
                     response.text[:300],
                 )
             except Exception as exc:
+                last_error = exc
                 logger.warning(
                     "IndexNow submit error attempt=%s/%s error=%s",
                     attempt,
@@ -124,6 +137,15 @@ async def _submit_with_retries(urls: list[str]) -> None:
 
             if attempt < max_retries:
                 await asyncio.sleep(min(2 ** (attempt - 1), 4))
+
+    if last_error is not None:
+        raise RuntimeError(
+            f"IndexNow submit failed after {max_retries} attempts due to request errors"
+        ) from last_error
+
+    raise RuntimeError(
+        f"IndexNow submit failed after {max_retries} attempts with last_status={last_status}"
+    )
 
 
 def notify_url_published(url: str) -> None:
@@ -138,7 +160,8 @@ def notify_url_published(url: str) -> None:
         logger.warning("IndexNow notify skipped (no running event loop) url=%s", normalized)
         return
 
-    loop.create_task(_submit_with_retries([normalized]))
+    task = loop.create_task(_submit_with_retries([normalized]))
+    task.add_done_callback(lambda done: _log_submit_task_result(done, url=normalized))
 
 
 def notify_path_published(path: str) -> None:

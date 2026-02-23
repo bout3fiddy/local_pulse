@@ -15,9 +15,9 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from apps.integrations.openrouter.client import OpenRouterAPIError, OpenRouterClient
+from apps.shared.image_errors import ImageIngestionError, ImageLoadError, ImageProcessingError
 from apps.shared.image_extractor import ImageExtractor
 from apps.shared.image_ingestor import ImageIngestor
-from apps.shared.image_errors import ImageLoadError, ImageProcessingError
 
 IMAGE_SOURCE = "https://example.com/image.jpg"
 ENCODED_IMAGE = "base64data"
@@ -201,7 +201,7 @@ class TestImageIngestorErrorHandling:
         with pytest.raises(ImageProcessingError, match="Failed to encode image"):
             ingestor.ingest_and_extract("invalid-bytes")
 
-    def test_ingest_and_extract_returns_empty_for_blank_source(self) -> None:
+    def test_ingest_and_extract_raises_for_blank_source(self) -> None:
         ingestor = ImageIngestor(
             api_key="test-key",
             model="test-model",
@@ -210,7 +210,8 @@ class TestImageIngestorErrorHandling:
             image_extractor=MagicMock(),
         )
 
-        assert ingestor.ingest_and_extract("  ") == ""
+        with pytest.raises(ImageIngestionError, match="non-empty string"):
+            ingestor.ingest_and_extract("  ")
 
 
 class TestImageIngestorProgress:

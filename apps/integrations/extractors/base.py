@@ -34,6 +34,7 @@ Usage:
 import logging
 import time
 from abc import ABC, abstractmethod
+from dataclasses import dataclass
 from types import TracebackType
 from typing import Any
 
@@ -48,6 +49,8 @@ logger = logging.getLogger(__name__)
 
 # Default timeout for API requests (in seconds)
 DEFAULT_API_TIMEOUT_SECONDS = 30.0
+COST_TRACKING_STATUS_TRACKED = "tracked"
+COST_TRACKING_STATUS_FAILED = "tracking_failed"
 
 
 class ExtractorError(Exception):
@@ -66,6 +69,15 @@ class APIRequestError(ExtractorError):
     """Raised when an API request fails (network, timeout, HTTP errors)."""
 
     pass
+
+
+@dataclass(frozen=True)
+class CostTrackingOutcome:
+    """Explicit cost tracking outcome with degraded-state signaling."""
+
+    cost: float | None
+    status: str
+    error: str | None = None
 
 
 class ExtractorCostTracker:
@@ -112,7 +124,7 @@ class ExtractorCostTracker:
         poster_id: str | None = None,
         run_id: str | None = None,
         stage: str | None = None,
-    ) -> float | None:
+    ) -> CostTrackingOutcome:
         try:
             cost = cost_calculator(operation=operation, requests=api_calls)
             self.track_api_call(
@@ -131,7 +143,10 @@ class ExtractorCostTracker:
                 cost,
                 response_time,
             )
-            return cost
+            return CostTrackingOutcome(
+                cost=cost,
+                status=COST_TRACKING_STATUS_TRACKED,
+            )
         except (CostCalculationError, AttributeError) as exc:
             logger.warning(
                 "Failed to calculate %s %s cost: %s",
@@ -139,7 +154,11 @@ class ExtractorCostTracker:
                 operation,
                 exc,
             )
-            return None
+            return CostTrackingOutcome(
+                cost=None,
+                status=COST_TRACKING_STATUS_FAILED,
+                error=str(exc),
+            )
 
 
 class CostTrackingContext:
@@ -166,6 +185,8 @@ class CostTrackingContext:
         self.run_id = run_id
         self.stage = stage
         self.cost: float | None = None
+        self.tracking_status = COST_TRACKING_STATUS_TRACKED
+        self.tracking_error: str | None = None
         self._response_time: float | None = None
         self._start_time = 0.0
 
@@ -206,7 +227,7 @@ class CostTrackingContext:
         if response_time is None:
             response_time = time.time() - self._start_time
 
-        self.cost = self._extractor.calculate_and_track_cost(
+        outcome = self._extractor.calculate_and_track_cost_with_status(
             operation=self._operation,
             cost_calculator=self._cost_calculator,
             response_time=response_time,
@@ -216,6 +237,9 @@ class CostTrackingContext:
             run_id=self.run_id,
             stage=self.stage,
         )
+        self.cost = outcome.cost
+        self.tracking_status = outcome.status
+        self.tracking_error = outcome.error
 
         return False
 
@@ -427,6 +451,30 @@ class BaseAPIExtractor(ABC):
         @return: The calculated cost, or None if calculation failed
         @rtype: Optional[float]
         """
+        return self.calculate_and_track_cost_with_status(
+            operation=operation,
+            cost_calculator=cost_calculator,
+            response_time=response_time,
+            api_calls=api_calls,
+            metadata=metadata,
+            poster_id=poster_id,
+            run_id=run_id,
+            stage=stage,
+        ).cost
+
+    def calculate_and_track_cost_with_status(
+        self,
+        operation: str,
+        cost_calculator: Any,
+        response_time: float,
+        *,
+        api_calls: int = 1,
+        metadata: dict[str, Any] | None = None,
+        poster_id: str | None = None,
+        run_id: str | None = None,
+        stage: str | None = None,
+    ) -> CostTrackingOutcome:
+        """Calculate and track cost while returning explicit tracking status."""
         return self._cost_tracking_helper.calculate_and_track(
             operation=operation,
             cost_calculator=cost_calculator,

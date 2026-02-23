@@ -5,7 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import logging
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 import asyncpg
 
@@ -45,6 +45,7 @@ CORE_TABLES = {
 }
 
 SYSTEM_SCHEMAS = {"pg_catalog", "information_schema", "pg_toast"}
+SectionHealth = Literal["ok", "permission_denied", "failed"]
 
 TABLE_STATS_QUERY = """
     SELECT
@@ -111,9 +112,9 @@ class DatabaseMonitorService:
     async def _build_summary(self, now: dt.datetime) -> dict[str, Any]:
         async with self._pool.acquire() as conn:
             database_size = await conn.fetchval(DB_SIZE_QUERY)
-            wal_size = await _fetch_wal_size(conn)
+            wal_size, wal_section = await _fetch_wal_size(conn)
             table_stats = await _fetch_table_stats(conn)
-            storage_buckets = await _fetch_storage_buckets(conn)
+            storage_buckets, storage_section = await _fetch_storage_buckets(conn)
 
         table_count = len(table_stats)
         categories = _build_categories(table_stats)
@@ -144,6 +145,12 @@ class DatabaseMonitorService:
             "largest_tables": largest_tables,
             "empty_tables": empty_tables,
             "storage_buckets": storage_buckets,
+            "section_status": {
+                "database_size": _section_status("ok"),
+                "table_stats": _section_status("ok"),
+                "wal_size": wal_section,
+                "storage_buckets": storage_section,
+            },
         }
 
 
@@ -168,24 +175,49 @@ async def _fetch_table_stats(conn: asyncpg.Connection) -> list[dict[str, Any]]:
     return stats
 
 
-async def _fetch_wal_size(conn: asyncpg.Connection) -> int | None:
+async def _fetch_wal_size(
+    conn: asyncpg.Connection,
+) -> tuple[int | None, dict[str, str | None]]:
     try:
         value = await conn.fetchval(WAL_SIZE_QUERY)
-        return int(value or 0)
-    except Exception:
+        return int(value or 0), _section_status("ok")
+    except asyncpg.InsufficientPrivilegeError:
         logger.warning("WAL size query not permitted in this environment.", exc_info=True)
-        return None
+        return None, _section_status("permission_denied", "insufficient_privilege")
+    except asyncpg.UndefinedFunctionError:
+        logger.warning("WAL size query function unavailable.", exc_info=True)
+        return None, _section_status("permission_denied", "wal_function_unavailable")
+    except Exception:
+        logger.warning("WAL size query failed.", exc_info=True)
+        return None, _section_status("failed", "wal_query_failed")
 
 
-async def _fetch_storage_buckets(conn: asyncpg.Connection) -> list[dict[str, Any]]:
+async def _fetch_storage_buckets(
+    conn: asyncpg.Connection,
+) -> tuple[list[dict[str, Any]], dict[str, str | None]]:
     try:
         rows = await conn.fetch(STORAGE_BUCKETS_QUERY, MAX_BUCKETS)
-    except Exception:
+    except (
+        asyncpg.InsufficientPrivilegeError,
+        asyncpg.InvalidSchemaNameError,
+        asyncpg.UndefinedTableError,
+    ) as exc:
+        reason = (
+            "insufficient_privilege"
+            if isinstance(exc, asyncpg.InsufficientPrivilegeError)
+            else "storage_schema_unavailable"
+        )
         logger.warning(
             "Storage buckets query failed; storage schema may be unavailable.",
             exc_info=True,
         )
-        return []
+        return [], _section_status("permission_denied", reason)
+    except Exception:
+        logger.warning(
+            "Storage buckets query failed due to an unexpected error.",
+            exc_info=True,
+        )
+        return [], _section_status("failed", "storage_query_failed")
 
     buckets: list[dict[str, Any]] = []
     for row in rows:
@@ -196,7 +228,7 @@ async def _fetch_storage_buckets(conn: asyncpg.Connection) -> list[dict[str, Any
                 "size_bytes": int(row["size_bytes"] or 0),
             }
         )
-    return buckets
+    return buckets, _section_status("ok")
 
 
 def _build_categories(table_stats: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -268,3 +300,10 @@ def _resolve_limits() -> dict[str, Any]:
         "storage_limit_bytes": storage_limit_bytes,
         "source": source,
     }
+
+
+def _section_status(
+    status: SectionHealth,
+    error_reason: str | None = None,
+) -> dict[str, str | None]:
+    return {"status": status, "error_reason": error_reason}

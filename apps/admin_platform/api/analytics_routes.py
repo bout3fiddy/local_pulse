@@ -368,13 +368,19 @@ async def trigger_external_ingest(
         result = await ingest_service.run_external_ingests(day)
     except Exception as exc:  # noqa: BLE001 - surface error to caller
         finished_at = utc_now()
-        return ExternalIngestResponse(
-            status="failed",
-            day=day.isoformat() if day else None,
-            started_at=started_at,
-            finished_at=finished_at,
-            error_message=str(exc),
-        )
+        raise HTTPException(
+            status_code=502,
+            detail={
+                "status": "failed",
+                "day": day.isoformat() if day else None,
+                "started_at": started_at.isoformat(),
+                "finished_at": finished_at.isoformat(),
+                "error_code": "external_ingest_failed",
+                "error_message": str(exc),
+                "retryable": True,
+                "retry_hint": "Retry the same request after upstream dependencies recover.",
+            },
+        ) from exc
     finished_at = utc_now()
     result_payload = asdict(result)
     result_payload.pop("day", None)

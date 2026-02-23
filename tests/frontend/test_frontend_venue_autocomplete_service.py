@@ -58,7 +58,7 @@ async def test_fetch_venue_suggestions_returns_normalized_results() -> None:
 
 
 @pytest.mark.asyncio
-async def test_fetch_venue_suggestions_returns_empty_on_search_error() -> None:
+async def test_fetch_venue_suggestions_raises_on_search_error() -> None:
     extractor = MagicMock()
     extractor.autocomplete = AsyncMock(side_effect=RuntimeError("boom"))
 
@@ -69,17 +69,15 @@ async def test_fetch_venue_suggestions_returns_empty_on_search_error() -> None:
         "apps.frontend.services.venue_autocomplete_service.GooglePlacesAutocompleteExtractor",
         return_value=extractor,
     ):
-        suggestions = await fetch_venue_suggestions(query="Venue", max_results=3)
-
-    assert suggestions == []
+        with pytest.raises(RuntimeError, match="boom"):
+            await fetch_venue_suggestions(query="Venue", max_results=3)
 
 
 @pytest.mark.asyncio
-async def test_fetch_venue_suggestions_returns_empty_on_missing_api_key() -> None:
+async def test_fetch_venue_suggestions_raises_on_missing_api_key() -> None:
     with patch(
         "apps.frontend.services.venue_autocomplete_service.get_google_places_api_key",
         return_value=None,
     ):
-        suggestions = await fetch_venue_suggestions(query="Venue", max_results=3)
-
-    assert suggestions == []
+        with pytest.raises(RuntimeError, match="API key missing"):
+            await fetch_venue_suggestions(query="Venue", max_results=3)

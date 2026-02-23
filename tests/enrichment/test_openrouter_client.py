@@ -82,9 +82,20 @@ class TestResponseParser:
         with pytest.raises(OpenRouterAPIError, match="Invalid response format"):
             parser.parse(response_data)
 
-    def test_parse_handles_empty_content(self) -> None:
-        """Empty content should be handled without error."""
+    def test_parse_raises_on_empty_content_by_default(self) -> None:
+        """Empty content should fail explicitly unless allow_empty_content is enabled."""
         parser = ResponseParser()
+        response_data = {
+            "choices": [{"message": {"content": ""}}],
+            "usage": {},
+        }
+
+        with pytest.raises(OpenRouterAPIError, match="Empty content received"):
+            parser.parse(response_data)
+
+    def test_parse_allows_empty_content_when_enabled(self) -> None:
+        """Parser can optionally allow empty content for controlled callers."""
+        parser = ResponseParser(allow_empty_content=True)
         response_data = {
             "choices": [{"message": {"content": ""}}],
             "usage": {},

@@ -248,9 +248,11 @@ async def test_record_product_telemetry_swallows_errors(
     )
     http_request = SimpleNamespace(headers={})
 
-    response = await event_routes.record_product_telemetry(request, http_request, _user=None)
+    with pytest.raises(HTTPException) as exc_info:
+        await event_routes.record_product_telemetry(request, http_request, _user=None)
 
-    assert response.status_code == 204
+    assert exc_info.value.status_code == 500
+    assert exc_info.value.detail == "Failed to record product telemetry"
     assert "Failed to record product telemetry" in caplog.text
 
 

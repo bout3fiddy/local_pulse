@@ -36,6 +36,8 @@ class FinOpsIngestResult:
     gcp_cost_rows: int
     openrouter_usage_rows: int
     finance_cost_rows: int
+    mode: Literal["daily_ingest", "smart_backfill", "partial_refresh"] = "daily_ingest"
+    degraded_reason: str | None = None
 
 
 @dataclass(frozen=True)
@@ -77,6 +79,14 @@ class SupabaseAddonsResponse(BaseModel):
     selected_addons: list[SupabaseAddon] = []
 
 
+class FinOpsBackfillUnavailableError(RuntimeError):
+    """Raised when smart backfill cannot determine billing partition bounds."""
+
+    def __init__(self, reason_code: str) -> None:
+        self.reason_code = reason_code
+        super().__init__(f"Smart backfill unavailable: {reason_code}")
+
+
 class FinOpsIngestService:
     """Fetches GCP billing and OpenRouter usage rollups."""
 
@@ -114,9 +124,12 @@ class FinOpsIngestService:
             gcp_cost_rows=gcp_cost_rows,
             openrouter_usage_rows=openrouter_usage.count_for_day,
             finance_cost_rows=finance_cost_rows,
+            mode="daily_ingest",
         )
 
-    async def run_smart_backfill(self) -> FinOpsIngestResult:
+    async def run_smart_backfill(
+        self, *, allow_partial_refresh: bool = False
+    ) -> FinOpsIngestResult:
         """Backfill missing GCP billing days and refresh OpenRouter usage."""
         self._ensure_configured()
         fixed_costs: list[FixedCostDefinition] = []
@@ -124,6 +137,8 @@ class FinOpsIngestService:
         async with self._client() as client:
             min_day, max_day = await _fetch_billing_partition_bounds(client)
             if not min_day or not max_day:
+                if not allow_partial_refresh:
+                    raise FinOpsBackfillUnavailableError("missing_partition_bounds")
                 fallback_day = date_days_ago(1)
                 openrouter_usage = await self._collect_openrouter_usage(client, fallback_day)
                 fixed_costs, fx_rates = await self._resolve_fixed_costs(client)
@@ -135,6 +150,8 @@ class FinOpsIngestService:
                     gcp_cost_rows=0,
                     openrouter_usage_rows=openrouter_usage.count_for_day,
                     finance_cost_rows=finance_cost_rows,
+                    mode="partial_refresh",
+                    degraded_reason="missing_partition_bounds",
                 )
 
             existing_days = await self._repository.fetch_gcp_cost_days()
@@ -174,6 +191,7 @@ class FinOpsIngestService:
             gcp_cost_rows=gcp_cost_rows,
             openrouter_usage_rows=len(openrouter_usage.all_rows),
             finance_cost_rows=finance_cost_rows,
+            mode="smart_backfill",
         )
 
     def _ensure_configured(self) -> None:
@@ -819,22 +837,19 @@ def _parse_openrouter_activity(
         return []
 
     aggregates: dict[tuple[dt.date, str], dict[str, float | int]] = {}
+    degraded_rows = 0
     for item in items:
         if not isinstance(item, dict):
             continue
-        day = _parse_activity_day(item.get("date") or item.get("day") or item.get("timestamp"))
-        if not day:
+        parsed = _parse_openrouter_activity_item(item)
+        if parsed is None:
+            degraded_rows += 1
             continue
 
-        model = str(
-            item.get("model")
-            or item.get("model_permaslug")
-            or item.get("model_slug")
-            or item.get("provider_model")
-            or item.get("endpoint")
-            or "unknown"
-        )
-        key = (day, model)
+        day, model, requests, prompt_tokens, completion_tokens, reasoning_tokens, cost_usd = parsed
+        model_name = model or "unknown"
+        total_tokens = prompt_tokens + completion_tokens + reasoning_tokens
+        key = (day, model_name)
         if key not in aggregates:
             aggregates[key] = {
                 "requests": 0,
@@ -845,23 +860,24 @@ def _parse_openrouter_activity(
             }
         entry = aggregates[key]
 
-        prompt_tokens = _int_value(item.get("prompt_tokens") or item.get("input_tokens"))
-        completion_tokens = _int_value(item.get("completion_tokens") or item.get("output_tokens"))
-        reasoning_tokens = _int_value(item.get("reasoning_tokens"))
-        total_tokens = prompt_tokens + completion_tokens + reasoning_tokens
-
-        entry["requests"] += _int_value(item.get("requests") or item.get("count"))
+        entry["requests"] += requests
         entry["prompt_tokens"] += prompt_tokens
         entry["completion_tokens"] += completion_tokens
         entry["total_tokens"] += total_tokens
-        entry["cost_usd"] += _parse_usage_cost(item.get("usage") or item.get("cost"))
+        entry["cost_usd"] += cost_usd
+
+    if degraded_rows:
+        logger.warning(
+            "OpenRouter activity parser skipped %s row(s) due to unsupported payload schema.",
+            degraded_rows,
+        )
 
     rows: list[OpenRouterUsageRow] = []
-    for (day, model), entry in aggregates.items():
+    for (day, model_name), entry in aggregates.items():
         rows.append(
             OpenRouterUsageRow(
                 day=day,
-                model=model,
+                model=model_name,
                 requests=int(entry["requests"]),
                 prompt_tokens=int(entry["prompt_tokens"]),
                 completion_tokens=int(entry["completion_tokens"]),
@@ -871,6 +887,62 @@ def _parse_openrouter_activity(
             )
         )
     return rows
+
+
+def _parse_openrouter_activity_item(
+    item: dict[str, Any],
+) -> tuple[dt.date, str, int, int, int, int, float] | None:
+    parsed_current = _parse_openrouter_activity_item_current(item)
+    if parsed_current is not None:
+        return parsed_current
+
+    parsed_legacy = _parse_openrouter_activity_item_legacy(item)
+    if parsed_legacy is not None:
+        return parsed_legacy
+    return None
+
+
+def _parse_openrouter_activity_item_current(
+    item: dict[str, Any],
+) -> tuple[dt.date, str, int, int, int, int, float] | None:
+    day = _parse_activity_day(item.get("date"))
+    model = item.get("model")
+    if day is None or model is None:
+        return None
+
+    return (
+        day,
+        str(model),
+        _int_value(item.get("requests")),
+        _int_value(item.get("prompt_tokens")),
+        _int_value(item.get("completion_tokens")),
+        _int_value(item.get("reasoning_tokens")),
+        _parse_usage_cost(item.get("usage")),
+    )
+
+
+def _parse_openrouter_activity_item_legacy(
+    item: dict[str, Any],
+) -> tuple[dt.date, str, int, int, int, int, float] | None:
+    day = _parse_activity_day(item.get("day") or item.get("timestamp"))
+    model = (
+        item.get("model_permaslug")
+        or item.get("model_slug")
+        or item.get("provider_model")
+        or item.get("endpoint")
+    )
+    if day is None or model is None:
+        return None
+
+    return (
+        day,
+        str(model),
+        _int_value(item.get("count")),
+        _int_value(item.get("input_tokens")),
+        _int_value(item.get("output_tokens")),
+        _int_value(item.get("reasoning_tokens")),
+        _parse_usage_cost(item.get("cost")),
+    )
 
 
 def _extract_openrouter_activity_items(

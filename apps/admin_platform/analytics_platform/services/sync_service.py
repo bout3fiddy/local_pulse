@@ -25,6 +25,9 @@ from apps.shared.settings import settings
 logger = logging.getLogger(__name__)
 
 SyncStatus = Literal["idle", "running", "success", "failed"]
+JsonDecodeStatus = Literal[
+    "missing", "decoded", "malformed_json", "invalid_type", "non_object_json"
+]
 LOCK_KEY = 945_311_271
 
 
@@ -38,6 +41,10 @@ class AnalyticsSyncState:
     error_message: str | None = None
     rollup_result: dict[str, Any] | None = None
     parquet_result: dict[str, Any] | None = None
+    rollup_result_decode_status: JsonDecodeStatus = "missing"
+    rollup_result_decode_error: str | None = None
+    parquet_result_decode_status: JsonDecodeStatus = "missing"
+    parquet_result_decode_error: str | None = None
     updated_at: dt.datetime | None = None
 
 
@@ -137,6 +144,8 @@ class AnalyticsSyncService:
 
 
 def _state_from_row(row: dict[str, Any]) -> AnalyticsSyncState:
+    rollup_result = _decode_json(row.get("rollup_result"))
+    parquet_result = _decode_json(row.get("parquet_result"))
     return AnalyticsSyncState(
         status=row.get("status", "idle"),
         started_at=row.get("started_at"),
@@ -144,8 +153,12 @@ def _state_from_row(row: dict[str, Any]) -> AnalyticsSyncState:
         last_success_at=row.get("last_success_at"),
         requested_by=row.get("requested_by"),
         error_message=row.get("error_message"),
-        rollup_result=_decode_json(row.get("rollup_result")),
-        parquet_result=_decode_json(row.get("parquet_result")),
+        rollup_result=rollup_result.value,
+        parquet_result=parquet_result.value,
+        rollup_result_decode_status=rollup_result.status,
+        rollup_result_decode_error=rollup_result.error,
+        parquet_result_decode_status=parquet_result.status,
+        parquet_result_decode_error=parquet_result.error,
         updated_at=row.get("updated_at"),
     )
 
@@ -154,13 +167,36 @@ def _rollup_result_payload(result: RollupResult) -> dict[str, Any]:
     return asdict(result)
 
 
-def _decode_json(value: Any) -> dict[str, Any] | None:
+@dataclass(frozen=True)
+class _DecodedJson:
+    value: dict[str, Any] | None
+    status: JsonDecodeStatus
+    error: str | None = None
+
+
+def _decode_json(value: Any) -> _DecodedJson:
     if value is None or isinstance(value, dict):
-        return value
+        if value is None:
+            return _DecodedJson(value=None, status="missing")
+        return _DecodedJson(value=value, status="decoded")
     if isinstance(value, str):
         try:
             parsed = json.loads(value)
-        except json.JSONDecodeError:
-            return None
-        return parsed if isinstance(parsed, dict) else None
-    return None
+        except json.JSONDecodeError as exc:
+            return _DecodedJson(
+                value=None,
+                status="malformed_json",
+                error=f"JSON decode failed: {exc.msg}",
+            )
+        if not isinstance(parsed, dict):
+            return _DecodedJson(
+                value=None,
+                status="non_object_json",
+                error=f"Expected object JSON but got {type(parsed).__name__}.",
+            )
+        return _DecodedJson(value=parsed, status="decoded")
+    return _DecodedJson(
+        value=None,
+        status="invalid_type",
+        error=f"Expected dict or JSON string but got {type(value).__name__}.",
+    )

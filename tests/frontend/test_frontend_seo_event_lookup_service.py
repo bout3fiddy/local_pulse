@@ -29,9 +29,8 @@ async def test_load_event_detail_by_slug_returns_city_match_without_fallback() -
 
 
 @pytest.mark.asyncio
-async def test_load_event_detail_by_slug_uses_blank_city_fallback() -> None:
-    event_detail = object()
-    get_event_mock = AsyncMock(side_effect=[None, event_detail])
+async def test_load_event_detail_by_slug_does_not_fallback_to_blank_city() -> None:
+    get_event_mock = AsyncMock(return_value=None)
 
     with patch(
         "apps.frontend.services.seo_event_lookup_service.db.get_event_by_slug",
@@ -39,10 +38,9 @@ async def test_load_event_detail_by_slug_uses_blank_city_fallback() -> None:
     ):
         result = await load_event_detail_by_slug("city-mismatch", "test-event--id")
 
-    assert result is event_detail
+    assert result is None
     assert get_event_mock.await_args_list == [
         call("city-mismatch", "test-event--id"),
-        call("", "test-event--id"),
     ]
 
 

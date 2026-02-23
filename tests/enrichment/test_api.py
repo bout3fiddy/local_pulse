@@ -181,7 +181,7 @@ class TestVerifyPubsubToken:
 
     @pytest.mark.asyncio
     async def test_verify_pubsub_token_handles_verification_failure(self) -> None:
-        """Raises 401 when verification throws unexpected error."""
+        """Raises 503 when verifier dependency fails unexpectedly."""
         from apps.enrichment.api import verify_pubsub_token
 
         with (
@@ -197,10 +197,10 @@ class TestVerifyPubsubToken:
         ):
             await verify_pubsub_token(authorization="Bearer valid-token")
 
-        assert exc_info.value.status_code == HTTPStatus.UNAUTHORIZED
-        assert "Invalid Pub/Sub token" in exc_info.value.detail
-        mock_logger.warning.assert_called_once()
-        mock_logger.error.assert_not_called()
+        assert exc_info.value.status_code == HTTPStatus.SERVICE_UNAVAILABLE
+        assert "dependency failure" in exc_info.value.detail
+        mock_logger.error.assert_called_once()
+        mock_logger.warning.assert_not_called()
     @pytest.mark.asyncio
     async def test_verify_pubsub_token_local_dev_bypass(self) -> None:
         """Skips verification in local development mode with emulator."""

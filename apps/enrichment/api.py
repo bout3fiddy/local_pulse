@@ -41,6 +41,7 @@ from uuid import UUID
 
 import google.auth.transport.requests
 from fastapi import Depends, Header, HTTPException, Request
+from google.auth import exceptions as google_auth_exceptions
 from google.oauth2 import id_token
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -210,9 +211,18 @@ async def verify_pubsub_token(
 
     except HTTPException:
         raise
-    except Exception as exc:
-        logger.warning("Pub/Sub token verification failed: %s", exc)
+    except ValueError as exc:
+        logger.warning("Invalid Pub/Sub token: %s", exc)
         raise HTTPException(status_code=401, detail="Invalid Pub/Sub token") from exc
+    except google_auth_exceptions.TransportError as exc:
+        logger.error("Pub/Sub token verifier transport failure: %s", exc)
+        raise HTTPException(status_code=503, detail="Pub/Sub token verifier unavailable") from exc
+    except Exception as exc:
+        logger.error("Pub/Sub token verification dependency failure: %s", exc, exc_info=True)
+        raise HTTPException(
+            status_code=503,
+            detail="Pub/Sub token verification dependency failure",
+        ) from exc
 
 
 # =============================================================================

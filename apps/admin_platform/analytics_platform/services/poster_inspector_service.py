@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 from typing import Any
 
 import asyncpg
@@ -200,9 +201,42 @@ class PosterInspectorService:
             error_message=None,
         )
 
-        # Build context document - prefer vision_analysis table, fall back to posters
+        vision_model, vision_model_source = _select_value_with_source(
+            row["va_vision_model"],
+            row["p_vision_model"],
+            preferred_source="vision_analysis",
+            fallback_source="posters",
+        )
+        poster_text, poster_text_source = _select_value_with_source(
+            row["va_poster_text"],
+            row["p_poster_text"],
+            preferred_source="vision_analysis",
+            fallback_source="posters",
+        )
+        text_hash, text_hash_source = _select_value_with_source(
+            row["va_text_hash"],
+            row["p_text_hash"],
+            preferred_source="vision_analysis",
+            fallback_source="posters",
+        )
+        context_document_text, context_document_source = _select_value_with_source(
+            row["va_context_document"],
+            row["p_context_doc"],
+            preferred_source="vision_analysis",
+            fallback_source="posters",
+        )
+        vision_result_raw = _json_object_result(row["vision_result"], field_name="vision_result")
+        extracted_events = _json_object_list_result(
+            row["extracted_events"],
+            field_name="extracted_events",
+        )
+        extracted_entities = _json_object_list_result(
+            row["extracted_entities"],
+            field_name="extracted_entities",
+        )
+
         context_document = PosterContextDocument(
-            vision_model=row["va_vision_model"] or row["p_vision_model"],
+            vision_model=vision_model,
             is_safe=row["is_safe"],
             rejection_reason=row["rejection_reason"],
             overall_theme=row["p_overall_theme"],
@@ -213,25 +247,55 @@ class PosterInspectorService:
             notable_clues=row["p_notable_clues"] or [],
             atmosphere_tags=row["p_atmosphere_tags"] or [],
             audience_tags=row["p_audience_tags"] or [],
-            poster_text=row["va_poster_text"] or row["p_poster_text"],
-            text_hash=row["va_text_hash"] or row["p_text_hash"],
-            context_document_text=row["va_context_document"] or row["p_context_doc"],
-            vision_result_raw=_json_or_none(row["vision_result"]),
-            extracted_events=_json_list_or_empty(row["extracted_events"]),
-            extracted_entities=_json_list_or_empty(row["extracted_entities"]),
+            poster_text=poster_text,
+            text_hash=text_hash,
+            context_document_text=context_document_text,
+            vision_result_raw=vision_result_raw.value,
+            extracted_events=extracted_events.value,
+            extracted_entities=extracted_entities.value,
+            field_sources={
+                "vision_model": vision_model_source,
+                "poster_text": poster_text_source,
+                "text_hash": text_hash_source,
+                "context_document_text": context_document_source,
+            },
+            json_shape_status={
+                "vision_result": vision_result_raw.status,
+                "extracted_events": extracted_events.status,
+                "extracted_entities": extracted_entities.status,
+            },
+            json_shape_errors={
+                "vision_result": vision_result_raw.error,
+                "extracted_events": extracted_events.error,
+                "extracted_entities": extracted_entities.error,
+            },
         )
+
+        search_blob = _json_object_result(row["search_blob"], field_name="search_blob")
+        venue_data = _json_object_result(row["venue_data"], field_name="venue_data")
+        cost_summary = _json_object_result(row["cost_summary"], field_name="cost_summary")
 
         # Build compiled output
         compiled_output = PosterCompiledOutput(
             compiled_at=row["compiled_at"],
             compiled_pulse_script=row["compiled_pulse_script"],
-            search_blob=_json_or_none(row["search_blob"]),
+            search_blob=search_blob.value,
             enrichment_providers=row["enrichment_providers"] or [],
-            venue_data=_json_or_none(row["venue_data"]),
-            cost_summary=_json_or_none(row["cost_summary"]),
+            venue_data=venue_data.value,
+            cost_summary=cost_summary.value,
             extracted_text=row["extracted_text"],
             word_count=row["word_count"],
             ocr_confidence=float(row["ocr_confidence"]) if row["ocr_confidence"] else None,
+            json_shape_status={
+                "search_blob": search_blob.status,
+                "venue_data": venue_data.status,
+                "cost_summary": cost_summary.status,
+            },
+            json_shape_errors={
+                "search_blob": search_blob.error,
+                "venue_data": venue_data.error,
+                "cost_summary": cost_summary.error,
+            },
         )
 
         return PosterDetailResponse(
@@ -255,19 +319,53 @@ def _build_image_url(file_path: str | None) -> str | None:
     return file_path
 
 
-def _json_or_none(value: Any) -> dict[str, Any] | None:
-    """Convert JSONB value to dict or None."""
+@dataclass(frozen=True)
+class _JsonParseResult:
+    value: dict[str, Any] | list[dict[str, Any]] | None
+    status: str
+    error: str
+
+
+def _select_value_with_source(
+    preferred: Any,
+    fallback: Any,
+    *,
+    preferred_source: str,
+    fallback_source: str,
+) -> tuple[Any, str]:
+    if preferred is not None:
+        return preferred, preferred_source
+    if fallback is not None:
+        return fallback, fallback_source
+    return None, "none"
+
+
+def _json_object_result(value: Any, *, field_name: str) -> _JsonParseResult:
     if value is None:
-        return None
+        return _JsonParseResult(value=None, status="missing", error="")
     if isinstance(value, dict):
-        return value
-    return None
+        return _JsonParseResult(value=value, status="decoded", error="")
+    return _JsonParseResult(
+        value=None,
+        status="invalid_shape",
+        error=f"{field_name} expected object but received {type(value).__name__}",
+    )
 
 
-def _json_list_or_empty(value: Any) -> list[dict[str, Any]]:
-    """Convert JSONB array value to list or empty list."""
+def _json_object_list_result(value: Any, *, field_name: str) -> _JsonParseResult:
     if value is None:
-        return []
-    if isinstance(value, list):
-        return value
-    return []
+        return _JsonParseResult(value=[], status="missing", error="")
+    if not isinstance(value, list):
+        return _JsonParseResult(
+            value=[],
+            status="invalid_shape",
+            error=f"{field_name} expected array but received {type(value).__name__}",
+        )
+    invalid_items = [idx for idx, item in enumerate(value) if not isinstance(item, dict)]
+    if invalid_items:
+        return _JsonParseResult(
+            value=[],
+            status="invalid_shape",
+            error=f"{field_name} expected array<object>; invalid index {invalid_items[0]}",
+        )
+    return _JsonParseResult(value=value, status="decoded", error="")

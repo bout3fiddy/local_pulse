@@ -79,10 +79,10 @@ class TestSearchTelemetryRepository:
         assert max(placeholders) == len(set(placeholders)) == 19
 
     @pytest.mark.asyncio
-    async def test_insert_telemetry_falls_back_when_event_name_missing(
+    async def test_insert_telemetry_raises_when_extended_schema_missing(
         self, repository: SearchTelemetryRepository, mock_pool: MagicMock
     ) -> None:
-        """UndefinedColumnError should trigger legacy insert without event_name."""
+        """UndefinedColumnError should fail explicitly to enforce schema cutover."""
         payload = {
             "event_name": "event_viewed",
             "route": "/",
@@ -105,19 +105,14 @@ class TestSearchTelemetryRepository:
             "event_properties": None,
         }
         conn = mock_pool.acquire.return_value.__aenter__.return_value
-        conn.execute.side_effect = [
-            asyncpg.exceptions.UndefinedColumnError(
-                'column "event_name" of relation "search_telemetry" does not exist'
-            ),
-            None,
-        ]
+        conn.execute.side_effect = asyncpg.exceptions.UndefinedColumnError(
+            'column "event_name" of relation "search_telemetry" does not exist'
+        )
 
-        await repository.insert_telemetry(payload)
+        with pytest.raises(RuntimeError, match="extended schema unavailable"):
+            await repository.insert_telemetry(payload)
 
-        assert conn.execute.call_count == 2
-        fallback_query = conn.execute.call_args_list[1][0][0]
-        assert "event_name" not in fallback_query
-        assert repository._supports_extended_schema is False
+        conn.execute.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_delete_by_anon_id_executes_delete(

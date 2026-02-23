@@ -35,6 +35,7 @@ from apps.frontend.services.serialization_service import (
     serialize_event_detail,
 )
 from apps.frontend.utils.perf_logging import log_timing, log_timing_always, start_timer
+from apps.frontend.utils.time_window import resolve_timezone_name
 from apps.shared.auth import get_optional_user
 
 logger = logging.getLogger(__name__)
@@ -92,6 +93,11 @@ class SearchEventsRequest(BaseModel):
         has_filters = bool(self.time_intent or (self.city and self.city.strip()))
         if self.timezone and not self.time_intent:
             raise ValueError("timezone is only supported when time_intent is provided")
+        if self.timezone:
+            try:
+                resolve_timezone_name(self.timezone)
+            except ValueError as exc:
+                raise ValueError(str(exc)) from exc
         if not has_query and not has_filters:
             raise ValueError(
                 f"query must be at least {SEARCH_QUERY_MIN_LENGTH} characters unless filters are provided"
@@ -466,8 +472,12 @@ async def record_product_telemetry(
     try:
         await db.record_product_telemetry(payload)
     except Exception as exc:
-        # Telemetry collection should never block user actions.
-        logger.error("Failed to record product telemetry: %s", exc, exc_info=True)
+        raise_internal_error(
+            logger=logger,
+            exc=exc,
+            log_message="Failed to record product telemetry",
+            detail="Failed to record product telemetry",
+        )
 
     return Response(status_code=204)
 

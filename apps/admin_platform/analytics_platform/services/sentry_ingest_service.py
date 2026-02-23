@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import datetime as dt
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 
@@ -19,6 +20,7 @@ from apps.shared.http_client import async_http_client, handle_http_error
 from apps.shared.settings import settings
 
 MIN_STATS_ENTRY_LENGTH = 2
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -321,6 +323,7 @@ async def fetch_issue_latest_event(issue_id: str) -> SentryIssueTrace:
 
     # Extract exceptions with stacktraces
     exceptions: list[ExceptionValue] = []
+    skipped_frames = 0
     entries = payload.get("entries") or []
     for entry in entries:
         if entry.get("type") != "exception":
@@ -335,18 +338,11 @@ async def fetch_issue_latest_event(issue_id: str) -> SentryIssueTrace:
 
             frames: list[StacktraceFrame] = []
             for frame in raw_frames:
-                frames.append(
-                    StacktraceFrame(
-                        filename=str(frame.get("filename") or frame.get("absPath") or ""),
-                        function=str(frame.get("function") or "<unknown>"),
-                        lineno=frame.get("lineNo") or frame.get("lineno"),
-                        colno=frame.get("colNo") or frame.get("colno"),
-                        context_line=frame.get("contextLine") or frame.get("context_line"),
-                        pre_context=frame.get("preContext") or frame.get("pre_context") or [],
-                        post_context=frame.get("postContext") or frame.get("post_context") or [],
-                        in_app=bool(frame.get("inApp", frame.get("in_app", True))),
-                    )
-                )
+                normalized = _normalize_stacktrace_frame(frame)
+                if normalized is None:
+                    skipped_frames += 1
+                    continue
+                frames.append(normalized)
 
             exceptions.append(ExceptionValue(type=exc_type, value=exc_msg, frames=frames))
 
@@ -358,14 +354,85 @@ async def fetch_issue_latest_event(issue_id: str) -> SentryIssueTrace:
         if key and value:
             tags[str(key)] = str(value)
 
+    event_id, event_id_source = _extract_event_id(payload)
+    if not event_id:
+        raise SentryTraceError("Sentry latest event payload missing event identifier")
+    if event_id_source == "legacy":
+        logger.warning("Sentry trace payload used legacy event id key for issue %s.", issue_id)
+    if skipped_frames:
+        logger.warning(
+            "Sentry trace parser skipped %s frame(s) for issue %s due to unsupported frame shape.",
+            skipped_frames,
+            issue_id,
+        )
+
     return SentryIssueTrace(
         issue_id=issue_id,
-        event_id=str(payload.get("eventID") or payload.get("id") or ""),
+        event_id=event_id,
         title=str(payload.get("title") or ""),
         message=payload.get("message"),
         platform=payload.get("platform"),
-        timestamp=payload.get("dateCreated") or payload.get("timestamp"),
+        timestamp=_extract_timestamp(payload),
         exceptions=exceptions,
         tags=tags,
         contexts=payload.get("contexts") or {},
     )
+
+
+def _extract_event_id(
+    payload: dict[str, Any],
+) -> tuple[str, Literal["canonical", "legacy", "missing"]]:
+    event_id = payload.get("eventID")
+    if isinstance(event_id, str) and event_id:
+        return event_id, "canonical"
+
+    legacy_event_id = payload.get("id")
+    if isinstance(legacy_event_id, str) and legacy_event_id:
+        return legacy_event_id, "legacy"
+    return "", "missing"
+
+
+def _extract_timestamp(payload: dict[str, Any]) -> str | None:
+    timestamp = payload.get("dateCreated")
+    if isinstance(timestamp, str) and timestamp:
+        return timestamp
+    legacy_timestamp = payload.get("timestamp")
+    if isinstance(legacy_timestamp, str) and legacy_timestamp:
+        return legacy_timestamp
+    return None
+
+
+def _normalize_stacktrace_frame(frame: Any) -> StacktraceFrame | None:
+    if not isinstance(frame, dict):
+        return None
+
+    if "filename" in frame or "lineno" in frame or "context_line" in frame:
+        return StacktraceFrame(
+            filename=str(frame.get("filename") or ""),
+            function=str(frame.get("function") or "<unknown>"),
+            lineno=frame.get("lineno"),
+            colno=frame.get("colno"),
+            context_line=frame.get("context_line"),
+            pre_context=_as_string_list(frame.get("pre_context")),
+            post_context=_as_string_list(frame.get("post_context")),
+            in_app=bool(frame.get("in_app", True)),
+        )
+
+    if "absPath" in frame or "lineNo" in frame or "contextLine" in frame:
+        return StacktraceFrame(
+            filename=str(frame.get("absPath") or frame.get("filename") or ""),
+            function=str(frame.get("function") or "<unknown>"),
+            lineno=frame.get("lineNo"),
+            colno=frame.get("colNo"),
+            context_line=frame.get("contextLine"),
+            pre_context=_as_string_list(frame.get("preContext")),
+            post_context=_as_string_list(frame.get("postContext")),
+            in_app=bool(frame.get("inApp", True)),
+        )
+    return None
+
+
+def _as_string_list(value: Any) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    return [str(item) for item in value]

@@ -82,7 +82,7 @@ async def test_get_current_user_profile_builds_signed_url(monkeypatch: pytest.Mo
 async def test_get_current_user_profile_handles_signed_url_failure(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    caplog.set_level("WARNING")
+    caplog.set_level("ERROR")
     profile = {"display_name": "Tester", "avatar_url": "avatars/user-1/pic.jpg"}
     monkeypatch.setattr(user_routes.db, "get_user_profile", AsyncMock(return_value=profile))
     monkeypatch.setattr(user_routes.db, "get_user_likes", AsyncMock(return_value=[]))
@@ -91,9 +91,11 @@ async def test_get_current_user_profile_handles_signed_url_failure(
     )
 
     user = {"id": "user-1", "email": "test@example.com", "user_metadata": {}}
-    result = await user_routes.get_current_user_profile(user=user)
+    with pytest.raises(HTTPException) as exc_info:
+        await user_routes.get_current_user_profile(user=user)
 
-    assert result["avatar_url"] is None
+    assert exc_info.value.status_code == 500
+    assert exc_info.value.detail == "Failed to load avatar URL"
     assert "Failed to create avatar signed URL" in caplog.text
 
 

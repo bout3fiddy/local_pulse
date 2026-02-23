@@ -25,18 +25,19 @@ class TimeWindow:
 
 
 def _resolve_tz(timezone_name: str | None) -> ZoneInfo:
-    if not timezone_name:
-        return ZoneInfo("UTC")
-    try:
-        return ZoneInfo(timezone_name)
-    except Exception:
-        # Be resilient to clients sending invalid/unknown timezone IDs.
-        return ZoneInfo("UTC")
+    resolved_name = resolve_timezone_name(timezone_name)
+    return ZoneInfo(resolved_name)
 
 
 def resolve_timezone_name(timezone_name: str | None) -> str:
-    """Return a valid IANA timezone name, falling back to UTC."""
-    return _resolve_tz(timezone_name).key
+    """Return a valid IANA timezone name."""
+    if not timezone_name:
+        return "UTC"
+
+    try:
+        return ZoneInfo(timezone_name).key
+    except Exception as exc:
+        raise ValueError(f"Invalid timezone: {timezone_name}") from exc
 
 
 def _start_of_day(d: date, tz: ZoneInfo) -> datetime:

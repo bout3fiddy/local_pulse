@@ -19,6 +19,7 @@ import sys
 from functools import lru_cache
 
 from dotenv import load_dotenv
+from google.api_core.exceptions import NotFound
 from google.cloud import secretmanager
 
 
@@ -46,6 +47,10 @@ logger = logging.getLogger(__name__)
 
 # Cache for loaded secrets to avoid repeated API calls
 _secret_cache: dict[str, str] = {}
+
+
+class SecretFetchError(RuntimeError):
+    """Raised when Secret Manager fetch fails for non-NotFound reasons."""
 
 
 def _get_secret_from_gcp(secret_name: str, project_id: str | None = None) -> str | None:
@@ -78,10 +83,12 @@ def _get_secret_from_gcp(secret_name: str, project_id: str | None = None) -> str
         logger.debug(f"Loaded secret '{secret_name}' from Secret Manager")
         return secret_value
 
-    except Exception as e:
-        # Safe fallback: caller may try env/.env and raise if required.
-        logger.warning("Secret '%s' not in Secret Manager: %s", secret_name, e)
+    except NotFound:
+        logger.info("Secret '%s' not found in Secret Manager", secret_name)
         return None
+    except Exception as e:
+        logger.error("Secret '%s' fetch failed: %s", secret_name, e, exc_info=True)
+        raise SecretFetchError(f"Failed to fetch secret '{secret_name}' from Secret Manager") from e
 
 
 def _load_dotenv_once() -> None:
@@ -138,7 +145,14 @@ def get_secret(
 
     # Detect environment and fetch accordingly
     if _is_cloud_run():
-        value = _get_secret_from_gcp(secret_name)
+        try:
+            value = _get_secret_from_gcp(secret_name)
+        except SecretFetchError as exc:
+            if required:
+                raise ValueError(
+                    f"Required secret '{secret_name}' could not be fetched from Secret Manager."
+                ) from exc
+            raise
     else:
         # Running locally - load from .env
         _load_dotenv_once()

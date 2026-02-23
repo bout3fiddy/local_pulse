@@ -76,21 +76,10 @@ async def fetch_venue_suggestions(
     """
     api_key = get_google_places_api_key(warn_if_missing=True)
     if not api_key:
-        logger.warning("Google Places API key missing; venue autocomplete disabled")
-        return []
+        logger.error("Google Places API key missing; venue autocomplete unavailable")
+        raise RuntimeError("Venue autocomplete is unavailable: Google Places API key missing")
 
     extractor = GooglePlacesAutocompleteExtractor(api_key=api_key)
-
-    try:
-        places = await extractor.autocomplete(query=query, max_results=max_results)
-    except Exception as exc:
-        # Autocomplete is best-effort; return empty suggestions on failures.
-        logger.warning(
-            "Venue autocomplete search failed for query '%s': %s",
-            query,
-            exc,
-            exc_info=True,
-        )
-        return []
+    places = await extractor.autocomplete(query=query, max_results=max_results)
 
     return build_venue_suggestions(places, "google_places")

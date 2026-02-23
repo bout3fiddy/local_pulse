@@ -34,7 +34,10 @@ class _FinOpsBackfillStub:
     async def run_daily_ingest(self, day: dt.date) -> FinOpsIngestResult:
         raise AssertionError("run_daily_ingest should not be called for smart backfill")
 
-    async def run_smart_backfill(self) -> FinOpsIngestResult:
+    async def run_smart_backfill(
+        self, *, allow_partial_refresh: bool = True
+    ) -> FinOpsIngestResult:
+        assert allow_partial_refresh is True
         return FinOpsIngestResult(
             day=dt.date(2025, 12, 17),
             gcp_cost_rows=9,

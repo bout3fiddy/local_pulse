@@ -83,7 +83,15 @@ class ResponseParser:
     Single Responsibility: Only handles response parsing, not HTTP or cost tracking.
     """
 
-    def parse(self, response_data: dict[str, Any]) -> ParsedResponse:
+    def __init__(self, *, allow_empty_content: bool = False) -> None:
+        self._allow_empty_content = allow_empty_content
+
+    def parse(
+        self,
+        response_data: dict[str, Any],
+        *,
+        allow_empty_content: bool | None = None,
+    ) -> ParsedResponse:
         """
         Parse OpenRouter API response and extract content and usage.
 
@@ -102,13 +110,19 @@ class ResponseParser:
             raise OpenRouterAPIError("No choices found in API response")
 
         content = parsed.choices[0].message.content or ""
-        if not content:
-            logger.warning("Empty content received from OpenRouter API")
+        normalized_content = content.strip()
+        allow_empty = (
+            self._allow_empty_content if allow_empty_content is None else allow_empty_content
+        )
+        if not normalized_content and not allow_empty:
+            raise OpenRouterAPIError("Empty content received from OpenRouter API")
+        if not normalized_content:
+            logger.warning("Empty content received from OpenRouter API (allow_empty_content=True)")
 
         usage = parsed.usage
 
         return ParsedResponse(
-            content=content.strip(),
+            content=normalized_content,
             input_tokens=usage.prompt_tokens,
             output_tokens=usage.completion_tokens,
             actual_cost=usage.total_cost,

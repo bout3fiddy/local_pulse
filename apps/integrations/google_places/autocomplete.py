@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+import httpx
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, ValidationError
 
 from apps.integrations.extractors.base import APIRequestError, BaseAPIExtractor
@@ -191,10 +192,12 @@ class GooglePlacesAutocompleteExtractor(BaseAPIExtractor):
             return places
         except APIRequestError:
             raise
+        except httpx.HTTPError as exc:
+            logger.error("Autocomplete HTTP request failed: %s", exc, exc_info=True)
+            raise APIRequestError("Google Places autocomplete request failed") from exc
         except Exception as exc:
-            # Autocomplete is best-effort; return no suggestions on failure.
-            logger.warning("Autocomplete request failed: %s", exc, exc_info=True)
-            return []
+            logger.error("Autocomplete request failed unexpectedly: %s", exc, exc_info=True)
+            raise APIRequestError("Google Places autocomplete failed unexpectedly") from exc
 
 
 __all__ = ["GooglePlacesAutocompleteExtractor"]

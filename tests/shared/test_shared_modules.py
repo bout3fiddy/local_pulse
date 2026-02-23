@@ -144,13 +144,16 @@ class TestGcpSecrets:
         env.pop("GOOGLE_CLOUD_PROJECT", None)
         env.pop("GCP_PROJECT_ID", None)
         with patch.dict(os.environ, env, clear=True):
-            from apps.shared.gcp_secrets import clear_secret_cache, get_secret
+            from apps.shared.gcp_secrets import (
+                SecretFetchError,
+                clear_secret_cache,
+                get_secret,
+            )
 
             clear_secret_cache()
             with patch("apps.shared.gcp_secrets._is_cloud_run", return_value=True):
-                result = get_secret(SECRET_NAME)
-
-            assert result is None
+                with pytest.raises(SecretFetchError):
+                    get_secret(SECRET_NAME)
 
     def test_get_secret_uses_cached_value(self) -> None:
         from apps.shared import gcp_secrets

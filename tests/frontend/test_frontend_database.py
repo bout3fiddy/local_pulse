@@ -477,15 +477,12 @@ async def test_search_events_weekend_only_without_query_uses_structured_filters(
 
 
 @pytest.mark.asyncio
-async def test_search_events_weekend_falls_back_to_utc_timezone(db: Database) -> None:
+async def test_search_events_weekend_raises_on_invalid_timezone(db: Database) -> None:
     event_queries = db._event_queries
     event_queries.fetch_search_rows = AsyncMock(return_value=[])
 
-    await db.search_events("amst", limit=5, time_intent="weekend", timezone="Not/A_Real_Zone")
-
-    kwargs = event_queries.fetch_search_rows.await_args.kwargs
-    assert kwargs["weekend_only"] is True
-    assert kwargs["weekend_timezone"] == "UTC"
+    with pytest.raises(ValueError, match="Invalid timezone"):
+        await db.search_events("amst", limit=5, time_intent="weekend", timezone="Not/A_Real_Zone")
 
 
 @pytest.mark.asyncio
