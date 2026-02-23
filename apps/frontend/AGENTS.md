@@ -26,6 +26,7 @@ Use this file for work in `apps/frontend`.
 - Keep `apps/frontend/src/components/ui/Input.tsx` as a compatibility facade over `apps/frontend/src/components/solidui/input.tsx`; preserve legacy label/hint/error behavior there instead of creating a second input runtime.
 - Reuse `apps/frontend/src/lib/api/session.ts` for API auth policy (`requireAccessToken` / `requireAuthHeaders` / `requireAuthHeadersFromToken` / `authHeadersFromOptionalToken` / `optionalAuthHeadersFromToken`) instead of duplicating token/header guards across API modules.
 - Keep ShareModal styling colocated in `apps/frontend/src/components/ShareModal.tsx`; do not reintroduce detached `_share-modal.css` selectors.
+- Keep ShareModal platform metadata and static copy in `apps/frontend/src/content/share/shareModalContent.ts`; keep `ShareModal.tsx` focused on interaction handlers.
 - Keep `EventExpansion` domain/state logic in `apps/frontend/src/components/EventExpansion.hooks.ts`; keep `EventExpansion.tsx` focused on view composition.
 - Keep landing/event-expansion orchestration free of no-op chunk-loader plumbing; only add `loadExpansionChunk` paths when an actual lazy boundary exists.
 - Keep landing event-list state single-sourced in `useLandingEventsData` (`apps/frontend/src/pages/Landing.tsx`) via `createResource`; do not reintroduce parallel `createStore` mirrors for the same payload.

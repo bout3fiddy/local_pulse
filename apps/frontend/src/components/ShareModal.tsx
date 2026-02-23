@@ -1,5 +1,11 @@
 import { createSignal, createMemo, For, Show } from 'solid-js';
 import { BaseModal } from '@/components/ui';
+import {
+  SHARE_MODAL_COPY,
+  SHARE_MODAL_OPTIONS,
+  type ShareModalOptionContent,
+  type ShareModalOptionId,
+} from '@/content/share/shareModalContent';
 import type { EventSummary } from '@/types/event';
 import { buildEventShareUrl } from '@/utils/event';
 import { copyWithToast } from '@/lib/clipboard/copyWithToast';
@@ -12,10 +18,7 @@ interface ShareModalProps {
   event: EventSummary;
 }
 
-interface ShareOption {
-  id: string;
-  label: string;
-  icon: string;
+interface ShareOption extends ShareModalOptionContent {
   action: (url: string, title: string) => void;
 }
 
@@ -44,8 +47,8 @@ function ShareModal(props: ShareModalProps) {
   const handleCopyLink = async () => {
     const copied = await copyWithToast({
       value: shareUrl(),
-      successMessage: 'Link copied to clipboard',
-      errorMessage: 'Failed to copy link',
+      successMessage: SHARE_MODAL_COPY.copyLinkSuccessMessage,
+      errorMessage: SHARE_MODAL_COPY.copyLinkErrorMessage,
       onSuccess: showSuccess,
       onError: showError,
     });
@@ -57,94 +60,54 @@ function ShareModal(props: ShareModalProps) {
     }
   };
 
-  const copyAndNotify = async (url: string, platform: string) => {
+  const copyAndNotify = async (url: string, platformLabel: string) => {
     await copyWithToast({
       value: url,
-      successMessage: `Link copied! Paste it in ${platform}`,
-      errorMessage: 'Failed to copy link',
+      successMessage: `${SHARE_MODAL_COPY.copyPlatformSuccessPrefix}${platformLabel}`,
+      errorMessage: SHARE_MODAL_COPY.copyLinkErrorMessage,
       onSuccess: showSuccess,
       onError: showError,
     });
   };
 
-  const shareOptions: ShareOption[] = [
-    {
-      id: 'whatsapp',
-      label: 'WhatsApp',
-      icon: '/icons/social/whatsapp.svg',
-      action: (url, title) => {
-        openExternal(`https://wa.me/?text=${encodeURIComponent(`${title}\n${url}`)}`);
-      },
-    },
-    {
-      id: 'telegram',
-      label: 'Telegram',
-      icon: '/icons/social/telegram.svg',
-      action: (url, title) => {
-        openExternal(
-          `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(title)}`
-        );
-      },
-    },
-    {
-      id: 'twitter',
-      label: 'X',
-      icon: '/icons/social/x-twitter.svg',
-      action: (url, title) => {
-        openExternal(
-          `https://twitter.com/intent/tweet?text=${encodeURIComponent(title)}&url=${encodeURIComponent(url)}`
-        );
-      },
-    },
-    {
-      id: 'facebook',
-      label: 'Facebook',
-      icon: '/icons/social/facebook.svg',
-      action: (url) => {
-        openExternal(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`);
-      },
-    },
-    {
-      id: 'instagram',
-      label: 'Instagram',
-      icon: '/icons/social/instagram.svg',
-      action: (url) => {
-        void copyAndNotify(url, 'Instagram');
-      },
-    },
-    {
-      id: 'tiktok',
-      label: 'TikTok',
-      icon: '/icons/social/tiktok.svg',
-      action: (url) => {
-        void copyAndNotify(url, 'TikTok');
-      },
-    },
-    {
-      id: 'snapchat',
-      label: 'Snapchat',
-      icon: '/icons/social/snapchat.svg',
-      action: (url) => {
-        void copyAndNotify(url, 'Snapchat');
-      },
-    },
-    {
-      id: 'wechat',
-      label: 'WeChat',
-      icon: '/icons/social/wechat.svg',
-      action: (url) => {
-        void copyAndNotify(url, 'WeChat');
-      },
-    },
-    {
-      id: 'email',
-      label: 'Email',
-      icon: '/icons/social/email.svg',
-      action: (url, title) => {
+  const buildExternalShareUrl = (
+    optionId: ShareModalOptionId,
+    url: string,
+    title: string
+  ): string | null => {
+    switch (optionId) {
+      case 'whatsapp':
+        return `https://wa.me/?text=${encodeURIComponent(`${title}\n${url}`)}`;
+      case 'telegram':
+        return `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(title)}`;
+      case 'twitter':
+        return `https://twitter.com/intent/tweet?text=${encodeURIComponent(title)}&url=${encodeURIComponent(url)}`;
+      case 'facebook':
+        return `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`;
+      default:
+        return null;
+    }
+  };
+
+  const shareOptions: ShareOption[] = SHARE_MODAL_OPTIONS.map((option) => ({
+    ...option,
+    action: (url, title) => {
+      if (option.id === 'instagram' || option.id === 'tiktok' || option.id === 'snapchat' || option.id === 'wechat') {
+        void copyAndNotify(url, option.label);
+        return;
+      }
+
+      if (option.id === 'email') {
         window.location.href = `mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(url)}`;
-      },
+        return;
+      }
+
+      const shareTarget = buildExternalShareUrl(option.id, url, title);
+      if (shareTarget) {
+        openExternal(shareTarget);
+      }
     },
-  ];
+  }));
 
   const handleShare = (option: ShareOption) => {
     void submitShareClickedTelemetry(props.event.poster_id, option.id);
@@ -155,7 +118,7 @@ function ShareModal(props: ShareModalProps) {
     <BaseModal
       open={props.open}
       onOpenChange={props.onOpenChange}
-      title="Share Event"
+      title={SHARE_MODAL_COPY.title}
       size="md"
       mobileSheet
     >
@@ -189,8 +152,8 @@ function ShareModal(props: ShareModalProps) {
         >
           <LinkIcon />
           <span class="font-mono text-sm font-medium">
-            <Show when={copied()} fallback="Copy Link">
-              Copied!
+            <Show when={copied()} fallback={SHARE_MODAL_COPY.copyLinkLabel}>
+              {SHARE_MODAL_COPY.copiedLabel}
             </Show>
           </span>
         </button>
