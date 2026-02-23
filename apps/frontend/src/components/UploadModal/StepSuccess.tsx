@@ -1,4 +1,5 @@
 import type { StepProps } from './types';
+import { UPLOAD_SUCCESS_COPY } from '@/content/upload/successContent';
 import { Button } from '@/components/ui';
 
 interface StepSuccessProps extends StepProps {
@@ -6,7 +7,6 @@ interface StepSuccessProps extends StepProps {
 }
 
 function StepSuccess(props: StepSuccessProps) {
-
   return (
     <div class="p-6">
       <div class="flex flex-col items-center justify-center py-8 text-center">
@@ -16,29 +16,26 @@ function StepSuccess(props: StepSuccessProps) {
           </svg>
         </div>
 
-        <p class="font-mono text-lg font-bold text-accent-green mb-2">
-          Poster Uploaded!
-        </p>
+        <p class="font-mono text-lg font-bold text-accent-green mb-2">{UPLOAD_SUCCESS_COPY.title}</p>
 
         <p class="font-mono text-sm text-fg-secondary mb-6 max-w-xs">
-          Your poster is being processed. Event details will be extracted automatically.
+          {UPLOAD_SUCCESS_COPY.description}
         </p>
 
         <div class="flex gap-3">
           <Button variant="ghost" onClick={props.onClose}>
-            Close
+            {UPLOAD_SUCCESS_COPY.closeButton}
           </Button>
 
           {props.state.posterId && (
             <Button variant="primary" onClick={props.onViewPoster}>
-              View Poster
+              {UPLOAD_SUCCESS_COPY.viewPosterButton}
             </Button>
           )}
         </div>
 
         <p class="font-mono text-2xs text-fg-tertiary mt-6 max-w-sm">
-          Local Pulse is free and treats all events equally — no promoted listings,
-          no pay-for-visibility. Your event gets the same chance as everyone else's.
+          {UPLOAD_SUCCESS_COPY.valueStatement}
         </p>
       </div>
     </div>
