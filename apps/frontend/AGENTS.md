@@ -28,6 +28,7 @@ Use this file for work in `apps/frontend`.
 - Keep ShareModal styling colocated in `apps/frontend/src/components/ShareModal.tsx`; do not reintroduce detached `_share-modal.css` selectors.
 - Keep `EventExpansion` domain/state logic in `apps/frontend/src/components/EventExpansion.hooks.ts`; keep `EventExpansion.tsx` focused on view composition.
 - Keep landing/event-expansion orchestration free of no-op chunk-loader plumbing; only add `loadExpansionChunk` paths when an actual lazy boundary exists.
+- Keep landing event-list state single-sourced in `useLandingEventsData` (`apps/frontend/src/pages/Landing.tsx`) via `createResource`; do not reintroduce parallel `createStore` mirrors for the same payload.
 - Keep landing-page test fixtures/render setup in `apps/frontend/src/test-utils/landing.ts` to avoid duplicate test builders.
 - Keep `useCityInput` focused on city-state mutations; keep keyboard/DOM event handlers in consuming view components.
 - Keep onboarding avatar modal/picker view pieces in `apps/frontend/src/components/onboarding/*` and keep `OnboardingModal.tsx` orchestration-focused.

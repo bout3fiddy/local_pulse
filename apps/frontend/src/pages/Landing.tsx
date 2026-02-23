@@ -1,6 +1,5 @@
 import { batch, createResource, Show, createMemo, onMount, onCleanup, createEffect, createSignal } from 'solid-js';
 import type { Accessor } from 'solid-js';
-import { createStore, reconcile } from 'solid-js/store';
 import { fetchEvents } from '@/lib/api';
 import type { EventSummary, EventsResponse } from '@/types/event';
 import { PAST_EVENTS_TAB, type FilterTab, type EventTypeTab } from '@/components/EventFilterTabs';
@@ -50,6 +49,7 @@ const FEATURED_EVENTS_COUNT = 10;
 const MAX_EVENT_TYPE_TABS = 4;
 const CITY_CONTEXT_CHIP_LIMIT = 8;
 const EVENT_HISTORY_STATE_KEY = 'lpEvent';
+const EMPTY_EVENTS: EventsResponse['events'] = [];
 
 function buildEventTypeTabs(events: EventsResponse['events'], limit: number): EventTypeTab[] {
   const counts = new Map<string, number>();
@@ -89,10 +89,6 @@ function buildCityNavigationHistoryState(state: unknown): Record<string, unknown
   return nextState;
 }
 
-function createEmptyEventsResponse(): EventsResponse {
-  return { events: [], count: 0, has_more: false };
-}
-
 function useLandingEventsData(isBrowser: boolean): {
   events: Accessor<EventsResponse['events']>;
   isLoading: Accessor<boolean>;
@@ -110,18 +106,6 @@ function useLandingEventsData(isBrowser: boolean): {
     }
   );
 
-  const [eventsStore, setEventsStore] = createStore<EventsResponse>(
-    cachedEvents ?? createEmptyEventsResponse()
-  );
-
-  createEffect(() => {
-    const data = eventsData();
-    if (!data) return;
-    setEventsStore('events', reconcile(data.events, { key: 'poster_id' }));
-    setEventsStore('count', data.count);
-    setEventsStore('has_more', data.has_more);
-  });
-
   createEffect(() => {
     const data = eventsData();
     if (!eventsData.loading && data) {
@@ -130,7 +114,7 @@ function useLandingEventsData(isBrowser: boolean): {
   });
 
   return {
-    events: createMemo(() => eventsStore.events),
+    events: createMemo(() => eventsData()?.events ?? EMPTY_EVENTS),
     isLoading: createMemo(() => eventsData.loading),
     error: createMemo(() => eventsData.error),
     refetch: () => {
