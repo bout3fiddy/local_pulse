@@ -16,6 +16,7 @@ Use this file for work in `apps/frontend`.
 - Keep the global stylesheet entrypoint at `apps/frontend/src/styles/index.css`; do not reintroduce root-level `apps/frontend/src/styles.css`.
 - Keep SolidUI bridge tokens and MCP flat-page utility rules in `apps/frontend/src/styles/index.css`; do not reintroduce `apps/frontend/src/styles-solidui.css`.
 - Keep cross-app shared component/view CSS in `apps/design-system/styles/*` and import shared files from that location in both `frontend` and `admin_platform`.
+- Do not reintroduce app-local copies for shared styles (`_auth`, `_autocomplete`, `_profile-menu`, `_consent-modal`, `_consent-banner`); keep those canonical in `apps/design-system/styles/components/`.
 - Keep modal-shell/search-modal primitives canonical in `apps/design-system/styles/components/_modal-shell.css` and `apps/design-system/styles/components/_search-modal.css`; do not reintroduce app-local `_modal-shell.css`/`_search-modal.css` copies.
 - Keep toast renderer mounting app-level via `apps/frontend/src/components/ui/AppToaster.tsx` in `apps/frontend/src/components/layout/Layout.tsx`; avoid page-local `<Toaster>` mounts.
 - Keep the canonical toast dispatch path in `apps/frontend/src/lib/toast/runtime.ts`; treat `apps/frontend/src/stores/toast.ts` as compatibility-only and do not reintroduce `ToastContainer.tsx` or parallel toast runtimes.
