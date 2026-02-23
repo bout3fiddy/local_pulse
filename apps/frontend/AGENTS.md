@@ -28,6 +28,7 @@ Use this file for work in `apps/frontend`.
 - Keep landing/event-expansion orchestration free of no-op chunk-loader plumbing; only add `loadExpansionChunk` paths when an actual lazy boundary exists.
 - Keep landing-page test fixtures/render setup in `apps/frontend/src/test-utils/landing.ts` to avoid duplicate test builders.
 - Keep `useCityInput` focused on city-state mutations; keep keyboard/DOM event handlers in consuming view components.
+- Keep onboarding avatar modal/picker view pieces in `apps/frontend/src/components/onboarding/*` and keep `OnboardingModal.tsx` orchestration-focused.
 - Keep legal long-form static copy in `apps/frontend/src/content/legal/*`; keep `src/pages/Privacy.tsx` and `src/pages/Terms.tsx` as thin route wrappers.
 - Keep MCP documentation copy/tables/snippet catalogs in `apps/frontend/src/content/mcp/referenceContent.ts`; keep `src/pages/MCPConnect.tsx` focused on route orchestration and interactions.
 - Centralize shared modal/filter-chip/search-control CSS primitives and token usage in design-system styles; avoid component-specific duplication/hardcoded brand/focus values when touching related styles.
