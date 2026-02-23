@@ -362,10 +362,17 @@ describe('EventExpansion', () => {
   });
 
   it('hides action-row scrollbar chrome while preserving horizontal scroll', () => {
-    const css = readFileSync(`${process.cwd()}/src/styles/index.css`, 'utf8');
+    const entryCss = readFileSync(`${process.cwd()}/src/styles/index.css`, 'utf8');
+    const expansionCss = readFileSync(
+      `${process.cwd()}/src/styles/design-system/components/_event-expansion.css`,
+      'utf8'
+    );
 
-    expect(css).toMatch(/\.event-expansion-actions\s*{[\s\S]*scrollbar-width:\s*none;/);
-    expect(css).toMatch(/\.event-expansion-actions::-webkit-scrollbar\s*{[\s\S]*display:\s*none;/);
+    expect(entryCss).toMatch(/@import\s+['"].\/design-system\/components\/_event-expansion\.css['"];/);
+    expect(expansionCss).toMatch(/\.event-expansion-actions\s*{[\s\S]*scrollbar-width:\s*none;/);
+    expect(expansionCss).toMatch(
+      /\.event-expansion-actions::-webkit-scrollbar\s*{[\s\S]*display:\s*none;/
+    );
   });
 
   it('auto-opens editor for draft events once can-edit resolves', async () => {
