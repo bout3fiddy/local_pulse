@@ -169,8 +169,13 @@ SERVICES=(
     "${MCP_SERVICE}|MCP|${CYAN}"
 )
 
+declare -A streamed_services=()
 for entry in "${SERVICES[@]}"; do
     IFS='|' read -r service prefix color <<< "$entry"
+    if [ -n "${streamed_services[$service]:-}" ]; then
+        continue
+    fi
+    streamed_services["$service"]=1
     stream_service_logs "$service" "$prefix" "$color"
 done
 

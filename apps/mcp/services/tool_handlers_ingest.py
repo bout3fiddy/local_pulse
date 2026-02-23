@@ -14,6 +14,7 @@ from apps.mcp.services.tool_handlers import (
     RUN_STATUS_FAILED,
     RUN_STATUS_PROCESSING,
     _build_apply_fix_suggestions,
+    _build_dedupe_venue_city_hint,
     _build_directives_warnings,
     _build_ingest_response,
     _build_ingestion_upload_inputs,
@@ -427,9 +428,9 @@ async def ingest_apply_draft_handler(
     dedupe_hints = _extract_stage0_dedupe_hints(
         stage0_validation.get("normalized_vision_result", {}),
     )
-    dedupe_venue_city = _coalesce_non_empty(
-        dedupe_hints.get("venue_city"),
-        location_hint,
+    dedupe_venue_city = _build_dedupe_venue_city_hint(
+        stage0_venue_city=dedupe_hints.get("venue_city"),
+        location_hint=location_hint,
     )
 
     try:

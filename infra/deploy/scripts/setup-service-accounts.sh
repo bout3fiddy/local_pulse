@@ -44,7 +44,7 @@ grant_role() {
 echo "Creating service accounts..."
 create_service_account "frontend-sa" "Frontend Service"
 create_service_account "admin-analytics-sa" "Admin Analytics Service"
-create_service_account "ingestion-sa" "Ingestion API Service"
+create_service_account "ingestion-sa" "Ingestion API Service (legacy compatibility)"
 create_service_account "enrichment-sa" "Enrichment Worker Service"
 
 echo ""
@@ -52,7 +52,9 @@ echo "Granting minimal permissions..."
 
 FRONTEND_EMAIL="frontend-sa@${PROJECT_ID}.iam.gserviceaccount.com"
 grant_role "$FRONTEND_EMAIL" "roles/secretmanager.secretAccessor"
-echo "✓ frontend-sa: Secret Manager access"
+grant_role "$FRONTEND_EMAIL" "roles/storage.objectCreator"
+grant_role "$FRONTEND_EMAIL" "roles/pubsub.publisher"
+echo "✓ frontend-sa: Secret Manager, Storage write, Pub/Sub publish access"
 
 ADMIN_ANALYTICS_EMAIL="admin-analytics-sa@${PROJECT_ID}.iam.gserviceaccount.com"
 grant_role "$ADMIN_ANALYTICS_EMAIL" "roles/secretmanager.secretAccessor"
@@ -60,9 +62,7 @@ echo "✓ admin-analytics-sa: Secret Manager access"
 
 INGESTION_EMAIL="ingestion-sa@${PROJECT_ID}.iam.gserviceaccount.com"
 grant_role "$INGESTION_EMAIL" "roles/secretmanager.secretAccessor"
-grant_role "$INGESTION_EMAIL" "roles/storage.objectCreator"
-grant_role "$INGESTION_EMAIL" "roles/pubsub.publisher"
-echo "✓ ingestion-sa: Secret Manager, Storage, Pub/Sub access"
+echo "✓ ingestion-sa: Secret Manager access (legacy compatibility)"
 
 ENRICHMENT_EMAIL="enrichment-sa@${PROJECT_ID}.iam.gserviceaccount.com"
 grant_role "$ENRICHMENT_EMAIL" "roles/secretmanager.secretAccessor"
@@ -73,11 +73,18 @@ echo ""
 echo "Setting up service-to-service IAM bindings..."
 
 gcloud run services add-iam-policy-binding "${ENRICHMENT_SERVICE}" \
-    --member="serviceAccount:${INGESTION_EMAIL}" \
+    --member="serviceAccount:${FRONTEND_EMAIL}" \
     --role="roles/run.invoker" \
     --region="${REGION}" \
     --project="${PROJECT_ID}" \
     --quiet 2>/dev/null || echo "Note: enrichment-worker may not exist yet"
+
+gcloud run services add-iam-policy-binding "${ENRICHMENT_SERVICE}" \
+    --member="serviceAccount:${INGESTION_EMAIL}" \
+    --role="roles/run.invoker" \
+    --region="${REGION}" \
+    --project="${PROJECT_ID}" \
+    --quiet 2>/dev/null || true
 
 echo ""
 echo "✅ Service accounts configured!"
@@ -91,5 +98,4 @@ echo ""
 echo "Now redeploy services to use the new service accounts:"
 echo "  ./infra/deploy/scripts/frontend.sh"
 echo "  ./infra/deploy/scripts/admin_analytics.sh"
-echo "  ./infra/deploy/scripts/ingestion.sh"
 echo "  ./infra/deploy/scripts/enrichment.sh"

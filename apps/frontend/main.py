@@ -43,6 +43,7 @@ from apps.frontend.config import get_settings
 from apps.frontend.database import db
 from apps.shared.db_utils import mask_database_url
 from apps.shared.fastapi_app import configure_logging
+from apps.shared.route_prefix import normalize_route_prefix
 from apps.shared.sentry_config import init_sentry
 
 
@@ -169,16 +170,6 @@ app.include_router(seo_data_routes.router)
 app.include_router(seo_routes.router)
 
 
-def _normalize_prefix(prefix: str) -> str | None:
-    """Normalize a route prefix, returning None for empty or root-only values."""
-    cleaned = prefix.strip()
-    if not cleaned or cleaned == "/":
-        return None
-    if not cleaned.startswith("/"):
-        cleaned = f"/{cleaned}"
-    return cleaned.rstrip("/")
-
-
 _ingestion_startup: Callable[[object | None], Awaitable[None]] | None = None
 _ingestion_shutdown: Callable[[], Awaitable[None]] | None = None
 
@@ -189,7 +180,7 @@ if UNIFIED_PUBLIC_RUNTIME:
 
     app.include_router(ingestion_router, prefix="/api/v1")
 
-    ingestion_prefix = _normalize_prefix(settings.ingestion_path_prefix)
+    ingestion_prefix = normalize_route_prefix(settings.ingestion_path_prefix)
     if ingestion_prefix:
         app.include_router(ingestion_router, prefix=f"{ingestion_prefix}/api/v1")
 

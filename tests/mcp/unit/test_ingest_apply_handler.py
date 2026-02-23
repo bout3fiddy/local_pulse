@@ -18,6 +18,7 @@ from apps.mcp.tools.schemas import (
     IngestValidateApplyRequestArgs,
     IngestValidateVisionResultArgs,
 )
+from apps.shared.constants import MAX_VENUE_NAME_LENGTH
 
 TEST_SUPABASE_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
 os.environ.setdefault("SUPABASE_DATABASE_URL", TEST_SUPABASE_DATABASE_URL)
@@ -56,7 +57,7 @@ def _base_run_row() -> dict[str, object]:
     }
 
 
-def _draft_row() -> dict[str, object]:
+def _draft_row(*, location_hint: str = "Utrecht, Netherlands") -> dict[str, object]:
     now = datetime.now(timezone.utc)
     return {
         "id": UUID(DRAFT_ID),
@@ -64,7 +65,7 @@ def _draft_row() -> dict[str, object]:
         "image_storage_path": None,
         "urls": [],
         "ticket_url": None,
-        "location_hint": "Utrecht, Netherlands",
+        "location_hint": location_hint,
         "extra_context": None,
         "status": "uploading",
         "error_message": None,
@@ -519,6 +520,90 @@ async def test_ingest_apply_drops_non_iso_stage0_datetime_hint(
 
     assert result["status"] == "processing"
     assert captured_upload["event_datetime"] is None
+
+
+@pytest.mark.asyncio
+async def test_ingest_apply_truncates_location_hint_fallback_for_venue_city(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run_row = _base_run_row()
+    long_location_hint = "U" * (MAX_VENUE_NAME_LENGTH + 27)
+    draft_row = _draft_row(location_hint=long_location_hint)
+    captured_upload: dict[str, object] = {}
+    conn = _ConnWithTransaction()
+
+    async def fake_invoke_ingestion_upload(**kwargs: object) -> dict[str, object]:
+        captured_upload.update(kwargs)
+        return {
+            "success": True,
+            "accepted": True,
+            "poster_id": "11111111-1111-1111-1111-111111111111",
+            "event_url": "https://localpulse.test/event/11111111-1111-1111-1111-111111111111/",
+            "is_duplicate": False,
+            "message": "Poster uploaded successfully",
+        }
+
+    monkeypatch.setattr(tool_handlers, "_fetch_ingest_run_by_idempotency", AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        tool_handlers,
+        "_fetch_draft_for_owner",
+        AsyncMock(side_effect=[draft_row, draft_row]),
+    )
+    monkeypatch.setattr(tool_handlers, "_create_ingest_run", AsyncMock(return_value=run_row))
+    monkeypatch.setattr(tool_handlers, "_update_ingest_run", _make_run_update_stub(run_row))
+    monkeypatch.setattr(tool_handlers, "_save_draft_processing_state", AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        tool_handlers,
+        "_fetch_draft_media_rows",
+        AsyncMock(
+            return_value=[
+                {
+                    "media_type": "image",
+                    "storage_path": "owner/poster.jpg",
+                    "preview_path": None,
+                    "sort_order": 0,
+                    "is_primary": True,
+                }
+            ]
+        ),
+    )
+    monkeypatch.setattr(
+        tool_handlers,
+        "_download_draft_media_bytes",
+        AsyncMock(return_value=b"poster-bytes"),
+    )
+    monkeypatch.setattr(
+        tool_handlers,
+        "_invoke_ingestion_upload",
+        AsyncMock(side_effect=fake_invoke_ingestion_upload),
+    )
+    monkeypatch.setattr(
+        tool_handlers,
+        "_sync_processing_run_from_poster_state",
+        AsyncMock(side_effect=lambda **kwargs: kwargs["run_row"]),
+    )
+    monkeypatch.setattr(
+        tool_handlers,
+        "_compute_draft_publishability",
+        AsyncMock(return_value={"publish_ready": True}),
+    )
+    monkeypatch.setattr(tool_handlers.frontend_db, "pool", _FakePool(conn))
+
+    stage0_payload = _stage0_payload()
+    stage0_payload["research_payload"]["selection"]["location_hint"] = long_location_hint
+    stage0_payload["research_payload"]["ingestion_metadata"]["location_hint"] = long_location_hint
+
+    args = IngestApplyDraftArgs(
+        draft_id=DRAFT_ID,
+        stage0_payload=stage0_payload,
+        directives_version="2026-02-19.1",
+        prompt_receipts=_prompt_receipts(),
+    )
+    result = await tool_handlers.ingest_apply_draft_handler(args, _build_context())
+
+    assert result["status"] == "processing"
+    assert captured_upload["venue_city"] == long_location_hint[:MAX_VENUE_NAME_LENGTH]
+    assert len(str(captured_upload["venue_city"])) == MAX_VENUE_NAME_LENGTH
 
 
 @pytest.mark.asyncio

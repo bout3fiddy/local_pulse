@@ -56,6 +56,7 @@ from apps.mcp.tools.schemas import (
 from apps.shared.constants import (
     DRAFT_STATUS_READY,
     DRAFTS_PAGE_LIMIT,
+    MAX_VENUE_NAME_LENGTH,
     POSTER_STATUS_COMPILED,
     POSTER_STATUS_ENRICHED,
     POSTER_STATUS_REJECTED,
@@ -225,6 +226,29 @@ def _coalesce_non_empty(*values: str | None) -> str | None:
             if stripped:
                 return stripped
     return None
+
+
+def _build_dedupe_venue_city_hint(
+    *,
+    stage0_venue_city: str | None,
+    location_hint: str | None,
+) -> str | None:
+    """Build a venue city hint that remains valid for UploadRequest constraints."""
+    venue_city = _coalesce_non_empty(stage0_venue_city, location_hint)
+    if venue_city is None:
+        return None
+    if len(venue_city) <= MAX_VENUE_NAME_LENGTH:
+        return venue_city
+
+    logger.info(
+        "Truncating dedupe venue_city hint to UploadRequest max length",
+        extra={
+            "original_length": len(venue_city),
+            "max_length": MAX_VENUE_NAME_LENGTH,
+        },
+    )
+    truncated = venue_city[:MAX_VENUE_NAME_LENGTH].rstrip()
+    return truncated or None
 
 
 def _primary_blocking_reason(blockers: list[str]) -> str | None:
@@ -2784,9 +2808,9 @@ async def ingest_apply_draft_handler(
     dedupe_hints = _extract_stage0_dedupe_hints(
         stage0_validation.get("normalized_vision_result", {}),
     )
-    dedupe_venue_city = _coalesce_non_empty(
-        dedupe_hints.get("venue_city"),
-        location_hint,
+    dedupe_venue_city = _build_dedupe_venue_city_hint(
+        stage0_venue_city=dedupe_hints.get("venue_city"),
+        location_hint=location_hint,
     )
 
     try:
