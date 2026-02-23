@@ -128,7 +128,9 @@ vi.mock('./landing/LandingEventsSection', () => ({
   default: (props: {
     events: EventSummary[];
     onTabChange?: (tab: string) => void;
-    onSearchTimeIntentChange?: (intent: 'today' | 'weekend' | null) => void;
+    search?: {
+      onTimeIntentChange?: (intent: 'today' | 'weekend' | null) => void;
+    };
   }) => (
     <section>
       <button
@@ -148,7 +150,7 @@ vi.mock('./landing/LandingEventsSection', () => ({
       <button
         type="button"
         data-testid="show-weekend-events"
-        onClick={() => props.onSearchTimeIntentChange?.('weekend')}
+        onClick={() => props.search?.onTimeIntentChange?.('weekend')}
       >
         Show weekend events
       </button>

@@ -465,6 +465,26 @@ function Landing() {
   const visibleSearchCount = createMemo(() =>
     search.searchActive() ? visibleEvents().length : 0
   );
+  const landingEventsSearchModel = createMemo(() => ({
+    active: search.searchActive(),
+    view: searchView(),
+    loading: search.searchLoading(),
+    animating: search.searchAnimating(),
+    query: trimmedQuery(),
+    inputValue: search.searchQuery(),
+    submitDisabled: !search.searchReady(),
+    count: visibleSearchCount(),
+    errorMessage: searchErrorMessage(),
+    emptyMessage: search.searchActive() ? SEARCH_EMPTY_MESSAGE : undefined,
+    onInput: search.handleSearchInput,
+    onSubmit: search.handleSearchSubmit,
+    onClear: search.handleSearchClear,
+    timeIntent: search.searchTimeIntent(),
+    onTimeIntentChange: handleSearchTimeIntentTabChange,
+    city: search.searchCity(),
+    cityOptions: search.searchCityOptions(),
+    onCityChange: search.handleSearchCityChange,
+  }));
   const showHero = createMemo(() => !searchView());
 
   return (
@@ -530,25 +550,8 @@ function Landing() {
           events={visibleEvents()}
           gridLoading={gridLoading()}
           baselineErrorMessage={baselineErrorMessage()}
-          searchErrorMessage={searchErrorMessage()}
           showEmptyState={showEmptyState()}
-          searchActive={search.searchActive()}
-          searchView={searchView()}
-          searchLoading={search.searchLoading()}
-          searchAnimating={search.searchAnimating()}
-          searchQuery={trimmedQuery()}
-          searchInputValue={search.searchQuery()}
-          searchSubmitDisabled={!search.searchReady()}
-          onSearchInput={search.handleSearchInput}
-          onSearchSubmit={search.handleSearchSubmit}
-          searchCount={visibleSearchCount()}
-          onClearSearch={search.handleSearchClear}
-          searchTimeIntent={search.searchTimeIntent()}
-          onSearchTimeIntentChange={handleSearchTimeIntentTabChange}
-          searchCity={search.searchCity()}
-          searchCityOptions={search.searchCityOptions()}
-          onSearchCityChange={search.handleSearchCityChange}
-          emptyMessage={search.searchActive() ? SEARCH_EMPTY_MESSAGE : undefined}
+          search={landingEventsSearchModel()}
           skeletonCount={GRID_SKELETON_COUNT}
           onEventClick={handleTrackedEventClick}
           // Poster grid/card clicks stage from the clicked card element.
