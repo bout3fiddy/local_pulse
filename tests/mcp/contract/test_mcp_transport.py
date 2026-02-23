@@ -28,7 +28,6 @@ def test_tools_list_includes_v1_tools(mcp_client: TestClient) -> None:
     names = {tool["name"] for tool in tools}
     assert "lp.search.events" in names
     assert "lp.ingest.get_directives" in names
-    assert "lp.ingest.generate_embedding" in names
     assert "lp.ingest.validate_vision_result" in names
     assert "lp.ingest.validate_apply_request" in names
     assert "lp.drafts.save" in names

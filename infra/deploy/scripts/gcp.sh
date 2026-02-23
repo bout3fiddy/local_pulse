@@ -13,10 +13,9 @@ Options:
   --admin-analytics Deploy admin analytics service
   --ingestion       Deploy ingestion service
   --enrichment      Deploy enrichment service
-  --model-service   Deploy model service
   --mcp-service     Deploy MCP service
   --base            Build and push shared base image
-  --all             Deploy all services (frontend, admin-analytics, ingestion, enrichment, model, mcp)
+  --all             Deploy all services (frontend, admin-analytics, ingestion, enrichment, mcp)
   -h, --help        Show this help message
 EOM
 }
@@ -25,7 +24,6 @@ DO_FRONTEND=false
 DO_ADMIN_ANALYTICS=false
 DO_INGESTION=false
 DO_ENRICHMENT=false
-DO_MODEL=false
 DO_MCP=false
 DO_BASE=false
 
@@ -43,9 +41,6 @@ while [ $# -gt 0 ]; do
         --enrichment)
             DO_ENRICHMENT=true
             ;;
-        --model-service)
-            DO_MODEL=true
-            ;;
         --mcp-service)
             DO_MCP=true
             ;;
@@ -57,7 +52,6 @@ while [ $# -gt 0 ]; do
             DO_ADMIN_ANALYTICS=true
             DO_INGESTION=true
             DO_ENRICHMENT=true
-            DO_MODEL=true
             DO_MCP=true
             ;;
         -h|--help)
@@ -73,7 +67,7 @@ while [ $# -gt 0 ]; do
     shift
 done
 
-if ! $DO_FRONTEND && ! $DO_ADMIN_ANALYTICS && ! $DO_INGESTION && ! $DO_ENRICHMENT && ! $DO_MODEL && ! $DO_MCP && ! $DO_BASE; then
+if ! $DO_FRONTEND && ! $DO_ADMIN_ANALYTICS && ! $DO_INGESTION && ! $DO_ENRICHMENT && ! $DO_MCP && ! $DO_BASE; then
     usage
     exit 1
 fi
@@ -90,9 +84,6 @@ if $DO_INGESTION; then
 fi
 if $DO_ENRICHMENT; then
     preflight_args+=("--enrichment")
-fi
-if $DO_MODEL; then
-    preflight_args+=("--model-service")
 fi
 if $DO_MCP; then
     preflight_args+=("--mcp-service")
@@ -146,7 +137,6 @@ run_parallel() {
 if [ "${DEPLOY_PARALLEL}" = "1" ]; then
     args=()
     if $DO_BASE; then args+=("base" "${SCRIPT_DIR}/base.sh"); fi
-    if $DO_MODEL; then args+=("model" "${SCRIPT_DIR}/model_service.sh"); fi
     if $DO_ENRICHMENT; then args+=("enrichment" "${SCRIPT_DIR}/enrichment.sh"); fi
     if $DO_INGESTION; then args+=("ingestion" "${SCRIPT_DIR}/ingestion.sh"); fi
     if $DO_MCP; then args+=("mcp" "${SCRIPT_DIR}/mcp.sh"); fi
@@ -157,9 +147,6 @@ if [ "${DEPLOY_PARALLEL}" = "1" ]; then
 else
     if $DO_BASE; then
         "${SCRIPT_DIR}/base.sh"
-    fi
-    if $DO_MODEL; then
-        "${SCRIPT_DIR}/model_service.sh"
     fi
     if $DO_ENRICHMENT; then
         "${SCRIPT_DIR}/enrichment.sh"

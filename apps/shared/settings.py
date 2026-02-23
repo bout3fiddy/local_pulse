@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import os
 import sys
-import tempfile
 from typing import Literal
 
 from pydantic import AliasChoices, Field, computed_field
@@ -92,12 +91,10 @@ DEFAULT_POSTER_MEDIA_PREFIX = "media"
 DEFAULT_FFMPEG_PATH = "ffmpeg"
 DEFAULT_FFPROBE_PATH = "ffprobe"
 
-# Model service defaults.
-DEFAULT_MODEL_NAME = "mobilenet_v3_large"
-DEFAULT_EMBEDDING_DIM = 960
-DEFAULT_SIMILARITY_THRESHOLD = 0.90
-DEFAULT_TOP_N_SIMILAR = 20
-DEFAULT_MODEL_CACHE_DIR = os.path.join(tempfile.gettempdir(), "localpulse-model-cache")
+# Structured dedupe defaults.
+DEFAULT_DEDUP_STRONG_MATCH_THRESHOLD = 0.82
+DEFAULT_DEDUP_MAX_CANDIDATES = 25
+DEFAULT_DEDUP_DATE_WINDOW_HOURS = 48
 
 # Enrichment defaults.
 DEFAULT_TEXT_MODEL = "google/gemini-2.5-flash-preview-05-20"
@@ -252,10 +249,6 @@ class Settings(BaseSettings):
         DEFAULT_INGESTION_PATH_PREFIX,
         description="Optional path prefix for ingestion routes when behind a proxy.",
         validation_alias=AliasChoices("INGESTION_PATH_PREFIX", "INGESTION_PREFIX"),
-    )
-    model_service_url: str = Field(
-        "",
-        description="Model service base URL (empty disables model calls).",
     )
     frontend_dist_dir: str = Field(
         DEFAULT_FRONTEND_DIST_DIR,
@@ -842,48 +835,27 @@ class Settings(BaseSettings):
     )
 
     # ---------------------------------------------------------------------
-    # Model service parameters
+    # Structured dedupe parameters
     # ---------------------------------------------------------------------
 
-    model_name: str = Field(
-        DEFAULT_MODEL_NAME,
-        description="Embedding model name for model service.",
-        min_length=1,
-    )
-    default_embedding_model: str = Field(
-        DEFAULT_MODEL_NAME,
-        description="Default embedding model used when none is specified.",
-        min_length=1,
-        validation_alias="DEFAULT_EMBEDDING_MODEL",
-    )
-    embedding_dim: int = Field(
-        DEFAULT_EMBEDDING_DIM,
-        description="Embedding dimensionality (>=1).",
-        ge=1,
-    )
-    sscd_threshold: float = Field(
-        DEFAULT_SIMILARITY_THRESHOLD,
-        description="SSCD similarity threshold (0.0-1.0).",
+    dedup_strong_match_threshold: float = Field(
+        DEFAULT_DEDUP_STRONG_MATCH_THRESHOLD,
+        description="Strong-match threshold for structured dedupe scoring (0.0-1.0).",
         ge=0.0,
         le=1.0,
-        validation_alias="SSCD_THRESHOLD",
+        validation_alias="DEDUP_STRONG_MATCH_THRESHOLD",
     )
-    top_n_similar: int = Field(
-        DEFAULT_TOP_N_SIMILAR,
-        description="Number of similar posters to return (>=1).",
+    dedup_max_candidates: int = Field(
+        DEFAULT_DEDUP_MAX_CANDIDATES,
+        description="Maximum candidate rows evaluated for structured dedupe (>=1).",
         ge=1,
+        validation_alias="DEDUP_MAX_CANDIDATES",
     )
-    model_cache_dir: str = Field(
-        DEFAULT_MODEL_CACHE_DIR,
-        description="Writable directory for model weights and cache files.",
-        min_length=1,
-        validation_alias="MODEL_CACHE_DIR",
-    )
-    model_service_timeout_seconds: float = Field(
-        60.0,
-        description="Model service request timeout in seconds (>0).",
-        gt=0,
-        validation_alias="MODEL_SERVICE_TIMEOUT",
+    dedup_date_window_hours: int = Field(
+        DEFAULT_DEDUP_DATE_WINDOW_HOURS,
+        description="Datetime window in hours for structured dedupe candidate filtering (>=0).",
+        ge=0,
+        validation_alias="DEDUP_DATE_WINDOW_HOURS",
     )
 
     # ---------------------------------------------------------------------

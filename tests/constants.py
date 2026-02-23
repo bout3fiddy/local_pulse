@@ -26,11 +26,6 @@ DEFAULT_PAGE_SIZE = 10
 MAX_BATCH_SIZE = 100
 MAX_RESULT_COUNT = 20
 
-# Similarity thresholds
-SSCD_SIMILARITY_THRESHOLD = 0.95
-DUPLICATE_THRESHOLD = 0.90
-MIN_SIMILARITY_THRESHOLD = 0.90
-
 # Test data values - Ratings
 TEST_RATING = 4.2
 TEST_RATING_COUNT = 1205
@@ -115,6 +110,3 @@ MAX_EXECUTION_TIME = 30
 
 # Test data values - Percentages
 PERCENTAGE_100 = 100
-
-# Test data values - Embedding dimensions
-EMBEDDING_DIMENSION_2048 = 2048

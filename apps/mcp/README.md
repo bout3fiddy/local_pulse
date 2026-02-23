@@ -34,8 +34,8 @@ Implemented v1 tools:
 - `lp.media.commit_upload`
 - `lp.drafts.attach_media`
 - `lp.drafts.save`
-- `lp.ingest.generate_embedding`
 - `lp.ingest.validate_vision_result`
+- `lp.ingest.validate_apply_request`
 - `lp.ingest.apply_draft`
 - `lp.ingest.get_run_status`
 - `lp.links.open`

@@ -80,7 +80,6 @@ declare -a SERVICES=(
   "frontend"
   "ingestion-api"
   "enrichment-worker"
-  "model-service"
   "mcp-service"
   "admin-analytics"
 )
@@ -102,7 +101,6 @@ logical_key_for_service() {
     frontend) echo "frontend" ;;
     ingestion-api) echo "ingestion" ;;
     enrichment-worker) echo "enrichment" ;;
-    model-service) echo "model" ;;
     mcp-service) echo "mcp" ;;
     admin-analytics) echo "admin" ;;
     *)

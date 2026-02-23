@@ -56,7 +56,7 @@ class UploadResponse(BaseModel):
     @param event_title: Event title extracted from vision (for display)
     @param venue_name: Venue name extracted from vision (may include city)
     @param is_duplicate: Whether duplicate detected
-    @param duplicate_similarity: Similarity score if duplicate (renamed from sscd_similarity)
+    @param duplicate_similarity: Match score if duplicate is detected
     @param processing_time: Total processing time in seconds
     @param vision_completed: Whether vision analysis succeeded
     @param message: Human-readable status message

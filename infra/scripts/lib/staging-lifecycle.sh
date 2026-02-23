@@ -153,7 +153,6 @@ suspend_staging_services() {
   declare -a lb_deleted=()
   declare -a lb_missing=()
   declare -a lb_failed=()
-  if want_service model; then targets+=("${SERVICE_PREFIX}model-service"); fi
   if want_service enrichment; then targets+=("${SERVICE_PREFIX}enrichment-worker"); fi
   if want_service ingestion; then targets+=("${SERVICE_PREFIX}ingestion-api"); fi
   if want_service mcp; then targets+=("${SERVICE_PREFIX}mcp-service"); fi

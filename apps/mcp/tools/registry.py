@@ -19,7 +19,6 @@ from apps.mcp.tools.schemas import (
     EventDetailArgs,
     EventSummaryArgs,
     IngestApplyDraftArgs,
-    IngestGenerateEmbeddingArgs,
     IngestGetDirectivesArgs,
     IngestGetRunStatusArgs,
     IngestValidateApplyRequestArgs,
@@ -79,7 +78,6 @@ def build_tool_registry() -> dict[str, ToolDefinition]:
     )
     from apps.mcp.services.tool_handlers_ingest import (
         ingest_apply_draft_handler,
-        ingest_generate_embedding_handler,
         ingest_get_directives_handler,
         ingest_get_run_status_handler,
         ingest_validate_apply_request_handler,
@@ -127,15 +125,6 @@ def build_tool_registry() -> dict[str, ToolDefinition]:
             args_model=IngestGetDirectivesArgs,
             requires_write=False,
             handler=ingest_get_directives_handler,
-        ),
-        ToolDefinition(
-            name="lp.ingest.generate_embedding",
-            description=(
-                "Generate a MobileNetV3 embedding from draft primary media using model service."
-            ),
-            args_model=IngestGenerateEmbeddingArgs,
-            requires_write=True,
-            handler=ingest_generate_embedding_handler,
         ),
         ToolDefinition(
             name="lp.ingest.validate_vision_result",

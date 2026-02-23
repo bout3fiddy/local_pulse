@@ -2,22 +2,18 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 import asyncpg
-import numpy as np
 
 from apps.ingestion.core.storage_protocols import StorageBackendProtocol
 from apps.ingestion.core.types import IngestionMetadata
 from apps.shared.constants import UNKNOWN_REGION
-from apps.shared.database import register_pgvector
 from apps.shared.locale_data import get_country_code
 from apps.shared.maps_url_builder import build_google_maps_url
-from apps.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 
@@ -154,12 +150,11 @@ class PosterRepository:
         self,
         *,
         stored_path: str,
-        embedding: np.ndarray,
+        content_hash: str,
         qr_url: str | None,
         metadata: IngestionMetadata,
         processing_time: float,
         vision_model: str | None = None,
-        embedding_model: str | None = None,
         published: bool = True,
         conn: asyncpg.Connection | None = None,
     ) -> InsertPosterResult:
@@ -168,24 +163,22 @@ class PosterRepository:
                 return await self._insert_poster_with_conn(
                     db_conn,
                     stored_path=stored_path,
-                    embedding=embedding,
+                    content_hash=content_hash,
                     qr_url=qr_url,
                     metadata=metadata,
                     processing_time=processing_time,
                     vision_model=vision_model,
-                    embedding_model=embedding_model,
                     published=published,
                 )
 
         return await self._insert_poster_with_conn(
             conn,
             stored_path=stored_path,
-            embedding=embedding,
+            content_hash=content_hash,
             qr_url=qr_url,
             metadata=metadata,
             processing_time=processing_time,
             vision_model=vision_model,
-            embedding_model=embedding_model,
             published=published,
         )
 
@@ -194,23 +187,18 @@ class PosterRepository:
         conn: asyncpg.Connection,
         *,
         stored_path: str,
-        embedding: np.ndarray,
+        content_hash: str,
         qr_url: str | None,
         metadata: IngestionMetadata,
         processing_time: float,
         vision_model: str | None = None,
-        embedding_model: str | None = None,
         published: bool = True,
     ) -> InsertPosterResult:
         time_interval = timedelta(seconds=processing_time)
-        embedding_list = embedding.tolist()
-        embedding_bytes = embedding.tobytes()
-        text_hash = hashlib.md5(embedding_bytes, usedforsecurity=False).hexdigest()
+        text_hash = content_hash
         venue_data = self._build_venue_data(metadata)
         region = self._derive_region(metadata.location_hint, venue_data)
         venue_data_json = json.dumps(venue_data) if venue_data else None
-
-        await register_pgvector(conn)
 
         existing = await conn.fetchrow(
             """
@@ -243,15 +231,11 @@ class PosterRepository:
             INSERT INTO posters (
                 text_hash, file_path, processing_date, total_processing_time,
                 vision_model, enrichment_providers, status,
-                embedding_mobilenet, embedding_model, embedding_extracted_at,
                 user_provided_urls, location_hint, venue_data, extra_context, ticketing_url,
                 website_url, uploaded_by, region, published
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
             ON CONFLICT (text_hash) DO UPDATE SET
                 file_path = EXCLUDED.file_path,
-                embedding_mobilenet = EXCLUDED.embedding_mobilenet,
-                embedding_model = EXCLUDED.embedding_model,
-                embedding_extracted_at = EXCLUDED.embedding_extracted_at,
                 user_provided_urls = EXCLUDED.user_provided_urls,
                 location_hint = EXCLUDED.location_hint,
                 venue_data = COALESCE(EXCLUDED.venue_data, posters.venue_data),
@@ -260,13 +244,13 @@ class PosterRepository:
                 status = EXCLUDED.status,
                 uploaded_by = COALESCE(EXCLUDED.uploaded_by, posters.uploaded_by),
                 region = COALESCE(
-                    NULLIF(posters.region, $20),
+                    NULLIF(posters.region, $17),
                     EXCLUDED.region,
                     posters.region
                 ),
                 published = COALESCE(posters.published, EXCLUDED.published),
                 updated_at = NOW()
-            WHERE posters.status NOT IN ($21, $22)
+            WHERE posters.status NOT IN ($18, $19)
             RETURNING poster_id, status, (xmax = 0) AS inserted
             """,
             text_hash,
@@ -276,9 +260,6 @@ class PosterRepository:
             vision_model,
             [],
             STATUS_PENDING,
-            embedding_list,
-            embedding_model or settings.default_embedding_model,
-            datetime.now(),
             metadata.user_provided_urls,
             metadata.location_hint,
             venue_data_json,

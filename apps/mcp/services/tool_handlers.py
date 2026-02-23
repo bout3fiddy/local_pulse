@@ -7,7 +7,7 @@ import logging
 import mimetypes
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
-from hashlib import md5, sha256
+from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 from typing import Any
@@ -20,7 +20,6 @@ from fastapi import HTTPException, UploadFile
 from apps.frontend.database import db as frontend_db
 from apps.frontend.services.seo_url_service import to_absolute_url
 from apps.frontend.services.serialization_service import serialize_event_detail
-from apps.ingestion.core.embedding_service import EmbeddingService, EmbeddingServiceConfig
 from apps.mcp.protocol.errors import MCPError, forbidden, invalid_params
 from apps.mcp.security.tokens import MCPPrincipal
 from apps.mcp.services.url_builder import (
@@ -42,7 +41,6 @@ from apps.mcp.tools.schemas import (
     EventDetailArgs,
     EventSummaryArgs,
     IngestApplyDraftArgs,
-    IngestGenerateEmbeddingArgs,
     IngestGetDirectivesArgs,
     IngestGetRunStatusArgs,
     IngestValidateApplyRequestArgs,
@@ -692,6 +690,52 @@ def _build_stage0_contract_validation(
     )
 
 
+def _extract_stage0_dedupe_hints(vision_result: dict[str, Any]) -> dict[str, str | None]:
+    """Extract optional structured dedupe hints from Stage0 vision payload."""
+
+    events = vision_result.get("events") if isinstance(vision_result, dict) else None
+    if not isinstance(events, list):
+        return {
+            "event_title": None,
+            "event_datetime": None,
+            "venue_name": None,
+            "venue_city": None,
+        }
+
+    first_event = next((event for event in events if isinstance(event, dict)), None)
+    if first_event is None:
+        return {
+            "event_title": None,
+            "event_datetime": None,
+            "venue_name": None,
+            "venue_city": None,
+        }
+
+    event_title = _coalesce_non_empty(
+        str(first_event.get("title") or "").strip() or None,
+        str(first_event.get("event_title") or "").strip() or None,
+    )
+    event_datetime = _coalesce_non_empty(
+        str(first_event.get("datetime") or "").strip() or None,
+        str(first_event.get("event_datetime") or "").strip() or None,
+    )
+    venue_name = _coalesce_non_empty(
+        str(first_event.get("venue_name") or "").strip() or None,
+        str(first_event.get("venue") or "").strip() or None,
+        str(first_event.get("location") or "").strip() or None,
+    )
+    venue_city = _coalesce_non_empty(
+        str(first_event.get("venue_city") or "").strip() or None,
+        str(first_event.get("city") or "").strip() or None,
+    )
+    return {
+        "event_title": event_title,
+        "event_datetime": event_datetime,
+        "venue_name": venue_name,
+        "venue_city": venue_city,
+    }
+
+
 def _safe_poster_id_from_metadata(metadata: dict[str, Any]) -> str | None:
     raw_poster_id = metadata.get("poster_id")
     if not isinstance(raw_poster_id, str):
@@ -858,7 +902,7 @@ async def _create_draft_media_read_url(storage_path: str) -> str:
 
 async def _download_draft_media_bytes(storage_path: str) -> bytes:
     media_url = await _create_draft_media_read_url(storage_path)
-    async with async_http_client(timeout=settings.model_service_timeout_seconds) as client:
+    async with async_http_client(timeout=60.0) as client:
         response = await client.get(media_url)
         response.raise_for_status()
         return response.content
@@ -952,41 +996,6 @@ async def _build_ingestion_upload_inputs(
         "media_order_json": json.dumps([int(item["sort_order"]) for item in additional])
         if additional
         else None,
-    }
-
-
-def _resolve_embedding_source_path(
-    *,
-    media_rows: list[dict[str, Any]],
-    draft_row: dict[str, Any],
-) -> str | None:
-    for row in media_rows:
-        media_type = str(row.get("media_type") or "image").strip().lower()
-        if media_type == "video":
-            preview_path = str(row.get("preview_path") or "").strip()
-            if preview_path:
-                return preview_path
-            continue
-        storage_path = str(row.get("storage_path") or "").strip()
-        if storage_path:
-            return storage_path
-
-    legacy_path = str(draft_row.get("image_storage_path") or "").strip()
-    return legacy_path or None
-
-
-def _build_embedding_patch_payload(
-    *,
-    embedding_vector: list[float],
-    embedding_model: str,
-    similarity_matches: list[dict[str, Any]],
-    text_hash: str,
-) -> dict[str, Any]:
-    return {
-        "embedding_vector": embedding_vector,
-        "embedding_model": embedding_model,
-        "similarity_matches": similarity_matches,
-        "text_hash": text_hash,
     }
 
 
@@ -1398,7 +1407,6 @@ async def capabilities_get_handler(
         "lp.media.commit_upload",
         "lp.drafts.attach_media",
         "lp.drafts.save",
-        "lp.ingest.generate_embedding",
         "lp.ingest.validate_vision_result",
         "lp.ingest.validate_apply_request",
         "lp.ingest.apply_draft",
@@ -1448,82 +1456,6 @@ async def ingest_get_directives_handler(
         "website_url": to_absolute_url("/"),
     }
     return payload
-
-
-async def ingest_generate_embedding_handler(
-    args: IngestGenerateEmbeddingArgs,
-    context: ToolContext,
-) -> dict[str, Any]:
-    """Generate MobileNetV3 embeddings from caller-owned draft media."""
-
-    principal = _require_principal(context)
-    draft_id = _parse_uuid(args.draft_id, "draft_id")
-    draft_row = await _fetch_draft_for_owner(
-        draft_id=draft_id,
-        user_email=principal.user_email,
-    )
-    if draft_row is None:
-        raise MCPError(code=-32004, message="Draft not found", http_status=404)
-
-    media_rows = await _fetch_draft_media_rows(
-        draft_id=draft_id,
-        user_email=principal.user_email,
-    )
-    source_path = _resolve_embedding_source_path(
-        media_rows=media_rows,
-        draft_row=draft_row,
-    )
-    if not source_path:
-        raise invalid_params("Draft has no image media available for embedding generation")
-
-    try:
-        media_bytes = await _download_draft_media_bytes(source_path)
-    except Exception as exc:
-        raise MCPError(
-            code=-32603,
-            message="Failed to load draft media for embedding generation",
-            http_status=500,
-        ) from exc
-
-    embedding_service = EmbeddingService(
-        EmbeddingServiceConfig(
-            base_url=settings.model_service_url,
-            timeout_seconds=settings.model_service_timeout_seconds,
-            min_similarity=(
-                args.min_similarity if args.min_similarity is not None else settings.sscd_threshold
-            ),
-            top_n=args.top_n if args.top_n is not None else settings.top_n_similar,
-        )
-    )
-    result = await embedding_service.fetch_embedding(image_bytes=media_bytes)
-    if result is None:
-        raise MCPError(
-            code=-32603,
-            message="Model service unavailable or embedding extraction failed",
-            http_status=503,
-        )
-
-    embedding_vector = result.embedding.tolist()
-    embedding_model = settings.model_name or settings.default_embedding_model
-    similarity_matches = result.similar_posters
-    processing_time_seconds = float(result.processing_time)
-    text_hash = md5(result.embedding.tobytes(), usedforsecurity=False).hexdigest()
-
-    return {
-        "draft_id": args.draft_id,
-        "embedding_vector": embedding_vector,
-        "embedding_dim": len(embedding_vector),
-        "embedding_model": embedding_model,
-        "similarity_matches": similarity_matches,
-        "processing_time_seconds": processing_time_seconds,
-        "text_hash": text_hash,
-        "agent_artifacts_patch": _build_embedding_patch_payload(
-            embedding_vector=embedding_vector,
-            embedding_model=embedding_model,
-            similarity_matches=similarity_matches,
-            text_hash=text_hash,
-        ),
-    }
 
 
 async def ingest_validate_vision_result_handler(
@@ -2319,8 +2251,6 @@ def _infer_system_error_code(
         or "required for pi_provider" in message
     ):
         return "runtime_model_auth"
-    if "model service unavailable" in message or "embedding extraction failed" in message:
-        return "runtime_embedding_unavailable"
     if "agent pipeline unavailable" in message:
         return "runtime_pipeline_unavailable"
     if "database unavailable" in message:
@@ -2418,6 +2348,10 @@ async def _invoke_ingestion_upload(
     venue_place_id: str | None,
     extra_context: str | None,
     ticketing_url: str | None,
+    event_title: str | None,
+    event_datetime: str | None,
+    venue_name: str | None,
+    venue_city: str | None,
     draft_id: str,
     user_email: str,
 ) -> dict[str, Any]:
@@ -2434,6 +2368,10 @@ async def _invoke_ingestion_upload(
         venue_place_id=venue_place_id,
         extra_context=extra_context,
         ticketing_url=ticketing_url,
+        event_title=event_title,
+        event_datetime=event_datetime,
+        venue_name=venue_name,
+        venue_city=venue_city,
         draft_id=draft_id,
         primary_media_type=primary_media_type,
         primary_sort_order=primary_sort_order,
@@ -2826,6 +2764,13 @@ async def ingest_apply_draft_handler(
     )
 
     stage0_quality_warnings = list(request_warnings)
+    dedupe_hints = _extract_stage0_dedupe_hints(
+        stage0_validation.get("normalized_vision_result", {}),
+    )
+    dedupe_venue_city = _coalesce_non_empty(
+        dedupe_hints.get("venue_city"),
+        location_hint,
+    )
 
     try:
         upload_result = await _invoke_ingestion_upload(
@@ -2848,6 +2793,10 @@ async def ingest_apply_draft_handler(
             venue_place_id=venue_place_id,
             extra_context=merged_extra_context,
             ticketing_url=ticketing_url,
+            event_title=dedupe_hints.get("event_title"),
+            event_datetime=dedupe_hints.get("event_datetime"),
+            venue_name=dedupe_hints.get("venue_name"),
+            venue_city=dedupe_venue_city,
             draft_id=args.draft_id,
             user_email=principal.user_email,
         )

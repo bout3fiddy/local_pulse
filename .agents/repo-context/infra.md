@@ -1,6 +1,6 @@
 ---
 owner: platform
-last_verified: 2026-02-19
+last_verified: 2026-02-23
 ---
 
 # Infrastructure Context
@@ -8,7 +8,7 @@ last_verified: 2026-02-19
 ## Release and deploy shape
 
 - Canonical release script: `infra/scripts/release.sh`.
-- Standard release flow deploys model-service -> enrichment -> ingestion -> frontend (admin optional).
+- Standard release flow deploys enrichment -> ingestion -> mcp -> frontend (admin optional).
 - Promote flow enforces production Terraform apply and then suspends staging.
 - Staging releases can auto-detect changed services and write image pins to `infra/environments/staging/service_images.auto.tfvars.json`.
 

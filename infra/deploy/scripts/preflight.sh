@@ -13,7 +13,6 @@ Options:
   --admin-analytics Check admin analytics secrets and service account
   --ingestion       Check ingestion secrets and service account
   --enrichment      Check enrichment secrets and service account
-  --model-service   Check model service secrets and service account
   --mcp-service     Check MCP service secrets and service account
   --all             Check all services (default)
   -h, --help        Show this help message
@@ -45,14 +44,11 @@ while [ $# -gt 0 ]; do
         --enrichment)
             add_service "enrichment"
             ;;
-        --model-service)
-            add_service "model-service"
-            ;;
         --mcp-service)
             add_service "mcp-service"
             ;;
         --all)
-            selected_services=("frontend" "admin-analytics" "ingestion" "enrichment" "model-service" "mcp-service")
+            selected_services=("frontend" "admin-analytics" "ingestion" "enrichment" "mcp-service")
             ;;
         -h|--help)
             usage
@@ -68,7 +64,7 @@ while [ $# -gt 0 ]; do
 done
 
 if [ ${#selected_services[@]} -eq 0 ]; then
-    selected_services=("frontend" "admin-analytics" "ingestion" "enrichment" "model-service" "mcp-service")
+    selected_services=("frontend" "admin-analytics" "ingestion" "enrichment" "mcp-service")
 fi
 
 require_command() {
@@ -208,7 +204,7 @@ fi
 
 if has_service "ingestion"; then
     check_secrets_for_service "ingestion" \
-        SUPABASE_DATABASE_URL SUPABASE_URL SUPABASE_SECRET_KEY OPENROUTER_API_KEY MODEL_SERVICE_URL SENTRY_DSN
+        SUPABASE_DATABASE_URL SUPABASE_URL SUPABASE_SECRET_KEY OPENROUTER_API_KEY SENTRY_DSN
 fi
 
 if has_service "enrichment"; then
@@ -222,14 +218,9 @@ if has_service "enrichment"; then
     fi
 fi
 
-if has_service "model-service"; then
-    check_secrets_for_service "model-service" \
-        SUPABASE_DATABASE_URL SENTRY_DSN
-fi
-
 if has_service "mcp-service"; then
     check_secrets_for_service "mcp-service" \
-        SUPABASE_DATABASE_URL SUPABASE_URL SUPABASE_SECRET_KEY MODEL_SERVICE_URL SENTRY_DSN
+        SUPABASE_DATABASE_URL SUPABASE_URL SUPABASE_SECRET_KEY SENTRY_DSN
 fi
 
 # Service account checks (warn-only: deploy scripts can fall back)
@@ -244,9 +235,6 @@ if has_service "ingestion" && ! check_service_account_exists "$INGESTION_SA"; th
 fi
 if has_service "enrichment" && ! check_service_account_exists "$ENRICHMENT_SA"; then
     missing_service_accounts+=("$ENRICHMENT_SA")
-fi
-if has_service "model-service" && ! check_service_account_exists "$MODEL_SA"; then
-    missing_service_accounts+=("$MODEL_SA")
 fi
 if has_service "mcp-service" && ! check_service_account_exists "$MCP_SA"; then
     missing_service_accounts+=("$MCP_SA")

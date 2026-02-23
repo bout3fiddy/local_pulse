@@ -34,7 +34,7 @@ configure_logging()
 # Create FastAPI app with Sentry and CORS
 app = create_app(
     title="Local Pulse Ingestion API",
-    description="Poster ingestion service with SSCD deduplication. Provides /upload endpoint for authenticated poster uploads.",
+    description="Poster ingestion service with structured metadata deduplication. Provides /upload endpoint for authenticated poster uploads.",
     version=__version__,
     service_name="ingestion-api",
     enable_cors=True,
@@ -87,7 +87,7 @@ async def root() -> dict[str, object]:
         "service": "Local Pulse Ingestion API",
         "version": __version__,
         "endpoints": {
-            "upload": "POST /api/v1/upload - Stage 1 pipeline (SSCD dedupe)",
+            "upload": "POST /api/v1/upload - Stage 1 pipeline (structured dedupe)",
             "health": "GET /api/v1/health",
         },
     }

@@ -52,7 +52,6 @@ infra/
   - admin-analytics (optional, controlled by `enable_admin_analytics`)
 - Internal-only services:
   - enrichment-worker
-  - model-service
 - Messaging:
   - topic `poster-enrichment` (+ env-specific names if overridden)
   - push subscription to `enrichment-worker` `/pubsub-push`

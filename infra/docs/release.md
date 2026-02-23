@@ -6,7 +6,6 @@ It orchestrates Terraform, preflight, and deployment in one command and exposes 
 Important:
 - Terraform owns infrastructure topology and IAM.
 - Deploy scripts own Cloud Run revision image/env/scaling/traffic controls.
-- `MODEL_SERVICE_URL_OVERRIDE` is injected for non-production environments when available so staging targets its own model service.
 
 ## Subcommands
 
@@ -30,7 +29,7 @@ Default staging behavior:
 ### Staging options
 
 - `--image-tag <tag>`: release image tag (default: current short git SHA)
-- `--services <csv>`: deploy a service subset (`base,frontend,ingestion,enrichment,model,mcp,admin`)
+- `--services <csv>`: deploy a service subset (`base,frontend,ingestion,enrichment,mcp,admin`)
 - `--base-ref <ref>`: base ref for changed-services detection
 - `--secret-version-default <version>`: release-time secret version default (staging defaults to `latest`)
 - `--no-traffic`: deploy without promoting traffic

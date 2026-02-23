@@ -102,7 +102,7 @@ Staging release safety guard:
 
 ## Current staging runtime (as of 2026-02-20)
 
-- Service names: `staging-frontend`, `staging-ingestion-api`, `staging-enrichment-worker`, `staging-model-service`, `staging-mcp-service` (when enabled in release selection)
+- Service names: `staging-frontend`, `staging-ingestion-api`, `staging-enrichment-worker`, `staging-mcp-service` (when enabled in release selection)
 - Public frontend URL: `https://staging.localpulse.nl` (fallback: `https://staging-frontend-940133235587.europe-west1.run.app`)
 - DB binding: staging services read DB credentials from GCP Secret Manager, not local `.env`.
   - shared-DB staging expects `SUPABASE_*:prod` (Secret Manager version alias)
@@ -126,7 +126,6 @@ gcloud run services describe staging-ingestion-api \
   - frontend
   - ingestion-api
   - enrichment-worker
-  - model-service
   - mcp-service
   - admin-analytics (optional via `enable_admin_analytics`)
 - Pub/Sub topic + authenticated push subscription to enrichment

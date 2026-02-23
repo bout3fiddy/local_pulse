@@ -8,10 +8,12 @@ Purpose:
 from pydantic import BaseModel, field_validator
 
 from apps.shared.constants import (
+    MAX_EVENT_TITLE_LENGTH,
     MAX_EXTRA_CONTEXT_LENGTH,
     MAX_LOCATION_HINT_LENGTH,
     MAX_PLACE_ID_LENGTH,
     MAX_URL_LENGTH,
+    MAX_VENUE_NAME_LENGTH,
 )
 from apps.shared.url_validator import URLValidationError, validate_url_safe
 
@@ -33,6 +35,10 @@ class UploadRequest(BaseModel):
     venue_place_id: str | None = None
     extra_context: str | None = None
     ticketing_url: str | None = None
+    event_title: str | None = None
+    event_datetime: str | None = None
+    venue_name: str | None = None
+    venue_city: str | None = None
 
     @staticmethod
     def _validate_single_url(url: str) -> str:
@@ -109,3 +115,48 @@ class UploadRequest(BaseModel):
         if len(v) > MAX_EXTRA_CONTEXT_LENGTH:
             raise ValueError(f"Extra context must be {MAX_EXTRA_CONTEXT_LENGTH} characters or less")
         return v
+
+    @field_validator("event_title")
+    @classmethod
+    def validate_event_title(cls, v: str | None) -> str | None:
+        """Validate event title length."""
+        if v is None:
+            return v
+        value = v.strip()
+        if not value:
+            return None
+        if len(value) > MAX_EVENT_TITLE_LENGTH:
+            raise ValueError(f"Event title must be {MAX_EVENT_TITLE_LENGTH} characters or less")
+        return value
+
+    @field_validator("event_datetime")
+    @classmethod
+    def validate_event_datetime(cls, v: str | None) -> str | None:
+        """Validate event datetime is ISO-8601 parseable."""
+        if v is None:
+            return v
+        value = v.strip()
+        if not value:
+            return None
+        # Defer timezone coercion to ingestion metadata builder.
+        iso_candidate = value.replace("Z", "+00:00")
+        try:
+            from datetime import datetime
+
+            datetime.fromisoformat(iso_candidate)
+        except ValueError as e:
+            raise ValueError("event_datetime must be an ISO-8601 datetime") from e
+        return value
+
+    @field_validator("venue_name", "venue_city")
+    @classmethod
+    def validate_venue_text(cls, v: str | None) -> str | None:
+        """Validate venue hint fields."""
+        if v is None:
+            return v
+        value = v.strip()
+        if not value:
+            return None
+        if len(value) > MAX_VENUE_NAME_LENGTH:
+            raise ValueError(f"Venue fields must be {MAX_VENUE_NAME_LENGTH} characters or less")
+        return value

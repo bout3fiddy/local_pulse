@@ -46,7 +46,6 @@ create_service_account "frontend-sa" "Frontend Service"
 create_service_account "admin-analytics-sa" "Admin Analytics Service"
 create_service_account "ingestion-sa" "Ingestion API Service"
 create_service_account "enrichment-sa" "Enrichment Worker Service"
-create_service_account "model-service-sa" "Model Service"
 
 echo ""
 echo "Granting minimal permissions..."
@@ -70,19 +69,8 @@ grant_role "$ENRICHMENT_EMAIL" "roles/secretmanager.secretAccessor"
 grant_role "$ENRICHMENT_EMAIL" "roles/storage.objectViewer"
 echo "✓ enrichment-sa: Secret Manager, Storage read access"
 
-MODEL_EMAIL="model-service-sa@${PROJECT_ID}.iam.gserviceaccount.com"
-grant_role "$MODEL_EMAIL" "roles/secretmanager.secretAccessor"
-echo "✓ model-service-sa: Secret Manager access"
-
 echo ""
 echo "Setting up service-to-service IAM bindings..."
-
-gcloud run services add-iam-policy-binding "${MODEL_SERVICE}" \
-    --member="serviceAccount:${INGESTION_EMAIL}" \
-    --role="roles/run.invoker" \
-    --region="${REGION}" \
-    --project="${PROJECT_ID}" \
-    --quiet 2>/dev/null || echo "Note: model-service may not exist yet"
 
 gcloud run services add-iam-policy-binding "${ENRICHMENT_SERVICE}" \
     --member="serviceAccount:${INGESTION_EMAIL}" \
@@ -99,11 +87,9 @@ echo "  - frontend-sa@${PROJECT_ID}.iam.gserviceaccount.com"
 echo "  - admin-analytics-sa@${PROJECT_ID}.iam.gserviceaccount.com"
 echo "  - ingestion-sa@${PROJECT_ID}.iam.gserviceaccount.com"
 echo "  - enrichment-sa@${PROJECT_ID}.iam.gserviceaccount.com"
-echo "  - model-service-sa@${PROJECT_ID}.iam.gserviceaccount.com"
 echo ""
 echo "Now redeploy services to use the new service accounts:"
 echo "  ./infra/deploy/scripts/frontend.sh"
 echo "  ./infra/deploy/scripts/admin_analytics.sh"
 echo "  ./infra/deploy/scripts/ingestion.sh"
 echo "  ./infra/deploy/scripts/enrichment.sh"
-echo "  ./infra/deploy/scripts/model_service.sh"

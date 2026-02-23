@@ -3,7 +3,6 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import numpy as np
 import pytest
 from fastapi import UploadFile
 
@@ -177,22 +176,15 @@ async def test_event_query_filters_unpublished() -> None:
 
 
 @pytest.mark.asyncio
-async def test_process_image_skips_dedupe_for_drafts(tmp_path: Path) -> None:
+async def test_process_image_applies_structured_dedupe_for_drafts(tmp_path: Path) -> None:
     image_path = tmp_path / "poster.png"
     image_path.write_bytes(b"data")
 
-    embedding_result = SimpleNamespace(
-        similar_posters=[{"poster_id": "dup-1", "similarity": 0.99, "file_path": "/x"}],
-        embedding=np.array([0.1, 0.2, 0.3], dtype=np.float32),
-    )
-    embedding_service = AsyncMock()
-    embedding_service.fetch_embedding.return_value = embedding_result
-
-    duplicate_checker = MagicMock()
-    duplicate_checker.find_best_match.return_value = DuplicateMatch(
+    structured_dedupe_service = MagicMock()
+    structured_dedupe_service.find_best_match = AsyncMock(return_value=DuplicateMatch(
         poster_id="dup-1",
         similarity=0.99,
-    )
+    ))
 
     storage_writer = MagicMock()
     storage_writer.backend = MagicMock()
@@ -210,19 +202,26 @@ async def test_process_image_skips_dedupe_for_drafts(tmp_path: Path) -> None:
     enrichment_trigger = AsyncMock()
     enrichment_trigger.trigger.return_value = True
 
-    config = SimpleNamespace(similarity_threshold=0.9, vision_model=None)
+    config = SimpleNamespace(vision_model=None)
     processor = CombinedProcessor(
         db_pool=MagicMock(),
         config=config,
         storage_writer=storage_writer,
-        embedding_service=embedding_service,
-        duplicate_checker=duplicate_checker,
+        structured_dedupe_service=structured_dedupe_service,
         poster_repository=poster_repository,
         enrichment_trigger=enrichment_trigger,
     )
 
-    result = await processor.process_image(str(image_path), published=False)
+    result = await processor.process_image(
+        str(image_path),
+        metadata={
+            "event_title": "Night Event",
+            "event_datetime": "2026-04-19T21:00:00+00:00",
+            "venue_name": "Main Hall",
+        },
+        published=False,
+    )
 
     assert result.accepted is True
-    assert result.is_duplicate is False
-    duplicate_checker.find_best_match.assert_not_called()
+    assert result.is_duplicate is True
+    structured_dedupe_service.find_best_match.assert_awaited()

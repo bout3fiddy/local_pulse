@@ -16,9 +16,7 @@ IMAGE_TAG="${IMAGE_TAG:-latest}"
 IMAGE_NAME="${REGISTRY}/${IMAGE_REPO}:${IMAGE_TAG}"
 CACHE_REF="${REGISTRY}/${IMAGE_REPO}:buildcache"
 INGESTION_BUILD_REGISTRY_CACHE="${INGESTION_BUILD_REGISTRY_CACHE:-1}"
-MODEL_SERVICE_URL_OVERRIDE="${MODEL_SERVICE_URL_OVERRIDE:-}"
 DEPLOY_TRAFFIC_FLAGS=()
-MODEL_SERVICE_URL_TRANSITION=""
 if [ "${CLOUD_RUN_NO_TRAFFIC:-0}" = "1" ]; then
   DEPLOY_TRAFFIC_FLAGS+=(--no-traffic)
 fi
@@ -57,48 +55,15 @@ echo "Deploying to Cloud Run..."
 INGESTION_SA_TO_USE=$(get_service_account "$INGESTION_SA")
 ensure_act_as_permission "$INGESTION_SA_TO_USE"
 
-INGESTION_ENV_VARS="SUPABASE_STORAGE_BUCKET=${SUPABASE_STORAGE_BUCKET},GCP_PROJECT_ID=${PROJECT_ID},ENRICHMENT_TOPIC=${ENRICHMENT_TOPIC},SSCD_THRESHOLD=${SSCD_THRESHOLD},ENVIRONMENT=${APP_ENVIRONMENT}"
-
-if [ -n "${MODEL_SERVICE_URL_OVERRIDE}" ]; then
-  echo "Using explicit MODEL_SERVICE_URL override for ingestion deploy."
-  INGESTION_SECRETS="$(
-    printf '%s,%s,%s,%s,%s' \
-      "$(secret_ref SUPABASE_DATABASE_URL)" \
-      "$(secret_ref SUPABASE_URL)" \
-      "$(secret_ref SUPABASE_SECRET_KEY)" \
-      "$(secret_ref OPENROUTER_API_KEY)" \
-      "$(secret_ref SENTRY_DSN)"
-  )"
-  # Transition MODEL_SERVICE_URL from secret-backed to literal before deploy.
-  MODEL_SERVICE_URL_TRANSITION="secret_to_env"
-  INGESTION_ENV_VARS="${INGESTION_ENV_VARS},MODEL_SERVICE_URL=${MODEL_SERVICE_URL_OVERRIDE}"
-else
-  INGESTION_SECRETS="$(
-    printf '%s,%s,%s,%s,%s,%s' \
-      "$(secret_ref SUPABASE_DATABASE_URL)" \
-      "$(secret_ref SUPABASE_URL)" \
-      "$(secret_ref SUPABASE_SECRET_KEY)" \
-      "$(secret_ref OPENROUTER_API_KEY)" \
-      "$(secret_ref MODEL_SERVICE_URL)" \
-      "$(secret_ref SENTRY_DSN)"
-  )"
-  # Transition MODEL_SERVICE_URL from literal to secret-backed before deploy.
-  MODEL_SERVICE_URL_TRANSITION="env_to_secret"
-fi
-
-if [ "${MODEL_SERVICE_URL_TRANSITION}" = "secret_to_env" ]; then
-  gcloud run services update "${SERVICE_NAME}" \
-    --region "${REGION}" \
-    --project "${PROJECT_ID}" \
-    --image "${IMAGE_NAME}" \
-    --remove-secrets MODEL_SERVICE_URL >/dev/null
-elif [ "${MODEL_SERVICE_URL_TRANSITION}" = "env_to_secret" ]; then
-  gcloud run services update "${SERVICE_NAME}" \
-    --region "${REGION}" \
-    --project "${PROJECT_ID}" \
-    --image "${IMAGE_NAME}" \
-    --remove-env-vars MODEL_SERVICE_URL >/dev/null
-fi
+INGESTION_ENV_VARS="SUPABASE_STORAGE_BUCKET=${SUPABASE_STORAGE_BUCKET},GCP_PROJECT_ID=${PROJECT_ID},ENRICHMENT_TOPIC=${ENRICHMENT_TOPIC},ENVIRONMENT=${APP_ENVIRONMENT}"
+INGESTION_SECRETS="$(
+  printf '%s,%s,%s,%s,%s' \
+    "$(secret_ref SUPABASE_DATABASE_URL)" \
+    "$(secret_ref SUPABASE_URL)" \
+    "$(secret_ref SUPABASE_SECRET_KEY)" \
+    "$(secret_ref OPENROUTER_API_KEY)" \
+    "$(secret_ref SENTRY_DSN)"
+)"
 
 gcloud run deploy ${SERVICE_NAME} \
   --image ${IMAGE_NAME} \

@@ -18,7 +18,6 @@ def test_registry_contains_all_v1_tools(monkeypatch) -> None:
         "lp.events.get_summary",
         "lp.events.get_detail",
         "lp.ingest.get_directives",
-        "lp.ingest.generate_embedding",
         "lp.ingest.validate_vision_result",
         "lp.ingest.validate_apply_request",
         "lp.drafts.list",
@@ -42,7 +41,6 @@ def test_registry_marks_write_tools(monkeypatch) -> None:
     assert registry["lp.search.events"].requires_write is False
     assert registry["lp.links.open"].requires_write is False
     assert registry["lp.ingest.get_directives"].requires_write is False
-    assert registry["lp.ingest.generate_embedding"].requires_write is True
     assert registry["lp.ingest.validate_vision_result"].requires_write is True
     assert registry["lp.ingest.validate_apply_request"].requires_write is True
     assert registry["lp.drafts.list"].requires_write is True

@@ -50,7 +50,6 @@ Local Pulse uses **Supabase** (PostgreSQL) as its database. The system processes
 | **Ingestion** | `apps/ingestion/` | Receives poster uploads, validates images | WRITE: posters |
 | **Enrichment** | `apps/enrichment/` | AI processing, entity extraction | READ/WRITE: all core tables |
 | **Frontend** | `apps/frontend/` | Web app, user interactions | READ: most tables, WRITE: user data |
-| **Model Service** | `apps/model_service/` | ML embeddings | READ/WRITE: posters (embeddings) |
 
 ---
 
@@ -170,7 +169,6 @@ user_profiles (id)
 - `apps/enrichment/pre_enrichment.py` - Updates vision status
 - `apps/enrichment/deep_enrichment.py` - Updates enrichment status
 - `apps/enrichment/compiler/pulse_compiler.py` - Writes compiled_pulse_script, search_blob
-- `apps/model_service/database.py` - Writes embeddings
 
 **Read by:**
 - `apps/frontend/database.py` - Main queries for display
@@ -192,7 +190,6 @@ user_profiles (id)
 | `search_tsv` | TSVECTOR | Generated full-text search vector for `search_blob.full_text` |
 | `search_tsv_simple` | TSVECTOR | Generated language-agnostic full-text search vector for `search_blob.full_text` (`simple` config) |
 | `search_tsv_simple_unaccent` | TSVECTOR | Generated language-agnostic full-text search vector for `search_blob.full_text` with accent folding (`unaccent`) |
-| `embedding_mobilenet` | VECTOR(960) | Image embedding for similarity |
 | `uploaded_by` | VARCHAR(255) | User email who uploaded |
 | `created_at` | TIMESTAMPTZ | Upload time |
 | `enriched_at` | TIMESTAMPTZ | When enrichment completed |
@@ -1050,7 +1047,7 @@ The database uses these PostgreSQL extensions:
 | Extension | Schema | Purpose |
 |-----------|--------|---------|
 | `uuid-ossp` | public | UUID generation |
-| `vector` | extensions | Vector embeddings for similarity search |
+| `vector` | extensions | Legacy vector support (currently unused by runtime) |
 | `pg_graphql` | graphql | GraphQL API (Supabase managed) |
 | `pgcrypto` | extensions | Cryptographic functions |
 | `pg_trgm` | extensions | Trigram similarity + indexes for typo/prefix matching |
@@ -1082,7 +1079,14 @@ Key indexes for query performance:
 | `idx_posters_search_blob_venue_city_unaccent_trgm` | posters | immutable_unaccent(COALESCE(LOWER(search_blob->>'venue_city'), '')) (GIN trgm) | Typo/prefix tolerance on city (accent-insensitive) |
 | `idx_posters_search_blob_venue_name_unaccent_trgm` | posters | immutable_unaccent(COALESCE(LOWER(search_blob->>'venue_name'), '')) (GIN trgm) | Typo/prefix tolerance on venue (accent-insensitive) |
 | `idx_events_poster_id` | events | poster_id | Join with posters |
+| `idx_events_event_datetime` | events | event_datetime | Structured dedupe datetime filter |
+| `idx_events_event_page_url_lower` | events | LOWER(event_page_url) | Structured dedupe URL exact-match candidate filter |
+| `idx_events_title_unaccent_trgm` | events | immutable_unaccent(LOWER(title)) (GIN trgm) | Structured dedupe title typo-tolerant matching |
+| `idx_events_location_unaccent_trgm` | events | immutable_unaccent(LOWER(location)) (GIN trgm) | Structured dedupe venue/location typo-tolerant matching |
 | `idx_entities_poster_id` | entities | poster_id | Join with posters |
+| `idx_posters_ticketing_url_lower` | posters | LOWER(ticketing_url) | Structured dedupe ticket URL exact-match filter |
+| `idx_posters_location_hint_unaccent_trgm` | posters | immutable_unaccent(LOWER(location_hint)) (GIN trgm) | Structured dedupe location-hint fuzzy matching |
+| `idx_posters_user_provided_urls_gin` | posters | user_provided_urls (GIN) | Structured dedupe URL overlap checks |
 | `idx_entity_cache_lookup` | entity_cache | normalized_name, entity_type, region | Cache lookups |
 | `idx_search_telemetry_created_at` | search_telemetry | created_at | Admin queries by time |
 | `idx_search_telemetry_user_id` | search_telemetry | user_id | Legacy (unused) |

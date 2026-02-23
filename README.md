@@ -41,14 +41,9 @@ Local Pulse uses a multi-stage pipeline architecture with clear separation betwe
 ### Services
 
 **Ingestion Service** (`apps/ingestion`)
-- SSCD deduplication with visual similarity detection
+- Structured deduplication (title/venue/date/location/URLs + hash)
 - Poster storage to GCS
 - Triggers downstream enrichment
-
-**Model Service** (`apps/model_service`)
-- ML embedding extraction using MobileNetV3 Large
-- Separated for independent scaling
-- Endpoints: `/embed`, `/health`
 
 **Enrichment Service** (`apps/enrichment`)
 - Website scraping from provided URLs
@@ -66,7 +61,7 @@ Local Pulse uses a multi-stage pipeline architecture with clear separation betwe
 ### Why Python + TypeScript?
 
 The architecture deliberately uses:
-- **Python** for all backend services - shares types/utilities with ML pipelines in enrichment and model_service
+- **Python** for all backend services
 - **TypeScript/SolidJS** for the browser - reactive UI, client-side routing, optimal UX
 
 The split happens at the browser boundary. Server-side stays Python (shared ecosystem), client-side stays TypeScript.
@@ -81,7 +76,7 @@ The split happens at the browser boundary. Server-side stays Python (shared ecos
 - **Google Knowledge Graph**: Structured entity information with relationships
 - **Social Media Discovery**: Automatic detection of Instagram, Facebook, Twitter, TikTok
 - **Security**: All credentials in Google Secret Manager
-- **Deduplication**: SSCD embeddings for visual similarity detection (95%+ threshold)
+- **Deduplication**: Metadata-first SQL matching + hash matching before enrichment
 
 ## Quick Start
 
@@ -180,20 +175,14 @@ Image Upload (API)
         |
         v
 +---------------------------+
-|  Stage 1: Ingestion       |  SSCD deduplication
+|  Stage 1: Ingestion       |  Structured dedupe + hash dedupe
 |  (Cloud Run)              |  Store in GCS, save to DB
 |  Status: pending          |
 +------------+--------------+
              |
              v
 +---------------------------+
-|  Stage 2: Model Service   |  ML embedding extraction
-|  (Cloud Run)              |  MobileNetV3 Large
-+------------+--------------+
-             |
-             v
-+---------------------------+
-|  Stage 3: Enrichment      |  Website scrape, smart queries
+|  Stage 2: Enrichment      |  Website scrape, smart queries
 |  (Cloud Run)              |  Multi-provider APIs, LLM consolidation
 |  Status: enriched         |
 +------------+--------------+
@@ -209,7 +198,7 @@ Image Upload (API)
 
 ### Deduplication Behavior
 
-- **Duplicate images**: Detected via SSCD visual similarity (95%+ threshold), not reprocessed
+- **Duplicate images/events**: Detected via structured metadata + hash matching before enrichment
 - **Non-posters**: Filtered out during processing
 - **Multiple events on one poster**: All events extracted separately
 
@@ -463,18 +452,6 @@ Services automatically fetch secrets on startup using Google Secret Manager.
 
 - Health check endpoint
 
-### Model Service
-
-**POST** `/embed`
-
-- Extract embedding from poster image
-- Find similar posters in database
-- Returns: Embedding vector, similar poster IDs
-
-**GET** `/health`
-
-- Health check endpoint
-
 ### Enrichment Service
 
 **POST** `/process`
@@ -606,10 +583,6 @@ local_pulse/
 │   │   ├── core/               # Business logic (pipeline, database, storage)
 │   │   └── extractors/         # Stage 1 helpers
 │   │
-│   ├── model_service/          # ML Embedding Service (Cloud Run)
-│   │   ├── main.py             # FastAPI entry point
-│   │   └── extractors/         # MobileNetV3 embedding extraction
-│   │
 │   ├── enrichment/             # Enrichment Service (Cloud Run)
 │   │   ├── main.py             # FastAPI service entry point
 │   │   ├── api.py              # HTTP endpoints
@@ -678,7 +651,7 @@ local_pulse/
 - Core poster metadata
 - Processing status (pending_enrichment, enriched, failed)
 - Vision analysis results
-- SSCD embeddings for deduplication
+- Structured dedupe hints + content hash for deduplication
 
 ### `entities` table
 
@@ -696,7 +669,7 @@ local_pulse/
 ## Cost Optimization
 
 - **Vision Models**: Uses cost-effective Gemini Flash Lite
-- **Deduplication**: SSCD prevents duplicate processing
+- **Deduplication**: Structured SQL matching + hash checks prevent redundant processing
 - **Batch Processing**: Worker processes in configurable batches
 - **Smart Enrichment**: Only enriches high-confidence entities
 
@@ -707,9 +680,6 @@ local_pulse/
 ```bash
 # Ingestion Service
 curl https://ingestion-api-940133235587.europe-west1.run.app/api/v1/health
-
-# Model Service
-curl https://model-service-940133235587.europe-west1.run.app/health
 
 # Enrichment Service
 curl https://enrichment-worker-940133235587.europe-west1.run.app/health
@@ -723,9 +693,6 @@ curl https://frontend-940133235587.europe-west1.run.app/health
 ```bash
 # Ingestion Service logs
 gcloud logging read "resource.type=cloud_run_revision AND resource.labels.service_name=ingestion-api" --project=localpulse-469114 --limit=50
-
-# Model Service logs
-gcloud logging read "resource.type=cloud_run_revision AND resource.labels.service_name=model-service" --project=localpulse-469114 --limit=50
 
 # Enrichment Service logs
 gcloud logging read "resource.type=cloud_run_revision AND resource.labels.service_name=enrichment-worker" --project=localpulse-469114 --limit=50
@@ -859,19 +826,19 @@ gcloud run services add-iam-policy-binding enrichment-worker \
 
 #### **Same image keeps getting accepted**
 
-This shouldn't happen - SSCD embeddings are very accurate.
+This usually means the incoming upload lacks usable dedupe hints or the source changed enough to avoid hash matching.
 
-1. **Check SSCD embeddings exist**:
+1. **Check incoming metadata and hash behavior**:
 
    ```sql
-   SELECT poster_id, sscd_embedding IS NOT NULL as has_embedding
+   SELECT poster_id, text_hash, location_hint, ticketing_url
    FROM posters
    ORDER BY created_at DESC
    LIMIT 10;
    ```
 
-2. **Manually check similarity**:
-   Use the deduplication checker in code
+2. **Verify event rows carry structured signals**:
+   Ensure title/location/datetime and URLs are populated for recent events.
 
 3. **To force duplicate re-ingestion**:
    Delete the old poster:
@@ -920,8 +887,6 @@ If you're still stuck:
    mkdir -p debug_logs
    gcloud logging read "resource.labels.service_name=ingestion-api" \
      --limit=50 > debug_logs/ingestion.log
-   gcloud logging read "resource.labels.service_name=model-service" \
-     --limit=50 > debug_logs/model.log
    gcloud logging read "resource.labels.service_name=enrichment-worker" \
      --limit=50 > debug_logs/enrichment.log
    gcloud logging read "resource.labels.service_name=frontend" \
@@ -932,7 +897,6 @@ If you're still stuck:
 
    ```bash
    curl https://ingestion-api-940133235587.europe-west1.run.app/api/v1/health
-   curl https://model-service-940133235587.europe-west1.run.app/health
    curl https://enrichment-worker-940133235587.europe-west1.run.app/health
    curl https://frontend-940133235587.europe-west1.run.app/health
    ```

@@ -227,6 +227,10 @@ def _parse_upload_metadata(
     venue_place_id: str | None,
     extra_context: str | None,
     ticketing_url: str | None,
+    event_title: str | None,
+    event_datetime: str | None,
+    venue_name: str | None,
+    venue_city: str | None,
 ) -> UploadRequest:
     """
     Parse and validate upload metadata from form fields.
@@ -238,10 +242,29 @@ def _parse_upload_metadata(
     @return: Validated UploadRequest
     @raises HTTPException: If JSON parsing or validation fails
     """
+
+    def _unwrap_form_default(value: Any) -> Any:
+        if value is None:
+            return None
+        if value.__class__.__name__ == "Form" and hasattr(value, "default"):
+            return value.default
+        return value
+
+    def _optional_text(value: Any) -> str | None:
+        normalized = _unwrap_form_default(value)
+        if normalized is None:
+            return None
+        if isinstance(normalized, str):
+            return normalized
+        return str(normalized)
+
     urls_list = None
-    if user_provided_urls:
+    raw_urls = _unwrap_form_default(user_provided_urls)
+    if isinstance(raw_urls, list):
+        urls_list = raw_urls
+    elif raw_urls:
         try:
-            urls_list = json.loads(user_provided_urls)
+            urls_list = json.loads(str(raw_urls))
             if not isinstance(urls_list, list):
                 raise HTTPException(
                     status_code=400, detail="user_provided_urls must be a JSON array"
@@ -254,10 +277,14 @@ def _parse_upload_metadata(
     try:
         return UploadRequest(
             user_provided_urls=urls_list,
-            location_hint=location_hint,
-            venue_place_id=venue_place_id,
-            extra_context=extra_context,
-            ticketing_url=ticketing_url,
+            location_hint=_optional_text(location_hint),
+            venue_place_id=_optional_text(venue_place_id),
+            extra_context=_optional_text(extra_context),
+            ticketing_url=_optional_text(ticketing_url),
+            event_title=_optional_text(event_title),
+            event_datetime=_optional_text(event_datetime),
+            venue_name=_optional_text(venue_name),
+            venue_city=_optional_text(venue_city),
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
@@ -378,6 +405,10 @@ def _build_processing_metadata(
         "venue_place_id": metadata.venue_place_id,
         "extra_context": metadata.extra_context,
         "ticketing_url": metadata.ticketing_url,
+        "event_title": metadata.event_title,
+        "event_datetime": metadata.event_datetime,
+        "venue_name": metadata.venue_name,
+        "venue_city": metadata.venue_city,
         "uploaded_by": user_email,
     }
 
@@ -390,6 +421,10 @@ async def upload_poster(
     venue_place_id: str = Form(None),
     extra_context: str = Form(None),
     ticketing_url: str = Form(None),
+    event_title: str | None = Form(None),
+    event_datetime: str | None = Form(None),
+    venue_name: str | None = Form(None),
+    venue_city: str | None = Form(None),
     draft_id: str | None = Form(None),
     primary_media_type: str | None = Form(None),
     primary_sort_order: int | None = Form(None),
@@ -405,7 +440,7 @@ async def upload_poster(
 
     Requires Supabase authentication.
 
-    Stage 1 Pipeline: SSCD Dedupe → Store (no vision)
+    Stage 1 Pipeline: structured dedupe (when hints exist) → store → enrichment trigger
 
     - **Authorization**: Bearer <supabase_jwt_token>
     - **file**: Primary media file (JPEG, PNG, WebP, or MP4)
@@ -505,6 +540,10 @@ async def upload_poster(
             venue_place_id,
             extra_context,
             ticketing_url,
+            event_title,
+            event_datetime,
+            venue_name,
+            venue_city,
         )
     except HTTPException as e:
         logger.error(f"Metadata validation failed: {e.detail}")

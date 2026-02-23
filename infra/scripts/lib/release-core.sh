@@ -115,7 +115,7 @@ run_release_core() {
         echo "  --region <region>         GCP region override"
         echo "  --service-prefix <value>  Cloud Run service name prefix (for staging)"
         echo "  --service-account-prefix <value>  Service account account_id prefix override"
-        echo "  --services <csv>          Limit deploy to these services: base,frontend,ingestion,enrichment,model,mcp,admin"
+        echo "  --services <csv>          Limit deploy to these services: base,frontend,ingestion,enrichment,mcp,admin"
         echo "  --image-tag <tag>         Docker tag used by deploy scripts (default: latest)"
         echo "  --secret-version-default <version>  Default secret version for deploy scripts (default: latest)"
         echo "  --build-cloudbuild        Build selected images via Cloud Build (amd64, parallel) before deploy"
@@ -214,7 +214,6 @@ run_release_core() {
   export FRONTEND_SERVICE="${SERVICE_PREFIX}frontend"
   export INGESTION_SERVICE="${SERVICE_PREFIX}ingestion-api"
   export ENRICHMENT_SERVICE="${SERVICE_PREFIX}enrichment-worker"
-  export MODEL_SERVICE="${SERVICE_PREFIX}model-service"
   export MCP_SERVICE="${SERVICE_PREFIX}mcp-service"
   export ADMIN_ANALYTICS_SERVICE="${SERVICE_PREFIX}admin-analytics"
 
@@ -223,7 +222,6 @@ run_release_core() {
   export FRONTEND_IMAGE_REPO="frontend"
   export INGESTION_IMAGE_REPO="ingestion-api"
   export ENRICHMENT_IMAGE_REPO="enrichment-worker"
-  export MODEL_IMAGE_REPO="model-service"
   export MCP_IMAGE_REPO="mcp-service"
   export ADMIN_ANALYTICS_IMAGE_REPO="admin-analytics"
 
@@ -231,7 +229,6 @@ run_release_core() {
   export ADMIN_ANALYTICS_SA="${SERVICE_ACCOUNT_PREFIX}admin-analytics-sa@${PROJECT_ID}.iam.gserviceaccount.com"
   export INGESTION_SA="${SERVICE_ACCOUNT_PREFIX}ingestion-sa@${PROJECT_ID}.iam.gserviceaccount.com"
   export ENRICHMENT_SA="${SERVICE_ACCOUNT_PREFIX}enrichment-sa@${PROJECT_ID}.iam.gserviceaccount.com"
-  export MODEL_SA="${SERVICE_ACCOUNT_PREFIX}model-service-sa@${PROJECT_ID}.iam.gserviceaccount.com"
   export MCP_SA="${SERVICE_ACCOUNT_PREFIX}mcp-service-sa@${PROJECT_ID}.iam.gserviceaccount.com"
   export PUBSUB_PUSH_SA_NAME="${SERVICE_ACCOUNT_PREFIX}${PUBSUB_PUSH_SERVICE_ACCOUNT_ID}"
   export PUBSUB_PUSH_SA_EMAIL="${PUBSUB_PUSH_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
@@ -258,10 +255,6 @@ run_release_core() {
   export ENRICHMENT_MAX_INSTANCES="${ENRICHMENT_MAX_INSTANCES:-1}"
   export ENRICHMENT_CONCURRENCY="${ENRICHMENT_CONCURRENCY:-1}"
   export ENRICHMENT_CPU_THROTTLING="${ENRICHMENT_CPU_THROTTLING:-1}"
-  export MODEL_MIN_INSTANCES="${MODEL_MIN_INSTANCES:-0}"
-  export MODEL_MAX_INSTANCES="${MODEL_MAX_INSTANCES:-5}"
-  export MODEL_CONCURRENCY="${MODEL_CONCURRENCY:-80}"
-  export MODEL_CPU_THROTTLING="${MODEL_CPU_THROTTLING:-1}"
   if [ -z "${MCP_MIN_INSTANCE_COUNT}" ]; then
     if [ "${ENVIRONMENT}" = "staging" ]; then
       MCP_MIN_INSTANCE_COUNT="0"
@@ -279,17 +272,6 @@ run_release_core() {
   export ADMIN_CONCURRENCY="${ADMIN_CONCURRENCY:-50}"
   export ADMIN_CPU_THROTTLING="${ADMIN_CPU_THROTTLING:-1}"
 
-  # For staging-style prefixed environments, point services that call the model
-  # endpoint to the environment's model service URL directly so secret version
-  # churn does not affect prod.
-  if [ "${ENVIRONMENT}" != "prod" ] && [ "${MODEL_SERVICE_URL_OVERRIDE:-}" = "" ]; then
-    local staging_model_url=""
-    staging_model_url="$(gcloud run services describe "${MODEL_SERVICE}" --project "${PROJECT_ID}" --region "${REGION}" --format='value(status.url)' 2>/dev/null || true)"
-    if [ -n "${staging_model_url}" ]; then
-      export MODEL_SERVICE_URL_OVERRIDE="${staging_model_url}"
-    fi
-  fi
-
   want_service() {
     local name="$1"
     if [ -z "${SERVICES_CSV}" ]; then
@@ -301,14 +283,12 @@ run_release_core() {
     esac
   }
 
-  local do_model=0
   local do_enrichment=0
   local do_ingestion=0
   local do_frontend=0
   local do_mcp=0
   local do_admin=0
 
-  if want_service model; then do_model=1; fi
   if want_service enrichment; then do_enrichment=1; fi
   if want_service ingestion; then do_ingestion=1; fi
   if want_service frontend; then do_frontend=1; fi
@@ -337,9 +317,6 @@ run_release_core() {
   echo "  build_cloudbuild: ${BUILD_CLOUDBUILD}"
   echo "  skip_build: ${SKIP_BUILD}"
   echo "  prune_artifact_registry: ${PRUNE_ARTIFACT_REGISTRY}"
-  if [ -n "${MODEL_SERVICE_URL_OVERRIDE:-}" ]; then
-    echo "  model_service_url_override: ${MODEL_SERVICE_URL_OVERRIDE}"
-  fi
   echo "  admin_enabled: ${ENABLE_ADMIN_ANALYTICS}"
   echo "  skip_admin: ${SKIP_ADMIN}"
   echo "  frontend_min_instances: ${FRONTEND_MIN_INSTANCES}"
@@ -359,21 +336,18 @@ run_release_core() {
         --arg frontend "${registry}/${FRONTEND_IMAGE_REPO}:${IMAGE_TAG}" \
         --arg ingestion "${registry}/${INGESTION_IMAGE_REPO}:${IMAGE_TAG}" \
         --arg enrichment "${registry}/${ENRICHMENT_IMAGE_REPO}:${IMAGE_TAG}" \
-        --arg model "${registry}/${MODEL_IMAGE_REPO}:${IMAGE_TAG}" \
         --arg mcp "${registry}/${MCP_IMAGE_REPO}:${IMAGE_TAG}" \
         --arg admin "${registry}/${ADMIN_ANALYTICS_IMAGE_REPO}:${IMAGE_TAG}" \
         --argjson include_all "${include_all}" \
         --argjson do_frontend "${do_frontend}" \
         --argjson do_ingestion "${do_ingestion}" \
         --argjson do_enrichment "${do_enrichment}" \
-        --argjson do_model "${do_model}" \
         --argjson do_mcp "${do_mcp}" \
         --argjson do_admin "${do_admin}" '
           {}
           + (if ($include_all == 1 or $do_frontend == 1) then {frontend: $frontend} else {} end)
           + (if ($include_all == 1 or $do_ingestion == 1) then {ingestion: $ingestion} else {} end)
           + (if ($include_all == 1 or $do_enrichment == 1) then {enrichment: $enrichment} else {} end)
-          + (if ($include_all == 1 or $do_model == 1) then {model: $model} else {} end)
           + (if ($include_all == 1 or $do_mcp == 1) then {mcp: $mcp} else {} end)
           + (if ($include_all == 1 or $do_admin == 1) then {admin: $admin} else {} end)
         '
@@ -453,7 +427,6 @@ run_release_core() {
     if [ "${do_frontend}" = "1" ]; then build_services+=(frontend); fi
     if [ "${do_ingestion}" = "1" ]; then build_services+=(ingestion); fi
     if [ "${do_enrichment}" = "1" ]; then build_services+=(enrichment); fi
-    if [ "${do_model}" = "1" ]; then build_services+=(model); fi
     if [ "${do_mcp}" = "1" ]; then build_services+=(mcp); fi
     if [ "${do_admin}" = "1" ]; then build_services+=(admin); fi
 
@@ -495,7 +468,6 @@ run_release_core() {
       if [ "${do_frontend}" = "1" ]; then preflight_args+=(--frontend); fi
       if [ "${do_ingestion}" = "1" ]; then preflight_args+=(--ingestion); fi
       if [ "${do_enrichment}" = "1" ]; then preflight_args+=(--enrichment); fi
-      if [ "${do_model}" = "1" ]; then preflight_args+=(--model-service); fi
       if [ "${do_mcp}" = "1" ]; then preflight_args+=(--mcp-service); fi
       if [ "${do_admin}" = "1" ]; then preflight_args+=(--admin-analytics); fi
       echo "Running preflight..."
@@ -509,7 +481,6 @@ run_release_core() {
 
     echo "Deploying services..."
     local deploy_args=()
-    if [ "${do_model}" = "1" ]; then deploy_args+=(--model-service); fi
     if [ "${do_enrichment}" = "1" ]; then deploy_args+=(--enrichment); fi
     if [ "${do_ingestion}" = "1" ]; then deploy_args+=(--ingestion); fi
     if [ "${do_mcp}" = "1" ]; then deploy_args+=(--mcp-service); fi
@@ -535,10 +506,6 @@ run_release_core() {
     echo "Promoting latest revisions to 100% traffic..."
     local pids=()
     local pid=""
-    if [ "${do_model}" = "1" ]; then
-      promote_service_to_latest "$MODEL_SERVICE" &
-      pids+=("$!")
-    fi
     if [ "${do_enrichment}" = "1" ]; then
       promote_service_to_latest "$ENRICHMENT_SERVICE" &
       pids+=("$!")
@@ -573,7 +540,6 @@ run_release_core() {
       --check "${do_frontend}:${FRONTEND_SERVICE}:1:512Mi:${FRONTEND_CONCURRENCY}:${FRONTEND_MIN_INSTANCES}:${FRONTEND_MAX_INSTANCES}:${FRONTEND_CPU_THROTTLING}:false:300" \
       --check "${do_ingestion}:${INGESTION_SERVICE}:1:512Mi:${INGESTION_CONCURRENCY}:${INGESTION_MIN_INSTANCES}:${INGESTION_MAX_INSTANCES}:${INGESTION_CPU_THROTTLING}:true:300" \
       --check "${do_enrichment}:${ENRICHMENT_SERVICE}:2:4Gi:${ENRICHMENT_CONCURRENCY}:${ENRICHMENT_MIN_INSTANCES}:${ENRICHMENT_MAX_INSTANCES}:${ENRICHMENT_CPU_THROTTLING}:false:3600" \
-      --check "${do_model}:${MODEL_SERVICE}:2:2Gi:${MODEL_CONCURRENCY}:${MODEL_MIN_INSTANCES}:${MODEL_MAX_INSTANCES}:${MODEL_CPU_THROTTLING}:true:60" \
       --check "${do_mcp}:${MCP_SERVICE}:1:512Mi:${MCP_CONCURRENCY}:${MCP_MIN_INSTANCES}:${MCP_MAX_INSTANCES}:${MCP_CPU_THROTTLING}:${MCP_CPU_BOOST}:300" \
       --check "${do_admin}:${ADMIN_ANALYTICS_SERVICE}:1:512Mi:${ADMIN_CONCURRENCY}:${ADMIN_MIN_INSTANCES}:${ADMIN_MAX_INSTANCES}:${ADMIN_CPU_THROTTLING}:false:300"; then
       echo "Warning: Runtime drift check detected differences (non-fatal); investigate manually." >&2

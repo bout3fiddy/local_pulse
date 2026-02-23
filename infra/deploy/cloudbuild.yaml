@@ -4,8 +4,8 @@ substitutions:
   _PROJECT_ID: "__UNSET__"
   _REGION: "__UNSET__"
   _IMAGE_TAG: "dev"
-  # Comma-separated list: base,frontend,ingestion,enrichment,model,mcp,admin
-  _SERVICES: "frontend,ingestion,enrichment,model,mcp"
+  # Comma-separated list: base,frontend,ingestion,enrichment,mcp,admin
+  _SERVICES: "frontend,ingestion,enrichment,mcp"
   _BASE_INPUT_HASH: "manual"
 
 options:
@@ -56,29 +56,6 @@ steps:
           --push --provenance=false \
           --cache-from=type=registry,ref="$$REGISTRY/base:buildcache" \
           --cache-to=type=registry,ref="$$REGISTRY/base:buildcache",mode=max
-
-  - id: "build-model"
-    name: "gcr.io/cloud-builders/docker"
-    waitFor: ["validate-substitutions"]
-    entrypoint: "bash"
-    args:
-      - "-c"
-      - |
-        set -euo pipefail
-        if [[ ",${_SERVICES}," != *",model,"* ]]; then
-          echo "Skipping model build"
-          exit 0
-        fi
-        REGISTRY="${_REGION}-docker.pkg.dev/${_PROJECT_ID}/localpulse"
-        docker buildx create --use --name cbuilder >/dev/null 2>&1 || docker buildx use cbuilder
-        docker buildx build \
-          --platform linux/amd64 \
-          --label "localpulse.deploy=true" \
-          -t "$$REGISTRY/model-service:${_IMAGE_TAG}" \
-          -f infra/deploy/dockerfiles/Dockerfile.model_service . \
-          --push --provenance=false \
-          --cache-from=type=registry,ref="$$REGISTRY/model-service:buildcache" \
-          --cache-to=type=registry,ref="$$REGISTRY/model-service:buildcache",mode=max
 
   - id: "build-ingestion"
     name: "gcr.io/cloud-builders/docker"

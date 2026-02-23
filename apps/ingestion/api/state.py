@@ -49,7 +49,7 @@ async def init_app_state() -> None:
     # Initialize combined processor (/upload endpoint)
     config = CombinedConfig()
     _combined_processor = CombinedProcessor(db_pool=_db_pool, config=config)
-    logger.info("✅ Stage 1 processor initialized (SSCD dedupe)")
+    logger.info("✅ Stage 1 processor initialized (structured dedupe)")
 
     # Verify Supabase configuration
     try:

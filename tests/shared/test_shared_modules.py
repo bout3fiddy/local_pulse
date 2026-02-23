@@ -20,11 +20,9 @@ from apps.shared.entity_types import PosterResultBase
 
 EXPECTED_GOOGLE_PLACES_DEFAULT_MAX_RESULTS = 20
 EXPECTED_GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS = 15.0
-EXPECTED_SIMILARITY_COUNT = 2
 EXPECTED_SPOTIFY_API_TIMEOUT_SECONDS = 30
 EXPECTED_SPOTIFY_DEFAULT_SEARCH_LIMIT = 20
 EXPECTED_SPOTIFY_MAX_RETRIES = 3
-SIMILARITY_THRESHOLD = 0.90
 GCP_PROJECT_ID = "test-project"
 SECRET_NAME = "TEST_SECRET"
 SECRET_VALUE = "secret-value"
@@ -281,34 +279,6 @@ class TestAuth:
 
         result = get_gcp_identity_token("https://example.com")
         assert result is None
-
-
-class TestModelServiceDatabase:
-    """Tests for apps.model_service.database module."""
-
-    def test_similarity_repository_filters_by_threshold(self) -> None:
-        """Test that similarity filtering logic works correctly."""
-
-        rows = [
-            {"poster_id": "1", "file_path": "/path/1", "similarity": 0.95},
-            {"poster_id": "2", "file_path": "/path/2", "similarity": 0.80},
-            {"poster_id": "3", "file_path": "/path/3", "similarity": 0.92},
-        ]
-
-        filtered = [
-            {
-                "poster_id": row["poster_id"],
-                "similarity": float(row["similarity"]),
-                "file_path": row["file_path"],
-            }
-            for row in rows
-            if float(row["similarity"]) >= SIMILARITY_THRESHOLD
-        ]
-
-        assert len(filtered) == EXPECTED_SIMILARITY_COUNT
-        assert all(r["similarity"] >= SIMILARITY_THRESHOLD for r in filtered)
-        assert filtered[0]["poster_id"] == "1"
-        assert filtered[1]["poster_id"] == "3"
 
 
 class TestAPIConstants:

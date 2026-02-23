@@ -5,11 +5,9 @@ from __future__ import annotations
 import json
 import os
 from datetime import datetime, timezone
-from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import UUID
 
-import numpy as np
 import pytest
 
 from apps.mcp.protocol.errors import MCPError
@@ -17,7 +15,6 @@ from apps.mcp.security.tokens import MCPPrincipal
 from apps.mcp.tools.registry import ToolContext
 from apps.mcp.tools.schemas import (
     IngestApplyDraftArgs,
-    IngestGenerateEmbeddingArgs,
     IngestValidateApplyRequestArgs,
     IngestValidateVisionResultArgs,
 )
@@ -30,8 +27,6 @@ from apps.mcp.services import tool_handlers  # noqa: E402
 OWNER_EMAIL = "owner@example.com"
 DRAFT_ID = "00000000-0000-0000-0000-000000000321"
 RUN_ID = UUID("00000000-0000-0000-0000-000000000654")
-EXPECTED_EMBEDDING_DIM = 2
-INVALID_PARAMS_CODE = -32602
 
 
 def _build_context() -> ToolContext:
@@ -442,6 +437,9 @@ async def test_ingest_apply_hands_off_to_ingestion_upload(
         "https://example.com/event",
         "https://example.com/tickets",
     ]
+    assert captured_upload["event_title"] == "Jazz Night at TivoliVredenburg"
+    assert captured_upload["event_datetime"] == "2026-01-15T20:00:00+01:00"
+    assert captured_upload["venue_name"] == "Utrecht"
 
 
 @pytest.mark.asyncio
@@ -816,98 +814,6 @@ async def test_publishability_scopes_poster_lookup_to_owner(
     query, args = conn.calls[0]
     assert "uploaded_by = $2" in query
     assert args == ("11111111-1111-1111-1111-111111111111", OWNER_EMAIL)
-
-
-@pytest.mark.asyncio
-async def test_ingest_generate_embedding_returns_artifact_patch(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    draft_row = _draft_row()
-
-    async def fake_fetch_embedding(_self, _image_path=None, *, image_bytes=None):
-        assert image_bytes == b"poster-bytes"
-        return SimpleNamespace(
-            embedding=np.array([0.25, 0.75], dtype=np.float32),
-            similar_posters=[{"poster_id": "p1", "similarity": 0.91}],
-            processing_time=0.42,
-        )
-
-    monkeypatch.setattr(
-        tool_handlers,
-        "_fetch_draft_for_owner",
-        AsyncMock(return_value=draft_row),
-    )
-    monkeypatch.setattr(
-        tool_handlers,
-        "_fetch_draft_media_rows",
-        AsyncMock(
-            return_value=[
-                {
-                    "media_type": "image",
-                    "storage_path": "owner/poster.jpg",
-                    "preview_path": None,
-                    "sort_order": 0,
-                    "is_primary": True,
-                }
-            ]
-        ),
-    )
-    monkeypatch.setattr(
-        tool_handlers,
-        "_download_draft_media_bytes",
-        AsyncMock(return_value=b"poster-bytes"),
-    )
-    monkeypatch.setattr(
-        "apps.ingestion.core.embedding_service.EmbeddingService.fetch_embedding",
-        fake_fetch_embedding,
-    )
-    monkeypatch.setattr(tool_handlers.frontend_db, "pool", object())
-
-    result = await tool_handlers.ingest_generate_embedding_handler(
-        IngestGenerateEmbeddingArgs(
-            draft_id=DRAFT_ID,
-            min_similarity=None,
-            top_n=None,
-        ),
-        _build_context(),
-    )
-
-    assert result["draft_id"] == DRAFT_ID
-    assert result["embedding_dim"] == EXPECTED_EMBEDDING_DIM
-    assert result["embedding_vector"] == [0.25, 0.75]
-    assert result["similarity_matches"] == [{"poster_id": "p1", "similarity": 0.91}]
-    assert result["agent_artifacts_patch"]["embedding_vector"] == [0.25, 0.75]
-    assert result["agent_artifacts_patch"]["text_hash"]
-
-
-@pytest.mark.asyncio
-async def test_ingest_generate_embedding_requires_image_media(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    draft_row = _draft_row()
-    monkeypatch.setattr(
-        tool_handlers,
-        "_fetch_draft_for_owner",
-        AsyncMock(return_value=draft_row),
-    )
-    monkeypatch.setattr(
-        tool_handlers,
-        "_fetch_draft_media_rows",
-        AsyncMock(return_value=[]),
-    )
-    monkeypatch.setattr(tool_handlers.frontend_db, "pool", object())
-
-    with pytest.raises(MCPError) as exc_info:
-        await tool_handlers.ingest_generate_embedding_handler(
-            IngestGenerateEmbeddingArgs(
-                draft_id=DRAFT_ID,
-                min_similarity=None,
-                top_n=None,
-            ),
-            _build_context(),
-        )
-
-    assert exc_info.value.code == INVALID_PARAMS_CODE
 
 
 @pytest.mark.asyncio
