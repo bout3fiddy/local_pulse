@@ -56,8 +56,12 @@ export default defineConfig({
 
   resolve: {
     conditions: ['development', 'browser'],
-    alias: {
-      '@': resolve(__dirname, 'src'),
-    },
+    alias: [
+      { find: /^@\//, replacement: `${resolve(__dirname, 'src')}/` },
+      {
+        find: /^@design-system\/(.*)$/,
+        replacement: `${resolve(__dirname, '../design-system')}/$1`,
+      },
+    ],
   },
 });

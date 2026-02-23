@@ -1,4 +1,4 @@
-import { showToast } from '@/components/solidui/toast';
+import { showToast } from '@design-system/components/solidui/toast';
 import { toSolidToastVariant, type ToastType } from './variants';
 
 export interface ToastOptions {

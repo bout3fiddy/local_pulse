@@ -16,22 +16,22 @@ import {
   AccordionContent,
   AccordionItem,
   AccordionTrigger,
-} from '@/components/solidui/accordion';
+} from '@design-system/components/solidui/accordion';
 import {
   Breadcrumb,
   BreadcrumbItem,
   BreadcrumbLink,
   BreadcrumbList,
   BreadcrumbSeparator,
-} from '@/components/solidui/breadcrumb';
-import { Button } from '@/components/solidui/button';
-import { Callout, CalloutContent, CalloutTitle } from '@/components/solidui/callout';
-import { Card, CardContent } from '@/components/solidui/card';
+} from '@design-system/components/solidui/breadcrumb';
+import { Button } from '@design-system/components/solidui/button';
+import { Callout, CalloutContent, CalloutTitle } from '@design-system/components/solidui/callout';
+import { Card, CardContent } from '@design-system/components/solidui/card';
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
-} from '@/components/solidui/collapsible';
+} from '@design-system/components/solidui/collapsible';
 import {
   Table,
   TableBody,
@@ -39,9 +39,9 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from '@/components/solidui/table';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/solidui/tabs';
-import { showToast } from '@/components/solidui/toast';
+} from '@design-system/components/solidui/table';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@design-system/components/solidui/tabs';
+import { showToast } from '@design-system/components/solidui/toast';
 import ModalShell from '@/components/ui/ModalShell';
 import { Header, Footer } from '@/components/layout';
 import {

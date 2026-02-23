@@ -116,6 +116,16 @@ describe('OnboardingModal', () => {
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 
+  it('does not close from "Not now" while crop modal is open', () => {
+    cropModalOpen = true;
+    const onOpenChange = vi.fn();
+    render(() => <OnboardingModal open={true} onOpenChange={onOpenChange} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /not now/i }));
+
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
   it('saves profile changes and closes on success', async () => {
     const onOpenChange = vi.fn();
     render(() => <OnboardingModal open={true} onOpenChange={onOpenChange} />);

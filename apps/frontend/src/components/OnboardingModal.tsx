@@ -265,7 +265,7 @@ function OnboardingModal(props: OnboardingModalProps) {
 
         <div class="flex-shrink-0">
           <div class="onboarding-actions">
-            <Button variant="ghost" onClick={() => props.onOpenChange(false)} disabled={saving()}>
+            <Button variant="ghost" onClick={() => handleModalOpenChange(false)} disabled={saving()}>
               Not now
             </Button>
             <Button

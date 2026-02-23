@@ -11,7 +11,7 @@ import {
 
 const { showToastMock } = vi.hoisted(() => ({ showToastMock: vi.fn() }));
 
-vi.mock('@/components/solidui/toast', () => ({
+vi.mock('@design-system/components/solidui/toast', () => ({
   showToast: (options: unknown) => showToastMock(options),
 }));
 

@@ -59,7 +59,7 @@ function ConsentModal(props: ConsentModalProps) {
         {CONSENT_COPY}
       </p>
 
-      <div class="flex-1 overflow-y-auto">
+      <div class="min-h-0 flex-1 overflow-y-auto">
         <div class="consent-body">
           <div class="consent-row">
             <div class="consent-row-content">

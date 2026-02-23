@@ -41,12 +41,14 @@ function HeartIcon() {
 }
 
 const EventFilterTabs: Component<EventFilterTabsProps> = (props) => {
+  const canToggleTimeIntent = () => props.showTimeIntentTabs && !!props.onSearchTimeIntentChange;
   const isActive = (tab: FilterTab) => props.activeTab === tab;
   const isAllActive = () =>
-    isActive('all') && (!props.showTimeIntentTabs || !props.searchTimeIntent);
+    isActive('all') && (!canToggleTimeIntent() || !props.searchTimeIntent);
   const toggleTimeIntent = (intent: SearchTimeIntent) => {
-    if (!props.onSearchTimeIntentChange) return;
-    props.onSearchTimeIntentChange(props.searchTimeIntent === intent ? null : intent);
+    const onSearchTimeIntentChange = props.onSearchTimeIntentChange;
+    if (!onSearchTimeIntentChange) return;
+    onSearchTimeIntentChange(props.searchTimeIntent === intent ? null : intent);
   };
   const layoutDependency = createMemo(() => {
     const eventTypes = (props.eventTypeTabs ?? []).map((tab) => tab.type).join('|');
@@ -66,11 +68,14 @@ const EventFilterTabs: Component<EventFilterTabsProps> = (props) => {
         active: isAllActive(),
         role: 'tab',
         ariaSelected: isAllActive(),
-        onClick: () => props.onTabChange('all'),
+        onClick: () => {
+          props.onTabChange('all');
+          props.onSearchTimeIntentChange?.(null);
+        },
       },
     ];
 
-    if (props.showTimeIntentTabs) {
+    if (canToggleTimeIntent()) {
       next.push(
         {
           key: 'today',

@@ -1,5 +1,5 @@
 import { Show, type JSX, splitProps, createUniqueId } from 'solid-js';
-import { Input as SolidInput } from '@/components/solidui/input';
+import { Input as SolidInput } from '@design-system/components/solidui/input';
 
 type InputProps = JSX.InputHTMLAttributes<HTMLInputElement> & {
   label?: string;

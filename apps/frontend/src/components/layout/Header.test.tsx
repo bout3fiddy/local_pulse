@@ -153,11 +153,13 @@ describe('Header', () => {
   it('loads header selectors from the dedicated stylesheet partial', () => {
     const entryCss = readFileSync(`${process.cwd()}/src/styles/index.css`, 'utf8');
     const headerCss = readFileSync(
-      `${process.cwd()}/src/styles/design-system/components/_site-header.css`,
+      `${process.cwd()}/../design-system/styles/components/_site-header.css`,
       'utf8'
     );
 
-    expect(entryCss).toMatch(/@import\s+['"].\/design-system\/components\/_site-header\.css['"];/);
+    expect(entryCss).toMatch(
+      /@import\s+['"]\.\.\/\.\.\/\.\.\/design-system\/styles\/components\/_site-header\.css['"];/,
+    );
     expect(headerCss).toMatch(/\.site-header\s*{/);
     expect(headerCss).toMatch(/\.header-publish-btn--processing::after\s*{/);
   });

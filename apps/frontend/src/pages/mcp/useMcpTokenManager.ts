@@ -2,7 +2,7 @@ import { createEffect, createMemo, createSignal, type Accessor } from 'solid-js'
 import type { Session } from '@supabase/auth-js';
 import { createMcpToken, listMcpTokens, revokeMcpToken, type MCPTokenRecord } from '@/lib/api/mcp';
 import { ApiError } from '@/lib/api/client';
-import { showToast } from '@/components/solidui/toast';
+import { showToast } from '@design-system/components/solidui/toast';
 import { showErrorWithFallback } from '@/lib/toast/showErrorWithFallback';
 
 const MCP_TOKEN_LOCAL_STORAGE_KEY = 'lp_mcp_token_value';

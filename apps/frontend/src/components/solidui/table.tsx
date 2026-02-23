@@ -1,7 +1,7 @@
 import type { Component, ComponentProps } from "solid-js"
 import { splitProps } from "solid-js"
 
-import { cn } from "@/lib/solidui-utils"
+import { cn } from "../../lib/solidui-utils"
 
 const Table: Component<ComponentProps<"table">> = (props) => {
   const [local, others] = splitProps(props, ["class"])

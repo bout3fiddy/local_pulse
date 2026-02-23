@@ -1,5 +1,5 @@
 import type { JSX } from 'solid-js';
-import { showToast, showToastPromise } from '@/components/solidui/toast';
+import { showToast, showToastPromise } from '@design-system/components/solidui/toast';
 import { dispatchToast } from './runtime';
 import { resolveToastVariantMeta, toSolidToastVariant, type ToastVariant } from './variants';
 

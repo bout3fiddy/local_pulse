@@ -121,6 +121,25 @@ describe('EventFilterTabs', () => {
     expect(onTabChange).toHaveBeenCalledWith('all');
   });
 
+  it('clears active time intent when clicking All tab', () => {
+    const onTabChange = vi.fn();
+    const onSearchTimeIntentChange = vi.fn();
+    render(() => (
+      <EventFilterTabs
+        activeTab="all"
+        onTabChange={onTabChange}
+        showTimeIntentTabs
+        searchTimeIntent="today"
+        onSearchTimeIntentChange={onSearchTimeIntentChange}
+      />
+    ));
+
+    fireEvent.click(screen.getByRole('tab', { name: /all/i }));
+
+    expect(onTabChange).toHaveBeenCalledWith('all');
+    expect(onSearchTimeIntentChange).toHaveBeenCalledWith(null);
+  });
+
   it('calls onTabChange with "past" when clicking Past Events tab', () => {
     const onTabChange = vi.fn();
     render(() => (
@@ -150,6 +169,21 @@ describe('EventFilterTabs', () => {
     fireEvent.click(screen.getByRole('tab', { name: /weekend/i }));
     expect(onSearchTimeIntentChange).toHaveBeenCalledTimes(1);
     expect(onSearchTimeIntentChange).toHaveBeenCalledWith('weekend');
+  });
+
+  it('hides time-intent tabs when no onSearchTimeIntentChange handler is provided', () => {
+    const onTabChange = vi.fn();
+    render(() => (
+      <EventFilterTabs
+        activeTab="all"
+        onTabChange={onTabChange}
+        showTimeIntentTabs
+        searchTimeIntent={null}
+      />
+    ));
+
+    expect(screen.queryByRole('tab', { name: /today/i })).toBeNull();
+    expect(screen.queryByRole('tab', { name: /weekend/i })).toBeNull();
   });
 
   it('calls onTabChange with "likes" when clicking My Likes tab', () => {

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@solidjs/testing-library';
 import { describe, expect, it, vi } from 'vitest';
-import { Badge } from '@/components/solidui/badge';
+import { Badge } from '@design-system/components/solidui/badge';
 import AutocompleteInput from './AutocompleteInput';
 import ErrorMessage from './ErrorMessage';
 import Skeleton from './Skeleton';

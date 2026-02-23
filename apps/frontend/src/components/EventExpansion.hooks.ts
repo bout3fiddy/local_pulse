@@ -277,10 +277,15 @@ export function useBackdropClose(open: Accessor<boolean>, onClose: () => void) {
   createEffect(() => {
     if (open()) {
       openedAt = Date.now();
+      return;
     }
+    openedAt = 0;
   });
 
   const handleBackdropClick = () => {
+    if (openedAt <= 0) {
+      return;
+    }
     if (Date.now() - openedAt < BACKDROP_GUARD_MS) {
       return;
     }

@@ -109,7 +109,7 @@ describe('SearchIntentChips', () => {
 
   it('keeps quick-filter indicator anchored to a contained horizontal track', () => {
     const css = readFileSync(
-      `${process.cwd()}/src/styles/design-system/components/_search-intent-chips.css`,
+      `${process.cwd()}/../design-system/styles/components/_search-intent-chips.css`,
       'utf8'
     );
 

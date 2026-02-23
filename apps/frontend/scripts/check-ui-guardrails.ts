@@ -28,6 +28,18 @@ const FORBIDDEN_FILE_PATHS = [
   'src/styles/design-system/components/_search-modal.css',
   'src/styles/design-system/components/_onboarding-modal.css',
   'src/styles/design-system/components/_avatar-crop-modal.css',
+  'src/styles/design-system/components/_city-context-chips.css',
+  'src/styles/design-system/components/_date-badge.css',
+  'src/styles/design-system/components/_event-expansion.css',
+  'src/styles/design-system/components/_featured-carousel.css',
+  'src/styles/design-system/components/_filter-chip-track.css',
+  'src/styles/design-system/components/_footer.css',
+  'src/styles/design-system/components/_landing-hero.css',
+  'src/styles/design-system/components/_poster-surfaces.css',
+  'src/styles/design-system/components/_pulse-script-rendered.css',
+  'src/styles/design-system/components/_search-intent-chips.css',
+  'src/styles/design-system/components/_search-results.css',
+  'src/styles/design-system/components/_site-header.css',
   'src/styles/design-system/views/_legal.css',
   'src/styles-solidui.css',
 ] as const;
@@ -42,6 +54,7 @@ const FORBIDDEN_IMPORT_SNIPPETS = [
   './StatusBadge',
   './ToastContainer',
   './BaseModal',
+  '@/components/solidui/',
   'styles-solidui.css',
 ] as const;
 

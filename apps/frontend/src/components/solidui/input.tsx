@@ -1,6 +1,6 @@
 import { splitProps, type ComponentProps } from "solid-js"
 
-import { cn } from "@/lib/solidui-utils"
+import { cn } from "../../lib/solidui-utils"
 
 type InputProps = ComponentProps<"input"> & { class?: string | undefined }
 

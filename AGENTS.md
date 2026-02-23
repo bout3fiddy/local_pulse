@@ -4,7 +4,7 @@
 
 - Local Pulse is an event-poster ingestion and enrichment platform.
 - Core domains: frontend (`apps/frontend`), MCP ingest (`apps/mcp`), ingestion/enrichment/model services (`apps/ingestion`, `apps/pipeline`, `apps/model_service`), and infrastructure (`infra`).
-- Shared cross-app UI styles now live under `apps/design-system/styles` (consumed by both `apps/frontend` and `apps/admin_platform`).
+- Shared cross-app UI styles and SolidUI import entrypoints live under `apps/design-system` (consumed by `apps/frontend`, with shared style subsets consumed by `apps/admin_platform`).
 - MCP ingest writes (`lp.ingest.apply_draft`) must follow the production upload pipeline semantics (`apps/ingestion/api/routes.py` `upload_poster`).
 
 ## Critical guardrails

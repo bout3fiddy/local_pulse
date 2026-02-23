@@ -79,11 +79,13 @@ vi.mock('@/components/ui', () => ({
     onClick?: () => void;
     rel?: string;
     target?: string;
+    variant?: string;
   }) =>
     props.as === 'a' ? (
       <a
         href={props.href}
         class={props.class}
+        data-variant={props.variant}
         onClick={props.onClick}
         target={props.target}
         rel={props.rel}
@@ -91,7 +93,7 @@ vi.mock('@/components/ui', () => ({
         {props.children}
       </a>
     ) : (
-      <button type="button" class={props.class} onClick={props.onClick}>
+      <button type="button" class={props.class} data-variant={props.variant} onClick={props.onClick}>
         {props.children}
       </button>
     ),
@@ -346,17 +348,20 @@ describe('EventExpansion', () => {
     const editButton = await screen.findByRole('button', { name: /edit/i });
 
     expect(ticketsLink).toHaveClass('whitespace-nowrap');
+    expect(ticketsLink).toHaveAttribute('data-variant', 'primary');
     expect(editButton).toHaveClass('whitespace-nowrap');
   });
 
   it('hides action-row scrollbar chrome while preserving horizontal scroll', () => {
     const entryCss = readFileSync(`${process.cwd()}/src/styles/index.css`, 'utf8');
     const expansionCss = readFileSync(
-      `${process.cwd()}/src/styles/design-system/components/_event-expansion.css`,
+      `${process.cwd()}/../design-system/styles/components/_event-expansion.css`,
       'utf8'
     );
 
-    expect(entryCss).toMatch(/@import\s+['"].\/design-system\/components\/_event-expansion\.css['"];/);
+    expect(entryCss).toMatch(
+      /@import\s+['"]\.\.\/\.\.\/\.\.\/design-system\/styles\/components\/_event-expansion\.css['"];/,
+    );
     expect(expansionCss).toMatch(/\.event-expansion-actions\s*{[\s\S]*scrollbar-width:\s*none;/);
     expect(expansionCss).toMatch(
       /\.event-expansion-actions::-webkit-scrollbar\s*{[\s\S]*display:\s*none;/
@@ -384,6 +389,9 @@ describe('EventExpansion', () => {
     renderEventExpansion({ event: BASE_EVENT });
 
     expect(screen.getByLabelText('Close')).toBeInTheDocument();
+    expect(screen.getByLabelText(/event actions/i)).toBeInTheDocument();
+    expect(screen.getByTestId('like-button')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /share/i })).toBeInTheDocument();
 
     deferred.resolve(buildDetail(BASE_EVENT));
   });

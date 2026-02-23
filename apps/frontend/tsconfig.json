@@ -14,9 +14,10 @@
     "types": ["vite/client", "vitest/globals"],
     "baseUrl": ".",
     "paths": {
-      "@/*": ["src/*"]
+      "@/*": ["src/*"],
+      "@design-system/*": ["../design-system/*"]
     }
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx"],
+  "include": ["src/**/*.ts", "src/**/*.tsx", "../design-system/**/*.ts", "../design-system/**/*.tsx"],
   "exclude": ["node_modules", "dist"]
 }
