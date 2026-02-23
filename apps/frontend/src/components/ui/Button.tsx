@@ -1,4 +1,5 @@
 import { Show, type JSX, splitProps } from 'solid-js';
+import { Button as SolidButton } from '@/components/solidui/button';
 import Spinner from './Spinner';
 import { FLOATING_ICON_BUTTON_CLASS } from './buttonStyles';
 
@@ -83,8 +84,9 @@ function Button(props: ButtonProps): JSX.Element {
   const isDisabled = () => local.disabled || local.loading;
 
   const classes = () => {
+    // Keep legacy visual language while delegating the primitive behavior to solidui/Button.
     const base =
-      'inline-flex items-center justify-center gap-2 font-mono font-bold uppercase tracking-wider transition-all duration-200 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-focus-ring)] focus-visible:outline-offset-2 disabled:opacity-50 disabled:cursor-not-allowed';
+      'font-mono font-bold uppercase tracking-wider transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed';
     const variantClass = variantClasses[variant()];
     const sizeClass = sizeClasses[size()];
     const custom = local.class ?? '';
@@ -114,15 +116,17 @@ function Button(props: ButtonProps): JSX.Element {
   }
 
   return (
-    <button
+    <SolidButton
       {...(rest as JSX.ButtonHTMLAttributes<HTMLButtonElement>)}
       type={local.type ?? 'button'}
       disabled={isDisabled()}
       onClick={local.onClick as JSX.EventHandlerUnion<HTMLButtonElement, MouseEvent> | undefined}
       class={classes()}
+      variant="unstyled"
+      size="unstyled"
     >
       {content}
-    </button>
+    </SolidButton>
   );
 }
 

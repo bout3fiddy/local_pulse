@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { requireAccessToken, requireAuthHeaders } from './session';
+import {
+  requireAccessToken,
+  requireAuthHeaders,
+  requireAuthHeadersFromToken,
+  requireProvidedToken,
+} from './session';
 
 const authState = vi.hoisted(() => ({ token: 'token-123' as string | null }));
 const buildAuthHeadersMock = vi.hoisted(() =>
@@ -32,5 +37,18 @@ describe('api session helpers', () => {
   it('builds auth headers from the required token', () => {
     expect(requireAuthHeaders()).toEqual({ Authorization: 'Bearer token-123' });
     expect(buildAuthHeadersMock).toHaveBeenCalledWith('token-123');
+  });
+
+  it('validates and returns provided tokens', () => {
+    expect(requireProvidedToken('abc')).toBe('abc');
+    expect(() => requireProvidedToken('')).toThrow('Not authenticated');
+    expect(() => requireProvidedToken(null)).toThrow('Not authenticated');
+  });
+
+  it('builds auth headers from explicit tokens', () => {
+    expect(requireAuthHeadersFromToken('token-xyz')).toEqual({
+      Authorization: 'Bearer token-xyz',
+    });
+    expect(buildAuthHeadersMock).toHaveBeenCalledWith('token-xyz');
   });
 });

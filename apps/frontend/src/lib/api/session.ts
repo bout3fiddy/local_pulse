@@ -3,6 +3,10 @@ import { buildAuthHeaders } from './auth';
 
 export function requireAccessToken(): string {
   const token = getAccessToken();
+  return requireProvidedToken(token);
+}
+
+export function requireProvidedToken(token: string | null | undefined): string {
   if (!token) {
     throw new Error('Not authenticated');
   }
@@ -11,4 +15,8 @@ export function requireAccessToken(): string {
 
 export function requireAuthHeaders(): Record<string, string> {
   return buildAuthHeaders(requireAccessToken());
+}
+
+export function requireAuthHeadersFromToken(token: string | null | undefined): Record<string, string> {
+  return buildAuthHeaders(requireProvidedToken(token));
 }

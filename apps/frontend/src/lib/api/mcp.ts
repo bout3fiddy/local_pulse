@@ -1,4 +1,5 @@
 import { api } from './client';
+import { requireAuthHeadersFromToken } from './session';
 
 export interface MCPTokenRecord {
   id: string;
@@ -22,9 +23,7 @@ export interface CreateMCPTokenResponse {
 
 export async function listMcpTokens(accessToken: string): Promise<MCPTokenRecord[]> {
   const response = await api.get<{ tokens: MCPTokenRecord[] }>('/mcp/tokens', {
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-    },
+    headers: requireAuthHeadersFromToken(accessToken),
   });
   return response.tokens ?? [];
 }
@@ -34,9 +33,7 @@ export async function createMcpToken(
   payload?: { name?: string }
 ): Promise<CreateMCPTokenResponse> {
   return api.post<CreateMCPTokenResponse>('/mcp/tokens', payload ?? {}, {
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-    },
+    headers: requireAuthHeadersFromToken(accessToken),
   });
 }
 
@@ -45,8 +42,6 @@ export async function revokeMcpToken(
   tokenId: string
 ): Promise<{ revoked: boolean; token_id: string }> {
   return api.delete<{ revoked: boolean; token_id: string }>(`/mcp/tokens/${tokenId}`, {
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-    },
+    headers: requireAuthHeadersFromToken(accessToken),
   });
 }

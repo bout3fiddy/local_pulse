@@ -1,6 +1,7 @@
 import type { EventsResponse, EventsQuery, EventDetail } from '@/types/event';
 import { api } from './client';
 import { buildAuthHeaders } from './auth';
+import { requireAuthHeadersFromToken } from './session';
 import { objectToQueryString, type ParamRecord } from '@/utils/url';
 
 export async function fetchEvents(query: EventsQuery = {}): Promise<EventsResponse> {
@@ -96,7 +97,7 @@ export interface SavePulseScriptResponse {
 
 export async function checkCanEdit(posterId: string, token: string): Promise<CanEditResponse> {
   return api.get<CanEditResponse>(`/poster/${posterId}/can-edit`, {
-    headers: buildAuthHeaders(token),
+    headers: requireAuthHeadersFromToken(token),
   });
 }
 
@@ -114,7 +115,7 @@ export interface PosterStatus {
 
 export async function fetchPosterStatus(posterId: string, token: string): Promise<PosterStatus> {
   return api.get<PosterStatus>(`/poster/${posterId}/status`, {
-    headers: buildAuthHeaders(token),
+    headers: requireAuthHeadersFromToken(token),
   });
 }
 
@@ -127,7 +128,7 @@ export async function savePulseScript(
     `/events/${posterId}/pulse-script`,
     { compiled_pulse_script: content },
     {
-      headers: buildAuthHeaders(token),
+      headers: requireAuthHeadersFromToken(token),
       timeout: 60000,
     }
   );
@@ -147,7 +148,7 @@ export interface UserPoster {
 
 export async function fetchUserPosters(token: string): Promise<UserPoster[]> {
   return api.get<UserPoster[]>('/my-posters', {
-    headers: buildAuthHeaders(token),
+    headers: requireAuthHeadersFromToken(token),
   });
 }
 
@@ -161,6 +162,6 @@ export async function deleteUserPoster(
   token: string
 ): Promise<DeletePosterResponse> {
   return api.delete<DeletePosterResponse>(`/poster/${posterId}`, {
-    headers: buildAuthHeaders(token),
+    headers: requireAuthHeadersFromToken(token),
   });
 }

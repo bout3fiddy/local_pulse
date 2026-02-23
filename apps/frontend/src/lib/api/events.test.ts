@@ -22,6 +22,9 @@ const apiMock = vi.hoisted(() => ({
 const buildAuthHeadersMock = vi.hoisted(() =>
   vi.fn((token?: string) => (token ? { Authorization: `Bearer ${token}` } : {}))
 );
+const requireAuthHeadersFromTokenMock = vi.hoisted(() =>
+  vi.fn((token: string) => ({ Authorization: `Bearer ${token}` }))
+);
 
 const objectToQueryStringMock = vi.hoisted(() => vi.fn(() => '?limit=5'));
 
@@ -31,6 +34,10 @@ vi.mock('./client', () => ({
 
 vi.mock('./auth', () => ({
   buildAuthHeaders: (token?: string) => buildAuthHeadersMock(token),
+}));
+
+vi.mock('./session', () => ({
+  requireAuthHeadersFromToken: (token: string) => requireAuthHeadersFromTokenMock(token),
 }));
 
 vi.mock('@/utils/url', () => ({
@@ -44,6 +51,7 @@ describe('events api', () => {
     apiMock.put.mockReset();
     apiMock.delete.mockReset();
     buildAuthHeadersMock.mockClear();
+    requireAuthHeadersFromTokenMock.mockClear();
     objectToQueryStringMock.mockClear();
   });
 
@@ -102,6 +110,10 @@ describe('events api', () => {
     expect(apiMock.delete).toHaveBeenCalledWith('/poster/poster-4', {
       headers: { Authorization: 'Bearer token-7' },
     });
+    expect(requireAuthHeadersFromTokenMock).toHaveBeenCalledWith('token-4');
+    expect(requireAuthHeadersFromTokenMock).toHaveBeenCalledWith('token-5');
+    expect(requireAuthHeadersFromTokenMock).toHaveBeenCalledWith('token-6');
+    expect(requireAuthHeadersFromTokenMock).toHaveBeenCalledWith('token-7');
   });
 
   it('fetches event detail without token', async () => {

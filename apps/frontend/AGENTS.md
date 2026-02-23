@@ -20,8 +20,9 @@ Use this file for work in `apps/frontend`.
 - Keep the canonical toast dispatch path in `apps/frontend/src/lib/toast/runtime.ts`; treat `apps/frontend/src/stores/toast.ts` as compatibility-only and do not reintroduce `ToastContainer.tsx` or parallel toast runtimes.
 - Keep `apps/frontend/src/components/ui/ModalShell.tsx` aligned with Kobalte-managed scroll locking (`preventScroll`); do not reintroduce manual `document.body.style.paddingRight` compensation logic.
 - Keep pure UploadModal media/draft state normalization helpers in `apps/frontend/src/components/UploadModal/uploadStateUtils.ts`; keep `useUploadModalState.ts` focused on orchestration.
+- Keep `apps/frontend/src/components/ui/Button.tsx` as a compatibility facade over `apps/frontend/src/components/solidui/button.tsx`; preserve legacy variant contracts there instead of creating parallel button primitives.
 - Keep badge primitives canonical via `apps/frontend/src/components/solidui/badge.tsx`; do not reintroduce duplicate `apps/frontend/src/components/ui/Badge.tsx`.
-- Reuse `apps/frontend/src/lib/api/session.ts` for authenticated API-session policy (`requireAccessToken` / `requireAuthHeaders`) instead of duplicating token/header guards across API modules.
+- Reuse `apps/frontend/src/lib/api/session.ts` for authenticated API-session policy (`requireAccessToken` / `requireAuthHeaders` / `requireAuthHeadersFromToken`) instead of duplicating token/header guards across API modules.
 - Keep ShareModal styling colocated in `apps/frontend/src/components/ShareModal.tsx`; do not reintroduce detached `_share-modal.css` selectors.
 - Keep `EventExpansion` domain/state logic in `apps/frontend/src/components/EventExpansion.hooks.ts`; keep `EventExpansion.tsx` focused on view composition.
 - Keep landing/event-expansion orchestration free of no-op chunk-loader plumbing; only add `loadExpansionChunk` paths when an actual lazy boundary exists.
