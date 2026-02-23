@@ -6,9 +6,8 @@ import type { EventSummary } from '@/types/event';
 import { resetMockToastStore, toastStoreMock } from '@/test-utils/mockToast';
 
 vi.mock('@/components/ui', () => ({
-  BaseModal: (props: { open: boolean; children: JSX.Element; title: string }) => (
-    <div data-testid="base-modal" data-open={props.open}>
-      <h2>{props.title}</h2>
+  ModalShell: (props: { open: boolean; children: JSX.Element }) => (
+    <div data-testid="modal-shell" data-open={props.open}>
       {props.children}
     </div>
   ),

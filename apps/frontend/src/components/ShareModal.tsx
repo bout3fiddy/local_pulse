@@ -1,5 +1,6 @@
 import { createSignal, createMemo, For, Show } from 'solid-js';
-import { BaseModal } from '@/components/ui';
+import { ModalShell } from '@/components/ui';
+import { buildModalSurfaceClass } from '@/components/ui/modalPrimitives';
 import {
   SHARE_MODAL_COPY,
   SHARE_MODAL_OPTIONS,
@@ -32,6 +33,12 @@ function LinkIcon() {
 
 function ShareModal(props: ShareModalProps) {
   const [copied, setCopied] = createSignal(false);
+  const contentClass = () =>
+    buildModalSurfaceClass({
+      size: 'md',
+      mobileSheet: true,
+      scrollable: false,
+    });
 
   const shareUrl = createMemo(() => {
     return buildEventShareUrl(props.event);
@@ -115,13 +122,19 @@ function ShareModal(props: ShareModalProps) {
   };
 
   return (
-    <BaseModal
-      open={props.open}
-      onOpenChange={props.onOpenChange}
-      title={SHARE_MODAL_COPY.title}
-      size="md"
-      mobileSheet
-    >
+    <ModalShell open={props.open} onOpenChange={props.onOpenChange} contentClass={contentClass()}>
+      <div class="modal-sheet-handle" aria-hidden="true" />
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="font-mono text-sm font-bold uppercase tracking-wider text-accent-blue">
+          {SHARE_MODAL_COPY.title}
+        </h2>
+        <button
+          type="button"
+          onClick={() => props.onOpenChange(false)}
+          class="close-btn"
+          aria-label="Close"
+        />
+      </div>
       <div class="flex flex-col gap-6">
         <div class="flex flex-wrap items-center justify-center gap-4 py-2">
           <For each={shareOptions}>
@@ -158,7 +171,7 @@ function ShareModal(props: ShareModalProps) {
           </span>
         </button>
       </div>
-    </BaseModal>
+    </ModalShell>
   );
 }
 
