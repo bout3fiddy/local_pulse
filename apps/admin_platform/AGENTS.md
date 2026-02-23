@@ -8,6 +8,7 @@ Use this file for work in `apps/admin_platform`.
 - Import cross-app shared component/view CSS from `apps/design-system/styles/*`; do not duplicate shared component partials under `apps/admin_platform/src/styles/design-system/components/`.
 - Keep modal-shell/search-modal primitives canonical in `apps/design-system/styles/components/_modal-shell.css` and `apps/design-system/styles/components/_search-modal.css`.
 - Keep onboarding/avatar-crop primitives canonical in `apps/design-system/styles/components/_onboarding-modal.css` and `apps/design-system/styles/components/_avatar-crop-modal.css`.
+- Keep legal view styling canonical in `apps/design-system/styles/views/_legal.css`; do not reintroduce app-local `src/styles/design-system/views/_legal.css`.
 
 ## Commands
 
