@@ -1,5 +1,22 @@
 import { createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
 import DOMPurify from 'dompurify';
+import {
+  COMPACT_MOBILE_MEDIA_QUERY,
+  ENTITY_HIGHLIGHT_CLASSES,
+  ENTITY_HIGHLIGHT_TIMEOUT_MS,
+  PULSE_SCRIPT_ALLOWED_IFRAME_SOURCES,
+  PULSE_SCRIPT_DOMPURIFY_CONFIG,
+  SOUNDCLOUD_ACTIVE_SELECTOR,
+  SOUNDCLOUD_EMBED_SELECTOR,
+  SOUNDCLOUD_IFRAME_ALLOW,
+  SOUNDCLOUD_IFRAME_TITLE,
+  SOUNDCLOUD_INTERSECTION_OPTIONS,
+  SPOTIFY_ACTIVE_SELECTOR,
+  SPOTIFY_EMBED_SELECTOR,
+  SPOTIFY_IFRAME_ALLOW,
+  SPOTIFY_IFRAME_TITLE,
+  SPOTIFY_INTERSECTION_OPTIONS,
+} from '@/content/pulse-script/rendererConfig';
 import { renderDocument, type RenderOptions } from '@/lib/pulse-script/interpreter';
 import {
   SPOTIFY_COMPACT_HEIGHT,
@@ -27,108 +44,20 @@ interface PulseScriptRendererProps {
   compact?: boolean;
 }
 
-const DOMPURIFY_CONFIG = {
-  ALLOWED_TAGS: [
-    'h1',
-    'h2',
-    'h3',
-    'h4',
-    'h5',
-    'h6',
-    'p',
-    'br',
-    'hr',
-    'div',
-    'span',
-    'ul',
-    'ol',
-    'li',
-    'strong',
-    'b',
-    'em',
-    'i',
-    'u',
-    's',
-    'strike',
-    'code',
-    'pre',
-    'blockquote',
-    'a',
-    'img',
-    'table',
-    'thead',
-    'tbody',
-    'tr',
-    'th',
-    'td',
-    'iframe',
-  ],
-  ALLOWED_ATTR: [
-    'class',
-    'id',
-    'title',
-    'href',
-    'target',
-    'rel',
-    'data-entity-type',
-    'data-entity-name',
-    'data-event-type',
-    'src',
-    'alt',
-    'width',
-    'height',
-    'loading',
-    'data-origin',
-    'data-field',
-    'data-embed-provider',
-    'data-embed-url',
-    'data-embed-height',
-    'colspan',
-    'rowspan',
-    'allow',
-    'frameborder',
-  ],
-  ADD_TAGS: ['iframe'],
-  ADD_ATTR: ['target', 'allow', 'frameborder'],
-};
+type SanitizedPulseScriptHtml = string & { readonly __sanitizedPulseScriptHtml: true };
 
-const ALLOWED_IFRAME_SOURCES = [
-  /^https?:\/\/open\.spotify\.com\/embed\//i,
-  /^https?:\/\/(www\.)?youtube\.com\/embed\//i,
-  /^https?:\/\/youtu\.be\//i,
-  /^https?:\/\/w\.soundcloud\.com\/player\//i,
-];
+const EMPTY_SANITIZED_HTML = '' as SanitizedPulseScriptHtml;
 
-const SPOTIFY_EMBED_SELECTOR = '.expanded-spotify-embed--deferred';
-const SPOTIFY_ACTIVE_SELECTOR = '.expanded-spotify-embed--active';
-const SPOTIFY_INTERSECTION_ROOT_MARGIN = '200px 0px';
-const SPOTIFY_INTERSECTION_THRESHOLD = 0.15;
-const SPOTIFY_IFRAME_ALLOW =
-  'autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture';
-const SPOTIFY_IFRAME_TITLE = 'Spotify player';
-const SPOTIFY_INTERSECTION_OPTIONS: IntersectionObserverInit = {
-  root: null,
-  rootMargin: SPOTIFY_INTERSECTION_ROOT_MARGIN,
-  threshold: SPOTIFY_INTERSECTION_THRESHOLD,
-};
-const SOUNDCLOUD_EMBED_SELECTOR = '.expanded-soundcloud-embed--deferred';
-const SOUNDCLOUD_ACTIVE_SELECTOR = '.expanded-soundcloud-embed--active';
-const SOUNDCLOUD_INTERSECTION_ROOT_MARGIN = '200px 0px';
-const SOUNDCLOUD_INTERSECTION_THRESHOLD = 0.15;
-const SOUNDCLOUD_IFRAME_ALLOW =
-  'autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture';
-const SOUNDCLOUD_IFRAME_TITLE = 'SoundCloud player';
-const SOUNDCLOUD_INTERSECTION_OPTIONS: IntersectionObserverInit = {
-  root: null,
-  rootMargin: SOUNDCLOUD_INTERSECTION_ROOT_MARGIN,
-  threshold: SOUNDCLOUD_INTERSECTION_THRESHOLD,
-};
-const ENTITY_HIGHLIGHT_CLASSES = ['ring-2', 'ring-accent-blue'] as const;
-const ENTITY_HIGHLIGHT_TIMEOUT_MS = 2000;
-const COMPACT_MOBILE_MEDIA_QUERY = '(max-width: 640px)';
+interface DeferredEmbedObserverOptions {
+  deferredSelector: string;
+  activeSelector: string;
+  intersectionOptions: IntersectionObserverInit;
+  activate: (wrapper: HTMLElement) => void;
+  deactivate: (wrapper: HTMLElement) => void;
+}
 
 function isAllowedIframeSource(src: string): boolean {
-  return ALLOWED_IFRAME_SOURCES.some((pattern) => pattern.test(src));
+  return PULSE_SCRIPT_ALLOWED_IFRAME_SOURCES.some((pattern) => pattern.test(src));
 }
 
 function stripUnapprovedIframes(html: string): string {
@@ -148,9 +77,16 @@ function stripUnapprovedIframes(html: string): string {
   return document.body.innerHTML;
 }
 
-function sanitizePulseScriptHtml(rawHtml: string): string {
-  const sanitized = DOMPurify.sanitize(rawHtml, DOMPURIFY_CONFIG);
-  return stripUnapprovedIframes(sanitized);
+function sanitizePulseScriptHtml(rawHtml: string): SanitizedPulseScriptHtml {
+  const sanitized = DOMPurify.sanitize(rawHtml, PULSE_SCRIPT_DOMPURIFY_CONFIG);
+  return stripUnapprovedIframes(sanitized) as SanitizedPulseScriptHtml;
+}
+
+function applySanitizedPulseScriptHtml(
+  container: HTMLElement,
+  html: SanitizedPulseScriptHtml
+): void {
+  container.innerHTML = html;
 }
 
 function getSpotifyEmbedHeight(wrapper: HTMLElement): number {
@@ -206,23 +142,6 @@ function activateSpotifyEmbed(wrapper: HTMLElement): void {
   wrapper.appendChild(iframe);
 }
 
-function getDeferredSpotifyEmbeds(container: HTMLElement): NodeListOf<HTMLElement> {
-  return container.querySelectorAll<HTMLElement>(SPOTIFY_EMBED_SELECTOR);
-}
-
-function observeDeferredSpotifyEmbeds(
-  container: HTMLElement,
-  observer: IntersectionObserver,
-  observedEmbeds: Set<HTMLElement>
-): void {
-  const deferredEmbeds = getDeferredSpotifyEmbeds(container);
-  deferredEmbeds.forEach((wrapper) => {
-    if (observedEmbeds.has(wrapper)) return;
-    observer.observe(wrapper);
-    observedEmbeds.add(wrapper);
-  });
-}
-
 function getSoundCloudEmbedHeight(wrapper: HTMLElement): number {
   const heightAttr = wrapper.getAttribute('data-embed-height');
   if (heightAttr) {
@@ -264,21 +183,67 @@ function activateSoundCloudEmbed(wrapper: HTMLElement): void {
   wrapper.appendChild(iframe);
 }
 
-function getDeferredSoundCloudEmbeds(container: HTMLElement): NodeListOf<HTMLElement> {
-  return container.querySelectorAll<HTMLElement>(SOUNDCLOUD_EMBED_SELECTOR);
+function queryDeferredEmbeds(
+  container: HTMLElement,
+  selector: string
+): NodeListOf<HTMLElement> {
+  return container.querySelectorAll<HTMLElement>(selector);
 }
 
-function observeDeferredSoundCloudEmbeds(
-  container: HTMLElement,
+function observeDeferredEmbeds(
+  deferredEmbeds: NodeListOf<HTMLElement>,
   observer: IntersectionObserver,
   observedEmbeds: Set<HTMLElement>
 ): void {
-  const deferredEmbeds = getDeferredSoundCloudEmbeds(container);
   deferredEmbeds.forEach((wrapper) => {
     if (observedEmbeds.has(wrapper)) return;
     observer.observe(wrapper);
     observedEmbeds.add(wrapper);
   });
+}
+
+function setupDeferredEmbedObserver(
+  container: HTMLElement,
+  options: DeferredEmbedObserverOptions
+): () => void {
+  if (typeof IntersectionObserver === 'undefined') {
+    const deferredEmbeds = queryDeferredEmbeds(container, options.deferredSelector);
+    deferredEmbeds.forEach((wrapper) => options.activate(wrapper));
+    return () => {
+      deferredEmbeds.forEach((wrapper) => options.deactivate(wrapper));
+    };
+  }
+
+  const observedEmbeds = new Set<HTMLElement>();
+  const handleIntersection: IntersectionObserverCallback = (entries) => {
+    entries.forEach((entry) => {
+      if (!entry.isIntersecting) return;
+      options.activate(entry.target as HTMLElement);
+    });
+  };
+  const observer = new IntersectionObserver(
+    handleIntersection,
+    options.intersectionOptions
+  );
+  const observeCurrentDeferredEmbeds = () => {
+    observeDeferredEmbeds(
+      queryDeferredEmbeds(container, options.deferredSelector),
+      observer,
+      observedEmbeds
+    );
+  };
+  observeCurrentDeferredEmbeds();
+
+  const mutationObserver = new MutationObserver(observeCurrentDeferredEmbeds);
+  mutationObserver.observe(container, { childList: true, subtree: true });
+
+  return () => {
+    mutationObserver.disconnect();
+    observer.disconnect();
+    container
+      .querySelectorAll<HTMLElement>(options.activeSelector)
+      .forEach((wrapper) => options.deactivate(wrapper));
+  };
 }
 
 function shouldTruncateCompactMobileContent(compact: boolean | undefined): boolean {
@@ -334,7 +299,7 @@ function PulseScriptRenderer(props: PulseScriptRendererProps) {
   const [containerRef, setContainerRef] = createSignal<HTMLDivElement | null>(null);
 
   const renderedHtml = createMemo(() => {
-    if (!props.markdown) return '';
+    if (!props.markdown) return EMPTY_SANITIZED_HTML;
     const options: RenderOptions = { compact: props.compact, venueOverride: props.venueOverride };
     const rawHtml = renderDocument(props.markdown, options);
     return sanitizePulseScriptHtml(rawHtml);
@@ -344,8 +309,7 @@ function PulseScriptRenderer(props: PulseScriptRendererProps) {
     const container = containerRef();
     if (!container) return;
 
-    const html = renderedHtml();
-    container.innerHTML = html;
+    applySanitizedPulseScriptHtml(container, renderedHtml());
 
     if (shouldTruncateCompactMobileContent(props.compact)) {
       truncateCompactMobileContent(container);
@@ -420,77 +384,23 @@ function setupEntityHandlers(container: HTMLElement): () => void {
 }
 
 function setupSpotifyEmbedHandlers(container: HTMLElement): () => void {
-  const observedEmbeds = new Set<HTMLElement>();
-
-  if (typeof IntersectionObserver === 'undefined') {
-    const deferredEmbeds = getDeferredSpotifyEmbeds(container);
-    deferredEmbeds.forEach((wrapper) => activateSpotifyEmbed(wrapper));
-    return () => {
-      deferredEmbeds.forEach((wrapper) => deactivateSpotifyEmbed(wrapper));
-    };
-  }
-
-  const handleIntersection: IntersectionObserverCallback = (entries) => {
-    entries.forEach((entry) => {
-      const wrapper = entry.target as HTMLElement;
-      if (entry.isIntersecting) {
-        activateSpotifyEmbed(wrapper);
-      }
-    });
-  };
-
-  const observer = new IntersectionObserver(handleIntersection, SPOTIFY_INTERSECTION_OPTIONS);
-  observeDeferredSpotifyEmbeds(container, observer, observedEmbeds);
-
-  const mutationObserver = new MutationObserver(() => {
-    observeDeferredSpotifyEmbeds(container, observer, observedEmbeds);
+  return setupDeferredEmbedObserver(container, {
+    deferredSelector: SPOTIFY_EMBED_SELECTOR,
+    activeSelector: SPOTIFY_ACTIVE_SELECTOR,
+    intersectionOptions: SPOTIFY_INTERSECTION_OPTIONS,
+    activate: activateSpotifyEmbed,
+    deactivate: deactivateSpotifyEmbed,
   });
-  mutationObserver.observe(container, { childList: true, subtree: true });
-
-  return () => {
-    mutationObserver.disconnect();
-    observer.disconnect();
-    container
-      .querySelectorAll<HTMLElement>(SPOTIFY_ACTIVE_SELECTOR)
-      .forEach((wrapper) => deactivateSpotifyEmbed(wrapper));
-  };
 }
 
 function setupSoundCloudEmbedHandlers(container: HTMLElement): () => void {
-  const observedEmbeds = new Set<HTMLElement>();
-
-  if (typeof IntersectionObserver === 'undefined') {
-    const deferredEmbeds = getDeferredSoundCloudEmbeds(container);
-    deferredEmbeds.forEach((wrapper) => activateSoundCloudEmbed(wrapper));
-    return () => {
-      deferredEmbeds.forEach((wrapper) => deactivateSoundCloudEmbed(wrapper));
-    };
-  }
-
-  const handleIntersection: IntersectionObserverCallback = (entries) => {
-    entries.forEach((entry) => {
-      const wrapper = entry.target as HTMLElement;
-      if (entry.isIntersecting) {
-        activateSoundCloudEmbed(wrapper);
-      }
-    });
-  };
-
-  const observer = new IntersectionObserver(handleIntersection, SOUNDCLOUD_INTERSECTION_OPTIONS);
-  observeDeferredSoundCloudEmbeds(container, observer, observedEmbeds);
-
-  const mutationObserver = new MutationObserver(() => {
-    observeDeferredSoundCloudEmbeds(container, observer, observedEmbeds);
+  return setupDeferredEmbedObserver(container, {
+    deferredSelector: SOUNDCLOUD_EMBED_SELECTOR,
+    activeSelector: SOUNDCLOUD_ACTIVE_SELECTOR,
+    intersectionOptions: SOUNDCLOUD_INTERSECTION_OPTIONS,
+    activate: activateSoundCloudEmbed,
+    deactivate: deactivateSoundCloudEmbed,
   });
-  mutationObserver.observe(container, { childList: true, subtree: true });
-
-  return () => {
-    mutationObserver.disconnect();
-    observer.disconnect();
-    container
-      .querySelectorAll<HTMLElement>(SOUNDCLOUD_ACTIVE_SELECTOR)
-      .forEach((wrapper) => deactivateSoundCloudEmbed(wrapper));
-  };
 }
 
 export default PulseScriptRenderer;

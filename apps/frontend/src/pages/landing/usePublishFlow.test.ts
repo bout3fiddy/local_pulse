@@ -106,4 +106,33 @@ describe('usePublishFlow', () => {
       dispose();
     });
   });
+
+  it('opens upload modal for a specific review draft', () => {
+    createRoot((dispose) => {
+      const [user] = createSignal({ id: 'user-1' });
+      const flow = usePublishFlow(user);
+
+      flow.openUploadModalForDraft('draft-789');
+
+      expect(flow.showUploadModal()).toBe(true);
+      expect(flow.initialDraftId()).toBe('draft-789');
+
+      dispose();
+    });
+  });
+
+  it('clears initial draft id when upload modal closes', () => {
+    createRoot((dispose) => {
+      const [user] = createSignal({ id: 'user-1' });
+      const flow = usePublishFlow(user);
+
+      flow.openUploadModalForDraft('draft-789');
+      flow.setShowUploadModal(false);
+
+      expect(flow.showUploadModal()).toBe(false);
+      expect(flow.initialDraftId()).toBeNull();
+
+      dispose();
+    });
+  });
 });

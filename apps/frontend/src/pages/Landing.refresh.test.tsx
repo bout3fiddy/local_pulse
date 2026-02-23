@@ -1,9 +1,10 @@
-import { fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
+import { fireEvent, screen, waitFor } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import type { JSX } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EventSummary, EventsResponse } from '@/types/event';
 import Layout from '@/components/layout/Layout';
+import { buildLandingEvent, buildLandingEventsResponse, renderLandingView } from '@/test-utils/landing';
 import Landing from './Landing';
 import { decrementModalCount, isModalOpen } from '@/stores/modal';
 
@@ -157,6 +158,7 @@ vi.mock('@solidjs/router', () => ({
   A: (props: { href: string; children: JSX.Element }) => (
     <a href={props.href}>{props.children}</a>
   ),
+  useNavigate: () => vi.fn(),
 }));
 
 vi.mock('@/stores/auth', () => {
@@ -181,36 +183,8 @@ vi.mock('@/stores/auth', () => {
   };
 });
 
-const buildEvent = (posterId: string, title: string): EventSummary => ({
-  poster_id: posterId,
-  title,
-  schedule: null,
-  event_datetime: null,
-  event_datetimes: null,
-  location: null,
-  venue_name: null,
-  venue_city: null,
-  venue_maps_url: null,
-  performers: null,
-  pricing: null,
-  overall_theme: null,
-  atmosphere: null,
-  atmosphere_tags: null,
-  event_type: null,
-  poster_url: `/api/posters/${posterId}.jpg`,
-  poster_media: [],
-  is_recurring: false,
-  recurrence_pattern: null,
-  is_multi_day: false,
-  is_series_instance: false,
-  series_name: null,
-  is_rejected: false,
-  rejection_reason: null,
-  rejection_details: null,
-});
-
 const renderLanding = () =>
-  render(() => (
+  renderLandingView(() => (
     <Layout>
       <Landing />
     </Layout>
@@ -244,11 +218,9 @@ describe('Landing refresh regression', () => {
   });
 
   it('does not render the global loading fallback when publish is clicked', async () => {
-    const response: EventsResponse = {
-      events: [buildEvent('1', 'Event One')],
-      count: 1,
-      has_more: false,
-    };
+    const response: EventsResponse = buildLandingEventsResponse([
+      buildLandingEvent('1', 'Event One'),
+    ]);
     fetchEventsMock.mockResolvedValueOnce(response);
     fetchDraftsMock
       .mockResolvedValueOnce([])
@@ -266,11 +238,9 @@ describe('Landing refresh regression', () => {
   });
 
   it('does not render the global loading fallback when the publish modal closes', async () => {
-    const response: EventsResponse = {
-      events: [buildEvent('1', 'Event One')],
-      count: 1,
-      has_more: false,
-    };
+    const response: EventsResponse = buildLandingEventsResponse([
+      buildLandingEvent('1', 'Event One'),
+    ]);
     fetchEventsMock.mockResolvedValueOnce(response);
     fetchDraftsMock
       .mockResolvedValueOnce([])
@@ -300,11 +270,9 @@ describe('Landing refresh regression', () => {
 
   it('does not render the global loading fallback during draft polling', async () => {
     vi.useFakeTimers();
-    const response: EventsResponse = {
-      events: [buildEvent('1', 'Event One')],
-      count: 1,
-      has_more: false,
-    };
+    const response: EventsResponse = buildLandingEventsResponse([
+      buildLandingEvent('1', 'Event One'),
+    ]);
     fetchEventsMock.mockResolvedValueOnce(response);
     fetchDraftsMock
       .mockResolvedValueOnce([])

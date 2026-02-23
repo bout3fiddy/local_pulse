@@ -1,0 +1,123 @@
+import { createRoot, createSignal } from 'solid-js';
+import { describe, expect, it } from 'vitest';
+import { PAST_EVENTS_TAB, type FilterTab } from '@/components/EventFilterTabs';
+import type { EventSummary } from '@/types/event';
+import { buildLandingEvent } from '@/test-utils/landing';
+import { useLandingEventFilters } from './useLandingEventFilters';
+
+describe('useLandingEventFilters', () => {
+  it('uses search results as source events and applies likes filtering', () => {
+    createRoot((dispose) => {
+      const searchMusic = {
+        ...buildLandingEvent('search-1', 'Search Music', '2099-01-01T20:00:00Z'),
+        event_type: 'live_music',
+      };
+      const searchArt = {
+        ...buildLandingEvent('search-2', 'Search Art', '2099-02-01T20:00:00Z'),
+        event_type: 'exhibition',
+      };
+
+      const [baselineEvents] = createSignal([buildLandingEvent('baseline-1')]);
+      const [searchActive] = createSignal(true);
+      const [searchResults] = createSignal([searchMusic, searchArt]);
+      const [cityContextSlug] = createSignal<string | null>(null);
+      const [searchCity] = createSignal<string | null>(null);
+      const [activeTab] = createSignal<FilterTab>('likes');
+      const [likedPosterIds] = createSignal(new Set(['search-1']));
+
+      const filters = useLandingEventFilters({
+        baselineEvents,
+        searchActive,
+        searchResults,
+        cityContextSlug,
+        searchCity,
+        activeTab,
+        likedPosterIds,
+        maxEventTypeTabs: 4,
+      });
+
+      expect(filters.sourceEvents().map((event) => event.poster_id)).toEqual([
+        'search-1',
+        'search-2',
+      ]);
+      expect(filters.visibleEvents().map((event) => event.poster_id)).toEqual(['search-1']);
+      expect(filters.topEventTypeTabs().map((tab) => tab.label)).toContain('Live Music');
+
+      dispose();
+    });
+  });
+
+  it('shows only past events when Past Events tab is active', () => {
+    createRoot((dispose) => {
+      const pastEvent = {
+        ...buildLandingEvent('past-1', 'Past Event', '2000-01-01T20:00:00Z'),
+        event_type: 'archive',
+      };
+      const upcomingEvent = {
+        ...buildLandingEvent('future-1', 'Future Event', '2099-01-01T20:00:00Z'),
+        event_type: 'live_music',
+      };
+
+      const [baselineEvents] = createSignal([pastEvent, upcomingEvent]);
+      const [searchActive] = createSignal(false);
+      const [searchResults] = createSignal<EventSummary[]>([]);
+      const [cityContextSlug] = createSignal<string | null>(null);
+      const [searchCity] = createSignal<string | null>(null);
+      const [activeTab] = createSignal<FilterTab>(PAST_EVENTS_TAB);
+      const [likedPosterIds] = createSignal(new Set<string>());
+
+      const filters = useLandingEventFilters({
+        baselineEvents,
+        searchActive,
+        searchResults,
+        cityContextSlug,
+        searchCity,
+        activeTab,
+        likedPosterIds,
+        maxEventTypeTabs: 4,
+      });
+
+      expect(filters.visibleEvents().map((event) => event.poster_id)).toEqual(['past-1']);
+      expect(filters.topEventTypeTabs().map((tab) => tab.type)).toEqual(['live_music']);
+
+      dispose();
+    });
+  });
+
+  it('applies city context filtering to baseline source events', () => {
+    createRoot((dispose) => {
+      const amsterdamEvent = {
+        ...buildLandingEvent('city-1', 'Amsterdam Event', '2099-01-01T20:00:00Z'),
+        venue_city: 'Amsterdam',
+      };
+      const utrechtEvent = {
+        ...buildLandingEvent('city-2', 'Utrecht Event', '2099-01-01T20:00:00Z'),
+        venue_city: 'Utrecht',
+      };
+
+      const [baselineEvents] = createSignal([amsterdamEvent, utrechtEvent]);
+      const [searchActive] = createSignal(false);
+      const [searchResults] = createSignal<EventSummary[]>([]);
+      const [cityContextSlug] = createSignal<string | null>('amsterdam');
+      const [searchCity] = createSignal<string | null>(null);
+      const [activeTab] = createSignal<FilterTab>('all');
+      const [likedPosterIds] = createSignal(new Set<string>());
+
+      const filters = useLandingEventFilters({
+        baselineEvents,
+        searchActive,
+        searchResults,
+        cityContextSlug,
+        searchCity,
+        activeTab,
+        likedPosterIds,
+        maxEventTypeTabs: 4,
+      });
+
+      expect(filters.sourceEvents().map((event) => event.poster_id)).toEqual(['city-1']);
+      expect(filters.visibleEvents().map((event) => event.poster_id)).toEqual(['city-1']);
+
+      dispose();
+    });
+  });
+});

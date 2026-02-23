@@ -2,6 +2,7 @@
 
 import json
 import logging
+from dataclasses import dataclass
 from typing import Any, Protocol
 
 from apps.pipeline.metrics.cost_calculator_core import APICall, APIProvider
@@ -49,6 +50,12 @@ class CostRepository:
         APIProvider.EXA: "exa",
     }
 
+    def __init__(
+        self,
+        telemetry_writer: "OpenRouterTelemetryWriter | None" = None,
+    ) -> None:
+        self._telemetry_writer = telemetry_writer or OpenRouterTelemetryWriter()
+
     async def save_api_calls(
         self,
         calls: list[APICall],
@@ -63,33 +70,6 @@ class CostRepository:
                 tokens_input, tokens_output, queries_count, cost_usd,
                 metadata, duration_ms, success, error_message
             ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
-        """
-        telemetry_query = """
-            INSERT INTO search_telemetry (
-                event_name,
-                route,
-                anon_id,
-                query,
-                results_count,
-                status,
-                error_message,
-                timezone,
-                device_type,
-                browser,
-                language,
-                ip_region,
-                referrer,
-                utm_source,
-                utm_medium,
-                utm_campaign,
-                utm_term,
-                utm_content,
-                event_properties
-            )
-            VALUES (
-                $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
-                $14, $15, $16, $17, $18, $19::jsonb
-            )
         """
 
         for call in calls:
@@ -116,44 +96,14 @@ class CostRepository:
             if call.provider != APIProvider.OPENROUTER:
                 continue
 
-            event_properties = {
-                "provider": provider_str,
-                "model": call.metadata.get("model"),
-                "operation": call.metadata.get("operation"),
-                "input_tokens": call.metadata.get("input_tokens", 0),
-                "output_tokens": call.metadata.get("output_tokens", 0),
-                "total_tokens": call.metadata.get("input_tokens", 0)
-                + call.metadata.get("output_tokens", 0),
-                "cost_usd": float(call.cost),
-                "poster_id": poster_id,
-                "run_id": run_id,
-                "stage": stage_value,
-            }
-            try:
-                await conn.execute(
-                    telemetry_query,
-                    "openrouter_call_completed",
-                    f"/pipeline/{stage_value}",
-                    None,
-                    "",
-                    0,
-                    "success" if call.success else "error",
-                    call.error_message,
-                    None,
-                    None,
-                    None,
-                    None,
-                    None,
-                    None,
-                    None,
-                    None,
-                    None,
-                    None,
-                    None,
-                    json.dumps(event_properties),
-                )
-            except Exception as exc:  # noqa: BLE001 - best-effort telemetry
-                logger.warning("Failed to record OpenRouter telemetry: %s", exc)
+            await self._telemetry_writer.write(
+                conn=conn,
+                call=call,
+                provider=provider_str,
+                poster_id=poster_id,
+                run_id=run_id,
+                stage=stage_value,
+            )
 
     async def update_poster_costs(
         self,
@@ -162,27 +112,26 @@ class CostRepository:
         totals: dict[str, Any],
         conn: Any,
     ) -> None:
-        llm_cost = totals["costs_by_provider"].get("openrouter", 0.0)
-        cse_cost = totals["costs_by_provider"].get("google_cse", 0.0)
-        places_cost = totals["costs_by_provider"].get("google_places", 0.0)
-        firecrawl_cost = totals["costs_by_provider"].get("firecrawl", 0.0)
-        spotify_cost = totals["costs_by_provider"].get("spotify", 0.0)
-        other_cost = (
-            totals["total_cost"] - llm_cost - cse_cost - places_cost - firecrawl_cost - spotify_cost
-        )
+        costs_by_provider = totals.get("costs_by_provider") or {}
+        calls_by_provider = totals.get("calls_by_provider") or {}
 
-        llm_calls = totals["calls_by_provider"].get("openrouter", 0)
-        cse_calls = totals["calls_by_provider"].get("google_cse", 0)
-        places_calls = totals["calls_by_provider"].get("google_places", 0)
-        firecrawl_calls = totals["calls_by_provider"].get("firecrawl", 0)
-        spotify_calls = totals["calls_by_provider"].get("spotify", 0)
+        total_cost = float(totals.get("total_cost", 0.0))
+        total_calls = int(totals.get("total_calls", 0))
+
+        llm_cost = float(costs_by_provider.get("openrouter", 0.0))
+        cse_cost = float(costs_by_provider.get("google_cse", 0.0))
+        places_cost = float(costs_by_provider.get("google_places", 0.0))
+        firecrawl_cost = float(costs_by_provider.get("firecrawl", 0.0))
+        spotify_cost = float(costs_by_provider.get("spotify", 0.0))
+        other_cost = total_cost - llm_cost - cse_cost - places_cost - firecrawl_cost - spotify_cost
+
+        llm_calls = int(calls_by_provider.get("openrouter", 0))
+        cse_calls = int(calls_by_provider.get("google_cse", 0))
+        places_calls = int(calls_by_provider.get("google_places", 0))
+        firecrawl_calls = int(calls_by_provider.get("firecrawl", 0))
+        spotify_calls = int(calls_by_provider.get("spotify", 0))
         other_calls = (
-            totals["total_calls"]
-            - llm_calls
-            - cse_calls
-            - places_calls
-            - firecrawl_calls
-            - spotify_calls
+            total_calls - llm_calls - cse_calls - places_calls - firecrawl_calls - spotify_calls
         )
 
         upsert_query = """
@@ -217,15 +166,15 @@ class CostRepository:
         await conn.execute(
             upsert_query,
             poster_id,
-            float(totals["total_cost"]),
-            float(llm_cost),
-            float(cse_cost),
-            float(places_cost),
-            float(firecrawl_cost),
-            float(spotify_cost),
+            total_cost,
+            llm_cost,
+            cse_cost,
+            places_cost,
+            firecrawl_cost,
+            spotify_cost,
             float(other_cost),
-            totals["tokens_input_total"],
-            totals["tokens_output_total"],
+            int(totals.get("tokens_input_total", 0)),
+            int(totals.get("tokens_output_total", 0)),
             llm_calls,
             cse_calls,
             places_calls,
@@ -238,6 +187,88 @@ class CostRepository:
         logger.info(
             "Poster costs updated: poster_id=%s, total=$%.6f, calls=%s",
             poster_id,
-            float(totals["total_cost"]),
-            totals["total_calls"],
+            total_cost,
+            total_calls,
         )
+
+
+@dataclass(slots=True)
+class OpenRouterTelemetryWriter:
+    """Best-effort OpenRouter telemetry persistence."""
+
+    telemetry_query: str = """
+        INSERT INTO search_telemetry (
+            event_name,
+            route,
+            anon_id,
+            query,
+            results_count,
+            status,
+            error_message,
+            timezone,
+            device_type,
+            browser,
+            language,
+            ip_region,
+            referrer,
+            utm_source,
+            utm_medium,
+            utm_campaign,
+            utm_term,
+            utm_content,
+            event_properties
+        )
+        VALUES (
+            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
+            $14, $15, $16, $17, $18, $19::jsonb
+        )
+    """
+
+    async def write(
+        self,
+        *,
+        conn: Any,
+        call: APICall,
+        provider: str,
+        poster_id: str,
+        run_id: str,
+        stage: str,
+    ) -> None:
+        event_properties = {
+            "provider": provider,
+            "model": call.metadata.get("model"),
+            "operation": call.metadata.get("operation"),
+            "input_tokens": call.metadata.get("input_tokens", 0),
+            "output_tokens": call.metadata.get("output_tokens", 0),
+            "total_tokens": call.metadata.get("input_tokens", 0)
+            + call.metadata.get("output_tokens", 0),
+            "cost_usd": float(call.cost),
+            "poster_id": poster_id,
+            "run_id": run_id,
+            "stage": stage,
+        }
+        try:
+            await conn.execute(
+                self.telemetry_query,
+                "openrouter_call_completed",
+                f"/pipeline/{stage}",
+                None,
+                "",
+                0,
+                "success" if call.success else "error",
+                call.error_message,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                json.dumps(event_properties),
+            )
+        except Exception as exc:  # noqa: BLE001 - best-effort telemetry
+            logger.warning("Failed to record OpenRouter telemetry: %s", exc)

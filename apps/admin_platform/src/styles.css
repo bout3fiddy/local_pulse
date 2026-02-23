@@ -1,16 +1,17 @@
 @import 'tailwindcss';
-@import './styles/design-system/components/_auth.css';
-@import './styles/design-system/components/_autocomplete.css';
-@import './styles/design-system/components/_modal-shell.css';
-@import './styles/design-system/components/_search-modal.css';
+@import '../../design-system/styles/components/_auth.css';
+@import '../../design-system/styles/components/_autocomplete.css';
+@import '../../design-system/styles/components/_modal-shell.css';
+@import '../../design-system/styles/components/_search-modal.css';
 @import './styles/design-system/components/_share-modal.css';
-@import './styles/design-system/components/_profile-menu.css';
-@import './styles/design-system/components/_consent-modal.css';
-@import './styles/design-system/components/_consent-banner.css';
-@import './styles/design-system/components/_onboarding-modal.css';
+@import '../../design-system/styles/components/_profile-menu.css';
+@import '../../design-system/styles/components/_consent-modal.css';
+@import '../../design-system/styles/components/_consent-banner.css';
+@import '../../design-system/styles/components/_onboarding-modal.css';
+@import '../../design-system/styles/components/_search-results-base.css';
 @import './styles/design-system/components/_search-results.css';
-@import './styles/design-system/components/_toast.css';
-@import './styles/design-system/views/_legal.css';
+@import '../../design-system/styles/components/_toast.css';
+@import '../../design-system/styles/views/_legal.css';
 @import './styles/design-system/views/_admin-analytics.css';
 
 @theme {
@@ -3119,10 +3120,6 @@ button:focus-visible,
 [role='button']:focus,
 [role='button']:focus-visible {
   outline: none;
-}
-
-body.modal-open {
-  @apply overflow-hidden;
 }
 
 /* ============================================

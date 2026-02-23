@@ -2,6 +2,7 @@ import { createRoot } from 'solid-js';
 import type { AnalyticsLevel, ConsentPreferences } from '@/lib/consentTypes';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useConsentState } from './useConsentState';
+import { resetMockToastStore, toastStoreMock } from '@/test-utils/mockToast';
 
 const CONSENT_TIMESTAMP = '2025-01-01T00:00:00.000Z';
 const buildConsentPreferencesMock = vi.hoisted(() =>
@@ -24,9 +25,9 @@ const loadConsentPreferencesMock = vi.hoisted(() => vi.fn());
 const writeConsentPreferencesMock = vi.hoisted(() => vi.fn());
 const clearAnonIdMock = vi.hoisted(() => vi.fn());
 const deleteAnalyticsDataMock = vi.hoisted(() => vi.fn());
-const showErrorMock = vi.hoisted(() => vi.fn());
-const showSuccessMock = vi.hoisted(() => vi.fn());
 const syncGaConsentMock = vi.hoisted(() => vi.fn());
+const showErrorMock = toastStoreMock.showError;
+const showSuccessMock = toastStoreMock.showSuccess;
 
 vi.mock('@/lib/consent', () => ({
   buildConsentPreferences: (analytics: AnalyticsLevel) => buildConsentPreferencesMock(analytics),
@@ -43,10 +44,7 @@ vi.mock('@/lib/ga4', () => ({
   syncGaConsent: (prefs: ConsentPreferences | null) => syncGaConsentMock(prefs),
 }));
 
-vi.mock('@/stores/toast', () => ({
-  showError: (message: string) => showErrorMock(message),
-  showSuccess: (message: string) => showSuccessMock(message),
-}));
+vi.mock('@/stores/toast', async () => (await import('@/test-utils/mockToast')).mockToastStore());
 
 const flushPromises = async () => {
   await Promise.resolve();
@@ -60,8 +58,7 @@ describe('useConsentState', () => {
     writeConsentPreferencesMock.mockReset();
     clearAnonIdMock.mockClear();
     deleteAnalyticsDataMock.mockReset();
-    showErrorMock.mockClear();
-    showSuccessMock.mockClear();
+    resetMockToastStore();
     syncGaConsentMock.mockClear();
     loadConsentPreferencesMock.mockResolvedValue(null);
     writeConsentPreferencesMock.mockResolvedValue(null);

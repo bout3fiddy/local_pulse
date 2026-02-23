@@ -32,16 +32,14 @@ const buildEvent = (posterId: string): EventSummary => ({
 });
 
 describe('createEventHoverPrefetcher', () => {
-  it('prefetches expansion chunk and details on hover', () => {
+  it('prefetches details on hover', () => {
     const prefetchDetail = vi.fn().mockResolvedValue(undefined);
-    const loadExpansionChunk = vi.fn().mockResolvedValue(undefined);
     const getConnection = vi.fn(() => ({ effectiveType: '4g' }) as PrefetchConnectionInfo);
     const shouldPrefetchFn = vi.fn(() => true);
 
     const handler = createEventHoverPrefetcher({
       isBrowser: true,
       prefetchDetail,
-      loadExpansionChunk,
       getConnection,
       shouldPrefetch: shouldPrefetchFn,
       enableSpotifyPrewarm: false,
@@ -50,18 +48,15 @@ describe('createEventHoverPrefetcher', () => {
     const event = buildEvent('poster-1');
     handler(event);
 
-    expect(loadExpansionChunk).toHaveBeenCalledTimes(1);
     expect(prefetchDetail).toHaveBeenCalledWith('poster-1');
   });
 
   it('dedupes repeated hover for the same event', () => {
     const prefetchDetail = vi.fn().mockResolvedValue(undefined);
-    const loadExpansionChunk = vi.fn().mockResolvedValue(undefined);
 
     const handler = createEventHoverPrefetcher({
       isBrowser: true,
       prefetchDetail,
-      loadExpansionChunk,
       getConnection: () => ({ effectiveType: '4g' }) as PrefetchConnectionInfo,
       shouldPrefetch: () => true,
       enableSpotifyPrewarm: false,
@@ -71,18 +66,15 @@ describe('createEventHoverPrefetcher', () => {
     handler(event);
     handler(event);
 
-    expect(loadExpansionChunk).toHaveBeenCalledTimes(1);
     expect(prefetchDetail).toHaveBeenCalledTimes(1);
   });
 
   it('skips prefetch when network conditions disallow it', () => {
     const prefetchDetail = vi.fn().mockResolvedValue(undefined);
-    const loadExpansionChunk = vi.fn().mockResolvedValue(undefined);
 
     const handler = createEventHoverPrefetcher({
       isBrowser: true,
       prefetchDetail,
-      loadExpansionChunk,
       getConnection: () => null,
       shouldPrefetch: () => false,
       enableSpotifyPrewarm: false,
@@ -90,18 +82,15 @@ describe('createEventHoverPrefetcher', () => {
 
     handler(buildEvent('poster-1'));
 
-    expect(loadExpansionChunk).not.toHaveBeenCalled();
     expect(prefetchDetail).not.toHaveBeenCalled();
   });
 
   it('skips prefetch when not running in the browser', () => {
     const prefetchDetail = vi.fn().mockResolvedValue(undefined);
-    const loadExpansionChunk = vi.fn().mockResolvedValue(undefined);
 
     const handler = createEventHoverPrefetcher({
       isBrowser: false,
       prefetchDetail,
-      loadExpansionChunk,
       getConnection: () => ({ effectiveType: '4g' }) as PrefetchConnectionInfo,
       shouldPrefetch: () => true,
       enableSpotifyPrewarm: false,
@@ -109,7 +98,6 @@ describe('createEventHoverPrefetcher', () => {
 
     handler(buildEvent('poster-1'));
 
-    expect(loadExpansionChunk).not.toHaveBeenCalled();
     expect(prefetchDetail).not.toHaveBeenCalled();
   });
 });

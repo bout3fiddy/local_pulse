@@ -22,6 +22,12 @@ describe('date utils', () => {
       expect(formatSingleDate('2025-01-01').month).toMatch(/JAN/i);
       expect(formatSingleDate('2025-12-31').month).toMatch(/DEC/i);
     });
+
+    it('uses exact datetime instants for offset timestamps', () => {
+      const result = formatSingleDate('2025-03-15T00:30:00+14:00');
+      expect(result.month).toMatch(/MAR/i);
+      expect(result.day).toBe(14);
+    });
   });
 
   describe('getDateBadgeData', () => {

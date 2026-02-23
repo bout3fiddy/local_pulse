@@ -7,7 +7,7 @@ const apiMock = vi.hoisted(() => ({
   upload: vi.fn(),
 }));
 
-const buildAuthHeadersMock = vi.hoisted(() =>
+const authHeadersFromOptionalTokenMock = vi.hoisted(() =>
   vi.fn((token?: string) => (token ? { Authorization: `Bearer ${token}` } : {}))
 );
 
@@ -15,8 +15,8 @@ vi.mock('@/lib/api', () => ({
   api: apiMock,
 }));
 
-vi.mock('./auth', () => ({
-  buildAuthHeaders: (token?: string) => buildAuthHeadersMock(token),
+vi.mock('./session', () => ({
+  authHeadersFromOptionalToken: (token?: string) => authHeadersFromOptionalTokenMock(token),
 }));
 
 describe('users api', () => {
@@ -24,7 +24,7 @@ describe('users api', () => {
     apiMock.post.mockReset();
     apiMock.put.mockReset();
     apiMock.upload.mockReset();
-    buildAuthHeadersMock.mockClear();
+    authHeadersFromOptionalTokenMock.mockClear();
   });
 
   it('updates profile with auth headers', async () => {
@@ -37,6 +37,7 @@ describe('users api', () => {
       { display_name: 'Name', cities: [] },
       { headers: { Authorization: 'Bearer token-1' } }
     );
+    expect(authHeadersFromOptionalTokenMock).toHaveBeenCalledWith('token-1');
     expect(result.display_name).toBe('Name');
   });
 
@@ -49,6 +50,7 @@ describe('users api', () => {
     const [endpoint, formData] = apiMock.upload.mock.calls[0];
     expect(endpoint).toBe('/users/avatar');
     expect(formData).toBeInstanceOf(FormData);
+    expect(authHeadersFromOptionalTokenMock).toHaveBeenCalledWith('token-2');
     expect(result.avatar_url).toBe('url');
   });
 
@@ -62,6 +64,7 @@ describe('users api', () => {
       undefined,
       { headers: { Authorization: 'Bearer token-3' } }
     );
+    expect(authHeadersFromOptionalTokenMock).toHaveBeenCalledWith('token-3');
     expect(result.onboarding_prompted_at).toBe('2024-01-01T00:00:00.000Z');
   });
 });

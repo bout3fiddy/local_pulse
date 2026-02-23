@@ -1,0 +1,290 @@
+@import './_avatar-crop-modal.css';
+
+@layer components {
+  /* ==========================================
+     ONBOARDING MODAL
+     8px grid system, tight proportions
+     ========================================== */
+
+  .onboarding-body {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    padding: 24px;
+  }
+
+  .onboarding-field {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .onboarding-label {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.14em;
+    color: var(--color-fg-primary);
+  }
+
+  .onboarding-required {
+    color: var(--color-accent-red);
+  }
+
+  .onboarding-hint {
+    font-weight: 400;
+    color: var(--color-fg-tertiary);
+  }
+
+  .onboarding-optional {
+    font-weight: 400;
+    color: var(--color-fg-tertiary);
+    text-transform: lowercase;
+  }
+
+  /* Input field */
+  .onboarding-input {
+    height: 48px;
+    padding: 0 14px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-default);
+    background: var(--color-bg-primary);
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
+    color: var(--color-fg-primary);
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  .onboarding-input::placeholder {
+    color: var(--color-fg-tertiary);
+  }
+
+  .onboarding-input:focus {
+    outline: none;
+    border-color: var(--color-action-primary);
+    box-shadow: 0 0 0 2px rgba(45, 118, 243, 0.12);
+  }
+
+  /* Tags input container */
+  .onboarding-tags-input {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-height: 48px;
+    padding: 8px 12px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-default);
+    background: var(--color-bg-primary);
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  .onboarding-tags-input:focus-within {
+    border-color: var(--color-action-primary);
+    box-shadow: 0 0 0 2px rgba(45, 118, 243, 0.12);
+  }
+
+  /* Individual tag */
+  .onboarding-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 10px 0 12px;
+    background: var(--color-action-primary);
+    border-radius: 16px;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: white;
+  }
+
+  .onboarding-tag-remove {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.2);
+    color: white;
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+    transition: background 0.15s ease;
+  }
+
+  .onboarding-tag-remove:hover {
+    background: rgba(255, 255, 255, 0.35);
+  }
+
+  /* Input field within tags container */
+  .onboarding-tags-field {
+    flex: 1;
+    min-width: 120px;
+    height: 32px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
+    color: var(--color-fg-primary);
+    outline: none;
+  }
+
+  .onboarding-tags-field::placeholder {
+    color: var(--color-fg-tertiary);
+  }
+
+  /* Profile row: avatar on left, fields on right */
+  .onboarding-profile-row {
+    display: flex;
+    gap: 24px;
+    align-items: center;
+  }
+
+  .onboarding-profile-fields {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    min-width: 0;
+  }
+
+  /* Clickable avatar wrapper (button) */
+  .onboarding-avatar-clickable {
+    position: relative;
+    cursor: pointer;
+    flex-shrink: 0;
+    padding: 0;
+    border: none;
+    background: none;
+    display: block;
+  }
+
+  .onboarding-avatar-clickable:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+    border-radius: var(--radius-default);
+  }
+
+  .onboarding-avatar-preview {
+    width: 96px;
+    height: 96px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-default);
+    overflow: hidden;
+    background: var(--color-bg-secondary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+
+  .onboarding-avatar-clickable:hover .onboarding-avatar-preview {
+    border-color: var(--color-action-primary);
+    background: var(--color-bg-tertiary);
+  }
+
+  /* User silhouette icon placeholder */
+  .onboarding-avatar-placeholder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    color: var(--color-fg-tertiary);
+    transition: color 0.15s ease;
+  }
+
+  .onboarding-avatar-placeholder svg {
+    width: 32px;
+    height: 32px;
+    opacity: 0.6;
+  }
+
+  .onboarding-avatar-hint {
+    font-family: var(--font-mono);
+    font-size: 0.6rem;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  .onboarding-avatar-clickable:hover .onboarding-avatar-placeholder {
+    color: var(--color-action-primary);
+  }
+
+  .onboarding-avatar-image {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  /* Camera overlay on hover when image exists */
+  .onboarding-avatar-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.4);
+    opacity: 0;
+    transition: opacity 0.15s ease;
+    border-radius: var(--radius-default);
+  }
+
+  .onboarding-avatar-overlay svg {
+    width: 24px;
+    height: 24px;
+    color: white;
+  }
+
+  .onboarding-avatar-clickable:hover .onboarding-avatar-overlay {
+    opacity: 1;
+  }
+
+  /* Remove button overlaying avatar */
+  .onboarding-avatar-remove {
+    position: absolute;
+    top: -8px;
+    right: -8px;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 2px solid var(--color-bg-primary);
+    border-radius: 50%;
+    background: var(--color-accent-red);
+    color: white;
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.15s ease;
+    z-index: 2;
+  }
+
+  .onboarding-avatar-remove:hover {
+    transform: scale(1.1);
+  }
+
+  .onboarding-avatar-remove:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+
+  /* Footer actions */
+  .onboarding-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+    padding: 16px 24px;
+    border-top: 1px solid var(--color-border);
+  }
+}

@@ -9,29 +9,33 @@ import SearchIntentChips, { type SearchTimeIntent } from '@/components/SearchInt
 import type { EventSummary } from '@/types/event';
 import type { ExpansionOpenOptions } from '@/types/expansion';
 
+interface LandingEventsSectionSearchModel {
+  active: boolean;
+  view: boolean;
+  loading: boolean;
+  animating: boolean;
+  query: string;
+  inputValue: string;
+  submitDisabled: boolean;
+  count: number;
+  errorMessage: string | null;
+  emptyMessage?: string;
+  onInput?: (value: string) => void;
+  onSubmit?: () => void;
+  onClear?: () => void;
+  timeIntent?: SearchTimeIntent | null;
+  onTimeIntentChange?: (intent: SearchTimeIntent | null) => void;
+  city?: string | null;
+  cityOptions?: string[];
+  onCityChange?: (city: string | null) => void;
+}
+
 interface LandingEventsSectionProps {
   events: EventSummary[];
   gridLoading: boolean;
   baselineErrorMessage: string | null;
-  searchErrorMessage: string | null;
   showEmptyState: boolean;
-  searchActive: boolean;
-  searchView: boolean;
-  searchLoading: boolean;
-  searchAnimating: boolean;
-  searchQuery?: string;
-  searchInputValue?: string;
-  searchSubmitDisabled?: boolean;
-  onSearchInput?: (value: string) => void;
-  onSearchSubmit?: () => void;
-  searchCount?: number;
-  onClearSearch?: () => void;
-  searchTimeIntent?: SearchTimeIntent | null;
-  onSearchTimeIntentChange?: (intent: SearchTimeIntent | null) => void;
-  searchCity?: string | null;
-  searchCityOptions?: string[];
-  onSearchCityChange?: (city: string | null) => void;
-  emptyMessage?: string;
+  search: LandingEventsSectionSearchModel;
   skeletonCount: number;
   onEventClick: (event: EventSummary, options?: ExpansionOpenOptions) => void;
   onEventHover?: (event: EventSummary) => void;
@@ -56,6 +60,8 @@ const SearchMessage: Component<{ message: string; loading?: boolean }> = (props)
 );
 
 const LandingEventsSection: Component<LandingEventsSectionProps> = (props) => {
+  const search = () => props.search;
+
   const renderFilterTabs = () => (
     <Show when={props.activeTab && props.onTabChange}>
       <EventFilterTabs
@@ -63,6 +69,9 @@ const LandingEventsSection: Component<LandingEventsSectionProps> = (props) => {
         onTabChange={props.onTabChange!}
         eventTypeTabs={props.eventTypeTabs}
         showLikesTab={props.isAuthenticated}
+        showTimeIntentTabs={search().active && !!search().onTimeIntentChange}
+        searchTimeIntent={search().timeIntent ?? null}
+        onSearchTimeIntentChange={search().onTimeIntentChange}
       />
     </Show>
   );
@@ -71,9 +80,9 @@ const LandingEventsSection: Component<LandingEventsSectionProps> = (props) => {
     <section id="events" class="landing-events">
       <div
         class="landing-events-inner"
-        classList={{ 'landing-events-inner--search': props.searchView }}
+        classList={{ 'landing-events-inner--search': search().view }}
       >
-        <Show when={!props.searchView}>
+        <Show when={!search().view}>
           <header class="events-section-header">
             <h2 class="events-section-title">
               {props.cityContextLabel
@@ -88,56 +97,61 @@ const LandingEventsSection: Component<LandingEventsSectionProps> = (props) => {
             {renderFilterTabs()}
           </header>
         </Show>
-        <Show when={props.searchActive}>
+        <Show when={search().active}>
           <div class="search-results-toolbar">
-            <Show when={props.onSearchInput && props.onSearchSubmit && props.onClearSearch}>
+            <Show when={search().onInput && search().onSubmit && search().onClear}>
               <SearchResultsSearchBar
-                query={props.searchInputValue ?? props.searchQuery ?? ''}
-                onInput={props.onSearchInput!}
-                onSubmit={props.onSearchSubmit!}
-                onCancel={props.onClearSearch!}
-                submitDisabled={props.searchSubmitDisabled ?? false}
-                autoFocus={true}
+                query={search().inputValue}
+                onInput={search().onInput!}
+                onSubmit={search().onSubmit!}
+                onCancel={search().onClear!}
+                submitDisabled={search().submitDisabled}
+                autoFocus={false}
               />
             </Show>
             <Show
               when={
-                props.onSearchTimeIntentChange &&
-                props.onSearchCityChange &&
-                props.searchCityOptions
+                search().onTimeIntentChange &&
+                search().onCityChange &&
+                search().cityOptions &&
+                (search().cityOptions?.length ?? 0) > 0
               }
             >
               <SearchIntentChips
-                timeIntent={props.searchTimeIntent ?? null}
-                onTimeIntentChange={props.onSearchTimeIntentChange!}
-                city={props.searchCity ?? null}
-                cityOptions={props.searchCityOptions ?? []}
-                onCityChange={props.onSearchCityChange!}
-                disabled={props.searchLoading}
+                timeIntent={search().timeIntent ?? null}
+                onTimeIntentChange={search().onTimeIntentChange!}
+                city={search().city ?? null}
+                cityOptions={search().cityOptions ?? []}
+                onCityChange={search().onCityChange!}
+                showTimeIntents={false}
+                disabled={search().loading}
               />
             </Show>
-            <Show when={props.searchQuery}>
+            <Show when={search().query}>
               <SearchResultsHeader
-                query={props.searchQuery ?? ''}
-                count={props.searchCount ?? 0}
+                query={search().query}
+                count={search().count}
               />
             </Show>
             {renderFilterTabs()}
           </div>
         </Show>
-        <Show when={props.searchActive && props.searchErrorMessage}>
-          <SearchMessage message={props.searchErrorMessage ?? 'Search failed.'} />
+        <Show when={search().active && search().errorMessage}>
+          <SearchMessage message={search().errorMessage ?? 'Search failed.'} />
         </Show>
         <Show
-          when={!props.searchActive && props.baselineErrorMessage}
+          when={!search().active && props.baselineErrorMessage}
           fallback={(
             <Show
               when={!props.showEmptyState}
               fallback={
-                props.searchActive && props.emptyMessage ? (
-                  <SearchMessage message={props.emptyMessage} loading={props.searchLoading} />
+                search().active && search().emptyMessage ? (
+                  <SearchMessage
+                    message={search().emptyMessage ?? ''}
+                    loading={search().loading}
+                  />
                 ) : (
-                  <EmptyState message={props.emptyMessage} />
+                  <EmptyState message={search().emptyMessage} />
                 )
               }
             >
@@ -147,8 +161,8 @@ const LandingEventsSection: Component<LandingEventsSectionProps> = (props) => {
                 skeletonCount={props.skeletonCount}
                 onEventClick={props.onEventClick}
                 onEventHover={props.onEventHover}
-                overlayLoading={props.searchActive && props.searchLoading}
-                animate={props.searchAnimating}
+                overlayLoading={search().active && search().loading}
+                animate={search().animating}
                 activePosterId={props.activePosterId}
               />
             </Show>

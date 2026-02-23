@@ -1,5 +1,6 @@
 import type { EventSummary } from '@/types/event';
 import { buildEventShareUrl } from '@/utils/event';
+import { copyWithToast } from '@/lib/clipboard/copyWithToast';
 import { showError, showSuccess } from '@/stores/toast';
 
 const SHARE_COPY_SUCCESS_MESSAGE = 'Link copied to clipboard';
@@ -22,15 +23,12 @@ export async function shareEventLink(event: EventSummary): Promise<void> {
     }
   }
 
-  if (navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(url);
-      showSuccess(SHARE_COPY_SUCCESS_MESSAGE);
-    } catch {
-      showError(SHARE_FAILED_MESSAGE);
-    }
-    return;
-  }
-
-  showError(SHARE_UNAVAILABLE_MESSAGE);
+  await copyWithToast({
+    value: url,
+    successMessage: SHARE_COPY_SUCCESS_MESSAGE,
+    errorMessage: SHARE_FAILED_MESSAGE,
+    unavailableMessage: SHARE_UNAVAILABLE_MESSAGE,
+    onSuccess: showSuccess,
+    onError: showError,
+  });
 }

@@ -1,7 +1,8 @@
-import { render, screen, fireEvent, waitFor } from '@solidjs/testing-library';
+import { screen, fireEvent, waitFor } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import type { EventSummary, EventsResponse } from '@/types/event';
+import { buildLandingEvent, buildLandingEventsResponse, renderLandingView } from '@/test-utils/landing';
 import Landing from './Landing';
 
 const mockFetchEvents = vi.fn();
@@ -124,7 +125,13 @@ vi.mock('@/components/OnboardingModal', () => ({
 }));
 
 vi.mock('./landing/LandingEventsSection', () => ({
-  default: (props: { events: EventSummary[]; onTabChange?: (tab: string) => void }) => (
+  default: (props: {
+    events: EventSummary[];
+    onTabChange?: (tab: string) => void;
+    search?: {
+      onTimeIntentChange?: (intent: 'today' | 'weekend' | null) => void;
+    };
+  }) => (
     <section>
       <button
         type="button"
@@ -139,6 +146,13 @@ vi.mock('./landing/LandingEventsSection', () => ({
         onClick={() => props.onTabChange?.('past')}
       >
         Show past events
+      </button>
+      <button
+        type="button"
+        data-testid="show-weekend-events"
+        onClick={() => props.search?.onTimeIntentChange?.('weekend')}
+      >
+        Show weekend events
       </button>
       <ul>
         {props.events.map((event) => (
@@ -164,34 +178,6 @@ vi.mock('@/stores/auth', () => {
   };
 });
 
-const buildEvent = (posterId: string, title: string, eventDate: string | null = null): EventSummary => ({
-  poster_id: posterId,
-  title,
-  schedule: null,
-  event_datetime: eventDate,
-  event_datetimes: null,
-  location: null,
-  venue_name: null,
-  venue_city: null,
-  venue_maps_url: null,
-  performers: null,
-  pricing: null,
-  overall_theme: null,
-  atmosphere: null,
-  atmosphere_tags: null,
-  event_type: null,
-  poster_url: `/api/posters/${posterId}.jpg`,
-  poster_media: [],
-  is_recurring: false,
-  recurrence_pattern: null,
-  is_multi_day: false,
-  is_series_instance: false,
-  series_name: null,
-  is_rejected: false,
-  rejection_reason: null,
-  rejection_details: null,
-});
-
 describe('Landing', () => {
   beforeEach(() => {
     mockFetchEvents.mockReset();
@@ -204,34 +190,27 @@ describe('Landing', () => {
   });
 
   it('renders filters and results', async () => {
-    const response: EventsResponse = {
-      events: [buildEvent('1', 'Event One'), buildEvent('2', 'Event Two')],
-      count: 2,
-      has_more: false,
-    };
+    const response: EventsResponse = buildLandingEventsResponse([
+      buildLandingEvent('1', 'Event One'),
+      buildLandingEvent('2', 'Event Two'),
+    ]);
     mockFetchEvents.mockResolvedValue(response);
 
-    render(() => <Landing />);
+    renderLandingView(() => <Landing />);
 
     expect(await screen.findByText('Event One')).toBeInTheDocument();
     expect(screen.getByText('Event Two')).toBeInTheDocument();
   });
 
   it('applies filter and requests new data', async () => {
-    const response: EventsResponse = {
-      events: [buildEvent('1', 'Event One')],
-      count: 1,
-      has_more: false,
-    };
+    const response: EventsResponse = buildLandingEventsResponse([
+      buildLandingEvent('1', 'Event One'),
+    ]);
     mockFetchEvents.mockResolvedValue(response);
 
-    mockSearchEvents.mockResolvedValue({
-      events: [buildEvent('3', 'Art Show')],
-      count: 1,
-      has_more: false,
-    });
+    mockSearchEvents.mockResolvedValue(buildLandingEventsResponse([buildLandingEvent('3', 'Art Show')]));
 
-    render(() => <Landing />);
+    renderLandingView(() => <Landing />);
 
     await screen.findByText('Event One');
 
@@ -251,20 +230,14 @@ describe('Landing', () => {
   });
 
   it('resets to the hero view when the header logo is clicked', async () => {
-    const response: EventsResponse = {
-      events: [buildEvent('1', 'Event One')],
-      count: 1,
-      has_more: false,
-    };
+    const response: EventsResponse = buildLandingEventsResponse([
+      buildLandingEvent('1', 'Event One'),
+    ]);
     mockFetchEvents.mockResolvedValue(response);
 
-    mockSearchEvents.mockResolvedValue({
-      events: [buildEvent('3', 'Art Show')],
-      count: 1,
-      has_more: false,
-    });
+    mockSearchEvents.mockResolvedValue(buildLandingEventsResponse([buildLandingEvent('3', 'Art Show')]));
 
-    render(() => <Landing />);
+    renderLandingView(() => <Landing />);
 
     await screen.findByText('Event One');
 
@@ -287,15 +260,13 @@ describe('Landing', () => {
   });
 
   it('drops lpEvent history state when logo clears city context on event routes', async () => {
-    const response: EventsResponse = {
-      events: [buildEvent('1', 'Event One')],
-      count: 1,
-      has_more: false,
-    };
+    const response: EventsResponse = buildLandingEventsResponse([
+      buildLandingEvent('1', 'Event One'),
+    ]);
     mockFetchEvents.mockResolvedValue(response);
     history.replaceState({ lpEvent: true, keepMe: 'yes' }, '', '/cities/amsterdam/');
 
-    render(() => <Landing />);
+    renderLandingView(() => <Landing />);
 
     await waitFor(() => {
       expect(mockFetchEvents).toHaveBeenCalled();
@@ -313,15 +284,13 @@ describe('Landing', () => {
   });
 
   it('does not fall back to baseline events when search fails', async () => {
-    const response: EventsResponse = {
-      events: [buildEvent('1', 'Event One')],
-      count: 1,
-      has_more: false,
-    };
+    const response: EventsResponse = buildLandingEventsResponse([
+      buildLandingEvent('1', 'Event One'),
+    ]);
     mockFetchEvents.mockResolvedValue(response);
     mockSearchEvents.mockRejectedValue(new Error('search failed'));
 
-    render(() => <Landing />);
+    renderLandingView(() => <Landing />);
 
     await screen.findByText('Event One');
 
@@ -340,22 +309,72 @@ describe('Landing', () => {
     });
   });
 
+  it('restores query results when returning to All after weekend filter is applied', async () => {
+    const response: EventsResponse = buildLandingEventsResponse([
+      buildLandingEvent('1', 'Event One'),
+    ]);
+    mockFetchEvents.mockResolvedValue(response);
+    mockSearchEvents
+      .mockResolvedValueOnce(
+        buildLandingEventsResponse([
+          buildLandingEvent('3', 'Amsterdam Weekend'),
+          buildLandingEvent('4', 'Amsterdam Weekday'),
+        ])
+      )
+      .mockResolvedValueOnce(buildLandingEventsResponse([buildLandingEvent('3', 'Amsterdam Weekend')]))
+      .mockResolvedValueOnce(
+        buildLandingEventsResponse([
+          buildLandingEvent('3', 'Amsterdam Weekend'),
+          buildLandingEvent('4', 'Amsterdam Weekday'),
+        ])
+      );
+
+    renderLandingView(() => <Landing />);
+
+    await screen.findByText('Event One');
+
+    fireEvent.input(screen.getByLabelText('Search events'), { target: { value: 'amst' } });
+    fireEvent.click(screen.getByRole('button', { name: /explore/i }));
+
+    await waitFor(() => {
+      expect(mockSearchEvents).toHaveBeenCalledTimes(1);
+    });
+    expect(await screen.findByText('Amsterdam Weekday')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('show-weekend-events'));
+
+    await waitFor(() => {
+      expect(mockSearchEvents).toHaveBeenCalledTimes(2);
+    });
+    expect(mockSearchEvents.mock.calls[1]?.[0]).toEqual(
+      expect.objectContaining({ query: 'amst', time_intent: 'weekend' })
+    );
+
+    fireEvent.click(screen.getByTestId('show-all-events'));
+
+    await waitFor(() => {
+      expect(mockSearchEvents).toHaveBeenCalledTimes(3);
+    });
+
+    const latestRequest = mockSearchEvents.mock.calls[2]?.[0] as
+      | { query?: string; time_intent?: 'today' | 'weekend' }
+      | undefined;
+    expect(latestRequest?.query).toBe('amst');
+    expect(latestRequest?.time_intent).toBeUndefined();
+  });
+
   it('hides past events by default and shows them when Past Events is selected', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 0, 15));
 
-    const response: EventsResponse = {
-      events: [
-        buildEvent('1', 'Past Event', '2026-01-10'),
-        buildEvent('2', 'Upcoming Event', '2026-01-20'),
-        buildEvent('3', 'Undated Event', null),
-      ],
-      count: 3,
-      has_more: false,
-    };
+    const response: EventsResponse = buildLandingEventsResponse([
+      buildLandingEvent('1', 'Past Event', '2026-01-10'),
+      buildLandingEvent('2', 'Upcoming Event', '2026-01-20'),
+      buildLandingEvent('3', 'Undated Event', null),
+    ]);
     mockFetchEvents.mockResolvedValue(response);
 
-    render(() => <Landing />);
+    renderLandingView(() => <Landing />);
 
     expect(await screen.findByText('Upcoming Event')).toBeInTheDocument();
     expect(screen.getByText('Undated Event')).toBeInTheDocument();

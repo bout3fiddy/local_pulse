@@ -7,6 +7,7 @@ Database access layer.
 import logging
 from collections.abc import Mapping
 from datetime import datetime
+from datetime import timezone as datetime_timezone
 from typing import Any
 
 import asyncpg
@@ -43,7 +44,7 @@ from apps.frontend.utils.search_blob import (
     parse_event_datetime,
     parse_event_datetimes,
 )
-from apps.frontend.utils.time_window import TimeIntent, compute_time_window
+from apps.frontend.utils.time_window import TimeIntent, compute_time_window, resolve_timezone_name
 from apps.shared.constants import DRAFT_STATUS_READY
 from apps.shared.database import DatabasePool
 
@@ -350,7 +351,13 @@ class Database:
 
         window_start = None
         window_end = None
-        if time_intent:
+        weekend_only = False
+        weekend_timezone = None
+        if time_intent == "weekend":
+            window_start = datetime.now(datetime_timezone.utc)
+            weekend_only = True
+            weekend_timezone = resolve_timezone_name(timezone)
+        elif time_intent:
             window = compute_time_window(time_intent, timezone_name=timezone)
             window_start = window.start_utc
             window_end = window.end_utc
@@ -379,7 +386,12 @@ class Database:
 
         has_window = window_start is not None and window_end is not None
         has_structured_filters = bool(
-            normalized_city or normalized_venue or normalized_event_type or genre_tags or has_window
+            normalized_city
+            or normalized_venue
+            or normalized_event_type
+            or genre_tags
+            or has_window
+            or weekend_only
         )
 
         rows_start = start_timer()
@@ -394,6 +406,8 @@ class Database:
                 genre_tags=genre_tags,
                 window_start=window_start,
                 window_end=window_end,
+                weekend_only=weekend_only,
+                weekend_timezone=weekend_timezone,
             )
         elif has_structured_filters:
             rows = await self._event_queries.fetch_event_rows(  # type: ignore[union-attr]
@@ -405,6 +419,8 @@ class Database:
                 genre_tags=genre_tags,
                 window_start=window_start,
                 window_end=window_end,
+                weekend_only=weekend_only,
+                weekend_timezone=weekend_timezone,
             )
         else:
             rows = await self._event_queries.fetch_search_rows(  # type: ignore[union-attr]
@@ -412,6 +428,8 @@ class Database:
                 limit,
                 window_start=window_start,
                 window_end=window_end,
+                weekend_only=weekend_only,
+                weekend_timezone=weekend_timezone,
             )
 
         log_timing(logger=logger, label="db.events.search_rows", start=rows_start)

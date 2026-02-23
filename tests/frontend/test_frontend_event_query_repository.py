@@ -69,6 +69,8 @@ async def test_fetch_event_rows_passes_filters(repo: EventQueryRepository, conn:
         ["rock"],
         None,
         None,
+        False,
+        None,
         5,
         10,
     )
@@ -97,7 +99,19 @@ async def test_fetch_search_rows_passes_query(repo: EventQueryRepository, conn: 
     assert "search_tsv_simple_unaccent" in args[0]
     assert "immutable_unaccent" in args[0]
     assert "similarity(" in args[0]
-    assert args[1:] == (TEXT_SEARCH_CONFIG, "jazz", 3, None, None, None, None, None, None)
+    assert args[1:] == (
+        TEXT_SEARCH_CONFIG,
+        "jazz",
+        3,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        False,
+        None,
+    )
 
 
 @pytest.mark.asyncio

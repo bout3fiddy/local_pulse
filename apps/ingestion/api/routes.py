@@ -23,6 +23,7 @@ import aiofiles
 from asyncpg import Pool
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
+from apps.ingestion import __version__
 from apps.ingestion.api.dependencies import (
     get_combined_processor,
     get_database_pool,
@@ -366,6 +367,21 @@ def _build_upload_response(
     )
 
 
+def _build_processing_metadata(
+    metadata: UploadRequest,
+    *,
+    user_email: str,
+) -> dict[str, Any]:
+    return {
+        "user_provided_urls": metadata.user_provided_urls,
+        "location_hint": metadata.location_hint,
+        "venue_place_id": metadata.venue_place_id,
+        "extra_context": metadata.extra_context,
+        "ticketing_url": metadata.ticketing_url,
+        "uploaded_by": user_email,
+    }
+
+
 @router.post("/upload", response_model=UploadResponse)
 async def upload_poster(
     file: UploadFile = File(...),  # noqa: B008
@@ -494,6 +510,8 @@ async def upload_poster(
         logger.error(f"Metadata validation failed: {e.detail}")
         raise
 
+    processing_metadata = _build_processing_metadata(metadata, user_email=user_email)
+
     try:
         poster_media_repo = PosterMediaRepository(db_pool)
         storage_backend = processor.storage_backend
@@ -521,14 +539,7 @@ async def upload_poster(
                 start_time = time.time()
                 result = await processor.process_image(
                     poster_frame_path,
-                    metadata={
-                        "user_provided_urls": metadata.user_provided_urls,
-                        "location_hint": metadata.location_hint,
-                        "venue_place_id": metadata.venue_place_id,
-                        "extra_context": metadata.extra_context,
-                        "ticketing_url": metadata.ticketing_url,
-                        "uploaded_by": user_email,
-                    },
+                    metadata=processing_metadata,
                     image_bytes=poster_bytes,
                     published=not is_draft_upload,
                 )
@@ -568,14 +579,7 @@ async def upload_poster(
                 start_time = time.time()
                 result = await processor.process_image(
                     temp_file_path,
-                    metadata={
-                        "user_provided_urls": metadata.user_provided_urls,
-                        "location_hint": metadata.location_hint,
-                        "venue_place_id": metadata.venue_place_id,
-                        "extra_context": metadata.extra_context,
-                        "ticketing_url": metadata.ticketing_url,
-                        "uploaded_by": user_email,
-                    },
+                    metadata=processing_metadata,
                     image_bytes=primary_content,
                     published=not is_draft_upload,
                 )
@@ -748,6 +752,6 @@ async def health_check(db_pool: Pool = Depends(get_db_pool)) -> HealthResponse: 
 
     return HealthResponse(
         status="healthy" if db_connected else "degraded",
-        version="1.0.0",
+        version=__version__,
         database_connected=db_connected,
     )

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import type { JSX } from 'solid-js';
 import { fireEvent, render, screen } from '@solidjs/testing-library';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -24,6 +25,7 @@ const draftsState = vi.hoisted(() => ({
 const signOutMock = vi.hoisted(() => vi.fn());
 const setAuthIntentMock = vi.hoisted(() => vi.fn());
 const clearAuthIntentMock = vi.hoisted(() => vi.fn());
+const navigateMock = vi.hoisted(() => vi.fn());
 
 vi.mock('@/stores/auth', () => ({
   useAuth: () => ({
@@ -91,6 +93,7 @@ vi.mock('@solidjs/router', () => ({
   A: (props: { href: string; children: JSX.Element }) => (
     <a href={props.href}>{props.children}</a>
   ),
+  useNavigate: () => navigateMock,
 }));
 
 describe('Header', () => {
@@ -107,6 +110,7 @@ describe('Header', () => {
     signOutMock.mockClear();
     setAuthIntentMock.mockClear();
     clearAuthIntentMock.mockClear();
+    navigateMock.mockClear();
   });
 
   it('renders publish CTA and profile menu', () => {
@@ -117,6 +121,14 @@ describe('Header', () => {
 
     expect(onPublish).toHaveBeenCalled();
     expect(screen.getByTestId('profile-menu')).toBeInTheDocument();
+  });
+
+  it('falls back to landing upload intent when publish is clicked without onPublish', () => {
+    render(() => <Header />);
+
+    fireEvent.click(screen.getByRole('button', { name: /publish/i }));
+
+    expect(navigateMock).toHaveBeenCalledWith('/?upload=1');
   });
 
   it('shows review drafts CTA when ready drafts exist', () => {
@@ -136,6 +148,20 @@ describe('Header', () => {
     render(() => <Header />);
 
     expect(screen.getByText(/processing/i)).toBeInTheDocument();
+  });
+
+  it('loads header selectors from the dedicated stylesheet partial', () => {
+    const entryCss = readFileSync(`${process.cwd()}/src/styles/index.css`, 'utf8');
+    const headerCss = readFileSync(
+      `${process.cwd()}/../design-system/styles/components/_site-header.css`,
+      'utf8'
+    );
+
+    expect(entryCss).toMatch(
+      /@import\s+['"]\.\.\/\.\.\/\.\.\/design-system\/styles\/components\/_site-header\.css['"];/,
+    );
+    expect(headerCss).toMatch(/\.site-header\s*{/);
+    expect(headerCss).toMatch(/\.header-publish-btn--processing::after\s*{/);
   });
 
   it('uses auth popovers on desktop when unauthenticated', () => {

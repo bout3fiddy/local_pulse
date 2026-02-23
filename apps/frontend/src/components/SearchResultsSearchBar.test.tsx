@@ -17,6 +17,7 @@ describe('SearchResultsSearchBar', () => {
     expect(screen.getByLabelText(/search events/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /cancel search/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /submit search/i })).toBeInTheDocument();
+    expect(document.querySelector('.search-results-search-divider')).not.toBeInTheDocument();
   });
 
   it('calls onInput when typing', () => {
@@ -68,7 +69,7 @@ describe('SearchResultsSearchBar', () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  it('focuses input on mount by default', async () => {
+  it('does not auto-focus input on mount by default', async () => {
     render(() => (
       <SearchResultsSearchBar
         query="design"
@@ -76,6 +77,24 @@ describe('SearchResultsSearchBar', () => {
         onSubmit={vi.fn()}
         onCancel={vi.fn()}
         submitDisabled={false}
+      />
+    ));
+
+    await waitFor(() => {
+      const input = screen.getByLabelText(/search events/i) as HTMLInputElement;
+      expect(document.activeElement).not.toBe(input);
+    });
+  });
+
+  it('focuses input when autoFocus is explicitly enabled', async () => {
+    render(() => (
+      <SearchResultsSearchBar
+        query="design"
+        onInput={vi.fn()}
+        onSubmit={vi.fn()}
+        onCancel={vi.fn()}
+        submitDisabled={false}
+        autoFocus
       />
     ));
 

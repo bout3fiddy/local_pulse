@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, waitFor } from '@solidjs/testing-library';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import UploadModal from './index';
+import { resetMockToastStore } from '@/test-utils/mockToast';
 
 vi.mock('@kobalte/core/dialog', () => {
   const Dialog = (props: { children: import('solid-js').JSX.Element }) => <div>{props.children}</div>;
@@ -84,10 +85,7 @@ vi.mock('@/lib/cache/optimisticActions', () => ({
   markPosterDeleted: vi.fn(),
 }));
 
-vi.mock('@/stores/toast', () => ({
-  showError: vi.fn(),
-  showSuccess: vi.fn(),
-}));
+vi.mock('@/stores/toast', async () => (await import('@/test-utils/mockToast')).mockToastStore());
 
 describe('UploadModal', () => {
   const originalCreateObjectURL = URL.createObjectURL;
@@ -96,6 +94,7 @@ describe('UploadModal', () => {
   beforeEach(() => {
     URL.createObjectURL = vi.fn(() => 'blob:preview');
     URL.revokeObjectURL = vi.fn();
+    resetMockToastStore();
   });
 
   afterEach(() => {

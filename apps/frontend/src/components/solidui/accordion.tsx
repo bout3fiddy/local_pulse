@@ -4,7 +4,7 @@ import { splitProps } from "solid-js"
 import * as AccordionPrimitive from "@kobalte/core/accordion"
 import type { PolymorphicProps } from "@kobalte/core/polymorphic"
 
-import { cn } from "@/lib/solidui-utils"
+import { cn } from "../../lib/solidui-utils"
 
 const Accordion = AccordionPrimitive.Root
 

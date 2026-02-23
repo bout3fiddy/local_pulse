@@ -279,7 +279,7 @@ class TestParseEventDatetime:
         monkeypatch.setattr(
             date_parser,
             "normalize_to_next_occurrence",
-            lambda _dt: target,
+            lambda _dt, reference_date=None: target,  # noqa: ARG005
         )
 
         event = {
@@ -290,6 +290,27 @@ class TestParseEventDatetime:
         result = parse_event_datetime(event)
 
         assert result == target
+
+    def test_parse_event_datetime_passes_reference_date(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        captured: dict[str, date | None] = {"reference_date": None}
+
+        def _capture(dt: datetime, reference_date: date | None = None) -> datetime:  # noqa: ARG001
+            captured["reference_date"] = reference_date
+            return datetime(2030, 1, 1, tzinfo=timezone.utc)
+
+        monkeypatch.setattr(date_parser, "normalize_to_next_occurrence", _capture)
+
+        event = {
+            "datetime": "2020-01-01T00:00:00+00:00",
+            "is_recurring": True,
+        }
+        reference = date(2029, 2, 3)
+
+        _ = parse_event_datetime(event, reference_date=reference)
+
+        assert captured["reference_date"] == reference
 
 
 class TestParseEventDatetimes:
@@ -359,6 +380,29 @@ class TestParseEventDatetimes:
         result = parse_event_datetimes(event, None)
 
         assert len(result) == 2
+
+    def test_parse_event_datetimes_passes_reference_date(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        captured: list[date | None] = []
+
+        def _capture(dt: datetime, reference_date: date | None = None) -> datetime:
+            captured.append(reference_date)
+            return dt
+
+        monkeypatch.setattr(date_parser, "normalize_to_next_occurrence", _capture)
+        reference = date(2029, 8, 14)
+        event = {
+            "is_recurring": True,
+            "datetimes": [
+                "2025-01-15T20:00:00+00:00",
+                "2025-01-16T20:00:00+00:00",
+            ],
+        }
+
+        _ = parse_event_datetimes(event, None, reference_date=reference)
+
+        assert captured == [reference, reference]
 
 
 # =============================================================================

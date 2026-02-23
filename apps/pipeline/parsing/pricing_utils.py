@@ -177,7 +177,7 @@ def normalize_pricing(pricing: Any) -> dict[str, Any]:
     @return: Normalized pricing dictionary with null values removed
     @rtype: Dict[str, Any]
 
-    @raise ValueError: If pricing is an invalid type that cannot be normalized
+    Invalid input types are treated as empty pricing and return {}.
 
     Examples:
         >>> normalize_pricing({"free": True})

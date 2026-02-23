@@ -12,13 +12,45 @@ interface DraftListItemProps {
   onRetry?: () => void;
 }
 
+const UNTITLED_DRAFT_TITLE = 'Untitled draft';
+const METADATA_EVENT_TITLE_KEYS = ['event_title', 'eventTitle', 'title'] as const;
+const METADATA_POSTER_URL_KEYS = ['poster_url', 'posterUrl'] as const;
+
+function readMetadataString(metadata: Draft['metadata'], keys: readonly string[]): string | null {
+  if (!metadata) return null;
+  for (const key of keys) {
+    const value = metadata[key];
+    if (typeof value !== 'string') continue;
+    const trimmed = value.trim();
+    if (trimmed.length > 0) return trimmed;
+  }
+  return null;
+}
+
+function resolveDraftTitle(draft: Draft): string {
+  const metadataTitle = readMetadataString(draft.metadata, METADATA_EVENT_TITLE_KEYS);
+  if (metadataTitle) {
+    return metadataTitle;
+  }
+  const locationHint = draft.location_hint?.trim();
+  if (locationHint) {
+    return locationHint;
+  }
+  return UNTITLED_DRAFT_TITLE;
+}
+
+function resolveMetadataPosterUrl(draft: Draft): string | null {
+  return readMetadataString(draft.metadata, METADATA_POSTER_URL_KEYS);
+}
+
 function DraftListItem(props: DraftListItemProps) {
   const [showDeleteConfirm, setShowDeleteConfirm] = createSignal(false);
   const [deleting, setDeleting] = createSignal(false);
+  const metadataPosterUrl = createMemo(() => resolveMetadataPosterUrl(props.draft));
 
   const draftKey = createMemo(() => {
     if (!props.draft.id) return null;
-    return `${props.draft.id}:${props.draft.updated_at ?? ''}:${props.draft.image_storage_path ?? ''}`;
+    return `${props.draft.id}:${props.draft.updated_at ?? ''}:${props.draft.image_storage_path ?? ''}:${metadataPosterUrl() ?? ''}`;
   });
 
   const [preview] = createResource(
@@ -53,12 +85,23 @@ function DraftListItem(props: DraftListItemProps) {
         // Ignore media fetch errors and fall back to legacy image path.
       }
 
-      if (!props.draft.image_storage_path) {
-        return null;
+      if (props.draft.image_storage_path) {
+        try {
+          const url = await getDraftImageUrl(draftId);
+          if (url) {
+            return { url, mediaType: 'image', previewIsImage: true };
+          }
+        } catch {
+          // Ignore image fetch errors and fall back to metadata poster URL.
+        }
       }
 
-      const url = await getDraftImageUrl(draftId);
-      return url ? { url, mediaType: 'image', previewIsImage: true } : null;
+      const fallbackPosterUrl = metadataPosterUrl();
+      if (fallbackPosterUrl) {
+        return { url: fallbackPosterUrl, mediaType: 'image', previewIsImage: true };
+      }
+
+      return null;
     },
     { initialValue: null }
   );
@@ -80,10 +123,7 @@ function DraftListItem(props: DraftListItemProps) {
   };
 
   const draftTitle = () => {
-    if (props.draft.location_hint) {
-      return props.draft.location_hint;
-    }
-    return 'Untitled draft';
+    return resolveDraftTitle(props.draft);
   };
 
   const status = createMemo(() => props.draft.status ?? null);

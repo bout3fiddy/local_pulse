@@ -22,6 +22,7 @@ import logging
 import re
 import time
 from dataclasses import dataclass
+from html import unescape
 from pathlib import Path
 
 import asyncpg
@@ -318,7 +319,22 @@ class PulseScriptCompiler:
     ) -> str:
         # Clean output (remove code fences) before empty check.
         cleaned = self._output_cleaner.clean(pulse_script) if pulse_script else ""
-        return self._dedupe_headliner_spotify(cleaned, headliner_url)
+        normalized = self._normalize_html_entities(cleaned)
+        return self._dedupe_headliner_spotify(normalized, headliner_url)
+
+    def _normalize_html_entities(self, pulse_script: str) -> str:
+        """Decode HTML entities once so compiled output stays human-readable."""
+        if not pulse_script:
+            return pulse_script
+
+        try:
+            return unescape(pulse_script)
+        except Exception:
+            logger.warning(
+                "Failed to normalize HTML entities in compiled pulse script output",
+                exc_info=True,
+            )
+            return pulse_script
 
     async def _store_compilation(
         self,

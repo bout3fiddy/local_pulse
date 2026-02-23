@@ -48,16 +48,27 @@ const baseProps = {
   events: [buildEvent('1')],
   gridLoading: false,
   baselineErrorMessage: null,
-  searchErrorMessage: null,
   showEmptyState: false,
-  searchActive: false,
-  searchView: false,
-  searchLoading: false,
-  searchAnimating: false,
-  searchQuery: '',
-  searchCount: 0,
-  onClearSearch: () => undefined,
-  emptyMessage: undefined,
+  search: {
+    active: false,
+    view: false,
+    loading: false,
+    animating: false,
+    query: '',
+    inputValue: '',
+    submitDisabled: false,
+    count: 0,
+    errorMessage: null,
+    emptyMessage: undefined,
+    onInput: () => undefined,
+    onSubmit: () => undefined,
+    onClear: () => undefined,
+    timeIntent: null,
+    onTimeIntentChange: () => undefined,
+    city: null,
+    cityOptions: [],
+    onCityChange: () => undefined,
+  },
   skeletonCount: 4,
   onEventClick: () => undefined,
   onRetry: () => undefined,
@@ -71,7 +82,12 @@ describe('LandingEventsSection', () => {
   });
 
   it('hides browse header when search view is active', () => {
-    render(() => <LandingEventsSection {...baseProps} searchView />);
+    render(() => (
+      <LandingEventsSection
+        {...baseProps}
+        search={{ ...baseProps.search, view: true }}
+      />
+    ));
 
     expect(screen.queryByText('Browse Events')).toBeNull();
   });
@@ -94,9 +110,12 @@ describe('LandingEventsSection', () => {
     const { container } = render(() => (
       <LandingEventsSection
         {...baseProps}
-        searchActive
-        searchView
-        searchErrorMessage="Search failed"
+        search={{
+          ...baseProps.search,
+          active: true,
+          view: true,
+          errorMessage: 'Search failed',
+        }}
       />
     ));
 
@@ -121,9 +140,12 @@ describe('LandingEventsSection', () => {
     const { container } = render(() => (
       <LandingEventsSection
         {...baseProps}
-        searchActive
-        searchView
-        searchLoading
+        search={{
+          ...baseProps.search,
+          active: true,
+          view: true,
+          loading: true,
+        }}
       />
     ));
 
@@ -136,10 +158,13 @@ describe('LandingEventsSection', () => {
         {...baseProps}
         events={[]}
         showEmptyState
-        searchActive
-        searchView
-        searchLoading
-        emptyMessage="Nothing here"
+        search={{
+          ...baseProps.search,
+          active: true,
+          view: true,
+          loading: true,
+          emptyMessage: 'Nothing here',
+        }}
       />
     ));
 
@@ -153,9 +178,12 @@ describe('LandingEventsSection', () => {
       <LandingEventsSection
         {...baseProps}
         showEmptyState
-        searchActive
-        searchView
-        emptyMessage="Nothing here"
+        search={{
+          ...baseProps.search,
+          active: true,
+          view: true,
+          emptyMessage: 'Nothing here',
+        }}
       />
     ));
 
@@ -199,8 +227,7 @@ describe('LandingEventsSection', () => {
       render(() => (
         <LandingEventsSection
           {...baseProps}
-          searchActive
-          searchView
+          search={{ ...baseProps.search, active: true, view: true }}
           isAuthenticated
           activeTab="all"
           onTabChange={() => undefined}

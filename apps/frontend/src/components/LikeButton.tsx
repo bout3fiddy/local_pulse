@@ -1,5 +1,5 @@
 import { batch, createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
-import { Button, IconButton } from '@/components/ui';
+import { Button } from '@/components/ui';
 import { toggleLike } from '@/lib/api/likes';
 import { getAccessToken, useAuth } from '@/stores/auth';
 import { submitLikeTelemetry } from '@/lib/telemetry';
@@ -149,16 +149,17 @@ function LikeButton(props: LikeButtonProps) {
   return (
     <>
       {isIconOnly() ? (
-        <IconButton
-          label={buttonLabel()}
-          variant="floating"
-          size="md"
+        <Button
+          variant="icon"
+          size="icon"
+          class="rounded-full"
           onClick={handleClick}
+          aria-label={buttonLabel()}
           aria-pressed={isLiked()}
           disabled={isSaving()}
         >
           <HeartIcon filled={isLiked()} class={heartClass()} />
-        </IconButton>
+        </Button>
       ) : (
         <Button
           variant="ghost"

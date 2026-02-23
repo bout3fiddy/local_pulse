@@ -7,14 +7,10 @@ interface EventPrefetchOptions {
   events: () => EventSummary[];
   isLoading: () => boolean;
   initialPrefetchCount: number;
-  expansionPrefetchIdleTimeoutMs: number;
-  expansionPrefetchFallbackDelayMs: number;
-  loadExpansionChunk: () => Promise<unknown>;
 }
 
 export function useEventPrefetch(options: EventPrefetchOptions): void {
   const [prefetchedInitialDetails, setPrefetchedInitialDetails] = createSignal(false);
-  const [prefetchedExpansionChunk, setPrefetchedExpansionChunk] = createSignal(false);
 
   const isBrowser = typeof window !== 'undefined';
 
@@ -51,36 +47,4 @@ export function useEventPrefetch(options: EventPrefetchOptions): void {
     }
   });
 
-  createEffect(() => {
-    if (!isBrowser) {
-      return;
-    }
-
-    if (prefetchedExpansionChunk()) {
-      return;
-    }
-
-    if (options.isLoading() || options.events().length === 0) {
-      return;
-    }
-
-    if (!shouldPrefetch(getNavigatorConnection())) {
-      return;
-    }
-
-    const prefetchChunk = () => {
-      void options.loadExpansionChunk().catch(() => {
-        // Chunk prefetch failures are non-critical and should not block the UI.
-      });
-      setPrefetchedExpansionChunk(true);
-    };
-
-    if ('requestIdleCallback' in window) {
-      window.requestIdleCallback(prefetchChunk, {
-        timeout: options.expansionPrefetchIdleTimeoutMs,
-      });
-    } else {
-      setTimeout(prefetchChunk, options.expansionPrefetchFallbackDelayMs);
-    }
-  });
 }

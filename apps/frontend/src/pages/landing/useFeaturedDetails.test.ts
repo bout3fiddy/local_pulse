@@ -201,4 +201,36 @@ describe('useFeaturedDetails', () => {
 
     dispose();
   });
+
+  it('refreshes featured events across elapsed-time boundaries without event list changes', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-02-22T11:59:00.000Z'));
+
+    const events = [
+      { ...BASE_EVENT, poster_id: 'soon', event_datetime: '2026-02-22T12:00:00.000Z' },
+      { ...BASE_EVENT, poster_id: 'later', event_datetime: '2026-02-22T13:00:00.000Z' },
+    ];
+
+    let result!: ReturnType<typeof useFeaturedDetails>;
+    let dispose: () => void = () => {};
+
+    try {
+      createRoot((cleanup) => {
+        dispose = cleanup;
+        const [eventsSignal] = createSignal(events);
+        result = useFeaturedDetails(eventsSignal, 10);
+      });
+
+      await vi.advanceTimersByTimeAsync(0);
+      expect(result.featuredEvents().map((event) => event.poster_id)).toEqual(['soon', 'later']);
+
+      vi.setSystemTime(new Date('2026-02-22T12:01:00.000Z'));
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(result.featuredEvents().map((event) => event.poster_id)).toEqual(['later']);
+    } finally {
+      dispose();
+      vi.useRealTimers();
+    }
+  });
 });

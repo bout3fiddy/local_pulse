@@ -1,6 +1,9 @@
 import type { EventsResponse, EventsQuery, EventDetail } from '@/types/event';
 import { api } from './client';
-import { buildAuthHeaders } from './auth';
+import {
+  optionalAuthHeadersFromToken,
+  requireAuthHeadersFromToken,
+} from './session';
 import { objectToQueryString, type ParamRecord } from '@/utils/url';
 
 export async function fetchEvents(query: EventsQuery = {}): Promise<EventsResponse> {
@@ -20,53 +23,12 @@ export async function searchEvents(request: SearchEventsRequest): Promise<Events
   return api.post<EventsResponse>('/events/search', request);
 }
 
-export interface ProductTelemetryRequest {
-  event_name: string;
-  route: string;
-  anon_id?: string | null;
-  query?: string | null;
-  results_count?: number | null;
-  status?: 'success' | 'error' | null;
-  error_message?: string | null;
-  timezone?: string | null;
-  device_type?: string | null;
-  browser?: string | null;
-  language?: string | null;
-  referrer?: string | null;
-  utm_source?: string | null;
-  utm_medium?: string | null;
-  utm_campaign?: string | null;
-  utm_term?: string | null;
-  utm_content?: string | null;
-  event_properties?: Record<string, unknown> | null;
-}
-
-export async function trackProductTelemetry(
-  request: ProductTelemetryRequest,
-  token?: string
-): Promise<void> {
-  const headers = buildAuthHeaders(token);
-  await api.post<void>('/events/telemetry', request, { headers });
-}
-
-export interface DeleteTelemetryRequest {
-  anon_id: string;
-}
-
-export async function deleteTelemetry(
-  request: DeleteTelemetryRequest,
-  token?: string
-): Promise<void> {
-  const headers = buildAuthHeaders(token);
-  await api.post<void>('/events/telemetry/delete', request, { headers });
-}
-
 export async function fetchEventDetail(
   posterId: string,
   token?: string,
   options?: { cache?: RequestCache }
 ): Promise<EventDetail | null> {
-  const headers = token ? buildAuthHeaders(token) : undefined;
+  const headers = optionalAuthHeadersFromToken(token);
   const requestOptions: { headers?: Record<string, string>; cache?: RequestCache } = { headers };
   if (options?.cache) {
     requestOptions.cache = options.cache;
@@ -96,7 +58,7 @@ export interface SavePulseScriptResponse {
 
 export async function checkCanEdit(posterId: string, token: string): Promise<CanEditResponse> {
   return api.get<CanEditResponse>(`/poster/${posterId}/can-edit`, {
-    headers: buildAuthHeaders(token),
+    headers: requireAuthHeadersFromToken(token),
   });
 }
 
@@ -114,7 +76,7 @@ export interface PosterStatus {
 
 export async function fetchPosterStatus(posterId: string, token: string): Promise<PosterStatus> {
   return api.get<PosterStatus>(`/poster/${posterId}/status`, {
-    headers: buildAuthHeaders(token),
+    headers: requireAuthHeadersFromToken(token),
   });
 }
 
@@ -127,7 +89,7 @@ export async function savePulseScript(
     `/events/${posterId}/pulse-script`,
     { compiled_pulse_script: content },
     {
-      headers: buildAuthHeaders(token),
+      headers: requireAuthHeadersFromToken(token),
       timeout: 60000,
     }
   );
@@ -147,7 +109,7 @@ export interface UserPoster {
 
 export async function fetchUserPosters(token: string): Promise<UserPoster[]> {
   return api.get<UserPoster[]>('/my-posters', {
-    headers: buildAuthHeaders(token),
+    headers: requireAuthHeadersFromToken(token),
   });
 }
 
@@ -161,6 +123,6 @@ export async function deleteUserPoster(
   token: string
 ): Promise<DeletePosterResponse> {
   return api.delete<DeletePosterResponse>(`/poster/${posterId}`, {
-    headers: buildAuthHeaders(token),
+    headers: requireAuthHeadersFromToken(token),
   });
 }

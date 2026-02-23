@@ -1,7 +1,15 @@
 import { createSignal, createMemo, For, Show } from 'solid-js';
-import { BaseModal } from '@/components/ui';
+import { ModalShell } from '@/components/ui';
+import { buildModalSurfaceClass } from '@/components/ui/modalPrimitives';
+import {
+  SHARE_MODAL_COPY,
+  SHARE_MODAL_OPTIONS,
+  type ShareModalOptionContent,
+  type ShareModalOptionId,
+} from '@/content/share/shareModalContent';
 import type { EventSummary } from '@/types/event';
 import { buildEventShareUrl } from '@/utils/event';
+import { copyWithToast } from '@/lib/clipboard/copyWithToast';
 import { showSuccess, showError } from '@/stores/toast';
 import { submitCopyLinkTelemetry, submitShareClickedTelemetry } from '@/lib/telemetry';
 
@@ -11,10 +19,7 @@ interface ShareModalProps {
   event: EventSummary;
 }
 
-interface ShareOption {
-  id: string;
-  label: string;
-  icon: string;
+interface ShareOption extends ShareModalOptionContent {
   action: (url: string, title: string) => void;
 }
 
@@ -28,6 +33,12 @@ function LinkIcon() {
 
 function ShareModal(props: ShareModalProps) {
   const [copied, setCopied] = createSignal(false);
+  const contentClass = () =>
+    buildModalSurfaceClass({
+      size: 'md',
+      mobileSheet: true,
+      scrollable: false,
+    });
 
   const shareUrl = createMemo(() => {
     return buildEventShareUrl(props.event);
@@ -41,104 +52,69 @@ function ShareModal(props: ShareModalProps) {
   };
 
   const handleCopyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(shareUrl());
+    const copied = await copyWithToast({
+      value: shareUrl(),
+      successMessage: SHARE_MODAL_COPY.copyLinkSuccessMessage,
+      errorMessage: SHARE_MODAL_COPY.copyLinkErrorMessage,
+      onSuccess: showSuccess,
+      onError: showError,
+    });
+
+    if (copied) {
       setCopied(true);
-      showSuccess('Link copied to clipboard');
       void submitCopyLinkTelemetry(props.event.poster_id);
       setTimeout(() => setCopied(false), 2000);
-    } catch {
-      showError('Failed to copy link');
     }
   };
 
-  const copyAndNotify = async (url: string, platform: string) => {
-    try {
-      await navigator.clipboard.writeText(url);
-      showSuccess(`Link copied! Paste it in ${platform}`);
-    } catch {
-      showError('Failed to copy link');
+  const copyAndNotify = async (url: string, platformLabel: string) => {
+    await copyWithToast({
+      value: url,
+      successMessage: `${SHARE_MODAL_COPY.copyPlatformSuccessPrefix}${platformLabel}`,
+      errorMessage: SHARE_MODAL_COPY.copyLinkErrorMessage,
+      onSuccess: showSuccess,
+      onError: showError,
+    });
+  };
+
+  const buildExternalShareUrl = (
+    optionId: ShareModalOptionId,
+    url: string,
+    title: string
+  ): string | null => {
+    switch (optionId) {
+      case 'whatsapp':
+        return `https://wa.me/?text=${encodeURIComponent(`${title}\n${url}`)}`;
+      case 'telegram':
+        return `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(title)}`;
+      case 'twitter':
+        return `https://twitter.com/intent/tweet?text=${encodeURIComponent(title)}&url=${encodeURIComponent(url)}`;
+      case 'facebook':
+        return `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`;
+      default:
+        return null;
     }
   };
 
-  const shareOptions: ShareOption[] = [
-    {
-      id: 'whatsapp',
-      label: 'WhatsApp',
-      icon: '/icons/social/whatsapp.svg',
-      action: (url, title) => {
-        openExternal(`https://wa.me/?text=${encodeURIComponent(`${title}\n${url}`)}`);
-      },
-    },
-    {
-      id: 'telegram',
-      label: 'Telegram',
-      icon: '/icons/social/telegram.svg',
-      action: (url, title) => {
-        openExternal(
-          `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(title)}`
-        );
-      },
-    },
-    {
-      id: 'twitter',
-      label: 'X',
-      icon: '/icons/social/x-twitter.svg',
-      action: (url, title) => {
-        openExternal(
-          `https://twitter.com/intent/tweet?text=${encodeURIComponent(title)}&url=${encodeURIComponent(url)}`
-        );
-      },
-    },
-    {
-      id: 'facebook',
-      label: 'Facebook',
-      icon: '/icons/social/facebook.svg',
-      action: (url) => {
-        openExternal(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`);
-      },
-    },
-    {
-      id: 'instagram',
-      label: 'Instagram',
-      icon: '/icons/social/instagram.svg',
-      action: (url) => {
-        void copyAndNotify(url, 'Instagram');
-      },
-    },
-    {
-      id: 'tiktok',
-      label: 'TikTok',
-      icon: '/icons/social/tiktok.svg',
-      action: (url) => {
-        void copyAndNotify(url, 'TikTok');
-      },
-    },
-    {
-      id: 'snapchat',
-      label: 'Snapchat',
-      icon: '/icons/social/snapchat.svg',
-      action: (url) => {
-        void copyAndNotify(url, 'Snapchat');
-      },
-    },
-    {
-      id: 'wechat',
-      label: 'WeChat',
-      icon: '/icons/social/wechat.svg',
-      action: (url) => {
-        void copyAndNotify(url, 'WeChat');
-      },
-    },
-    {
-      id: 'email',
-      label: 'Email',
-      icon: '/icons/social/email.svg',
-      action: (url, title) => {
+  const shareOptions: ShareOption[] = SHARE_MODAL_OPTIONS.map((option) => ({
+    ...option,
+    action: (url, title) => {
+      if (option.id === 'instagram' || option.id === 'tiktok' || option.id === 'snapchat' || option.id === 'wechat') {
+        void copyAndNotify(url, option.label);
+        return;
+      }
+
+      if (option.id === 'email') {
         window.location.href = `mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(url)}`;
-      },
+        return;
+      }
+
+      const shareTarget = buildExternalShareUrl(option.id, url, title);
+      if (shareTarget) {
+        openExternal(shareTarget);
+      }
     },
-  ];
+  }));
 
   const handleShare = (option: ShareOption) => {
     void submitShareClickedTelemetry(props.event.poster_id, option.id);
@@ -146,30 +122,35 @@ function ShareModal(props: ShareModalProps) {
   };
 
   return (
-    <BaseModal
-      open={props.open}
-      onOpenChange={props.onOpenChange}
-      title="Share Event"
-      size="md"
-      mobileSheet
-    >
-      <div class="share-modal-body">
-        <div class="share-modal-options">
+    <ModalShell open={props.open} onOpenChange={props.onOpenChange} contentClass={contentClass()}>
+      <div class="modal-sheet-handle" aria-hidden="true" />
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="font-mono text-sm font-bold uppercase tracking-wider text-accent-blue">
+          {SHARE_MODAL_COPY.title}
+        </h2>
+        <button
+          type="button"
+          onClick={() => props.onOpenChange(false)}
+          class="close-btn"
+          aria-label="Close"
+        />
+      </div>
+      <div class="flex flex-col gap-6">
+        <div class="flex flex-wrap items-center justify-center gap-4 py-2">
           <For each={shareOptions}>
             {(option) => (
               <button
                 type="button"
                 onClick={() => handleShare(option)}
-                class="share-modal-option"
+                class="group flex flex-col items-center gap-2 transition-transform duration-300 hover:-translate-y-1"
               >
                 <img
                   src={option.icon}
                   alt={option.label}
                   width="40"
                   height="40"
-                  class="share-modal-option__icon"
                 />
-                <span class="share-modal-option__label">
+                <span class="font-mono text-xs text-fg-secondary transition-colors duration-300 group-hover:text-fg-primary">
                   {option.label}
                 </span>
               </button>
@@ -180,17 +161,17 @@ function ShareModal(props: ShareModalProps) {
         <button
           type="button"
           onClick={handleCopyLink}
-          class="share-modal-copy"
+          class="flex w-full items-center justify-center gap-2 rounded border border-border bg-bg-secondary p-3 transition-colors duration-150 hover:border-fg-secondary hover:bg-bg-tertiary"
         >
           <LinkIcon />
-          <span class="share-modal-copy__label">
-            <Show when={copied()} fallback="Copy Link">
-              Copied!
+          <span class="font-mono text-sm font-medium">
+            <Show when={copied()} fallback={SHARE_MODAL_COPY.copyLinkLabel}>
+              {SHARE_MODAL_COPY.copiedLabel}
             </Show>
           </span>
         </button>
       </div>
-    </BaseModal>
+    </ModalShell>
   );
 }
 

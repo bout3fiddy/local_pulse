@@ -4,6 +4,7 @@ import type { JSX } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import StepMetadata from './StepMetadata';
 import type { UploadMediaItem, UploadState } from './types';
+import { resetMockToastStore } from '@/test-utils/mockToast';
 
 const createDraftMock = vi.fn();
 const updateDraftMock = vi.fn();
@@ -13,9 +14,7 @@ vi.mock('@/lib/api/drafts', () => ({
   updateDraft: (...args: unknown[]) => updateDraftMock(...args),
 }));
 
-vi.mock('@/stores/toast', () => ({
-  showError: vi.fn(),
-}));
+vi.mock('@/stores/toast', async () => (await import('@/test-utils/mockToast')).mockToastStore());
 
 vi.mock('@/lib/api', () => ({
   fetchVenueSuggestions: vi.fn().mockResolvedValue([]),
@@ -112,6 +111,7 @@ describe('StepMetadata', () => {
     vi.useFakeTimers();
     createDraftMock.mockReset();
     updateDraftMock.mockReset();
+    resetMockToastStore();
   });
 
   afterEach(() => {

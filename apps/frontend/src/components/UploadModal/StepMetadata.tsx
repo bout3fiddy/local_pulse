@@ -1,11 +1,8 @@
-import { createSignal, createMemo, createEffect, onCleanup, For, Show, on } from 'solid-js';
-import type { StepProps, UploadMediaItem, UploadState } from './types';
+import { createSignal, createMemo, For, Show } from 'solid-js';
+import type { StepProps } from './types';
 import { AutocompleteInput, Button, Input, type AutocompleteSuggestion } from '@/components/ui';
-import { updateDraft, createDraft } from '@/lib/api/drafts';
-import { handleAuthError } from '@/lib/api/authErrors';
-import { showError } from '@/stores/toast';
 import { fetchVenueSuggestions, type VenueSuggestion } from '@/lib/api';
-import { buildDraftPayload } from './draftHelpers';
+import { useUploadMetadataDraftState } from './useUploadMetadataDraftState';
 
 interface StepMetadataProps extends StepProps {
   draftId: string | null;
@@ -18,56 +15,20 @@ interface StepMetadataProps extends StepProps {
 }
 
 const URL_PATTERN = /^https?:\/\/[^\s/$.?#].[^\s]*$/i;
-const AUTOSAVE_DELAY_MS = 1500;
-
-const buildMediaSignature = (item: UploadMediaItem) => ({
-  id: item.id,
-  draftMediaId: item.draftMediaId,
-  storagePath: item.storagePath,
-  mediaType: item.mediaType,
-  sortOrder: item.sortOrder,
-  isPrimary: item.isPrimary,
-  fileKey: item.file ? `${item.file.name}:${item.file.size}:${item.file.lastModified}` : null,
-});
-
-const buildDraftSignature = (state: UploadState) =>
-  JSON.stringify({
-    urls: state.urls,
-    ticketUrl: state.ticketUrl.trim(),
-    locationHint: state.locationHint.trim(),
-    extraContext: state.extraContext.trim(),
-    imageStoragePath: state.imageStoragePath,
-    media: state.media.map(buildMediaSignature),
-  });
-
-const hasDraftContent = (state: UploadState) =>
-  state.media.length > 0 ||
-  state.urls.length > 0 ||
-  state.ticketUrl.trim().length > 0 ||
-  state.locationHint.trim().length > 0 ||
-  state.extraContext.trim().length > 0;
 
 function StepMetadata(props: StepMetadataProps) {
   const [urlInput, setUrlInput] = createSignal('');
   const [urlTouched, setUrlTouched] = createSignal(false);
-  const [saving, setSaving] = createSignal(false);
-  const [authBlocked, setAuthBlocked] = createSignal(false);
-  const [lastSaved, setLastSaved] = createSignal<Date | null>(null);
-  const [lastSavedSignature, setLastSavedSignature] = createSignal<string | null>(null);
   const draftStatus = () => props.state.draftStatus;
   const draftError = () => props.state.draftError;
-  const currentSignature = createMemo(() => buildDraftSignature(props.state));
-  const hasContent = createMemo(() => hasDraftContent(props.state));
-  const hasDraftChanges = createMemo(() => {
-    const lastSignature = lastSavedSignature();
-    if (!lastSignature) {
-      return hasContent();
-    }
-    return currentSignature() !== lastSignature;
-  });
-
-  let previousDraftId: string | null = null;
-  let saveTimeout: ReturnType<typeof setTimeout> | undefined;
+  const { saving, hasDraftChanges, hasLastSaved, canSave, saveDraft, formatLastSaved } =
+    useUploadMetadataDraftState({
+      state: () => props.state,
+      draftId: () => props.draftId,
+      onUpdate: props.onUpdate,
+      onDraftSaved: props.onDraftSaved,
+      onPersistMedia: props.onPersistMedia,
+    });
 
   const getUrlError = (url: string, existingUrls?: string[]): string | null => {
     const trimmed = url.trim();
@@ -91,90 +52,6 @@ function StepMetadata(props: StepMetadataProps) {
 
   const ticketUrlError = createMemo(() => {
     return getUrlError(props.state.ticketUrl);
-  });
-
-  const saveDraft = async (options: { refetch?: boolean } = {}) => {
-    if (authBlocked() || saving() || !hasDraftChanges()) return;
-    const isNewDraft = !props.draftId;
-
-    setSaving(true);
-
-    try {
-      let draftId = props.draftId;
-      if (!draftId) {
-        const draftData = buildDraftPayload(props.state, props.state.imageStoragePath);
-        const draft = await createDraft(draftData);
-        draftId = draft.id;
-        props.onUpdate({ draftId: draft.id });
-      }
-
-      await props.onPersistMedia(draftId);
-      const draftData = buildDraftPayload(props.state, props.state.imageStoragePath);
-      await updateDraft(draftId, draftData);
-
-      setLastSaved(new Date());
-      setLastSavedSignature(currentSignature());
-      if (options.refetch !== false || isNewDraft) {
-        props.onDraftSaved();
-      }
-    } catch (err) {
-      if (handleAuthError(err)) {
-        setAuthBlocked(true);
-        return;
-      }
-      const message = err instanceof Error ? err.message : 'Failed to save draft';
-      showError(message);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const canSave = createMemo(() => {
-    if (saving() || authBlocked()) return false;
-    return hasDraftChanges();
-  });
-
-  const scheduleSave = () => {
-    if (saveTimeout) {
-      clearTimeout(saveTimeout);
-    }
-    saveTimeout = setTimeout(() => {
-      void saveDraft({ refetch: false });
-    }, AUTOSAVE_DELAY_MS);
-  };
-
-  createEffect(() => {
-    if (authBlocked() || saving() || !hasDraftChanges() || !hasContent()) return;
-    scheduleSave();
-  });
-
-  createEffect(
-    on(
-      () => props.draftId,
-      (draftId) => {
-        if (draftId === previousDraftId) return;
-
-        if (!draftId) {
-          setLastSaved(null);
-          setLastSavedSignature(null);
-          previousDraftId = draftId;
-          return;
-        }
-
-        if (previousDraftId && previousDraftId !== draftId) {
-          setLastSaved(null);
-        }
-
-        setLastSavedSignature(currentSignature());
-        previousDraftId = draftId;
-      }
-    )
-  );
-
-  onCleanup(() => {
-    if (saveTimeout) {
-      clearTimeout(saveTimeout);
-    }
   });
 
   const addUrl = () => {
@@ -224,12 +101,6 @@ function StepMetadata(props: StepMetadataProps) {
 
   const canProceed = () => {
     return !ticketUrlError() && !urlInputError();
-  };
-
-  const formatLastSaved = (): string => {
-    const saved = lastSaved();
-    if (!saved) return '';
-    return saved.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
   };
 
   return (
@@ -407,7 +278,7 @@ function StepMetadata(props: StepMetadataProps) {
           <Show when={!saving() && hasDraftChanges()}>
             <span class="font-mono text-xs text-accent-blue">Unsaved</span>
           </Show>
-          <Show when={!saving() && !hasDraftChanges() && lastSaved()}>
+          <Show when={!saving() && !hasDraftChanges() && hasLastSaved()}>
             <span class="font-mono text-xs text-fg-tertiary">Saved {formatLastSaved()}</span>
           </Show>
           <Button

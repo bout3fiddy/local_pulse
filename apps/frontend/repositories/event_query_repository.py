@@ -33,7 +33,14 @@ FETCH_EVENT_ROWS_QUERY = """
         SELECT
             MIN(dt) FILTER (WHERE dt >= NOW()) AS next_event_datetime,
             MAX(dt) FILTER (WHERE dt < NOW()) AS last_event_datetime,
-            BOOL_OR(dt >= $5::timestamptz AND dt < $6::timestamptz) AS in_window
+            BOOL_OR(
+                ($5::timestamptz IS NULL OR dt >= $5::timestamptz)
+                AND ($6::timestamptz IS NULL OR dt < $6::timestamptz)
+                AND (
+                    NOT COALESCE($7::boolean, FALSE)
+                    OR EXTRACT(DOW FROM timezone(COALESCE($8::text, 'UTC'), dt)) IN (0, 6)
+                )
+            ) AS in_window
         FROM (
             SELECT NULLIF(p.search_blob->>'event_datetime', '')::timestamptz AS dt
             UNION ALL
@@ -79,8 +86,8 @@ FETCH_EVENT_ROWS_QUERY = """
                 THEN event_dates.last_event_datetime
         END DESC NULLS LAST,
         p.enriched_at DESC NULLS LAST
-    LIMIT $7
-    OFFSET $8
+    LIMIT $9
+    OFFSET $10
 """
 
 
@@ -118,6 +125,8 @@ class EventQueryRepository:
         genre_tags: list[str] | None,
         window_start: datetime | None = None,
         window_end: datetime | None = None,
+        weekend_only: bool = False,
+        weekend_timezone: str | None = None,
     ) -> list[asyncpg.Record]:
         async with self._pool.acquire() as conn:
             return await conn.fetch(
@@ -128,6 +137,8 @@ class EventQueryRepository:
                 genre_tags,
                 window_start,
                 window_end,
+                weekend_only,
+                weekend_timezone,
                 limit,
                 offset,
             )
@@ -143,6 +154,8 @@ class EventQueryRepository:
         genre_tags: list[str] | None = None,
         window_start: datetime | None = None,
         window_end: datetime | None = None,
+        weekend_only: bool = False,
+        weekend_timezone: str | None = None,
     ) -> list[asyncpg.Record]:
         query = """
             WITH params AS (
@@ -177,7 +190,15 @@ class EventQueryRepository:
                     SELECT
                         MIN(dt) FILTER (WHERE dt >= NOW()) AS next_event_datetime,
                         MAX(dt) FILTER (WHERE dt < NOW()) AS last_event_datetime,
-                        BOOL_OR(dt >= $8::timestamptz AND dt < $9::timestamptz) AS in_window
+                        BOOL_OR(
+                            ($8::timestamptz IS NULL OR dt >= $8::timestamptz)
+                            AND ($9::timestamptz IS NULL OR dt < $9::timestamptz)
+                            AND (
+                                NOT COALESCE($10::boolean, FALSE)
+                                OR EXTRACT(DOW FROM timezone(COALESCE($11::text, 'UTC'), dt))
+                                    IN (0, 6)
+                            )
+                        ) AS in_window
                     FROM (
                         SELECT NULLIF(p.search_blob->>'event_datetime', '')::timestamptz AS dt
                         UNION ALL
@@ -254,7 +275,15 @@ class EventQueryRepository:
                     SELECT
                         MIN(dt) FILTER (WHERE dt >= NOW()) AS next_event_datetime,
                         MAX(dt) FILTER (WHERE dt < NOW()) AS last_event_datetime,
-                        BOOL_OR(dt >= $8::timestamptz AND dt < $9::timestamptz) AS in_window
+                        BOOL_OR(
+                            ($8::timestamptz IS NULL OR dt >= $8::timestamptz)
+                            AND ($9::timestamptz IS NULL OR dt < $9::timestamptz)
+                            AND (
+                                NOT COALESCE($10::boolean, FALSE)
+                                OR EXTRACT(DOW FROM timezone(COALESCE($11::text, 'UTC'), dt))
+                                    IN (0, 6)
+                            )
+                        ) AS in_window
                     FROM (
                         SELECT NULLIF(p.search_blob->>'event_datetime', '')::timestamptz AS dt
                         UNION ALL
@@ -366,6 +395,8 @@ class EventQueryRepository:
                 genre_tags,
                 window_start,
                 window_end,
+                weekend_only,
+                weekend_timezone,
             )
 
     async def fetch_poster_row(self, poster_id: str) -> asyncpg.Record | None:

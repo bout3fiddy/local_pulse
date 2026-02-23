@@ -1,160 +1,18 @@
-import { deleteTelemetry, trackProductTelemetry, type ProductTelemetryRequest } from '@/lib/api';
+import { deleteTelemetry, trackProductTelemetry } from '@/lib/api';
+import { getStoredAnonId, type ConsentPreferences } from '@/lib/consent';
 import {
-  getOrCreateAnonId,
-  getStoredAnonId,
-  readConsentPreferences,
-  resolveAnalyticsLevel,
-  shouldTrackBaselineAnalytics,
-  shouldTrackFullAnalytics,
-  type ConsentPreferences,
-} from '@/lib/consent';
-import { MOBILE_BREAKPOINT } from '@/hooks/useMobile';
+  buildTelemetryPayload,
+  TELEMETRY_EVENT_NAMES,
+  type SearchTelemetryInput,
+  type TelemetryEventInput,
+  type TelemetryEventName,
+} from '@/lib/telemetryPayloadBuilder';
 
-const BROWSER_MATCHERS: Array<{ label: string; matcher: RegExp }> = [
-  { label: 'edge', matcher: /Edg\// },
-  { label: 'chrome', matcher: /Chrome\// },
-  { label: 'safari', matcher: /Safari\// },
-  { label: 'firefox', matcher: /Firefox\// },
-];
-const DEFAULT_ROUTE = '/';
-const TELEMETRY_EVENT_NAMES = {
-  SEARCH_SUBMITTED: 'search_submitted',
-  SEARCH_RESULT_CLICKED: 'search_result_clicked',
-  EVENT_VIEWED: 'event_viewed',
-  EVENT_LIKED: 'event_liked',
-  EVENT_DWELL: 'event_dwell',
-  FILTER_APPLIED: 'filter_applied',
-  SHARE_CLICKED: 'share_clicked',
-  COPY_LINK: 'copy_link',
-  UPLOAD_STARTED: 'upload_started',
-  UPLOAD_COMPLETED: 'upload_completed',
-  AUTH_STARTED: 'auth_started',
-  AUTH_COMPLETED: 'auth_completed',
-  OPENROUTER_CALL_COMPLETED: 'openrouter_call_completed',
-} as const;
-const BASELINE_EVENT_NAMES = new Set<TelemetryEventName>([
-  TELEMETRY_EVENT_NAMES.SEARCH_SUBMITTED,
-  TELEMETRY_EVENT_NAMES.EVENT_VIEWED,
-]);
-const UTM_KEYS = [
-  'utm_source',
-  'utm_medium',
-  'utm_campaign',
-  'utm_term',
-  'utm_content',
-] as const;
-type UtmParams = Record<typeof UTM_KEYS[number], string | null>;
-const EMPTY_UTM_PARAMS: UtmParams = {
-  utm_source: null,
-  utm_medium: null,
-  utm_campaign: null,
-  utm_term: null,
-  utm_content: null,
-};
-
-export type TelemetryEventName = typeof TELEMETRY_EVENT_NAMES[keyof typeof TELEMETRY_EVENT_NAMES];
-
-function getBrowserLabel(): string | null {
-  if (typeof navigator === 'undefined') return null;
-  const agent = navigator.userAgent || '';
-  const match = BROWSER_MATCHERS.find(({ matcher }) => matcher.test(agent));
-  return match ? match.label : null;
-}
-
-function getDeviceType(): string | null {
-  if (typeof window === 'undefined') return null;
-  return window.innerWidth < MOBILE_BREAKPOINT ? 'mobile' : 'desktop';
-}
-
-function getTimezone(): string | null {
-  if (typeof Intl === 'undefined') return null;
-  return Intl.DateTimeFormat().resolvedOptions().timeZone || null;
-}
-
-function getLanguage(): string | null {
-  if (typeof navigator === 'undefined') return null;
-  return navigator.language || null;
-}
-
-function getRoute(): string | null {
-  if (typeof window === 'undefined') return null;
-  const path = window.location.pathname || '';
-  const hash = window.location.hash || '';
-  return (path + hash) || DEFAULT_ROUTE;
-}
-
-function getReferrer(): string | null {
-  if (typeof document === 'undefined') return null;
-  return document.referrer || null;
-}
-
-function getUtmParams(): UtmParams {
-  if (typeof window === 'undefined') return { ...EMPTY_UTM_PARAMS };
-  const params = new URLSearchParams(window.location.search);
-  const utm: UtmParams = { ...EMPTY_UTM_PARAMS };
-
-  for (const key of UTM_KEYS) {
-    utm[key] = params.get(key);
-  }
-
-  return utm;
-}
-
-export interface SearchTelemetryInput {
-  query: string;
-  resultsCount: number;
-  status: 'success' | 'error';
-  errorMessage?: string | null;
-}
-
-export interface TelemetryEventInput {
-  eventName: TelemetryEventName;
-  consent?: ConsentPreferences | null;
-  route?: string | null;
-  search?: SearchTelemetryInput;
-  eventProperties?: Record<string, unknown> | null;
-}
+export type { SearchTelemetryInput, TelemetryEventInput, TelemetryEventName };
 
 export async function submitTelemetryEvent(input: TelemetryEventInput): Promise<void> {
-  const consent = input.consent === undefined ? readConsentPreferences() : input.consent;
-  if (!shouldTrackBaselineAnalytics(consent)) return;
-
-  const analyticsLevel = resolveAnalyticsLevel(consent);
-  const eventName = input.eventName;
-  const isBaselineEvent = BASELINE_EVENT_NAMES.has(eventName);
-  const route = input.route ?? getRoute();
-
-  if (!route) return;
-  if (analyticsLevel === 'minimal' && !isBaselineEvent) return;
-
-  const payload: ProductTelemetryRequest = {
-    event_name: eventName,
-    route,
-  };
-
-  if (shouldTrackFullAnalytics(consent)) {
-    const anonId = getOrCreateAnonId(consent);
-    if (!anonId) {
-      if (!isBaselineEvent) return;
-    } else {
-      payload.anon_id = anonId;
-      payload.timezone = getTimezone();
-      payload.device_type = getDeviceType();
-      payload.browser = getBrowserLabel();
-      payload.language = getLanguage();
-      payload.referrer = getReferrer();
-      payload.event_properties = input.eventProperties ?? null;
-
-      Object.assign(payload, getUtmParams());
-
-      if (input.search) {
-        payload.query = input.search.query;
-        payload.results_count = input.search.resultsCount;
-        payload.status = input.search.status;
-        payload.error_message = input.search.errorMessage ?? null;
-      }
-    }
-  }
+  const payload = buildTelemetryPayload(input);
+  if (!payload) return;
 
   try {
     await trackProductTelemetry(payload);

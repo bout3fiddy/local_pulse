@@ -60,6 +60,9 @@ CLAMP_MAX = 1.0
 CLAMP_MIN = 0.0
 LIST_VALUE = "value"
 DICT_VALUE = {"key": "value"}
+VENUE_LOCATION = "TivoliVredenburg, Utrecht"
+TITLE_WITH_VENUE_SUFFIX = "Utrecht Blues Festival at TivoliVredenburg"
+TITLE_WITH_AT_IN_NAME = "Afterparty at Dawn"
 
 
 def test_log_vision_anomalies_emits_warnings_for_past_dates(
@@ -139,6 +142,29 @@ def test_normalize_event_coerces_fields() -> None:
     assert normalized["performers"] == [PERFORMER_VALUE]
     assert normalized["is_recurring"] is True
     assert normalized["pricing"]["min"] is None
+
+
+def test_normalize_event_strips_redundant_venue_suffix_from_title() -> None:
+    event: dict[str, Any] = {
+        "title": TITLE_WITH_VENUE_SUFFIX,
+        "location": VENUE_LOCATION,
+    }
+
+    normalized = normalize_event(event)
+
+    assert normalized["title"] == "Utrecht Blues Festival"
+    assert normalized["location"] == VENUE_LOCATION
+
+
+def test_normalize_event_keeps_title_when_at_phrase_is_not_location() -> None:
+    event: dict[str, Any] = {
+        "title": TITLE_WITH_AT_IN_NAME,
+        "location": VENUE_LOCATION,
+    }
+
+    normalized = normalize_event(event)
+
+    assert normalized["title"] == TITLE_WITH_AT_IN_NAME
 
 
 def test_normalize_entity_clamps_scores() -> None:

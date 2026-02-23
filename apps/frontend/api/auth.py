@@ -13,6 +13,13 @@ from apps.shared.auth import get_current_user
 logger = logging.getLogger(__name__)
 
 
+def _normalize_email(email: object) -> str | None:
+    if not isinstance(email, str):
+        return None
+    normalized = email.lower().strip()
+    return normalized or None
+
+
 async def verify_auth_token(
     authorization: str | None = Header(None, alias="Authorization"),
 ) -> str:
@@ -35,10 +42,10 @@ async def verify_auth_token(
 
     try:
         user = await get_current_user(authorization)
-        email = user.get("email")
+        email = _normalize_email(user.get("email"))
         if not email:
             raise HTTPException(status_code=401, detail="Token missing email claim")
-        return email.lower().strip()
+        return email
     except HTTPException:
         raise
     except Exception as e:
@@ -61,10 +68,11 @@ async def get_optional_user_email(
 
     try:
         user = await get_current_user(authorization)
-        email = user.get("email")
-        if not email:
-            return None
-        return email.lower().strip()
-    except Exception:
+        return _normalize_email(user.get("email"))
+    except HTTPException as exc:
+        logger.info("Optional auth rejected token: %s", exc.detail)
+        return None
+    except Exception as exc:
         # Optional auth: invalid tokens should not block public endpoints.
+        logger.warning("Optional auth failed unexpectedly: %s", exc, exc_info=True)
         return None

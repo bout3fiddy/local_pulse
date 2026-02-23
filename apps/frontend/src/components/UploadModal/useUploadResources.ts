@@ -15,6 +15,66 @@ export interface UploadResources {
   refetchPublishedPosters: () => void;
 }
 
+function areStringArraysEqual(
+  previous: string[] | null | undefined,
+  next: string[] | null | undefined
+): boolean {
+  if (!previous && !next) return true;
+  if (!previous || !next) return false;
+  if (previous.length !== next.length) return false;
+  for (let i = 0; i < previous.length; i += 1) {
+    if (previous[i] !== next[i]) return false;
+  }
+  return true;
+}
+
+function areMetadataEqual(
+  previous: Draft['metadata'] | null | undefined,
+  next: Draft['metadata'] | null | undefined
+): boolean {
+  return JSON.stringify(previous ?? null) === JSON.stringify(next ?? null);
+}
+
+function areDraftsEqual(previous: Draft, next: Draft): boolean {
+  return (
+    previous.id === next.id &&
+    previous.user_email === next.user_email &&
+    previous.image_storage_path === next.image_storage_path &&
+    areStringArraysEqual(previous.urls, next.urls) &&
+    previous.ticket_url === next.ticket_url &&
+    previous.location_hint === next.location_hint &&
+    previous.extra_context === next.extra_context &&
+    (previous.status ?? null) === (next.status ?? null) &&
+    (previous.error_message ?? null) === (next.error_message ?? null) &&
+    areMetadataEqual(previous.metadata, next.metadata) &&
+    previous.created_at === next.created_at &&
+    previous.updated_at === next.updated_at
+  );
+}
+
+function mergeDraftsWithStableReferences(previousDrafts: Draft[], nextDrafts: Draft[]): Draft[] {
+  if (previousDrafts.length === 0 || nextDrafts.length === 0) {
+    return nextDrafts;
+  }
+
+  const previousById = new Map(previousDrafts.map((draft) => [draft.id, draft]));
+  return nextDrafts.map((draft) => {
+    const existing = previousById.get(draft.id);
+    if (existing && areDraftsEqual(existing, draft)) {
+      return existing;
+    }
+    return draft;
+  });
+}
+
+function hasSameDraftIdentity(previousDrafts: Draft[], nextDrafts: Draft[]): boolean {
+  if (previousDrafts.length !== nextDrafts.length) return false;
+  for (let i = 0; i < previousDrafts.length; i += 1) {
+    if (previousDrafts[i] !== nextDrafts[i]) return false;
+  }
+  return true;
+}
+
 export function useUploadResources(
   open: () => boolean,
   isAuthenticated: () => boolean
@@ -50,8 +110,11 @@ export function useUploadResources(
     try {
       const result = await fetchDrafts();
       if (requestId !== draftRequest) return;
-      lastDrafts = result;
-      setDrafts(result);
+      const mergedDrafts = mergeDraftsWithStableReferences(lastDrafts, result);
+      if (!hasSameDraftIdentity(lastDrafts, mergedDrafts)) {
+        lastDrafts = mergedDrafts;
+        setDrafts(mergedDrafts);
+      }
     } catch {
       if (requestId !== draftRequest) return;
       setDrafts(lastDrafts);

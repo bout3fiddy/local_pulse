@@ -1,5 +1,6 @@
 import { createEffect, createSignal } from 'solid-js';
-import { BaseModal, Button } from '@/components/ui';
+import { Button, ModalShell } from '@/components/ui';
+import { buildModalSurfaceClass } from '@/components/ui/modalPrimitives';
 import type { ConsentPreferences } from '@/lib/consent';
 
 const CONSENT_COPY =
@@ -33,16 +34,49 @@ function ConsentModal(props: ConsentModalProps) {
     });
   };
 
+  const contentClass = () =>
+    buildModalSurfaceClass({
+      size: 'md',
+      mobileSheet: true,
+      scrollable: true,
+    });
+
   return (
-    <BaseModal
-      open={props.open}
-      onOpenChange={props.onOpenChange}
-      title="Privacy settings"
-      description={CONSENT_COPY}
-      size="md"
-      scrollable
-      mobileSheet
-      footer={(
+    <ModalShell open={props.open} onOpenChange={props.onOpenChange} contentClass={contentClass()}>
+      <div class="modal-sheet-handle" aria-hidden="true" />
+      <div class="flex items-center justify-between px-5 py-4">
+        <h2 class="font-mono text-sm font-bold uppercase tracking-wider text-accent-blue">
+          Privacy settings
+        </h2>
+        <button
+          type="button"
+          onClick={() => props.onOpenChange(false)}
+          class="close-btn"
+          aria-label="Close"
+        />
+      </div>
+      <p class="px-5 pb-2 font-mono text-xs text-fg-tertiary">
+        {CONSENT_COPY}
+      </p>
+
+      <div class="min-h-0 flex-1 overflow-y-auto">
+        <div class="consent-body">
+          <div class="consent-row">
+            <div class="consent-row-content">
+              <p class="consent-title">Analytics</p>
+              <p class="consent-description">Help us improve with anonymous usage data.</p>
+            </div>
+            <input
+              type="checkbox"
+              checked={analyticsEnabled()}
+              onInput={(event) => setAnalyticsEnabled(event.currentTarget.checked)}
+              aria-label="Analytics"
+            />
+          </div>
+        </div>
+      </div>
+
+      <div class="flex-shrink-0">
         <div class="consent-actions">
           <button
             type="button"
@@ -56,23 +90,8 @@ function ConsentModal(props: ConsentModalProps) {
             <Button onClick={handleSave}>Save</Button>
           </div>
         </div>
-      )}
-    >
-      <div class="consent-body">
-        <div class="consent-row">
-          <div class="consent-row-content">
-            <p class="consent-title">Analytics</p>
-            <p class="consent-description">Help us improve with anonymous usage data.</p>
-          </div>
-          <input
-            type="checkbox"
-            checked={analyticsEnabled()}
-            onInput={(event) => setAnalyticsEnabled(event.currentTarget.checked)}
-            aria-label="Analytics"
-          />
-        </div>
       </div>
-    </BaseModal>
+    </ModalShell>
   );
 }
 

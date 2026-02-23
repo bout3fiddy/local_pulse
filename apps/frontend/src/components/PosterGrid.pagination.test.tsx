@@ -56,10 +56,27 @@ function setViewportWidth(width: number) {
   });
 }
 
+function setOrientation(isLandscape: boolean) {
+  Object.defineProperty(globalThis.window, 'matchMedia', {
+    configurable: true,
+    writable: true,
+    value: vi.fn().mockImplementation((query: string) => ({
+      matches: query === '(orientation: landscape)' ? isLandscape : false,
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })),
+  });
+}
+
 describe('getPosterMasonryColumnCount', () => {
   it('matches the CSS masonry breakpoints', () => {
-    expect(getPosterMasonryColumnCount(0)).toBe(1);
-    expect(getPosterMasonryColumnCount(639)).toBe(1);
+    expect(getPosterMasonryColumnCount(0)).toBe(2);
+    expect(getPosterMasonryColumnCount(639)).toBe(2);
     expect(getPosterMasonryColumnCount(640)).toBe(2);
     expect(getPosterMasonryColumnCount(899)).toBe(2);
     expect(getPosterMasonryColumnCount(900)).toBe(3);
@@ -68,12 +85,59 @@ describe('getPosterMasonryColumnCount', () => {
     expect(getPosterMasonryColumnCount(1499)).toBe(4);
     expect(getPosterMasonryColumnCount(1500)).toBe(5);
   });
+
+  it('uses 3 columns for sub-900 landscape layouts', () => {
+    expect(getPosterMasonryColumnCount(640, true)).toBe(3);
+    expect(getPosterMasonryColumnCount(899, true)).toBe(3);
+  });
 });
 
 describe('PosterGrid pagination', () => {
+  it('does not paginate when mobile portrait fits 10 rows (2 columns = 20 items)', () => {
+    setViewportWidth(390);
+    setOrientation(false);
+    render(() => <PosterGrid events={createEvents(20)} loading={false} />);
+
+    expect(screen.getAllByTestId(/poster-poster-/i)).toHaveLength(20);
+    expect(screen.queryByRole('navigation', { name: /poster pages/i })).toBeNull();
+  });
+
+  it('paginates on mobile portrait when exceeding 20 items', async () => {
+    setViewportWidth(390);
+    setOrientation(false);
+    render(() => <PosterGrid events={createEvents(21)} loading={false} />);
+
+    expect(screen.getAllByTestId(/poster-poster-/i)).toHaveLength(20);
+    expect(screen.queryByTestId('poster-poster-21')).toBeNull();
+    expect(screen.getByRole('navigation', { name: /poster pages/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /go to page 2/i }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('poster-poster-21')).toBeInTheDocument();
+    });
+  });
+
+  it('paginates on mobile landscape after 9 items (3 columns x 3 rows)', async () => {
+    setViewportWidth(700);
+    setOrientation(true);
+    render(() => <PosterGrid events={createEvents(10)} loading={false} />);
+
+    expect(screen.getAllByTestId(/poster-poster-/i)).toHaveLength(9);
+    expect(screen.queryByTestId('poster-poster-10')).toBeNull();
+    expect(screen.getByRole('navigation', { name: /poster pages/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /go to page 2/i }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('poster-poster-10')).toBeInTheDocument();
+    });
+  });
+
   it('does not paginate when results fit within 3 rows', () => {
     // 4 columns => 12 items per page (3 rows)
     setViewportWidth(1200);
+    setOrientation(false);
     render(() => <PosterGrid events={createEvents(12)} loading={false} />);
 
     expect(screen.getAllByTestId(/poster-poster-/i)).toHaveLength(12);
@@ -83,6 +147,7 @@ describe('PosterGrid pagination', () => {
   it('paginates when results would require a 4th row', async () => {
     // 4 columns => 12 items per page (3 rows)
     setViewportWidth(1200);
+    setOrientation(false);
     render(() => <PosterGrid events={createEvents(13)} loading={false} />);
 
     expect(screen.getAllByTestId(/poster-poster-/i)).toHaveLength(12);
@@ -100,6 +165,7 @@ describe('PosterGrid pagination', () => {
 
   it('adjusts pagination when the viewport grows (more columns => more items per page)', async () => {
     setViewportWidth(1200);
+    setOrientation(false);
     render(() => <PosterGrid events={createEvents(13)} loading={false} />);
     expect(screen.getByRole('navigation', { name: /poster pages/i })).toBeInTheDocument();
 
@@ -133,6 +199,7 @@ describe('PosterGrid pagination', () => {
       });
 
     setViewportWidth(1200);
+    setOrientation(false);
     render(() => <PosterGrid events={createEvents(13)} loading={false} />);
 
     fireEvent.click(screen.getByRole('button', { name: /go to page 2/i }));
@@ -167,6 +234,7 @@ describe('PosterGrid pagination', () => {
       });
 
     setViewportWidth(1200);
+    setOrientation(false);
     render(() => <PosterGrid events={createEvents(13)} loading={false} />);
 
     // Go to page 2; page 1's scrollY should be remembered.

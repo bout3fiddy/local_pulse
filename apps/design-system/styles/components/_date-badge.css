@@ -1,0 +1,171 @@
+@layer components {
+  /* ------------------------------------------
+     DATE BADGE - Skeuomorphic Calendar Style
+     ------------------------------------------ */
+  .date-badge {
+    position: absolute;
+    top: 1rem;
+    left: 1rem;
+    z-index: 2;
+    border-radius: 6px;
+    overflow: hidden;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+    transition: transform 0.2s ease;
+    cursor: pointer;
+  }
+
+  .date-badge-inner {
+    @apply flex flex-col items-center;
+    background: var(--color-bg-primary);
+    min-width: 52px;
+  }
+
+  .date-badge-column {
+    @apply flex flex-col items-center;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .date-badge:hover {
+    transform: translateY(-2px);
+  }
+
+  /* Red header section for month */
+  .date-badge-month {
+    @apply font-mono font-bold uppercase tracking-wider w-full text-center;
+    font-size: 0.65em;
+    padding: 6px 14px 4px 14px;
+    color: white;
+    background: var(--color-accent-red);
+    border-radius: 0;
+  }
+
+  .date-badge-month-row {
+    @apply flex items-center justify-between;
+  }
+
+  .date-badge-month-label {
+    @apply flex-1 text-center;
+  }
+
+  .date-badge-month-separator {
+    @apply font-mono font-bold;
+    padding: 0 6px;
+    color: rgba(255, 255, 255, 0.85);
+  }
+
+  /* Day number section */
+  .date-badge-day {
+    @apply font-mono font-bold leading-none;
+    font-size: 1.75em;
+    padding: 6px 14px 10px 14px;
+    color: var(--color-fg-primary);
+  }
+
+  /* Multi-date layout */
+  .date-badge.has-multiple-dates:not(.date-badge--same-month) .date-badge-month {
+    padding: 4px 8px 3px 8px;
+  }
+
+  .date-badge.has-multiple-dates:not(.date-badge--same-month) .date-badge-day {
+    padding: 0;
+    font-size: 1.4em;
+  }
+
+  .date-badge-separator {
+    @apply font-mono font-bold flex items-center;
+    font-size: 1.1em;
+    color: var(--color-fg-tertiary);
+    padding: 0 2px;
+    background: var(--color-bg-primary);
+  }
+
+  .date-badge.has-multiple-dates:not(.date-badge--same-month) .date-badge-month {
+    border-top-left-radius: 6px;
+    border-top-right-radius: 6px;
+  }
+
+  .date-badge--same-month .date-badge-day-range {
+    @apply flex items-center;
+    gap: 4px;
+    padding: 6px 12px 10px 12px;
+    color: var(--color-fg-primary);
+    background: var(--color-bg-primary);
+  }
+
+  .date-badge-day-range--split {
+    @apply flex items-center justify-between;
+    gap: 4px;
+    padding: 6px 12px 10px 12px;
+    background: var(--color-bg-primary);
+    color: var(--color-fg-primary);
+  }
+
+  .date-badge--same-month .date-badge-day {
+    padding: 0;
+    font-size: 1.4em;
+  }
+
+  .date-badge--same-month .date-badge-separator {
+    background: transparent;
+    padding: 0 3px;
+  }
+
+  /* Smaller date badge for poster cards */
+  .date-badge--sm {
+    top: 0.5rem;
+    left: 0.5rem;
+  }
+
+  .date-badge--sm .date-badge-inner {
+    min-width: 32px;
+  }
+
+  .date-badge--sm .date-badge-month {
+    font-size: 0.5em;
+    padding: 4px 10px 2px 10px;
+  }
+
+  .date-badge--sm .date-badge-day {
+    font-size: 1.15em;
+    padding: 3px 10px 6px 10px;
+  }
+
+  .date-badge--sm.has-multiple-dates:not(.date-badge--same-month) .date-badge-month {
+    padding: 3px 6px 2px 6px;
+  }
+
+  .date-badge--sm.has-multiple-dates:not(.date-badge--same-month) .date-badge-day {
+    padding: 0;
+    font-size: 1em;
+  }
+
+  .date-badge--sm .date-badge-separator {
+    font-size: 0.8em;
+    padding: 0 1px;
+  }
+
+  .date-badge--sm.date-badge--same-month .date-badge-day-range {
+    gap: 2px;
+    padding: 3px 8px 6px 8px;
+  }
+
+  .date-badge--sm.date-badge--same-month .date-badge-day {
+    font-size: 1em;
+  }
+
+  .date-badge--sm.date-badge--same-month .date-badge-separator {
+    font-size: 0.8em;
+    padding: 0 2px;
+  }
+
+  /* TBA variant */
+  .date-badge-tba .date-badge-inner {
+    background: var(--color-bg-primary);
+    padding: 10px 14px;
+  }
+
+  .date-badge-tba-label {
+    color: var(--color-badge-attention-text);
+  }
+}

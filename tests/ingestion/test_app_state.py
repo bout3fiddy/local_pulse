@@ -109,17 +109,45 @@ class TestInitAppState:
                 ),
                 patch("apps.ingestion.api.state.CombinedProcessor", mock_processor_class),
                 patch("apps.ingestion.api.state.CombinedConfig", mock_config_class),
-                patch("apps.shared.supabase_client.get_supabase_client", return_value=MagicMock()),
-                patch(
-                    "apps.shared.supabase_client.get_supabase_url",
-                    return_value="https://test.supabase.co",
-                ),
+                patch("apps.ingestion.api.state.get_supabase_client", return_value=MagicMock()),
+                patch("apps.ingestion.api.state.get_supabase_url", return_value="https://test.supabase.co"),
             ):
                 await state.init_app_state()
 
                 assert state._db_pool is mock_pool
                 assert state._combined_processor is not None
                 mock_processor_class.assert_called_once()
+        finally:
+            state._db_pool = original_pool
+            state._combined_processor = original_processor
+
+    @pytest.mark.asyncio
+    async def test_init_app_state_raises_when_supabase_init_fails(self) -> None:
+        from apps.ingestion.api import state
+
+        mock_pool = MagicMock()
+        original_pool = state._db_pool
+        original_processor = state._combined_processor
+        try:
+            with (
+                patch(
+                    "apps.ingestion.api.state.get_database_pool",
+                    new_callable=AsyncMock,
+                    return_value=mock_pool,
+                ),
+                patch("apps.ingestion.api.state.CombinedProcessor", MagicMock()),
+                patch("apps.ingestion.api.state.CombinedConfig", MagicMock()),
+                patch(
+                    "apps.ingestion.api.state.get_supabase_url",
+                    return_value="https://test.supabase.co",
+                ),
+                patch(
+                    "apps.ingestion.api.state.get_supabase_client",
+                    side_effect=RuntimeError("bad supabase config"),
+                ),
+            ):
+                with pytest.raises(RuntimeError, match="Supabase client initialization failed"):
+                    await state.init_app_state()
         finally:
             state._db_pool = original_pool
             state._combined_processor = original_processor

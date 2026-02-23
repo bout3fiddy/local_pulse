@@ -58,6 +58,7 @@ async def init_app_state() -> None:
         logger.info(f"✅ Supabase client initialized for ingestion: {url}")
     except Exception as e:
         logger.error(f"❌ Failed to initialize Supabase client: {e}")
+        raise RuntimeError("Supabase client initialization failed during app startup") from e
 
 
 async def shutdown_app_state() -> None:

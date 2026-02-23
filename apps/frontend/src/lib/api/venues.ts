@@ -1,6 +1,5 @@
 import { api } from './client';
-import { buildAuthHeaders } from './auth';
-import { getAccessToken } from '@/stores/auth';
+import { requireAuthHeaders } from './session';
 
 export interface VenueSuggestion {
   name: string | null;
@@ -15,18 +14,9 @@ interface VenueAutocompleteResponse {
   suggestions: VenueSuggestion[];
 }
 
-function requireAccessToken(): string {
-  const token = getAccessToken();
-  if (!token) {
-    throw new Error('Not authenticated');
-  }
-  return token;
-}
-
 export async function fetchVenueSuggestions(query: string): Promise<VenueSuggestion[]> {
-  const token = requireAccessToken();
   const response = await api.get<VenueAutocompleteResponse>('/venues/autocomplete', {
-    headers: buildAuthHeaders(token),
+    headers: requireAuthHeaders(),
     params: { query },
   });
 

@@ -170,6 +170,14 @@ Rules:
 Do NOT use `### subtitle` syntax. The title alone is sufficient.
 Poster themes, visual descriptions, or taglines should NOT appear as subtitles.
 
+### 6b. Keep Event Title Free Of Location Metadata
+
+The event `# Title` must be the core event name only.
+
+- Do NOT include venue/city/date/time in the title
+- Do NOT append `at <venue>` in the title
+- Venue/location belongs only in `## Event Details` (`- **Venue:** ...`)
+
 ### 7. No Blockquotes
 
 NEVER use blockquote syntax (`> "text"`). Blockquotes render poorly.

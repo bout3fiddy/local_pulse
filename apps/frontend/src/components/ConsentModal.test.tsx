@@ -124,5 +124,15 @@ describe('ConsentModal', () => {
         screen.getByText(/we never share your data with third parties/i)
       ).toBeInTheDocument();
     });
+
+    it('uses a shrinkable scroll pane for consent body content', () => {
+      render(() => <ConsentModal {...defaultProps} />);
+
+      const analyticsLabel = screen.getByText('Analytics');
+      const scrollPane = analyticsLabel.closest('.min-h-0');
+
+      expect(scrollPane).toBeInTheDocument();
+      expect(scrollPane).toHaveClass('overflow-y-auto');
+    });
   });
 });

@@ -1,7 +1,8 @@
-import { render, screen, waitFor } from '@solidjs/testing-library';
+import { screen, waitFor } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EventSummary, EventsResponse } from '@/types/event';
+import { buildLandingEvent, buildLandingEventsResponse, renderLandingView } from '@/test-utils/landing';
 import Landing from './Landing';
 
 const fetchEventsMock = vi.fn();
@@ -190,34 +191,6 @@ vi.mock('@/stores/auth', () => {
   };
 });
 
-const buildEvent = (posterId: string, title: string): EventSummary => ({
-  poster_id: posterId,
-  title,
-  schedule: null,
-  event_datetime: null,
-  event_datetimes: null,
-  location: null,
-  venue_name: null,
-  venue_city: null,
-  venue_maps_url: null,
-  performers: null,
-  pricing: null,
-  overall_theme: null,
-  atmosphere: null,
-  atmosphere_tags: null,
-  event_type: null,
-  poster_url: `/api/posters/${posterId}.jpg`,
-  poster_media: [],
-  is_recurring: false,
-  recurrence_pattern: null,
-  is_multi_day: false,
-  is_series_instance: false,
-  series_name: null,
-  is_rejected: false,
-  rejection_reason: null,
-  rejection_details: null,
-});
-
 describe('Landing behavior', () => {
   beforeEach(() => {
     fetchEventsMock.mockReset();
@@ -230,42 +203,36 @@ describe('Landing behavior', () => {
   });
 
   it('shows consent banner when no stored preferences', async () => {
-    const response: EventsResponse = { events: [], count: 0, has_more: false };
+    const response: EventsResponse = buildLandingEventsResponse([]);
     fetchEventsMock.mockResolvedValueOnce(response);
 
-    render(() => <Landing />);
+    renderLandingView(() => <Landing />);
 
     const consentBanner = await screen.findByTestId('consent-banner');
     expect(consentBanner.getAttribute('data-open')).toBe('true');
   });
 
   it('opens event expansion when hash matches an event', async () => {
-    const response: EventsResponse = {
-      events: [buildEvent('1', 'Event One')],
-      count: 1,
-      has_more: false,
-    };
+    const response: EventsResponse = buildLandingEventsResponse([
+      buildLandingEvent('1', 'Event One'),
+    ]);
     fetchEventsMock.mockResolvedValueOnce(response);
 
-    render(() => <Landing />);
+    renderLandingView(() => <Landing />);
 
     const closeButton = await screen.findByRole('button', { name: /close/i });
     expect(closeButton).toBeInTheDocument();
   });
 
   it('prefetches event details when network allows', async () => {
-    const response: EventsResponse = {
-      events: [
-        buildEvent('1', 'Event One'),
-        buildEvent('2', 'Event Two'),
-        buildEvent('3', 'Event Three'),
-      ],
-      count: 3,
-      has_more: false,
-    };
+    const response: EventsResponse = buildLandingEventsResponse([
+      buildLandingEvent('1', 'Event One'),
+      buildLandingEvent('2', 'Event Two'),
+      buildLandingEvent('3', 'Event Three'),
+    ]);
     fetchEventsMock.mockResolvedValueOnce(response);
 
-    render(() => <Landing />);
+    renderLandingView(() => <Landing />);
 
     await waitFor(() => {
       expect(prefetchEventDetailsBatchMock).toHaveBeenCalledWith(['1', '2', '3']);
@@ -273,14 +240,12 @@ describe('Landing behavior', () => {
   });
 
   it('renders events without relying on ready draft polling', async () => {
-    const response: EventsResponse = {
-      events: [buildEvent('1', 'Event One')],
-      count: 1,
-      has_more: false,
-    };
+    const response: EventsResponse = buildLandingEventsResponse([
+      buildLandingEvent('1', 'Event One'),
+    ]);
     fetchEventsMock.mockResolvedValueOnce(response);
 
-    render(() => <Landing />);
+    renderLandingView(() => <Landing />);
 
     await waitFor(() => {
       expect(fetchEventsMock).toHaveBeenCalled();

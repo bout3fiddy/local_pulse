@@ -1,13 +1,8 @@
-/**
- * Toast notification store using SolidJS reactive primitives.
- *
- * Provides a simple toast notification system for displaying
- * success, error, warning, and info messages.
- */
+import type { Accessor } from 'solid-js';
+import { dispatchToast, type ToastOptions } from '@/lib/toast/runtime';
+import type { ToastType } from '@/lib/toast/variants';
 
-import { createSignal } from 'solid-js';
-
-export type ToastType = 'success' | 'error' | 'warning' | 'info';
+export type { ToastType } from '@/lib/toast/variants';
 
 export interface Toast {
   id: string;
@@ -16,87 +11,57 @@ export interface Toast {
   duration: number;
 }
 
-interface ToastOptions {
-  duration?: number;
-}
-
-const DEFAULT_DURATION = 4000;
-
-const [toasts, setToasts] = createSignal<Toast[]>([]);
-
-let toastCounter = 0;
-
-function generateId(): string {
-  return `toast-${++toastCounter}-${Date.now()}`;
-}
-
-function addToast(type: ToastType, message: string, options: ToastOptions = {}): string {
-  const id = generateId();
-  const duration = options.duration ?? DEFAULT_DURATION;
-
-  const toast: Toast = {
-    id,
-    type,
-    message,
-    duration,
-  };
-
-  setToasts((prev) => [...prev, toast]);
-
-  if (duration > 0) {
-    setTimeout(() => {
-      removeToast(id);
-    }, duration);
-  }
-
-  return id;
-}
+const EMPTY_TOASTS: Toast[] = [];
+const emptyToastAccessor: Accessor<Toast[]> = () => EMPTY_TOASTS;
 
 /**
- * Remove a toast by ID.
+ * Legacy compatibility method retained for existing callsites/tests.
+ * Active toast rendering is handled by the SolidUI/Kobalte toaster runtime.
  */
-export function removeToast(id: string): void {
-  setToasts((prev) => prev.filter((toast) => toast.id !== id));
+export function removeToast(_id: string): void {
+  // No-op: runtime-managed toasts own lifecycle and dismissal behavior.
 }
 
 /**
- * Clear all toasts.
+ * Legacy compatibility method retained for existing callsites/tests.
+ * Active toast rendering is handled by the SolidUI/Kobalte toaster runtime.
  */
 export function clearToasts(): void {
-  setToasts([]);
+  // No-op: runtime-managed toasts own lifecycle and dismissal behavior.
 }
 
 /**
- * Show a success toast.
+ * Show a success toast via the canonical SolidUI/Kobalte runtime.
  */
 export function showSuccess(message: string, options?: ToastOptions): string {
-  return addToast('success', message, options);
+  return dispatchToast('success', message, options);
 }
 
 /**
- * Show an error toast.
+ * Show an error toast via the canonical SolidUI/Kobalte runtime.
  */
 export function showError(message: string, options?: ToastOptions): string {
-  return addToast('error', message, { duration: 6000, ...options });
+  return dispatchToast('error', message, options);
 }
 
 /**
- * Show a warning toast.
+ * Show a warning toast via the canonical SolidUI/Kobalte runtime.
  */
 export function showWarning(message: string, options?: ToastOptions): string {
-  return addToast('warning', message, options);
+  return dispatchToast('warning', message, options);
 }
 
 /**
- * Show an info toast.
+ * Show an info toast via the canonical SolidUI/Kobalte runtime.
  */
 export function showInfo(message: string, options?: ToastOptions): string {
-  return addToast('info', message, options);
+  return dispatchToast('info', message, options);
 }
 
 /**
- * Get current toasts as a reactive signal.
+ * Legacy compatibility method retained for existing callsites/tests.
+ * Active toast rendering is handled by the SolidUI/Kobalte toaster runtime.
  */
-export function useToasts(): typeof toasts {
-  return toasts;
+export function useToasts(): Accessor<Toast[]> {
+  return emptyToastAccessor;
 }

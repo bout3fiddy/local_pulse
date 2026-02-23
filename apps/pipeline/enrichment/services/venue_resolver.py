@@ -17,7 +17,6 @@ Design Principles:
     - Composition: Uses VenueFinder and VenueNameNormalizer for delegated work
 """
 
-import json
 import logging
 from dataclasses import dataclass
 from typing import Any
@@ -28,71 +27,20 @@ from apps.pipeline.enrichment.protocols import PlacesExtractorProtocol
 from apps.pipeline.enrichment.repositories.venue_repository import VenueRepository
 from apps.pipeline.enrichment.services.venue_finder import VenueFinder
 from apps.pipeline.enrichment.services.venue_name_normalizer import VenueNameNormalizer
-from apps.pipeline.venues.venue_data_builder import build_venue_data
-from apps.shared.locale_data import ALL_ARTICLES
+from apps.pipeline.enrichment.services.venue_resolution_delegate import (
+    VenueResolutionDelegate,
+)
+from apps.pipeline.enrichment.services.venue_storage_delegate import (
+    GENERIC_VENUE_WORDS,
+    VENUE_ARTICLES,
+    VenueStorageDelegate,
+)
 
 logger = logging.getLogger(__name__)
 
 
 # Constants for venue resolution
 DEFAULT_VENUE_CONFIDENCE = 0.9
-
-# Generic venue words that shouldn't be used for cache lookups (internationalized)
-GENERIC_VENUE_WORDS = frozenset(
-    {
-        # English
-        "cafe",
-        "café",
-        "bar",
-        "restaurant",
-        "hotel",
-        "theater",
-        "theatre",
-        "club",
-        "hall",
-        "venue",
-        "pub",
-        "tavern",
-        "lounge",
-        "bistro",
-        # Dutch
-        "kroeg",
-        "schouwburg",
-        "podium",
-        "zaal",
-        # German
-        "kneipe",
-        "gasthaus",
-        "wirtshaus",
-        "bühne",
-        "halle",
-        # French
-        "salle",
-        "théâtre",
-        "cabaret",
-        "boîte",
-        # Spanish
-        "sala",
-        "taberna",
-        "local",
-        "discoteca",
-        # Italian
-        "locale",
-        "osteria",
-        "trattoria",
-        # Japanese
-        "ライブハウス",
-        "クラブ",
-        "バー",
-        # Korean
-        "클럽",
-        "바",
-        "라이브홀",
-    }
-)
-
-# Use all articles from all supported languages (imported at top of file)
-VENUE_ARTICLES = ALL_ARTICLES
 
 
 @dataclass
@@ -138,6 +86,11 @@ class VenueResolver:
         self.places_extractor = places_extractor
         self._finder = finder or VenueFinder()
         self._normalizer = normalizer or VenueNameNormalizer()
+        self._resolution_delegate = VenueResolutionDelegate()
+        self._storage_delegate = VenueStorageDelegate(
+            venue_articles=VENUE_ARTICLES,
+            generic_venue_words=GENERIC_VENUE_WORDS,
+        )
 
     # =========================================================================
     # Database Helper Methods - DRY pattern for DB operations
@@ -275,36 +228,14 @@ class VenueResolver:
         @param stage: Stage name for logging
         @return: Resolved venue data or None
         """
-        if not self.places_extractor:
-            return None
-
-        query = venue_entity["name"]
-
-        # Add location context for better disambiguation
-        if location_hint:
-            query = f"{venue_entity['name']} {location_hint}"
-            logger.debug(f"   Using location context in query: {location_hint}")
-
-        try:
-            results = await self.places_extractor.search_places(
-                query,
-                max_results=1,
-                poster_id=poster_id,
-                run_id=run_id,
-                stage=stage,
-            )
-            if results and len(results) > 0:
-                place = results[0]
-                place_name = self._get_place_name(place)
-                provider_label = self._get_provider_label()
-                logger.info(
-                    f"✅ Venue resolved via {provider_label}: '{venue_entity['name']}' → '{place_name}'"
-                )
-                return self._build_venue_result(place, venue_entity)
-        except Exception as e:
-            logger.warning(f"⚠️  Venue resolution failed for '{venue_entity['name']}': {e}")
-
-        return None
+        return await self._resolution_delegate.resolve_venue(
+            places_extractor=self.places_extractor,
+            venue_entity=venue_entity,
+            location_hint=location_hint,
+            poster_id=poster_id,
+            run_id=run_id,
+            stage=stage,
+        )
 
     async def resolve_venue_with_fallback(
         self,
@@ -349,7 +280,7 @@ class VenueResolver:
 
     def _sort_venue_candidates(self, venues: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Sort venue candidates by importance score, descending."""
-        return sorted(venues, key=lambda e: e.get("importance_score", 0), reverse=True)
+        return self._resolution_delegate.sort_venue_candidates(venues)
 
     async def _resolve_venue_candidates(
         self,
@@ -360,37 +291,16 @@ class VenueResolver:
         run_id: str,
         stage: str,
     ) -> dict[str, Any] | None:
-        failure_reasons: list[str] = []
-        total_candidates = len(sorted_venues)
-
-        for i, venue_entity in enumerate(sorted_venues, 1):
-            venue_name = venue_entity.get("name", "Unknown")
-            importance_score = venue_entity.get("importance_score", 0)
-            logger.info(
-                f"   [{i}/{total_candidates}] Trying venue: {venue_name} "
-                f"(importance_score: {importance_score:.2f})"
-            )
-
-            venue_data = await self.resolve_venue(
-                venue_entity, location_hint, poster_text, poster_id, run_id, stage
-            )
-
-            if venue_data:
-                logger.info(f"   ✅ Venue '{venue_name}' resolved successfully")
-                return venue_data
-
-            failure_reasons.append(
-                f"'{venue_name}' resolution failed (no results from {self._get_provider_label()})"
-            )
-            logger.warning(f"   ⚠️  Venue '{venue_name}' resolution failed, trying next candidate")
-
-        failure_summary = "; ".join(failure_reasons) if failure_reasons else "unknown reasons"
-        logger.warning(
-            f"   ⚠️  All {total_candidates} venue candidate(s) failed resolution. "
-            f"Reasons: {failure_summary}. "
-            f"Location hint: {location_hint or 'none'}."
+        return await self._resolution_delegate.resolve_venue_candidates(
+            sorted_venues=sorted_venues,
+            location_hint=location_hint,
+            poster_text=poster_text,
+            poster_id=poster_id,
+            run_id=run_id,
+            stage=stage,
+            resolve_venue=self.resolve_venue,
+            provider_label=self._get_provider_label(),
         )
-        return None
 
     # =========================================================================
     # Storage Methods - Core responsibility
@@ -434,10 +344,10 @@ class VenueResolver:
         venue_entity: dict[str, Any],
         venue_data: dict[str, Any] | str | None,
     ) -> tuple[dict[str, Any] | None, str, str | None]:
-        normalized_venue_data = self._normalize_venue_data(venue_data)
-        venue_name = self._determine_venue_name(venue_entity, normalized_venue_data)
-        venue_data_json = json.dumps(normalized_venue_data) if normalized_venue_data else None
-        return normalized_venue_data, venue_name, venue_data_json
+        return self._storage_delegate.prepare_venue_storage(
+            venue_entity=venue_entity,
+            venue_data=venue_data,
+        )
 
     async def _upsert_venue_entity(
         self,
@@ -484,27 +394,12 @@ class VenueResolver:
         self, venue_entity: dict[str, Any], venue_data: dict[str, Any] | None
     ) -> str:
         """Determine the canonical venue name from entity or resolved data."""
-        if isinstance(venue_data, dict):
-            return venue_data.get("name", venue_entity["name"])
-        return venue_entity["name"]
+        return self._storage_delegate.determine_venue_name(venue_entity, venue_data)
 
     def _normalize_venue_data(
         self, venue_data: dict[str, Any] | str | None
     ) -> dict[str, Any] | None:
-        if isinstance(venue_data, dict):
-            return venue_data
-        if isinstance(venue_data, str):
-            try:
-                parsed = json.loads(venue_data)
-            except json.JSONDecodeError as exc:
-                logger.warning(
-                    "Invalid venue_data JSON; ignoring venue_data: %s",
-                    exc,
-                    exc_info=True,
-                )
-                return None
-            return parsed if isinstance(parsed, dict) else None
-        return None
+        return self._storage_delegate.normalize_venue_data(venue_data)
 
     async def _delete_existing_venue_entities(
         self,
@@ -655,58 +550,15 @@ class VenueResolver:
 
         Uses first-word matching for fuzzy venue name matching.
         """
-        venue_words = venue_name.lower().split()
-        first_word = venue_words[0] if venue_words else venue_name.lower()
-
-        # Skip common articles (all languages) to get the actual venue name
-        if first_word in VENUE_ARTICLES:
-            first_word = venue_words[1] if len(venue_words) > 1 else first_word
-
-        # Skip cache lookup for generic venue terms
-        if first_word.lower() in GENERIC_VENUE_WORDS:
-            logger.debug(
-                f"⚠️  Skipping first-word cache lookup for generic venue term: '{first_word}'"
-            )
-            return venue_data_json
-
-        # Look for cached venue where name starts with same first word
-        city_hint = None
-        if isinstance(venue_data, dict):
-            city_hint = venue_data.get("city")
-        if not city_hint and location_hint:
-            city_hint = location_hint.split(",")[0].strip()
-
-        cached_venue = await self._fetch_one(
-            """
-            SELECT google_places FROM entities
-            WHERE entity_type = $1
-              AND google_places IS NOT NULL
-              AND (
-                  LOWER(name) LIKE $2 || ' %'
-                  OR LOWER(name) = $2
-              )
-              AND ($3::text IS NULL OR LOWER(google_places->>'city') = LOWER($3))
-            ORDER BY enriched_at DESC
-            LIMIT 1
-            """,
-            "venue",
-            first_word,
-            city_hint,
+        return await self._storage_delegate.get_cached_venue_data(
+            venue_name=venue_name,
+            venue_data_json=venue_data_json,
+            location_hint=location_hint,
+            venue_data=venue_data,
             conn=conn,
+            fetch_one=self._fetch_one,
+            cached_provider_matches=self._cached_provider_matches,
         )
-
-        if cached_venue and cached_venue["google_places"]:
-            cached_data = cached_venue["google_places"]
-            if isinstance(cached_data, dict) and not self._cached_provider_matches(cached_data):
-                return venue_data_json
-            final = json.dumps(cached_data) if isinstance(cached_data, dict) else cached_data
-            logger.info(
-                f"📋 Reusing cached venue data for '{venue_name}' "
-                f"(matched on first word: '{first_word}')"
-            )
-            return final
-
-        return venue_data_json
 
     # =========================================================================
     # Helper Methods
@@ -714,38 +566,29 @@ class VenueResolver:
 
     def _get_provider_value(self) -> str | None:
         """Return provider identifier from extractor if available."""
-        if not self.places_extractor:
-            return None
-        provider = getattr(self.places_extractor, "provider", None)
-        if provider is None:
-            return None
-        if isinstance(provider, str):
-            return provider
-        return getattr(provider, "value", None) or str(provider)
+        return self._resolution_delegate.get_provider_value(self.places_extractor)
 
     def _get_provider_label(self) -> str:
         """Human-readable provider label for logs."""
-        return self._get_provider_value() or "venue lookup"
+        return self._resolution_delegate.get_provider_label(self.places_extractor)
 
     def _cached_provider_matches(self, cached_data: dict[str, Any]) -> bool:
         """Check whether cached venue data matches current provider."""
-        current_provider = self._get_provider_value()
-        if not current_provider:
-            return True
-        cached_provider = cached_data.get("provider")
-        if cached_provider:
-            return cached_provider == current_provider
-        return current_provider == "google_places"
+        return self._resolution_delegate.cached_provider_matches(
+            cached_data=cached_data,
+            places_extractor=self.places_extractor,
+        )
 
     def _get_place_name(self, place: dict[str, Any]) -> str:
         """Extract display name from provider result."""
-        display_name = place.get("displayName", {})
-        if isinstance(display_name, dict):
-            return display_name.get("text", "") or place.get("name", "")
-        return str(display_name) or place.get("name", "")
+        return self._resolution_delegate.get_place_name(place)
 
     def _build_venue_result(
         self, place: dict[str, Any], venue_entity: dict[str, Any]
     ) -> dict[str, Any]:
         """Build venue result dict from provider data."""
-        return build_venue_data(place, venue_entity, provider=self._get_provider_value())
+        return self._resolution_delegate.build_venue_result(
+            place=place,
+            venue_entity=venue_entity,
+            provider=self._get_provider_value(),
+        )

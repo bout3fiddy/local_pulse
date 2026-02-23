@@ -7,16 +7,20 @@ const apiMock = vi.hoisted(() => ({
   delete: vi.fn(),
 }));
 
-const buildAuthHeadersMock = vi.hoisted(() =>
+const authHeadersFromOptionalTokenMock = vi.hoisted(() =>
   vi.fn((token?: string) => (token ? { Authorization: `Bearer ${token}` } : {}))
+);
+const requireAuthHeadersFromTokenMock = vi.hoisted(() =>
+  vi.fn((token: string) => ({ Authorization: `Bearer ${token}` }))
 );
 
 vi.mock('./client', () => ({
   api: apiMock,
 }));
 
-vi.mock('./auth', () => ({
-  buildAuthHeaders: (token?: string) => buildAuthHeadersMock(token),
+vi.mock('./session', () => ({
+  authHeadersFromOptionalToken: (token?: string) => authHeadersFromOptionalTokenMock(token),
+  requireAuthHeadersFromToken: (token: string) => requireAuthHeadersFromTokenMock(token),
 }));
 
 describe('likes api', () => {
@@ -24,7 +28,8 @@ describe('likes api', () => {
     apiMock.get.mockReset();
     apiMock.post.mockReset();
     apiMock.delete.mockReset();
-    buildAuthHeadersMock.mockClear();
+    authHeadersFromOptionalTokenMock.mockClear();
+    requireAuthHeadersFromTokenMock.mockClear();
   });
 
   it('fetches like status', async () => {
@@ -35,6 +40,7 @@ describe('likes api', () => {
     expect(apiMock.get).toHaveBeenCalledWith('/events/poster-1/like', {
       headers: {},
     });
+    expect(authHeadersFromOptionalTokenMock).toHaveBeenCalledWith(null);
     expect(result.count).toBe(0);
   });
 
@@ -53,5 +59,6 @@ describe('likes api', () => {
     expect(apiMock.delete).toHaveBeenCalledWith('/events/poster-2/like', {
       headers: { Authorization: 'Bearer token-1' },
     });
+    expect(requireAuthHeadersFromTokenMock).toHaveBeenCalledWith('token-1');
   });
 });

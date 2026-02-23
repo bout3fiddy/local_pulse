@@ -34,6 +34,11 @@ def _resolve_tz(timezone_name: str | None) -> ZoneInfo:
         return ZoneInfo("UTC")
 
 
+def resolve_timezone_name(timezone_name: str | None) -> str:
+    """Return a valid IANA timezone name, falling back to UTC."""
+    return _resolve_tz(timezone_name).key
+
+
 def _start_of_day(d: date, tz: ZoneInfo) -> datetime:
     # Use datetime.combine so DST transitions behave correctly for local midnights.
     return datetime.combine(d, time.min, tzinfo=tz)
@@ -79,4 +84,4 @@ def compute_time_window(
     )
 
 
-__all__ = ["TimeIntent", "TimeWindow", "compute_time_window"]
+__all__ = ["TimeIntent", "TimeWindow", "compute_time_window", "resolve_timezone_name"]

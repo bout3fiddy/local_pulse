@@ -1,5 +1,5 @@
 import { api } from '@/lib/api';
-import { buildAuthHeaders } from './auth';
+import { authHeadersFromOptionalToken } from './session';
 
 export interface UpdateProfileRequest {
   display_name?: string;
@@ -29,7 +29,7 @@ export async function updateUserProfile(
   request: UpdateProfileRequest,
   token?: string
 ): Promise<UpdateProfileResponse> {
-  const headers = buildAuthHeaders(token);
+  const headers = authHeadersFromOptionalToken(token);
   return api.put<UpdateProfileResponse>('/users/profile', request, { headers });
 }
 
@@ -37,7 +37,7 @@ export async function uploadUserAvatar(
   file: File,
   token?: string
 ): Promise<UploadAvatarResponse> {
-  const headers = buildAuthHeaders(token);
+  const headers = authHeadersFromOptionalToken(token);
   const formData = new FormData();
   formData.append('file', file);
   return api.upload<UploadAvatarResponse>('/users/avatar', formData, { headers });
@@ -46,6 +46,6 @@ export async function uploadUserAvatar(
 export async function markOnboardingPrompted(
   token?: string
 ): Promise<OnboardingPromptResponse> {
-  const headers = buildAuthHeaders(token);
+  const headers = authHeadersFromOptionalToken(token);
   return api.post<OnboardingPromptResponse>('/users/onboarding/prompted', undefined, { headers });
 }

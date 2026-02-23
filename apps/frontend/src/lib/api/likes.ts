@@ -1,5 +1,5 @@
 import { api } from './client';
-import { buildAuthHeaders } from './auth';
+import { authHeadersFromOptionalToken, requireAuthHeadersFromToken } from './session';
 
 export interface LikeStatusResponse {
   liked: boolean;
@@ -26,7 +26,7 @@ export async function fetchLikeStatus(
   token?: string | null
 ): Promise<LikeStatusResponse> {
   return api.get<LikeStatusResponse>(`/events/${posterId}/like`, {
-    headers: buildAuthHeaders(token ?? undefined),
+    headers: authHeadersFromOptionalToken(token),
   });
 }
 
@@ -35,7 +35,7 @@ export async function toggleLike(
   token: string
 ): Promise<LikeStatusResponse> {
   return api.post<LikeStatusResponse>(`/events/${posterId}/like`, undefined, {
-    headers: buildAuthHeaders(token),
+    headers: requireAuthHeadersFromToken(token),
   });
 }
 
@@ -46,7 +46,7 @@ export async function fetchLikeStatusBatch(
   return api.post<LikeStatusBatchResponse>(
     '/events/likes/batch',
     { poster_ids: posterIds },
-    { headers: buildAuthHeaders(token ?? undefined) }
+    { headers: authHeadersFromOptionalToken(token) }
   );
 }
 
@@ -55,6 +55,6 @@ export async function removeLike(
   token: string
 ): Promise<RemoveLikeResponse> {
   return api.delete<RemoveLikeResponse>(`/events/${posterId}/like`, {
-    headers: buildAuthHeaders(token),
+    headers: requireAuthHeadersFromToken(token),
   });
 }

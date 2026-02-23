@@ -1,3 +1,5 @@
+/// <reference types="node" />
+import { readFileSync } from 'node:fs';
 import { render, screen, waitFor, fireEvent } from '@solidjs/testing-library';
 import type { JSX } from 'solid-js';
 import { createSignal } from 'solid-js';
@@ -12,18 +14,6 @@ const fetchEventDetailCachedMock = vi.fn();
 const getCachedEventDetailMock = vi.fn();
 const setCachedEventDetailMock = vi.fn();
 const subscribeEventDetailInvalidationMock = vi.fn();
-
-vi.mock('animejs', () => ({
-  animate: (_targets: unknown, params: Record<string, unknown>) => {
-    const onComplete = params.onComplete;
-    if (typeof onComplete === 'function') {
-      Promise.resolve().then(() => onComplete());
-    }
-    return {
-      cancel: vi.fn(),
-    };
-  },
-}));
 
 vi.mock('@/lib/api', () => ({
   checkCanEdit: (...args: unknown[]) => checkCanEditMock(...args),
@@ -81,11 +71,32 @@ vi.mock('@/lib/telemetry', () => ({
 vi.mock('@/components/ui', () => ({
   DateBadge: () => <div data-testid="date-badge" />,
   Spinner: () => <div data-testid="spinner" />,
-  Button: (props: { children?: JSX.Element; onClick?: () => void }) => (
-    <button type="button" onClick={props.onClick}>
-      {props.children}
-    </button>
-  ),
+  Button: (props: {
+    as?: 'button' | 'a';
+    children?: JSX.Element;
+    class?: string;
+    href?: string;
+    onClick?: () => void;
+    rel?: string;
+    target?: string;
+    variant?: string;
+  }) =>
+    props.as === 'a' ? (
+      <a
+        href={props.href}
+        class={props.class}
+        data-variant={props.variant}
+        onClick={props.onClick}
+        target={props.target}
+        rel={props.rel}
+      >
+        {props.children}
+      </a>
+    ) : (
+      <button type="button" class={props.class} data-variant={props.variant} onClick={props.onClick}>
+        {props.children}
+      </button>
+    ),
   ModalShell: (props: {
     children?: JSX.Element;
     contentProps?: { ref?: (el: HTMLDivElement) => void };
@@ -179,6 +190,12 @@ const buildDetail = (event: EventSummary, script: string | null = 'Pulse content
   poster_media: event.poster_media ?? [],
 });
 
+const buildDraftEvent = (overrides: Partial<EventSummary> = {}): EventSummary => ({
+  ...BASE_EVENT,
+  ...overrides,
+  published: false,
+});
+
 const createDeferred = <T,>() => {
   let resolve!: (value: T) => void;
   let reject!: (reason?: unknown) => void;
@@ -187,6 +204,43 @@ const createDeferred = <T,>() => {
     reject = promiseReject;
   });
   return { promise, resolve, reject };
+};
+
+type RenderEventExpansionOptions = {
+  event?: EventSummary;
+  detail?: EventDetail | null;
+  open?: boolean;
+  onClose?: () => void;
+  closing?: boolean;
+  onClosed?: () => void;
+  onPublishSuccess?: (posterId: string) => void;
+};
+
+const NOOP = () => undefined;
+
+const renderEventExpansion = (options: RenderEventExpansionOptions = {}) => {
+  const event = options.event ?? BASE_EVENT;
+  return render(() => (
+    <EventExpansion
+      open={options.open}
+      event={event}
+      onClose={options.onClose ?? NOOP}
+      detail={options.detail}
+      closing={options.closing}
+      onClosed={options.onClosed}
+      onPublishSuccess={options.onPublishSuccess}
+    />
+  ));
+};
+
+const renderExpansionWithDetail = (
+  event: EventSummary = BASE_EVENT,
+  detail: EventDetail = buildDetail(event),
+  options: Omit<RenderEventExpansionOptions, 'event' | 'detail'> = {}
+) => renderEventExpansion({ event, detail, ...options });
+
+const clickEditButton = async () => {
+  fireEvent.click(await screen.findByRole('button', { name: /edit/i }));
 };
 
 describe('EventExpansion', () => {
@@ -198,6 +252,7 @@ describe('EventExpansion', () => {
     fetchEventDetailCachedMock.mockReset();
     getCachedEventDetailMock.mockReset();
     setCachedEventDetailMock.mockReset();
+    subscribeEventDetailInvalidationMock.mockReset();
     getCachedEventDetailMock.mockReturnValue(null);
   });
 
@@ -213,9 +268,7 @@ describe('EventExpansion', () => {
     const [event, setEvent] = createSignal<EventSummary>(initialEvent);
     const [detail, setDetail] = createSignal<EventDetail>(buildDetail(initialEvent));
 
-    render(() => (
-      <EventExpansion event={event()} detail={detail()} onClose={() => {}} />
-    ));
+    render(() => <EventExpansion event={event()} detail={detail()} onClose={NOOP} />);
 
     await waitFor(() => {
       expect(checkCanEditMock).toHaveBeenCalledTimes(1);
@@ -246,15 +299,12 @@ describe('EventExpansion', () => {
     fetchEventDetailMock.mockResolvedValue(buildDetail(BASE_EVENT));
     shouldTriggerSave = true;
 
-    const unpublishedEvent = { ...BASE_EVENT, published: false };
+    const unpublishedEvent = buildDraftEvent();
     const detail = buildDetail(unpublishedEvent);
 
-    render(() => (
-      <EventExpansion event={unpublishedEvent} detail={detail} onClose={() => {}} />
-    ));
+    renderExpansionWithDetail(unpublishedEvent, detail);
 
-    const editButton = await screen.findByRole('button', { name: /edit/i });
-    editButton.click();
+    await clickEditButton();
 
     await waitFor(() => {
       expect(fetchEventDetailMock).toHaveBeenCalledWith('poster-1', 'token-123', {
@@ -269,27 +319,62 @@ describe('EventExpansion', () => {
     const event = buildEventSummary('poster-1', 'Event One');
     const detail = buildDetail(event, null);
 
-    render(() => (
-      <EventExpansion event={event} detail={detail} onClose={() => {}} />
-    ));
+    renderExpansionWithDetail(event, detail);
 
-    const editButton = await screen.findByRole('button', { name: /edit/i });
-    editButton.click();
+    await clickEditButton();
 
     await waitFor(() => {
       expect(screen.getByTestId('pulse-editor')).toBeInTheDocument();
     });
   });
 
+  it('keeps action buttons reachable in a horizontal scroll row on compact screens', async () => {
+    checkCanEditMock.mockResolvedValue({ can_edit: true, reason: '' });
+
+    const event = buildEventSummary('poster-1', 'Event One');
+    const detail = buildDetail(event);
+    detail.poster.ticketing_url = 'https://tickets.example.com/event-one';
+
+    renderExpansionWithDetail(event, detail);
+
+    const actionRow = screen.getByLabelText(/event actions/i);
+    expect(actionRow).toHaveClass('event-expansion-actions');
+    expect(actionRow).toHaveClass('overflow-x-auto');
+
+    const actionTrack = actionRow.firstElementChild as HTMLElement;
+    expect(actionTrack).toHaveClass('min-w-max');
+
+    const ticketsLink = await screen.findByRole('link', { name: /get tickets/i });
+    const editButton = await screen.findByRole('button', { name: /edit/i });
+
+    expect(ticketsLink).toHaveClass('whitespace-nowrap');
+    expect(ticketsLink).toHaveAttribute('data-variant', 'action');
+    expect(editButton).toHaveClass('whitespace-nowrap');
+  });
+
+  it('hides action-row scrollbar chrome while preserving horizontal scroll', () => {
+    const entryCss = readFileSync(`${process.cwd()}/src/styles/index.css`, 'utf8');
+    const expansionCss = readFileSync(
+      `${process.cwd()}/../design-system/styles/components/_event-expansion.css`,
+      'utf8'
+    );
+
+    expect(entryCss).toMatch(
+      /@import\s+['"]\.\.\/\.\.\/\.\.\/design-system\/styles\/components\/_event-expansion\.css['"];/,
+    );
+    expect(expansionCss).toMatch(/\.event-expansion-actions\s*{[\s\S]*scrollbar-width:\s*none;/);
+    expect(expansionCss).toMatch(
+      /\.event-expansion-actions::-webkit-scrollbar\s*{[\s\S]*display:\s*none;/
+    );
+  });
+
   it('auto-opens editor for draft events once can-edit resolves', async () => {
     checkCanEditMock.mockResolvedValue({ can_edit: true, reason: '' });
 
-    const draftEvent = { ...BASE_EVENT, published: false };
+    const draftEvent = buildDraftEvent();
     const detail = buildDetail(draftEvent);
 
-    render(() => (
-      <EventExpansion event={draftEvent} detail={detail} onClose={() => {}} />
-    ));
+    renderExpansionWithDetail(draftEvent, detail);
 
     await waitFor(() => {
       expect(screen.getByTestId('pulse-editor')).toBeInTheDocument();
@@ -301,9 +386,12 @@ describe('EventExpansion', () => {
     fetchEventDetailMock.mockReturnValue(deferred.promise);
     checkCanEditMock.mockResolvedValue({ can_edit: false, reason: '' });
 
-    render(() => <EventExpansion event={BASE_EVENT} onClose={() => {}} />);
+    renderEventExpansion({ event: BASE_EVENT });
 
     expect(screen.getByLabelText('Close')).toBeInTheDocument();
+    expect(screen.getByLabelText(/event actions/i)).toBeInTheDocument();
+    expect(screen.getByTestId('like-button')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /share/i })).toBeInTheDocument();
 
     deferred.resolve(buildDetail(BASE_EVENT));
   });
@@ -311,9 +399,7 @@ describe('EventExpansion', () => {
     fetchEventDetailCachedMock.mockRejectedValueOnce(new Error('nope'));
     fetchEventDetailCachedMock.mockResolvedValueOnce(buildDetail(BASE_EVENT));
 
-    render(() => (
-      <EventExpansion event={{ ...BASE_EVENT, published: false }} onClose={() => {}} />
-    ));
+    renderEventExpansion({ event: buildDraftEvent() });
 
     await waitFor(() => {
       expect(screen.getByText(/unable to load event details/i)).toBeInTheDocument();

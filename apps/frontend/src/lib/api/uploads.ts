@@ -1,5 +1,5 @@
 import { api, ApiError } from './client';
-import { buildAuthHeaders } from './auth';
+import { requireAuthHeadersFromToken } from './session';
 
 export interface IngestionUploadResponse {
   poster_id: string;
@@ -14,7 +14,7 @@ export async function uploadIngestionMedia(
 ): Promise<IngestionUploadResponse> {
   try {
     return await api.upload<IngestionUploadResponse>('/ingestion/api/v1/upload', formData, {
-      headers: buildAuthHeaders(token),
+      headers: requireAuthHeadersFromToken(token),
       timeout: options?.timeoutMs ?? UPLOAD_TIMEOUT_MS,
       signal: options?.signal,
     });
