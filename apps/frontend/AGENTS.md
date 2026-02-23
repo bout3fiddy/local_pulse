@@ -23,6 +23,7 @@ Use this file for work in `apps/frontend`.
 - Keep pure UploadModal media/draft state normalization helpers in `apps/frontend/src/components/UploadModal/uploadStateUtils.ts`; keep `useUploadModalState.ts` focused on orchestration.
 - Keep UploadModal preview-hash state and published-poster optimistic-delete state in `apps/frontend/src/components/UploadModal/useUploadPreviewState.ts` and `apps/frontend/src/components/UploadModal/usePublishedPostersState.ts`; keep `useUploadModalState.ts` orchestration-focused.
 - Keep UploadModal media-mutation and draft-media persistence actions in `apps/frontend/src/components/UploadModal/useUploadMediaActions.ts`; keep `useUploadModalState.ts` focused on flow orchestration.
+- Keep UploadModal processing/start-upload orchestration in `apps/frontend/src/components/UploadModal/useUploadProcessActions.ts`; keep `useUploadModalState.ts` focused on modal lifecycle and cross-hook wiring.
 - Keep `apps/frontend/src/components/ui/Button.tsx` as a compatibility facade over `apps/frontend/src/components/solidui/button.tsx`; preserve legacy variant contracts there instead of creating parallel button primitives.
 - Keep badge primitives canonical via `apps/frontend/src/components/solidui/badge.tsx`; do not reintroduce duplicate `apps/frontend/src/components/ui/Badge.tsx`.
 - Keep `apps/frontend/src/components/ui/Input.tsx` as a compatibility facade over `apps/frontend/src/components/solidui/input.tsx`; preserve legacy label/hint/error behavior there instead of creating a second input runtime.
