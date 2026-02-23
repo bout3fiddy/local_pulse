@@ -6,7 +6,6 @@ export { default as Button } from './Button';
 export { default as ConfirmDialog } from './ConfirmDialog';
 export { default as DateBadge } from './DateBadge';
 export { default as ErrorMessage } from './ErrorMessage';
-export { default as IconButton } from './IconButton';
 export { default as Input } from './Input';
 export { default as ModalShell } from './ModalShell';
 export { default as Skeleton } from './Skeleton';

@@ -25,6 +25,7 @@ Use this file for work in `apps/frontend`.
 - Keep UploadModal media-mutation and draft-media persistence actions in `apps/frontend/src/components/UploadModal/useUploadMediaActions.ts`; keep `useUploadModalState.ts` focused on flow orchestration.
 - Keep UploadModal processing/start-upload orchestration in `apps/frontend/src/components/UploadModal/useUploadProcessActions.ts`; keep `useUploadModalState.ts` focused on modal lifecycle and cross-hook wiring.
 - Keep `apps/frontend/src/components/ui/Button.tsx` as a compatibility facade over `apps/frontend/src/components/solidui/button.tsx`; preserve legacy variant contracts there instead of creating parallel button primitives.
+- Use `apps/frontend/src/components/ui/Button.tsx` (`variant=\"icon\"`) for icon-button interactions; do not reintroduce `apps/frontend/src/components/ui/IconButton.tsx`.
 - Keep badge primitives canonical via `apps/frontend/src/components/solidui/badge.tsx`; do not reintroduce duplicate `apps/frontend/src/components/ui/Badge.tsx`.
 - Keep `apps/frontend/src/components/ui/Input.tsx` as a compatibility facade over `apps/frontend/src/components/solidui/input.tsx`; preserve legacy label/hint/error behavior there instead of creating a second input runtime.
 - Reuse `apps/frontend/src/lib/api/session.ts` for API auth policy (`requireAccessToken` / `requireAuthHeaders` / `requireAuthHeadersFromToken` / `authHeadersFromOptionalToken` / `optionalAuthHeadersFromToken`) instead of duplicating token/header guards across API modules.
