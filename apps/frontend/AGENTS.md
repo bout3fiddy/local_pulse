@@ -24,6 +24,7 @@ Use this file for work in `apps/frontend`.
 - Keep UploadModal preview-hash state and published-poster optimistic-delete state in `apps/frontend/src/components/UploadModal/useUploadPreviewState.ts` and `apps/frontend/src/components/UploadModal/usePublishedPostersState.ts`; keep `useUploadModalState.ts` orchestration-focused.
 - Keep UploadModal media-mutation and draft-media persistence actions in `apps/frontend/src/components/UploadModal/useUploadMediaActions.ts`; keep `useUploadModalState.ts` focused on flow orchestration.
 - Keep UploadModal processing/start-upload orchestration in `apps/frontend/src/components/UploadModal/useUploadProcessActions.ts`; keep `useUploadModalState.ts` focused on modal lifecycle and cross-hook wiring.
+- Keep UploadModal draft selection/retry/delete/publish-preview orchestration in `apps/frontend/src/components/UploadModal/useUploadDraftActions.ts`; keep `useUploadModalState.ts` focused on modal lifecycle and hook composition.
 - Keep `apps/frontend/src/components/ui/Button.tsx` as a compatibility facade over `apps/frontend/src/components/solidui/button.tsx`; preserve legacy variant contracts there instead of creating parallel button primitives.
 - Use `apps/frontend/src/components/ui/Button.tsx` (`variant=\"icon\"`) for icon-button interactions; do not reintroduce `apps/frontend/src/components/ui/IconButton.tsx`.
 - Keep badge primitives canonical via `apps/frontend/src/components/solidui/badge.tsx`; do not reintroduce duplicate `apps/frontend/src/components/ui/Badge.tsx`.
