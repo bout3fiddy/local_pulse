@@ -18,6 +18,7 @@ Use this file for work in `apps/frontend`.
 - Keep cross-app shared component/view CSS in `apps/design-system/styles/*` and import shared files from that location in both `frontend` and `admin_platform`.
 - Do not reintroduce app-local copies for shared styles (`_auth`, `_autocomplete`, `_profile-menu`, `_consent-modal`, `_consent-banner`); keep those canonical in `apps/design-system/styles/components/`.
 - Keep modal-shell/search-modal primitives canonical in `apps/design-system/styles/components/_modal-shell.css` and `apps/design-system/styles/components/_search-modal.css`; do not reintroduce app-local `_modal-shell.css`/`_search-modal.css` copies.
+- Keep onboarding/avatar-crop primitives canonical in `apps/design-system/styles/components/_onboarding-modal.css` and `apps/design-system/styles/components/_avatar-crop-modal.css`; do not reintroduce app-local `_onboarding-modal.css` or `_avatar-crop-modal.css` copies.
 - Keep toast renderer mounting app-level via `apps/frontend/src/components/ui/AppToaster.tsx` in `apps/frontend/src/components/layout/Layout.tsx`; avoid page-local `<Toaster>` mounts.
 - Keep the canonical toast dispatch path in `apps/frontend/src/lib/toast/runtime.ts`; treat `apps/frontend/src/stores/toast.ts` as compatibility-only and do not reintroduce `ToastContainer.tsx` or parallel toast runtimes.
 - Keep `apps/frontend/src/components/ui/ModalShell.tsx` aligned with Kobalte-managed scroll locking (`preventScroll`); do not reintroduce manual `document.body.style.paddingRight` compensation logic.

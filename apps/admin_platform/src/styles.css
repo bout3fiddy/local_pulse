@@ -7,7 +7,7 @@
 @import '../../design-system/styles/components/_profile-menu.css';
 @import '../../design-system/styles/components/_consent-modal.css';
 @import '../../design-system/styles/components/_consent-banner.css';
-@import './styles/design-system/components/_onboarding-modal.css';
+@import '../../design-system/styles/components/_onboarding-modal.css';
 @import './styles/design-system/components/_search-results.css';
 @import './styles/design-system/components/_toast.css';
 @import '../../design-system/styles/views/_legal.css';

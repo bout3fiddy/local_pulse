@@ -10,6 +10,9 @@ Use this file for work in `apps/design-system`.
 
 - Keep this directory for styles that are byte-identical and behavior-identical across both apps.
 - When a stylesheet diverges by app behavior, keep it in the app-local design-system directory instead of forcing convergence here.
+- Keep onboarding and avatar-crop shared primitives canonical here:
+  - `apps/design-system/styles/components/_onboarding-modal.css`
+  - `apps/design-system/styles/components/_avatar-crop-modal.css`
 - Preserve import stability in both entrypoints:
   - `apps/frontend/src/styles/index.css`
   - `apps/admin_platform/src/styles.css`
