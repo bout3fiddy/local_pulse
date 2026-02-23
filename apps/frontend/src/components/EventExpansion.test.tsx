@@ -15,18 +15,6 @@ const getCachedEventDetailMock = vi.fn();
 const setCachedEventDetailMock = vi.fn();
 const subscribeEventDetailInvalidationMock = vi.fn();
 
-vi.mock('animejs', () => ({
-  animate: (_targets: unknown, params: Record<string, unknown>) => {
-    const onComplete = params.onComplete;
-    if (typeof onComplete === 'function') {
-      Promise.resolve().then(() => onComplete());
-    }
-    return {
-      cancel: vi.fn(),
-    };
-  },
-}));
-
 vi.mock('@/lib/api', () => ({
   checkCanEdit: (...args: unknown[]) => checkCanEditMock(...args),
 }));

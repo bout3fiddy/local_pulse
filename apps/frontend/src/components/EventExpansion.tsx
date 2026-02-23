@@ -8,11 +8,12 @@ import ShareModal from './ShareModal';
 import { Button, Spinner, ModalShell } from '@/components/ui';
 import LikeButton from '@/components/LikeButton';
 import EventExpansionPosterPane from '@/components/EventExpansionPosterPane';
-import { animate } from 'animejs';
 import {
+  animateCssProperties,
   applyClipStyles,
   computeClipVars as computeClipVarsForViewport,
   EVENT_EXPANSION_ANIMATION_MS,
+  type AnimationHandle,
   setCloseButtonHiddenTransform,
   setSecondaryUiVisibility,
 } from './eventExpansionAnimationUtils';
@@ -49,8 +50,8 @@ function EventExpansion(props: EventExpansionProps) {
   let detailPaneRef: HTMLDivElement | undefined;
   let closeBtnRef: HTMLButtonElement | undefined;
 
-  let clipAnimation: ReturnType<typeof animate> | null = null;
-  let uiAnimation: ReturnType<typeof animate> | null = null;
+  let clipAnimation: AnimationHandle | null = null;
+  let uiAnimation: AnimationHandle | null = null;
   let closeStarted = false;
 
   const resetOpenState = () => {
@@ -98,29 +99,39 @@ function EventExpansion(props: EventExpansionProps) {
     requestAnimationFrame(() => {
       if (!shellRef) return;
 
-      clipAnimation = animate(shellRef, {
+      clipAnimation = animateCssProperties(
+        shellRef,
+        {
         '--clip-top': [`${from.top}px`, '0px'],
         '--clip-right': [`${from.right}px`, '0px'],
         '--clip-bottom': [`${from.bottom}px`, '0px'],
         '--clip-left': [`${from.left}px`, '0px'],
         '--clip-radius': [`${anchor.radiusPx}px`, '0px'],
         '--expansion-border-alpha': ['1', '0'],
-        ease: 'outCubic',
-        duration: EVENT_EXPANSION_ANIMATION_MS.openClip,
-        onComplete: () => {
-          setSecondaryUi(true);
-        },
-      });
+      },
+        {
+          easing: 'outCubic',
+          duration: EVENT_EXPANSION_ANIMATION_MS.openClip,
+          onComplete: () => {
+            setSecondaryUi(true);
+          },
+        }
+      );
 
       const secondaryTargets = [detailPaneRef, closeBtnRef].filter(Boolean) as HTMLElement[];
       if (secondaryTargets.length > 0) {
-        uiAnimation = animate(secondaryTargets, {
-          opacity: [0, 1],
-          y: [8, 0],
-          delay: EVENT_EXPANSION_ANIMATION_MS.secondaryInDelay,
-          duration: EVENT_EXPANSION_ANIMATION_MS.secondaryIn,
-          ease: 'outQuad',
-        });
+        uiAnimation = animateCssProperties(
+          secondaryTargets,
+          {
+            opacity: ['0', '1'],
+            transform: ['translateY(8px)', 'translateY(0px)'],
+          },
+          {
+            delay: EVENT_EXPANSION_ANIMATION_MS.secondaryInDelay,
+            duration: EVENT_EXPANSION_ANIMATION_MS.secondaryIn,
+            easing: 'outQuad',
+          }
+        );
       }
     });
   };
@@ -136,12 +147,17 @@ function EventExpansion(props: EventExpansionProps) {
 
     const secondaryTargets = [detailPaneRef, closeBtnRef].filter(Boolean) as HTMLElement[];
     if (secondaryTargets.length > 0) {
-      animate(secondaryTargets, {
-        opacity: [1, 0],
-        y: [0, 8],
-        duration: EVENT_EXPANSION_ANIMATION_MS.secondaryOut,
-        ease: 'inQuad',
-      });
+      animateCssProperties(
+        secondaryTargets,
+        {
+          opacity: ['1', '0'],
+          transform: ['translateY(0px)', 'translateY(8px)'],
+        },
+        {
+          duration: EVENT_EXPANSION_ANIMATION_MS.secondaryOut,
+          easing: 'inQuad',
+        }
+      );
     }
 
     if (prefersReducedMotion()) {
@@ -149,19 +165,24 @@ function EventExpansion(props: EventExpansionProps) {
       return;
     }
 
-    clipAnimation = animate(shellRef, {
-      '--clip-top': ['0px', `${to.top}px`],
-      '--clip-right': ['0px', `${to.right}px`],
-      '--clip-bottom': ['0px', `${to.bottom}px`],
-      '--clip-left': ['0px', `${to.left}px`],
-      '--clip-radius': ['0px', `${anchor.radiusPx}px`],
-      '--expansion-border-alpha': ['0', '1'],
-      ease: 'inCubic',
-      duration: EVENT_EXPANSION_ANIMATION_MS.closeClip,
-      onComplete: () => {
-        props.onClosed?.();
+    clipAnimation = animateCssProperties(
+      shellRef,
+      {
+        '--clip-top': ['0px', `${to.top}px`],
+        '--clip-right': ['0px', `${to.right}px`],
+        '--clip-bottom': ['0px', `${to.bottom}px`],
+        '--clip-left': ['0px', `${to.left}px`],
+        '--clip-radius': ['0px', `${anchor.radiusPx}px`],
+        '--expansion-border-alpha': ['0', '1'],
       },
-    });
+      {
+        easing: 'inCubic',
+        duration: EVENT_EXPANSION_ANIMATION_MS.closeClip,
+        onComplete: () => {
+          props.onClosed?.();
+        },
+      }
+    );
   };
 
   const runFadeClose = () => {
@@ -176,12 +197,17 @@ function EventExpansion(props: EventExpansionProps) {
       return;
     }
 
-    clipAnimation = animate(shellRef, {
-      opacity: [1, 0],
-      duration: EVENT_EXPANSION_ANIMATION_MS.closeFade,
-      ease: 'outQuad',
-      onComplete: () => props.onClosed?.(),
-    });
+    clipAnimation = animateCssProperties(
+      shellRef,
+      {
+        opacity: ['1', '0'],
+      },
+      {
+        duration: EVENT_EXPANSION_ANIMATION_MS.closeFade,
+        easing: 'outQuad',
+        onComplete: () => props.onClosed?.(),
+      }
+    );
   };
 
   const { detailError, detailLoading, resolvedDetail, refreshDetail, retryDetail } =

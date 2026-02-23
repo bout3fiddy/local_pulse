@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  animateCssProperties,
   applyClipStyles,
   clampClipValue,
   computeClipVars,
@@ -8,6 +9,10 @@ import {
 } from './eventExpansionAnimationUtils';
 
 describe('eventExpansionAnimationUtils', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('clamps clip values within bounds', () => {
     expect(clampClipValue(-10, 0, 100)).toBe(0);
     expect(clampClipValue(25, 0, 100)).toBe(25);
@@ -63,5 +68,76 @@ describe('eventExpansionAnimationUtils', () => {
     expect(detail.style.transform).toBe('');
     expect(closeButton.style.opacity).toBe('');
     expect(closeButton.style.transform).toBe('');
+  });
+
+  it('applies timeout-based animations when Web Animations API is unavailable', () => {
+    vi.useFakeTimers();
+    const element = document.createElement('div');
+    const onComplete = vi.fn();
+
+    const handle = animateCssProperties(
+      element,
+      {
+        opacity: ['0', '1'],
+        transform: ['translateY(10px)', 'translateY(0px)'],
+      },
+      {
+        duration: 60,
+        delay: 20,
+        easing: 'outQuad',
+        onComplete,
+      }
+    );
+
+    expect(element.style.opacity).toBe('0');
+    expect(element.style.transform).toBe('translateY(10px)');
+
+    vi.advanceTimersByTime(20);
+    expect(element.style.opacity).toBe('1');
+    expect(element.style.transform).toBe('translateY(0px)');
+
+    vi.advanceTimersByTime(60);
+    expect(onComplete).toHaveBeenCalledTimes(1);
+
+    handle.cancel();
+  });
+
+  it('uses Web Animations API when available', () => {
+    const element = document.createElement('div');
+    const cancel = vi.fn();
+    const animateMock = vi.fn(() => {
+      return {
+        cancel,
+        onfinish: null as null | (() => void),
+      };
+    });
+
+    Object.defineProperty(element, 'animate', {
+      value: animateMock,
+      configurable: true,
+    });
+
+    const onComplete = vi.fn();
+    const handle = animateCssProperties(
+      element,
+      {
+        opacity: ['0', '1'],
+      },
+      {
+        duration: 40,
+        easing: 'inQuad',
+        onComplete,
+      }
+    );
+
+    expect(animateMock).toHaveBeenCalledTimes(1);
+    const animation = animateMock.mock.results[0]?.value as { onfinish: null | (() => void) };
+    animation.onfinish?.();
+
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    expect(element.style.opacity).toBe('1');
+
+    handle.cancel();
+    expect(cancel).toHaveBeenCalledTimes(1);
   });
 });

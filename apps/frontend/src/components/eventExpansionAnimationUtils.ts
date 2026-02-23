@@ -7,6 +7,17 @@ export interface EventExpansionClipVars {
   left: number;
 }
 
+export interface AnimationHandle {
+  cancel: () => void;
+}
+
+interface CssAnimationOptions {
+  duration: number;
+  easing: 'outCubic' | 'inCubic' | 'outQuad' | 'inQuad';
+  delay?: number;
+  onComplete?: () => void;
+}
+
 export const EVENT_EXPANSION_ANIMATION_MS = {
   openClip: 120,
   closeClip: 95,
@@ -18,6 +29,118 @@ export const EVENT_EXPANSION_ANIMATION_MS = {
 
 export function clampClipValue(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
+}
+
+function resolveEasing(easing: CssAnimationOptions['easing']): string {
+  switch (easing) {
+    case 'outCubic':
+      return 'cubic-bezier(0.33, 1, 0.68, 1)';
+    case 'inCubic':
+      return 'cubic-bezier(0.32, 0, 0.67, 0)';
+    case 'outQuad':
+      return 'cubic-bezier(0.25, 0.46, 0.45, 0.94)';
+    case 'inQuad':
+      return 'cubic-bezier(0.55, 0.085, 0.68, 0.53)';
+    default:
+      return 'ease';
+  }
+}
+
+function applyStyles(element: HTMLElement, styles: Record<string, string>) {
+  for (const [property, value] of Object.entries(styles)) {
+    if (property.startsWith('--')) {
+      element.style.setProperty(property, value);
+      continue;
+    }
+
+    if (property === 'opacity') {
+      element.style.opacity = value;
+      continue;
+    }
+
+    if (property === 'transform') {
+      element.style.transform = value;
+      continue;
+    }
+
+    element.style.setProperty(property, value);
+  }
+}
+
+function createNoopAnimationHandle(): AnimationHandle {
+  return {
+    cancel: () => undefined,
+  };
+}
+
+export function animateCssProperties(
+  targets: HTMLElement | HTMLElement[] | undefined,
+  keyframes: Record<string, [string, string]>,
+  options: CssAnimationOptions
+): AnimationHandle {
+  const resolvedTargets = Array.isArray(targets) ? targets.filter(Boolean) : targets ? [targets] : [];
+  if (resolvedTargets.length === 0) {
+    return createNoopAnimationHandle();
+  }
+
+  const fromStyles: Record<string, string> = {};
+  const toStyles: Record<string, string> = {};
+
+  for (const [property, [from, to]] of Object.entries(keyframes)) {
+    fromStyles[property] = from;
+    toStyles[property] = to;
+  }
+
+  const delay = options.delay ?? 0;
+  const duration = Math.max(0, options.duration);
+
+  const supportsWebAnimations = resolvedTargets.every(
+    (target) => typeof target.animate === 'function'
+  );
+
+  if (supportsWebAnimations) {
+    let completed = 0;
+    const animations = resolvedTargets.map((target) => {
+      const animation = target.animate([fromStyles, toStyles], {
+        duration,
+        delay,
+        fill: 'forwards',
+        easing: resolveEasing(options.easing),
+      });
+
+      animation.onfinish = () => {
+        applyStyles(target, toStyles);
+        completed += 1;
+        if (completed === resolvedTargets.length) {
+          options.onComplete?.();
+        }
+      };
+
+      return animation;
+    });
+
+    return {
+      cancel: () => {
+        animations.forEach((animation) => animation.cancel());
+      },
+    };
+  }
+
+  resolvedTargets.forEach((target) => applyStyles(target, fromStyles));
+
+  const finalFrameTimer = globalThis.setTimeout(() => {
+    resolvedTargets.forEach((target) => applyStyles(target, toStyles));
+  }, delay);
+  const completionTimer = globalThis.setTimeout(() => {
+    options.onComplete?.();
+  }, delay + duration);
+
+  return {
+    cancel: () => {
+      globalThis.clearTimeout(finalFrameTimer);
+      globalThis.clearTimeout(completionTimer);
+    },
+  };
 }
 
 export function computeClipVars(
