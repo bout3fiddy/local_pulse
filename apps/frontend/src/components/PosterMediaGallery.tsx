@@ -2,6 +2,12 @@ import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount }
 import type { PosterMedia } from '@/types/event';
 import { buildPosterGridSources } from '@/utils/imageSources';
 import { getNavigatorConnection, shouldPrefetch } from '@/lib/prefetch/network';
+import {
+  calculateNextPosterMediaIndex,
+  calculatePosterMediaActiveIndex,
+  clearIntervalTimer,
+  clearTimeoutTimer,
+} from './posterMediaGalleryUtils';
 
 interface PosterMediaGalleryProps {
   media: PosterMedia[] | null | undefined;
@@ -77,10 +83,7 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
   };
 
   const clearPrefetchTimers = () => {
-    if (fallbackTimeout) {
-      clearTimeout(fallbackTimeout);
-      fallbackTimeout = null;
-    }
+    fallbackTimeout = clearTimeoutTimer(fallbackTimeout);
     if (
       idleCallbackId !== null &&
       typeof window !== 'undefined' &&
@@ -92,33 +95,27 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
   };
 
   const clearAutoScrollTimers = () => {
-    if (autoScrollInterval) {
-      clearInterval(autoScrollInterval);
-      autoScrollInterval = null;
-    }
-    if (autoScrollResetTimeout) {
-      clearTimeout(autoScrollResetTimeout);
-      autoScrollResetTimeout = null;
-    }
+    autoScrollInterval = clearIntervalTimer(autoScrollInterval);
+    autoScrollResetTimeout = clearTimeoutTimer(autoScrollResetTimeout);
   };
 
   const updateActiveIndex = () => {
     if (!trackRef) return;
-    const width = trackRef.clientWidth || 1;
-    const index = Math.round(trackRef.scrollLeft / width);
-    setActiveIndex(Math.max(0, Math.min(index, mediaCount() - 1)));
+    setActiveIndex(
+      calculatePosterMediaActiveIndex(trackRef.scrollLeft, trackRef.clientWidth, mediaCount())
+    );
   };
 
   const handleScroll = () => {
     if (isAutoScrolling()) {
-      if (autoScrollResetTimeout) clearTimeout(autoScrollResetTimeout);
+      autoScrollResetTimeout = clearTimeoutTimer(autoScrollResetTimeout);
       autoScrollResetTimeout = setTimeout(() => {
         setIsAutoScrolling(false);
       }, AUTO_SCROLL_RESET_DELAY_MS);
     } else {
       setHasUserInteracted(true);
     }
-    if (scrollTimeout) clearTimeout(scrollTimeout);
+    scrollTimeout = clearTimeoutTimer(scrollTimeout);
     scrollTimeout = setTimeout(updateActiveIndex, SCROLL_DEBOUNCE_MS);
   };
 
@@ -138,10 +135,10 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
   const autoAdvance = () => {
     const count = mediaCount();
     if (count <= 1) return;
-    const nextIndex = activeIndex() >= count - 1 ? 0 : activeIndex() + 1;
+    const nextIndex = calculateNextPosterMediaIndex(activeIndex(), count);
     setIsAutoScrolling(true);
     scrollToIndex(nextIndex);
-    if (autoScrollResetTimeout) clearTimeout(autoScrollResetTimeout);
+    autoScrollResetTimeout = clearTimeoutTimer(autoScrollResetTimeout);
     autoScrollResetTimeout = setTimeout(() => {
       setIsAutoScrolling(false);
     }, AUTO_SCROLL_RESET_DELAY_MS * 4);
@@ -211,10 +208,7 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
     observer?.disconnect();
     observer = null;
     clearPrefetchTimers();
-    if (scrollTimeout) {
-      clearTimeout(scrollTimeout);
-      scrollTimeout = null;
-    }
+    scrollTimeout = clearTimeoutTimer(scrollTimeout);
     clearAutoScrollTimers();
     trackRef?.removeEventListener('scroll', handleScroll);
   });

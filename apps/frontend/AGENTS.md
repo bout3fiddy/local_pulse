@@ -37,6 +37,7 @@ Use this file for work in `apps/frontend`.
 - Keep MCP documentation copy/tables/snippet catalogs in `apps/frontend/src/content/mcp/referenceContent.ts`; keep `src/pages/MCPConnect.tsx` focused on route orchestration and interactions.
 - Keep UploadModal success-step static copy in `apps/frontend/src/content/upload/successContent.ts`; keep `StepSuccess.tsx` focused on presentation/actions.
 - Keep PulseScriptRenderer sanitizer/embed static config in `apps/frontend/src/content/pulse-script/rendererConfig.ts`; keep `PulseScriptRenderer.tsx` focused on rendering and interaction wiring.
+- Keep PosterMediaGallery timer/index calculations in `apps/frontend/src/components/posterMediaGalleryUtils.ts`; keep `PosterMediaGallery.tsx` focused on media rendering and event wiring.
 - Centralize shared modal/filter-chip/search-control CSS primitives and token usage in design-system styles; avoid component-specific duplication/hardcoded brand/focus values when touching related styles.
 - Keep date-badge styling in `apps/frontend/src/styles/design-system/components/_date-badge.css`; avoid re-embedding date-badge selectors in `apps/frontend/src/styles/index.css`.
 
