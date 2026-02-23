@@ -5,7 +5,7 @@ Tests for shared settings behavior and alias handling.
 import os
 from unittest.mock import patch
 
-from apps.shared.settings import get_settings
+from apps.shared.settings import DEFAULT_SENTRY_API_TOKEN, get_settings
 
 
 def test_database_url_alias_returns_supabase_database_url() -> None:
@@ -53,3 +53,20 @@ def test_openrouter_analytics_key_uses_provisioning_key() -> None:
     ):
         settings = get_settings()
         assert settings.openrouter_analytics_api_key == "or-provisioning-key"
+
+
+def test_settings_do_not_eagerly_fetch_optional_admin_tokens() -> None:
+    requested: list[str] = []
+
+    def _fake_get_secret(name: str, *_args: object, **_kwargs: object) -> str | None:
+        requested.append(name)
+        return None
+
+    with patch("apps.shared.settings.get_secret", side_effect=_fake_get_secret):
+        with patch.dict(os.environ, {}, clear=True):
+            settings = get_settings()
+
+    assert settings.sentry_api_token == DEFAULT_SENTRY_API_TOKEN
+    assert settings.openrouter_analytics_api_key is None
+    assert "SENTRY_API_TOKEN" not in requested
+    assert "OPENROUTER_PROVISIONING_KEY" not in requested

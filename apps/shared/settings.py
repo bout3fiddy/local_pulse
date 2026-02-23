@@ -420,8 +420,9 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("SENTRY_PROJECT_SLUG", "SENTRY_PROJECT"),
     )
     sentry_api_token: str | None = Field(
-        default_factory=lambda: get_secret("SENTRY_API_TOKEN") or DEFAULT_SENTRY_API_TOKEN,
+        DEFAULT_SENTRY_API_TOKEN,
         description="Sentry API token (Secret Manager).",
+        validation_alias=AliasChoices("SENTRY_API_TOKEN"),
     )
     analytics_sentry_top_issues_limit: int = Field(
         DEFAULT_ANALYTICS_SENTRY_TOP_ISSUES_LIMIT,
@@ -705,7 +706,7 @@ class Settings(BaseSettings):
         description="OpenRouter API key for LLM calls.",
     )
     openrouter_analytics_api_key: str | None = Field(
-        default_factory=lambda: get_secret("OPENROUTER_PROVISIONING_KEY"),
+        None,
         description=("OpenRouter provisioning key for activity API (OPENROUTER_PROVISIONING_KEY)."),
         validation_alias="OPENROUTER_PROVISIONING_KEY",
     )
