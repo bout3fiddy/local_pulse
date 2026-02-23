@@ -1,10 +1,6 @@
 locals {
   frontend_neg_name      = "${var.name_prefix}-frontend-neg"
-  ingestion_neg_name     = "${var.name_prefix}-ingestion-neg"
-  mcp_neg_name           = "${var.name_prefix}-mcp-neg"
   frontend_backend_name  = "${var.name_prefix}-frontend-backend"
-  ingestion_backend_name = "${var.name_prefix}-ingestion-backend"
-  mcp_backend_name       = "${var.name_prefix}-mcp-backend"
   url_map_name           = "${var.name_prefix}-url-map"
   http_redirect_map_name = "${var.name_prefix}-http-redirect-map"
   ssl_cert_name          = "${var.name_prefix}-cert"
@@ -44,28 +40,6 @@ resource "google_compute_region_network_endpoint_group" "frontend" {
   }
 }
 
-resource "google_compute_region_network_endpoint_group" "ingestion" {
-  project               = var.project_id
-  region                = var.region
-  name                  = local.ingestion_neg_name
-  network_endpoint_type = "SERVERLESS"
-
-  cloud_run {
-    service = var.ingestion_service_name
-  }
-}
-
-resource "google_compute_region_network_endpoint_group" "mcp" {
-  project               = var.project_id
-  region                = var.region
-  name                  = local.mcp_neg_name
-  network_endpoint_type = "SERVERLESS"
-
-  cloud_run {
-    service = var.mcp_service_name
-  }
-}
-
 resource "google_compute_backend_service" "frontend" {
   project               = var.project_id
   name                  = local.frontend_backend_name
@@ -88,28 +62,6 @@ resource "google_compute_backend_service" "frontend" {
   }
 }
 
-resource "google_compute_backend_service" "ingestion" {
-  project               = var.project_id
-  name                  = local.ingestion_backend_name
-  protocol              = "HTTP"
-  load_balancing_scheme = "EXTERNAL_MANAGED"
-
-  backend {
-    group = google_compute_region_network_endpoint_group.ingestion.id
-  }
-}
-
-resource "google_compute_backend_service" "mcp" {
-  project               = var.project_id
-  name                  = local.mcp_backend_name
-  protocol              = "HTTP"
-  load_balancing_scheme = "EXTERNAL_MANAGED"
-
-  backend {
-    group = google_compute_region_network_endpoint_group.mcp.id
-  }
-}
-
 resource "google_compute_url_map" "this" {
   project         = var.project_id
   name            = local.url_map_name
@@ -126,12 +78,12 @@ resource "google_compute_url_map" "this" {
 
     path_rule {
       paths   = [var.ingestion_path_pattern]
-      service = google_compute_backend_service.ingestion.id
+      service = google_compute_backend_service.frontend.id
     }
 
     path_rule {
       paths   = var.mcp_path_patterns
-      service = google_compute_backend_service.mcp.id
+      service = google_compute_backend_service.frontend.id
     }
   }
 }

@@ -336,14 +336,6 @@ class Stage0PayloadArgs(BaseToolArgs):
     vision_processing_time: float | None = Field(default=None, ge=0.0)
 
 
-class IngestGenerateEmbeddingArgs(BaseToolArgs):
-    """Generate MobileNet embeddings for a draft's primary media."""
-
-    draft_id: str = Field(..., min_length=8, max_length=64)
-    min_similarity: float | None = Field(default=None, ge=0.0, le=1.0)
-    top_n: int | None = Field(default=None, ge=1, le=50)
-
-
 class IngestValidateVisionResultArgs(BaseToolArgs):
     """Validate caller-supplied vision output against MCP ingest contract."""
 

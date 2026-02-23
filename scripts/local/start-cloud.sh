@@ -15,10 +15,8 @@ PORT_API=8000
 PORT_ADMIN_UI=3100
 PORT_ADMIN_API=8002
 PORT_INGESTION=8001
-PORT_MODEL=8082
 LOCAL_SITE_URL="http://localhost:${PORT_FRONTEND}"
 INGESTION_API_URL_LOCAL="http://localhost:${PORT_INGESTION}"
-MODEL_SERVICE_URL_LOCAL="http://localhost:${PORT_MODEL}"
 
 prefix_logs() {
     local prefix="$1"
@@ -105,27 +103,14 @@ export AUTH_BYPASS="false"
 export ALLOW_LOCAL_URLS="false"
 export SITE_URL="${SITE_URL:-$LOCAL_SITE_URL}"
 export INGESTION_API_URL="$INGESTION_API_URL_LOCAL"
-export MODEL_SERVICE_URL="$MODEL_SERVICE_URL_LOCAL"
 
 clear_port "$PORT_FRONTEND"
 clear_port "$PORT_API"
 clear_port "$PORT_ADMIN_UI"
 clear_port "$PORT_ADMIN_API"
 clear_port "$PORT_INGESTION"
-clear_port "$PORT_MODEL"
 
 echo ""
-echo -e "${CYAN}🧠 Starting model service...${NC}"
-DYLD_LIBRARY_PATH="/opt/homebrew/lib:${DYLD_LIBRARY_PATH:-}" \
-  uv run python -m uvicorn apps.model_service.main:app --reload --host 0.0.0.0 --port "$PORT_MODEL" 2>&1 | prefix_logs "MODEL" "$CYAN" &
-MODEL_PID=$!
-sleep 3
-
-if ! kill -0 $MODEL_PID 2>/dev/null; then
-    echo -e "${RED}❌ Model service failed to start${NC}"
-    exit 1
-fi
-
 echo -e "${GREEN}📥 Starting ingestion API...${NC}"
 uv run python -m uvicorn apps.ingestion.main:app --reload --host 0.0.0.0 --port "$PORT_INGESTION" 2>&1 | prefix_logs "INGEST" "$GREEN" &
 INGESTION_PID=$!
@@ -133,7 +118,6 @@ sleep 2
 
 if ! kill -0 $INGESTION_PID 2>/dev/null; then
     echo -e "${RED}❌ Ingestion API failed to start${NC}"
-    kill $MODEL_PID 2>/dev/null || true
     exit 1
 fi
 
@@ -144,7 +128,7 @@ sleep 2
 
 if ! kill -0 $API_PID 2>/dev/null; then
     echo -e "${RED}❌ API backend failed to start${NC}"
-    kill $MODEL_PID $INGESTION_PID 2>/dev/null || true
+    kill $INGESTION_PID 2>/dev/null || true
     exit 1
 fi
 
@@ -155,7 +139,7 @@ sleep 2
 
 if ! kill -0 $ADMIN_API_PID 2>/dev/null; then
     echo -e "${RED}❌ Admin analytics API failed to start${NC}"
-    kill $MODEL_PID $INGESTION_PID $API_PID 2>/dev/null || true
+    kill $INGESTION_PID $API_PID 2>/dev/null || true
     exit 1
 fi
 
@@ -171,7 +155,7 @@ sleep 2
 
 if ! kill -0 $SPA_PID 2>/dev/null; then
     echo -e "${RED}❌ Frontend dev server failed to start${NC}"
-    kill $MODEL_PID $INGESTION_PID $API_PID 2>/dev/null || true
+    kill $INGESTION_PID $API_PID 2>/dev/null || true
     exit 1
 fi
 
@@ -187,15 +171,15 @@ sleep 2
 
 if ! kill -0 $ADMIN_SPA_PID 2>/dev/null; then
     echo -e "${RED}❌ Admin analytics dev server failed to start${NC}"
-    kill $MODEL_PID $INGESTION_PID $API_PID $ADMIN_API_PID $SPA_PID 2>/dev/null || true
+    kill $INGESTION_PID $API_PID $ADMIN_API_PID $SPA_PID 2>/dev/null || true
     exit 1
 fi
 
 cleanup() {
     echo ""
     echo -e "${YELLOW}🛑 Stopping services...${NC}"
-    kill $SPA_PID $ADMIN_SPA_PID $API_PID $ADMIN_API_PID $INGESTION_PID $MODEL_PID 2>/dev/null || true
-    wait $SPA_PID $ADMIN_SPA_PID $API_PID $ADMIN_API_PID $INGESTION_PID $MODEL_PID 2>/dev/null || true
+    kill $SPA_PID $ADMIN_SPA_PID $API_PID $ADMIN_API_PID $INGESTION_PID 2>/dev/null || true
+    wait $SPA_PID $ADMIN_SPA_PID $API_PID $ADMIN_API_PID $INGESTION_PID 2>/dev/null || true
     echo -e "${GREEN}✅ Services stopped${NC}"
     exit
 }
@@ -211,7 +195,6 @@ echo -e "  🔌 API:       ${YELLOW}http://localhost:${PORT_API}${NC}"
 echo -e "  📊 Admin API: ${CYAN}http://localhost:${PORT_ADMIN_API}${NC}"
 echo -e "  📡 Analytics: ${CYAN}sync via admin dashboard${NC}"
 echo -e "  📥 Ingestion: ${GREEN}http://localhost:${PORT_INGESTION}${NC}"
-echo -e "  🧠 Model:     ${CYAN}http://localhost:${PORT_MODEL}${NC}"
 echo ""
 echo "  Press Ctrl+C to stop all services"
 echo "════════════════════════════════════════════════════════"

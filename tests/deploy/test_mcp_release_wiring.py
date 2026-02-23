@@ -1,30 +1,33 @@
-"""Guardrails for MCP infra/release wiring."""
+"""Guardrails for consolidated frontend+ingestion+MCP release wiring."""
 
 from pathlib import Path
 
 
-def test_cloudbuild_includes_mcp_build_step() -> None:
+def test_cloudbuild_uses_unified_frontend_matrix() -> None:
     cloudbuild = Path("infra/deploy/cloudbuild.yaml").read_text()
 
-    assert "build-mcp" in cloudbuild
-    assert "mcp-service:${_IMAGE_TAG}" in cloudbuild
-    assert "Dockerfile.mcp" in cloudbuild
+    assert "build-frontend" in cloudbuild
+    assert "build-mcp" not in cloudbuild
+    assert "build-ingestion" not in cloudbuild
+    assert "Dockerfile.frontend" in cloudbuild
 
 
-def test_release_core_routes_mcp_through_preflight_and_deploy() -> None:
+def test_release_core_maps_legacy_service_flags_to_frontend() -> None:
     release_core = Path("infra/scripts/lib/release-core.sh").read_text()
 
-    assert "do_mcp" in release_core
-    assert "--mcp-service" in release_core
-    assert "MCP_SERVICE" in release_core
+    assert "ingestion/mcp are consolidated into frontend runtime" in release_core
+    assert "if want_service frontend || want_service ingestion || want_service mcp" in release_core
+    assert "do_frontend=1" in release_core
 
 
-def test_changed_service_detection_emits_mcp() -> None:
+def test_changed_service_detection_maps_ingestion_and_mcp_to_frontend() -> None:
     detector = Path("infra/scripts/detect_changed_services.sh").read_text()
 
+    assert "Dockerfile.ingestion" in detector
     assert "Dockerfile.mcp" in detector
-    assert "do_mcp" in detector
-    assert "out+=(mcp)" in detector
+    assert "out+=(frontend)" in detector
+    assert "out+=(ingestion)" not in detector
+    assert "out+=(mcp)" not in detector
 
 
 def test_mcp_requirements_include_frontend_sanitizer_dependencies() -> None:
@@ -35,19 +38,16 @@ def test_mcp_requirements_include_frontend_sanitizer_dependencies() -> None:
     assert "google-cloud-pubsub" in requirements
 
 
-def test_mcp_release_defaults_keep_warm_instance_outside_staging() -> None:
-    config = Path("infra/deploy/scripts/config.sh").read_text()
-    release_core = Path("infra/scripts/lib/release-core.sh").read_text()
+def test_frontend_deploy_sets_unified_runtime_flags_and_secrets() -> None:
+    frontend_deploy = Path("infra/deploy/scripts/frontend.sh").read_text()
 
-    assert 'if [ -z "${MCP_MIN_INSTANCES:-}" ]; then' in config
-    assert 'if [ "${DEPLOY_ENVIRONMENT:-}" = "staging" ]; then' in config
-    assert 'export MCP_MIN_INSTANCES="1"' in config
-
-    assert "MCP_MIN_INSTANCE_COUNT" in release_core
-    assert 'export MCP_MIN_INSTANCES="${MCP_MIN_INSTANCES:-${MCP_MIN_INSTANCE_COUNT}}"' in release_core
+    assert "UNIFIED_PUBLIC_RUNTIME=true" in frontend_deploy
+    assert "OPENROUTER_API_KEY" in frontend_deploy
+    assert "SUPABASE_STORAGE_BUCKET=${SUPABASE_STORAGE_BUCKET}" in frontend_deploy
 
 
-def test_frontend_image_includes_mcp_package_for_token_routes() -> None:
+def test_frontend_image_includes_ingestion_and_mcp_packages() -> None:
     dockerfile = Path("infra/deploy/dockerfiles/Dockerfile.frontend").read_text()
 
+    assert "COPY apps/ingestion/ ./apps/ingestion/" in dockerfile
     assert "COPY apps/mcp/ ./apps/mcp/" in dockerfile

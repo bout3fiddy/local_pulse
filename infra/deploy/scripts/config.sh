@@ -28,10 +28,10 @@ export DOCKER_DEPLOY_LABEL="${DOCKER_DEPLOY_LABEL:-localpulse.deploy=true}"
 # =============================================================================
 export FRONTEND_SERVICE="${FRONTEND_SERVICE:-frontend}"
 export ADMIN_ANALYTICS_SERVICE="${ADMIN_ANALYTICS_SERVICE:-admin-analytics}"
-export INGESTION_SERVICE="${INGESTION_SERVICE:-ingestion-api}"
 export ENRICHMENT_SERVICE="${ENRICHMENT_SERVICE:-enrichment-worker}"
-export MODEL_SERVICE="${MODEL_SERVICE:-model-service}"
-export MCP_SERVICE="${MCP_SERVICE:-mcp-service}"
+# Compatibility aliases: ingestion/mcp now run on frontend service.
+export INGESTION_SERVICE="${INGESTION_SERVICE:-${FRONTEND_SERVICE}}"
+export MCP_SERVICE="${MCP_SERVICE:-${FRONTEND_SERVICE}}"
 
 # =============================================================================
 # Docker Image Repositories
@@ -43,10 +43,9 @@ export MCP_SERVICE="${MCP_SERVICE:-mcp-service}"
 # canonical (unprefixed) repos.
 export FRONTEND_IMAGE_REPO="${FRONTEND_IMAGE_REPO:-frontend}"
 export ADMIN_ANALYTICS_IMAGE_REPO="${ADMIN_ANALYTICS_IMAGE_REPO:-admin-analytics}"
-export INGESTION_IMAGE_REPO="${INGESTION_IMAGE_REPO:-ingestion-api}"
 export ENRICHMENT_IMAGE_REPO="${ENRICHMENT_IMAGE_REPO:-enrichment-worker}"
-export MODEL_IMAGE_REPO="${MODEL_IMAGE_REPO:-model-service}"
-export MCP_IMAGE_REPO="${MCP_IMAGE_REPO:-mcp-service}"
+export INGESTION_IMAGE_REPO="${INGESTION_IMAGE_REPO:-${FRONTEND_IMAGE_REPO}}"
+export MCP_IMAGE_REPO="${MCP_IMAGE_REPO:-${FRONTEND_IMAGE_REPO}}"
 
 # =============================================================================
 # Storage
@@ -64,10 +63,9 @@ export PUBSUB_AUDIENCE="${PUBSUB_AUDIENCE:-}"
 # =============================================================================
 export FRONTEND_SA="${FRONTEND_SA:-frontend-sa@${PROJECT_ID}.iam.gserviceaccount.com}"
 export ADMIN_ANALYTICS_SA="${ADMIN_ANALYTICS_SA:-admin-analytics-sa@${PROJECT_ID}.iam.gserviceaccount.com}"
-export INGESTION_SA="${INGESTION_SA:-ingestion-sa@${PROJECT_ID}.iam.gserviceaccount.com}"
 export ENRICHMENT_SA="${ENRICHMENT_SA:-enrichment-sa@${PROJECT_ID}.iam.gserviceaccount.com}"
-export MODEL_SA="${MODEL_SA:-model-service-sa@${PROJECT_ID}.iam.gserviceaccount.com}"
-export MCP_SA="${MCP_SA:-mcp-service-sa@${PROJECT_ID}.iam.gserviceaccount.com}"
+export INGESTION_SA="${INGESTION_SA:-${FRONTEND_SA}}"
+export MCP_SA="${MCP_SA:-${FRONTEND_SA}}"
 export STRICT_SERVICE_ACCOUNTS="${STRICT_SERVICE_ACCOUNTS:-1}"
 
 # Default compute SA (legacy fallback only when STRICT_SERVICE_ACCOUNTS=0)
@@ -83,15 +81,6 @@ if [ -z "${DEFAULT_COMPUTE_SA:-}" ]; then
     fi
 fi
 
-# =============================================================================
-# Model Service Configuration
-# =============================================================================
-export SSCD_THRESHOLD="${SSCD_THRESHOLD:-0.90}"
-export TOP_N_SIMILAR="${TOP_N_SIMILAR:-5}"
-export MODEL_NAME="${MODEL_NAME:-mobilenet_v3_large}"
-export EMBEDDING_DIM="${EMBEDDING_DIM:-960}"
-
-# =============================================================================
 # Site Configuration
 # =============================================================================
 export SITE_URL="${SITE_URL:-https://localpulse.nl}"
@@ -132,39 +121,17 @@ fi
 export FRONTEND_MAX_INSTANCES="${FRONTEND_MAX_INSTANCES:-10}"
 export FRONTEND_CONCURRENCY="${FRONTEND_CONCURRENCY:-80}"
 
-export INGESTION_MIN_INSTANCES="${INGESTION_MIN_INSTANCES:-0}"
-export INGESTION_MAX_INSTANCES="${INGESTION_MAX_INSTANCES:-10}"
-export INGESTION_CONCURRENCY="${INGESTION_CONCURRENCY:-80}"
-
 export ENRICHMENT_MIN_INSTANCES="${ENRICHMENT_MIN_INSTANCES:-0}"
 export ENRICHMENT_MAX_INSTANCES="${ENRICHMENT_MAX_INSTANCES:-1}"
 export ENRICHMENT_CONCURRENCY="${ENRICHMENT_CONCURRENCY:-1}"
-
-export MODEL_MIN_INSTANCES="${MODEL_MIN_INSTANCES:-0}"
-export MODEL_MAX_INSTANCES="${MODEL_MAX_INSTANCES:-5}"
-export MODEL_CONCURRENCY="${MODEL_CONCURRENCY:-80}"
-
-if [ -z "${MCP_MIN_INSTANCES:-}" ]; then
-    if [ "${DEPLOY_ENVIRONMENT:-}" = "staging" ]; then
-        export MCP_MIN_INSTANCES="0"
-    else
-        export MCP_MIN_INSTANCES="1"
-    fi
-fi
-export MCP_MAX_INSTANCES="${MCP_MAX_INSTANCES:-10}"
-export MCP_CONCURRENCY="${MCP_CONCURRENCY:-80}"
 
 export ADMIN_MIN_INSTANCES="${ADMIN_MIN_INSTANCES:-0}"
 export ADMIN_MAX_INSTANCES="${ADMIN_MAX_INSTANCES:-5}"
 export ADMIN_CONCURRENCY="${ADMIN_CONCURRENCY:-50}"
 
 export FRONTEND_CPU_THROTTLING="${FRONTEND_CPU_THROTTLING:-1}"
-export INGESTION_CPU_THROTTLING="${INGESTION_CPU_THROTTLING:-1}"
 export ENRICHMENT_CPU_THROTTLING="${ENRICHMENT_CPU_THROTTLING:-1}"
-export MODEL_CPU_THROTTLING="${MODEL_CPU_THROTTLING:-1}"
-export MCP_CPU_THROTTLING="${MCP_CPU_THROTTLING:-1}"
 export ADMIN_CPU_THROTTLING="${ADMIN_CPU_THROTTLING:-1}"
-export MCP_CPU_BOOST="${MCP_CPU_BOOST:-1}"
 
 # =============================================================================
 # Secret versioning

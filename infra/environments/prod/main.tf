@@ -35,10 +35,6 @@ module "local_pulse" {
   enrichment_topic_name          = var.enrichment_topic_name
   enrichment_subscription_name   = var.enrichment_subscription_name
   pubsub_audience                = var.pubsub_audience
-  sscd_threshold                 = var.sscd_threshold
-  top_n_similar                  = var.top_n_similar
-  model_name                     = var.model_name
-  embedding_dim                  = var.embedding_dim
   admin_timezone                 = var.admin_timezone
   admin_analytics_env_vars       = var.admin_analytics_env_vars
 

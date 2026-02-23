@@ -47,12 +47,10 @@ infra/
 
 - Public services:
   - frontend
-  - ingestion-api
-  - mcp-service
+    - includes frontend routes + ingestion API + MCP transport
   - admin-analytics (optional, controlled by `enable_admin_analytics`)
 - Internal-only services:
   - enrichment-worker
-  - model-service
 - Messaging:
   - topic `poster-enrichment` (+ env-specific names if overridden)
   - push subscription to `enrichment-worker` `/pubsub-push`
@@ -61,6 +59,6 @@ infra/
 
 - HTTPS LB maps:
   - default traffic -> frontend
-  - `/ingestion/*` -> ingestion-api
+  - `/ingestion/*` and `/mcp*` -> frontend (unified public runtime)
 - Admin domain mapping is separate (Cloud Run domain mapping).
-- MCP domain mapping is optional and separate (Cloud Run domain mapping).
+- MCP domain mapping is optional and separate (Cloud Run domain mapping to frontend).

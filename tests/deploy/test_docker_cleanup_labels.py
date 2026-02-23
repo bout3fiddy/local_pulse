@@ -2,14 +2,16 @@
 
 from pathlib import Path
 
-DEPLOY_SCRIPTS = [
+BUILD_SCRIPTS = [
     "infra/deploy/scripts/base.sh",
     "infra/deploy/scripts/frontend.sh",
-    "infra/deploy/scripts/ingestion.sh",
     "infra/deploy/scripts/enrichment.sh",
-    "infra/deploy/scripts/model_service.sh",
-    "infra/deploy/scripts/mcp.sh",
     "infra/deploy/scripts/admin_analytics.sh",
+]
+
+WRAPPER_SCRIPTS = [
+    "infra/deploy/scripts/ingestion.sh",
+    "infra/deploy/scripts/mcp.sh",
 ]
 
 
@@ -21,6 +23,12 @@ def test_cleanup_prunes_only_labeled_images() -> None:
 
 
 def test_deploy_builds_apply_deploy_label() -> None:
-    for script in DEPLOY_SCRIPTS:
+    for script in BUILD_SCRIPTS:
         text = Path(script).read_text()
         assert '--label "${DOCKER_DEPLOY_LABEL}"' in text
+
+
+def test_consolidated_wrapper_scripts_delegate_to_frontend() -> None:
+    for script in WRAPPER_SCRIPTS:
+        text = Path(script).read_text()
+        assert 'exec "${SCRIPT_DIR}/frontend.sh"' in text

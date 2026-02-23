@@ -71,7 +71,7 @@ def get_gcp_identity_token(audience: str) -> str | None:
     Used for authenticated calls between Cloud Run services.
     Returns None in local development (services are unauthenticated locally).
 
-    @param audience: Target service URL (e.g., model service URL)
+    @param audience: Target service URL for token audience validation.
     @return: Identity token or None if not in Cloud Run
     """
     if os.getenv("K_SERVICE") is None:

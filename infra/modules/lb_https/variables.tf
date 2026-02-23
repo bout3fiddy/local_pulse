@@ -23,16 +23,6 @@ variable "frontend_service_name" {
   type        = string
 }
 
-variable "ingestion_service_name" {
-  description = "Cloud Run ingestion service name."
-  type        = string
-}
-
-variable "mcp_service_name" {
-  description = "Cloud Run MCP service name."
-  type        = string
-}
-
 variable "ingestion_path_pattern" {
   description = "Path pattern routed to ingestion backend."
   type        = string

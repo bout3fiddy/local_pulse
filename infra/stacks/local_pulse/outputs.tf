@@ -2,10 +2,7 @@ output "service_names" {
   description = "Cloud Run service names keyed by logical service."
   value = {
     frontend   = module.frontend.name
-    ingestion  = module.ingestion_api.name
     enrichment = module.enrichment_worker.name
-    model      = module.model_service.name
-    mcp        = module.mcp_service.name
     admin      = var.enable_admin_analytics ? module.admin_analytics[0].name : null
   }
 }
@@ -14,10 +11,7 @@ output "service_urls" {
   description = "Cloud Run service URLs keyed by logical service."
   value = {
     frontend   = module.frontend.url
-    ingestion  = module.ingestion_api.url
     enrichment = module.enrichment_worker.url
-    model      = module.model_service.url
-    mcp        = module.mcp_service.url
     admin      = var.enable_admin_analytics ? module.admin_analytics[0].url : null
   }
 }

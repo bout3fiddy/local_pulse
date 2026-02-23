@@ -6,7 +6,7 @@ usage() {
 Usage: ./infra/scripts/detect_changed_services.sh [--base-ref <ref>]
 
 Outputs a comma-separated list of services to build/deploy:
-  base,frontend,ingestion,enrichment,model,mcp,admin
+  base,frontend,enrichment,admin
 
 Heuristics are conservative: shared/pipeline changes typically trigger multiple services.
 EOF
@@ -57,10 +57,7 @@ fi
 
 do_base=0
 do_frontend=0
-do_ingestion=0
 do_enrichment=0
-do_model=0
-do_mcp=0
 do_admin=0
 
 while IFS= read -r f; do
@@ -73,26 +70,21 @@ while IFS= read -r f; do
   esac
 
   case "${f}" in
-    infra/deploy/dockerfiles/Dockerfile.model_service|infra/deploy/scripts/model_service.sh|apps/model_service/*|apps/model_service/**|apps/shared/*|apps/shared/**)
-      do_model=1
+    infra/deploy/dockerfiles/Dockerfile.frontend|infra/deploy/dockerfiles/Dockerfile.ingestion|infra/deploy/dockerfiles/Dockerfile.mcp|infra/deploy/scripts/frontend.sh|infra/deploy/scripts/ingestion.sh|infra/deploy/scripts/mcp.sh|apps/frontend/*|apps/frontend/**|apps/ingestion/*|apps/ingestion/**|apps/mcp/*|apps/mcp/**)
+      do_frontend=1
       ;;
   esac
 
   case "${f}" in
-    infra/deploy/dockerfiles/Dockerfile.ingestion|infra/deploy/scripts/ingestion.sh|apps/ingestion/*|apps/ingestion/**|apps/shared/*|apps/shared/**|apps/pipeline/*|apps/pipeline/**|apps/integrations/*|apps/integrations/**)
-      do_ingestion=1
-      ;;
-  esac
-
-  case "${f}" in
-    infra/deploy/dockerfiles/Dockerfile.enrichment|infra/deploy/scripts/enrichment.sh|apps/enrichment/*|apps/enrichment/**|apps/shared/*|apps/shared/**|apps/pipeline/*|apps/pipeline/**|apps/integrations/*|apps/integrations/**)
+    infra/deploy/dockerfiles/Dockerfile.enrichment|infra/deploy/scripts/enrichment.sh|apps/enrichment/*|apps/enrichment/**)
       do_enrichment=1
       ;;
   esac
 
   case "${f}" in
-    infra/deploy/dockerfiles/Dockerfile.frontend|infra/deploy/scripts/frontend.sh|apps/frontend/*|apps/frontend/**|apps/shared/*|apps/shared/**|apps/pipeline/*|apps/pipeline/**|apps/integrations/*|apps/integrations/**)
+    apps/shared/*|apps/shared/**|apps/pipeline/*|apps/pipeline/**|apps/integrations/*|apps/integrations/**)
       do_frontend=1
+      do_enrichment=1
       ;;
   esac
 
@@ -101,21 +93,12 @@ while IFS= read -r f; do
       do_admin=1
       ;;
   esac
-
-  case "${f}" in
-    infra/deploy/dockerfiles/Dockerfile.mcp|infra/deploy/scripts/mcp.sh|apps/mcp/*|apps/mcp/**|apps/shared/*|apps/shared/**|apps/frontend/*|apps/frontend/**|apps/ingestion/*|apps/ingestion/**)
-      do_mcp=1
-      ;;
-  esac
 done <<<"${changed_files}"
 
 out=()
 if [ "${do_base}" = "1" ]; then out+=(base); fi
 if [ "${do_frontend}" = "1" ]; then out+=(frontend); fi
-if [ "${do_ingestion}" = "1" ]; then out+=(ingestion); fi
 if [ "${do_enrichment}" = "1" ]; then out+=(enrichment); fi
-if [ "${do_model}" = "1" ]; then out+=(model); fi
-if [ "${do_mcp}" = "1" ]; then out+=(mcp); fi
 if [ "${do_admin}" = "1" ]; then out+=(admin); fi
 
 if [ ${#out[@]} -eq 0 ]; then

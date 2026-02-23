@@ -78,10 +78,7 @@ mkdir -p "$OUTPUT_DIR"
 
 declare -a SERVICES=(
   "frontend"
-  "ingestion-api"
   "enrichment-worker"
-  "model-service"
-  "mcp-service"
   "admin-analytics"
 )
 
@@ -100,10 +97,7 @@ admin_env_vars="{}"
 logical_key_for_service() {
   case "$1" in
     frontend) echo "frontend" ;;
-    ingestion-api) echo "ingestion" ;;
     enrichment-worker) echo "enrichment" ;;
-    model-service) echo "model" ;;
-    mcp-service) echo "mcp" ;;
     admin-analytics) echo "admin" ;;
     *)
       echo ""
@@ -191,7 +185,7 @@ for base_service in "${SERVICES[@]}"; do
 done
 
 site_url="$(jq -r '.services.frontend.plain_env.SITE_URL // ""' <<<"$runtime_json")"
-ingestion_topic="$(jq -r '.services.ingestion.plain_env.ENRICHMENT_TOPIC // ""' <<<"$runtime_json")"
+ingestion_topic="$(jq -r '.services.frontend.plain_env.ENRICHMENT_TOPIC // ""' <<<"$runtime_json")"
 pubsub_audience="$(jq -r '.services.enrichment.plain_env.PUBSUB_AUDIENCE // ""' <<<"$runtime_json")"
 discovered_service_account_prefix="$SERVICE_PREFIX"
 discovered_pubsub_push_service_account_id="pubsub-push-sa"

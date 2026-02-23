@@ -262,7 +262,6 @@ stream_supabase_logs
 monitor_supabase_db &
 SUPA_MONITOR_PID=$!
 
-export MODEL_SERVICE_URL="http://localhost:8082"
 export INGESTION_API_URL="http://localhost:8001"
 export MCP_API_URL="http://localhost:8004"
 export ALLOW_LOCAL_URLS="true"  # Allow localhost URLs for local Supabase storage
@@ -270,13 +269,13 @@ export ALLOW_LOCAL_URLS="true"  # Allow localhost URLs for local Supabase storag
 cleanup() {
     echo ""
     echo -e "${YELLOW}🛑 Stopping services...${NC}"
-    for pid in "$SPA_PID" "$ADMIN_SPA_PID" "$API_PID" "$MCP_PID" "$ADMIN_API_PID" "$INGESTION_PID" "$MODEL_PID" "$SUPA_MONITOR_PID"; do
+    for pid in "$SPA_PID" "$ADMIN_SPA_PID" "$API_PID" "$MCP_PID" "$ADMIN_API_PID" "$INGESTION_PID" "$SUPA_MONITOR_PID"; do
         if [ -n "${pid:-}" ]; then
             kill "$pid" 2>/dev/null || true
         fi
     done
     pkill -f "docker logs -f supabase_" 2>/dev/null || true
-    for pid in "$SPA_PID" "$ADMIN_SPA_PID" "$API_PID" "$MCP_PID" "$ADMIN_API_PID" "$INGESTION_PID" "$MODEL_PID"; do
+    for pid in "$SPA_PID" "$ADMIN_SPA_PID" "$API_PID" "$MCP_PID" "$ADMIN_API_PID" "$INGESTION_PID"; do
         if [ -n "${pid:-}" ]; then
             wait "$pid" 2>/dev/null || true
         fi
@@ -293,20 +292,8 @@ clear_port 8000
 clear_port 8002
 clear_port 8001
 clear_port 8004
-clear_port 8082
 
 echo ""
-echo -e "${CYAN}🧠 Starting model service...${NC}"
-# Add Homebrew lib path for zbar on Apple Silicon Macs
-DYLD_LIBRARY_PATH="/opt/homebrew/lib:${DYLD_LIBRARY_PATH:-}" uv run python -m uvicorn apps.model_service.main:app --reload --host 0.0.0.0 --port 8082 2>&1 | prefix_logs "MODEL" "$CYAN" &
-MODEL_PID=$!
-sleep 3
-
-if ! kill -0 $MODEL_PID 2>/dev/null; then
-    echo -e "${RED}❌ Model service failed to start${NC}"
-    exit 1
-fi
-
 echo -e "${GREEN}📥 Starting ingestion API...${NC}"
 uv run python -m uvicorn apps.ingestion.main:app --reload --host 0.0.0.0 --port 8001 2>&1 | prefix_logs "INGEST" "$GREEN" &
 INGESTION_PID=$!
@@ -314,7 +301,6 @@ sleep 2
 
 if ! kill -0 $INGESTION_PID 2>/dev/null; then
     echo -e "${RED}❌ Ingestion API failed to start${NC}"
-    kill $MODEL_PID 2>/dev/null || true
     exit 1
 fi
 
@@ -325,7 +311,7 @@ sleep 2
 
 if ! kill -0 $API_PID 2>/dev/null; then
     echo -e "${RED}❌ API backend failed to start${NC}"
-    kill $MODEL_PID $INGESTION_PID 2>/dev/null || true
+    kill $INGESTION_PID 2>/dev/null || true
     exit 1
 fi
 
@@ -336,7 +322,7 @@ sleep 2
 
 if ! kill -0 $MCP_PID 2>/dev/null; then
     echo -e "${RED}❌ MCP service failed to start${NC}"
-    kill $MODEL_PID $INGESTION_PID $API_PID 2>/dev/null || true
+    kill $INGESTION_PID $API_PID 2>/dev/null || true
     exit 1
 fi
 
@@ -347,7 +333,7 @@ sleep 2
 
 if ! kill -0 $ADMIN_API_PID 2>/dev/null; then
     echo -e "${RED}❌ Admin analytics API failed to start${NC}"
-    kill $MODEL_PID $INGESTION_PID $API_PID $MCP_PID 2>/dev/null || true
+    kill $INGESTION_PID $API_PID $MCP_PID 2>/dev/null || true
     exit 1
 fi
 
@@ -360,7 +346,7 @@ sleep 2
 
 if ! kill -0 $SPA_PID 2>/dev/null; then
     echo -e "${RED}❌ Frontend dev server failed to start${NC}"
-    kill $MODEL_PID $INGESTION_PID $API_PID $MCP_PID 2>/dev/null || true
+    kill $INGESTION_PID $API_PID $MCP_PID 2>/dev/null || true
     exit 1
 fi
 
@@ -373,7 +359,7 @@ sleep 2
 
 if ! kill -0 $ADMIN_SPA_PID 2>/dev/null; then
     echo -e "${RED}❌ Admin analytics dev server failed to start${NC}"
-    kill $MODEL_PID $INGESTION_PID $API_PID $MCP_PID $ADMIN_API_PID $SPA_PID 2>/dev/null || true
+    kill $INGESTION_PID $API_PID $MCP_PID $ADMIN_API_PID $SPA_PID 2>/dev/null || true
     exit 1
 fi
 
@@ -388,7 +374,6 @@ echo -e "  🧰 MCP:       ${YELLOW}http://localhost:8004/mcp${NC}"
 echo -e "  📊 Admin API: ${CYAN}http://localhost:8002${NC}"
 echo -e "  📡 Analytics: ${CYAN}sync via admin dashboard${NC}"
 echo -e "  📥 Ingestion: ${GREEN}http://localhost:8001${NC}"
-echo -e "  🧠 Model:     ${CYAN}http://localhost:8082${NC}"
 echo ""
 echo "  Press Ctrl+C to stop all services"
 echo "════════════════════════════════════════════════════════"

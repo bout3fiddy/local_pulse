@@ -18,7 +18,6 @@ def test_registry_contains_all_v1_tools(monkeypatch) -> None:
         "lp.events.get_summary",
         "lp.events.get_detail",
         "lp.ingest.get_directives",
-        "lp.ingest.generate_embedding",
         "lp.ingest.validate_vision_result",
         "lp.ingest.validate_apply_request",
         "lp.drafts.list",
@@ -42,7 +41,6 @@ def test_registry_marks_write_tools(monkeypatch) -> None:
     assert registry["lp.search.events"].requires_write is False
     assert registry["lp.links.open"].requires_write is False
     assert registry["lp.ingest.get_directives"].requires_write is False
-    assert registry["lp.ingest.generate_embedding"].requires_write is True
     assert registry["lp.ingest.validate_vision_result"].requires_write is True
     assert registry["lp.ingest.validate_apply_request"].requires_write is True
     assert registry["lp.drafts.list"].requires_write is True
@@ -50,3 +48,21 @@ def test_registry_marks_write_tools(monkeypatch) -> None:
     assert registry["lp.drafts.save"].requires_write is True
     assert registry["lp.ingest.apply_draft"].requires_write is True
     assert registry["lp.ingest.get_run_status"].requires_write is True
+
+
+def test_registry_uses_canonical_ingest_handlers(monkeypatch) -> None:
+    _seed_required_env(monkeypatch)
+    registry = build_tool_registry()
+    from apps.mcp.services import tool_handlers
+
+    assert registry["lp.ingest.get_directives"].handler is tool_handlers.ingest_get_directives_handler
+    assert (
+        registry["lp.ingest.validate_vision_result"].handler
+        is tool_handlers.ingest_validate_vision_result_handler
+    )
+    assert (
+        registry["lp.ingest.validate_apply_request"].handler
+        is tool_handlers.ingest_validate_apply_request_handler
+    )
+    assert registry["lp.ingest.apply_draft"].handler is tool_handlers.ingest_apply_draft_handler
+    assert registry["lp.ingest.get_run_status"].handler is tool_handlers.ingest_get_run_status_handler

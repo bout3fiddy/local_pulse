@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 
 
 @dataclass(frozen=True)
@@ -14,6 +15,10 @@ class IngestionMetadata:
     venue_place_id: str | None = None
     extra_context: str | None = None
     ticketing_url: str | None = None
+    event_title: str | None = None
+    event_datetime: datetime | None = None
+    venue_name: str | None = None
+    venue_city: str | None = None
     uploaded_by: str | None = None
 
 

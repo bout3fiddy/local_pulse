@@ -11,10 +11,9 @@ Usage: ./infra/deploy/scripts/preflight.sh [options]
 Options:
   --frontend        Check frontend secrets and service account
   --admin-analytics Check admin analytics secrets and service account
-  --ingestion       Check ingestion secrets and service account
+  --ingestion       Alias for --frontend (ingestion now runs in frontend runtime)
   --enrichment      Check enrichment secrets and service account
-  --model-service   Check model service secrets and service account
-  --mcp-service     Check MCP service secrets and service account
+  --mcp-service     Alias for --frontend (MCP now runs in frontend runtime)
   --all             Check all services (default)
   -h, --help        Show this help message
 EOF
@@ -40,19 +39,16 @@ while [ $# -gt 0 ]; do
             add_service "admin-analytics"
             ;;
         --ingestion)
-            add_service "ingestion"
+            add_service "frontend"
             ;;
         --enrichment)
             add_service "enrichment"
             ;;
-        --model-service)
-            add_service "model-service"
-            ;;
         --mcp-service)
-            add_service "mcp-service"
+            add_service "frontend"
             ;;
         --all)
-            selected_services=("frontend" "admin-analytics" "ingestion" "enrichment" "model-service" "mcp-service")
+            selected_services=("frontend" "admin-analytics" "enrichment")
             ;;
         -h|--help)
             usage
@@ -68,7 +64,7 @@ while [ $# -gt 0 ]; do
 done
 
 if [ ${#selected_services[@]} -eq 0 ]; then
-    selected_services=("frontend" "admin-analytics" "ingestion" "enrichment" "model-service" "mcp-service")
+    selected_services=("frontend" "admin-analytics" "enrichment")
 fi
 
 require_command() {
@@ -194,7 +190,7 @@ check_optional_secrets() {
 load_secrets_cache
 if has_service "frontend"; then
     check_secrets_for_service "frontend" \
-        SUPABASE_DATABASE_URL SUPABASE_URL SUPABASE_PUBLISHABLE_KEY SUPABASE_SECRET_KEY SENTRY_DSN
+        SUPABASE_DATABASE_URL SUPABASE_URL SUPABASE_PUBLISHABLE_KEY SUPABASE_SECRET_KEY OPENROUTER_API_KEY SENTRY_DSN
     check_optional_secrets "frontend" \
         INDEXNOW_KEY
 fi
@@ -204,11 +200,6 @@ if has_service "admin-analytics"; then
         SUPABASE_DATABASE_URL SUPABASE_URL SUPABASE_PUBLISHABLE_KEY SUPABASE_SECRET_KEY SENTRY_DSN
     check_optional_secrets "admin-analytics" \
         SENTRY_API_TOKEN GA4_ACCESS_TOKEN GCP_BILLING_ACCESS_TOKEN OPENROUTER_PROVISIONING_KEY
-fi
-
-if has_service "ingestion"; then
-    check_secrets_for_service "ingestion" \
-        SUPABASE_DATABASE_URL SUPABASE_URL SUPABASE_SECRET_KEY OPENROUTER_API_KEY MODEL_SERVICE_URL SENTRY_DSN
 fi
 
 if has_service "enrichment"; then
@@ -222,16 +213,6 @@ if has_service "enrichment"; then
     fi
 fi
 
-if has_service "model-service"; then
-    check_secrets_for_service "model-service" \
-        SUPABASE_DATABASE_URL SENTRY_DSN
-fi
-
-if has_service "mcp-service"; then
-    check_secrets_for_service "mcp-service" \
-        SUPABASE_DATABASE_URL SUPABASE_URL SUPABASE_SECRET_KEY MODEL_SERVICE_URL SENTRY_DSN
-fi
-
 # Service account checks (warn-only: deploy scripts can fall back)
 if has_service "frontend" && ! check_service_account_exists "$FRONTEND_SA"; then
     missing_service_accounts+=("$FRONTEND_SA")
@@ -239,17 +220,8 @@ fi
 if has_service "admin-analytics" && ! check_service_account_exists "$ADMIN_ANALYTICS_SA"; then
     missing_service_accounts+=("$ADMIN_ANALYTICS_SA")
 fi
-if has_service "ingestion" && ! check_service_account_exists "$INGESTION_SA"; then
-    missing_service_accounts+=("$INGESTION_SA")
-fi
 if has_service "enrichment" && ! check_service_account_exists "$ENRICHMENT_SA"; then
     missing_service_accounts+=("$ENRICHMENT_SA")
-fi
-if has_service "model-service" && ! check_service_account_exists "$MODEL_SA"; then
-    missing_service_accounts+=("$MODEL_SA")
-fi
-if has_service "mcp-service" && ! check_service_account_exists "$MCP_SA"; then
-    missing_service_accounts+=("$MCP_SA")
 fi
 
 print_header "Preflight Results"

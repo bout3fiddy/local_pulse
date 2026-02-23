@@ -6,18 +6,19 @@ import asyncio
 import hashlib
 import logging
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 import asyncpg
 
 from apps.ingestion.core.cost_formatter import CostSummaryFormatter
-from apps.ingestion.core.duplicate_checker import DuplicateChecker, DuplicateMatch
-from apps.ingestion.core.embedding_service import EmbeddingService, EmbeddingServiceConfig
+from apps.ingestion.core.duplicate_checker import DuplicateMatch
 from apps.ingestion.core.enrichment_trigger import EnrichmentTrigger
 from apps.ingestion.core.poster_repository import PosterRepository
 from apps.ingestion.core.storage import StorageBackendProtocol, get_storage_backend
 from apps.ingestion.core.storage_writer import StorageWriter
+from apps.ingestion.core.structured_dedupe_service import StructuredDedupeService
 from apps.ingestion.core.types import IngestionMetadata, ProcessingResult
 from apps.shared.settings import settings
 
@@ -33,8 +34,7 @@ class CombinedProcessor:
         config: Any,
         storage_backend: StorageBackendProtocol | None = None,
         cost_formatter: CostSummaryFormatter | None = None,
-        embedding_service: EmbeddingService | None = None,
-        duplicate_checker: DuplicateChecker | None = None,
+        structured_dedupe_service: StructuredDedupeService | None = None,
         storage_writer: StorageWriter | None = None,
         poster_repository: PosterRepository | None = None,
         enrichment_trigger: EnrichmentTrigger | None = None,
@@ -51,17 +51,9 @@ class CombinedProcessor:
         self.storage_backend = backend
         self.storage_writer = storage_writer or StorageWriter(backend)
         self.poster_repository = poster_repository or PosterRepository(db_pool, backend)
-
-        self.model_service_url = settings.model_service_url
-        self.embedding_service = embedding_service or EmbeddingService(
-            EmbeddingServiceConfig(
-                base_url=self.model_service_url,
-                timeout_seconds=settings.model_service_timeout_seconds,
-                min_similarity=settings.sscd_threshold,
-                top_n=settings.top_n_similar,
-            )
+        self.structured_dedupe_service = structured_dedupe_service or StructuredDedupeService(
+            db_pool=db_pool
         )
-        self.duplicate_checker = duplicate_checker or DuplicateChecker()
         self.enrichment_trigger = enrichment_trigger or EnrichmentTrigger(
             db_pool=db_pool,
             cost_formatter=cost_formatter or CostSummaryFormatter(),
@@ -75,8 +67,7 @@ class CombinedProcessor:
         }
 
         logger.info("Stage 1 processor initialized")
-        logger.info("   Model Service: %s", self.model_service_url or "NOT CONFIGURED")
-        logger.info("   Similarity threshold: %s", config.similarity_threshold)
+        logger.info("   Structured dedupe threshold: %s", settings.dedup_strong_match_threshold)
 
     async def process_image(
         self,
@@ -97,17 +88,10 @@ class CombinedProcessor:
 
         try:
             content_bytes = image_bytes or await self._read_image_bytes(image_path)
-            model_result = await self.embedding_service.fetch_embedding(
-                image_path,
-                image_bytes=content_bytes,
-            )
-            if model_result is None:
-                return self._failure_result("Model service unavailable", start_time)
 
-            if published:
-                duplicate = self._resolve_duplicate(model_result.similar_posters)
-                if duplicate:
-                    return await self._handle_duplicate(duplicate, start_time)
+            duplicate = await self.structured_dedupe_service.find_best_match(ingestion_metadata)
+            if duplicate:
+                return await self._handle_duplicate(duplicate, start_time)
 
             content_hash = self._hash_content(content_bytes)
             stored_path = await self.storage_writer.store(image_path, content_hash)
@@ -115,31 +99,20 @@ class CombinedProcessor:
 
             insert_result = await self.poster_repository.insert_poster(
                 stored_path=stored_path,
-                embedding=model_result.embedding,
+                content_hash=content_hash,
                 qr_url=qr_url,
                 metadata=ingestion_metadata,
                 processing_time=time.time() - start_time,
                 vision_model=self.config.vision_model,
-                embedding_model=settings.model_name,
                 published=published,
             )
 
             poster_id = insert_result.poster_id
             if insert_result.should_skip_enrichment:
-                if published:
-                    return await self._handle_hash_duplicate(
-                        poster_id,
-                        insert_result.status,
-                        start_time,
-                    )
-                poster_url = await self.poster_repository.get_public_url(poster_id)
-                return ProcessingResult(
-                    accepted=True,
-                    poster_id=poster_id,
-                    poster_url=poster_url,
-                    is_duplicate=False,
-                    processing_time=time.time() - start_time,
-                    message="Poster already processed; draft ingestion reused existing poster",
+                return await self._handle_hash_duplicate(
+                    poster_id,
+                    insert_result.status,
+                    start_time,
                 )
 
             self.stats["accepted"] += 1
@@ -174,20 +147,35 @@ class CombinedProcessor:
             venue_place_id=metadata.get("venue_place_id"),
             extra_context=metadata.get("extra_context"),
             ticketing_url=metadata.get("ticketing_url"),
+            event_title=metadata.get("event_title"),
+            event_datetime=self._parse_event_datetime(metadata.get("event_datetime")),
+            venue_name=metadata.get("venue_name"),
+            venue_city=metadata.get("venue_city"),
             uploaded_by=metadata.get("uploaded_by"),
         )
+
+    def _parse_event_datetime(self, value: Any) -> datetime | None:
+        if isinstance(value, datetime):
+            if value.tzinfo is None:
+                return value.replace(tzinfo=timezone.utc)
+            return value
+        if isinstance(value, str) and value.strip():
+            normalized = value.strip().replace("Z", "+00:00")
+            try:
+                parsed = datetime.fromisoformat(normalized)
+            except ValueError:
+                logger.warning("Invalid event_datetime supplied for dedupe hint: %s", value)
+                return None
+            if parsed.tzinfo is None:
+                return parsed.replace(tzinfo=timezone.utc)
+            return parsed
+        return None
 
     def _validate_image_path(self, image_path: str) -> bool:
         return Path(image_path).exists()
 
     def _hash_content(self, content_bytes: bytes) -> str:
         return hashlib.sha256(content_bytes).hexdigest()
-
-    def _resolve_duplicate(self, similar_posters: list[dict[str, Any]]) -> DuplicateMatch | None:
-        return self.duplicate_checker.find_best_match(
-            similar_posters,
-            min_similarity=float(self.config.similarity_threshold),
-        )
 
     async def _handle_duplicate(
         self,
@@ -208,7 +196,7 @@ class CombinedProcessor:
             duplicate_similarity=duplicate.similarity,
             existing_event_url=existing_event_url,
             processing_time=time.time() - start_time,
-            message=f"Duplicate detected (similarity: {duplicate.similarity:.1%})",
+            message=f"Duplicate detected (score: {duplicate.similarity:.1%})",
         )
 
     async def _handle_hash_duplicate(

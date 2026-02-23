@@ -2,22 +2,20 @@
 
 from __future__ import annotations
 
-from hashlib import md5
 from typing import Any
 from uuid import UUID
 
 from fastapi import HTTPException, UploadFile
 
 from apps.frontend.services.seo_url_service import to_absolute_url
-from apps.ingestion.core.embedding_service import EmbeddingService, EmbeddingServiceConfig
-from apps.mcp.protocol.errors import MCPError, invalid_params
+from apps.mcp.protocol.errors import MCPError
 from apps.mcp.services.tool_handlers import (
     RUN_STATUS_DUPLICATE,
     RUN_STATUS_FAILED,
     RUN_STATUS_PROCESSING,
     _build_apply_fix_suggestions,
+    _build_dedupe_venue_city_hint,
     _build_directives_warnings,
-    _build_embedding_patch_payload,
     _build_ingest_response,
     _build_ingestion_upload_inputs,
     _build_prepare_media_specs,
@@ -30,9 +28,9 @@ from apps.mcp.services.tool_handlers import (
     _compute_draft_publishability,
     _create_ingest_run,
     _dedupe_strings,
-    _download_draft_media_bytes,
     _event_url_for_poster,
     _extract_research_urls,
+    _extract_stage0_dedupe_hints,
     _fetch_draft_for_owner,
     _fetch_draft_media_rows,
     _fetch_ingest_run_by_idempotency,
@@ -42,7 +40,6 @@ from apps.mcp.services.tool_handlers import (
     _raise_mapped_ingest_schema_error,
     _require_pool,
     _require_principal,
-    _resolve_embedding_source_path,
     _save_draft_processing_state,
     _serialize_draft_row,
     _serialize_ingest_run_row,
@@ -55,13 +52,11 @@ from apps.mcp.services.url_builder import build_draft_editor_url
 from apps.mcp.tools.registry import ToolContext
 from apps.mcp.tools.schemas import (
     IngestApplyDraftArgs,
-    IngestGenerateEmbeddingArgs,
     IngestGetDirectivesArgs,
     IngestGetRunStatusArgs,
     IngestValidateApplyRequestArgs,
     IngestValidateVisionResultArgs,
 )
-from apps.shared.settings import settings
 
 
 async def ingest_get_directives_handler(
@@ -76,82 +71,6 @@ async def ingest_get_directives_handler(
         "website_url": to_absolute_url("/"),
     }
     return payload
-
-
-async def ingest_generate_embedding_handler(
-    args: IngestGenerateEmbeddingArgs,
-    context: ToolContext,
-) -> dict[str, Any]:
-    """Generate MobileNetV3 embeddings from caller-owned draft media."""
-
-    principal = _require_principal(context)
-    draft_id = _parse_uuid(args.draft_id, "draft_id")
-    draft_row = await _fetch_draft_for_owner(
-        draft_id=draft_id,
-        user_email=principal.user_email,
-    )
-    if draft_row is None:
-        raise MCPError(code=-32004, message="Draft not found", http_status=404)
-
-    media_rows = await _fetch_draft_media_rows(
-        draft_id=draft_id,
-        user_email=principal.user_email,
-    )
-    source_path = _resolve_embedding_source_path(
-        media_rows=media_rows,
-        draft_row=draft_row,
-    )
-    if not source_path:
-        raise invalid_params("Draft has no image media available for embedding generation")
-
-    try:
-        media_bytes = await _download_draft_media_bytes(source_path)
-    except Exception as exc:
-        raise MCPError(
-            code=-32603,
-            message="Failed to load draft media for embedding generation",
-            http_status=500,
-        ) from exc
-
-    embedding_service = EmbeddingService(
-        EmbeddingServiceConfig(
-            base_url=settings.model_service_url,
-            timeout_seconds=settings.model_service_timeout_seconds,
-            min_similarity=(
-                args.min_similarity if args.min_similarity is not None else settings.sscd_threshold
-            ),
-            top_n=args.top_n if args.top_n is not None else settings.top_n_similar,
-        )
-    )
-    result = await embedding_service.fetch_embedding(image_bytes=media_bytes)
-    if result is None:
-        raise MCPError(
-            code=-32603,
-            message="Model service unavailable or embedding extraction failed",
-            http_status=503,
-        )
-
-    embedding_vector = result.embedding.tolist()
-    embedding_model = settings.model_name or settings.default_embedding_model
-    similarity_matches = result.similar_posters
-    processing_time_seconds = float(result.processing_time)
-    text_hash = md5(result.embedding.tobytes(), usedforsecurity=False).hexdigest()
-
-    return {
-        "draft_id": args.draft_id,
-        "embedding_vector": embedding_vector,
-        "embedding_dim": len(embedding_vector),
-        "embedding_model": embedding_model,
-        "similarity_matches": similarity_matches,
-        "processing_time_seconds": processing_time_seconds,
-        "text_hash": text_hash,
-        "agent_artifacts_patch": _build_embedding_patch_payload(
-            embedding_vector=embedding_vector,
-            embedding_model=embedding_model,
-            similarity_matches=similarity_matches,
-            text_hash=text_hash,
-        ),
-    }
 
 
 async def ingest_validate_vision_result_handler(
@@ -506,6 +425,13 @@ async def ingest_apply_draft_handler(
     )
 
     stage0_quality_warnings = list(request_warnings)
+    dedupe_hints = _extract_stage0_dedupe_hints(
+        stage0_validation.get("normalized_vision_result", {}),
+    )
+    dedupe_venue_city = _build_dedupe_venue_city_hint(
+        stage0_venue_city=dedupe_hints.get("venue_city"),
+        location_hint=location_hint,
+    )
 
     try:
         upload_result = await _invoke_ingestion_upload(
@@ -528,6 +454,10 @@ async def ingest_apply_draft_handler(
             venue_place_id=venue_place_id,
             extra_context=merged_extra_context,
             ticketing_url=ticketing_url,
+            event_title=dedupe_hints.get("event_title"),
+            event_datetime=dedupe_hints.get("event_datetime"),
+            venue_name=dedupe_hints.get("venue_name"),
+            venue_city=dedupe_venue_city,
             draft_id=args.draft_id,
             user_email=principal.user_email,
         )

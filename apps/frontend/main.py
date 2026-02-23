@@ -7,6 +7,7 @@ Local Pulse Frontend Web Application.
 from __future__ import annotations
 
 import logging
+import os
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
@@ -42,6 +43,7 @@ from apps.frontend.config import get_settings
 from apps.frontend.database import db
 from apps.shared.db_utils import mask_database_url
 from apps.shared.fastapi_app import configure_logging
+from apps.shared.route_prefix import normalize_route_prefix
 from apps.shared.sentry_config import init_sentry
 
 
@@ -131,6 +133,12 @@ init_sentry(service_name="frontend")
 
 settings = get_settings()
 dist_dir = Path(settings.frontend_dist_dir)
+UNIFIED_PUBLIC_RUNTIME = os.getenv("UNIFIED_PUBLIC_RUNTIME", "").strip().lower() in {
+    "1",
+    "true",
+    "yes",
+    "on",
+}
 
 FRONTEND_ASSET_DIRS = ("assets", "fonts", "icons", "static")
 FRONTEND_INDEX_FILENAME = "index.html"
@@ -160,6 +168,30 @@ app.include_router(venue_routes.router)
 app.include_router(health_routes.router)
 app.include_router(seo_data_routes.router)
 app.include_router(seo_routes.router)
+
+
+_ingestion_startup: Callable[[object | None], Awaitable[None]] | None = None
+_ingestion_shutdown: Callable[[], Awaitable[None]] | None = None
+
+if UNIFIED_PUBLIC_RUNTIME:
+    from apps.ingestion.api.dependencies import init_app_state, shutdown_app_state
+    from apps.ingestion.api.routes import router as ingestion_router
+    from apps.mcp.api.public_routes import router as mcp_public_router
+
+    app.include_router(ingestion_router, prefix="/api/v1")
+
+    ingestion_prefix = normalize_route_prefix(settings.ingestion_path_prefix)
+    if ingestion_prefix:
+        app.include_router(ingestion_router, prefix=f"{ingestion_prefix}/api/v1")
+
+    app.include_router(mcp_public_router)
+    _ingestion_startup = init_app_state
+    _ingestion_shutdown = shutdown_app_state
+
+    logger.info(
+        "Unified public runtime enabled with ingestion + MCP transport (prefix=%s)",
+        ingestion_prefix or "/ingestion",
+    )
 
 if dist_dir.exists():
     for asset_dir in FRONTEND_ASSET_DIRS:
@@ -208,7 +240,14 @@ async def frontend_service_worker() -> Response:
 @app.get("/{full_path:path}", include_in_schema=False)
 async def frontend_spa_fallback(full_path: str) -> Response:
     """Serve SPA assets or fall back to index for client-side routes."""
-    if full_path.startswith("api/") or full_path == "api":
+    if (
+        full_path.startswith("api/")
+        or full_path == "api"
+        or full_path.startswith("ingestion/")
+        or full_path == "ingestion"
+        or full_path.startswith("mcp/")
+        or full_path == "mcp"
+    ):
         raise HTTPException(status_code=404, detail="Not found")
 
     candidate = dist_dir / full_path
@@ -237,6 +276,8 @@ async def startup_event() -> None:
 
     try:
         await db.connect()
+        if _ingestion_startup is not None:
+            await _ingestion_startup(db.pool)
         logger.info("✅ Startup complete!")
     except Exception as exc:
         logger.error("❌ Startup failed: %s", exc)
@@ -247,6 +288,8 @@ async def startup_event() -> None:
 async def shutdown_event() -> None:
     """Close database connection on shutdown."""
     logger.info("🛑 Shutting down...")
+    if _ingestion_shutdown is not None:
+        await _ingestion_shutdown()
     await db.disconnect()
     logger.info("👋 Goodbye!")
 

@@ -10,7 +10,6 @@ from apps.mcp.tools.schemas import (
     DraftSaveArgs,
     DraftUpdateArgs,
     IngestApplyDraftArgs,
-    IngestGenerateEmbeddingArgs,
     IngestValidateApplyRequestArgs,
     IngestValidateVisionResultArgs,
 )
@@ -114,30 +113,6 @@ def test_ingest_validate_apply_request_shares_apply_shape() -> None:
         ],
     )
     assert args.draft_id == "00000000-0000-0000-0000-000000000123"
-
-
-def test_ingest_generate_embedding_args_validate_bounds() -> None:
-    min_similarity = 0.9
-    top_n = 10
-    args = IngestGenerateEmbeddingArgs(
-        draft_id="00000000-0000-0000-0000-000000000123",
-        min_similarity=min_similarity,
-        top_n=top_n,
-    )
-    assert args.min_similarity == min_similarity
-    assert args.top_n == top_n
-
-    with pytest.raises(ValidationError):
-        IngestGenerateEmbeddingArgs(
-            draft_id="00000000-0000-0000-0000-000000000123",
-            min_similarity=1.1,
-        )
-
-    with pytest.raises(ValidationError):
-        IngestGenerateEmbeddingArgs(
-            draft_id="00000000-0000-0000-0000-000000000123",
-            top_n=0,
-        )
 
 
 def test_validate_vision_result_args_requires_provenance() -> None:

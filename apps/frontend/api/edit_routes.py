@@ -299,7 +299,7 @@ async def delete_poster(
     """
     Delete a published poster and related event data.
 
-    Removes poster, embeddings, and event data, while preserving entities/venues.
+    Removes poster and event data while preserving entities/venues.
     """
     poster_id_str = str(poster_id)
     try:

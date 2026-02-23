@@ -2,7 +2,7 @@
 Shared Database Connection and Pool Management
 
 Provides unified database connection handling for all services.
-Eliminates duplicated DatabaseManager classes across ingestion and model_service.
+Eliminates duplicated DatabaseManager classes across backend services.
 
 Features:
 - Automatic Supabase/pgbouncer detection

@@ -31,7 +31,7 @@ Recommended production default:
 
 Image references:
 - `service_images` map in `terraform.tfvars`.
-- Service keys: `frontend`, `ingestion`, `enrichment`, `model`, `mcp`, `admin`.
+- Service keys: `frontend`, `enrichment`, `admin`.
 - Defaults are computed from Artifact Registry path and `:latest`.
 
 ## Auto-discovery from live GCP

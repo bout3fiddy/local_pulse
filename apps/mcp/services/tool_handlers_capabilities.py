@@ -32,7 +32,6 @@ async def capabilities_get_handler(
         "lp.media.commit_upload",
         "lp.drafts.attach_media",
         "lp.drafts.save",
-        "lp.ingest.generate_embedding",
         "lp.ingest.validate_vision_result",
         "lp.ingest.validate_apply_request",
         "lp.ingest.apply_draft",
