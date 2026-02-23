@@ -1,7 +1,6 @@
 export { Badge } from '@/components/solidui/badge';
 export { default as AutocompleteInput } from './AutocompleteInput';
 export type { AutocompleteSuggestion } from './AutocompleteInput';
-export { default as BaseModal } from './BaseModal';
 export { default as Button } from './Button';
 export { default as ConfirmDialog } from './ConfirmDialog';
 export { default as DateBadge } from './DateBadge';

@@ -10,7 +10,7 @@ Use this file for work in `apps/frontend`.
 
 - Keep event canonical URL behavior consistent between backend SEO builders and frontend slug utilities.
 - Preserve JSON-LD escaping behavior in SEO HTML generation.
-- Reuse existing SolidUI/Kobalte wrapper components (`ModalShell`, `BaseModal`, etc.) instead of direct raw dialog primitives.
+- Reuse existing SolidUI/Kobalte wrapper components (for example `ModalShell`) instead of introducing direct raw dialog primitives in feature components.
 - For `/mcp-api`, keep flat visual overrides and interaction behavior scoped to existing page-specific style selectors.
 - Use `runWithoutScrollJump` patterns for click-driven state transitions on `/mcp-api` where browser scroll resets are known.
 - Keep the global stylesheet entrypoint at `apps/frontend/src/styles/index.css`; do not reintroduce root-level `apps/frontend/src/styles.css`.
@@ -25,6 +25,7 @@ Use this file for work in `apps/frontend`.
 - Keep `apps/frontend/src/components/AuthModal.tsx` directly composed on `ModalShell` (`Dialog` header primitives) rather than reintroducing a `BaseModal` wrapper for auth-only modal flow.
 - Keep `apps/frontend/src/components/ConsentModal.tsx` directly composed on `ModalShell` rather than routing through `BaseModal`; preserve existing footer action layout and scrollable body behavior.
 - Keep `apps/frontend/src/components/ShareModal.tsx` directly composed on `ModalShell` rather than routing through `BaseModal`; preserve existing share-option action wiring and copy-link feedback behavior.
+- Keep `apps/frontend/src/components/OnboardingModal.tsx` directly composed on `ModalShell` rather than routing through `BaseModal`; preserve crop-modal close-guard behavior and onboarding footer action layout.
 - Keep pure UploadModal media/draft state normalization helpers in `apps/frontend/src/components/UploadModal/uploadStateUtils.ts`; keep `useUploadModalState.ts` focused on orchestration.
 - Keep UploadModal preview-hash state and published-poster optimistic-delete state in `apps/frontend/src/components/UploadModal/useUploadPreviewState.ts` and `apps/frontend/src/components/UploadModal/usePublishedPostersState.ts`; keep `useUploadModalState.ts` orchestration-focused.
 - Keep UploadModal media-mutation and draft-media persistence actions in `apps/frontend/src/components/UploadModal/useUploadMediaActions.ts`; keep `useUploadModalState.ts` focused on flow orchestration.

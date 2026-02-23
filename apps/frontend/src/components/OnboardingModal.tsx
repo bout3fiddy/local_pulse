@@ -1,5 +1,6 @@
 import { For, Show, createEffect, createSignal, on } from 'solid-js';
-import { BaseModal, Button, ErrorMessage } from '@/components/ui';
+import { Button, ErrorMessage, ModalShell } from '@/components/ui';
+import { buildModalSurfaceClass } from '@/components/ui/modalPrimitives';
 import AvatarCropModal from '@/components/onboarding/AvatarCropModal';
 import AvatarPicker from '@/components/onboarding/AvatarPicker';
 import { MAX_CITIES, MIN_CITIES } from '@/constants/onboarding';
@@ -162,19 +163,107 @@ function OnboardingModal(props: OnboardingModalProps) {
     }
   };
 
+  const contentClass = () =>
+    buildModalSurfaceClass({
+      size: 'md',
+      mobileSheet: false,
+      scrollable: true,
+    });
+
+  const handleModalOpenChange = (open: boolean) => {
+    if (!open && avatarCrop.cropModalOpen()) return;
+    props.onOpenChange(open);
+  };
+
   return (
     <>
-      <BaseModal
+      <ModalShell
         open={props.open}
-        onOpenChange={(open) => {
-          if (!open && avatarCrop.cropModalOpen()) return;
-          props.onOpenChange(open);
-        }}
-        title="Tell us about you"
-        description="Add your name, cities you're interested in, and an optional avatar."
-        size="md"
-        scrollable
-        footer={
+        onOpenChange={handleModalOpenChange}
+        contentClass={contentClass()}
+      >
+        <div class="flex items-center justify-between px-5 py-4">
+          <h2 class="font-mono text-sm font-bold uppercase tracking-wider text-accent-blue">
+            Tell us about you
+          </h2>
+          <button
+            type="button"
+            onClick={() => handleModalOpenChange(false)}
+            class="close-btn"
+            aria-label="Close"
+          />
+        </div>
+        <p class="px-5 pb-2 font-mono text-xs text-fg-tertiary">
+          Add your name, cities you're interested in, and an optional avatar.
+        </p>
+
+        <div class="flex-1 overflow-y-auto">
+          <div class="onboarding-body">
+            <ErrorMessage message={errorMessage()} variant="banner" color="magenta" />
+
+            <div class="onboarding-profile-row">
+              <AvatarPicker
+                avatarUrl={displayedAvatarUrl}
+                onOpenFilePicker={avatarCrop.openFilePicker}
+                onRemoveAvatar={handleRemoveAvatar}
+              />
+
+              <div class="onboarding-profile-fields">
+                <div class="onboarding-field">
+                  <label class="onboarding-label" for="display-name">
+                    Display name <span class="onboarding-required">*</span>
+                  </label>
+                  <input
+                    id="display-name"
+                    type="text"
+                    class="onboarding-input"
+                    value={displayName()}
+                    placeholder="Your name"
+                    onInput={(e) => setDisplayName(e.currentTarget.value)}
+                  />
+                </div>
+
+                <div class="onboarding-field">
+                  <label class="onboarding-label">
+                    Cities <span class="onboarding-hint">({cityInput.cities().length}/{MAX_CITIES})</span>
+                  </label>
+                  <div class="onboarding-tags-input">
+                    <For each={cityInput.cities()}>
+                      {(city) => (
+                        <span class="onboarding-tag">
+                          {city}
+                          <button
+                            type="button"
+                            class="onboarding-tag-remove"
+                            onClick={() => cityInput.removeCity(city)}
+                            aria-label={`Remove ${city}`}
+                          >
+                            ×
+                          </button>
+                        </span>
+                      )}
+                    </For>
+                    <Show when={cityInput.cities().length < MAX_CITIES}>
+                      <input
+                        ref={cityInputRef}
+                        type="text"
+                        class="onboarding-tags-field"
+                        value={cityInput.cityInput()}
+                        placeholder={
+                          cityInput.cities().length === 0 ? 'Type a city and press Enter' : 'Add another...'
+                        }
+                        onInput={(e) => cityInput.setCityInput(e.currentTarget.value)}
+                        onKeyDown={handleCityFieldKeyDown}
+                      />
+                    </Show>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex-shrink-0">
           <div class="onboarding-actions">
             <Button variant="ghost" onClick={() => props.onOpenChange(false)} disabled={saving()}>
               Not now
@@ -188,72 +277,8 @@ function OnboardingModal(props: OnboardingModalProps) {
               Save profile
             </Button>
           </div>
-        }
-      >
-        <div class="onboarding-body">
-          <ErrorMessage message={errorMessage()} variant="banner" color="magenta" />
-
-          <div class="onboarding-profile-row">
-            <AvatarPicker
-              avatarUrl={displayedAvatarUrl}
-              onOpenFilePicker={avatarCrop.openFilePicker}
-              onRemoveAvatar={handleRemoveAvatar}
-            />
-
-            <div class="onboarding-profile-fields">
-              <div class="onboarding-field">
-                <label class="onboarding-label" for="display-name">
-                  Display name <span class="onboarding-required">*</span>
-                </label>
-                <input
-                  id="display-name"
-                  type="text"
-                  class="onboarding-input"
-                  value={displayName()}
-                  placeholder="Your name"
-                  onInput={(e) => setDisplayName(e.currentTarget.value)}
-                />
-              </div>
-
-              <div class="onboarding-field">
-                <label class="onboarding-label">
-                  Cities <span class="onboarding-hint">({cityInput.cities().length}/{MAX_CITIES})</span>
-                </label>
-                <div class="onboarding-tags-input">
-                  <For each={cityInput.cities()}>
-                    {(city) => (
-                      <span class="onboarding-tag">
-                        {city}
-                        <button
-                          type="button"
-                          class="onboarding-tag-remove"
-                          onClick={() => cityInput.removeCity(city)}
-                          aria-label={`Remove ${city}`}
-                        >
-                          ×
-                        </button>
-                      </span>
-                    )}
-                  </For>
-                  <Show when={cityInput.cities().length < MAX_CITIES}>
-                    <input
-                      ref={cityInputRef}
-                      type="text"
-                      class="onboarding-tags-field"
-                      value={cityInput.cityInput()}
-                      placeholder={
-                        cityInput.cities().length === 0 ? 'Type a city and press Enter' : 'Add another...'
-                      }
-                      onInput={(e) => cityInput.setCityInput(e.currentTarget.value)}
-                      onKeyDown={handleCityFieldKeyDown}
-                    />
-                  </Show>
-                </div>
-              </div>
-            </div>
-          </div>
         </div>
-      </BaseModal>
+      </ModalShell>
 
       <AvatarCropModal avatarCrop={avatarCrop} onSaveCrop={() => void handleCropSave()} />
     </>
