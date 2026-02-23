@@ -1,4 +1,4 @@
-export { default as Badge } from './Badge';
+export { Badge } from '@/components/solidui/badge';
 export { default as AutocompleteInput } from './AutocompleteInput';
 export type { AutocompleteSuggestion } from './AutocompleteInput';
 export { default as BaseModal } from './BaseModal';
