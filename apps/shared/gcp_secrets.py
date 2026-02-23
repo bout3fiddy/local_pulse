@@ -152,7 +152,11 @@ def get_secret(
                 raise ValueError(
                     f"Required secret '{secret_name}' could not be fetched from Secret Manager."
                 ) from exc
-            raise
+            logger.warning(
+                "Optional secret '%s' unavailable in Secret Manager; treating as unset.",
+                secret_name,
+            )
+            value = None
     else:
         # Running locally - load from .env
         _load_dotenv_once()
