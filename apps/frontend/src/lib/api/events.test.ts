@@ -19,8 +19,11 @@ const apiMock = vi.hoisted(() => ({
   delete: vi.fn(),
 }));
 
-const buildAuthHeadersMock = vi.hoisted(() =>
+const authHeadersFromOptionalTokenMock = vi.hoisted(() =>
   vi.fn((token?: string) => (token ? { Authorization: `Bearer ${token}` } : {}))
+);
+const optionalAuthHeadersFromTokenMock = vi.hoisted(() =>
+  vi.fn((token?: string) => (token ? { Authorization: `Bearer ${token}` } : undefined))
 );
 const requireAuthHeadersFromTokenMock = vi.hoisted(() =>
   vi.fn((token: string) => ({ Authorization: `Bearer ${token}` }))
@@ -32,11 +35,9 @@ vi.mock('./client', () => ({
   api: apiMock,
 }));
 
-vi.mock('./auth', () => ({
-  buildAuthHeaders: (token?: string) => buildAuthHeadersMock(token),
-}));
-
 vi.mock('./session', () => ({
+  authHeadersFromOptionalToken: (token?: string) => authHeadersFromOptionalTokenMock(token),
+  optionalAuthHeadersFromToken: (token?: string) => optionalAuthHeadersFromTokenMock(token),
   requireAuthHeadersFromToken: (token: string) => requireAuthHeadersFromTokenMock(token),
 }));
 
@@ -50,7 +51,8 @@ describe('events api', () => {
     apiMock.post.mockReset();
     apiMock.put.mockReset();
     apiMock.delete.mockReset();
-    buildAuthHeadersMock.mockClear();
+    authHeadersFromOptionalTokenMock.mockClear();
+    optionalAuthHeadersFromTokenMock.mockClear();
     requireAuthHeadersFromTokenMock.mockClear();
     objectToQueryStringMock.mockClear();
   });
@@ -114,6 +116,9 @@ describe('events api', () => {
     expect(requireAuthHeadersFromTokenMock).toHaveBeenCalledWith('token-5');
     expect(requireAuthHeadersFromTokenMock).toHaveBeenCalledWith('token-6');
     expect(requireAuthHeadersFromTokenMock).toHaveBeenCalledWith('token-7');
+    expect(authHeadersFromOptionalTokenMock).toHaveBeenCalledWith('token-1');
+    expect(authHeadersFromOptionalTokenMock).toHaveBeenCalledWith('token-2');
+    expect(optionalAuthHeadersFromTokenMock).toHaveBeenCalledWith('token-3');
   });
 
   it('fetches event detail without token', async () => {
@@ -122,5 +127,6 @@ describe('events api', () => {
     await fetchEventDetail('poster-9');
 
     expect(apiMock.get).toHaveBeenCalledWith('/events/poster-9', { headers: undefined });
+    expect(optionalAuthHeadersFromTokenMock).toHaveBeenCalledWith(undefined);
   });
 });

@@ -20,3 +20,18 @@ export function requireAuthHeaders(): Record<string, string> {
 export function requireAuthHeadersFromToken(token: string | null | undefined): Record<string, string> {
   return buildAuthHeaders(requireProvidedToken(token));
 }
+
+export function authHeadersFromOptionalToken(
+  token: string | null | undefined
+): Record<string, string> {
+  if (!token) {
+    return {};
+  }
+  return buildAuthHeaders(token);
+}
+
+export function optionalAuthHeadersFromToken(
+  token: string | null | undefined
+): Record<string, string> | undefined {
+  return token ? buildAuthHeaders(token) : undefined;
+}

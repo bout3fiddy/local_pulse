@@ -1,7 +1,10 @@
 import type { EventsResponse, EventsQuery, EventDetail } from '@/types/event';
 import { api } from './client';
-import { buildAuthHeaders } from './auth';
-import { requireAuthHeadersFromToken } from './session';
+import {
+  authHeadersFromOptionalToken,
+  optionalAuthHeadersFromToken,
+  requireAuthHeadersFromToken,
+} from './session';
 import { objectToQueryString, type ParamRecord } from '@/utils/url';
 
 export async function fetchEvents(query: EventsQuery = {}): Promise<EventsResponse> {
@@ -46,7 +49,7 @@ export async function trackProductTelemetry(
   request: ProductTelemetryRequest,
   token?: string
 ): Promise<void> {
-  const headers = buildAuthHeaders(token);
+  const headers = authHeadersFromOptionalToken(token);
   await api.post<void>('/events/telemetry', request, { headers });
 }
 
@@ -58,7 +61,7 @@ export async function deleteTelemetry(
   request: DeleteTelemetryRequest,
   token?: string
 ): Promise<void> {
-  const headers = buildAuthHeaders(token);
+  const headers = authHeadersFromOptionalToken(token);
   await api.post<void>('/events/telemetry/delete', request, { headers });
 }
 
@@ -67,7 +70,7 @@ export async function fetchEventDetail(
   token?: string,
   options?: { cache?: RequestCache }
 ): Promise<EventDetail | null> {
-  const headers = token ? buildAuthHeaders(token) : undefined;
+  const headers = optionalAuthHeadersFromToken(token);
   const requestOptions: { headers?: Record<string, string>; cache?: RequestCache } = { headers };
   if (options?.cache) {
     requestOptions.cache = options.cache;

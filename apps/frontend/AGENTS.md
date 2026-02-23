@@ -24,7 +24,7 @@ Use this file for work in `apps/frontend`.
 - Keep `apps/frontend/src/components/ui/Button.tsx` as a compatibility facade over `apps/frontend/src/components/solidui/button.tsx`; preserve legacy variant contracts there instead of creating parallel button primitives.
 - Keep badge primitives canonical via `apps/frontend/src/components/solidui/badge.tsx`; do not reintroduce duplicate `apps/frontend/src/components/ui/Badge.tsx`.
 - Keep `apps/frontend/src/components/ui/Input.tsx` as a compatibility facade over `apps/frontend/src/components/solidui/input.tsx`; preserve legacy label/hint/error behavior there instead of creating a second input runtime.
-- Reuse `apps/frontend/src/lib/api/session.ts` for authenticated API-session policy (`requireAccessToken` / `requireAuthHeaders` / `requireAuthHeadersFromToken`) instead of duplicating token/header guards across API modules.
+- Reuse `apps/frontend/src/lib/api/session.ts` for API auth policy (`requireAccessToken` / `requireAuthHeaders` / `requireAuthHeadersFromToken` / `authHeadersFromOptionalToken` / `optionalAuthHeadersFromToken`) instead of duplicating token/header guards across API modules.
 - Keep ShareModal styling colocated in `apps/frontend/src/components/ShareModal.tsx`; do not reintroduce detached `_share-modal.css` selectors.
 - Keep `EventExpansion` domain/state logic in `apps/frontend/src/components/EventExpansion.hooks.ts`; keep `EventExpansion.tsx` focused on view composition.
 - Keep landing/event-expansion orchestration free of no-op chunk-loader plumbing; only add `loadExpansionChunk` paths when an actual lazy boundary exists.

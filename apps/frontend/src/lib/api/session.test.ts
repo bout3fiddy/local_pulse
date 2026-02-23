@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  authHeadersFromOptionalToken,
+  optionalAuthHeadersFromToken,
   requireAccessToken,
   requireAuthHeaders,
   requireAuthHeadersFromToken,
@@ -50,5 +52,21 @@ describe('api session helpers', () => {
       Authorization: 'Bearer token-xyz',
     });
     expect(buildAuthHeadersMock).toHaveBeenCalledWith('token-xyz');
+  });
+
+  it('builds optional auth headers without requiring a token', () => {
+    expect(authHeadersFromOptionalToken('token-opt')).toEqual({
+      Authorization: 'Bearer token-opt',
+    });
+    expect(authHeadersFromOptionalToken(null)).toEqual({});
+    expect(buildAuthHeadersMock).toHaveBeenCalledWith('token-opt');
+    expect(buildAuthHeadersMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns optional auth headers as undefined when token is absent', () => {
+    expect(optionalAuthHeadersFromToken('token-opt')).toEqual({
+      Authorization: 'Bearer token-opt',
+    });
+    expect(optionalAuthHeadersFromToken(undefined)).toBeUndefined();
   });
 });
