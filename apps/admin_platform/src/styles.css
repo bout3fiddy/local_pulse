@@ -9,7 +9,7 @@
 @import '../../design-system/styles/components/_consent-banner.css';
 @import '../../design-system/styles/components/_onboarding-modal.css';
 @import './styles/design-system/components/_search-results.css';
-@import './styles/design-system/components/_toast.css';
+@import '../../design-system/styles/components/_toast.css';
 @import '../../design-system/styles/views/_legal.css';
 @import './styles/design-system/views/_admin-analytics.css';
 

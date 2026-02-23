@@ -11,7 +11,7 @@
 @import '../../../design-system/styles/components/_consent-banner.css';
 @import '../../../design-system/styles/components/_onboarding-modal.css';
 @import './design-system/components/_search-results.css';
-@import './design-system/components/_toast.css';
+@import '../../../design-system/styles/components/_toast.css';
 @import './design-system/components/_date-badge.css';
 @import './design-system/components/_featured-carousel.css';
 @import './design-system/components/_footer.css';

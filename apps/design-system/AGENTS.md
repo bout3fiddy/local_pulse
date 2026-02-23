@@ -13,6 +13,8 @@ Use this file for work in `apps/design-system`.
 - Keep onboarding and avatar-crop shared primitives canonical here:
   - `apps/design-system/styles/components/_onboarding-modal.css`
   - `apps/design-system/styles/components/_avatar-crop-modal.css`
+- Keep shared toast primitive canonical here:
+  - `apps/design-system/styles/components/_toast.css`
 - Preserve import stability in both entrypoints:
   - `apps/frontend/src/styles/index.css`
   - `apps/admin_platform/src/styles.css`
