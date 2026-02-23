@@ -1,0 +1,36 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { requireAccessToken, requireAuthHeaders } from './session';
+
+const authState = vi.hoisted(() => ({ token: 'token-123' as string | null }));
+const buildAuthHeadersMock = vi.hoisted(() =>
+  vi.fn((token: string) => ({ Authorization: `Bearer ${token}` }))
+);
+
+vi.mock('@/stores/auth', () => ({
+  getAccessToken: () => authState.token,
+}));
+
+vi.mock('./auth', () => ({
+  buildAuthHeaders: (token: string) => buildAuthHeadersMock(token),
+}));
+
+describe('api session helpers', () => {
+  beforeEach(() => {
+    authState.token = 'token-123';
+    buildAuthHeadersMock.mockClear();
+  });
+
+  it('returns access token when authenticated', () => {
+    expect(requireAccessToken()).toBe('token-123');
+  });
+
+  it('throws when token is missing', () => {
+    authState.token = null;
+    expect(() => requireAccessToken()).toThrow('Not authenticated');
+  });
+
+  it('builds auth headers from the required token', () => {
+    expect(requireAuthHeaders()).toEqual({ Authorization: 'Bearer token-123' });
+    expect(buildAuthHeadersMock).toHaveBeenCalledWith('token-123');
+  });
+});
