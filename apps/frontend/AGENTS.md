@@ -16,6 +16,7 @@ Use this file for work in `apps/frontend`.
 - Keep the global stylesheet entrypoint at `apps/frontend/src/styles/index.css`; do not reintroduce root-level `apps/frontend/src/styles.css`.
 - Keep toast renderer mounting app-level via `apps/frontend/src/components/ui/AppToaster.tsx` in `apps/frontend/src/components/layout/Layout.tsx`; avoid page-local `<Toaster>` mounts.
 - Keep the canonical toast dispatch path in `apps/frontend/src/lib/toast/runtime.ts`; treat `apps/frontend/src/stores/toast.ts` as compatibility-only and do not reintroduce `ToastContainer.tsx` or parallel toast runtimes.
+- Keep `apps/frontend/src/components/ui/ModalShell.tsx` aligned with Kobalte-managed scroll locking (`preventScroll`); do not reintroduce manual `document.body.style.paddingRight` compensation logic.
 - Keep `EventExpansion` domain/state logic in `apps/frontend/src/components/EventExpansion.hooks.ts`; keep `EventExpansion.tsx` focused on view composition.
 - Keep landing/event-expansion orchestration free of no-op chunk-loader plumbing; only add `loadExpansionChunk` paths when an actual lazy boundary exists.
 - Keep landing-page test fixtures/render setup in `apps/frontend/src/test-utils/landing.ts` to avoid duplicate test builders.
