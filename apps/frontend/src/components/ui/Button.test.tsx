@@ -21,6 +21,7 @@ describe('Button', () => {
     const link = screen.getByRole('link', { name: 'Docs' });
     expect(link).toHaveAttribute('href', '/docs');
     expect(link).toHaveAttribute('aria-disabled', 'true');
+    expect(link.className).toContain('inline-flex');
   });
 
   it('preserves legacy action styling via class mapping', () => {

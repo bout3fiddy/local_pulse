@@ -348,7 +348,7 @@ describe('EventExpansion', () => {
     const editButton = await screen.findByRole('button', { name: /edit/i });
 
     expect(ticketsLink).toHaveClass('whitespace-nowrap');
-    expect(ticketsLink).toHaveAttribute('data-variant', 'primary');
+    expect(ticketsLink).toHaveAttribute('data-variant', 'action');
     expect(editButton).toHaveClass('whitespace-nowrap');
   });
 

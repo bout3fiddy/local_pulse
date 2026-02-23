@@ -335,7 +335,7 @@ function EventExpansion(props: EventExpansionProps) {
                   href={resolvedTicketingUrl()!}
                   target="_blank"
                   rel="noopener noreferrer"
-                  variant="primary"
+                  variant="action"
                   size="sm"
                   class="shrink-0 whitespace-nowrap"
                 >
