@@ -1,5 +1,22 @@
 import { createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
 import DOMPurify from 'dompurify';
+import {
+  COMPACT_MOBILE_MEDIA_QUERY,
+  ENTITY_HIGHLIGHT_CLASSES,
+  ENTITY_HIGHLIGHT_TIMEOUT_MS,
+  PULSE_SCRIPT_ALLOWED_IFRAME_SOURCES,
+  PULSE_SCRIPT_DOMPURIFY_CONFIG,
+  SOUNDCLOUD_ACTIVE_SELECTOR,
+  SOUNDCLOUD_EMBED_SELECTOR,
+  SOUNDCLOUD_IFRAME_ALLOW,
+  SOUNDCLOUD_IFRAME_TITLE,
+  SOUNDCLOUD_INTERSECTION_OPTIONS,
+  SPOTIFY_ACTIVE_SELECTOR,
+  SPOTIFY_EMBED_SELECTOR,
+  SPOTIFY_IFRAME_ALLOW,
+  SPOTIFY_IFRAME_TITLE,
+  SPOTIFY_INTERSECTION_OPTIONS,
+} from '@/content/pulse-script/rendererConfig';
 import { renderDocument, type RenderOptions } from '@/lib/pulse-script/interpreter';
 import {
   SPOTIFY_COMPACT_HEIGHT,
@@ -29,105 +46,6 @@ interface PulseScriptRendererProps {
 
 type SanitizedPulseScriptHtml = string & { readonly __sanitizedPulseScriptHtml: true };
 
-const DOMPURIFY_CONFIG = {
-  ALLOWED_TAGS: [
-    'h1',
-    'h2',
-    'h3',
-    'h4',
-    'h5',
-    'h6',
-    'p',
-    'br',
-    'hr',
-    'div',
-    'span',
-    'ul',
-    'ol',
-    'li',
-    'strong',
-    'b',
-    'em',
-    'i',
-    'u',
-    's',
-    'strike',
-    'code',
-    'pre',
-    'blockquote',
-    'a',
-    'img',
-    'table',
-    'thead',
-    'tbody',
-    'tr',
-    'th',
-    'td',
-    'iframe',
-  ],
-  ALLOWED_ATTR: [
-    'class',
-    'id',
-    'title',
-    'href',
-    'target',
-    'rel',
-    'data-entity-type',
-    'data-entity-name',
-    'data-event-type',
-    'src',
-    'alt',
-    'width',
-    'height',
-    'loading',
-    'data-origin',
-    'data-field',
-    'data-embed-provider',
-    'data-embed-url',
-    'data-embed-height',
-    'colspan',
-    'rowspan',
-    'allow',
-    'frameborder',
-  ],
-  ADD_TAGS: ['iframe'],
-  ADD_ATTR: ['target', 'allow', 'frameborder'],
-};
-
-const ALLOWED_IFRAME_SOURCES = [
-  /^https?:\/\/open\.spotify\.com\/embed\//i,
-  /^https?:\/\/(www\.)?youtube\.com\/embed\//i,
-  /^https?:\/\/youtu\.be\//i,
-  /^https?:\/\/w\.soundcloud\.com\/player\//i,
-];
-
-const SPOTIFY_EMBED_SELECTOR = '.expanded-spotify-embed--deferred';
-const SPOTIFY_ACTIVE_SELECTOR = '.expanded-spotify-embed--active';
-const SPOTIFY_INTERSECTION_ROOT_MARGIN = '200px 0px';
-const SPOTIFY_INTERSECTION_THRESHOLD = 0.15;
-const SPOTIFY_IFRAME_ALLOW =
-  'autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture';
-const SPOTIFY_IFRAME_TITLE = 'Spotify player';
-const SPOTIFY_INTERSECTION_OPTIONS: IntersectionObserverInit = {
-  root: null,
-  rootMargin: SPOTIFY_INTERSECTION_ROOT_MARGIN,
-  threshold: SPOTIFY_INTERSECTION_THRESHOLD,
-};
-const SOUNDCLOUD_EMBED_SELECTOR = '.expanded-soundcloud-embed--deferred';
-const SOUNDCLOUD_ACTIVE_SELECTOR = '.expanded-soundcloud-embed--active';
-const SOUNDCLOUD_INTERSECTION_ROOT_MARGIN = '200px 0px';
-const SOUNDCLOUD_INTERSECTION_THRESHOLD = 0.15;
-const SOUNDCLOUD_IFRAME_ALLOW =
-  'autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture';
-const SOUNDCLOUD_IFRAME_TITLE = 'SoundCloud player';
-const SOUNDCLOUD_INTERSECTION_OPTIONS: IntersectionObserverInit = {
-  root: null,
-  rootMargin: SOUNDCLOUD_INTERSECTION_ROOT_MARGIN,
-  threshold: SOUNDCLOUD_INTERSECTION_THRESHOLD,
-};
-const ENTITY_HIGHLIGHT_CLASSES = ['ring-2', 'ring-accent-blue'] as const;
-const ENTITY_HIGHLIGHT_TIMEOUT_MS = 2000;
-const COMPACT_MOBILE_MEDIA_QUERY = '(max-width: 640px)';
 const EMPTY_SANITIZED_HTML = '' as SanitizedPulseScriptHtml;
 
 interface DeferredEmbedObserverOptions {
@@ -139,7 +57,7 @@ interface DeferredEmbedObserverOptions {
 }
 
 function isAllowedIframeSource(src: string): boolean {
-  return ALLOWED_IFRAME_SOURCES.some((pattern) => pattern.test(src));
+  return PULSE_SCRIPT_ALLOWED_IFRAME_SOURCES.some((pattern) => pattern.test(src));
 }
 
 function stripUnapprovedIframes(html: string): string {
@@ -160,7 +78,7 @@ function stripUnapprovedIframes(html: string): string {
 }
 
 function sanitizePulseScriptHtml(rawHtml: string): SanitizedPulseScriptHtml {
-  const sanitized = DOMPurify.sanitize(rawHtml, DOMPURIFY_CONFIG);
+  const sanitized = DOMPurify.sanitize(rawHtml, PULSE_SCRIPT_DOMPURIFY_CONFIG);
   return stripUnapprovedIframes(sanitized) as SanitizedPulseScriptHtml;
 }
 
