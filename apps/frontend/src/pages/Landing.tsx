@@ -2,7 +2,7 @@ import { batch, createResource, Show, createMemo, onMount, onCleanup, createEffe
 import type { Accessor } from 'solid-js';
 import { fetchEvents } from '@/lib/api';
 import type { EventSummary, EventsResponse } from '@/types/event';
-import { PAST_EVENTS_TAB, type FilterTab, type EventTypeTab } from '@/components/EventFilterTabs';
+import { PAST_EVENTS_TAB, type FilterTab } from '@/components/EventFilterTabs';
 import UploadModal from '@/components/UploadModal';
 import FeaturedCarousel from '@/components/FeaturedCarousel';
 import CityContextChips from '@/components/CityContextChips';
@@ -22,7 +22,6 @@ import LandingEventsSection from './landing/LandingEventsSection';
 import LandingHero from './landing/LandingHero';
 import { useFeaturedDetails } from './landing/useFeaturedDetails';
 import { useLandingSearch } from './landing/useLandingSearch';
-import { resolveSourceEvents } from './landing/sourceEvents';
 import { SEARCH_EMPTY_MESSAGE } from './landing/searchConstants';
 import { useConsentState } from './landing/useConsentState';
 import { useOnboardingGate } from './landing/useOnboardingGate';
@@ -30,8 +29,8 @@ import { useEventExpansion } from './landing/useEventExpansion';
 import { useEventPrefetch } from './landing/useEventPrefetch';
 import { usePublishFlow } from './landing/usePublishFlow';
 import { useSessionLikes } from './landing/useSessionLikes';
+import { useLandingEventFilters } from './landing/useLandingEventFilters';
 import { createEventHoverPrefetcher } from '@/lib/prefetch/eventExpansion';
-import { filterPastEvents, formatEventType, isEventPast } from '@/utils/event';
 import {
   buildCityPath,
   collectCityContextOptions,
@@ -51,23 +50,6 @@ const MAX_EVENT_TYPE_TABS = 4;
 const CITY_CONTEXT_CHIP_LIMIT = 8;
 const EVENT_HISTORY_STATE_KEY = 'lpEvent';
 const EMPTY_EVENTS: EventsResponse['events'] = [];
-
-function buildEventTypeTabs(events: EventsResponse['events'], limit: number): EventTypeTab[] {
-  const counts = new Map<string, number>();
-  for (const event of events) {
-    if (event.event_type) {
-      counts.set(event.event_type, (counts.get(event.event_type) || 0) + 1);
-    }
-  }
-
-  return [...counts.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, limit)
-    .map(([type]) => ({
-      type,
-      label: formatEventType(type) ?? type,
-    }));
-}
 
 function normalizePathname(pathname: string): string {
   if (pathname.length > 1 && pathname.endsWith('/')) {
@@ -362,24 +344,19 @@ function Landing() {
   };
 
   const searchView = createMemo(() => search.searchActive() || search.searchFocus());
-  const sourceEvents = createMemo(() => {
-    return resolveSourceEvents({
-      baselineEvents: baselineEvents(),
-      searchActive: search.searchActive(),
-      searchResults: search.searchResults(),
-      cityContextSlug: cityContextSlug(),
-      searchCity: search.searchCity(),
-    });
-  });
-
-  const nonPastEvents = createMemo(() =>
-    sourceEvents().filter((event) => !isEventPast(event))
-  );
-
-  const pastEvents = createMemo(() => filterPastEvents(sourceEvents()));
-
-  const topEventTypeTabs = createMemo((): EventTypeTab[] => {
-    return buildEventTypeTabs(nonPastEvents(), MAX_EVENT_TYPE_TABS);
+  const {
+    sourceEvents,
+    topEventTypeTabs,
+    visibleEvents,
+  } = useLandingEventFilters({
+    baselineEvents,
+    searchActive: search.searchActive,
+    searchResults: search.searchResults,
+    cityContextSlug,
+    searchCity: search.searchCity,
+    activeTab,
+    likedPosterIds,
+    maxEventTypeTabs: MAX_EVENT_TYPE_TABS,
   });
 
   const baselineLoading = createMemo(() => isLoading());
@@ -390,26 +367,6 @@ function Landing() {
     return null;
   });
   const searchErrorMessage = createMemo(() => search.searchError());
-
-  const visibleEvents = createMemo(() => {
-    const tab = activeTab();
-    if (tab === PAST_EVENTS_TAB) {
-      return pastEvents();
-    }
-
-    // Apply likes filter when "My Likes" tab is active
-    if (tab === 'likes') {
-      const likedIds = likedPosterIds();
-      return nonPastEvents().filter((e) => likedIds.has(e.poster_id));
-    }
-
-    // Apply event type filter when an event type tab is active
-    if (tab !== 'all') {
-      return nonPastEvents().filter((e) => e.event_type === tab);
-    }
-
-    return nonPastEvents();
-  });
 
   const handleTrackedEventClick = (
     event: EventSummary,
