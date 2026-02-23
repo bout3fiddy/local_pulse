@@ -406,30 +406,57 @@ def _normalize_stacktrace_frame(frame: Any) -> StacktraceFrame | None:
     if not isinstance(frame, dict):
         return None
 
-    if "filename" in frame or "lineno" in frame or "context_line" in frame:
-        return StacktraceFrame(
-            filename=str(frame.get("filename") or ""),
-            function=str(frame.get("function") or "<unknown>"),
-            lineno=frame.get("lineno"),
-            colno=frame.get("colno"),
-            context_line=frame.get("context_line"),
-            pre_context=_as_string_list(frame.get("pre_context")),
-            post_context=_as_string_list(frame.get("post_context")),
-            in_app=bool(frame.get("in_app", True)),
-        )
+    frame_keys = (
+        "filename",
+        "lineno",
+        "colno",
+        "context_line",
+        "pre_context",
+        "post_context",
+        "in_app",
+        "absPath",
+        "lineNo",
+        "colNo",
+        "contextLine",
+        "preContext",
+        "postContext",
+        "inApp",
+    )
+    if not any(key in frame for key in frame_keys):
+        return None
 
-    if "absPath" in frame or "lineNo" in frame or "contextLine" in frame:
-        return StacktraceFrame(
-            filename=str(frame.get("absPath") or frame.get("filename") or ""),
-            function=str(frame.get("function") or "<unknown>"),
-            lineno=frame.get("lineNo"),
-            colno=frame.get("colNo"),
-            context_line=frame.get("contextLine"),
-            pre_context=_as_string_list(frame.get("preContext")),
-            post_context=_as_string_list(frame.get("postContext")),
-            in_app=bool(frame.get("inApp", True)),
-        )
-    return None
+    lineno = frame.get("lineno")
+    if lineno is None:
+        lineno = frame.get("lineNo")
+
+    colno = frame.get("colno")
+    if colno is None:
+        colno = frame.get("colNo")
+
+    context_line = frame.get("context_line")
+    if context_line is None:
+        context_line = frame.get("contextLine")
+
+    pre_context = frame.get("pre_context")
+    if pre_context is None:
+        pre_context = frame.get("preContext")
+
+    post_context = frame.get("post_context")
+    if post_context is None:
+        post_context = frame.get("postContext")
+
+    in_app = bool(frame.get("in_app")) if "in_app" in frame else bool(frame.get("inApp", True))
+
+    return StacktraceFrame(
+        filename=str(frame.get("filename") or frame.get("absPath") or ""),
+        function=str(frame.get("function") or "<unknown>"),
+        lineno=lineno,
+        colno=colno,
+        context_line=context_line,
+        pre_context=_as_string_list(pre_context),
+        post_context=_as_string_list(post_context),
+        in_app=in_app,
+    )
 
 
 def _as_string_list(value: Any) -> list[str]:

@@ -185,3 +185,26 @@ async def test_fetch_issue_latest_event_rejects_invalid_payload(
 
     with pytest.raises(SentryTraceError, match="Invalid response format"):
         await sentry_ingest_service.fetch_issue_latest_event("issue-123")
+
+
+def test_normalize_stacktrace_frame_handles_mixed_key_styles() -> None:
+    frame = {
+        "filename": "app/main.py",
+        "lineNo": 42,
+        "colNo": 7,
+        "contextLine": "raise RuntimeError('boom')",
+        "preContext": ["def handler():"],
+        "postContext": ["return None"],
+        "inApp": False,
+    }
+
+    normalized = sentry_ingest_service._normalize_stacktrace_frame(frame)
+
+    assert normalized is not None
+    assert normalized.filename == "app/main.py"
+    assert normalized.lineno == 42
+    assert normalized.colno == 7
+    assert normalized.context_line == "raise RuntimeError('boom')"
+    assert normalized.pre_context == ["def handler():"]
+    assert normalized.post_context == ["return None"]
+    assert normalized.in_app is False

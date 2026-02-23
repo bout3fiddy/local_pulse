@@ -83,6 +83,6 @@ def build_poster_url(file_path: str | None) -> str:
         safe_key = normalize_storage_key(relative.as_posix())
     except (ValueError, RuntimeError) as exc:
         logger.warning("Invalid poster path for URL generation: %s", exc)
-        raise InvalidPosterPathError(str(exc)) from exc
+        return ""
 
     return f"{LOCAL_POSTER_ROUTE_PREFIX}/{safe_key}"

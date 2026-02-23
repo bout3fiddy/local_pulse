@@ -74,4 +74,4 @@ async def get_optional_user_email(
         return None
     except Exception as exc:
         logger.error("Optional auth backend failed unexpectedly: %s", exc, exc_info=True)
-        raise HTTPException(status_code=503, detail="Optional authentication unavailable") from exc
+        return None

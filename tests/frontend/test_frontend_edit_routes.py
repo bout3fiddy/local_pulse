@@ -454,6 +454,71 @@ async def test_delete_poster_deletes_file_and_record() -> None:
 
 
 @pytest.mark.asyncio
+async def test_delete_poster_marks_cleanup_failed_when_primary_file_delete_returns_false() -> None:
+    poster_uuid = UUID(POSTER_ID)
+    metadata = {
+        "uploaded_by": USER_EMAIL,
+        "status": STATUS_COMPILED,
+        "file_path": FILE_PATH,
+    }
+    storage_backend = MagicMock()
+    storage_backend.delete_file.return_value = False
+    media_pool = _build_db_pool_with_rows([])
+
+    with (
+        patch(
+            "apps.frontend.api.edit_routes.db.get_poster_metadata",
+            new=AsyncMock(return_value=metadata),
+        ),
+        patch(
+            "apps.frontend.api.edit_routes.db.delete_poster",
+            new=AsyncMock(return_value=True),
+        ),
+        patch("apps.frontend.api.edit_routes.db.pool", media_pool),
+        patch("apps.ingestion.core.storage.get_storage_backend", return_value=storage_backend),
+    ):
+        response = await delete_poster(poster_uuid, user_email=USER_EMAIL)
+
+    payload = json.loads(response.body)
+    assert payload["cleanup_status"] == "failed"
+    assert "poster_file_delete_failed" in payload["cleanup_errors"]
+
+
+@pytest.mark.asyncio
+async def test_delete_poster_marks_cleanup_failed_when_media_delete_returns_false() -> None:
+    poster_uuid = UUID(POSTER_ID)
+    metadata = {
+        "uploaded_by": USER_EMAIL,
+        "status": STATUS_COMPILED,
+        "file_path": None,
+    }
+    storage_backend = MagicMock()
+    storage_backend.delete_file.side_effect = [False, True]
+    media_pool = _build_db_pool_with_rows(
+        [{"storage_path": "media/storage.jpg", "preview_path": "media/preview.jpg"}]
+    )
+
+    with (
+        patch(
+            "apps.frontend.api.edit_routes.db.get_poster_metadata",
+            new=AsyncMock(return_value=metadata),
+        ),
+        patch(
+            "apps.frontend.api.edit_routes.db.delete_poster",
+            new=AsyncMock(return_value=True),
+        ),
+        patch("apps.frontend.api.edit_routes.db.pool", media_pool),
+        patch("apps.ingestion.core.storage.get_storage_backend", return_value=storage_backend),
+    ):
+        response = await delete_poster(poster_uuid, user_email=USER_EMAIL)
+
+    payload = json.loads(response.body)
+    assert payload["cleanup_status"] == "failed"
+    assert "poster_media_storage_delete_failed" in payload["cleanup_errors"]
+    assert "poster_media_preview_delete_failed" not in payload["cleanup_errors"]
+
+
+@pytest.mark.asyncio
 async def test_delete_poster_raises_when_delete_fails() -> None:
     poster_uuid = UUID(POSTER_ID)
     metadata = {

@@ -3,10 +3,9 @@ from __future__ import annotations
 from pathlib import Path
 
 import logging
-import pytest
 
 from apps.frontend.services import poster_urls
-from apps.frontend.services.poster_urls import InvalidPosterPathError, build_poster_url
+from apps.frontend.services.poster_urls import build_poster_url
 
 
 def test_build_poster_url_http_passthrough() -> None:
@@ -40,8 +39,7 @@ def test_build_poster_url_relative_with_base_prefix(monkeypatch) -> None:
 def test_build_poster_url_rejects_traversal(monkeypatch) -> None:
     monkeypatch.setenv("POSTER_STORAGE_DIR", "storage/posters")
 
-    with pytest.raises(InvalidPosterPathError):
-        build_poster_url("../secrets/hidden.jpg")
+    assert build_poster_url("../secrets/hidden.jpg") == ""
 
 
 def test_build_poster_url_logs_missing_render_params(caplog) -> None:

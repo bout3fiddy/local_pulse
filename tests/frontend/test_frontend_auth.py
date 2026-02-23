@@ -103,7 +103,7 @@ async def test_get_optional_user_email_returns_normalized_email(
 
 
 @pytest.mark.asyncio
-async def test_get_optional_user_email_raises_when_auth_backend_fails(
+async def test_get_optional_user_email_returns_none_when_auth_backend_fails(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
@@ -112,11 +112,9 @@ async def test_get_optional_user_email_raises_when_auth_backend_fails(
         AsyncMock(side_effect=RuntimeError("boom")),
     )
 
-    with pytest.raises(HTTPException) as exc_info:
-        await frontend_auth.get_optional_user_email(AUTH_HEADER)
+    result = await frontend_auth.get_optional_user_email(AUTH_HEADER)
 
-    assert exc_info.value.status_code == 503
-    assert exc_info.value.detail == "Optional authentication unavailable"
+    assert result is None
 
 
 @pytest.mark.asyncio

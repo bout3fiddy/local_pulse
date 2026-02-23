@@ -360,14 +360,27 @@ async def delete_poster(
                             "Failed to delete poster file from storage for poster_id=%s",
                             poster_id_str,
                         )
+                        cleanup_errors.append("poster_file_delete_failed")
 
                 for row in media_rows:
                     storage_path = row.get("storage_path")
                     preview_path = row.get("preview_path")
                     if storage_path:
-                        storage_backend.delete_file(storage_path)
+                        deleted_storage_path = storage_backend.delete_file(storage_path)
+                        if not deleted_storage_path:
+                            logger.warning(
+                                "Failed to delete poster media storage_path for poster_id=%s",
+                                poster_id_str,
+                            )
+                            cleanup_errors.append("poster_media_storage_delete_failed")
                     if preview_path:
-                        storage_backend.delete_file(preview_path)
+                        deleted_preview_path = storage_backend.delete_file(preview_path)
+                        if not deleted_preview_path:
+                            logger.warning(
+                                "Failed to delete poster media preview_path for poster_id=%s",
+                                poster_id_str,
+                            )
+                            cleanup_errors.append("poster_media_preview_delete_failed")
         except Exception:
             logger.warning(
                 "Poster deleted in DB, but storage cleanup failed for poster_id=%s",
