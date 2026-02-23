@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   calculateMasonrySpan,
   clampPaginationPage,
@@ -6,6 +6,7 @@ import {
   getPaginatedItems,
   getPosterGridItemsPerPageForViewport,
   getPosterGridRowsPerPage,
+  restoreScrollY,
 } from './posterGridUtils';
 
 describe('posterGridUtils', () => {
@@ -44,5 +45,18 @@ describe('posterGridUtils', () => {
     expect(calculateMasonrySpan(0, { rowHeight: 8, rowGap: 16 })).toBe(1);
     expect(calculateMasonrySpan(48, { rowHeight: 8, rowGap: 16 })).toBe(3);
     expect(calculateMasonrySpan(64, { rowHeight: 8, rowGap: 16 })).toBe(4);
+  });
+
+  it('restores scroll position without changing caller scroll-behavior styles', () => {
+    const scrollSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    document.documentElement.style.scrollBehavior = 'smooth';
+    document.body.style.scrollBehavior = 'smooth';
+
+    restoreScrollY(420);
+
+    expect(scrollSpy).toHaveBeenCalledWith({ top: 420, left: 0, behavior: 'auto' });
+    expect(document.documentElement.style.scrollBehavior).toBe('smooth');
+    expect(document.body.style.scrollBehavior).toBe('smooth');
+    scrollSpy.mockRestore();
   });
 });

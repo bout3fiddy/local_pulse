@@ -9,12 +9,14 @@ export {
   checkCanEdit,
   fetchPosterStatus,
   savePulseScript,
-  trackProductTelemetry,
-  deleteTelemetry,
   type CanEditResponse,
   type PosterStatus,
   type SavePulseScriptResponse,
+} from './events';
+export {
+  trackProductTelemetry,
+  deleteTelemetry,
   type ProductTelemetryRequest,
   type DeleteTelemetryRequest,
-} from './events';
+} from './telemetry';
 export { uploadIngestionMedia, fetchMediaBlob, type IngestionUploadResponse } from './uploads';

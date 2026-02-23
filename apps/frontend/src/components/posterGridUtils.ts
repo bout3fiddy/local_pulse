@@ -150,6 +150,21 @@ export function getMasonryMetrics(container: Element): MasonryMetrics {
   };
 }
 
+export function restoreScrollY(targetScrollY: number) {
+  if (typeof window === 'undefined') return;
+
+  const docEl = document.documentElement;
+  const body = document.body;
+  const prevDocBehavior = docEl.style.scrollBehavior;
+  const prevBodyBehavior = body.style.scrollBehavior;
+
+  docEl.style.scrollBehavior = 'auto';
+  body.style.scrollBehavior = 'auto';
+  window.scrollTo({ top: targetScrollY, left: 0, behavior: 'auto' });
+  docEl.style.scrollBehavior = prevDocBehavior;
+  body.style.scrollBehavior = prevBodyBehavior;
+}
+
 function parseCssNumber(value: string | null): number | null {
   if (!value) return null;
   const parsed = Number.parseFloat(value);

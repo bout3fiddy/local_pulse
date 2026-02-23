@@ -27,6 +27,7 @@ import {
   getPaginatedItems,
   getPosterGridItemsPerPageForViewport,
   getPosterMasonryColumnCount,
+  restoreScrollY,
 } from './posterGridUtils';
 
 const MASONRY_SPAN_VAR = '--masonry-span';
@@ -96,20 +97,6 @@ function PosterGrid(props: PosterGridProps) {
 
   const notifyResize = () => setResizeTick((value) => value + 1);
 
-  const scrollToInstant = (top: number) => {
-    if (typeof window === 'undefined') return;
-    const docEl = document.documentElement;
-    const body = document.body;
-    const prevDocBehavior = docEl.style.scrollBehavior;
-    const prevBodyBehavior = body.style.scrollBehavior;
-
-    docEl.style.scrollBehavior = 'auto';
-    body.style.scrollBehavior = 'auto';
-    window.scrollTo({ top, left: 0, behavior: 'auto' });
-    docEl.style.scrollBehavior = prevDocBehavior;
-    body.style.scrollBehavior = prevBodyBehavior;
-  };
-
   const itemsPerPage = createMemo(() => {
     resizeTick();
     return getPosterGridItemsPerPage();
@@ -152,7 +139,7 @@ function PosterGrid(props: PosterGridProps) {
 
     // Force layout so browser applies any scroll compensation before we restore scrollY.
     void document.documentElement.scrollHeight;
-    scrollToInstant(desired);
+    restoreScrollY(desired);
   });
 
   const visibleEvents = createMemo(() => {
