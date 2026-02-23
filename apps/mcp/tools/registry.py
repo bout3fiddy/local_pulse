@@ -63,6 +63,13 @@ class ToolDefinition:
 def build_tool_registry() -> dict[str, ToolDefinition]:
     """Build canonical v1 tool registry."""
 
+    from apps.mcp.services.tool_handlers import (
+        ingest_apply_draft_handler,
+        ingest_get_directives_handler,
+        ingest_get_run_status_handler,
+        ingest_validate_apply_request_handler,
+        ingest_validate_vision_result_handler,
+    )
     from apps.mcp.services.tool_handlers_capabilities import capabilities_get_handler
     from apps.mcp.services.tool_handlers_drafts import (
         drafts_create_from_input_handler,
@@ -75,13 +82,6 @@ def build_tool_registry() -> dict[str, ToolDefinition]:
         events_get_detail_handler,
         events_get_summary_handler,
         search_events_handler,
-    )
-    from apps.mcp.services.tool_handlers_ingest import (
-        ingest_apply_draft_handler,
-        ingest_get_directives_handler,
-        ingest_get_run_status_handler,
-        ingest_validate_apply_request_handler,
-        ingest_validate_vision_result_handler,
     )
     from apps.mcp.services.tool_handlers_links import links_open_handler
     from apps.mcp.services.tool_handlers_media import (
