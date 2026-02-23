@@ -35,6 +35,7 @@ Use this file for work in `apps/frontend`.
 - Keep badge primitives canonical via `apps/frontend/src/components/solidui/badge.tsx`; do not reintroduce duplicate `apps/frontend/src/components/ui/Badge.tsx`.
 - Keep `apps/frontend/src/components/ui/Input.tsx` as a compatibility facade over `apps/frontend/src/components/solidui/input.tsx`; preserve legacy label/hint/error behavior there instead of creating a second input runtime.
 - Reuse `apps/frontend/src/lib/api/session.ts` for API auth policy (`requireAccessToken` / `requireAuthHeaders` / `requireAuthHeadersFromToken` / `authHeadersFromOptionalToken` / `optionalAuthHeadersFromToken`) instead of duplicating token/header guards across API modules.
+- Keep draft metadata/filename normalization helpers in `apps/frontend/src/lib/api/draftNormalization.ts`; keep `apps/frontend/src/lib/api/drafts.ts` focused on transport endpoints and request wiring.
 - Keep API client URL/header/response parsing helpers in `apps/frontend/src/lib/api/clientRequestUtils.ts`; keep `apps/frontend/src/lib/api/client.ts` focused on request orchestration, in-flight dedupe, and error mapping.
 - Keep product-telemetry transport helpers and request types in `apps/frontend/src/lib/api/telemetry.ts`; keep `apps/frontend/src/lib/api/events.ts` focused on event/poster API concerns.
 - Keep telemetry browser/route/UTM context derivation in `apps/frontend/src/lib/telemetryContext.ts`; keep `apps/frontend/src/lib/telemetry.ts` focused on consent gating and payload submission.
