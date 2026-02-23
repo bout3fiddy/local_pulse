@@ -67,6 +67,7 @@ Use this file for work in `apps/frontend`.
 - Keep featured-carousel component styling in `apps/frontend/src/styles/design-system/components/_featured-carousel.css`; avoid re-embedding featured-carousel selectors in `apps/frontend/src/styles/index.css`.
 - Keep footer component styling in `apps/frontend/src/styles/design-system/components/_footer.css`; avoid re-embedding footer selectors in `apps/frontend/src/styles/index.css`.
 - Keep landing hero/layout styling in `apps/frontend/src/styles/design-system/components/_landing-hero.css`; avoid re-embedding hero/landing selectors in `apps/frontend/src/styles/index.css`.
+- Keep poster card/grid/carousel/venue/type-badge styling in `apps/frontend/src/styles/design-system/components/_poster-surfaces.css`; avoid re-embedding poster-surface selectors in `apps/frontend/src/styles/index.css`.
 
 ## Commands
 
