@@ -911,8 +911,8 @@ def _parse_openrouter_activity_item(item: dict[str, Any]) -> OpenRouterActivityR
         day=day,
         model=model_raw.strip(),
         requests=_int_value(item.get("requests")),
-        prompt_tokens=_int_value(item.get("input_tokens")),
-        completion_tokens=_int_value(item.get("output_tokens")),
+        prompt_tokens=_int_value(item.get("prompt_tokens")),
+        completion_tokens=_int_value(item.get("completion_tokens")),
         reasoning_tokens=_int_value(item.get("reasoning_tokens")),
         cost_usd=_parse_usage_cost(item.get("usage")),
     )
