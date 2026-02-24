@@ -19,6 +19,7 @@ from unittest.mock import Mock, patch
 import pytest
 
 from apps.integrations.extractors.base import (
+    CostTrackingContext,
     DEFAULT_API_TIMEOUT_SECONDS,
     BaseAPIExtractor,
     TrackedOperationSpec,
@@ -503,8 +504,16 @@ class TestTrackedOperationRunner:
         async def _operation() -> dict[str, int]:
             return {"count": 3}
 
-        with patch("apps.integrations.extractors.base.time.time") as mock_time:
-            mock_time.side_effect = [100.0, 100.25]
+        def _set_fixed_response_time(context: CostTrackingContext) -> float:
+            context.set_response_time(0.25)
+            return 0.25
+
+        with patch.object(
+            CostTrackingContext,
+            "stop_timing",
+            autospec=True,
+            side_effect=_set_fixed_response_time,
+        ):
             result, response_time = await extractor._run_tracked_operation(
                 spec=TrackedOperationSpec(operation="search", api_calls=1),
                 cost_calculator=mock_calculator,
