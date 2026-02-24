@@ -957,8 +957,11 @@ def _parse_activity_day(value: Any) -> dt.date | None:
 def _coalesce_field(item: dict[str, Any], *keys: str) -> Any:
     for key in keys:
         value = item.get(key)
-        if value is not None:
-            return value
+        if value is None:
+            continue
+        if isinstance(value, str) and not value.strip():
+            continue
+        return value
     return None
 
 

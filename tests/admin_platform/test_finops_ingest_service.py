@@ -308,3 +308,23 @@ def test_parse_openrouter_activity_item_accepts_mixed_date_and_legacy_model_fiel
     assert model == "openrouter/legacy-model"
     assert requests == 5
     assert cost == pytest.approx(1.5)
+
+
+def test_parse_openrouter_activity_item_skips_blank_primary_fields() -> None:
+    parsed = _parse_openrouter_activity_item(
+        {
+            "date": "",
+            "day": "2026-01-18",
+            "model": "   ",
+            "model_permaslug": "openrouter/legacy-model",
+            "requests": 5,
+            "usage": 1.5,
+        }
+    )
+
+    assert parsed is not None
+    day, model, requests, _prompt_tokens, _completion_tokens, _reasoning_tokens, cost = parsed
+    assert day == dt.date(2026, 1, 18)
+    assert model == "openrouter/legacy-model"
+    assert requests == 5
+    assert cost == pytest.approx(1.5)

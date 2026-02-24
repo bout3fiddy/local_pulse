@@ -23,10 +23,6 @@ RENDER_LOG_LIMIT = 20
 _logged_render_urls: set[str] = set()
 
 
-class InvalidPosterPathError(ValueError):
-    """Raised when a poster storage path cannot be normalized safely."""
-
-
 def _get_storage_base_dir() -> tuple[Path, Path]:
     storage_dir = settings.poster_storage_dir
     raw_path = Path(storage_dir)

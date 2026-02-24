@@ -99,10 +99,6 @@ DANGEROUS_PATTERNS = [
 ]
 
 
-class SanitizationValidationError(ValueError):
-    """Raised when sanitizer input violates expected content type."""
-
-
 def is_content_suspicious(content: str) -> bool:
     """
     Check if content contains potentially malicious patterns.
