@@ -7,7 +7,7 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any
 
 import httpx
 
@@ -287,6 +287,20 @@ class SentryIssueTrace:
     contexts: dict[str, Any]
 
 
+@dataclass(frozen=True)
+class LatestEventEnvelope:
+    """Normalized top-level Sentry latest-event envelope."""
+
+    event_id: str
+    title: str
+    message: str | None
+    platform: str | None
+    timestamp: str | None
+    entries: list[dict[str, Any]]
+    tags: list[dict[str, Any]]
+    contexts: dict[str, Any]
+
+
 class SentryTraceError(Exception):
     """Error fetching Sentry issue trace."""
 
@@ -321,10 +335,73 @@ async def fetch_issue_latest_event(issue_id: str) -> SentryIssueTrace:
     if not isinstance(payload, dict):
         raise SentryTraceError("Invalid response format from Sentry API")
 
-    # Extract exceptions with stacktraces
+    envelope = _extract_event_envelope(payload)
+    exceptions, skipped_frames = _extract_exceptions_from_entries(envelope.entries)
+    tags = _extract_tags_map(envelope.tags)
+    if skipped_frames:
+        logger.warning(
+            "Sentry trace parser skipped %s frame(s) for issue %s due to unsupported frame shape.",
+            skipped_frames,
+            issue_id,
+        )
+
+    return SentryIssueTrace(
+        issue_id=issue_id,
+        event_id=envelope.event_id,
+        title=envelope.title,
+        message=envelope.message,
+        platform=envelope.platform,
+        timestamp=envelope.timestamp,
+        exceptions=exceptions,
+        tags=tags,
+        contexts=envelope.contexts,
+    )
+
+
+def _extract_event_envelope(payload: dict[str, Any]) -> LatestEventEnvelope:
+    event_id = payload.get("eventID")
+    if not isinstance(event_id, str) or not event_id:
+        raise SentryTraceError("Sentry latest event payload missing eventID")
+
+    entries = payload.get("entries")
+    normalized_entries = (
+        [entry for entry in entries if isinstance(entry, dict)] if isinstance(entries, list) else []
+    )
+
+    tags = payload.get("tags")
+    normalized_tags = (
+        [tag for tag in tags if isinstance(tag, dict)] if isinstance(tags, list) else []
+    )
+
+    contexts = payload.get("contexts")
+    normalized_contexts = contexts if isinstance(contexts, dict) else {}
+
+    message = payload.get("message")
+    normalized_message = str(message) if message is not None else None
+
+    platform = payload.get("platform")
+    normalized_platform = str(platform) if platform is not None else None
+
+    timestamp = payload.get("dateCreated")
+    normalized_timestamp = timestamp if isinstance(timestamp, str) and timestamp else None
+
+    return LatestEventEnvelope(
+        event_id=event_id,
+        title=str(payload.get("title") or ""),
+        message=normalized_message,
+        platform=normalized_platform,
+        timestamp=normalized_timestamp,
+        entries=normalized_entries,
+        tags=normalized_tags,
+        contexts=normalized_contexts,
+    )
+
+
+def _extract_exceptions_from_entries(
+    entries: list[dict[str, Any]],
+) -> tuple[list[ExceptionValue], int]:
     exceptions: list[ExceptionValue] = []
     skipped_frames = 0
-    entries = payload.get("entries") or []
     for entry in entries:
         if entry.get("type") != "exception":
             continue
@@ -346,60 +423,17 @@ async def fetch_issue_latest_event(issue_id: str) -> SentryIssueTrace:
 
             exceptions.append(ExceptionValue(type=exc_type, value=exc_msg, frames=frames))
 
-    # Extract tags
-    tags: dict[str, str] = {}
-    for tag in payload.get("tags") or []:
+    return exceptions, skipped_frames
+
+
+def _extract_tags_map(tags: list[dict[str, Any]]) -> dict[str, str]:
+    normalized_tags: dict[str, str] = {}
+    for tag in tags:
         key = tag.get("key")
         value = tag.get("value")
         if key and value:
-            tags[str(key)] = str(value)
-
-    event_id, event_id_source = _extract_event_id(payload)
-    if not event_id:
-        raise SentryTraceError("Sentry latest event payload missing event identifier")
-    if event_id_source == "legacy":
-        logger.warning("Sentry trace payload used legacy event id key for issue %s.", issue_id)
-    if skipped_frames:
-        logger.warning(
-            "Sentry trace parser skipped %s frame(s) for issue %s due to unsupported frame shape.",
-            skipped_frames,
-            issue_id,
-        )
-
-    return SentryIssueTrace(
-        issue_id=issue_id,
-        event_id=event_id,
-        title=str(payload.get("title") or ""),
-        message=payload.get("message"),
-        platform=payload.get("platform"),
-        timestamp=_extract_timestamp(payload),
-        exceptions=exceptions,
-        tags=tags,
-        contexts=payload.get("contexts") or {},
-    )
-
-
-def _extract_event_id(
-    payload: dict[str, Any],
-) -> tuple[str, Literal["canonical", "legacy", "missing"]]:
-    event_id = payload.get("eventID")
-    if isinstance(event_id, str) and event_id:
-        return event_id, "canonical"
-
-    legacy_event_id = payload.get("id")
-    if isinstance(legacy_event_id, str) and legacy_event_id:
-        return legacy_event_id, "legacy"
-    return "", "missing"
-
-
-def _extract_timestamp(payload: dict[str, Any]) -> str | None:
-    timestamp = payload.get("dateCreated")
-    if isinstance(timestamp, str) and timestamp:
-        return timestamp
-    legacy_timestamp = payload.get("timestamp")
-    if isinstance(legacy_timestamp, str) and legacy_timestamp:
-        return legacy_timestamp
-    return None
+            normalized_tags[str(key)] = str(value)
+    return normalized_tags
 
 
 def _normalize_stacktrace_frame(frame: Any) -> StacktraceFrame | None:

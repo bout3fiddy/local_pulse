@@ -187,6 +187,41 @@ async def test_fetch_issue_latest_event_rejects_invalid_payload(
         await sentry_ingest_service.fetch_issue_latest_event("issue-123")
 
 
+@pytest.mark.asyncio
+async def test_fetch_issue_latest_event_requires_canonical_event_id(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "sentry_org_slug", "acme")
+    monkeypatch.setattr(settings, "sentry_api_token", "token")
+    monkeypatch.setattr(settings, "sentry_api_base_url", "https://sentry.example/api/0")
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "id": "legacy-only-id",
+                "title": "Legacy payload",
+                "entries": [],
+                "tags": [],
+            },
+        )
+
+    @asynccontextmanager
+    async def mock_async_http_client(
+        *,
+        timeout: float | httpx.Timeout | None = None,
+        follow_redirects: bool = True,
+    ) -> AsyncIterator[httpx.AsyncClient]:
+        transport = httpx.MockTransport(handler)
+        async with httpx.AsyncClient(transport=transport) as client:
+            yield client
+
+    monkeypatch.setattr(sentry_ingest_service, "async_http_client", mock_async_http_client)
+
+    with pytest.raises(SentryTraceError, match="missing eventID"):
+        await sentry_ingest_service.fetch_issue_latest_event("issue-legacy")
+
+
 def test_normalize_stacktrace_frame_handles_mixed_key_styles() -> None:
     frame = {
         "filename": "app/main.py",

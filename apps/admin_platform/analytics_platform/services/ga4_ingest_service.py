@@ -27,6 +27,24 @@ class Ga4IngestResult:
     geo_rows: int
 
 
+@dataclass(frozen=True)
+class GaNormalizedRow:
+    """Normalized GA4 row values aligned to parsed headers."""
+
+    dimension_values: list[str]
+    metric_values: list[str]
+
+    def as_record(
+        self, *, dimension_headers: list[str], metric_headers: list[str]
+    ) -> dict[str, str]:
+        record: dict[str, str] = {}
+        for index, name in enumerate(dimension_headers):
+            record[name] = self.dimension_values[index]
+        for index, name in enumerate(metric_headers):
+            record[name] = self.metric_values[index]
+        return record
+
+
 class Ga4PayloadSchemaError(RuntimeError):
     """Raised when GA4 response payload shape does not match expected schema."""
 
@@ -205,33 +223,49 @@ def _parse_ga_rows(
 
     results: list[dict[str, str]] = []
     for row_index, row in enumerate(rows):
-        if not isinstance(row, dict):
-            raise Ga4PayloadSchemaError(
-                f"GA4 {report_name} row {row_index} has invalid row type: {type(row).__name__}."
+        normalized_row = _normalize_ga_row(
+            row,
+            row_index=row_index,
+            report_name=report_name,
+            dimension_count=len(dimension_headers),
+            metric_count=len(metric_headers),
+        )
+        results.append(
+            normalized_row.as_record(
+                dimension_headers=dimension_headers,
+                metric_headers=metric_headers,
             )
-
-        dim_values = _parse_ga_values(
-            row.get("dimensionValues"),
-            expected_count=len(dimension_headers),
-            header_type="dimension",
-            report_name=report_name,
-            row_index=row_index,
         )
-        metric_values = _parse_ga_values(
-            row.get("metricValues"),
-            expected_count=len(metric_headers),
-            header_type="metric",
-            report_name=report_name,
-            row_index=row_index,
-        )
-
-        record: dict[str, str] = {}
-        for idx, name in enumerate(dimension_headers):
-            record[name] = dim_values[idx]
-        for idx, name in enumerate(metric_headers):
-            record[name] = metric_values[idx]
-        results.append(record)
     return results
+
+
+def _normalize_ga_row(
+    row: Any,
+    *,
+    row_index: int,
+    report_name: str,
+    dimension_count: int,
+    metric_count: int,
+) -> GaNormalizedRow:
+    if not isinstance(row, dict):
+        raise Ga4PayloadSchemaError(
+            f"GA4 {report_name} row {row_index} has invalid row type: {type(row).__name__}."
+        )
+    dimension_values = _parse_ga_values(
+        row.get("dimensionValues"),
+        expected_count=dimension_count,
+        header_type="dimension",
+        report_name=report_name,
+        row_index=row_index,
+    )
+    metric_values = _parse_ga_values(
+        row.get("metricValues"),
+        expected_count=metric_count,
+        header_type="metric",
+        report_name=report_name,
+        row_index=row_index,
+    )
+    return GaNormalizedRow(dimension_values=dimension_values, metric_values=metric_values)
 
 
 def _parse_int(value: Any, *, field_name: str) -> int:

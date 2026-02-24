@@ -189,7 +189,7 @@ async def test_get_event_by_slug_handles_collision_suffix(
 
 
 @pytest.mark.asyncio
-async def test_get_event_by_slug_accepts_legacy_city_prefixed_uuid_slug_without_city(
+async def test_get_event_by_slug_rejects_legacy_city_prefixed_uuid_slug_without_city(
     db: Database, make_row: Callable[[str, str, str | None], dict[str, Any]]
 ) -> None:
     poster_id = "123e4567-e89b-12d3-a456-426614174000"
@@ -204,8 +204,9 @@ async def test_get_event_by_slug_accepts_legacy_city_prefixed_uuid_slug_without_
 
     result = await db.get_event_by_slug("", f"amsterdam-cool-show--{poster_id}")
 
-    assert result == detail
-    event_queries.fetch_slug_candidates.assert_not_called()
+    assert result is None
+    db.get_event_detail.assert_not_called()
+    event_queries.fetch_slug_candidates.assert_awaited_once()
 
 
 @pytest.mark.asyncio

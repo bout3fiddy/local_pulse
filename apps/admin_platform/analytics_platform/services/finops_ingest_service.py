@@ -48,6 +48,23 @@ class OpenRouterUsageBundle:
 
 
 @dataclass(frozen=True)
+class OpenRouterActivityRecord:
+    """Canonical parsed OpenRouter activity row."""
+
+    day: dt.date
+    model: str
+    requests: int
+    prompt_tokens: int
+    completion_tokens: int
+    reasoning_tokens: int
+    cost_usd: float
+
+    @property
+    def total_tokens(self) -> int:
+        return self.prompt_tokens + self.completion_tokens + self.reasoning_tokens
+
+
+@dataclass(frozen=True)
 class FixedCostDefinition:
     vendor: str
     service: str
@@ -839,17 +856,12 @@ def _parse_openrouter_activity(
     aggregates: dict[tuple[dt.date, str], dict[str, float | int]] = {}
     degraded_rows = 0
     for item in items:
-        if not isinstance(item, dict):
-            continue
         parsed = _parse_openrouter_activity_item(item)
         if parsed is None:
             degraded_rows += 1
             continue
 
-        day, model, requests, prompt_tokens, completion_tokens, reasoning_tokens, cost_usd = parsed
-        model_name = model
-        total_tokens = prompt_tokens + completion_tokens + reasoning_tokens
-        key = (day, model_name)
+        key = (parsed.day, parsed.model)
         if key not in aggregates:
             aggregates[key] = {
                 "requests": 0,
@@ -860,11 +872,11 @@ def _parse_openrouter_activity(
             }
         entry = aggregates[key]
 
-        entry["requests"] += requests
-        entry["prompt_tokens"] += prompt_tokens
-        entry["completion_tokens"] += completion_tokens
-        entry["total_tokens"] += total_tokens
-        entry["cost_usd"] += cost_usd
+        entry["requests"] += parsed.requests
+        entry["prompt_tokens"] += parsed.prompt_tokens
+        entry["completion_tokens"] += parsed.completion_tokens
+        entry["total_tokens"] += parsed.total_tokens
+        entry["cost_usd"] += parsed.cost_usd
 
     if degraded_rows:
         logger.warning(
@@ -889,24 +901,20 @@ def _parse_openrouter_activity(
     return rows
 
 
-def _parse_openrouter_activity_item(
-    item: dict[str, Any],
-) -> tuple[dt.date, str, int, int, int, int, float] | None:
-    day = _parse_activity_day(_coalesce_field(item, "date", "day", "timestamp"))
-    model = _coalesce_field(
-        item, "model", "model_permaslug", "model_slug", "provider_model", "endpoint"
-    )
-    if day is None or model is None:
+def _parse_openrouter_activity_item(item: dict[str, Any]) -> OpenRouterActivityRecord | None:
+    day = _parse_activity_day(item.get("date"))
+    model_raw = item.get("model")
+    if not isinstance(model_raw, str) or not model_raw.strip() or day is None:
         return None
 
-    return (
-        day,
-        str(model),
-        _int_value(_coalesce_field(item, "requests", "count")),
-        _int_value(_coalesce_field(item, "prompt_tokens", "input_tokens")),
-        _int_value(_coalesce_field(item, "completion_tokens", "output_tokens")),
-        _int_value(item.get("reasoning_tokens")),
-        _parse_usage_cost(_coalesce_field(item, "usage", "cost")),
+    return OpenRouterActivityRecord(
+        day=day,
+        model=model_raw.strip(),
+        requests=_int_value(item.get("requests")),
+        prompt_tokens=_int_value(item.get("input_tokens")),
+        completion_tokens=_int_value(item.get("output_tokens")),
+        reasoning_tokens=_int_value(item.get("reasoning_tokens")),
+        cost_usd=_parse_usage_cost(item.get("usage")),
     )
 
 
@@ -914,18 +922,12 @@ def _extract_openrouter_activity_items(
     payload: dict[str, Any] | list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
     if isinstance(payload, list):
-        return payload
+        return [item for item in payload if isinstance(item, dict)]
     if not isinstance(payload, dict):
         return []
-    for key in ("data", "items", "activity", "rows", "results"):
-        value = payload.get(key)
-        if isinstance(value, list):
-            return value
-        if isinstance(value, dict):
-            for child_key in ("items", "activity", "rows", "results"):
-                child = value.get(child_key)
-                if isinstance(child, list):
-                    return child
+    value = payload.get("data")
+    if isinstance(value, list):
+        return [item for item in value if isinstance(item, dict)]
     return []
 
 
@@ -951,17 +953,6 @@ def _parse_activity_day(value: Any) -> dt.date | None:
             return dt.datetime.fromisoformat(text).date()
         except ValueError:
             return None
-    return None
-
-
-def _coalesce_field(item: dict[str, Any], *keys: str) -> Any:
-    for key in keys:
-        value = item.get(key)
-        if value is None:
-            continue
-        if isinstance(value, str) and not value.strip():
-            continue
-        return value
     return None
 
 

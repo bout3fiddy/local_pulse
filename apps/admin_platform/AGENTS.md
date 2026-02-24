@@ -16,3 +16,4 @@ Use this file for work in `apps/admin_platform`.
 ## Commands
 
 - `cd apps/admin_platform && bun run build`
+- Admin analytics Python tests are currently flat under `tests/admin_platform/` (not nested by module path); use explicit test file paths when running targeted suites.

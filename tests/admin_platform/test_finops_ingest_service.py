@@ -157,8 +157,8 @@ async def test_finops_ingest_uses_openrouter_activity(monkeypatch: pytest.Monkey
                 "date": "2026-01-17",
                 "model": "openrouter/older-model",
                 "requests": 1,
-                "prompt_tokens": 50,
-                "completion_tokens": 75,
+                "input_tokens": 50,
+                "output_tokens": 75,
                 "reasoning_tokens": 0,
                 "usage": 0.10,
             },
@@ -268,31 +268,51 @@ def test_build_fixed_cost_rows_handles_intervals_and_fx() -> None:
     assert rows[2].cost_usd == pytest.approx(20 / 31)
 
 
-def test_parse_openrouter_activity_item_accepts_legacy_count_and_cost_fields() -> None:
+def test_parse_openrouter_activity_item_ignores_legacy_count_and_cost_fields() -> None:
     parsed = _parse_openrouter_activity_item(
         {
             "date": "2026-01-18T00:00:00Z",
             "model": "openrouter/test-model",
             "count": 3,
-            "input_tokens": 11,
-            "output_tokens": 22,
             "reasoning_tokens": 1,
             "cost": 0.75,
         }
     )
 
     assert parsed is not None
-    day, model, requests, prompt_tokens, completion_tokens, reasoning_tokens, cost = parsed
-    assert day == dt.date(2026, 1, 18)
-    assert model == "openrouter/test-model"
-    assert requests == 3
-    assert prompt_tokens == 11
-    assert completion_tokens == 22
-    assert reasoning_tokens == 1
-    assert cost == pytest.approx(0.75)
+    assert parsed.day == dt.date(2026, 1, 18)
+    assert parsed.model == "openrouter/test-model"
+    assert parsed.requests == 0
+    assert parsed.prompt_tokens == 0
+    assert parsed.completion_tokens == 0
+    assert parsed.reasoning_tokens == 1
+    assert parsed.cost_usd == pytest.approx(0.0)
 
 
-def test_parse_openrouter_activity_item_accepts_mixed_date_and_legacy_model_fields() -> None:
+def test_parse_openrouter_activity_item_parses_canonical_fields() -> None:
+    parsed = _parse_openrouter_activity_item(
+        {
+            "date": "2026-01-18T00:00:00Z",
+            "model": "openrouter/test-model",
+            "requests": 3,
+            "input_tokens": 11,
+            "output_tokens": 22,
+            "reasoning_tokens": 1,
+            "usage": 0.75,
+        }
+    )
+
+    assert parsed is not None
+    assert parsed.day == dt.date(2026, 1, 18)
+    assert parsed.model == "openrouter/test-model"
+    assert parsed.requests == 3
+    assert parsed.prompt_tokens == 11
+    assert parsed.completion_tokens == 22
+    assert parsed.reasoning_tokens == 1
+    assert parsed.cost_usd == pytest.approx(0.75)
+
+
+def test_parse_openrouter_activity_item_rejects_legacy_model_fields() -> None:
     parsed = _parse_openrouter_activity_item(
         {
             "date": "2026-01-18",
@@ -302,15 +322,10 @@ def test_parse_openrouter_activity_item_accepts_mixed_date_and_legacy_model_fiel
         }
     )
 
-    assert parsed is not None
-    day, model, requests, _prompt_tokens, _completion_tokens, _reasoning_tokens, cost = parsed
-    assert day == dt.date(2026, 1, 18)
-    assert model == "openrouter/legacy-model"
-    assert requests == 5
-    assert cost == pytest.approx(1.5)
+    assert parsed is None
 
 
-def test_parse_openrouter_activity_item_skips_blank_primary_fields() -> None:
+def test_parse_openrouter_activity_item_rejects_blank_model() -> None:
     parsed = _parse_openrouter_activity_item(
         {
             "date": "",
@@ -322,9 +337,4 @@ def test_parse_openrouter_activity_item_skips_blank_primary_fields() -> None:
         }
     )
 
-    assert parsed is not None
-    day, model, requests, _prompt_tokens, _completion_tokens, _reasoning_tokens, cost = parsed
-    assert day == dt.date(2026, 1, 18)
-    assert model == "openrouter/legacy-model"
-    assert requests == 5
-    assert cost == pytest.approx(1.5)
+    assert parsed is None

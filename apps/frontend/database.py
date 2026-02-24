@@ -652,10 +652,6 @@ class Database:
             )
             if row and row_matches_slug(row, normalized_city_slug, base_event_slug):
                 return await self.get_event_detail(str(row["poster_id"]))
-            if row and not normalized_city_slug and "--" in event_slug:
-                # Backward compatibility: historical links included city in the slug body
-                # (for example `city-title--<poster_id>`). Canonicalize later at route level.
-                return await self.get_event_detail(str(row["poster_id"]))
 
         title_hint = None
         if base_event_slug:

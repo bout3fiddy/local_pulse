@@ -9,7 +9,10 @@ from unittest.mock import AsyncMock, MagicMock
 import httpx
 import pytest
 
-from apps.admin_platform.analytics_platform.services.ga4_ingest_service import Ga4IngestService
+from apps.admin_platform.analytics_platform.services.ga4_ingest_service import (
+    Ga4IngestService,
+    _normalize_ga_row,
+)
 from apps.shared.settings import settings
 
 
@@ -219,3 +222,27 @@ async def test_ga4_ingest_allows_empty_rows_without_headers(
     assert repo.replace_geo_device.await_args.args[1] == []
     assert result.acquisition_rows == 0
     assert result.geo_rows == 0
+
+
+def test_normalize_ga_row_builds_typed_record() -> None:
+    normalized = _normalize_ga_row(
+        {
+            "dimensionValues": [{"value": "google"}, {"value": "organic"}],
+            "metricValues": [{"value": "10"}, {"value": "8"}],
+        },
+        row_index=0,
+        report_name="test_report",
+        dimension_count=2,
+        metric_count=2,
+    )
+
+    record = normalized.as_record(
+        dimension_headers=["sessionSource", "sessionMedium"],
+        metric_headers=["sessions", "activeUsers"],
+    )
+    assert record == {
+        "sessionSource": "google",
+        "sessionMedium": "organic",
+        "sessions": "10",
+        "activeUsers": "8",
+    }
