@@ -639,7 +639,7 @@ class Database:
         self._ensure_repositories()
         return await self._poster_repo.delete_poster(poster_id)  # type: ignore[union-attr]
 
-    async def get_event_by_slug(self, city_slug: str, event_slug: str) -> EventDetail | None:
+    async def get_event_by_slug(self, city_slug: str | None, event_slug: str) -> EventDetail | None:
         """Get event detail by city and event slug."""
         self._ensure_repositories()
 

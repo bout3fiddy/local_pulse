@@ -45,6 +45,34 @@ async def test_load_event_detail_by_slug_does_not_fallback_to_blank_city() -> No
 
 
 @pytest.mark.asyncio
+async def test_load_event_detail_by_slug_passes_none_city_without_blank_fallback() -> None:
+    get_event_mock = AsyncMock(return_value=None)
+
+    with patch(
+        "apps.frontend.services.seo_event_lookup_service.db.get_event_by_slug",
+        new=get_event_mock,
+    ):
+        result = await load_event_detail_by_slug(None, "test-event--id")
+
+    assert result is None
+    assert get_event_mock.await_args_list == [call(None, "test-event--id")]
+
+
+@pytest.mark.asyncio
+async def test_load_event_detail_by_slug_normalizes_city_slug() -> None:
+    get_event_mock = AsyncMock(return_value=None)
+
+    with patch(
+        "apps.frontend.services.seo_event_lookup_service.db.get_event_by_slug",
+        new=get_event_mock,
+    ):
+        result = await load_event_detail_by_slug("  New York  ", "test-event--id")
+
+    assert result is None
+    assert get_event_mock.await_args_list == [call("new-york", "test-event--id")]
+
+
+@pytest.mark.asyncio
 async def test_load_event_detail_by_slug_returns_none_when_not_found() -> None:
     get_event_mock = AsyncMock(return_value=None)
 

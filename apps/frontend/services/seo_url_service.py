@@ -42,6 +42,14 @@ def _slugify_city_candidate(candidate: str | None) -> str | None:
     return city_slug or None
 
 
+def normalize_city_slug_for_lookup(city_slug: str | None) -> str | None:
+    """Canonicalize optional city slug input used for lookup routes."""
+    if city_slug is None:
+        return None
+    normalized = create_slug(city_slug)
+    return normalized or None
+
+
 def _city_slug_from_google_places(google_places: Mapping[str, Any] | None) -> str | None:
     if not isinstance(google_places, Mapping):
         return None

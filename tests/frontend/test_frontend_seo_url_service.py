@@ -11,6 +11,7 @@ os.environ.setdefault("SUPABASE_DATABASE_URL", TEST_SUPABASE_DATABASE_URL)
 from apps.frontend.services.seo_url_service import (
     build_event_path_from_search_blob,
     get_city_slug_from_event_detail,
+    normalize_city_slug_for_lookup,
 )
 
 
@@ -82,3 +83,11 @@ def test_build_event_path_from_search_blob_falls_back_to_address_city_segment() 
         },
     )
     assert path == "/events/utrecht/e/address-event--poster-1/"
+
+
+def test_normalize_city_slug_for_lookup_returns_none_for_empty_input() -> None:
+    assert normalize_city_slug_for_lookup("   ") is None
+
+
+def test_normalize_city_slug_for_lookup_slugifies_input() -> None:
+    assert normalize_city_slug_for_lookup(" New York ") == "new-york"
