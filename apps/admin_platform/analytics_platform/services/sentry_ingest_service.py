@@ -408,6 +408,7 @@ def _normalize_stacktrace_frame(frame: Any) -> StacktraceFrame | None:
 
     frame_keys = (
         "filename",
+        "function",
         "lineno",
         "colno",
         "context_line",

@@ -32,6 +32,7 @@ Navigation Guide:
 import logging
 from dataclasses import dataclass
 from enum import Enum
+from threading import Lock
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +40,7 @@ UNKNOWN_ENTITY_TYPE_EMPTY_LABEL = "<empty>"
 UNKNOWN_ENTITY_TYPE_OVERFLOW_LABEL = "<overflow>"
 UNKNOWN_ENTITY_TYPE_TRACKING_MAX_LABELS = 256
 _UNKNOWN_ENTITY_TYPE_COUNTS: dict[str, int] = {}
+_UNKNOWN_ENTITY_TYPE_COUNTS_LOCK = Lock()
 
 
 class UnknownEntityTypeError(ValueError):
@@ -232,18 +234,19 @@ TYPE_KEYWORD_MAPPINGS: dict[EntityType, tuple[str, ...]] = {
 
 def _track_unknown_entity_type(raw_type: str) -> None:
     normalized_raw = raw_type.strip().lower() or UNKNOWN_ENTITY_TYPE_EMPTY_LABEL
-    if normalized_raw in _UNKNOWN_ENTITY_TYPE_COUNTS:
-        _UNKNOWN_ENTITY_TYPE_COUNTS[normalized_raw] += 1
-        return
+    with _UNKNOWN_ENTITY_TYPE_COUNTS_LOCK:
+        if normalized_raw in _UNKNOWN_ENTITY_TYPE_COUNTS:
+            _UNKNOWN_ENTITY_TYPE_COUNTS[normalized_raw] += 1
+            return
 
-    distinct_label_limit = UNKNOWN_ENTITY_TYPE_TRACKING_MAX_LABELS - 1
-    if len(_UNKNOWN_ENTITY_TYPE_COUNTS) < distinct_label_limit:
-        _UNKNOWN_ENTITY_TYPE_COUNTS[normalized_raw] = 1
-        return
+        distinct_label_limit = UNKNOWN_ENTITY_TYPE_TRACKING_MAX_LABELS - 1
+        if len(_UNKNOWN_ENTITY_TYPE_COUNTS) < distinct_label_limit:
+            _UNKNOWN_ENTITY_TYPE_COUNTS[normalized_raw] = 1
+            return
 
-    _UNKNOWN_ENTITY_TYPE_COUNTS[UNKNOWN_ENTITY_TYPE_OVERFLOW_LABEL] = (
-        _UNKNOWN_ENTITY_TYPE_COUNTS.get(UNKNOWN_ENTITY_TYPE_OVERFLOW_LABEL, 0) + 1
-    )
+        _UNKNOWN_ENTITY_TYPE_COUNTS[UNKNOWN_ENTITY_TYPE_OVERFLOW_LABEL] = (
+            _UNKNOWN_ENTITY_TYPE_COUNTS.get(UNKNOWN_ENTITY_TYPE_OVERFLOW_LABEL, 0) + 1
+        )
 
 
 def normalize_entity_type(

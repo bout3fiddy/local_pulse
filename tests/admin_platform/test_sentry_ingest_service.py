@@ -208,3 +208,11 @@ def test_normalize_stacktrace_frame_handles_mixed_key_styles() -> None:
     assert normalized.pre_context == ["def handler():"]
     assert normalized.post_context == ["return None"]
     assert normalized.in_app is False
+
+
+def test_normalize_stacktrace_frame_keeps_function_only_frame() -> None:
+    normalized = sentry_ingest_service._normalize_stacktrace_frame({"function": "handler"})
+
+    assert normalized is not None
+    assert normalized.function == "handler"
+    assert normalized.filename == ""
