@@ -346,6 +346,11 @@ def _validate_expected_headers(
         raise Ga4PayloadSchemaError(
             f"GA4 {report_name} missing required {header_type} headers: {', '.join(missing)}"
         )
+    if headers[: len(expected)] != expected:
+        raise Ga4PayloadSchemaError(
+            f"GA4 {report_name} {header_type} header order mismatch: "
+            f"expected {expected}, got {headers[: len(expected)]}"
+        )
 
 
 def _parse_ga_values(

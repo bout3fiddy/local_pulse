@@ -48,5 +48,6 @@ async def test_trigger_external_ingest_serializes_mappingproxy_result() -> None:
     assert response.status == "success"
     assert response.day == "2026-01-18"
     assert response.result is not None
+    assert response.result["day"] == "2026-01-18"
     assert response.result["degraded_services"] == ["finops"]
     assert response.result["degraded_reasons"] == {"finops": "partial_refresh_window"}

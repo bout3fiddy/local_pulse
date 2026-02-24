@@ -362,6 +362,7 @@ describe('EventExpansion', () => {
     expect(entryCss).toMatch(
       /@import\s+['"]\.\.\/\.\.\/\.\.\/design-system\/styles\/components\/_event-expansion\.css['"];/,
     );
+    expect(expansionCss).toMatch(/\.event-expansion-actions\s*{[\s\S]*flex-shrink:\s*0;/);
     expect(expansionCss).toMatch(/\.event-expansion-actions\s*{[\s\S]*scrollbar-width:\s*none;/);
     expect(expansionCss).toMatch(
       /\.event-expansion-actions::-webkit-scrollbar\s*{[\s\S]*display:\s*none;/

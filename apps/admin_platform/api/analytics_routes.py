@@ -96,6 +96,7 @@ async def _run_metric_or_422(
 def _serialize_external_ingest_result(result: ExternalIngestResult) -> dict[str, Any]:
     """Serialize ExternalIngestResult without dataclasses.asdict deep-copy pitfalls."""
     return {
+        "day": result.day.isoformat(),
         "sentry_project_rows": result.sentry_project_rows,
         "sentry_issue_rows": result.sentry_issue_rows,
         "gcp_cost_rows": result.gcp_cost_rows,

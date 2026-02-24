@@ -85,6 +85,8 @@
   }
 
   .event-expansion-actions {
+    /* Prevent flex column shrink from collapsing the action row to 0px height. */
+    flex-shrink: 0;
     scrollbar-width: none;
     -ms-overflow-style: none;
     touch-action: pan-x;
