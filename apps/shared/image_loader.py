@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlparse
 
-from PIL import Image
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 from apps.shared.image_errors import ImageLoadError
 from apps.shared.url_validator import URLValidationError, safe_fetch
@@ -87,3 +87,19 @@ class ImageLoader:
             return image
         except Exception as exc:
             raise ImageLoadError(f"Failed to open image file: {exc}") from exc
+
+    def load_bytes(self, image_bytes: bytes) -> Image.Image:
+        """Load and normalize an image from raw bytes."""
+        if not image_bytes:
+            raise ImageLoadError("Image payload is empty")
+
+        try:
+            image = Image.open(io.BytesIO(image_bytes))
+            normalized = ImageOps.exif_transpose(image)
+            normalized.load()
+            logger.info("Loaded image from bytes: %s %s", normalized.format, normalized.size)
+            return normalized
+        except UnidentifiedImageError as exc:
+            raise ImageLoadError("Unsupported image format") from exc
+        except Exception as exc:
+            raise ImageLoadError(f"Failed to decode image bytes: {exc}") from exc
