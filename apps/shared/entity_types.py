@@ -287,16 +287,6 @@ def normalize_entity_type(
     )
 
 
-def get_unknown_entity_type_counts(*, limit: int = 10) -> list[tuple[str, int]]:
-    """Return top unknown entity type labels for taxonomy drift monitoring."""
-    sorted_counts = sorted(
-        _UNKNOWN_ENTITY_TYPE_COUNTS.items(),
-        key=lambda item: item[1],
-        reverse=True,
-    )
-    return sorted_counts[:limit]
-
-
 @dataclass
 class PosterResultBase:
     success: bool
@@ -312,5 +302,4 @@ __all__ = [
     "EntityNormalizationResult",
     "UnknownEntityTypeError",
     "normalize_entity_type",
-    "get_unknown_entity_type_counts",
 ]
