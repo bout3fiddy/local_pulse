@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from typing import Any
 
 import asyncpg
 
 from apps.ingestion.core.cost_formatter import CostSummaryFormatter
+from apps.ingestion.core.enrichment_status import fetch_poster_status
 from apps.ingestion.core.pubsub_publisher import publish_to_pubsub
 from apps.shared.settings import settings
 
@@ -25,9 +27,12 @@ class EnrichmentTrigger:
     pubsub_timeout: float
 
     async def trigger(self, poster_id: str) -> bool:
-        if self._use_pubsub():
+        if self._resolve_execution_policy() == "pubsub":
             return self._publish_to_pubsub(poster_id)
         return await self._run_sync_enrichment(poster_id)
+
+    def _resolve_execution_policy(self) -> str:
+        return "pubsub" if self._use_pubsub() else "sync"
 
     def _use_pubsub(self) -> bool:
         if settings.local_mode:
@@ -58,13 +63,51 @@ class EnrichmentTrigger:
             await self._log_cost_summary(poster_id)
             return True
         except Exception as exc:
-            logger.error("Failed to run enrichment pipeline: %s", exc, exc_info=True)
-            await self._mark_poster_failed(
-                PosterRepository,
-                poster_id,
-                f"Enrichment pipeline failed: {exc}",
+            await self._report_sync_failure(
+                poster_repo_class=PosterRepository,
+                poster_id=poster_id,
+                error_message=self._build_failure_message(exc),
+                error=exc,
             )
             return False
+
+    @staticmethod
+    def _build_failure_message(error: Exception) -> str:
+        return f"Enrichment pipeline failed: {error}"
+
+    async def _report_sync_failure(
+        self,
+        poster_repo_class: type[Any],
+        poster_id: str,
+        error_message: str,
+        error: Exception,
+    ) -> None:
+        current_status = await self._fetch_poster_status_for_failure(poster_id)
+        logger.error(
+            "Failed to run enrichment pipeline for poster %s (status=%s): %s",
+            poster_id,
+            current_status,
+            error,
+            exc_info=True,
+        )
+        await self._mark_poster_failed(
+            poster_repo_class,
+            poster_id,
+            error_message,
+        )
+
+    async def _fetch_poster_status_for_failure(self, poster_id: str) -> str | None:
+        try:
+            async with self.db_pool.acquire() as conn:
+                return await fetch_poster_status(conn, poster_id)
+        except Exception as exc:
+            logger.warning(
+                "Failed to fetch poster status for failure report (poster_id=%s): %s",
+                poster_id,
+                exc,
+                exc_info=True,
+            )
+            return None
 
     async def _mark_poster_failed(
         self,
