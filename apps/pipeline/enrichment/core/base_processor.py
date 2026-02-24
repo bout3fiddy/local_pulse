@@ -66,7 +66,7 @@ class PosterRepositoryProtocol(Protocol):
 
     async def flush_cost_metrics(
         self,
-        request: "CostMetricsFlushRequest" | str,
+        request: "CostMetricsFlushRequest | str",
         run_id: str | None = None,
         stage: str | None = None,
         cost_tracker: Any | None = None,

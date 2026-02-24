@@ -132,5 +132,12 @@ class OAuthTokenManagerBase(ABC):
         except httpx.RequestError as exc:
             self._logger.error("OAuth token request failed: %s", exc)
             raise self._build_request_error(str(exc)) from exc
+        except (TypeError, ValueError) as exc:
+            self._logger.error("OAuth token response was invalid JSON: %s", exc)
+            raise self._build_request_error("Invalid token response payload") from exc
 
-        return self._parse_token_response(payload)
+        try:
+            return self._parse_token_response(payload)
+        except (KeyError, TypeError, ValueError) as exc:
+            self._logger.error("OAuth token response parsing failed: %s", exc)
+            raise self._build_request_error("Invalid token response payload") from exc
