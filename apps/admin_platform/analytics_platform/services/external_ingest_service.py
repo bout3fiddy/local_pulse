@@ -71,12 +71,11 @@ class ExternalIngestService:
         degraded_reasons: dict[str, str] = {}
         if sentry_result[1]:
             degraded_reasons["sentry"] = sentry_result[1]
-        if finops_result[1]:
-            degraded_reasons["finops"] = finops_result[1]
+        finops_reason = finops_result[1] or finops_result[0].degraded_reason
+        if finops_reason:
+            degraded_reasons["finops"] = finops_reason
         if ga_result[1]:
             degraded_reasons["ga4"] = ga_result[1]
-        if finops_result[0].degraded_reason:
-            degraded_reasons.setdefault("finops", finops_result[0].degraded_reason)
         degraded_services = sorted(degraded_reasons)
 
         return ExternalIngestResult(
