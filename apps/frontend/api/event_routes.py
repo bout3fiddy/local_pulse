@@ -544,3 +544,51 @@ async def get_spa_event_detail(
             log_message="Error in SPA event detail endpoint",
             detail="Failed to load event",
         )
+
+
+@router.get("/api/events/by-slug/{event_slug}")
+async def get_spa_event_detail_by_slug(
+    event_slug: str,
+    city_slug: str | None = Query(default=None, max_length=120),
+    _user_email: str | None = Depends(get_optional_user_email),
+) -> JSONResponse:
+    """Get event detail for SPA deep links using canonical event slug resolution."""
+    total_start = start_timer()
+    try:
+        db_start = start_timer()
+        event_detail = await db.get_event_by_slug(city_slug=city_slug, event_slug=event_slug)
+        log_timing(logger=logger, label="api.events.detail_by_slug.db", start=db_start)
+        if not event_detail:
+            raise HTTPException(status_code=404, detail="Event not found")
+
+        poster_id = event_detail.poster.poster_id
+        response_data = serialize_event_detail(
+            event_detail,
+            log_context=f"GET /api/events/by-slug/{event_slug}",
+        )
+
+        logger.info(
+            "📡 SPA API: Returning slug-resolved event detail for %s (%s performers)",
+            poster_id,
+            len(response_data.get("performers", [])),
+        )
+        log_timing_always(logger=logger, label="api.events.detail_by_slug.total", start=total_start)
+
+        return JSONResponse(
+            content=response_data,
+            headers={
+                "Cache-Control": build_cache_control(
+                    EVENTS_CACHE_MAX_AGE_SECONDS,
+                    EVENTS_CACHE_SWR_SECONDS,
+                )
+            },
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise_internal_error(
+            logger=logger,
+            exc=exc,
+            log_message="Error in SPA event detail-by-slug endpoint",
+            detail="Failed to load event",
+        )

@@ -325,6 +325,49 @@ async def test_get_spa_event_detail_handles_errors(monkeypatch: pytest.MonkeyPat
 
 
 @pytest.mark.asyncio
+async def test_get_spa_event_detail_by_slug_returns_404(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(event_routes.db, "get_event_by_slug", AsyncMock(return_value=None))
+
+    with pytest.raises(HTTPException) as exc:
+        await event_routes.get_spa_event_detail_by_slug("event-slug", city_slug="amsterdam", _user_email=None)
+
+    assert exc.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_get_spa_event_detail_by_slug_serializes_response(monkeypatch: pytest.MonkeyPatch) -> None:
+    event_detail = SimpleNamespace(poster=SimpleNamespace(poster_id="p1"))
+    get_event_by_slug_mock = AsyncMock(return_value=event_detail)
+    monkeypatch.setattr(event_routes.db, "get_event_by_slug", get_event_by_slug_mock)
+    monkeypatch.setattr(event_routes, "serialize_event_detail", lambda detail, log_context=None: {"pid": "p1"})
+
+    response = await event_routes.get_spa_event_detail_by_slug(
+        "event-slug",
+        city_slug="amsterdam",
+        _user_email=None,
+    )
+
+    get_event_by_slug_mock.assert_awaited_once_with(city_slug="amsterdam", event_slug="event-slug")
+    assert response.status_code == 200
+    assert b'"pid":"p1"' in response.body
+    assert response.headers.get("Cache-Control") == route_constants.build_cache_control(
+        route_constants.EVENTS_CACHE_MAX_AGE_SECONDS,
+        route_constants.EVENTS_CACHE_SWR_SECONDS,
+    )
+
+
+@pytest.mark.asyncio
+async def test_get_spa_event_detail_by_slug_handles_errors(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(event_routes.db, "get_event_by_slug", AsyncMock(side_effect=RuntimeError("boom")))
+
+    with pytest.raises(HTTPException) as exc_info:
+        await event_routes.get_spa_event_detail_by_slug("event-slug", city_slug=None, _user_email=None)
+
+    assert exc_info.value.status_code == 500
+    assert exc_info.value.detail == "Failed to load event"
+
+
+@pytest.mark.asyncio
 async def test_get_events_batch_skips_missing_details(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         event_routes.db,

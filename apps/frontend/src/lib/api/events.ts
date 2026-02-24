@@ -36,6 +36,31 @@ export async function fetchEventDetail(
   return api.get<EventDetail>(`/events/${posterId}`, requestOptions);
 }
 
+export async function fetchEventDetailBySlug(
+  eventSlug: string,
+  options?: {
+    citySlug?: string | null;
+    token?: string;
+    cache?: RequestCache;
+  }
+): Promise<EventDetail | null> {
+  const headers = optionalAuthHeadersFromToken(options?.token);
+  const requestOptions: { headers?: Record<string, string>; cache?: RequestCache } = { headers };
+  if (options?.cache) {
+    requestOptions.cache = options.cache;
+  }
+
+  const citySlug = options?.citySlug?.trim();
+  const queryString = citySlug
+    ? `?city_slug=${encodeURIComponent(citySlug)}`
+    : '';
+
+  return api.get<EventDetail>(
+    `/events/by-slug/${encodeURIComponent(eventSlug)}${queryString}`,
+    requestOptions
+  );
+}
+
 export type BatchEventDetailResponse = Record<string, EventDetail>;
 
 export async function fetchEventDetailsBatch(
