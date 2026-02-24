@@ -7,6 +7,12 @@ from dataclasses import dataclass
 
 import asyncpg
 
+from apps.shared.poster_media_columns import (
+    POSTER_MEDIA_INSERT_COLUMNS,
+    poster_media_insert_columns_sql,
+    poster_media_insert_placeholders_sql,
+)
+
 
 @dataclass(frozen=True)
 class PosterMediaInsert:
@@ -25,6 +31,10 @@ class PosterMediaInsert:
 class PosterMediaRepository:
     db_pool: asyncpg.Pool
 
+    @staticmethod
+    def _build_insert_values(item: PosterMediaInsert) -> tuple[object, ...]:
+        return tuple(getattr(item, column_name) for column_name in POSTER_MEDIA_INSERT_COLUMNS)
+
     async def insert_media(
         self,
         items: Iterable[PosterMediaInsert],
@@ -35,34 +45,13 @@ class PosterMediaRepository:
         if not rows:
             return
 
-        query = """
+        query = f"""
             INSERT INTO poster_media (
-                poster_id,
-                media_type,
-                storage_path,
-                preview_path,
-                sort_order,
-                is_primary,
-                width,
-                height,
-                duration_seconds
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                {poster_media_insert_columns_sql()}
+            ) VALUES ({poster_media_insert_placeholders_sql()})
         """
 
-        values = [
-            (
-                item.poster_id,
-                item.media_type,
-                item.storage_path,
-                item.preview_path,
-                item.sort_order,
-                item.is_primary,
-                item.width,
-                item.height,
-                item.duration_seconds,
-            )
-            for item in rows
-        ]
+        values = [self._build_insert_values(item) for item in rows]
 
         if conn is None:
             async with self.db_pool.acquire() as conn_ctx:

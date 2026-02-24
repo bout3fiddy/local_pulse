@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncpg
 
+from apps.shared.poster_media_columns import poster_media_select_columns_sql
+
 
 class PosterMediaRepository:
     """Repository for poster media records."""
@@ -17,18 +19,9 @@ class PosterMediaRepository:
         *,
         limit: int,
     ) -> list[asyncpg.Record]:
-        query = """
+        query = f"""
             SELECT
-                id,
-                poster_id,
-                media_type,
-                storage_path,
-                preview_path,
-                sort_order,
-                is_primary,
-                width,
-                height,
-                duration_seconds
+                {poster_media_select_columns_sql()}
             FROM poster_media
             WHERE poster_id = $1
             ORDER BY sort_order ASC, created_at ASC
@@ -46,18 +39,9 @@ class PosterMediaRepository:
         if not poster_ids:
             return []
 
-        query = """
+        query = f"""
             SELECT
-                id,
-                poster_id,
-                media_type,
-                storage_path,
-                preview_path,
-                sort_order,
-                is_primary,
-                width,
-                height,
-                duration_seconds
+                {poster_media_select_columns_sql(alias="ranked")}
             FROM (
                 SELECT
                     m.*,
@@ -69,7 +53,7 @@ class PosterMediaRepository:
                 WHERE m.poster_id = ANY($1::uuid[])
             ) ranked
             WHERE rn <= $2
-            ORDER BY poster_id, sort_order ASC, created_at ASC
+            ORDER BY ranked.poster_id, ranked.sort_order ASC, ranked.created_at ASC
         """
 
         async with self._pool.acquire() as conn:
