@@ -1629,13 +1629,16 @@ async def search_events_handler(args: SearchEventsArgs, _context: ToolContext) -
         return {"results": [], "cursor": cursor, "next_cursor": None}
 
     fetch_limit = min(cursor + limit + 1, max_window)
-    events = await frontend_db.search_events(
-        query=args.query,
-        limit=fetch_limit,
-        time_intent=args.time_intent,
-        city=args.city,
-        timezone=args.timezone,
-    )
+    try:
+        events = await frontend_db.search_events(
+            query=args.query,
+            limit=fetch_limit,
+            time_intent=args.time_intent,
+            city=args.city,
+            timezone=args.timezone,
+        )
+    except ValueError as exc:
+        raise invalid_params(str(exc)) from exc
     page = events[cursor : cursor + limit]
     has_more = len(events) > (cursor + limit)
     return {
