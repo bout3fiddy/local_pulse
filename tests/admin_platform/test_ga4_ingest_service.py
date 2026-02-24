@@ -10,8 +10,10 @@ import httpx
 import pytest
 
 from apps.admin_platform.analytics_platform.services.ga4_ingest_service import (
-    Ga4PayloadSchemaError,
     Ga4IngestService,
+    Ga4PayloadSchemaError,
+    _build_ga_acquisition_row,
+    _build_ga_geo_device_row,
     _normalize_ga_row,
 )
 from apps.shared.settings import settings
@@ -315,3 +317,41 @@ def test_normalize_ga_row_builds_typed_record() -> None:
         "sessions": "10",
         "activeUsers": "8",
     }
+
+
+def test_build_ga_acquisition_row_uses_dimension_metric_factories() -> None:
+    row = {
+        "sessionSource": "google",
+        "sessionMedium": "organic",
+        "sessionCampaignName": "brand",
+        "sessions": "100",
+        "activeUsers": "80",
+        "newUsers": "50",
+        "engagedSessions": "60",
+        "averageSessionDuration": "120.5",
+    }
+
+    parsed = _build_ga_acquisition_row(dt.date(2026, 1, 18), row)
+
+    assert parsed.source == "google"
+    assert parsed.medium == "organic"
+    assert parsed.campaign == "brand"
+    assert parsed.sessions == 100
+    assert parsed.active_users == 80
+    assert parsed.new_users == 50
+    assert parsed.engaged_sessions == 60
+    assert parsed.avg_session_duration == pytest.approx(120.5)
+
+
+def test_build_ga_geo_device_row_raises_on_invalid_metric_value() -> None:
+    with pytest.raises(Ga4PayloadSchemaError, match="sessions"):
+        _build_ga_geo_device_row(
+            dt.date(2026, 1, 18),
+            {
+                "country": "Netherlands",
+                "region": "North Holland",
+                "deviceCategory": "mobile",
+                "sessions": "not-a-number",
+                "activeUsers": "20",
+            },
+        )

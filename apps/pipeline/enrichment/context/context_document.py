@@ -23,6 +23,8 @@ class ContextDocumentBuilder:
 
     def build(
         self,
+        inputs: ContextDocumentInputs | None = None,
+        *,
         poster_text: str = "",
         vision_result: dict[str, Any] | None = None,
         vision_context: dict[str, Any] | None = None,
@@ -39,20 +41,21 @@ class ContextDocumentBuilder:
     ) -> str:
         """Build a comprehensive Context Document."""
         _ = vision_result
-        inputs = ContextDocumentInputs(
-            poster_text=poster_text,
-            vision_context=vision_context or {},
-            events=events or [],
-            entities=entities or [],
-            scraped_content=scraped_content,
-            user_provided_urls=user_provided_urls,
-            location_hint=location_hint,
-            extra_context=extra_context,
-            enriched_entities=enriched_entities,
-            website_url=website_url,
-            ticketing_url=ticketing_url,
-            event_page_content=event_page_content,
-        )
+        if inputs is None:
+            inputs = ContextDocumentInputs(
+                poster_text=poster_text,
+                vision_context=vision_context or {},
+                events=events or [],
+                entities=entities or [],
+                scraped_content=scraped_content,
+                user_provided_urls=user_provided_urls,
+                location_hint=location_hint,
+                extra_context=extra_context,
+                enriched_entities=enriched_entities,
+                website_url=website_url,
+                ticketing_url=ticketing_url,
+                event_page_content=event_page_content,
+            )
 
         sections: list[str] = []
         for section in SECTION_REGISTRY:
@@ -83,6 +86,8 @@ class ContextDocumentBuilder:
 
 
 def build_context_document(
+    inputs: ContextDocumentInputs | None = None,
+    *,
     poster_text: str = "",
     vision_result: dict[str, Any] | None = None,
     vision_context: dict[str, Any] | None = None,
@@ -100,6 +105,7 @@ def build_context_document(
     """Convenience wrapper for building context documents."""
     builder = ContextDocumentBuilder()
     return builder.build(
+        inputs=inputs,
         poster_text=poster_text,
         vision_result=vision_result,
         vision_context=vision_context,
@@ -118,6 +124,7 @@ def build_context_document(
 
 __all__ = [
     "ContextDocumentBuilder",
+    "ContextDocumentInputs",
     "build_context_document",
     "append_spotify_section",
     "append_soundcloud_section",

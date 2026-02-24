@@ -2,6 +2,8 @@
 
 from apps.frontend.services.slug_service import (
     create_slug,
+    is_slug_match,
+    normalize_slug_candidate,
     parse_event_slug,
 )
 
@@ -91,3 +93,12 @@ class TestParseEventSlug:
 
         assert base == "amsterdam-night"
         assert suffix == "00000000-0000-0000-0000-000000000001"
+
+
+class TestSlugMatching:
+    def test_normalize_slug_candidate(self) -> None:
+        assert normalize_slug_candidate("  Cool Show  ") == "cool-show"
+
+    def test_is_slug_match_uses_shared_normalization(self) -> None:
+        assert is_slug_match("Cool Show", "cool-show") is True
+        assert is_slug_match("Cool Show", "other-show") is False

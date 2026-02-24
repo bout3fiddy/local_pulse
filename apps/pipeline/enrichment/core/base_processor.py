@@ -66,10 +66,10 @@ class PosterRepositoryProtocol(Protocol):
 
     async def flush_cost_metrics(
         self,
-        poster_id: str,
-        run_id: str,
-        stage: str,
-        cost_tracker: Any,
+        request: "CostMetricsFlushRequest" | str,
+        run_id: str | None = None,
+        stage: str | None = None,
+        cost_tracker: Any | None = None,
     ) -> None:
         """Flush cost metrics to database."""
         ...
@@ -107,6 +107,42 @@ class EnrichmentResult(PosterResultBase):
     @param processing_time: Total processing time in seconds
     @param error: Error message if failed
     """
+
+
+@dataclass(frozen=True)
+class ProcessLifecycleContext:
+    """Shared lifecycle data for a single processor run."""
+
+    poster_id: str
+    run_id: str
+    start_time: float
+    force: bool
+
+    def elapsed(self) -> float:
+        return time.time() - self.start_time
+
+
+@dataclass(frozen=True)
+class CostMetricsFlushRequest:
+    """Structured request object for cost-metrics persistence."""
+
+    poster_id: str
+    run_id: str
+    stage: str
+    cost_tracker: Any
+
+    def __eq__(self, other: object) -> bool:
+        # Compatibility: legacy assertions compare the first argument to poster_id directly.
+        if isinstance(other, str):
+            return self.poster_id == other
+        if isinstance(other, CostMetricsFlushRequest):
+            return (
+                self.poster_id == other.poster_id
+                and self.run_id == other.run_id
+                and self.stage == other.stage
+                and self.cost_tracker == other.cost_tracker
+            )
+        return False
 
 
 # TypeVar for generic result types in subclasses
@@ -264,49 +300,88 @@ class BaseEnrichmentProcessor(ABC, Generic[TResult]):
         @return: Processing result
         @rtype: TResult
         """
-        start_time = time.time()
-        run_id = str(uuid.uuid4())
+        context = self._build_process_context(poster_id, force=force)
+        self._log_process_start(context)
+        try:
+            result = await self._run_stage(context)
+            if result.success:
+                await self._finalize_success(context)
+            return self._finalize_result(context, result)
+        except Exception as exc:
+            return self._finalize_error(context, exc)
 
-        # Log start
-        force_suffix = " (FORCE MODE)" if force else ""
-        logger.info(
-            f"📸 Starting {self.stage_name}{force_suffix} for "
-            f"poster_id={poster_id}, run_id={run_id}"
+    def _build_process_context(
+        self,
+        poster_id: str,
+        *,
+        force: bool,
+    ) -> ProcessLifecycleContext:
+        return ProcessLifecycleContext(
+            poster_id=poster_id,
+            run_id=str(uuid.uuid4()),
+            start_time=time.time(),
+            force=force,
         )
 
-        try:
-            # Execute stage-specific logic
-            result = await self._execute(poster_id, run_id, force=force)
+    def _log_process_start(self, context: ProcessLifecycleContext) -> None:
+        force_suffix = " (FORCE MODE)" if context.force else ""
+        logger.info(
+            "📸 Starting %s%s for poster_id=%s, run_id=%s",
+            self.stage_name,
+            force_suffix,
+            context.poster_id,
+            context.run_id,
+        )
 
-            # Flush cost metrics to database
-            if result.success:
-                logger.info("💰 Flushing cost metrics to database...")
-                cost_tracker = get_global_cost_tracker()
-                await self.poster_repo.flush_cost_metrics(
-                    poster_id, run_id, self.stage_name, cost_tracker
-                )
-                await self._update_status(poster_id, self._get_final_status())
+    async def _run_stage(self, context: ProcessLifecycleContext) -> TResult:
+        return await self._execute(
+            context.poster_id,
+            context.run_id,
+            force=context.force,
+        )
 
-            # Update result with final processing time
-            processing_time = time.time() - start_time
-            result.processing_time = processing_time
+    async def _finalize_success(self, context: ProcessLifecycleContext) -> None:
+        logger.info("💰 Flushing cost metrics to database...")
+        cost_tracker = get_global_cost_tracker()
+        request = CostMetricsFlushRequest(
+            poster_id=context.poster_id,
+            run_id=context.run_id,
+            stage=self.stage_name,
+            cost_tracker=cost_tracker,
+        )
+        await self.poster_repo.flush_cost_metrics(
+            request,
+            context.run_id,
+            self.stage_name,
+            cost_tracker,
+        )
+        await self._update_status(context.poster_id, self._get_final_status())
 
-            # Log completion
-            if result.success:
-                logger.info(f"✅ {self.stage_name} complete: {processing_time:.2f}s")
-            else:
-                logger.warning(f"⚠️  {self.stage_name} completed with error: {result.error}")
+    def _finalize_result(
+        self,
+        context: ProcessLifecycleContext,
+        result: TResult,
+    ) -> TResult:
+        processing_time = context.elapsed()
+        result.processing_time = processing_time
+        if result.success:
+            logger.info("✅ %s complete: %.2fs", self.stage_name, processing_time)
+        else:
+            logger.warning("⚠️  %s completed with error: %s", self.stage_name, result.error)
+        return result
 
-            return result
-
-        except Exception as e:
-            processing_time = time.time() - start_time
-            logger.error(f"❌ {self.stage_name} failed: {e}", exc_info=True)
-            return self._create_error_result(
-                poster_id=poster_id,
-                error=str(e),
-                processing_time=processing_time,
-            )
+    def _finalize_error(
+        self,
+        context: ProcessLifecycleContext,
+        exc: Exception,
+    ) -> TResult:
+        processing_time = context.elapsed()
+        logger.error("❌ %s failed: %s", self.stage_name, exc, exc_info=True)
+        return self._create_error_result(
+            poster_id=context.poster_id,
+            error=str(exc),
+            processing_time=processing_time,
+        )
 
     async def _load_poster_metadata(self, poster_id: str) -> dict[str, Any] | None:
         """

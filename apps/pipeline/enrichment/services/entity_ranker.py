@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from typing import Any
 
 from apps.pipeline.enrichment.services.entity_validator import EntityValidator
@@ -10,6 +11,14 @@ from apps.shared.constants import DEFAULT_ENRICHED_ENTITY_LIMIT, MAX_ENRICHED_EN
 from apps.shared.entity_types import EntityType
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class EntityRankingResult:
+    """Top entities plus candidate-count metadata for caller-side logging."""
+
+    top_entities: list[dict[str, Any]]
+    candidate_count: int
 
 
 class EntityRanker:
@@ -25,23 +34,40 @@ class EntityRanker:
         event_title: str = "",
         performers: list[str] | None = None,
     ) -> list[dict[str, Any]]:
+        return self.rank_entities(
+            entities,
+            max_count=max_count,
+            event_title=event_title,
+            performers=performers,
+        ).top_entities
+
+    def rank_entities(
+        self,
+        entities: list[dict[str, Any]],
+        max_count: int | None = None,
+        event_title: str = "",
+        performers: list[str] | None = None,
+    ) -> EntityRankingResult:
         if not entities:
-            return []
+            return EntityRankingResult(top_entities=[], candidate_count=0)
 
         non_venue_entities = self._filter_venues(entities)
         non_venue_entities = [
             e for e in non_venue_entities if e.get("entity_type", "").lower() != "event"
         ]
 
-        non_venue_entities = self._filter_title_matches(non_venue_entities, event_title)
+        filtered_entities = self._filter_title_matches(non_venue_entities, event_title)
         top_entities = self._select_with_priority(
-            non_venue_entities,
+            filtered_entities,
             max_count=max_count,
             performers=performers,
         )
         self._log_ranking(top_entities)
 
-        return top_entities
+        return EntityRankingResult(
+            top_entities=top_entities,
+            candidate_count=len(filtered_entities),
+        )
 
     def _filter_venues(self, entities: list[dict[str, Any]]) -> list[dict[str, Any]]:
         non_venue = [
@@ -75,6 +101,23 @@ class EntityRanker:
         )
         return sorted_entities[:max_count]
 
+    @staticmethod
+    def _selection_key(entity: dict[str, Any]) -> str:
+        return str(entity.get("name", "")).strip().lower()
+
+    def _append_if_unique(
+        self,
+        entity: dict[str, Any],
+        *,
+        selected: list[dict[str, Any]],
+        seen: set[str],
+    ) -> None:
+        key = self._selection_key(entity)
+        if not key or key in seen:
+            return
+        seen.add(key)
+        selected.append(entity)
+
     def _select_with_priority(
         self,
         entities: list[dict[str, Any]],
@@ -89,7 +132,7 @@ class EntityRanker:
         priority: list[dict[str, Any]] = []
 
         for entity in entities:
-            name = str(entity.get("name", "")).strip().lower()
+            name = self._selection_key(entity)
             if not name:
                 continue
             if performer_set and name in performer_set:
@@ -107,18 +150,12 @@ class EntityRanker:
         seen: set[str] = set()
 
         for entity in priority:
-            key = str(entity.get("name", "")).strip().lower()
-            if key and key not in seen:
-                seen.add(key)
-                selected.append(entity)
+            self._append_if_unique(entity, selected=selected, seen=seen)
 
         for entity in sorted_entities:
             if len(selected) >= target_limit:
                 break
-            key = str(entity.get("name", "")).strip().lower()
-            if key and key not in seen:
-                seen.add(key)
-                selected.append(entity)
+            self._append_if_unique(entity, selected=selected, seen=seen)
 
         return selected
 

@@ -26,6 +26,10 @@ from apps.pipeline.enrichment.services.vision_storage import (
 )
 
 
+class _MissingTableError(Exception):
+    sqlstate = "42P01"
+
+
 @pytest.fixture
 def mock_db_pool() -> MagicMock:
     """Create a mock database pool with async connection context manager."""
@@ -289,10 +293,8 @@ class TestVisionResultStorageRegisterEventType:
         mock_db_pool: MagicMock,
     ) -> None:
         """Should fallback to event_types table and increment usage_count."""
-        # Make first execute raise exception (event_types_registry doesn't exist)
-        mock_db_pool._mock_conn.execute = AsyncMock(
-            side_effect=[Exception("Table not found"), None]
-        )
+        # Make first execute raise missing-table error (event_types_registry doesn't exist)
+        mock_db_pool._mock_conn.execute = AsyncMock(side_effect=[_MissingTableError(), None])
 
         await vision_storage.register_event_type("workshop")
 
@@ -339,12 +341,9 @@ class TestVisionResultStorageRegisterEventType:
         mock_db_pool: MagicMock,
     ) -> None:
         """Should not raise when both table inserts fail."""
-        # Both execute calls raise exceptions
+        # Both execute calls raise explicit missing-table errors
         mock_db_pool._mock_conn.execute = AsyncMock(
-            side_effect=[
-                Exception("event_types_registry not found"),
-                Exception("event_types also not found"),
-            ]
+            side_effect=[_MissingTableError(), _MissingTableError()]
         )
 
         # Should not raise - logs warning instead
@@ -352,6 +351,18 @@ class TestVisionResultStorageRegisterEventType:
 
         expected_call_count = 2
         assert mock_db_pool._mock_conn.execute.call_count == expected_call_count
+
+    @pytest.mark.asyncio
+    async def test_register_event_type_unknown_error_raises(
+        self,
+        vision_storage: VisionResultStorage,
+        mock_db_pool: MagicMock,
+    ) -> None:
+        """Should fail fast for unexpected errors from registry writes."""
+        mock_db_pool._mock_conn.execute = AsyncMock(side_effect=RuntimeError("db outage"))
+
+        with pytest.raises(RuntimeError, match="db outage"):
+            await vision_storage.register_event_type("festival")
 
 
 class TestVisionResultStorageGetExistingEventTypes:

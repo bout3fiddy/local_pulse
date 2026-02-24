@@ -235,6 +235,131 @@ async def test_finops_partition_bounds_uses_query_parameters(
     assert max_day == dt.date(2026, 1, 2)
 
 
+@pytest.mark.asyncio
+async def test_fetch_gcp_billing_uses_query_parameters_and_parses_rows(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "gcp_billing_project_id", "billing-project")
+    monkeypatch.setattr(settings, "gcp_billing_dataset", "billing_dataset")
+    monkeypatch.setattr(settings, "gcp_billing_table", "billing_table")
+    monkeypatch.setattr(settings, "gcp_billing_account_id", "0000-0000-0000")
+    monkeypatch.setattr(settings, "gcp_billing_access_token", "token")
+
+    captured_payload: dict[str, Any] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal captured_payload
+        captured_payload = json.loads(request.content.decode())
+        return httpx.Response(
+            200,
+            json={
+                "schema": {
+                    "fields": [
+                        {"name": "day"},
+                        {"name": "gcp_service"},
+                        {"name": "sku"},
+                        {"name": "project_id"},
+                        {"name": "cost_usd"},
+                        {"name": "credits_usd"},
+                    ]
+                },
+                "rows": [
+                    {
+                        "f": [
+                            {"v": "2026-01-18"},
+                            {"v": "Compute Engine"},
+                            {"v": "N1 Core"},
+                            {"v": "proj-1"},
+                            {"v": "12.34"},
+                            {"v": "1.00"},
+                        ]
+                    }
+                ],
+            },
+        )
+
+    service = FinOpsIngestService(MagicMock())
+    transport = httpx.MockTransport(handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        rows = await service._fetch_gcp_billing(client, dt.date(2026, 1, 18))
+
+    assert len(rows) == 1
+    row = rows[0]
+    assert row.day == dt.date(2026, 1, 18)
+    assert row.gcp_service == "Compute Engine"
+    assert row.sku == "N1 Core"
+    assert row.project_id == "proj-1"
+    assert row.cost_usd == pytest.approx(12.34)
+    assert row.credits_usd == pytest.approx(1.0)
+    assert captured_payload["parameterMode"] == "NAMED"
+    params = {item["name"]: item for item in captured_payload["queryParameters"]}
+    assert params["target_day"]["parameterValue"]["value"] == "2026-01-18"
+    assert params["billing_account_id"]["parameterValue"]["value"] == "0000-0000-0000"
+
+
+@pytest.mark.asyncio
+async def test_fetch_gcp_billing_range_skips_invalid_dates(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "gcp_billing_project_id", "billing-project")
+    monkeypatch.setattr(settings, "gcp_billing_dataset", "billing_dataset")
+    monkeypatch.setattr(settings, "gcp_billing_table", "billing_table")
+    monkeypatch.setattr(settings, "gcp_billing_account_id", "0000-0000-0000")
+    monkeypatch.setattr(settings, "gcp_billing_access_token", "token")
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "schema": {
+                    "fields": [
+                        {"name": "day"},
+                        {"name": "gcp_service"},
+                        {"name": "sku"},
+                        {"name": "project_id"},
+                        {"name": "cost_usd"},
+                        {"name": "credits_usd"},
+                    ]
+                },
+                "rows": [
+                    {
+                        "f": [
+                            {"v": "2026-01-17"},
+                            {"v": "Cloud Run"},
+                            {"v": "CPU"},
+                            {"v": "proj-1"},
+                            {"v": "5"},
+                            {"v": "0.25"},
+                        ]
+                    },
+                    {
+                        "f": [
+                            {"v": "invalid-date"},
+                            {"v": "Cloud Run"},
+                            {"v": "Memory"},
+                            {"v": "proj-1"},
+                            {"v": "4"},
+                            {"v": "0.10"},
+                        ]
+                    },
+                ],
+            },
+        )
+
+    service = FinOpsIngestService(MagicMock())
+    transport = httpx.MockTransport(handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        rows = await service._fetch_gcp_billing_range(
+            client,
+            dt.date(2026, 1, 17),
+            dt.date(2026, 1, 18),
+        )
+
+    assert len(rows) == 1
+    assert rows[0].day == dt.date(2026, 1, 17)
+    assert rows[0].gcp_service == "Cloud Run"
+
+
 def test_build_fixed_cost_rows_handles_intervals_and_fx() -> None:
     day = dt.date(2026, 1, 18)
     fixed_costs = [

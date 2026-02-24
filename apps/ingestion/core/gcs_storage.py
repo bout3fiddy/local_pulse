@@ -13,8 +13,10 @@ from apps.ingestion.core.storage_outcomes import (
     StorageDeleteStatus,
 )
 from apps.ingestion.core.storage_utils import (
+    classify_storage_exception_statuses,
+    delete_file_with_outcome_logging,
+    normalize_gcs_object_key,
     normalize_gcs_storage_path,
-    validate_destination_key,
 )
 
 if TYPE_CHECKING:
@@ -62,7 +64,7 @@ class GCSStorageBackend:
 
     def store_file(self, source_path: str, destination_key: str) -> str:
         """Upload file to GCS bucket with path traversal protection."""
-        normalized_key = validate_destination_key(destination_key)
+        normalized_key = normalize_gcs_object_key(destination_key, self.bucket_name)
 
         blob = self.bucket.blob(normalized_key)
         blob.upload_from_filename(source_path)
@@ -72,45 +74,35 @@ class GCSStorageBackend:
 
     def get_public_url(self, file_path: str) -> str:
         """Get public URL for GCS file."""
-        if file_path.startswith(f"gs://{self.bucket_name}/"):
-            file_path = file_path[len(f"gs://{self.bucket_name}/") :]
-        return f"https://storage.googleapis.com/{self.bucket_name}/{file_path}"
+        normalized_path = normalize_gcs_storage_path(file_path, self.bucket_name)
+        return f"https://storage.googleapis.com/{self.bucket_name}/{normalized_path}"
 
     def _classify_delete_exception(self, exc: Exception) -> StorageDeleteOutcome:
-        name = exc.__class__.__name__.lower()
-        detail = str(exc)
-        if _matches_google_exception(exc, "NotFound") or "notfound" in name:
-            return StorageDeleteOutcome(status=StorageDeleteStatus.MISSING)
-        if (
-            _matches_google_exception(
+        delete_status, _ = classify_storage_exception_statuses(
+            exc,
+            missing=_matches_google_exception(exc, "NotFound"),
+            permission_denied=_matches_google_exception(
                 exc,
                 "Forbidden",
                 "PermissionDenied",
                 "Unauthorized",
-            )
-            or "forbidden" in name
-            or "permission" in name
-        ):
-            return StorageDeleteOutcome(status=StorageDeleteStatus.PERMISSION_DENIED, detail=detail)
-        if (
-            _matches_google_exception(
+            ),
+            unavailable=_matches_google_exception(
                 exc,
                 "ServiceUnavailable",
                 "DeadlineExceeded",
                 "GatewayTimeout",
                 "TooManyRequests",
-            )
-            or "unavailable" in name
-            or "timeout" in name
-        ):
-            return StorageDeleteOutcome(status=StorageDeleteStatus.UNAVAILABLE, detail=detail)
-        return StorageDeleteOutcome(status=StorageDeleteStatus.IO_ERROR, detail=detail)
+            ),
+        )
+        if delete_status == StorageDeleteStatus.MISSING:
+            return StorageDeleteOutcome(status=delete_status)
+        return StorageDeleteOutcome(status=delete_status, detail=str(exc))
 
     def delete_file_outcome(self, file_path: str) -> StorageDeleteOutcome:
         """Delete a file from GCS and return a typed outcome."""
         try:
-            normalized_path = normalize_gcs_storage_path(file_path, self.bucket_name)
-            normalized_path = validate_destination_key(normalized_path)
+            normalized_path = normalize_gcs_object_key(file_path, self.bucket_name)
             blob = self.bucket.blob(normalized_path)
             blob.delete()
             logger.info(f"Deleted from GCS: gs://{self.bucket_name}/{normalized_path}")
@@ -122,11 +114,9 @@ class GCSStorageBackend:
 
     def delete_file(self, file_path: str) -> bool:
         """Delete a file from GCS if it exists."""
-        outcome = self.delete_file_outcome(file_path)
-        if not outcome.ok:
-            logger.error(
-                "GCS removal failed (status=%s): %s",
-                outcome.status.value,
-                outcome.detail,
-            )
-        return outcome.ok
+        return delete_file_with_outcome_logging(
+            file_path=file_path,
+            delete_file_outcome=self.delete_file_outcome,
+            backend_label="GCS",
+            logger=logger,
+        )

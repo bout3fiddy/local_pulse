@@ -17,9 +17,46 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from apps.pipeline.enrichment.services.content_moderator import ModerationResult
-from apps.pipeline.enrichment.services.vision_processor import VisionAnalysisResult
+from apps.pipeline.enrichment.services.vision_processor import (
+    VisionAnalysisResult,
+    VisionAnalyzeContext,
+)
 from apps.pipeline.enrichment.services.vision_storage import VisionStorageInput
 from apps.pipeline.metrics.cost_calculator import APIProvider
+
+
+@dataclass(frozen=True)
+class PlacesSearchRequest:
+    """Request object for provider place search operations."""
+
+    query: str
+    max_results: int = 1
+    poster_id: str | None = None
+    run_id: str | None = None
+    stage: str | None = None
+
+
+@dataclass(frozen=True)
+class VenueResolutionRequest:
+    """Request object for venue-resolution candidate workflows."""
+
+    all_venue_entities: list[dict[str, Any]]
+    location_hint: str | None
+    poster_text: str
+    poster_id: str
+    run_id: str
+    stage: str
+
+
+@dataclass(frozen=True)
+class VenueEntityStoreRequest:
+    """Request object for venue-entity storage operations."""
+
+    poster_id: str
+    venue_entity: dict[str, Any]
+    venue_data: dict[str, Any] | str | None
+    location_hint: str | None = None
+    conn: Any | None = None
 
 
 class VisionProcessorProtocol(Protocol):
@@ -29,25 +66,14 @@ class VisionProcessorProtocol(Protocol):
         self,
         image_path: str,
         context_doc: str,
-        location_hint: str | None = None,
-        extra_context: str | None = None,
-        existing_event_types: list[str] | None = None,
-        max_tokens: int | None = None,
-        poster_id: str | None = None,
-        run_id: str | None = None,
-        stage: str | None = None,
+        context: VisionAnalyzeContext | None = None,
     ) -> VisionAnalysisResult:
         """
         Run vision analysis on a poster image.
 
         @param image_path: Path to image (local, GCS, or HTTP URL)
         @param context_doc: Context document for enhanced analysis
-        @param location_hint: Location hint for disambiguation
-        @param extra_context: Additional context from user
-        @param existing_event_types: Existing event types for prompt injection
-        @param poster_id: Poster UUID for logging
-        @param run_id: Run UUID for logging
-        @param stage: Stage name for logging
+        @param context: Optional structured analysis context
         @return: VisionAnalysisResult with analysis data
         """
         ...
@@ -73,29 +99,19 @@ class PlacesExtractorProtocol(Protocol):
 
     async def search_places(
         self,
-        query: str,
-        max_results: int = 1,
-        *,
-        poster_id: str | None = None,
-        run_id: str | None = None,
-        stage: str | None = None,
-        **_kwargs: Any,
+        request: PlacesSearchRequest,
     ) -> list[dict[str, Any]]:
         """
         Search for places using a provider-specific API.
 
-        @param query: Text search query (venue name + optional location)
-        @param max_results: Max results to return
-        @param poster_id: Poster UUID for cost tracking
-        @param run_id: Run UUID for cost tracking
-        @param stage: Pipeline stage name
+        @param request: Structured places search request object
         @return: List of normalized venue result dicts
         """
         ...
 
 
-class VenueResolverProtocol(Protocol):
-    """Protocol for venue resolution operations."""
+class VenueDiscoveryProtocol(Protocol):
+    """Protocol for venue discovery operations."""
 
     places_extractor: PlacesExtractorProtocol | None
 
@@ -133,42 +149,45 @@ class VenueResolverProtocol(Protocol):
         """
         ...
 
+
+class VenueResolutionWorkflowProtocol(Protocol):
+    """Protocol for venue resolution workflows."""
+
     async def resolve_venue_with_fallback(
         self,
-        all_venue_entities: list[dict[str, Any]],
-        location_hint: str | None,
-        poster_text: str,
-        poster_id: str,
-        run_id: str,
-        stage: str,
+        request: VenueResolutionRequest,
     ) -> dict[str, Any] | None:
         """
         Try venue resolution with fallback to alternatives if primary fails.
 
-        @param all_venue_entities: All venue entities from vision extraction
-        @param location_hint: Location hint for disambiguation
-        @param poster_text: Extracted poster text for validation
-        @param poster_id: Poster UUID for logging
-        @param run_id: Run UUID for logging
-        @param stage: Stage name for logging
+        @param request: Structured venue-resolution workflow request
         @return: Resolved venue data or None
         """
         ...
 
+
+class VenueStorageProtocol(Protocol):
+    """Protocol for venue storage operations."""
+
     async def store_venue_entity(
         self,
-        poster_id: str,
-        venue_entity: dict[str, Any],
-        venue_data: dict[str, Any] | None,
+        request: VenueEntityStoreRequest,
     ) -> None:
         """
         Store venue as entity for frontend queries.
 
-        @param poster_id: UUID of poster
-        @param venue_entity: Venue entity from vision extraction
-        @param venue_data: Resolved venue data from Google Places (can be None)
+        @param request: Structured venue storage request
         """
         ...
+
+
+class VenueResolverProtocol(
+    VenueDiscoveryProtocol,
+    VenueResolutionWorkflowProtocol,
+    VenueStorageProtocol,
+    Protocol,
+):
+    """Composed protocol for full venue resolver capabilities."""
 
 
 class VisionStorageProtocol(Protocol):

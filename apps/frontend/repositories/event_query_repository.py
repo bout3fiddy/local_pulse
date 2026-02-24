@@ -14,80 +14,189 @@ from apps.frontend.constants import (
     TRGM_SIMILARITY_LIMIT,
 )
 
-FETCH_EVENT_ROWS_QUERY = """
+EVENT_RESULT_SELECT_COLUMNS = """
+    p.poster_id,
+    p.file_path,
+    p.overall_theme,
+    p.atmosphere,
+    p.enriched_at,
+    p.search_blob,
+    v.is_safe,
+    v.rejection_reason,
+    v.rejection_details,
+    event_dates.next_event_datetime,
+    event_dates.last_event_datetime
+"""
+
+POSTER_DETAIL_SELECT_TEMPLATE = """
+    p.poster_id,
+    p.file_path,
+    p.status,
+    p.poster_text,
+    p.overall_theme,
+    p.visual_style,
+    p.target_audience,
+    p.atmosphere,
+{atmosphere_tags}    p.audience_tags,
+    p.website_url,
+    p.website_source,
+    p.user_provided_urls,
+    p.ticketing_url,
+    p.enriched_at,
+    p.uploaded_by,
+    p.compiled_pulse_script,
+    p.search_blob
+"""
+
+ENTITY_SELECT_COLUMNS = """
+    entity_id,
+    name,
+    entity_type,
+    confidence,
+    is_musical,
+    description,
+    event_role,
+    search_query,
+    social_media::text AS social_media_text,
+    google_places::text AS google_places_text,
+    spotify::text AS spotify_text,
+    soundcloud::text AS soundcloud_text,
+    google_kg::text AS google_kg_text,
+    enriched_at
+"""
+
+SEARCH_RESULT_FINAL_COLUMNS = """
+    poster_id,
+    file_path,
+    overall_theme,
+    atmosphere,
+    enriched_at,
+    search_blob,
+    is_safe,
+    rejection_reason,
+    rejection_details
+"""
+
+
+def _build_event_dates_lateral_sql(
+    *,
+    window_start_param: int,
+    window_end_param: int,
+    weekend_only_param: int,
+    weekend_timezone_param: int,
+) -> str:
+    return f"""
+LEFT JOIN LATERAL (
     SELECT
-        p.poster_id,
-        p.file_path,
-        p.overall_theme,
-        p.atmosphere,
-        p.enriched_at,
-        p.search_blob,
-        v.is_safe,
-        v.rejection_reason,
-        v.rejection_details,
-        event_dates.next_event_datetime,
-        event_dates.last_event_datetime
-    FROM posters p
-    LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
-    LEFT JOIN LATERAL (
-        SELECT
-            MIN(dt) FILTER (WHERE dt >= NOW()) AS next_event_datetime,
-            MAX(dt) FILTER (WHERE dt < NOW()) AS last_event_datetime,
-            BOOL_OR(
-                ($5::timestamptz IS NULL OR dt >= $5::timestamptz)
-                AND ($6::timestamptz IS NULL OR dt < $6::timestamptz)
-                AND (
-                    NOT COALESCE($7::boolean, FALSE)
-                    OR EXTRACT(DOW FROM timezone(COALESCE($8::text, 'UTC'), dt)) IN (0, 6)
-                )
-            ) AS in_window
-        FROM (
-            SELECT NULLIF(p.search_blob->>'event_datetime', '')::timestamptz AS dt
-            UNION ALL
-            SELECT NULLIF(value, '')::timestamptz
-            FROM jsonb_array_elements_text(
-                CASE
-                    WHEN jsonb_typeof(p.search_blob->'event_datetimes') = 'array'
-                    THEN p.search_blob->'event_datetimes'
-                    ELSE '[]'::jsonb
-                END
-            ) AS value
-        ) AS dates
-    ) AS event_dates ON TRUE
-    WHERE p.status = 'compiled'
-        AND p.search_blob IS NOT NULL
-        AND (v.is_safe IS NULL OR v.is_safe = true)
-        AND p.published = TRUE
-        AND ($1::text IS NULL OR LOWER(p.search_blob->>'venue_city') = $1)
-        AND ($2::text IS NULL OR LOWER(p.search_blob->>'venue_name') = $2)
-        AND ($3::text IS NULL OR LOWER(p.search_blob->>'event_type') = $3)
-        AND (
-            $4::text[] IS NULL
-            OR EXISTS (
-                SELECT 1
-                FROM jsonb_array_elements_text(p.search_blob->'genre_tags') AS tag
-                WHERE LOWER(tag) = ANY($4)
+        MIN(dt) FILTER (WHERE dt >= NOW()) AS next_event_datetime,
+        MAX(dt) FILTER (WHERE dt < NOW()) AS last_event_datetime,
+        BOOL_OR(
+            (${window_start_param}::timestamptz IS NULL OR dt >= ${window_start_param}::timestamptz)
+            AND (${window_end_param}::timestamptz IS NULL OR dt < ${window_end_param}::timestamptz)
+            AND (
+                NOT COALESCE(${weekend_only_param}::boolean, FALSE)
+                OR EXTRACT(DOW FROM timezone(COALESCE(${weekend_timezone_param}::text, 'UTC'), dt))
+                    IN (0, 6)
             )
-        )
-        AND ($5::timestamptz IS NULL OR COALESCE(event_dates.in_window, FALSE))
-    ORDER BY
-        CASE
-            WHEN event_dates.next_event_datetime IS NULL
-                AND event_dates.last_event_datetime IS NULL THEN 0
-            WHEN event_dates.next_event_datetime IS NOT NULL THEN 0
-            ELSE 1
-        END,
-        CASE
-            WHEN event_dates.next_event_datetime IS NOT NULL
-                THEN event_dates.next_event_datetime
-        END ASC NULLS LAST,
-        CASE
-            WHEN event_dates.next_event_datetime IS NULL
-                THEN event_dates.last_event_datetime
-        END DESC NULLS LAST,
-        p.enriched_at DESC NULLS LAST
-    LIMIT $9
-    OFFSET $10
+        ) AS in_window
+    FROM (
+        SELECT NULLIF(p.search_blob->>'event_datetime', '')::timestamptz AS dt
+        UNION ALL
+        SELECT NULLIF(value, '')::timestamptz
+        FROM jsonb_array_elements_text(
+            CASE
+                WHEN jsonb_typeof(p.search_blob->'event_datetimes') = 'array'
+                THEN p.search_blob->'event_datetimes'
+                ELSE '[]'::jsonb
+            END
+        ) AS value
+    ) AS dates
+) AS event_dates ON TRUE
+"""
+
+
+def _build_event_filters_sql(
+    *,
+    city_param: int,
+    venue_param: int,
+    event_type_param: int,
+    genre_tags_param: int,
+    window_start_param: int,
+    require_full_text: bool = False,
+) -> str:
+    full_text_filter = "AND p.search_blob->>'full_text' IS NOT NULL\n" if require_full_text else ""
+    return f"""
+AND p.status = 'compiled'
+AND p.search_blob IS NOT NULL
+{full_text_filter}AND (v.is_safe IS NULL OR v.is_safe = true)
+AND p.published = TRUE
+AND (${city_param}::text IS NULL OR LOWER(p.search_blob->>'venue_city') = ${city_param})
+AND (${venue_param}::text IS NULL OR LOWER(p.search_blob->>'venue_name') = ${venue_param})
+AND (${event_type_param}::text IS NULL OR LOWER(p.search_blob->>'event_type') = ${event_type_param})
+AND (
+    ${genre_tags_param}::text[] IS NULL
+    OR EXISTS (
+        SELECT 1
+        FROM jsonb_array_elements_text(
+            CASE
+                WHEN jsonb_typeof(p.search_blob->'genre_tags') = 'array'
+                THEN p.search_blob->'genre_tags'
+                ELSE '[]'::jsonb
+            END
+        ) AS tag
+        WHERE LOWER(tag) = ANY(${genre_tags_param})
+    )
+)
+AND (${window_start_param}::timestamptz IS NULL OR COALESCE(event_dates.in_window, FALSE))
+"""
+
+
+def _build_poster_detail_select_sql(*, include_atmosphere_tags: bool) -> str:
+    atmosphere_tags = "    p.atmosphere_tags,\n" if include_atmosphere_tags else ""
+    return POSTER_DETAIL_SELECT_TEMPLATE.format(atmosphere_tags=atmosphere_tags)
+
+
+FETCH_EVENT_ROWS_QUERY = f"""
+SELECT
+{EVENT_RESULT_SELECT_COLUMNS}
+FROM posters p
+LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
+{
+    _build_event_dates_lateral_sql(
+        window_start_param=5,
+        window_end_param=6,
+        weekend_only_param=7,
+        weekend_timezone_param=8,
+    )
+}
+WHERE TRUE
+{
+    _build_event_filters_sql(
+        city_param=1,
+        venue_param=2,
+        event_type_param=3,
+        genre_tags_param=4,
+        window_start_param=5,
+    )
+}
+ORDER BY
+    CASE
+        WHEN event_dates.next_event_datetime IS NULL
+            AND event_dates.last_event_datetime IS NULL THEN 0
+        WHEN event_dates.next_event_datetime IS NOT NULL THEN 0
+        ELSE 1
+    END,
+    CASE
+        WHEN event_dates.next_event_datetime IS NOT NULL
+            THEN event_dates.next_event_datetime
+    END ASC NULLS LAST,
+    CASE
+        WHEN event_dates.next_event_datetime IS NULL
+            THEN event_dates.last_event_datetime
+    END DESC NULLS LAST,
+    p.enriched_at DESC NULLS LAST
+LIMIT $9
+OFFSET $10
 """
 
 
@@ -157,222 +266,134 @@ class EventQueryRepository:
         weekend_only: bool = False,
         weekend_timezone: str | None = None,
     ) -> list[asyncpg.Record]:
-        query = """
-            WITH params AS (
-                SELECT
-                    TRIM($2::text) AS q_raw,
-                    LOWER(TRIM($2::text)) AS q,
-                    public.immutable_unaccent(LOWER(TRIM($2::text))) AS q_unaccent,
-                    LENGTH(TRIM($2::text)) AS q_len,
-                    array_length(regexp_split_to_array(TRIM($2::text), E'\\\\s+'), 1) AS q_words,
-                    websearch_to_tsquery($1::regconfig, public.immutable_unaccent($2)) AS tsq
-            ),
-            fts AS (
-                SELECT
-                    p.poster_id,
-                    p.file_path,
-                    p.overall_theme,
-                    p.atmosphere,
-                    p.enriched_at,
-                    p.search_blob,
-                    v.is_safe,
-                    v.rejection_reason,
-                    v.rejection_details,
-                    event_dates.next_event_datetime,
-                    event_dates.last_event_datetime,
-                    ts_rank_cd(p.search_tsv_simple_unaccent, params.tsq) AS fts_rank,
-                    0.0::real AS trgm_rank,
-                    TRUE AS is_fts
-                FROM posters p
-                CROSS JOIN params
-                LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
-                LEFT JOIN LATERAL (
-                    SELECT
-                        MIN(dt) FILTER (WHERE dt >= NOW()) AS next_event_datetime,
-                        MAX(dt) FILTER (WHERE dt < NOW()) AS last_event_datetime,
-                        BOOL_OR(
-                            ($8::timestamptz IS NULL OR dt >= $8::timestamptz)
-                            AND ($9::timestamptz IS NULL OR dt < $9::timestamptz)
-                            AND (
-                                NOT COALESCE($10::boolean, FALSE)
-                                OR EXTRACT(DOW FROM timezone(COALESCE($11::text, 'UTC'), dt))
-                                    IN (0, 6)
-                            )
-                        ) AS in_window
-                    FROM (
-                        SELECT NULLIF(p.search_blob->>'event_datetime', '')::timestamptz AS dt
-                        UNION ALL
-                        SELECT NULLIF(value, '')::timestamptz
-                        FROM jsonb_array_elements_text(
-                            CASE
-                                WHEN jsonb_typeof(p.search_blob->'event_datetimes') = 'array'
-                                THEN p.search_blob->'event_datetimes'
-                                ELSE '[]'::jsonb
-                            END
-                        ) AS value
-                    ) AS dates
-                ) AS event_dates ON TRUE
-                WHERE p.status = 'compiled'
-                    AND p.search_blob IS NOT NULL
-                    AND p.search_blob->>'full_text' IS NOT NULL
-                    AND (v.is_safe IS NULL OR v.is_safe = true)
-                    AND p.published = TRUE
-                    AND ($4::text IS NULL OR LOWER(p.search_blob->>'venue_city') = $4)
-                    AND ($5::text IS NULL OR LOWER(p.search_blob->>'venue_name') = $5)
-                    AND ($6::text IS NULL OR LOWER(p.search_blob->>'event_type') = $6)
-                    AND (
-                        $7::text[] IS NULL
-                        OR EXISTS (
-                            SELECT 1
-                            FROM jsonb_array_elements_text(
-                                CASE
-                                    WHEN jsonb_typeof(p.search_blob->'genre_tags') = 'array'
-                                    THEN p.search_blob->'genre_tags'
-                                    ELSE '[]'::jsonb
-                                END
-                            ) AS tag
-                            WHERE LOWER(tag) = ANY($7)
-                        )
-                    )
-                    AND ($8::timestamptz IS NULL OR COALESCE(event_dates.in_window, FALSE))
-                    AND p.search_tsv_simple_unaccent @@ params.tsq
-                ORDER BY fts_rank DESC
-                LIMIT $3
-            ),
-            trgm AS (
-                SELECT
-                    p.poster_id,
-                    p.file_path,
-                    p.overall_theme,
-                    p.atmosphere,
-                    p.enriched_at,
-                    p.search_blob,
-                    v.is_safe,
-                    v.rejection_reason,
-                    v.rejection_details,
-                    event_dates.next_event_datetime,
-                    event_dates.last_event_datetime,
-                    0.0::real AS fts_rank,
-                    GREATEST(
-                        similarity(
-                            public.immutable_unaccent(COALESCE(LOWER(p.search_blob->>'title'), '')),
-                            params.q_unaccent
-                        ),
-                        similarity(
-                            public.immutable_unaccent(COALESCE(LOWER(p.search_blob->>'venue_city'), '')),
-                            params.q_unaccent
-                        ),
-                        similarity(
-                            public.immutable_unaccent(COALESCE(LOWER(p.search_blob->>'venue_name'), '')),
-                            params.q_unaccent
-                        )
-                    ) AS trgm_rank,
-                    FALSE AS is_fts
-                FROM posters p
-                CROSS JOIN params
-                LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
-                LEFT JOIN LATERAL (
-                    SELECT
-                        MIN(dt) FILTER (WHERE dt >= NOW()) AS next_event_datetime,
-                        MAX(dt) FILTER (WHERE dt < NOW()) AS last_event_datetime,
-                        BOOL_OR(
-                            ($8::timestamptz IS NULL OR dt >= $8::timestamptz)
-                            AND ($9::timestamptz IS NULL OR dt < $9::timestamptz)
-                            AND (
-                                NOT COALESCE($10::boolean, FALSE)
-                                OR EXTRACT(DOW FROM timezone(COALESCE($11::text, 'UTC'), dt))
-                                    IN (0, 6)
-                            )
-                        ) AS in_window
-                    FROM (
-                        SELECT NULLIF(p.search_blob->>'event_datetime', '')::timestamptz AS dt
-                        UNION ALL
-                        SELECT NULLIF(value, '')::timestamptz
-                        FROM jsonb_array_elements_text(
-                            CASE
-                                WHEN jsonb_typeof(p.search_blob->'event_datetimes') = 'array'
-                                THEN p.search_blob->'event_datetimes'
-                                ELSE '[]'::jsonb
-                            END
-                        ) AS value
-                    ) AS dates
-                ) AS event_dates ON TRUE
-                WHERE p.status = 'compiled'
-                    AND p.search_blob IS NOT NULL
-                    AND (v.is_safe IS NULL OR v.is_safe = true)
-                    AND p.published = TRUE
-                    AND ($4::text IS NULL OR LOWER(p.search_blob->>'venue_city') = $4)
-                    AND ($5::text IS NULL OR LOWER(p.search_blob->>'venue_name') = $5)
-                    AND ($6::text IS NULL OR LOWER(p.search_blob->>'event_type') = $6)
-                    AND (
-                        $7::text[] IS NULL
-                        OR EXISTS (
-                            SELECT 1
-                            FROM jsonb_array_elements_text(
-                                CASE
-                                    WHEN jsonb_typeof(p.search_blob->'genre_tags') = 'array'
-                                    THEN p.search_blob->'genre_tags'
-                                    ELSE '[]'::jsonb
-                                END
-                            ) AS tag
-                            WHERE LOWER(tag) = ANY($7)
-                        )
-                    )
-                    AND ($8::timestamptz IS NULL OR COALESCE(event_dates.in_window, FALSE))
-                    AND params.q_len >= 3
-                    AND params.q_words = 1
-                    AND (
-                        public.immutable_unaccent(COALESCE(LOWER(p.search_blob->>'title'), ''))
-                            % params.q_unaccent
-                        OR public.immutable_unaccent(COALESCE(LOWER(p.search_blob->>'venue_city'), ''))
-                            % params.q_unaccent
-                        OR public.immutable_unaccent(COALESCE(LOWER(p.search_blob->>'venue_name'), ''))
-                            % params.q_unaccent
-                    )
-                ORDER BY trgm_rank DESC
-                LIMIT $3
-            ),
-            merged AS (
-                SELECT * FROM fts
-                UNION ALL
-                SELECT t.*
-                FROM trgm t
-                WHERE NOT EXISTS (
-                    SELECT 1 FROM fts f WHERE f.poster_id = t.poster_id
-                )
+        query = f"""
+WITH params AS (
+    SELECT
+        TRIM($2::text) AS q_raw,
+        LOWER(TRIM($2::text)) AS q,
+        public.immutable_unaccent(LOWER(TRIM($2::text))) AS q_unaccent,
+        LENGTH(TRIM($2::text)) AS q_len,
+        array_length(regexp_split_to_array(TRIM($2::text), E'\\\\s+'), 1) AS q_words,
+        websearch_to_tsquery($1::regconfig, public.immutable_unaccent($2)) AS tsq
+),
+fts AS (
+    SELECT
+{EVENT_RESULT_SELECT_COLUMNS},
+        ts_rank_cd(p.search_tsv_simple_unaccent, params.tsq) AS fts_rank,
+        0.0::real AS trgm_rank,
+        TRUE AS is_fts
+    FROM posters p
+    CROSS JOIN params
+    LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
+{
+            _build_event_dates_lateral_sql(
+                window_start_param=8,
+                window_end_param=9,
+                weekend_only_param=10,
+                weekend_timezone_param=11,
             )
-            SELECT
-                poster_id,
-                file_path,
-                overall_theme,
-                atmosphere,
-                enriched_at,
-                search_blob,
-                is_safe,
-                rejection_reason,
-                rejection_details
-            FROM merged
-            ORDER BY
-                is_fts DESC,
-                CASE
-                    WHEN next_event_datetime IS NULL
-                        AND last_event_datetime IS NULL THEN 0
-                    WHEN next_event_datetime IS NOT NULL THEN 0
-                    ELSE 1
-                END,
-                CASE
-                    WHEN next_event_datetime IS NOT NULL
-                        THEN next_event_datetime
-                END ASC NULLS LAST,
-                CASE
-                    WHEN next_event_datetime IS NULL
-                        THEN last_event_datetime
-                END DESC NULLS LAST,
-                fts_rank DESC,
-                trgm_rank DESC,
-                enriched_at DESC NULLS LAST
-            LIMIT $3
-        """
+        }
+    WHERE TRUE
+{
+            _build_event_filters_sql(
+                city_param=4,
+                venue_param=5,
+                event_type_param=6,
+                genre_tags_param=7,
+                window_start_param=8,
+                require_full_text=True,
+            )
+        }
+        AND p.search_tsv_simple_unaccent @@ params.tsq
+    ORDER BY fts_rank DESC
+    LIMIT $3
+),
+trgm AS (
+    SELECT
+{EVENT_RESULT_SELECT_COLUMNS},
+        0.0::real AS fts_rank,
+        GREATEST(
+            similarity(
+                public.immutable_unaccent(COALESCE(LOWER(p.search_blob->>'title'), '')),
+                params.q_unaccent
+            ),
+            similarity(
+                public.immutable_unaccent(COALESCE(LOWER(p.search_blob->>'venue_city'), '')),
+                params.q_unaccent
+            ),
+            similarity(
+                public.immutable_unaccent(COALESCE(LOWER(p.search_blob->>'venue_name'), '')),
+                params.q_unaccent
+            )
+        ) AS trgm_rank,
+        FALSE AS is_fts
+    FROM posters p
+    CROSS JOIN params
+    LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
+{
+            _build_event_dates_lateral_sql(
+                window_start_param=8,
+                window_end_param=9,
+                weekend_only_param=10,
+                weekend_timezone_param=11,
+            )
+        }
+    WHERE TRUE
+{
+            _build_event_filters_sql(
+                city_param=4,
+                venue_param=5,
+                event_type_param=6,
+                genre_tags_param=7,
+                window_start_param=8,
+            )
+        }
+        AND params.q_len >= 3
+        AND params.q_words = 1
+        AND (
+            public.immutable_unaccent(COALESCE(LOWER(p.search_blob->>'title'), ''))
+                % params.q_unaccent
+            OR public.immutable_unaccent(COALESCE(LOWER(p.search_blob->>'venue_city'), ''))
+                % params.q_unaccent
+            OR public.immutable_unaccent(COALESCE(LOWER(p.search_blob->>'venue_name'), ''))
+                % params.q_unaccent
+        )
+    ORDER BY trgm_rank DESC
+    LIMIT $3
+),
+merged AS (
+    SELECT * FROM fts
+    UNION ALL
+    SELECT t.*
+    FROM trgm t
+    WHERE NOT EXISTS (
+        SELECT 1 FROM fts f WHERE f.poster_id = t.poster_id
+    )
+)
+SELECT
+{SEARCH_RESULT_FINAL_COLUMNS}
+FROM merged
+ORDER BY
+    is_fts DESC,
+    CASE
+        WHEN next_event_datetime IS NULL
+            AND last_event_datetime IS NULL THEN 0
+        WHEN next_event_datetime IS NOT NULL THEN 0
+        ELSE 1
+    END,
+    CASE
+        WHEN next_event_datetime IS NOT NULL
+            THEN next_event_datetime
+    END ASC NULLS LAST,
+    CASE
+        WHEN next_event_datetime IS NULL
+            THEN last_event_datetime
+    END DESC NULLS LAST,
+    fts_rank DESC,
+    trgm_rank DESC,
+    enriched_at DESC NULLS LAST
+LIMIT $3
+"""
         # Default pg_trgm similarity threshold is 0.3, which misses some common
         # "missing vowel" typos (e.g., "amstrdm" vs "amsterdam" ~= 0.286).
         #
@@ -400,17 +421,9 @@ class EventQueryRepository:
             )
 
     async def fetch_poster_row(self, poster_id: str) -> asyncpg.Record | None:
-        query = """
+        query = f"""
             SELECT
-                p.poster_id, p.file_path, p.status,
-                p.poster_text, p.overall_theme, p.visual_style,
-                p.target_audience, p.atmosphere,
-                p.audience_tags,
-                p.website_url, p.website_source,
-                p.user_provided_urls, p.ticketing_url,
-                p.enriched_at, p.uploaded_by,
-                p.compiled_pulse_script,
-                p.search_blob
+{_build_poster_detail_select_sql(include_atmosphere_tags=False)}
             FROM posters p
             LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
             WHERE p.poster_id = $1
@@ -428,17 +441,9 @@ class EventQueryRepository:
         """
         Fetch poster detail for the owner, including unpublished records.
         """
-        query = """
+        query = f"""
             SELECT
-                p.poster_id, p.file_path, p.status,
-                p.poster_text, p.overall_theme, p.visual_style,
-                p.target_audience, p.atmosphere,
-                p.audience_tags,
-                p.website_url, p.website_source,
-                p.user_provided_urls, p.ticketing_url,
-                p.enriched_at, p.uploaded_by,
-                p.compiled_pulse_script,
-                p.search_blob
+{_build_poster_detail_select_sql(include_atmosphere_tags=False)}
             FROM posters p
             LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
             WHERE p.poster_id = $1
@@ -451,16 +456,9 @@ class EventQueryRepository:
             return await conn.fetchrow(query, poster_id, owner_email)
 
     async def fetch_entity_rows(self, poster_id: str) -> list[asyncpg.Record]:
-        query = """
+        query = f"""
             SELECT
-                entity_id, name, entity_type, confidence,
-                is_musical, description, event_role, search_query,
-                social_media::text as social_media_text,
-                google_places::text as google_places_text,
-                spotify::text as spotify_text,
-                soundcloud::text as soundcloud_text,
-                google_kg::text as google_kg_text,
-                enriched_at
+{ENTITY_SELECT_COLUMNS}
             FROM entities
             WHERE poster_id = $1
                 AND (confidence IS NULL OR confidence >= $2)
@@ -481,17 +479,9 @@ class EventQueryRepository:
             return await conn.fetch(query, poster_id, CONFIDENCE_THRESHOLD, MAX_ENTITIES_PER_EVENT)
 
     async def fetch_poster_rows_batch(self, poster_ids: list[str]) -> list[asyncpg.Record]:
-        query = """
+        query = f"""
             SELECT
-                p.poster_id, p.file_path, p.status,
-                p.poster_text, p.overall_theme, p.visual_style,
-                p.target_audience, p.atmosphere,
-                p.atmosphere_tags, p.audience_tags,
-                p.website_url, p.website_source,
-                p.user_provided_urls, p.ticketing_url,
-                p.enriched_at, p.uploaded_by,
-                p.compiled_pulse_script,
-                p.search_blob
+{_build_poster_detail_select_sql(include_atmosphere_tags=True)}
             FROM posters p
             LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
             WHERE p.poster_id = ANY($1)
@@ -504,17 +494,10 @@ class EventQueryRepository:
             return await conn.fetch(query, poster_ids, len(poster_ids))
 
     async def fetch_entity_rows_batch(self, poster_ids: list[str]) -> list[asyncpg.Record]:
-        query = """
+        query = f"""
             SELECT
                 poster_id,
-                entity_id, name, entity_type, confidence,
-                is_musical, description, event_role, search_query,
-                social_media::text as social_media_text,
-                google_places::text as google_places_text,
-                spotify::text as spotify_text,
-                soundcloud::text as soundcloud_text,
-                google_kg::text as google_kg_text,
-                enriched_at
+{ENTITY_SELECT_COLUMNS}
             FROM entities
             WHERE poster_id = ANY($1)
                 AND (confidence IS NULL OR confidence >= $2)

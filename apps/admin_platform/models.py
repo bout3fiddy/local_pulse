@@ -8,9 +8,13 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 
-class DailyEngagementPoint(BaseModel):
+class AdminBaseModel(BaseModel):
+    """Shared admin API model base with a single default config."""
+
     model_config = ConfigDict(extra="ignore")
 
+
+class DailyEngagementPoint(AdminBaseModel):
     day: str
     active_users: int = 0
     searches: int = 0
@@ -20,16 +24,12 @@ class DailyEngagementPoint(BaseModel):
     zero_result_searches: int = 0
 
 
-class WeeklyActivePoint(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
+class WeeklyActivePoint(AdminBaseModel):
     day: str
     wau: int = 0
 
 
-class SessionRollupPoint(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
+class SessionRollupPoint(AdminBaseModel):
     day: str
     sessions: int = 0
     avg_session_length_sec: float = 0.0
@@ -40,25 +40,19 @@ class SessionRollupPoint(BaseModel):
     view_to_like_rate: float = 0.0
 
 
-class EngagementWeekdayPoint(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
+class EngagementWeekdayPoint(AdminBaseModel):
     weekday: int
     active_users: int = 0
     engagements: int = 0
 
 
-class EngagementHourPoint(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
+class EngagementHourPoint(AdminBaseModel):
     hour: int
     active_users: int = 0
     engagements: int = 0
 
 
-class SearchQualityPoint(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
+class SearchQualityPoint(AdminBaseModel):
     day: str
     total_searches: int = 0
     zero_result_rate: float = 0.0
@@ -68,9 +62,7 @@ class SearchQualityPoint(BaseModel):
     time_to_first_view_p50: float = 0.0
 
 
-class SearchSatisfactionPoint(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
+class SearchSatisfactionPoint(AdminBaseModel):
     day: str
     searches_count: int = 0
     views_within_10m: int = 0
@@ -78,9 +70,7 @@ class SearchSatisfactionPoint(BaseModel):
     satisfaction_score: float = 0.0
 
 
-class ContentEventMetadata(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
+class ContentEventMetadata(AdminBaseModel):
     title: str | None = None
     description: str | None = None
     event_datetime: dt.datetime | None = None
@@ -118,9 +108,7 @@ class ContentTopPosterPoint(ContentEventMetadata):
     unique_viewers: int = 0
 
 
-class ChurnBreakdownPoint(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
+class ChurnBreakdownPoint(AdminBaseModel):
     day: str
     churn_window_days: int
     last_event_name: str
@@ -128,17 +116,13 @@ class ChurnBreakdownPoint(BaseModel):
     count_users: int = 0
 
 
-class SentryProjectStatPoint(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
+class SentryProjectStatPoint(AdminBaseModel):
     day: str
     error_events_count: int = 0
     transaction_events_count: int = 0
 
 
-class SentryIssuePoint(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
+class SentryIssuePoint(AdminBaseModel):
     day: str
     issue_id: str
     project_slug: str
@@ -157,18 +141,14 @@ class SentryIssuePoint(BaseModel):
     type: str | None = None  # Issue type: error, csp, etc.
 
 
-class CostDailyPoint(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
+class CostDailyPoint(AdminBaseModel):
     day: str
     cost_usd: float = 0.0
     dau: int = 0
     cost_per_dau: float = 0.0
 
 
-class CostBreakdownPoint(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
+class CostBreakdownPoint(AdminBaseModel):
     day: str
     vendor: str
     service: str
@@ -177,9 +157,7 @@ class CostBreakdownPoint(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
-class CostTypeDailyPoint(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
+class CostTypeDailyPoint(AdminBaseModel):
     day: str
     dau: int = 0
     dev_cost_usd: float = 0.0
@@ -187,9 +165,7 @@ class CostTypeDailyPoint(BaseModel):
     other_cost_usd: float = 0.0
 
 
-class OpenRouterUsagePoint(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
+class OpenRouterUsagePoint(AdminBaseModel):
     day: str
     model: str
     requests: int = 0
@@ -200,9 +176,7 @@ class OpenRouterUsagePoint(BaseModel):
     cache_hit_rate: float = 0.0
 
 
-class OpenRouterCallPoint(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
+class OpenRouterCallPoint(AdminBaseModel):
     created_at: str
     model: str | None = None
     operation: str | None = None
@@ -217,9 +191,7 @@ class OpenRouterCallPoint(BaseModel):
     run_id: str | None = None
 
 
-class GcpCostPreviewPoint(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
+class GcpCostPreviewPoint(AdminBaseModel):
     day: str
     gcp_service: str
     sku: str
@@ -229,9 +201,7 @@ class GcpCostPreviewPoint(BaseModel):
     currency: str = "USD"
 
 
-class AcquisitionDailyPoint(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
+class AcquisitionDailyPoint(AdminBaseModel):
     day: str
     sessions: int = 0
     active_users: int = 0
@@ -240,9 +210,7 @@ class AcquisitionDailyPoint(BaseModel):
     avg_session_duration: float = 0.0
 
 
-class AcquisitionChannelPoint(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
+class AcquisitionChannelPoint(AdminBaseModel):
     day: str
     source: str
     medium: str
@@ -254,9 +222,7 @@ class AcquisitionChannelPoint(BaseModel):
     avg_session_duration: float = 0.0
 
 
-class AcquisitionGeoDevicePoint(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
+class AcquisitionGeoDevicePoint(AdminBaseModel):
     day: str
     country: str
     region: str
@@ -265,18 +231,14 @@ class AcquisitionGeoDevicePoint(BaseModel):
     active_users: int = 0
 
 
-class OverviewResponse(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
+class OverviewResponse(AdminBaseModel):
     mau: int
     churned_users: int
     retention_d7: float = Field(..., description="D7 retention ratio 0-1")
     dau_series: list[DailyEngagementPoint]
 
 
-class EngagementResponse(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
+class EngagementResponse(AdminBaseModel):
     series: list[DailyEngagementPoint]
     wau_series: list[WeeklyActivePoint]
     mau: int
@@ -285,9 +247,7 @@ class EngagementResponse(BaseModel):
     engagement_by_hour: list[EngagementHourPoint] = Field(default_factory=list)
 
 
-class AnalyticsSummaryResponse(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
+class AnalyticsSummaryResponse(AdminBaseModel):
     window_days: int
     latest_day: str | None = None
     dau: int = 0
@@ -299,9 +259,7 @@ class AnalyticsSummaryResponse(BaseModel):
     top_posters: list[dict] = Field(default_factory=list)
 
 
-class AnalyticsSyncResponse(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
+class AnalyticsSyncResponse(AdminBaseModel):
     status: Literal["idle", "running", "success", "failed"]
     started_at: dt.datetime | None = None
     finished_at: dt.datetime | None = None
@@ -316,41 +274,39 @@ class AnalyticsSyncResponse(BaseModel):
     parquet_result_decode_error: str | None = None
 
 
-class FunnelResponse(BaseModel):
+class FunnelResponse(AdminBaseModel):
     search_view_like: dict[str, int]
     upload: dict[str, int]
 
 
-class SearchQualityResponse(BaseModel):
+class SearchQualityResponse(AdminBaseModel):
     quality_daily: list[SearchQualityPoint]
     satisfaction_daily: list[SearchSatisfactionPoint]
     top_queries: list[dict]
 
 
-class ContentResponse(BaseModel):
+class ContentResponse(AdminBaseModel):
     day: str | None = None
     daily: list[ContentDailyPoint] = Field(default_factory=list)
     top_posters: list[ContentTopPosterPoint] = Field(default_factory=list)
 
 
-class RetentionResponse(BaseModel):
+class RetentionResponse(AdminBaseModel):
     cohorts: list[dict]
 
 
-class ChurnResponse(BaseModel):
+class ChurnResponse(AdminBaseModel):
     churned_users: int
     window_days: int
 
 
-class ChurnBreakdownResponse(BaseModel):
+class ChurnBreakdownResponse(AdminBaseModel):
     day: str | None
     window_days: int
     breakdown: list[ChurnBreakdownPoint]
 
 
-class ReliabilityResponse(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
+class ReliabilityResponse(AdminBaseModel):
     series: list[SentryProjectStatPoint]
     top_issues: list[SentryIssuePoint]
     latest_day: str | None = None
@@ -360,9 +316,7 @@ class ReliabilityResponse(BaseModel):
     latest_transactions: int = 0
 
 
-class CostsResponse(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
+class CostsResponse(AdminBaseModel):
     series: list[CostDailyPoint]
     series_by_type: list[CostTypeDailyPoint] = Field(default_factory=list)
     breakdown: list[CostBreakdownPoint]
@@ -374,9 +328,7 @@ class CostsResponse(BaseModel):
     latest_day_reason: str | None = None
 
 
-class AcquisitionResponse(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
+class AcquisitionResponse(AdminBaseModel):
     series: list[AcquisitionDailyPoint]
     top_channels: list[AcquisitionChannelPoint]
     geo_device: list[AcquisitionGeoDevicePoint]
@@ -385,29 +337,29 @@ class AcquisitionResponse(BaseModel):
     latest_day_reason: str | None = None
 
 
-class DatabaseSizeInfo(BaseModel):
+class DatabaseSizeInfo(AdminBaseModel):
     size_bytes: int = 0
     wal_size_bytes: int | None = None
     disk_usage_bytes: int | None = None
     table_count: int = 0
 
 
-class DatabaseLimitInfo(BaseModel):
+class DatabaseLimitInfo(AdminBaseModel):
     plan: str
     database_limit_bytes: int | None = None
     storage_limit_bytes: int | None = None
     source: str = "default"
 
 
-class DatabaseCategoryStat(BaseModel):
+class DatabaseCategoryStat(AdminBaseModel):
     name: str
     table_count: int = 0
     size_bytes: int = 0
     row_estimate: int = 0
 
 
-class DatabaseTableStat(BaseModel):
-    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
+class DatabaseTableStat(AdminBaseModel):
+    model_config = ConfigDict(extra="ignore", populate_by_name=True, serialize_by_alias=True)
 
     schema_name: str = Field(alias="schema")
     table: str
@@ -417,18 +369,18 @@ class DatabaseTableStat(BaseModel):
     row_estimate: int = 0
 
 
-class StorageBucketStat(BaseModel):
+class StorageBucketStat(AdminBaseModel):
     bucket_id: str
     object_count: int = 0
     size_bytes: int = 0
 
 
-class DatabaseSectionStatus(BaseModel):
+class DatabaseSectionStatus(AdminBaseModel):
     status: Literal["ok", "permission_denied", "failed"]
     error_reason: str | None = None
 
 
-class DatabaseSummaryResponse(BaseModel):
+class DatabaseSummaryResponse(AdminBaseModel):
     generated_at: dt.datetime
     database: DatabaseSizeInfo
     limits: DatabaseLimitInfo
@@ -439,9 +391,7 @@ class DatabaseSummaryResponse(BaseModel):
     section_status: dict[str, DatabaseSectionStatus] = Field(default_factory=dict)
 
 
-class ExternalIngestResponse(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
+class ExternalIngestResponse(AdminBaseModel):
     status: Literal["success", "failed"]
     day: str | None = None
     started_at: dt.datetime | None = None
@@ -450,21 +400,19 @@ class ExternalIngestResponse(BaseModel):
     error_message: str | None = None
 
 
-class MetricRunRequest(BaseModel):
+class MetricRunRequest(AdminBaseModel):
     metric_id: str
     params: dict[str, Any] = Field(default_factory=dict)
 
 
-class MetricRunResponse(BaseModel):
+class MetricRunResponse(AdminBaseModel):
     metric_id: str
     data: Any
     meta: dict[str, Any] | None = None
 
 
 # Sentry Issue Trace models
-class StacktraceFrameModel(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
+class StacktraceFrameModel(AdminBaseModel):
     filename: str
     function: str
     lineno: int | None = None
@@ -475,17 +423,13 @@ class StacktraceFrameModel(BaseModel):
     in_app: bool = True
 
 
-class ExceptionValueModel(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
+class ExceptionValueModel(AdminBaseModel):
     type: str
     value: str
     frames: list[StacktraceFrameModel] = Field(default_factory=list)
 
 
-class SentryIssueTraceResponse(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
+class SentryIssueTraceResponse(AdminBaseModel):
     issue_id: str
     event_id: str
     title: str
@@ -500,10 +444,8 @@ class SentryIssueTraceResponse(BaseModel):
 # Poster Inspector models
 
 
-class PosterListItem(BaseModel):
+class PosterListItem(AdminBaseModel):
     """Summary item for poster list view."""
-
-    model_config = ConfigDict(extra="ignore")
 
     poster_id: str
     user_email: str | None = None
@@ -513,10 +455,8 @@ class PosterListItem(BaseModel):
     image_url: str | None = None
 
 
-class PosterListResponse(BaseModel):
+class PosterListResponse(AdminBaseModel):
     """Paginated list of posters."""
-
-    model_config = ConfigDict(extra="ignore")
 
     items: list[PosterListItem]
     total: int
@@ -525,10 +465,8 @@ class PosterListResponse(BaseModel):
     total_pages: int
 
 
-class PosterUserInputs(BaseModel):
+class PosterUserInputs(AdminBaseModel):
     """User-provided inputs from poster draft."""
-
-    model_config = ConfigDict(extra="ignore")
 
     user_email: str | None = None
     uploaded_at: dt.datetime | None = None
@@ -541,10 +479,8 @@ class PosterUserInputs(BaseModel):
     error_message: str | None = None
 
 
-class PosterContextDocument(BaseModel):
+class PosterContextDocument(AdminBaseModel):
     """Vision analysis and context document data."""
-
-    model_config = ConfigDict(extra="ignore")
 
     vision_model: str | None = None
     is_safe: bool | None = None
@@ -568,10 +504,8 @@ class PosterContextDocument(BaseModel):
     json_shape_errors: dict[str, str] = Field(default_factory=dict)
 
 
-class PosterCompiledOutput(BaseModel):
+class PosterCompiledOutput(AdminBaseModel):
     """Compiled pulse script and enrichment data."""
-
-    model_config = ConfigDict(extra="ignore")
 
     compiled_at: dt.datetime | None = None
     compiled_pulse_script: str | None = None
@@ -586,10 +520,8 @@ class PosterCompiledOutput(BaseModel):
     json_shape_errors: dict[str, str] = Field(default_factory=dict)
 
 
-class PosterDetailResponse(BaseModel):
+class PosterDetailResponse(AdminBaseModel):
     """Full poster detail with all processing data."""
-
-    model_config = ConfigDict(extra="ignore")
 
     poster_id: str
     created_at: dt.datetime | None = None

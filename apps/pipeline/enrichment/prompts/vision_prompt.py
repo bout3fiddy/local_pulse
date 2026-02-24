@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from apps.pipeline.enrichment.prompts.vision_prompt_template import PROMPT_TEMPLATE
+from apps.pipeline.enrichment.prompts.vision_prompt_template import build_prompt_template
 from apps.shared.entity_types import EntityType
 
 
@@ -59,13 +59,14 @@ def build_vision_prompt(
     existing_event_types: list[str] | None = None,
 ) -> str:
     """Build vision analysis prompt with optional context injection."""
+    prompt_template = build_prompt_template()
     entity_types_list = _build_entity_types_list()
     resolved_date = _resolve_current_date(current_date)
     existing_types_str = _build_existing_types(existing_event_types)
     context_section = _build_context_section(context_doc, location_hint, extra_context)
 
     return (
-        PROMPT_TEMPLATE.replace("<<CONTEXT_SECTION>>", context_section)
+        prompt_template.replace("<<CONTEXT_SECTION>>", context_section)
         .replace("<<CURRENT_DATE>>", resolved_date)
         .replace("<<ENTITY_TYPES_LIST>>", entity_types_list)
         .replace("<<EXISTING_TYPES_STR>>", existing_types_str)

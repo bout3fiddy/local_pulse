@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib
 import sys
+from datetime import datetime, timezone
 from uuid import UUID
 
 import pytest
@@ -106,3 +107,55 @@ async def test_lock_mcp_token_quota_row_uses_for_update(
     query, value = conn.calls[0]
     assert "FOR UPDATE" in query
     assert value == user_id
+
+
+def test_serialize_mcp_token_row_serializes_datetime_fields(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    mcp_token_routes = _import_mcp_token_routes(monkeypatch)
+    created_at = datetime(2026, 2, 24, 12, 0, tzinfo=timezone.utc)
+    expires_at = datetime(2026, 3, 24, 12, 0, tzinfo=timezone.utc)
+    row = {
+        "id": UUID("44444444-4444-4444-4444-444444444444"),
+        "name": "Primary MCP Token",
+        "scopes": ["lp.write"],
+        "token_prefix": "lp_mcp_44444444-4444-4444-4444-444444444444",
+        "expires_at": expires_at,
+        "created_at": created_at,
+        "last_used_at": None,
+    }
+
+    serialized = mcp_token_routes._serialize_mcp_token_row(row)
+
+    assert serialized["id"] == "44444444-4444-4444-4444-444444444444"
+    assert serialized["scopes"] == ["lp.write"]
+    assert serialized["expires_at"] == expires_at.isoformat()
+    assert serialized["created_at"] == created_at.isoformat()
+    assert serialized["last_used_at"] is None
+
+
+def test_serialize_created_mcp_token_response_maps_token_id(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    mcp_token_routes = _import_mcp_token_routes(monkeypatch)
+    created_at = datetime(2026, 2, 24, 12, 0, tzinfo=timezone.utc)
+    row = {
+        "id": UUID("55555555-5555-5555-5555-555555555555"),
+        "name": "Secondary MCP Token",
+        "scopes": None,
+        "token_prefix": "lp_mcp_55555555-5555-5555-5555-555555555555",
+        "expires_at": None,
+        "created_at": created_at,
+        "last_used_at": None,
+    }
+
+    payload = mcp_token_routes._serialize_created_mcp_token_response(
+        row=row,
+        plaintext_token="lp_test_token",
+    )
+
+    assert payload["token"] == "lp_test_token"
+    assert payload["token_id"] == "55555555-5555-5555-5555-555555555555"
+    assert payload["name"] == "Secondary MCP Token"
+    assert payload["scopes"] == []
+    assert payload["created_at"] == created_at.isoformat()

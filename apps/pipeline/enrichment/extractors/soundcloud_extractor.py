@@ -7,7 +7,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from apps.integrations.extractors.base import BaseAPIExtractor
+from apps.integrations.extractors.base import BaseAPIExtractor, TrackedOperationSpec
 from apps.pipeline.enrichment.extractors.soundcloud_errors import (
     SoundCloudAPIError,
     SoundCloudConfigurationError,
@@ -31,6 +31,11 @@ from apps.shared.http_client import async_http_client
 from apps.shared.settings import settings
 
 logger = logging.getLogger(__name__)
+
+SOUNDCLOUD_SEARCH_USERS_OPERATION = TrackedOperationSpec(operation="search_users", api_calls=1)
+SOUNDCLOUD_SEARCH_TRACKS_OPERATION = TrackedOperationSpec(operation="search_tracks", api_calls=1)
+SOUNDCLOUD_RESOLVE_URL_OPERATION = TrackedOperationSpec(operation="resolve_url", api_calls=1)
+SOUNDCLOUD_USER_TRACKS_OPERATION = TrackedOperationSpec(operation="user_tracks", api_calls=1)
 
 
 class SoundCloudOEmbedPayload(BaseModel):
@@ -101,15 +106,18 @@ class SoundCloudExtractor(BaseAPIExtractor):
         if not (1 <= limit <= SOUNDCLOUD_MAX_SEARCH_LIMIT):
             raise SoundCloudAPIError("Search limit must be between 1 and 200")
 
-        with self._cost_tracking_context(
-            operation="search_users",
+        async def _operation() -> list[dict[str, Any]]:
+            return await self._query_service.search_users(query=query, limit=limit)
+
+        users, _response_time = await self._run_tracked_operation(
+            spec=SOUNDCLOUD_SEARCH_USERS_OPERATION,
             cost_calculator=self.cost_tracker.calculate_soundcloud_cost,
-            api_calls=1,
+            operation=_operation,
             poster_id=poster_id,
             run_id=run_id,
             stage=stage,
-        ):
-            return await self._query_service.search_users(query=query, limit=limit)
+        )
+        return users
 
     async def search_tracks(
         self,
@@ -125,15 +133,18 @@ class SoundCloudExtractor(BaseAPIExtractor):
         if not (1 <= limit <= SOUNDCLOUD_MAX_SEARCH_LIMIT):
             raise SoundCloudAPIError("Search limit must be between 1 and 200")
 
-        with self._cost_tracking_context(
-            operation="search_tracks",
+        async def _operation() -> list[dict[str, Any]]:
+            return await self._query_service.search_tracks(query=query, limit=limit)
+
+        tracks, _response_time = await self._run_tracked_operation(
+            spec=SOUNDCLOUD_SEARCH_TRACKS_OPERATION,
             cost_calculator=self.cost_tracker.calculate_soundcloud_cost,
-            api_calls=1,
+            operation=_operation,
             poster_id=poster_id,
             run_id=run_id,
             stage=stage,
-        ):
-            return await self._query_service.search_tracks(query=query, limit=limit)
+        )
+        return tracks
 
     async def resolve_url(
         self,
@@ -146,15 +157,18 @@ class SoundCloudExtractor(BaseAPIExtractor):
         if not url or not url.strip():
             raise SoundCloudAPIError("Resolve URL cannot be empty")
 
-        with self._cost_tracking_context(
-            operation="resolve_url",
+        async def _operation() -> dict[str, Any]:
+            return await self._query_service.resolve_url(url)
+
+        resolved, _response_time = await self._run_tracked_operation(
+            spec=SOUNDCLOUD_RESOLVE_URL_OPERATION,
             cost_calculator=self.cost_tracker.calculate_soundcloud_cost,
-            api_calls=1,
+            operation=_operation,
             poster_id=poster_id,
             run_id=run_id,
             stage=stage,
-        ):
-            return await self._query_service.resolve_url(url)
+        )
+        return resolved
 
     async def get_user_tracks(
         self,
@@ -165,15 +179,18 @@ class SoundCloudExtractor(BaseAPIExtractor):
         run_id: str | None = None,
         stage: str | None = None,
     ) -> list[dict[str, Any]]:
-        with self._cost_tracking_context(
-            operation="user_tracks",
+        async def _operation() -> list[dict[str, Any]]:
+            return await self._query_service.get_user_tracks(user_id=user_id, limit=limit)
+
+        tracks, _response_time = await self._run_tracked_operation(
+            spec=SOUNDCLOUD_USER_TRACKS_OPERATION,
             cost_calculator=self.cost_tracker.calculate_soundcloud_cost,
-            api_calls=1,
+            operation=_operation,
             poster_id=poster_id,
             run_id=run_id,
             stage=stage,
-        ):
-            return await self._query_service.get_user_tracks(user_id=user_id, limit=limit)
+        )
+        return tracks
 
     async def get_oembed(
         self,

@@ -328,23 +328,26 @@ class CostCalculator:
         """
         Calculate Firecrawl API cost.
         """
-        if operation_type not in FIRECRAWL_PRICING:
-            logger.warning("Unknown Firecrawl operation: %s, using default", operation_type)
-            return FIRECRAWL_DEFAULT_COST
+        try:
+            pricing = FIRECRAWL_PRICING.get(operation_type)
+            if pricing is None:
+                raise CostCalculationError(f"Unknown Firecrawl operation type: {operation_type}")
 
-        pricing = FIRECRAWL_PRICING[operation_type]
+            calculator = FIRECRAWL_OPERATION_CALCULATORS.get(operation_type)
+            if calculator is None:
+                raise CostCalculationError(
+                    f"No Firecrawl calculator registered for operation type: {operation_type}"
+                )
 
-        calculator = FIRECRAWL_OPERATION_CALCULATORS.get(operation_type)
-        if calculator is None:
-            logger.warning("No calculator for operation: %s, using default", operation_type)
-            return FIRECRAWL_DEFAULT_COST
-
-        cost = calculator.calculate(
-            pricing,
-            pages,
-            has_pdf=has_pdf,
-            pdf_pages=pdf_pages,
-            stealth_mode=stealth_mode,
-        )
-
-        return round(cost, 6)
+            cost = calculator.calculate(
+                pricing,
+                pages,
+                has_pdf=has_pdf,
+                pdf_pages=pdf_pages,
+                stealth_mode=stealth_mode,
+            )
+            return round(cost, 6)
+        except CostCalculationError:
+            raise
+        except Exception as e:
+            raise CostCalculationError(f"Failed to calculate Firecrawl cost: {e}") from e

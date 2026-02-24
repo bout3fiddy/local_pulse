@@ -1,6 +1,5 @@
 """Edit endpoints used by the frontend (ownership + Pulse Script updates)."""
 
-import json
 import logging
 from typing import Any
 from uuid import UUID
@@ -12,10 +11,12 @@ from pydantic import BaseModel, ConfigDict, Field
 from apps.frontend.api.auth import verify_auth_token
 from apps.frontend.database import db
 from apps.frontend.services.indexnow_service import notify_path_published
+from apps.frontend.services.pulse_script_update_service import build_pulse_script_update_plan
 from apps.frontend.services.seo_url_service import (
     build_event_path_from_detail,
     build_event_path_from_search_blob,
 )
+from apps.frontend.utils.json_object_coercion import coerce_json_object
 from apps.pipeline.compiler.search_blob_extractor import extract_search_blob
 from apps.shared.constants import MAX_PULSE_SCRIPT_LENGTH
 from apps.shared.html_sanitizer import sanitize_pulse_script
@@ -49,21 +50,12 @@ async def require_poster_owner(poster_id: str, user_email: str) -> None:
 
 
 def _parse_json_object(raw_value: Any, *, poster_id: str, field_name: str) -> dict[str, Any] | None:
-    if isinstance(raw_value, dict):
-        return raw_value
-    if isinstance(raw_value, str):
-        try:
-            parsed = json.loads(raw_value)
-        except json.JSONDecodeError as exc:
-            logger.warning(
-                "Failed to parse %s for poster_id=%s: %s",
-                field_name,
-                poster_id,
-                exc,
-            )
-            return None
-        return parsed if isinstance(parsed, dict) else None
-    return None
+    return coerce_json_object(
+        raw_value,
+        field_name=field_name,
+        record_id=poster_id,
+        logger=logger,
+    )
 
 
 def _parse_search_blob(raw_value: Any, *, poster_id: str) -> dict[str, Any] | None:
@@ -120,43 +112,6 @@ def _build_poster_status_payload(row: dict[str, Any], poster_id: str) -> dict[st
         "title": row["title"],
         "published": published,
     }
-
-
-def _build_pulse_script_update(
-    *,
-    sanitized_script: str,
-    poster_id: str,
-    user_email: str,
-    search_blob: dict[str, Any] | None,
-) -> tuple[str, tuple[Any, ...]]:
-    has_valid_search_blob = bool(search_blob and search_blob.get("title"))
-    if has_valid_search_blob:
-        return (
-            """
-            UPDATE posters
-            SET compiled_pulse_script = $1,
-                search_blob = $2::jsonb,
-                published = TRUE,
-                last_edited_by = $3,
-                last_edited_at = NOW(),
-                updated_at = NOW()
-            WHERE poster_id = $4
-            """,
-            (sanitized_script, json.dumps(search_blob), user_email, poster_id),
-        )
-
-    return (
-        """
-        UPDATE posters
-        SET compiled_pulse_script = $1,
-            published = TRUE,
-            last_edited_by = $2,
-            last_edited_at = NOW(),
-            updated_at = NOW()
-        WHERE poster_id = $3
-        """,
-        (sanitized_script, user_email, poster_id),
-    )
 
 
 @router.get("/api/poster/{poster_id}/can-edit")
@@ -455,9 +410,8 @@ async def update_pulse_script(
         # This prevents overwriting valid search data with null values when
         # the edited content can't be parsed (matching pulse_compiler.py behavior)
         search_blob = extract_search_blob(sanitized_script)
-        has_valid_search_blob = bool(search_blob and search_blob.get("title"))
 
-        update_query, params = _build_pulse_script_update(
+        update_plan = build_pulse_script_update_plan(
             sanitized_script=sanitized_script,
             poster_id=poster_id,
             user_email=user_email,
@@ -465,9 +419,9 @@ async def update_pulse_script(
         )
 
         async with db.pool.acquire() as conn, conn.transaction():
-            await conn.execute(update_query, *params)
+            await conn.execute(update_plan.query, *update_plan.params)
 
-        if has_valid_search_blob:
+        if update_plan.updates_search_blob:
             logger.info(
                 "✅ Updated Pulse Script + search_blob for poster %s by %s",
                 poster_id,
@@ -486,7 +440,9 @@ async def update_pulse_script(
             previous_search_blob = _parse_search_blob(
                 poster.get("search_blob"), poster_id=poster_id
             )
-            effective_search_blob = search_blob if has_valid_search_blob else previous_search_blob
+            effective_search_blob = (
+                search_blob if update_plan.updates_search_blob else previous_search_blob
+            )
             venue_google_places = _parse_json_object(
                 poster.get("venue_google_places_text"),
                 poster_id=poster_id,

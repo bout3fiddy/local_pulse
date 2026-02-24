@@ -27,6 +27,7 @@ import pytest
 from apps.pipeline.enrichment.config import WorkerConfig
 from apps.pipeline.enrichment.core.base_processor import (
     BaseEnrichmentProcessor,
+    CostMetricsFlushRequest,
     EnrichmentResult,
     EventRepositoryProtocol,
     PosterRepositoryProtocol,
@@ -316,8 +317,10 @@ class TestCostFlushing:
 
             mock_flush.assert_called_once()
             call_args = mock_flush.call_args
-            assert call_args[0][0] == "test-poster-id"  # poster_id
-            assert call_args[0][2] == "mock_stage"  # stage_name
+            request = call_args.args[0]
+            assert isinstance(request, CostMetricsFlushRequest)
+            assert request.poster_id == "test-poster-id"
+            assert request.stage == "mock_stage"
 
     @pytest.mark.asyncio
     async def test_process_does_not_flush_on_failure(self, mock_db_pool, mock_config):
@@ -483,4 +486,6 @@ class TestDependencyInjection:
         # Verify the injected repository was used
         mock_poster_repo.flush_cost_metrics.assert_called_once()
         call_args = mock_poster_repo.flush_cost_metrics.call_args
-        assert call_args[0][0] == "test-poster-id"
+        request = call_args.args[0]
+        assert isinstance(request, CostMetricsFlushRequest)
+        assert request.poster_id == "test-poster-id"

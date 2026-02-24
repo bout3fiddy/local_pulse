@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Header, Response
@@ -13,8 +12,6 @@ from apps.mcp.protocol.errors import MCPError, invalid_params, method_not_found
 from apps.mcp.protocol.models import JsonRpcRequest, ToolCallParams
 from apps.mcp.services.tool_executor import ToolExecutor
 from apps.mcp.settings import get_mcp_settings
-
-logger = logging.getLogger(__name__)
 
 router = APIRouter()
 executor = ToolExecutor()
@@ -128,11 +125,4 @@ async def mcp_transport(
         return JSONResponse(
             _jsonrpc_error(request_id=request_id, error=exc),
             status_code=exc.http_status,
-        )
-    except Exception as exc:  # pragma: no cover - defensive safeguard
-        logger.exception("Unhandled MCP transport error", exc_info=exc)
-        error = MCPError(code=-32603, message="Internal server error", http_status=500)
-        return JSONResponse(
-            _jsonrpc_error(request_id=request_id, error=error),
-            status_code=error.http_status,
         )

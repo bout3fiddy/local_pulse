@@ -242,6 +242,72 @@ def _normalize_month_names(value: str) -> str:
     return normalized
 
 
+def _parse_range_dates(normalized_str: str, *, dayfirst: bool) -> list[str]:
+    range_match = re.match(
+        r"(\d{1,2})\s*[-–]\s*(\d{1,2})\s+(\w+)\s+(\d{4})",
+        normalized_str,
+    )
+    if not range_match:
+        return []
+
+    start_day, end_day = int(range_match.group(1)), int(range_match.group(2))
+    month, year = range_match.group(3), range_match.group(4)
+
+    parsed_dates: list[str] = []
+    for day in range(start_day, end_day + 1):
+        parsed = safe_date_parse(f"{day} {month} {year}", dayfirst=dayfirst)
+        if parsed:
+            parsed_dates.append(parsed.date().isoformat())
+    return parsed_dates
+
+
+def _parse_list_dates(normalized_str: str, *, dayfirst: bool) -> list[str]:
+    list_match = re.match(r"([\d,\s&/+]+)\s+(\w+)\s+(\d{4})", normalized_str)
+    if not list_match:
+        return []
+
+    days = re.findall(r"\d+", list_match.group(1))
+    month, year = list_match.group(2), list_match.group(3)
+
+    parsed_dates: list[str] = []
+    for day in days:
+        parsed = safe_date_parse(f"{day} {month} {year}", dayfirst=dayfirst)
+        if parsed:
+            parsed_dates.append(parsed.date().isoformat())
+    return parsed_dates
+
+
+def _parse_repeated_month_dates(normalized_str: str, *, dayfirst: bool) -> list[str]:
+    year_match = re.search(r"\b(\d{4})\b", normalized_str)
+    default_year = year_match.group(1) if year_match else None
+
+    pair_pattern = re.compile(
+        r"(?:\b[a-zA-ZÀ-ÿ]{2,9}\b\s+)?(\d{1,2})\s+([A-Za-zÀ-ÿ]{3,9})\.?(?:\s+(\d{4}))?"
+    )
+
+    parsed_dates: list[str] = []
+    for match in pair_pattern.finditer(normalized_str):
+        day = match.group(1)
+        month = match.group(2)
+        year = match.group(3) or default_year
+        token = f"{day} {month} {year}" if year else f"{day} {month}"
+        parsed = safe_date_parse(token, dayfirst=dayfirst)
+        if parsed:
+            parsed_dates.append(parsed.date().isoformat())
+    return parsed_dates
+
+
+def _dedupe_dates(date_values: list[str]) -> list[str]:
+    seen: set[str] = set()
+    deduped: list[str] = []
+    for value in date_values:
+        if value in seen:
+            continue
+        seen.add(value)
+        deduped.append(value)
+    return deduped
+
+
 def parse_multi_day_dates(date_str: str, *, region: str | None = None) -> list[str]:
     """
     Parse multi-day date strings into a list of ISO date strings.
@@ -264,61 +330,16 @@ def parse_multi_day_dates(date_str: str, *, region: str | None = None) -> list[s
     if not normalized_str:
         return []
 
-    dates: list[str] = []
-
     dayfirst = _resolve_dayfirst(region)
-
-    # Range pattern: "15-17 January 2025"
-    range_match = re.match(
-        r"(\d{1,2})\s*[-–]\s*(\d{1,2})\s+(\w+)\s+(\d{4})",
-        normalized_str,
+    stage_parsers = (
+        _parse_range_dates,
+        _parse_list_dates,
+        _parse_repeated_month_dates,
     )
-    if range_match:
-        start_day, end_day = int(range_match.group(1)), int(range_match.group(2))
-        month, year = range_match.group(3), range_match.group(4)
-        for day in range(start_day, end_day + 1):
-            dt = safe_date_parse(f"{day} {month} {year}", dayfirst=dayfirst)
-            if dt:
-                dates.append(dt.date().isoformat())
-        if dates:
-            return dates
-
-    # List pattern: "15, 16 January 2025" or "15 & 17 January 2025"
-    list_match = re.match(r"([\d,\s&/+]+)\s+(\w+)\s+(\d{4})", normalized_str)
-    if list_match:
-        days = re.findall(r"\d+", list_match.group(1))
-        month, year = list_match.group(2), list_match.group(3)
-        for day in days:
-            dt = safe_date_parse(f"{day} {month} {year}", dayfirst=dayfirst)
-            if dt:
-                dates.append(dt.date().isoformat())
-        if dates:
-            return dates
-
-    year_match = re.search(r"\b(\d{4})\b", normalized_str)
-    default_year = year_match.group(1) if year_match else None
-
-    # Multi-date pattern with repeated month names (e.g., "7 Jan + 9 Jan 2026")
-    pair_pattern = re.compile(
-        r"(?:\b[a-zA-ZÀ-ÿ]{2,9}\b\s+)?(\d{1,2})\s+([A-Za-zÀ-ÿ]{3,9})\.?(?:\s+(\d{4}))?"
-    )
-    for match in pair_pattern.finditer(normalized_str):
-        day = match.group(1)
-        month = match.group(2)
-        year = match.group(3) or default_year
-        token = f"{day} {month} {year}" if year else f"{day} {month}"
-        dt = safe_date_parse(token, dayfirst=dayfirst)
-        if dt:
-            dates.append(dt.date().isoformat())
-
-    if dates:
-        seen: set[str] = set()
-        deduped = []
-        for date_value in dates:
-            if date_value not in seen:
-                seen.add(date_value)
-                deduped.append(date_value)
-        return deduped
+    for parser in stage_parsers:
+        parsed_dates = parser(normalized_str, dayfirst=dayfirst)
+        if parsed_dates:
+            return _dedupe_dates(parsed_dates)
 
     # Single date fallback
     parsed = parse_date_to_iso(normalized_str, region=region)

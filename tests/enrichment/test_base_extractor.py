@@ -21,6 +21,7 @@ import pytest
 from apps.integrations.extractors.base import (
     DEFAULT_API_TIMEOUT_SECONDS,
     BaseAPIExtractor,
+    TrackedOperationSpec,
 )
 from apps.pipeline.metrics.cost_calculator import (
     APIProvider,
@@ -38,6 +39,7 @@ KNOWN_DURATION_MS = 500.0
 CONTEXT_TRACKED_COST = 0.02
 CONTEXT_DURATION_MS = 250.0
 EXPECTED_DEFAULT_API_TIMEOUT_SECONDS = 30.0
+API_CALLS = 2
 
 
 class ConcreteTestExtractor(BaseAPIExtractor):
@@ -485,3 +487,56 @@ class TestDefaultConstants:
     def test_default_api_timeout_seconds(self) -> None:
         """Default timeout constant is set correctly."""
         assert DEFAULT_API_TIMEOUT_SECONDS == EXPECTED_DEFAULT_API_TIMEOUT_SECONDS
+
+
+class TestTrackedOperationRunner:
+    @pytest.mark.asyncio
+    async def test_run_tracked_operation_tracks_metadata_and_duration(self) -> None:
+        mock_tracker = Mock(spec=CostTracker)
+        mock_calculator = Mock(return_value=0.015)
+        extractor = ConcreteTestExtractor(
+            provider=APIProvider.SPOTIFY,
+            timeout=30.0,
+            cost_tracker=mock_tracker,
+        )
+
+        async def _operation() -> dict[str, int]:
+            return {"count": 3}
+
+        with patch("apps.integrations.extractors.base.time.time") as mock_time:
+            mock_time.side_effect = [100.0, 100.25]
+            result, response_time = await extractor._run_tracked_operation(
+                spec=TrackedOperationSpec(operation="search", api_calls=1),
+                cost_calculator=mock_calculator,
+                operation=_operation,
+                metadata_factory=lambda payload: {"count": payload["count"]},
+            )
+
+        assert result == {"count": 3}
+        assert response_time == 0.25
+        mock_calculator.assert_called_once_with(operation="search", requests=1)
+        call_kwargs = mock_tracker.track_api_call.call_args.kwargs
+        assert call_kwargs["metadata"] == {"operation": "search", "count": 3}
+        assert call_kwargs["duration_ms"] == 250.0
+
+    @pytest.mark.asyncio
+    async def test_run_tracked_operation_uses_dynamic_api_call_count(self) -> None:
+        mock_tracker = Mock(spec=CostTracker)
+        mock_calculator = Mock(return_value=0.02)
+        extractor = ConcreteTestExtractor(
+            provider=APIProvider.GOOGLE_PLACES,
+            timeout=30.0,
+            cost_tracker=mock_tracker,
+        )
+
+        async def _operation() -> tuple[dict[str, str], int]:
+            return {"id": "x"}, API_CALLS
+
+        await extractor._run_tracked_operation(
+            spec=TrackedOperationSpec(operation="artist_details", api_calls=0),
+            cost_calculator=mock_calculator,
+            operation=_operation,
+            api_calls_factory=lambda payload: payload[1],
+        )
+
+        mock_calculator.assert_called_once_with(operation="artist_details", requests=API_CALLS)

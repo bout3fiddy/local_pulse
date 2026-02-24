@@ -17,7 +17,7 @@ import pytest
 from apps.integrations.openrouter.client import OpenRouterAPIError, OpenRouterClient
 from apps.shared.image_errors import ImageIngestionError, ImageLoadError, ImageProcessingError
 from apps.shared.image_extractor import ImageExtractor
-from apps.shared.image_ingestor import ImageIngestor
+from apps.shared.image_ingestor import ImageIngestionRequest, ImageIngestor
 
 IMAGE_SOURCE = "https://example.com/image.jpg"
 ENCODED_IMAGE = "base64data"
@@ -212,6 +212,43 @@ class TestImageIngestorErrorHandling:
 
         with pytest.raises(ImageIngestionError, match="non-empty string"):
             ingestor.ingest_and_extract("  ")
+
+    def test_ingest_request_object_executes_core_pipeline(self) -> None:
+        loader = MagicMock()
+        loader.load.return_value = MagicMock()
+        transformer = MagicMock()
+        transformer.encode_base64.return_value = ENCODED_IMAGE
+        extractor = MagicMock()
+        extractor.extract_text.return_value = EXTRACTED_TEXT
+        ingestor = ImageIngestor(
+            api_key="test-key",
+            model="test-model",
+            image_loader=loader,
+            image_transformer=transformer,
+            image_extractor=extractor,
+        )
+
+        request = ImageIngestionRequest(
+            image_source=IMAGE_SOURCE,
+            prompt="request prompt",
+            max_tokens=200,
+            temperature=0.5,
+            poster_id="poster-123",
+            run_id="run-456",
+            stage="vision",
+        )
+        result = ingestor.ingest(request)
+
+        assert result == EXTRACTED_TEXT
+        extractor.extract_text.assert_called_once_with(
+            base64_image=ENCODED_IMAGE,
+            prompt="request prompt",
+            max_tokens=200,
+            temperature=0.5,
+            poster_id="poster-123",
+            run_id="run-456",
+            stage="vision",
+        )
 
 
 class TestImageIngestorProgress:

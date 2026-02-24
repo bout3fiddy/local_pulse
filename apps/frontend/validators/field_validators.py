@@ -10,6 +10,11 @@ import logging
 from datetime import datetime
 from datetime import time as dt_time
 
+from apps.shared.boundary_validators import (
+    BoundaryValidationError,
+    parse_iso_datetime,
+    validate_http_url,
+)
 from apps.shared.constants import MAX_HOURS, MAX_MINUTES, TIME_PARTS_COUNT
 
 logger = logging.getLogger(__name__)
@@ -124,13 +129,38 @@ def validate_datetime(value: str) -> datetime:
         raise ValidationError("event_datetime cannot be empty", field="event_datetime")
 
     try:
-        # Handle 'Z' suffix for UTC timezone
-        dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        dt = parse_iso_datetime(value, field="event_datetime")
         logger.debug(f"Validated datetime: {value} -> {dt}")
         return dt
-    except ValueError as e:
+    except BoundaryValidationError as e:
         raise ValidationError(
             f"Invalid datetime format: '{value}'. Expected ISO format (e.g., '2024-01-15T19:30:00Z'). "
             f"Error: {str(e)}",
             field="event_datetime",
         ) from e
+
+
+def validate_safe_url(value: str, *, field: str = "url") -> str:
+    """
+    Parse and validate HTTP(S) URL with SSRF-safe checks.
+
+    @type value: str
+    @param value: URL string to validate
+
+    @type field: str
+    @param field: Field name for validation context
+
+    @rtype: str
+    @return: Normalized validated URL
+
+    @raise ValidationError: If URL is empty, invalid, or unsafe
+    """
+    if not value or not value.strip():
+        raise ValidationError(f"{field} cannot be empty", field=field)
+
+    try:
+        validated = validate_http_url(value, field=field, allow_local_urls=False)
+        logger.debug("Validated %s URL: %s", field, validated)
+        return validated
+    except BoundaryValidationError as e:
+        raise ValidationError(str(e), field=field) from e

@@ -17,6 +17,7 @@ Design Principles:
 
 import logging
 import re
+from dataclasses import dataclass
 from typing import Any
 
 from apps.shared.constants import (
@@ -25,7 +26,7 @@ from apps.shared.constants import (
     MIN_HANDLE_DOMAIN_LENGTH,
 )
 from apps.shared.entity_types import EntityType
-from apps.shared.url_validator import extract_url_domain
+from apps.shared.url_validator import URLValidationError, extract_url_domain
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +35,19 @@ logger = logging.getLogger(__name__)
 TITLE_AREA_LINE_COUNT = 5
 FALLBACK_CONFIDENCE = 0.7
 FALLBACK_IMPORTANCE_SCORE = 0.5
+
+
+@dataclass(frozen=True)
+class FallbackVenueSignals:
+    """Intermediate state for fallback venue extraction flow."""
+
+    venue_handles: list[str]
+    url_venues: list[str]
+    matched_venue: str | None
+
+    @property
+    def from_handle(self) -> bool:
+        return self.matched_venue is not None or bool(self.venue_handles)
 
 
 class VenueFinder:
@@ -196,29 +210,43 @@ class VenueFinder:
         @param location_hint: User-provided location hint
         @return: Venue entity dict or None
         """
-        if not poster_text:
-            poster_text = ""
+        signals = self._collect_fallback_signals(
+            poster_text=poster_text or "",
+            user_urls=user_urls,
+            website_url=website_url,
+        )
+        return self._build_fallback_from_signals(signals, location_hint)
 
-        # Step 1: Extract Instagram handles from poster text
+    def _collect_fallback_signals(
+        self,
+        *,
+        poster_text: str,
+        user_urls: list[str] | None,
+        website_url: str | None,
+    ) -> FallbackVenueSignals:
         venue_handles = self._extract_venue_handles(poster_text)
-
-        # Step 2: Extract venue from URL domains
         url_venues = self._extract_url_venues(user_urls, website_url)
-
-        # Step 3: Match handles with URLs (strong signal)
         matched_venue = self._match_handle_with_url(venue_handles, url_venues)
+        return FallbackVenueSignals(
+            venue_handles=venue_handles,
+            url_venues=url_venues,
+            matched_venue=matched_venue,
+        )
 
-        # Step 4: Determine venue name
-        venue_name = self._determine_venue_name(matched_venue, venue_handles, url_venues)
-
+    def _build_fallback_from_signals(
+        self, signals: FallbackVenueSignals, location_hint: str | None
+    ) -> dict[str, Any] | None:
+        venue_name = self._determine_venue_name(
+            signals.matched_venue,
+            signals.venue_handles,
+            signals.url_venues,
+        )
         if not venue_name:
             return None
-
-        # Step 5: Build venue entity
         return self._build_fallback_venue_entity(
             venue_name,
             location_hint,
-            from_handle=matched_venue is not None or bool(venue_handles),
+            from_handle=signals.from_handle,
         )
 
     def _extract_venue_handles(self, poster_text: str) -> list[str]:
@@ -238,28 +266,38 @@ class VenueFinder:
     ) -> list[str]:
         """Extract venue names from URL domains."""
         url_venues = []
-        all_urls = []
+        all_urls = self._collect_candidate_urls(user_urls, website_url)
+        for url in all_urls:
+            domain_name = self._extract_domain_venue(url)
+            if domain_name:
+                url_venues.append(domain_name)
+
+        return url_venues
+
+    def _collect_candidate_urls(
+        self, user_urls: list[str] | None, website_url: str | None
+    ) -> list[str]:
+        all_urls: list[str] = []
         if user_urls:
             all_urls.extend(user_urls)
         if website_url:
             all_urls.append(website_url)
+        return all_urls
 
-        for url in all_urls:
-            if not url:
-                continue
-            try:
-                domain = extract_url_domain(url)
-                domain = domain.replace("www.", "")
-                domain_parts = domain.split(".")
-                if domain_parts:
-                    domain_name = domain_parts[0]
-                    if len(domain_name) > MIN_HANDLE_DOMAIN_LENGTH:
-                        url_venues.append(domain_name)
-            except Exception as e:
-                logger.debug(f"Failed to parse URL {url}: {e}")
-                continue
+    def _extract_domain_venue(self, url: str) -> str | None:
+        if not url:
+            return None
 
-        return url_venues
+        try:
+            domain = extract_url_domain(url)
+        except URLValidationError as exc:
+            logger.debug("Failed to parse URL %s: %s", url, exc)
+            return None
+
+        domain_name = domain.replace("www.", "").split(".")[0]
+        if len(domain_name) <= MIN_HANDLE_DOMAIN_LENGTH:
+            return None
+        return domain_name
 
     def _match_handle_with_url(self, venue_handles: list[str], url_venues: list[str]) -> str | None:
         """Match Instagram handles with URL domains for stronger signal."""

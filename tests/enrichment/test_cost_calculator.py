@@ -22,14 +22,16 @@ Usage:
 
 import unittest
 from typing import Any
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 from apps.pipeline.enrichment.pricing import (
     OPENROUTER_PRICING,
     register_openrouter_model,
 )
 from apps.pipeline.metrics.cost_calculator import (
+    FIRECRAWL_OPERATION_CALCULATORS,
     APIProvider,
+    CostCalculationError,
     CostCalculator,
     CostTracker,
 )
@@ -325,10 +327,19 @@ class TestFirecrawlCostCalculation(unittest.TestCase):
         self.assertEqual(cost, expected_cost)
 
     def test_calculate_firecrawl_unknown_operation(self):
-        """Test handling of unknown operation types."""
-        cost = CostCalculator.calculate_firecrawl_cost("unknown", 1)
-        expected_cost = 0.005  # Default fallback cost
-        self.assertEqual(cost, expected_cost)
+        """Test unknown operation types fail fast with explicit error."""
+        with self.assertRaises(CostCalculationError) as exc:
+            CostCalculator.calculate_firecrawl_cost("unknown", 1)
+
+        self.assertIn("Unknown Firecrawl operation type", str(exc.exception))
+
+    def test_calculate_firecrawl_missing_calculator_raises(self):
+        """Test missing calculator registration fails without fallback."""
+        with patch.dict(FIRECRAWL_OPERATION_CALCULATORS, {"scrape": None}, clear=False):
+            with self.assertRaises(CostCalculationError) as exc:
+                CostCalculator.calculate_firecrawl_cost("scrape", 1)
+
+        self.assertIn("No Firecrawl calculator registered", str(exc.exception))
 
 
 # =============================================================================

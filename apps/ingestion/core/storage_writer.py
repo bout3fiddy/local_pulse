@@ -22,6 +22,10 @@ DERIVATIVE_JPEG_QUALITY = 60
 logger = logging.getLogger(__name__)
 
 
+class DerivativeGenerationError(Exception):
+    """Raised for expected derivative-generation failures."""
+
+
 @dataclass(frozen=True)
 class StorageWriter:
     """Handle storing poster images in the configured backend."""
@@ -52,8 +56,11 @@ class StorageWriter:
                 destination_key,
                 self.backend,
             )
-        except Exception as exc:
+        except DerivativeGenerationError as exc:
             logger.warning("Poster derivative generation failed: %s", exc)
+        except Exception:
+            logger.exception("Unexpected poster derivative failure for %s", image_path)
+            raise
 
 
 def _store_derivatives_sync(
@@ -66,8 +73,10 @@ def _store_derivatives_sync(
         with Image.open(image_path) as image:
             normalized = ImageOps.exif_transpose(image)
             _render_and_store_derivatives(normalized, suffix, destination_key, backend)
-    except Exception as exc:
-        logger.warning("Failed to build poster derivatives for %s: %s", image_path, exc)
+    except (OSError, ValueError) as exc:
+        raise DerivativeGenerationError(
+            f"Failed to build poster derivatives for {image_path}"
+        ) from exc
 
 
 def _render_and_store_derivatives(

@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from apps.ingestion.core import storage_writer as storage_writer_module
-from apps.ingestion.core.storage_writer import StorageWriter
+from apps.ingestion.core.storage_writer import DerivativeGenerationError, StorageWriter
 
 
 class FixedDateTime(datetime):
@@ -63,14 +63,14 @@ def test_save_derivative_image_converts_rgba(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
-async def test_store_derivatives_logs_warning_on_failure(
+async def test_store_derivatives_logs_warning_on_expected_failure(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.WARNING)
     monkeypatch.setattr(
         storage_writer_module.asyncio,
         "to_thread",
-        AsyncMock(side_effect=RuntimeError("boom")),
+        AsyncMock(side_effect=DerivativeGenerationError("invalid image")),
     )
 
     writer = StorageWriter(backend=MagicMock())
@@ -80,15 +80,34 @@ async def test_store_derivatives_logs_warning_on_failure(
     assert "Poster derivative generation failed" in caplog.text
 
 
-def test_store_derivatives_sync_logs_on_image_error(
+@pytest.mark.asyncio
+async def test_store_derivatives_reraises_unexpected_failure(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    caplog.set_level(logging.WARNING)
+    caplog.set_level(logging.ERROR)
+    monkeypatch.setattr(
+        storage_writer_module.asyncio,
+        "to_thread",
+        AsyncMock(side_effect=RuntimeError("boom")),
+    )
+
+    writer = StorageWriter(backend=MagicMock())
+
+    with pytest.raises(RuntimeError, match="boom"):
+        await writer._store_derivatives("/tmp/poster.jpg", "accepted/poster.jpg")
+
+    assert "Unexpected poster derivative failure for /tmp/poster.jpg" in caplog.text
+
+
+def test_store_derivatives_sync_logs_on_image_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setattr(storage_writer_module.Image, "open", MagicMock(side_effect=OSError("nope")))
 
-    storage_writer_module._store_derivatives_sync("/tmp/missing.jpg", "accepted/poster.jpg", MagicMock())
-
-    assert "Failed to build poster derivatives" in caplog.text
+    with pytest.raises(DerivativeGenerationError, match="Failed to build poster derivatives"):
+        storage_writer_module._store_derivatives_sync(
+            "/tmp/missing.jpg", "accepted/poster.jpg", MagicMock()
+        )
 
 
 def test_render_and_store_derivatives_creates_all_sizes() -> None:

@@ -72,3 +72,55 @@ def test_settings_do_not_eagerly_fetch_optional_admin_tokens() -> None:
     assert "OPENROUTER_PROVISIONING_KEY" not in requested
     assert "GCP_BILLING_ACCESS_TOKEN" not in requested
     assert "GA4_ACCESS_TOKEN" not in requested
+
+
+def test_settings_domains_facade_maps_runtime_and_url_values() -> None:
+    with patch.dict(
+        os.environ,
+        {
+            "APP_NAME": "Local Pulse Staging",
+            "ENVIRONMENT": "staging",
+            "SITE_URL": "https://staging.localpulse.nl",
+            "INGESTION_API_URL": "https://staging.localpulse.nl/ingestion",
+            "HOST": "0.0.0.0",
+            "PORT": "8080",
+        },
+        clear=True,
+    ):
+        settings = get_settings()
+
+    assert settings.domains.runtime.app_name == "Local Pulse Staging"
+    assert settings.domains.runtime.environment == "staging"
+    assert settings.domains.runtime.host_override == "0.0.0.0"
+    assert settings.domains.runtime.port_override == 8080
+    assert settings.domains.urls.site_url == "https://staging.localpulse.nl"
+    assert settings.domains.urls.ingestion_api_url == "https://staging.localpulse.nl/ingestion"
+    assert settings.app_name == settings.domains.runtime.app_name
+    assert settings.site_url == settings.domains.urls.site_url
+
+
+def test_settings_domains_facade_maps_media_and_auth_values() -> None:
+    with patch.dict(
+        os.environ,
+        {
+            "AUTH_BYPASS": "true",
+            "AUTH_BYPASS_IN_TESTS": "true",
+            "AUTH_BYPASS_USER_EMAIL": "tester@example.com",
+            "AUTH_BYPASS_USER_ID": "11111111-1111-1111-1111-111111111111",
+            "AUTH_BYPASS_TOKEN": "test-token",
+            "AVATAR_BUCKET_NAME": "avatars-bucket",
+            "DRAFTS_BUCKET_NAME": "drafts-bucket",
+            "MAX_POSTER_MEDIA_FILES": "5",
+        },
+        clear=True,
+    ):
+        settings = get_settings()
+
+    assert settings.domains.auth.auth_bypass is True
+    assert settings.domains.auth.auth_bypass_in_tests is True
+    assert settings.domains.auth.auth_bypass_user_email == "tester@example.com"
+    assert settings.domains.media.avatar_bucket_name == "avatars-bucket"
+    assert settings.domains.media.drafts_bucket_name == "drafts-bucket"
+    assert settings.domains.media.max_poster_media_files == 5
+    assert settings.auth_bypass == settings.domains.auth.auth_bypass
+    assert settings.avatar_bucket_name == settings.domains.media.avatar_bucket_name

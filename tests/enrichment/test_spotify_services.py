@@ -18,6 +18,7 @@ from apps.pipeline.enrichment.extractors.spotify_services import (
     SpotifyVenueSuggestions,
 )
 from apps.shared.constants import (
+    HTTP_UNAUTHORIZED,
     SPOTIFY_OBSCURE_FOLLOWERS,
     SPOTIFY_OBSCURE_POPULARITY,
 )
@@ -97,6 +98,51 @@ async def test_spotify_client_builds_search_params() -> None:
             "include_external": "audio",
         },
     )
+
+
+@pytest.mark.asyncio
+async def test_spotify_client_retries_on_unauthorized() -> None:
+    token_manager = MagicMock()
+    token_manager.get_access_token = AsyncMock(return_value="token")
+    client = SpotifyClient(
+        token_manager=token_manager,
+        api_base_url="https://api.spotify.com/v1",
+        timeout=10,
+    )
+    execute_request = AsyncMock(
+        side_effect=[
+            SpotifyRequestError("unauthorized", status_code=HTTP_UNAUTHORIZED),
+            {"ok": True},
+        ]
+    )
+    object.__setattr__(client, "_execute_request", execute_request)
+
+    result = await client._request("GET", "/artists/abc123")
+
+    assert result == {"ok": True}
+    assert execute_request.await_count == 2
+    assert execute_request.await_args_list[0].kwargs["force_refresh"] is False
+    assert execute_request.await_args_list[1].kwargs["force_refresh"] is True
+
+
+@pytest.mark.asyncio
+async def test_spotify_client_does_not_retry_non_unauthorized() -> None:
+    token_manager = MagicMock()
+    token_manager.get_access_token = AsyncMock(return_value="token")
+    client = SpotifyClient(
+        token_manager=token_manager,
+        api_base_url="https://api.spotify.com/v1",
+        timeout=10,
+    )
+    execute_request = AsyncMock(
+        side_effect=SpotifyRequestError("failed", status_code=500)
+    )
+    object.__setattr__(client, "_execute_request", execute_request)
+
+    with pytest.raises(SpotifyRequestError, match="failed"):
+        await client._request("GET", "/artists/abc123")
+
+    assert execute_request.await_count == 1
 
 
 @pytest.mark.asyncio

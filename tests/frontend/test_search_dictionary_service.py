@@ -44,6 +44,21 @@ def test_build_search_dictionary_collects_genre_tags() -> None:
     assert "Drum and Bass" in canonical_genres
 
 
+def test_build_search_dictionary_collects_event_types() -> None:
+    rows = [
+        {"search_blob": {"event_type": "Concert"}},
+        {"search_blob": {"event_type": " concert "}},
+        {"search_blob": {"event_type": "Club Night"}},
+    ]
+
+    dictionary = build_search_dictionary_from_rows(rows)
+
+    canonical_event_types = {phrase.canonical for phrase in dictionary.event_types}
+    assert "Concert" in canonical_event_types
+    assert "concert" not in canonical_event_types
+    assert "Club Night" in canonical_event_types
+
+
 def test_build_search_dictionary_counts_normalized_variants_toward_term_popularity() -> None:
     # "Amsterdam" appears more times in total, but its most-common canonical variant
     # appears fewer times than "Rotterdam" does. We still want Amsterdam to rank higher

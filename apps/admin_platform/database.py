@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 import logging
-
-import asyncpg
+from typing import TypedDict, cast
 
 from apps.admin_platform.analytics_platform.services.analytics_query_service import (
     AnalyticsQueryService,
@@ -20,18 +19,34 @@ from apps.admin_platform.analytics_platform.services.poster_inspector_service im
     PosterInspectorService,
 )
 from apps.admin_platform.analytics_platform.services.sync_service import AnalyticsSyncService
-from apps.shared.database import DatabasePool
+from apps.shared.database import AsyncDatabaseFacade, DatabasePool, PoolConfig, ServiceRegistry
 from apps.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 
 
-class AnalyticsDatabase:
+class _AdminServices(TypedDict):
+    analytics: AnalyticsReader
+    sync: AnalyticsSyncService
+    external_ingest: ExternalIngestService
+    poster_inspector: PosterInspectorService
+    database_monitor: DatabaseMonitorService
+
+
+ADMIN_SERVICE_REGISTRY: ServiceRegistry = {
+    "analytics": AnalyticsQueryService,
+    "sync": AnalyticsSyncService,
+    "external_ingest": ExternalIngestService,
+    "poster_inspector": PosterInspectorService,
+    "database_monitor": DatabaseMonitorService,
+}
+
+
+class AnalyticsDatabase(AsyncDatabaseFacade):
     """Database connection + analytics query service."""
 
     def __init__(self) -> None:
-        self.pool: asyncpg.Pool | None = None
-        self._db_pool_manager: DatabasePool | None = None
+        super().__init__()
         self._analytics_service: AnalyticsReader | None = None
         self._sync_service: AnalyticsSyncService | None = None
         self._external_ingest_service: ExternalIngestService | None = None
@@ -39,30 +54,26 @@ class AnalyticsDatabase:
         self._database_monitor_service: DatabaseMonitorService | None = None
 
     async def connect(self) -> None:
-        if not settings.supabase_database_url:
-            raise ValueError("SUPABASE_DATABASE_URL not configured")
-
-        self._db_pool_manager = DatabasePool(
-            database_url=settings.supabase_database_url,
-            min_size=1,
-            max_size=5,
-            command_timeout=60,
-            application_name="local_pulse_admin_platform",
+        await self._connect_pool(
+            config=PoolConfig(
+                database_url=settings.supabase_database_url,
+                min_size=1,
+                max_size=5,
+                command_timeout=60,
+                application_name="local_pulse_admin_platform",
+            ),
+            pool_factory=DatabasePool,
         )
-        await self._db_pool_manager.initialize()
-        self.pool = self._db_pool_manager.pool
-        self._analytics_service = AnalyticsQueryService(self.pool)
-        self._sync_service = AnalyticsSyncService(self.pool)
-        self._external_ingest_service = ExternalIngestService(self.pool)
-        self._poster_inspector_service = PosterInspectorService(self.pool)
-        self._database_monitor_service = DatabaseMonitorService(self.pool)
+        services = cast(_AdminServices, self._build_services(ADMIN_SERVICE_REGISTRY))
+        self._analytics_service = services["analytics"]
+        self._sync_service = services["sync"]
+        self._external_ingest_service = services["external_ingest"]
+        self._poster_inspector_service = services["poster_inspector"]
+        self._database_monitor_service = services["database_monitor"]
         logger.info("✅ Admin platform database connected")
 
     async def disconnect(self) -> None:
-        if self._db_pool_manager:
-            await self._db_pool_manager.close()
-            self._db_pool_manager = None
-        self.pool = None
+        await self._disconnect_pool()
         self._analytics_service = None
         self._sync_service = None
         self._external_ingest_service = None

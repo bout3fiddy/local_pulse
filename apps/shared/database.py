@@ -16,8 +16,10 @@ Features:
 from __future__ import annotations
 
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from typing import Protocol
 
 import asyncpg
 from asyncpg import Pool
@@ -36,6 +38,35 @@ DEFAULT_POOL_MIN_SIZE = 1
 DEFAULT_POOL_MAX_SIZE = 10
 DEFAULT_COMMAND_TIMEOUT = 30.0
 DEFAULT_APPLICATION_NAME = "local_pulse"
+
+
+@dataclass(frozen=True)
+class PoolConfig:
+    """Connection pool configuration for app-level facades."""
+
+    database_url: str
+    min_size: int = DEFAULT_POOL_MIN_SIZE
+    max_size: int = DEFAULT_POOL_MAX_SIZE
+    command_timeout: float = DEFAULT_COMMAND_TIMEOUT
+    application_name: str = DEFAULT_APPLICATION_NAME
+
+
+class DatabasePoolFactory(Protocol):
+    """Factory protocol for creating DatabasePool instances."""
+
+    def __call__(
+        self,
+        *,
+        database_url: str | None = None,
+        min_size: int = DEFAULT_POOL_MIN_SIZE,
+        max_size: int = DEFAULT_POOL_MAX_SIZE,
+        command_timeout: float = DEFAULT_COMMAND_TIMEOUT,
+        application_name: str = DEFAULT_APPLICATION_NAME,
+    ) -> DatabasePool: ...
+
+
+ServiceFactory = Callable[[Pool], object]
+ServiceRegistry = Mapping[str, ServiceFactory]
 
 
 def _is_supabase_url(url: str) -> bool:
@@ -155,6 +186,47 @@ class DatabasePool:
         except Exception as e:
             logger.error(f"Database health check failed: {e}")
             return False
+
+
+class AsyncDatabaseFacade:
+    """Shared async pool lifecycle + typed service-registry primitives."""
+
+    def __init__(self) -> None:
+        self.pool: Pool | None = None
+        self._db_pool_manager: DatabasePool | None = None
+
+    async def _connect_pool(
+        self,
+        *,
+        config: PoolConfig,
+        pool_factory: DatabasePoolFactory = DatabasePool,
+    ) -> Pool:
+        if not config.database_url:
+            raise ValueError("SUPABASE_DATABASE_URL not configured")
+
+        self._db_pool_manager = pool_factory(
+            database_url=config.database_url,
+            min_size=config.min_size,
+            max_size=config.max_size,
+            command_timeout=config.command_timeout,
+            application_name=config.application_name,
+        )
+        await self._db_pool_manager.initialize()
+        self.pool = self._db_pool_manager.pool
+        return self.pool
+
+    async def _disconnect_pool(self) -> None:
+        if self._db_pool_manager:
+            await self._db_pool_manager.close()
+            self._db_pool_manager = None
+        elif self.pool:
+            await self.pool.close()
+        self.pool = None
+
+    def _build_services(self, registry: ServiceRegistry) -> dict[str, object]:
+        if self.pool is None:
+            raise RuntimeError("Database pool not initialized. Call connect() first.")
+        return {name: factory(self.pool) for name, factory in registry.items()}
 
 
 async def register_pgvector(conn: asyncpg.Connection) -> None:

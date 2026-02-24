@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+from collections.abc import Awaitable, Callable
+from typing import Any, TypeVar
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
@@ -15,12 +16,54 @@ from apps.shared.auth import get_current_user, get_optional_user
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+T = TypeVar("T")
 
 
 class BatchLikeStatusRequest(BaseModel):
     """Request body for batch like status lookup."""
 
     poster_ids: list[str] = Field(..., min_length=1, max_length=MAX_LIKE_STATUS_BATCH)
+
+
+def _finalize_total_timing(label: str, total_start: float) -> None:
+    log_timing_always(logger=logger, label=label, start=total_start)
+
+
+async def _run_timed(label: str, operation: Callable[[], Awaitable[T]]) -> T:
+    start = start_timer()
+    result = await operation()
+    log_timing(logger=logger, label=label, start=start)
+    return result
+
+
+async def _fetch_like_count(poster_id: str) -> int:
+    return await _run_timed(
+        "api.events.like.count",
+        lambda: db.get_poster_like_count(poster_id),
+    )
+
+
+def _like_count_response(*, liked: bool, count: int) -> dict[str, Any]:
+    return {"liked": liked, "count": count}
+
+
+def _delete_count_response(*, deleted: bool, count: int) -> dict[str, Any]:
+    return {"deleted": deleted, "count": count}
+
+
+def _build_batch_items(
+    poster_ids: list[str],
+    statuses: dict[str, dict[str, int | bool]],
+) -> list[dict[str, Any]]:
+    unique_ids = list(dict.fromkeys(poster_ids))
+    return [
+        {
+            "poster_id": poster_id,
+            "liked": bool(statuses.get(poster_id, {}).get("liked", False)),
+            "count": int(statuses.get(poster_id, {}).get("count", 0)),
+        }
+        for poster_id in unique_ids
+    ]
 
 
 @router.get("/api/events/{poster_id}/like")
@@ -32,19 +75,18 @@ async def check_like(
     Check if current user has liked an event.
     """
     total_start = start_timer()
-    count_start = start_timer()
-    like_count = await db.get_poster_like_count(poster_id)
-    log_timing(logger=logger, label="api.events.like.count", start=count_start)
+    like_count = await _fetch_like_count(poster_id)
+    liked = False
 
     if user:
-        like_start = start_timer()
-        like = await db.get_like(user["id"], poster_id)
-        log_timing(logger=logger, label="api.events.like.status", start=like_start)
-        log_timing_always(logger=logger, label="api.events.like.get.total", start=total_start)
-        return {"liked": like is not None, "count": like_count}
+        like = await _run_timed(
+            "api.events.like.status",
+            lambda: db.get_like(user["id"], poster_id),
+        )
+        liked = like is not None
 
-    log_timing_always(logger=logger, label="api.events.like.get.total", start=total_start)
-    return {"liked": False, "count": like_count}
+    _finalize_total_timing("api.events.like.get.total", total_start)
+    return _like_count_response(liked=liked, count=like_count)
 
 
 @router.post("/api/events/likes/batch")
@@ -54,24 +96,16 @@ async def batch_like_status(
 ) -> dict[str, Any]:
     """Batch fetch like status + counts for posters in view."""
     total_start = start_timer()
-    db_start = start_timer()
-    statuses = await db.get_like_status_batch(
-        request.poster_ids,
-        user_id=user["id"] if user else None,
+    statuses = await _run_timed(
+        "api.events.likes.batch.db",
+        lambda: db.get_like_status_batch(
+            request.poster_ids,
+            user_id=user["id"] if user else None,
+        ),
     )
-    log_timing(logger=logger, label="api.events.likes.batch.db", start=db_start)
+    items = _build_batch_items(request.poster_ids, statuses)
 
-    unique_ids = list(dict.fromkeys(request.poster_ids))
-    items = [
-        {
-            "poster_id": poster_id,
-            "liked": statuses.get(poster_id, {}).get("liked", False),
-            "count": statuses.get(poster_id, {}).get("count", 0),
-        }
-        for poster_id in unique_ids
-    ]
-
-    log_timing_always(logger=logger, label="api.events.likes.batch.total", start=total_start)
+    _finalize_total_timing("api.events.likes.batch.total", total_start)
     return {"items": items}
 
 
@@ -86,16 +120,13 @@ async def toggle_like(
     Uses atomic database operation to prevent race conditions from concurrent requests.
     """
     total_start = start_timer()
-    toggle_start = start_timer()
-    liked, _ = await db.toggle_like(user["id"], poster_id)
-    log_timing(logger=logger, label="api.events.like.toggle", start=toggle_start)
-
-    count_start = start_timer()
-    count = await db.get_poster_like_count(poster_id)
-    log_timing(logger=logger, label="api.events.like.count", start=count_start)
-    log_timing_always(logger=logger, label="api.events.like.toggle.total", start=total_start)
-
-    return {"liked": liked, "count": count}
+    liked, _ = await _run_timed(
+        "api.events.like.toggle",
+        lambda: db.toggle_like(user["id"], poster_id),
+    )
+    count = await _fetch_like_count(poster_id)
+    _finalize_total_timing("api.events.like.toggle.total", total_start)
+    return _like_count_response(liked=liked, count=count)
 
 
 @router.delete("/api/events/{poster_id}/like")
@@ -105,13 +136,10 @@ async def remove_like(
 ) -> dict[str, Any]:
     """Remove like from an event."""
     total_start = start_timer()
-    delete_start = start_timer()
-    deleted = await db.delete_like(user["id"], poster_id)
-    log_timing(logger=logger, label="api.events.like.delete", start=delete_start)
-
-    count_start = start_timer()
-    count = await db.get_poster_like_count(poster_id)
-    log_timing(logger=logger, label="api.events.like.count", start=count_start)
-    log_timing_always(logger=logger, label="api.events.like.delete.total", start=total_start)
-
-    return {"deleted": deleted, "count": count}
+    deleted = await _run_timed(
+        "api.events.like.delete",
+        lambda: db.delete_like(user["id"], poster_id),
+    )
+    count = await _fetch_like_count(poster_id)
+    _finalize_total_timing("api.events.like.delete.total", total_start)
+    return _delete_count_response(deleted=deleted, count=count)

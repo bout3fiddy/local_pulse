@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import html
-import json
 import logging
 import re
 from datetime import datetime, timezone
@@ -25,6 +24,7 @@ from apps.frontend.services.seo_url_service import (
     build_event_path_from_search_blob,
     to_absolute_url,
 )
+from apps.frontend.utils.json_object_coercion import coerce_json_object
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -76,15 +76,7 @@ def _build_urlset_xml(entries: list[tuple[str, str | None]]) -> str:
 
 
 def _coerce_search_blob(raw_value: Any) -> dict[str, Any] | None:
-    if isinstance(raw_value, dict):
-        return raw_value
-    if isinstance(raw_value, str):
-        try:
-            parsed = json.loads(raw_value)
-        except json.JSONDecodeError:
-            return None
-        return parsed if isinstance(parsed, dict) else None
-    return None
+    return coerce_json_object(raw_value, field_name="search_blob")
 
 
 def _escape_json_ld_for_script_tag(json_ld: str) -> str:

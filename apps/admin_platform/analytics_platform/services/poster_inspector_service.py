@@ -17,6 +17,18 @@ from apps.admin_platform.models import (
     PosterUserInputs,
 )
 
+_ALLOWED_SORT_COLUMNS = frozenset({"created_at", "status", "vision_status", "uploaded_by"})
+
+_POSTER_LIST_FILTER_FRAGMENT = """
+    ($1::text IS NULL OR p.status = $1)
+      AND (
+        $2::text IS NULL
+        OR p.poster_id::text ILIKE $2
+        OR p.uploaded_by ILIKE $2
+        OR p.extracted_text ILIKE $2
+      )
+"""
+
 
 class PosterInspectorService:
     """Service for querying poster data for admin inspection."""
@@ -34,60 +46,14 @@ class PosterInspectorService:
         sort_order: str = "desc",
     ) -> PosterListResponse:
         """Fetch paginated list of posters with optional filtering."""
-        # Validate sort parameters to prevent SQL injection
-        allowed_sort_columns = {"created_at", "status", "vision_status", "uploaded_by"}
-        if sort_by not in allowed_sort_columns:
-            sort_by = "created_at"
-        sort_order = sort_order.lower()
-        if sort_order not in ("asc", "desc"):
-            sort_order = "desc"
+        sort_by, sort_order = _normalize_sort_params(sort_by, sort_order)
 
         offset = (page - 1) * page_size
 
         status_filter = status if status and status != "all" else None
         search_filter = f"%{search}%" if search else None
         params: list[Any] = [status_filter, search_filter]
-
-        # Count query
-        count_query = """
-            SELECT COUNT(*) FROM posters p
-            WHERE ($1::text IS NULL OR p.status = $1)
-              AND (
-                $2::text IS NULL
-                OR p.poster_id::text ILIKE $2
-                OR p.uploaded_by ILIKE $2
-                OR p.extracted_text ILIKE $2
-              )
-        """
-
-        # List query
-        list_query = """
-            SELECT
-                p.poster_id,
-                p.uploaded_by as user_email,
-                p.status,
-                p.vision_status,
-                p.created_at,
-                p.file_path
-            FROM posters p
-            WHERE ($1::text IS NULL OR p.status = $1)
-              AND (
-                $2::text IS NULL
-                OR p.poster_id::text ILIKE $2
-                OR p.uploaded_by ILIKE $2
-                OR p.extracted_text ILIKE $2
-              )
-            ORDER BY
-              CASE WHEN $3 = 'created_at' AND $4 = 'asc' THEN p.created_at END ASC,
-              CASE WHEN $3 = 'created_at' AND $4 = 'desc' THEN p.created_at END DESC,
-              CASE WHEN $3 = 'status' AND $4 = 'asc' THEN p.status END ASC,
-              CASE WHEN $3 = 'status' AND $4 = 'desc' THEN p.status END DESC,
-              CASE WHEN $3 = 'vision_status' AND $4 = 'asc' THEN p.vision_status END ASC,
-              CASE WHEN $3 = 'vision_status' AND $4 = 'desc' THEN p.vision_status END DESC,
-              CASE WHEN $3 = 'uploaded_by' AND $4 = 'asc' THEN p.uploaded_by END ASC,
-              CASE WHEN $3 = 'uploaded_by' AND $4 = 'desc' THEN p.uploaded_by END DESC
-            LIMIT $5 OFFSET $6
-        """
+        count_query, list_query = _build_poster_list_queries()
         params.extend([sort_by, sort_order, page_size, offset])
 
         async with self._pool.acquire() as conn:
@@ -182,121 +148,9 @@ class PosterInspectorService:
         if not row:
             return None
 
-        # Build user inputs
-        urls = []
-        if row["user_provided_url"]:
-            urls.append(row["user_provided_url"])
-        if row["user_provided_urls"]:
-            urls.extend(row["user_provided_urls"])
-
-        user_inputs = PosterUserInputs(
-            user_email=row["uploaded_by"],
-            uploaded_at=row["created_at"],
-            draft_status="processed",  # Already processed if in posters table
-            location_hint=row["location_hint"],
-            extra_context=row["extra_context"],
-            urls=urls,
-            ticket_url=row["ticketing_url"],
-            metadata={},
-            error_message=None,
-        )
-
-        vision_model, vision_model_source = _select_value_with_source(
-            row["va_vision_model"],
-            row["p_vision_model"],
-            preferred_source="vision_analysis",
-            fallback_source="posters",
-        )
-        poster_text, poster_text_source = _select_value_with_source(
-            row["va_poster_text"],
-            row["p_poster_text"],
-            preferred_source="vision_analysis",
-            fallback_source="posters",
-        )
-        text_hash, text_hash_source = _select_value_with_source(
-            row["va_text_hash"],
-            row["p_text_hash"],
-            preferred_source="vision_analysis",
-            fallback_source="posters",
-        )
-        context_document_text, context_document_source = _select_value_with_source(
-            row["va_context_document"],
-            row["p_context_doc"],
-            preferred_source="vision_analysis",
-            fallback_source="posters",
-        )
-        vision_result_raw = _json_object_result(row["vision_result"], field_name="vision_result")
-        extracted_events = _json_object_list_result(
-            row["extracted_events"],
-            field_name="extracted_events",
-        )
-        extracted_entities = _json_object_list_result(
-            row["extracted_entities"],
-            field_name="extracted_entities",
-        )
-
-        context_document = PosterContextDocument(
-            vision_model=vision_model,
-            is_safe=row["is_safe"],
-            rejection_reason=row["rejection_reason"],
-            overall_theme=row["p_overall_theme"],
-            visual_style=row["p_visual_style"],
-            target_audience=row["p_target_audience"],
-            atmosphere=row["p_atmosphere"],
-            event_type=row["event_type"],
-            notable_clues=row["p_notable_clues"] or [],
-            atmosphere_tags=row["p_atmosphere_tags"] or [],
-            audience_tags=row["p_audience_tags"] or [],
-            poster_text=poster_text,
-            text_hash=text_hash,
-            context_document_text=context_document_text,
-            vision_result_raw=vision_result_raw.value,
-            extracted_events=extracted_events.value,
-            extracted_entities=extracted_entities.value,
-            field_sources={
-                "vision_model": vision_model_source,
-                "poster_text": poster_text_source,
-                "text_hash": text_hash_source,
-                "context_document_text": context_document_source,
-            },
-            json_shape_status={
-                "vision_result": vision_result_raw.status,
-                "extracted_events": extracted_events.status,
-                "extracted_entities": extracted_entities.status,
-            },
-            json_shape_errors={
-                "vision_result": vision_result_raw.error,
-                "extracted_events": extracted_events.error,
-                "extracted_entities": extracted_entities.error,
-            },
-        )
-
-        search_blob = _json_object_result(row["search_blob"], field_name="search_blob")
-        venue_data = _json_object_result(row["venue_data"], field_name="venue_data")
-        cost_summary = _json_object_result(row["cost_summary"], field_name="cost_summary")
-
-        # Build compiled output
-        compiled_output = PosterCompiledOutput(
-            compiled_at=row["compiled_at"],
-            compiled_pulse_script=row["compiled_pulse_script"],
-            search_blob=search_blob.value,
-            enrichment_providers=row["enrichment_providers"] or [],
-            venue_data=venue_data.value,
-            cost_summary=cost_summary.value,
-            extracted_text=row["extracted_text"],
-            word_count=row["word_count"],
-            ocr_confidence=float(row["ocr_confidence"]) if row["ocr_confidence"] else None,
-            json_shape_status={
-                "search_blob": search_blob.status,
-                "venue_data": venue_data.status,
-                "cost_summary": cost_summary.status,
-            },
-            json_shape_errors={
-                "search_blob": search_blob.error,
-                "venue_data": venue_data.error,
-                "cost_summary": cost_summary.error,
-            },
-        )
+        user_inputs = _build_user_inputs(row)
+        context_document = _build_context_document(row)
+        compiled_output = _build_compiled_output(row)
 
         return PosterDetailResponse(
             poster_id=str(row["poster_id"]),
@@ -308,6 +162,171 @@ class PosterInspectorService:
             context_document=context_document,
             compiled_output=compiled_output,
         )
+
+
+def _normalize_sort_params(sort_by: str, sort_order: str) -> tuple[str, str]:
+    """Validate poster-list sort parameters against the fixed SQL whitelist."""
+    normalized_sort_by = sort_by if sort_by in _ALLOWED_SORT_COLUMNS else "created_at"
+    normalized_sort_order = sort_order.lower()
+    if normalized_sort_order not in {"asc", "desc"}:
+        normalized_sort_order = "desc"
+    return normalized_sort_by, normalized_sort_order
+
+
+def _build_poster_list_queries() -> tuple[str, str]:
+    """Build count/list queries using one shared filter fragment."""
+    count_query = f"""
+        SELECT COUNT(*) FROM posters p
+        WHERE {_POSTER_LIST_FILTER_FRAGMENT}
+    """
+
+    list_query = f"""
+        SELECT
+            p.poster_id,
+            p.uploaded_by as user_email,
+            p.status,
+            p.vision_status,
+            p.created_at,
+            p.file_path
+        FROM posters p
+        WHERE {_POSTER_LIST_FILTER_FRAGMENT}
+        ORDER BY
+          CASE WHEN $3 = 'created_at' AND $4 = 'asc' THEN p.created_at END ASC,
+          CASE WHEN $3 = 'created_at' AND $4 = 'desc' THEN p.created_at END DESC,
+          CASE WHEN $3 = 'status' AND $4 = 'asc' THEN p.status END ASC,
+          CASE WHEN $3 = 'status' AND $4 = 'desc' THEN p.status END DESC,
+          CASE WHEN $3 = 'vision_status' AND $4 = 'asc' THEN p.vision_status END ASC,
+          CASE WHEN $3 = 'vision_status' AND $4 = 'desc' THEN p.vision_status END DESC,
+          CASE WHEN $3 = 'uploaded_by' AND $4 = 'asc' THEN p.uploaded_by END ASC,
+          CASE WHEN $3 = 'uploaded_by' AND $4 = 'desc' THEN p.uploaded_by END DESC
+        LIMIT $5 OFFSET $6
+    """
+    return count_query, list_query
+
+
+def _build_user_urls(row: dict[str, Any] | asyncpg.Record) -> list[str]:
+    urls: list[str] = []
+    single_url = row["user_provided_url"]
+    if single_url:
+        urls.append(single_url)
+
+    multi_urls = row["user_provided_urls"]
+    if multi_urls:
+        urls.extend(multi_urls)
+    return urls
+
+
+def _build_user_inputs(row: dict[str, Any] | asyncpg.Record) -> PosterUserInputs:
+    return PosterUserInputs(
+        user_email=row["uploaded_by"],
+        uploaded_at=row["created_at"],
+        draft_status="processed",
+        location_hint=row["location_hint"],
+        extra_context=row["extra_context"],
+        urls=_build_user_urls(row),
+        ticket_url=row["ticketing_url"],
+        metadata={},
+        error_message=None,
+    )
+
+
+def _build_context_document(row: dict[str, Any] | asyncpg.Record) -> PosterContextDocument:
+    vision_model, vision_model_source = _select_value_with_source(
+        row["va_vision_model"],
+        row["p_vision_model"],
+        preferred_source="vision_analysis",
+        fallback_source="posters",
+    )
+    poster_text, poster_text_source = _select_value_with_source(
+        row["va_poster_text"],
+        row["p_poster_text"],
+        preferred_source="vision_analysis",
+        fallback_source="posters",
+    )
+    text_hash, text_hash_source = _select_value_with_source(
+        row["va_text_hash"],
+        row["p_text_hash"],
+        preferred_source="vision_analysis",
+        fallback_source="posters",
+    )
+    context_document_text, context_document_source = _select_value_with_source(
+        row["va_context_document"],
+        row["p_context_doc"],
+        preferred_source="vision_analysis",
+        fallback_source="posters",
+    )
+
+    vision_result = _json_object_result(row["vision_result"], field_name="vision_result")
+    extracted_events = _json_object_list_result(
+        row["extracted_events"],
+        field_name="extracted_events",
+    )
+    extracted_entities = _json_object_list_result(
+        row["extracted_entities"],
+        field_name="extracted_entities",
+    )
+    json_status, json_errors = _build_json_shape_maps(
+        {
+            "vision_result": vision_result,
+            "extracted_events": extracted_events,
+            "extracted_entities": extracted_entities,
+        }
+    )
+
+    return PosterContextDocument(
+        vision_model=vision_model,
+        is_safe=row["is_safe"],
+        rejection_reason=row["rejection_reason"],
+        overall_theme=row["p_overall_theme"],
+        visual_style=row["p_visual_style"],
+        target_audience=row["p_target_audience"],
+        atmosphere=row["p_atmosphere"],
+        event_type=row["event_type"],
+        notable_clues=row["p_notable_clues"] or [],
+        atmosphere_tags=row["p_atmosphere_tags"] or [],
+        audience_tags=row["p_audience_tags"] or [],
+        poster_text=poster_text,
+        text_hash=text_hash,
+        context_document_text=context_document_text,
+        vision_result_raw=vision_result.value,
+        extracted_events=extracted_events.value,
+        extracted_entities=extracted_entities.value,
+        field_sources={
+            "vision_model": vision_model_source,
+            "poster_text": poster_text_source,
+            "text_hash": text_hash_source,
+            "context_document_text": context_document_source,
+        },
+        json_shape_status=json_status,
+        json_shape_errors=json_errors,
+    )
+
+
+def _build_compiled_output(row: dict[str, Any] | asyncpg.Record) -> PosterCompiledOutput:
+    search_blob = _json_object_result(row["search_blob"], field_name="search_blob")
+    venue_data = _json_object_result(row["venue_data"], field_name="venue_data")
+    cost_summary = _json_object_result(row["cost_summary"], field_name="cost_summary")
+    json_status, json_errors = _build_json_shape_maps(
+        {
+            "search_blob": search_blob,
+            "venue_data": venue_data,
+            "cost_summary": cost_summary,
+        }
+    )
+
+    return PosterCompiledOutput(
+        compiled_at=row["compiled_at"],
+        compiled_pulse_script=row["compiled_pulse_script"],
+        search_blob=search_blob.value,
+        enrichment_providers=row["enrichment_providers"] or [],
+        venue_data=venue_data.value,
+        cost_summary=cost_summary.value,
+        extracted_text=row["extracted_text"],
+        word_count=row["word_count"],
+        ocr_confidence=float(row["ocr_confidence"]) if row["ocr_confidence"] else None,
+        json_shape_status=json_status,
+        json_shape_errors=json_errors,
+    )
 
 
 def _build_image_url(file_path: str | None) -> str | None:
@@ -324,6 +343,15 @@ class _JsonParseResult:
     value: dict[str, Any] | list[dict[str, Any]] | None
     status: str
     error: str
+
+
+def _build_json_shape_maps(
+    parse_results: dict[str, _JsonParseResult],
+) -> tuple[dict[str, str], dict[str, str]]:
+    return (
+        {field_name: result.status for field_name, result in parse_results.items()},
+        {field_name: result.error for field_name, result in parse_results.items()},
+    )
 
 
 def _select_value_with_source(

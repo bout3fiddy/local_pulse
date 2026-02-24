@@ -67,6 +67,17 @@ class _FailingGaStub:
         raise RuntimeError("GA4 down")
 
 
+class _FailingFinOpsBackfillStub:
+    async def run_daily_ingest(self, day: dt.date) -> FinOpsIngestResult:
+        raise AssertionError("run_daily_ingest should not be called for smart backfill")
+
+    async def run_smart_backfill(
+        self, *, allow_partial_refresh: bool = True
+    ) -> FinOpsIngestResult:
+        assert allow_partial_refresh is True
+        raise RuntimeError("backfill down")
+
+
 @pytest.mark.asyncio
 async def test_external_ingest_aggregates_results() -> None:
     day = dt.date(2026, 1, 18)
@@ -149,3 +160,30 @@ async def test_external_ingest_uses_finops_result_degraded_reason_when_present()
 
     with pytest.raises(TypeError):
         result.degraded_reasons["ga4"] = "down"
+
+
+@pytest.mark.asyncio
+async def test_external_ingest_backfill_failure_uses_fallback_result(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fallback_day = dt.date(2026, 1, 17)
+    monkeypatch.setattr(
+        "apps.admin_platform.analytics_platform.services.external_ingest_service.date_days_ago",
+        lambda _days: fallback_day,
+    )
+    service = ExternalIngestService(
+        MagicMock(),
+        sentry_service=_SentryStub(),
+        finops_service=_FailingFinOpsBackfillStub(),
+        ga_service=_GaStub(),
+    )
+
+    result = await service.run_external_ingests(None)
+
+    assert result.day == fallback_day
+    assert result.gcp_cost_rows == 0
+    assert result.openrouter_usage_rows == 0
+    assert result.finance_cost_rows == 0
+    assert result.degraded is True
+    assert result.degraded_services == ("finops",)
+    assert result.degraded_reasons["finops"] == "RuntimeError: backfill down"

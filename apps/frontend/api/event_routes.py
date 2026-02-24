@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Awaitable, Callable
 from enum import Enum
-from typing import Any, Literal
+from typing import Any, Literal, TypeVar
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -40,6 +41,7 @@ from apps.shared.auth import get_optional_user
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+T = TypeVar("T")
 
 
 class BatchEventsRequest(BaseModel):
@@ -246,6 +248,45 @@ def _paginate_events(events: list[EventSummary], limit: int) -> tuple[list[Event
     return (events[:limit], has_more) if has_more else (events, has_more)
 
 
+def _events_cache_control() -> str:
+    return build_cache_control(
+        EVENTS_CACHE_MAX_AGE_SECONDS,
+        EVENTS_CACHE_SWR_SECONDS,
+    )
+
+
+def _json_with_cache(content: Any, *, cache_control: str) -> JSONResponse:
+    return JSONResponse(content=content, headers={"Cache-Control": cache_control})
+
+
+async def _run_timed_json_route(
+    *,
+    fetch_data: Callable[[], Awaitable[T]],
+    to_response: Callable[[T], JSONResponse],
+    db_timing_label: str,
+    total_timing_label: str,
+    error_log_message: str,
+    error_detail: str,
+) -> JSONResponse:
+    total_start = start_timer()
+    try:
+        db_start = start_timer()
+        data = await fetch_data()
+        log_timing(logger=logger, label=db_timing_label, start=db_start)
+        response = to_response(data)
+        log_timing_always(logger=logger, label=total_timing_label, start=total_start)
+        return response
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise_internal_error(
+            logger=logger,
+            exc=exc,
+            log_message=error_log_message,
+            detail=error_detail,
+        )
+
+
 def _build_telemetry_payload(
     request: ProductTelemetryRequest, ip_region: str | None
 ) -> dict[str, Any]:
@@ -316,11 +357,9 @@ async def get_events_batch(request: BatchEventsRequest) -> JSONResponse:
     Efficiently fetches multiple events in a single database query.
     Used by frontend prefetching to load adjacent cards.
     """
-    total_start = start_timer()
-    try:
-        db_start = start_timer()
+
+    async def _fetch_batch() -> dict[str, dict[str, Any]]:
         events = await db.get_events_batch(request.poster_ids)
-        log_timing(logger=logger, label="api.events.batch.db", start=db_start)
 
         result: dict[str, dict[str, Any]] = {}
         for poster_id, event_detail in events.items():
@@ -330,26 +369,20 @@ async def get_events_batch(request: BatchEventsRequest) -> JSONResponse:
                 event_detail,
                 log_context=f"POST /api/events/batch poster_id={poster_id}",
             )
+        return result
 
+    def _to_batch_response(result: dict[str, dict[str, Any]]) -> JSONResponse:
         logger.info("📦 Batch API: Returning %s events", len(result))
-        log_timing_always(logger=logger, label="api.events.batch.total", start=total_start)
-        return JSONResponse(
-            content=result,
-            headers={
-                "Cache-Control": build_cache_control(
-                    EVENTS_CACHE_MAX_AGE_SECONDS,
-                    EVENTS_CACHE_SWR_SECONDS,
-                )
-            },
-        )
+        return _json_with_cache(result, cache_control=_events_cache_control())
 
-    except Exception as exc:
-        raise_internal_error(
-            logger=logger,
-            exc=exc,
-            log_message="Error in batch fetch",
-            detail="Failed to fetch events",
-        )
+    return await _run_timed_json_route(
+        fetch_data=_fetch_batch,
+        to_response=_to_batch_response,
+        db_timing_label="api.events.batch.db",
+        total_timing_label="api.events.batch.total",
+        error_log_message="Error in batch fetch",
+        error_detail="Failed to fetch events",
+    )
 
 
 @router.get("/api/events")
@@ -364,11 +397,10 @@ async def get_spa_events(
     """
     Get paginated events for SPA landing page.
     """
-    total_start = start_timer()
-    try:
+
+    async def _fetch_events() -> list[EventSummary]:
         # Fetch limit + 1 to detect pagination without full-table scans.
-        db_start = start_timer()
-        events = await db.get_all_events(
+        return await db.get_all_events(
             limit=limit + 1,
             offset=offset,
             city=city,
@@ -376,8 +408,8 @@ async def get_spa_events(
             genre=genre,
             venue=venue,
         )
-        log_timing(logger=logger, label="api.events.list.db", start=db_start)
 
+    def _to_events_response(events: list[EventSummary]) -> JSONResponse:
         events, has_more = _paginate_events(events, limit)
         events_json = [event_summary_to_dict(event) for event in events]
 
@@ -387,32 +419,27 @@ async def get_spa_events(
             offset,
             has_more,
         )
-        log_timing_always(logger=logger, label="api.events.list.total", start=total_start)
 
         # Note: We use cursor-based pagination with has_more flag.
         # The count field represents items fetched so far, NOT total in database.
         # For true total count, a separate COUNT query would be needed.
-        return JSONResponse(
-            content={
+        return _json_with_cache(
+            {
                 "events": events_json,
                 "count": len(events_json),
                 "has_more": has_more,
             },
-            headers={
-                "Cache-Control": build_cache_control(
-                    EVENTS_CACHE_MAX_AGE_SECONDS,
-                    EVENTS_CACHE_SWR_SECONDS,
-                )
-            },
+            cache_control=_events_cache_control(),
         )
 
-    except Exception as exc:
-        raise_internal_error(
-            logger=logger,
-            exc=exc,
-            log_message="Error in SPA events endpoint",
-            detail="Failed to load events",
-        )
+    return await _run_timed_json_route(
+        fetch_data=_fetch_events,
+        to_response=_to_events_response,
+        db_timing_label="api.events.list.db",
+        total_timing_label="api.events.list.total",
+        error_log_message="Error in SPA events endpoint",
+        error_detail="Failed to load events",
+    )
 
 
 @router.post("/api/events/search")
@@ -425,38 +452,38 @@ async def search_spa_events(
 
     Authentication optional; performs full-text search on search_blob.full_text.
     """
-    total_start = start_timer()
-    try:
+
+    async def _fetch_search_events() -> list[EventSummary]:
         fetch_limit = min(request.limit + 1, SEARCH_LIMIT_MAX + 1)
-        db_start = start_timer()
-        events = await db.search_events(
+        return await db.search_events(
             request.query,
             fetch_limit,
             time_intent=request.time_intent,
             city=request.city,
             timezone=request.timezone,
         )
-        log_timing(logger=logger, label="api.events.search.db", start=db_start)
+
+    def _to_search_response(events: list[EventSummary]) -> JSONResponse:
         has_more = len(events) > request.limit
         events_json = [event_summary_to_dict(event) for event in events[: request.limit]]
 
-        log_timing_always(logger=logger, label="api.events.search.total", start=total_start)
-        return JSONResponse(
-            content={
+        return _json_with_cache(
+            {
                 "events": events_json,
                 "count": len(events_json),
                 "has_more": has_more,
             },
-            headers={"Cache-Control": SEARCH_CACHE_CONTROL},
+            cache_control=SEARCH_CACHE_CONTROL,
         )
 
-    except Exception as exc:
-        raise_internal_error(
-            logger=logger,
-            exc=exc,
-            log_message="Error in SPA search endpoint",
-            detail="Failed to search events",
-        )
+    return await _run_timed_json_route(
+        fetch_data=_fetch_search_events,
+        to_response=_to_search_response,
+        db_timing_label="api.events.search.db",
+        total_timing_label="api.events.search.total",
+        error_log_message="Error in SPA search endpoint",
+        error_detail="Failed to search events",
+    )
 
 
 @router.post("/api/events/telemetry", status_code=204)
@@ -505,11 +532,11 @@ async def get_spa_event_detail(
     """
     Get detailed event info for SPA event detail page.
     """
-    total_start = start_timer()
-    try:
-        db_start = start_timer()
-        event_detail = await db.get_event_detail(poster_id, owner_email=user_email)
-        log_timing(logger=logger, label="api.events.detail.db", start=db_start)
+
+    async def _fetch_event_detail() -> Any:
+        return await db.get_event_detail(poster_id, owner_email=user_email)
+
+    def _to_detail_response(event_detail: Any) -> JSONResponse:
         if not event_detail:
             raise HTTPException(status_code=404, detail="Event not found")
 
@@ -523,27 +550,16 @@ async def get_spa_event_detail(
             poster_id,
             len(response_data.get("performers", [])),
         )
-        log_timing_always(logger=logger, label="api.events.detail.total", start=total_start)
+        return _json_with_cache(response_data, cache_control=_events_cache_control())
 
-        return JSONResponse(
-            content=response_data,
-            headers={
-                "Cache-Control": build_cache_control(
-                    EVENTS_CACHE_MAX_AGE_SECONDS,
-                    EVENTS_CACHE_SWR_SECONDS,
-                )
-            },
-        )
-
-    except HTTPException:
-        raise
-    except Exception as exc:
-        raise_internal_error(
-            logger=logger,
-            exc=exc,
-            log_message="Error in SPA event detail endpoint",
-            detail="Failed to load event",
-        )
+    return await _run_timed_json_route(
+        fetch_data=_fetch_event_detail,
+        to_response=_to_detail_response,
+        db_timing_label="api.events.detail.db",
+        total_timing_label="api.events.detail.total",
+        error_log_message="Error in SPA event detail endpoint",
+        error_detail="Failed to load event",
+    )
 
 
 @router.get("/api/events/by-slug/{event_slug}")
@@ -553,11 +569,11 @@ async def get_spa_event_detail_by_slug(
     _user_email: str | None = Depends(get_optional_user_email),
 ) -> JSONResponse:
     """Get event detail for SPA deep links using canonical event slug resolution."""
-    total_start = start_timer()
-    try:
-        db_start = start_timer()
-        event_detail = await db.get_event_by_slug(city_slug=city_slug, event_slug=event_slug)
-        log_timing(logger=logger, label="api.events.detail_by_slug.db", start=db_start)
+
+    async def _fetch_event_detail_by_slug() -> Any:
+        return await db.get_event_by_slug(city_slug=city_slug, event_slug=event_slug)
+
+    def _to_detail_by_slug_response(event_detail: Any) -> JSONResponse:
         if not event_detail:
             raise HTTPException(status_code=404, detail="Event not found")
 
@@ -572,23 +588,13 @@ async def get_spa_event_detail_by_slug(
             poster_id,
             len(response_data.get("performers", [])),
         )
-        log_timing_always(logger=logger, label="api.events.detail_by_slug.total", start=total_start)
+        return _json_with_cache(response_data, cache_control=_events_cache_control())
 
-        return JSONResponse(
-            content=response_data,
-            headers={
-                "Cache-Control": build_cache_control(
-                    EVENTS_CACHE_MAX_AGE_SECONDS,
-                    EVENTS_CACHE_SWR_SECONDS,
-                )
-            },
-        )
-    except HTTPException:
-        raise
-    except Exception as exc:
-        raise_internal_error(
-            logger=logger,
-            exc=exc,
-            log_message="Error in SPA event detail-by-slug endpoint",
-            detail="Failed to load event",
-        )
+    return await _run_timed_json_route(
+        fetch_data=_fetch_event_detail_by_slug,
+        to_response=_to_detail_by_slug_response,
+        db_timing_label="api.events.detail_by_slug.db",
+        total_timing_label="api.events.detail_by_slug.total",
+        error_log_message="Error in SPA event detail-by-slug endpoint",
+        error_detail="Failed to load event",
+    )

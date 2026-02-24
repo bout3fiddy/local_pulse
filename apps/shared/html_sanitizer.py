@@ -11,6 +11,7 @@ Uses bleach for HTML sanitization with a strict allowlist approach.
 
 import logging
 import re
+from dataclasses import dataclass
 
 import bleach
 from bleach.css_sanitizer import CSSSanitizer
@@ -99,6 +100,31 @@ DANGEROUS_PATTERNS = [
 ]
 
 
+@dataclass(frozen=True)
+class SanitizerPolicy:
+    allowed_tags: frozenset[str]
+    allowed_attributes: dict[str, list[str]]
+    allowed_css_properties: frozenset[str]
+    allowed_url_schemes: frozenset[str]
+    dangerous_patterns: tuple[re.Pattern[str], ...]
+
+
+DEFAULT_SANITIZER_POLICY = SanitizerPolicy(
+    allowed_tags=ALLOWED_TAGS,
+    allowed_attributes=ALLOWED_ATTRIBUTES,
+    allowed_css_properties=ALLOWED_CSS_PROPERTIES,
+    allowed_url_schemes=ALLOWED_URL_SCHEMES,
+    dangerous_patterns=tuple(DANGEROUS_PATTERNS),
+)
+
+
+def _contains_dangerous_pattern(
+    content: str,
+    patterns: tuple[re.Pattern[str], ...],
+) -> bool:
+    return any(pattern.search(content) for pattern in patterns)
+
+
 def is_content_suspicious(content: str) -> bool:
     """
     Check if content contains potentially malicious patterns.
@@ -115,7 +141,59 @@ def is_content_suspicious(content: str) -> bool:
     if not content:
         return False
 
-    return any(pattern.search(content) for pattern in DANGEROUS_PATTERNS)
+    return _contains_dangerous_pattern(content, DEFAULT_SANITIZER_POLICY.dangerous_patterns)
+
+
+def _coerce_content(content: str | None) -> str | None:
+    if content is None:
+        return None
+    if not isinstance(content, str):
+        logger.warning("Non-string content received for sanitization: %s", type(content))
+        return None
+    if not content.strip():
+        return content
+    return content
+
+
+def _log_suspicious_content(content: str, *, log_context: str, policy: SanitizerPolicy) -> None:
+    if not _contains_dangerous_pattern(content, policy.dangerous_patterns):
+        return
+    logger.warning(
+        "Suspicious content detected during sanitization. Context: %s. Content length: %s",
+        log_context,
+        len(content),
+    )
+
+
+def _sanitize_with_policy(content: str, policy: SanitizerPolicy) -> str:
+    css_sanitizer = CSSSanitizer(allowed_css_properties=list(policy.allowed_css_properties))
+    return bleach.clean(
+        content,
+        tags=list(policy.allowed_tags),
+        attributes=policy.allowed_attributes,
+        protocols=list(policy.allowed_url_schemes),
+        css_sanitizer=css_sanitizer,
+        strip=True,
+        strip_comments=True,
+    )
+
+
+def _postprocess_sanitized_content(content: str, *, policy: SanitizerPolicy) -> str:
+    sanitized = content
+    for pattern in policy.dangerous_patterns:
+        sanitized = pattern.sub("", sanitized)
+    return sanitized
+
+
+def _log_content_modification(original: str, sanitized: str, *, log_context: str) -> None:
+    if original == sanitized:
+        return
+    logger.info(
+        "Content sanitized. Context: %s. Original: %s chars, Sanitized: %s chars",
+        log_context,
+        len(original),
+        len(sanitized),
+    )
 
 
 def sanitize_pulse_script(content: str | None, log_context: str = "") -> str | None:
@@ -135,50 +213,15 @@ def sanitize_pulse_script(content: str | None, log_context: str = "") -> str | N
     @rtype: Optional[str]
     @return: Sanitized content safe for storage and rendering
     """
-    if content is None:
+    normalized_content = _coerce_content(content)
+    if normalized_content is None:
         return None
+    if not normalized_content.strip():
+        return normalized_content
 
-    if not isinstance(content, str):
-        logger.warning(f"Non-string content received for sanitization: {type(content)}")
-        return None
-
-    if not content.strip():
-        return content
-
-    # Check for suspicious content and log for monitoring
-    if is_content_suspicious(content):
-        logger.warning(
-            f"Suspicious content detected during sanitization. "
-            f"Context: {log_context}. Content length: {len(content)}"
-        )
-
-    # Create CSS sanitizer with limited properties
-    css_sanitizer = CSSSanitizer(allowed_css_properties=list(ALLOWED_CSS_PROPERTIES))
-
-    # Sanitize with bleach
-    # Note: bleach.clean() handles the heavy lifting of XSS prevention
-    sanitized = bleach.clean(
-        content,
-        tags=list(ALLOWED_TAGS),
-        attributes=ALLOWED_ATTRIBUTES,
-        protocols=list(ALLOWED_URL_SCHEMES),
-        css_sanitizer=css_sanitizer,
-        strip=True,  # Remove disallowed tags entirely instead of escaping
-        strip_comments=True,  # Remove HTML comments
-    )
-
-    # Additional pass: ensure no dangerous patterns slipped through
-    # (defense in depth)
-    for pattern in DANGEROUS_PATTERNS:
-        sanitized = pattern.sub("", sanitized)
-
-    # Log if content was modified
-    if sanitized != content:
-        original_len = len(content)
-        sanitized_len = len(sanitized)
-        logger.info(
-            f"Content sanitized. Context: {log_context}. "
-            f"Original: {original_len} chars, Sanitized: {sanitized_len} chars"
-        )
-
-    return sanitized
+    policy = DEFAULT_SANITIZER_POLICY
+    _log_suspicious_content(normalized_content, log_context=log_context, policy=policy)
+    sanitized = _sanitize_with_policy(normalized_content, policy)
+    postprocessed = _postprocess_sanitized_content(sanitized, policy=policy)
+    _log_content_modification(normalized_content, postprocessed, log_context=log_context)
+    return postprocessed

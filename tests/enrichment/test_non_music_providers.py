@@ -84,6 +84,30 @@ async def test_website_metadata_provider_handles_ssrf_validation_error(
 
 
 @pytest.mark.asyncio
+async def test_website_metadata_provider_reraises_unknown_fetch_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def mock_safe_fetch_raises(url: str, **kwargs: object) -> httpx.Response:
+        raise RuntimeError("unexpected fetch failure")
+
+    monkeypatch.setattr(
+        non_music_providers,
+        "async_safe_fetch",
+        mock_safe_fetch_raises,
+    )
+
+    provider = WebsiteMetadataEnrichmentProvider(timeout=1.0)
+    entity = {
+        "name": "Unexpected Failure Entity",
+        "entity_type": "organization",
+        "known_urls": {"website": "https://example.com"},
+    }
+
+    with pytest.raises(RuntimeError, match="unexpected fetch failure"):
+        await provider.enrich(entity)
+
+
+@pytest.mark.asyncio
 async def test_instagram_provider_returns_url() -> None:
     provider = InstagramEnrichmentProvider()
     entity = {
@@ -168,6 +192,28 @@ async def test_wikipedia_provider_handles_ssrf_validation_error(
 
     # Should return None gracefully, not raise an exception
     assert result is None
+
+
+@pytest.mark.asyncio
+async def test_wikipedia_provider_reraises_unknown_fetch_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def mock_safe_fetch_raises(url: str, **kwargs: object) -> httpx.Response:
+        raise RuntimeError("unexpected wikipedia failure")
+
+    monkeypatch.setattr(
+        non_music_providers,
+        "async_safe_fetch",
+        mock_safe_fetch_raises,
+    )
+
+    provider = WikipediaEnrichmentProvider(
+        api_url="https://en.wikipedia.org/api/rest_v1/page/summary"
+    )
+    entity = {"name": "Test Entity", "entity_type": "organization"}
+
+    with pytest.raises(RuntimeError, match="unexpected wikipedia failure"):
+        await provider.enrich(entity)
 
 
 def test_wikipedia_provider_skips_musical_entities() -> None:

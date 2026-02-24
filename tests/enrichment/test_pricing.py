@@ -7,8 +7,14 @@ Covers helper functions for retrieving pricing configurations:
 - register_openrouter_model: Runtime model registration
 """
 
+import pytest
+
 from apps.pipeline.enrichment.pricing import (
+    GOOGLE_PLACES_PRICING,
+    GOOGLE_PLACES_PRICING_REGISTRY,
     OPENROUTER_PRICING,
+    build_google_places_tier_costs,
+    build_google_places_tier_pricing,
     get_model_pricing,
     get_places_operation_pricing,
     register_openrouter_model,
@@ -108,6 +114,16 @@ class TestGetPlacesOperationPricing:
 
         assert pricing == default_pricing
 
+    def test_compat_pricing_view_contains_default_operation(self) -> None:
+        """Legacy pricing map keeps default_operation key for compatibility."""
+        assert GOOGLE_PLACES_PRICING["default_operation"] == "text_search_pro"
+
+    def test_shared_search_tier_template_is_reused(self) -> None:
+        """text_search and nearby_search stay aligned through one tier template."""
+        text_search = GOOGLE_PLACES_PRICING_REGISTRY["text_search_pro"]
+        nearby_search = GOOGLE_PLACES_PRICING_REGISTRY["nearby_search_pro"]
+        assert text_search["cost_per_1000"] == nearby_search["cost_per_1000"]
+
 
 class TestRegisterOpenrouterModel:
     """Tests for register_openrouter_model function."""
@@ -197,3 +213,40 @@ class TestRegisterOpenrouterModel:
 
         # Clean up
         del OPENROUTER_PRICING[model_name]
+
+    def test_rejects_blank_model_name(self) -> None:
+        """Model name must be a non-empty string."""
+        with pytest.raises(ValueError, match="model_name"):
+            register_openrouter_model(
+                model_name=" ",
+                input_price_per_million=1.0,
+                output_price_per_million=2.0,
+            )
+
+    def test_rejects_negative_prices(self) -> None:
+        """Model pricing values must be non-negative."""
+        with pytest.raises(ValueError, match="input_price_per_million"):
+            register_openrouter_model(
+                model_name="test-provider/invalid-model",
+                input_price_per_million=-1.0,
+                output_price_per_million=2.0,
+            )
+
+
+class TestGooglePlacesTierBuilders:
+    """Tests for typed Google Places tier templates."""
+
+    def test_build_google_places_tier_pricing_rejects_negative_cap(self) -> None:
+        """free_cap must be zero or greater."""
+        tier_costs = build_google_places_tier_costs(
+            tier_0_to_100k=1.0,
+            tier_100k_to_500k=1.0,
+            tier_500k_to_1m=1.0,
+            tier_1m_to_5m=1.0,
+            tier_5m_plus=1.0,
+        )
+        with pytest.raises(ValueError, match="free_cap"):
+            build_google_places_tier_pricing(
+                free_cap=-1,
+                cost_per_1000=tier_costs,
+            )

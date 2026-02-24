@@ -15,6 +15,7 @@ from typing import Any
 import httpx
 
 from apps.shared.auth import get_gcp_identity_token
+from apps.shared.gcp_auth import build_authorization_header
 
 logger = logging.getLogger(__name__)
 
@@ -26,14 +27,13 @@ def get_gcp_auth_headers(target_url: str, *, require_auth: bool = True) -> dict[
     @param target_url: Target service URL (used as audience for identity token)
     @return: Headers dict with Authorization if token available, empty dict otherwise
     """
-    headers: dict[str, str] = {}
     token = get_gcp_identity_token(
         target_url,
         required_in_cloud_run=require_auth,
     )
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
-    return headers
+    if not token:
+        return {}
+    return build_authorization_header(token)
 
 
 @asynccontextmanager
@@ -90,6 +90,49 @@ class HttpStatusError(Exception):
         self.status_code = status_code
 
 
+def _log_http_error(*, level: str, message: str, extra: dict[str, Any]) -> None:
+    getattr(logger, level)(message, extra=extra)
+
+
+def _translate_request_error(
+    *,
+    error: httpx.RequestError,
+    operation: str,
+    log_level: str,
+    extra: dict[str, Any],
+) -> HttpRequestError:
+    enriched = {**extra, "error": str(error)}
+    _log_http_error(
+        level=log_level,
+        message=f"{operation}: request failed",
+        extra=enriched,
+    )
+    return HttpRequestError(f"{operation}: {error}", original_error=error)
+
+
+def _translate_status_error(
+    *,
+    error: httpx.HTTPStatusError,
+    operation: str,
+    log_level: str,
+    extra: dict[str, Any],
+) -> HttpStatusError:
+    status_code = error.response.status_code
+    enriched = {**extra, "status_code": status_code}
+    _log_http_error(
+        level=log_level,
+        message=f"{operation}: returned error status {status_code}",
+        extra=enriched,
+    )
+    return HttpStatusError(f"{operation}: HTTP {status_code}", status_code=status_code)
+
+
+HTTP_ERROR_STRATEGY_MAP = (
+    (httpx.RequestError, _translate_request_error),
+    (httpx.HTTPStatusError, _translate_status_error),
+)
+
+
 def handle_http_error(
     error: Exception,
     operation: str,
@@ -106,21 +149,17 @@ def handle_http_error(
     @raises HttpRequestError: For network/connection errors
     @raises HttpStatusError: For HTTP status errors
     """
-    extra = context or {}
-    extra["error_type"] = type(error).__name__
+    extra = {**(context or {}), "error_type": type(error).__name__}
 
-    if isinstance(error, httpx.RequestError):
-        extra["error"] = str(error)
-        log_msg = f"{operation}: request failed"
-        getattr(logger, log_level)(log_msg, extra=extra)
-        raise HttpRequestError(f"{operation}: {error}", original_error=error)
-
-    if isinstance(error, httpx.HTTPStatusError):
-        status_code = error.response.status_code
-        extra["status_code"] = status_code
-        log_msg = f"{operation}: returned error status {status_code}"
-        getattr(logger, log_level)(log_msg, extra=extra)
-        raise HttpStatusError(f"{operation}: HTTP {status_code}", status_code=status_code)
+    for error_type, translator in HTTP_ERROR_STRATEGY_MAP:
+        if isinstance(error, error_type):
+            translated_error = translator(
+                error=error,
+                operation=operation,
+                log_level=log_level,
+                extra=extra,
+            )
+            raise translated_error from error
 
     # Unknown error type - log and re-raise
     extra["error"] = str(error)

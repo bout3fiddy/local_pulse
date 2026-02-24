@@ -229,11 +229,10 @@ class CompilerRepository:
         @param search_blob: Extracted search data (title, venue_city, etc.)
         @type search_blob: dict[str, Any]
         """
-        if not self._should_store_search_blob(poster_id, search_blob):
-            return
-
-        async with self.db_pool.acquire() as conn:
-            await self._store_search_blob_with_conn(conn, poster_id, search_blob)
+        await self._guard_and_store_search_blob(
+            poster_id=poster_id,
+            search_blob=search_blob,
+        )
 
     async def store_compilation_result(
         self,
@@ -286,10 +285,33 @@ class CompilerRepository:
     ) -> None:
         await self._update_compiled_script(conn, poster_id, pulse_script)
 
-        if self._should_store_search_blob(poster_id, search_blob):
-            await self._store_search_blob_with_conn(conn, poster_id, search_blob)
+        await self._guard_and_store_search_blob(
+            poster_id=poster_id,
+            search_blob=search_blob,
+            conn=conn,
+        )
 
         await self._update_status(conn, poster_id, status)
+
+    async def _guard_and_store_search_blob(
+        self,
+        *,
+        poster_id: str,
+        search_blob: dict[str, Any] | None,
+        conn: asyncpg.Connection | None = None,
+    ) -> None:
+        """Apply storage guard once, then persist with either provided or acquired connection."""
+        if not self._should_store_search_blob(poster_id, search_blob):
+            return
+        if search_blob is None:
+            return
+
+        if conn is not None:
+            await self._store_search_blob_with_conn(conn, poster_id, search_blob)
+            return
+
+        async with self.db_pool.acquire() as conn_ctx:
+            await self._store_search_blob_with_conn(conn_ctx, poster_id, search_blob)
 
     async def _load_venue_data(
         self,

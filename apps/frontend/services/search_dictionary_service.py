@@ -11,7 +11,7 @@ import html
 import logging
 import time
 from collections import Counter, defaultdict
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -79,69 +79,98 @@ def _as_nonempty_str(value: Any) -> str | None:
     return value if value else None
 
 
-def build_search_dictionary_from_rows(rows: list[Mapping[str, Any]]) -> SearchDictionary:
-    city_counts: Counter[str] = Counter()
-    venue_counts: Counter[str] = Counter()
-    event_type_counts: Counter[str] = Counter()
-    genre_counts: Counter[str] = Counter()
+CategoryValueExtractor = Callable[[Mapping[str, Any]], tuple[str, ...]]
 
-    # Track canonical variants by normalized key so we can pick the most frequent DB value.
-    canonical_variants: dict[str, Counter[str]] = defaultdict(Counter)
 
-    def _add_variant(category_prefix: str, canonical: str) -> None:
+@dataclass(frozen=True)
+class DictionaryCategorySpec:
+    key: str
+    output_field: str
+    extractor: CategoryValueExtractor
+
+
+def _extract_single_blob_value(blob: Mapping[str, Any], *, key: str) -> tuple[str, ...]:
+    value = _as_nonempty_str(blob.get(key))
+    return (value,) if value else ()
+
+
+def _extract_city_values(blob: Mapping[str, Any]) -> tuple[str, ...]:
+    return _extract_single_blob_value(blob, key="venue_city")
+
+
+def _extract_venue_values(blob: Mapping[str, Any]) -> tuple[str, ...]:
+    return _extract_single_blob_value(blob, key="venue_name")
+
+
+def _extract_event_type_values(blob: Mapping[str, Any]) -> tuple[str, ...]:
+    return _extract_single_blob_value(blob, key="event_type")
+
+
+def _extract_genre_values(blob: Mapping[str, Any]) -> tuple[str, ...]:
+    genre_tags = blob.get("genre_tags")
+    if not isinstance(genre_tags, list):
+        return ()
+    return tuple(tag_value for tag in genre_tags if (tag_value := _as_nonempty_str(tag)))
+
+
+DICTIONARY_CATEGORY_SPECS: tuple[DictionaryCategorySpec, ...] = (
+    DictionaryCategorySpec(key="city", output_field="cities", extractor=_extract_city_values),
+    DictionaryCategorySpec(key="venue", output_field="venues", extractor=_extract_venue_values),
+    DictionaryCategorySpec(
+        key="event_type",
+        output_field="event_types",
+        extractor=_extract_event_type_values,
+    ),
+    DictionaryCategorySpec(key="genre", output_field="genres", extractor=_extract_genre_values),
+)
+
+
+def _build_term_counters(rows: list[Mapping[str, Any]]) -> dict[str, Counter[str]]:
+    term_counters = {spec.key: Counter() for spec in DICTIONARY_CATEGORY_SPECS}
+    canonical_variants: dict[tuple[str, str], Counter[str]] = defaultdict(Counter)
+
+    def _add_variant(category_key: str, canonical: str) -> None:
         normalized = normalize_search_text(html.unescape(canonical))
         if not normalized:
             return
-        canonical_variants[f"{category_prefix}:{normalized}"][canonical] += 1
+        canonical_variants[(category_key, normalized)][canonical] += 1
 
     for row in rows:
         blob = _parse_search_blob(row)
         if not blob:
             continue
+        for spec in DICTIONARY_CATEGORY_SPECS:
+            for value in spec.extractor(blob):
+                _add_variant(spec.key, value)
 
-        city = _as_nonempty_str(blob.get("venue_city"))
-        if city:
-            _add_variant("city", city)
-
-        venue = _as_nonempty_str(blob.get("venue_name"))
-        if venue:
-            _add_variant("venue", venue)
-
-        event_type = _as_nonempty_str(blob.get("event_type"))
-        if event_type:
-            _add_variant("event_type", event_type)
-
-        genre_tags = blob.get("genre_tags")
-        if isinstance(genre_tags, list):
-            for tag in genre_tags:
-                tag_value = _as_nonempty_str(tag)
-                if tag_value:
-                    _add_variant("genre", tag_value)
-
-    # Pick the most frequent canonical DB value for each normalized term.
-    for key, variants in canonical_variants.items():
-        category = key.split(":", 1)[0]
+    for (category_key, _normalized), variants in canonical_variants.items():
         canonical = variants.most_common(1)[0][0]
         # Count all normalized variants toward term popularity. We still pick a single
         # canonical display label, but popularity should reflect total occurrences.
-        total_count = sum(variants.values())
-        if category == "city":
-            city_counts[canonical] += total_count
-        elif category == "venue":
-            venue_counts[canonical] += total_count
-        elif category == "event_type":
-            event_type_counts[canonical] += total_count
-        elif category == "genre":
-            genre_counts[canonical] += total_count
+        term_counters[category_key][canonical] += sum(variants.values())
 
-    cities = _build_phrase_set(_choose_top_terms(city_counts, MAX_DICTIONARY_TERMS_PER_CATEGORY))
-    venues = _build_phrase_set(_choose_top_terms(venue_counts, MAX_DICTIONARY_TERMS_PER_CATEGORY))
-    event_types = _build_phrase_set(
-        _choose_top_terms(event_type_counts, MAX_DICTIONARY_TERMS_PER_CATEGORY)
+    return term_counters
+
+
+def _build_dictionary_from_counters(
+    term_counters: Mapping[str, Counter[str]],
+) -> SearchDictionary:
+    phrase_sets: dict[str, tuple[SearchPhrase, ...]] = {}
+    for spec in DICTIONARY_CATEGORY_SPECS:
+        top_terms = _choose_top_terms(term_counters[spec.key], MAX_DICTIONARY_TERMS_PER_CATEGORY)
+        phrase_sets[spec.output_field] = _build_phrase_set(top_terms)
+
+    return SearchDictionary(
+        cities=phrase_sets["cities"],
+        venues=phrase_sets["venues"],
+        event_types=phrase_sets["event_types"],
+        genres=phrase_sets["genres"],
     )
-    genres = _build_phrase_set(_choose_top_terms(genre_counts, MAX_DICTIONARY_TERMS_PER_CATEGORY))
 
-    return SearchDictionary(cities=cities, venues=venues, event_types=event_types, genres=genres)
+
+def build_search_dictionary_from_rows(rows: list[Mapping[str, Any]]) -> SearchDictionary:
+    term_counters = _build_term_counters(rows)
+    return _build_dictionary_from_counters(term_counters)
 
 
 class SearchDictionaryService:

@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
 from typing import Any, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field
 
+from apps.pipeline.enrichment.extractors.provider_query_executor import ProviderQueryExecutor
 from apps.pipeline.enrichment.extractors.soundcloud_errors import (
     SoundCloudAPIError,
     SoundCloudResponseError,
@@ -29,6 +31,7 @@ from apps.shared.settings import settings
 logger = logging.getLogger(__name__)
 
 TModel = TypeVar("TModel", bound=BaseModel)
+TResult = TypeVar("TResult")
 
 
 class SoundCloudCollectionResponse(BaseModel):
@@ -140,17 +143,36 @@ class SoundCloudQueryService:
 
     client: SoundCloudClient
     parser: SoundCloudResultParser
+    _query_executor: ProviderQueryExecutor = field(init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        self._query_executor = ProviderQueryExecutor(
+            provider_name="SoundCloud",
+            logger=logger,
+            response_error_cls=SoundCloudResponseError,
+            api_error_cls=SoundCloudAPIError,
+        )
 
     def _validate_response(
         self, model: type[TModel], payload: dict[str, Any], *, context: str
     ) -> TModel:
-        try:
-            return model.model_validate(payload)
-        except ValidationError as exc:
-            logger.error("SoundCloud response validation failed for %s: %s", context, exc)
-            raise SoundCloudResponseError(
-                f"SoundCloud response schema is invalid for {context}"
-            ) from exc
+        return self._query_executor.validate_response(model, payload, context=context)
+
+    async def _run_query(
+        self,
+        *,
+        operation: Callable[[], Awaitable[TResult]],
+        context: str,
+        unexpected_error_message: str,
+        unexpected_log_template: str,
+    ) -> TResult:
+        return await self._query_executor.execute(
+            operation=operation,
+            context=context,
+            pass_through=(SoundCloudResponseError,),
+            unexpected_error_message=unexpected_error_message,
+            unexpected_log_template=unexpected_log_template,
+        )
 
     async def search_users(
         self,
@@ -159,7 +181,7 @@ class SoundCloudQueryService:
         limit: int,
         linked_partitioning: bool = True,
     ) -> list[dict[str, Any]]:
-        try:
+        async def _operation() -> list[dict[str, Any]]:
             payload = await self.client.get(
                 "/users",
                 params={
@@ -176,11 +198,13 @@ class SoundCloudQueryService:
                 user = SoundCloudUserPayload.model_validate(item).model_dump()
                 results.append(self.parser.process_user_data(user))
             return results
-        except SoundCloudResponseError:
-            raise
-        except Exception as exc:
-            logger.exception("Unexpected error during SoundCloud user search: %s", exc)
-            raise SoundCloudAPIError(f"SoundCloud user search failed: {exc}") from exc
+
+        return await self._run_query(
+            operation=_operation,
+            context="user search",
+            unexpected_error_message="SoundCloud user search failed: {error}",
+            unexpected_log_template="Unexpected error during SoundCloud user search: %s",
+        )
 
     async def search_tracks(
         self,
@@ -190,7 +214,7 @@ class SoundCloudQueryService:
         access: str = "playable",
         linked_partitioning: bool = True,
     ) -> list[dict[str, Any]]:
-        try:
+        async def _operation() -> list[dict[str, Any]]:
             payload = await self.client.get(
                 "/tracks",
                 params={
@@ -208,23 +232,27 @@ class SoundCloudQueryService:
                 track = SoundCloudTrackPayload.model_validate(item).model_dump()
                 results.append(self.parser.process_track_data(track))
             return results
-        except SoundCloudResponseError:
-            raise
-        except Exception as exc:
-            logger.exception("Unexpected error during SoundCloud track search: %s", exc)
-            raise SoundCloudAPIError(f"SoundCloud track search failed: {exc}") from exc
+
+        return await self._run_query(
+            operation=_operation,
+            context="track search",
+            unexpected_error_message="SoundCloud track search failed: {error}",
+            unexpected_log_template="Unexpected error during SoundCloud track search: %s",
+        )
 
     async def resolve_url(self, url: str) -> dict[str, Any]:
-        try:
+        async def _operation() -> dict[str, Any]:
             payload = await self.client.resolve(url)
             if not isinstance(payload, dict):
                 raise SoundCloudResponseError("SoundCloud resolve response invalid")
             return payload
-        except SoundCloudResponseError:
-            raise
-        except Exception as exc:
-            logger.exception("Unexpected error during SoundCloud resolve: %s", exc)
-            raise SoundCloudAPIError(f"SoundCloud resolve failed: {exc}") from exc
+
+        return await self._run_query(
+            operation=_operation,
+            context="resolve",
+            unexpected_error_message="SoundCloud resolve failed: {error}",
+            unexpected_log_template="Unexpected error during SoundCloud resolve: %s",
+        )
 
     async def get_user_tracks(
         self,
@@ -234,7 +262,7 @@ class SoundCloudQueryService:
         access: str = "playable",
         linked_partitioning: bool = True,
     ) -> list[dict[str, Any]]:
-        try:
+        async def _operation() -> list[dict[str, Any]]:
             payload = await self.client.get(
                 f"/users/{user_id}/tracks",
                 params={
@@ -251,8 +279,10 @@ class SoundCloudQueryService:
                 track = SoundCloudTrackPayload.model_validate(item).model_dump()
                 results.append(self.parser.process_track_data(track))
             return results
-        except SoundCloudResponseError:
-            raise
-        except Exception as exc:
-            logger.exception("Unexpected error during SoundCloud user tracks: %s", exc)
-            raise SoundCloudAPIError(f"SoundCloud user tracks failed: {exc}") from exc
+
+        return await self._run_query(
+            operation=_operation,
+            context="user tracks",
+            unexpected_error_message="SoundCloud user tracks failed: {error}",
+            unexpected_log_template="Unexpected error during SoundCloud user tracks: %s",
+        )

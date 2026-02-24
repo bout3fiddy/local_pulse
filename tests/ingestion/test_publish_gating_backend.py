@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from fastapi import HTTPException
 from fastapi import UploadFile
 
 from apps.frontend.repositories.event_query_repository import EventQueryRepository
@@ -155,6 +156,70 @@ async def test_upload_poster_waits_for_poster_ready_before_marking_draft_ready()
     final_call = mark_draft_status.call_args_list[-1]
     assert final_call.kwargs["status"] == "processing"
     assert final_call.kwargs["metadata"]["poster_id"] == "poster-123"
+
+
+@pytest.mark.asyncio
+async def test_upload_poster_marks_draft_failed_on_processing_error() -> None:
+    """Drafts should move to failed when processing raises unexpected errors."""
+    file = UploadFile(filename="poster.png", file=BytesIO(b"data"))
+    processor = AsyncMock()
+    processor.process_image = AsyncMock(side_effect=RuntimeError("boom"))
+    processor.storage_backend = MagicMock()
+
+    class DummyContext:
+        async def __aenter__(self) -> str:
+            return "/tmp/poster.png"
+
+        async def __aexit__(self, exc_type, exc, tb) -> bool:  # noqa: ANN001
+            return False
+
+    def dummy_context(*_: object) -> DummyContext:
+        return DummyContext()
+
+    conn = MagicMock()
+    conn.fetchval = AsyncMock(return_value=0)
+    conn.executemany = AsyncMock(return_value=None)
+    acquire_context = AsyncMock()
+    acquire_context.__aenter__.return_value = conn
+    acquire_context.__aexit__.return_value = None
+    db_pool = MagicMock()
+    db_pool.acquire.return_value = acquire_context
+
+    mark_draft_status = AsyncMock()
+
+    with (
+        patch(
+            "apps.ingestion.api.routes.validate_image_upload",
+            new=AsyncMock(return_value=(".png", b"data")),
+        ),
+        patch("apps.ingestion.api.routes._temp_file_context", new=dummy_context),
+        patch("apps.ingestion.api.routes._mark_draft_status", new=mark_draft_status),
+    ):
+        with pytest.raises(HTTPException) as exc_info:
+            await upload_poster(
+                file=file,
+                user_provided_urls=None,
+                location_hint=None,
+                venue_place_id=None,
+                extra_context=None,
+                ticketing_url=None,
+                draft_id="00000000-0000-0000-0000-000000000000",
+                primary_media_type=None,
+                primary_sort_order=None,
+                media_files=None,
+                media_types=None,
+                media_order=None,
+                processor=processor,
+                user_email="user@example.com",
+                db_pool=db_pool,
+            )
+
+    assert exc_info.value.status_code == 500
+    assert mark_draft_status.await_count == 2
+    final_call = mark_draft_status.call_args_list[-1]
+    assert final_call.kwargs["status"] == "failed"
+    assert "boom" in final_call.kwargs["error_message"]
+    assert final_call.kwargs["metadata"] is None
 
 
 @pytest.mark.asyncio

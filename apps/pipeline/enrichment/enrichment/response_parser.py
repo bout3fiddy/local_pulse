@@ -13,7 +13,7 @@ Design Principles:
 
 import logging
 import re
-from typing import Any
+from typing import Any, TypeAlias, cast
 
 from apps.pipeline.enrichment.utils.json_utils import safe_json_loads
 from apps.pipeline.enrichment.utils.llm_schema import (
@@ -24,6 +24,44 @@ from apps.pipeline.enrichment.utils.metrics import increment_metric
 from apps.shared.constants import CODE_BLOCK_MIN_LINES
 
 logger = logging.getLogger(__name__)
+
+JsonPattern: TypeAlias = tuple[re.Pattern[str], int]
+_JSON_PATTERN_FLAGS = re.DOTALL | re.IGNORECASE
+
+JSON_OBJECT_PATTERNS: tuple[JsonPattern, ...] = (
+    (
+        re.compile(r"```(?:json)?\s*(\{.*\})\s*```", _JSON_PATTERN_FLAGS),
+        1,
+    ),
+    (re.compile(r"\{.*\}", _JSON_PATTERN_FLAGS), 0),
+)
+
+JSON_ARRAY_PATTERNS: tuple[JsonPattern, ...] = (
+    (
+        re.compile(r"```(?:json)?\s*(\[.*\])\s*```", _JSON_PATTERN_FLAGS),
+        1,
+    ),
+    (re.compile(r"\[.*\]", _JSON_PATTERN_FLAGS), 0),
+)
+
+
+class JsonExtractor:
+    """Shared JSON candidate extraction utility for parser methods."""
+
+    @staticmethod
+    def extract_candidate(text: str, patterns: tuple[JsonPattern, ...]) -> str | None:
+        for pattern, group_index in patterns:
+            match = pattern.search(text)
+            if match:
+                return match.group(group_index)
+        return None
+
+    @classmethod
+    def extract_parsed(cls, text: str, patterns: tuple[JsonPattern, ...]) -> Any | None:
+        candidate = cls.extract_candidate(text, patterns)
+        if candidate is None:
+            return None
+        return safe_json_loads(candidate)
 
 
 class ResponseParseError(Exception):
@@ -72,10 +110,8 @@ class ResponseParser:
         @return: Parsed JSON object or None if not found
         @rtype: dict[str, Any] | None
         """
-        json_match = re.search(r"\{.*\}", text, re.DOTALL)
-        if json_match:
-            return safe_json_loads(json_match.group())
-        return None
+        result = JsonExtractor.extract_parsed(text, JSON_OBJECT_PATTERNS)
+        return result if isinstance(result, dict) else None
 
     @staticmethod
     def extract_json_array(text: str) -> list[dict[str, Any]] | None:
@@ -87,9 +123,9 @@ class ResponseParser:
         @return: Parsed JSON array or None if not found
         @rtype: list[dict[str, Any]] | None
         """
-        json_match = re.search(r"\[.*\]", text, re.DOTALL)
-        if json_match:
-            return safe_json_loads(json_match.group())
+        result = JsonExtractor.extract_parsed(text, JSON_ARRAY_PATTERNS)
+        if isinstance(result, list):
+            return cast(list[dict[str, Any]], result)
         return None
 
     def parse_vision_response(self, response: str) -> dict[str, Any]:
@@ -105,19 +141,11 @@ class ResponseParser:
         @rtype: dict[str, Any]
         @raises ResponseParseError: If response cannot be parsed as JSON
         """
-        # Try to extract JSON from code block first (```json ... ```)
-        json_match = re.search(r"```(?:json)?\s*(\{.*\})\s*```", response, re.DOTALL)
-        if json_match:
-            json_str = json_match.group(1)
-        else:
-            # Fallback: try to find raw JSON object
-            json_match = re.search(r"\{.*\}", response, re.DOTALL)
-            if json_match:
-                json_str = json_match.group(0)
-            else:
-                logger.warning("No JSON found in vision response")
-                increment_metric("invalid_json")
-                raise ResponseParseError("No JSON found in vision response")
+        json_str = JsonExtractor.extract_candidate(response, JSON_OBJECT_PATTERNS)
+        if json_str is None:
+            logger.warning("No JSON found in vision response")
+            increment_metric("invalid_json")
+            raise ResponseParseError("No JSON found in vision response")
 
         result = safe_json_loads(json_str)
         if result is None:

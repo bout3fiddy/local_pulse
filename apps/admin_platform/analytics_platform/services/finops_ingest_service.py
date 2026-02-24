@@ -233,83 +233,41 @@ class FinOpsIngestService:
             yield client
 
     async def _fetch_gcp_billing(self, client: httpx.AsyncClient, day: dt.date) -> list[GcpCostRow]:
-        query = _build_billing_query()
-        payload = _build_query_payload(
-            query,
-            [
+        return await self._fetch_billing_rows(
+            client=client,
+            query=_build_billing_query(),
+            parameters=[
                 _query_param("target_day", "DATE", day.isoformat()),
                 _query_param("billing_account_id", "STRING", settings.gcp_billing_account_id),
             ],
+            error_context="BigQuery billing query",
         )
-        url = _bigquery_url()
-        token = await _resolve_gcp_token()
-        headers = build_auth_headers(token, _quota_project())
-        try:
-            response = await client.post(url, json=payload, headers=headers)
-            response.raise_for_status()
-        except (httpx.RequestError, httpx.HTTPStatusError) as exc:
-            handle_http_error(exc, "BigQuery billing query", {"url": url})
-        data = response.json()
-        rows = _parse_bq_rows(data)
-        results: list[GcpCostRow] = []
-        for row in rows:
-            try:
-                row_day = dt.date.fromisoformat(str(row.get("day")))
-            except ValueError:
-                continue
-            results.append(
-                GcpCostRow(
-                    day=row_day,
-                    gcp_service=str(row.get("gcp_service") or "unknown"),
-                    sku=str(row.get("sku") or "unknown"),
-                    project_id=str(row.get("project_id") or "unknown"),
-                    cost_usd=float(row.get("cost_usd") or 0),
-                    credits_usd=float(row.get("credits_usd") or 0),
-                    labels={},
-                )
-            )
-        return results
 
     async def _fetch_gcp_billing_range(
         self, client: httpx.AsyncClient, start: dt.date, end: dt.date
     ) -> list[GcpCostRow]:
-        query = _build_billing_range_query()
-        payload = _build_query_payload(
-            query,
-            [
+        return await self._fetch_billing_rows(
+            client=client,
+            query=_build_billing_range_query(),
+            parameters=[
                 _query_param("start_day", "DATE", start.isoformat()),
                 _query_param("end_day", "DATE", end.isoformat()),
                 _query_param("billing_account_id", "STRING", settings.gcp_billing_account_id),
             ],
+            error_context="BigQuery billing query (range)",
         )
-        url = _bigquery_url()
-        token = await _resolve_gcp_token()
-        headers = build_auth_headers(token, _quota_project())
-        try:
-            response = await client.post(url, json=payload, headers=headers)
-            response.raise_for_status()
-        except (httpx.RequestError, httpx.HTTPStatusError) as exc:
-            handle_http_error(exc, "BigQuery billing query (range)", {"url": url})
-        data = response.json()
-        rows = _parse_bq_rows(data)
-        results: list[GcpCostRow] = []
-        for row in rows:
-            try:
-                row_day = dt.date.fromisoformat(str(row.get("day")))
-            except ValueError:
-                continue
-            results.append(
-                GcpCostRow(
-                    day=row_day,
-                    gcp_service=str(row.get("gcp_service") or "unknown"),
-                    sku=str(row.get("sku") or "unknown"),
-                    project_id=str(row.get("project_id") or "unknown"),
-                    cost_usd=float(row.get("cost_usd") or 0),
-                    credits_usd=float(row.get("credits_usd") or 0),
-                    labels={},
-                )
-            )
-        return results
+
+    async def _fetch_billing_rows(
+        self,
+        *,
+        client: httpx.AsyncClient,
+        query: str,
+        parameters: list[dict[str, Any]],
+        error_context: str,
+    ) -> list[GcpCostRow]:
+        payload = _build_query_payload(query, parameters)
+        rows = await _execute_bigquery_query(client, payload=payload, error_context=error_context)
+        return _parse_gcp_cost_rows(rows)
 
     async def _collect_openrouter_usage(
         self, client: httpx.AsyncClient, day: dt.date
@@ -370,6 +328,43 @@ class FinOpsIngestService:
             handle_http_error(exc, "Supabase billing addons request", {"url": url})
         payload = response.json()
         return _parse_supabase_addons(payload)
+
+
+async def _execute_bigquery_query(
+    client: httpx.AsyncClient,
+    *,
+    payload: dict[str, Any],
+    error_context: str,
+) -> list[dict[str, Any]]:
+    url = _bigquery_url()
+    token = await _resolve_gcp_token()
+    headers = build_auth_headers(token, _quota_project())
+    try:
+        response = await client.post(url, json=payload, headers=headers)
+        response.raise_for_status()
+    except (httpx.RequestError, httpx.HTTPStatusError) as exc:
+        handle_http_error(exc, error_context, {"url": url})
+    return _parse_bq_rows(response.json())
+
+
+def _parse_gcp_cost_rows(rows: list[dict[str, Any]]) -> list[GcpCostRow]:
+    results: list[GcpCostRow] = []
+    for row in rows:
+        row_day = _parse_iso_date(row.get("day"))
+        if not row_day:
+            continue
+        results.append(
+            GcpCostRow(
+                day=row_day,
+                gcp_service=str(row.get("gcp_service") or "unknown"),
+                sku=str(row.get("sku") or "unknown"),
+                project_id=str(row.get("project_id") or "unknown"),
+                cost_usd=float(row.get("cost_usd") or 0),
+                credits_usd=float(row.get("credits_usd") or 0),
+                labels={},
+            )
+        )
+    return results
 
 
 def _build_manual_fixed_costs() -> list[FixedCostDefinition]:

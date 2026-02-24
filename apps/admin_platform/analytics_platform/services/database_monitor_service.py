@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any, Literal, TypeVar
 
 import asyncpg
 
@@ -46,6 +47,37 @@ CORE_TABLES = {
 
 SYSTEM_SCHEMAS = {"pg_catalog", "information_schema", "pg_toast"}
 SectionHealth = Literal["ok", "permission_denied", "failed"]
+SectionReasonRule = tuple[type[Exception], str]
+SectionRules = tuple[SectionReasonRule, ...]
+SectionValueT = TypeVar("SectionValueT")
+
+SCHEMA_CATEGORY_MAP = {
+    "auth": "Auth",
+    "storage": "Storage",
+    "realtime": "Realtime",
+}
+
+SUPABASE_SYSTEM_SCHEMAS = {"supabase_migrations", "extensions", "graphql_public"}
+
+PUBLIC_PREFIX_CATEGORY_RULES: tuple[tuple[str, str], ...] = (
+    ("telemetry_", "Analytics"),
+    ("analytics_", "Analytics"),
+    ("ops_", "Ops"),
+    ("sentry_", "Ops"),
+    ("finance_", "FinOps"),
+    ("ga_", "Acquisition"),
+)
+
+WAL_PERMISSION_RULES: SectionRules = (
+    (asyncpg.InsufficientPrivilegeError, "insufficient_privilege"),
+    (asyncpg.UndefinedFunctionError, "wal_function_unavailable"),
+)
+
+STORAGE_PERMISSION_RULES: SectionRules = (
+    (asyncpg.InsufficientPrivilegeError, "insufficient_privilege"),
+    (asyncpg.InvalidSchemaNameError, "storage_schema_unavailable"),
+    (asyncpg.UndefinedTableError, "storage_schema_unavailable"),
+)
 
 TABLE_STATS_QUERY = """
     SELECT
@@ -178,57 +210,71 @@ async def _fetch_table_stats(conn: asyncpg.Connection) -> list[dict[str, Any]]:
 async def _fetch_wal_size(
     conn: asyncpg.Connection,
 ) -> tuple[int | None, dict[str, str | None]]:
-    try:
+    async def _query() -> int:
         value = await conn.fetchval(WAL_SIZE_QUERY)
-        return int(value or 0), _section_status("ok")
-    except asyncpg.InsufficientPrivilegeError:
-        logger.warning("WAL size query not permitted in this environment.", exc_info=True)
-        return None, _section_status("permission_denied", "insufficient_privilege")
-    except asyncpg.UndefinedFunctionError:
-        logger.warning("WAL size query function unavailable.", exc_info=True)
-        return None, _section_status("permission_denied", "wal_function_unavailable")
-    except Exception:
-        logger.warning("WAL size query failed.", exc_info=True)
-        return None, _section_status("failed", "wal_query_failed")
+        return int(value or 0)
+
+    return await _fetch_guarded_section(
+        fetcher=_query,
+        permission_rules=WAL_PERMISSION_RULES,
+        permission_log_message="WAL size query not permitted in this environment.",
+        failure_log_message="WAL size query failed.",
+        permission_status="permission_denied",
+        failure_status="failed",
+        failure_reason="wal_query_failed",
+        fallback_factory=lambda: None,
+    )
 
 
 async def _fetch_storage_buckets(
     conn: asyncpg.Connection,
 ) -> tuple[list[dict[str, Any]], dict[str, str | None]]:
-    try:
+    async def _query() -> list[dict[str, Any]]:
         rows = await conn.fetch(STORAGE_BUCKETS_QUERY, MAX_BUCKETS)
-    except (
-        asyncpg.InsufficientPrivilegeError,
-        asyncpg.InvalidSchemaNameError,
-        asyncpg.UndefinedTableError,
-    ) as exc:
-        reason = (
-            "insufficient_privilege"
-            if isinstance(exc, asyncpg.InsufficientPrivilegeError)
-            else "storage_schema_unavailable"
-        )
-        logger.warning(
-            "Storage buckets query failed; storage schema may be unavailable.",
-            exc_info=True,
-        )
-        return [], _section_status("permission_denied", reason)
-    except Exception:
-        logger.warning(
-            "Storage buckets query failed due to an unexpected error.",
-            exc_info=True,
-        )
-        return [], _section_status("failed", "storage_query_failed")
+        buckets: list[dict[str, Any]] = []
+        for row in rows:
+            buckets.append(
+                {
+                    "bucket_id": row["bucket_id"],
+                    "object_count": int(row["object_count"] or 0),
+                    "size_bytes": int(row["size_bytes"] or 0),
+                }
+            )
+        return buckets
 
-    buckets: list[dict[str, Any]] = []
-    for row in rows:
-        buckets.append(
-            {
-                "bucket_id": row["bucket_id"],
-                "object_count": int(row["object_count"] or 0),
-                "size_bytes": int(row["size_bytes"] or 0),
-            }
-        )
-    return buckets, _section_status("ok")
+    return await _fetch_guarded_section(
+        fetcher=_query,
+        permission_rules=STORAGE_PERMISSION_RULES,
+        permission_log_message="Storage buckets query failed; storage schema may be unavailable.",
+        failure_log_message="Storage buckets query failed due to an unexpected error.",
+        permission_status="permission_denied",
+        failure_status="failed",
+        failure_reason="storage_query_failed",
+        fallback_factory=list,
+    )
+
+
+async def _fetch_guarded_section(
+    *,
+    fetcher: Callable[[], Awaitable[SectionValueT]],
+    permission_rules: SectionRules,
+    permission_log_message: str,
+    failure_log_message: str,
+    permission_status: SectionHealth,
+    failure_status: SectionHealth,
+    failure_reason: str,
+    fallback_factory: Callable[[], SectionValueT],
+) -> tuple[SectionValueT, dict[str, str | None]]:
+    try:
+        value = await fetcher()
+        return value, _section_status("ok")
+    except Exception as exc:
+        for exception_type, reason in permission_rules:
+            if isinstance(exc, exception_type):
+                logger.warning(permission_log_message, exc_info=True)
+                return fallback_factory(), _section_status(permission_status, reason)
+        logger.warning(failure_log_message, exc_info=True)
+        return fallback_factory(), _section_status(failure_status, failure_reason)
 
 
 def _build_categories(table_stats: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -251,32 +297,24 @@ def _build_categories(table_stats: list[dict[str, Any]]) -> list[dict[str, Any]]
 def _classify_table(schema: str, table: str) -> str:
     if schema in SYSTEM_SCHEMAS:
         return "System"
-    if schema == "auth":
-        return "Auth"
-    if schema == "storage":
-        return "Storage"
-    if schema == "realtime":
-        return "Realtime"
-    if schema in {"supabase_migrations", "extensions", "graphql_public"}:
+    if schema in SCHEMA_CATEGORY_MAP:
+        return SCHEMA_CATEGORY_MAP[schema]
+    if schema in SUPABASE_SYSTEM_SCHEMAS:
         return "Supabase System"
     if schema != "public":
         return f"{schema.title()} Schema"
 
+    return _classify_public_table(table)
+
+
+def _classify_public_table(table: str) -> str:
     if table in CORE_TABLES:
         return "Core"
-    if (
-        table == "search_telemetry"
-        or table.startswith("telemetry_")
-        or table.startswith("analytics_")
-    ):
+    if table == "search_telemetry":
         return "Analytics"
-    if table.startswith("ops_") or table.startswith("sentry_"):
-        return "Ops"
-    if table.startswith("finance_"):
-        return "FinOps"
-    if table.startswith("ga_"):
-        return "Acquisition"
-
+    for prefix, category in PUBLIC_PREFIX_CATEGORY_RULES:
+        if table.startswith(prefix):
+            return category
     return "Other"
 
 

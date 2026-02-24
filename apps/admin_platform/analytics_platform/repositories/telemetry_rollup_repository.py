@@ -82,6 +82,71 @@ CHURN_BREAKDOWN_INSERT_QUERY = """
     GROUP BY last_event_name, last_route
 """
 
+TOP_QUERIES_DELETE_QUERY = "DELETE FROM telemetry_rollup_top_queries_daily WHERE day = $1"
+TOP_QUERIES_INSERT_QUERY = """
+    INSERT INTO telemetry_rollup_top_queries_daily (
+        day,
+        query,
+        search_count,
+        unique_searchers
+    )
+    SELECT
+        $1 AS day,
+        query,
+        COUNT(*) AS search_count,
+        COUNT(DISTINCT anon_id) AS unique_searchers
+    FROM search_telemetry
+    WHERE created_at >= $2 AND created_at < $3
+      AND event_name = 'search_submitted'
+      AND query IS NOT NULL
+      AND query <> ''
+    GROUP BY query
+    ORDER BY search_count DESC
+    LIMIT $4
+"""
+
+TOP_POSTERS_DELETE_QUERY = "DELETE FROM telemetry_rollup_top_posters_weekly WHERE week_start = $1"
+TOP_POSTERS_INSERT_QUERY = """
+    INSERT INTO telemetry_rollup_top_posters_weekly (
+        week_start,
+        poster_id,
+        views,
+        likes,
+        unique_viewers
+    )
+    SELECT
+        $1 AS week_start,
+        poster_id,
+        views,
+        likes,
+        unique_viewers
+    FROM (
+        SELECT
+            (event_properties ->> 'poster_id') AS poster_id,
+            COUNT(*) FILTER (WHERE event_name = 'event_viewed') AS views,
+            COUNT(*) FILTER (WHERE event_name = 'event_liked') AS likes,
+            COUNT(DISTINCT anon_id) FILTER (WHERE event_name = 'event_viewed') AS unique_viewers
+        FROM search_telemetry
+        WHERE created_at >= $2 AND created_at < $3
+          AND event_properties ? 'poster_id'
+          AND event_name IN ('event_viewed', 'event_liked')
+        GROUP BY poster_id
+        ORDER BY views DESC
+        LIMIT $4
+    ) ranked
+"""
+
+PURGE_RAW_TELEMETRY_QUERY = "DELETE FROM search_telemetry WHERE created_at < $1"
+PURGE_DAILY_ROLLUPS_QUERY = "DELETE FROM telemetry_rollup_daily WHERE day < $1"
+PURGE_TOP_QUERIES_QUERY = "DELETE FROM telemetry_rollup_top_queries_daily WHERE day < $1"
+PURGE_TOP_POSTERS_QUERY = "DELETE FROM telemetry_rollup_top_posters_weekly WHERE week_start < $1"
+PURGE_SESSION_ROLLUPS_QUERY = "DELETE FROM analytics_session_rollup_daily WHERE day < $1"
+PURGE_USER_DAY_QUERY = "DELETE FROM analytics_user_day WHERE day < $1"
+PURGE_CHURN_BREAKDOWN_QUERY = "DELETE FROM analytics_churn_breakdown_daily WHERE day < $1"
+PURGE_SEARCH_QUALITY_QUERY = "DELETE FROM analytics_search_quality_daily WHERE day < $1"
+PURGE_SEARCH_SATISFACTION_QUERY = "DELETE FROM analytics_search_satisfaction_daily WHERE day < $1"
+PURGE_CONTENT_DAILY_QUERY = "DELETE FROM analytics_content_daily WHERE day < $1"
+
 
 def _build_churn_window_bounds(day: dt.date, window_days: int) -> ChurnWindowBounds:
     start_prev = dt.datetime.combine(
@@ -123,6 +188,24 @@ class TelemetryRollupRepository:
 
     def __init__(self, pool: asyncpg.Pool) -> None:
         self._pool = pool
+
+    async def _execute_rowcount(self, query: str, *args: object) -> int:
+        async with self._pool.acquire() as conn:
+            status = await conn.execute(query, *args)
+        return parse_rowcount(status)
+
+    async def _refresh_ranked_rollup(
+        self,
+        *,
+        delete_query: str,
+        delete_args: tuple[object, ...],
+        insert_query: str,
+        insert_args: tuple[object, ...],
+    ) -> int:
+        async with self._pool.acquire() as conn, conn.transaction():
+            await conn.execute(delete_query, *delete_args)
+            status = await conn.execute(insert_query, *insert_args)
+        return parse_rowcount(status)
 
     async def upsert_daily_rollups(self, start: dt.datetime, end: dt.datetime) -> int:
         query = """
@@ -175,70 +258,22 @@ class TelemetryRollupRepository:
     async def refresh_top_queries(self, day: dt.date, limit: int = 500) -> int:
         start = dt.datetime.combine(day, dt.time.min, tzinfo=dt.timezone.utc)
         end = start + dt.timedelta(days=1)
-        delete_query = "DELETE FROM telemetry_rollup_top_queries_daily WHERE day = $1"
-        insert_query = """
-            INSERT INTO telemetry_rollup_top_queries_daily (
-                day,
-                query,
-                search_count,
-                unique_searchers
-            )
-            SELECT
-                $1 AS day,
-                query,
-                COUNT(*) AS search_count,
-                COUNT(DISTINCT anon_id) AS unique_searchers
-            FROM search_telemetry
-            WHERE created_at >= $2 AND created_at < $3
-              AND event_name = 'search_submitted'
-              AND query IS NOT NULL
-              AND query <> ''
-            GROUP BY query
-            ORDER BY search_count DESC
-            LIMIT $4
-        """
-        async with self._pool.acquire() as conn, conn.transaction():
-            await conn.execute(delete_query, day)
-            status = await conn.execute(insert_query, day, start, end, limit)
-        return parse_rowcount(status)
+        return await self._refresh_ranked_rollup(
+            delete_query=TOP_QUERIES_DELETE_QUERY,
+            delete_args=(day,),
+            insert_query=TOP_QUERIES_INSERT_QUERY,
+            insert_args=(day, start, end, limit),
+        )
 
     async def refresh_top_posters_weekly(self, week_start: dt.date, limit: int = 200) -> int:
         start = dt.datetime.combine(week_start, dt.time.min, tzinfo=dt.timezone.utc)
         end = start + dt.timedelta(days=7)
-        delete_query = "DELETE FROM telemetry_rollup_top_posters_weekly WHERE week_start = $1"
-        insert_query = """
-            INSERT INTO telemetry_rollup_top_posters_weekly (
-                week_start,
-                poster_id,
-                views,
-                likes,
-                unique_viewers
-            )
-            SELECT
-                $1 AS week_start,
-                poster_id,
-                views,
-                likes,
-                unique_viewers
-            FROM (
-                SELECT
-                    (event_properties ->> 'poster_id') AS poster_id,
-                    COUNT(*) FILTER (WHERE event_name = 'event_viewed') AS views,
-                    COUNT(*) FILTER (WHERE event_name = 'event_liked') AS likes,
-                    COUNT(DISTINCT anon_id) FILTER (WHERE event_name = 'event_viewed') AS unique_viewers
-                FROM search_telemetry
-                WHERE created_at >= $2 AND created_at < $3
-                  AND event_properties ? 'poster_id'
-                  AND event_name IN ('event_viewed', 'event_liked')
-                GROUP BY poster_id
-                ORDER BY views DESC
-                LIMIT $4
-            ) ranked
-        """
-        async with self._pool.acquire() as conn, conn.transaction():
-            await conn.execute(delete_query, week_start)
-            status = await conn.execute(insert_query, week_start, start, end, limit)
-        return parse_rowcount(status)
+        return await self._refresh_ranked_rollup(
+            delete_query=TOP_POSTERS_DELETE_QUERY,
+            delete_args=(week_start,),
+            insert_query=TOP_POSTERS_INSERT_QUERY,
+            insert_args=(week_start, start, end, limit),
+        )
 
     async def upsert_session_rollups(self, start: dt.datetime, end: dt.datetime) -> int:
         query = """
@@ -405,13 +440,12 @@ class TelemetryRollupRepository:
 
     async def refresh_churn_breakdown(self, day: dt.date, window_days: int) -> int:
         window = _build_churn_window_bounds(day, window_days)
-        async with self._pool.acquire() as conn, conn.transaction():
-            await conn.execute(CHURN_BREAKDOWN_DELETE_QUERY, window.day, window.window_days)
-            status = await conn.execute(
-                CHURN_BREAKDOWN_INSERT_QUERY,
-                *_build_churn_breakdown_insert_params(window),
-            )
-        return parse_rowcount(status)
+        return await self._refresh_ranked_rollup(
+            delete_query=CHURN_BREAKDOWN_DELETE_QUERY,
+            delete_args=(window.day, window.window_days),
+            insert_query=CHURN_BREAKDOWN_INSERT_QUERY,
+            insert_args=_build_churn_breakdown_insert_params(window),
+        )
 
     async def upsert_search_quality(self, start: dt.datetime, end: dt.datetime) -> int:
         query = """
@@ -700,61 +734,31 @@ class TelemetryRollupRepository:
         return parse_rowcount(status)
 
     async def purge_raw_telemetry(self, before: dt.datetime) -> int:
-        query = "DELETE FROM search_telemetry WHERE created_at < $1"
-        async with self._pool.acquire() as conn:
-            status = await conn.execute(query, before)
-        return parse_rowcount(status)
+        return await self._execute_rowcount(PURGE_RAW_TELEMETRY_QUERY, before)
 
     async def purge_daily_rollups(self, before: dt.date) -> int:
-        query = "DELETE FROM telemetry_rollup_daily WHERE day < $1"
-        async with self._pool.acquire() as conn:
-            status = await conn.execute(query, before)
-        return parse_rowcount(status)
+        return await self._execute_rowcount(PURGE_DAILY_ROLLUPS_QUERY, before)
 
     async def purge_top_queries(self, before: dt.date) -> int:
-        query = "DELETE FROM telemetry_rollup_top_queries_daily WHERE day < $1"
-        async with self._pool.acquire() as conn:
-            status = await conn.execute(query, before)
-        return parse_rowcount(status)
+        return await self._execute_rowcount(PURGE_TOP_QUERIES_QUERY, before)
 
     async def purge_top_posters(self, before: dt.date) -> int:
-        query = "DELETE FROM telemetry_rollup_top_posters_weekly WHERE week_start < $1"
-        async with self._pool.acquire() as conn:
-            status = await conn.execute(query, before)
-        return parse_rowcount(status)
+        return await self._execute_rowcount(PURGE_TOP_POSTERS_QUERY, before)
 
     async def purge_session_rollups(self, before: dt.date) -> int:
-        query = "DELETE FROM analytics_session_rollup_daily WHERE day < $1"
-        async with self._pool.acquire() as conn:
-            status = await conn.execute(query, before)
-        return parse_rowcount(status)
+        return await self._execute_rowcount(PURGE_SESSION_ROLLUPS_QUERY, before)
 
     async def purge_user_day(self, before: dt.date) -> int:
-        query = "DELETE FROM analytics_user_day WHERE day < $1"
-        async with self._pool.acquire() as conn:
-            status = await conn.execute(query, before)
-        return parse_rowcount(status)
+        return await self._execute_rowcount(PURGE_USER_DAY_QUERY, before)
 
     async def purge_churn_breakdown(self, before: dt.date) -> int:
-        query = "DELETE FROM analytics_churn_breakdown_daily WHERE day < $1"
-        async with self._pool.acquire() as conn:
-            status = await conn.execute(query, before)
-        return parse_rowcount(status)
+        return await self._execute_rowcount(PURGE_CHURN_BREAKDOWN_QUERY, before)
 
     async def purge_search_quality(self, before: dt.date) -> int:
-        query = "DELETE FROM analytics_search_quality_daily WHERE day < $1"
-        async with self._pool.acquire() as conn:
-            status = await conn.execute(query, before)
-        return parse_rowcount(status)
+        return await self._execute_rowcount(PURGE_SEARCH_QUALITY_QUERY, before)
 
     async def purge_search_satisfaction(self, before: dt.date) -> int:
-        query = "DELETE FROM analytics_search_satisfaction_daily WHERE day < $1"
-        async with self._pool.acquire() as conn:
-            status = await conn.execute(query, before)
-        return parse_rowcount(status)
+        return await self._execute_rowcount(PURGE_SEARCH_SATISFACTION_QUERY, before)
 
     async def purge_content_daily(self, before: dt.date) -> int:
-        query = "DELETE FROM analytics_content_daily WHERE day < $1"
-        async with self._pool.acquire() as conn:
-            status = await conn.execute(query, before)
-        return parse_rowcount(status)
+        return await self._execute_rowcount(PURGE_CONTENT_DAILY_QUERY, before)

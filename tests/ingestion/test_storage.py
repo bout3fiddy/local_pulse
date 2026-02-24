@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import logging
 from unittest.mock import MagicMock
 
 import pytest
@@ -12,9 +13,19 @@ from apps.ingestion.core.storage import (
     StorageBackendRegistry,
     validate_destination_key,
 )
+from apps.ingestion.core.storage_outcomes import (
+    StorageDeleteOutcome,
+    StorageDeleteStatus,
+    StorageExistsStatus,
+)
 from apps.ingestion.core.storage_utils import (
+    classify_storage_exception_statuses,
+    delete_file_with_outcome_logging,
+    normalize_gcs_object_key,
     normalize_gcs_storage_path,
+    normalize_supabase_object_key,
     normalize_supabase_storage_path,
+    resolve_local_storage_path,
 )
 
 BASE_DIR_NAME = "storage"
@@ -103,6 +114,144 @@ class TestNormalizeSupabaseStoragePath:
     def test_rejects_empty(self):
         with pytest.raises(ValueError, match="file_path is required"):
             normalize_supabase_storage_path("", "test-bucket")
+
+
+class TestNormalizeGcsObjectKey:
+    def test_normalizes_and_validates_gcs_url(self) -> None:
+        result = normalize_gcs_object_key(
+            "gs://test-bucket/accepted/file.jpg",
+            "test-bucket",
+        )
+
+        assert result == "accepted/file.jpg"
+
+    def test_rejects_path_traversal(self) -> None:
+        with pytest.raises(ValueError, match="path traversal"):
+            normalize_gcs_object_key("../escape.jpg", "test-bucket")
+
+
+class TestNormalizeSupabaseObjectKey:
+    def test_normalizes_and_validates_supabase_url(self) -> None:
+        result = normalize_supabase_object_key(
+            "https://test.supabase.co/storage/v1/object/public/test-bucket/accepted/file.jpg",
+            "test-bucket",
+        )
+
+        assert result == "accepted/file.jpg"
+
+    def test_rejects_wrong_bucket(self) -> None:
+        with pytest.raises(ValueError, match="expected bucket"):
+            normalize_supabase_object_key(
+                "https://test.supabase.co/storage/v1/object/public/other-bucket/file.jpg",
+                "test-bucket",
+            )
+
+
+class TestResolveLocalStoragePath:
+    def test_resolves_relative_key_under_base(self, tmp_path: Path) -> None:
+        resolved = resolve_local_storage_path(
+            base_dir=tmp_path,
+            file_path="accepted/file.jpg",
+            allow_absolute=False,
+            path_label="destination key",
+        )
+
+        assert resolved == (tmp_path / "accepted" / "file.jpg").resolve()
+
+    def test_rejects_absolute_path_when_outside_base(self, tmp_path: Path) -> None:
+        with pytest.raises(ValueError, match="path escapes base directory"):
+            resolve_local_storage_path(
+                base_dir=tmp_path,
+                file_path="/tmp/other/file.jpg",
+                allow_absolute=True,
+                path_label="file path",
+            )
+
+    def test_allows_absolute_path_under_base(self, tmp_path: Path) -> None:
+        target = (tmp_path / "accepted" / "file.jpg").resolve()
+        resolved = resolve_local_storage_path(
+            base_dir=tmp_path,
+            file_path=str(target),
+            allow_absolute=True,
+            path_label="file path",
+        )
+
+        assert resolved == target
+
+
+class TestClassifyStorageExceptionStatuses:
+    def test_detects_missing_from_detail(self) -> None:
+        delete_status, exists_status = classify_storage_exception_statuses(
+            Exception("404 not found")
+        )
+
+        assert delete_status == StorageDeleteStatus.MISSING
+        assert exists_status == StorageExistsStatus.MISSING
+
+
+class TestDeleteFileWithOutcomeLogging:
+    def test_returns_true_for_ok_outcome(self, caplog: pytest.LogCaptureFixture) -> None:
+        caplog.set_level(logging.ERROR)
+
+        result = delete_file_with_outcome_logging(
+            file_path="accepted/file.jpg",
+            delete_file_outcome=lambda _: StorageDeleteOutcome(status=StorageDeleteStatus.DELETED),
+            backend_label="Test backend",
+            logger=logging.getLogger("tests.ingestion.storage"),
+        )
+
+        assert result is True
+        assert "removal failed" not in caplog.text
+
+    def test_logs_and_returns_false_for_failure_outcome(
+        self,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        caplog.set_level(logging.ERROR)
+
+        result = delete_file_with_outcome_logging(
+            file_path="accepted/file.jpg",
+            delete_file_outcome=lambda _: StorageDeleteOutcome(
+                status=StorageDeleteStatus.IO_ERROR,
+                detail="boom",
+            ),
+            backend_label="Test backend",
+            logger=logging.getLogger("tests.ingestion.storage"),
+        )
+
+        assert result is False
+        assert "Test backend removal failed (status=io_error): boom" in caplog.text
+
+    def test_detects_permission_denied_from_detail(self) -> None:
+        delete_status, exists_status = classify_storage_exception_statuses(
+            Exception("403 forbidden")
+        )
+
+        assert delete_status == StorageDeleteStatus.PERMISSION_DENIED
+        assert exists_status == StorageExistsStatus.PERMISSION_DENIED
+
+    def test_detects_unavailable_from_detail(self) -> None:
+        delete_status, exists_status = classify_storage_exception_statuses(
+            Exception("connection timeout")
+        )
+
+        assert delete_status == StorageDeleteStatus.UNAVAILABLE
+        assert exists_status == StorageExistsStatus.UNAVAILABLE
+
+    def test_defaults_to_io_error(self) -> None:
+        delete_status, exists_status = classify_storage_exception_statuses(Exception("boom"))
+
+        assert delete_status == StorageDeleteStatus.IO_ERROR
+        assert exists_status == StorageExistsStatus.IO_ERROR
+
+    def test_explicit_flags_override_missing_keywords(self) -> None:
+        delete_status, exists_status = classify_storage_exception_statuses(
+            Exception("boom"),
+            missing=True,
+        )
+
+        assert delete_status == StorageDeleteStatus.MISSING
+        assert exists_status == StorageExistsStatus.MISSING
 
 
 class TestStorageBackendRegistry:

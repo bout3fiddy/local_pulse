@@ -14,7 +14,6 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
-from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import FileResponse, Response
 
 from apps.frontend.api import (
@@ -43,86 +42,12 @@ from apps.frontend.config import get_settings
 from apps.frontend.database import db
 from apps.shared.db_utils import mask_database_url
 from apps.shared.fastapi_app import configure_logging
+from apps.shared.public_runtime import (
+    SecurityHeadersMiddleware,
+    resolve_spa_fallback_response,
+)
 from apps.shared.route_prefix import normalize_route_prefix
 from apps.shared.sentry_config import init_sentry
-
-
-class SecurityHeadersMiddleware(BaseHTTPMiddleware):
-    """
-    Middleware to add security headers to all HTTP responses.
-
-    Implements Content Security Policy (CSP) and other security headers
-    to mitigate XSS, clickjacking, and other client-side attacks.
-
-    @summary: Adds CSP, X-Content-Type-Options, X-Frame-Options, and
-              Referrer-Policy headers to all responses.
-    """
-
-    async def dispatch(
-        self,
-        request: Request,
-        call_next: Callable[[Request], Awaitable[Response]],
-    ) -> Response:
-        """
-        Process request and add security headers to response.
-
-        @type request: Request
-        @param request: The incoming HTTP request
-
-        @type call_next: Callable
-        @param call_next: The next middleware/handler in the chain
-
-        @rtype: Response
-        @return: The response with security headers added
-        """
-        response = await call_next(request)
-
-        # Content Security Policy - restricts sources for scripts, styles, etc.
-        # Note: 'unsafe-inline' needed for inline styles (CSS-in-JS patterns)
-        # script-src includes CDNs used: cdnjs (GSAP, Cropper), unpkg (SplitType),
-        # apis.google.com (Google Sign-In popup), jsdelivr (Supabase),
-        # googletagmanager (GA4). wasm-unsafe-eval is required for client-side
-        # Shiki syntax highlighting on /mcp-api.
-        # frame-src allows Spotify embeds, Google Sign-In popup, and Supabase Auth
-        # connect-src allows Google APIs, Cloud Run services (ingestion API), Supabase, and localhost for dev
-        connect_src = "'self' https://*.googleapis.com https://*.run.app https://apis.google.com https://*.supabase.co https://*.google-analytics.com http://localhost:* ws://localhost:* http://127.0.0.1:*"
-        img_src = "'self' data: https: blob:"
-        media_src = "'self' https: blob:"
-        if settings.local_mode:
-            img_src = f"{img_src} http://localhost:* http://127.0.0.1:*"
-            media_src = f"{media_src} http://localhost:* http://127.0.0.1:*"
-
-        response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; "
-            "script-src 'self' 'wasm-unsafe-eval' https://cdnjs.cloudflare.com https://unpkg.com https://apis.google.com https://maps.googleapis.com https://cdn.jsdelivr.net https://www.googletagmanager.com; "
-            "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com; "
-            f"img-src {img_src}; "
-            f"media-src {media_src}; "
-            "frame-src https://open.spotify.com https://w.soundcloud.com https://soundcloud.com https://accounts.google.com https://*.supabase.co; "
-            f"connect-src {connect_src} https://cdnjs.cloudflare.com https://maps.googleapis.com https://cdn.jsdelivr.net; "
-            "font-src 'self' https://fonts.gstatic.com;"
-        )
-
-        # Prevent MIME type sniffing
-        response.headers["X-Content-Type-Options"] = "nosniff"
-
-        # Prevent clickjacking by disallowing framing
-        response.headers["X-Frame-Options"] = "SAMEORIGIN"
-
-        # Control referrer information sent with requests
-        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-
-        # Enable XSS filter in browsers that support it (legacy, but doesn't hurt)
-        response.headers["X-XSS-Protection"] = "1; mode=block"
-
-        if (
-            request.url.path.startswith(STATIC_PATH_PREFIXES)
-            and "Cache-Control" not in response.headers
-        ):
-            response.headers["Cache-Control"] = STATIC_CACHE_CONTROL
-
-        return response
-
 
 # Configure logging with standardized format
 configure_logging()
@@ -143,6 +68,42 @@ UNIFIED_PUBLIC_RUNTIME = os.getenv("UNIFIED_PUBLIC_RUNTIME", "").strip().lower()
 FRONTEND_ASSET_DIRS = ("assets", "fonts", "icons", "static")
 FRONTEND_INDEX_FILENAME = "index.html"
 FRONTEND_SERVICE_WORKER_FILENAME = "sw.js"
+FRONTEND_RESERVED_SPA_ROOTS = {"api", "ingestion", "mcp"}
+
+
+def _frontend_security_headers(_request: Request) -> dict[str, str]:
+    """Return security headers for frontend runtime responses."""
+    connect_src = (
+        "'self' https://*.googleapis.com https://*.run.app https://apis.google.com "
+        "https://*.supabase.co https://*.google-analytics.com "
+        "http://localhost:* ws://localhost:* http://127.0.0.1:*"
+    )
+    img_src = "'self' data: https: blob:"
+    media_src = "'self' https: blob:"
+    if settings.local_mode:
+        img_src = f"{img_src} http://localhost:* http://127.0.0.1:*"
+        media_src = f"{media_src} http://localhost:* http://127.0.0.1:*"
+
+    return {
+        "Content-Security-Policy": (
+            "default-src 'self'; "
+            "script-src 'self' 'wasm-unsafe-eval' https://cdnjs.cloudflare.com https://unpkg.com "
+            "https://apis.google.com https://maps.googleapis.com https://cdn.jsdelivr.net "
+            "https://www.googletagmanager.com; "
+            "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com; "
+            f"img-src {img_src}; "
+            f"media-src {media_src}; "
+            "frame-src https://open.spotify.com https://w.soundcloud.com https://soundcloud.com "
+            "https://accounts.google.com https://*.supabase.co; "
+            f"connect-src {connect_src} https://cdnjs.cloudflare.com https://maps.googleapis.com https://cdn.jsdelivr.net; "
+            "font-src 'self' https://fonts.gstatic.com;"
+        ),
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "SAMEORIGIN",
+        "Referrer-Policy": "strict-origin-when-cross-origin",
+        "X-XSS-Protection": "1; mode=block",
+    }
+
 
 # Initialize FastAPI app
 app = FastAPI(title=settings.app_name, description="Event discovery platform", version="1.0.0")
@@ -151,7 +112,12 @@ app = FastAPI(title=settings.app_name, description="Event discovery platform", v
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 # Add security headers middleware (must be added before routes)
-app.add_middleware(SecurityHeadersMiddleware)
+app.add_middleware(
+    SecurityHeadersMiddleware,
+    headers_builder=_frontend_security_headers,
+    static_cache_prefixes=STATIC_PATH_PREFIXES,
+    static_cache_control=STATIC_CACHE_CONTROL,
+)
 
 # Static assets are served from the Vite dist folder for production.
 app.include_router(static_routes.router)
@@ -240,24 +206,16 @@ async def frontend_service_worker() -> Response:
 @app.get("/{full_path:path}", include_in_schema=False)
 async def frontend_spa_fallback(full_path: str) -> Response:
     """Serve SPA assets or fall back to index for client-side routes."""
-    if (
-        full_path.startswith("api/")
-        or full_path == "api"
-        or full_path.startswith("ingestion/")
-        or full_path == "ingestion"
-        or full_path.startswith("mcp/")
-        or full_path == "mcp"
-    ):
-        raise HTTPException(status_code=404, detail="Not found")
-
-    candidate = dist_dir / full_path
-    if candidate.is_file():
-        return FileResponse(candidate)
-
-    if "." in Path(full_path).name:
-        raise HTTPException(status_code=404, detail="Not found")
-
-    return _frontend_html_response(dist_dir / FRONTEND_INDEX_FILENAME)
+    return resolve_spa_fallback_response(
+        full_path=full_path,
+        dist_dir=dist_dir,
+        index_filename=FRONTEND_INDEX_FILENAME,
+        reserved_roots=FRONTEND_RESERVED_SPA_ROOTS,
+        asset_response_builder=_frontend_file_response,
+        index_response_builder=_frontend_html_response,
+        not_found_detail="Not found",
+        reject_missing_dotted_paths=True,
+    )
 
 
 @app.on_event("startup")

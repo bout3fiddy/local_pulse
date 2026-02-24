@@ -3,12 +3,15 @@
 import pytest
 
 from apps.shared.entity_types import (
+    PERFORMER_ENTITY_TYPE_LABELS,
     UNKNOWN_ENTITY_TYPE_OVERFLOW_LABEL,
     UNKNOWN_ENTITY_TYPE_TRACKING_MAX_LABELS,
+    VENUE_ENTITY_TYPE_LABELS,
     EntityType,
     TYPE_KEYWORD_MAPPINGS,
-    _UNKNOWN_ENTITY_TYPE_COUNTS,
+    get_unknown_entity_type_counts,
     normalize_entity_type,
+    reset_unknown_entity_type_counts,
 )
 
 
@@ -33,6 +36,20 @@ class TestTypeKeywordMappings:
 
         duplicates = [k for k in all_keywords if all_keywords.count(k) > 1]
         assert not duplicates, f"Duplicate keywords found: {set(duplicates)}"
+
+    def test_legacy_labels_derive_from_canonical_keywords(self):
+        venue_keywords = TYPE_KEYWORD_MAPPINGS[EntityType.VENUE]
+        performer_keywords = (
+            set(TYPE_KEYWORD_MAPPINGS[EntityType.MUSICAL_PERFORMER])
+            | set(TYPE_KEYWORD_MAPPINGS[EntityType.VISUAL_ARTIST])
+        )
+
+        assert VENUE_ENTITY_TYPE_LABELS == ("Venue", venue_keywords[0], venue_keywords[0].upper())
+        assert PERFORMER_ENTITY_TYPE_LABELS == ("Performer", "Musician", "DJ", "Band")
+        assert "performer" in performer_keywords
+        assert "musician" in performer_keywords
+        assert "dj" in performer_keywords
+        assert "band" in performer_keywords
 
 
 class TestEntityTypeNormalize:
@@ -155,23 +172,25 @@ class TestUnknownEntityTypeTracking:
     """Tests for bounded unknown-type tracking."""
 
     def test_tracking_caps_distinct_unknown_labels(self):
-        _UNKNOWN_ENTITY_TYPE_COUNTS.clear()
+        reset_unknown_entity_type_counts()
         try:
             for index in range(UNKNOWN_ENTITY_TYPE_TRACKING_MAX_LABELS + 25):
                 normalize_entity_type(f"unknown-type-{index}")
 
-            assert len(_UNKNOWN_ENTITY_TYPE_COUNTS) == UNKNOWN_ENTITY_TYPE_TRACKING_MAX_LABELS
-            assert _UNKNOWN_ENTITY_TYPE_COUNTS[UNKNOWN_ENTITY_TYPE_OVERFLOW_LABEL] == 26
+            counts = get_unknown_entity_type_counts()
+            assert len(counts) == UNKNOWN_ENTITY_TYPE_TRACKING_MAX_LABELS
+            assert counts[UNKNOWN_ENTITY_TYPE_OVERFLOW_LABEL] == 26
         finally:
-            _UNKNOWN_ENTITY_TYPE_COUNTS.clear()
+            reset_unknown_entity_type_counts()
 
     def test_tracking_increments_existing_label_without_overflow(self):
-        _UNKNOWN_ENTITY_TYPE_COUNTS.clear()
+        reset_unknown_entity_type_counts()
         try:
             normalize_entity_type("unknown-type")
             normalize_entity_type("unknown-type")
 
-            assert _UNKNOWN_ENTITY_TYPE_COUNTS["unknown-type"] == 2
-            assert UNKNOWN_ENTITY_TYPE_OVERFLOW_LABEL not in _UNKNOWN_ENTITY_TYPE_COUNTS
+            counts = get_unknown_entity_type_counts()
+            assert counts["unknown-type"] == 2
+            assert UNKNOWN_ENTITY_TYPE_OVERFLOW_LABEL not in counts
         finally:
-            _UNKNOWN_ENTITY_TYPE_COUNTS.clear()
+            reset_unknown_entity_type_counts()

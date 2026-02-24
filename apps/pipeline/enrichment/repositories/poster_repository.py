@@ -6,15 +6,14 @@ across pre_enrichment.py and deep_enrichment.py.
 """
 
 import logging
-from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
 import asyncpg
 
-from apps.pipeline.enrichment.repositories.base_repository import StatusUpdater
+from apps.pipeline.enrichment.core.base_processor import CostMetricsFlushRequest
+from apps.pipeline.enrichment.repositories.base_repository import BaseRepository, StatusUpdater
 from apps.shared.constants import DRAFT_STATUS_FAILED
 
 logger = logging.getLogger(__name__)
@@ -30,7 +29,7 @@ class PosterProcessingState:
         return bool(self.compiled_pulse_script)
 
 
-class PosterRepository:
+class PosterRepository(BaseRepository):
     """
     Repository for poster database operations.
 
@@ -39,7 +38,7 @@ class PosterRepository:
     - Poster metadata loading
     - Rejection handling
 
-    Uses composition (HAS-A db_pool) rather than inheritance for database access.
+    Uses shared BaseRepository primitives for database access.
     """
 
     def __init__(
@@ -55,32 +54,8 @@ class PosterRepository:
         @param status_updater: Optional status updater service (created if not provided)
         @type status_updater: StatusUpdater | None
         """
-        self.db_pool = db_pool
+        super().__init__(db_pool)
         self._status_updater = status_updater or StatusUpdater(db_pool)
-
-    # --- Private database helper methods (composition over inheritance) ---
-
-    async def _execute(self, query: str, *args: Any) -> str:
-        """Execute a query that doesn't return results."""
-        async with self.db_pool.acquire() as conn:
-            return await conn.execute(query, *args)
-
-    async def _fetch_one(self, query: str, *args: Any) -> asyncpg.Record | None:
-        """Execute a query and return a single row."""
-        async with self.db_pool.acquire() as conn:
-            return await conn.fetchrow(query, *args)
-
-    @asynccontextmanager
-    async def _connection(self) -> AsyncGenerator[asyncpg.Connection, None]:
-        """Context manager for raw database connection access."""
-        async with self.db_pool.acquire() as conn:
-            yield conn
-
-    @asynccontextmanager
-    async def _transaction(self) -> AsyncGenerator[asyncpg.Connection, None]:
-        """Context manager for database transactions."""
-        async with self.db_pool.acquire() as conn, conn.transaction():
-            yield conn
 
     async def update_status(self, poster_id: str, status: str) -> None:
         """
@@ -136,7 +111,7 @@ class PosterRepository:
             LIMIT 1
         """
 
-        row = await self._fetch_one(query, poster_id)
+        row = await self.fetch_one(query, poster_id)
 
         if not row:
             return None
@@ -159,7 +134,7 @@ class PosterRepository:
             LIMIT 1
         """
 
-        row = await self._fetch_one(query, poster_id)
+        row = await self.fetch_one(query, poster_id)
         if not row:
             return PosterProcessingState(status=None, compiled_pulse_script=None, compiled_at=None)
 
@@ -171,30 +146,56 @@ class PosterRepository:
 
     async def flush_cost_metrics(
         self,
-        poster_id: str,
-        run_id: str,
-        stage: str,
-        cost_tracker: Any,
+        request: CostMetricsFlushRequest | str,
+        run_id: str | None = None,
+        stage: str | None = None,
+        cost_tracker: Any | None = None,
     ) -> None:
         """
         Flush cost metrics to database.
 
-        @param poster_id: UUID of poster
-        @type poster_id: str
-        @param run_id: UUID of current run
-        @type run_id: str
-        @param stage: Current processing stage name
-        @type stage: str
-        @param cost_tracker: Cost tracker instance
-        @type cost_tracker: Any
+        Accepts either the typed request object (preferred) or the legacy
+        positional argument contract (poster_id, run_id, stage, cost_tracker).
         """
+        flush_request = self._coerce_flush_request(
+            request,
+            run_id=run_id,
+            stage=stage,
+            cost_tracker=cost_tracker,
+        )
         try:
-            async with self._connection() as conn:
-                await cost_tracker.flush_to_db(poster_id, run_id, stage, conn)
+            async with self.connection() as conn:
+                await flush_request.cost_tracker.flush_to_db(
+                    flush_request.poster_id,
+                    flush_request.run_id,
+                    flush_request.stage,
+                    conn,
+                )
             logger.info("Cost metrics flushed to database")
         except Exception as e:
             # Cost tracking failure shouldn't block enrichment - explicit business decision
             logger.error(f"Failed to flush cost metrics: {e}", exc_info=True)
+
+    def _coerce_flush_request(
+        self,
+        request: CostMetricsFlushRequest | str,
+        *,
+        run_id: str | None,
+        stage: str | None,
+        cost_tracker: Any | None,
+    ) -> CostMetricsFlushRequest:
+        if isinstance(request, CostMetricsFlushRequest):
+            return request
+        if run_id is None or stage is None or cost_tracker is None:
+            raise ValueError(
+                "Legacy flush_cost_metrics contract requires run_id, stage, and cost_tracker"
+            )
+        return CostMetricsFlushRequest(
+            poster_id=request,
+            run_id=run_id,
+            stage=stage,
+            cost_tracker=cost_tracker,
+        )
 
     async def mark_failed(self, poster_id: str, error_message: str) -> None:
         """
@@ -221,6 +222,6 @@ class PosterRepository:
             WHERE metadata->>'poster_id' = $1
         """
 
-        await self._execute(poster_query, poster_id, truncated_message)
-        await self._execute(draft_query, poster_id, DRAFT_STATUS_FAILED, truncated_message)
+        await self.execute(poster_query, poster_id, truncated_message)
+        await self.execute(draft_query, poster_id, DRAFT_STATUS_FAILED, truncated_message)
         logger.info(f"Marked poster_id={poster_id} as failed")

@@ -1,5 +1,7 @@
 """Shared constants for the application."""
 
+from apps.shared.entity_types import PERFORMER_ENTITY_TYPE_LABELS, VENUE_ENTITY_TYPE_LABELS
+
 # NOTE: Runtime configuration values must be read from settings at call time.
 # Do not add settings-derived values here.
 
@@ -127,8 +129,8 @@ DEFAULT_ENRICHED_ENTITY_LIMIT = 5
 MAX_ENRICHED_ENTITY_LIMIT = 10
 ENRICHMENT_VERSION = "v3_deep_enrichment"
 MONTHFIRST_REGIONS = ("US", "CA", "MX")
-VENUE_ENTITY_TYPES = ("Venue", "venue", "VENUE")
-PERFORMER_ENTITY_TYPES = ("Performer", "Musician", "DJ", "Band")
+VENUE_ENTITY_TYPES = VENUE_ENTITY_TYPE_LABELS
+PERFORMER_ENTITY_TYPES = PERFORMER_ENTITY_TYPE_LABELS
 ENTITY_ENRICHMENT_CONCURRENCY_LIMIT = 3
 
 # Spotify API Configuration

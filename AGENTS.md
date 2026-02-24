@@ -24,6 +24,7 @@
 ## Task router
 
 - Frontend/UI/SEO/MCP docs page: `apps/frontend/AGENTS.md`
+- Ingestion API/upload orchestration/core services: `apps/ingestion/AGENTS.md`
 - Shared cross-app style modules: `apps/design-system/AGENTS.md`
 - Infra/deploy/Terraform/release: `infra/AGENTS.md`
 - Shared backend pipeline and repo-wide deep context: `.agents/repo-context/index.md`

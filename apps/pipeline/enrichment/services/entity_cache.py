@@ -16,6 +16,7 @@ from typing import Any
 
 import asyncpg
 
+from apps.pipeline.enrichment.repositories.base_repository import BaseRepository
 from apps.shared.constants import ENRICHMENT_VERSION
 
 logger = logging.getLogger(__name__)
@@ -33,7 +34,26 @@ class CachedEntity:
     hit_count: int
 
 
-class EntityCache:
+def _serialize_cache_payload(data: dict[str, Any]) -> str:
+    return json.dumps(data)
+
+
+def _deserialize_cache_payload(raw_data: dict[str, Any] | str) -> dict[str, Any]:
+    if isinstance(raw_data, str):
+        raw_data = json.loads(raw_data)
+    return raw_data if isinstance(raw_data, dict) else {}
+
+
+def _map_cache_row(row: asyncpg.Record) -> CachedEntity:
+    return CachedEntity(
+        id=str(row["id"]),
+        data=row["data"],
+        last_enriched_at=row["last_enriched_at"],
+        hit_count=row["hit_count"],
+    )
+
+
+class EntityCache(BaseRepository):
     """
     Entity cache service for enrichment data.
 
@@ -48,29 +68,8 @@ class EntityCache:
         @param db_pool: Database connection pool
         @param ttl_days: Cache TTL in days
         """
-        self.db_pool = db_pool
+        super().__init__(db_pool)
         self.ttl_days = ttl_days
-
-    async def _fetch_one(self, query: str, *args: Any) -> asyncpg.Record | None:
-        """
-        Execute a query and return a single row.
-
-        @param query: SQL query with positional parameters
-        @param args: Query parameters
-        @return: Single record or None
-        """
-        async with self.db_pool.acquire() as conn:
-            return await conn.fetchrow(query, *args)
-
-    async def _execute(self, query: str, *args: Any) -> None:
-        """
-        Execute a query without returning results.
-
-        @param query: SQL query with positional parameters
-        @param args: Query parameters
-        """
-        async with self.db_pool.acquire() as conn:
-            await conn.execute(query, *args)
 
     async def get(
         self,
@@ -98,17 +97,12 @@ class EntityCache:
             LIMIT 1
         """
 
-        row = await self._fetch_one(query, normalized_name, entity_type, region, version)
+        row = await self.fetch_one(query, normalized_name, entity_type, region, version)
 
         if not row:
             return None
 
-        return CachedEntity(
-            id=str(row["id"]),
-            data=row["data"],
-            last_enriched_at=row["last_enriched_at"],
-            hit_count=row["hit_count"],
-        )
+        return _map_cache_row(row)
 
     async def store(
         self,
@@ -139,7 +133,14 @@ class EntityCache:
                 enrichment_version = EXCLUDED.enrichment_version
         """
 
-        await self._execute(query, normalized_name, entity_type, region, json.dumps(data), version)
+        await self.execute(
+            query,
+            normalized_name,
+            entity_type,
+            region,
+            _serialize_cache_payload(data),
+            version,
+        )
 
     async def increment_hit_count(self, cache_id: str) -> None:
         """
@@ -153,7 +154,7 @@ class EntityCache:
             WHERE id = $1
         """
 
-        await self._execute(query, cache_id)
+        await self.execute(query, cache_id)
 
     def is_fresh(self, last_enriched_at: datetime) -> bool:
         """
@@ -175,7 +176,4 @@ class EntityCache:
         @param cached: CachedEntity with data
         @return: Parsed data dict
         """
-        cached_data = cached.data
-        if isinstance(cached_data, str):
-            cached_data = json.loads(cached_data)
-        return cached_data if isinstance(cached_data, dict) else {}
+        return _deserialize_cache_payload(cached.data)

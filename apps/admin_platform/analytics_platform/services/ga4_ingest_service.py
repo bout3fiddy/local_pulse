@@ -6,7 +6,7 @@ import datetime as dt
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 
@@ -47,6 +47,43 @@ class GaNormalizedRow:
 
 class Ga4PayloadSchemaError(RuntimeError):
     """Raised when GA4 response payload shape does not match expected schema."""
+
+
+@dataclass(frozen=True)
+class GaMetricFieldSpec:
+    source: str
+    target: str
+    value_type: Literal["int", "float"]
+
+
+GA_ACQUISITION_DIMENSION_FIELDS: tuple[tuple[str, str], ...] = (
+    ("sessionSource", "source"),
+    ("sessionMedium", "medium"),
+    ("sessionCampaignName", "campaign"),
+)
+
+GA_GEO_DIMENSION_FIELDS: tuple[tuple[str, str], ...] = (
+    ("country", "country"),
+    ("region", "region"),
+    ("deviceCategory", "device_category"),
+)
+
+GA_ACQUISITION_METRIC_FIELDS: tuple[GaMetricFieldSpec, ...] = (
+    GaMetricFieldSpec(source="sessions", target="sessions", value_type="int"),
+    GaMetricFieldSpec(source="activeUsers", target="active_users", value_type="int"),
+    GaMetricFieldSpec(source="newUsers", target="new_users", value_type="int"),
+    GaMetricFieldSpec(source="engagedSessions", target="engaged_sessions", value_type="int"),
+    GaMetricFieldSpec(
+        source="averageSessionDuration",
+        target="avg_session_duration",
+        value_type="float",
+    ),
+)
+
+GA_GEO_METRIC_FIELDS: tuple[GaMetricFieldSpec, ...] = (
+    GaMetricFieldSpec(source="sessions", target="sessions", value_type="int"),
+    GaMetricFieldSpec(source="activeUsers", target="active_users", value_type="int"),
+)
 
 
 class Ga4IngestService:
@@ -115,28 +152,7 @@ class Ga4IngestService:
             ],
             report_name="acquisition",
         )
-        results: list[GaAcquisitionRow] = []
-        for row in rows:
-            results.append(
-                GaAcquisitionRow(
-                    day=day,
-                    source=str(row["sessionSource"]),
-                    medium=str(row["sessionMedium"]),
-                    campaign=str(row["sessionCampaignName"]),
-                    sessions=_parse_int(row["sessions"], field_name="sessions"),
-                    active_users=_parse_int(row["activeUsers"], field_name="activeUsers"),
-                    new_users=_parse_int(row["newUsers"], field_name="newUsers"),
-                    engaged_sessions=_parse_int(
-                        row["engagedSessions"],
-                        field_name="engagedSessions",
-                    ),
-                    avg_session_duration=_parse_float(
-                        row["averageSessionDuration"],
-                        field_name="averageSessionDuration",
-                    ),
-                )
-            )
-        return results
+        return [_build_ga_acquisition_row(day, row) for row in rows]
 
     async def _fetch_geo_device(
         self, client: httpx.AsyncClient, day: dt.date
@@ -153,19 +169,7 @@ class Ga4IngestService:
             expected_metrics=["sessions", "activeUsers"],
             report_name="geo_device",
         )
-        results: list[GaGeoDeviceRow] = []
-        for row in rows:
-            results.append(
-                GaGeoDeviceRow(
-                    day=day,
-                    country=str(row["country"]),
-                    region=str(row["region"]),
-                    device_category=str(row["deviceCategory"]),
-                    sessions=_parse_int(row["sessions"], field_name="sessions"),
-                    active_users=_parse_int(row["activeUsers"], field_name="activeUsers"),
-                )
-            )
-        return results
+        return [_build_ga_geo_device_row(day, row) for row in rows]
 
 
 def _ga_url() -> str:
@@ -385,3 +389,38 @@ def _parse_ga_values(
             )
         parsed.append(value)
     return parsed
+
+
+def _parse_dimension_fields(
+    row: dict[str, str],
+    *,
+    mappings: tuple[tuple[str, str], ...],
+) -> dict[str, str]:
+    return {target: str(row[source]) for source, target in mappings}
+
+
+def _parse_metric_fields(
+    row: dict[str, str],
+    *,
+    specs: tuple[GaMetricFieldSpec, ...],
+) -> dict[str, int | float]:
+    parsed: dict[str, int | float] = {}
+    for spec in specs:
+        value = row[spec.source]
+        if spec.value_type == "int":
+            parsed[spec.target] = _parse_int(value, field_name=spec.source)
+        else:
+            parsed[spec.target] = _parse_float(value, field_name=spec.source)
+    return parsed
+
+
+def _build_ga_acquisition_row(day: dt.date, row: dict[str, str]) -> GaAcquisitionRow:
+    dimensions = _parse_dimension_fields(row, mappings=GA_ACQUISITION_DIMENSION_FIELDS)
+    metrics = _parse_metric_fields(row, specs=GA_ACQUISITION_METRIC_FIELDS)
+    return GaAcquisitionRow(day=day, **dimensions, **metrics)
+
+
+def _build_ga_geo_device_row(day: dt.date, row: dict[str, str]) -> GaGeoDeviceRow:
+    dimensions = _parse_dimension_fields(row, mappings=GA_GEO_DIMENSION_FIELDS)
+    metrics = _parse_metric_fields(row, specs=GA_GEO_METRIC_FIELDS)
+    return GaGeoDeviceRow(day=day, **dimensions, **metrics)

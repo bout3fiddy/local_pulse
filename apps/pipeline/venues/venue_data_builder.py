@@ -8,7 +8,14 @@ Purpose:
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, TypedDict
+
+
+class VenuePlaceSummary(TypedDict):
+    name: str
+    address: str
+    place_id: str | None
+    provider: str | None
 
 
 def _clean_text(value: Any) -> str | None:
@@ -57,6 +64,14 @@ def _extract_provider(
     provider_override: str | None = None,
 ) -> str | None:
     return _clean_text(place.get("provider")) or _clean_text(provider_override)
+
+
+def build_venue_suggestion_label(name: str | None, address: str | None) -> str:
+    clean_name = _clean_text(name) or ""
+    clean_address = _clean_text(address) or ""
+    if clean_name and clean_address:
+        return f"{clean_name} - {clean_address}"
+    return clean_name or clean_address
 
 
 def build_venue_data(
@@ -124,3 +139,19 @@ def build_venue_data(
         result["provider"] = provider_value
 
     return result
+
+
+def normalize_place_to_venue_summary(
+    place: dict[str, Any],
+    venue_entity: dict[str, Any] | None = None,
+    *,
+    provider: str | None = None,
+) -> VenuePlaceSummary:
+    """Normalize raw place payload into compact name/address/place identifier fields."""
+    venue_data = build_venue_data(place, venue_entity=venue_entity, provider=provider)
+    return {
+        "name": _clean_text(venue_data.get("name")) or "",
+        "address": _clean_text(venue_data.get("address")) or "",
+        "place_id": _clean_text(venue_data.get("place_id")),
+        "provider": _clean_text(venue_data.get("provider")) or _clean_text(provider),
+    }

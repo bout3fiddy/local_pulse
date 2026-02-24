@@ -5,18 +5,16 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-import httpx
 from bs4 import BeautifulSoup
 
 from apps.pipeline.enrichment.protocols import EnrichmentData
 from apps.pipeline.enrichment.services.non_music_provider_common import (
     _extract_meta,
     _first_known_url,
-    resolve_safe_fetch,
+    fetch_with_policy,
 )
 from apps.shared.entity_types import EntityType
 from apps.shared.settings import settings
-from apps.shared.url_validator import URLValidationError
 
 logger = logging.getLogger(__name__)
 
@@ -46,11 +44,13 @@ class WebsiteMetadataEnrichmentProvider:
         if not website_url:
             return None
 
-        try:
-            response = await resolve_safe_fetch()(website_url, timeout=int(self._timeout))
-            response.raise_for_status()
-        except (URLValidationError, httpx.RequestError, httpx.HTTPStatusError) as exc:
-            logger.warning("Website metadata fetch failed for %s: %s", website_url, exc)
+        response = await fetch_with_policy(
+            website_url,
+            timeout_seconds=self._timeout,
+            logger=logger,
+            failure_label="Website metadata",
+        )
+        if response is None:
             return None
 
         soup = BeautifulSoup(response.text, "html.parser")

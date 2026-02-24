@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Awaitable, Callable
 from typing import Any
 
 import httpx
 from bs4 import BeautifulSoup
 
+from apps.shared.url_validator import URLValidationError
 from apps.shared.url_validator import async_safe_fetch as shared_async_safe_fetch
 
 MIN_ENTITY_NAME_LENGTH = 3
@@ -51,10 +53,28 @@ def resolve_safe_fetch() -> SafeFetchCallable:
     """
     try:
         from apps.pipeline.enrichment.services import non_music_providers as compatibility_module
+    except ImportError:
+        return shared_async_safe_fetch
 
-        candidate = getattr(compatibility_module, "async_safe_fetch", None)
-        if callable(candidate):
-            return candidate
-    except Exception:
-        pass
+    candidate = getattr(compatibility_module, "async_safe_fetch", None)
+    if callable(candidate):
+        return candidate
     return shared_async_safe_fetch
+
+
+async def fetch_with_policy(
+    url: str,
+    *,
+    timeout_seconds: float,
+    logger: logging.Logger,
+    failure_label: str,
+) -> httpx.Response | None:
+    """Fetch URL using shared policy for expected validation/network failures."""
+    safe_fetch = resolve_safe_fetch()
+    try:
+        response = await safe_fetch(url, timeout=int(timeout_seconds))
+        response.raise_for_status()
+        return response
+    except (URLValidationError, httpx.RequestError, httpx.HTTPStatusError) as exc:
+        logger.warning("%s fetch failed for %s: %s", failure_label, url, exc)
+        return None

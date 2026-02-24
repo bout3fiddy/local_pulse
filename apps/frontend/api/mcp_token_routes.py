@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import UUID, uuid4
@@ -22,6 +23,41 @@ class CreateMCPTokenRequest(BaseModel):
 
     model_config = ConfigDict(str_strip_whitespace=True)
     name: str = Field(default="Primary MCP Token", min_length=1, max_length=120)
+
+
+def _isoformat_or_none(value: Any) -> str | None:
+    if value is None:
+        return None
+    return value.isoformat()
+
+
+def _serialize_mcp_token_row(row: Mapping[str, Any]) -> dict[str, Any]:
+    return {
+        "id": str(row["id"]),
+        "name": row["name"],
+        "scopes": row["scopes"] or [],
+        "token_prefix": row["token_prefix"],
+        "expires_at": _isoformat_or_none(row.get("expires_at")),
+        "created_at": _isoformat_or_none(row.get("created_at")),
+        "last_used_at": _isoformat_or_none(row.get("last_used_at")),
+    }
+
+
+def _serialize_created_mcp_token_response(
+    *,
+    row: Mapping[str, Any],
+    plaintext_token: str,
+) -> dict[str, Any]:
+    token_payload = _serialize_mcp_token_row(row)
+    return {
+        "token": plaintext_token,
+        "token_id": token_payload["id"],
+        "name": token_payload["name"],
+        "scopes": token_payload["scopes"],
+        "token_prefix": token_payload["token_prefix"],
+        "expires_at": token_payload["expires_at"],
+        "created_at": token_payload["created_at"],
+    }
 
 
 def _require_user_id(user: dict[str, Any]) -> UUID:
@@ -116,19 +152,7 @@ async def list_mcp_tokens(
             user_id,
         )
 
-    tokens = []
-    for row in rows:
-        tokens.append(
-            {
-                "id": str(row["id"]),
-                "name": row["name"],
-                "scopes": row["scopes"] or [],
-                "token_prefix": row["token_prefix"],
-                "expires_at": row["expires_at"].isoformat() if row["expires_at"] else None,
-                "created_at": row["created_at"].isoformat() if row["created_at"] else None,
-                "last_used_at": row["last_used_at"].isoformat() if row["last_used_at"] else None,
-            }
-        )
+    tokens = [_serialize_mcp_token_row(row) for row in rows]
     return {"tokens": tokens}
 
 
@@ -187,15 +211,10 @@ async def create_mcp_token(
             raise HTTPException(status_code=500, detail="Failed to create MCP token")
 
     plaintext_token = build_plaintext_token(token_id, secret)
-    return {
-        "token": plaintext_token,
-        "token_id": str(row["id"]),
-        "name": row["name"],
-        "scopes": row["scopes"] or [],
-        "token_prefix": row["token_prefix"],
-        "expires_at": row["expires_at"].isoformat() if row["expires_at"] else None,
-        "created_at": row["created_at"].isoformat() if row["created_at"] else None,
-    }
+    return _serialize_created_mcp_token_response(
+        row=row,
+        plaintext_token=plaintext_token,
+    )
 
 
 @router.delete("/api/mcp/tokens/{token_id}")

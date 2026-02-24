@@ -39,8 +39,45 @@ logger = logging.getLogger(__name__)
 UNKNOWN_ENTITY_TYPE_EMPTY_LABEL = "<empty>"
 UNKNOWN_ENTITY_TYPE_OVERFLOW_LABEL = "<overflow>"
 UNKNOWN_ENTITY_TYPE_TRACKING_MAX_LABELS = 256
-_UNKNOWN_ENTITY_TYPE_COUNTS: dict[str, int] = {}
-_UNKNOWN_ENTITY_TYPE_COUNTS_LOCK = Lock()
+KEYWORD_ABBREVIATION_MAX_LENGTH = 2
+
+
+class UnknownEntityTypeTracker:
+    """Thread-safe tracker for bounded unknown entity type counters."""
+
+    def __init__(self, max_labels: int) -> None:
+        self._max_labels = max_labels
+        self._counts: dict[str, int] = {}
+        self._lock = Lock()
+
+    def track(self, raw_type: str) -> None:
+        normalized_raw = raw_type.strip().lower() or UNKNOWN_ENTITY_TYPE_EMPTY_LABEL
+        with self._lock:
+            if normalized_raw in self._counts:
+                self._counts[normalized_raw] += 1
+                return
+
+            distinct_label_limit = self._max_labels - 1
+            if len(self._counts) < distinct_label_limit:
+                self._counts[normalized_raw] = 1
+                return
+
+            self._counts[UNKNOWN_ENTITY_TYPE_OVERFLOW_LABEL] = (
+                self._counts.get(UNKNOWN_ENTITY_TYPE_OVERFLOW_LABEL, 0) + 1
+            )
+
+    def snapshot(self) -> dict[str, int]:
+        with self._lock:
+            return dict(self._counts)
+
+    def reset(self) -> None:
+        with self._lock:
+            self._counts.clear()
+
+
+_UNKNOWN_ENTITY_TYPE_TRACKER = UnknownEntityTypeTracker(
+    max_labels=UNKNOWN_ENTITY_TYPE_TRACKING_MAX_LABELS
+)
 
 
 class UnknownEntityTypeError(ValueError):
@@ -232,21 +269,54 @@ TYPE_KEYWORD_MAPPINGS: dict[EntityType, tuple[str, ...]] = {
 }
 
 
+def _legacy_keyword_label(keyword: str) -> str:
+    return keyword.upper() if len(keyword) <= KEYWORD_ABBREVIATION_MAX_LENGTH else keyword.title()
+
+
+def _collect_keywords(*entity_types: EntityType) -> set[str]:
+    keywords: set[str] = set()
+    for entity_type in entity_types:
+        keywords.update(TYPE_KEYWORD_MAPPINGS[entity_type])
+    return keywords
+
+
+def _build_legacy_venue_labels() -> tuple[str, str, str]:
+    venue_keyword = TYPE_KEYWORD_MAPPINGS[EntityType.VENUE][0]
+    return (
+        _legacy_keyword_label(venue_keyword),
+        venue_keyword,
+        venue_keyword.upper(),
+    )
+
+
+def _build_legacy_performer_labels() -> tuple[str, ...]:
+    performer_keywords = _collect_keywords(EntityType.MUSICAL_PERFORMER, EntityType.VISUAL_ARTIST)
+    ordered_keywords = ("performer", "musician", "dj", "band")
+    return tuple(
+        _legacy_keyword_label(keyword)
+        for keyword in ordered_keywords
+        if keyword in performer_keywords
+    )
+
+
+VENUE_ENTITY_TYPE_LABELS = _build_legacy_venue_labels()
+PERFORMER_ENTITY_TYPE_LABELS = _build_legacy_performer_labels()
+
+
 def _track_unknown_entity_type(raw_type: str) -> None:
-    normalized_raw = raw_type.strip().lower() or UNKNOWN_ENTITY_TYPE_EMPTY_LABEL
-    with _UNKNOWN_ENTITY_TYPE_COUNTS_LOCK:
-        if normalized_raw in _UNKNOWN_ENTITY_TYPE_COUNTS:
-            _UNKNOWN_ENTITY_TYPE_COUNTS[normalized_raw] += 1
-            return
+    _UNKNOWN_ENTITY_TYPE_TRACKER.track(raw_type)
 
-        distinct_label_limit = UNKNOWN_ENTITY_TYPE_TRACKING_MAX_LABELS - 1
-        if len(_UNKNOWN_ENTITY_TYPE_COUNTS) < distinct_label_limit:
-            _UNKNOWN_ENTITY_TYPE_COUNTS[normalized_raw] = 1
-            return
 
-        _UNKNOWN_ENTITY_TYPE_COUNTS[UNKNOWN_ENTITY_TYPE_OVERFLOW_LABEL] = (
-            _UNKNOWN_ENTITY_TYPE_COUNTS.get(UNKNOWN_ENTITY_TYPE_OVERFLOW_LABEL, 0) + 1
-        )
+def get_unknown_entity_type_counts() -> dict[str, int]:
+    """Return a copy of bounded unknown type counters."""
+
+    return _UNKNOWN_ENTITY_TYPE_TRACKER.snapshot()
+
+
+def reset_unknown_entity_type_counts() -> None:
+    """Reset unknown type counters."""
+
+    _UNKNOWN_ENTITY_TYPE_TRACKER.reset()
 
 
 def normalize_entity_type(
@@ -298,8 +368,12 @@ class PosterResultBase:
 __all__ = [
     "EntityType",
     "TYPE_KEYWORD_MAPPINGS",
+    "VENUE_ENTITY_TYPE_LABELS",
+    "PERFORMER_ENTITY_TYPE_LABELS",
     "PosterResultBase",
     "EntityNormalizationResult",
     "UnknownEntityTypeError",
     "normalize_entity_type",
+    "get_unknown_entity_type_counts",
+    "reset_unknown_entity_type_counts",
 ]

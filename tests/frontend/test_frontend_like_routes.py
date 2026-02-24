@@ -46,3 +46,29 @@ async def test_remove_like_returns_deleted(monkeypatch: pytest.MonkeyPatch) -> N
     result = await like_routes.remove_like("poster-4", user={"id": "user-9"})
 
     assert result == {"deleted": True, "count": 2}
+
+
+@pytest.mark.asyncio
+async def test_batch_like_status_returns_unique_ordered_items(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        like_routes.db,
+        "get_like_status_batch",
+        AsyncMock(
+            return_value={
+                "poster-1": {"liked": True, "count": 3},
+                "poster-2": {"liked": False, "count": 1},
+            }
+        ),
+    )
+    request = like_routes.BatchLikeStatusRequest(poster_ids=["poster-1", "poster-2", "poster-1"])
+
+    result = await like_routes.batch_like_status(request, user={"id": "user-1"})
+
+    assert result == {
+        "items": [
+            {"poster_id": "poster-1", "liked": True, "count": 3},
+            {"poster_id": "poster-2", "liked": False, "count": 1},
+        ]
+    }

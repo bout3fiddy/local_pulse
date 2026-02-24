@@ -15,6 +15,14 @@ from apps.pipeline.enrichment.extractors.soundcloud_errors import SoundCloudResp
 from apps.pipeline.enrichment.extractors.soundcloud_extractor import SoundCloudExtractor
 from apps.pipeline.enrichment.protocols import EnrichmentData, EnrichmentProviderProtocol
 from apps.pipeline.enrichment.services.entity_validator import EntityValidator
+from apps.pipeline.enrichment.services.provider_candidate_orchestrator import (
+    build_enrichment_payload,
+    extract_entity_name,
+    filter_confident_candidates,
+    gather_candidate_payloads,
+    replace_candidate,
+    select_best_candidate,
+)
 from apps.shared.constants import (
     SOUNDCLOUD_CANDIDATE_DETAILS_CONCURRENCY_LIMIT,
     SOUNDCLOUD_MIN_MATCH_SCORE,
@@ -61,7 +69,7 @@ class SoundCloudEnrichmentProvider:
         run_id: str | None = None,
         stage: str | None = None,
     ) -> EnrichmentData | None:
-        entity_name = self._extract_entity_name(entity)
+        entity_name = extract_entity_name(entity)
         if not entity_name:
             return None
 
@@ -96,34 +104,28 @@ class SoundCloudEnrichmentProvider:
                         stage=stage,
                     )
 
-            tasks = [asyncio.create_task(_fetch_candidate(user)) for user in users]
-            candidate_payloads: list[dict[str, Any]] = []
-            if tasks:
-                results = await asyncio.gather(*tasks)
-                candidate_payloads = [payload for payload in results if payload]
+            candidate_payloads = await gather_candidate_payloads(users, _fetch_candidate)
 
             if not candidate_payloads:
                 return None
 
-            confident_payloads = [
-                payload for payload in candidate_payloads if self._is_confident_match(payload)
-            ]
+            confident_payloads = filter_confident_candidates(
+                candidate_payloads,
+                self._is_confident_match,
+            )
             if not confident_payloads:
                 logger.info("     🔊 SoundCloud: no confident match for %s", entity_name)
                 return None
 
             best_user = self._find_best_match(users, entity_name)
-            best_payload = None
-            if best_user:
-                best_id = self._extract_user_id(best_user)
-                best_payload = next(
-                    (p for p in confident_payloads if p.get("user_id") == best_id), None
-                )
+            best_id = self._extract_user_id(best_user) if best_user else None
+            best_payload = select_best_candidate(
+                confident_payloads,
+                preferred_identifier=best_id,
+                identifier_key="user_id",
+            )
             if best_payload is None:
-                best_payload = max(
-                    confident_payloads,
-                    key=lambda payload: payload.get("match_score", 0.0),
-                )
+                return None
 
             best_user_id = self._extract_user_id(best_user) if best_user else None
             if (
@@ -143,22 +145,21 @@ class SoundCloudEnrichmentProvider:
                 if enriched_best:
                     best_payload = enriched_best
 
-            candidate_payloads = [
-                best_payload if p.get("user_id") == best_payload.get("user_id") else p
-                for p in confident_payloads
-            ]
+            candidate_payloads = replace_candidate(
+                confident_payloads,
+                replacement=best_payload,
+                identifier_key="user_id",
+            )
 
             logger.info(
                 "     🔊 SoundCloud: %s (candidates: %s)",
                 best_payload.get("username") or entity_name,
                 len(candidate_payloads),
             )
-            best_payload = dict(best_payload)
-            best_payload["candidates"] = candidate_payloads
-            return EnrichmentData(
-                description=best_payload.get("description", "") or "",
-                provider_data=best_payload,
+            return build_enrichment_payload(
                 provider_name=self.provider_name,
+                payload=best_payload,
+                candidates=candidate_payloads,
             )
         except SoundCloudResponseError as exc:
             logger.error("     ❌ SoundCloud response validation failed: %s", exc)
@@ -166,13 +167,6 @@ class SoundCloudEnrichmentProvider:
         except Exception as exc:
             logger.warning("     ⚠️  SoundCloud enrichment failed: %s", exc)
             return None
-
-    def _extract_entity_name(self, entity: dict[str, Any]) -> str | None:
-        name_value = entity.get("name", "")
-        if not isinstance(name_value, str):
-            return None
-        entity_name = name_value.strip()
-        return entity_name or None
 
     async def _try_user_provided_url(
         self,
@@ -214,12 +208,10 @@ class SoundCloudEnrichmentProvider:
             entity.get("name", ""),
             source="user_provided",
         )
-        payload = dict(payload)
-        payload["candidates"] = [payload]
-        return EnrichmentData(
-            description=payload.get("description", "") or "",
-            provider_data=payload,
+        return build_enrichment_payload(
             provider_name=self.provider_name,
+            payload=payload,
+            candidates=[payload],
         )
 
     def _find_best_match(

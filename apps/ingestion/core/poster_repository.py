@@ -21,6 +21,7 @@ STATUS_PENDING = "pending"
 STATUS_ENRICHED = "enriched"
 STATUS_COMPILED = "compiled"
 VENUE_ITEM_PAIR_LENGTH = 2
+GOOGLE_PLACES_PROVIDER = "google_places_autocomplete"
 
 
 @dataclass(frozen=True)
@@ -34,6 +35,114 @@ class InsertPosterResult:
 
 
 @dataclass(frozen=True)
+class VenueData:
+    """Typed helper for venue metadata normalization and merge semantics."""
+
+    values: dict[str, str] | None
+
+    @classmethod
+    def from_value(cls, value: object) -> VenueData:
+        if not value:
+            return cls(values=None)
+
+        if isinstance(value, dict):
+            normalized = {str(key): str(val) for key, val in value.items() if val is not None}
+            return cls(values=normalized or None)
+
+        if isinstance(value, str):
+            try:
+                return cls.from_value(json.loads(value))
+            except (json.JSONDecodeError, TypeError, ValueError):
+                logger.warning("Unable to parse venue_data JSON: %s", value)
+                return cls(values=None)
+
+        if isinstance(value, (list, tuple)):
+            if not all(
+                isinstance(item, (list, tuple)) and len(item) == VENUE_ITEM_PAIR_LENGTH
+                for item in value
+            ):
+                logger.warning("Unexpected venue_data sequence type: %s", type(value))
+                return cls(values=None)
+            normalized = {
+                str(key): str(mapped_value)
+                for key, mapped_value in value
+                if mapped_value is not None
+            }
+            return cls(values=normalized or None)
+
+        logger.warning("Unexpected venue_data type: %s", type(value))
+        return cls(values=None)
+
+    @classmethod
+    def from_metadata(cls, metadata: IngestionMetadata) -> VenueData:
+        if not metadata.location_hint and not metadata.venue_place_id:
+            return cls(values=None)
+
+        maps_url = build_google_maps_url(
+            None,
+            metadata.location_hint,
+            metadata.venue_place_id,
+        )
+        return cls(
+            values={
+                "address": metadata.location_hint or "",
+                "place_id": metadata.venue_place_id or "",
+                "google_maps_uri": maps_url or "",
+                "provider": GOOGLE_PLACES_PROVIDER,
+            }
+        )
+
+    def merge_missing(self, incoming: VenueData) -> VenueData:
+        existing_values = self.values
+        incoming_values = incoming.values
+        if not incoming_values:
+            return self
+        if not existing_values:
+            return incoming
+
+        merged = dict(existing_values)
+        for key, value in incoming_values.items():
+            if not value:
+                continue
+            if not merged.get(key):
+                merged[key] = value
+        return VenueData(values=merged)
+
+    @property
+    def address(self) -> str | None:
+        if not self.values:
+            return None
+        address = self.values.get("address")
+        return address or None
+
+    def to_json(self) -> str | None:
+        return json.dumps(self.values) if self.values else None
+
+
+@dataclass(frozen=True)
+class PosterInsertContext:
+    """Prepared insertion inputs derived from ingestion metadata."""
+
+    text_hash: str
+    time_interval: timedelta
+    venue_data: VenueData
+    region: str
+
+
+@dataclass(frozen=True)
+class PosterMetadataUpdate:
+    """Prepared poster metadata update payload."""
+
+    user_provided_urls: list[str] | None
+    location_hint: str | None
+    venue_data: VenueData
+    extra_context: str | None
+    ticketing_url: str | None
+    uploaded_by: str | None
+    region: str
+
+
+@dataclass(frozen=True)
 class PosterRepository:
     """Database operations for poster ingestion."""
 
@@ -41,65 +150,19 @@ class PosterRepository:
     storage_backend: StorageBackendProtocol
 
     def _normalize_venue_data(self, value: object) -> dict[str, str] | None:
-        if not value:
-            return None
-        if isinstance(value, dict):
-            return {str(key): str(val) for key, val in value.items() if val is not None}
-        if isinstance(value, str):
-            try:
-                return self._normalize_venue_data(json.loads(value))
-            except Exception:
-                logger.warning("Unable to parse venue_data JSON: %s", value)
-                return None
-        if isinstance(value, (list, tuple)):
-            if all(
-                isinstance(item, (list, tuple)) and len(item) == VENUE_ITEM_PAIR_LENGTH
-                for item in value
-            ):
-                return {str(key): str(val) for key, val in value if val is not None}
-            logger.warning("Unexpected venue_data sequence type: %s", type(value))
-            return None
-        logger.warning("Unexpected venue_data type: %s", type(value))
-        return None
+        return VenueData.from_value(value).values
 
     def _merge_venue_data(
         self,
         existing: object,
         incoming: object,
     ) -> dict[str, str] | None:
-        existing_data = self._normalize_venue_data(existing)
-        incoming_data = self._normalize_venue_data(incoming)
-
-        if not incoming_data:
-            return existing_data
-        if not existing_data:
-            return incoming_data
-
-        merged = dict(existing_data)
-        for key, value in incoming_data.items():
-            if not value:
-                continue
-            if not merged.get(key):
-                merged[key] = value
-        return merged
+        existing_data = VenueData.from_value(existing)
+        incoming_data = VenueData.from_value(incoming)
+        return existing_data.merge_missing(incoming_data).values
 
     def _build_venue_data(self, metadata: IngestionMetadata) -> dict[str, str] | None:
-        if not metadata.location_hint and not metadata.venue_place_id:
-            return None
-
-        maps_url = build_google_maps_url(
-            None,
-            metadata.location_hint,
-            metadata.venue_place_id,
-        )
-
-        venue_data = {
-            "address": metadata.location_hint or "",
-            "place_id": metadata.venue_place_id or "",
-            "google_maps_uri": maps_url or "",
-            "provider": "google_places_autocomplete",
-        }
-        return venue_data
+        return VenueData.from_metadata(metadata).values
 
     def _derive_region(
         self,
@@ -109,8 +172,9 @@ class PosterRepository:
         candidates = []
         if location_hint:
             candidates.append(location_hint)
-        if venue_data and venue_data.get("address"):
-            candidates.append(venue_data["address"])
+        venue = VenueData.from_value(venue_data)
+        if venue.address:
+            candidates.append(venue.address)
 
         for candidate in candidates:
             region = self._extract_region_from_hint(candidate)
@@ -130,6 +194,186 @@ class PosterRepository:
                 return region
 
         return get_country_code(location_hint)
+
+    def _build_insert_context(
+        self,
+        *,
+        content_hash: str,
+        metadata: IngestionMetadata,
+        processing_time: float,
+    ) -> PosterInsertContext:
+        venue_data = VenueData.from_metadata(metadata)
+        return PosterInsertContext(
+            text_hash=content_hash,
+            time_interval=timedelta(seconds=processing_time),
+            venue_data=venue_data,
+            region=self._derive_region(metadata.location_hint, venue_data.values),
+        )
+
+    async def _find_existing_hash_row(
+        self,
+        conn: asyncpg.Connection,
+        *,
+        text_hash: str,
+    ) -> asyncpg.Record | None:
+        return await conn.fetchrow(
+            """
+            SELECT poster_id, status
+            FROM posters
+            WHERE text_hash = $1
+            LIMIT 1
+            """,
+            text_hash,
+        )
+
+    @staticmethod
+    def _should_skip_for_status(status: str | None) -> bool:
+        return status in (STATUS_ENRICHED, STATUS_COMPILED)
+
+    def _build_skip_result(self, row: asyncpg.Record) -> InsertPosterResult:
+        status = row.get("status")
+        poster_id = str(row["poster_id"])
+        logger.info(
+            "Hash match for poster_id=%s with status=%s - skipping upsert",
+            poster_id,
+            status,
+        )
+        return InsertPosterResult(
+            poster_id=poster_id,
+            status=status,
+            is_new=False,
+            should_skip_enrichment=True,
+        )
+
+    async def _upsert_poster_row(
+        self,
+        conn: asyncpg.Connection,
+        *,
+        stored_path: str,
+        qr_url: str | None,
+        metadata: IngestionMetadata,
+        vision_model: str | None,
+        published: bool,
+        context: PosterInsertContext,
+    ) -> asyncpg.Record | None:
+        return await conn.fetchrow(
+            """
+            INSERT INTO posters (
+                text_hash, file_path, processing_date, total_processing_time,
+                vision_model, enrichment_providers, status,
+                user_provided_urls, location_hint, venue_data, extra_context, ticketing_url,
+                website_url, uploaded_by, region, published
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+            ON CONFLICT (text_hash) DO UPDATE SET
+                file_path = EXCLUDED.file_path,
+                user_provided_urls = EXCLUDED.user_provided_urls,
+                location_hint = EXCLUDED.location_hint,
+                venue_data = COALESCE(EXCLUDED.venue_data, posters.venue_data),
+                extra_context = EXCLUDED.extra_context,
+                ticketing_url = EXCLUDED.ticketing_url,
+                status = EXCLUDED.status,
+                uploaded_by = COALESCE(EXCLUDED.uploaded_by, posters.uploaded_by),
+                region = COALESCE(
+                    NULLIF(posters.region, $17),
+                    EXCLUDED.region,
+                    posters.region
+                ),
+                published = COALESCE(posters.published, EXCLUDED.published),
+                updated_at = NOW()
+            WHERE posters.status NOT IN ($18, $19)
+            RETURNING poster_id, status, (xmax = 0) AS inserted
+            """,
+            context.text_hash,
+            stored_path,
+            datetime.now(),
+            context.time_interval,
+            vision_model,
+            [],
+            STATUS_PENDING,
+            metadata.user_provided_urls,
+            metadata.location_hint,
+            context.venue_data.to_json(),
+            metadata.extra_context,
+            metadata.ticketing_url,
+            qr_url,
+            metadata.uploaded_by,
+            context.region,
+            published,
+            UNKNOWN_REGION,
+            STATUS_ENRICHED,
+            STATUS_COMPILED,
+        )
+
+    async def _resolve_upsert_result(
+        self,
+        conn: asyncpg.Connection,
+        *,
+        text_hash: str,
+        row: asyncpg.Record | None,
+    ) -> InsertPosterResult:
+        if row:
+            poster_id = str(row["poster_id"])
+            status = row.get("status")
+            is_new = bool(row.get("inserted"))
+            logger.info("Created/updated poster_id=%s", poster_id)
+            return InsertPosterResult(
+                poster_id=poster_id,
+                status=status,
+                is_new=is_new,
+                should_skip_enrichment=False,
+            )
+
+        fallback = await self._find_existing_hash_row(conn, text_hash=text_hash)
+        poster_id = str(fallback["poster_id"]) if fallback else ""
+        status = fallback.get("status") if fallback else None
+        return InsertPosterResult(
+            poster_id=poster_id,
+            status=status,
+            is_new=False,
+            should_skip_enrichment=self._should_skip_for_status(status),
+        )
+
+    @staticmethod
+    def _merge_user_provided_urls(
+        existing_urls: list[str] | None,
+        incoming_urls: list[str] | None,
+    ) -> list[str]:
+        return list(dict.fromkeys([*(existing_urls or []), *(incoming_urls or [])]))
+
+    def _build_metadata_update(
+        self,
+        *,
+        row: asyncpg.Record,
+        metadata: IngestionMetadata,
+    ) -> PosterMetadataUpdate:
+        merged_urls = self._merge_user_provided_urls(
+            row.get("user_provided_urls"),
+            metadata.user_provided_urls,
+        )
+        location_hint = row.get("location_hint") or metadata.location_hint
+        venue_data = VenueData.from_value(row.get("venue_data")).merge_missing(
+            VenueData.from_metadata(
+                IngestionMetadata(
+                    location_hint=location_hint,
+                    venue_place_id=metadata.venue_place_id,
+                )
+            )
+        )
+        existing_region = row.get("region")
+        region = (
+            existing_region
+            if existing_region and existing_region != UNKNOWN_REGION
+            else self._derive_region(location_hint, venue_data.values)
+        )
+        return PosterMetadataUpdate(
+            user_provided_urls=merged_urls or None,
+            location_hint=location_hint,
+            venue_data=venue_data,
+            extra_context=row.get("extra_context") or metadata.extra_context,
+            ticketing_url=row.get("ticketing_url") or metadata.ticketing_url,
+            uploaded_by=row.get("uploaded_by") or metadata.uploaded_by,
+            region=region,
+        )
 
     async def get_public_url(self, poster_id: str) -> str | None:
         async with self.db_pool.acquire() as conn:
@@ -194,114 +438,28 @@ class PosterRepository:
         vision_model: str | None = None,
         published: bool = True,
     ) -> InsertPosterResult:
-        time_interval = timedelta(seconds=processing_time)
-        text_hash = content_hash
-        venue_data = self._build_venue_data(metadata)
-        region = self._derive_region(metadata.location_hint, venue_data)
-        venue_data_json = json.dumps(venue_data) if venue_data else None
-
-        existing = await conn.fetchrow(
-            """
-            SELECT poster_id, status
-            FROM posters
-            WHERE text_hash = $1
-            LIMIT 1
-            """,
-            text_hash,
+        context = self._build_insert_context(
+            content_hash=content_hash,
+            metadata=metadata,
+            processing_time=processing_time,
         )
+        existing = await self._find_existing_hash_row(conn, text_hash=context.text_hash)
+        if existing and self._should_skip_for_status(existing.get("status")):
+            return self._build_skip_result(existing)
 
-        if existing:
-            existing_status = existing.get("status")
-            if existing_status in (STATUS_ENRICHED, STATUS_COMPILED):
-                poster_id = str(existing["poster_id"])
-                logger.info(
-                    "Hash match for poster_id=%s with status=%s - skipping upsert",
-                    poster_id,
-                    existing_status,
-                )
-                return InsertPosterResult(
-                    poster_id=poster_id,
-                    status=existing_status,
-                    is_new=False,
-                    should_skip_enrichment=True,
-                )
-
-        row = await conn.fetchrow(
-            """
-            INSERT INTO posters (
-                text_hash, file_path, processing_date, total_processing_time,
-                vision_model, enrichment_providers, status,
-                user_provided_urls, location_hint, venue_data, extra_context, ticketing_url,
-                website_url, uploaded_by, region, published
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
-            ON CONFLICT (text_hash) DO UPDATE SET
-                file_path = EXCLUDED.file_path,
-                user_provided_urls = EXCLUDED.user_provided_urls,
-                location_hint = EXCLUDED.location_hint,
-                venue_data = COALESCE(EXCLUDED.venue_data, posters.venue_data),
-                extra_context = EXCLUDED.extra_context,
-                ticketing_url = EXCLUDED.ticketing_url,
-                status = EXCLUDED.status,
-                uploaded_by = COALESCE(EXCLUDED.uploaded_by, posters.uploaded_by),
-                region = COALESCE(
-                    NULLIF(posters.region, $17),
-                    EXCLUDED.region,
-                    posters.region
-                ),
-                published = COALESCE(posters.published, EXCLUDED.published),
-                updated_at = NOW()
-            WHERE posters.status NOT IN ($18, $19)
-            RETURNING poster_id, status, (xmax = 0) AS inserted
-            """,
-            text_hash,
-            stored_path,
-            datetime.now(),
-            time_interval,
-            vision_model,
-            [],
-            STATUS_PENDING,
-            metadata.user_provided_urls,
-            metadata.location_hint,
-            venue_data_json,
-            metadata.extra_context,
-            metadata.ticketing_url,
-            qr_url,
-            metadata.uploaded_by,
-            region,
-            published,
-            UNKNOWN_REGION,
-            STATUS_ENRICHED,
-            STATUS_COMPILED,
+        row = await self._upsert_poster_row(
+            conn,
+            stored_path=stored_path,
+            qr_url=qr_url,
+            metadata=metadata,
+            vision_model=vision_model,
+            published=published,
+            context=context,
         )
-
-        if not row:
-            fallback = await conn.fetchrow(
-                """
-                SELECT poster_id, status
-                FROM posters
-                WHERE text_hash = $1
-                LIMIT 1
-                """,
-                text_hash,
-            )
-            poster_id = str(fallback["poster_id"]) if fallback else ""
-            status = fallback.get("status") if fallback else None
-            return InsertPosterResult(
-                poster_id=poster_id,
-                status=status,
-                is_new=False,
-                should_skip_enrichment=status in (STATUS_ENRICHED, STATUS_COMPILED),
-            )
-
-        poster_id = str(row["poster_id"])
-        status = row.get("status")
-        is_new = bool(row.get("inserted"))
-        logger.info("Created/updated poster_id=%s", poster_id)
-        return InsertPosterResult(
-            poster_id=poster_id,
-            status=status,
-            is_new=is_new,
-            should_skip_enrichment=False,
+        return await self._resolve_upsert_result(
+            conn,
+            text_hash=context.text_hash,
+            row=row,
         )
 
     async def delete_poster(self, poster_id: str) -> None:
@@ -345,28 +503,7 @@ class PosterRepository:
             if not row:
                 return
 
-            existing_urls = row.get("user_provided_urls") or []
-            incoming_urls = metadata.user_provided_urls or []
-            merged_urls = list(dict.fromkeys([*existing_urls, *incoming_urls]))
-
-            location_hint = row.get("location_hint") or metadata.location_hint
-            existing_venue_data = row.get("venue_data")
-            venue_metadata = IngestionMetadata(
-                location_hint=location_hint,
-                venue_place_id=metadata.venue_place_id,
-            )
-            incoming_venue_data = self._build_venue_data(venue_metadata)
-            venue_data = self._merge_venue_data(existing_venue_data, incoming_venue_data)
-            extra_context = row.get("extra_context") or metadata.extra_context
-            ticketing_url = row.get("ticketing_url") or metadata.ticketing_url
-            uploaded_by = row.get("uploaded_by") or metadata.uploaded_by
-            existing_region = row.get("region")
-            derived_region = self._derive_region(location_hint, venue_data)
-            region = (
-                existing_region
-                if existing_region and existing_region != UNKNOWN_REGION
-                else derived_region
-            )
+            update_payload = self._build_metadata_update(row=row, metadata=metadata)
 
             await conn.execute(
                 """
@@ -382,11 +519,11 @@ class PosterRepository:
                 WHERE poster_id = $1
                 """,
                 poster_id,
-                merged_urls or None,
-                location_hint,
-                json.dumps(venue_data) if venue_data else None,
-                extra_context,
-                ticketing_url,
-                uploaded_by,
-                region,
+                update_payload.user_provided_urls,
+                update_payload.location_hint,
+                update_payload.venue_data.to_json(),
+                update_payload.extra_context,
+                update_payload.ticketing_url,
+                update_payload.uploaded_by,
+                update_payload.region,
             )

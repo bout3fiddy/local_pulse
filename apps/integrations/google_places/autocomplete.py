@@ -17,6 +17,7 @@ from pydantic import AliasChoices, BaseModel, ConfigDict, Field, ValidationError
 
 from apps.integrations.extractors.base import APIRequestError, BaseAPIExtractor
 from apps.pipeline.metrics.cost_calculator import APIProvider
+from apps.pipeline.venues.venue_data_builder import normalize_place_to_venue_summary
 from apps.shared.constants import GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS
 from apps.shared.http_client import async_http_client
 from apps.shared.settings import settings
@@ -96,48 +97,33 @@ class GooglePlacesAutocompleteExtractor(BaseAPIExtractor):
     def _build_payload(self, query: str) -> dict[str, Any]:
         return {"input": query}
 
-    def _parse_predictions(self, data: dict[str, Any]) -> list[dict[str, Any]]:
-        suggestions = data.get("suggestions", [])
-        results: list[dict[str, Any]] = []
+    def _extract_text(self, text_payload: AutocompleteText | None) -> str:
+        if text_payload and text_payload.text:
+            return text_payload.text
+        return ""
 
-        for suggestion in suggestions:
-            if not isinstance(suggestion, dict):
-                continue
+    def _normalize_prediction(self, prediction: AutocompletePlacePrediction) -> dict[str, Any]:
+        structured = prediction.structured_format
+        name = self._extract_text(structured.main_text) if structured else ""
+        address = self._extract_text(structured.secondary_text) if structured else ""
 
-            prediction = suggestion.get("placePrediction") or suggestion.get("place_prediction")
-            if not isinstance(prediction, dict):
-                continue
+        if not name:
+            name = self._extract_text(prediction.text)
 
-            place_id = prediction.get("placeId") or prediction.get("place_id")
-            structured = prediction.get("structuredFormat") or prediction.get("structured_format")
-            if not isinstance(structured, dict):
-                structured = {}
-
-            main_text = structured.get("mainText") or structured.get("main_text") or {}
-            secondary_text = (
-                structured.get("secondaryText") or structured.get("secondary_text") or {}
-            )
-
-            name = main_text.get("text") if isinstance(main_text, dict) else str(main_text)
-            address = (
-                secondary_text.get("text")
-                if isinstance(secondary_text, dict)
-                else str(secondary_text)
-            )
-
-            text_block = prediction.get("text") or {}
-            if not name and isinstance(text_block, dict):
-                name = text_block.get("text", "")
-
-            place: dict[str, Any] = {
-                "id": place_id,
+        return normalize_place_to_venue_summary(
+            {
+                "id": prediction.place_id,
                 "displayName": {"text": name} if name else None,
-                "formattedAddress": address or "",
-            }
+                "formattedAddress": address,
+            },
+            provider=self.provider.value,
+        )
 
-            results.append(place)
-
-        return results
+    def _parse_predictions(self, payload: AutocompleteResponsePayload) -> list[dict[str, Any]]:
+        return [
+            self._normalize_prediction(suggestion.place_prediction)
+            for suggestion in payload.suggestions
+        ]
 
     async def autocomplete(
         self,
@@ -186,7 +172,7 @@ class GooglePlacesAutocompleteExtractor(BaseAPIExtractor):
                     "Google Places autocomplete response schema is invalid"
                 ) from exc
 
-            places = self._parse_predictions(validated.model_dump(by_alias=True))
+            places = self._parse_predictions(validated)
             if max_results is not None:
                 return places[:max_results]
             return places

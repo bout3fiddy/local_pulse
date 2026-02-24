@@ -6,16 +6,13 @@ import logging
 from typing import Any
 from urllib.parse import quote
 
-import httpx
-
 from apps.pipeline.enrichment.protocols import EnrichmentData
 from apps.pipeline.enrichment.services.non_music_provider_common import (
     MIN_ENTITY_NAME_LENGTH,
-    resolve_safe_fetch,
+    fetch_with_policy,
 )
 from apps.shared.entity_types import EntityType
 from apps.shared.settings import settings
-from apps.shared.url_validator import URLValidationError
 
 logger = logging.getLogger(__name__)
 
@@ -53,13 +50,15 @@ class WikipediaEnrichmentProvider:
 
         url = f"{self._api_url}/{quote(name.strip())}"
 
-        try:
-            response = await resolve_safe_fetch()(url, timeout=int(self._timeout))
-            response.raise_for_status()
-            data = response.json()
-        except (URLValidationError, httpx.RequestError, httpx.HTTPStatusError) as exc:
-            logger.warning("Wikipedia fetch failed for %s: %s", name, exc)
+        response = await fetch_with_policy(
+            url,
+            timeout_seconds=self._timeout,
+            logger=logger,
+            failure_label="Wikipedia",
+        )
+        if response is None:
             return None
+        data = response.json()
 
         summary = data.get("extract")
         if not isinstance(summary, str) or not summary.strip():

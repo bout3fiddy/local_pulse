@@ -12,11 +12,15 @@ Provides basic validation for video uploads:
 from __future__ import annotations
 
 import logging
-from pathlib import Path
 
 from fastapi import UploadFile
 
-from apps.shared.image_validator import sanitize_filename
+from apps.shared.file_validator import (
+    read_upload_content,
+    sanitize_upload_filename,
+    validate_file_extension,
+    validate_file_size,
+)
 from apps.shared.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -32,15 +36,28 @@ class VideoValidationError(Exception):
     pass
 
 
+def _sanitize_video_filename(filename: str | None) -> str:
+    return sanitize_upload_filename(
+        filename,
+        missing_filename_message=(
+            "Missing filename in upload. Please ensure the file has a valid filename."
+        ),
+        error_type=VideoValidationError,
+    )
+
+
 def validate_video_extension(filename: str) -> str:
-    ext = Path(filename).suffix.lower()
-    if not ext:
-        raise VideoValidationError("Video file must have an extension")
-    if ext not in ALLOWED_VIDEO_EXTENSIONS:
-        raise VideoValidationError(
-            f"Video type '{ext}' not allowed. Allowed: {', '.join(sorted(ALLOWED_VIDEO_EXTENSIONS))}"
-        )
-    return ext
+    return validate_file_extension(
+        filename,
+        allowed_extensions=ALLOWED_VIDEO_EXTENSIONS,
+        missing_extension_message="Video file must have an extension",
+        invalid_extension_message=(
+            lambda ext, allowed: (
+                f"Video type '{ext}' not allowed. Allowed: {', '.join(sorted(allowed))}"
+            )
+        ),
+        error_type=VideoValidationError,
+    )
 
 
 def _verify_video_signature(content: bytes) -> None:
@@ -53,12 +70,18 @@ def _verify_video_signature(content: bytes) -> None:
 
 
 def _validate_video_size(content: bytes) -> None:
-    size_bytes = len(content)
-    if size_bytes < MIN_VIDEO_SIZE_BYTES:
-        raise VideoValidationError("Video file is too small")
-    if size_bytes > settings.max_video_upload_bytes:
-        max_mb = settings.max_video_upload_bytes / 1024 / 1024
-        raise VideoValidationError(f"Video is too large. Maximum size is {max_mb:.0f}MB.")
+    validate_file_size(
+        content,
+        min_size_bytes=MIN_VIDEO_SIZE_BYTES,
+        max_size_bytes=settings.max_video_upload_bytes,
+        too_small_message=lambda _size, _minimum: "Video file is too small",
+        too_large_message=(
+            lambda _size, maximum: (
+                f"Video is too large. Maximum size is {maximum / 1024 / 1024:.0f}MB."
+            )
+        ),
+        error_type=VideoValidationError,
+    )
 
 
 def _validate_mime_type(content_type: str | None) -> None:
@@ -77,14 +100,15 @@ async def validate_video_upload(file: UploadFile) -> tuple[str, bytes]:
     """
     Validate video upload and return (extension, content).
     """
-    safe_name = sanitize_filename(file.filename)
+    safe_name = _sanitize_video_filename(file.filename)
     ext = validate_video_extension(safe_name)
     _validate_mime_type(file.content_type)
 
-    try:
-        content = await file.read()
-    except Exception as exc:
-        raise VideoValidationError(f"Failed to read uploaded video: {exc}") from exc
+    content = await read_upload_content(
+        file,
+        read_error_prefix="Failed to read uploaded video",
+        error_type=VideoValidationError,
+    )
 
     _validate_video_size(content)
     _verify_video_signature(content)

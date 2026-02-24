@@ -25,6 +25,7 @@ from apps.pipeline.enrichment.services.vision_processor import (
     GCS_PUBLIC_URL_PREFIX,
     GCS_URI_PREFIX,
     VisionAnalysisResult,
+    VisionAnalyzeContext,
     VisionProcessor,
 )
 
@@ -166,6 +167,36 @@ class TestVisionProcessorAnalyze:
         assert result.vision_result["entities"] == expected["entities"]
         assert result.vision_result["events"] == expected["events"]
         assert result.vision_result["schema_version"] == VISION_SCHEMA_VERSION
+
+    @pytest.mark.asyncio
+    async def test_analyze_forwards_context_to_ingestion(self, processor):
+        processor.response_parser.parse_vision_response.return_value = {"entities": [], "events": []}
+        context = VisionAnalyzeContext(
+            location_hint="Amsterdam",
+            extra_context="Late-night techno",
+            existing_event_types=("concert",),
+            max_tokens=1234,
+            poster_id="poster-1",
+            run_id="run-1",
+            stage="stage-2",
+        )
+
+        with (
+            patch.object(processor, "_get_accessible_image_path", return_value="path.jpg"),
+            patch(
+                "apps.pipeline.enrichment.services.vision_processor.asyncio.to_thread",
+                new_callable=AsyncMock,
+                return_value="{\"entities\": [], \"events\": []}",
+            ) as to_thread_mock,
+        ):
+            await processor.analyze("path.jpg", context_doc="ctx", context=context)
+
+        to_thread_mock.assert_awaited_once()
+        kwargs = to_thread_mock.await_args.kwargs
+        assert kwargs["max_tokens"] == 1234
+        assert kwargs["poster_id"] == "poster-1"
+        assert kwargs["run_id"] == "run-1"
+        assert kwargs["stage"] == "stage-2"
 
     def test_error_result_construction(self):
         """Should construct error result."""

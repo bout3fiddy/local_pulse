@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from apps.integrations.extractors.base import BaseAPIExtractor
+from apps.integrations.extractors.base import BaseAPIExtractor, TrackedOperationSpec
 from apps.pipeline.enrichment.extractors.spotify_errors import (
     SpotifyAPIError,
     SpotifyConfigurationError,
@@ -30,6 +30,10 @@ from apps.shared.constants import (
 from apps.shared.settings import settings
 
 logger = logging.getLogger(__name__)
+
+SPOTIFY_SEARCH_OPERATION = TrackedOperationSpec(operation="search", api_calls=1)
+SPOTIFY_ARTIST_DETAILS_OPERATION = TrackedOperationSpec(operation="artist_details", api_calls=0)
+SPOTIFY_ARTISTS_BATCH_OPERATION = TrackedOperationSpec(operation="artists_batch", api_calls=1)
 
 
 class SpotifyExtractor(BaseAPIExtractor):
@@ -102,27 +106,31 @@ class SpotifyExtractor(BaseAPIExtractor):
             extra={"query": query, "limit": limit, "market": market},
         )
 
-        with self._cost_tracking_context(
-            operation="search",
-            cost_calculator=self.cost_tracker.calculate_spotify_cost,
-            api_calls=1,
-            poster_id=poster_id,
-            run_id=run_id,
-            stage=stage,
-        ) as cost_context:
-            artists = await self._query_service.search_artists(
+        async def _operation() -> list[dict[str, Any]]:
+            return await self._query_service.search_artists(
                 query=query,
                 limit=limit,
                 market=market,
                 include_external=include_external,
             )
-            response_time = cost_context.stop_timing()
-            cost_context.metadata = {
+
+        def _metadata(artists_result: list[dict[str, Any]]) -> dict[str, Any]:
+            return {
                 "query": query[:100],
                 "limit": limit,
                 "market": market,
-                "results_count": len(artists),
+                "results_count": len(artists_result),
             }
+
+        artists, response_time = await self._run_tracked_operation(
+            spec=SPOTIFY_SEARCH_OPERATION,
+            cost_calculator=self.cost_tracker.calculate_spotify_cost,
+            operation=_operation,
+            poster_id=poster_id,
+            run_id=run_id,
+            stage=stage,
+            metadata_factory=_metadata,
+        )
 
         logger.info(
             "Spotify artist search completed",
@@ -165,15 +173,8 @@ class SpotifyExtractor(BaseAPIExtractor):
             },
         )
 
-        with self._cost_tracking_context(
-            operation="artist_details",
-            cost_calculator=self.cost_tracker.calculate_spotify_cost,
-            api_calls=0,
-            poster_id=poster_id,
-            run_id=run_id,
-            stage=stage,
-        ) as cost_context:
-            artist_details, api_calls = await self._query_service.get_artist_details(
+        async def _operation() -> tuple[dict[str, Any], int]:
+            return await self._query_service.get_artist_details(
                 artist_id,
                 artist_payload=artist_payload,
                 include_albums=include_albums,
@@ -183,13 +184,26 @@ class SpotifyExtractor(BaseAPIExtractor):
                 max_albums=max_albums,
                 max_tracks=max_tracks,
             )
-            cost_context.api_calls = api_calls
-            cost_context.metadata = {
+
+        def _metadata(details_result: tuple[dict[str, Any], int]) -> dict[str, Any]:
+            artist_details_result, _api_calls = details_result
+            return {
                 "artist_id": artist_id,
                 "market": market,
-                "artist_name": artist_details.get("name", "unknown"),
+                "artist_name": artist_details_result.get("name", "unknown"),
             }
-            response_time = cost_context.stop_timing()
+
+        details_result, response_time = await self._run_tracked_operation(
+            spec=SPOTIFY_ARTIST_DETAILS_OPERATION,
+            cost_calculator=self.cost_tracker.calculate_spotify_cost,
+            operation=_operation,
+            poster_id=poster_id,
+            run_id=run_id,
+            stage=stage,
+            api_calls_factory=lambda details_result: details_result[1],
+            metadata_factory=_metadata,
+        )
+        artist_details, api_calls = details_result
 
         logger.info(
             "Artist details extraction completed",
@@ -214,20 +228,24 @@ class SpotifyExtractor(BaseAPIExtractor):
         if not artist_ids:
             return {}
 
-        with self._cost_tracking_context(
-            operation="artists_batch",
+        async def _operation() -> list[Any]:
+            return await self._query_service.get_artists_batch_payloads(artist_ids)
+
+        def _metadata(payloads_result: list[Any]) -> dict[str, Any]:
+            return {
+                "artist_count": len(artist_ids),
+                "returned": len(payloads_result),
+            }
+
+        payloads, response_time = await self._run_tracked_operation(
+            spec=SPOTIFY_ARTISTS_BATCH_OPERATION,
             cost_calculator=self.cost_tracker.calculate_spotify_cost,
-            api_calls=1,
+            operation=_operation,
             poster_id=poster_id,
             run_id=run_id,
             stage=stage,
-        ) as cost_context:
-            payloads = await self._query_service.get_artists_batch_payloads(artist_ids)
-            response_time = cost_context.stop_timing()
-            cost_context.metadata = {
-                "artist_count": len(artist_ids),
-                "returned": len(payloads),
-            }
+            metadata_factory=_metadata,
+        )
 
         logger.info(
             "Spotify artists batch completed",

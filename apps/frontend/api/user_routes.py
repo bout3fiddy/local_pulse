@@ -138,15 +138,51 @@ def _resolve_avatar_update(request: UpdateProfileRequest, user_id: str) -> tuple
 
 
 def _build_profile_response(
-    profile: dict[str, Any], avatar_url: str | None, cities: list[str]
+    profile: dict[str, Any] | None,
+    avatar_url: str | None,
+    cities: list[str],
 ) -> dict[str, Any]:
+    profile_data = profile or {}
     return {
-        "display_name": profile.get("display_name"),
+        "display_name": profile_data.get("display_name"),
         "avatar_url": avatar_url,
-        "avatar_path": profile.get("avatar_url"),
+        "avatar_path": profile_data.get("avatar_url"),
         "cities": cities,
-        "onboarding_prompted_at": profile.get("onboarding_prompted_at"),
+        "onboarding_prompted_at": profile_data.get("onboarding_prompted_at"),
     }
+
+
+def _extract_avatar_path(profile: dict[str, Any] | None) -> str | None:
+    if not profile:
+        return None
+    avatar_path = profile.get("avatar_url")
+    return avatar_path if isinstance(avatar_path, str) else None
+
+
+async def _sign_avatar_url(
+    avatar_path: str | None,
+    *,
+    log_label: str | None = None,
+    suppress_errors: bool = False,
+) -> str | None:
+    if not avatar_path:
+        return None
+
+    timer_start = start_timer() if log_label else None
+    try:
+        avatar_url = await create_signed_storage_url(
+            settings.avatar_bucket_name,
+            avatar_path,
+            AVATAR_SIGNED_URL_TTL_SECONDS,
+        )
+        if timer_start is not None and log_label:
+            log_timing(logger=logger, label=log_label, start=timer_start)
+        return avatar_url
+    except Exception as exc:
+        if suppress_errors:
+            logger.error("Failed to create avatar signed URL: %s", exc, exc_info=True)
+            return None
+        raise
 
 
 @router.get("/api/users/me")
@@ -165,34 +201,21 @@ async def get_current_user_profile(
     likes = await db.get_user_likes(user["id"])
     log_timing(logger=logger, label="api.users.me.likes", start=likes_start)
     user_metadata = user.get("user_metadata") or {}
+    response_cities = user_metadata.get("cities") or []
 
-    avatar_path = profile.get("avatar_url") if profile else None
-    avatar_url = None
-    if avatar_path:
-        avatar_start = start_timer()
-        try:
-            avatar_url = await create_signed_storage_url(
-                settings.avatar_bucket_name,
-                avatar_path,
-                AVATAR_SIGNED_URL_TTL_SECONDS,
-            )
-            log_timing(logger=logger, label="api.users.me.avatar_signed_url", start=avatar_start)
-        except Exception as exc:
-            logger.error(
-                "Failed to create avatar signed URL: %s",
-                exc,
-                exc_info=True,
-            )
+    avatar_path = _extract_avatar_path(profile)
+    avatar_url = await _sign_avatar_url(
+        avatar_path,
+        log_label="api.users.me.avatar_signed_url",
+        suppress_errors=True,
+    )
+    profile_payload = _build_profile_response(profile, avatar_url, response_cities)
 
     log_timing_always(logger=logger, label="api.users.me.total", start=total_start)
     return {
         "id": user["id"],
         "email": user["email"],
-        "display_name": profile.get("display_name") if profile else None,
-        "avatar_url": avatar_url,
-        "avatar_path": avatar_path,
-        "cities": user_metadata.get("cities") or [],
-        "onboarding_prompted_at": profile.get("onboarding_prompted_at") if profile else None,
+        **profile_payload,
         "likes_count": len(likes),
         "likes": likes,
     }
@@ -224,13 +247,8 @@ async def update_user_profile(
             user_metadata = user.get("user_metadata") or {}
             response_cities = user_metadata.get("cities") or []
 
-        avatar_url = None
-        if profile.get("avatar_url"):
-            avatar_url = await create_signed_storage_url(
-                settings.avatar_bucket_name,
-                profile["avatar_url"],
-                AVATAR_SIGNED_URL_TTL_SECONDS,
-            )
+        avatar_path = _extract_avatar_path(profile)
+        avatar_url = await _sign_avatar_url(avatar_path)
 
         return _build_profile_response(profile, avatar_url, response_cities)
 

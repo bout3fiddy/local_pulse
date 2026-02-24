@@ -41,6 +41,15 @@ class StageResult:
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
+@dataclass(frozen=True)
+class PipelineStageConfig:
+    """Declarative stage wiring for pipeline execution."""
+
+    stage: PipelineStage
+    runner: Callable[[str], Awaitable[Any]]
+    metadata_extractor: Callable[[Any], dict[str, Any]] | None = None
+
+
 @dataclass
 class PipelineResult:
     """Result from the full pipeline execution."""
@@ -221,59 +230,65 @@ class EnrichmentService:
         @param poster_id: UUID of poster to process
         @return: PipelineResult with stage outcomes
         """
-        stages = self._build_pipeline_stages(poster_id)
+        stages = self._build_pipeline_stages()
         return await self._run_pipeline_stages(poster_id, stages)
 
-    def _build_pipeline_stages(
-        self, poster_id: str
-    ) -> list[
-        tuple[PipelineStage, Callable[[], Awaitable[Any]], Callable[[Any], dict[str, Any]] | None]
-    ]:
+    async def _run_vision_analysis_stage(self, poster_id: str) -> Any:
+        return await self._get_pre_enrichment_processor().process(poster_id)
+
+    async def _run_entity_enrichment_stage(self, poster_id: str) -> Any:
+        return await self._get_deep_enrichment_processor().process(poster_id)
+
+    async def _run_compilation_stage(self, poster_id: str) -> Any:
+        return await self._compile_with_tracking(poster_id)
+
+    @staticmethod
+    def _extract_entities_enriched_metadata(result: Any) -> dict[str, Any]:
+        return {"entities_enriched": getattr(result, "entities_enriched", 0)}
+
+    def _build_pipeline_stages(self) -> list[PipelineStageConfig]:
         return [
-            (
-                PipelineStage.VISION_ANALYSIS,
-                lambda: self._get_pre_enrichment_processor().process(poster_id),
-                None,
+            PipelineStageConfig(
+                stage=PipelineStage.VISION_ANALYSIS,
+                runner=self._run_vision_analysis_stage,
             ),
-            (
-                PipelineStage.ENTITY_ENRICHMENT,
-                lambda: self._get_deep_enrichment_processor().process(poster_id),
-                lambda r: {"entities_enriched": getattr(r, "entities_enriched", 0)},
+            PipelineStageConfig(
+                stage=PipelineStage.ENTITY_ENRICHMENT,
+                runner=self._run_entity_enrichment_stage,
+                metadata_extractor=self._extract_entities_enriched_metadata,
             ),
-            (
-                PipelineStage.COMPILATION,
-                lambda: self._compile_with_tracking(poster_id),
-                None,
+            PipelineStageConfig(
+                stage=PipelineStage.COMPILATION,
+                runner=self._run_compilation_stage,
             ),
         ]
 
     async def _run_pipeline_stages(
         self,
         poster_id: str,
-        stages: list[
-            tuple[
-                PipelineStage, Callable[[], Awaitable[Any]], Callable[[Any], dict[str, Any]] | None
-            ]
-        ],
+        stages: list[PipelineStageConfig],
     ) -> PipelineResult:
         result = PipelineResult(poster_id=poster_id, success=False)
 
-        for stage_num, (stage, get_coro, metadata_extractor) in enumerate(stages, 1):
+        for stage_num, stage_config in enumerate(stages, 1):
             stage_result = await self._execute_stage(
-                stage, poster_id, get_coro(), metadata_extractor
+                stage_config.stage,
+                poster_id,
+                stage_config.runner(poster_id),
+                stage_config.metadata_extractor,
             )
-            result.stage_results[stage] = stage_result
+            result.stage_results[stage_config.stage] = stage_result
 
             if not stage_result.success:
                 result.final_error = stage_result.error
                 return result
 
-            result.stages_completed.append(stage)
+            result.stages_completed.append(stage_config.stage)
             logger.info(
-                f"✅ Stage {stage_num} ({stage.value}) completed for {poster_id} "
+                f"✅ Stage {stage_num} ({stage_config.stage.value}) completed for {poster_id} "
                 f"({stage_result.processing_time:.2f}s)"
             )
-            if stage == PipelineStage.COMPILATION:
+            if stage_config.stage == PipelineStage.COMPILATION:
                 await self._flush_compile_costs(poster_id)
 
         result.success = True

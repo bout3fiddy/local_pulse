@@ -20,10 +20,13 @@ Example Usage:
 import pytest
 
 from apps.pipeline.compiler.search_blob_extractor import (
+    CityExtractor,
     MarkdownFieldExtractor,
+    ParticipantExtractor,
     RecurrenceDetector,
     SearchBlob,
     SearchBlobBuilder,
+    VenueExtractor,
     VenueInfo,
     extract_search_blob,
 )
@@ -323,6 +326,48 @@ Featuring Alice Johnson, Bob Smith and The Local Collective
         assert "Title" in full_text
         assert "Link" in full_text
         assert "Bold" in full_text
+
+
+# =============================================================================
+# Focused Component Extractor Tests
+# =============================================================================
+
+
+class TestFocusedComponentExtractors:
+    """Tests for focused venue/city/participant parser components."""
+
+    def test_venue_extractor_parses_linked_venue(self, sample_pulse_script: str) -> None:
+        """VenueExtractor should parse linked venue name and address."""
+        extractor = VenueExtractor()
+
+        venue = extractor.extract(sample_pulse_script)
+
+        assert venue.name == "TivoliVredenburg"
+        assert venue.address is not None
+        assert "3511 WC Utrecht" in venue.address
+
+    def test_city_extractor_parses_postal_city(self) -> None:
+        """CityExtractor should parse city from postal address segment."""
+        extractor = CityExtractor()
+
+        city = extractor.extract_city_from_address("Vredenburgkade 11, 3511 WC Utrecht")
+
+        assert city == "Utrecht"
+
+    def test_participant_extractor_merges_linked_and_plain_names(self) -> None:
+        """ParticipantExtractor should combine entity links and section plain names."""
+        extractor = ParticipantExtractor()
+        content = """# Community Workshop
+
+## Program
+Featuring [Alice Johnson](@speaker), Bob Smith and The Local Collective
+"""
+
+        participants = extractor.extract_participants(content)
+
+        assert "Alice Johnson" in participants
+        assert "Bob Smith" in participants
+        assert "The Local Collective" in participants
 
 
 # =============================================================================

@@ -8,6 +8,7 @@ the single source of truth for enrichment operations.
 from apps.pipeline.enrichment.context.context_document import (
     ContextDocumentBuilder,
     append_google_places_section,
+    append_soundcloud_section,
     append_spotify_section,
     build_context_document,
 )
@@ -551,6 +552,45 @@ class TestAppendSpotifySection:
         assert "Track 0" in result
         assert "Track 4" in result
         assert "Track 5" not in result  # Should be cut off
+
+
+class TestAppendSoundCloudSection:
+    """Tests for append_soundcloud_section function."""
+
+    def test_append_soundcloud_section_formats_correctly(self) -> None:
+        context_doc = "## EVENT SUMMARY\nTest event"
+        soundcloud_data = {
+            "url": "https://soundcloud.com/test-artist",
+            "embed": {"url": "https://w.soundcloud.com/player/?url=test-artist"},
+            "followers_count": 1200,
+            "track_count": 45,
+            "playlist_count": 3,
+            "public_favorites_count": 200,
+            "reposts_count": 50,
+            "city": "Amsterdam",
+            "country": "NL",
+            "description": "Artist profile text.",
+            "top_tracks": [
+                {"title": "Track A", "genre": "House"},
+                {"name": "Track B"},
+            ],
+        }
+
+        result = append_soundcloud_section(context_doc, "Test Artist", soundcloud_data)
+
+        assert "=== SOUNDCLOUD: Test Artist ===" in result
+        assert "Profile URL: https://soundcloud.com/test-artist" in result
+        assert "Embed URL: https://w.soundcloud.com/player/?url=test-artist" in result
+        assert "Followers: 1,200" in result
+        assert "Location: Amsterdam, NL" in result
+        assert "Top Tracks:" in result
+        assert "Track A (genre: House)" in result
+        assert "Track B" in result
+
+    def test_append_soundcloud_section_empty_data_returns_unchanged(self) -> None:
+        context_doc = "## EVENT SUMMARY\nTest event"
+        result = append_soundcloud_section(context_doc, "Artist", {})
+        assert result == context_doc
 
 
 class TestAppendGooglePlacesSection:

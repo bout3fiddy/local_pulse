@@ -7,9 +7,10 @@ dictionary of known cities, venues, event types, and genre tags.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 
-from apps.frontend.services.search_dictionary_service import SearchDictionary
+from apps.frontend.services.search_dictionary_service import SearchDictionary, SearchPhrase
 from apps.frontend.utils.search_text import normalize_search_text, tokenize_search_text
 
 
@@ -32,69 +33,17 @@ class SearchPlan:
     filters: SearchPlanFilters
 
 
-def _find_span(tokens: list[str], phrase_tokens: tuple[str, ...]) -> int | None:
-    if not phrase_tokens:
-        return None
-    plen = len(phrase_tokens)
-    if plen > len(tokens):
-        return None
-
-    for start in range(0, len(tokens) - plen + 1):
-        if tokens[start : start + plen] == list(phrase_tokens):
-            return start
-    return None
+@dataclass(frozen=True)
+class _PhraseMatch:
+    canonical: str
+    start: int
+    length: int
 
 
-def _remove_span(
-    raw_tokens: list[str],
-    norm_tokens: list[str],
-    *,
-    start: int,
-    length: int,
-) -> None:
-    for i in range(start, start + length):
-        raw_tokens[i] = ""
-        norm_tokens[i] = ""
-
-
-def _pop_first_phrase(
-    raw_tokens: list[str],
-    norm_tokens: list[str],
-    phrases,
-) -> str | None:
-    for phrase in phrases:
-        start = _find_span(norm_tokens, phrase.tokens)
-        if start is None:
-            continue
-        _remove_span(raw_tokens, norm_tokens, start=start, length=len(phrase.tokens))
-        return phrase.canonical
-    return None
-
-
-def _pop_all_phrases(
-    raw_tokens: list[str],
-    norm_tokens: list[str],
-    phrases,
-    *,
-    max_matches: int,
-) -> tuple[str, ...]:
-    found: list[str] = []
-    if max_matches <= 0:
-        return ()
-
-    for phrase in phrases:
-        if len(found) >= max_matches:
-            break
-        start = _find_span(norm_tokens, phrase.tokens)
-        if start is None:
-            continue
-        _remove_span(raw_tokens, norm_tokens, start=start, length=len(phrase.tokens))
-        found.append(phrase.canonical)
-
-    # Dedupe while preserving order.
+def _dedupe_preserve_order(values: Iterable[str]) -> tuple[str, ...]:
     deduped: list[str] = []
     seen: set[str] = set()
-    for value in found:
+    for value in values:
         if value in seen:
             continue
         seen.add(value)
@@ -102,33 +51,97 @@ def _pop_all_phrases(
     return tuple(deduped)
 
 
+class _PhraseExtractionEngine:
+    def __init__(self, raw_tokens: list[str], normalized_tokens: list[str]) -> None:
+        self._raw_tokens = raw_tokens
+        self._normalized_tokens = normalized_tokens
+
+    @classmethod
+    def from_query(cls, query: str) -> _PhraseExtractionEngine:
+        raw_tokens = tokenize_search_text(query)
+        normalized_tokens = [normalize_search_text(token) for token in raw_tokens]
+
+        aligned_raw: list[str] = []
+        aligned_normalized: list[str] = []
+        for raw, normalized in zip(raw_tokens, normalized_tokens, strict=True):
+            if not raw or not normalized:
+                continue
+            aligned_raw.append(raw)
+            aligned_normalized.append(normalized)
+
+        return cls(raw_tokens=aligned_raw, normalized_tokens=aligned_normalized)
+
+    def pop_first(self, phrases: Iterable[SearchPhrase]) -> str | None:
+        match = self._find_first_match(phrases)
+        if match is None:
+            return None
+        self._remove_match(match)
+        return match.canonical
+
+    def pop_all(self, phrases: Iterable[SearchPhrase], *, max_matches: int) -> tuple[str, ...]:
+        if max_matches <= 0:
+            return ()
+
+        found: list[str] = []
+        for phrase in phrases:
+            if len(found) >= max_matches:
+                break
+            match = self._find_phrase_match(phrase)
+            if match is None:
+                continue
+            self._remove_match(match)
+            found.append(match.canonical)
+
+        return _dedupe_preserve_order(found)
+
+    def residual_query(self) -> str:
+        return " ".join(token for token in self._raw_tokens if token)
+
+    def residual_query_normalized(self) -> str:
+        return " ".join(token for token in self._normalized_tokens if token)
+
+    def _find_first_match(self, phrases: Iterable[SearchPhrase]) -> _PhraseMatch | None:
+        for phrase in phrases:
+            match = self._find_phrase_match(phrase)
+            if match is not None:
+                return match
+        return None
+
+    def _find_phrase_match(self, phrase: SearchPhrase) -> _PhraseMatch | None:
+        phrase_tokens = phrase.tokens
+        if not phrase_tokens:
+            return None
+
+        phrase_length = len(phrase_tokens)
+        if phrase_length > len(self._normalized_tokens):
+            return None
+
+        for start in range(0, len(self._normalized_tokens) - phrase_length + 1):
+            if self._normalized_tokens[start : start + phrase_length] == list(phrase_tokens):
+                return _PhraseMatch(
+                    canonical=phrase.canonical,
+                    start=start,
+                    length=phrase_length,
+                )
+        return None
+
+    def _remove_match(self, match: _PhraseMatch) -> None:
+        for index in range(match.start, match.start + match.length):
+            self._raw_tokens[index] = ""
+            self._normalized_tokens[index] = ""
+
+
 def extract_search_plan(query: str, dictionary: SearchDictionary) -> SearchPlan:
     raw_query = query.strip()
+    extraction_engine = _PhraseExtractionEngine.from_query(raw_query)
 
-    # Tokenize "raw" first so residual retains diacritics and user casing, while matching uses
-    # normalized tokens.
-    raw_tokens = tokenize_search_text(raw_query)
-    norm_tokens = [normalize_search_text(token) for token in raw_tokens]
+    venue = extraction_engine.pop_first(dictionary.venues)
+    city = extraction_engine.pop_first(dictionary.cities)
+    event_type = extraction_engine.pop_first(dictionary.event_types)
+    genre_tags = extraction_engine.pop_all(dictionary.genres, max_matches=3)
 
-    # Remove empties (rare, but avoid skewing spans).
-    aligned_raw: list[str] = []
-    aligned_norm: list[str] = []
-    for raw, norm in zip(raw_tokens, norm_tokens, strict=True):
-        if not raw or not norm:
-            continue
-        aligned_raw.append(raw)
-        aligned_norm.append(norm)
-
-    raw_tokens = aligned_raw
-    norm_tokens = aligned_norm
-
-    venue = _pop_first_phrase(raw_tokens, norm_tokens, dictionary.venues)
-    city = _pop_first_phrase(raw_tokens, norm_tokens, dictionary.cities)
-    event_type = _pop_first_phrase(raw_tokens, norm_tokens, dictionary.event_types)
-    genre_tags = _pop_all_phrases(raw_tokens, norm_tokens, dictionary.genres, max_matches=3)
-
-    residual_raw = " ".join(token for token in raw_tokens if token)
-    residual_norm = " ".join(token for token in norm_tokens if token)
+    residual_raw = extraction_engine.residual_query()
+    residual_norm = extraction_engine.residual_query_normalized()
 
     return SearchPlan(
         raw_query=raw_query,
