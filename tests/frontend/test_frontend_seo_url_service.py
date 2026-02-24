@@ -9,6 +9,7 @@ TEST_SUPABASE_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/te
 os.environ.setdefault("SUPABASE_DATABASE_URL", TEST_SUPABASE_DATABASE_URL)
 
 from apps.frontend.services.seo_url_service import (
+    build_event_path_from_detail,
     build_event_path_from_search_blob,
     get_city_slug_from_event_detail,
     normalize_city_slug_for_lookup,
@@ -18,22 +19,44 @@ from apps.frontend.services.seo_url_service import (
 def _build_event_detail(
     *,
     google_city: str | None = None,
+    google_address: str | None = None,
     venue_name: str | None = None,
     location: str | None = None,
 ) -> SimpleNamespace:
-    google_places = {"city": google_city} if google_city is not None else {}
+    google_places: dict[str, str] = {}
+    if google_city is not None:
+        google_places["city"] = google_city
+    if google_address is not None:
+        google_places["address"] = google_address
     venue = (
         SimpleNamespace(google_places=google_places, name=venue_name)
         if google_places or venue_name is not None
         else None
     )
-    event = SimpleNamespace(location=location)
-    return SimpleNamespace(venue=venue, event=event)
+    event = SimpleNamespace(title="Example Event", location=location)
+    poster = SimpleNamespace(poster_id="poster-1")
+    return SimpleNamespace(venue=venue, event=event, poster=poster)
 
 
 def test_get_city_slug_from_event_detail_prefers_google_places_city() -> None:
     event_detail = _build_event_detail(google_city="Utrecht", location="Venue, Netherlands")
     assert get_city_slug_from_event_detail(event_detail) == "utrecht"
+
+
+def test_get_city_slug_from_event_detail_uses_google_places_address_when_city_missing() -> None:
+    event_detail = _build_event_detail(
+        google_address="Lijnbaansgracht, Amsterdam, Netherlands",
+        location="Lijnbaansgracht, Amsterdam",
+    )
+    assert get_city_slug_from_event_detail(event_detail) == "amsterdam"
+
+
+def test_build_event_path_from_detail_uses_google_places_address_when_city_missing() -> None:
+    event_detail = _build_event_detail(
+        google_address="Lijnbaansgracht, Amsterdam, Netherlands",
+        location="Lijnbaansgracht, Amsterdam",
+    )
+    assert build_event_path_from_detail(event_detail) == "/events/amsterdam/e/example-event--poster-1/"
 
 
 def test_get_city_slug_from_event_detail_uses_penultimate_location_segment_for_addresses() -> None:

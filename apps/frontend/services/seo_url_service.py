@@ -9,6 +9,7 @@ from urllib.parse import urljoin
 from apps.frontend.config import get_settings
 from apps.frontend.models import EventDetail
 from apps.frontend.services.slug_service import create_slug
+from apps.shared.locale_data import is_country_name
 
 settings = get_settings()
 LOCATION_WITH_COUNTRY_PARTS = 3
@@ -55,8 +56,45 @@ def _city_slug_from_google_places(google_places: Mapping[str, Any] | None) -> st
         return None
     city = google_places.get("city")
     if not isinstance(city, str) or not city.strip():
-        return None
-    return _slugify_city_candidate(city.strip())
+        city = None
+    if city:
+        city_slug = _slugify_city_candidate(city.strip())
+        if city_slug:
+            return city_slug
+
+    for key in ("addressComponents", "address_components"):
+        components = google_places.get(key)
+        if not isinstance(components, list):
+            continue
+        for component in components:
+            if not isinstance(component, Mapping):
+                continue
+            types = component.get("types")
+            if not isinstance(types, list) or "locality" not in types:
+                continue
+            for field in ("longText", "longName", "long_name"):
+                value = component.get(field)
+                if isinstance(value, str) and value.strip():
+                    city_slug = _slugify_city_candidate(value.strip())
+                    if city_slug:
+                        return city_slug
+
+    for key in ("address", "formattedAddress"):
+        value = google_places.get(key)
+        if not isinstance(value, str) or not value.strip():
+            continue
+        parts = [part.strip() for part in value.split(",") if part.strip()]
+        if not parts:
+            continue
+        # Prefer rightmost non-empty segment before country text.
+        for part in reversed(parts):
+            if is_country_name(part):
+                continue
+            city_slug = _slugify_city_candidate(part)
+            if city_slug:
+                return city_slug
+
+    return None
 
 
 def _is_venue_location_segment(segment: str, venue_name: str | None) -> bool:
@@ -81,11 +119,9 @@ def get_city_slug_from_event_detail(event_detail: EventDetail) -> str | None:
     """Resolve city slug from venue metadata, with location fallback."""
     venue = event_detail.venue
     if venue and isinstance(venue.google_places, dict):
-        city = venue.google_places.get("city")
-        if isinstance(city, str) and city.strip():
-            city_slug = _slugify_city_candidate(city.strip())
-            if city_slug:
-                return city_slug
+        city_slug = _city_slug_from_google_places(venue.google_places)
+        if city_slug:
+            return city_slug
 
     location = event_detail.event.location
     if isinstance(location, str) and location.strip():
