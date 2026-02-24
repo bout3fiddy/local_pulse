@@ -292,12 +292,12 @@ async def _metric_costs(analytics: AnalyticsReader, params: CostsParams) -> dict
             }
         )
     latest_day = _resolve_latest_day(costs_daily)
+    target_day = latest_day.day
     breakdown: list[dict[str, Any]] = []
     openrouter_usage: list[dict[str, Any]] = []
     gcp_export_preview: list[dict[str, Any]] = []
     openrouter_calls: list[dict[str, Any]] = []
-    if latest_day.day is not None:
-        target_day = latest_day.day
+    if target_day is not None:
         preview_days = params.gcp_preview_days
         if preview_days and preview_days > 1:
             preview_end = target_day

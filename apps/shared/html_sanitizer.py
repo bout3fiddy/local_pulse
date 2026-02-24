@@ -144,7 +144,7 @@ def sanitize_pulse_script(content: str | None, log_context: str = "") -> str | N
 
     if not isinstance(content, str):
         logger.warning(f"Non-string content received for sanitization: {type(content)}")
-        raise SanitizationValidationError("sanitize_pulse_script expects string or None input")
+        return None
 
     if not content.strip():
         return content

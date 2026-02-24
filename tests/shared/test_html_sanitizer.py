@@ -159,6 +159,11 @@ class TestEdgeCases:
         """Test that None input returns None."""
         assert sanitize_pulse_script(None) is None
 
+    @pytest.mark.parametrize("payload", [123, ["x"], {"content": "x"}])
+    def test_non_string_input_returns_none(self, payload: object):
+        """Test that non-string inputs degrade safely to None."""
+        assert sanitize_pulse_script(payload) is None  # type: ignore[arg-type]
+
     def test_empty_string(self):
         """Test that empty string returns empty string."""
         assert sanitize_pulse_script("") == ""

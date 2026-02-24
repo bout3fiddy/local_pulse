@@ -74,6 +74,25 @@ async def test_costs_metric_builds_cost_per_dau() -> None:
 
 
 @pytest.mark.asyncio
+async def test_costs_metric_handles_empty_series_with_preview_window() -> None:
+    analytics = _AnalyticsStub()
+    analytics.fetch_costs_daily = AsyncMock(return_value=[])
+    analytics.fetch_costs_daily_by_vendor = AsyncMock(return_value=[])
+    analytics.fetch_daily_engagement = AsyncMock(return_value=[])
+
+    data = await run_metric(
+        "costs",
+        {"days": 7, "limit": 10, "openrouter_preview_days": 7, "gcp_preview_days": 7},
+        analytics,
+    )
+
+    analytics.fetch_costs_breakdown.assert_not_called()
+    analytics.fetch_openrouter_calls.assert_not_called()
+    assert data["latest_day"] is None
+    assert data["openrouter_calls"] == []
+
+
+@pytest.mark.asyncio
 async def test_acquisition_metric_returns_series() -> None:
     analytics = _AnalyticsStub()
 
