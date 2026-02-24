@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 from unittest.mock import AsyncMock
 
 import pytest
@@ -102,3 +103,22 @@ async def test_acquisition_metric_returns_series() -> None:
     analytics.fetch_ga_acquisition_channels.assert_awaited_once()
     analytics.fetch_ga_geo_device.assert_awaited_once()
     assert data["series"][0]["sessions"] == 100
+
+
+@pytest.mark.asyncio
+async def test_costs_metric_accepts_native_date_latest_day() -> None:
+    analytics = _AnalyticsStub()
+    target_day = dt.date(2026, 1, 18)
+    analytics.fetch_costs_daily = AsyncMock(return_value=[{"day": target_day, "cost_usd": 10}])
+    analytics.fetch_costs_daily_by_vendor = AsyncMock(
+        return_value=[{"day": target_day, "vendor": "openai", "cost_usd": 4}]
+    )
+    analytics.fetch_daily_engagement = AsyncMock(
+        return_value=[{"day": target_day, "active_users": 5}]
+    )
+
+    data = await run_metric("costs", {"days": 7, "limit": 10}, analytics)
+
+    assert data["latest_day"] == "2026-01-18"
+    assert data["latest_day_status"] == "available"
+    assert analytics.fetch_costs_breakdown.await_args.args[0] == target_day

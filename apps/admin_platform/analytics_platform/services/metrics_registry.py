@@ -86,7 +86,15 @@ class _LatestDayResolution:
     reason: str | None = None
 
 
-def _parse_iso_date(value: str | None) -> dt.date | None:
+def _parse_iso_date(value: str | dt.date | dt.datetime | None) -> dt.date | None:
+    if value is None:
+        return None
+    if isinstance(value, dt.datetime):
+        return value.date()
+    if isinstance(value, dt.date):
+        return value
+    if not isinstance(value, str):
+        return None
     if not value:
         return None
     try:
@@ -388,11 +396,11 @@ def _resolve_latest_day(series: list[dict[str, Any]]) -> _LatestDayResolution:
         )
 
     raw_day = series[-1].get("day")
-    if not isinstance(raw_day, str):
+    if not isinstance(raw_day, (str, dt.date, dt.datetime)):
         return _LatestDayResolution(
             day=None,
             status="latest_day_invalid",
-            reason="latest_day_not_string",
+            reason="latest_day_unsupported_type",
         )
 
     parsed_day = _parse_iso_date(raw_day)
