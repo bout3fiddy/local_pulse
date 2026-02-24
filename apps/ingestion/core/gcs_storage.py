@@ -20,7 +20,22 @@ from apps.ingestion.core.storage_utils import (
 if TYPE_CHECKING:
     from google.cloud.storage import Bucket, Client
 
+try:
+    from google.api_core import exceptions as gcs_exceptions
+except Exception:  # noqa: BLE001 - optional dependency for error classification
+    gcs_exceptions = None
+
 logger = logging.getLogger(__name__)
+
+
+def _matches_google_exception(exc: Exception, *names: str) -> bool:
+    if gcs_exceptions is None:
+        return False
+    for name in names:
+        exc_type = getattr(gcs_exceptions, name, None)
+        if isinstance(exc_type, type) and isinstance(exc, exc_type):
+            return True
+    return False
 
 
 class GCSStorageBackend:
@@ -64,11 +79,30 @@ class GCSStorageBackend:
     def _classify_delete_exception(self, exc: Exception) -> StorageDeleteOutcome:
         name = exc.__class__.__name__.lower()
         detail = str(exc)
-        if "notfound" in name:
+        if _matches_google_exception(exc, "NotFound") or "notfound" in name:
             return StorageDeleteOutcome(status=StorageDeleteStatus.MISSING)
-        if "forbidden" in name or "permission" in name:
+        if (
+            _matches_google_exception(
+                exc,
+                "Forbidden",
+                "PermissionDenied",
+                "Unauthorized",
+            )
+            or "forbidden" in name
+            or "permission" in name
+        ):
             return StorageDeleteOutcome(status=StorageDeleteStatus.PERMISSION_DENIED, detail=detail)
-        if "unavailable" in name or "timeout" in name:
+        if (
+            _matches_google_exception(
+                exc,
+                "ServiceUnavailable",
+                "DeadlineExceeded",
+                "GatewayTimeout",
+                "TooManyRequests",
+            )
+            or "unavailable" in name
+            or "timeout" in name
+        ):
             return StorageDeleteOutcome(status=StorageDeleteStatus.UNAVAILABLE, detail=detail)
         return StorageDeleteOutcome(status=StorageDeleteStatus.IO_ERROR, detail=detail)
 

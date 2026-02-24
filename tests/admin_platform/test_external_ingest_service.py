@@ -141,5 +141,11 @@ async def test_external_ingest_uses_finops_result_degraded_reason_when_present()
     result = await service.run_external_ingests(day)
 
     assert result.degraded is True
-    assert result.degraded_services == ["finops"]
+    assert result.degraded_services == ("finops",)
     assert result.degraded_reasons == {"finops": "partial_refresh_window"}
+
+    with pytest.raises(AttributeError):
+        result.degraded_services.append("ga4")
+
+    with pytest.raises(TypeError):
+        result.degraded_reasons["ga4"] = "down"

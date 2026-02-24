@@ -5,8 +5,10 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 import logging
+from collections.abc import Mapping
 from dataclasses import dataclass
 from dataclasses import field as dataclass_field
+from types import MappingProxyType
 
 import asyncpg
 
@@ -39,8 +41,10 @@ class ExternalIngestResult:
     ga_acquisition_rows: int
     ga_geo_rows: int
     degraded: bool = False
-    degraded_services: list[str] = dataclass_field(default_factory=list)
-    degraded_reasons: dict[str, str] = dataclass_field(default_factory=dict)
+    degraded_services: tuple[str, ...] = ()
+    degraded_reasons: Mapping[str, str] = dataclass_field(
+        default_factory=lambda: MappingProxyType({})
+    )
 
 
 class ExternalIngestService:
@@ -76,7 +80,7 @@ class ExternalIngestService:
             degraded_reasons["finops"] = finops_reason
         if ga_result[1]:
             degraded_reasons["ga4"] = ga_result[1]
-        degraded_services = sorted(degraded_reasons)
+        degraded_services = tuple(sorted(degraded_reasons))
 
         return ExternalIngestResult(
             day=finops_result[0].day if day is None else target_day,
@@ -89,7 +93,7 @@ class ExternalIngestService:
             ga_geo_rows=ga_result[0].geo_rows,
             degraded=bool(degraded_services),
             degraded_services=degraded_services,
-            degraded_reasons=degraded_reasons,
+            degraded_reasons=MappingProxyType(dict(degraded_reasons)),
         )
 
     async def _safe_sentry_ingest(self, day: dt.date) -> tuple[SentryIngestResult, str | None]:
