@@ -333,11 +333,17 @@ def _select_value_with_source(
     preferred_source: str,
     fallback_source: str,
 ) -> tuple[Any, str]:
-    if preferred is not None:
+    if _has_selected_value(preferred):
         return preferred, preferred_source
-    if fallback is not None:
+    if _has_selected_value(fallback):
         return fallback, fallback_source
     return None, "none"
+
+
+def _has_selected_value(value: Any) -> bool:
+    if value is None:
+        return False
+    return not (isinstance(value, str) and not value.strip())
 
 
 def _json_object_result(value: Any, *, field_name: str) -> _JsonParseResult:
