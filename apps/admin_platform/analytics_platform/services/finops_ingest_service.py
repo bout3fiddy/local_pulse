@@ -847,7 +847,7 @@ def _parse_openrouter_activity(
             continue
 
         day, model, requests, prompt_tokens, completion_tokens, reasoning_tokens, cost_usd = parsed
-        model_name = model or "unknown"
+        model_name = model
         total_tokens = prompt_tokens + completion_tokens + reasoning_tokens
         key = (day, model_name)
         if key not in aggregates:
