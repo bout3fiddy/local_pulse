@@ -189,6 +189,26 @@ async def test_get_event_by_slug_handles_collision_suffix(
 
 
 @pytest.mark.asyncio
+async def test_get_event_by_slug_accepts_city_mismatch_when_uuid_slug_matches(
+    db: Database, make_row: Callable[[str, str, str | None], dict[str, Any]]
+) -> None:
+    poster_id = "123e4567-e89b-12d3-a456-426614174000"
+    row = make_row(poster_id, "Cool Show", "Amsterdam")
+
+    event_queries = db._event_queries
+    event_queries.fetch_by_poster_prefix = AsyncMock(return_value=row)
+    event_queries.fetch_slug_candidates = AsyncMock(return_value=[])
+
+    detail = MagicMock()
+    db.get_event_detail = AsyncMock(return_value=detail)
+
+    result = await db.get_event_by_slug("lijnbaansgracht", f"cool-show--{poster_id}")
+
+    assert result == detail
+    event_queries.fetch_slug_candidates.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_get_event_by_slug_rejects_legacy_city_prefixed_uuid_slug_without_city(
     db: Database, make_row: Callable[[str, str, str | None], dict[str, Any]]
 ) -> None:

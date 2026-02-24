@@ -650,7 +650,9 @@ class Database:
             row = await self._event_queries.fetch_by_poster_prefix(  # type: ignore[union-attr]
                 poster_suffix
             )
-            if row and row_matches_slug(row, normalized_city_slug, base_event_slug):
+            # Poster-id slugs are globally unique; city segment differences are handled
+            # by canonical redirect at the route layer after detail resolution.
+            if row and row_matches_slug(row, "", base_event_slug):
                 return await self.get_event_detail(str(row["poster_id"]))
 
         title_hint = None
