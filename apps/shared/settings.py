@@ -420,8 +420,9 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("SENTRY_PROJECT_SLUG", "SENTRY_PROJECT"),
     )
     sentry_api_token: str | None = Field(
-        default_factory=lambda: get_secret("SENTRY_API_TOKEN") or DEFAULT_SENTRY_API_TOKEN,
+        DEFAULT_SENTRY_API_TOKEN,
         description="Sentry API token (Secret Manager).",
+        validation_alias=AliasChoices("SENTRY_API_TOKEN"),
     )
     analytics_sentry_top_issues_limit: int = Field(
         DEFAULT_ANALYTICS_SENTRY_TOP_ISSUES_LIMIT,
@@ -453,9 +454,9 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("GCP_BILLING_ACCOUNT_ID", "BILLING_ACCOUNT_ID"),
     )
     gcp_billing_access_token: str | None = Field(
-        default_factory=lambda: get_secret("GCP_BILLING_ACCESS_TOKEN")
-        or DEFAULT_GCP_BILLING_ACCESS_TOKEN,
+        DEFAULT_GCP_BILLING_ACCESS_TOKEN,
         description="Access token for BigQuery API (placeholder until configured).",
+        validation_alias=AliasChoices("GCP_BILLING_ACCESS_TOKEN"),
     )
     ga4_api_base_url: str = Field(
         DEFAULT_GA4_API_BASE_URL,
@@ -468,8 +469,9 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("GA4_PROPERTY_ID", "GA4_PROPERTY"),
     )
     ga4_access_token: str | None = Field(
-        default_factory=lambda: get_secret("GA4_ACCESS_TOKEN") or DEFAULT_GA4_ACCESS_TOKEN,
+        DEFAULT_GA4_ACCESS_TOKEN,
         description="GA4 Data API access token (placeholder until configured).",
+        validation_alias=AliasChoices("GA4_ACCESS_TOKEN"),
     )
 
     @computed_field
@@ -705,7 +707,7 @@ class Settings(BaseSettings):
         description="OpenRouter API key for LLM calls.",
     )
     openrouter_analytics_api_key: str | None = Field(
-        default_factory=lambda: get_secret("OPENROUTER_PROVISIONING_KEY"),
+        None,
         description=("OpenRouter provisioning key for activity API (OPENROUTER_PROVISIONING_KEY)."),
         validation_alias="OPENROUTER_PROVISIONING_KEY",
     )

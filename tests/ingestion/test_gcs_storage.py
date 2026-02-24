@@ -318,6 +318,45 @@ class TestGCSStorageBackendDeleteFile:
 
             assert result is True
 
+    def test_gcs_storage_delete_file_not_found_by_isinstance_when_class_name_changes(
+        self, mock_gcs_client: MagicMock, mock_blob: MagicMock, mock_storage_module: MagicMock
+    ) -> None:
+        """Test delete remains idempotent when NotFound subclass name does not include notfound."""
+        mock_bucket = mock_gcs_client.bucket.return_value
+        mock_bucket.blob.return_value = mock_blob
+
+        class FakeNotFound(Exception):
+            """Base NotFound exception for testing."""
+
+        class MissingBlobError(FakeNotFound):
+            """Subclass name intentionally does not include notfound."""
+
+        mock_blob.delete.side_effect = MissingBlobError("missing")
+
+        mock_exceptions = MagicMock()
+        mock_exceptions.NotFound = FakeNotFound
+        mock_api_core = MagicMock()
+        mock_api_core.exceptions = mock_exceptions
+
+        with patch.dict(
+            sys.modules,
+            {
+                "google.cloud.storage": mock_storage_module,
+                "google.api_core": mock_api_core,
+                "google.api_core.exceptions": mock_exceptions,
+            },
+        ):
+            if "apps.ingestion.core.gcs_storage" in sys.modules:
+                del sys.modules["apps.ingestion.core.gcs_storage"]
+
+            from apps.ingestion.core.gcs_storage import GCSStorageBackend
+
+            backend = GCSStorageBackend(bucket_name="test-bucket", client=mock_gcs_client)
+
+            result = backend.delete_file("gs://test-bucket/posters/2024/test-image.jpg")
+
+            assert result is True
+
     def test_gcs_storage_delete_file_error(
         self, mock_gcs_client: MagicMock, mock_blob: MagicMock, mock_storage_module: MagicMock
     ) -> None:

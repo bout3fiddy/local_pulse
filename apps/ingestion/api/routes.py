@@ -86,6 +86,74 @@ class ValidatedMedia:
     is_primary: bool
 
 
+@dataclass(frozen=True)
+class UploadMetadataInput:
+    user_provided_urls: Any
+    location_hint: Any
+    venue_place_id: Any
+    extra_context: Any
+    ticketing_url: Any
+    event_title: Any
+    event_datetime: Any
+    venue_name: Any
+    venue_city: Any
+
+
+class UploadMetadataParser:
+    """Typed parser for upload metadata form fields."""
+
+    def __init__(self, raw: UploadMetadataInput) -> None:
+        self._raw = raw
+
+    def parse(self) -> UploadRequest:
+        try:
+            return UploadRequest(
+                user_provided_urls=self._parse_urls(self._raw.user_provided_urls),
+                location_hint=self._optional_text(self._raw.location_hint),
+                venue_place_id=self._optional_text(self._raw.venue_place_id),
+                extra_context=self._optional_text(self._raw.extra_context),
+                ticketing_url=self._optional_text(self._raw.ticketing_url),
+                event_title=self._optional_text(self._raw.event_title),
+                event_datetime=self._optional_text(self._raw.event_datetime),
+                venue_name=self._optional_text(self._raw.venue_name),
+                venue_city=self._optional_text(self._raw.venue_city),
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    def _parse_urls(self, value: Any) -> list[Any] | None:
+        raw_urls = self._unwrap_form_default(value)
+        if isinstance(raw_urls, list):
+            return raw_urls
+        if not raw_urls:
+            return None
+        try:
+            parsed_urls = json.loads(str(raw_urls))
+        except json.JSONDecodeError as exc:
+            raise HTTPException(
+                status_code=400, detail=f"Invalid JSON in user_provided_urls: {exc}"
+            ) from exc
+        if not isinstance(parsed_urls, list):
+            raise HTTPException(status_code=400, detail="user_provided_urls must be a JSON array")
+        return parsed_urls
+
+    def _optional_text(self, value: Any) -> str | None:
+        normalized = self._unwrap_form_default(value)
+        if normalized is None:
+            return None
+        if isinstance(normalized, str):
+            return normalized
+        return str(normalized)
+
+    @staticmethod
+    def _unwrap_form_default(value: Any) -> Any:
+        if value is None:
+            return None
+        if value.__class__.__name__ == "Form" and hasattr(value, "default"):
+            return value.default
+        return value
+
+
 # =============================================================================
 # Helper Functions (SRP Extraction)
 # =============================================================================
@@ -243,51 +311,20 @@ def _parse_upload_metadata(
     @raises HTTPException: If JSON parsing or validation fails
     """
 
-    def _unwrap_form_default(value: Any) -> Any:
-        if value is None:
-            return None
-        if value.__class__.__name__ == "Form" and hasattr(value, "default"):
-            return value.default
-        return value
-
-    def _optional_text(value: Any) -> str | None:
-        normalized = _unwrap_form_default(value)
-        if normalized is None:
-            return None
-        if isinstance(normalized, str):
-            return normalized
-        return str(normalized)
-
-    urls_list = None
-    raw_urls = _unwrap_form_default(user_provided_urls)
-    if isinstance(raw_urls, list):
-        urls_list = raw_urls
-    elif raw_urls:
-        try:
-            urls_list = json.loads(str(raw_urls))
-            if not isinstance(urls_list, list):
-                raise HTTPException(
-                    status_code=400, detail="user_provided_urls must be a JSON array"
-                )
-        except json.JSONDecodeError as e:
-            raise HTTPException(
-                status_code=400, detail=f"Invalid JSON in user_provided_urls: {e}"
-            ) from e
-
-    try:
-        return UploadRequest(
-            user_provided_urls=urls_list,
-            location_hint=_optional_text(location_hint),
-            venue_place_id=_optional_text(venue_place_id),
-            extra_context=_optional_text(extra_context),
-            ticketing_url=_optional_text(ticketing_url),
-            event_title=_optional_text(event_title),
-            event_datetime=_optional_text(event_datetime),
-            venue_name=_optional_text(venue_name),
-            venue_city=_optional_text(venue_city),
+    parser = UploadMetadataParser(
+        UploadMetadataInput(
+            user_provided_urls=user_provided_urls,
+            location_hint=location_hint,
+            venue_place_id=venue_place_id,
+            extra_context=extra_context,
+            ticketing_url=ticketing_url,
+            event_title=event_title,
+            event_datetime=event_datetime,
+            venue_name=venue_name,
+            venue_city=venue_city,
         )
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
+    )
+    return parser.parse()
 
 
 def _parse_json_list(raw_value: str | None, *, field_name: str) -> list[Any] | None:

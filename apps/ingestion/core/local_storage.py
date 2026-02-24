@@ -10,6 +10,10 @@ import logging
 import shutil
 from pathlib import Path
 
+from apps.ingestion.core.storage_outcomes import (
+    StorageDeleteOutcome,
+    StorageDeleteStatus,
+)
 from apps.ingestion.core.storage_utils import validate_destination_key
 
 logger = logging.getLogger(__name__)
@@ -43,8 +47,8 @@ class LocalStorageBackend:
             else file_path
         )
 
-    def delete_file(self, file_path: str) -> bool:
-        """Delete a file from local storage if it exists."""
+    def delete_file_outcome(self, file_path: str) -> StorageDeleteOutcome:
+        """Delete a file from local storage and return a typed outcome."""
         try:
             path = Path(file_path)
             if not path.is_absolute():
@@ -56,11 +60,27 @@ class LocalStorageBackend:
                 raise ValueError("Invalid file path: path escapes base directory")
 
             if not path.exists():
-                return True
+                return StorageDeleteOutcome(status=StorageDeleteStatus.MISSING)
 
             path.unlink()
             logger.info(f"Deleted local file: {path}")
-            return True
+            return StorageDeleteOutcome(status=StorageDeleteStatus.DELETED)
+        except ValueError as e:
+            return StorageDeleteOutcome(status=StorageDeleteStatus.INVALID_PATH, detail=str(e))
+        except PermissionError as e:
+            return StorageDeleteOutcome(status=StorageDeleteStatus.PERMISSION_DENIED, detail=str(e))
+        except OSError as e:
+            return StorageDeleteOutcome(status=StorageDeleteStatus.IO_ERROR, detail=str(e))
         except Exception as e:
-            logger.error(f"Local storage removal failed: {e}")
-            return False
+            return StorageDeleteOutcome(status=StorageDeleteStatus.UNAVAILABLE, detail=str(e))
+
+    def delete_file(self, file_path: str) -> bool:
+        """Delete a file from local storage if it exists."""
+        outcome = self.delete_file_outcome(file_path)
+        if not outcome.ok:
+            logger.error(
+                "Local storage removal failed (status=%s): %s",
+                outcome.status.value,
+                outcome.detail,
+            )
+        return outcome.ok

@@ -6,7 +6,7 @@ import asyncio
 import datetime as dt
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -76,7 +76,25 @@ class MetricDefinition:
     handler: Callable[[AnalyticsReader, BaseModel], Awaitable[Any]]
 
 
-def _parse_iso_date(value: str | None) -> dt.date | None:
+LatestDayStatus = Literal["available", "latest_day_unavailable", "latest_day_invalid"]
+
+
+@dataclass(frozen=True)
+class _LatestDayResolution:
+    day: dt.date | None
+    status: LatestDayStatus
+    reason: str | None = None
+
+
+def _parse_iso_date(value: str | dt.date | dt.datetime | None) -> dt.date | None:
+    if value is None:
+        return None
+    if isinstance(value, dt.datetime):
+        return value.date()
+    if isinstance(value, dt.date):
+        return value
+    if not isinstance(value, str):
+        return None
     if not value:
         return None
     try:
@@ -219,13 +237,17 @@ async def _metric_reliability(
     end = utc_now().date()
     start = end - dt.timedelta(days=params.days)
     series = await analytics.fetch_sentry_project_stats(start, end)
-    target_day = _parse_iso_date(series[-1].get("day") if series else None) or date_days_ago(1)
-    top_issues = await analytics.fetch_sentry_top_issues(target_day, limit=params.limit)
+    latest_day = _resolve_latest_day(series)
+    top_issues: list[dict[str, Any]] = []
+    if latest_day.day is not None:
+        top_issues = await analytics.fetch_sentry_top_issues(latest_day.day, limit=params.limit)
     latest = series[-1] if series else {"error_events_count": 0, "transaction_events_count": 0}
     return {
         "series": series,
         "top_issues": top_issues,
-        "latest_day": target_day.isoformat(),
+        "latest_day": latest_day.day.isoformat() if latest_day.day else None,
+        "latest_day_status": latest_day.status,
+        "latest_day_reason": latest_day.reason,
         "latest_errors": latest.get("error_events_count", 0),
         "latest_transactions": latest.get("transaction_events_count", 0),
     }
@@ -277,44 +299,50 @@ async def _metric_costs(analytics: AnalyticsReader, params: CostsParams) -> dict
                 "other_cost_usd": other_cost,
             }
         )
-    target_day = _parse_iso_date(
-        costs_daily[-1].get("day") if costs_daily else None
-    ) or date_days_ago(1)
-    preview_days = params.gcp_preview_days
-    if preview_days and preview_days > 1:
-        preview_end = target_day
-        preview_start = preview_end - dt.timedelta(days=preview_days - 1)
-        gcp_export_preview_task = analytics.fetch_gcp_costs_preview_range(
-            preview_start, preview_end, limit=params.limit
+    latest_day = _resolve_latest_day(costs_daily)
+    target_day = latest_day.day
+    breakdown: list[dict[str, Any]] = []
+    openrouter_usage: list[dict[str, Any]] = []
+    gcp_export_preview: list[dict[str, Any]] = []
+    openrouter_calls: list[dict[str, Any]] = []
+    if target_day is not None:
+        preview_days = params.gcp_preview_days
+        if preview_days and preview_days > 1:
+            preview_end = target_day
+            preview_start = preview_end - dt.timedelta(days=preview_days - 1)
+            gcp_export_preview_task = analytics.fetch_gcp_costs_preview_range(
+                preview_start, preview_end, limit=params.limit
+            )
+        else:
+            gcp_export_preview_task = analytics.fetch_gcp_costs_preview(
+                target_day, limit=params.limit
+            )
+
+        if params.openrouter_preview_days and params.openrouter_preview_days > 1:
+            openrouter_start = target_day - dt.timedelta(days=params.openrouter_preview_days - 1)
+            openrouter_end = target_day
+            openrouter_usage_task = analytics.fetch_openrouter_usage_range(
+                openrouter_start, openrouter_end, limit=params.limit
+            )
+        else:
+            openrouter_usage_task = analytics.fetch_openrouter_usage(target_day, limit=params.limit)
+
+        breakdown, openrouter_usage, gcp_export_preview = await asyncio.gather(
+            analytics.fetch_costs_breakdown(target_day, limit=params.limit),
+            openrouter_usage_task,
+            gcp_export_preview_task,
         )
-    else:
-        gcp_export_preview_task = analytics.fetch_gcp_costs_preview(target_day, limit=params.limit)
+        openrouter_start = start
+        openrouter_end = end
+        if params.openrouter_preview_days and params.openrouter_preview_days > 0:
+            preview_end = target_day
+            preview_start = preview_end - dt.timedelta(days=params.openrouter_preview_days - 1)
+            openrouter_start = preview_start
+            openrouter_end = preview_end + dt.timedelta(days=1)
 
-    if params.openrouter_preview_days and params.openrouter_preview_days > 1:
-        openrouter_start = target_day - dt.timedelta(days=params.openrouter_preview_days - 1)
-        openrouter_end = target_day
-        openrouter_usage_task = analytics.fetch_openrouter_usage_range(
-            openrouter_start, openrouter_end, limit=params.limit
+        openrouter_calls = await analytics.fetch_openrouter_calls(
+            openrouter_start, openrouter_end, limit=min(params.limit * 4, 200)
         )
-    else:
-        openrouter_usage_task = analytics.fetch_openrouter_usage(target_day, limit=params.limit)
-
-    breakdown, openrouter_usage, gcp_export_preview = await asyncio.gather(
-        analytics.fetch_costs_breakdown(target_day, limit=params.limit),
-        openrouter_usage_task,
-        gcp_export_preview_task,
-    )
-    openrouter_start = start
-    openrouter_end = end
-    if params.openrouter_preview_days and params.openrouter_preview_days > 0:
-        preview_end = target_day
-        preview_start = preview_end - dt.timedelta(days=params.openrouter_preview_days - 1)
-        openrouter_start = preview_start
-        openrouter_end = preview_end + dt.timedelta(days=1)
-
-    openrouter_calls = await analytics.fetch_openrouter_calls(
-        openrouter_start, openrouter_end, limit=min(params.limit * 4, 200)
-    )
     return {
         "series": series,
         "series_by_type": series_by_type,
@@ -322,7 +350,9 @@ async def _metric_costs(analytics: AnalyticsReader, params: CostsParams) -> dict
         "openrouter_usage": openrouter_usage,
         "openrouter_calls": openrouter_calls,
         "gcp_export_preview": gcp_export_preview,
-        "latest_day": target_day.isoformat(),
+        "latest_day": latest_day.day.isoformat() if latest_day.day else None,
+        "latest_day_status": latest_day.status,
+        "latest_day_reason": latest_day.reason,
     }
 
 
@@ -339,17 +369,48 @@ async def _metric_acquisition(
     end = utc_now().date()
     start = end - dt.timedelta(days=params.days)
     series = await analytics.fetch_ga_acquisition_daily(start, end)
-    target_day = _parse_iso_date(series[-1].get("day") if series else None) or date_days_ago(1)
-    channels, geo_device = await asyncio.gather(
-        analytics.fetch_ga_acquisition_channels(target_day, limit=params.limit),
-        analytics.fetch_ga_geo_device(target_day, limit=params.limit),
-    )
+    latest_day = _resolve_latest_day(series)
+    channels: list[dict[str, Any]] = []
+    geo_device: list[dict[str, Any]] = []
+    if latest_day.day is not None:
+        channels, geo_device = await asyncio.gather(
+            analytics.fetch_ga_acquisition_channels(latest_day.day, limit=params.limit),
+            analytics.fetch_ga_geo_device(latest_day.day, limit=params.limit),
+        )
     return {
         "series": series,
         "top_channels": channels,
         "geo_device": geo_device,
-        "latest_day": target_day.isoformat(),
+        "latest_day": latest_day.day.isoformat() if latest_day.day else None,
+        "latest_day_status": latest_day.status,
+        "latest_day_reason": latest_day.reason,
     }
+
+
+def _resolve_latest_day(series: list[dict[str, Any]]) -> _LatestDayResolution:
+    if not series:
+        return _LatestDayResolution(
+            day=None,
+            status="latest_day_unavailable",
+            reason="series_empty",
+        )
+
+    raw_day = series[-1].get("day")
+    if not isinstance(raw_day, (str, dt.date, dt.datetime)):
+        return _LatestDayResolution(
+            day=None,
+            status="latest_day_invalid",
+            reason="latest_day_unsupported_type",
+        )
+
+    parsed_day = _parse_iso_date(raw_day)
+    if parsed_day is None:
+        return _LatestDayResolution(
+            day=None,
+            status="latest_day_invalid",
+            reason=f"latest_day_invalid_iso:{raw_day}",
+        )
+    return _LatestDayResolution(day=parsed_day, status="available")
 
 
 METRICS: dict[str, MetricDefinition] = {

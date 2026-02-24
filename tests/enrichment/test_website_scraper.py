@@ -26,6 +26,10 @@ from apps.pipeline.enrichment.scrapers.website_scraper import (
     _try_fallback_urls,
     scrape_and_synthesize_websites,
 )
+from apps.pipeline.enrichment.scrapers.website_scraper_fallback import (
+    _build_fallback_candidates,
+    _extract_domain_hint,
+)
 from apps.shared.constants import WEBSITE_SCRAPER_MAX_STRUCTURED_CHARS
 from apps.shared.url_validator import URLValidationError
 
@@ -229,6 +233,23 @@ class TestBuildStructuredExcerpt:
 
 class TestTryFallbackUrls:
     """Tests for URL shortener fallback functionality."""
+
+    def test_extract_domain_hint_uses_path_token_present_in_poster_text(self) -> None:
+        hint = _extract_domain_hint(
+            "https://qr.link/e/Vogelfrei",
+            "Lineup at VOGELFREI this weekend",
+        )
+        assert hint == "vogelfrei"
+
+    def test_build_fallback_candidates_uses_registry_order(self) -> None:
+        candidates = _build_fallback_candidates("vogelfrei")
+        assert [candidate.url for candidate in candidates] == [
+            "https://www.vogelfrei.com",
+            "https://www.vogelfrei.org",
+            "https://www.vogelfrei.net",
+            "https://www.vogelfrei.io",
+            "https://www.vogelfrei.co",
+        ]
 
     @pytest.mark.asyncio
     async def test_try_fallback_urls_no_domain_hint(self) -> None:

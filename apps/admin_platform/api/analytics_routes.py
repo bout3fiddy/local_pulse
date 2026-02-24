@@ -15,6 +15,7 @@ from apps.admin_platform.analytics_platform.services.database_monitor_service im
     DatabaseMonitorService,
 )
 from apps.admin_platform.analytics_platform.services.external_ingest_service import (
+    ExternalIngestResult,
     ExternalIngestService,
 )
 from apps.admin_platform.analytics_platform.services.metrics_registry import (
@@ -90,6 +91,23 @@ async def _run_metric_or_422(
         return await run_metric(metric_id, params, analytics)
     except ValidationError as exc:
         raise HTTPException(status_code=422, detail=exc.errors()) from exc
+
+
+def _serialize_external_ingest_result(result: ExternalIngestResult) -> dict[str, Any]:
+    """Serialize ExternalIngestResult without dataclasses.asdict deep-copy pitfalls."""
+    return {
+        "day": result.day.isoformat(),
+        "sentry_project_rows": result.sentry_project_rows,
+        "sentry_issue_rows": result.sentry_issue_rows,
+        "gcp_cost_rows": result.gcp_cost_rows,
+        "openrouter_usage_rows": result.openrouter_usage_rows,
+        "finance_cost_rows": result.finance_cost_rows,
+        "ga_acquisition_rows": result.ga_acquisition_rows,
+        "ga_geo_rows": result.ga_geo_rows,
+        "degraded": result.degraded,
+        "degraded_services": list(result.degraded_services),
+        "degraded_reasons": dict(result.degraded_reasons),
+    }
 
 
 @router.get("/api/analytics/overview", response_model=OverviewResponse)
@@ -368,16 +386,21 @@ async def trigger_external_ingest(
         result = await ingest_service.run_external_ingests(day)
     except Exception as exc:  # noqa: BLE001 - surface error to caller
         finished_at = utc_now()
-        return ExternalIngestResponse(
-            status="failed",
-            day=day.isoformat() if day else None,
-            started_at=started_at,
-            finished_at=finished_at,
-            error_message=str(exc),
-        )
+        raise HTTPException(
+            status_code=502,
+            detail={
+                "status": "failed",
+                "day": day.isoformat() if day else None,
+                "started_at": started_at.isoformat(),
+                "finished_at": finished_at.isoformat(),
+                "error_code": "external_ingest_failed",
+                "error_message": str(exc),
+                "retryable": True,
+                "retry_hint": "Retry the same request after upstream dependencies recover.",
+            },
+        ) from exc
     finished_at = utc_now()
-    result_payload = asdict(result)
-    result_payload.pop("day", None)
+    result_payload = _serialize_external_ingest_result(result)
     return ExternalIngestResponse(
         status="success",
         day=result.day.isoformat(),

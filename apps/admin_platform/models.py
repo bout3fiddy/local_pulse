@@ -309,6 +309,11 @@ class AnalyticsSyncResponse(BaseModel):
     requested_by: str | None = None
     error_message: str | None = None
     rollup_result: dict | None = None
+    parquet_result: dict | None = None
+    rollup_result_decode_status: str = "missing"
+    rollup_result_decode_error: str | None = None
+    parquet_result_decode_status: str = "missing"
+    parquet_result_decode_error: str | None = None
 
 
 class FunnelResponse(BaseModel):
@@ -349,6 +354,8 @@ class ReliabilityResponse(BaseModel):
     series: list[SentryProjectStatPoint]
     top_issues: list[SentryIssuePoint]
     latest_day: str | None = None
+    latest_day_status: str = "available"
+    latest_day_reason: str | None = None
     latest_errors: int = 0
     latest_transactions: int = 0
 
@@ -363,6 +370,8 @@ class CostsResponse(BaseModel):
     openrouter_calls: list[OpenRouterCallPoint] = Field(default_factory=list)
     gcp_export_preview: list[GcpCostPreviewPoint] = Field(default_factory=list)
     latest_day: str | None = None
+    latest_day_status: str = "available"
+    latest_day_reason: str | None = None
 
 
 class AcquisitionResponse(BaseModel):
@@ -372,6 +381,8 @@ class AcquisitionResponse(BaseModel):
     top_channels: list[AcquisitionChannelPoint]
     geo_device: list[AcquisitionGeoDevicePoint]
     latest_day: str | None = None
+    latest_day_status: str = "available"
+    latest_day_reason: str | None = None
 
 
 class DatabaseSizeInfo(BaseModel):
@@ -412,6 +423,11 @@ class StorageBucketStat(BaseModel):
     size_bytes: int = 0
 
 
+class DatabaseSectionStatus(BaseModel):
+    status: Literal["ok", "permission_denied", "failed"]
+    error_reason: str | None = None
+
+
 class DatabaseSummaryResponse(BaseModel):
     generated_at: dt.datetime
     database: DatabaseSizeInfo
@@ -420,6 +436,7 @@ class DatabaseSummaryResponse(BaseModel):
     largest_tables: list[DatabaseTableStat] = Field(default_factory=list)
     empty_tables: list[DatabaseTableStat] = Field(default_factory=list)
     storage_buckets: list[StorageBucketStat] = Field(default_factory=list)
+    section_status: dict[str, DatabaseSectionStatus] = Field(default_factory=dict)
 
 
 class ExternalIngestResponse(BaseModel):
@@ -546,6 +563,9 @@ class PosterContextDocument(BaseModel):
     vision_result_raw: dict[str, Any] | None = None
     extracted_events: list[dict[str, Any]] = Field(default_factory=list)
     extracted_entities: list[dict[str, Any]] = Field(default_factory=list)
+    field_sources: dict[str, str] = Field(default_factory=dict)
+    json_shape_status: dict[str, str] = Field(default_factory=dict)
+    json_shape_errors: dict[str, str] = Field(default_factory=dict)
 
 
 class PosterCompiledOutput(BaseModel):
@@ -562,6 +582,8 @@ class PosterCompiledOutput(BaseModel):
     extracted_text: str | None = None
     word_count: int | None = None
     ocr_confidence: float | None = None
+    json_shape_status: dict[str, str] = Field(default_factory=dict)
+    json_shape_errors: dict[str, str] = Field(default_factory=dict)
 
 
 class PosterDetailResponse(BaseModel):

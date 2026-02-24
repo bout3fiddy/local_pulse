@@ -7,6 +7,7 @@ Purpose:
 """
 
 import logging
+import os
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
@@ -19,6 +20,12 @@ if TYPE_CHECKING:
     from apps.ingestion.core.storage_protocols import StorageBackendProtocol
 
 logger = logging.getLogger(__name__)
+LOCAL_FALLBACK_ENV = "STORAGE_ALLOW_LOCAL_FALLBACK"
+LOCAL_FALLBACK_TRUTHY = {"1", "true", "yes", "on"}
+
+
+class StorageBackendSelectionError(RuntimeError):
+    """Raised when no configured storage backend is available."""
 
 
 class StorageBackendRegistry:
@@ -65,9 +72,21 @@ class StorageBackendRegistry:
             if condition():
                 backend = factory()
                 logger.info(f"Using storage backend: {name}")
+                if name == "local_default":
+                    logger.warning(
+                        "Using explicit local fallback backend via %s=true",
+                        LOCAL_FALLBACK_ENV,
+                    )
                 return backend
 
-        raise RuntimeError("No storage backend available")
+        raise StorageBackendSelectionError(
+            "No storage backend available. Configure SUPABASE_STORAGE_BUCKET or GCS_BUCKET_NAME, "
+            "or enable LOCAL_MODE / STORAGE_ALLOW_LOCAL_FALLBACK for local storage."
+        )
+
+
+def _is_explicit_local_fallback_enabled() -> bool:
+    return os.getenv(LOCAL_FALLBACK_ENV, "").strip().lower() in LOCAL_FALLBACK_TRUTHY
 
 
 def _create_default_registry() -> StorageBackendRegistry:
@@ -98,7 +117,7 @@ def _create_default_registry() -> StorageBackendRegistry:
     registry.register(
         "local_default",
         lambda: LocalStorageBackend(settings.poster_storage_dir),
-        lambda: True,
+        _is_explicit_local_fallback_enabled,
         priority=3,
     )
 
@@ -116,6 +135,6 @@ def get_storage_backend() -> "StorageBackendProtocol":
     1. LOCAL_MODE=true -> Local filesystem
     2. SUPABASE_STORAGE_BUCKET set -> Supabase Storage
     3. GCS_BUCKET_NAME set -> Google Cloud Storage
-    4. Default -> Local filesystem
+    4. STORAGE_ALLOW_LOCAL_FALLBACK=true -> Local filesystem
     """
     return _default_registry.get_backend()

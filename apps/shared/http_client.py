@@ -19,7 +19,7 @@ from apps.shared.auth import get_gcp_identity_token
 logger = logging.getLogger(__name__)
 
 
-def get_gcp_auth_headers(target_url: str) -> dict[str, str]:
+def get_gcp_auth_headers(target_url: str, *, require_auth: bool = True) -> dict[str, str]:
     """
     Get authentication headers for GCP service-to-service calls.
 
@@ -27,7 +27,10 @@ def get_gcp_auth_headers(target_url: str) -> dict[str, str]:
     @return: Headers dict with Authorization if token available, empty dict otherwise
     """
     headers: dict[str, str] = {}
-    token = get_gcp_identity_token(target_url)
+    token = get_gcp_identity_token(
+        target_url,
+        required_in_cloud_run=require_auth,
+    )
     if token:
         headers["Authorization"] = f"Bearer {token}"
     return headers
@@ -51,6 +54,8 @@ async def upload_file_with_auth(
     content_type: str = "application/octet-stream",
     target_url: str | None = None,
     params: dict[str, Any] | None = None,
+    *,
+    require_auth: bool = True,
 ) -> httpx.Response:
     """
     Upload a file to a URL with GCP authentication headers.
@@ -64,7 +69,7 @@ async def upload_file_with_auth(
     @return: httpx Response object
     """
     auth_url = target_url or url.rsplit("/", 1)[0]  # Use base URL for auth
-    headers = get_gcp_auth_headers(auth_url)
+    headers = get_gcp_auth_headers(auth_url, require_auth=require_auth)
     files = {"file": (filename, file_content, content_type)}
     return await client.post(url, files=files, headers=headers, params=params)
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+from dataclasses import dataclass
 
 import asyncpg
 
@@ -14,6 +15,107 @@ from apps.admin_platform.analytics_platform.utils.telemetry import (
 
 SESSION_GAP_MINUTES = 30
 SEARCH_VIEW_WINDOW_MINUTES = 10
+
+
+@dataclass(frozen=True)
+class ChurnWindowBounds:
+    day: dt.date
+    window_days: int
+    start_prev: dt.datetime
+    end_prev: dt.datetime
+    start_curr: dt.datetime
+    end_curr: dt.datetime
+
+
+CHURN_BREAKDOWN_DELETE_QUERY = """
+    DELETE FROM analytics_churn_breakdown_daily
+    WHERE day = $1 AND churn_window_days = $2
+"""
+
+CHURN_BREAKDOWN_INSERT_QUERY = """
+    INSERT INTO analytics_churn_breakdown_daily (
+        day,
+        churn_window_days,
+        last_event_name,
+        last_route,
+        count_users,
+        updated_at
+    )
+    WITH prev AS (
+        SELECT DISTINCT anon_id
+        FROM search_telemetry
+        WHERE created_at >= $3 AND created_at < $4
+          AND event_name = ANY($7)
+          AND anon_id IS NOT NULL
+    ),
+    curr AS (
+        SELECT DISTINCT anon_id
+        FROM search_telemetry
+        WHERE created_at >= $5 AND created_at < $6
+          AND event_name = ANY($7)
+          AND anon_id IS NOT NULL
+    ),
+    churned AS (
+        SELECT prev.anon_id
+        FROM prev
+        LEFT JOIN curr USING (anon_id)
+        WHERE curr.anon_id IS NULL
+    ),
+    last_event AS (
+        SELECT DISTINCT ON (t.anon_id)
+            t.anon_id,
+            t.event_name AS last_event_name,
+            COALESCE(t.route, '') AS last_route
+        FROM search_telemetry t
+        JOIN churned ch ON ch.anon_id = t.anon_id
+        WHERE t.created_at < $5
+        ORDER BY t.anon_id, t.created_at DESC
+    )
+    SELECT
+        $1::date AS day,
+        $2::int AS churn_window_days,
+        last_event_name,
+        last_route,
+        COUNT(*) AS count_users,
+        now() AS updated_at
+    FROM last_event
+    GROUP BY last_event_name, last_route
+"""
+
+
+def _build_churn_window_bounds(day: dt.date, window_days: int) -> ChurnWindowBounds:
+    start_prev = dt.datetime.combine(
+        day - dt.timedelta(days=window_days * 2),
+        dt.time.min,
+        tzinfo=dt.timezone.utc,
+    )
+    end_prev = dt.datetime.combine(
+        day - dt.timedelta(days=window_days),
+        dt.time.min,
+        tzinfo=dt.timezone.utc,
+    )
+    start_curr = end_prev
+    end_curr = dt.datetime.combine(day, dt.time.min, tzinfo=dt.timezone.utc)
+    return ChurnWindowBounds(
+        day=day,
+        window_days=window_days,
+        start_prev=start_prev,
+        end_prev=end_prev,
+        start_curr=start_curr,
+        end_curr=end_curr,
+    )
+
+
+def _build_churn_breakdown_insert_params(window: ChurnWindowBounds) -> tuple[object, ...]:
+    return (
+        window.day,
+        window.window_days,
+        window.start_prev,
+        window.end_prev,
+        window.start_curr,
+        window.end_curr,
+        list(USER_ACTIVITY_EVENTS),
+    )
 
 
 class TelemetryRollupRepository:
@@ -302,83 +404,12 @@ class TelemetryRollupRepository:
         return parse_rowcount(status)
 
     async def refresh_churn_breakdown(self, day: dt.date, window_days: int) -> int:
-        start_prev = dt.datetime.combine(
-            day - dt.timedelta(days=window_days * 2),
-            dt.time.min,
-            tzinfo=dt.timezone.utc,
-        )
-        end_prev = dt.datetime.combine(
-            day - dt.timedelta(days=window_days),
-            dt.time.min,
-            tzinfo=dt.timezone.utc,
-        )
-        start_curr = end_prev
-        end_curr = dt.datetime.combine(day, dt.time.min, tzinfo=dt.timezone.utc)
-
-        delete_query = """
-            DELETE FROM analytics_churn_breakdown_daily
-            WHERE day = $1 AND churn_window_days = $2
-        """
-        insert_query = """
-            INSERT INTO analytics_churn_breakdown_daily (
-                day,
-                churn_window_days,
-                last_event_name,
-                last_route,
-                count_users,
-                updated_at
-            )
-            WITH prev AS (
-                SELECT DISTINCT anon_id
-                FROM search_telemetry
-                WHERE created_at >= $3 AND created_at < $4
-                  AND event_name = ANY($7)
-                  AND anon_id IS NOT NULL
-            ),
-            curr AS (
-                SELECT DISTINCT anon_id
-                FROM search_telemetry
-                WHERE created_at >= $5 AND created_at < $6
-                  AND event_name = ANY($7)
-                  AND anon_id IS NOT NULL
-            ),
-            churned AS (
-                SELECT prev.anon_id
-                FROM prev
-                LEFT JOIN curr USING (anon_id)
-                WHERE curr.anon_id IS NULL
-            ),
-            last_event AS (
-                SELECT DISTINCT ON (t.anon_id)
-                    t.anon_id,
-                    t.event_name AS last_event_name,
-                    COALESCE(t.route, '') AS last_route
-                FROM search_telemetry t
-                JOIN churned ch ON ch.anon_id = t.anon_id
-                WHERE t.created_at < $5
-                ORDER BY t.anon_id, t.created_at DESC
-            )
-            SELECT
-                $1::date AS day,
-                $2::int AS churn_window_days,
-                last_event_name,
-                last_route,
-                COUNT(*) AS count_users,
-                now() AS updated_at
-            FROM last_event
-            GROUP BY last_event_name, last_route
-        """
+        window = _build_churn_window_bounds(day, window_days)
         async with self._pool.acquire() as conn, conn.transaction():
-            await conn.execute(delete_query, day, window_days)
+            await conn.execute(CHURN_BREAKDOWN_DELETE_QUERY, window.day, window.window_days)
             status = await conn.execute(
-                insert_query,
-                day,
-                window_days,
-                start_prev,
-                end_prev,
-                start_curr,
-                end_curr,
-                list(USER_ACTIVITY_EVENTS),
+                CHURN_BREAKDOWN_INSERT_QUERY,
+                *_build_churn_breakdown_insert_params(window),
             )
         return parse_rowcount(status)
 

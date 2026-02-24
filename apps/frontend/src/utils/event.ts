@@ -341,6 +341,7 @@ export {
   findEventBySlug,
   getPosterIdFromSlug,
   getUrlHash,
+  getUrlEventCitySlug,
   getUrlEventSlug,
   openEventHash,
   updateUrlHash,

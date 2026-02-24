@@ -16,6 +16,10 @@ logger = logging.getLogger(__name__)
 _AUTH_BYPASS_WARNING_EMITTED = False
 
 
+class IdentityTokenError(RuntimeError):
+    """Raised when Cloud Run identity token retrieval fails in required mode."""
+
+
 def _auth_bypass_active() -> bool:
     return settings.auth_bypass and not (settings.is_test_env and not settings.auth_bypass_in_tests)
 
@@ -64,7 +68,11 @@ def get_auth_bypass_email() -> str | None:
     return str(email).lower().strip()
 
 
-def get_gcp_identity_token(audience: str) -> str | None:
+def get_gcp_identity_token(
+    audience: str,
+    *,
+    required_in_cloud_run: bool = True,
+) -> str | None:
     """
     Get Google Cloud identity token for service-to-service authentication.
 
@@ -83,7 +91,10 @@ def get_gcp_identity_token(audience: str) -> str | None:
         token = id_token.fetch_id_token(request, audience)
         return token
     except Exception as e:
-        logger.debug(f"Could not get identity token (expected in local dev): {e}")
+        if required_in_cloud_run:
+            logger.error("Failed to fetch Cloud Run identity token: %s", e, exc_info=True)
+            raise IdentityTokenError("Failed to fetch Cloud Run identity token") from e
+        logger.warning("Could not get identity token in optional mode: %s", e)
         return None
 
 

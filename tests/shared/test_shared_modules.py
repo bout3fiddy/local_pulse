@@ -148,9 +148,28 @@ class TestGcpSecrets:
 
             clear_secret_cache()
             with patch("apps.shared.gcp_secrets._is_cloud_run", return_value=True):
-                result = get_secret(SECRET_NAME)
+                assert get_secret(SECRET_NAME) is None
 
-            assert result is None
+    def test_get_secret_raises_when_required_fetch_fails(self) -> None:
+        env = os.environ.copy()
+        env.pop("SECRET_NAME", None)
+        with patch.dict(os.environ, env, clear=True):
+            from apps.shared.gcp_secrets import (
+                SecretFetchError,
+                clear_secret_cache,
+                get_secret,
+            )
+
+            clear_secret_cache()
+            with (
+                patch("apps.shared.gcp_secrets._is_cloud_run", return_value=True),
+                patch(
+                    "apps.shared.gcp_secrets._get_secret_from_gcp",
+                    side_effect=SecretFetchError("boom"),
+                ),
+            ):
+                with pytest.raises(ValueError, match="Required secret"):
+                    get_secret("SECRET_NAME", required=True)
 
     def test_get_secret_uses_cached_value(self) -> None:
         from apps.shared import gcp_secrets

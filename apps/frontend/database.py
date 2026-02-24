@@ -639,7 +639,7 @@ class Database:
         self._ensure_repositories()
         return await self._poster_repo.delete_poster(poster_id)  # type: ignore[union-attr]
 
-    async def get_event_by_slug(self, city_slug: str, event_slug: str) -> EventDetail | None:
+    async def get_event_by_slug(self, city_slug: str | None, event_slug: str) -> EventDetail | None:
         """Get event detail by city and event slug."""
         self._ensure_repositories()
 
@@ -650,11 +650,9 @@ class Database:
             row = await self._event_queries.fetch_by_poster_prefix(  # type: ignore[union-attr]
                 poster_suffix
             )
-            if row and row_matches_slug(row, normalized_city_slug, base_event_slug):
-                return await self.get_event_detail(str(row["poster_id"]))
-            if row and not normalized_city_slug and "--" in event_slug:
-                # Backward compatibility: historical links included city in the slug body
-                # (for example `city-title--<poster_id>`). Canonicalize later at route level.
+            # Poster-id slugs are globally unique; city segment differences are handled
+            # by canonical redirect at the route layer after detail resolution.
+            if row and row_matches_slug(row, "", base_event_slug):
                 return await self.get_event_detail(str(row["poster_id"]))
 
         title_hint = None

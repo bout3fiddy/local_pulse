@@ -27,6 +27,28 @@ class Ga4IngestResult:
     geo_rows: int
 
 
+@dataclass(frozen=True)
+class GaNormalizedRow:
+    """Normalized GA4 row values aligned to parsed headers."""
+
+    dimension_values: list[str]
+    metric_values: list[str]
+
+    def as_record(
+        self, *, dimension_headers: list[str], metric_headers: list[str]
+    ) -> dict[str, str]:
+        record: dict[str, str] = {}
+        for index, name in enumerate(dimension_headers):
+            record[name] = self.dimension_values[index]
+        for index, name in enumerate(metric_headers):
+            record[name] = self.metric_values[index]
+        return record
+
+
+class Ga4PayloadSchemaError(RuntimeError):
+    """Raised when GA4 response payload shape does not match expected schema."""
+
+
 class Ga4IngestService:
     """Fetches GA4 data and stores daily rollups."""
 
@@ -81,20 +103,37 @@ class Ga4IngestService:
                 "averageSessionDuration",
             ],
         )
-        rows = _parse_ga_rows(response)
+        rows = _parse_ga_rows(
+            response,
+            expected_dimensions=["sessionSource", "sessionMedium", "sessionCampaignName"],
+            expected_metrics=[
+                "sessions",
+                "activeUsers",
+                "newUsers",
+                "engagedSessions",
+                "averageSessionDuration",
+            ],
+            report_name="acquisition",
+        )
         results: list[GaAcquisitionRow] = []
         for row in rows:
             results.append(
                 GaAcquisitionRow(
                     day=day,
-                    source=str(row.get("sessionSource") or "(direct)"),
-                    medium=str(row.get("sessionMedium") or "(none)"),
-                    campaign=str(row.get("sessionCampaignName") or "(not set)"),
-                    sessions=_parse_int(row.get("sessions")),
-                    active_users=_parse_int(row.get("activeUsers")),
-                    new_users=_parse_int(row.get("newUsers")),
-                    engaged_sessions=_parse_int(row.get("engagedSessions")),
-                    avg_session_duration=_parse_float(row.get("averageSessionDuration")),
+                    source=str(row["sessionSource"]),
+                    medium=str(row["sessionMedium"]),
+                    campaign=str(row["sessionCampaignName"]),
+                    sessions=_parse_int(row["sessions"], field_name="sessions"),
+                    active_users=_parse_int(row["activeUsers"], field_name="activeUsers"),
+                    new_users=_parse_int(row["newUsers"], field_name="newUsers"),
+                    engaged_sessions=_parse_int(
+                        row["engagedSessions"],
+                        field_name="engagedSessions",
+                    ),
+                    avg_session_duration=_parse_float(
+                        row["averageSessionDuration"],
+                        field_name="averageSessionDuration",
+                    ),
                 )
             )
         return results
@@ -108,17 +147,22 @@ class Ga4IngestService:
             dimensions=["country", "region", "deviceCategory"],
             metrics=["sessions", "activeUsers"],
         )
-        rows = _parse_ga_rows(response)
+        rows = _parse_ga_rows(
+            response,
+            expected_dimensions=["country", "region", "deviceCategory"],
+            expected_metrics=["sessions", "activeUsers"],
+            report_name="geo_device",
+        )
         results: list[GaGeoDeviceRow] = []
         for row in rows:
             results.append(
                 GaGeoDeviceRow(
                     day=day,
-                    country=str(row.get("country") or "Unknown"),
-                    region=str(row.get("region") or "Unknown"),
-                    device_category=str(row.get("deviceCategory") or "unknown"),
-                    sessions=_parse_int(row.get("sessions")),
-                    active_users=_parse_int(row.get("activeUsers")),
+                    country=str(row["country"]),
+                    region=str(row["region"]),
+                    device_category=str(row["deviceCategory"]),
+                    sessions=_parse_int(row["sessions"], field_name="sessions"),
+                    active_users=_parse_int(row["activeUsers"], field_name="activeUsers"),
                 )
             )
         return results
@@ -147,43 +191,99 @@ def _is_placeholder(value: str | None) -> bool:
     return "placeholder" in value.lower()
 
 
-def _parse_ga_rows(payload: dict[str, Any]) -> list[dict[str, str]]:
-    dimension_headers = payload.get("dimensionHeaders", [])
-    metric_headers = payload.get("metricHeaders", [])
-    rows = payload.get("rows", [])
+def _parse_ga_rows(
+    payload: dict[str, Any],
+    *,
+    expected_dimensions: list[str],
+    expected_metrics: list[str],
+    report_name: str,
+) -> list[dict[str, str]]:
+    rows = payload.get("rows")
+    if rows is None:
+        return []
+    if not isinstance(rows, list):
+        raise Ga4PayloadSchemaError(f"GA4 {report_name} rows must be a list.")
+    if not rows:
+        return []
+
+    dimension_headers = _parse_ga_headers(payload.get("dimensionHeaders"), "dimension", report_name)
+    metric_headers = _parse_ga_headers(payload.get("metricHeaders"), "metric", report_name)
+    _validate_expected_headers(
+        headers=dimension_headers,
+        expected=expected_dimensions,
+        header_type="dimension",
+        report_name=report_name,
+    )
+    _validate_expected_headers(
+        headers=metric_headers,
+        expected=expected_metrics,
+        header_type="metric",
+        report_name=report_name,
+    )
+
     results: list[dict[str, str]] = []
-    for row in rows:
-        record: dict[str, str] = {}
-        dim_values = row.get("dimensionValues", [])
-        for idx, header in enumerate(dimension_headers):
-            name = header.get("name")
-            if not name:
-                continue
-            value = dim_values[idx].get("value") if idx < len(dim_values) else ""
-            record[name] = value
-        metric_values = row.get("metricValues", [])
-        for idx, header in enumerate(metric_headers):
-            name = header.get("name")
-            if not name:
-                continue
-            value = metric_values[idx].get("value") if idx < len(metric_values) else "0"
-            record[name] = value
-        results.append(record)
+    for row_index, row in enumerate(rows):
+        normalized_row = _normalize_ga_row(
+            row,
+            row_index=row_index,
+            report_name=report_name,
+            dimension_count=len(dimension_headers),
+            metric_count=len(metric_headers),
+        )
+        results.append(
+            normalized_row.as_record(
+                dimension_headers=dimension_headers,
+                metric_headers=metric_headers,
+            )
+        )
     return results
 
 
-def _parse_int(value: Any) -> int:
-    try:
-        return int(float(value or 0))
-    except (TypeError, ValueError):
+def _normalize_ga_row(
+    row: Any,
+    *,
+    row_index: int,
+    report_name: str,
+    dimension_count: int,
+    metric_count: int,
+) -> GaNormalizedRow:
+    if not isinstance(row, dict):
+        raise Ga4PayloadSchemaError(
+            f"GA4 {report_name} row {row_index} has invalid row type: {type(row).__name__}."
+        )
+    dimension_values = _parse_ga_values(
+        row.get("dimensionValues"),
+        expected_count=dimension_count,
+        header_type="dimension",
+        report_name=report_name,
+        row_index=row_index,
+    )
+    metric_values = _parse_ga_values(
+        row.get("metricValues"),
+        expected_count=metric_count,
+        header_type="metric",
+        report_name=report_name,
+        row_index=row_index,
+    )
+    return GaNormalizedRow(dimension_values=dimension_values, metric_values=metric_values)
+
+
+def _parse_int(value: Any, *, field_name: str) -> int:
+    if value is None or value == "":
         return 0
-
-
-def _parse_float(value: Any) -> float:
     try:
-        return float(value or 0)
+        return int(float(value))
     except (TypeError, ValueError):
+        raise Ga4PayloadSchemaError(f"Invalid numeric value for {field_name}: {value!r}") from None
+
+
+def _parse_float(value: Any, *, field_name: str) -> float:
+    if value is None or value == "":
         return 0.0
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        raise Ga4PayloadSchemaError(f"Invalid numeric value for {field_name}: {value!r}") from None
 
 
 async def _run_report(
@@ -214,3 +314,74 @@ def _quota_project() -> str | None:
     if _is_placeholder(project_id):
         return None
     return project_id
+
+
+def _parse_ga_headers(headers: Any, header_type: str, report_name: str) -> list[str]:
+    if not isinstance(headers, list):
+        raise Ga4PayloadSchemaError(f"GA4 {report_name} {header_type} headers must be a list.")
+    parsed_headers: list[str] = []
+    for index, header in enumerate(headers):
+        if not isinstance(header, dict):
+            raise Ga4PayloadSchemaError(
+                f"GA4 {report_name} {header_type} header {index} must be an object."
+            )
+        name = header.get("name")
+        if not isinstance(name, str) or not name:
+            raise Ga4PayloadSchemaError(
+                f"GA4 {report_name} {header_type} header {index} is missing a valid name."
+            )
+        parsed_headers.append(name)
+    return parsed_headers
+
+
+def _validate_expected_headers(
+    *,
+    headers: list[str],
+    expected: list[str],
+    header_type: str,
+    report_name: str,
+) -> None:
+    missing = [name for name in expected if name not in headers]
+    if missing:
+        raise Ga4PayloadSchemaError(
+            f"GA4 {report_name} missing required {header_type} headers: {', '.join(missing)}"
+        )
+    if headers[: len(expected)] != expected:
+        raise Ga4PayloadSchemaError(
+            f"GA4 {report_name} {header_type} header order mismatch: "
+            f"expected {expected}, got {headers[: len(expected)]}"
+        )
+
+
+def _parse_ga_values(
+    values: Any,
+    *,
+    expected_count: int,
+    header_type: str,
+    report_name: str,
+    row_index: int,
+) -> list[str]:
+    if not isinstance(values, list):
+        raise Ga4PayloadSchemaError(
+            f"GA4 {report_name} row {row_index} {header_type} values must be a list."
+        )
+    if len(values) < expected_count:
+        raise Ga4PayloadSchemaError(
+            f"GA4 {report_name} row {row_index} has {len(values)} {header_type} values,"
+            f" expected {expected_count}."
+        )
+
+    parsed: list[str] = []
+    for index in range(expected_count):
+        value_entry = values[index]
+        if not isinstance(value_entry, dict):
+            raise Ga4PayloadSchemaError(
+                f"GA4 {report_name} row {row_index} {header_type} value {index} must be an object."
+            )
+        value = value_entry.get("value")
+        if not isinstance(value, str):
+            raise Ga4PayloadSchemaError(
+                f"GA4 {report_name} row {row_index} {header_type} value {index} must be a string."
+            )
+        parsed.append(value)
+    return parsed

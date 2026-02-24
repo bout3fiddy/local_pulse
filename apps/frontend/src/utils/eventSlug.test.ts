@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { EventSummary } from '@/types/event';
 import {
   createEventPath,
+  getUrlEventCitySlug,
   getUrlEventSlug,
   getUrlHash,
   isAuthCallbackHash,
@@ -76,6 +77,12 @@ describe('eventSlug', () => {
     history.replaceState({}, '', '/events/e/%E0%A4%A/');
 
     expect(getUrlEventSlug()).toBe('');
+  });
+
+  it('extracts city slug from event path', () => {
+    history.replaceState({}, '', '/events/amsterdam/e/test-event--poster-1/');
+
+    expect(getUrlEventCitySlug()).toBe('amsterdam');
   });
 
   it('normalizes postal-prefixed venue_city when building event paths', () => {

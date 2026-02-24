@@ -99,8 +99,9 @@ class ImageIngestor:
     ) -> str:
         """Ingest an image and extract text using multimodal OCR."""
         if not image_source or not image_source.strip():
-            print_warning("Empty image source provided")
-            return ""
+            message = "Image source must be a non-empty string"
+            print_warning(message)
+            raise ImageIngestionError(message)
 
         if display_progress:
             print_panel(f"🖼️  Processing Image: {image_source}", style="bold blue")

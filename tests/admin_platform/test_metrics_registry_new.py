@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 from unittest.mock import AsyncMock
 
 import pytest
@@ -74,6 +75,25 @@ async def test_costs_metric_builds_cost_per_dau() -> None:
 
 
 @pytest.mark.asyncio
+async def test_costs_metric_handles_empty_series_with_preview_window() -> None:
+    analytics = _AnalyticsStub()
+    analytics.fetch_costs_daily = AsyncMock(return_value=[])
+    analytics.fetch_costs_daily_by_vendor = AsyncMock(return_value=[])
+    analytics.fetch_daily_engagement = AsyncMock(return_value=[])
+
+    data = await run_metric(
+        "costs",
+        {"days": 7, "limit": 10, "openrouter_preview_days": 7, "gcp_preview_days": 7},
+        analytics,
+    )
+
+    analytics.fetch_costs_breakdown.assert_not_called()
+    analytics.fetch_openrouter_calls.assert_not_called()
+    assert data["latest_day"] is None
+    assert data["openrouter_calls"] == []
+
+
+@pytest.mark.asyncio
 async def test_acquisition_metric_returns_series() -> None:
     analytics = _AnalyticsStub()
 
@@ -83,3 +103,22 @@ async def test_acquisition_metric_returns_series() -> None:
     analytics.fetch_ga_acquisition_channels.assert_awaited_once()
     analytics.fetch_ga_geo_device.assert_awaited_once()
     assert data["series"][0]["sessions"] == 100
+
+
+@pytest.mark.asyncio
+async def test_costs_metric_accepts_native_date_latest_day() -> None:
+    analytics = _AnalyticsStub()
+    target_day = dt.date(2026, 1, 18)
+    analytics.fetch_costs_daily = AsyncMock(return_value=[{"day": target_day, "cost_usd": 10}])
+    analytics.fetch_costs_daily_by_vendor = AsyncMock(
+        return_value=[{"day": target_day, "vendor": "openai", "cost_usd": 4}]
+    )
+    analytics.fetch_daily_engagement = AsyncMock(
+        return_value=[{"day": target_day, "active_users": 5}]
+    )
+
+    data = await run_metric("costs", {"days": 7, "limit": 10}, analytics)
+
+    assert data["latest_day"] == "2026-01-18"
+    assert data["latest_day_status"] == "available"
+    assert analytics.fetch_costs_breakdown.await_args.args[0] == target_day

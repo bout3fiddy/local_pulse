@@ -5,7 +5,10 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 import logging
+from collections.abc import Mapping
 from dataclasses import dataclass
+from dataclasses import field as dataclass_field
+from types import MappingProxyType
 
 import asyncpg
 
@@ -37,6 +40,11 @@ class ExternalIngestResult:
     finance_cost_rows: int
     ga_acquisition_rows: int
     ga_geo_rows: int
+    degraded: bool = False
+    degraded_services: tuple[str, ...] = ()
+    degraded_reasons: Mapping[str, str] = dataclass_field(
+        default_factory=lambda: MappingProxyType({})
+    )
 
 
 class ExternalIngestService:
@@ -64,55 +72,86 @@ class ExternalIngestService:
             finops_task,
             self._safe_ga_ingest(target_day),
         )
+        degraded_reasons: dict[str, str] = {}
+        if sentry_result[1]:
+            degraded_reasons["sentry"] = sentry_result[1]
+        finops_reason = finops_result[1] or finops_result[0].degraded_reason
+        if finops_reason:
+            degraded_reasons["finops"] = finops_reason
+        if ga_result[1]:
+            degraded_reasons["ga4"] = ga_result[1]
+        degraded_services = tuple(sorted(degraded_reasons))
+
         return ExternalIngestResult(
-            day=finops_result.day if day is None else target_day,
-            sentry_project_rows=sentry_result.project_rows,
-            sentry_issue_rows=sentry_result.issue_rows,
-            gcp_cost_rows=finops_result.gcp_cost_rows,
-            openrouter_usage_rows=finops_result.openrouter_usage_rows,
-            finance_cost_rows=finops_result.finance_cost_rows,
-            ga_acquisition_rows=ga_result.acquisition_rows,
-            ga_geo_rows=ga_result.geo_rows,
+            day=finops_result[0].day if day is None else target_day,
+            sentry_project_rows=sentry_result[0].project_rows,
+            sentry_issue_rows=sentry_result[0].issue_rows,
+            gcp_cost_rows=finops_result[0].gcp_cost_rows,
+            openrouter_usage_rows=finops_result[0].openrouter_usage_rows,
+            finance_cost_rows=finops_result[0].finance_cost_rows,
+            ga_acquisition_rows=ga_result[0].acquisition_rows,
+            ga_geo_rows=ga_result[0].geo_rows,
+            degraded=bool(degraded_services),
+            degraded_services=degraded_services,
+            degraded_reasons=MappingProxyType(dict(degraded_reasons)),
         )
 
-    async def _safe_sentry_ingest(self, day: dt.date) -> SentryIngestResult:
+    async def _safe_sentry_ingest(self, day: dt.date) -> tuple[SentryIngestResult, str | None]:
         try:
-            return await self._sentry_service.run_daily_ingest(day)
+            return await self._sentry_service.run_daily_ingest(day), None
         except Exception as exc:  # noqa: BLE001 - isolate upstream failures
             _log_external_ingest_failure("sentry", exc)
-            return SentryIngestResult(day=day, project_rows=0, issue_rows=0)
-
-    async def _safe_finops_ingest(self, day: dt.date) -> FinOpsIngestResult:
-        try:
-            return await self._finops_service.run_daily_ingest(day)
-        except Exception as exc:  # noqa: BLE001 - isolate upstream failures
-            _log_external_ingest_failure("finops", exc)
-            return FinOpsIngestResult(
-                day=day,
-                gcp_cost_rows=0,
-                openrouter_usage_rows=0,
-                finance_cost_rows=0,
+            return (
+                SentryIngestResult(day=day, project_rows=0, issue_rows=0),
+                _format_failure_reason(exc),
             )
 
-    async def _safe_finops_backfill(self) -> FinOpsIngestResult:
+    async def _safe_finops_ingest(self, day: dt.date) -> tuple[FinOpsIngestResult, str | None]:
         try:
-            return await self._finops_service.run_smart_backfill()
+            return await self._finops_service.run_daily_ingest(day), None
+        except Exception as exc:  # noqa: BLE001 - isolate upstream failures
+            _log_external_ingest_failure("finops", exc)
+            return (
+                FinOpsIngestResult(
+                    day=day,
+                    gcp_cost_rows=0,
+                    openrouter_usage_rows=0,
+                    finance_cost_rows=0,
+                    mode="daily_ingest",
+                    degraded_reason=_format_failure_reason(exc),
+                ),
+                _format_failure_reason(exc),
+            )
+
+    async def _safe_finops_backfill(self) -> tuple[FinOpsIngestResult, str | None]:
+        try:
+            result = await self._finops_service.run_smart_backfill(allow_partial_refresh=True)
+            return result, result.degraded_reason
         except Exception as exc:  # noqa: BLE001 - isolate upstream failures
             _log_external_ingest_failure("finops", exc)
             fallback_day = date_days_ago(1)
-            return FinOpsIngestResult(
-                day=fallback_day,
-                gcp_cost_rows=0,
-                openrouter_usage_rows=0,
-                finance_cost_rows=0,
+            reason = _format_failure_reason(exc)
+            return (
+                FinOpsIngestResult(
+                    day=fallback_day,
+                    gcp_cost_rows=0,
+                    openrouter_usage_rows=0,
+                    finance_cost_rows=0,
+                    mode="partial_refresh",
+                    degraded_reason=reason,
+                ),
+                reason,
             )
 
-    async def _safe_ga_ingest(self, day: dt.date) -> Ga4IngestResult:
+    async def _safe_ga_ingest(self, day: dt.date) -> tuple[Ga4IngestResult, str | None]:
         try:
-            return await self._ga_service.run_daily_ingest(day)
+            return await self._ga_service.run_daily_ingest(day), None
         except Exception as exc:  # noqa: BLE001 - isolate upstream failures
             _log_external_ingest_failure("ga4", exc)
-            return Ga4IngestResult(day=day, acquisition_rows=0, geo_rows=0)
+            return (
+                Ga4IngestResult(day=day, acquisition_rows=0, geo_rows=0),
+                _format_failure_reason(exc),
+            )
 
 
 logger = logging.getLogger(__name__)
@@ -120,3 +159,7 @@ logger = logging.getLogger(__name__)
 
 def _log_external_ingest_failure(service: str, exc: Exception) -> None:
     logger.warning("External ingest failed for %s: %s", service, exc)
+
+
+def _format_failure_reason(exc: Exception) -> str:
+    return f"{exc.__class__.__name__}: {exc}"

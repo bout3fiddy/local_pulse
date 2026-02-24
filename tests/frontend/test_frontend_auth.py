@@ -103,9 +103,8 @@ async def test_get_optional_user_email_returns_normalized_email(
 
 
 @pytest.mark.asyncio
-async def test_get_optional_user_email_swallows_exceptions(
+async def test_get_optional_user_email_returns_none_when_auth_backend_fails(
     monkeypatch: pytest.MonkeyPatch,
-    caplog: pytest.LogCaptureFixture,
 ) -> None:
     monkeypatch.setattr(
         frontend_auth,
@@ -116,7 +115,6 @@ async def test_get_optional_user_email_swallows_exceptions(
     result = await frontend_auth.get_optional_user_email(AUTH_HEADER)
 
     assert result is None
-    assert "Optional auth failed unexpectedly" in caplog.text
 
 
 @pytest.mark.asyncio

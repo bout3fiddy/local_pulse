@@ -105,10 +105,12 @@ class TestCurrencyLookup:
             ("IN", "INR"),
             ("CN", "CNY"),
             ("KR", "KRW"),
-            ("UNKNOWN", "USD"),  # Default fallback
+            ("UNKNOWN", None),  # Unknown countries no longer silently default
         ],
     )
-    def test_get_currency_for_country(self, country_code: str, expected_currency: str) -> None:
+    def test_get_currency_for_country(
+        self, country_code: str, expected_currency: str | None
+    ) -> None:
         """Test that each country maps to correct default currency."""
         assert get_currency_for_country(country_code) == expected_currency
 
@@ -152,10 +154,10 @@ class TestTimezoneLookup:
             ("JP", "Asia/Tokyo"),
             ("AU", "Australia/Sydney"),
             ("BR", "America/Sao_Paulo"),
-            ("UNKNOWN", "UTC"),  # Default fallback
+            ("UNKNOWN", None),  # Unknown countries no longer silently default
         ],
     )
-    def test_get_timezone_for_country(self, country_code: str, expected_tz: str) -> None:
+    def test_get_timezone_for_country(self, country_code: str, expected_tz: str | None) -> None:
         """Test that each country maps to correct default timezone."""
         assert get_timezone_for_country(country_code) == expected_tz
 

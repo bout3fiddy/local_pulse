@@ -111,12 +111,56 @@ class ScrapeBatchResult:
     used_llm: bool
 
 
+@dataclass(frozen=True)
+class ScrapeFetchResult:
+    """Fetched page payload with source metadata for extraction."""
+
+    response: httpx.Response
+    source_url: str
+    used_fallback: bool
+
+
 async def _try_fallback_urls(url: str, poster_text: str) -> httpx.Response | None:
     return await _try_fallback_urls_with_fetch(
         url,
         poster_text,
         fetcher=async_safe_fetch,
     )
+
+
+async def _fetch_scrape_result(url: str, poster_text: str) -> ScrapeFetchResult | None:
+    try:
+        response = await async_safe_fetch(
+            url,
+            timeout=WEBSITE_SCRAPER_TIMEOUT_SECONDS,
+            max_redirects=WEBSITE_SCRAPER_MAX_REDIRECTS,
+        )
+        response.raise_for_status()
+        return ScrapeFetchResult(response=response, source_url=url, used_fallback=False)
+    except URLValidationError as exc:
+        logger.warning("   ⚠️  URL blocked by security policy: %s - %s", url, exc)
+        return None
+    except (httpx.ConnectError, httpx.TimeoutException) as exc:
+        logger.warning("   ⚠️  Failed to fetch %s: %s", url, exc)
+        fallback_response = await _try_fallback_urls(url, poster_text)
+        if fallback_response is None:
+            return None
+        return ScrapeFetchResult(
+            response=fallback_response,
+            source_url=str(fallback_response.url),
+            used_fallback=True,
+        )
+
+
+def _extract_meaningful_page(fetch_result: ScrapeFetchResult) -> StructuredPageContent | None:
+    structured_page = _extract_structured_page(
+        fetch_result.source_url,
+        fetch_result.response.content,
+    )
+    if not _has_meaningful_extraction(structured_page.extraction):
+        logger.warning("   ⚠️  No meaningful content extracted from %s", fetch_result.source_url)
+        return None
+    return structured_page
 
 
 async def scrape_and_synthesize_websites(
@@ -179,47 +223,23 @@ async def scrape_and_synthesize_websites(
         async with semaphore:
             try:
                 logger.info(f"   Scraping: {url}")
+                fetch_result = await _fetch_scrape_result(url, poster_text or "")
+                if fetch_result is None:
+                    return None
 
-                try:
-                    response = await async_safe_fetch(
-                        url,
-                        timeout=WEBSITE_SCRAPER_TIMEOUT_SECONDS,
-                        max_redirects=WEBSITE_SCRAPER_MAX_REDIRECTS,
-                    )
-                    response.raise_for_status()
-                    structured_page = _extract_structured_page(url, response.content)
+                structured_page = _extract_meaningful_page(fetch_result)
+                if structured_page is None:
+                    return None
 
-                    if not _has_meaningful_extraction(structured_page.extraction):
-                        logger.warning("   ⚠️  No meaningful content extracted from %s", url)
-                        return None
-
+                if fetch_result.used_fallback:
+                    logger.info("   ✅ Scraped %s chars via fallback", len(structured_page.excerpt))
+                else:
                     logger.info(
                         "   ✅ Scraped %s chars from %s",
                         len(structured_page.excerpt),
                         url,
                     )
-                    return structured_page
-
-                except URLValidationError as e:
-                    logger.warning(f"   ⚠️  URL blocked by security policy: {url} - {e}")
-                    return None
-
-                except (httpx.ConnectError, httpx.TimeoutException) as e:
-                    logger.warning(f"   ⚠️  Failed to fetch {url}: {e}")
-                    response = await _try_fallback_urls(url, poster_text or "")
-                    if response:
-                        structured_page = _extract_structured_page(
-                            str(response.url),
-                            response.content,
-                        )
-                        if _has_meaningful_extraction(structured_page.extraction):
-                            logger.info(
-                                "   ✅ Scraped %s chars via fallback",
-                                len(structured_page.excerpt),
-                            )
-                            return structured_page
-                    return None
-
+                return structured_page
             except Exception as e:
                 logger.warning(f"   ⚠️  Error scraping {url}: {e}")
                 return None

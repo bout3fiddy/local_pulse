@@ -1,12 +1,12 @@
 import { createEffect, createMemo, createResource, createSignal, onCleanup, onMount, untrack } from 'solid-js';
 import type { EventSummary } from '@/types/event';
 import type { ExpansionAnchor, ExpansionOpenOptions, ExpansionSource } from '@/types/expansion';
-import { fetchEventDetailCached } from '@/lib/cache/eventDetails';
+import { fetchEventDetailBySlug } from '@/lib/api/events';
 import { getAccessToken } from '@/stores/auth';
 import {
   createEventSlug,
   findEventBySlug,
-  getPosterIdFromSlug,
+  getUrlEventCitySlug,
   getUrlEventSlug,
   canonicalizeEventSlugFromQueryParam,
   openEventHash,
@@ -86,14 +86,19 @@ export function useEventExpansion(
       const currentHash = hash();
       if (!currentHash) return null;
       if (resolvedEvent()) return null;
-      const posterId = getPosterIdFromSlug(currentHash);
-      if (!posterId) return null;
-      return { posterId, hash: currentHash, token: getAccessToken() || undefined };
+      return {
+        citySlug: getUrlEventCitySlug(),
+        hash: currentHash,
+        token: getAccessToken() || undefined,
+      };
     },
     async (input) => {
       if (!input) return null;
       try {
-        const detail = await fetchEventDetailCached(input.posterId, input.token);
+        const detail = await fetchEventDetailBySlug(input.hash, {
+          citySlug: input.citySlug,
+          token: input.token,
+        });
         if (!detail) return null;
         return { summary: createEventSummaryFromDetail(detail), hash: input.hash };
       } catch {

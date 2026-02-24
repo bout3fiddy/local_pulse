@@ -82,7 +82,7 @@ async def test_get_current_user_profile_builds_signed_url(monkeypatch: pytest.Mo
 async def test_get_current_user_profile_handles_signed_url_failure(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    caplog.set_level("WARNING")
+    caplog.set_level("ERROR")
     profile = {"display_name": "Tester", "avatar_url": "avatars/user-1/pic.jpg"}
     monkeypatch.setattr(user_routes.db, "get_user_profile", AsyncMock(return_value=profile))
     monkeypatch.setattr(user_routes.db, "get_user_likes", AsyncMock(return_value=[]))

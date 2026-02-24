@@ -906,6 +906,9 @@ for _lang, keywords in RECURRENCE_KEYWORDS.items():
 # Public API Functions
 # =============================================================================
 
+DEFAULT_UNKNOWN_COUNTRY_CURRENCY = "USD"
+DEFAULT_UNKNOWN_COUNTRY_TIMEZONE = "UTC"
+
 
 def get_country_code(name_or_code: str) -> str | None:
     """
@@ -921,30 +924,60 @@ def get_country_code(name_or_code: str) -> str | None:
     return _COUNTRY_NAME_TO_CODE.get(name_or_code.strip().lower())
 
 
-def get_currency_for_country(country_code: str) -> str:
+def get_currency_for_country(country_code: str) -> str | None:
     """
     Get default currency for a country.
 
     @param country_code: ISO 3166-1 alpha-2 country code
-    @return: ISO 4217 currency code (defaults to USD if unknown)
+    @return: ISO 4217 currency code or None if country is unknown
     """
     country = COUNTRY_DATA.get(country_code.upper())
     if country:
         return country["currency"]
-    return "USD"
+    return None
 
 
-def get_timezone_for_country(country_code: str) -> str:
+def get_timezone_for_country(country_code: str) -> str | None:
     """
     Get default timezone for a country.
 
     @param country_code: ISO 3166-1 alpha-2 country code
-    @return: IANA timezone string (defaults to UTC if unknown)
+    @return: IANA timezone string or None if country is unknown
     """
     country = COUNTRY_DATA.get(country_code.upper())
     if country:
         return country["default_timezone"]
-    return "UTC"
+    return None
+
+
+def get_currency_for_country_or_default(
+    country_code: str,
+    *,
+    default_currency: str = DEFAULT_UNKNOWN_COUNTRY_CURRENCY,
+) -> str:
+    """
+    Get country currency with an explicit caller-provided fallback boundary.
+
+    @param country_code: ISO 3166-1 alpha-2 country code
+    @param default_currency: Currency to use when country is unknown
+    @return: ISO 4217 currency code
+    """
+    return get_currency_for_country(country_code) or default_currency
+
+
+def get_timezone_for_country_or_default(
+    country_code: str,
+    *,
+    default_timezone: str = DEFAULT_UNKNOWN_COUNTRY_TIMEZONE,
+) -> str:
+    """
+    Get country timezone with an explicit caller-provided fallback boundary.
+
+    @param country_code: ISO 3166-1 alpha-2 country code
+    @param default_timezone: Timezone to use when country is unknown
+    @return: IANA timezone string
+    """
+    return get_timezone_for_country(country_code) or default_timezone
 
 
 def get_currency_symbol(currency_code: str) -> str:
@@ -1081,10 +1114,14 @@ __all__ = [
     "MONTH_NAMES",
     "ALL_MONTH_NAMES",
     "RECURRENCE_KEYWORDS",
+    "DEFAULT_UNKNOWN_COUNTRY_CURRENCY",
+    "DEFAULT_UNKNOWN_COUNTRY_TIMEZONE",
     # Functions
     "get_country_code",
     "get_currency_for_country",
+    "get_currency_for_country_or_default",
     "get_timezone_for_country",
+    "get_timezone_for_country_or_default",
     "get_currency_symbol",
     "get_currency_from_symbol",
     "normalize_country_name",

@@ -30,11 +30,25 @@ class _FinOpsStub:
         )
 
 
+class _FinOpsDegradedStub:
+    async def run_daily_ingest(self, day: dt.date) -> FinOpsIngestResult:
+        return FinOpsIngestResult(
+            day=day,
+            gcp_cost_rows=4,
+            openrouter_usage_rows=5,
+            finance_cost_rows=6,
+            degraded_reason="partial_refresh_window",
+        )
+
+
 class _FinOpsBackfillStub:
     async def run_daily_ingest(self, day: dt.date) -> FinOpsIngestResult:
         raise AssertionError("run_daily_ingest should not be called for smart backfill")
 
-    async def run_smart_backfill(self) -> FinOpsIngestResult:
+    async def run_smart_backfill(
+        self, *, allow_partial_refresh: bool = True
+    ) -> FinOpsIngestResult:
+        assert allow_partial_refresh is True
         return FinOpsIngestResult(
             day=dt.date(2025, 12, 17),
             gcp_cost_rows=9,
@@ -112,3 +126,26 @@ async def test_external_ingest_smart_backfill_when_day_none() -> None:
     assert result.gcp_cost_rows == 9
     assert result.openrouter_usage_rows == 8
     assert result.finance_cost_rows == 7
+
+
+@pytest.mark.asyncio
+async def test_external_ingest_uses_finops_result_degraded_reason_when_present() -> None:
+    day = dt.date(2026, 1, 18)
+    service = ExternalIngestService(
+        MagicMock(),
+        sentry_service=_SentryStub(),
+        finops_service=_FinOpsDegradedStub(),
+        ga_service=_GaStub(),
+    )
+
+    result = await service.run_external_ingests(day)
+
+    assert result.degraded is True
+    assert result.degraded_services == ("finops",)
+    assert result.degraded_reasons == {"finops": "partial_refresh_window"}
+
+    with pytest.raises(AttributeError):
+        result.degraded_services.append("ga4")
+
+    with pytest.raises(TypeError):
+        result.degraded_reasons["ga4"] = "down"

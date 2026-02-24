@@ -31,7 +31,7 @@ async def test_upload_file_with_auth_uses_target_url_for_token() -> None:
             target_url="https://service.example",
         )
 
-        mock_headers.assert_called_once_with("https://service.example")
+        mock_headers.assert_called_once_with("https://service.example", require_auth=True)
         args, kwargs = client.post.call_args
         assert args[0] == "https://service.example/upload"
         assert kwargs["files"]["file"] == ("poster.png", b"payload", "image/png")
@@ -53,7 +53,7 @@ async def test_upload_file_with_auth_defaults_auth_url_to_base_path() -> None:
             content_type="image/jpeg",
         )
 
-        mock_headers.assert_called_once_with("https://service.example/v1")
+        mock_headers.assert_called_once_with("https://service.example/v1", require_auth=True)
         args, _ = client.post.call_args
         assert args[0] == "https://service.example/v1/upload"
 

@@ -3,6 +3,7 @@ import {
   fetchEvents,
   searchEvents,
   fetchEventDetail,
+  fetchEventDetailBySlug,
   fetchEventDetailsBatch,
   checkCanEdit,
   savePulseScript,
@@ -104,6 +105,32 @@ describe('events api', () => {
     await fetchEventDetail('poster-9');
 
     expect(apiMock.get).toHaveBeenCalledWith('/events/poster-9', { headers: undefined });
+    expect(optionalAuthHeadersFromTokenMock).toHaveBeenCalledWith(undefined);
+  });
+
+  it('fetches event detail by slug with city and token', async () => {
+    apiMock.get.mockResolvedValue({});
+
+    await fetchEventDetailBySlug('event-slug--poster-1', {
+      citySlug: 'amsterdam',
+      token: 'token-6',
+    });
+
+    expect(apiMock.get).toHaveBeenCalledWith(
+      '/events/by-slug/event-slug--poster-1?city_slug=amsterdam',
+      { headers: { Authorization: 'Bearer token-6' } }
+    );
+    expect(optionalAuthHeadersFromTokenMock).toHaveBeenCalledWith('token-6');
+  });
+
+  it('fetches event detail by slug without city', async () => {
+    apiMock.get.mockResolvedValue({});
+
+    await fetchEventDetailBySlug('event-slug--poster-2');
+
+    expect(apiMock.get).toHaveBeenCalledWith('/events/by-slug/event-slug--poster-2', {
+      headers: undefined,
+    });
     expect(optionalAuthHeadersFromTokenMock).toHaveBeenCalledWith(undefined);
   });
 });

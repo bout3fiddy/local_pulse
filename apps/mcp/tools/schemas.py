@@ -7,6 +7,7 @@ from urllib.parse import urlparse
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from apps.frontend.utils.time_window import resolve_timezone_name
 from apps.shared.constants import MAX_EXTRA_CONTEXT_LENGTH, MAX_LOCATION_HINT_LENGTH, MAX_URL_LENGTH
 from apps.shared.url_validator import URLValidationError, validate_url_safe
 
@@ -38,6 +39,8 @@ class SearchEventsArgs(BaseToolArgs):
     def _validate_timezone_requires_intent(cls, value: str | None, info: Any) -> str | None:
         if value and not info.data.get("time_intent"):
             raise ValueError("timezone requires time_intent")
+        if value:
+            resolve_timezone_name(value)
         return value
 
 

@@ -208,6 +208,10 @@ export function getUrlEventSlug(): string {
   return '';
 }
 
+export function getUrlEventCitySlug(): string | null {
+  return getPathCitySlug(window.location.pathname);
+}
+
 export function canonicalizeEventSlugFromQueryParam(): string | null {
   if (window.location.hash) return null;
   if (getPathSlug(window.location.pathname)) return null;

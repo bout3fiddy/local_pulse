@@ -319,10 +319,13 @@ async def delete_poster(
 
         file_path = poster.get("file_path")
 
-        # Best-effort delete of poster_media assets (multi-media uploads).
+        cleanup_errors: list[str] = []
+        media_rows: list[dict[str, Any]] = []
+
+        # Capture related media paths before DB delete so post-delete cleanup can be attempted.
         try:
             async with db.pool.acquire() as conn:
-                media_rows = await conn.fetch(
+                media_rows_result = await conn.fetch(
                     """
                     SELECT storage_path, preview_path
                     FROM poster_media
@@ -330,18 +333,22 @@ async def delete_poster(
                     """,
                     poster_id_str,
                 )
+            media_rows = [dict(row) for row in media_rows_result]
         except Exception:
-            media_rows = []
+            logger.warning(
+                "Poster media lookup failed before delete for poster_id=%s",
+                poster_id_str,
+                exc_info=True,
+            )
+            cleanup_errors.append("media_lookup_failed")
 
         deleted = await db.delete_poster(poster_id_str)
         if not deleted:
             raise HTTPException(status_code=404, detail="Poster not found")
 
-        # Best-effort storage cleanup after DB delete to avoid breaking DB references if the
-        # transaction fails. If storage cleanup fails, we still return success since the DB
-        # delete already committed.
+        cleanup_attempted = bool(file_path or media_rows)
         try:
-            if file_path or media_rows:
+            if cleanup_attempted:
                 from apps.ingestion.core.storage import get_storage_backend
 
                 storage_backend = get_storage_backend()
@@ -353,22 +360,49 @@ async def delete_poster(
                             "Failed to delete poster file from storage for poster_id=%s",
                             poster_id_str,
                         )
+                        cleanup_errors.append("poster_file_delete_failed")
 
                 for row in media_rows:
                     storage_path = row.get("storage_path")
                     preview_path = row.get("preview_path")
                     if storage_path:
-                        storage_backend.delete_file(storage_path)
+                        deleted_storage_path = storage_backend.delete_file(storage_path)
+                        if not deleted_storage_path:
+                            logger.warning(
+                                "Failed to delete poster media storage_path for poster_id=%s",
+                                poster_id_str,
+                            )
+                            cleanup_errors.append("poster_media_storage_delete_failed")
                     if preview_path:
-                        storage_backend.delete_file(preview_path)
+                        deleted_preview_path = storage_backend.delete_file(preview_path)
+                        if not deleted_preview_path:
+                            logger.warning(
+                                "Failed to delete poster media preview_path for poster_id=%s",
+                                poster_id_str,
+                            )
+                            cleanup_errors.append("poster_media_preview_delete_failed")
         except Exception:
             logger.warning(
                 "Poster deleted in DB, but storage cleanup failed for poster_id=%s",
                 poster_id_str,
                 exc_info=True,
             )
+            cleanup_errors.append("storage_cleanup_failed")
 
-        return JSONResponse(content={"status": "success", "poster_id": poster_id_str})
+        cleanup_status = "not_required"
+        if cleanup_attempted:
+            cleanup_status = "failed" if cleanup_errors else "success"
+        elif cleanup_errors:
+            cleanup_status = "failed"
+
+        return JSONResponse(
+            content={
+                "status": "success",
+                "poster_id": poster_id_str,
+                "cleanup_status": cleanup_status,
+                "cleanup_errors": cleanup_errors,
+            }
+        )
     except HTTPException:
         raise
     except Exception as e:

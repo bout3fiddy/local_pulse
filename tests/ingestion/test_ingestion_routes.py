@@ -226,6 +226,29 @@ class TestParseUploadMetadata:
         assert result.extra_context is None
         assert result.ticketing_url is None
 
+    def test_parse_upload_metadata_unwraps_form_defaults(self) -> None:
+        """Reads values from FastAPI Form defaults via typed parser object."""
+        from apps.ingestion.api.routes import _parse_upload_metadata
+
+        class Form:
+            def __init__(self, default: str) -> None:
+                self.default = default
+
+        with patch("apps.ingestion.api.requests.validate_url_safe", side_effect=lambda x, **_kw: x):
+            result = _parse_upload_metadata(
+                user_provided_urls=Form('["https://example.com"]'),
+                location_hint=Form("Berlin"),
+                venue_place_id=Form("place-123"),
+                extra_context=Form("notes"),
+                ticketing_url=Form("https://tickets.example.com"),
+            )
+
+        assert result.user_provided_urls == ["https://example.com"]
+        assert result.location_hint == "Berlin"
+        assert result.venue_place_id == "place-123"
+        assert result.extra_context == "notes"
+        assert result.ticketing_url == "https://tickets.example.com"
+
 
 # =============================================================================
 # Test: _build_processing_metadata

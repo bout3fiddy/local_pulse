@@ -73,6 +73,5 @@ async def get_optional_user_email(
         logger.info("Optional auth rejected token: %s", exc.detail)
         return None
     except Exception as exc:
-        # Optional auth: invalid tokens should not block public endpoints.
-        logger.warning("Optional auth failed unexpectedly: %s", exc, exc_info=True)
+        logger.error("Optional auth backend failed unexpectedly: %s", exc, exc_info=True)
         return None

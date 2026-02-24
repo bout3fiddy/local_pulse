@@ -169,8 +169,8 @@ async def get_current_user_profile(
     avatar_path = profile.get("avatar_url") if profile else None
     avatar_url = None
     if avatar_path:
+        avatar_start = start_timer()
         try:
-            avatar_start = start_timer()
             avatar_url = await create_signed_storage_url(
                 settings.avatar_bucket_name,
                 avatar_path,
@@ -178,8 +178,11 @@ async def get_current_user_profile(
             )
             log_timing(logger=logger, label="api.users.me.avatar_signed_url", start=avatar_start)
         except Exception as exc:
-            # Avatar rendering is optional; failures should not block profile fetches.
-            logger.warning("Failed to create avatar signed URL: %s", exc)
+            logger.error(
+                "Failed to create avatar signed URL: %s",
+                exc,
+                exc_info=True,
+            )
 
     log_timing_always(logger=logger, label="api.users.me.total", start=total_start)
     return {

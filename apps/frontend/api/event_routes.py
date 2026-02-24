@@ -35,6 +35,7 @@ from apps.frontend.services.serialization_service import (
     serialize_event_detail,
 )
 from apps.frontend.utils.perf_logging import log_timing, log_timing_always, start_timer
+from apps.frontend.utils.time_window import resolve_timezone_name
 from apps.shared.auth import get_optional_user
 
 logger = logging.getLogger(__name__)
@@ -92,6 +93,11 @@ class SearchEventsRequest(BaseModel):
         has_filters = bool(self.time_intent or (self.city and self.city.strip()))
         if self.timezone and not self.time_intent:
             raise ValueError("timezone is only supported when time_intent is provided")
+        if self.timezone:
+            try:
+                resolve_timezone_name(self.timezone)
+            except ValueError as exc:
+                raise ValueError(str(exc)) from exc
         if not has_query and not has_filters:
             raise ValueError(
                 f"query must be at least {SEARCH_QUERY_MIN_LENGTH} characters unless filters are provided"
@@ -466,8 +472,12 @@ async def record_product_telemetry(
     try:
         await db.record_product_telemetry(payload)
     except Exception as exc:
-        # Telemetry collection should never block user actions.
-        logger.error("Failed to record product telemetry: %s", exc, exc_info=True)
+        logger.error(
+            "Failed to record product telemetry: %s",
+            exc,
+            exc_info=True,
+        )
+        return Response(status_code=204)
 
     return Response(status_code=204)
 
@@ -532,5 +542,53 @@ async def get_spa_event_detail(
             logger=logger,
             exc=exc,
             log_message="Error in SPA event detail endpoint",
+            detail="Failed to load event",
+        )
+
+
+@router.get("/api/events/by-slug/{event_slug}")
+async def get_spa_event_detail_by_slug(
+    event_slug: str,
+    city_slug: str | None = Query(default=None, max_length=120),
+    _user_email: str | None = Depends(get_optional_user_email),
+) -> JSONResponse:
+    """Get event detail for SPA deep links using canonical event slug resolution."""
+    total_start = start_timer()
+    try:
+        db_start = start_timer()
+        event_detail = await db.get_event_by_slug(city_slug=city_slug, event_slug=event_slug)
+        log_timing(logger=logger, label="api.events.detail_by_slug.db", start=db_start)
+        if not event_detail:
+            raise HTTPException(status_code=404, detail="Event not found")
+
+        poster_id = event_detail.poster.poster_id
+        response_data = serialize_event_detail(
+            event_detail,
+            log_context=f"GET /api/events/by-slug/{event_slug}",
+        )
+
+        logger.info(
+            "📡 SPA API: Returning slug-resolved event detail for %s (%s performers)",
+            poster_id,
+            len(response_data.get("performers", [])),
+        )
+        log_timing_always(logger=logger, label="api.events.detail_by_slug.total", start=total_start)
+
+        return JSONResponse(
+            content=response_data,
+            headers={
+                "Cache-Control": build_cache_control(
+                    EVENTS_CACHE_MAX_AGE_SECONDS,
+                    EVENTS_CACHE_SWR_SECONDS,
+                )
+            },
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise_internal_error(
+            logger=logger,
+            exc=exc,
+            log_message="Error in SPA event detail-by-slug endpoint",
             detail="Failed to load event",
         )

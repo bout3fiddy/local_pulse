@@ -384,6 +384,7 @@ export const ERROR_POINTS = [
 export const STARTUP_CHECKLIST_POINTS = [
   'Missing token env var in client config: export it before launching the MCP client.',
   'Endpoint mismatch: ensure client `url` points to the MCP endpoint exposed by your environment.',
+  'If `initialize` returns `text/html`, your client is pointed at a webpage or retired host; use `/mcp` on the unified runtime (`https://localpulse.nl/mcp` or `https://staging.localpulse.nl/mcp`).',
   'Service unavailable: verify the MCP service is running and reachable from your client runtime network.',
 ] as const;
 

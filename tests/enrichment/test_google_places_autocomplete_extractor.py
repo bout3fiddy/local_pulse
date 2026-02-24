@@ -181,12 +181,13 @@ async def test_autocomplete_validation_error_raises_api_error(
 
 
 @pytest.mark.asyncio
-async def test_autocomplete_returns_empty_on_exception(
+async def test_autocomplete_raises_api_error_on_exception(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     extractor = GooglePlacesAutocompleteExtractor(api_key=API_KEY, api_url=API_URL)
 
-    def _raise(_timeout: float) -> None:
+    def _raise(*, timeout: float | None = None) -> None:
+        _ = timeout
         raise RuntimeError("boom")
 
     monkeypatch.setattr(
@@ -194,6 +195,5 @@ async def test_autocomplete_returns_empty_on_exception(
         _raise,
     )
 
-    result = await extractor.autocomplete(query=QUERY)
-
-    assert result == []
+    with pytest.raises(APIRequestError, match="failed unexpectedly"):
+        await extractor.autocomplete(query=QUERY)

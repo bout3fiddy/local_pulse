@@ -618,7 +618,11 @@ class AnalyticsQueryService(AnalyticsReader):
         return [_row_to_dict(row) for row in rows]
 
     async def fetch_gcp_costs_preview(
-        self, day: dt.date | None, limit: int = 50
+        self,
+        day: dt.date | None,
+        limit: int = 50,
+        *,
+        allow_fallback_day: bool = False,
     ) -> list[dict[str, Any]]:
         query = """
             SELECT
@@ -640,7 +644,7 @@ class AnalyticsQueryService(AnalyticsReader):
             if target_day is None:
                 return []
             rows = await conn.fetch(query, target_day, limit)
-            if not rows and day is not None:
+            if not rows and day is not None and allow_fallback_day:
                 fallback_day = await conn.fetchval("SELECT MAX(day) FROM finance_gcp_costs_daily")
                 if fallback_day and fallback_day != target_day:
                     rows = await conn.fetch(query, fallback_day, limit)
