@@ -188,3 +188,34 @@ async def test_ga4_ingest_preserves_empty_dimension_values(monkeypatch: pytest.M
     assert geo_rows[0].country == ""
     assert geo_rows[0].region == ""
     assert geo_rows[0].device_category == ""
+
+
+@pytest.mark.asyncio
+async def test_ga4_ingest_allows_empty_rows_without_headers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    day = dt.date(2026, 1, 18)
+    monkeypatch.setattr(settings, "ga4_property_id", "123456")
+    monkeypatch.setattr(settings, "ga4_access_token", "token")
+    monkeypatch.setattr(settings, "ga4_api_base_url", "https://analyticsdata.example/v1beta")
+
+    empty_payload = {"rows": []}
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=empty_payload)
+
+    transport = httpx.MockTransport(handler)
+    repo = MagicMock()
+    repo.replace_acquisition = AsyncMock(return_value=0)
+    repo.replace_geo_device = AsyncMock(return_value=0)
+
+    async with httpx.AsyncClient(transport=transport) as client:
+        service = Ga4IngestService(repo, http_client=client)
+        result = await service.run_daily_ingest(day)
+
+    repo.replace_acquisition.assert_awaited_once()
+    repo.replace_geo_device.assert_awaited_once()
+    assert repo.replace_acquisition.await_args.args[1] == []
+    assert repo.replace_geo_device.await_args.args[1] == []
+    assert result.acquisition_rows == 0
+    assert result.geo_rows == 0

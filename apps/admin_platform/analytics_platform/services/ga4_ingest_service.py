@@ -180,6 +180,14 @@ def _parse_ga_rows(
     expected_metrics: list[str],
     report_name: str,
 ) -> list[dict[str, str]]:
+    rows = payload.get("rows")
+    if rows is None:
+        return []
+    if not isinstance(rows, list):
+        raise Ga4PayloadSchemaError(f"GA4 {report_name} rows must be a list.")
+    if not rows:
+        return []
+
     dimension_headers = _parse_ga_headers(payload.get("dimensionHeaders"), "dimension", report_name)
     metric_headers = _parse_ga_headers(payload.get("metricHeaders"), "metric", report_name)
     _validate_expected_headers(
@@ -194,12 +202,6 @@ def _parse_ga_rows(
         header_type="metric",
         report_name=report_name,
     )
-
-    rows = payload.get("rows")
-    if rows is None:
-        return []
-    if not isinstance(rows, list):
-        raise Ga4PayloadSchemaError(f"GA4 {report_name} rows must be a list.")
 
     results: list[dict[str, str]] = []
     for row_index, row in enumerate(rows):
