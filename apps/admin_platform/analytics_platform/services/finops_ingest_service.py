@@ -892,21 +892,10 @@ def _parse_openrouter_activity(
 def _parse_openrouter_activity_item(
     item: dict[str, Any],
 ) -> tuple[dt.date, str, int, int, int, int, float] | None:
-    parsed_current = _parse_openrouter_activity_item_current(item)
-    if parsed_current is not None:
-        return parsed_current
-
-    parsed_legacy = _parse_openrouter_activity_item_legacy(item)
-    if parsed_legacy is not None:
-        return parsed_legacy
-    return None
-
-
-def _parse_openrouter_activity_item_current(
-    item: dict[str, Any],
-) -> tuple[dt.date, str, int, int, int, int, float] | None:
-    day = _parse_activity_day(item.get("date"))
-    model = item.get("model")
+    day = _parse_activity_day(_coalesce_field(item, "date", "day", "timestamp"))
+    model = _coalesce_field(
+        item, "model", "model_permaslug", "model_slug", "provider_model", "endpoint"
+    )
     if day is None or model is None:
         return None
 
@@ -918,30 +907,6 @@ def _parse_openrouter_activity_item_current(
         _int_value(_coalesce_field(item, "completion_tokens", "output_tokens")),
         _int_value(item.get("reasoning_tokens")),
         _parse_usage_cost(_coalesce_field(item, "usage", "cost")),
-    )
-
-
-def _parse_openrouter_activity_item_legacy(
-    item: dict[str, Any],
-) -> tuple[dt.date, str, int, int, int, int, float] | None:
-    day = _parse_activity_day(item.get("day") or item.get("timestamp"))
-    model = (
-        item.get("model_permaslug")
-        or item.get("model_slug")
-        or item.get("provider_model")
-        or item.get("endpoint")
-    )
-    if day is None or model is None:
-        return None
-
-    return (
-        day,
-        str(model),
-        _int_value(item.get("count")),
-        _int_value(item.get("input_tokens")),
-        _int_value(item.get("output_tokens")),
-        _int_value(item.get("reasoning_tokens")),
-        _parse_usage_cost(item.get("cost")),
     )
 
 
