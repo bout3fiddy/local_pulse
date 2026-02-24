@@ -177,9 +177,7 @@ debug_*.py
 .railway/
 
 # Design & Documentation
-docs/
-!infra/docs/
-!infra/docs/**
+/docs/
 
 # Task tracking
 .todo
