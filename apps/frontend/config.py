@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 
+from apps.shared.auth_config import AuthConfigValues, auth_config_values_from_settings
 from apps.shared.settings import Settings, settings
 from apps.shared.settings import get_settings as get_shared_settings
 
@@ -17,12 +18,12 @@ def get_supabase_url() -> str | None:
 
 def get_supabase_browser_url() -> str | None:
     """Get browser-accessible Supabase URL (falls back to SUPABASE_URL)."""
-    return settings.supabase_browser_url or settings.supabase_url
+    return get_auth_config_values().supabase_url
 
 
 def get_supabase_anon_key() -> str | None:
     """Get Supabase publishable/anon key for frontend."""
-    return settings.supabase_publishable_key
+    return get_auth_config_values().supabase_anon_key
 
 
 def get_supabase_secret_key() -> str | None:
@@ -72,3 +73,8 @@ def get_settings() -> Settings:
         logger.info("Database: Supabase")
 
     return resolved
+
+
+def get_auth_config_values() -> AuthConfigValues:
+    """Get auth-config values for frontend auth config routes."""
+    return auth_config_values_from_settings(settings)

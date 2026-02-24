@@ -10,14 +10,94 @@ from google.auth.transport.requests import Request
 from google.oauth2 import id_token
 
 from apps.shared import supabase_client
+from apps.shared.error_messages import AuthErrorMessages
 from apps.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 _AUTH_BYPASS_WARNING_EMITTED = False
+_BEARER_SCHEME = "bearer"
+_AUTH_HEADER_PARTS = 2
 
 
 class IdentityTokenError(RuntimeError):
     """Raised when Cloud Run identity token retrieval fails in required mode."""
+
+
+def _resolve_bypass_user() -> dict[str, Any] | None:
+    return get_auth_bypass_user()
+
+
+def normalize_email_claim(email: object) -> str | None:
+    if not isinstance(email, str):
+        return None
+    normalized = email.lower().strip()
+    return normalized or None
+
+
+def require_email_claim(
+    email: object,
+    *,
+    missing_email_detail: str = AuthErrorMessages.TOKEN_MISSING_EMAIL,
+) -> str:
+    normalized = normalize_email_claim(email)
+    if normalized:
+        return normalized
+    raise HTTPException(status_code=401, detail=missing_email_detail)
+
+
+def extract_bearer_token(
+    authorization: str | None,
+    *,
+    missing_auth_detail: str = AuthErrorMessages.MISSING_AUTH_HEADER,
+    invalid_format_detail: str = AuthErrorMessages.INVALID_AUTH_FORMAT,
+    allow_case_insensitive_scheme: bool = False,
+    require_token: bool = False,
+) -> str:
+    if not authorization:
+        raise HTTPException(status_code=401, detail=missing_auth_detail)
+
+    parts = authorization.split(" ")
+    if len(parts) != _AUTH_HEADER_PARTS:
+        raise HTTPException(status_code=401, detail=invalid_format_detail)
+
+    scheme, token = parts
+    valid_scheme = (
+        scheme.lower() == _BEARER_SCHEME if allow_case_insensitive_scheme else scheme == "Bearer"
+    )
+    if not valid_scheme:
+        raise HTTPException(status_code=401, detail=invalid_format_detail)
+    if require_token and not token:
+        raise HTTPException(status_code=401, detail=invalid_format_detail)
+    return token
+
+
+def _extract_bearer_token(authorization: str | None) -> str:
+    return extract_bearer_token(
+        authorization,
+        missing_auth_detail=AuthErrorMessages.MISSING_AUTH_HEADER,
+        invalid_format_detail=AuthErrorMessages.INVALID_AUTH_FORMAT,
+    )
+
+
+def _build_user_payload(user: Any) -> dict[str, Any]:
+    return {"id": str(user.id), "email": user.email, "user_metadata": user.user_metadata or {}}
+
+
+def _resolve_user_from_supabase_token(token: str) -> dict[str, Any]:
+    try:
+        supabase = supabase_client.get_supabase_client()
+        response = supabase.auth.get_user(token)
+        if not response.user:
+            raise HTTPException(status_code=401, detail="Invalid or expired token")
+
+        user = response.user
+        logger.debug("✅ Auth verified: %s", user.email)
+        return _build_user_payload(user)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("❌ Auth error: %s", exc)
+        raise HTTPException(status_code=401, detail="Authentication failed") from exc
 
 
 def _auth_bypass_active() -> bool:
@@ -112,37 +192,12 @@ async def get_current_user(
 
     @raises HTTPException: 401 if not authenticated
     """
-    bypass_user = get_auth_bypass_user()
+    bypass_user = _resolve_bypass_user()
     if bypass_user:
         return bypass_user
 
-    if not authorization:
-        raise HTTPException(status_code=401, detail="Missing Authorization header")
-
-    if not authorization.startswith("Bearer "):
-        raise HTTPException(
-            status_code=401, detail="Invalid Authorization header format. Expected: Bearer <token>"
-        )
-
-    token = authorization[7:]  # Remove "Bearer "
-
-    try:
-        supabase = supabase_client.get_supabase_client()
-        response = supabase.auth.get_user(token)
-
-        if not response.user:
-            raise HTTPException(status_code=401, detail="Invalid or expired token")
-
-        user = response.user
-        logger.debug(f"✅ Auth verified: {user.email}")
-
-        return {"id": str(user.id), "email": user.email, "user_metadata": user.user_metadata or {}}
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"❌ Auth error: {e}")
-        raise HTTPException(status_code=401, detail="Authentication failed") from e
+    token = _extract_bearer_token(authorization)
+    return _resolve_user_from_supabase_token(token)
 
 
 async def get_optional_user(
@@ -159,7 +214,7 @@ async def get_optional_user(
     @rtype: Optional[Dict[str, Any]]
     @return: User dict if authenticated, None otherwise
     """
-    bypass_user = get_auth_bypass_user()
+    bypass_user = _resolve_bypass_user()
     if bypass_user:
         return bypass_user
 
@@ -167,6 +222,7 @@ async def get_optional_user(
         return None
 
     try:
-        return await get_current_user(authorization)
+        token = _extract_bearer_token(authorization)
+        return _resolve_user_from_supabase_token(token)
     except HTTPException:
         return None

@@ -6,7 +6,7 @@ import logging
 
 from fastapi import Header, HTTPException
 
-from apps.shared.auth import get_current_user
+from apps.shared.auth import get_current_user, normalize_email_claim
 from apps.shared.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -16,7 +16,7 @@ async def require_admin_user(
     authorization: str | None = Header(None, alias="Authorization"),
 ) -> dict:
     user = await get_current_user(authorization)
-    email = str(user.get("email") or "").lower().strip()
+    email = normalize_email_claim(user.get("email")) or ""
 
     if settings.local_mode and settings.auth_bypass:
         return user

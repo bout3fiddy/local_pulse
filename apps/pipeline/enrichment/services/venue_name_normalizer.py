@@ -17,6 +17,7 @@ Design Principles:
 
 import re
 import unicodedata
+from collections.abc import Iterable, Iterator, Sequence
 from typing import Any
 
 from apps.shared.constants import (
@@ -24,6 +25,12 @@ from apps.shared.constants import (
     MIN_CITY_NAME_LENGTH,
     MIN_WORD_LENGTH,
 )
+
+DIRECT_CITY_FIELDS: tuple[str, ...] = ("city", "town", "village", "municipality", "locality")
+ADDRESS_COMPONENT_FIELDS: tuple[str, ...] = ("addressComponents", "address_components")
+COMPONENT_CITY_FIELDS: tuple[str, ...] = ("longText", "longName", "long_name")
+ADDRESS_FIELDS: tuple[str, ...] = ("address", "formattedAddress")
+LOCALITY_TYPE = "locality"
 
 
 class VenueNameNormalizer:
@@ -74,36 +81,28 @@ class VenueNameNormalizer:
 
     def _extract_city_from_direct_fields(self, venue_result: dict[str, Any]) -> str | None:
         """Extract city from direct fields when present in venue payloads."""
-        for key in ("city", "town", "village", "municipality", "locality"):
-            value = venue_result.get(key)
-            if isinstance(value, str) and value.strip():
-                return value.strip()
-        return None
+        return self._first_nonempty_string(
+            self._iter_payload_values(venue_result, DIRECT_CITY_FIELDS)
+        )
 
     def _extract_city_from_components(self, venue_result: dict[str, Any]) -> str | None:
         """Extract city from addressComponents or address_components."""
-        address_components = venue_result.get("addressComponents", []) or venue_result.get(
-            "address_components", []
-        )
-        if not address_components:
-            return None
-
-        for component in address_components:
-            types = component.get("types", [])
-            if isinstance(types, list) and "locality" in types:
-                city = (
-                    component.get("longText")
-                    or component.get("longName")
-                    or component.get("long_name")
-                )
-                if city:
-                    return city
-
+        for component in self._iter_address_components(venue_result):
+            types = component.get("types")
+            if not isinstance(types, list) or LOCALITY_TYPE not in types:
+                continue
+            city = self._first_nonempty_string(
+                self._iter_payload_values(component, COMPONENT_CITY_FIELDS)
+            )
+            if city:
+                return city
         return None
 
     def _parse_city_from_address(self, venue_result: dict[str, Any]) -> str | None:
         """Parse city from formatted address string."""
-        address = venue_result.get("address", "") or venue_result.get("formattedAddress", "")
+        address = self._first_nonempty_string(
+            self._iter_payload_values(venue_result, ADDRESS_FIELDS)
+        )
         if not address:
             return None
 
@@ -123,3 +122,27 @@ class VenueNameNormalizer:
                 return part
 
         return None
+
+    @staticmethod
+    def _first_nonempty_string(values: Iterable[Any]) -> str | None:
+        for value in values:
+            if not isinstance(value, str):
+                continue
+            normalized = value.strip()
+            if normalized:
+                return normalized
+        return None
+
+    @staticmethod
+    def _iter_payload_values(payload: dict[str, Any], keys: Sequence[str]) -> Iterator[Any]:
+        for key in keys:
+            yield payload.get(key)
+
+    def _iter_address_components(self, venue_result: dict[str, Any]) -> Iterator[dict[str, Any]]:
+        for components in self._iter_payload_values(venue_result, ADDRESS_COMPONENT_FIELDS):
+            if not isinstance(components, list) or not components:
+                continue
+            for component in components:
+                if isinstance(component, dict):
+                    yield component
+            return
