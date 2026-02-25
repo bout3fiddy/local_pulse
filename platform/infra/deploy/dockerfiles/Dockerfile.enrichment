@@ -14,10 +14,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy application code (selective - only what enrichment needs)
 COPY apps/__init__.py ./apps/
-COPY apps/shared/ ./apps/shared/
 COPY apps/enrichment/ ./apps/enrichment/
-COPY apps/pipeline/ ./apps/pipeline/
-COPY apps/integrations/ ./apps/integrations/
+COPY src/local_pulse/ ./src/local_pulse/
 
 # Create storage directories
 USER root
