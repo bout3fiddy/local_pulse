@@ -209,7 +209,7 @@ known-first-party = ["apps", "local_pulse"]
 # Vulture configuration
 [tool.vulture]
 min_confidence = 80
-paths = ["apps", "src/local_pulse", "local_pulse"]
+paths = ["apps", "services", "src/local_pulse", "local_pulse"]
 ignore_decorators = ["@app.route", "@tool", "@lru_cache", "@abstractmethod", "@router.get", "@router.post"]
 ignore_names = ["_*", "test_*", "setUp", "tearDown"]
 

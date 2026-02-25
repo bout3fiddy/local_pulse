@@ -25,8 +25,10 @@ def test_changed_service_detection_maps_ingestion_and_mcp_to_frontend() -> None:
 
     assert "Dockerfile.ingestion" in detector
     assert "Dockerfile.mcp" in detector
+    assert "libs/web/design-system/**" in detector
     assert "services/enrichment-worker/**" in detector
     assert "out+=(frontend)" in detector
+    assert "out+=(admin)" in detector
     assert "out+=(ingestion)" not in detector
     assert "out+=(mcp)" not in detector
 

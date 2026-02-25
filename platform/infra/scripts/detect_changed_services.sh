@@ -76,6 +76,13 @@ while IFS= read -r f; do
   esac
 
   case "${f}" in
+    libs/web/design-system/*|libs/web/design-system/**)
+      do_frontend=1
+      do_admin=1
+      ;;
+  esac
+
+  case "${f}" in
     platform/infra/deploy/dockerfiles/Dockerfile.enrichment|platform/infra/deploy/scripts/enrichment.sh|services/enrichment-worker/*|services/enrichment-worker/**|apps/enrichment/*|apps/enrichment/**)
       do_enrichment=1
       ;;
