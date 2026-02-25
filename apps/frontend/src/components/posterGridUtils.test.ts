@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   calculateMasonrySpan,
   clampPaginationPage,
-  createPosterPaginationScrollMemory,
   getPaginatedItems,
   getPosterGridItemsPerPageForViewport,
   getPosterGridRowsPerPage,
@@ -27,18 +26,6 @@ describe('posterGridUtils', () => {
     expect(clampPaginationPage(6, 5)).toBe(5);
     expect(getPaginatedItems([1, 2, 3, 4, 5], 2, 2)).toEqual([3, 4]);
     expect(getPaginatedItems([1, 2, 3], 1, 0)).toEqual([1, 2, 3]);
-  });
-
-  it('stores and restores per-page scroll positions', () => {
-    const memory = createPosterPaginationScrollMemory();
-
-    memory.prepareRestore(1, 2, 900);
-    expect(memory.consumeRestore(1)).toBeNull();
-    expect(memory.consumeRestore(2)).toEqual({ page: 2, scrollY: 900 });
-
-    memory.prepareRestore(2, 1, 250);
-    expect(memory.consumeRestore(1)).toEqual({ page: 1, scrollY: 900 });
-    expect(memory.consumeRestore(1)).toBeNull();
   });
 
   it('calculates masonry spans with a minimum of one row', () => {
