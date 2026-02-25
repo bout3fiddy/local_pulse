@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable, Mapping
 from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -57,8 +58,46 @@ def _resolve_description(event_detail: EventDetail) -> str:
     )
 
 
+def _strip_nonempty(value: Any) -> str | None:
+    if not isinstance(value, str):
+        return None
+    cleaned = value.strip()
+    return cleaned or None
+
+
+def _first_nonempty_str(*candidates: Any) -> str | None:
+    for candidate in candidates:
+        if cleaned := _strip_nonempty(candidate):
+            return cleaned
+    return None
+
+
+def _resolve_google_places_value(event_detail: EventDetail, *keys: str) -> str | None:
+    venue = event_detail.venue
+    if not venue or not isinstance(venue.google_places, dict):
+        return None
+    for key in keys:
+        if value := _strip_nonempty(venue.google_places.get(key)):
+            return value
+    return None
+
+
+def _normalize_nonempty_strings(values: list[str] | None) -> list[str]:
+    if values is None:
+        return []
+    normalized_values: list[str] = []
+    for value in values:
+        if cleaned := _strip_nonempty(value):
+            normalized_values.append(cleaned)
+    return normalized_values
+
+
+def _resolve_title(event_detail: EventDetail) -> str:
+    return _first_nonempty_str(event_detail.event.title, "Event") or "Event"
+
+
 def _resolve_image_url(event_detail: EventDetail) -> str | None:
-    image_url = event_detail.poster_url
+    image_url = _strip_nonempty(event_detail.poster_url)
     if not image_url:
         return None
     if image_url.startswith("http://") or image_url.startswith("https://"):
@@ -67,42 +106,48 @@ def _resolve_image_url(event_detail: EventDetail) -> str | None:
 
 
 def _resolve_ticket_url(event_detail: EventDetail) -> str | None:
-    ticket_url = event_detail.poster.ticketing_url or event_detail.event.event_page_url
-    if not isinstance(ticket_url, str) or not ticket_url.strip():
-        return None
-    return ticket_url.strip()
+    return _first_nonempty_str(event_detail.poster.ticketing_url, event_detail.event.event_page_url)
 
 
 def _resolve_venue_name(event_detail: EventDetail) -> str | None:
-    if event_detail.venue and event_detail.venue.name.strip():
-        return event_detail.venue.name.strip()
-    if event_detail.event.location and event_detail.event.location.strip():
-        return event_detail.event.location.strip()
-    return None
+    venue_name = event_detail.venue.name if event_detail.venue else None
+    return _first_nonempty_str(venue_name, event_detail.event.location)
 
 
 def _resolve_venue_address(event_detail: EventDetail) -> str | None:
-    venue = event_detail.venue
-    if venue and isinstance(venue.google_places, dict):
-        address = venue.google_places.get("address") or venue.google_places.get("formattedAddress")
-        if isinstance(address, str) and address.strip():
-            return address.strip()
-    if event_detail.event.location and event_detail.event.location.strip():
-        return event_detail.event.location.strip()
-    return None
+    return _first_nonempty_str(
+        _resolve_google_places_value(event_detail, "address", "formattedAddress"),
+        event_detail.event.location,
+    )
 
 
 def _resolve_maps_url(event_detail: EventDetail) -> str | None:
-    venue = event_detail.venue
-    if venue and isinstance(venue.google_places, dict):
-        maps_url = venue.google_places.get("google_maps_uri")
-        if isinstance(maps_url, str) and maps_url.strip():
-            return maps_url.strip()
-    return None
+    return _resolve_google_places_value(event_detail, "google_maps_uri")
 
 
-def _build_offers(event_detail: EventDetail) -> list[dict[str, Any]]:
-    ticket_url = _resolve_ticket_url(event_detail)
+def _resolve_performer_names(event_detail: EventDetail) -> list[str]:
+    return _normalize_nonempty_strings(event_detail.event.performers)
+
+
+SeoFieldResolver = Callable[[EventDetail], Any]
+
+SEO_FIELD_RESOLVERS: dict[str, SeoFieldResolver] = {
+    "title": _resolve_title,
+    "description": _resolve_description,
+    "image_url": _resolve_image_url,
+    "ticket_url": _resolve_ticket_url,
+    "venue_name": _resolve_venue_name,
+    "venue_address": _resolve_venue_address,
+    "maps_url": _resolve_maps_url,
+    "performers": _resolve_performer_names,
+}
+
+
+def _resolve_seo_fields(event_detail: EventDetail, *field_names: str) -> dict[str, Any]:
+    return {name: SEO_FIELD_RESOLVERS[name](event_detail) for name in field_names}
+
+
+def _build_offers(*, event_detail: EventDetail, ticket_url: str | None) -> list[dict[str, Any]]:
     if not ticket_url:
         return []
 
@@ -131,16 +176,36 @@ def _build_offers(event_detail: EventDetail) -> list[dict[str, Any]]:
     return [offer]
 
 
-def _build_event_json_ld(event_detail: EventDetail, canonical_url: str) -> str | None:
+def _build_event_json_ld(
+    event_detail: EventDetail,
+    canonical_url: str,
+    *,
+    resolved_fields: Mapping[str, Any] | None = None,
+) -> str | None:
+    resolved = (
+        dict(resolved_fields)
+        if resolved_fields is not None
+        else _resolve_seo_fields(
+            event_detail,
+            "title",
+            "description",
+            "image_url",
+            "ticket_url",
+            "venue_name",
+            "venue_address",
+            "maps_url",
+            "performers",
+        )
+    )
     start = _ensure_timezone(event_detail.event.event_datetime)
-    venue_name = _resolve_venue_name(event_detail)
+    venue_name = resolved["venue_name"]
     if start is None or not venue_name:
         return None
 
     payload: dict[str, Any] = {
         "@context": "https://schema.org",
         "@type": "Event",
-        "name": event_detail.event.title,
+        "name": resolved["title"],
         "url": canonical_url,
         "startDate": start.isoformat(),
         "eventAttendanceMode": EVENT_TYPE_OFFLINE,
@@ -155,11 +220,11 @@ def _build_event_json_ld(event_detail: EventDetail, canonical_url: str) -> str |
         },
     }
 
-    description = _resolve_description(event_detail)
+    description = resolved["description"]
     if description:
         payload["description"] = description
 
-    image_url = _resolve_image_url(event_detail)
+    image_url = resolved["image_url"]
     if image_url:
         payload["image"] = [image_url]
 
@@ -169,21 +234,19 @@ def _build_event_json_ld(event_detail: EventDetail, canonical_url: str) -> str |
     if end_candidates:
         payload["endDate"] = end_candidates[-1].isoformat()
 
-    address = _resolve_venue_address(event_detail)
+    address = resolved["venue_address"]
     if address:
         payload["location"]["address"] = address
 
-    maps_url = _resolve_maps_url(event_detail)
+    maps_url = resolved["maps_url"]
     if maps_url:
         payload["location"]["url"] = maps_url
 
-    offers = _build_offers(event_detail)
+    offers = _build_offers(event_detail=event_detail, ticket_url=resolved["ticket_url"])
     if offers:
         payload["offers"] = offers
 
-    performers = [
-        name.strip() for name in (event_detail.event.performers or []) if name and name.strip()
-    ]
+    performers = resolved["performers"]
     if performers:
         payload["performer"] = [{"@type": "PerformingGroup", "name": name} for name in performers]
 
@@ -194,25 +257,31 @@ def build_event_page_metadata(event_detail: EventDetail) -> dict[str, Any]:
     """Build canonical metadata payload for server-rendered event page."""
     canonical_path = build_event_path_from_detail(event_detail)
     canonical_url = to_absolute_url(canonical_path)
-    title = (event_detail.event.title or "Event").strip() or "Event"
-    description = _resolve_description(event_detail)
-    image_url = _resolve_image_url(event_detail)
+    resolved = _resolve_seo_fields(
+        event_detail,
+        "title",
+        "description",
+        "image_url",
+        "ticket_url",
+        "venue_name",
+        "venue_address",
+        "maps_url",
+        "performers",
+    )
     start_datetime = _ensure_timezone(event_detail.event.event_datetime)
 
     return {
-        "title": title,
-        "description": description,
+        "title": resolved["title"],
+        "description": resolved["description"],
         "canonical_path": canonical_path,
         "canonical_url": canonical_url,
-        "image_url": image_url,
+        "image_url": resolved["image_url"],
         "image_alt": DEFAULT_IMAGE_ALT,
         "event_datetime_iso": start_datetime.isoformat() if start_datetime else None,
         "event_datetime_display": _format_datetime_for_display(start_datetime),
-        "venue_name": _resolve_venue_name(event_detail),
-        "venue_address": _resolve_venue_address(event_detail),
-        "ticket_url": _resolve_ticket_url(event_detail),
-        "performers": [
-            name.strip() for name in (event_detail.event.performers or []) if name and name.strip()
-        ],
-        "json_ld": _build_event_json_ld(event_detail, canonical_url),
+        "venue_name": resolved["venue_name"],
+        "venue_address": resolved["venue_address"],
+        "ticket_url": resolved["ticket_url"],
+        "performers": resolved["performers"],
+        "json_ld": _build_event_json_ld(event_detail, canonical_url, resolved_fields=resolved),
     }

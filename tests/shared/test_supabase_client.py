@@ -24,6 +24,7 @@ SIGNED_RESPONSE = {"signedURL": SIGNED_PATH}
 @dataclass
 class DummyResponse:
     payload: dict[str, Any]
+    status_code: int = 200
 
     def json(self) -> dict[str, Any]:
         return self.payload
@@ -37,6 +38,7 @@ class DummyAsyncClient:
         self.response = response
         self.post = AsyncMock(return_value=response)
         self.delete = AsyncMock(return_value=response)
+        self.get = AsyncMock(return_value=response)
         self.put = AsyncMock(return_value=response)
 
     async def __aenter__(self) -> "DummyAsyncClient":
@@ -140,6 +142,63 @@ async def test_delete_storage_object_calls_delete(monkeypatch: pytest.MonkeyPatc
         await supabase_module.delete_storage_object(BUCKET_NAME, OBJECT_PATH)
 
     dummy_client.delete.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_create_signed_upload_storage_url_returns_upload_metadata(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(supabase_module, "get_supabase_url", lambda: BASE_URL)
+    monkeypatch.setattr(supabase_module, "get_supabase_secret_key", lambda: SECRET_KEY)
+
+    response = DummyResponse(
+        payload={
+            "signedUrl": SIGNED_PATH,
+            "token": "upload-token",
+            "path": OBJECT_PATH,
+        }
+    )
+    dummy_client = DummyAsyncClient(response)
+
+    with patch("apps.shared.supabase_client.httpx.AsyncClient", return_value=dummy_client):
+        result = await supabase_module.create_signed_upload_storage_url(BUCKET_NAME, OBJECT_PATH)
+
+    assert result == {
+        "upload_url": SIGNED_URL,
+        "token": "upload-token",
+        "path": OBJECT_PATH,
+    }
+
+
+@pytest.mark.asyncio
+async def test_get_storage_object_info_returns_payload(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(supabase_module, "get_supabase_url", lambda: BASE_URL)
+    monkeypatch.setattr(supabase_module, "get_supabase_secret_key", lambda: SECRET_KEY)
+
+    payload = {"name": "poster.jpg", "size": 1024}
+    response = DummyResponse(payload=payload, status_code=200)
+    dummy_client = DummyAsyncClient(response)
+
+    with patch("apps.shared.supabase_client.httpx.AsyncClient", return_value=dummy_client):
+        result = await supabase_module.get_storage_object_info(BUCKET_NAME, OBJECT_PATH)
+
+    assert result == payload
+    dummy_client.get.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_get_storage_object_info_raises_not_found(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(supabase_module, "get_supabase_url", lambda: BASE_URL)
+    monkeypatch.setattr(supabase_module, "get_supabase_secret_key", lambda: SECRET_KEY)
+
+    response = DummyResponse(payload={}, status_code=404)
+    dummy_client = DummyAsyncClient(response)
+
+    with (
+        patch("apps.shared.supabase_client.httpx.AsyncClient", return_value=dummy_client),
+        pytest.raises(FileNotFoundError, match=f"{BUCKET_NAME}/{OBJECT_PATH}"),
+    ):
+        await supabase_module.get_storage_object_info(BUCKET_NAME, OBJECT_PATH)
 
 
 @pytest.mark.asyncio

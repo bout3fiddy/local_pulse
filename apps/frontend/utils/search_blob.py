@@ -8,6 +8,7 @@ from functools import lru_cache
 from typing import Any, TypedDict
 from zoneinfo import ZoneInfo
 
+from apps.shared.boundary_validators import BoundaryValidationError, parse_iso_datetime
 from apps.shared.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -135,43 +136,44 @@ def extract_search_blob_fields(search_blob: dict[str, Any]) -> SearchBlobFields:
     }
 
 
-def parse_event_datetime(search_blob: dict[str, Any]) -> datetime | None:
-    event_datetime_str = search_blob.get("event_datetime")
-    if not event_datetime_str:
+def _normalize_event_datetime(value: datetime) -> datetime:
+    normalized = value if value.tzinfo is not None else value.replace(tzinfo=ZoneInfo("UTC"))
+    return normalized.astimezone(get_default_tz())
+
+
+def _parse_event_datetime_value(raw_value: Any, *, field: str) -> datetime | None:
+    if not isinstance(raw_value, str) or not raw_value:
         return None
 
     try:
-        event_datetime = datetime.fromisoformat(event_datetime_str.replace("Z", "+00:00"))
-        if event_datetime.tzinfo is None:
-            event_datetime = event_datetime.replace(tzinfo=ZoneInfo("UTC"))
-        # Convert to default timezone for display
-        # In production, this should ideally use the event's local timezone
-        return event_datetime.astimezone(get_default_tz())
-    except (ValueError, TypeError) as exc:
-        logger.debug("Could not parse event_datetime '%s': %s", event_datetime_str, exc)
+        parsed = parse_iso_datetime(raw_value, field=field)
+    except BoundaryValidationError as exc:
+        logger.debug("Could not parse %s '%s': %s", field, raw_value, exc)
         return None
+
+    return _normalize_event_datetime(parsed)
+
+
+def parse_event_datetime(search_blob: dict[str, Any]) -> datetime | None:
+    return _parse_event_datetime_value(
+        search_blob.get("event_datetime"),
+        field="event_datetime",
+    )
 
 
 def parse_event_datetimes(search_blob: dict[str, Any]) -> list[datetime] | None:
-    event_datetimes_raw = search_blob.get("event_datetimes", [])
-    if not event_datetimes_raw:
+    event_datetimes_raw = search_blob.get("event_datetimes")
+    if not isinstance(event_datetimes_raw, list) or not event_datetimes_raw:
         return None
 
     converted_datetimes = []
-    for date_str in event_datetimes_raw:
-        if not date_str:
-            continue
-        try:
-            dt_value = datetime.fromisoformat(date_str)
-            if hasattr(dt_value, "tzinfo") and dt_value.tzinfo is None:
-                dt_value = dt_value.replace(tzinfo=ZoneInfo("UTC"))
-            if hasattr(dt_value, "astimezone"):
-                # Convert to default timezone for display
-                dt_value = dt_value.astimezone(get_default_tz())
-            converted_datetimes.append(dt_value)
-        except (ValueError, TypeError):
-            # Skip values that aren't parseable datetimes.
-            continue
+    for index, raw_value in enumerate(event_datetimes_raw):
+        parsed_value = _parse_event_datetime_value(
+            raw_value,
+            field=f"event_datetimes[{index}]",
+        )
+        if parsed_value is not None:
+            converted_datetimes.append(parsed_value)
 
     if not converted_datetimes:
         return None

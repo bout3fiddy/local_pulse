@@ -134,6 +134,7 @@ logs/
 !.eslintrc.json
 !**/tsconfig.json
 !scripts/devcontainer/*.json
+!apps/shared/data/locale_data.v1.json
 batch_results.json
 
 storage/

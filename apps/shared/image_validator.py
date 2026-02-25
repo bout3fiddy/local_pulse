@@ -29,11 +29,16 @@ Usage:
 
 import io
 import logging
-import os
-from pathlib import Path
 
 from fastapi import UploadFile
 from PIL import Image
+
+from apps.shared.file_validator import (
+    read_upload_content,
+    sanitize_upload_filename,
+    validate_file_extension,
+    validate_file_size,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -67,18 +72,13 @@ def sanitize_filename(filename: str | None) -> str:
     @return: Sanitized filename
     @raises ImageValidationError: If filename is missing or empty
     """
-    if not filename:
-        raise ImageValidationError(
+    return sanitize_upload_filename(
+        filename,
+        missing_filename_message=(
             "Missing filename in upload. Please ensure the file has a valid filename."
-        )
-
-    # Use os.path.basename to strip any path components (prevents ../ attacks)
-    safe_name = os.path.basename(filename)
-
-    if not safe_name or safe_name in (".", ".."):
-        raise ImageValidationError("Invalid filename")
-
-    return safe_name
+        ),
+        error_type=ImageValidationError,
+    )
 
 
 def validate_extension(filename: str) -> str:
@@ -89,20 +89,19 @@ def validate_extension(filename: str) -> str:
     @return: Validated extension (lowercase, with dot)
     @raises ImageValidationError: If extension not in allowlist
     """
-    ext = Path(filename).suffix.lower()
-
-    if not ext:
-        raise ImageValidationError(
+    return validate_file_extension(
+        filename,
+        allowed_extensions=ALLOWED_IMAGE_EXTENSIONS,
+        missing_extension_message=(
             f"File must have an extension. Allowed: {', '.join(sorted(ALLOWED_IMAGE_EXTENSIONS))}"
-        )
-
-    if ext not in ALLOWED_IMAGE_EXTENSIONS:
-        raise ImageValidationError(
-            f"File type '{ext}' not allowed. "
-            f"Allowed types: {', '.join(sorted(ALLOWED_IMAGE_EXTENSIONS))}"
-        )
-
-    return ext
+        ),
+        invalid_extension_message=(
+            lambda ext, allowed: (
+                f"File type '{ext}' not allowed. Allowed types: {', '.join(sorted(allowed))}"
+            )
+        ),
+        error_type=ImageValidationError,
+    )
 
 
 def verify_image_content(content: bytes) -> None:
@@ -115,15 +114,22 @@ def verify_image_content(content: bytes) -> None:
     @param content: File content as bytes
     @raises ImageValidationError: If content is not a valid image
     """
-    if len(content) < MIN_IMAGE_SIZE:
-        raise ImageValidationError(
-            f"File too small ({len(content)} bytes). Minimum: {MIN_IMAGE_SIZE} bytes."
-        )
-
-    if len(content) > MAX_IMAGE_SIZE:
-        raise ImageValidationError(
-            f"File too large ({len(content) / 1024 / 1024:.1f}MB). Maximum: {MAX_IMAGE_SIZE / 1024 / 1024:.0f}MB."
-        )
+    validate_file_size(
+        content,
+        min_size_bytes=MIN_IMAGE_SIZE,
+        max_size_bytes=MAX_IMAGE_SIZE,
+        too_small_message=(
+            lambda size_bytes,
+            min_size: f"File too small ({size_bytes} bytes). Minimum: {min_size} bytes."
+        ),
+        too_large_message=(
+            lambda size_bytes, max_size: (
+                f"File too large ({size_bytes / 1024 / 1024:.1f}MB). "
+                f"Maximum: {max_size / 1024 / 1024:.0f}MB."
+            )
+        ),
+        error_type=ImageValidationError,
+    )
 
     try:
         # Open image from bytes
@@ -177,10 +183,11 @@ async def validate_image_upload(file: UploadFile) -> tuple[str, bytes]:
     logger.debug(f"Validated extension: {ext}")
 
     # Step 3: Read content
-    try:
-        content = await file.read()
-    except Exception as e:
-        raise ImageValidationError(f"Failed to read uploaded file: {e}") from e
+    content = await read_upload_content(
+        file,
+        read_error_prefix="Failed to read uploaded file",
+        error_type=ImageValidationError,
+    )
 
     # Step 4: Verify content is actually an image
     verify_image_content(content)

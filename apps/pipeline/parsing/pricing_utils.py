@@ -12,6 +12,7 @@ Functions:
 
 import json
 import re
+from dataclasses import dataclass
 from typing import Any
 
 from apps.shared.locale_data import CURRENCY_DATA
@@ -84,32 +85,79 @@ def parse_raw_pricing(pricing: Any) -> dict[str, Any]:
     return {}
 
 
-def _parse_price_token(value: str) -> tuple[float | None, str | None]:
+@dataclass(frozen=True)
+class ParsedPriceToken:
+    amount: float
+    symbol: str | None
+    raw_value: str
+
+
+def _parse_price_token(value: str) -> ParsedPriceToken | None:
     match = PRICE_PATTERN.search(value)
     if not match:
-        return None, None
+        return None
     # Handle European decimal separator (comma instead of dot)
     amount_str = match.group(2).replace(",", ".")
     try:
-        return float(amount_str), match.group(1) or None
+        return ParsedPriceToken(
+            amount=float(amount_str),
+            symbol=match.group(1) or None,
+            raw_value=value,
+        )
     except ValueError:
-        return None, None
+        return None
+
+
+def _extract_parsed_price_tokens(values: list[Any]) -> list[ParsedPriceToken]:
+    tokens: list[ParsedPriceToken] = []
+    for value in values:
+        if not isinstance(value, str):
+            continue
+        parsed = _parse_price_token(value)
+        if parsed is not None:
+            tokens.append(parsed)
+    return tokens
+
+
+def _resolve_currency(symbol: str | None) -> str:
+    return CURRENCY_SYMBOL_MAP.get(symbol or DEFAULT_CURRENCY_SYMBOL, DEFAULT_CURRENCY)
+
+
+def _build_pricing_from_tokens(
+    tokens: list[ParsedPriceToken],
+    *,
+    details: str,
+) -> dict[str, Any]:
+    if not tokens:
+        return {"details": details} if details else {}
+
+    symbol = next((token.symbol for token in tokens if token.symbol), None)
+    currency = _resolve_currency(symbol)
+    amounts = [token.amount for token in tokens]
+
+    if len(amounts) == 1:
+        result = {"amount": amounts[0], "currency": currency, "details": details}
+    else:
+        result = {
+            "min": min(amounts),
+            "max": max(amounts),
+            "currency": currency,
+            "details": details,
+        }
+    return normalize_pricing(result)
 
 
 def _parse_string_pricing(pricing_str: str) -> dict[str, Any]:
     if not pricing_str or not pricing_str.strip():
         return {}
 
-    amount, currency_symbol = _parse_price_token(pricing_str)
-    if amount is not None:
-        currency = CURRENCY_SYMBOL_MAP.get(
-            currency_symbol or DEFAULT_CURRENCY_SYMBOL,
-            DEFAULT_CURRENCY,
-        )
+    parsed_tokens = _extract_parsed_price_tokens([pricing_str])
+    if parsed_tokens:
+        token = parsed_tokens[0]
         return normalize_pricing(
             {
-                "amount": amount,
-                "currency": currency,
+                "amount": token.amount,
+                "currency": _resolve_currency(token.symbol),
                 "details": pricing_str.strip(),
             }
         )
@@ -124,41 +172,9 @@ def _parse_list_pricing(pricing_list: list[Any]) -> dict[str, Any]:
     if not pricing_list:
         return {}
 
-    prices: list[float] = []
-    currency: str | None = None
-
-    for price_str in pricing_list:
-        if not isinstance(price_str, str):
-            continue
-
-        amount, currency_symbol = _parse_price_token(price_str)
-        if amount is not None:
-            prices.append(amount)
-            if currency_symbol and currency is None:
-                currency = CURRENCY_SYMBOL_MAP.get(currency_symbol, DEFAULT_CURRENCY)
-
+    parsed_tokens = _extract_parsed_price_tokens(pricing_list)
     details = " | ".join(str(p) for p in pricing_list if p)
-
-    if not prices:
-        return {"details": details} if details else {}
-
-    final_currency = currency or DEFAULT_CURRENCY
-
-    if len(prices) == 1:
-        result = {
-            "amount": prices[0],
-            "currency": final_currency,
-            "details": details,
-        }
-    else:
-        result = {
-            "min": min(prices),
-            "max": max(prices),
-            "currency": final_currency,
-            "details": details,
-        }
-
-    return normalize_pricing(result)
+    return _build_pricing_from_tokens(parsed_tokens, details=details)
 
 
 def normalize_pricing(pricing: Any) -> dict[str, Any]:

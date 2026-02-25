@@ -45,6 +45,7 @@ from apps.pipeline.enrichment.config import WorkerConfig
 from apps.pipeline.enrichment.core.base_processor import BaseEnrichmentProcessor
 from apps.pipeline.enrichment.protocols import (
     ContentModeratorProtocol,
+    VenueEntityStoreRequest,
     VenueResolverProtocol,
     VisionProcessorProtocol,
     VisionStorageProtocol,
@@ -53,6 +54,7 @@ from apps.pipeline.enrichment.scrapers.website_scraper import (
     ScrapeBatchResult,
     scrape_and_synthesize_websites,
 )
+from apps.pipeline.enrichment.services.vision_processor import VisionAnalyzeContext
 from apps.pipeline.enrichment.services.vision_storage import VisionStorageInput
 from apps.shared.constants import MIN_LIST_DISPLAY_LIMIT
 from apps.shared.entity_types import PosterResultBase
@@ -77,6 +79,17 @@ class PreEnrichmentResult(PosterResultBase):
     vision_result: dict[str, Any] | None = None
     venue_data: dict[str, Any] | None = None
     context_doc: str = ""
+
+
+@dataclass(frozen=True)
+class ScrapeContext:
+    """Shared scrape-stage inputs carried across initial and retry passes."""
+
+    user_urls: list[str] | None
+    website_url: str | None
+    poster_id: str
+    run_id: str
+    stage: str
 
 
 class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
@@ -252,17 +265,19 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
 
         user_urls = self._flatten_urls(metadata.get("user_provided_urls"))
 
-        # Step 2: Scrape website content from URLs
-        scrape_result = await self._scrape_website_content(
+        scrape_context = ScrapeContext(
             user_urls=user_urls,
             website_url=metadata.get("website_url"),
             poster_id=poster_id,
             run_id=run_id,
             stage=stage,
+        )
+
+        # Step 2: Scrape website content from URLs
+        scraped_content, event_page_content = await self._run_initial_scrape_stage(
+            context=scrape_context,
             poster_text=metadata.get("extra_context"),
         )
-        scraped_content = scrape_result.summary
-        event_page_content = scrape_result.structured_content
 
         # Step 3: Run vision analysis and content moderation
         vision_result, error, vision_processing_time = await self._run_vision_analysis(
@@ -276,11 +291,7 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
             return PreEnrichmentResult(success=False, poster_id=poster_id, error=error)
 
         scraped_content, event_page_content = await self._retry_scrape_with_vision_text(
-            metadata=metadata,
-            user_urls=user_urls,
-            poster_id=poster_id,
-            run_id=run_id,
-            stage=stage,
+            context=scrape_context,
             vision_result=vision_result,
             scraped_content=scraped_content,
             event_page_content=event_page_content,
@@ -301,7 +312,7 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
             vision_result=vision_result,
             scraped_content=scraped_content,
             event_page_content=event_page_content,
-            user_urls=user_urls,
+            user_urls=scrape_context.user_urls,
         )
 
         vision_result["vision_processing_time"] = vision_processing_time
@@ -393,16 +404,19 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
 
         # Run vision analysis
         logger.info("👁️  Running vision analysis...")
-        vision_analysis = await self.vision_processor.analyze(
-            image_path=metadata["file_path"],
-            context_doc=scraped_content,
+        analysis_context = VisionAnalyzeContext(
             location_hint=metadata.get("location_hint"),
             extra_context=metadata.get("extra_context"),
-            existing_event_types=existing_event_types,
+            existing_event_types=tuple(existing_event_types),
             max_tokens=self.config.vision_max_tokens,
             poster_id=poster_id,
             run_id=run_id,
             stage=stage,
+        )
+        vision_analysis = await self.vision_processor.analyze(
+            image_path=metadata["file_path"],
+            context_doc=scraped_content,
+            context=analysis_context,
         )
 
         if not vision_analysis.success or not vision_analysis.vision_result:
@@ -454,22 +468,26 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
     ) -> str:
         """Build comprehensive context document from vision results and metadata."""
         logger.info("📋 Building comprehensive Context Document...")
-        from apps.pipeline.enrichment.context.context_document import build_context_document
+        from apps.pipeline.enrichment.context.context_document import (
+            ContextDocumentInputs,
+            build_context_document,
+        )
 
-        context_doc = build_context_document(
+        context_inputs = ContextDocumentInputs(
             poster_text=vision_result.get("poster_text", ""),
-            vision_result=vision_result,
             vision_context=vision_result.get("vision_context", {}),
             events=vision_result.get("events", []),
             entities=vision_result.get("entities", []),
             scraped_content=scraped_content,
-            event_page_content=event_page_content,
             user_provided_urls=metadata.get("user_provided_urls"),
             location_hint=metadata.get("location_hint"),
             extra_context=metadata.get("extra_context"),
+            enriched_entities=None,
             website_url=metadata.get("website_url"),
             ticketing_url=metadata.get("ticketing_url"),
+            event_page_content=event_page_content,
         )
+        context_doc = build_context_document(inputs=context_inputs)
         logger.info(f"✅ Context Document built: {len(context_doc)} characters")
         return context_doc
 
@@ -494,11 +512,13 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
 
             if venue_entity:
                 await self.venue_resolver.store_venue_entity(
-                    poster_id,
-                    venue_entity,
-                    venue_data,
-                    location_hint=location_hint,
-                    conn=conn,
+                    VenueEntityStoreRequest(
+                        poster_id=poster_id,
+                        venue_entity=venue_entity,
+                        venue_data=venue_data,
+                        location_hint=location_hint,
+                        conn=conn,
+                    )
                 )
 
             storage_input = VisionStorageInput(
@@ -529,13 +549,19 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
                 flat_urls.append(str(url))
         return flat_urls
 
+    async def _run_initial_scrape_stage(
+        self,
+        *,
+        context: ScrapeContext,
+        poster_text: str | None = None,
+    ) -> tuple[str, str]:
+        scrape_result = await self._scrape_website_content(context=context, poster_text=poster_text)
+        return scrape_result.summary, scrape_result.structured_content
+
     async def _scrape_website_content(
         self,
-        user_urls: list[str] | None,
-        website_url: str | None,
-        poster_id: str | None = None,
-        run_id: str | None = None,
-        stage: str | None = None,
+        *,
+        context: ScrapeContext,
         poster_text: str | None = None,
     ) -> ScrapeBatchResult:
         """
@@ -546,13 +572,13 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         """
         all_urls = []
 
-        if user_urls:
-            for url in user_urls:
+        if context.user_urls:
+            for url in context.user_urls:
                 if url and url.strip():
                     all_urls.append(url.strip())
 
-        if website_url and website_url.strip():
-            all_urls.append(website_url.strip())
+        if context.website_url and context.website_url.strip():
+            all_urls.append(context.website_url.strip())
 
         if not all_urls:
             return ScrapeBatchResult(summary="", structured_content="", urls=[], used_llm=False)
@@ -565,9 +591,9 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
                 api_key=self.config.openrouter_api_key,
                 model=self.config.scraper_model or self.config.text_model,
                 max_tokens=self.config.scraper_max_tokens,
-                poster_id=poster_id,
-                run_id=run_id,
-                stage=stage,
+                poster_id=context.poster_id,
+                run_id=context.run_id,
+                stage=context.stage,
                 poster_text=poster_text,
             )
 
@@ -587,11 +613,7 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
     async def _retry_scrape_with_vision_text(
         self,
         *,
-        metadata: dict[str, Any],
-        user_urls: list[str] | None,
-        poster_id: str,
-        run_id: str,
-        stage: str,
+        context: ScrapeContext,
         vision_result: dict[str, Any],
         scraped_content: str,
         event_page_content: str,
@@ -599,15 +621,11 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         if (
             not scraped_content
             and not event_page_content
-            and (user_urls or metadata.get("website_url"))
+            and (context.user_urls or context.website_url)
         ):
             logger.info("🔁 Retrying scrape with vision-derived poster text")
             retry_scrape = await self._scrape_website_content(
-                user_urls=user_urls,
-                website_url=metadata.get("website_url"),
-                poster_id=poster_id,
-                run_id=run_id,
-                stage=stage,
+                context=context,
                 poster_text=vision_result.get("poster_text"),
             )
             scraped_content = retry_scrape.summary or scraped_content

@@ -3,13 +3,11 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Awaitable, Callable
 from pathlib import Path
 from urllib.parse import urlparse
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
-from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import FileResponse, Response
 
 from apps.admin_platform.api import (
@@ -21,44 +19,12 @@ from apps.admin_platform.api import (
 from apps.admin_platform.config import get_settings
 from apps.admin_platform.database import db
 from apps.shared.fastapi_app import configure_logging
+from apps.shared.public_runtime import (
+    SecurityHeadersMiddleware,
+    resolve_asset_path,
+    resolve_spa_fallback_response,
+)
 from apps.shared.sentry_config import init_sentry
-
-
-class SecurityHeadersMiddleware(BaseHTTPMiddleware):
-    """Add security headers to admin responses."""
-
-    async def dispatch(
-        self,
-        request: Request,
-        call_next: Callable[[Request], Awaitable[Response]],
-    ) -> Response:
-        response = await call_next(request)
-
-        connect_sources = ["'self'"]
-        supabase_origin = _supabase_origin(settings.supabase_url)
-        if supabase_origin:
-            connect_sources.append(supabase_origin)
-        if settings.local_mode or settings.environment == "development":
-            connect_sources.extend(["http://localhost:*", "ws://localhost:*"])
-        connect_src = " ".join(connect_sources)
-        img_src = "'self' data: https: blob:"
-
-        response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; "
-            "script-src 'self'; "
-            "style-src 'self'; "
-            "style-src-attr 'unsafe-inline'; "
-            f"img-src {img_src}; "
-            f"connect-src {connect_src}; "
-            "font-src 'self' data:;"
-        )
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["X-Frame-Options"] = "SAMEORIGIN"
-        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-        response.headers["X-XSS-Protection"] = "1; mode=block"
-
-        return response
-
 
 configure_logging()
 logger = logging.getLogger(__name__)
@@ -72,6 +38,36 @@ if settings.cloud_run_service and not settings.analytics_admin_emails:
 dist_dir = Path(settings.admin_analytics_dist_dir)
 ADMIN_ASSET_DIRS = ("assets", "fonts", "icons", "static")
 ADMIN_INDEX_FILENAME = "index.html"
+ADMIN_RESERVED_SPA_ROOTS = {"api", "docs", "openapi.json", "redoc"}
+
+
+def _admin_security_headers(_request: Request) -> dict[str, str]:
+    """Return security headers for admin runtime responses."""
+    connect_sources = ["'self'"]
+    supabase_origin = _supabase_origin(settings.supabase_url)
+    if supabase_origin:
+        connect_sources.append(supabase_origin)
+    if settings.local_mode or settings.environment == "development":
+        connect_sources.extend(["http://localhost:*", "ws://localhost:*"])
+    connect_src = " ".join(connect_sources)
+    img_src = "'self' data: https: blob:"
+
+    return {
+        "Content-Security-Policy": (
+            "default-src 'self'; "
+            "script-src 'self'; "
+            "style-src 'self'; "
+            "style-src-attr 'unsafe-inline'; "
+            f"img-src {img_src}; "
+            f"connect-src {connect_src}; "
+            "font-src 'self' data:;"
+        ),
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "SAMEORIGIN",
+        "Referrer-Policy": "strict-origin-when-cross-origin",
+        "X-XSS-Protection": "1; mode=block",
+    }
+
 
 docs_enabled = settings.local_mode or settings.environment == "development"
 app = FastAPI(
@@ -83,7 +79,10 @@ app = FastAPI(
     openapi_url="/openapi.json" if docs_enabled else None,
 )
 
-app.add_middleware(SecurityHeadersMiddleware)
+app.add_middleware(
+    SecurityHeadersMiddleware,
+    headers_builder=_admin_security_headers,
+)
 
 app.include_router(auth_routes.router)
 app.include_router(analytics_routes.router)
@@ -118,11 +117,7 @@ def _admin_file_response(file_path: Path) -> FileResponse:
 
 
 def _resolve_admin_asset_path(path: str) -> Path | None:
-    root = dist_dir.resolve()
-    candidate = (dist_dir / path).resolve(strict=False)
-    if not candidate.is_relative_to(root):
-        return None
-    return candidate
+    return resolve_asset_path(dist_dir, path)
 
 
 def _supabase_origin(url: str | None) -> str | None:
@@ -141,11 +136,13 @@ async def admin_root() -> Response:
 
 @app.get("/{full_path:path}", include_in_schema=False)
 async def admin_spa_fallback(full_path: str) -> Response:
-    normalized = full_path.rstrip("/")
-    if normalized in {"api", "docs", "openapi.json", "redoc"} or full_path.startswith("api/"):
-        raise HTTPException(status_code=404, detail="Not found")
-
-    candidate = _resolve_admin_asset_path(full_path)
-    if candidate and candidate.is_file():
-        return FileResponse(candidate)
-    return _admin_file_response(dist_dir / ADMIN_INDEX_FILENAME)
+    return resolve_spa_fallback_response(
+        full_path=full_path,
+        dist_dir=dist_dir,
+        index_filename=ADMIN_INDEX_FILENAME,
+        reserved_roots=ADMIN_RESERVED_SPA_ROOTS,
+        asset_response_builder=_admin_file_response,
+        index_response_builder=_admin_file_response,
+        not_found_detail="Not found",
+        reject_missing_dotted_paths=False,
+    )

@@ -11,7 +11,7 @@ import os
 import sys
 from typing import Literal
 
-from pydantic import AliasChoices, Field, computed_field
+from pydantic import AliasChoices, BaseModel, Field, computed_field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from apps.shared.gcp_secrets import get_secret
@@ -168,6 +168,202 @@ def _poster_storage_dir_default() -> str:
     return (
         os.getenv("POSTER_STORAGE_DIR") or os.getenv("STORAGE_DIR") or _default_poster_storage_dir()
     )
+
+
+class RuntimeSettingsDomain(BaseModel):
+    app_name: str
+    environment: str
+    cloud_run_service: str | None
+    local_mode: bool
+    debug: bool
+    visual_test_mode: bool
+    allow_local_urls: bool
+    sentry_release: str | None
+    host_override: str | None
+    port_override: int | None
+
+
+class ServiceUrlsDomain(BaseModel):
+    site_url: str
+    ingestion_api_url: str
+    ingestion_path_prefix: str
+    frontend_dist_dir: str
+    admin_analytics_dist_dir: str
+
+
+class ConsentCookieDomain(BaseModel):
+    consent_cookie_name: str
+    consent_cookie_max_age_seconds: int
+    consent_cookie_samesite: Literal["lax", "strict", "none"]
+    consent_cookie_secure: bool
+    consent_cookie_domain: str | None
+    consent_cookie_path: str
+
+
+class AnalyticsDomain(BaseModel):
+    analytics_raw_retention_days: int
+    analytics_dashboard_min_days: int
+    analytics_dashboard_max_days: int
+    analytics_churn_window_max_days: int
+    analytics_rollup_days_back: int
+    analytics_sync_stale_minutes: int
+    analytics_top_queries_limit: int
+    analytics_top_posters_limit: int
+    analytics_rollup_retention_days: int
+    analytics_user_day_retention_days: int
+    analytics_time_zone: str
+    analytics_admin_email_allowlist: str
+    sentry_api_base_url: str
+    sentry_org_slug: str
+    sentry_project_slug: str
+    sentry_api_token: str | None
+    analytics_sentry_top_issues_limit: int
+    gcp_billing_project_id: str
+    gcp_billing_dataset: str
+    gcp_billing_table: str
+    gcp_billing_account_id: str
+    gcp_billing_access_token: str | None
+    ga4_api_base_url: str
+    ga4_property_id: str
+    ga4_access_token: str | None
+
+
+class ExternalApiDomain(BaseModel):
+    google_places_api_url: str
+    google_places_autocomplete_api_url: str
+    openrouter_api_url: str
+    ecb_fx_rates_url: str
+    spotify_web_base_url: str
+    spotify_embed_base_url: str
+    spotify_api_base_url: str
+    spotify_oauth_url: str
+    soundcloud_web_base_url: str
+    soundcloud_api_base_url: str
+    soundcloud_oauth_url: str
+    soundcloud_oembed_url: str
+    google_maps_base_url: str
+    google_maps_search_base_url: str
+    google_maps_api_base_url: str
+    wikipedia_api_url: str
+
+
+class StorageDomain(BaseModel):
+    poster_storage_dir: str
+    storage_dir: str
+    gcs_bucket_name: str | None
+    s3_bucket_name: str | None
+
+
+class SupabaseDomain(BaseModel):
+    supabase_url: str | None
+    supabase_browser_url: str | None
+    supabase_database_url: str | None
+    supabase_publishable_key: str | None
+    supabase_secret_key: str | None
+    supabase_management_api_url: str
+    supabase_management_project_ref: str | None
+    supabase_management_api_key: str | None
+    supabase_storage_bucket: str | None
+    supabase_storage_cache_control_seconds: int
+    supabase_plan: str
+    supabase_database_limit_mb: int | None
+    supabase_storage_limit_gb: int | None
+
+
+class PubSubDomain(BaseModel):
+    gcp_project_id_raw: str | None
+    enrichment_topic: str
+    pubsub_emulator_host: str | None
+    pubsub_service_account_email: str | None
+    pubsub_audience: str | None
+    skip_pubsub_auth: bool
+    pubsub_timeout_seconds: float
+    enrichment_poll_interval_seconds: float
+    enrichment_timeout_seconds: float
+
+
+class EnrichmentDomain(BaseModel):
+    openrouter_api_key: str | None
+    openrouter_analytics_api_key: str | None
+    openrouter_analytics_base_url: str
+    openrouter_analytics_days: int
+    text_model: str | None
+    scraper_model: str | None
+    matcher_model: str | None
+    multimodal_model: str | None
+    compiler_max_tokens: int
+    scraper_max_tokens: int
+    vision_max_tokens: int
+    openrouter_max_retries: int
+    openrouter_retry_backoff_base_seconds: float
+    openrouter_retry_backoff_max_seconds: float
+    google_places_api_key: str | None
+    spotify_client_id: str | None
+    spotify_client_secret: str | None
+    soundcloud_client_id: str | None
+    soundcloud_client_secret: str | None
+    spotify_timeout_seconds: int
+    soundcloud_timeout_seconds: int
+    website_metadata_timeout_seconds: float
+    wikipedia_timeout_seconds: float
+    batch_size: int
+    polling_interval_seconds: int
+
+
+class DedupeDomain(BaseModel):
+    dedup_strong_match_threshold: float
+    dedup_max_candidates: int
+    dedup_date_window_hours: int
+
+
+class LocaleDomain(BaseModel):
+    default_timezone: str
+    default_region: str | None
+    default_currency: str
+    fixed_cost_openai_codex_monthly_eur: float
+    fixed_cost_cursor_bugbot_monthly_usd: float
+
+
+class AuthDomain(BaseModel):
+    auth_bypass: bool
+    auth_bypass_in_tests: bool
+    auth_bypass_user_email: str
+    auth_bypass_user_id: str
+    auth_bypass_token: str
+
+
+class MediaDomain(BaseModel):
+    avatar_bucket_name: str
+    avatar_storage_prefix: str
+    drafts_bucket_name: str
+    max_poster_media_files: int
+    max_poster_video_files: int
+    max_video_upload_bytes: int
+    video_transcode_max_width: int
+    video_transcode_max_height: int
+    video_transcode_crf: int
+    video_transcode_preset: str
+    video_transcode_audio_bitrate: str
+    video_poster_frame_offset_seconds: float
+    poster_media_prefix: str
+    ffmpeg_path: str
+    ffprobe_path: str
+
+
+class SettingsDomains(BaseModel):
+    runtime: RuntimeSettingsDomain
+    urls: ServiceUrlsDomain
+    consent_cookie: ConsentCookieDomain
+    analytics: AnalyticsDomain
+    external_apis: ExternalApiDomain
+    storage: StorageDomain
+    supabase: SupabaseDomain
+    pubsub: PubSubDomain
+    enrichment: EnrichmentDomain
+    dedupe: DedupeDomain
+    locale: LocaleDomain
+    auth: AuthDomain
+    media: MediaDomain
 
 
 class Settings(BaseSettings):
@@ -995,6 +1191,179 @@ class Settings(BaseSettings):
         DEFAULT_FFPROBE_PATH,
         description="FFprobe binary path.",
     )
+
+    @property
+    def domains(self) -> SettingsDomains:
+        """Domain-scoped facade over the monolithic settings fields."""
+        return SettingsDomains(
+            runtime=RuntimeSettingsDomain(
+                app_name=self.app_name,
+                environment=self.environment,
+                cloud_run_service=self.cloud_run_service,
+                local_mode=self.local_mode,
+                debug=self.debug,
+                visual_test_mode=self.visual_test_mode,
+                allow_local_urls=self.allow_local_urls,
+                sentry_release=self.sentry_release,
+                host_override=self.host_override,
+                port_override=self.port_override,
+            ),
+            urls=ServiceUrlsDomain(
+                site_url=self.site_url,
+                ingestion_api_url=self.ingestion_api_url,
+                ingestion_path_prefix=self.ingestion_path_prefix,
+                frontend_dist_dir=self.frontend_dist_dir,
+                admin_analytics_dist_dir=self.admin_analytics_dist_dir,
+            ),
+            consent_cookie=ConsentCookieDomain(
+                consent_cookie_name=self.consent_cookie_name,
+                consent_cookie_max_age_seconds=self.consent_cookie_max_age_seconds,
+                consent_cookie_samesite=self.consent_cookie_samesite,
+                consent_cookie_secure=self.consent_cookie_secure,
+                consent_cookie_domain=self.consent_cookie_domain,
+                consent_cookie_path=self.consent_cookie_path,
+            ),
+            analytics=AnalyticsDomain(
+                analytics_raw_retention_days=self.analytics_raw_retention_days,
+                analytics_dashboard_min_days=self.analytics_dashboard_min_days,
+                analytics_dashboard_max_days=self.analytics_dashboard_max_days,
+                analytics_churn_window_max_days=self.analytics_churn_window_max_days,
+                analytics_rollup_days_back=self.analytics_rollup_days_back,
+                analytics_sync_stale_minutes=self.analytics_sync_stale_minutes,
+                analytics_top_queries_limit=self.analytics_top_queries_limit,
+                analytics_top_posters_limit=self.analytics_top_posters_limit,
+                analytics_rollup_retention_days=self.analytics_rollup_retention_days,
+                analytics_user_day_retention_days=self.analytics_user_day_retention_days,
+                analytics_time_zone=self.analytics_time_zone,
+                analytics_admin_email_allowlist=self.analytics_admin_email_allowlist,
+                sentry_api_base_url=self.sentry_api_base_url,
+                sentry_org_slug=self.sentry_org_slug,
+                sentry_project_slug=self.sentry_project_slug,
+                sentry_api_token=self.sentry_api_token,
+                analytics_sentry_top_issues_limit=self.analytics_sentry_top_issues_limit,
+                gcp_billing_project_id=self.gcp_billing_project_id,
+                gcp_billing_dataset=self.gcp_billing_dataset,
+                gcp_billing_table=self.gcp_billing_table,
+                gcp_billing_account_id=self.gcp_billing_account_id,
+                gcp_billing_access_token=self.gcp_billing_access_token,
+                ga4_api_base_url=self.ga4_api_base_url,
+                ga4_property_id=self.ga4_property_id,
+                ga4_access_token=self.ga4_access_token,
+            ),
+            external_apis=ExternalApiDomain(
+                google_places_api_url=self.google_places_api_url,
+                google_places_autocomplete_api_url=self.google_places_autocomplete_api_url,
+                openrouter_api_url=self.openrouter_api_url,
+                ecb_fx_rates_url=self.ecb_fx_rates_url,
+                spotify_web_base_url=self.spotify_web_base_url,
+                spotify_embed_base_url=self.spotify_embed_base_url,
+                spotify_api_base_url=self.spotify_api_base_url,
+                spotify_oauth_url=self.spotify_oauth_url,
+                soundcloud_web_base_url=self.soundcloud_web_base_url,
+                soundcloud_api_base_url=self.soundcloud_api_base_url,
+                soundcloud_oauth_url=self.soundcloud_oauth_url,
+                soundcloud_oembed_url=self.soundcloud_oembed_url,
+                google_maps_base_url=self.google_maps_base_url,
+                google_maps_search_base_url=self.google_maps_search_base_url,
+                google_maps_api_base_url=self.google_maps_api_base_url,
+                wikipedia_api_url=self.wikipedia_api_url,
+            ),
+            storage=StorageDomain(
+                poster_storage_dir=self.poster_storage_dir,
+                storage_dir=self.storage_dir,
+                gcs_bucket_name=self.gcs_bucket_name,
+                s3_bucket_name=self.s3_bucket_name,
+            ),
+            supabase=SupabaseDomain(
+                supabase_url=self.supabase_url,
+                supabase_browser_url=self.supabase_browser_url,
+                supabase_database_url=self.supabase_database_url,
+                supabase_publishable_key=self.supabase_publishable_key,
+                supabase_secret_key=self.supabase_secret_key,
+                supabase_management_api_url=self.supabase_management_api_url,
+                supabase_management_project_ref=self.supabase_management_project_ref,
+                supabase_management_api_key=self.supabase_management_api_key,
+                supabase_storage_bucket=self.supabase_storage_bucket,
+                supabase_storage_cache_control_seconds=self.supabase_storage_cache_control_seconds,
+                supabase_plan=self.supabase_plan,
+                supabase_database_limit_mb=self.supabase_database_limit_mb,
+                supabase_storage_limit_gb=self.supabase_storage_limit_gb,
+            ),
+            pubsub=PubSubDomain(
+                gcp_project_id_raw=self.gcp_project_id_raw,
+                enrichment_topic=self.enrichment_topic,
+                pubsub_emulator_host=self.pubsub_emulator_host,
+                pubsub_service_account_email=self.pubsub_service_account_email,
+                pubsub_audience=self.pubsub_audience,
+                skip_pubsub_auth=self.skip_pubsub_auth,
+                pubsub_timeout_seconds=self.pubsub_timeout_seconds,
+                enrichment_poll_interval_seconds=self.enrichment_poll_interval_seconds,
+                enrichment_timeout_seconds=self.enrichment_timeout_seconds,
+            ),
+            enrichment=EnrichmentDomain(
+                openrouter_api_key=self.openrouter_api_key,
+                openrouter_analytics_api_key=self.openrouter_analytics_api_key,
+                openrouter_analytics_base_url=self.openrouter_analytics_base_url,
+                openrouter_analytics_days=self.openrouter_analytics_days,
+                text_model=self.text_model,
+                scraper_model=self.scraper_model,
+                matcher_model=self.matcher_model,
+                multimodal_model=self.multimodal_model,
+                compiler_max_tokens=self.compiler_max_tokens,
+                scraper_max_tokens=self.scraper_max_tokens,
+                vision_max_tokens=self.vision_max_tokens,
+                openrouter_max_retries=self.openrouter_max_retries,
+                openrouter_retry_backoff_base_seconds=self.openrouter_retry_backoff_base_seconds,
+                openrouter_retry_backoff_max_seconds=self.openrouter_retry_backoff_max_seconds,
+                google_places_api_key=self.google_places_api_key,
+                spotify_client_id=self.spotify_client_id,
+                spotify_client_secret=self.spotify_client_secret,
+                soundcloud_client_id=self.soundcloud_client_id,
+                soundcloud_client_secret=self.soundcloud_client_secret,
+                spotify_timeout_seconds=self.spotify_timeout_seconds,
+                soundcloud_timeout_seconds=self.soundcloud_timeout_seconds,
+                website_metadata_timeout_seconds=self.website_metadata_timeout_seconds,
+                wikipedia_timeout_seconds=self.wikipedia_timeout_seconds,
+                batch_size=self.batch_size,
+                polling_interval_seconds=self.polling_interval_seconds,
+            ),
+            dedupe=DedupeDomain(
+                dedup_strong_match_threshold=self.dedup_strong_match_threshold,
+                dedup_max_candidates=self.dedup_max_candidates,
+                dedup_date_window_hours=self.dedup_date_window_hours,
+            ),
+            locale=LocaleDomain(
+                default_timezone=self.default_timezone,
+                default_region=self.default_region,
+                default_currency=self.default_currency,
+                fixed_cost_openai_codex_monthly_eur=self.fixed_cost_openai_codex_monthly_eur,
+                fixed_cost_cursor_bugbot_monthly_usd=self.fixed_cost_cursor_bugbot_monthly_usd,
+            ),
+            auth=AuthDomain(
+                auth_bypass=self.auth_bypass,
+                auth_bypass_in_tests=self.auth_bypass_in_tests,
+                auth_bypass_user_email=self.auth_bypass_user_email,
+                auth_bypass_user_id=self.auth_bypass_user_id,
+                auth_bypass_token=self.auth_bypass_token,
+            ),
+            media=MediaDomain(
+                avatar_bucket_name=self.avatar_bucket_name,
+                avatar_storage_prefix=self.avatar_storage_prefix,
+                drafts_bucket_name=self.drafts_bucket_name,
+                max_poster_media_files=self.max_poster_media_files,
+                max_poster_video_files=self.max_poster_video_files,
+                max_video_upload_bytes=self.max_video_upload_bytes,
+                video_transcode_max_width=self.video_transcode_max_width,
+                video_transcode_max_height=self.video_transcode_max_height,
+                video_transcode_crf=self.video_transcode_crf,
+                video_transcode_preset=self.video_transcode_preset,
+                video_transcode_audio_bitrate=self.video_transcode_audio_bitrate,
+                video_poster_frame_offset_seconds=self.video_poster_frame_offset_seconds,
+                poster_media_prefix=self.poster_media_prefix,
+                ffmpeg_path=self.ffmpeg_path,
+                ffprobe_path=self.ffprobe_path,
+            ),
+        )
 
     @property
     def is_cloud_run(self) -> bool:

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 from typing import Any
 from uuid import UUID, uuid4
@@ -13,6 +12,33 @@ from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
 
 from apps.frontend.api.error_responses import raise_internal_error
 from apps.frontend.database import db
+from apps.frontend.services.draft_service import (
+    DraftService,
+)
+from apps.frontend.services.draft_service import (
+    build_draft_update_fields as _service_build_draft_update_fields,
+)
+from apps.frontend.services.draft_service import (
+    build_update_params as _service_build_update_params,
+)
+from apps.frontend.services.draft_service import (
+    normalize_draft_urls as _service_normalize_draft_urls,
+)
+from apps.frontend.services.draft_service import (
+    normalize_metadata as _service_normalize_metadata,
+)
+from apps.frontend.services.draft_service import (
+    normalize_urls_output as _service_normalize_urls_output,
+)
+from apps.frontend.services.draft_service import (
+    parse_json_field as _service_parse_json_field,
+)
+from apps.frontend.services.draft_service import (
+    serialize_draft_row as _service_serialize_draft_row,
+)
+from apps.frontend.services.draft_service import (
+    validate_draft_image_path as _service_validate_draft_image_path,
+)
 from apps.shared.auth import get_current_user
 from apps.shared.constants import (
     DRAFT_SIGNED_URL_TTL_SECONDS,
@@ -22,7 +48,6 @@ from apps.shared.constants import (
     MAX_URL_LENGTH,
 )
 from apps.shared.image_validator import ImageValidationError, validate_image_upload
-from apps.shared.path_utils import normalize_storage_key
 from apps.shared.settings import settings
 from apps.shared.supabase_client import (
     create_signed_storage_url,
@@ -33,6 +58,7 @@ from apps.shared.video_validator import VideoValidationError, validate_video_upl
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+_draft_service = DraftService()
 
 
 class DraftRequest(BaseModel):
@@ -104,96 +130,31 @@ def _require_user_id(user: dict) -> str:
 
 
 def _normalize_draft_urls(urls: list[HttpUrl] | None) -> list[str]:
-    if not urls:
-        return []
-    return [str(url) for url in urls]
+    return _service_normalize_draft_urls(urls)
 
 
 def _parse_json_field(raw_value: Any, *, field_name: str, draft_id: str | None) -> Any:
-    if raw_value is None:
-        return None
-    if isinstance(raw_value, (dict, list)):
-        return raw_value
-    if isinstance(raw_value, str):
-        try:
-            return json.loads(raw_value)
-        except json.JSONDecodeError as exc:
-            logger.warning(
-                "Failed to parse %s for draft_id=%s: %s",
-                field_name,
-                draft_id,
-                exc,
-            )
-            return raw_value
-    return raw_value
+    return _service_parse_json_field(raw_value, field_name=field_name, draft_id=draft_id)
 
 
 def _normalize_metadata(raw_value: Any, *, draft_id: str | None) -> dict[str, Any] | None:
-    parsed = _parse_json_field(raw_value, field_name="metadata", draft_id=draft_id)
-    if parsed is None:
-        return None
-    if isinstance(parsed, dict):
-        return parsed
-    logger.warning(
-        "Unexpected metadata type for draft_id=%s: %s",
-        draft_id,
-        type(parsed).__name__,
-    )
-    return None
+    return _service_normalize_metadata(raw_value, draft_id=draft_id)
 
 
 def _normalize_urls_output(raw_value: Any, *, draft_id: str | None) -> list[str]:
-    parsed = _parse_json_field(raw_value, field_name="urls", draft_id=draft_id)
-    if parsed is None:
-        return []
-    if isinstance(parsed, list):
-        return [str(url) for url in parsed if isinstance(url, str) and url.strip()]
-    if isinstance(parsed, str):
-        trimmed = parsed.strip()
-        if trimmed:
-            return [trimmed]
-    logger.warning(
-        "Unexpected urls type for draft_id=%s: %s",
-        draft_id,
-        type(parsed).__name__,
-    )
-    return []
+    return _service_normalize_urls_output(raw_value, draft_id=draft_id)
 
 
 def _serialize_draft_row(row: dict[str, Any]) -> dict[str, Any]:
-    draft_id = str(row.get("id")) if row.get("id") else None
-    payload = dict(row)
-    payload["urls"] = _normalize_urls_output(row.get("urls"), draft_id=draft_id)
-    payload["metadata"] = _normalize_metadata(row.get("metadata"), draft_id=draft_id)
-    return payload
+    return _service_serialize_draft_row(row)
 
 
 def _validate_draft_image_path(path: str | None, user_id: str) -> str | None:
-    if not path:
-        return None
-    try:
-        normalized = normalize_storage_key(path)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    if not normalized.startswith(f"{user_id}/"):
-        raise HTTPException(status_code=403, detail="Draft image does not belong to user")
-    return normalized
+    return _service_validate_draft_image_path(path, user_id)
 
 
 def _build_draft_update_fields(request: DraftRequest, user_id: str) -> dict[str, Any]:
-    data = request.model_dump(exclude_unset=True)
-    if "urls" in data:
-        data["urls"] = _normalize_draft_urls(data.get("urls"))
-    if "ticket_url" in data and data.get("ticket_url") is not None:
-        data["ticket_url"] = str(data["ticket_url"])
-    if "image_storage_path" in data:
-        data["image_storage_path"] = _validate_draft_image_path(
-            data.get("image_storage_path"),
-            user_id,
-        )
-    if "metadata" in data and data.get("metadata") is not None:
-        data["metadata"] = json.dumps(data["metadata"])
-    return data
+    return _service_build_draft_update_fields(request, user_id)
 
 
 def _build_update_params(
@@ -203,36 +164,12 @@ def _build_update_params(
     draft_id: UUID,
     user_email: str,
 ) -> list[Any]:
-    def provided(field: str) -> bool:
-        return field in provided_fields
-
-    def value(field: str) -> Any:
-        return update_fields.get(field)
-
-    urls_payload = None
-    if provided("urls"):
-        urls_payload = json.dumps(update_fields.get("urls", []))
-
-    return [
-        provided("image_storage_path"),
-        value("image_storage_path"),
-        provided("urls"),
-        urls_payload,
-        provided("ticket_url"),
-        value("ticket_url"),
-        provided("location_hint"),
-        value("location_hint"),
-        provided("extra_context"),
-        value("extra_context"),
-        provided("status"),
-        value("status"),
-        provided("error_message"),
-        value("error_message"),
-        provided("metadata"),
-        value("metadata"),
-        draft_id,
-        user_email,
-    ]
+    return _service_build_update_params(
+        update_fields,
+        provided_fields=provided_fields,
+        draft_id=draft_id,
+        user_email=user_email,
+    )
 
 
 def _validate_media_type(value: str) -> str:
@@ -341,40 +278,22 @@ async def create_draft(
     """Create a new draft for the current user."""
     user_email = _require_user_email(user)
     user_id = _require_user_id(user)
-    data = _build_draft_update_fields(request, user_id)
-    urls_payload = json.dumps(data.get("urls", []))
 
     if not db.pool:
         raise HTTPException(status_code=500, detail="Database unavailable")
 
     async with db.pool.acquire() as conn:
-        row = await conn.fetchrow(
-            """
-            INSERT INTO poster_drafts (
-                user_email, image_storage_path, urls, ticket_url,
-                location_hint, extra_context, status, error_message, metadata,
-                created_at, updated_at
-            )
-            VALUES ($1, $2, $3::jsonb, $4, $5, $6, $7, $8, COALESCE($9::jsonb, '{}'::jsonb), NOW(), NOW())
-            RETURNING id, user_email, image_storage_path, urls, ticket_url,
-                      location_hint, extra_context, status, error_message, metadata,
-                      created_at, updated_at
-            """,
-            user_email,
-            data.get("image_storage_path"),
-            urls_payload,
-            data.get("ticket_url"),
-            data.get("location_hint"),
-            data.get("extra_context"),
-            data.get("status", "uploading"),
-            data.get("error_message"),
-            data.get("metadata"),
+        row = await _draft_service.create_draft(
+            conn=conn,
+            request=request,
+            user_email=user_email,
+            user_id=user_id,
         )
 
     if not row:
         raise HTTPException(status_code=500, detail="Failed to create draft")
 
-    return _serialize_draft_row(dict(row))
+    return row
 
 
 @router.patch("/api/drafts/{draft_id}")
@@ -388,7 +307,6 @@ async def update_draft(
     user_id = _require_user_id(user)
     update_fields = _build_draft_update_fields(request, user_id)
     provided_fields = set(request.model_fields_set)
-
     if not update_fields:
         raise HTTPException(status_code=400, detail="No fields to update")
 
@@ -396,37 +314,20 @@ async def update_draft(
         raise HTTPException(status_code=500, detail="Database unavailable")
 
     async with db.pool.acquire() as conn:
-        params = _build_update_params(
-            update_fields,
-            provided_fields=provided_fields,
+        row = await _draft_service.update_draft(
+            conn=conn,
             draft_id=draft_id,
             user_email=user_email,
-        )
-        row = await conn.fetchrow(
-            """
-            UPDATE poster_drafts
-            SET image_storage_path = CASE WHEN $1 THEN $2 ELSE image_storage_path END,
-                urls = CASE WHEN $3 THEN $4::jsonb ELSE urls END,
-                ticket_url = CASE WHEN $5 THEN $6 ELSE ticket_url END,
-                location_hint = CASE WHEN $7 THEN $8 ELSE location_hint END,
-                extra_context = CASE WHEN $9 THEN $10 ELSE extra_context END,
-                status = CASE WHEN $11 THEN $12 ELSE status END,
-                error_message = CASE WHEN $13 THEN $14 ELSE error_message END,
-                metadata = CASE WHEN $15 THEN $16::jsonb ELSE metadata END,
-                updated_at = NOW()
-            WHERE id = $17
-              AND user_email = $18
-            RETURNING id, user_email, image_storage_path, urls, ticket_url,
-                      location_hint, extra_context, status, error_message, metadata,
-                      created_at, updated_at
-            """,
-            *params,
+            user_id=user_id,
+            request=request,
+            update_fields=update_fields,
+            provided_fields=provided_fields,
         )
 
     if not row:
         raise HTTPException(status_code=404, detail="Draft not found")
 
-    return _serialize_draft_row(dict(row))
+    return row
 
 
 @router.delete("/api/drafts/{draft_id}")
@@ -441,58 +342,14 @@ async def delete_draft(
         raise HTTPException(status_code=500, detail="Database unavailable")
 
     async with db.pool.acquire() as conn:
-        media_rows = await conn.fetch(
-            """
-            SELECT m.storage_path, m.preview_path
-            FROM poster_draft_media m
-            JOIN poster_drafts d ON d.id = m.draft_id
-            WHERE m.draft_id = $1
-              AND d.user_email = $2
-            ORDER BY m.created_at ASC
-            LIMIT $3
-            """,
-            draft_id,
-            user_email,
-            settings.max_poster_media_files,
+        deletion_plan = await _draft_service.delete_draft(
+            conn=conn,
+            draft_id=draft_id,
+            user_email=user_email,
         )
-        row = await conn.fetchrow(
-            """
-            DELETE FROM poster_drafts
-            WHERE id = $1
-              AND user_email = $2
-            RETURNING image_storage_path, metadata
-            """,
-            draft_id,
-            user_email,
-        )
-        if not row:
+        if not deletion_plan:
             raise HTTPException(status_code=404, detail="Draft not found")
-
-        draft_metadata = _normalize_metadata(row.get("metadata"), draft_id=str(draft_id))
-        poster_id = None
-        if draft_metadata:
-            poster_id = draft_metadata.get("poster_id")
-        if poster_id:
-            poster_row = await conn.fetchrow(
-                "SELECT published FROM posters WHERE poster_id = $1 AND uploaded_by = $2",
-                poster_id,
-                user_email,
-            )
-            if poster_row and not poster_row.get("published"):
-                await conn.execute(
-                    "DELETE FROM posters WHERE poster_id = $1 AND uploaded_by = $2",
-                    poster_id,
-                    user_email,
-                )
-
-    media_paths: set[str] = set()
-    for media_row in media_rows:
-        storage_path = media_row.get("storage_path")
-        preview_path = media_row.get("preview_path")
-        if storage_path:
-            media_paths.add(storage_path)
-        if preview_path:
-            media_paths.add(preview_path)
+    media_paths = set(deletion_plan.media_paths)
 
     if media_paths:
         try:
@@ -507,7 +364,7 @@ async def delete_draft(
                 detail="Failed to delete draft media",
             )
 
-    image_path = row.get("image_storage_path")
+    image_path = deletion_plan.image_storage_path
     if image_path:
         try:
             await delete_storage_object(settings.drafts_bucket_name, image_path)

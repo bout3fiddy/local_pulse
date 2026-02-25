@@ -9,17 +9,14 @@ from apps.frontend.config import get_google_places_api_key
 from apps.integrations.google_places.autocomplete import (
     GooglePlacesAutocompleteExtractor,
 )
-from apps.pipeline.venues.venue_data_builder import build_venue_data
+from apps.pipeline.venues.venue_data_builder import (
+    build_venue_suggestion_label,
+    normalize_place_to_venue_summary,
+)
 from apps.shared.constants import VENUE_AUTOCOMPLETE_MAX_RESULTS
 from apps.shared.maps_url_builder import build_google_maps_url
 
 logger = logging.getLogger(__name__)
-
-
-def _build_suggestion_label(name: str, address: str) -> str:
-    if name and address:
-        return f"{name} - {address}"
-    return name or address
 
 
 def build_venue_suggestions(
@@ -34,12 +31,12 @@ def build_venue_suggestions(
         if not isinstance(place, dict):
             continue
 
-        venue_data = build_venue_data(place, {"name": place.get("name", "")}, provider=provider)
-        name = (venue_data.get("name") or "").strip()
-        address = (venue_data.get("address") or "").strip()
-        place_id = venue_data.get("place_id")
+        venue_data = normalize_place_to_venue_summary(place, provider=provider)
+        name = venue_data["name"]
+        address = venue_data["address"]
+        place_id = venue_data["place_id"]
         maps_url = build_google_maps_url(name or None, address or None, place_id)
-        label = _build_suggestion_label(name, address)
+        label = build_venue_suggestion_label(name, address)
         if not label:
             continue
 
@@ -55,7 +52,7 @@ def build_venue_suggestions(
                 "label": label,
                 "place_id": place_id,
                 "google_maps_uri": maps_url,
-                "provider": venue_data.get("provider") or provider,
+                "provider": venue_data["provider"] or provider,
             }
         )
 

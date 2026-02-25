@@ -8,6 +8,9 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
+from apps.pipeline.enrichment.services.venue_provider_policy import (
+    VenueProviderIdentityPolicy,
+)
 from apps.shared.locale_data import ALL_ARTICLES
 
 logger = logging.getLogger(__name__)
@@ -70,7 +73,6 @@ GENERIC_VENUE_WORDS = frozenset(
 VENUE_ARTICLES = ALL_ARTICLES
 
 FetchOneCallable = Callable[..., Awaitable[Any]]
-CachedProviderMatchCallable = Callable[[dict[str, Any]], bool]
 
 
 @dataclass(frozen=True)
@@ -79,6 +81,7 @@ class VenueStorageDelegate:
 
     venue_articles: set[str]
     generic_venue_words: frozenset[str]
+    provider_policy: VenueProviderIdentityPolicy
 
     def prepare_venue_storage(
         self,
@@ -124,7 +127,7 @@ class VenueStorageDelegate:
         venue_name: str,
         venue_data_json: str | None,
         fetch_one: FetchOneCallable,
-        cached_provider_matches: CachedProviderMatchCallable,
+        current_provider: str | None,
         location_hint: str | None = None,
         venue_data: dict[str, Any] | str | None = None,
         conn: Any = None,
@@ -168,7 +171,12 @@ class VenueStorageDelegate:
 
         if cached_venue and cached_venue["google_places"]:
             cached_data = cached_venue["google_places"]
-            if isinstance(cached_data, dict) and not cached_provider_matches(cached_data):
+            if isinstance(
+                cached_data, dict
+            ) and not self.provider_policy.cached_provider_matches_value(
+                cached_data=cached_data,
+                current_provider=current_provider,
+            ):
                 return venue_data_json
             final = json.dumps(cached_data) if isinstance(cached_data, dict) else cached_data
             logger.info(

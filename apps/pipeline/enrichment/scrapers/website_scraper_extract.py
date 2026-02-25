@@ -37,6 +37,22 @@ DATE_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
+NON_CONTENT_HTML_TAGS = ("script", "style", "nav", "footer", "header", "noscript", "aside")
+EVENT_FACT_FIELD_LABELS = (
+    ("name", "Event"),
+    ("startDate", "Start"),
+    ("endDate", "End"),
+    ("location", "Location"),
+    ("price", "Price"),
+    ("ticket_url", "Ticketing"),
+)
+EXTRACTION_FACT_FIELD_LABELS = (
+    ("ticket_urls", "Ticketing"),
+    ("date_snippets", "Date/Time"),
+    ("price_snippets", "Price"),
+    ("time_tags", "Time"),
+)
+
 
 @dataclass(frozen=True)
 class StructuredExtraction:
@@ -59,6 +75,15 @@ class StructuredPageContent:
     url: str
     excerpt: str
     extraction: StructuredExtraction
+
+
+def _remove_non_content_elements(soup: BeautifulSoup, *, include_forms: bool) -> None:
+    tags = [*NON_CONTENT_HTML_TAGS]
+    if include_forms:
+        tags.append("form")
+
+    for element in soup(tags):
+        element.decompose()
 
 
 def _extract_json_ld_events(soup: BeautifulSoup) -> list[dict[str, str]]:
@@ -200,10 +225,7 @@ def _extract_structured_data(html_content: bytes) -> StructuredExtraction:
     soup = BeautifulSoup(html_content, "html.parser")
     json_ld_events = _extract_json_ld_events(soup)
 
-    for element in soup(
-        ["script", "style", "nav", "footer", "header", "noscript", "aside", "form"]
-    ):
-        element.decompose()
+    _remove_non_content_elements(soup, include_forms=True)
 
     title = soup.title.string.strip() if soup.title and soup.title.string else ""
     og_title = _extract_meta(soup, "og:title", "twitter:title")
@@ -290,8 +312,7 @@ def _extract_and_clean_html(html_content: bytes) -> str:
     """
     soup = BeautifulSoup(html_content, "html.parser")
 
-    for element in soup(["script", "style", "nav", "footer", "header", "noscript", "aside"]):
-        element.decompose()
+    _remove_non_content_elements(soup, include_forms=False)
 
     paragraphs = _extract_paragraphs(soup)
 
@@ -326,43 +347,33 @@ def _build_summary_from_structured(pages: list[StructuredPageContent]) -> str:
         seen.add(normalized.lower())
         facts.append(normalized)
 
+    def _iter_event_facts(event: dict[str, str]) -> list[str]:
+        event_facts: list[str] = []
+        for field_name, label in EVENT_FACT_FIELD_LABELS:
+            value = event.get(field_name)
+            if value:
+                event_facts.append(f"{label}: {value}")
+        return event_facts
+
+    def _iter_extraction_facts(extraction: StructuredExtraction) -> list[str]:
+        extraction_facts: list[str] = []
+        for field_name, label in EXTRACTION_FACT_FIELD_LABELS:
+            values = getattr(extraction, field_name)
+            for value in values:
+                extraction_facts.append(f"{label}: {value}")
+        if extraction.meta_description:
+            extraction_facts.append(f"Summary: {extraction.meta_description}")
+        return extraction_facts
+
     for page in pages:
         extraction = page.extraction
 
         for event in extraction.json_ld_events:
-            name = event.get("name")
-            if name:
-                _add_fact(f"Event: {name}")
-            start_date = event.get("startDate")
-            if start_date:
-                _add_fact(f"Start: {start_date}")
-            end_date = event.get("endDate")
-            if end_date:
-                _add_fact(f"End: {end_date}")
-            location = event.get("location")
-            if location:
-                _add_fact(f"Location: {location}")
-            price = event.get("price")
-            if price:
-                _add_fact(f"Price: {price}")
-            ticket_url = event.get("ticket_url")
-            if ticket_url:
-                _add_fact(f"Ticketing: {ticket_url}")
+            for fact in _iter_event_facts(event):
+                _add_fact(fact)
 
-        for ticket_url in extraction.ticket_urls:
-            _add_fact(f"Ticketing: {ticket_url}")
-
-        for snippet in extraction.date_snippets:
-            _add_fact(f"Date/Time: {snippet}")
-
-        for snippet in extraction.price_snippets:
-            _add_fact(f"Price: {snippet}")
-
-        for snippet in extraction.time_tags:
-            _add_fact(f"Time: {snippet}")
-
-        if extraction.meta_description:
-            _add_fact(f"Summary: {extraction.meta_description}")
+        for fact in _iter_extraction_facts(extraction):
+            _add_fact(fact)
 
     if len(facts) < WEBSITE_SCRAPER_MIN_FACTS_FOR_SUMMARY:
         return ""

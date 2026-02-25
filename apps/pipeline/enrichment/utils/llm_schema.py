@@ -10,11 +10,44 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Callable, Mapping
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, TypeAlias
 
 logger = logging.getLogger(__name__)
 MIN_LOCATION_TOKEN_LENGTH = 3
+
+FieldNormalizer: TypeAlias = Callable[[Any], Any]
+FieldDescriptor: TypeAlias = tuple[str, str, FieldNormalizer]
+
+
+def _field_descriptor(
+    target_key: str,
+    normalizer: FieldNormalizer,
+    *,
+    source_key: str | None = None,
+) -> FieldDescriptor:
+    return (target_key, source_key or target_key, normalizer)
+
+
+def _normalize_fields(
+    source: Mapping[str, Any],
+    descriptors: tuple[FieldDescriptor, ...],
+) -> dict[str, Any]:
+    normalized_fields: dict[str, Any] = {}
+    for target_key, source_key, normalizer in descriptors:
+        normalized_fields[target_key] = normalizer(source.get(source_key))
+    return normalized_fields
+
+
+def _normalize_nested_dict(
+    value: Any,
+    descriptors: tuple[FieldDescriptor, ...],
+) -> dict[str, Any]:
+    raw = _ensure_dict(value)
+    normalized = dict(raw)
+    normalized.update(_normalize_fields(raw, descriptors))
+    return normalized
 
 
 def _ensure_str(value: Any) -> str:
@@ -137,6 +170,29 @@ def _strip_redundant_location_from_title(title: str, location: str) -> str:
     return cleaned_title
 
 
+def _normalize_is_recurring(value: Any) -> bool:
+    return _ensure_bool(value, default=False)
+
+
+def _normalize_is_safe(value: Any) -> bool:
+    return _ensure_bool(value, default=True)
+
+
+def _normalize_score(value: Any) -> float:
+    return _clamp(_coerce_float(value, 0.0))
+
+
+KNOWN_URL_KEYS: tuple[str, ...] = ("spotify", "bandcamp", "instagram", "website")
+
+
+def _normalize_known_urls(value: Any) -> dict[str, Any]:
+    known_urls = _ensure_dict(value)
+    normalized = dict(known_urls)
+    for key in KNOWN_URL_KEYS:
+        normalized[key] = _ensure_str(known_urls.get(key))
+    return normalized
+
+
 def normalize_pricing(pricing: Any) -> dict[str, Any]:
     """Normalize pricing payloads to a predictable dict."""
     if isinstance(pricing, dict):
@@ -169,6 +225,70 @@ def normalize_pricing(pricing: Any) -> dict[str, Any]:
     }
 
 
+EVENT_FIELD_DESCRIPTORS: tuple[FieldDescriptor, ...] = (
+    _field_descriptor("description", _ensure_str),
+    _field_descriptor("datetime", _ensure_str),
+    _field_descriptor("datetimes", _ensure_list),
+    _field_descriptor("schedule", _ensure_list),
+    _field_descriptor("time_info", _ensure_list),
+    _field_descriptor("performers", _ensure_list),
+    _field_descriptor("is_recurring", _normalize_is_recurring),
+    _field_descriptor("recurrence_pattern", _ensure_str),
+    _field_descriptor("pricing", normalize_pricing),
+)
+
+ENTITY_FIELD_DESCRIPTORS: tuple[FieldDescriptor, ...] = (
+    _field_descriptor("name", _ensure_str),
+    _field_descriptor("entity_type", _ensure_str),
+    _field_descriptor("confidence", _normalize_score),
+    _field_descriptor("importance_score", _normalize_score),
+    _field_descriptor("insights", _ensure_str),
+    _field_descriptor("search_query", _ensure_str),
+    _field_descriptor("known_urls", _normalize_known_urls),
+)
+
+VISION_CONTEXT_FIELD_DESCRIPTORS: tuple[FieldDescriptor, ...] = (
+    _field_descriptor("overall_theme", _ensure_str),
+    _field_descriptor("event_type", _ensure_str),
+    _field_descriptor("visual_style", _ensure_str),
+    _field_descriptor("target_audience", _ensure_str),
+    _field_descriptor("search_context", _ensure_str),
+    _field_descriptor("atmosphere_tags", _ensure_list),
+    _field_descriptor("audience_tags", _ensure_list),
+    _field_descriptor("notable_clues", _ensure_list),
+    _field_descriptor("genre_hints", _ensure_list),
+    _field_descriptor("movement_tags", _ensure_list),
+    _field_descriptor("art_style_tags", _ensure_list),
+)
+
+WEBSITE_FIELD_DESCRIPTORS: tuple[FieldDescriptor, ...] = (
+    _field_descriptor("url", _ensure_str),
+    _field_descriptor("source", _ensure_str),
+)
+
+MODERATION_FIELD_DESCRIPTORS: tuple[FieldDescriptor, ...] = (
+    _field_descriptor("is_safe", _normalize_is_safe),
+    _field_descriptor("rejection_reason", _ensure_str),
+    _field_descriptor("rejection_details", _ensure_str),
+)
+
+
+def _normalize_collection(
+    raw: Mapping[str, Any],
+    *,
+    plural_key: str,
+    singular_key: str,
+    item_normalizer: Callable[[Any], dict[str, Any]],
+) -> list[dict[str, Any]]:
+    collection_raw = raw.get(plural_key)
+    singular_raw = raw.get(singular_key)
+    if collection_raw is None and isinstance(singular_raw, dict):
+        collection_raw = [singular_raw]
+    return [
+        item_normalizer(item) for item in _ensure_list(collection_raw) if isinstance(item, dict)
+    ]
+
+
 def normalize_event(event: Any) -> dict[str, Any]:
     """Normalize a single event dictionary."""
     raw = event if isinstance(event, dict) else {}
@@ -177,19 +297,11 @@ def normalize_event(event: Any) -> dict[str, Any]:
     raw_title = _ensure_str(raw.get("title"))
     raw_location = _ensure_str(raw.get("location"))
     normalized["title"] = _strip_redundant_location_from_title(raw_title, raw_location)
-    normalized["description"] = _ensure_str(raw.get("description"))
-    normalized["datetime"] = _ensure_str(raw.get("datetime"))
+    normalized["location"] = raw_location
+    normalized.update(_normalize_fields(raw, EVENT_FIELD_DESCRIPTORS))
+
     if not normalized["datetime"] and raw.get("date"):
         normalized["datetime"] = _ensure_str(raw.get("date"))
-
-    normalized["datetimes"] = _ensure_list(raw.get("datetimes"))
-    normalized["schedule"] = _ensure_list(raw.get("schedule"))
-    normalized["time_info"] = _ensure_list(raw.get("time_info"))
-    normalized["location"] = raw_location
-    normalized["performers"] = _ensure_list(raw.get("performers"))
-    normalized["is_recurring"] = _ensure_bool(raw.get("is_recurring"), default=False)
-    normalized["recurrence_pattern"] = _ensure_str(raw.get("recurrence_pattern"))
-    normalized["pricing"] = normalize_pricing(raw.get("pricing"))
 
     return normalized
 
@@ -198,22 +310,7 @@ def normalize_entity(entity: Any) -> dict[str, Any]:
     """Normalize a single entity dictionary."""
     raw = entity if isinstance(entity, dict) else {}
     normalized = dict(raw)
-
-    normalized["name"] = _ensure_str(raw.get("name"))
-    normalized["entity_type"] = _ensure_str(raw.get("entity_type"))
-    normalized["confidence"] = _clamp(_coerce_float(raw.get("confidence"), 0.0))
-    normalized["importance_score"] = _clamp(_coerce_float(raw.get("importance_score"), 0.0))
-    normalized["insights"] = _ensure_str(raw.get("insights"))
-    normalized["search_query"] = _ensure_str(raw.get("search_query"))
-
-    known_urls = _ensure_dict(raw.get("known_urls"))
-    normalized["known_urls"] = {
-        **known_urls,
-        "spotify": _ensure_str(known_urls.get("spotify")),
-        "bandcamp": _ensure_str(known_urls.get("bandcamp")),
-        "instagram": _ensure_str(known_urls.get("instagram")),
-        "website": _ensure_str(known_urls.get("website")),
-    }
+    normalized.update(_normalize_fields(raw, ENTITY_FIELD_DESCRIPTORS))
 
     return normalized
 
@@ -222,19 +319,7 @@ def normalize_vision_context(context: Any) -> dict[str, Any]:
     """Normalize vision_context payload."""
     raw = _ensure_dict(context)
     normalized = dict(raw)
-
-    normalized["overall_theme"] = _ensure_str(raw.get("overall_theme"))
-    normalized["event_type"] = _ensure_str(raw.get("event_type"))
-    normalized["visual_style"] = _ensure_str(raw.get("visual_style"))
-    normalized["target_audience"] = _ensure_str(raw.get("target_audience"))
-    normalized["search_context"] = _ensure_str(raw.get("search_context"))
-
-    normalized["atmosphere_tags"] = _ensure_list(raw.get("atmosphere_tags"))
-    normalized["audience_tags"] = _ensure_list(raw.get("audience_tags"))
-    normalized["notable_clues"] = _ensure_list(raw.get("notable_clues"))
-    normalized["genre_hints"] = _ensure_list(raw.get("genre_hints"))
-    normalized["movement_tags"] = _ensure_list(raw.get("movement_tags"))
-    normalized["art_style_tags"] = _ensure_list(raw.get("art_style_tags"))
+    normalized.update(_normalize_fields(raw, VISION_CONTEXT_FIELD_DESCRIPTORS))
 
     return normalized
 
@@ -244,38 +329,28 @@ def normalize_vision_response(data: Any) -> dict[str, Any]:
     raw = data if isinstance(data, dict) else {}
     normalized = dict(raw)
 
-    events_raw = raw.get("events")
-    if events_raw is None and isinstance(raw.get("event"), dict):
-        events_raw = [raw.get("event")]
-    events_list = [
-        normalize_event(item) for item in _ensure_list(events_raw) if isinstance(item, dict)
-    ]
-
-    entities_raw = raw.get("entities")
-    if entities_raw is None and isinstance(raw.get("entity"), dict):
-        entities_raw = [raw.get("entity")]
-    entities_list = [
-        normalize_entity(item) for item in _ensure_list(entities_raw) if isinstance(item, dict)
-    ]
-
-    website_raw = _ensure_dict(raw.get("website"))
-    moderation_raw = _ensure_dict(raw.get("moderation"))
+    events_list = _normalize_collection(
+        raw,
+        plural_key="events",
+        singular_key="event",
+        item_normalizer=normalize_event,
+    )
+    entities_list = _normalize_collection(
+        raw,
+        plural_key="entities",
+        singular_key="entity",
+        item_normalizer=normalize_entity,
+    )
 
     normalized["vision_context"] = normalize_vision_context(raw.get("vision_context"))
     normalized["poster_text"] = _ensure_str(raw.get("poster_text"))
     normalized["events"] = events_list
     normalized["entities"] = entities_list
-    normalized["website"] = {
-        **website_raw,
-        "url": _ensure_str(website_raw.get("url")),
-        "source": _ensure_str(website_raw.get("source")),
-    }
-    normalized["moderation"] = {
-        **moderation_raw,
-        "is_safe": _ensure_bool(moderation_raw.get("is_safe"), default=True),
-        "rejection_reason": _ensure_str(moderation_raw.get("rejection_reason")),
-        "rejection_details": _ensure_str(moderation_raw.get("rejection_details")),
-    }
+    normalized["website"] = _normalize_nested_dict(raw.get("website"), WEBSITE_FIELD_DESCRIPTORS)
+    normalized["moderation"] = _normalize_nested_dict(
+        raw.get("moderation"),
+        MODERATION_FIELD_DESCRIPTORS,
+    )
 
     return normalized
 

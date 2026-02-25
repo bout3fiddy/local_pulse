@@ -498,6 +498,66 @@ async def test_search_events_weekend_only_without_query_uses_structured_filters(
 
 
 @pytest.mark.asyncio
+async def test_search_events_uses_plan_filters_when_residual_query_empty(db: Database) -> None:
+    event_queries = db._event_queries
+    event_queries.fetch_search_rows = AsyncMock(return_value=[])
+    event_queries.fetch_event_rows = AsyncMock(return_value=[])
+
+    dictionary = MagicMock()
+    dictionary.is_empty.return_value = False
+    search_service = MagicMock()
+    search_service.get_dictionary = AsyncMock(return_value=dictionary)
+    db._search_dictionary_service = search_service
+
+    plan = SimpleNamespace(
+        residual_query="",
+        filters=SimpleNamespace(
+            city=" Amsterdam ",
+            venue=" Paradiso ",
+            event_type=" Music ",
+            genre_tags=("Techno", " Jazz "),
+        ),
+    )
+    with patch.object(database_module, "extract_search_plan", return_value=plan):
+        await db.search_events("amsterdam techno", limit=5)
+
+    kwargs = event_queries.fetch_event_rows.await_args.kwargs
+    assert kwargs["city"] == "amsterdam"
+    assert kwargs["venue"] == "paradiso"
+    assert kwargs["event_type"] == "music"
+    assert kwargs["genre_tags"] == ["techno", "jazz"]
+    assert event_queries.fetch_search_rows.await_count == 0
+
+
+@pytest.mark.asyncio
+async def test_search_events_prefers_explicit_city_over_plan_city(db: Database) -> None:
+    event_queries = db._event_queries
+    event_queries.fetch_search_rows = AsyncMock(return_value=[])
+    event_queries.fetch_event_rows = AsyncMock(return_value=[])
+
+    dictionary = MagicMock()
+    dictionary.is_empty.return_value = False
+    search_service = MagicMock()
+    search_service.get_dictionary = AsyncMock(return_value=dictionary)
+    db._search_dictionary_service = search_service
+
+    plan = SimpleNamespace(
+        residual_query="",
+        filters=SimpleNamespace(
+            city="rotterdam",
+            venue=None,
+            event_type=None,
+            genre_tags=(),
+        ),
+    )
+    with patch.object(database_module, "extract_search_plan", return_value=plan):
+        await db.search_events("rotterdam", limit=5, city=" Amsterdam ")
+
+    kwargs = event_queries.fetch_event_rows.await_args.kwargs
+    assert kwargs["city"] == "amsterdam"
+
+
+@pytest.mark.asyncio
 async def test_search_events_weekend_raises_on_invalid_timezone(db: Database) -> None:
     event_queries = db._event_queries
     event_queries.fetch_search_rows = AsyncMock(return_value=[])

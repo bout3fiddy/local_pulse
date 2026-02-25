@@ -179,7 +179,7 @@ describe('PosterGrid pagination', () => {
     });
   });
 
-  it('preserves scroll position when switching pages', async () => {
+  it('does not mutate viewport scroll when switching pages', async () => {
     let scrollY = 900;
     Object.defineProperty(window, 'scrollY', {
       configurable: true,
@@ -208,52 +208,7 @@ describe('PosterGrid pagination', () => {
       expect(screen.getByTestId('poster-poster-13')).toBeInTheDocument();
     });
 
-    expect(scrollToSpy).toHaveBeenCalled();
-    expect(scrollY).toBe(900);
-
-    scrollToSpy.mockRestore();
-  });
-
-  it('restores the previous scroll position when returning to a page', async () => {
-    let scrollY = 900;
-    Object.defineProperty(window, 'scrollY', {
-      configurable: true,
-      get: () => scrollY,
-    });
-
-    const scrollToSpy = vi
-      .spyOn(window, 'scrollTo')
-      .mockImplementation((options?: ScrollToOptions | number) => {
-        if (typeof options === 'number') {
-          scrollY = options;
-          return;
-        }
-        if (options && typeof options.top === 'number') {
-          scrollY = options.top;
-        }
-      });
-
-    setViewportWidth(1200);
-    setOrientation(false);
-    render(() => <PosterGrid events={createEvents(13)} loading={false} />);
-
-    // Go to page 2; page 1's scrollY should be remembered.
-    fireEvent.click(screen.getByRole('button', { name: /go to page 2/i }));
-
-    await waitFor(() => {
-      expect(screen.getByTestId('poster-poster-13')).toBeInTheDocument();
-    });
-
-    // Simulate the user scrolling on page 2.
-    scrollY = 250;
-
-    // Navigate back; should restore to page 1's previous scrollY (900), not the current (250).
-    fireEvent.click(screen.getByRole('button', { name: /go to page 1/i }));
-
-    await waitFor(() => {
-      expect(screen.getByTestId('poster-poster-1')).toBeInTheDocument();
-    });
-
+    expect(scrollToSpy).not.toHaveBeenCalled();
     expect(scrollY).toBe(900);
 
     scrollToSpy.mockRestore();

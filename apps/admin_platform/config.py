@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 
+from apps.shared.auth_config import AuthConfigValues, auth_config_values_from_settings
 from apps.shared.settings import Settings, settings
 from apps.shared.settings import get_settings as get_shared_settings
 
@@ -25,3 +26,9 @@ def get_settings() -> Settings:
 
 def get_admin_allowlist() -> list[str]:
     return settings.analytics_admin_emails
+
+
+def get_auth_config_values() -> AuthConfigValues:
+    """Get auth-config values for admin auth config routes."""
+    resolved = get_settings()
+    return auth_config_values_from_settings(resolved)

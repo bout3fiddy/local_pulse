@@ -12,7 +12,11 @@ from apps.mcp.tools.schemas import (
     IngestApplyDraftArgs,
     IngestValidateApplyRequestArgs,
     IngestValidateVisionResultArgs,
+    ResearchIngestionMetadataArgs,
+    ResearchSelectionArgs,
+    ResearchSourceArgs,
     SearchEventsArgs,
+    VisionMediaProvenanceArgs,
 )
 
 
@@ -154,3 +158,46 @@ def test_search_events_rejects_invalid_timezone() -> None:
 def test_search_events_accepts_valid_timezone() -> None:
     args = SearchEventsArgs(query="test", time_intent="today", timezone="Europe/Amsterdam")
     assert args.timezone == "Europe/Amsterdam"
+
+
+@pytest.mark.parametrize(
+    "args_model,payload",
+    [
+        (
+            VisionMediaProvenanceArgs,
+            {
+                "source_url": "notaurl",
+                "retrieval_method": "direct_image_url",
+            },
+        ),
+        (
+            ResearchSourceArgs,
+            {
+                "url": "notaurl",
+                "source_type": "event",
+                "confidence": 0.9,
+                "evidence_snippets": ["snippet"],
+            },
+        ),
+        (
+            ResearchSelectionArgs,
+            {
+                "event_page_url": "notaurl",
+            },
+        ),
+        (
+            ResearchIngestionMetadataArgs,
+            {
+                "ticketing_url": "notaurl",
+            },
+        ),
+    ],
+)
+def test_schema_url_fields_reject_invalid_urls(args_model: type[object], payload: dict[str, object]) -> None:
+    with pytest.raises(ValidationError):
+        args_model(**payload)
+
+
+def test_ingestion_metadata_rejects_non_list_user_provided_urls() -> None:
+    with pytest.raises(ValidationError, match="user_provided_urls must be a list"):
+        ResearchIngestionMetadataArgs(user_provided_urls="https://example.com")  # type: ignore[arg-type]

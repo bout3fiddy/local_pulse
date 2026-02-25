@@ -57,6 +57,7 @@ Use this file for work in `apps/frontend`.
 - Keep landing event-list state single-sourced in `useLandingEventsData` (`apps/frontend/src/pages/Landing.tsx`) via `createResource`; do not reintroduce parallel `createStore` mirrors for the same payload.
 - Keep landing session-like reconciliation (`profile` likes + optimistic session likes/unlikes) in `apps/frontend/src/pages/landing/useSessionLikes.ts`; keep `Landing.tsx` focused on orchestration.
 - Keep landing source/non-past/past/event-type-tab derivation and active-tab filtering in `apps/frontend/src/pages/landing/useLandingEventFilters.ts`; keep `Landing.tsx` focused on orchestration wiring.
+- Keep landing featured/grid dedupe policy in `useLandingEventFilters` (`featuredPosterIds` + `excludeFeaturedPosterIds`) driven by `showHero` in `Landing.tsx`; preserve featured items in search/non-hero contexts and avoid dedupe when it would collapse pagination visibility.
 - Keep Landing-to-events-section search state/actions grouped in the `search` model prop on `apps/frontend/src/pages/landing/LandingEventsSection.tsx`; avoid reintroducing long top-level prop avalanches for search controls.
 - Keep landing-page test fixtures/render setup in `apps/frontend/src/test-utils/landing.ts` to avoid duplicate test builders.
 - Keep `useCityInput` focused on city-state mutations; keep keyboard/DOM event handlers in consuming view components.

@@ -21,6 +21,13 @@ from apps.pipeline.enrichment.extractors.spotify_errors import SpotifyResponseEr
 from apps.pipeline.enrichment.extractors.spotify_extractor import SpotifyExtractor
 from apps.pipeline.enrichment.protocols import EnrichmentData, EnrichmentProviderProtocol
 from apps.pipeline.enrichment.services.entity_validator import EntityValidator
+from apps.pipeline.enrichment.services.provider_candidate_orchestrator import (
+    build_enrichment_payload,
+    extract_entity_name,
+    filter_confident_candidates,
+    gather_candidate_payloads,
+    select_best_candidate,
+)
 from apps.shared.constants import (
     SPOTIFY_API_CONCURRENCY_LIMIT,
     SPOTIFY_CANDIDATE_DETAILS_CONCURRENCY_LIMIT,
@@ -125,7 +132,7 @@ class SpotifyEnrichmentProvider:
         @return: EnrichmentData with Spotify results, or None if no match
         @rtype: Optional[EnrichmentData]
         """
-        entity_name = self._extract_entity_name(entity)
+        entity_name = extract_entity_name(entity)
         if not entity_name:
             return None
 
@@ -153,7 +160,6 @@ class SpotifyEnrichmentProvider:
             )
 
             # Fetch full artist details for top candidates
-            candidate_payloads: list[dict[str, Any]] = []
             detail_semaphore = asyncio.Semaphore(SPOTIFY_CANDIDATE_DETAILS_CONCURRENCY_LIMIT)
 
             async def _fetch_candidate_payload(
@@ -174,43 +180,44 @@ class SpotifyEnrichmentProvider:
                         stage=stage,
                     )
 
-            tasks = [asyncio.create_task(_fetch_candidate_payload(artist)) for artist in artists]
-            if tasks:
-                results = await asyncio.gather(*tasks)
-                for payload in results:
-                    if payload and self._extractor.is_spotify_profile_valid(payload):
-                        candidate_payloads.append(payload)
+            candidate_payloads = await gather_candidate_payloads(artists, _fetch_candidate_payload)
+            candidate_payloads = [
+                payload
+                for payload in candidate_payloads
+                if self._extractor.is_spotify_profile_valid(payload)
+            ]
 
             if not candidate_payloads:
                 return None
 
-            confident_payloads = [
-                payload for payload in candidate_payloads if self._is_confident_match(payload)
-            ]
+            confident_payloads = filter_confident_candidates(
+                candidate_payloads,
+                self._is_confident_match,
+            )
             if not confident_payloads:
                 logger.info("     🎵 Spotify: no confident match for %s", entity_name)
                 return None
 
             # Find best match for backward compatibility (used outside matcher)
             best_artist = self._find_best_match(artists, entity_name)
-            best_payload = None
-            if best_artist:
-                best_id = best_artist.get("id")
-                best_payload = next((p for p in confident_payloads if p.get("id") == best_id), None)
+            best_id = best_artist.get("id") if best_artist else None
+            best_payload = select_best_candidate(
+                confident_payloads,
+                preferred_identifier=best_id,
+                identifier_key="id",
+            )
             if best_payload is None:
-                best_payload = max(
-                    confident_payloads,
-                    key=lambda payload: payload.get("match_score", 0.0),
-                )
+                return None
 
             logger.info(
                 f"     🎵 Spotify: {best_payload.get('name')} "
                 f"(candidates: {len(confident_payloads)})"
             )
-            best_payload = dict(best_payload)
-            enrichment = self._build_enrichment_data(best_payload)
-            enrichment.provider_data["candidates"] = confident_payloads
-            return enrichment
+            return build_enrichment_payload(
+                provider_name=self.provider_name,
+                payload=best_payload,
+                candidates=confident_payloads,
+            )
 
         except SpotifyResponseError as exc:
             logger.error("     ❌ Spotify response validation failed: %s", exc)
@@ -219,13 +226,6 @@ class SpotifyEnrichmentProvider:
             # Spotify enrichment is optional; fail gracefully so other providers can proceed.
             logger.warning(f"     ⚠️  Spotify enrichment failed: {e}")
             return None
-
-    def _extract_entity_name(self, entity: dict[str, Any]) -> str | None:
-        name_value = entity.get("name", "")
-        if not isinstance(name_value, str):
-            return None
-        entity_name = name_value.strip()
-        return entity_name or None
 
     def _try_user_provided_url(self, entity: dict[str, Any]) -> EnrichmentData | None:
         known_spotify_url = entity.get("known_urls", {}).get("spotify")
@@ -262,13 +262,6 @@ class SpotifyEnrichmentProvider:
                 run_id=run_id,
                 stage=stage,
             )
-
-    def _build_enrichment_data(self, spotify_data: dict[str, Any]) -> EnrichmentData:
-        return EnrichmentData(
-            description="",
-            provider_data=spotify_data,
-            provider_name=self.provider_name,
-        )
 
     def _find_best_match(
         self, artists: list[dict[str, Any]], entity_name: str

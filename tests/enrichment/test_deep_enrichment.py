@@ -11,8 +11,11 @@ from apps.pipeline.enrichment.deep_enrichment import DeepEnrichmentProcessor
 from apps.pipeline.enrichment.extractors.spotify_errors import SpotifyResponseError
 from apps.pipeline.enrichment.protocols import EnrichmentData, EnrichmentProviderRegistry
 from apps.pipeline.enrichment.services.entity_cache import CachedEntity
-from apps.pipeline.enrichment.services.entity_enrichment_runner import EntityEnrichmentRunner
-from apps.pipeline.enrichment.services.entity_ranker import EntityRanker
+from apps.pipeline.enrichment.services.entity_enrichment_runner import (
+    EnrichmentContext,
+    EntityEnrichmentRunner,
+)
+from apps.pipeline.enrichment.services.entity_ranker import EntityRanker, EntityRankingResult
 from apps.pipeline.enrichment.services.entity_validator import EntityValidator
 
 POSTER_ID = "poster-123"
@@ -51,6 +54,21 @@ class TestEntityRanker:
         assert len(top) == 1
         assert top[0]["name"] == "Performer"
 
+    def test_get_top_entities_dedupes_same_name_with_priority(self) -> None:
+        validator = MagicMock(spec=EntityValidator)
+        validator.is_title_match.return_value = False
+        ranker = EntityRanker(validator)
+
+        entities = [
+            {"name": "Artist", "entity_type": "musical_performer", "importance_score": 0.2},
+            {"name": "Artist", "entity_type": "musical_performer", "importance_score": 0.9},
+            {"name": "Other", "entity_type": "musical_performer", "importance_score": 0.8},
+        ]
+
+        top = ranker.get_top_entities(entities, max_count=3, performers=["artist"])
+
+        assert [entity["name"] for entity in top] == ["Artist", "Other"]
+
 
 class TestEntityEnrichmentRunner:
     @pytest.mark.asyncio
@@ -82,7 +100,7 @@ class TestEntityEnrichmentRunner:
 
         entities = [{"name": "Artist", "entity_type": "musical_performer"}]
 
-        enriched, hits, misses = await runner.enrich_entities(entities, region="NL")
+        enriched, hits, misses = await runner.enrich_entities(entities, context=EnrichmentContext(region="NL"))
 
         assert hits == 1
         assert misses == 0
@@ -122,7 +140,7 @@ class TestEntityEnrichmentRunner:
 
         entities = [{"name": "Artist", "entity_type": "musical_performer"}]
 
-        enriched, hits, misses = await runner.enrich_entities(entities, region="NL")
+        enriched, hits, misses = await runner.enrich_entities(entities, context=EnrichmentContext(region="NL"))
 
         assert hits == 0
         assert misses == 1
@@ -163,7 +181,7 @@ class TestEntityEnrichmentRunner:
 
         entities = [{"name": "Collective", "entity_type": "organization"}]
 
-        enriched, hits, misses = await runner.enrich_entities(entities, region="NL")
+        enriched, hits, misses = await runner.enrich_entities(entities, context=EnrichmentContext(region="NL"))
 
         assert hits == 0
         assert misses == 1
@@ -197,7 +215,7 @@ class TestEntityEnrichmentRunner:
 
         entities = [{"name": "Artist", "entity_type": "musical_performer"}]
 
-        enriched, hits, misses = await runner.enrich_entities(entities, region="NL")
+        enriched, hits, misses = await runner.enrich_entities(entities, context=EnrichmentContext(region="NL"))
 
         assert hits == 0
         assert misses == 1
@@ -237,7 +255,7 @@ class TestEntityEnrichmentRunner:
 
         entities = [{"name": "Artist", "entity_type": "musical_performer"}]
 
-        enriched, hits, misses = await runner.enrich_entities(entities, region="NL")
+        enriched, hits, misses = await runner.enrich_entities(entities, context=EnrichmentContext(region="NL"))
 
         assert hits == 0
         assert misses == 1
@@ -281,7 +299,7 @@ class TestEntityEnrichmentRunner:
 
         entities = [{"name": "Artist", "entity_type": "musical_performer"}]
 
-        enriched, hits, misses = await runner.enrich_entities(entities, region="NL")
+        enriched, hits, misses = await runner.enrich_entities(entities, context=EnrichmentContext(region="NL"))
 
         assert hits == 0
         assert misses == 1
@@ -317,7 +335,7 @@ class TestEntityEnrichmentRunner:
             }
         ]
 
-        enriched, hits, misses = await runner.enrich_entities(entities, region="NL")
+        enriched, hits, misses = await runner.enrich_entities(entities, context=EnrichmentContext(region="NL"))
 
         assert hits == 0
         assert misses == 1
@@ -566,7 +584,10 @@ class TestDeepEnrichmentProcessorExecute:
         )
         processor._load_poster_metadata = AsyncMock(return_value={"location_hint": None})
         processor._entity_ranker = MagicMock()
-        processor._entity_ranker.get_top_entities.return_value = []
+        processor._entity_ranker.rank_entities.return_value = EntityRankingResult(
+            top_entities=[],
+            candidate_count=0,
+        )
 
         result = await processor._execute(POSTER_ID, RUN_ID)
 
@@ -591,9 +612,10 @@ class TestDeepEnrichmentProcessorExecute:
             return_value={"location_hint": "Utrecht", "user_provided_urls": None}
         )
         processor._entity_ranker = MagicMock()
-        processor._entity_ranker.get_top_entities.return_value = [
-            {"name": "Artist", "entity_type": "musical_performer"}
-        ]
+        processor._entity_ranker.rank_entities.return_value = EntityRankingResult(
+            top_entities=[{"name": "Artist", "entity_type": "musical_performer"}],
+            candidate_count=2,
+        )
         processor._enrichment_runner = MagicMock()
         processor._enrichment_runner.enrich_entities = AsyncMock(
             return_value=(
@@ -631,9 +653,10 @@ class TestDeepEnrichmentProcessorExecute:
         )
         processor._load_poster_metadata = AsyncMock(return_value={"location_hint": None})
         processor._entity_ranker = MagicMock()
-        processor._entity_ranker.get_top_entities.return_value = [
-            {"name": "Artist", "entity_type": "musical_performer"}
-        ]
+        processor._entity_ranker.rank_entities.return_value = EntityRankingResult(
+            top_entities=[{"name": "Artist", "entity_type": "musical_performer"}],
+            candidate_count=1,
+        )
         processor._enrichment_runner = MagicMock()
         processor._enrichment_runner.enrich_entities = AsyncMock(
             return_value=(

@@ -28,6 +28,78 @@ from apps.shared.settings import settings
 from apps.shared.supabase_client import create_signed_upload_storage_url, get_storage_object_info
 
 
+async def _assert_draft_owner(
+    *,
+    conn: Any,
+    draft_id: Any,
+    user_email: str,
+    for_update: bool = False,
+) -> None:
+    lock_clause = " FOR UPDATE" if for_update else ""
+    owner = await conn.fetchval(
+        f"""
+        SELECT 1
+        FROM poster_drafts
+        WHERE id = $1
+          AND user_email = $2
+        LIMIT 1{lock_clause}
+        """,
+        draft_id,
+        user_email,
+    )
+    if not owner:
+        raise MCPError(code=-32004, message="Draft not found", http_status=404)
+
+
+async def _assert_draft_media_capacity(
+    *,
+    conn: Any,
+    draft_id: Any,
+    incoming_media_type: str,
+) -> tuple[int, int]:
+    counts = await conn.fetchrow(
+        """
+        SELECT COUNT(*) AS total,
+               COUNT(*) FILTER (WHERE media_type = 'video') AS videos
+        FROM poster_draft_media
+        WHERE draft_id = $1
+        """,
+        draft_id,
+    )
+    total_count = int((counts or {}).get("total") or 0)
+    video_count = int((counts or {}).get("videos") or 0)
+    if total_count + 1 > settings.max_poster_media_files:
+        raise invalid_params("Draft media limit reached")
+    if incoming_media_type == "video" and video_count + 1 > settings.max_poster_video_files:
+        raise invalid_params("Draft video limit reached")
+    return total_count, video_count
+
+
+async def _fetch_upload_session_for_user(
+    *,
+    conn: Any,
+    session_id: Any,
+    user_id: str,
+    for_update: bool = False,
+    not_found_message: str,
+) -> Any:
+    lock_clause = " FOR UPDATE" if for_update else ""
+    row = await conn.fetchrow(
+        f"""
+        SELECT *
+        FROM mcp_upload_sessions
+        WHERE id = $1
+          AND user_id = $2
+        LIMIT 1{lock_clause}
+        """,
+        session_id,
+        user_id,
+    )
+    if not row:
+        raise MCPError(code=-32004, message=not_found_message, http_status=404)
+    return row
+
+
 async def media_create_upload_session_handler(
     args: MediaCreateUploadSessionArgs,
     context: ToolContext,
@@ -39,35 +111,16 @@ async def media_create_upload_session_handler(
     pool = _require_pool()
 
     async with pool.acquire() as conn:
-        owner = await conn.fetchval(
-            """
-            SELECT 1
-            FROM poster_drafts
-            WHERE id = $1
-              AND user_email = $2
-            LIMIT 1
-            """,
-            draft_id,
-            principal.user_email,
+        await _assert_draft_owner(
+            conn=conn,
+            draft_id=draft_id,
+            user_email=principal.user_email,
         )
-        if not owner:
-            raise MCPError(code=-32004, message="Draft not found", http_status=404)
-
-        counts = await conn.fetchrow(
-            """
-            SELECT COUNT(*) AS total,
-                   COUNT(*) FILTER (WHERE media_type = 'video') AS videos
-            FROM poster_draft_media
-            WHERE draft_id = $1
-            """,
-            draft_id,
+        await _assert_draft_media_capacity(
+            conn=conn,
+            draft_id=draft_id,
+            incoming_media_type=args.media_type,
         )
-        total_count = int((counts or {}).get("total") or 0)
-        video_count = int((counts or {}).get("videos") or 0)
-        if total_count + 1 > settings.max_poster_media_files:
-            raise invalid_params("Draft media limit reached")
-        if args.media_type == "video" and video_count + 1 > settings.max_poster_video_files:
-            raise invalid_params("Draft video limit reached")
 
     suffix = _build_storage_suffix(
         filename=args.filename,
@@ -149,19 +202,12 @@ async def media_commit_upload_handler(
     pool = _require_pool()
 
     async with pool.acquire() as conn:
-        row = await conn.fetchrow(
-            """
-            SELECT *
-            FROM mcp_upload_sessions
-            WHERE id = $1
-              AND user_id = $2
-            LIMIT 1
-            """,
-            session_id,
-            principal.user_id,
+        row = await _fetch_upload_session_for_user(
+            conn=conn,
+            session_id=session_id,
+            user_id=principal.user_id,
+            not_found_message="Upload session not found",
         )
-        if not row:
-            raise MCPError(code=-32004, message="Upload session not found", http_status=404)
         if row.get("status") != "created":
             raise invalid_params("Upload session is no longer commitable")
         expires_at = row.get("expires_at")
@@ -222,57 +268,30 @@ async def drafts_attach_media_handler(
     pool = _require_pool()
 
     async with pool.acquire() as conn, conn.transaction():
-        session_row = await conn.fetchrow(
-            """
-            SELECT *
-            FROM mcp_upload_sessions
-            WHERE id = $1
-              AND user_id = $2
-            FOR UPDATE
-            """,
-            session_id,
-            principal.user_id,
+        session_row = await _fetch_upload_session_for_user(
+            conn=conn,
+            session_id=session_id,
+            user_id=principal.user_id,
+            for_update=True,
+            not_found_message="Media handle not found",
         )
-        if not session_row:
-            raise MCPError(code=-32004, message="Media handle not found", http_status=404)
         if session_row.get("status") != "committed":
             raise invalid_params("Media handle is not in committed state")
 
         if session_row["draft_id"] != draft_id:
             raise invalid_params("media_handle does not belong to draft_id")
 
-        owner = await conn.fetchval(
-            """
-            SELECT 1
-            FROM poster_drafts
-            WHERE id = $1
-              AND user_email = $2
-            FOR UPDATE
-            """,
-            draft_id,
-            principal.user_email,
+        await _assert_draft_owner(
+            conn=conn,
+            draft_id=draft_id,
+            user_email=principal.user_email,
+            for_update=True,
         )
-        if not owner:
-            raise MCPError(code=-32004, message="Draft not found", http_status=404)
-
-        counts = await conn.fetchrow(
-            """
-            SELECT COUNT(*) AS total,
-                   COUNT(*) FILTER (WHERE media_type = 'video') AS videos
-            FROM poster_draft_media
-            WHERE draft_id = $1
-            """,
-            draft_id,
+        total_count, _ = await _assert_draft_media_capacity(
+            conn=conn,
+            draft_id=draft_id,
+            incoming_media_type=str(session_row.get("media_type") or "image"),
         )
-        total_count = int((counts or {}).get("total") or 0)
-        video_count = int((counts or {}).get("videos") or 0)
-        if total_count + 1 > settings.max_poster_media_files:
-            raise invalid_params("Draft media limit reached")
-        if (
-            session_row.get("media_type") == "video"
-            and video_count + 1 > settings.max_poster_video_files
-        ):
-            raise invalid_params("Draft video limit reached")
 
         sort_order = (
             args.sort_order

@@ -80,26 +80,65 @@ class SpotifyClient:
         params: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         url = f"{self.api_base_url.rstrip('/')}/{path.lstrip('/')}"
-        headers = await self._auth_headers(force_refresh=False)
+        try:
+            return await self._execute_request(
+                method=method,
+                url=url,
+                params=params,
+                force_refresh=False,
+            )
+        except SpotifyRequestError as exc:
+            if exc.status_code != HTTP_UNAUTHORIZED:
+                raise
+            return await self._execute_request(
+                method=method,
+                url=url,
+                params=params,
+                force_refresh=True,
+            )
+
+    async def _execute_request(
+        self,
+        *,
+        method: str,
+        url: str,
+        params: dict[str, Any] | None,
+        force_refresh: bool,
+    ) -> dict[str, Any]:
+        response = await self._send_request(
+            method=method,
+            url=url,
+            params=params,
+            force_refresh=force_refresh,
+        )
+        return self._parse_response(response)
+
+    async def _send_request(
+        self,
+        *,
+        method: str,
+        url: str,
+        params: dict[str, Any] | None,
+        force_refresh: bool,
+    ) -> httpx.Response:
+        headers = await self._auth_headers(force_refresh=force_refresh)
         try:
             async with async_http_client(timeout=self.timeout) as client:
-                response = await client.request(method, url, params=params, headers=headers)
-                response.raise_for_status()
-                return response.json()
+                return await client.request(method, url, params=params, headers=headers)
+        except httpx.RequestError as exc:
+            raise SpotifyRequestError(f"Spotify request failed: {exc}") from exc
+
+    @staticmethod
+    def _parse_response(response: httpx.Response) -> dict[str, Any]:
+        try:
+            response.raise_for_status()
         except httpx.HTTPStatusError as exc:
             status_code = exc.response.status_code
-            if status_code == HTTP_UNAUTHORIZED:
-                headers = await self._auth_headers(force_refresh=True)
-                async with async_http_client(timeout=self.timeout) as client:
-                    retry = await client.request(method, url, params=params, headers=headers)
-                    retry.raise_for_status()
-                    return retry.json()
             raise SpotifyRequestError(
                 f"Spotify request failed: HTTP {status_code}",
                 status_code=status_code,
             ) from exc
-        except httpx.RequestError as exc:
-            raise SpotifyRequestError(f"Spotify request failed: {exc}") from exc
+        return response.json()
 
     async def _auth_headers(self, *, force_refresh: bool) -> dict[str, str]:
         token = await self.token_manager.get_access_token(force_refresh=force_refresh)

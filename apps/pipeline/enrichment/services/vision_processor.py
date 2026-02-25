@@ -48,6 +48,19 @@ class VisionAnalysisResult:
     error: str | None = None
 
 
+@dataclass(frozen=True)
+class VisionAnalyzeContext:
+    """Typed optional inputs for a vision analysis run."""
+
+    location_hint: str | None = None
+    extra_context: str | None = None
+    existing_event_types: tuple[str, ...] = ()
+    max_tokens: int | None = None
+    poster_id: str | None = None
+    run_id: str | None = None
+    stage: str | None = None
+
+
 class VisionProcessor:
     """
     Service for running vision analysis on poster images.
@@ -90,13 +103,7 @@ class VisionProcessor:
         self,
         image_path: str,
         context_doc: str,
-        location_hint: str | None = None,
-        extra_context: str | None = None,
-        existing_event_types: list[str] | None = None,
-        max_tokens: int | None = None,
-        poster_id: str | None = None,
-        run_id: str | None = None,
-        stage: str | None = None,
+        context: VisionAnalyzeContext | None = None,
     ) -> VisionAnalysisResult:
         """
         Run vision analysis on a poster image.
@@ -111,41 +118,26 @@ class VisionProcessor:
         @param stage: Stage name for logging
         @return: VisionAnalysisResult with analysis data
         """
-        # Build the vision prompt
-        prompt = build_vision_prompt(
-            context_doc=context_doc,
-            location_hint=location_hint or "",
-            extra_context=extra_context or "",
-            current_date=datetime.now().strftime("%A, %B %d, %Y"),
-            existing_event_types=existing_event_types or [],
-        )
+        context = context or VisionAnalyzeContext()
 
         try:
             vision_start = time.time()
 
-            # Handle image path conversion
-            accessible_path = self._get_accessible_image_path(image_path)
+            prompt = self._build_prompt(context_doc=context_doc, context=context)
+            accessible_path = self._resolve_accessible_path(image_path)
             if accessible_path is None:
                 return VisionAnalysisResult(
                     success=False,
                     error=f"Image file not found: {image_path}",
                 )
 
-            # Run vision analysis
-            response = await asyncio.to_thread(
-                self.image_ingestor.ingest_and_extract,
-                accessible_path,
-                custom_prompt=prompt,
-                max_tokens=max_tokens,
-                temperature=VISION_TEMPERATURE,
-                display_progress=False,
-                poster_id=poster_id,
-                run_id=run_id,
-                stage=stage,
+            response = await self._run_ingestion(
+                accessible_path=accessible_path,
+                prompt=prompt,
+                context=context,
             )
 
-            # Parse the response
-            vision_json = self._parse_vision_response(response)
+            vision_json = self._parse_response(response)
             vision_json.setdefault("schema_version", VISION_SCHEMA_VERSION)
             processing_time = time.time() - vision_start
 
@@ -163,6 +155,40 @@ class VisionProcessor:
         except Exception as e:
             logger.error(f"Vision analysis failed: {e}", exc_info=True)
             raise
+
+    def _build_prompt(self, *, context_doc: str, context: VisionAnalyzeContext) -> str:
+        return build_vision_prompt(
+            context_doc=context_doc,
+            location_hint=context.location_hint or "",
+            extra_context=context.extra_context or "",
+            current_date=datetime.now().strftime("%A, %B %d, %Y"),
+            existing_event_types=list(context.existing_event_types),
+        )
+
+    async def _run_ingestion(
+        self,
+        *,
+        accessible_path: str,
+        prompt: str,
+        context: VisionAnalyzeContext,
+    ) -> str:
+        return await asyncio.to_thread(
+            self.image_ingestor.ingest_and_extract,
+            accessible_path,
+            custom_prompt=prompt,
+            max_tokens=context.max_tokens,
+            temperature=VISION_TEMPERATURE,
+            display_progress=False,
+            poster_id=context.poster_id,
+            run_id=context.run_id,
+            stage=context.stage,
+        )
+
+    def _resolve_accessible_path(self, image_path: str) -> str | None:
+        return self._get_accessible_image_path(image_path)
+
+    def _parse_response(self, response: str) -> dict[str, Any]:
+        return self._parse_vision_response(response)
 
     def _get_accessible_image_path(self, image_path: str) -> str | None:
         """

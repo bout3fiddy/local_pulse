@@ -334,6 +334,32 @@ class TestSupabaseStorageBackendStoreFile:
         finally:
             os.unlink(tmp_path)
 
+    def test_build_upload_options_phase(self, mock_supabase_client, env_with_credentials):
+        """Test upload options are composed from content type and cache settings."""
+        from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
+
+        with (
+            patch.dict(os.environ, env_with_credentials, clear=True),
+            patch(
+                "apps.ingestion.core.supabase_storage.settings.supabase_storage_cache_control_seconds",
+                TEST_CACHE_CONTROL_SECONDS,
+            ),
+        ):
+            backend = SupabaseStorageBackend(bucket_name=TEST_BUCKET_NAME)
+            upload_options = backend._build_upload_options("/tmp/poster.PNG")
+
+        assert upload_options == {
+            "content-type": "image/png",
+            "cache-control": TEST_CACHE_CONTROL_SECONDS,
+        }
+
+    def test_is_duplicate_upload_error_detects_lowercase_duplicate(self):
+        from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
+
+        assert SupabaseStorageBackend._is_duplicate_upload_error(Exception("duplicate object key"))
+        assert SupabaseStorageBackend._is_duplicate_upload_error(Exception("file already exists"))
+        assert not SupabaseStorageBackend._is_duplicate_upload_error(Exception("network error"))
+
     def test_store_file_duplicate(self, mock_supabase_client, env_with_credentials):
         """Test handling duplicate file upload gracefully."""
         from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
@@ -354,6 +380,29 @@ class TestSupabaseStorageBackendStoreFile:
             result = backend.store_file(tmp_path, TEST_FILE_PATH)
 
             # Should return public URL for existing file
+            assert result == TEST_PUBLIC_URL
+        finally:
+            os.unlink(tmp_path)
+
+    def test_store_file_duplicate_lowercase_message(
+        self,
+        mock_supabase_client,
+        env_with_credentials,
+    ):
+        """Test lowercase duplicate errors follow duplicate short-circuit path."""
+        from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
+
+        with patch.dict(os.environ, env_with_credentials, clear=True):
+            backend = SupabaseStorageBackend(bucket_name=TEST_BUCKET_NAME)
+
+        mock_supabase_client.storage.from_().upload.side_effect = Exception("duplicate key value")
+
+        with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as tmp:
+            tmp.write(b"fake image content")
+            tmp_path = tmp.name
+
+        try:
+            result = backend.store_file(tmp_path, TEST_FILE_PATH)
             assert result == TEST_PUBLIC_URL
         finally:
             os.unlink(tmp_path)

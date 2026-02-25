@@ -8,6 +8,7 @@ from apps.frontend.validators.field_validators import (
     ValidationError,
     validate_datetime,
     validate_door_time,
+    validate_safe_url,
 )
 
 
@@ -146,3 +147,22 @@ class TestValidationError:
     def test_default_empty_field(self):
         error = ValidationError("Error message")
         assert error.field == ""
+
+
+class TestValidateSafeUrl:
+    """Tests for validate_safe_url function."""
+
+    def test_valid_https_url(self) -> None:
+        result = validate_safe_url("https://example.com/path")
+        assert result == "https://example.com/path"
+
+    def test_empty_url_raises(self) -> None:
+        with pytest.raises(ValidationError) as exc_info:
+            validate_safe_url("   ", field="ticketing_url")
+        assert exc_info.value.field == "ticketing_url"
+        assert "cannot be empty" in str(exc_info.value)
+
+    def test_non_http_scheme_raises(self) -> None:
+        with pytest.raises(ValidationError) as exc_info:
+            validate_safe_url("ftp://example.com/file")
+        assert "not allowed" in str(exc_info.value).lower()

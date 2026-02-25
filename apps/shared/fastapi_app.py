@@ -21,8 +21,8 @@ Usage:
 
 import logging
 import sys
-from collections.abc import Callable
-from typing import Any
+from collections.abc import Awaitable, Callable, Sequence
+from typing import Any, TypeVar
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -31,6 +31,9 @@ from apps.shared.sentry_config import init_sentry
 
 # Standard log format used across all services
 LOG_FORMAT = "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+
+LifecycleState = TypeVar("LifecycleState")
+LifecycleStep = Callable[[LifecycleState], Awaitable[LifecycleState]]
 
 
 def configure_logging(
@@ -101,3 +104,15 @@ def create_app(
         )
 
     return app
+
+
+async def run_lifecycle_registry(
+    state: LifecycleState,
+    *,
+    steps: Sequence[LifecycleStep[LifecycleState]],
+) -> LifecycleState:
+    """Run lifecycle steps in order, passing state between each step."""
+    current = state
+    for step in steps:
+        current = await step(current)
+    return current

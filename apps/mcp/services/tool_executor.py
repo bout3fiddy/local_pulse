@@ -11,7 +11,7 @@ from pydantic import ValidationError
 from apps.frontend.database import db as frontend_db
 from apps.mcp.observability.audit_log import log_write_audit
 from apps.mcp.protocol.errors import MCPError
-from apps.mcp.security.tokens import authenticate_mcp_bearer_token
+from apps.mcp.security.tokens import MCPPrincipal, authenticate_mcp_bearer_token
 from apps.mcp.settings import get_mcp_settings
 from apps.mcp.tools.registry import ToolContext, ToolDefinition, build_tool_registry
 
@@ -131,33 +131,41 @@ class ToolExecutor:
 
         return self._registry.get(name)
 
-    async def execute(
-        self,
-        *,
-        tool_name: str,
-        arguments: dict[str, Any],
-        authorization: str | None,
-    ) -> dict[str, Any]:
-        """Validate args, enforce auth, and execute handler."""
-
+    def _resolve_definition(self, tool_name: str) -> ToolDefinition:
         definition = self.get_tool(tool_name)
         if definition is None:
             raise MCPError(code=-32601, message=f"Unknown tool: {tool_name}", http_status=404)
+        return definition
 
-        principal = None
-        if definition.requires_write:
-            pool = frontend_db.pool
-            if pool is None:
-                raise MCPError(code=-32603, message="Database unavailable", http_status=500)
-            mcp_settings = get_mcp_settings()
-            principal = await authenticate_mcp_bearer_token(
-                pool=pool,
-                authorization=authorization,
-                required_scope=mcp_settings.write_scope,
-            )
+    async def _resolve_write_principal(
+        self,
+        *,
+        definition: ToolDefinition,
+        authorization: str | None,
+    ) -> MCPPrincipal | None:
+        if not definition.requires_write:
+            return None
 
+        pool = frontend_db.pool
+        if pool is None:
+            raise MCPError(code=-32603, message="Database unavailable", http_status=500)
+
+        mcp_settings = get_mcp_settings()
+        return await authenticate_mcp_bearer_token(
+            pool=pool,
+            authorization=authorization,
+            required_scope=mcp_settings.write_scope,
+        )
+
+    def _parse_arguments(
+        self,
+        *,
+        definition: ToolDefinition,
+        tool_name: str,
+        arguments: dict[str, Any],
+    ) -> Any:
         try:
-            parsed_args = definition.args_model.model_validate(arguments)
+            return definition.args_model.model_validate(arguments)
         except ValidationError as exc:
             validation_errors = _build_validation_errors(exc)
             raise MCPError(
@@ -170,44 +178,95 @@ class ToolExecutor:
                     "validation_errors": validation_errors,
                 },
             ) from exc
-        context = ToolContext(authorization=authorization, principal=principal)
+
+    @staticmethod
+    def _build_context(
+        *,
+        authorization: str | None,
+        principal: MCPPrincipal | None,
+    ) -> ToolContext:
+        return ToolContext(authorization=authorization, principal=principal)
+
+    @staticmethod
+    def _log_write_audit(
+        *,
+        definition: ToolDefinition,
+        principal: MCPPrincipal | None,
+        tool_name: str,
+        object_ref: str | None,
+        outcome: str,
+        detail: str | None = None,
+    ) -> None:
+        if not definition.requires_write or principal is None:
+            return
+        log_write_audit(
+            principal=principal,
+            tool_name=tool_name,
+            object_ref=object_ref,
+            outcome=outcome,
+            detail=detail,
+        )
+
+    async def execute(
+        self,
+        *,
+        tool_name: str,
+        arguments: dict[str, Any],
+        authorization: str | None,
+    ) -> dict[str, Any]:
+        """Validate args, enforce auth, and execute handler."""
+
+        definition = self._resolve_definition(tool_name)
+        principal = await self._resolve_write_principal(
+            definition=definition,
+            authorization=authorization,
+        )
+        parsed_args = self._parse_arguments(
+            definition=definition,
+            tool_name=tool_name,
+            arguments=arguments,
+        )
+        context = self._build_context(
+            authorization=authorization,
+            principal=principal,
+        )
         object_ref = _extract_object_ref(arguments)
-        if definition.requires_write and principal is not None:
-            log_write_audit(
-                principal=principal,
-                tool_name=tool_name,
-                object_ref=object_ref,
-                outcome="attempt",
-            )
+        self._log_write_audit(
+            definition=definition,
+            principal=principal,
+            tool_name=tool_name,
+            object_ref=object_ref,
+            outcome="attempt",
+        )
 
         try:
             result = await definition.handler(parsed_args, context)
         except MCPError:
-            if definition.requires_write and principal is not None:
-                log_write_audit(
-                    principal=principal,
-                    tool_name=tool_name,
-                    object_ref=object_ref,
-                    outcome="error",
-                )
-            raise
-        except Exception as exc:
-            logger.exception("Unhandled tool error", exc_info=exc)
-            if definition.requires_write and principal is not None:
-                log_write_audit(
-                    principal=principal,
-                    tool_name=tool_name,
-                    object_ref=object_ref,
-                    outcome="error",
-                    detail="unhandled_exception",
-                )
-            raise MCPError(code=-32603, message="Tool execution failed", http_status=500) from exc
-
-        if definition.requires_write and principal is not None:
-            log_write_audit(
+            self._log_write_audit(
+                definition=definition,
                 principal=principal,
                 tool_name=tool_name,
                 object_ref=object_ref,
-                outcome="success",
+                outcome="error",
             )
+            raise
+        except Exception as exc:
+            logger.exception("Unhandled tool error", exc_info=exc)
+            self._log_write_audit(
+                definition=definition,
+                principal=principal,
+                tool_name=tool_name,
+                object_ref=object_ref,
+                outcome="error",
+                detail="unhandled_exception",
+            )
+            raise MCPError(code=-32603, message="Tool execution failed", http_status=500) from exc
+
+        self._log_write_audit(
+            definition=definition,
+            principal=principal,
+            tool_name=tool_name,
+            object_ref=object_ref,
+            outcome="success",
+        )
         return result

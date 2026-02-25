@@ -92,6 +92,18 @@ class TestExtractJsonObject:
         assert result is not None
         assert result["is_relevant"] is True
 
+    def test_prefers_fenced_object_when_noise_contains_braces(self, parser: ResponseParser) -> None:
+        """Should parse fenced JSON object even when surrounding text contains invalid braces."""
+        text = """Preamble with invalid braces {not_json}
+```json
+{"is_relevant": true, "confidence": 0.88}
+```
+Trailing commentary."""
+        result = parser.extract_json_object(text)
+        assert result is not None
+        assert result["is_relevant"] is True
+        assert result["confidence"] == 0.88
+
     def test_extracts_nested_object(self, parser: ResponseParser) -> None:
         """Should extract nested JSON object."""
         text = """{"outer": {"inner": "value"}, "list": [1, 2, 3]}"""
@@ -139,6 +151,19 @@ class TestExtractJsonArray:
         assert result is not None
         assert len(result) == 2
         assert result[0]["name"] == "entity1"
+
+    def test_prefers_fenced_array_when_noise_contains_brackets(self, parser: ResponseParser) -> None:
+        """Should parse fenced JSON array even when surrounding text contains invalid brackets."""
+        text = """Preamble with invalid brackets [not_json]
+```json
+[{"name": "entity1"}, {"name": "entity2"}]
+```
+Trailing commentary."""
+        result = parser.extract_json_array(text)
+        assert result is not None
+        assert len(result) == 2
+        assert result[0]["name"] == "entity1"
+        assert result[1]["name"] == "entity2"
 
     def test_returns_none_for_no_array(self, parser: ResponseParser) -> None:
         """Should return None when no JSON array found."""

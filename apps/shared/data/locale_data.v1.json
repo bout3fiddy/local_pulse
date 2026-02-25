@@ -1,0 +1,1371 @@
+{
+  "schema_version": 1,
+  "country_data": {
+    "NL": {
+      "name": "Netherlands",
+      "names": [
+        "netherlands",
+        "nederland",
+        "nl",
+        "holland",
+        "the netherlands"
+      ],
+      "currency": "EUR",
+      "default_timezone": "Europe/Amsterdam",
+      "languages": [
+        "nl",
+        "en"
+      ]
+    },
+    "DE": {
+      "name": "Germany",
+      "names": [
+        "germany",
+        "deutschland",
+        "de",
+        "bundesrepublik"
+      ],
+      "currency": "EUR",
+      "default_timezone": "Europe/Berlin",
+      "languages": [
+        "de"
+      ]
+    },
+    "BE": {
+      "name": "Belgium",
+      "names": [
+        "belgium",
+        "belgie",
+        "belgique",
+        "be"
+      ],
+      "currency": "EUR",
+      "default_timezone": "Europe/Brussels",
+      "languages": [
+        "nl",
+        "fr",
+        "de"
+      ]
+    },
+    "FR": {
+      "name": "France",
+      "names": [
+        "france",
+        "fr",
+        "republique francaise"
+      ],
+      "currency": "EUR",
+      "default_timezone": "Europe/Paris",
+      "languages": [
+        "fr"
+      ]
+    },
+    "ES": {
+      "name": "Spain",
+      "names": [
+        "spain",
+        "espana",
+        "es",
+        "espagne"
+      ],
+      "currency": "EUR",
+      "default_timezone": "Europe/Madrid",
+      "languages": [
+        "es",
+        "ca",
+        "gl",
+        "eu"
+      ]
+    },
+    "IT": {
+      "name": "Italy",
+      "names": [
+        "italy",
+        "italia",
+        "it"
+      ],
+      "currency": "EUR",
+      "default_timezone": "Europe/Rome",
+      "languages": [
+        "it"
+      ]
+    },
+    "PT": {
+      "name": "Portugal",
+      "names": [
+        "portugal",
+        "pt"
+      ],
+      "currency": "EUR",
+      "default_timezone": "Europe/Lisbon",
+      "languages": [
+        "pt"
+      ]
+    },
+    "AT": {
+      "name": "Austria",
+      "names": [
+        "austria",
+        "osterreich",
+        "at"
+      ],
+      "currency": "EUR",
+      "default_timezone": "Europe/Vienna",
+      "languages": [
+        "de"
+      ]
+    },
+    "CH": {
+      "name": "Switzerland",
+      "names": [
+        "switzerland",
+        "schweiz",
+        "suisse",
+        "svizzera",
+        "ch"
+      ],
+      "currency": "CHF",
+      "default_timezone": "Europe/Zurich",
+      "languages": [
+        "de",
+        "fr",
+        "it",
+        "rm"
+      ]
+    },
+    "GB": {
+      "name": "United Kingdom",
+      "names": [
+        "united kingdom",
+        "uk",
+        "gb",
+        "britain",
+        "england",
+        "scotland",
+        "wales"
+      ],
+      "currency": "GBP",
+      "default_timezone": "Europe/London",
+      "languages": [
+        "en"
+      ]
+    },
+    "IE": {
+      "name": "Ireland",
+      "names": [
+        "ireland",
+        "ie",
+        "eire"
+      ],
+      "currency": "EUR",
+      "default_timezone": "Europe/Dublin",
+      "languages": [
+        "en",
+        "ga"
+      ]
+    },
+    "SE": {
+      "name": "Sweden",
+      "names": [
+        "sweden",
+        "sverige",
+        "se"
+      ],
+      "currency": "SEK",
+      "default_timezone": "Europe/Stockholm",
+      "languages": [
+        "sv"
+      ]
+    },
+    "NO": {
+      "name": "Norway",
+      "names": [
+        "norway",
+        "norge",
+        "no"
+      ],
+      "currency": "NOK",
+      "default_timezone": "Europe/Oslo",
+      "languages": [
+        "no",
+        "nb",
+        "nn"
+      ]
+    },
+    "DK": {
+      "name": "Denmark",
+      "names": [
+        "denmark",
+        "danmark",
+        "dk"
+      ],
+      "currency": "DKK",
+      "default_timezone": "Europe/Copenhagen",
+      "languages": [
+        "da"
+      ]
+    },
+    "FI": {
+      "name": "Finland",
+      "names": [
+        "finland",
+        "suomi",
+        "fi"
+      ],
+      "currency": "EUR",
+      "default_timezone": "Europe/Helsinki",
+      "languages": [
+        "fi",
+        "sv"
+      ]
+    },
+    "PL": {
+      "name": "Poland",
+      "names": [
+        "poland",
+        "polska",
+        "pl"
+      ],
+      "currency": "PLN",
+      "default_timezone": "Europe/Warsaw",
+      "languages": [
+        "pl"
+      ]
+    },
+    "CZ": {
+      "name": "Czech Republic",
+      "names": [
+        "czech republic",
+        "czechia",
+        "cesko",
+        "cz"
+      ],
+      "currency": "CZK",
+      "default_timezone": "Europe/Prague",
+      "languages": [
+        "cs"
+      ]
+    },
+    "GR": {
+      "name": "Greece",
+      "names": [
+        "greece",
+        "hellas",
+        "ellada",
+        "gr"
+      ],
+      "currency": "EUR",
+      "default_timezone": "Europe/Athens",
+      "languages": [
+        "el"
+      ]
+    },
+    "US": {
+      "name": "United States",
+      "names": [
+        "united states",
+        "usa",
+        "us",
+        "america",
+        "united states of america"
+      ],
+      "currency": "USD",
+      "default_timezone": "America/New_York",
+      "languages": [
+        "en",
+        "es"
+      ]
+    },
+    "CA": {
+      "name": "Canada",
+      "names": [
+        "canada",
+        "ca"
+      ],
+      "currency": "CAD",
+      "default_timezone": "America/Toronto",
+      "languages": [
+        "en",
+        "fr"
+      ]
+    },
+    "MX": {
+      "name": "Mexico",
+      "names": [
+        "mexico",
+        "mx",
+        "mejico"
+      ],
+      "currency": "MXN",
+      "default_timezone": "America/Mexico_City",
+      "languages": [
+        "es"
+      ]
+    },
+    "BR": {
+      "name": "Brazil",
+      "names": [
+        "brazil",
+        "brasil",
+        "br"
+      ],
+      "currency": "BRL",
+      "default_timezone": "America/Sao_Paulo",
+      "languages": [
+        "pt"
+      ]
+    },
+    "AR": {
+      "name": "Argentina",
+      "names": [
+        "argentina",
+        "ar"
+      ],
+      "currency": "ARS",
+      "default_timezone": "America/Argentina/Buenos_Aires",
+      "languages": [
+        "es"
+      ]
+    },
+    "CO": {
+      "name": "Colombia",
+      "names": [
+        "colombia",
+        "co"
+      ],
+      "currency": "COP",
+      "default_timezone": "America/Bogota",
+      "languages": [
+        "es"
+      ]
+    },
+    "CL": {
+      "name": "Chile",
+      "names": [
+        "chile",
+        "cl"
+      ],
+      "currency": "CLP",
+      "default_timezone": "America/Santiago",
+      "languages": [
+        "es"
+      ]
+    },
+    "JP": {
+      "name": "Japan",
+      "names": [
+        "japan",
+        "nippon",
+        "nihon",
+        "jp"
+      ],
+      "currency": "JPY",
+      "default_timezone": "Asia/Tokyo",
+      "languages": [
+        "ja"
+      ]
+    },
+    "KR": {
+      "name": "South Korea",
+      "names": [
+        "south korea",
+        "korea",
+        "kr",
+        "hanguk"
+      ],
+      "currency": "KRW",
+      "default_timezone": "Asia/Seoul",
+      "languages": [
+        "ko"
+      ]
+    },
+    "CN": {
+      "name": "China",
+      "names": [
+        "china",
+        "cn",
+        "zhongguo",
+        "prc"
+      ],
+      "currency": "CNY",
+      "default_timezone": "Asia/Shanghai",
+      "languages": [
+        "zh"
+      ]
+    },
+    "TW": {
+      "name": "Taiwan",
+      "names": [
+        "taiwan",
+        "tw"
+      ],
+      "currency": "TWD",
+      "default_timezone": "Asia/Taipei",
+      "languages": [
+        "zh"
+      ]
+    },
+    "HK": {
+      "name": "Hong Kong",
+      "names": [
+        "hong kong",
+        "hk"
+      ],
+      "currency": "HKD",
+      "default_timezone": "Asia/Hong_Kong",
+      "languages": [
+        "zh",
+        "en"
+      ]
+    },
+    "SG": {
+      "name": "Singapore",
+      "names": [
+        "singapore",
+        "sg"
+      ],
+      "currency": "SGD",
+      "default_timezone": "Asia/Singapore",
+      "languages": [
+        "en",
+        "zh",
+        "ms",
+        "ta"
+      ]
+    },
+    "AU": {
+      "name": "Australia",
+      "names": [
+        "australia",
+        "au"
+      ],
+      "currency": "AUD",
+      "default_timezone": "Australia/Sydney",
+      "languages": [
+        "en"
+      ]
+    },
+    "NZ": {
+      "name": "New Zealand",
+      "names": [
+        "new zealand",
+        "nz",
+        "aotearoa"
+      ],
+      "currency": "NZD",
+      "default_timezone": "Pacific/Auckland",
+      "languages": [
+        "en",
+        "mi"
+      ]
+    },
+    "IN": {
+      "name": "India",
+      "names": [
+        "india",
+        "in",
+        "bharat"
+      ],
+      "currency": "INR",
+      "default_timezone": "Asia/Kolkata",
+      "languages": [
+        "hi",
+        "en"
+      ]
+    },
+    "TH": {
+      "name": "Thailand",
+      "names": [
+        "thailand",
+        "th",
+        "siam"
+      ],
+      "currency": "THB",
+      "default_timezone": "Asia/Bangkok",
+      "languages": [
+        "th"
+      ]
+    },
+    "ID": {
+      "name": "Indonesia",
+      "names": [
+        "indonesia",
+        "id"
+      ],
+      "currency": "IDR",
+      "default_timezone": "Asia/Jakarta",
+      "languages": [
+        "id"
+      ]
+    },
+    "MY": {
+      "name": "Malaysia",
+      "names": [
+        "malaysia",
+        "my"
+      ],
+      "currency": "MYR",
+      "default_timezone": "Asia/Kuala_Lumpur",
+      "languages": [
+        "ms",
+        "en",
+        "zh"
+      ]
+    },
+    "PH": {
+      "name": "Philippines",
+      "names": [
+        "philippines",
+        "ph",
+        "pilipinas"
+      ],
+      "currency": "PHP",
+      "default_timezone": "Asia/Manila",
+      "languages": [
+        "tl",
+        "en"
+      ]
+    },
+    "VN": {
+      "name": "Vietnam",
+      "names": [
+        "vietnam",
+        "vn",
+        "viet nam"
+      ],
+      "currency": "VND",
+      "default_timezone": "Asia/Ho_Chi_Minh",
+      "languages": [
+        "vi"
+      ]
+    },
+    "AE": {
+      "name": "United Arab Emirates",
+      "names": [
+        "united arab emirates",
+        "uae",
+        "ae",
+        "emirates"
+      ],
+      "currency": "AED",
+      "default_timezone": "Asia/Dubai",
+      "languages": [
+        "ar",
+        "en"
+      ]
+    },
+    "SA": {
+      "name": "Saudi Arabia",
+      "names": [
+        "saudi arabia",
+        "sa",
+        "ksa"
+      ],
+      "currency": "SAR",
+      "default_timezone": "Asia/Riyadh",
+      "languages": [
+        "ar"
+      ]
+    },
+    "IL": {
+      "name": "Israel",
+      "names": [
+        "israel",
+        "il"
+      ],
+      "currency": "ILS",
+      "default_timezone": "Asia/Jerusalem",
+      "languages": [
+        "he",
+        "ar"
+      ]
+    },
+    "TR": {
+      "name": "Turkey",
+      "names": [
+        "turkey",
+        "turkiye",
+        "tr"
+      ],
+      "currency": "TRY",
+      "default_timezone": "Europe/Istanbul",
+      "languages": [
+        "tr"
+      ]
+    },
+    "ZA": {
+      "name": "South Africa",
+      "names": [
+        "south africa",
+        "za"
+      ],
+      "currency": "ZAR",
+      "default_timezone": "Africa/Johannesburg",
+      "languages": [
+        "en",
+        "af",
+        "zu",
+        "xh"
+      ]
+    },
+    "EG": {
+      "name": "Egypt",
+      "names": [
+        "egypt",
+        "eg",
+        "misr"
+      ],
+      "currency": "EGP",
+      "default_timezone": "Africa/Cairo",
+      "languages": [
+        "ar"
+      ]
+    },
+    "NG": {
+      "name": "Nigeria",
+      "names": [
+        "nigeria",
+        "ng"
+      ],
+      "currency": "NGN",
+      "default_timezone": "Africa/Lagos",
+      "languages": [
+        "en"
+      ]
+    },
+    "KE": {
+      "name": "Kenya",
+      "names": [
+        "kenya",
+        "ke"
+      ],
+      "currency": "KES",
+      "default_timezone": "Africa/Nairobi",
+      "languages": [
+        "en",
+        "sw"
+      ]
+    },
+    "MA": {
+      "name": "Morocco",
+      "names": [
+        "morocco",
+        "ma",
+        "maroc",
+        "maghrib"
+      ],
+      "currency": "MAD",
+      "default_timezone": "Africa/Casablanca",
+      "languages": [
+        "ar",
+        "fr"
+      ]
+    },
+    "RU": {
+      "name": "Russia",
+      "names": [
+        "russia",
+        "ru",
+        "rossiya"
+      ],
+      "currency": "RUB",
+      "default_timezone": "Europe/Moscow",
+      "languages": [
+        "ru"
+      ]
+    },
+    "UA": {
+      "name": "Ukraine",
+      "names": [
+        "ukraine",
+        "ua",
+        "ukraina"
+      ],
+      "currency": "UAH",
+      "default_timezone": "Europe/Kyiv",
+      "languages": [
+        "uk",
+        "ru"
+      ]
+    }
+  },
+  "currency_data": {
+    "EUR": {
+      "symbol": "€",
+      "name": "Euro",
+      "decimal_places": 2,
+      "symbol_before": true
+    },
+    "USD": {
+      "symbol": "$",
+      "name": "US Dollar",
+      "decimal_places": 2,
+      "symbol_before": true
+    },
+    "GBP": {
+      "symbol": "£",
+      "name": "British Pound",
+      "decimal_places": 2,
+      "symbol_before": true
+    },
+    "CHF": {
+      "symbol": "CHF",
+      "name": "Swiss Franc",
+      "decimal_places": 2,
+      "symbol_before": true
+    },
+    "SEK": {
+      "symbol": "kr",
+      "name": "Swedish Krona",
+      "decimal_places": 2,
+      "symbol_before": false
+    },
+    "NOK": {
+      "symbol": "kr",
+      "name": "Norwegian Krone",
+      "decimal_places": 2,
+      "symbol_before": false
+    },
+    "DKK": {
+      "symbol": "kr",
+      "name": "Danish Krone",
+      "decimal_places": 2,
+      "symbol_before": false
+    },
+    "PLN": {
+      "symbol": "zł",
+      "name": "Polish Zloty",
+      "decimal_places": 2,
+      "symbol_before": false
+    },
+    "CZK": {
+      "symbol": "Kč",
+      "name": "Czech Koruna",
+      "decimal_places": 2,
+      "symbol_before": false
+    },
+    "CAD": {
+      "symbol": "C$",
+      "name": "Canadian Dollar",
+      "decimal_places": 2,
+      "symbol_before": true
+    },
+    "AUD": {
+      "symbol": "A$",
+      "name": "Australian Dollar",
+      "decimal_places": 2,
+      "symbol_before": true
+    },
+    "NZD": {
+      "symbol": "NZ$",
+      "name": "New Zealand Dollar",
+      "decimal_places": 2,
+      "symbol_before": true
+    },
+    "JPY": {
+      "symbol": "¥",
+      "name": "Japanese Yen",
+      "decimal_places": 0,
+      "symbol_before": true
+    },
+    "CNY": {
+      "symbol": "¥",
+      "name": "Chinese Yuan",
+      "decimal_places": 2,
+      "symbol_before": true
+    },
+    "KRW": {
+      "symbol": "₩",
+      "name": "South Korean Won",
+      "decimal_places": 0,
+      "symbol_before": true
+    },
+    "INR": {
+      "symbol": "₹",
+      "name": "Indian Rupee",
+      "decimal_places": 2,
+      "symbol_before": true
+    },
+    "BRL": {
+      "symbol": "R$",
+      "name": "Brazilian Real",
+      "decimal_places": 2,
+      "symbol_before": true
+    },
+    "MXN": {
+      "symbol": "MX$",
+      "name": "Mexican Peso",
+      "decimal_places": 2,
+      "symbol_before": true
+    },
+    "ARS": {
+      "symbol": "AR$",
+      "name": "Argentine Peso",
+      "decimal_places": 2,
+      "symbol_before": true
+    },
+    "COP": {
+      "symbol": "COL$",
+      "name": "Colombian Peso",
+      "decimal_places": 0,
+      "symbol_before": true
+    },
+    "CLP": {
+      "symbol": "CL$",
+      "name": "Chilean Peso",
+      "decimal_places": 0,
+      "symbol_before": true
+    },
+    "HKD": {
+      "symbol": "HK$",
+      "name": "Hong Kong Dollar",
+      "decimal_places": 2,
+      "symbol_before": true
+    },
+    "SGD": {
+      "symbol": "S$",
+      "name": "Singapore Dollar",
+      "decimal_places": 2,
+      "symbol_before": true
+    },
+    "TWD": {
+      "symbol": "NT$",
+      "name": "Taiwan Dollar",
+      "decimal_places": 0,
+      "symbol_before": true
+    },
+    "THB": {
+      "symbol": "฿",
+      "name": "Thai Baht",
+      "decimal_places": 2,
+      "symbol_before": true
+    },
+    "MYR": {
+      "symbol": "RM",
+      "name": "Malaysian Ringgit",
+      "decimal_places": 2,
+      "symbol_before": true
+    },
+    "IDR": {
+      "symbol": "Rp",
+      "name": "Indonesian Rupiah",
+      "decimal_places": 0,
+      "symbol_before": true
+    },
+    "PHP": {
+      "symbol": "₱",
+      "name": "Philippine Peso",
+      "decimal_places": 2,
+      "symbol_before": true
+    },
+    "VND": {
+      "symbol": "₫",
+      "name": "Vietnamese Dong",
+      "decimal_places": 0,
+      "symbol_before": false
+    },
+    "AED": {
+      "symbol": "د.إ",
+      "name": "UAE Dirham",
+      "decimal_places": 2,
+      "symbol_before": true
+    },
+    "SAR": {
+      "symbol": "﷼",
+      "name": "Saudi Riyal",
+      "decimal_places": 2,
+      "symbol_before": true
+    },
+    "ILS": {
+      "symbol": "₪",
+      "name": "Israeli Shekel",
+      "decimal_places": 2,
+      "symbol_before": true
+    },
+    "TRY": {
+      "symbol": "₺",
+      "name": "Turkish Lira",
+      "decimal_places": 2,
+      "symbol_before": true
+    },
+    "ZAR": {
+      "symbol": "R",
+      "name": "South African Rand",
+      "decimal_places": 2,
+      "symbol_before": true
+    },
+    "EGP": {
+      "symbol": "E£",
+      "name": "Egyptian Pound",
+      "decimal_places": 2,
+      "symbol_before": true
+    },
+    "NGN": {
+      "symbol": "₦",
+      "name": "Nigerian Naira",
+      "decimal_places": 2,
+      "symbol_before": true
+    },
+    "KES": {
+      "symbol": "KSh",
+      "name": "Kenyan Shilling",
+      "decimal_places": 2,
+      "symbol_before": true
+    },
+    "MAD": {
+      "symbol": "د.م.",
+      "name": "Moroccan Dirham",
+      "decimal_places": 2,
+      "symbol_before": false
+    },
+    "RUB": {
+      "symbol": "₽",
+      "name": "Russian Ruble",
+      "decimal_places": 2,
+      "symbol_before": false
+    },
+    "UAH": {
+      "symbol": "₴",
+      "name": "Ukrainian Hryvnia",
+      "decimal_places": 2,
+      "symbol_before": false
+    }
+  },
+  "street_indicators": {
+    "en": [
+      "ave",
+      "avenue",
+      "blvd",
+      "boulevard",
+      "circle",
+      "court",
+      "ct",
+      "dr",
+      "drive",
+      "highway",
+      "hwy",
+      "lane",
+      "ln",
+      "parkway",
+      "pl",
+      "place",
+      "rd",
+      "road",
+      "square",
+      "st",
+      "street",
+      "terrace",
+      "way"
+    ],
+    "nl": [
+      "baan",
+      "dijk",
+      "dreef",
+      "gracht",
+      "kade",
+      "laan",
+      "pad",
+      "plantsoen",
+      "plein",
+      "singel",
+      "steeg",
+      "straat",
+      "weg"
+    ],
+    "de": [
+      "allee",
+      "chaussee",
+      "damm",
+      "gasse",
+      "platz",
+      "promenade",
+      "ring",
+      "str",
+      "strasse",
+      "straße",
+      "ufer",
+      "weg"
+    ],
+    "fr": [
+      "allée",
+      "avenue",
+      "boulevard",
+      "chemin",
+      "cours",
+      "esplanade",
+      "impasse",
+      "passage",
+      "place",
+      "quai",
+      "route",
+      "rue"
+    ],
+    "es": [
+      "avenida",
+      "calle",
+      "camino",
+      "carretera",
+      "glorieta",
+      "pasaje",
+      "paseo",
+      "plaza",
+      "ronda",
+      "travesia",
+      "via"
+    ],
+    "it": [
+      "corso",
+      "largo",
+      "lungarno",
+      "lungotevere",
+      "piazza",
+      "strada",
+      "via",
+      "viale",
+      "vicolo"
+    ],
+    "pt": [
+      "alameda",
+      "avenida",
+      "estrada",
+      "largo",
+      "praca",
+      "rodovia",
+      "rua",
+      "travessa"
+    ],
+    "ja": [
+      "丁目",
+      "号",
+      "町",
+      "番地",
+      "通り",
+      "道"
+    ],
+    "ko": [
+      "가",
+      "길",
+      "동",
+      "로"
+    ],
+    "zh": [
+      "巷",
+      "弄",
+      "街",
+      "路",
+      "道"
+    ]
+  },
+  "articles": {
+    "en": [
+      "a",
+      "an",
+      "the"
+    ],
+    "nl": [
+      "'t",
+      "de",
+      "een",
+      "het"
+    ],
+    "de": [
+      "das",
+      "der",
+      "die",
+      "ein",
+      "eine"
+    ],
+    "fr": [
+      "des",
+      "l'",
+      "la",
+      "le",
+      "les",
+      "un",
+      "une"
+    ],
+    "es": [
+      "el",
+      "la",
+      "las",
+      "los",
+      "un",
+      "una",
+      "unas",
+      "unos"
+    ],
+    "it": [
+      "gli",
+      "i",
+      "il",
+      "la",
+      "le",
+      "lo",
+      "un",
+      "una",
+      "uno"
+    ],
+    "pt": [
+      "a",
+      "as",
+      "o",
+      "os",
+      "um",
+      "uma"
+    ]
+  },
+  "weekday_names": {
+    "en": {
+      "monday": 0,
+      "tuesday": 1,
+      "wednesday": 2,
+      "thursday": 3,
+      "friday": 4,
+      "saturday": 5,
+      "sunday": 6
+    },
+    "nl": {
+      "maandag": 0,
+      "dinsdag": 1,
+      "woensdag": 2,
+      "donderdag": 3,
+      "vrijdag": 4,
+      "zaterdag": 5,
+      "zondag": 6
+    },
+    "de": {
+      "montag": 0,
+      "dienstag": 1,
+      "mittwoch": 2,
+      "donnerstag": 3,
+      "freitag": 4,
+      "samstag": 5,
+      "sonntag": 6
+    },
+    "fr": {
+      "lundi": 0,
+      "mardi": 1,
+      "mercredi": 2,
+      "jeudi": 3,
+      "vendredi": 4,
+      "samedi": 5,
+      "dimanche": 6
+    },
+    "es": {
+      "lunes": 0,
+      "martes": 1,
+      "miércoles": 2,
+      "miercoles": 2,
+      "jueves": 3,
+      "viernes": 4,
+      "sábado": 5,
+      "sabado": 5,
+      "domingo": 6
+    },
+    "it": {
+      "lunedì": 0,
+      "lunedi": 0,
+      "martedì": 1,
+      "martedi": 1,
+      "mercoledì": 2,
+      "mercoledi": 2,
+      "giovedì": 3,
+      "giovedi": 3,
+      "venerdì": 4,
+      "venerdi": 4,
+      "sabato": 5,
+      "domenica": 6
+    },
+    "pt": {
+      "segunda-feira": 0,
+      "segunda": 0,
+      "terça-feira": 1,
+      "terca": 1,
+      "quarta-feira": 2,
+      "quarta": 2,
+      "quinta-feira": 3,
+      "quinta": 3,
+      "sexta-feira": 4,
+      "sexta": 4,
+      "sábado": 5,
+      "sabado": 5,
+      "domingo": 6
+    },
+    "ja": {
+      "月曜日": 0,
+      "火曜日": 1,
+      "水曜日": 2,
+      "木曜日": 3,
+      "金曜日": 4,
+      "土曜日": 5,
+      "日曜日": 6
+    },
+    "ko": {
+      "월요일": 0,
+      "화요일": 1,
+      "수요일": 2,
+      "목요일": 3,
+      "금요일": 4,
+      "토요일": 5,
+      "일요일": 6
+    },
+    "zh": {
+      "星期一": 0,
+      "星期二": 1,
+      "星期三": 2,
+      "星期四": 3,
+      "星期五": 4,
+      "星期六": 5,
+      "星期日": 6,
+      "周日": 6
+    }
+  },
+  "month_names": {
+    "en": [
+      "april",
+      "august",
+      "december",
+      "february",
+      "january",
+      "july",
+      "june",
+      "march",
+      "may",
+      "november",
+      "october",
+      "september"
+    ],
+    "nl": [
+      "april",
+      "augustus",
+      "december",
+      "februari",
+      "januari",
+      "juli",
+      "juni",
+      "maart",
+      "mei",
+      "november",
+      "oktober",
+      "september"
+    ],
+    "fr": [
+      "aout",
+      "août",
+      "avril",
+      "decembre",
+      "décembre",
+      "fevrier",
+      "février",
+      "janvier",
+      "juillet",
+      "juin",
+      "mai",
+      "mars",
+      "novembre",
+      "octobre",
+      "septembre"
+    ],
+    "de": [
+      "april",
+      "august",
+      "dezember",
+      "februar",
+      "januar",
+      "juli",
+      "juni",
+      "mai",
+      "marz",
+      "märz",
+      "november",
+      "oktober",
+      "september"
+    ],
+    "es": [
+      "abril",
+      "agosto",
+      "diciembre",
+      "enero",
+      "febrero",
+      "julio",
+      "junio",
+      "marzo",
+      "mayo",
+      "noviembre",
+      "octubre",
+      "septiembre"
+    ],
+    "it": [
+      "agosto",
+      "aprile",
+      "dicembre",
+      "febbraio",
+      "gennaio",
+      "giugno",
+      "luglio",
+      "maggio",
+      "marzo",
+      "novembre",
+      "ottobre",
+      "settembre"
+    ],
+    "pt": [
+      "abril",
+      "agosto",
+      "dezembro",
+      "fevereiro",
+      "janeiro",
+      "julho",
+      "junho",
+      "maio",
+      "marco",
+      "março",
+      "novembro",
+      "outubro",
+      "setembro"
+    ]
+  },
+  "recurrence_keywords": {
+    "en": {
+      "every": "every",
+      "weekly": "weekly",
+      "bi-weekly": "bi-weekly",
+      "monthly": "monthly"
+    },
+    "nl": {
+      "elke": "every",
+      "iedere": "every",
+      "wekelijks": "weekly",
+      "maandelijks": "monthly"
+    },
+    "de": {
+      "jeden": "every",
+      "jede": "every",
+      "wöchentlich": "weekly",
+      "monatlich": "monthly"
+    },
+    "fr": {
+      "chaque": "every",
+      "tous les": "every",
+      "hebdomadaire": "weekly",
+      "mensuel": "monthly"
+    },
+    "es": {
+      "cada": "every",
+      "todos los": "every",
+      "semanal": "weekly",
+      "mensual": "monthly"
+    },
+    "it": {
+      "ogni": "every",
+      "settimanale": "weekly",
+      "mensile": "monthly"
+    },
+    "pt": {
+      "cada": "every",
+      "todo": "every",
+      "semanal": "weekly",
+      "mensal": "monthly"
+    }
+  }
+}

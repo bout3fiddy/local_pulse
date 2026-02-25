@@ -5,6 +5,8 @@ Pure functions for converting domain objects (Entity, Venue)
 to JSON-serializable dictionaries.
 """
 
+from collections.abc import Iterable
+from datetime import datetime
 from typing import Any
 
 from apps.frontend.models import EventDetail, EventSummary, PosterMedia
@@ -17,6 +19,27 @@ __all__ = [
     "event_summary_to_dict",
     "serialize_event_detail",
 ]
+
+
+def _isoformat_or_none(value: datetime | None) -> str | None:
+    return value.isoformat() if value else None
+
+
+def _isoformat_list_or_none(values: Iterable[datetime | None] | None) -> list[str] | None:
+    if values is None:
+        return None
+    serialized_values = [value.isoformat() for value in values if value]
+    return serialized_values or None
+
+
+def _serialize_performer_entities(performers: Iterable[Any] | None) -> list[dict[str, Any]]:
+    if performers is None:
+        return []
+    return [
+        entity_to_dict(entity)
+        for entity in performers
+        if EntityType.normalize(entity.entity_type).is_performer
+    ]
 
 
 def entity_to_dict(entity: Any) -> dict[str, Any]:
@@ -42,7 +65,7 @@ def entity_to_dict(entity: Any) -> dict[str, Any]:
         "spotify": entity.spotify if isinstance(entity.spotify, dict) else None,
         "soundcloud": entity.soundcloud if isinstance(entity.soundcloud, dict) else None,
         "google_kg": entity.google_kg if isinstance(entity.google_kg, dict) else None,
-        "enriched_at": entity.enriched_at.isoformat() if entity.enriched_at else None,
+        "enriched_at": _isoformat_or_none(entity.enriched_at),
     }
 
 
@@ -79,6 +102,10 @@ def poster_media_to_dict(media: PosterMedia) -> dict[str, Any]:
     }
 
 
+def _serialize_poster_media_list(media_items: Iterable[PosterMedia]) -> list[dict[str, Any]]:
+    return [poster_media_to_dict(media) for media in media_items]
+
+
 def event_summary_to_dict(event: EventSummary) -> dict[str, Any]:
     """
     Convert EventSummary model to dict for SPA responses.
@@ -93,10 +120,8 @@ def event_summary_to_dict(event: EventSummary) -> dict[str, Any]:
         "poster_id": event.poster_id,
         "title": event.title,
         "schedule": event.schedule,
-        "event_datetime": event.event_datetime.isoformat() if event.event_datetime else None,
-        "event_datetimes": [dt.isoformat() for dt in event.event_datetimes if dt]
-        if event.event_datetimes
-        else None,
+        "event_datetime": _isoformat_or_none(event.event_datetime),
+        "event_datetimes": _isoformat_list_or_none(event.event_datetimes),
         "location": event.location,
         "venue_name": event.venue_name,
         "venue_city": event.venue_city,
@@ -108,7 +133,7 @@ def event_summary_to_dict(event: EventSummary) -> dict[str, Any]:
         "atmosphere_tags": event.atmosphere_tags,
         "event_type": event.event_type,
         "poster_url": event.poster_url,
-        "poster_media": [poster_media_to_dict(media) for media in event.poster_media],
+        "poster_media": _serialize_poster_media_list(event.poster_media),
         "is_recurring": event.is_recurring,
         "recurrence_pattern": event.recurrence_pattern,
         "is_multi_day": event.is_multi_day,
@@ -154,12 +179,8 @@ def serialize_event_detail(
         "user_provided_urls": event_detail.poster.user_provided_urls,
         "ticketing_url": event_detail.poster.ticketing_url,
         "vision_status": event_detail.poster.vision_status,
-        "vision_completed_at": event_detail.poster.vision_completed_at.isoformat()
-        if event_detail.poster.vision_completed_at
-        else None,
-        "enriched_at": event_detail.poster.enriched_at.isoformat()
-        if event_detail.poster.enriched_at
-        else None,
+        "vision_completed_at": _isoformat_or_none(event_detail.poster.vision_completed_at),
+        "enriched_at": _isoformat_or_none(event_detail.poster.enriched_at),
         "compiled_pulse_script": sanitized_pulse_script,
     }
 
@@ -171,12 +192,8 @@ def serialize_event_detail(
         "title": event_detail.event.title,
         "description": event_detail.event.description,
         "schedule": event_detail.event.schedule,
-        "event_datetime": event_detail.event.event_datetime.isoformat()
-        if event_detail.event.event_datetime
-        else None,
-        "event_datetimes": [dt.isoformat() for dt in event_detail.event.event_datetimes if dt]
-        if event_detail.event.event_datetimes
-        else None,
+        "event_datetime": _isoformat_or_none(event_detail.event.event_datetime),
+        "event_datetimes": _isoformat_list_or_none(event_detail.event.event_datetimes),
         "location": event_detail.event.location,
         "performers": event_detail.event.performers,
         "pricing": event_detail.event.pricing,
@@ -191,11 +208,7 @@ def serialize_event_detail(
         "series_name": event_detail.event.series_name,
     }
 
-    performers = [
-        entity_to_dict(entity)
-        for entity in event_detail.performers
-        if EntityType.normalize(entity.entity_type).is_performer
-    ]
+    performers = _serialize_performer_entities(event_detail.performers)
 
     return {
         "poster": poster_payload,
@@ -203,5 +216,5 @@ def serialize_event_detail(
         "performers": performers,
         "venue": venue_to_dict(event_detail.venue),
         "poster_url": event_detail.poster_url,
-        "poster_media": [poster_media_to_dict(media) for media in event_detail.poster_media],
+        "poster_media": _serialize_poster_media_list(event_detail.poster_media),
     }

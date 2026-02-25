@@ -33,7 +33,10 @@ Usage:
     )
 """
 
-from collections.abc import Callable
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from apps.shared.settings import settings
@@ -48,6 +51,52 @@ SPOTIFY_URL_TOKENS: dict[str, str] = {
     "track": "/track/",
     "album": "/album/",
 }
+
+GOOGLE_SEARCH_BASE_URL = "https://www.google.com/maps"
+
+
+@dataclass(frozen=True)
+class UrlTemplateSpec:
+    key: str
+    template: str
+    condition: Callable[[Mapping[str, Any]], bool] | None = None
+
+
+def _render_template_specs(
+    *,
+    specs: Sequence[UrlTemplateSpec],
+    values: Mapping[str, Any],
+) -> dict[str, str]:
+    rendered: dict[str, str] = {}
+    for spec in specs:
+        if spec.condition and not spec.condition(values):
+            continue
+        rendered[spec.key] = spec.template.format(**values)
+    return rendered
+
+
+def _has_coordinates(values: Mapping[str, Any]) -> bool:
+    return bool(values.get("latitude")) and bool(values.get("longitude"))
+
+
+def _has_place_id(values: Mapping[str, Any]) -> bool:
+    place_id = values.get("place_id")
+    return isinstance(place_id, str) and bool(place_id)
+
+
+def _has_place_name(values: Mapping[str, Any]) -> bool:
+    place_name_encoded = values.get("place_name_encoded")
+    return isinstance(place_name_encoded, str) and bool(place_name_encoded)
+
+
+def _has_directions_input(values: Mapping[str, Any]) -> bool:
+    return _has_place_name(values) and bool(values.get("address"))
+
+
+def _as_mapping(value: Any) -> Mapping[str, Any] | None:
+    if isinstance(value, dict):
+        return value
+    return None
 
 
 def _spotify_web_base() -> str:
@@ -64,6 +113,77 @@ def _google_maps_base() -> str:
 
 def _google_maps_api_base() -> str:
     return settings.google_maps_api_base_url.rstrip("/")
+
+
+SPOTIFY_CORE_TEMPLATE_SPECS: tuple[UrlTemplateSpec, ...] = (
+    UrlTemplateSpec(key="spotify_uri", template="spotify:{entity_type}:{spotify_id}"),
+)
+
+SPOTIFY_ENTITY_TEMPLATE_REGISTRY: dict[str, tuple[UrlTemplateSpec, ...]] = {
+    "artist": (
+        UrlTemplateSpec(key="spotify_embed", template="{spotify_embed_base}/artist/{spotify_id}"),
+        UrlTemplateSpec(
+            key="spotify_embed_radio",
+            template="{spotify_embed_base}/artist/{spotify_id}?utm_source=generator&theme=0",
+        ),
+    ),
+    "track": (
+        UrlTemplateSpec(key="spotify_embed", template="{spotify_embed_base}/track/{spotify_id}"),
+        UrlTemplateSpec(
+            key="spotify_embed_compact",
+            template=(
+                "{spotify_embed_base}/track/{spotify_id}?utm_source=generator&theme=0&size=compact"
+            ),
+        ),
+    ),
+    "album": (
+        UrlTemplateSpec(key="spotify_embed", template="{spotify_embed_base}/album/{spotify_id}"),
+        UrlTemplateSpec(
+            key="spotify_embed_compact",
+            template=(
+                "{spotify_embed_base}/album/{spotify_id}?utm_source=generator&theme=0&size=compact"
+            ),
+        ),
+    ),
+}
+
+LOCATION_TEMPLATE_SPECS: tuple[UrlTemplateSpec, ...] = (
+    UrlTemplateSpec(
+        key="google_maps_embed",
+        template="{google_maps_base}?q={latitude},{longitude}&output=embed",
+        condition=_has_coordinates,
+    ),
+    UrlTemplateSpec(
+        key="google_maps_static_embed",
+        template=(
+            "{google_maps_api_base}/staticmap"
+            "?center={latitude},{longitude}"
+            "&zoom=15&size=400x300"
+            "&markers=color:red%7C{latitude},{longitude}"
+        ),
+        condition=_has_coordinates,
+    ),
+    UrlTemplateSpec(
+        key="google_street_view_embed",
+        template="{google_maps_base}?q=&layer=c&cbll={latitude},{longitude}&output=embed",
+        condition=_has_coordinates,
+    ),
+    UrlTemplateSpec(
+        key="google_places_embed",
+        template="{google_maps_base}?cid={place_id}&output=embed",
+        condition=_has_place_id,
+    ),
+    UrlTemplateSpec(
+        key="google_search_url",
+        template=f"{GOOGLE_SEARCH_BASE_URL}/search/{{place_name_encoded}}",
+        condition=_has_place_name,
+    ),
+    UrlTemplateSpec(
+        key="google_directions_url",
+        template=f"{GOOGLE_SEARCH_BASE_URL}/dir/?api=1&destination={{place_name_encoded}}",
+        condition=_has_directions_input,
+    ),
+)
 
 
 # =============================================================================
@@ -104,14 +224,20 @@ class SpotifyEmbedGenerator:
         if not spotify_id:
             return {}
 
+        template_values = SpotifyEmbedGenerator._template_values(spotify_id, entity_type)
         embed_urls = {
-            "spotify_web": web_url or f"{_spotify_web_base()}/{entity_type}/{spotify_id}",
-            "spotify_uri": f"spotify:{entity_type}:{spotify_id}",
+            "spotify_web": web_url
+            or f"{template_values['spotify_web_base']}/{entity_type}/{spotify_id}",
         }
-
-        generator = _SPOTIFY_ENTITY_GENERATORS.get(entity_type)
-        if generator:
-            embed_urls.update(generator(spotify_id))
+        embed_urls.update(
+            _render_template_specs(specs=SPOTIFY_CORE_TEMPLATE_SPECS, values=template_values)
+        )
+        embed_urls.update(
+            _render_template_specs(
+                specs=SPOTIFY_ENTITY_TEMPLATE_REGISTRY.get(entity_type, ()),
+                values=template_values,
+            )
+        )
 
         return embed_urls
 
@@ -131,42 +257,13 @@ class SpotifyEmbedGenerator:
         )
 
     @staticmethod
-    def _generate_artist_embeds(spotify_id: str) -> dict[str, str]:
-        """Generate artist-specific embed URLs."""
+    def _template_values(spotify_id: str, entity_type: str) -> dict[str, Any]:
         return {
-            "spotify_embed": f"{_spotify_embed_base()}/artist/{spotify_id}",
-            "spotify_embed_radio": (
-                f"{_spotify_embed_base()}/artist/{spotify_id}?utm_source=generator&theme=0"
-            ),
+            "spotify_id": spotify_id,
+            "entity_type": entity_type,
+            "spotify_web_base": _spotify_web_base(),
+            "spotify_embed_base": _spotify_embed_base(),
         }
-
-    @staticmethod
-    def _generate_track_embeds(spotify_id: str) -> dict[str, str]:
-        """Generate track-specific embed URLs."""
-        return {
-            "spotify_embed": f"{_spotify_embed_base()}/track/{spotify_id}",
-            "spotify_embed_compact": (
-                f"{_spotify_embed_base()}/track/{spotify_id}?utm_source=generator&theme=0&size=compact"
-            ),
-        }
-
-    @staticmethod
-    def _generate_album_embeds(spotify_id: str) -> dict[str, str]:
-        """Generate album-specific embed URLs."""
-        return {
-            "spotify_embed": f"{_spotify_embed_base()}/album/{spotify_id}",
-            "spotify_embed_compact": (
-                f"{_spotify_embed_base()}/album/{spotify_id}?utm_source=generator&theme=0&size=compact"
-            ),
-        }
-
-
-# Registry mapping entity types to their generator methods
-_SPOTIFY_ENTITY_GENERATORS: dict[str, Callable[[str], dict[str, str]]] = {
-    "artist": SpotifyEmbedGenerator._generate_artist_embeds,
-    "track": SpotifyEmbedGenerator._generate_track_embeds,
-    "album": SpotifyEmbedGenerator._generate_album_embeds,
-}
 
 
 # =============================================================================
@@ -199,25 +296,14 @@ class LocationEmbedGenerator:
         @param address: Address of the place
         @return: Dictionary of embed URLs
         """
-        embed_urls: dict[str, str] = {}
-
-        # Coordinate-based embeds
-        if latitude and longitude:
-            embed_urls.update(
-                LocationEmbedGenerator._generate_coordinate_embeds(latitude, longitude)
-            )
-
-        # Place ID-based embeds
-        if place_id:
-            embed_urls.update(LocationEmbedGenerator._generate_place_id_embeds(place_id))
-
-        # Name/Address-based embeds
-        if place_name:
-            embed_urls.update(
-                LocationEmbedGenerator._generate_navigation_embeds(place_name, address)
-            )
-
-        return embed_urls
+        template_values = LocationEmbedGenerator._template_values(
+            latitude=latitude,
+            longitude=longitude,
+            place_id=place_id,
+            place_name=place_name,
+            address=address,
+        )
+        return _render_template_specs(specs=LOCATION_TEMPLATE_SPECS, values=template_values)
 
     @staticmethod
     def generate_from_place_data(place_data: dict[str, Any]) -> dict[str, str]:
@@ -227,11 +313,12 @@ class LocationEmbedGenerator:
         @param place_data: Raw place data from Google Places API
         @return: Dictionary of embed URLs
         """
-        location = place_data.get("location", {})
+        location = _as_mapping(place_data.get("location")) or {}
+        display_name = _as_mapping(place_data.get("displayName")) or {}
         latitude = location.get("latitude")
         longitude = location.get("longitude")
         place_id = place_data.get("id")
-        place_name = place_data.get("displayName", {}).get("text", "")
+        place_name = display_name.get("text", "")
         address = place_data.get("formattedAddress", "")
 
         return LocationEmbedGenerator.generate(
@@ -243,40 +330,22 @@ class LocationEmbedGenerator:
         )
 
     @staticmethod
-    def _generate_coordinate_embeds(latitude: float, longitude: float) -> dict[str, str]:
-        """Generate coordinate-based embed URLs."""
+    def _template_values(
+        *,
+        latitude: float | None,
+        longitude: float | None,
+        place_id: str | None,
+        place_name: str | None,
+        address: str | None,
+    ) -> dict[str, Any]:
+        place_name_value = place_name if isinstance(place_name, str) else ""
+        address_value = address if isinstance(address, str) else ""
         return {
-            "google_maps_embed": f"{_google_maps_base()}?q={latitude},{longitude}&output=embed",
-            "google_maps_static_embed": (
-                f"{_google_maps_api_base()}/staticmap"
-                f"?center={latitude},{longitude}"
-                f"&zoom=15&size=400x300"
-                f"&markers=color:red%7C{latitude},{longitude}"
-            ),
-            "google_street_view_embed": (
-                f"{_google_maps_base()}?q=&layer=c&cbll={latitude},{longitude}&output=embed"
-            ),
+            "latitude": latitude,
+            "longitude": longitude,
+            "place_id": place_id,
+            "place_name_encoded": place_name_value.replace(" ", "+"),
+            "address": address_value,
+            "google_maps_base": _google_maps_base(),
+            "google_maps_api_base": _google_maps_api_base(),
         }
-
-    @staticmethod
-    def _generate_place_id_embeds(place_id: str) -> dict[str, str]:
-        """Generate place ID-based embed URLs."""
-        return {
-            "google_places_embed": f"{_google_maps_base()}?cid={place_id}&output=embed",
-        }
-
-    @staticmethod
-    def _generate_navigation_embeds(place_name: str, address: str | None = None) -> dict[str, str]:
-        """Generate navigation/search embed URLs."""
-        name_encoded = place_name.replace(" ", "+")
-
-        embeds = {
-            "google_search_url": f"https://www.google.com/maps/search/{name_encoded}",
-        }
-
-        if address:
-            embeds["google_directions_url"] = (
-                f"https://www.google.com/maps/dir/?api=1&destination={name_encoded}"
-            )
-
-        return embeds

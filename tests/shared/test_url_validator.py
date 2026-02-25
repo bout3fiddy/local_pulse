@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -16,6 +18,19 @@ class DummyResponse:
     is_permanent_redirect: bool = False
     headers: dict[str, str] = field(default_factory=dict)
     content: bytes = b""
+
+
+class DummyAsyncClient:
+    def __init__(self, responses: list[DummyResponse]) -> None:
+        self.get = AsyncMock(side_effect=responses)
+
+    async def __aenter__(self) -> "DummyAsyncClient":
+        return self
+
+    async def __aexit__(
+        self, exc_type: object | None, exc: BaseException | None, tb: object | None
+    ) -> bool:
+        return False
 
 
 def test_validate_url_safe_blocks_encoded_private_ip(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -119,4 +134,57 @@ def test_safe_fetch_raises_on_too_many_redirects(monkeypatch: pytest.MonkeyPatch
             "https://example.com/start",
             validator=lambda url: url,
             max_redirects=0,
+        )
+
+
+@pytest.mark.asyncio
+async def test_async_safe_fetch_follows_relative_redirect(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[str] = []
+    first = DummyResponse(is_redirect=True, headers={"Location": "/next"})
+    second = DummyResponse(content=b"ok")
+    dummy_client = DummyAsyncClient([])
+    responses = [first, second]
+
+    @asynccontextmanager
+    async def _fake_async_http_client(*, timeout: int, follow_redirects: bool):
+        assert timeout == url_validator.DEFAULT_TIMEOUT
+        assert follow_redirects is False
+        yield dummy_client
+
+    async def _recorded_get(url: str, *args: object, **kwargs: object) -> DummyResponse:
+        calls.append(url)
+        return responses.pop(0)
+
+    dummy_client.get = AsyncMock(side_effect=_recorded_get)
+    monkeypatch.setattr(url_validator, "async_http_client", _fake_async_http_client)
+
+    response = await url_validator.async_safe_fetch(
+        "https://example.com/start",
+        validator=lambda url: url,
+    )
+
+    assert response.content == b"ok"
+    assert calls == ["https://example.com/start", "https://example.com/next"]
+
+
+@pytest.mark.asyncio
+async def test_async_safe_fetch_raises_on_missing_location(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    first = DummyResponse(is_redirect=True, headers={})
+    dummy_client = DummyAsyncClient([first])
+
+    @asynccontextmanager
+    async def _fake_async_http_client(*, timeout: int, follow_redirects: bool):
+        assert timeout == url_validator.DEFAULT_TIMEOUT
+        assert follow_redirects is False
+        yield dummy_client
+
+    monkeypatch.setattr(url_validator, "async_http_client", _fake_async_http_client)
+
+    with pytest.raises(URLValidationError, match="Location"):
+        await url_validator.async_safe_fetch(
+            "https://example.com/start",
+            validator=lambda url: url,
+            max_redirects=1,
         )

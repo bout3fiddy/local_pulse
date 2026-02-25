@@ -16,8 +16,9 @@ from apps.ingestion.core.storage_outcomes import (
     StorageExistsStatus,
 )
 from apps.ingestion.core.storage_utils import (
-    normalize_supabase_storage_path,
-    validate_destination_key,
+    classify_storage_exception_statuses,
+    delete_file_with_outcome_logging,
+    normalize_supabase_object_key,
 )
 from supabase import Client, create_client
 
@@ -42,6 +43,7 @@ CONTENT_TYPE_MAP: dict[str, str] = {
 }
 
 DEFAULT_CONTENT_TYPE = "image/jpeg"
+UploadOptions = dict[str, str | int]
 
 
 class SupabaseStorageBackend:
@@ -83,6 +85,52 @@ class SupabaseStorageBackend:
             self._client = create_client(self.supabase_url, self.supabase_key)
         return self._client
 
+    def _normalize_destination_key(self, destination_key: str) -> str:
+        """Validate and normalize destination key."""
+        return normalize_supabase_object_key(destination_key, self.bucket_name)
+
+    def _read_source_file_bytes(self, source_path: str) -> bytes:
+        """Read source file bytes for upload."""
+        with open(source_path, "rb") as source_file:
+            return source_file.read()
+
+    def _resolve_content_type(self, source_path: str) -> str:
+        """Resolve content type from source file extension."""
+        extension = os.path.splitext(source_path.lower())[1]
+        return CONTENT_TYPE_MAP.get(extension, DEFAULT_CONTENT_TYPE)
+
+    def _build_upload_options(self, source_path: str) -> UploadOptions:
+        """Build Supabase upload options payload."""
+        return {
+            "content-type": self._resolve_content_type(source_path),
+            "cache-control": settings.supabase_storage_cache_control_seconds,
+        }
+
+    def _upload_file_bytes(
+        self,
+        destination_key: str,
+        file_data: bytes,
+        upload_options: UploadOptions,
+    ) -> None:
+        """Upload file bytes to the bucket using normalized key."""
+        self.client.storage.from_(self.bucket_name).upload(
+            destination_key,
+            file_data,
+            upload_options,
+        )
+
+    @staticmethod
+    def _is_duplicate_upload_error(exc: Exception) -> bool:
+        """Detect duplicate upload errors returned by Supabase storage APIs."""
+        error_detail = str(exc).lower()
+        return "duplicate" in error_detail or "already exists" in error_detail
+
+    def _build_uploaded_file_url(self, destination_key: str) -> str:
+        """Build and log public URL for a successfully uploaded object."""
+        public_url = self.get_public_url(destination_key)
+        logger.info("Uploaded to Supabase Storage: %s", destination_key)
+        return public_url
+
     def store_file(self, source_path: str, destination_key: str) -> str:
         """
         Upload file to Supabase Storage.
@@ -91,41 +139,20 @@ class SupabaseStorageBackend:
         @param destination_key: Destination path in bucket (e.g., "accepted/filename.jpg")
         @return: Public URL of the uploaded file
         """
-        normalized_key = destination_key
+        normalized_key = self._normalize_destination_key(destination_key)
+        file_data = self._read_source_file_bytes(source_path)
+        upload_options = self._build_upload_options(source_path)
+
         try:
-            normalized_key = validate_destination_key(destination_key)
-
-            with open(source_path, "rb") as f:
-                file_data = f.read()
-
-            # Determine content type from extension using OCP-compliant mapping
-            ext = os.path.splitext(source_path.lower())[1]
-            content_type = CONTENT_TYPE_MAP.get(ext, DEFAULT_CONTENT_TYPE)
-            cache_control_seconds = settings.supabase_storage_cache_control_seconds
-
-            # Upload to Supabase Storage
-            self.client.storage.from_(self.bucket_name).upload(
-                normalized_key,
-                file_data,
-                {
-                    "content-type": content_type,
-                    "cache-control": cache_control_seconds,
-                },
-            )
-
-            # Return the public URL
-            public_url = self.get_public_url(normalized_key)
-            logger.info(f"Uploaded to Supabase Storage: {normalized_key}")
-
-            return public_url
-
-        except Exception as e:
-            # Check if file already exists (duplicate upload)
-            if "Duplicate" in str(e) or "already exists" in str(e).lower():
-                logger.warning(f"File already exists in storage: {normalized_key}")
+            self._upload_file_bytes(normalized_key, file_data, upload_options)
+        except Exception as exc:
+            if self._is_duplicate_upload_error(exc):
+                logger.warning("File already exists in storage: %s", normalized_key)
                 return self.get_public_url(normalized_key)
-            logger.error(f"Failed to upload to Supabase Storage: {e}")
+            logger.error("Failed to upload to Supabase Storage: %s", exc)
             raise
+
+        return self._build_uploaded_file_url(normalized_key)
 
     def get_public_url(self, file_path: str) -> str:
         """
@@ -134,25 +161,19 @@ class SupabaseStorageBackend:
         @param file_path: Path to file in bucket
         @return: Public URL
         """
-        return self.client.storage.from_(self.bucket_name).get_public_url(file_path)
+        normalized_path = normalize_supabase_object_key(file_path, self.bucket_name)
+        return self.client.storage.from_(self.bucket_name).get_public_url(normalized_path)
 
     def _classify_storage_exception(
         self,
         exc: Exception,
     ) -> tuple[StorageDeleteStatus, StorageExistsStatus]:
-        detail = str(exc).lower()
-        if "not found" in detail or "404" in detail:
-            return StorageDeleteStatus.MISSING, StorageExistsStatus.MISSING
-        if "permission" in detail or "forbidden" in detail or "403" in detail:
-            return StorageDeleteStatus.PERMISSION_DENIED, StorageExistsStatus.PERMISSION_DENIED
-        if "timeout" in detail or "unavailable" in detail or "connection" in detail:
-            return StorageDeleteStatus.UNAVAILABLE, StorageExistsStatus.UNAVAILABLE
-        return StorageDeleteStatus.IO_ERROR, StorageExistsStatus.IO_ERROR
+        return classify_storage_exception_statuses(exc)
 
     def delete_file_outcome(self, file_path: str) -> StorageDeleteOutcome:
         """Delete file and return typed outcome for callers needing richer semantics."""
         try:
-            normalized_path = normalize_supabase_storage_path(file_path, self.bucket_name)
+            normalized_path = normalize_supabase_object_key(file_path, self.bucket_name)
             self.client.storage.from_(self.bucket_name).remove([normalized_path])
             logger.info(f"Deleted from Supabase Storage: {normalized_path}")
             return StorageDeleteOutcome(status=StorageDeleteStatus.DELETED)
@@ -169,14 +190,12 @@ class SupabaseStorageBackend:
         @param file_path: Path to file in bucket
         @return: True if deleted successfully
         """
-        outcome = self.delete_file_outcome(file_path)
-        if not outcome.ok:
-            logger.error(
-                "Supabase Storage removal failed (status=%s): %s",
-                outcome.status.value,
-                outcome.detail,
-            )
-        return outcome.ok
+        return delete_file_with_outcome_logging(
+            file_path=file_path,
+            delete_file_outcome=self.delete_file_outcome,
+            backend_label="Supabase Storage",
+            logger=logger,
+        )
 
     def file_exists_outcome(self, file_path: str) -> StorageExistsOutcome:
         """Check existence and return typed outcome instead of flattened booleans."""

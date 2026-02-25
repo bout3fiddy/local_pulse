@@ -34,9 +34,10 @@ Usage:
 import logging
 import time
 from abc import ABC, abstractmethod
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from types import TracebackType
-from typing import Any
+from typing import Any, TypeVar
 
 from apps.pipeline.metrics.cost_calculator import (
     APIProvider,
@@ -51,6 +52,7 @@ logger = logging.getLogger(__name__)
 DEFAULT_API_TIMEOUT_SECONDS = 30.0
 COST_TRACKING_STATUS_TRACKED = "tracked"
 COST_TRACKING_STATUS_FAILED = "tracking_failed"
+TResult = TypeVar("TResult")
 
 
 class ExtractorError(Exception):
@@ -78,6 +80,14 @@ class CostTrackingOutcome:
     cost: float | None
     status: str
     error: str | None = None
+
+
+@dataclass(frozen=True)
+class TrackedOperationSpec:
+    """Declarative cost-tracked operation policy."""
+
+    operation: str
+    api_calls: int = 1
 
 
 class ExtractorCostTracker:
@@ -413,6 +423,35 @@ class BaseAPIExtractor(ABC):
             run_id=run_id,
             stage=stage,
         )
+
+    async def _run_tracked_operation(
+        self,
+        *,
+        spec: TrackedOperationSpec,
+        cost_calculator: Any,
+        operation: Callable[[], Awaitable[TResult]],
+        poster_id: str | None = None,
+        run_id: str | None = None,
+        stage: str | None = None,
+        metadata_factory: Callable[[TResult], dict[str, Any] | None] | None = None,
+        api_calls_factory: Callable[[TResult], int] | None = None,
+    ) -> tuple[TResult, float]:
+        """Run an async provider operation under one shared cost-tracking wrapper."""
+        with self._cost_tracking_context(
+            operation=spec.operation,
+            cost_calculator=cost_calculator,
+            api_calls=spec.api_calls,
+            poster_id=poster_id,
+            run_id=run_id,
+            stage=stage,
+        ) as cost_context:
+            result = await operation()
+            if api_calls_factory is not None:
+                cost_context.api_calls = api_calls_factory(result)
+            if metadata_factory is not None:
+                cost_context.metadata = metadata_factory(result)
+            response_time = cost_context.stop_timing()
+        return result, response_time
 
     def calculate_and_track_cost(
         self,

@@ -115,6 +115,37 @@ class TestSearchTelemetryRepository:
         conn.execute.assert_called_once()
 
     @pytest.mark.asyncio
+    async def test_insert_telemetry_uses_none_for_empty_event_properties(
+        self, repository: SearchTelemetryRepository, mock_pool: MagicMock
+    ) -> None:
+        payload = {
+            "event_name": "event_viewed",
+            "route": "/",
+            "anon_id": "anon-456",
+            "query": "test",
+            "results_count": 0,
+            "status": "success",
+            "error_message": None,
+            "timezone": None,
+            "device_type": None,
+            "browser": None,
+            "language": None,
+            "ip_region": None,
+            "referrer": None,
+            "utm_source": None,
+            "utm_medium": None,
+            "utm_campaign": None,
+            "utm_term": None,
+            "utm_content": None,
+            "event_properties": {},
+        }
+        conn = mock_pool.acquire.return_value.__aenter__.return_value
+
+        await repository.insert_telemetry(payload)
+
+        assert conn.execute.call_args[0][-1] is None
+
+    @pytest.mark.asyncio
     async def test_delete_by_anon_id_executes_delete(
         self, repository: SearchTelemetryRepository, mock_pool: MagicMock
     ) -> None:

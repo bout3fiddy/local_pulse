@@ -40,11 +40,8 @@ class AnalyticsSyncState:
     requested_by: str | None = None
     error_message: str | None = None
     rollup_result: dict[str, Any] | None = None
-    parquet_result: dict[str, Any] | None = None
     rollup_result_decode_status: JsonDecodeStatus = "missing"
     rollup_result_decode_error: str | None = None
-    parquet_result_decode_status: JsonDecodeStatus = "missing"
-    parquet_result_decode_error: str | None = None
     updated_at: dt.datetime | None = None
 
 
@@ -68,7 +65,6 @@ class AnalyticsSyncService:
                 now,
                 error_message="Sync marked stale and reset.",
                 rollup_result=None,
-                parquet_result=None,
             )
             return _state_from_row(failed)
         return sync_state
@@ -91,7 +87,6 @@ class AnalyticsSyncService:
             await self._sync_repo.mark_running(started_at, requested_by, conn=conn)
 
             rollup_service = TelemetryRollupService(self._rollup_repo)
-            parquet_result: dict[str, Any] | None = None
             try:
                 rollup_result = await rollup_service.run_daily_rollups(
                     days_back=settings.analytics_rollup_days_back,
@@ -103,7 +98,6 @@ class AnalyticsSyncService:
                     "success",
                     finished_at,
                     rollup_result=_rollup_result_payload(rollup_result),
-                    parquet_result=parquet_result,
                     conn=conn,
                 )
                 return _state_from_row(finished)
@@ -115,7 +109,6 @@ class AnalyticsSyncService:
                     finished_at,
                     error_message=str(exc),
                     rollup_result=None,
-                    parquet_result=None,
                     conn=conn,
                 )
                 return _state_from_row(failed)
@@ -145,7 +138,6 @@ class AnalyticsSyncService:
 
 def _state_from_row(row: dict[str, Any]) -> AnalyticsSyncState:
     rollup_result = _decode_json(row.get("rollup_result"))
-    parquet_result = _decode_json(row.get("parquet_result"))
     return AnalyticsSyncState(
         status=row.get("status", "idle"),
         started_at=row.get("started_at"),
@@ -154,11 +146,8 @@ def _state_from_row(row: dict[str, Any]) -> AnalyticsSyncState:
         requested_by=row.get("requested_by"),
         error_message=row.get("error_message"),
         rollup_result=rollup_result.value,
-        parquet_result=parquet_result.value,
         rollup_result_decode_status=rollup_result.status,
         rollup_result_decode_error=rollup_result.error,
-        parquet_result_decode_status=parquet_result.status,
-        parquet_result_decode_error=parquet_result.error,
         updated_at=row.get("updated_at"),
     )
 

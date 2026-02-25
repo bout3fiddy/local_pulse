@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -20,6 +21,10 @@ SELECTOR_MAX_TOKENS = 64
 
 class ContextMatchResult(BaseModel):
     matches: list[int] = Field(default_factory=list)
+
+
+CandidateSummary = dict[str, Any]
+ProviderSummarizer = Callable[[dict[str, Any]], CandidateSummary]
 
 
 @dataclass(frozen=True)
@@ -48,6 +53,12 @@ class ContextMatcherGate:
             summaries.append(summary)
             index_map.append(original_index)
         return summaries, index_map
+
+    def _provider_summarizer_registry(self) -> dict[str, ProviderSummarizer]:
+        return {
+            "spotify": self._summarize_spotify,
+            "soundcloud": self._summarize_soundcloud,
+        }
 
     def _summarize_spotify(self, data: dict[str, Any]) -> dict[str, Any]:
         top_tracks = data.get("top_tracks", []) or []
@@ -82,11 +93,67 @@ class ContextMatcherGate:
     def _summarize_candidate(self, candidate: dict[str, Any]) -> dict[str, Any]:
         provider = candidate.get("provider")
         payload = candidate.get("payload", {})
-        if provider == "spotify":
-            return self._summarize_spotify(payload)
-        if provider == "soundcloud":
-            return self._summarize_soundcloud(payload)
-        return {}
+        summarizer = self._provider_summarizer_registry().get(provider)
+        if summarizer is None:
+            return {}
+        if not isinstance(payload, dict):
+            return {}
+        return summarizer(payload)
+
+    def _build_prompt_entity_header(self, *, entity_name: str, entity_type: str) -> str:
+        return f"Entity Name: {entity_name}\nEntity Type: {entity_type}\n\n"
+
+    def _build_prompt_context_block(self, context_document: str) -> str:
+        return f"Context Document:\n<<<CONTEXT>>>\n{context_document}\n<<<END CONTEXT>>>\n\n"
+
+    def _build_prompt_candidates_block(
+        self,
+        summarized_candidates: list[dict[str, Any]],
+    ) -> str:
+        return f"Candidates:\n{json.dumps(summarized_candidates, ensure_ascii=False)}\n\n"
+
+    def _build_prompt_instructions(self) -> str:
+        return (
+            "You are a strict context matcher. First infer the overarching context type "
+            "(e.g., music artist, venue, organization, event host) from the context document. "
+            "Then decide which candidates match the entity and the inferred context. "
+            "Use only the provided context and candidate fields; do not guess missing facts. "
+            "Prioritize name similarity, then alignment between candidate details and context themes, "
+            "then location if present. Return all matching indexes; if none match, return an empty list. "
+            "Respond with JSON only.\n\n"
+        )
+
+    def _build_output_schema_hint(self) -> str:
+        return 'Output JSON:\n{"matches":[0,1]}'
+
+    def _build_summarized_candidates(self, summaries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        return [{"index": idx, "data": summary} for idx, summary in enumerate(summaries)]
+
+    def _compose_prompt(
+        self,
+        *,
+        entity_name: str,
+        entity_type: str,
+        context_document: str,
+        summarized_candidates: list[dict[str, Any]],
+    ) -> str:
+        return (
+            self._build_prompt_instructions()
+            + self._build_prompt_entity_header(entity_name=entity_name, entity_type=entity_type)
+            + self._build_prompt_context_block(context_document)
+            + self._build_prompt_candidates_block(summarized_candidates)
+            + self._build_output_schema_hint()
+        )
+
+    def _map_response_matches(
+        self,
+        *,
+        matches: list[int],
+        index_map: list[int],
+    ) -> list[int]:
+        return [
+            index_map[idx] for idx in matches if isinstance(idx, int) and 0 <= idx < len(index_map)
+        ]
 
     def build_prompt(
         self,
@@ -98,26 +165,13 @@ class ContextMatcherGate:
         entity_name = entity.get("name", "Unknown")
         entity_type = entity.get("entity_type", "unknown")
         summaries, index_map = self._dedupe_candidates(candidates)
-        summarized = [{"index": idx, "data": summary} for idx, summary in enumerate(summaries)]
+        summarized = self._build_summarized_candidates(summaries)
 
-        prompt = (
-            "You are a strict context matcher. First infer the overarching context type "
-            "(e.g., music artist, venue, organization, event host) from the context document. "
-            "Then decide which candidates match the entity and the inferred context. "
-            "Use only the provided context and candidate fields; do not guess missing facts. "
-            "Prioritize name similarity, then alignment between candidate details and context themes, "
-            "then location if present. Return all matching indexes; if none match, return an empty list. "
-            "Respond with JSON only.\n\n"
-            f"Entity Name: {entity_name}\n"
-            f"Entity Type: {entity_type}\n\n"
-            "Context Document:\n"
-            "<<<CONTEXT>>>\n"
-            f"{context_document}\n"
-            "<<<END CONTEXT>>>\n\n"
-            "Candidates:\n"
-            f"{json.dumps(summarized, ensure_ascii=False)}\n\n"
-            "Output JSON:\n"
-            '{"matches":[0,1]}'
+        prompt = self._compose_prompt(
+            entity_name=entity_name,
+            entity_type=entity_type,
+            context_document=context_document,
+            summarized_candidates=summarized,
         )
         return prompt, index_map
 
@@ -159,10 +213,6 @@ class ContextMatcherGate:
             stage="context_matcher",
         )
         result = self._parse_response(response)
-        mapped = [
-            index_map[idx]
-            for idx in result.matches
-            if isinstance(idx, int) and 0 <= idx < len(index_map)
-        ]
+        mapped = self._map_response_matches(matches=result.matches, index_map=index_map)
         logger.info("Context matcher allowed candidate indexes: %s", mapped)
         return mapped

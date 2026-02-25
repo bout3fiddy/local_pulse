@@ -14,6 +14,33 @@ from apps.shared.url_validator import URLValidationError, validate_url_safe
 RESEARCH_PAYLOAD_SCHEMA_VERSION = "1.0"
 
 
+def _validate_safe_url(value: str) -> str:
+    try:
+        return validate_url_safe(value)
+    except URLValidationError as exc:
+        raise ValueError(str(exc)) from exc
+
+
+def _validate_optional_safe_url(value: str | None) -> str | None:
+    if value is None:
+        return None
+    return _validate_safe_url(value)
+
+
+def _normalize_safe_url_list(value: Any, *, field_name: str) -> list[str]:
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise ValueError(f"{field_name} must be a list")
+
+    normalized: list[str] = []
+    for item in value:
+        if not isinstance(item, str):
+            continue
+        normalized.append(_validate_safe_url(item))
+    return normalized
+
+
 class BaseToolArgs(BaseModel):
     """Base model for tool arguments."""
 
@@ -178,12 +205,7 @@ class VisionMediaProvenanceArgs(BaseToolArgs):
     @field_validator("source_url")
     @classmethod
     def _validate_source_url(cls, value: str | None) -> str | None:
-        if value is None:
-            return None
-        try:
-            return validate_url_safe(value)
-        except URLValidationError as exc:
-            raise ValueError(str(exc)) from exc
+        return _validate_optional_safe_url(value)
 
     @field_validator("source_domain")
     @classmethod
@@ -221,10 +243,7 @@ class ResearchSourceArgs(BaseToolArgs):
     @field_validator("url")
     @classmethod
     def _validate_source_url(cls, value: str) -> str:
-        try:
-            return validate_url_safe(value)
-        except URLValidationError as exc:
-            raise ValueError(str(exc)) from exc
+        return _validate_safe_url(value)
 
     @field_validator("evidence_snippets")
     @classmethod
@@ -247,20 +266,12 @@ class ResearchSelectionArgs(BaseToolArgs):
     @field_validator("event_page_url")
     @classmethod
     def _validate_event_page_url(cls, value: str) -> str:
-        try:
-            return validate_url_safe(value)
-        except URLValidationError as exc:
-            raise ValueError(str(exc)) from exc
+        return _validate_safe_url(value)
 
     @field_validator("ticketing_url")
     @classmethod
     def _validate_ticketing_url(cls, value: str | None) -> str | None:
-        if value is None:
-            return None
-        try:
-            return validate_url_safe(value)
-        except URLValidationError as exc:
-            raise ValueError(str(exc)) from exc
+        return _validate_optional_safe_url(value)
 
 
 class ResearchIngestionMetadataArgs(BaseToolArgs):
@@ -276,29 +287,12 @@ class ResearchIngestionMetadataArgs(BaseToolArgs):
     @field_validator("user_provided_urls", mode="before")
     @classmethod
     def _normalize_user_urls(cls, value: Any) -> list[str]:
-        if value is None:
-            return []
-        if not isinstance(value, list):
-            raise ValueError("user_provided_urls must be a list")
-        normalized: list[str] = []
-        for item in value:
-            if not isinstance(item, str):
-                continue
-            try:
-                normalized.append(validate_url_safe(item))
-            except URLValidationError as exc:
-                raise ValueError(str(exc)) from exc
-        return normalized
+        return _normalize_safe_url_list(value, field_name="user_provided_urls")
 
     @field_validator("ticketing_url")
     @classmethod
     def _normalize_ticketing_url(cls, value: str | None) -> str | None:
-        if value is None:
-            return None
-        try:
-            return validate_url_safe(value)
-        except URLValidationError as exc:
-            raise ValueError(str(exc)) from exc
+        return _validate_optional_safe_url(value)
 
 
 class ResearchPayloadArgs(BaseToolArgs):

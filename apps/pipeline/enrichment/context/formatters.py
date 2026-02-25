@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from apps.shared.constants import (
@@ -11,6 +13,97 @@ from apps.shared.constants import (
 )
 
 MAX_ENTITY_DESCRIPTION_CHARS = 2000
+
+SectionValueResolver = Callable[[Mapping[str, Any]], Any | None]
+SectionValueFormatter = Callable[[Any], str]
+
+
+@dataclass(frozen=True)
+class SectionFieldTemplate:
+    label: str
+    resolver: SectionValueResolver
+    formatter: SectionValueFormatter | None = None
+
+
+def _as_mapping(value: Any) -> Mapping[str, Any] | None:
+    if isinstance(value, dict):
+        return value
+    return None
+
+
+def _resolve_first_nonempty(source: Mapping[str, Any], keys: Sequence[str]) -> Any | None:
+    for key in keys:
+        value = source.get(key)
+        if value is None:
+            continue
+        if isinstance(value, str) and not value.strip():
+            continue
+        return value
+    return None
+
+
+def _resolver_from_keys(*keys: str) -> SectionValueResolver:
+    return lambda source: _resolve_first_nonempty(source, keys)
+
+
+def _format_as_text(value: Any) -> str:
+    return str(value)
+
+
+def _format_rating_summary(value: Any) -> str:
+    rating, user_count = value
+    return f"{rating}/5 ({user_count} reviews)"
+
+
+def _resolve_rating_summary(source: Mapping[str, Any]) -> tuple[Any, Any] | None:
+    rating = source.get("rating")
+    user_count = source.get("user_rating_count") or source.get("userRatingCount")
+    if rating and user_count:
+        return rating, user_count
+    return None
+
+
+def _render_section_template(
+    source: Mapping[str, Any] | None,
+    *,
+    templates: Sequence[SectionFieldTemplate],
+) -> str:
+    if not source:
+        return ""
+
+    lines: list[str] = []
+    for template in templates:
+        value = template.resolver(source)
+        if value is None:
+            continue
+        formatter = template.formatter or _format_as_text
+        rendered = formatter(value)
+        if not rendered:
+            continue
+        lines.append(f"\n  {template.label}: {rendered}")
+
+    return "".join(lines)
+
+
+VENUE_SECTION_TEMPLATES: tuple[SectionFieldTemplate, ...] = (
+    SectionFieldTemplate(label="Website", resolver=_resolver_from_keys("website", "websiteUri")),
+    SectionFieldTemplate(
+        label="Address", resolver=_resolver_from_keys("address", "formattedAddress")
+    ),
+    SectionFieldTemplate(
+        label="Phone",
+        resolver=_resolver_from_keys("phone", "internationalPhoneNumber"),
+    ),
+    SectionFieldTemplate(
+        label="Rating",
+        resolver=_resolve_rating_summary,
+        formatter=_format_rating_summary,
+    ),
+)
+
+SPOTIFY_SECTION_TEMPLATES: tuple[SectionFieldTemplate, ...] = (
+    SectionFieldTemplate(label="Spotify", resolver=_resolver_from_keys("artist_url", "url")),
+)
 
 
 def format_pricing(pricing: dict[str, Any]) -> str:
@@ -49,52 +142,35 @@ def format_pricing(pricing: dict[str, Any]) -> str:
 
 def format_social_media_links(social_media: dict[str, Any]) -> str:
     """Format social media links into a display string."""
-    if not social_media or not isinstance(social_media, dict):
+    payload = _as_mapping(social_media)
+    if not payload:
         return ""
 
     links: list[str] = []
-    for platform, data in social_media.items():
-        if isinstance(data, dict) and data.get("url"):
-            links.append(f"{platform}: {data['url']}")
+    for platform, data in payload.items():
+        url: str | None = None
+        nested_data = _as_mapping(data)
+        if nested_data:
+            nested_url = nested_data.get("url")
+            if isinstance(nested_url, str) and nested_url:
+                url = nested_url
         elif isinstance(data, str) and data.startswith("http"):
-            links.append(f"{platform}: {data}")
+            url = data
+
+        if url:
+            links.append(f"{platform}: {url}")
 
     return f"\n  Social Media: {', '.join(links)}" if links else ""
 
 
 def format_venue_data(google_places: dict[str, Any]) -> str:
     """Format Google Places venue data into display lines."""
-    if not google_places or not isinstance(google_places, dict):
-        return ""
-
-    lines: list[str] = []
-    website = google_places.get("website") or google_places.get("websiteUri")
-    if website:
-        lines.append(f"\n  Website: {website}")
-
-    address = google_places.get("address") or google_places.get("formattedAddress")
-    if address:
-        lines.append(f"\n  Address: {address}")
-
-    phone = google_places.get("phone") or google_places.get("internationalPhoneNumber")
-    if phone:
-        lines.append(f"\n  Phone: {phone}")
-
-    rating = google_places.get("rating")
-    user_count = google_places.get("user_rating_count") or google_places.get("userRatingCount")
-    if rating and user_count:
-        lines.append(f"\n  Rating: {rating}/5 ({user_count} reviews)")
-
-    return "".join(lines)
+    return _render_section_template(_as_mapping(google_places), templates=VENUE_SECTION_TEMPLATES)
 
 
 def format_spotify_data(spotify: dict[str, Any]) -> str:
     """Format Spotify data into a display string."""
-    if not spotify or not isinstance(spotify, dict):
-        return ""
-
-    spotify_url = spotify.get("artist_url") or spotify.get("url")
-    return f"\n  Spotify: {spotify_url}" if spotify_url else ""
+    return _render_section_template(_as_mapping(spotify), templates=SPOTIFY_SECTION_TEMPLATES)
 
 
 def extract_external_context(context_doc: str) -> str:

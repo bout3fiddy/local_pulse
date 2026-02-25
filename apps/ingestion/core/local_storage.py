@@ -14,7 +14,10 @@ from apps.ingestion.core.storage_outcomes import (
     StorageDeleteOutcome,
     StorageDeleteStatus,
 )
-from apps.ingestion.core.storage_utils import validate_destination_key
+from apps.ingestion.core.storage_utils import (
+    delete_file_with_outcome_logging,
+    resolve_local_storage_path,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -28,12 +31,12 @@ class LocalStorageBackend:
 
     def store_file(self, source_path: str, destination_key: str) -> str:
         """Copy file to local storage with path traversal protection."""
-        safe_key = validate_destination_key(destination_key)
-        dest_path = (self.base_dir / safe_key).resolve()
-
-        base_resolved = self.base_dir.resolve()
-        if not str(dest_path).startswith(str(base_resolved)):
-            raise ValueError("Invalid destination key: path escapes base directory")
+        dest_path = resolve_local_storage_path(
+            base_dir=self.base_dir,
+            file_path=destination_key,
+            allow_absolute=False,
+            path_label="destination key",
+        )
 
         dest_path.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source_path, dest_path)
@@ -50,14 +53,12 @@ class LocalStorageBackend:
     def delete_file_outcome(self, file_path: str) -> StorageDeleteOutcome:
         """Delete a file from local storage and return a typed outcome."""
         try:
-            path = Path(file_path)
-            if not path.is_absolute():
-                safe_key = validate_destination_key(file_path)
-                path = (self.base_dir / safe_key).resolve()
-
-            base_resolved = self.base_dir.resolve()
-            if not str(path).startswith(str(base_resolved)):
-                raise ValueError("Invalid file path: path escapes base directory")
+            path = resolve_local_storage_path(
+                base_dir=self.base_dir,
+                file_path=file_path,
+                allow_absolute=True,
+                path_label="file path",
+            )
 
             if not path.exists():
                 return StorageDeleteOutcome(status=StorageDeleteStatus.MISSING)
@@ -76,11 +77,9 @@ class LocalStorageBackend:
 
     def delete_file(self, file_path: str) -> bool:
         """Delete a file from local storage if it exists."""
-        outcome = self.delete_file_outcome(file_path)
-        if not outcome.ok:
-            logger.error(
-                "Local storage removal failed (status=%s): %s",
-                outcome.status.value,
-                outcome.detail,
-            )
-        return outcome.ok
+        return delete_file_with_outcome_logging(
+            file_path=file_path,
+            delete_file_outcome=self.delete_file_outcome,
+            backend_label="Local storage",
+            logger=logger,
+        )

@@ -16,6 +16,11 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from apps.pipeline.enrichment.protocols import (
+    PlacesSearchRequest,
+    VenueEntityStoreRequest,
+    VenueResolutionRequest,
+)
 from apps.pipeline.enrichment.services.venue_resolver import VenueResolver
 
 
@@ -109,8 +114,8 @@ class TestResolveVenueWithFallback:
     @pytest.mark.asyncio
     async def test_resolve_venue_with_cached_google_places(self) -> None:
         class StubPlaces:
-            async def search_places(self, query: str, *args, **kwargs):
-                if "Main Venue" in query:
+            async def search_places(self, request: PlacesSearchRequest):
+                if "Main Venue" in request.query:
                     return [
                         {
                             "displayName": {"text": "Main Venue"},
@@ -126,12 +131,14 @@ class TestResolveVenueWithFallback:
         ]
 
         result = await resolver.resolve_venue_with_fallback(
-            venues,
-            location_hint=None,
-            poster_text="",
-            poster_id="poster-1",
-            run_id="run-1",
-            stage="stage",
+            VenueResolutionRequest(
+                all_venue_entities=venues,
+                location_hint=None,
+                poster_text="",
+                poster_id="poster-1",
+                run_id="run-1",
+                stage="stage",
+            )
         )
 
         assert result is not None
@@ -140,8 +147,8 @@ class TestResolveVenueWithFallback:
     @pytest.mark.asyncio
     async def test_resolve_venue_skips_generic_terms(self) -> None:
         class StubPlaces:
-            async def search_places(self, query: str, *args, **kwargs):
-                if "Specific Venue" in query:
+            async def search_places(self, request: PlacesSearchRequest):
+                if "Specific Venue" in request.query:
                     return [
                         {
                             "displayName": {"text": "Specific Venue"},
@@ -158,12 +165,14 @@ class TestResolveVenueWithFallback:
         ]
 
         result = await resolver.resolve_venue_with_fallback(
-            venues,
-            location_hint=None,
-            poster_text="",
-            poster_id="poster-2",
-            run_id="run-2",
-            stage="stage",
+            VenueResolutionRequest(
+                all_venue_entities=venues,
+                location_hint=None,
+                poster_text="",
+                poster_id="poster-2",
+                run_id="run-2",
+                stage="stage",
+            )
         )
 
         assert result is not None
@@ -172,8 +181,8 @@ class TestResolveVenueWithFallback:
     @pytest.mark.asyncio
     async def test_resolve_venue_handles_google_places_failure(self) -> None:
         class StubPlaces:
-            async def search_places(self, query: str, *args, **kwargs):
-                if "Broken Venue" in query:
+            async def search_places(self, request: PlacesSearchRequest):
+                if "Broken Venue" in request.query:
                     raise RuntimeError("Places API down")
                 return [
                     {
@@ -190,12 +199,14 @@ class TestResolveVenueWithFallback:
         ]
 
         result = await resolver.resolve_venue_with_fallback(
-            venues,
-            location_hint=None,
-            poster_text="",
-            poster_id="poster-3",
-            run_id="run-3",
-            stage="stage",
+            VenueResolutionRequest(
+                all_venue_entities=venues,
+                location_hint=None,
+                poster_text="",
+                poster_id="poster-3",
+                run_id="run-3",
+                stage="stage",
+            )
         )
 
         assert result is not None
@@ -504,9 +515,11 @@ class TestVenueResolverStorage:
         resolver._insert_new_venue_entity = AsyncMock()
 
         await resolver.store_venue_entity(
-            "poster-1",
-            {"name": "Venue", "confidence": 0.8},
-            {"name": "Venue"},
+            VenueEntityStoreRequest(
+                poster_id="poster-1",
+                venue_entity={"name": "Venue", "confidence": 0.8},
+                venue_data={"name": "Venue"},
+            )
         )
 
         resolver._update_existing_venue_entity.assert_awaited_once()
@@ -521,9 +534,11 @@ class TestVenueResolverStorage:
         resolver._insert_new_venue_entity = AsyncMock()
 
         await resolver.store_venue_entity(
-            "poster-2",
-            {"name": "Venue", "confidence": 0.8},
-            None,
+            VenueEntityStoreRequest(
+                poster_id="poster-2",
+                venue_entity={"name": "Venue", "confidence": 0.8},
+                venue_data=None,
+            )
         )
 
         resolver._insert_new_venue_entity.assert_awaited_once()
@@ -538,9 +553,11 @@ class TestVenueResolverStorage:
         resolver._insert_new_venue_entity = AsyncMock()
 
         await resolver.store_venue_entity(
-            "poster-3",
-            {"name": "Venue", "confidence": 0.8},
-            '{"name": "Parsed"}',
+            VenueEntityStoreRequest(
+                poster_id="poster-3",
+                venue_entity={"name": "Venue", "confidence": 0.8},
+                venue_data='{"name": "Parsed"}',
+            )
         )
 
         assert resolver._insert_new_venue_entity.await_args is not None

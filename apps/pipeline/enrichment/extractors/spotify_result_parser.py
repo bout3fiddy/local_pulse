@@ -131,19 +131,12 @@ class SpotifyResultParser:
         @rtype: dict[str, Any]
         """
         track_id = track.get("id")
-        track_external_urls = track.get("external_urls", {})
-        track_web_url = track_external_urls.get("spotify", "")
+        track_external_urls = SpotifyResultParser._external_urls(track)
+        track_web_url = SpotifyResultParser._spotify_url(track_external_urls)
+        track_embed_urls = SpotifyResultParser._embed_urls(track_id, "track", track_web_url)
 
-        track_embed_urls = SpotifyEmbedGenerator.generate(track_id, "track", track_web_url)
-
-        album_data = track.get("album", {})
-        album_embed_urls = {}
-        if album_data:
-            album_embed_urls = SpotifyEmbedGenerator.generate(
-                album_data.get("id", ""),
-                "album",
-                album_data.get("external_urls", {}).get("spotify", ""),
-            )
+        album_data = SpotifyResultParser._album_data(track)
+        album_payload = SpotifyResultParser._album_payload(album_data)
 
         return {
             "id": track_id,
@@ -155,15 +148,7 @@ class SpotifyResultParser:
             "track_number": track.get("track_number"),
             "external_urls": track_external_urls,
             "embed_urls": track_embed_urls,
-            "album": {
-                "id": album_data.get("id"),
-                "name": album_data.get("name"),
-                "release_date": album_data.get("release_date"),
-                "external_urls": album_data.get("external_urls", {}),
-                "embed_urls": album_embed_urls,
-            }
-            if album_data
-            else {},
+            "album": album_payload,
             "uri": track.get("uri"),
         }
 
@@ -185,30 +170,83 @@ class SpotifyResultParser:
         if not spotify_data:
             return False
 
-        # Check for top tracks (list format)
-        top_tracks = spotify_data.get("top_tracks", [])
-        if isinstance(top_tracks, list) and len(top_tracks) > 0:
+        if SpotifyResultParser._has_entries(
+            spotify_data.get("top_tracks", []),
+            nested_list_key="tracks",
+        ):
             return True
-        # Check for top tracks (dict format with 'tracks' key)
-        if isinstance(top_tracks, dict):
-            tracks = top_tracks.get("tracks", [])
-            if isinstance(tracks, list) and len(tracks) > 0:
-                return True
 
-        # Check for albums (list format)
-        albums = spotify_data.get("albums", [])
-        if isinstance(albums, list) and len(albums) > 0:
+        if SpotifyResultParser._has_entries(
+            spotify_data.get("albums", []),
+            nested_list_key="items",
+        ):
             return True
-        # Check for albums (dict format with 'items' key)
-        if isinstance(albums, dict):
-            items = albums.get("items", [])
-            if isinstance(items, list) and len(items) > 0:
-                return True
 
-        # Check followers and popularity thresholds
-        followers = spotify_data.get("followers", 0)
-        if isinstance(followers, dict):
-            followers = followers.get("total", 0)
-        popularity = spotify_data.get("popularity", 0)
+        followers = SpotifyResultParser._followers_total(spotify_data.get("followers", 0))
+        popularity = SpotifyResultParser._numeric_value(spotify_data.get("popularity", 0))
 
         return bool(followers >= SPOTIFY_MIN_FOLLOWERS and popularity >= SPOTIFY_MIN_POPULARITY)
+
+    @staticmethod
+    def _external_urls(payload: dict[str, Any]) -> dict[str, Any]:
+        external_urls = payload.get("external_urls", {})
+        return external_urls if isinstance(external_urls, dict) else {}
+
+    @staticmethod
+    def _spotify_url(external_urls: dict[str, Any]) -> str:
+        spotify_url = external_urls.get("spotify", "")
+        return spotify_url if isinstance(spotify_url, str) else ""
+
+    @staticmethod
+    def _album_data(track: dict[str, Any]) -> dict[str, Any]:
+        album = track.get("album", {})
+        return album if isinstance(album, dict) else {}
+
+    @staticmethod
+    def _embed_urls(resource_id: Any, resource_type: str, web_url: str) -> dict[str, str]:
+        return SpotifyEmbedGenerator.generate(resource_id, resource_type, web_url)
+
+    @staticmethod
+    def _album_payload(album_data: dict[str, Any]) -> dict[str, Any]:
+        if not album_data:
+            return {}
+
+        album_external_urls = SpotifyResultParser._external_urls(album_data)
+        album_web_url = SpotifyResultParser._spotify_url(album_external_urls)
+        album_embed_urls = SpotifyResultParser._embed_urls(
+            album_data.get("id", ""),
+            "album",
+            album_web_url,
+        )
+        return {
+            "id": album_data.get("id"),
+            "name": album_data.get("name"),
+            "release_date": album_data.get("release_date"),
+            "external_urls": album_external_urls,
+            "embed_urls": album_embed_urls,
+        }
+
+    @staticmethod
+    def _has_entries(value: Any, *, nested_list_key: str) -> bool:
+        if isinstance(value, list):
+            return len(value) > 0
+        if isinstance(value, dict):
+            nested = value.get(nested_list_key, [])
+            return isinstance(nested, list) and len(nested) > 0
+        return False
+
+    @staticmethod
+    def _followers_total(value: Any) -> int:
+        if isinstance(value, dict):
+            return SpotifyResultParser._numeric_value(value.get("total", 0))
+        return SpotifyResultParser._numeric_value(value)
+
+    @staticmethod
+    def _numeric_value(value: Any) -> int:
+        if isinstance(value, bool):
+            return 0
+        if isinstance(value, int):
+            return value
+        if isinstance(value, float):
+            return int(value)
+        return 0

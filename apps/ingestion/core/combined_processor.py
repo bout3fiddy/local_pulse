@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import logging
 import time
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -15,7 +16,7 @@ import asyncpg
 from apps.ingestion.core.cost_formatter import CostSummaryFormatter
 from apps.ingestion.core.duplicate_checker import DuplicateMatch
 from apps.ingestion.core.enrichment_trigger import EnrichmentTrigger
-from apps.ingestion.core.poster_repository import PosterRepository
+from apps.ingestion.core.poster_repository import InsertPosterResult, PosterRepository
 from apps.ingestion.core.storage import StorageBackendProtocol, get_storage_backend
 from apps.ingestion.core.storage_writer import StorageWriter
 from apps.ingestion.core.structured_dedupe_service import StructuredDedupeService
@@ -23,6 +24,18 @@ from apps.ingestion.core.types import IngestionMetadata, ProcessingResult
 from apps.shared.settings import settings
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class PersistedPoster:
+    """Persistence-stage output used by subsequent enrichment stage."""
+
+    stored_path: str
+    insert_result: InsertPosterResult
+
+    @property
+    def poster_id(self) -> str:
+        return self.insert_result.poster_id
 
 
 class CombinedProcessor:
@@ -87,51 +100,45 @@ class CombinedProcessor:
             )
 
         try:
-            content_bytes = image_bytes or await self._read_image_bytes(image_path)
-
-            duplicate = await self.structured_dedupe_service.find_best_match(ingestion_metadata)
-            if duplicate:
-                return await self._handle_duplicate(duplicate, start_time)
-
-            content_hash = self._hash_content(content_bytes)
-            stored_path = await self.storage_writer.store(image_path, content_hash)
-            qr_url = None
-
-            insert_result = await self.poster_repository.insert_poster(
-                stored_path=stored_path,
-                content_hash=content_hash,
-                qr_url=qr_url,
-                metadata=ingestion_metadata,
-                processing_time=time.time() - start_time,
-                vision_model=self.config.vision_model,
-                published=published,
+            content_bytes = await self._load_content_bytes(
+                image_path=image_path,
+                image_bytes=image_bytes,
             )
 
-            poster_id = insert_result.poster_id
-            if insert_result.should_skip_enrichment:
+            duplicate_result = await self._run_structured_dedupe_stage(
+                ingestion_metadata=ingestion_metadata,
+                start_time=start_time,
+            )
+            if duplicate_result is not None:
+                return duplicate_result
+
+            persisted = await self._run_persistence_stage(
+                image_path=image_path,
+                content_bytes=content_bytes,
+                ingestion_metadata=ingestion_metadata,
+                start_time=start_time,
+                published=published,
+            )
+            if persisted.insert_result.should_skip_enrichment:
                 return await self._handle_hash_duplicate(
-                    poster_id,
-                    insert_result.status,
+                    persisted.poster_id,
+                    persisted.insert_result.status,
                     start_time,
                 )
 
-            self.stats["accepted"] += 1
-            self.stats["total_processed"] += 1
+            self._record_accepted_upload()
+            enrichment_failure = await self._run_enrichment_stage(
+                poster_id=persisted.poster_id,
+                stored_path=persisted.stored_path,
+                start_time=start_time,
+            )
+            if enrichment_failure is not None:
+                return enrichment_failure
 
-            if not await self.enrichment_trigger.trigger(poster_id):
-                await self.poster_repository.mark_failed(
-                    poster_id, "Enrichment failed - poster not processed"
-                )
-                await self._cleanup_failed_upload(stored_path)
-                return self._failure_result("Enrichment failed - poster not saved", start_time)
-
-            return ProcessingResult(
-                accepted=True,
-                poster_id=poster_id,
-                poster_url=stored_path,
-                is_duplicate=False,
-                processing_time=time.time() - start_time,
-                message="Poster uploaded successfully",
+            return self._build_success_result(
+                poster_id=persisted.poster_id,
+                stored_path=persisted.stored_path,
+                start_time=start_time,
             )
         except Exception as exc:
             logger.error("Pipeline failed: %s", exc, exc_info=True)
@@ -176,6 +183,89 @@ class CombinedProcessor:
 
     def _hash_content(self, content_bytes: bytes) -> str:
         return hashlib.sha256(content_bytes).hexdigest()
+
+    async def _load_content_bytes(
+        self,
+        *,
+        image_path: str,
+        image_bytes: bytes | None,
+    ) -> bytes:
+        if image_bytes is not None:
+            return image_bytes
+        return await self._read_image_bytes(image_path)
+
+    async def _run_structured_dedupe_stage(
+        self,
+        *,
+        ingestion_metadata: IngestionMetadata,
+        start_time: float,
+    ) -> ProcessingResult | None:
+        duplicate = await self.structured_dedupe_service.find_best_match(ingestion_metadata)
+        if duplicate is None:
+            return None
+        return await self._handle_duplicate(duplicate, start_time)
+
+    async def _run_persistence_stage(
+        self,
+        *,
+        image_path: str,
+        content_bytes: bytes,
+        ingestion_metadata: IngestionMetadata,
+        start_time: float,
+        published: bool,
+    ) -> PersistedPoster:
+        content_hash = self._hash_content(content_bytes)
+        stored_path = await self.storage_writer.store(image_path, content_hash)
+        insert_result = await self.poster_repository.insert_poster(
+            stored_path=stored_path,
+            content_hash=content_hash,
+            qr_url=None,
+            metadata=ingestion_metadata,
+            processing_time=time.time() - start_time,
+            vision_model=self.config.vision_model,
+            published=published,
+        )
+        return PersistedPoster(
+            stored_path=stored_path,
+            insert_result=insert_result,
+        )
+
+    def _record_accepted_upload(self) -> None:
+        self.stats["accepted"] += 1
+        self.stats["total_processed"] += 1
+
+    async def _run_enrichment_stage(
+        self,
+        *,
+        poster_id: str,
+        stored_path: str,
+        start_time: float,
+    ) -> ProcessingResult | None:
+        if await self.enrichment_trigger.trigger(poster_id):
+            return None
+
+        await self.poster_repository.mark_failed(
+            poster_id,
+            "Enrichment failed - poster not processed",
+        )
+        await self._cleanup_failed_upload(stored_path)
+        return self._failure_result("Enrichment failed - poster not saved", start_time)
+
+    def _build_success_result(
+        self,
+        *,
+        poster_id: str,
+        stored_path: str,
+        start_time: float,
+    ) -> ProcessingResult:
+        return ProcessingResult(
+            accepted=True,
+            poster_id=poster_id,
+            poster_url=stored_path,
+            is_duplicate=False,
+            processing_time=time.time() - start_time,
+            message="Poster uploaded successfully",
+        )
 
     async def _handle_duplicate(
         self,

@@ -12,8 +12,13 @@ interface UseLandingEventFiltersOptions {
   searchCity: Accessor<string | null>;
   activeTab: Accessor<FilterTab>;
   likedPosterIds: Accessor<Set<string>>;
+  featuredPosterIds?: Accessor<Set<string>>;
+  excludeFeaturedPosterIds?: Accessor<boolean>;
   maxEventTypeTabs: number;
 }
+
+const EMPTY_POSTER_ID_SET = new Set<string>();
+const PAGINATION_VISIBILITY_THRESHOLD = 20;
 
 function buildEventTypeTabs(events: EventSummary[], limit: number): EventTypeTab[] {
   const counts = new Map<string, number>();
@@ -55,21 +60,48 @@ export function useLandingEventFilters(options: UseLandingEventFiltersOptions) {
 
   const visibleEvents = createMemo(() => {
     const tab = options.activeTab();
+    let nextVisibleEvents: EventSummary[];
 
     if (tab === PAST_EVENTS_TAB) {
-      return pastEvents();
-    }
-
-    if (tab === 'likes') {
+      nextVisibleEvents = pastEvents();
+    } else if (tab === 'likes') {
       const likedIds = options.likedPosterIds();
-      return nonPastEvents().filter((event) => likedIds.has(event.poster_id));
+      nextVisibleEvents = nonPastEvents().filter((event) => likedIds.has(event.poster_id));
+    } else if (tab !== 'all') {
+      nextVisibleEvents = nonPastEvents().filter((event) => event.event_type === tab);
+    } else {
+      nextVisibleEvents = nonPastEvents();
     }
 
-    if (tab !== 'all') {
-      return nonPastEvents().filter((event) => event.event_type === tab);
+    if (!options.excludeFeaturedPosterIds?.()) {
+      return nextVisibleEvents;
     }
 
-    return nonPastEvents();
+    const featuredPosterIds = options.featuredPosterIds?.() ?? EMPTY_POSTER_ID_SET;
+    if (featuredPosterIds.size === 0) {
+      return nextVisibleEvents;
+    }
+
+    const dedupedEvents = nextVisibleEvents.filter(
+      (event) => !featuredPosterIds.has(event.poster_id)
+    );
+
+    // Never allow featured dedupe to erase a filtered tab/city slice completely.
+    // In those cases, showing featured events in the grid is preferable to a false empty state.
+    if (nextVisibleEvents.length > 0 && dedupedEvents.length === 0) {
+      return nextVisibleEvents;
+    }
+
+    // Keep pagination visible when the original list paginates and deduping would collapse it
+    // into a single page at common viewport capacities.
+    if (
+      nextVisibleEvents.length > PAGINATION_VISIBILITY_THRESHOLD &&
+      dedupedEvents.length <= PAGINATION_VISIBILITY_THRESHOLD
+    ) {
+      return nextVisibleEvents;
+    }
+
+    return dedupedEvents;
   });
 
   return {

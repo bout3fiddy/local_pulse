@@ -297,6 +297,8 @@ function truncateCompactMobileContent(container: HTMLElement): void {
 
 function PulseScriptRenderer(props: PulseScriptRendererProps) {
   const [containerRef, setContainerRef] = createSignal<HTMLDivElement | null>(null);
+  let lastAppliedHtml = EMPTY_SANITIZED_HTML;
+  let lastRenderWasCompactMobile = false;
 
   const renderedHtml = createMemo(() => {
     if (!props.markdown) return EMPTY_SANITIZED_HTML;
@@ -309,11 +311,18 @@ function PulseScriptRenderer(props: PulseScriptRendererProps) {
     const container = containerRef();
     if (!container) return;
 
-    applySanitizedPulseScriptHtml(container, renderedHtml());
+    const nextHtml = renderedHtml();
+    const shouldTruncate = shouldTruncateCompactMobileContent(props.compact);
+    const shouldResetTruncation = lastRenderWasCompactMobile && !shouldTruncate;
+    if (nextHtml !== lastAppliedHtml || shouldResetTruncation) {
+      applySanitizedPulseScriptHtml(container, nextHtml);
+      lastAppliedHtml = nextHtml;
+    }
 
-    if (shouldTruncateCompactMobileContent(props.compact)) {
+    if (shouldTruncate) {
       truncateCompactMobileContent(container);
     }
+    lastRenderWasCompactMobile = shouldTruncate;
   });
 
   createEffect(() => {

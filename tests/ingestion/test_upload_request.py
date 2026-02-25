@@ -229,3 +229,20 @@ class TestUploadRequestFieldLengthLimits:
         place_id_at_limit = "p" * 255
         request = UploadRequest(venue_place_id=place_id_at_limit)
         assert request.venue_place_id == place_id_at_limit
+
+
+class TestUploadRequestDatetimeValidation:
+    """Tests for event_datetime ISO boundary validation."""
+
+    def test_upload_request_event_datetime_valid_iso(self) -> None:
+        request = UploadRequest(event_datetime="2026-03-01T20:00:00Z")
+        assert request.event_datetime == "2026-03-01T20:00:00Z"
+
+    def test_upload_request_event_datetime_blank_normalizes_to_none(self) -> None:
+        request = UploadRequest(event_datetime="   ")
+        assert request.event_datetime is None
+
+    def test_upload_request_event_datetime_invalid_raises(self) -> None:
+        with pytest.raises(ValidationError) as exc_info:
+            UploadRequest(event_datetime="not-a-datetime")
+        assert "event_datetime must be an ISO-8601 datetime" in str(exc_info.value)

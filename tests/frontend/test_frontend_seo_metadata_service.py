@@ -2,35 +2,48 @@
 
 from __future__ import annotations
 
+import json
 import os
 from datetime import datetime, timezone
 
 TEST_SUPABASE_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
 os.environ.setdefault("SUPABASE_DATABASE_URL", TEST_SUPABASE_DATABASE_URL)
 
-from apps.frontend.models import Event, EventDetail, Poster
+from apps.frontend.models import Entity, Event, EventDetail, Poster
 from apps.frontend.services.seo_metadata_service import build_event_page_metadata
 
 
-def _build_event_detail(*, performers: list[str] | None) -> EventDetail:
+def _build_event_detail(
+    *,
+    performers: list[str] | None,
+    title: str = "Test Event",
+    description: str | None = "Test description",
+    location: str | None = "Amsterdam, Netherlands",
+    ticketing_url: str | None = None,
+    event_page_url: str | None = None,
+    poster_url: str = "https://cdn.test/poster.jpg",
+    venue: Entity | None = None,
+) -> EventDetail:
     return EventDetail(
         poster=Poster(
             poster_id="poster-1",
             file_path="posters/one.jpg",
             status="compiled",
             poster_text="Poster text",
+            ticketing_url=ticketing_url,
         ),
         event=Event(
             event_id="event-1",
-            title="Test Event",
-            description="Test description",
+            title=title,
+            description=description,
             event_datetime=datetime(2026, 1, 1, 20, 0, tzinfo=timezone.utc),
-            location="Amsterdam, Netherlands",
+            location=location,
+            event_page_url=event_page_url,
             performers=performers,
         ),
         performers=[],
-        venue=None,
-        poster_url="https://cdn.test/poster.jpg",
+        venue=venue,
+        poster_url=poster_url,
         poster_media=[],
     )
 
@@ -41,3 +54,60 @@ def test_build_event_page_metadata_filters_blank_performer_names() -> None:
     )
 
     assert metadata["performers"] == ["Artist One", "Artist Two"]
+
+
+def test_build_event_page_metadata_resolves_shared_fallback_fields() -> None:
+    metadata = build_event_page_metadata(
+        _build_event_detail(
+            performers=[" ", "  Artist One  "],
+            title="  ",
+            description=None,
+            location="Leidseplein 1, Amsterdam",
+            event_page_url="  https://tickets.test/show  ",
+            poster_url="/media/poster.jpg",
+        )
+    )
+
+    assert metadata["title"] == "Event"
+    assert metadata["ticket_url"] == "https://tickets.test/show"
+    assert metadata["venue_name"] == "Leidseplein 1, Amsterdam"
+    assert metadata["venue_address"] == "Leidseplein 1, Amsterdam"
+    assert metadata["image_url"] is not None
+    assert metadata["image_url"].endswith("/media/poster.jpg")
+    assert metadata["performers"] == ["Artist One"]
+
+    json_ld = json.loads(metadata["json_ld"])
+    assert json_ld["name"] == "Event"
+    assert json_ld["location"]["name"] == "Leidseplein 1, Amsterdam"
+    assert json_ld["location"]["address"] == "Leidseplein 1, Amsterdam"
+    assert json_ld["offers"][0]["url"] == "https://tickets.test/show"
+
+
+def test_build_event_page_metadata_prefers_google_places_venue_fields() -> None:
+    venue = Entity(
+        entity_id="venue-1",
+        name="  Club Local  ",
+        entity_type="Venue",
+        google_places={
+            "address": "  Main Street 1, Amsterdam  ",
+            "google_maps_uri": "  https://maps.example/club-local  ",
+        },
+    )
+    metadata = build_event_page_metadata(
+        _build_event_detail(
+            performers=None,
+            ticketing_url=" https://tickets.primary/show ",
+            event_page_url="https://tickets.fallback/show",
+            venue=venue,
+        )
+    )
+
+    assert metadata["venue_name"] == "Club Local"
+    assert metadata["venue_address"] == "Main Street 1, Amsterdam"
+    assert metadata["ticket_url"] == "https://tickets.primary/show"
+
+    json_ld = json.loads(metadata["json_ld"])
+    assert json_ld["location"]["name"] == "Club Local"
+    assert json_ld["location"]["address"] == "Main Street 1, Amsterdam"
+    assert json_ld["location"]["url"] == "https://maps.example/club-local"
+    assert json_ld["offers"][0]["url"] == "https://tickets.primary/show"

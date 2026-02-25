@@ -16,7 +16,9 @@ Features:
 import logging
 import os
 import sys
+from dataclasses import dataclass
 from functools import lru_cache
+from typing import Literal
 
 from dotenv import load_dotenv
 from google.api_core.exceptions import NotFound
@@ -51,6 +53,23 @@ _secret_cache: dict[str, str] = {}
 
 class SecretFetchError(RuntimeError):
     """Raised when Secret Manager fetch fails for non-NotFound reasons."""
+
+
+SecretSourceName = Literal["environment", "secret_manager", "dotenv", "none"]
+
+
+@dataclass(frozen=True)
+class SecretResolutionContext:
+    secret_name: str
+    env_var_name: str
+    required: bool
+
+
+@dataclass(frozen=True)
+class SecretResolution:
+    source: SecretSourceName
+    value: str | None = None
+    error: SecretFetchError | None = None
 
 
 def _get_secret_from_gcp(secret_name: str, project_id: str | None = None) -> str | None:
@@ -107,6 +126,78 @@ def _load_dotenv_once() -> None:
         logger.debug("Failed to load .env file: %s", e)
 
 
+def _resolve_from_environment(context: SecretResolutionContext) -> SecretResolution:
+    value = os.getenv(context.env_var_name)
+    if value:
+        return SecretResolution(source="environment", value=value)
+    return SecretResolution(source="environment")
+
+
+def _resolve_from_secret_manager(context: SecretResolutionContext) -> SecretResolution:
+    try:
+        value = _get_secret_from_gcp(context.secret_name)
+        return SecretResolution(source="secret_manager", value=value)
+    except SecretFetchError as exc:
+        return SecretResolution(source="secret_manager", error=exc)
+
+
+def _resolve_from_dotenv(context: SecretResolutionContext) -> SecretResolution:
+    _load_dotenv_once()
+    value = os.getenv(context.env_var_name)
+    return SecretResolution(source="dotenv", value=value)
+
+
+def _build_secret_source_chain(*, in_cloud_run: bool) -> tuple[SecretSourceName, ...]:
+    if in_cloud_run:
+        return ("environment", "secret_manager")
+    return ("environment", "dotenv")
+
+
+def _resolve_secret(context: SecretResolutionContext, *, in_cloud_run: bool) -> SecretResolution:
+    source_chain = _build_secret_source_chain(in_cloud_run=in_cloud_run)
+
+    for source_name in source_chain:
+        if source_name == "environment":
+            result = _resolve_from_environment(context)
+        elif source_name == "secret_manager":
+            result = _resolve_from_secret_manager(context)
+        else:
+            result = _resolve_from_dotenv(context)
+
+        if result.value:
+            return result
+        if result.error is not None:
+            return result
+
+    return SecretResolution(source="none")
+
+
+def _enforce_required_policy(
+    context: SecretResolutionContext,
+    resolution: SecretResolution,
+) -> str | None:
+    if resolution.error is not None:
+        if context.required:
+            raise ValueError(
+                f"Required secret '{context.secret_name}' could not be fetched from Secret Manager."
+            ) from resolution.error
+        logger.warning(
+            "Optional secret '%s' unavailable in Secret Manager; treating as unset.",
+            context.secret_name,
+        )
+        return None
+
+    if resolution.value:
+        return resolution.value
+
+    if context.required:
+        raise ValueError(
+            f"Required secret '{context.secret_name}' not found. "
+            f"Set {context.env_var_name} in environment or GCP Secret Manager."
+        )
+    return None
+
+
 def get_secret(
     secret_name: str,
     env_var_name: str | None = None,
@@ -135,40 +226,13 @@ def get_secret(
         >>> api_key = get_secret("OPENROUTER_API_KEY")
         >>> db_url = get_secret("DATABASE_URL", required=True)
     """
-    if env_var_name is None:
-        env_var_name = secret_name
-
-    # Check if already set in environment
-    value = os.getenv(env_var_name)
-    if value:
-        return value
-
-    # Detect environment and fetch accordingly
-    if _is_cloud_run():
-        try:
-            value = _get_secret_from_gcp(secret_name)
-        except SecretFetchError as exc:
-            if required:
-                raise ValueError(
-                    f"Required secret '{secret_name}' could not be fetched from Secret Manager."
-                ) from exc
-            logger.warning(
-                "Optional secret '%s' unavailable in Secret Manager; treating as unset.",
-                secret_name,
-            )
-            value = None
-    else:
-        # Running locally - load from .env
-        _load_dotenv_once()
-        value = os.getenv(env_var_name)
-
-    if required and not value:
-        raise ValueError(
-            f"Required secret '{secret_name}' not found. "
-            f"Set {env_var_name} in environment or GCP Secret Manager."
-        )
-
-    return value
+    context = SecretResolutionContext(
+        secret_name=secret_name,
+        env_var_name=env_var_name or secret_name,
+        required=required,
+    )
+    resolution = _resolve_secret(context, in_cloud_run=_is_cloud_run())
+    return _enforce_required_policy(context, resolution)
 
 
 @lru_cache(maxsize=1)

@@ -28,6 +28,7 @@ logger = logging.getLogger(__name__)
 # Constants
 PROMPT_VERSION = "stage2_pre_enrichment_v2"
 MAX_EVENT_TYPES = 200
+MISSING_TABLE_SQLSTATE = "42P01"
 
 
 @dataclass
@@ -59,6 +60,8 @@ class VisionResultStorage:
         @param db_pool: Database connection pool
         """
         self.db_pool = db_pool
+        self._event_type_registry_available: bool | None = None
+        self._event_types_table_available: bool | None = None
 
     async def _execute(
         self,
@@ -89,6 +92,57 @@ class VisionResultStorage:
         """
         async with self.db_pool.acquire() as conn:
             return await conn.fetch(query, *args)
+
+    async def _get_event_type_table_capabilities(self) -> tuple[bool, bool]:
+        if (
+            self._event_type_registry_available is not None
+            and self._event_types_table_available is not None
+        ):
+            return (
+                self._event_type_registry_available,
+                self._event_types_table_available,
+            )
+
+        rows = await self._fetch_all(
+            """
+            SELECT
+                to_regclass('public.event_types_registry') IS NOT NULL AS has_registry,
+                to_regclass('public.event_types') IS NOT NULL AS has_event_types
+            """
+        )
+        row = rows[0] if rows else {"has_registry": False, "has_event_types": False}
+        self._event_type_registry_available = bool(row["has_registry"])
+        self._event_types_table_available = bool(row["has_event_types"])
+        return self._event_type_registry_available, self._event_types_table_available
+
+    @staticmethod
+    def _is_missing_table_error(error: Exception) -> bool:
+        return (
+            isinstance(error, asyncpg.UndefinedTableError)
+            or getattr(error, "sqlstate", None) == MISSING_TABLE_SQLSTATE
+        )
+
+    async def _register_event_type_registry(self, event_type: str) -> None:
+        await self._execute(
+            """
+            INSERT INTO event_types_registry (event_type, display_name, created_at)
+            VALUES ($1, $1, NOW())
+            ON CONFLICT (event_type) DO NOTHING
+            """,
+            event_type,
+        )
+
+    async def _register_event_type_usage(self, event_type: str) -> None:
+        await self._execute(
+            """
+            INSERT INTO event_types (event_type, usage_count, created_at, updated_at)
+            VALUES ($1, 1, NOW(), NOW())
+            ON CONFLICT (event_type) DO UPDATE SET
+                usage_count = event_types.usage_count + 1,
+                updated_at = NOW()
+            """,
+            event_type,
+        )
 
     async def store(
         self,
@@ -215,34 +269,32 @@ class VisionResultStorage:
         if not event_type:
             return
 
-        # Try event_types_registry first, fallback to event_types
-        try:
-            await self._execute(
-                """
-                INSERT INTO event_types_registry (event_type, display_name, created_at)
-                VALUES ($1, $1, NOW())
-                ON CONFLICT (event_type) DO NOTHING
-                """,
-                event_type,
-            )
-        except Exception:
-            # Fallback to event_types table if registry doesn't exist
-            try:
-                await self._execute(
-                    """
-                    INSERT INTO event_types (event_type, usage_count, created_at, updated_at)
-                    VALUES ($1, 1, NOW(), NOW())
-                    ON CONFLICT (event_type) DO UPDATE SET
-                        usage_count = event_types.usage_count + 1,
-                        updated_at = NOW()
-                    """,
-                    event_type,
-                )
-            except Exception as e:
-                logger.warning(f"Could not register event type {event_type}: {e}")
-                return
+        has_registry, has_event_types = await self._get_event_type_table_capabilities()
 
-        logger.debug(f"📝 Registered event type: {event_type}")
+        if has_registry:
+            try:
+                await self._register_event_type_registry(event_type)
+                logger.debug(f"📝 Registered event type: {event_type}")
+                return
+            except Exception as error:
+                if not self._is_missing_table_error(error):
+                    raise
+                self._event_type_registry_available = False
+
+        if has_event_types:
+            try:
+                await self._register_event_type_usage(event_type)
+                logger.debug(f"📝 Registered event type: {event_type}")
+                return
+            except Exception as error:
+                if not self._is_missing_table_error(error):
+                    raise
+                self._event_types_table_available = False
+
+        logger.warning(
+            "Could not register event type %s: no event type registry table is available",
+            event_type,
+        )
 
     async def get_existing_event_types(self) -> list[str]:
         """

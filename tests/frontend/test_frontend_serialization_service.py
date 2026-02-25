@@ -2,8 +2,11 @@
 
 from datetime import datetime, timezone
 
-from apps.frontend.models import Event, EventDetail, Poster
-from apps.frontend.services.serialization_service import serialize_event_detail
+from apps.frontend.models import Entity, Event, EventDetail, EventSummary, Poster
+from apps.frontend.services.serialization_service import (
+    event_summary_to_dict,
+    serialize_event_detail,
+)
 
 
 def _build_event_detail() -> EventDetail:
@@ -75,3 +78,41 @@ def test_event_detail_serializer_sanitizes_pulse_script() -> None:
     compiled = result["poster"].get("compiled_pulse_script")
     assert compiled is not None
     assert "<script" not in compiled
+
+
+def test_event_summary_serializer_uses_shared_datetime_helpers() -> None:
+    summary = EventSummary(
+        poster_id="poster-1",
+        title="Test Event",
+        poster_url="https://cdn.test/poster.jpg",
+        event_datetime=datetime(2025, 1, 1, 20, 0, tzinfo=timezone.utc),
+        event_datetimes=[],
+        poster_media=[],
+    )
+
+    result = event_summary_to_dict(summary)
+
+    assert result["event_datetime"] == "2025-01-01T20:00:00+00:00"
+    assert result["event_datetimes"] is None
+
+
+def test_event_detail_serializer_filters_non_performer_entities() -> None:
+    detail = _build_event_detail()
+    performers = [
+        Entity(entity_id="entity-performer", name="DJ Local", entity_type="DJ"),
+        Entity(entity_id="entity-venue", name="Venue Hall", entity_type="Venue"),
+    ]
+    detail_with_entities = EventDetail(
+        poster=detail.poster,
+        event=detail.event,
+        performers=performers,
+        venue=None,
+        poster_url=detail.poster_url,
+        poster_media=[],
+    )
+
+    result = serialize_event_detail(detail_with_entities)
+
+    serialized_performers = result["performers"]
+    assert len(serialized_performers) == 1
+    assert serialized_performers[0]["name"] == "DJ Local"

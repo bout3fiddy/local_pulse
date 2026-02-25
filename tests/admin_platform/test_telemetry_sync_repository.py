@@ -27,7 +27,6 @@ async def test_mark_finished_uses_upsert_query() -> None:
             "requested_by": None,
             "error_message": None,
             "rollup_result": None,
-            "parquet_result": None,
             "updated_at": None,
         }
 
@@ -38,7 +37,6 @@ async def test_mark_finished_uses_upsert_query() -> None:
         dt.datetime(2026, 1, 1, tzinfo=dt.timezone.utc),
         error_message=None,
         rollup_result=None,
-        parquet_result=None,
     )
 
     assert "ON CONFLICT" in captured["query"]
@@ -61,7 +59,6 @@ async def test_mark_finished_serializes_json_payloads() -> None:
             "requested_by": None,
             "error_message": None,
             "rollup_result": None,
-            "parquet_result": None,
             "updated_at": None,
         }
 
@@ -72,10 +69,7 @@ async def test_mark_finished_serializes_json_payloads() -> None:
         dt.datetime(2026, 1, 1, tzinfo=dt.timezone.utc),
         error_message=None,
         rollup_result={"daily_rows": 2},
-        parquet_result={"exported": 4},
     )
 
     rollup_payload = captured["params"][3]
-    parquet_payload = captured["params"][4]
     assert isinstance(rollup_payload, str)
-    assert isinstance(parquet_payload, str)

@@ -27,6 +27,26 @@ class MCPPrincipal:
     scope: str
 
 
+@dataclass(slots=True, frozen=True)
+class ParsedBearerToken:
+    """Parsed token credentials extracted from Authorization header."""
+
+    token_id: UUID
+    secret: str
+
+
+@dataclass(slots=True, frozen=True)
+class MCPTokenRecord:
+    """Normalized token record loaded from persistent storage."""
+
+    id: UUID
+    user_id: str
+    token_hash: str
+    scopes: tuple[str, ...]
+    expires_at: datetime | None
+    revoked_at: datetime | None
+
+
 def hash_token_secret(secret: str) -> str:
     """Hash token secret for persistent storage."""
 
@@ -78,6 +98,96 @@ def _extract_bearer_token(authorization: str | None) -> str:
     return parts[1].strip()
 
 
+def _parse_bearer_credentials(authorization: str | None) -> ParsedBearerToken:
+    raw_token = _extract_bearer_token(authorization)
+    token_id, secret = parse_plaintext_token(raw_token)
+    return ParsedBearerToken(token_id=token_id, secret=secret)
+
+
+def _coerce_token_id(token_id: object) -> UUID:
+    if isinstance(token_id, UUID):
+        return token_id
+    try:
+        return UUID(str(token_id))
+    except ValueError as exc:
+        raise auth_required("Invalid MCP token") from exc
+
+
+def _coerce_scopes(scopes: object) -> tuple[str, ...]:
+    if not isinstance(scopes, list | tuple):
+        return ()
+    return tuple(str(scope) for scope in scopes)
+
+
+def _build_token_record(row: object) -> MCPTokenRecord:
+    if not isinstance(row, dict):
+        raise auth_required("Invalid MCP token")
+    return MCPTokenRecord(
+        id=_coerce_token_id(row.get("id")),
+        user_id=str(row.get("user_id") or ""),
+        token_hash=str(row.get("token_hash") or ""),
+        scopes=_coerce_scopes(row.get("scopes")),
+        expires_at=row.get("expires_at"),
+        revoked_at=row.get("revoked_at"),
+    )
+
+
+async def _load_token_record(pool: Pool, token_id: UUID) -> MCPTokenRecord:
+    row = await pool.fetchrow(
+        """
+        SELECT id, user_id, token_hash, scopes, expires_at, revoked_at
+        FROM mcp_api_tokens
+        WHERE id = $1
+        LIMIT 1
+        """,
+        token_id,
+    )
+    if not row:
+        raise auth_required("Invalid MCP token")
+    return _build_token_record(dict(row))
+
+
+def _validate_token_state(record: MCPTokenRecord, now: datetime) -> None:
+    if record.revoked_at is not None:
+        raise auth_required("MCP token has been revoked")
+    if record.expires_at is None or record.expires_at <= now:
+        raise auth_required("MCP token has expired")
+
+
+def _validate_token_secret(record: MCPTokenRecord, secret: str) -> None:
+    provided_hash = hash_token_secret(secret)
+    if not hmac.compare_digest(record.token_hash, provided_hash):
+        raise auth_required("Invalid MCP token")
+
+
+def _validate_required_scope(record: MCPTokenRecord, required_scope: str) -> None:
+    if required_scope not in record.scopes:
+        raise auth_required("MCP token missing required scope")
+
+
+def _validate_token_access(
+    *,
+    record: MCPTokenRecord,
+    secret: str,
+    required_scope: str,
+) -> None:
+    now = datetime.now(timezone.utc)
+    _validate_token_state(record, now)
+    _validate_token_secret(record, secret)
+    _validate_required_scope(record, required_scope)
+
+
+async def _touch_token_usage(pool: Pool, token_id: UUID) -> None:
+    await pool.execute(
+        """
+        UPDATE mcp_api_tokens
+        SET last_used_at = NOW()
+        WHERE id = $1
+        """,
+        token_id,
+    )
+
+
 async def _resolve_user_email(pool: Pool, user_id: str) -> str:
     email = await pool.fetchval(
         """
@@ -101,50 +211,19 @@ async def authenticate_mcp_bearer_token(
 ) -> MCPPrincipal:
     """Authenticate and authorize an MCP write bearer token."""
 
-    raw_token = _extract_bearer_token(authorization)
-    token_id, secret = parse_plaintext_token(raw_token)
-    row = await pool.fetchrow(
-        """
-        SELECT id, user_id, token_hash, scopes, expires_at, revoked_at
-        FROM mcp_api_tokens
-        WHERE id = $1
-        LIMIT 1
-        """,
-        token_id,
+    parsed = _parse_bearer_credentials(authorization)
+    record = await _load_token_record(pool, parsed.token_id)
+    _validate_token_access(
+        record=record,
+        secret=parsed.secret,
+        required_scope=required_scope,
     )
-    if not row:
-        raise auth_required("Invalid MCP token")
-
-    now = datetime.now(timezone.utc)
-    expires_at = row.get("expires_at")
-    revoked_at = row.get("revoked_at")
-    if revoked_at is not None:
-        raise auth_required("MCP token has been revoked")
-    if expires_at is None or expires_at <= now:
-        raise auth_required("MCP token has expired")
-
-    expected_hash = str(row.get("token_hash") or "")
-    provided_hash = hash_token_secret(secret)
-    if not hmac.compare_digest(expected_hash, provided_hash):
-        raise auth_required("Invalid MCP token")
-
-    scopes = row.get("scopes") or []
-    if required_scope not in scopes:
-        raise auth_required("MCP token missing required scope")
-
-    user_id = str(row["user_id"])
-    await pool.execute(
-        """
-        UPDATE mcp_api_tokens
-        SET last_used_at = NOW()
-        WHERE id = $1
-        """,
-        row["id"],
-    )
+    await _touch_token_usage(pool, record.id)
+    user_id = record.user_id
     user_email = await _resolve_user_email(pool, user_id)
     return MCPPrincipal(
         user_id=user_id,
         user_email=user_email,
-        token_id=str(row["id"]),
+        token_id=str(record.id),
         scope=required_scope,
     )

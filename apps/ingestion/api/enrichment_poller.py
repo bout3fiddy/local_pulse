@@ -7,12 +7,26 @@ Handles polling for enrichment completion in LOCAL_MODE.
 import asyncio
 from dataclasses import dataclass
 
-from asyncpg import Pool
+from asyncpg import Connection, Pool
 
+from apps.ingestion.core.enrichment_status import (
+    fetch_poster_status,
+    is_enrichment_completion_status,
+)
 from apps.shared.settings import settings
 
 ENRICHMENT_POLL_INTERVAL_SECONDS = settings.enrichment_poll_interval_seconds
 ENRICHMENT_TIMEOUT_SECONDS = settings.enrichment_timeout_seconds
+ENRICHMENT_EVENT_DETAILS_QUERY = """
+    SELECT e.title, ven.name as venue_name
+    FROM posters p
+    LEFT JOIN events e ON p.poster_id = e.poster_id
+    LEFT JOIN entities ven ON p.poster_id = ven.poster_id
+        AND ven.entity_type IN ('Venue', 'venue', 'VENUE')
+    WHERE p.poster_id = $1
+    ORDER BY ven.confidence DESC NULLS LAST
+    LIMIT 1
+"""
 
 
 @dataclass
@@ -43,6 +57,19 @@ class EnrichmentPoller:
         self.poll_interval = poll_interval or settings.enrichment_poll_interval_seconds
         self.timeout = timeout or settings.enrichment_timeout_seconds
 
+    async def _fetch_event_details(
+        self,
+        conn: Connection,
+        poster_id: str,
+    ) -> tuple[str | None, str | None]:
+        event_row = await conn.fetchrow(ENRICHMENT_EVENT_DETAILS_QUERY, poster_id)
+        if not event_row:
+            return None, None
+        return event_row.get("title"), event_row.get("venue_name")
+
+    async def _fetch_poster_status(self, conn: Connection, poster_id: str) -> str | None:
+        return await fetch_poster_status(conn, poster_id)
+
     async def wait_for_completion(self, poster_id: str) -> EnrichmentResult:
         """
         Wait for enrichment to complete for the given poster.
@@ -54,33 +81,13 @@ class EnrichmentPoller:
 
         async with self.db_pool.acquire() as conn:
             while waited < self.timeout:
-                status_row = await conn.fetchrow(
-                    "SELECT status FROM posters WHERE poster_id = $1 LIMIT 1", poster_id
-                )
-
-                if status_row and status_row["status"] in (
-                    "pending_enrichment",
-                    "enriched",
-                    "compiled",
-                ):
-                    event_row = await conn.fetchrow(
-                        """
-                        SELECT e.title, ven.name as venue_name
-                        FROM posters p
-                        LEFT JOIN events e ON p.poster_id = e.poster_id
-                        LEFT JOIN entities ven ON p.poster_id = ven.poster_id
-                            AND ven.entity_type IN ('Venue', 'venue', 'VENUE')
-                        WHERE p.poster_id = $1
-                        ORDER BY ven.confidence DESC NULLS LAST
-                        LIMIT 1
-                        """,
-                        poster_id,
-                    )
-
+                status = await self._fetch_poster_status(conn, poster_id)
+                if is_enrichment_completion_status(status):
+                    event_title, venue_name = await self._fetch_event_details(conn, poster_id)
                     return EnrichmentResult(
                         completed=True,
-                        event_title=event_row.get("title") if event_row else None,
-                        venue_name=event_row.get("venue_name") if event_row else None,
+                        event_title=event_title,
+                        venue_name=venue_name,
                         wait_time=waited,
                     )
 

@@ -82,42 +82,6 @@ export function buildPaginationItems(totalPages: number, currentPage: number): P
   return [...leftPages, 'ellipsis', ...lastPages];
 }
 
-interface PosterPaginationScrollRestore {
-  page: number;
-  scrollY: number;
-}
-
-export interface PosterPaginationScrollMemory {
-  clear: () => void;
-  prepareRestore: (fromPage: number, toPage: number, currentScrollY: number) => void;
-  consumeRestore: (page: number) => PosterPaginationScrollRestore | null;
-}
-
-export function createPosterPaginationScrollMemory(): PosterPaginationScrollMemory {
-  const scrollYByPage = new Map<number, number>();
-  let pendingRestore: PosterPaginationScrollRestore | null = null;
-
-  return {
-    clear: () => {
-      scrollYByPage.clear();
-      pendingRestore = null;
-    },
-    prepareRestore: (fromPage: number, toPage: number, currentScrollY: number) => {
-      scrollYByPage.set(fromPage, currentScrollY);
-      const targetScrollY = scrollYByPage.get(toPage) ?? currentScrollY;
-      pendingRestore = { page: toPage, scrollY: targetScrollY };
-    },
-    consumeRestore: (page: number) => {
-      if (!pendingRestore || pendingRestore.page !== page) {
-        return null;
-      }
-      const restore = pendingRestore;
-      pendingRestore = null;
-      return restore;
-    },
-  };
-}
-
 export function clampPaginationPage(page: number, totalPages: number): number {
   return Math.max(1, Math.min(page, totalPages));
 }

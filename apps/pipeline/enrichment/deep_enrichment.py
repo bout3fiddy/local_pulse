@@ -32,6 +32,7 @@ Design Decisions:
 import json
 import logging
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -47,8 +48,11 @@ from apps.pipeline.enrichment.services.context_document_updater import ContextDo
 from apps.pipeline.enrichment.services.context_matcher_gate import ContextMatcherGate
 from apps.pipeline.enrichment.services.enriched_entity_store import EnrichedEntityStore
 from apps.pipeline.enrichment.services.entity_cache import EntityCache
-from apps.pipeline.enrichment.services.entity_enrichment_runner import EntityEnrichmentRunner
-from apps.pipeline.enrichment.services.entity_ranker import EntityRanker
+from apps.pipeline.enrichment.services.entity_enrichment_runner import (
+    EnrichmentContext,
+    EntityEnrichmentRunner,
+)
+from apps.pipeline.enrichment.services.entity_ranker import EntityRanker, EntityRankingResult
 from apps.pipeline.enrichment.services.entity_validator import EntityValidator
 from apps.pipeline.enrichment.services.non_music_providers import (
     EventPlatformEnrichmentProvider,
@@ -61,9 +65,17 @@ from apps.pipeline.enrichment.services.spotify_provider import (
     SpotifyEnrichmentProvider,  # Used in _create_default_registry
 )
 from apps.shared.constants import MIN_CITY_NAME_LENGTH, UNKNOWN_REGION
-from apps.shared.entity_types import EntityType, PosterResultBase
+from apps.shared.entity_types import PosterResultBase
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class ProviderFactorySpec:
+    """Provider registration factory metadata."""
+
+    provider_name: str
+    factory: Callable[[], Any]
 
 
 @dataclass
@@ -237,50 +249,77 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
         @rtype: EnrichmentProviderRegistry
         """
         registry = EnrichmentProviderRegistry()
+        provider_factories = self._build_music_provider_factories(config)
+        self._register_provider_factories(registry, provider_factories)
+        self._register_non_music_providers(registry)
+
+        # OCP: Future providers can be added here via _build_music_provider_factories
+        # or _register_non_music_providers.
+        return registry
+
+    def _build_music_provider_factories(self, config: WorkerConfig) -> list[ProviderFactorySpec]:
+        provider_factories: list[ProviderFactorySpec] = []
 
         # Register Spotify provider if credentials available
         if config.spotify_client_id and config.spotify_client_secret:
-            try:
-                extractor = SpotifyExtractor(
-                    client_id=config.spotify_client_id,
-                    client_secret=config.spotify_client_secret,
+            provider_factories.append(
+                ProviderFactorySpec(
+                    provider_name="Spotify",
+                    factory=lambda: SpotifyEnrichmentProvider(
+                        spotify_extractor=SpotifyExtractor(
+                            client_id=config.spotify_client_id,
+                            client_secret=config.spotify_client_secret,
+                        ),
+                        entity_validator=self.entity_validator,
+                    ),
                 )
-                provider = SpotifyEnrichmentProvider(
-                    spotify_extractor=extractor,
-                    entity_validator=self.entity_validator,
-                )
-                registry.register(provider)
-                logger.info("   Registered Spotify provider")
-            except Exception as e:
-                logger.warning(f"   Spotify not available: {e}")
+            )
 
         # Register SoundCloud provider if credentials available
         if config.soundcloud_client_id and config.soundcloud_client_secret:
+            provider_factories.append(
+                ProviderFactorySpec(
+                    provider_name="SoundCloud",
+                    factory=lambda: SoundCloudEnrichmentProvider(
+                        soundcloud_extractor=SoundCloudExtractor(
+                            client_id=config.soundcloud_client_id,
+                            client_secret=config.soundcloud_client_secret,
+                            timeout=config.soundcloud_timeout_seconds,
+                        ),
+                        entity_validator=self.entity_validator,
+                    ),
+                )
+            )
+
+        return provider_factories
+
+    def _register_provider_factories(
+        self,
+        registry: EnrichmentProviderRegistry,
+        provider_factories: list[ProviderFactorySpec],
+    ) -> None:
+        for provider_factory in provider_factories:
             try:
-                extractor = SoundCloudExtractor(
-                    client_id=config.soundcloud_client_id,
-                    client_secret=config.soundcloud_client_secret,
-                    timeout=config.soundcloud_timeout_seconds,
+                registry.register(provider_factory.factory())
+                logger.info("   Registered %s provider", provider_factory.provider_name)
+            except Exception as exc:
+                logger.warning(
+                    "   %s not available: %s",
+                    provider_factory.provider_name,
+                    exc,
                 )
-                provider = SoundCloudEnrichmentProvider(
-                    soundcloud_extractor=extractor,
-                    entity_validator=self.entity_validator,
-                )
-                registry.register(provider)
-                logger.info("   Registered SoundCloud provider")
-            except Exception as e:
-                logger.warning(f"   SoundCloud not available: {e}")
+
+    def _register_non_music_providers(self, registry: EnrichmentProviderRegistry) -> None:
+        non_music_providers = [
+            InstagramEnrichmentProvider(),
+            EventPlatformEnrichmentProvider(),
+            WebsiteMetadataEnrichmentProvider(),
+            WikipediaEnrichmentProvider(),
+        ]
 
         # Lightweight non-music providers (URL-based, low-cost)
-        registry.register(InstagramEnrichmentProvider())
-        registry.register(EventPlatformEnrichmentProvider())
-        registry.register(WebsiteMetadataEnrichmentProvider())
-        registry.register(WikipediaEnrichmentProvider())
-
-        # OCP: Future providers can be added here
-        # registry.register(BandcampEnrichmentProvider(...))
-
-        return registry
+        for provider in non_music_providers:
+            registry.register(provider)
 
     def _get_spotify_extractor_from_registry(self) -> SpotifyExtractor | None:
         """
@@ -397,8 +436,7 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
         logger.info(f"   Enriching {len(top_entities)} top entities (from {len(entities)} total)")
 
         # Step 3: Enrich each entity with cache (SRP: delegated to private method)
-        enriched_entities, cache_hits, cache_misses = await self._enrichment_runner.enrich_entities(
-            top_entities,
+        enrichment_context = EnrichmentContext(
             region=region,
             location_hint=location_hint,
             user_provided_urls=user_provided_urls,
@@ -407,6 +445,10 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
             stage=stage,
             force=force,
             search_context=search_context,
+        )
+        enriched_entities, cache_hits, cache_misses = await self._enrichment_runner.enrich_entities(
+            top_entities,
+            context=enrichment_context,
         )
 
         # Get context document for Spotify section appending
@@ -452,20 +494,17 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
         event_title: str,
         performers: list[Any],
     ) -> list[dict[str, Any]]:
-        # SRP: Delegate entity ranking to EntityRanker service
-        top_entities = self._entity_ranker.get_top_entities(
+        ranking_result: EntityRankingResult = self._entity_ranker.rank_entities(
             entities,
             event_title=event_title,
             performers=performers,
         )
+        top_entities = ranking_result.top_entities
 
-        non_venue_entities = [
-            e for e in entities if not EntityType.normalize(e.get("entity_type", "")).is_venue
-        ]
-        if len(top_entities) < len(non_venue_entities):
+        if len(top_entities) < ranking_result.candidate_count:
             logger.info(
                 f"   Limited to top {len(top_entities)} entities "
-                f"(from {len(entities)} total, max 5)"
+                f"(from {len(entities)} total, {ranking_result.candidate_count} candidates)"
             )
 
         return top_entities

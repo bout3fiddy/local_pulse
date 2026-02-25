@@ -32,3 +32,49 @@ def test_init_sentry_initializes_for_production() -> None:
     assert call_kwargs["dsn"] == TEST_DSN
     assert call_kwargs["environment"] == "production"
     assert call_kwargs["server_name"] == SERVICE_NAME
+
+
+def test_init_sentry_registers_expected_transaction_filter() -> None:
+    """Health transactions should be filtered out before send."""
+    with (
+        patch("apps.shared.sentry_config.get_environment", return_value="production"),
+        patch("apps.shared.sentry_config.sentry_sdk.init") as sentry_init,
+    ):
+        init_sentry(service_name=SERVICE_NAME, dsn=TEST_DSN)
+
+    before_send_transaction = sentry_init.call_args.kwargs["before_send_transaction"]
+    assert before_send_transaction({"transaction": "/health"}, {}) is None
+
+    other_event = {"transaction": "/api/v1/upload"}
+    assert before_send_transaction(other_event, {}) == other_event
+
+
+def test_init_sentry_registers_expected_event_filters() -> None:
+    """Expected Spotify recommendation 404 events should be suppressed."""
+    with (
+        patch("apps.shared.sentry_config.get_environment", return_value="production"),
+        patch("apps.shared.sentry_config.sentry_sdk.init") as sentry_init,
+    ):
+        init_sentry(service_name=SERVICE_NAME, dsn=TEST_DSN)
+
+    before_send = sentry_init.call_args.kwargs["before_send"]
+    spotify_404_event = {
+        "logger": "spotipy.client",
+        "message": "spotipy client returned 404 for /v1/recommendations",
+        "tags": {},
+    }
+    assert before_send(spotify_404_event, {}) is None
+
+    tagged_event = {
+        "logger": "app.worker",
+        "message": "non-spotify event",
+        "tags": {"spotify_404_expected": "true"},
+    }
+    assert before_send(tagged_event, {}) is None
+
+    keep_event = {
+        "logger": "app.worker",
+        "message": "unhandled error",
+        "tags": {},
+    }
+    assert before_send(keep_event, {}) == keep_event

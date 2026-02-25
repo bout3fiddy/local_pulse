@@ -222,6 +222,40 @@ async def test_fetch_issue_latest_event_requires_canonical_event_id(
         await sentry_ingest_service.fetch_issue_latest_event("issue-legacy")
 
 
+def test_parse_sentry_issue_normalizes_payload_fields() -> None:
+    parsed = sentry_ingest_service._parse_sentry_issue(
+        {
+            "id": "123",
+            "title": "Null pointer",
+            "count": "7",
+            "status": "unresolved",
+            "firstSeen": "2026-01-18T01:00:00Z",
+            "lastSeen": "2026-01-18T12:00:00Z",
+            "permalink": "https://sentry.io/organizations/acme/issues/123/",
+            "shortId": "ADMIN-123",
+            "level": "error",
+            "culprit": "app.api.handlers.process_request",
+            "platform": "python",
+            "userCount": "42",
+            "type": "error",
+        }
+    )
+
+    assert parsed is not None
+    assert parsed.issue_id == "123"
+    assert parsed.title == "Null pointer"
+    assert parsed.count == 7
+    assert parsed.is_unresolved is True
+    assert parsed.user_count == 42
+    assert parsed.issue_type == "error"
+    assert parsed.permalink == "https://sentry.io/organizations/acme/issues/123/"
+
+
+def test_parse_sentry_issue_rejects_missing_required_fields() -> None:
+    assert sentry_ingest_service._parse_sentry_issue({"id": "123"}) is None
+    assert sentry_ingest_service._parse_sentry_issue({"title": "Missing id"}) is None
+
+
 def test_normalize_stacktrace_frame_handles_mixed_key_styles() -> None:
     frame = {
         "filename": "app/main.py",

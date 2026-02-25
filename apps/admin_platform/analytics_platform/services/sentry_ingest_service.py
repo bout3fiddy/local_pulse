@@ -30,6 +30,23 @@ class SentryIngestResult:
     issue_rows: int
 
 
+@dataclass(frozen=True)
+class ParsedSentryIssue:
+    issue_id: str
+    title: str
+    count: int
+    first_seen: dt.datetime | None
+    last_seen: dt.datetime | None
+    is_unresolved: bool
+    permalink: str | None
+    short_id: str | None
+    level: str | None
+    culprit: str | None
+    platform: str | None
+    user_count: int
+    issue_type: str | None
+
+
 class SentryIngestService:
     """Fetches Sentry stats and stores daily rollups."""
 
@@ -139,39 +156,14 @@ class SentryIngestService:
             return []
         issues: list[SentryIssueRow] = []
         for issue in payload[:limit]:
-            issue_id = str(issue.get("id") or "")
-            title = str(issue.get("title") or "")
-            if not issue_id or not title:
+            parsed_issue = _parse_sentry_issue(issue)
+            if parsed_issue is None:
                 continue
-            count_raw = issue.get("count")
-            try:
-                count = int(count_raw)
-            except (TypeError, ValueError):
-                count = 0
-            status = str(issue.get("status") or "")
-            # Extract user count
-            user_count_raw = issue.get("userCount")
-            try:
-                user_count = int(user_count_raw) if user_count_raw is not None else 0
-            except (TypeError, ValueError):
-                user_count = 0
             issues.append(
-                SentryIssueRow(
+                _build_sentry_issue_row(
                     day=day,
-                    issue_id=issue_id,
                     project_slug=settings.sentry_project_slug,
-                    title=title,
-                    count=count,
-                    first_seen=_parse_datetime(issue.get("firstSeen")),
-                    last_seen=_parse_datetime(issue.get("lastSeen")),
-                    is_unresolved=status == "unresolved",
-                    permalink=str(issue.get("permalink") or "") or None,
-                    short_id=str(issue.get("shortId") or "") or None,
-                    level=str(issue.get("level") or "") or None,
-                    culprit=str(issue.get("culprit") or "") or None,
-                    platform=str(issue.get("platform") or "") or None,
-                    user_count=user_count,
-                    type=str(issue.get("type") or "") or None,
+                    issue=parsed_issue,
                 )
             )
         return issues
@@ -212,6 +204,83 @@ def _sum_stats(stats_payload: list[Any]) -> int:
         except (TypeError, ValueError):
             continue
     return total
+
+
+def _parse_sentry_issue(payload: Any) -> ParsedSentryIssue | None:
+    if not isinstance(payload, dict):
+        return None
+
+    issue_id = _required_issue_text(payload, "id")
+    title = _required_issue_text(payload, "title")
+    if not issue_id or not title:
+        return None
+
+    status = _optional_issue_text(payload, "status") or ""
+    return ParsedSentryIssue(
+        issue_id=issue_id,
+        title=title,
+        count=_issue_int(payload, "count"),
+        first_seen=_parse_datetime(payload.get("firstSeen")),
+        last_seen=_parse_datetime(payload.get("lastSeen")),
+        is_unresolved=status == "unresolved",
+        permalink=_optional_issue_text(payload, "permalink"),
+        short_id=_optional_issue_text(payload, "shortId"),
+        level=_optional_issue_text(payload, "level"),
+        culprit=_optional_issue_text(payload, "culprit"),
+        platform=_optional_issue_text(payload, "platform"),
+        user_count=_issue_int(payload, "userCount"),
+        issue_type=_optional_issue_text(payload, "type"),
+    )
+
+
+def _build_sentry_issue_row(
+    *,
+    day: dt.date,
+    project_slug: str,
+    issue: ParsedSentryIssue,
+) -> SentryIssueRow:
+    return SentryIssueRow(
+        day=day,
+        issue_id=issue.issue_id,
+        project_slug=project_slug,
+        title=issue.title,
+        count=issue.count,
+        first_seen=issue.first_seen,
+        last_seen=issue.last_seen,
+        is_unresolved=issue.is_unresolved,
+        permalink=issue.permalink,
+        short_id=issue.short_id,
+        level=issue.level,
+        culprit=issue.culprit,
+        platform=issue.platform,
+        user_count=issue.user_count,
+        type=issue.issue_type,
+    )
+
+
+def _required_issue_text(payload: dict[str, Any], field: str) -> str:
+    value = payload.get(field)
+    if value is None:
+        return ""
+    return str(value).strip()
+
+
+def _optional_issue_text(payload: dict[str, Any], field: str) -> str | None:
+    value = payload.get(field)
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text or None
+
+
+def _issue_int(payload: dict[str, Any], field: str) -> int:
+    value = payload.get(field)
+    if value is None:
+        return 0
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return 0
 
 
 def _parse_datetime(value: Any) -> dt.datetime | None:

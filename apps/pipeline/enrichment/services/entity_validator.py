@@ -47,6 +47,16 @@ class EntityValidator:
         }
     )
 
+    @staticmethod
+    def _has_provider_url(enriched_data: dict[str, Any], provider_key: str) -> bool:
+        provider_data = enriched_data.get(provider_key, {})
+        if not isinstance(provider_data, dict):
+            return False
+        raw_url = provider_data.get("url")
+        if isinstance(raw_url, str):
+            return bool(raw_url.strip())
+        return bool(raw_url)
+
     def has_useful_content(self, enriched_data: dict[str, Any]) -> bool:
         """
         Check if enriched content is useful based on having concrete data.
@@ -57,9 +67,10 @@ class EntityValidator:
         @param enriched_data: Enriched entity data dictionary
         @return: True if content has useful Spotify data
         """
-        if enriched_data.get("spotify", {}).get("url"):
-            return True
-        if enriched_data.get("soundcloud", {}).get("url"):
+        if any(
+            self._has_provider_url(enriched_data, provider_key)
+            for provider_key in ("spotify", "soundcloud")
+        ):
             return True
 
         social_media = enriched_data.get("social_media", {})
@@ -127,24 +138,10 @@ class EntityValidator:
         @param spotify_name: Spotify artist name
         @return: True if normalized names match exactly
         """
-        normalized_entity = self._normalize_artist_name(entity_name)
-        normalized_spotify = self._normalize_artist_name(spotify_name)
-        if not normalized_entity or not normalized_spotify:
-            return False
-
-        if normalized_entity == normalized_spotify:
-            return True
-
-        return self._collapse_name(normalized_entity) == self._collapse_name(normalized_spotify)
+        return self._is_provider_name_exact_match(entity_name, spotify_name)
 
     def is_soundcloud_name_exact_match(self, entity_name: str, soundcloud_name: str) -> bool:
-        normalized_entity = self._normalize_artist_name(entity_name)
-        normalized_soundcloud = self._normalize_artist_name(soundcloud_name)
-        if not normalized_entity or not normalized_soundcloud:
-            return False
-        if normalized_entity == normalized_soundcloud:
-            return True
-        return self._collapse_name(normalized_entity) == self._collapse_name(normalized_soundcloud)
+        return self._is_provider_name_exact_match(entity_name, soundcloud_name)
 
     def is_spotify_artist_name_match(self, entity_name: str, spotify_name: str) -> bool:
         """
@@ -157,73 +154,13 @@ class EntityValidator:
         @param spotify_name: Spotify artist name
         @return: True if names match closely enough to accept
         """
-        normalized_entity = self._normalize_artist_name(entity_name)
-        normalized_spotify = self._normalize_artist_name(spotify_name)
-
-        if not normalized_entity or not normalized_spotify:
-            return False
-
-        if normalized_entity == normalized_spotify:
-            return True
-
-        collapsed_entity = self._collapse_name(normalized_entity)
-        collapsed_spotify = self._collapse_name(normalized_spotify)
-        if collapsed_entity == collapsed_spotify:
-            return True
-
-        entity_tokens = self._tokenize_artist_name(normalized_entity)
-        spotify_tokens = self._tokenize_artist_name(normalized_spotify)
-        if entity_tokens and spotify_tokens and self._tokens_match(entity_tokens, spotify_tokens):
-            return True
-
-        similarity = self._name_similarity(collapsed_entity, collapsed_spotify)
-        if similarity < self.SPOTIFY_NAME_MATCH_THRESHOLD:
-            return False
-
-        if entity_tokens and spotify_tokens:
-            return bool(set(entity_tokens) & set(spotify_tokens))
-
-        return True
+        return self._is_provider_name_match(entity_name, spotify_name)
 
     def get_spotify_name_confidence(self, entity_name: str, spotify_name: str) -> dict[str, Any]:
-        if self.is_spotify_artist_name_exact_match(entity_name, spotify_name):
-            return {"label": "exact", "score": 1.0}
-        if self.is_spotify_artist_name_match(entity_name, spotify_name):
-            return {"label": "strong", "score": 0.85}
-        return {"label": "none", "score": 0.0}
+        return self._get_provider_name_confidence(entity_name, spotify_name)
 
     def is_soundcloud_name_match(self, entity_name: str, soundcloud_name: str) -> bool:
-        normalized_entity = self._normalize_artist_name(entity_name)
-        normalized_soundcloud = self._normalize_artist_name(soundcloud_name)
-
-        if not normalized_entity or not normalized_soundcloud:
-            return False
-
-        if normalized_entity == normalized_soundcloud:
-            return True
-
-        collapsed_entity = self._collapse_name(normalized_entity)
-        collapsed_soundcloud = self._collapse_name(normalized_soundcloud)
-        if collapsed_entity == collapsed_soundcloud:
-            return True
-
-        entity_tokens = self._tokenize_artist_name(normalized_entity)
-        soundcloud_tokens = self._tokenize_artist_name(normalized_soundcloud)
-        if (
-            entity_tokens
-            and soundcloud_tokens
-            and self._tokens_match(entity_tokens, soundcloud_tokens)
-        ):
-            return True
-
-        similarity = self._name_similarity(collapsed_entity, collapsed_soundcloud)
-        if similarity < self.SPOTIFY_NAME_MATCH_THRESHOLD:
-            return False
-
-        if entity_tokens and soundcloud_tokens:
-            return bool(set(entity_tokens) & set(soundcloud_tokens))
-
-        return True
+        return self._is_provider_name_match(entity_name, soundcloud_name)
 
     def is_valid_spotify_artist_url(self, url: str | None) -> bool:
         """
@@ -270,9 +207,52 @@ class EntityValidator:
     def get_soundcloud_name_confidence(
         self, entity_name: str, soundcloud_name: str
     ) -> dict[str, Any]:
-        if self.is_soundcloud_name_exact_match(entity_name, soundcloud_name):
+        return self._get_provider_name_confidence(entity_name, soundcloud_name)
+
+    def _is_provider_name_exact_match(self, entity_name: str, provider_name: str) -> bool:
+        normalized_entity = self._normalize_artist_name(entity_name)
+        normalized_provider = self._normalize_artist_name(provider_name)
+        if not normalized_entity or not normalized_provider:
+            return False
+
+        if normalized_entity == normalized_provider:
+            return True
+
+        return self._collapse_name(normalized_entity) == self._collapse_name(normalized_provider)
+
+    def _is_provider_name_match(self, entity_name: str, provider_name: str) -> bool:
+        normalized_entity = self._normalize_artist_name(entity_name)
+        normalized_provider = self._normalize_artist_name(provider_name)
+
+        if not normalized_entity or not normalized_provider:
+            return False
+
+        if normalized_entity == normalized_provider:
+            return True
+
+        collapsed_entity = self._collapse_name(normalized_entity)
+        collapsed_provider = self._collapse_name(normalized_provider)
+        if collapsed_entity == collapsed_provider:
+            return True
+
+        entity_tokens = self._tokenize_artist_name(normalized_entity)
+        provider_tokens = self._tokenize_artist_name(normalized_provider)
+        if entity_tokens and provider_tokens and self._tokens_match(entity_tokens, provider_tokens):
+            return True
+
+        similarity = self._name_similarity(collapsed_entity, collapsed_provider)
+        if similarity < self.SPOTIFY_NAME_MATCH_THRESHOLD:
+            return False
+
+        if entity_tokens and provider_tokens:
+            return bool(set(entity_tokens) & set(provider_tokens))
+
+        return True
+
+    def _get_provider_name_confidence(self, entity_name: str, provider_name: str) -> dict[str, Any]:
+        if self._is_provider_name_exact_match(entity_name, provider_name):
             return {"label": "exact", "score": 1.0}
-        if self.is_soundcloud_name_match(entity_name, soundcloud_name):
+        if self._is_provider_name_match(entity_name, provider_name):
             return {"label": "strong", "score": 0.85}
         return {"label": "none", "score": 0.0}
 
@@ -303,22 +283,22 @@ class EntityValidator:
         filtered = [token for token in tokens if token not in self.SPOTIFY_NAME_NOISE_TOKENS]
         return filtered or tokens
 
-    def _tokens_match(self, entity_tokens: list[str], spotify_tokens: list[str]) -> bool:
+    def _tokens_match(self, entity_tokens: list[str], provider_tokens: list[str]) -> bool:
         """Check if token overlap is strong enough to count as a match."""
         entity_set = set(entity_tokens)
-        spotify_set = set(spotify_tokens)
-        if not entity_set or not spotify_set:
+        provider_set = set(provider_tokens)
+        if not entity_set or not provider_set:
             return False
 
-        if entity_set.issubset(spotify_set) or spotify_set.issubset(entity_set):
+        if entity_set.issubset(provider_set) or provider_set.issubset(entity_set):
             return True
 
-        overlap_ratio = len(entity_set & spotify_set) / max(len(entity_set), len(spotify_set))
+        overlap_ratio = len(entity_set & provider_set) / max(len(entity_set), len(provider_set))
         return overlap_ratio >= NAME_OVERLAP_THRESHOLD
 
     @staticmethod
-    def _name_similarity(entity: str, spotify: str) -> float:
+    def _name_similarity(entity: str, provider: str) -> float:
         """Return similarity ratio between two normalized names."""
-        if not entity or not spotify:
+        if not entity or not provider:
             return 0.0
-        return SequenceMatcher(None, entity, spotify).ratio()
+        return SequenceMatcher(None, entity, provider).ratio()

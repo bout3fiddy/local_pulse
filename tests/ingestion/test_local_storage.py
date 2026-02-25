@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
 
@@ -38,12 +37,8 @@ def test_store_file_blocks_path_escape(tmp_path: Path) -> None:
     source = _write_source(tmp_path, "source.jpg")
     backend = LocalStorageBackend(str(base_dir))
 
-    with patch(
-        "apps.ingestion.core.local_storage.validate_destination_key",
-        return_value=ESCAPE_PATH,
-    ):
-        with pytest.raises(ValueError, match="path escapes base directory"):
-            backend.store_file(str(source), DESTINATION_KEY)
+    with pytest.raises(ValueError, match="path traversal"):
+        backend.store_file(str(source), ESCAPE_PATH)
 
 
 def test_get_public_url_returns_absolute_path(tmp_path: Path) -> None:

@@ -4,17 +4,34 @@ Slug Service - URL-friendly slug generation and parsing.
 Pure functions for creating slugs from text and parsing event slug suffixes.
 """
 
+from __future__ import annotations
+
 import re
 import unicodedata
+from dataclasses import dataclass
 
 from apps.shared.constants import HEX_ID_LENGTH, SLUG_MIN_PARTS, SLUG_MIN_PARTS_WITH_COUNTER
 
-__all__ = ["create_slug", "parse_event_slug"]
+__all__ = [
+    "EventSlugParts",
+    "create_slug",
+    "is_slug_match",
+    "normalize_slug_candidate",
+    "parse_event_slug",
+]
 
 UUID_PATTERN = re.compile(
     r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
     re.IGNORECASE,
 )
+
+
+@dataclass(frozen=True)
+class EventSlugParts:
+    """Domain object for parsed event-slug components."""
+
+    base_slug: str
+    poster_suffix: str | None = None
 
 
 def create_slug(text: str, max_length: int = 50) -> str:
@@ -88,16 +105,36 @@ def parse_event_slug(event_slug: str) -> tuple[str, str | None]:
     @param event_slug: URL slug segment for the event
     @return: Tuple of (base_event_slug, poster_id_suffix or None)
     """
+    parts = _parse_event_slug_parts(event_slug)
+    return parts.base_slug, parts.poster_suffix
+
+
+def normalize_slug_candidate(value: str | None) -> str:
+    """Normalize free-form text into a comparable slug token."""
+    if not isinstance(value, str):
+        return ""
+    return create_slug(value.strip())
+
+
+def is_slug_match(value: str | None, expected_slug: str) -> bool:
+    """Compare text against a slug candidate using shared normalization."""
+    normalized_expected = normalize_slug_candidate(expected_slug)
+    if not normalized_expected:
+        return False
+    return normalize_slug_candidate(value) == normalized_expected
+
+
+def _parse_event_slug_parts(event_slug: str) -> EventSlugParts:
     base_slug = event_slug
     poster_suffix = None
 
     if "--" in event_slug:
         base_slug, candidate = event_slug.rsplit("--", 1)
         if _is_uuid(candidate):
-            return base_slug, candidate
+            return EventSlugParts(base_slug=base_slug, poster_suffix=candidate)
 
     if "-" not in event_slug:
-        return base_slug, poster_suffix
+        return EventSlugParts(base_slug=base_slug, poster_suffix=poster_suffix)
 
     parts = event_slug.split("-")
 
@@ -106,7 +143,7 @@ def parse_event_slug(event_slug: str) -> tuple[str, str | None]:
         if _is_hex_suffix(candidate):
             poster_suffix = candidate
             base_slug = "-".join(parts[:-2])
-            return base_slug, poster_suffix
+            return EventSlugParts(base_slug=base_slug, poster_suffix=poster_suffix)
 
     if len(parts) >= SLUG_MIN_PARTS:
         candidate = parts[-1]
@@ -114,7 +151,7 @@ def parse_event_slug(event_slug: str) -> tuple[str, str | None]:
             poster_suffix = candidate
             base_slug = "-".join(parts[:-1])
 
-    return base_slug, poster_suffix
+    return EventSlugParts(base_slug=base_slug, poster_suffix=poster_suffix)
 
 
 def _is_hex_suffix(value: str) -> bool:

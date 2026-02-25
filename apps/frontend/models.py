@@ -7,10 +7,22 @@ Data models for frontend.
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
-class Entity(BaseModel):
+def _list_field() -> Any:
+    """Return a shared list default factory field."""
+
+    return Field(default_factory=list)
+
+
+class FrontendBaseModel(BaseModel):
+    """Shared base model for frontend DTOs."""
+
+    model_config = ConfigDict(arbitrary_types_allowed=True, extra="ignore")
+
+
+class Entity(FrontendBaseModel):
     """
     Entity (performer or venue) with enrichment data.
 
@@ -59,11 +71,8 @@ class Entity(BaseModel):
     google_kg: Any | None = None  # JSONB can come as dict or string
     enriched_at: datetime | None = None
 
-    class Config:
-        arbitrary_types_allowed = True
 
-
-class Event(BaseModel):
+class Event(FrontendBaseModel):
     """
     Event information.
 
@@ -141,11 +150,8 @@ class Event(BaseModel):
     is_series_instance: bool = False
     series_name: str | None = None
 
-    class Config:
-        arbitrary_types_allowed = True
 
-
-class PosterMedia(BaseModel):
+class PosterMedia(FrontendBaseModel):
     """
     Media item associated with a poster.
     """
@@ -164,7 +170,7 @@ class PosterMedia(BaseModel):
     preview_url: str | None = None
 
 
-class Poster(BaseModel):
+class Poster(FrontendBaseModel):
     """
     Poster with vision analysis.
 
@@ -232,7 +238,7 @@ class Poster(BaseModel):
     compiled_pulse_script: str | None = None
 
 
-class EventDetail(BaseModel):
+class EventDetail(FrontendBaseModel):
     """
     Complete event details for rendering event page.
 
@@ -260,10 +266,10 @@ class EventDetail(BaseModel):
     performers: list[Entity]
     venue: Entity | None = None
     poster_url: str
-    poster_media: list[PosterMedia] = Field(default_factory=list)
+    poster_media: list[PosterMedia] = _list_field()
 
 
-class EventSummary(BaseModel):
+class EventSummary(FrontendBaseModel):
     """
     Event summary for landing page listing.
 
@@ -360,7 +366,7 @@ class EventSummary(BaseModel):
     atmosphere_tags: list[str] | None = None
     event_type: str | None = None
     poster_url: str
-    poster_media: list[PosterMedia] = Field(default_factory=list)
+    poster_media: list[PosterMedia] = _list_field()
     is_recurring: bool = False
     recurrence_pattern: str | None = None
     is_multi_day: bool = False

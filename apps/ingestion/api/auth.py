@@ -12,8 +12,7 @@ import logging
 from fastapi import Header, HTTPException
 
 from apps.shared import supabase_client
-from apps.shared.auth import get_auth_bypass_email
-from apps.shared.constants import BEARER_TOKEN_PARTS
+from apps.shared.auth import extract_bearer_token, get_auth_bypass_email, require_email_claim
 from apps.shared.error_messages import AuthErrorMessages
 
 logger = logging.getLogger(__name__)
@@ -39,12 +38,13 @@ async def authenticate_token(
         logger.warning("❌ Missing Authorization header")
         raise HTTPException(status_code=401, detail=AuthErrorMessages.MISSING_AUTH_HEADER)
 
-    parts = authorization.split(" ")
-    if len(parts) != BEARER_TOKEN_PARTS or parts[0].lower() != "bearer":
-        logger.warning("❌ Invalid Authorization header format")
-        raise HTTPException(status_code=401, detail=AuthErrorMessages.INVALID_AUTH_FORMAT)
-
-    token = parts[1]
+    token = extract_bearer_token(
+        authorization,
+        missing_auth_detail=AuthErrorMessages.MISSING_AUTH_HEADER,
+        invalid_format_detail=AuthErrorMessages.INVALID_AUTH_FORMAT,
+        allow_case_insensitive_scheme=True,
+        require_token=True,
+    )
     # Fast, local validation before calling Supabase. Supabase access tokens are JWTs (3 segments).
     jwt_segment_count = 3
     if len(token.split(".")) != jwt_segment_count:
@@ -60,12 +60,10 @@ async def authenticate_token(
             logger.warning("❌ Invalid or expired token")
             raise HTTPException(status_code=401, detail=AuthErrorMessages.INVALID_OR_EXPIRED_TOKEN)
 
-        email = response.user.email
-        if not email:
-            logger.warning("❌ Token missing email claim")
-            raise HTTPException(status_code=401, detail=AuthErrorMessages.TOKEN_MISSING_EMAIL)
-
-        return email.lower().strip()
+        return require_email_claim(
+            response.user.email,
+            missing_email_detail=AuthErrorMessages.TOKEN_MISSING_EMAIL,
+        )
 
     except HTTPException:
         raise

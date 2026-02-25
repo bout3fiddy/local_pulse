@@ -128,7 +128,6 @@ async def test_get_state_decodes_rollup_json_payloads() -> None:
         return_value={
             "status": "success",
             "rollup_result": '{"daily_rows": 2}',
-            "parquet_result": None,
         }
     )
 

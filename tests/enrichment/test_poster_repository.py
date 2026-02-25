@@ -17,6 +17,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from apps.pipeline.enrichment.core.base_processor import CostMetricsFlushRequest
 from apps.pipeline.enrichment.repositories.poster_repository import PosterRepository
 
 
@@ -225,10 +226,12 @@ class TestPosterRepositoryFlushCostMetrics:
         mock_cost_tracker.flush_to_db = AsyncMock()
 
         await repo.flush_cost_metrics(
-            poster_id="test-poster-id",
-            run_id="run-uuid",
-            stage="pre_enrichment",
-            cost_tracker=mock_cost_tracker,
+            CostMetricsFlushRequest(
+                poster_id="test-poster-id",
+                run_id="run-uuid",
+                stage="pre_enrichment",
+                cost_tracker=mock_cost_tracker,
+            )
         )
 
         mock_cost_tracker.flush_to_db.assert_called_once_with(
@@ -251,10 +254,12 @@ class TestPosterRepositoryFlushCostMetrics:
 
         # Should not raise - cost tracking is non-blocking
         await repo.flush_cost_metrics(
-            poster_id="test-poster-id",
-            run_id="run-uuid",
-            stage="pre_enrichment",
-            cost_tracker=mock_cost_tracker,
+            CostMetricsFlushRequest(
+                poster_id="test-poster-id",
+                run_id="run-uuid",
+                stage="pre_enrichment",
+                cost_tracker=mock_cost_tracker,
+            )
         )
 
         # Verify it was called despite error
@@ -272,10 +277,12 @@ class TestPosterRepositoryFlushCostMetrics:
 
         for stage in stages:
             await repo.flush_cost_metrics(
-                poster_id="test-poster-id",
-                run_id="run-uuid",
-                stage=stage,
-                cost_tracker=mock_cost_tracker,
+                CostMetricsFlushRequest(
+                    poster_id="test-poster-id",
+                    run_id="run-uuid",
+                    stage=stage,
+                    cost_tracker=mock_cost_tracker,
+                )
             )
 
             call_args = mock_cost_tracker.flush_to_db.call_args
@@ -372,7 +379,12 @@ class TestPosterRepositoryIntegration:
         mock_cost_tracker = MagicMock()
         mock_cost_tracker.flush_to_db = AsyncMock()
         await repo.flush_cost_metrics(
-            "test-poster-id", "run-uuid", "pre_enrichment", mock_cost_tracker
+            CostMetricsFlushRequest(
+                poster_id="test-poster-id",
+                run_id="run-uuid",
+                stage="pre_enrichment",
+                cost_tracker=mock_cost_tracker,
+            )
         )
 
         # Verify all calls were made

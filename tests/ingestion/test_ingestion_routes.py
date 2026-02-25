@@ -145,7 +145,7 @@ class TestParseUploadMetadata:
         from apps.ingestion.api.routes import _parse_upload_metadata
 
         # Mock the URL validation to avoid DNS resolution
-        with patch("apps.ingestion.api.requests.validate_url_safe", side_effect=lambda x, **_kw: x):
+        with patch("apps.ingestion.api.requests.validate_http_url", side_effect=lambda x, **_kw: x):
             result = _parse_upload_metadata(
                 user_provided_urls='["https://example.com", "https://test.org"]',
                 location_hint="New York",
@@ -234,7 +234,7 @@ class TestParseUploadMetadata:
             def __init__(self, default: str) -> None:
                 self.default = default
 
-        with patch("apps.ingestion.api.requests.validate_url_safe", side_effect=lambda x, **_kw: x):
+        with patch("apps.ingestion.api.requests.validate_http_url", side_effect=lambda x, **_kw: x):
             result = _parse_upload_metadata(
                 user_provided_urls=Form('["https://example.com"]'),
                 location_hint=Form("Berlin"),
@@ -261,7 +261,7 @@ class TestBuildProcessingMetadata:
     def test_build_processing_metadata_includes_uploaded_by(self) -> None:
         from apps.ingestion.api.routes import _build_processing_metadata, _parse_upload_metadata
 
-        with patch("apps.ingestion.api.requests.validate_url_safe", side_effect=lambda x, **_kw: x):
+        with patch("apps.ingestion.api.requests.validate_http_url", side_effect=lambda x, **_kw: x):
             metadata = _parse_upload_metadata(
                 user_provided_urls='["https://example.com"]',
                 location_hint="Berlin",
@@ -606,6 +606,87 @@ class TestUploadPoster:
         assert data["accepted"] is True
         assert data["poster_id"] == "new-poster-id"
 
+    def test_upload_poster_persists_primary_media_row(
+        self,
+        client_with_mocked_auth: TestClient,
+        mock_db_pool: MagicMock,
+        mock_processor: MagicMock,
+        valid_image_bytes: bytes,
+    ) -> None:
+        """Persists canonical primary media row payload for accepted image uploads."""
+        mock_result = MockProcessingResult(
+            accepted=True,
+            poster_id="new-poster-id",
+            poster_url="https://example.com/poster.jpg",
+            event_title="Test Event",
+            venue_name="Test Venue",
+        )
+        mock_processor.process_image = AsyncMock(return_value=mock_result)
+
+        response = client_with_mocked_auth.post(
+            "/api/v1/upload",
+            files={"file": ("test.jpg", valid_image_bytes, "image/jpeg")},
+            headers={"Authorization": "Bearer valid-token"},
+        )
+
+        assert response.status_code == HTTPStatus.OK
+        conn = mock_db_pool.acquire.return_value.__aenter__.return_value
+        assert conn.executemany.await_count == 1
+        _, rows = conn.executemany.await_args.args
+        assert len(rows) == 1
+        primary_row = rows[0]
+        assert primary_row[0] == "new-poster-id"
+        assert primary_row[1] == "image"
+        assert primary_row[2] == "https://example.com/poster.jpg"
+        assert primary_row[3] is None
+        assert primary_row[4] == 0
+        assert primary_row[5] is True
+        assert primary_row[6] is None
+        assert primary_row[7] is None
+        assert primary_row[8] is None
+
+    def test_upload_poster_persists_additional_media_row(
+        self,
+        client_with_mocked_auth: TestClient,
+        mock_db_pool: MagicMock,
+        mock_processor: MagicMock,
+        valid_image_bytes: bytes,
+    ) -> None:
+        """Persists canonical additional media rows with configured ordering."""
+        mock_processor.process_image = AsyncMock(
+            return_value=MockProcessingResult(
+                accepted=True,
+                poster_id="poster-123",
+                poster_url="https://example.com/poster.jpg",
+            )
+        )
+        mock_processor.storage_backend.store_file = MagicMock(
+            return_value="https://example.com/extra-media.jpg"
+        )
+
+        response = client_with_mocked_auth.post(
+            "/api/v1/upload",
+            files=[
+                ("file", ("test.jpg", valid_image_bytes, "image/jpeg")),
+                ("media_files", ("extra.jpg", valid_image_bytes, "image/jpeg")),
+            ],
+            data={"media_types": '["image"]', "media_order": "[5]"},
+            headers={"Authorization": "Bearer valid-token"},
+        )
+
+        assert response.status_code == HTTPStatus.OK
+        conn = mock_db_pool.acquire.return_value.__aenter__.return_value
+        assert conn.executemany.await_count == 1
+        _, rows = conn.executemany.await_args.args
+        assert len(rows) == 2
+        primary_row, additional_row = rows
+        assert primary_row[4] == 0
+        assert primary_row[5] is True
+        assert additional_row[1] == "image"
+        assert additional_row[2] == "https://example.com/extra-media.jpg"
+        assert additional_row[4] == 5
+        assert additional_row[5] is False
+
     def test_upload_poster_missing_auth_header(
         self, client_no_auth_override: TestClient, valid_image_bytes: bytes
     ) -> None:
@@ -714,6 +795,37 @@ class TestUploadPoster:
 
         assert response.status_code == HTTPStatus.BAD_REQUEST
         assert "json" in response.json()["detail"].lower()
+
+    def test_upload_poster_rejects_mismatched_media_types(
+        self, client_with_mocked_auth: TestClient, valid_image_bytes: bytes
+    ) -> None:
+        """Returns 400 when media_types does not match the number of extra media files."""
+        response = client_with_mocked_auth.post(
+            "/api/v1/upload",
+            files=[
+                ("file", ("test.jpg", valid_image_bytes, "image/jpeg")),
+                ("media_files", ("extra.jpg", valid_image_bytes, "image/jpeg")),
+            ],
+            data={"media_types": '["image","video"]'},
+            headers={"Authorization": "Bearer valid-token"},
+        )
+
+        assert response.status_code == HTTPStatus.BAD_REQUEST
+        assert "media_types length mismatch" in response.json()["detail"]
+
+    def test_upload_poster_rejects_negative_primary_sort_order(
+        self, client_with_mocked_auth: TestClient, valid_image_bytes: bytes
+    ) -> None:
+        """Returns 400 when primary_sort_order is negative."""
+        response = client_with_mocked_auth.post(
+            "/api/v1/upload",
+            files={"file": ("test.jpg", valid_image_bytes, "image/jpeg")},
+            data={"primary_sort_order": "-1"},
+            headers={"Authorization": "Bearer valid-token"},
+        )
+
+        assert response.status_code == HTTPStatus.BAD_REQUEST
+        assert response.json()["detail"] == "primary_sort_order must be >= 0"
 
     def test_upload_poster_pipeline_failure(
         self,

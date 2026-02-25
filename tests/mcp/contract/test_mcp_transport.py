@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from fastapi.testclient import TestClient
+import pytest
 
 
 def _rpc_payload(method: str, params: dict | None = None, *, request_id: int = 1) -> dict:
@@ -92,3 +93,27 @@ def test_ping_returns_empty_result(mcp_client: TestClient) -> None:
     body = response.json()
     assert body["id"] == 99
     assert body["result"] == {}
+
+
+def test_unhandled_transport_errors_are_not_masked(
+    mcp_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def _raise_unexpected_error(*args: object, **kwargs: object) -> dict:
+        raise RuntimeError("transport boom")
+
+    monkeypatch.setattr("apps.mcp.api.routes.executor.execute", _raise_unexpected_error)
+
+    response = mcp_client.post(
+        "/mcp",
+        json=_rpc_payload(
+            "tools/call",
+            {
+                "name": "lp.links.open",
+                "arguments": {"url": "/about"},
+            },
+        ),
+    )
+
+    assert response.status_code == 500
+    assert "jsonrpc" not in response.text.lower()

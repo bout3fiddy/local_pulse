@@ -8,16 +8,9 @@ import logging
 
 from fastapi import Header, HTTPException
 
-from apps.shared.auth import get_current_user
+from apps.shared.auth import get_current_user, normalize_email_claim, require_email_claim
 
 logger = logging.getLogger(__name__)
-
-
-def _normalize_email(email: object) -> str | None:
-    if not isinstance(email, str):
-        return None
-    normalized = email.lower().strip()
-    return normalized or None
 
 
 async def verify_auth_token(
@@ -42,10 +35,9 @@ async def verify_auth_token(
 
     try:
         user = await get_current_user(authorization)
-        email = _normalize_email(user.get("email"))
-        if not email:
-            raise HTTPException(status_code=401, detail="Token missing email claim")
-        return email
+        return require_email_claim(
+            user.get("email"), missing_email_detail="Token missing email claim"
+        )
     except HTTPException:
         raise
     except Exception as e:
@@ -68,7 +60,7 @@ async def get_optional_user_email(
 
     try:
         user = await get_current_user(authorization)
-        return _normalize_email(user.get("email"))
+        return normalize_email_claim(user.get("email"))
     except HTTPException as exc:
         logger.info("Optional auth rejected token: %s", exc.detail)
         return None

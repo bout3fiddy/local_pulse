@@ -69,8 +69,43 @@ MultiDayDatesCallable = Callable[[str], list[str]]
 
 
 # =============================================================================
-# MarkdownFieldExtractor - Single Responsibility: Extract fields from markdown
+# Shared regex utilities and component extractors
 # =============================================================================
+
+
+class SearchBlobRegex:
+    """Centralized regex registry shared by parser components."""
+
+    ENTITY_SEPARATOR = "## Entity:"
+    TITLE_PATTERN = re.compile(r"^#\s+(.+)$", re.MULTILINE)
+    VENUE_PATTERN = re.compile(r"-\s+\*\*Venue:\*\*\s*(.+)$", re.MULTILINE | re.IGNORECASE)
+    VENUE_LINK_PATTERN = re.compile(r"\[([^\]]+)\]\(@venue\)")
+    ENTITY_PATTERN = re.compile(r"\[([^\]]+)\]\(@([a-zA-Z_]+)\)")
+    URL_PATTERN = re.compile(
+        r"-\s+\*\*Ticketing:\*\*\s*(https?://\S+)", re.MULTILINE | re.IGNORECASE
+    )
+    TICKETING_PATTERN = re.compile(
+        r"-\s+\*\*(Ticketing|Tickets|Buy\s+Tickets|Ticket)\s*:?\*\*:?[\t ]*(https?://\S+)",
+        re.MULTILINE | re.IGNORECASE,
+    )
+    POSTAL_PATTERN_NL = re.compile(r"^\d{4}\s*[A-Z]{2}\s+(.+)$")
+    POSTAL_PATTERN_GENERIC = re.compile(r"^\d{4,5}\s+(.+)$")
+    SECTION_HEADER_PATTERN = re.compile(r"^##\s+(.+)$", re.MULTILINE)
+    NAME_SPLIT_PATTERN = re.compile(r"\s+(?:and|&)\s+|,")
+    LEADING_COMMA_PATTERN = re.compile(r"^,\s*")
+    LEADING_MARKDOWN_PREFIX_PATTERN = re.compile(r"^[\s>*-]+", re.MULTILINE)
+    FEATURING_PREFIX_PATTERN = re.compile(r"(?i)\bfeaturing\b[:\s]*")
+    MARKDOWN_LINK_PATTERN = re.compile(r"\[([^\]]+)\]\([^)]+\)")
+    MARKDOWN_EMPHASIS_PATTERN = re.compile(r"\*{1,2}([^*]+)\*{1,2}")
+    MARKDOWN_HEADER_PATTERN = re.compile(r"^#+\s*", re.MULTILINE)
+    MARKDOWN_LIST_PATTERN = re.compile(r"^\s*[-*]\s+", re.MULTILINE)
+    INLINE_URL_PATTERN = re.compile(r"https?://\S+")
+    WHITESPACE_PATTERN = re.compile(r"\s+")
+    RECURRING_WEEKDAY_PATTERN = re.compile(
+        r"\bevery\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b",
+        re.IGNORECASE,
+    )
+    RECURRING_FREQUENCY_PATTERN = re.compile(r"\b(weekly|bi-weekly|monthly)\b", re.IGNORECASE)
 
 
 @dataclass
@@ -79,6 +114,183 @@ class VenueInfo:
 
     name: str | None = None
     address: str | None = None
+
+
+class VenueExtractor:
+    """Extract venue fields from markdown."""
+
+    def __init__(self, *, regex: type[SearchBlobRegex] = SearchBlobRegex) -> None:
+        self._regex = regex
+
+    def extract(self, content: str) -> VenueInfo:
+        """Extract venue name and address."""
+        match = self._regex.VENUE_PATTERN.search(content)
+        if not match:
+            return VenueInfo()
+
+        venue_line = match.group(1).strip()
+        link_match = self._regex.VENUE_LINK_PATTERN.search(venue_line)
+        if link_match:
+            venue_name = link_match.group(1).strip()
+            address_part = venue_line[link_match.end() :].strip()
+            address_part = self._regex.LEADING_COMMA_PATTERN.sub("", address_part)
+            return VenueInfo(name=venue_name, address=address_part or None)
+
+        parts = venue_line.split(",", 1)
+        return VenueInfo(
+            name=parts[0].strip(), address=parts[1].strip() if len(parts) > 1 else None
+        )
+
+
+class CityExtractor:
+    """Extract city names from venue addresses."""
+
+    MIN_CITY_NAME_LENGTH = 3
+
+    def __init__(
+        self,
+        *,
+        regex: type[SearchBlobRegex] = SearchBlobRegex,
+        country_names: set[str] | None = None,
+        street_indicators: set[str] | None = None,
+    ) -> None:
+        self._regex = regex
+        self._country_names = country_names or get_country_names_set()
+        self._street_indicators = street_indicators or ALL_STREET_INDICATORS
+
+    def extract_city_from_address(self, address: str | None) -> str | None:
+        """Extract city name from address string."""
+        if not address:
+            return None
+
+        parts = [part.strip() for part in address.split(",")]
+        for part in reversed(parts):
+            city = self._extract_city_from_part(part)
+            if city:
+                return city
+
+        return None
+
+    def _extract_city_from_part(self, part: str) -> str | None:
+        """Try to extract city name from a single address segment."""
+        if not part:
+            return None
+
+        part_lower = part.lower()
+        if part_lower in self._country_names:
+            return None
+
+        match = self._regex.POSTAL_PATTERN_NL.match(part)
+        if match:
+            city = match.group(1).strip()
+            if city and len(city) > 1:
+                return city
+
+        match = self._regex.POSTAL_PATTERN_GENERIC.match(part)
+        if match:
+            city = match.group(1).strip()
+            if city and len(city) > 1:
+                return city
+
+        words = part_lower.split()
+        has_digits = any(any(char.isdigit() for char in word) for word in words)
+        has_street_indicator = any(word in self._street_indicators for word in words)
+        if has_digits or has_street_indicator or len(part) < self.MIN_CITY_NAME_LENGTH:
+            return None
+
+        return part
+
+
+class ParticipantExtractor:
+    """Extract participant and artist names from markdown."""
+
+    LINEUP_SECTION_NAMES = ("lineup", "program", "participants")
+    MIN_ENTITY_NAME_LENGTH = 2
+
+    def __init__(self, *, regex: type[SearchBlobRegex] = SearchBlobRegex) -> None:
+        self._regex = regex
+
+    def extract_artists(self, content: str) -> list[str]:
+        """Extract unique participant names from entity links (excluding venues)."""
+        artists: list[str] = []
+        seen: set[str] = set()
+
+        for match in self._regex.ENTITY_PATTERN.finditer(content):
+            artist_name = match.group(1).strip()
+            entity_type = match.group(2).strip().lower()
+            if entity_type == "venue":
+                continue
+            key = artist_name.lower()
+            if key in seen:
+                continue
+            seen.add(key)
+            artists.append(artist_name)
+
+        return artists
+
+    def extract_participants(self, content: str) -> list[str]:
+        """Extract participants from lineup/program sections with fallbacks."""
+        participants = self.extract_artists(content)
+        section_content = self._extract_section_content(content)
+        extra_names = self._extract_plain_names(section_content)
+        return self._dedupe_names(participants + extra_names)
+
+    def _extract_section_content(self, content: str) -> str:
+        """Extract content from lineup/program/participants section."""
+        for section_name in self.LINEUP_SECTION_NAMES:
+            pattern = re.compile(
+                rf"^##\s+{re.escape(section_name)}\s*$",
+                re.IGNORECASE | re.MULTILINE,
+            )
+            match = pattern.search(content)
+            if not match:
+                continue
+
+            start = match.end()
+            end = len(content)
+            next_section = self._regex.SECTION_HEADER_PATTERN.search(content[start:])
+            if next_section:
+                end = start + next_section.start()
+            entity_idx = content.find(self._regex.ENTITY_SEPARATOR, start)
+            if entity_idx != -1 and entity_idx < end:
+                end = entity_idx
+            return content[start:end].strip()
+        return ""
+
+    def _extract_plain_names(self, section_content: str) -> list[str]:
+        """Extract plain participant names from section text."""
+        if not section_content:
+            return []
+
+        cleaned = self._regex.ENTITY_PATTERN.sub(r"\1", section_content)
+        cleaned = self._regex.LEADING_MARKDOWN_PREFIX_PATTERN.sub("", cleaned)
+        cleaned = self._regex.FEATURING_PREFIX_PATTERN.sub("", cleaned)
+        cleaned = cleaned.replace("\n", ", ")
+
+        names: list[str] = []
+        for token in self._regex.NAME_SPLIT_PATTERN.split(cleaned):
+            name = token.strip()
+            if len(name) < self.MIN_ENTITY_NAME_LENGTH:
+                continue
+            names.append(name)
+        return names
+
+    def _dedupe_names(self, names: list[str]) -> list[str]:
+        """Deduplicate names while preserving order."""
+        seen: set[str] = set()
+        deduped: list[str] = []
+        for name in names:
+            key = name.lower()
+            if key in seen:
+                continue
+            seen.add(key)
+            deduped.append(name)
+        return deduped
+
+
+# =============================================================================
+# MarkdownFieldExtractor - Thin facade over focused parser components
+# =============================================================================
 
 
 class MarkdownFieldExtractor:
@@ -98,40 +310,33 @@ class MarkdownFieldExtractor:
     }
     TAG_FIELDS = tuple(TAG_FIELD_MAP.values())
 
-    # Country names to filter from city extraction (internationalized)
-    COUNTRY_NAMES = get_country_names_set()
+    ENTITY_SEPARATOR = SearchBlobRegex.ENTITY_SEPARATOR
+    TITLE_PATTERN = SearchBlobRegex.TITLE_PATTERN
+    URL_PATTERN = SearchBlobRegex.URL_PATTERN
+    TICKETING_PATTERN = SearchBlobRegex.TICKETING_PATTERN
 
-    # Street indicators for city extraction (internationalized, all languages)
-    STREET_INDICATORS = ALL_STREET_INDICATORS
-
-    ENTITY_SEPARATOR = "## Entity:"
-    TITLE_PATTERN = re.compile(r"^#\s+(.+)$", re.MULTILINE)
-    VENUE_PATTERN = re.compile(r"-\s+\*\*Venue:\*\*\s*(.+)$", re.MULTILINE | re.IGNORECASE)
-    VENUE_LINK_PATTERN = re.compile(r"\[([^\]]+)\]\(@venue\)")
-    ENTITY_PATTERN = re.compile(r"\[([^\]]+)\]\(@([a-zA-Z_]+)\)")
-    URL_PATTERN = re.compile(
-        r"-\s+\*\*Ticketing:\*\*\s*(https?://\S+)", re.MULTILINE | re.IGNORECASE
-    )
-    TICKETING_PATTERN = re.compile(
-        r"-\s+\*\*(Ticketing|Tickets|Buy\s+Tickets|Ticket)\s*:?\*\*:?[\t ]*(https?://\S+)",
-        re.MULTILINE | re.IGNORECASE,
-    )
-    POSTAL_PATTERN_NL = re.compile(r"^\d{4}\s*[A-Z]{2}\s+(.+)$")
-    POSTAL_PATTERN_GENERIC = re.compile(r"^\d{4,5}\s+(.+)$")
-    SECTION_HEADER_PATTERN = re.compile(r"^##\s+(.+)$", re.MULTILINE)
-    LINEUP_SECTION_NAMES = ("lineup", "program", "participants")
-    NAME_SPLIT_PATTERN = re.compile(r"\s+(?:and|&)\s+|,")
-    MIN_ENTITY_NAME_LENGTH = 2
+    def __init__(
+        self,
+        *,
+        venue_extractor: VenueExtractor | None = None,
+        city_extractor: CityExtractor | None = None,
+        participant_extractor: ParticipantExtractor | None = None,
+        regex: type[SearchBlobRegex] = SearchBlobRegex,
+    ) -> None:
+        self._regex = regex
+        self._venue_extractor = venue_extractor or VenueExtractor(regex=regex)
+        self._city_extractor = city_extractor or CityExtractor(regex=regex)
+        self._participant_extractor = participant_extractor or ParticipantExtractor(regex=regex)
 
     def extract_main_content(self, pulse_script: str) -> str:
         """Extract main content, excluding entity sections."""
-        if self.ENTITY_SEPARATOR in pulse_script:
-            return pulse_script.split(self.ENTITY_SEPARATOR)[0].strip()
+        if self._regex.ENTITY_SEPARATOR in pulse_script:
+            return pulse_script.split(self._regex.ENTITY_SEPARATOR)[0].strip()
         return pulse_script.strip()
 
     def extract_title(self, content: str) -> str | None:
         """Extract title from H1 heading."""
-        match = self.TITLE_PATTERN.search(content)
+        match = self._regex.TITLE_PATTERN.search(content)
         return match.group(1).strip() if match else None
 
     def extract_field(self, content: str, field_name: str) -> str | None:
@@ -150,91 +355,19 @@ class MarkdownFieldExtractor:
 
     def extract_venue(self, content: str) -> VenueInfo:
         """Extract venue name and address."""
-        match = self.VENUE_PATTERN.search(content)
-        if not match:
-            return VenueInfo()
-
-        venue_line = match.group(1).strip()
-        link_match = self.VENUE_LINK_PATTERN.search(venue_line)
-
-        if link_match:
-            venue_name = link_match.group(1).strip()
-            address_part = venue_line[link_match.end() :].strip()
-            address_part = re.sub(r"^,\s*", "", address_part)
-            return VenueInfo(name=venue_name, address=address_part or None)
-
-        # Fallback: split on comma
-        parts = venue_line.split(",", 1)
-        return VenueInfo(
-            name=parts[0].strip(), address=parts[1].strip() if len(parts) > 1 else None
-        )
+        return self._venue_extractor.extract(content)
 
     def extract_city_from_address(self, address: str | None) -> str | None:
         """Extract city name from address string."""
-        if not address:
-            return None
-
-        parts = [p.strip() for p in address.split(",")]
-
-        for part in reversed(parts):
-            city = self._extract_city_from_part(part)
-            if city:
-                return city
-
-        return None
-
-    def _extract_city_from_part(self, part: str) -> str | None:
-        """Try to extract city name from a single address part."""
-        if not part or part.lower() in self.COUNTRY_NAMES:
-            return None
-
-        # Try Dutch postal format: "1234 AB Utrecht"
-        match = self.POSTAL_PATTERN_NL.match(part)
-        if match:
-            city = match.group(1).strip()
-            if city and len(city) > 1:
-                return city
-
-        # Try generic postal format: "12345 Berlin"
-        match = self.POSTAL_PATTERN_GENERIC.match(part)
-        if match:
-            city = match.group(1).strip()
-            if city and len(city) > 1:
-                return city
-
-        # Check if it's likely a city (not a street, not too short)
-        words = part.lower().split()
-        has_digits = any(any(c.isdigit() for c in word) for word in words)
-        has_street_indicator = any(word in self.STREET_INDICATORS for word in words)
-        min_city_name_length = 3
-
-        if has_digits or has_street_indicator or len(part) < min_city_name_length:
-            return None
-
-        return part
+        return self._city_extractor.extract_city_from_address(address)
 
     def extract_artists(self, content: str) -> list[str]:
         """Extract unique participant names from entity links (excluding venues)."""
-        artists = []
-        seen: set[str] = set()
-
-        for match in self.ENTITY_PATTERN.finditer(content):
-            artist_name = match.group(1).strip()
-            entity_type = match.group(2).strip().lower()
-            if entity_type == "venue":
-                continue
-            if artist_name.lower() not in seen:
-                artists.append(artist_name)
-                seen.add(artist_name.lower())
-
-        return artists
+        return self._participant_extractor.extract_artists(content)
 
     def extract_participants(self, content: str) -> list[str]:
         """Extract participants from lineup/program sections with fallbacks."""
-        participants = self.extract_artists(content)
-        section_content = self._extract_section_content(content)
-        extra_names = self._extract_plain_names(section_content)
-        return self._dedupe_names(participants + extra_names)
+        return self._participant_extractor.extract_participants(content)
 
     def _split_tags(self, value: str | None) -> list[str]:
         """Split comma-separated tags into normalized, deduplicated list."""
@@ -250,57 +383,6 @@ class MarkdownFieldExtractor:
                 seen.add(tag)
 
         return tags
-
-    def _extract_section_content(self, content: str) -> str:
-        """Extract content from lineup/program/participants section."""
-        for section_name in self.LINEUP_SECTION_NAMES:
-            pattern = re.compile(
-                rf"^##\s+{re.escape(section_name)}\s*$",
-                re.IGNORECASE | re.MULTILINE,
-            )
-            match = pattern.search(content)
-            if not match:
-                continue
-            start = match.end()
-            end = len(content)
-            next_section = self.SECTION_HEADER_PATTERN.search(content[start:])
-            if next_section:
-                end = start + next_section.start()
-            entity_idx = content.find(self.ENTITY_SEPARATOR, start)
-            if entity_idx != -1 and entity_idx < end:
-                end = entity_idx
-            return content[start:end].strip()
-        return ""
-
-    def _extract_plain_names(self, section_content: str) -> list[str]:
-        """Extract plain participant names from section text."""
-        if not section_content:
-            return []
-
-        cleaned = re.sub(self.ENTITY_PATTERN, r"\1", section_content)
-        cleaned = re.sub(r"^[\s>*-]+", "", cleaned, flags=re.MULTILINE)
-        cleaned = re.sub(r"(?i)\bfeaturing\b[:\s]*", "", cleaned)
-        cleaned = cleaned.replace("\n", ", ")
-
-        names: list[str] = []
-        for token in self.NAME_SPLIT_PATTERN.split(cleaned):
-            name = token.strip()
-            if len(name) < self.MIN_ENTITY_NAME_LENGTH:
-                continue
-            names.append(name)
-        return names
-
-    def _dedupe_names(self, names: list[str]) -> list[str]:
-        """Deduplicate names while preserving order."""
-        seen: set[str] = set()
-        deduped: list[str] = []
-        for name in names:
-            key = name.lower()
-            if key in seen:
-                continue
-            seen.add(key)
-            deduped.append(name)
-        return deduped
 
     def extract_tag_groups(self, content: str) -> dict[str, list[str]]:
         """Extract tag groups keyed by field name (Genre/Vibe/Style/Mood/Type)."""
@@ -334,20 +416,20 @@ class MarkdownFieldExtractor:
 
     def extract_ticketing_url(self, content: str) -> str | None:
         """Extract ticketing URL."""
-        match = self.TICKETING_PATTERN.search(content)
+        match = self._regex.TICKETING_PATTERN.search(content)
         if match:
             return match.group(2).strip()
-        match = self.URL_PATTERN.search(content)
+        match = self._regex.URL_PATTERN.search(content)
         return match.group(1).strip() if match else None
 
     def build_full_text(self, content: str) -> str:
         """Build full-text search blob by stripping markdown."""
-        text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", content)  # Links
-        text = re.sub(r"\*{1,2}([^*]+)\*{1,2}", r"\1", text)  # Bold/italic
-        text = re.sub(r"^#+\s*", "", text, flags=re.MULTILINE)  # Headers
-        text = re.sub(r"^\s*[-*]\s+", "", text, flags=re.MULTILINE)  # List items
-        text = re.sub(r"https?://\S+", "", text)  # URLs
-        text = re.sub(r"\s+", " ", text)  # Whitespace
+        text = self._regex.MARKDOWN_LINK_PATTERN.sub(r"\1", content)
+        text = self._regex.MARKDOWN_EMPHASIS_PATTERN.sub(r"\1", text)
+        text = self._regex.MARKDOWN_HEADER_PATTERN.sub("", text)
+        text = self._regex.MARKDOWN_LIST_PATTERN.sub("", text)
+        text = self._regex.INLINE_URL_PATTERN.sub("", text)
+        text = self._regex.WHITESPACE_PATTERN.sub(" ", text)
         return text.strip()
 
 
@@ -364,11 +446,19 @@ class RecurrenceDetector:
     via the locale_data module.
     """
 
-    # English pattern for quick matching (still useful for "every X" pattern)
-    WEEKDAY_PATTERN = re.compile(
-        r"\bevery\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b", re.IGNORECASE
+    WEEKDAY_NAMES = (
+        "monday",
+        "tuesday",
+        "wednesday",
+        "thursday",
+        "friday",
+        "saturday",
+        "sunday",
     )
-    FREQUENCY_PATTERN = re.compile(r"\b(weekly|bi-weekly|monthly)\b", re.IGNORECASE)
+
+    # English patterns for quick matching.
+    WEEKDAY_PATTERN = SearchBlobRegex.RECURRING_WEEKDAY_PATTERN
+    FREQUENCY_PATTERN = SearchBlobRegex.RECURRING_FREQUENCY_PATTERN
 
     def detect(self, content: str) -> tuple[bool, str | None]:
         """
@@ -400,17 +490,7 @@ class RecurrenceDetector:
                 for following_word in words[word_index + 1 : word_index + 3]:
                     weekday_num = get_weekday_number(following_word)
                     if weekday_num is not None:
-                        # Map number back to English weekday name for pattern storage
-                        weekday_names = [
-                            "monday",
-                            "tuesday",
-                            "wednesday",
-                            "thursday",
-                            "friday",
-                            "saturday",
-                            "sunday",
-                        ]
-                        return True, f"every_{weekday_names[weekday_num]}"
+                        return True, f"every_{self.WEEKDAY_NAMES[weekday_num]}"
             elif normalized in ("weekly", "bi-weekly", "monthly"):
                 return True, normalized
 

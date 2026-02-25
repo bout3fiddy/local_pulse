@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import Any
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any, TypeVar
 
 from dotenv import load_dotenv
 from PIL import Image
@@ -35,6 +37,7 @@ load_dotenv()
 logger = logging.getLogger(__name__)
 
 DEFAULT_TIMEOUT_SECONDS = 30.0
+DEFAULT_TEMPERATURE = 0.1
 
 DEFAULT_OCR_PROMPT = """
 Look at this image and identify the main, central poster. Extract ONLY text from that main poster.
@@ -51,6 +54,20 @@ Rules:
 
 Extract only the core poster content, nothing else.
 """
+
+
+@dataclass(frozen=True)
+class ImageIngestionRequest:
+    image_source: str
+    prompt: str
+    max_tokens: int | None
+    temperature: float = DEFAULT_TEMPERATURE
+    poster_id: str | None = None
+    run_id: str | None = None
+    stage: str | None = None
+
+
+_T = TypeVar("_T")
 
 
 class ImageIngestor:
@@ -90,77 +107,108 @@ class ImageIngestor:
         image_source: str,
         custom_prompt: str | None = None,
         max_tokens: int | None = None,
-        temperature: float = 0.1,
+        temperature: float = DEFAULT_TEMPERATURE,
         *,
         display_progress: bool = False,
         poster_id: str | None = None,
         run_id: str | None = None,
         stage: str | None = None,
     ) -> str:
+        """Backward-compatible wrapper around request-object based ingestion."""
+        request = ImageIngestionRequest(
+            image_source=image_source,
+            prompt=custom_prompt or DEFAULT_OCR_PROMPT,
+            max_tokens=max_tokens,
+            temperature=temperature,
+            poster_id=poster_id,
+            run_id=run_id,
+            stage=stage,
+        )
+        return self.ingest(request, display_progress=display_progress)
+
+    def ingest(self, request: ImageIngestionRequest, *, display_progress: bool = False) -> str:
         """Ingest an image and extract text using multimodal OCR."""
-        if not image_source or not image_source.strip():
+        if not request.image_source or not request.image_source.strip():
             message = "Image source must be a non-empty string"
             print_warning(message)
             raise ImageIngestionError(message)
 
         if display_progress:
-            print_panel(f"🖼️  Processing Image: {image_source}", style="bold blue")
+            print_panel(f"🖼️  Processing Image: {request.image_source}", style="bold blue")
 
         try:
-            image = self._load_image_with_progress(image_source, display_progress=display_progress)
             if display_progress:
-                self._display_image_info(image, image_source)
-
-            base64_image = self._encode_image_with_progress(
-                image, display_progress=display_progress
-            )
-            prompt = custom_prompt or DEFAULT_OCR_PROMPT
-
-            extracted_text = self._extract_text_with_progress(
-                base64_image,
-                prompt,
-                max_tokens,
-                temperature,
-                display_progress=display_progress,
-                poster_id=poster_id,
-                run_id=run_id,
-                stage=stage,
-            )
-
-            if display_progress:
-                print_extraction_summary(extracted_text, image_source)
-
-            return extracted_text
-
+                image = self._load_image_with_progress(request.image_source, display_progress=True)
+                self._display_image_info(image, request.image_source)
+                base64_image = self._encode_image_with_progress(image, display_progress=True)
+                extracted_text = self._extract_text_with_progress(
+                    base64_image,
+                    request.prompt,
+                    request.max_tokens,
+                    request.temperature,
+                    display_progress=True,
+                    poster_id=request.poster_id,
+                    run_id=request.run_id,
+                    stage=request.stage,
+                )
+                print_extraction_summary(extracted_text, request.image_source)
+                return extracted_text
+            return self._ingest_core(request)
         except ImageIngestionError:
             raise
         except Exception as exc:
-            error_msg = f"Failed to process image '{image_source[:50]}...': {exc}"
+            error_msg = f"Failed to process image '{request.image_source[:50]}...': {exc}"
             print_error(str(exc))
             logger.exception(error_msg)
             raise ImageIngestionError(error_msg) from exc
 
+    def _ingest_core(self, request: ImageIngestionRequest) -> str:
+        image = self._load_image(request.image_source)
+        base64_image = self._encode_image(image)
+        return self._extract_text_with_multimodal(
+            base64_image=base64_image,
+            prompt=request.prompt,
+            max_tokens=request.max_tokens,
+            temperature=request.temperature,
+            poster_id=request.poster_id,
+            run_id=request.run_id,
+            stage=request.stage,
+        )
+
+    def _run_with_optional_progress(
+        self,
+        *,
+        display_progress: bool,
+        progress_message: str,
+        success_message: str,
+        action: Callable[[], _T],
+    ) -> _T:
+        if not display_progress:
+            return action()
+
+        with progress_context(progress_message) as (progress, task):
+            result = action()
+            if progress and task:
+                progress.update(task, description=success_message)
+            return result
+
     def _load_image_with_progress(
         self, image_source: str, *, display_progress: bool
     ) -> Image.Image:
-        if not display_progress:
-            return self._load_image(image_source)
-
-        with progress_context("📥 Loading image...") as (progress, task):
-            image = self._load_image(image_source)
-            if progress and task:
-                progress.update(task, description="✅ Image loaded successfully")
-            return image
+        return self._run_with_optional_progress(
+            display_progress=display_progress,
+            progress_message="📥 Loading image...",
+            success_message="✅ Image loaded successfully",
+            action=lambda: self._load_image(image_source),
+        )
 
     def _encode_image_with_progress(self, image: Image.Image, *, display_progress: bool) -> str:
-        if not display_progress:
-            return self._encode_image(image)
-
-        with progress_context("🔄 Processing image for API...") as (progress, task):
-            encoded = self._encode_image(image)
-            if progress and task:
-                progress.update(task, description="✅ Image encoded successfully")
-            return encoded
+        return self._run_with_optional_progress(
+            display_progress=display_progress,
+            progress_message="🔄 Processing image for API...",
+            success_message="✅ Image encoded successfully",
+            action=lambda: self._encode_image(image),
+        )
 
     def _extract_text_with_progress(
         self,
@@ -174,8 +222,11 @@ class ImageIngestor:
         run_id: str | None,
         stage: str | None,
     ) -> str:
-        if not display_progress:
-            return self._extract_text_with_multimodal(
+        return self._run_with_optional_progress(
+            display_progress=display_progress,
+            progress_message="🤖 Extracting text with AI model...",
+            success_message="✅ Text extraction complete",
+            action=lambda: self._extract_text_with_multimodal(
                 base64_image=base64_image,
                 prompt=prompt,
                 max_tokens=max_tokens,
@@ -183,21 +234,8 @@ class ImageIngestor:
                 poster_id=poster_id,
                 run_id=run_id,
                 stage=stage,
-            )
-
-        with progress_context("🤖 Extracting text with AI model...") as (progress, task):
-            extracted = self._extract_text_with_multimodal(
-                base64_image=base64_image,
-                prompt=prompt,
-                max_tokens=max_tokens,
-                temperature=temperature,
-                poster_id=poster_id,
-                run_id=run_id,
-                stage=stage,
-            )
-            if progress and task:
-                progress.update(task, description="✅ Text extraction complete")
-            return extracted
+            ),
+        )
 
     def _display_image_info(self, image: Image.Image, source: str) -> None:
         source_type = "URL" if self.image_loader.is_url(source) else "File"

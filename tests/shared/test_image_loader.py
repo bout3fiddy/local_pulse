@@ -84,3 +84,25 @@ def test_load_from_url_invalid_image(monkeypatch: pytest.MonkeyPatch) -> None:
 
     with pytest.raises(ImageLoadError, match="Failed to decode image"):
         loader.load("https://example.com/image.png")
+
+
+def test_load_bytes_success() -> None:
+    loader = ImageLoader()
+
+    image = loader.load_bytes(build_png_bytes())
+
+    assert image.size == (32, 32)
+
+
+def test_load_bytes_rejects_empty_payload() -> None:
+    loader = ImageLoader()
+
+    with pytest.raises(ImageLoadError, match="payload is empty"):
+        loader.load_bytes(b"")
+
+
+def test_load_bytes_rejects_invalid_payload() -> None:
+    loader = ImageLoader()
+
+    with pytest.raises(ImageLoadError, match="Unsupported image format"):
+        loader.load_bytes(b"not-an-image")

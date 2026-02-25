@@ -9,6 +9,7 @@ Purpose:
 import logging
 import os
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from apps.ingestion.core.gcs_storage import GCSStorageBackend
@@ -26,6 +27,14 @@ LOCAL_FALLBACK_TRUTHY = {"1", "true", "yes", "on"}
 
 class StorageBackendSelectionError(RuntimeError):
     """Raised when no configured storage backend is available."""
+
+
+@dataclass(frozen=True)
+class StorageBackendSpec:
+    name: str
+    factory: Callable[[], "StorageBackendProtocol"]
+    condition: Callable[[], bool]
+    priority: int
 
 
 class StorageBackendRegistry:
@@ -89,38 +98,69 @@ def _is_explicit_local_fallback_enabled() -> bool:
     return os.getenv(LOCAL_FALLBACK_ENV, "").strip().lower() in LOCAL_FALLBACK_TRUTHY
 
 
+def _create_local_backend() -> "StorageBackendProtocol":
+    return LocalStorageBackend(settings.poster_storage_dir)
+
+
+def _create_supabase_backend() -> "StorageBackendProtocol":
+    return SupabaseStorageBackend(settings.supabase_storage_bucket or "")
+
+
+def _create_gcs_backend() -> "StorageBackendProtocol":
+    return GCSStorageBackend(settings.gcs_bucket_name or "")
+
+
+def _is_local_mode_enabled() -> bool:
+    return settings.local_mode
+
+
+def _has_supabase_bucket() -> bool:
+    return bool(settings.supabase_storage_bucket)
+
+
+def _has_gcs_bucket() -> bool:
+    return bool(settings.gcs_bucket_name)
+
+
+def _default_backend_specs() -> tuple[StorageBackendSpec, ...]:
+    return (
+        StorageBackendSpec(
+            name="local_mode",
+            factory=_create_local_backend,
+            condition=_is_local_mode_enabled,
+            priority=0,
+        ),
+        StorageBackendSpec(
+            name="supabase",
+            factory=_create_supabase_backend,
+            condition=_has_supabase_bucket,
+            priority=1,
+        ),
+        StorageBackendSpec(
+            name="gcs",
+            factory=_create_gcs_backend,
+            condition=_has_gcs_bucket,
+            priority=2,
+        ),
+        StorageBackendSpec(
+            name="local_default",
+            factory=_create_local_backend,
+            condition=_is_explicit_local_fallback_enabled,
+            priority=3,
+        ),
+    )
+
+
 def _create_default_registry() -> StorageBackendRegistry:
-    """Create registry with default backends."""
+    """Create registry with default backends from declarative backend specs."""
     registry = StorageBackendRegistry()
-
-    registry.register(
-        "local_mode",
-        lambda: LocalStorageBackend(settings.poster_storage_dir),
-        lambda: settings.local_mode,
-        priority=0,
-    )
-
-    registry.register(
-        "supabase",
-        lambda: SupabaseStorageBackend(settings.supabase_storage_bucket or ""),
-        lambda: bool(settings.supabase_storage_bucket),
-        priority=1,
-    )
-
-    registry.register(
-        "gcs",
-        lambda: GCSStorageBackend(settings.gcs_bucket_name or ""),
-        lambda: bool(settings.gcs_bucket_name),
-        priority=2,
-    )
-
-    registry.register(
-        "local_default",
-        lambda: LocalStorageBackend(settings.poster_storage_dir),
-        _is_explicit_local_fallback_enabled,
-        priority=3,
-    )
-
+    for spec in _default_backend_specs():
+        registry.register(
+            spec.name,
+            spec.factory,
+            spec.condition,
+            priority=spec.priority,
+        )
     return registry
 
 

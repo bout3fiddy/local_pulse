@@ -396,7 +396,8 @@ class TestPreEnrichmentServiceDelegation:
         mock_vision_processor.analyze.assert_called_once()
         call_kwargs = mock_vision_processor.analyze.call_args.kwargs
         assert call_kwargs["image_path"] == "/path/to/image.jpg"
-        assert call_kwargs["max_tokens"] == mock_config.vision_max_tokens
+        context = call_kwargs["context"]
+        assert context.max_tokens == mock_config.vision_max_tokens
 
     @pytest.mark.asyncio
     async def test_calls_content_moderator_check(

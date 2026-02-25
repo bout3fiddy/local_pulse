@@ -19,7 +19,6 @@ Design Decisions:
 """
 
 import logging
-import re
 import time
 from dataclasses import dataclass
 from html import unescape
@@ -30,10 +29,7 @@ import asyncpg
 from apps.integrations.openrouter.client import OpenRouterClient
 from apps.pipeline.compiler.search_blob_extractor import extract_search_blob
 from apps.pipeline.enrichment.compiler.spotify_dedupe import (
-    collect_spotify_variants,
-    dedupe_url_lines,
-    insert_headliner_url,
-    strip_non_headliner_spotify,
+    SpotifyEmbedManager,
 )
 from apps.pipeline.enrichment.config import COMPILER_TEMPERATURE, WorkerConfig
 from apps.pipeline.enrichment.repositories.compiler_repository import CompilerRepository
@@ -44,9 +40,6 @@ logger = logging.getLogger(__name__)
 
 # Default prompt path
 PROMPT_PATH = Path(__file__).parent / "prompts" / "compiler_agent_prompt.md"
-HEADLINER_SECTION_PATTERN = re.compile(r"=== HEADLINER ===(.*?)(?=\n===|\Z)", re.DOTALL)
-SPOTIFY_URL_PATTERN = re.compile(r"Spotify URL:\s*(\S+)", re.IGNORECASE)
-ENTITY_SEPARATOR = "## Entity:"
 
 
 class PromptLoader:
@@ -195,6 +188,7 @@ class PulseScriptCompiler:
         llm_client: OpenRouterClient | None = None,
         prompt_loader: PromptLoader | None = None,
         output_cleaner: OutputCleaner | None = None,
+        spotify_embed_manager: SpotifyEmbedManager | None = None,
     ) -> None:
         """
         Initialize Pulse Script compiler.
@@ -211,6 +205,8 @@ class PulseScriptCompiler:
         @type prompt_loader: PromptLoader | None
         @param output_cleaner: Optional output cleaner (injected for testing)
         @type output_cleaner: OutputCleaner | None
+        @param spotify_embed_manager: Optional Spotify embed manager (injected for testing)
+        @type spotify_embed_manager: SpotifyEmbedManager | None
         """
         self.db_pool = db_pool
         self.config = config
@@ -223,6 +219,7 @@ class PulseScriptCompiler:
         )
         self._prompt_loader = prompt_loader or PromptLoader()
         self._output_cleaner = output_cleaner or OutputCleaner()
+        self._spotify_embed_manager = spotify_embed_manager or SpotifyEmbedManager()
 
         # Load compiler prompt
         self.system_prompt = self._prompt_loader.load()
@@ -233,45 +230,17 @@ class PulseScriptCompiler:
 
     def _extract_headliner_spotify_url(self, context_doc: str) -> str | None:
         """Extract headliner Spotify URL from context document."""
-        if not context_doc:
-            return None
-        match = HEADLINER_SECTION_PATTERN.search(context_doc)
-        if not match:
-            return None
-        section = match.group(1)
-        url_match = SPOTIFY_URL_PATTERN.search(section or "")
-        if not url_match:
-            return None
-        return url_match.group(1).strip()
+        return self._spotify_embed_manager.extract_headliner_spotify_url(context_doc)
 
     def _dedupe_headliner_spotify(self, pulse_script: str, headliner_url: str | None) -> str:
         """Remove duplicate headliner Spotify URLs, preserving main event usage."""
-        if not pulse_script or not headliner_url:
-            return pulse_script
-
-        variants = collect_spotify_variants(headliner_url)
-        occurrence_count = sum(pulse_script.count(url) for url in variants)
-        if occurrence_count > 1:
-            increment_metric("duplicate_spotify_embed", occurrence_count - 1)
-
-        if ENTITY_SEPARATOR not in pulse_script:
-            main_content = insert_headliner_url(pulse_script, headliner_url)
-            main_content = strip_non_headliner_spotify(main_content, variants)
-            return dedupe_url_lines(main_content, variants, keep_first=True)
-
-        main_content, entity_block = pulse_script.split(ENTITY_SEPARATOR, 1)
-        if not any(url in main_content for url in variants):
-            main_content = insert_headliner_url(main_content, headliner_url)
-
-        main_content = strip_non_headliner_spotify(main_content, variants)
-        main_deduped = dedupe_url_lines(main_content, variants, keep_first=True)
-        entity_deduped = dedupe_url_lines(
-            f"{ENTITY_SEPARATOR}{entity_block}",
-            variants,
-            keep_first=False,
+        dedupe_result = self._spotify_embed_manager.dedupe_headliner_spotify(
+            pulse_script=pulse_script,
+            headliner_url=headliner_url,
         )
-
-        return main_deduped + entity_deduped
+        if dedupe_result.duplicate_count > 0:
+            increment_metric("duplicate_spotify_embed", dedupe_result.duplicate_count)
+        return dedupe_result.pulse_script
 
     async def _maybe_use_cached_compilation(
         self,

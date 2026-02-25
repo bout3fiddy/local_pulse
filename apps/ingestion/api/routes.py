@@ -99,6 +99,48 @@ class UploadMetadataInput:
     venue_city: Any
 
 
+@dataclass(frozen=True)
+class UploadMediaInput:
+    primary_file: UploadFile
+    primary_media_type: str | None
+    primary_sort_order: int | None
+    additional_files: list[UploadFile] | None
+    media_types: str | None
+    media_order: str | None
+
+
+@dataclass(frozen=True)
+class PreparedUploadInput:
+    primary_media: ValidatedMedia
+    additional_media: list[ValidatedMedia]
+    processing_metadata: dict[str, Any]
+    is_draft_upload: bool
+
+
+@dataclass(frozen=True)
+class MediaProcessingOutcome:
+    result: Any
+    processing_time: float
+    poster_media_items: list[PosterMediaInsert]
+
+
+@dataclass(frozen=True)
+class UploadFinalization:
+    response: UploadResponse
+    enrichment: EnrichmentResult
+
+
+@dataclass(frozen=True)
+class PosterMediaCandidate:
+    poster_id: str
+    media_type: str
+    storage_path: str
+    preview_path: str | None
+    sort_order: int
+    is_primary: bool
+    video_metadata: dict[str, Any] | None = None
+
+
 class UploadMetadataParser:
     """Typed parser for upload metadata form fields."""
 
@@ -450,6 +492,419 @@ def _build_processing_metadata(
     }
 
 
+def _build_additional_media_payload(
+    media_input: UploadMediaInput,
+) -> list[tuple[UploadFile, str, int]]:
+    additional_files = media_input.additional_files or []
+    media_types_list = _parse_json_list(media_input.media_types, field_name="media_types")
+    media_order_list = _parse_json_list(media_input.media_order, field_name="media_order")
+
+    if media_types_list and len(media_types_list) != len(additional_files):
+        raise HTTPException(status_code=400, detail="media_types length mismatch")
+    if media_order_list and len(media_order_list) != len(additional_files):
+        raise HTTPException(status_code=400, detail="media_order length mismatch")
+
+    additional_payload: list[tuple[UploadFile, str, int]] = []
+    for index, media_file in enumerate(additional_files):
+        inferred_type = _infer_media_type(media_file)
+        media_type = _normalize_media_type(
+            media_types_list[index] if media_types_list else None,
+            fallback=inferred_type,
+        )
+        sort_value = index + 1
+        if media_order_list:
+            try:
+                sort_value = int(media_order_list[index])
+            except (TypeError, ValueError) as exc:
+                raise HTTPException(status_code=400, detail="Invalid media_order value") from exc
+        if sort_value < 0:
+            raise HTTPException(status_code=400, detail="media_order values must be >= 0")
+        additional_payload.append((media_file, media_type, sort_value))
+    return additional_payload
+
+
+async def _prepare_upload_inputs(
+    *,
+    media_input: UploadMediaInput,
+    metadata_input: UploadMetadataInput,
+    draft_id: str | None,
+    user_email: str,
+) -> PreparedUploadInput:
+    primary_media_type = _normalize_media_type(
+        media_input.primary_media_type,
+        fallback=_infer_media_type(media_input.primary_file),
+    )
+    primary_sort = (
+        media_input.primary_sort_order if media_input.primary_sort_order is not None else 0
+    )
+    if primary_sort < 0:
+        raise HTTPException(status_code=400, detail="primary_sort_order must be >= 0")
+
+    additional_payload = _build_additional_media_payload(media_input)
+
+    total_files = 1 + len(additional_payload)
+    if total_files > settings.max_poster_media_files:
+        raise HTTPException(status_code=400, detail="Too many media files uploaded")
+
+    video_count = (1 if primary_media_type == "video" else 0) + sum(
+        1 for _, media_type, _ in additional_payload if media_type == "video"
+    )
+    if video_count > settings.max_poster_video_files:
+        raise HTTPException(status_code=400, detail="Too many video files uploaded")
+
+    primary_suffix, primary_content = await _validate_media_upload(
+        media_input.primary_file,
+        media_type=primary_media_type,
+    )
+    primary_media = ValidatedMedia(
+        media_type=primary_media_type,
+        suffix=primary_suffix,
+        content=primary_content,
+        sort_order=primary_sort,
+        is_primary=True,
+    )
+
+    validated_additional: list[ValidatedMedia] = []
+    for media_file, media_type, sort_order in additional_payload:
+        suffix, content = await _validate_media_upload(
+            media_file,
+            media_type=media_type,
+        )
+        validated_additional.append(
+            ValidatedMedia(
+                media_type=media_type,
+                suffix=suffix,
+                content=content,
+                sort_order=sort_order,
+                is_primary=False,
+            )
+        )
+
+    if draft_id:
+        await _mark_draft_status(
+            draft_id,
+            status=DRAFT_STATUS_PROCESSING,
+            error_message=None,
+            metadata=None,
+        )
+    is_draft_upload = draft_id is not None
+
+    try:
+        metadata = _parse_upload_metadata(
+            metadata_input.user_provided_urls,
+            metadata_input.location_hint,
+            metadata_input.venue_place_id,
+            metadata_input.extra_context,
+            metadata_input.ticketing_url,
+            metadata_input.event_title,
+            metadata_input.event_datetime,
+            metadata_input.venue_name,
+            metadata_input.venue_city,
+        )
+    except HTTPException as e:
+        logger.error(f"Metadata validation failed: {e.detail}")
+        raise
+
+    processing_metadata = _build_processing_metadata(metadata, user_email=user_email)
+
+    return PreparedUploadInput(
+        primary_media=primary_media,
+        additional_media=validated_additional,
+        processing_metadata=processing_metadata,
+        is_draft_upload=is_draft_upload,
+    )
+
+
+def _video_dimension(video_metadata: dict[str, Any] | None, key: str) -> Any:
+    if not isinstance(video_metadata, dict):
+        return None
+    return video_metadata.get(key)
+
+
+def _build_poster_media_insert(candidate: PosterMediaCandidate) -> PosterMediaInsert:
+    video_metadata = candidate.video_metadata if candidate.media_type == "video" else None
+    return PosterMediaInsert(
+        poster_id=candidate.poster_id,
+        media_type=candidate.media_type,
+        storage_path=candidate.storage_path,
+        preview_path=candidate.preview_path,
+        sort_order=candidate.sort_order,
+        is_primary=candidate.is_primary,
+        width=_video_dimension(video_metadata, "width"),
+        height=_video_dimension(video_metadata, "height"),
+        duration_seconds=_video_dimension(video_metadata, "duration_seconds"),
+    )
+
+
+async def _process_primary_media(
+    *,
+    processor: CombinedProcessor,
+    primary_media: ValidatedMedia,
+    processing_metadata: dict[str, Any],
+    published: bool,
+    storage_backend: Any,
+) -> MediaProcessingOutcome:
+    poster_media_items: list[PosterMediaInsert] = []
+    video_metadata: dict[str, Any] | None = None
+
+    if primary_media.media_type == "video":
+        logger.info(
+            "Processing primary video upload (size=%s bytes)",
+            len(primary_media.content),
+        )
+        async with (
+            _temp_file_context(primary_media.suffix, primary_media.content) as temp_video_path,
+            _temp_dir_context() as temp_dir,
+        ):
+            transcoded_path = await transcode_video(temp_video_path, temp_dir)
+            poster_frame_path = await extract_poster_frame(transcoded_path, temp_dir)
+            video_metadata = await probe_video_metadata(transcoded_path)
+
+            async with aiofiles.open(poster_frame_path, "rb") as poster_file:
+                poster_bytes = await poster_file.read()
+
+            start_time = time.time()
+            result = await processor.process_image(
+                poster_frame_path,
+                metadata=processing_metadata,
+                image_bytes=poster_bytes,
+                published=published,
+            )
+            processing_time = time.time() - start_time
+
+            if result.accepted and result.poster_id and not result.is_duplicate:
+                video_url = await asyncio.to_thread(
+                    storage_backend.store_file,
+                    transcoded_path,
+                    _build_media_storage_key(result.poster_id, ".mp4"),
+                )
+                poster_media_items.append(
+                    _build_poster_media_insert(
+                        PosterMediaCandidate(
+                            poster_id=result.poster_id,
+                            media_type="video",
+                            storage_path=video_url,
+                            preview_path=result.poster_url,
+                            sort_order=primary_media.sort_order,
+                            is_primary=True,
+                            video_metadata=video_metadata,
+                        )
+                    )
+                )
+    else:
+        logger.info(
+            "Processing primary image upload (size=%s bytes)",
+            len(primary_media.content),
+        )
+        async with _temp_file_context(
+            primary_media.suffix, primary_media.content
+        ) as temp_file_path:
+            start_time = time.time()
+            result = await processor.process_image(
+                temp_file_path,
+                metadata=processing_metadata,
+                image_bytes=primary_media.content,
+                published=published,
+            )
+            processing_time = time.time() - start_time
+
+            if result.accepted and result.poster_id and not result.is_duplicate:
+                poster_media_items.append(
+                    _build_poster_media_insert(
+                        PosterMediaCandidate(
+                            poster_id=result.poster_id,
+                            media_type="image",
+                            storage_path=result.poster_url,
+                            preview_path=None,
+                            sort_order=primary_media.sort_order,
+                            is_primary=True,
+                        )
+                    )
+                )
+
+    return MediaProcessingOutcome(
+        result=result,
+        processing_time=processing_time,
+        poster_media_items=poster_media_items,
+    )
+
+
+async def _process_additional_media(
+    *,
+    result: Any,
+    additional_media: list[ValidatedMedia],
+    storage_backend: Any,
+) -> list[PosterMediaInsert]:
+    if not (result.accepted and result.poster_id and not result.is_duplicate and additional_media):
+        return []
+
+    poster_media_items: list[PosterMediaInsert] = []
+    for media in additional_media:
+        if media.media_type == "image":
+            stored_path = await _store_media_content(
+                media.content,
+                suffix=media.suffix,
+                poster_id=result.poster_id,
+                storage_backend=storage_backend,
+            )
+            poster_media_items.append(
+                _build_poster_media_insert(
+                    PosterMediaCandidate(
+                        poster_id=result.poster_id,
+                        media_type="image",
+                        storage_path=stored_path,
+                        preview_path=None,
+                        sort_order=media.sort_order,
+                        is_primary=False,
+                    )
+                )
+            )
+            continue
+
+        async with (
+            _temp_file_context(media.suffix, media.content) as temp_video_path,
+            _temp_dir_context() as temp_dir,
+        ):
+            transcoded_path = await transcode_video(temp_video_path, temp_dir)
+            poster_frame_path = await extract_poster_frame(transcoded_path, temp_dir)
+            metadata_payload = await probe_video_metadata(transcoded_path)
+            video_url = await asyncio.to_thread(
+                storage_backend.store_file,
+                transcoded_path,
+                _build_media_storage_key(result.poster_id, ".mp4"),
+            )
+            preview_url = await asyncio.to_thread(
+                storage_backend.store_file,
+                poster_frame_path,
+                _build_media_storage_key(result.poster_id, ".jpg"),
+            )
+            poster_media_items.append(
+                _build_poster_media_insert(
+                    PosterMediaCandidate(
+                        poster_id=result.poster_id,
+                        media_type="video",
+                        storage_path=video_url,
+                        preview_path=preview_url,
+                        sort_order=media.sort_order,
+                        is_primary=False,
+                        video_metadata=metadata_payload,
+                    )
+                )
+            )
+    return poster_media_items
+
+
+async def _process_upload_media(
+    *,
+    processor: CombinedProcessor,
+    prepared_input: PreparedUploadInput,
+) -> MediaProcessingOutcome:
+    storage_backend = processor.storage_backend
+    primary_outcome = await _process_primary_media(
+        processor=processor,
+        primary_media=prepared_input.primary_media,
+        processing_metadata=prepared_input.processing_metadata,
+        published=not prepared_input.is_draft_upload,
+        storage_backend=storage_backend,
+    )
+    additional_items = await _process_additional_media(
+        result=primary_outcome.result,
+        additional_media=prepared_input.additional_media,
+        storage_backend=storage_backend,
+    )
+    return MediaProcessingOutcome(
+        result=primary_outcome.result,
+        processing_time=primary_outcome.processing_time,
+        poster_media_items=[*primary_outcome.poster_media_items, *additional_items],
+    )
+
+
+async def _persist_poster_media_items(
+    *,
+    db_pool: Pool,
+    poster_media_items: list[PosterMediaInsert],
+) -> None:
+    if not poster_media_items:
+        return
+    poster_media_repo = PosterMediaRepository(db_pool)
+    await poster_media_repo.insert_media(poster_media_items)
+
+
+async def _finalize_upload_response(
+    *,
+    result: Any,
+    processing_time: float,
+    draft_id: str | None,  # kept for callsite compatibility during staged refactor
+    db_pool: Pool,  # kept for callsite compatibility during staged refactor
+) -> UploadFinalization:
+    del draft_id
+    del db_pool
+    enrichment = EnrichmentResult(event_title=result.event_title, venue_name=result.venue_name)
+    if result.accepted and result.poster_id:
+        enrichment = await _poll_enrichment_if_local_mode(
+            result.poster_id,
+            result.event_title,
+            result.venue_name,
+        )
+
+    response = _build_upload_response(
+        result,
+        processing_time,
+        enrichment.event_title,
+        enrichment.venue_name,
+    )
+    return UploadFinalization(response=response, enrichment=enrichment)
+
+
+async def _complete_draft_status(
+    *,
+    draft_id: str | None,
+    db_pool: Pool,
+    result: Any | None = None,
+    processing_time: float | None = None,
+    response: UploadResponse | None = None,
+    enrichment: EnrichmentResult | None = None,
+    error_message: str | None = None,
+) -> None:
+    if not draft_id:
+        return
+
+    if error_message is not None:
+        await _mark_draft_status(
+            draft_id,
+            status=DRAFT_STATUS_FAILED,
+            error_message=error_message,
+            metadata=None,
+        )
+        return
+
+    if result is None or processing_time is None or response is None or enrichment is None:
+        raise ValueError(
+            "complete draft status requires result, processing_time, response, enrichment"
+        )
+
+    draft_status = DRAFT_STATUS_FAILED
+    if result.accepted:
+        draft_status = DRAFT_STATUS_PROCESSING
+        if result.poster_id and await _is_poster_ready(db_pool, result.poster_id):
+            draft_status = DRAFT_STATUS_READY
+
+    await _mark_draft_status(
+        draft_id,
+        status=draft_status,
+        error_message=None if result.accepted else response.message,
+        metadata={
+            "poster_id": result.poster_id,
+            "poster_url": result.poster_url,
+            "event_title": enrichment.event_title,
+            "venue_name": enrichment.venue_name,
+            "existing_event_url": result.existing_event_url,
+            "duplicate_similarity": result.duplicate_similarity,
+            "processing_time": processing_time,
+        },
+    )
+
+
 @router.post("/upload", response_model=UploadResponse)
 async def upload_poster(
     file: UploadFile = File(...),  # noqa: B008
@@ -495,315 +950,90 @@ async def upload_poster(
     """
     logger.info(f"Received upload from {user_email}: {file.filename}")
 
-    primary_media_type = _normalize_media_type(
-        primary_media_type,
-        fallback=_infer_media_type(file),
+    media_input = UploadMediaInput(
+        primary_file=file,
+        primary_media_type=primary_media_type,
+        primary_sort_order=primary_sort_order,
+        additional_files=media_files,
+        media_types=media_types,
+        media_order=media_order,
     )
-    primary_sort = primary_sort_order if primary_sort_order is not None else 0
-    if primary_sort < 0:
-        raise HTTPException(status_code=400, detail="primary_sort_order must be >= 0")
-
-    additional_files = media_files or []
-    media_types_list = _parse_json_list(media_types, field_name="media_types")
-    media_order_list = _parse_json_list(media_order, field_name="media_order")
-
-    if media_types_list and len(media_types_list) != len(additional_files):
-        raise HTTPException(status_code=400, detail="media_types length mismatch")
-    if media_order_list and len(media_order_list) != len(additional_files):
-        raise HTTPException(status_code=400, detail="media_order length mismatch")
-
-    additional_payload: list[tuple[UploadFile, str, int]] = []
-    for index, media_file in enumerate(additional_files):
-        inferred_type = _infer_media_type(media_file)
-        media_type = _normalize_media_type(
-            media_types_list[index] if media_types_list else None,
-            fallback=inferred_type,
-        )
-        sort_value = index + 1
-        if media_order_list:
-            try:
-                sort_value = int(media_order_list[index])
-            except (TypeError, ValueError) as exc:
-                raise HTTPException(status_code=400, detail="Invalid media_order value") from exc
-        if sort_value < 0:
-            raise HTTPException(status_code=400, detail="media_order values must be >= 0")
-        additional_payload.append((media_file, media_type, sort_value))
-
-    total_files = 1 + len(additional_payload)
-    if total_files > settings.max_poster_media_files:
-        raise HTTPException(status_code=400, detail="Too many media files uploaded")
-
-    video_count = (1 if primary_media_type == "video" else 0) + sum(
-        1 for _, media_type, _ in additional_payload if media_type == "video"
+    metadata_input = UploadMetadataInput(
+        user_provided_urls=user_provided_urls,
+        location_hint=location_hint,
+        venue_place_id=venue_place_id,
+        extra_context=extra_context,
+        ticketing_url=ticketing_url,
+        event_title=event_title,
+        event_datetime=event_datetime,
+        venue_name=venue_name,
+        venue_city=venue_city,
     )
-    if video_count > settings.max_poster_video_files:
-        raise HTTPException(status_code=400, detail="Too many video files uploaded")
 
-    primary_suffix, primary_content = await _validate_media_upload(
-        file,
-        media_type=primary_media_type,
+    prepared_input = await _prepare_upload_inputs(
+        media_input=media_input,
+        metadata_input=metadata_input,
+        draft_id=draft_id,
+        user_email=user_email,
     )
-    validated_additional: list[ValidatedMedia] = []
-    for media_file, media_type, sort_order in additional_payload:
-        suffix, content = await _validate_media_upload(
-            media_file,
-            media_type=media_type,
-        )
-        validated_additional.append(
-            ValidatedMedia(
-                media_type=media_type,
-                suffix=suffix,
-                content=content,
-                sort_order=sort_order,
-                is_primary=False,
-            )
-        )
-
-    if draft_id:
-        await _mark_draft_status(
-            draft_id,
-            status=DRAFT_STATUS_PROCESSING,
-            error_message=None,
-            metadata=None,
-        )
-    # Draft uploads should not be publicly visible until user publishes
-    is_draft_upload = draft_id is not None
-
-    # Parse and validate metadata
-    try:
-        metadata = _parse_upload_metadata(
-            user_provided_urls,
-            location_hint,
-            venue_place_id,
-            extra_context,
-            ticketing_url,
-            event_title,
-            event_datetime,
-            venue_name,
-            venue_city,
-        )
-    except HTTPException as e:
-        logger.error(f"Metadata validation failed: {e.detail}")
-        raise
-
-    processing_metadata = _build_processing_metadata(metadata, user_email=user_email)
 
     try:
-        poster_media_repo = PosterMediaRepository(db_pool)
-        storage_backend = processor.storage_backend
-
-        poster_media_items: list[PosterMediaInsert] = []
-        video_metadata: dict[str, Any] | None = None
-        video_url: str | None = None
-
-        if primary_media_type == "video":
-            logger.info(
-                "Processing primary video upload (size=%s bytes)",
-                len(primary_content),
-            )
-            async with (
-                _temp_file_context(primary_suffix, primary_content) as temp_video_path,
-                _temp_dir_context() as temp_dir,
-            ):
-                transcoded_path = await transcode_video(temp_video_path, temp_dir)
-                poster_frame_path = await extract_poster_frame(transcoded_path, temp_dir)
-                video_metadata = await probe_video_metadata(transcoded_path)
-
-                async with aiofiles.open(poster_frame_path, "rb") as poster_file:
-                    poster_bytes = await poster_file.read()
-
-                start_time = time.time()
-                result = await processor.process_image(
-                    poster_frame_path,
-                    metadata=processing_metadata,
-                    image_bytes=poster_bytes,
-                    published=not is_draft_upload,
-                )
-                processing_time = time.time() - start_time
-
-                if result.accepted and result.poster_id and not result.is_duplicate:
-                    video_url = await asyncio.to_thread(
-                        storage_backend.store_file,
-                        transcoded_path,
-                        _build_media_storage_key(result.poster_id, ".mp4"),
-                    )
-                    poster_media_items.append(
-                        PosterMediaInsert(
-                            poster_id=result.poster_id,
-                            media_type="video",
-                            storage_path=video_url,
-                            preview_path=result.poster_url,
-                            sort_order=primary_sort,
-                            is_primary=True,
-                            width=video_metadata.get("width")
-                            if isinstance(video_metadata, dict)
-                            else None,
-                            height=video_metadata.get("height")
-                            if isinstance(video_metadata, dict)
-                            else None,
-                            duration_seconds=video_metadata.get("duration_seconds")
-                            if isinstance(video_metadata, dict)
-                            else None,
-                        )
-                    )
-        else:
-            logger.info(
-                "Processing primary image upload (size=%s bytes)",
-                len(primary_content),
-            )
-            async with _temp_file_context(primary_suffix, primary_content) as temp_file_path:
-                start_time = time.time()
-                result = await processor.process_image(
-                    temp_file_path,
-                    metadata=processing_metadata,
-                    image_bytes=primary_content,
-                    published=not is_draft_upload,
-                )
-                processing_time = time.time() - start_time
-
-                if result.accepted and result.poster_id and not result.is_duplicate:
-                    poster_media_items.append(
-                        PosterMediaInsert(
-                            poster_id=result.poster_id,
-                            media_type="image",
-                            storage_path=result.poster_url,
-                            preview_path=None,
-                            sort_order=primary_sort,
-                            is_primary=True,
-                            width=None,
-                            height=None,
-                            duration_seconds=None,
-                        )
-                    )
-
-        if (
-            result.accepted
-            and result.poster_id
-            and not result.is_duplicate
-            and validated_additional
-        ):
-            for media in validated_additional:
-                if media.media_type == "image":
-                    stored_path = await _store_media_content(
-                        media.content,
-                        suffix=media.suffix,
-                        poster_id=result.poster_id,
-                        storage_backend=storage_backend,
-                    )
-                    poster_media_items.append(
-                        PosterMediaInsert(
-                            poster_id=result.poster_id,
-                            media_type="image",
-                            storage_path=stored_path,
-                            preview_path=None,
-                            sort_order=media.sort_order,
-                            is_primary=False,
-                            width=None,
-                            height=None,
-                            duration_seconds=None,
-                        )
-                    )
-                else:
-                    async with (
-                        _temp_file_context(media.suffix, media.content) as temp_video_path,
-                        _temp_dir_context() as temp_dir,
-                    ):
-                        transcoded_path = await transcode_video(temp_video_path, temp_dir)
-                        poster_frame_path = await extract_poster_frame(transcoded_path, temp_dir)
-                        metadata_payload = await probe_video_metadata(transcoded_path)
-                        video_url = await asyncio.to_thread(
-                            storage_backend.store_file,
-                            transcoded_path,
-                            _build_media_storage_key(result.poster_id, ".mp4"),
-                        )
-                        preview_url = await asyncio.to_thread(
-                            storage_backend.store_file,
-                            poster_frame_path,
-                            _build_media_storage_key(result.poster_id, ".jpg"),
-                        )
-                        poster_media_items.append(
-                            PosterMediaInsert(
-                                poster_id=result.poster_id,
-                                media_type="video",
-                                storage_path=video_url,
-                                preview_path=preview_url,
-                                sort_order=media.sort_order,
-                                is_primary=False,
-                                width=metadata_payload.get("width")
-                                if isinstance(metadata_payload, dict)
-                                else None,
-                                height=metadata_payload.get("height")
-                                if isinstance(metadata_payload, dict)
-                                else None,
-                                duration_seconds=metadata_payload.get("duration_seconds")
-                                if isinstance(metadata_payload, dict)
-                                else None,
-                            )
-                        )
-
-        if poster_media_items:
-            await poster_media_repo.insert_media(poster_media_items)
-
-        # Poll enrichment if in LOCAL_MODE
-        enrichment = EnrichmentResult(event_title=result.event_title, venue_name=result.venue_name)
-        if result.accepted and result.poster_id:
-            enrichment = await _poll_enrichment_if_local_mode(
-                result.poster_id, result.event_title, result.venue_name
-            )
-
-        # Build and return response
-        response = _build_upload_response(
-            result, processing_time, enrichment.event_title, enrichment.venue_name
+        media_outcome = await _process_upload_media(
+            processor=processor,
+            prepared_input=prepared_input,
         )
 
-        if draft_id:
-            draft_status = DRAFT_STATUS_FAILED
-            if result.accepted:
-                draft_status = DRAFT_STATUS_PROCESSING
-                if result.poster_id and await _is_poster_ready(db_pool, result.poster_id):
-                    draft_status = DRAFT_STATUS_READY
+        await _persist_poster_media_items(
+            db_pool=db_pool,
+            poster_media_items=media_outcome.poster_media_items,
+        )
 
-            await _mark_draft_status(
-                draft_id,
-                status=draft_status,
-                error_message=None if result.accepted else response.message,
-                metadata={
-                    "poster_id": result.poster_id,
-                    "poster_url": result.poster_url,
-                    "event_title": enrichment.event_title,
-                    "venue_name": enrichment.venue_name,
-                    "existing_event_url": result.existing_event_url,
-                    "duplicate_similarity": result.duplicate_similarity,
-                    "processing_time": processing_time,
-                },
-            )
+        finalization = await _finalize_upload_response(
+            result=media_outcome.result,
+            processing_time=media_outcome.processing_time,
+            draft_id=draft_id,
+            db_pool=db_pool,
+        )
+        await _complete_draft_status(
+            draft_id=draft_id,
+            db_pool=db_pool,
+            result=media_outcome.result,
+            processing_time=media_outcome.processing_time,
+            response=finalization.response,
+            enrichment=finalization.enrichment,
+        )
 
         logger.info(
             f"Upload by {user_email} complete: "
-            f"accepted={result.accepted}, "
-            f"duplicate={result.is_duplicate}, "
-            f"time={processing_time:.2f}s"
+            f"accepted={media_outcome.result.accepted}, "
+            f"duplicate={media_outcome.result.is_duplicate}, "
+            f"time={media_outcome.processing_time:.2f}s"
         )
 
-        return response
+        return finalization.response
 
     except HTTPException as he:
-        if draft_id:
-            await _mark_draft_status(
-                draft_id, status="failed", error_message=he.detail, metadata=None
-            )
+        await _complete_draft_status(
+            draft_id=draft_id,
+            db_pool=db_pool,
+            error_message=str(he.detail),
+        )
         logger.error(f"HTTP {he.status_code} error: {he.detail}")
         raise
     except VideoProcessingError as exc:
-        if draft_id:
-            await _mark_draft_status(
-                draft_id, status="failed", error_message="Video processing failed", metadata=None
-            )
+        await _complete_draft_status(
+            draft_id=draft_id,
+            db_pool=db_pool,
+            error_message="Video processing failed",
+        )
         logger.error("Video processing failed: %s", exc)
         raise HTTPException(status_code=500, detail="Video processing failed") from exc
     except Exception as e:
-        if draft_id:
-            await _mark_draft_status(draft_id, status="failed", error_message=str(e), metadata=None)
+        await _complete_draft_status(
+            draft_id=draft_id,
+            db_pool=db_pool,
+            error_message=str(e),
+        )
         logger.error(f"Stage 1 pipeline failed: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Pipeline failed: {str(e)}") from e
 

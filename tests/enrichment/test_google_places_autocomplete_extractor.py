@@ -9,6 +9,7 @@ import pytest
 
 from apps.integrations.google_places.autocomplete import (
     APIRequestError,
+    AutocompleteResponsePayload,
     GooglePlacesAutocompleteExtractor,
 )
 from apps.shared.constants import GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS
@@ -96,33 +97,35 @@ def test_build_headers_and_payload() -> None:
 def test_parse_predictions_handles_structured_and_text_fallback() -> None:
     extractor = GooglePlacesAutocompleteExtractor(api_key=API_KEY, api_url=API_URL)
 
-    data = {
-        "suggestions": [
-            {"placePrediction": {"placeId": PLACE_ID, "structuredFormat": {}}},
-            {
-                "placePrediction": {
-                    "placeId": PLACE_ID,
-                    "structuredFormat": {
-                        "mainText": {"text": MAIN_TEXT},
-                        "secondaryText": {"text": SECONDARY_TEXT},
-                    },
-                }
-            },
-            {
-                "placePrediction": {
-                    "placeId": PLACE_ID,
-                    "text": {"text": TEXT_FALLBACK},
-                }
-            },
-            "invalid",
-        ]
-    }
+    payload = AutocompleteResponsePayload.model_validate(
+        {
+            "suggestions": [
+                {"placePrediction": {"placeId": PLACE_ID, "structuredFormat": {}}},
+                {
+                    "placePrediction": {
+                        "placeId": PLACE_ID,
+                        "structuredFormat": {
+                            "mainText": {"text": MAIN_TEXT},
+                            "secondaryText": {"text": SECONDARY_TEXT},
+                        },
+                    }
+                },
+                {
+                    "placePrediction": {
+                        "placeId": PLACE_ID,
+                        "text": {"text": TEXT_FALLBACK},
+                    }
+                },
+            ]
+        }
+    )
 
-    results = extractor._parse_predictions(data)
+    results = extractor._parse_predictions(payload)
 
-    assert results[0]["id"] == PLACE_ID
-    assert results[1]["formattedAddress"] == SECONDARY_TEXT
-    assert results[2]["displayName"]["text"] == TEXT_FALLBACK
+    assert results[0]["place_id"] == PLACE_ID
+    assert results[0]["provider"] == "google_places"
+    assert results[1]["address"] == SECONDARY_TEXT
+    assert results[2]["name"] == TEXT_FALLBACK
 
 
 @pytest.mark.asyncio
@@ -161,7 +164,7 @@ async def test_autocomplete_success_limits_results(monkeypatch: pytest.MonkeyPat
     results = await extractor.autocomplete(query=QUERY, max_results=MAX_RESULTS)
 
     assert len(results) == MAX_RESULTS
-    assert results[0]["formattedAddress"] == SECONDARY_TEXT
+    assert results[0]["address"] == SECONDARY_TEXT
 
 
 @pytest.mark.asyncio

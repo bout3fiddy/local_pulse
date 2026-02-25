@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -40,72 +40,65 @@ class ContextSection:
     builder: Callable[[ContextDocumentInputs], str]
 
 
+@dataclass(frozen=True)
+class SummaryFieldDescriptor:
+    label: str
+    keys: tuple[str, ...]
+    value_kind: str  # "text" or "list"
+
+
+EVENT_SUMMARY_VISION_DESCRIPTORS: tuple[SummaryFieldDescriptor, ...] = (
+    SummaryFieldDescriptor("Theme", ("overall_theme",), "text"),
+    SummaryFieldDescriptor("Event Type", ("event_type",), "text"),
+    SummaryFieldDescriptor("Atmosphere", ("atmosphere_tags",), "list"),
+    SummaryFieldDescriptor("Visual Style", ("visual_style",), "text"),
+    SummaryFieldDescriptor("Genre", ("genre_hints",), "list"),
+    SummaryFieldDescriptor("Movement", ("movement_tags",), "list"),
+    SummaryFieldDescriptor("Art Style", ("art_style_tags",), "list"),
+    SummaryFieldDescriptor("Audience", ("audience_tags",), "list"),
+    SummaryFieldDescriptor("Target Audience", ("target_audience",), "text"),
+)
+
+EVENT_SUMMARY_EVENT_PRIMARY_DESCRIPTORS: tuple[SummaryFieldDescriptor, ...] = (
+    SummaryFieldDescriptor("Title", ("title",), "text"),
+)
+
+EVENT_SUMMARY_EVENT_SECONDARY_DESCRIPTORS: tuple[SummaryFieldDescriptor, ...] = (
+    SummaryFieldDescriptor("Date/Time", ("event_datetime", "datetime"), "text"),
+    SummaryFieldDescriptor("Schedule", ("schedule",), "list"),
+    SummaryFieldDescriptor("Time Details", ("time_info",), "list"),
+    SummaryFieldDescriptor("Location", ("location",), "text"),
+)
+
+
 def build_event_summary(inputs: ContextDocumentInputs) -> str:
     parts: list[str] = []
-    vision_context = inputs.vision_context
     events = inputs.events
     entities = inputs.enriched_entities if inputs.enriched_entities else inputs.entities
 
     headliner_name = _select_headliner_name(entities, events)
-
-    overall_theme = vision_context.get("overall_theme", "")
-    event_type = vision_context.get("event_type", "")
-    if overall_theme:
-        parts.append(f"Theme: {overall_theme}")
-    if event_type:
-        parts.append(f"Event Type: {event_type}")
-
-    atmosphere_tags = vision_context.get("atmosphere_tags", [])
-    if atmosphere_tags:
-        parts.append(f"Atmosphere: {', '.join(atmosphere_tags)}")
-
-    visual_style = vision_context.get("visual_style", "")
-    if visual_style:
-        parts.append(f"Visual Style: {visual_style}")
-
-    genre_hints = vision_context.get("genre_hints", [])
-    if genre_hints:
-        parts.append(f"Genre: {', '.join(genre_hints)}")
-
-    movement_tags = vision_context.get("movement_tags", [])
-    if movement_tags:
-        parts.append(f"Movement: {', '.join(movement_tags)}")
-
-    art_style_tags = vision_context.get("art_style_tags", [])
-    if art_style_tags:
-        parts.append(f"Art Style: {', '.join(art_style_tags)}")
-
-    audience_tags = vision_context.get("audience_tags", [])
-    if audience_tags:
-        parts.append(f"Audience: {', '.join(audience_tags)}")
-
-    target_audience = vision_context.get("target_audience", "")
-    if target_audience:
-        parts.append(f"Target Audience: {target_audience}")
+    _append_summary_descriptors(
+        parts=parts,
+        source=inputs.vision_context,
+        descriptors=EVENT_SUMMARY_VISION_DESCRIPTORS,
+    )
 
     if events:
         event = events[0]
-        title = event.get("title", "")
-        if title:
-            parts.append(f"Title: {title}")
+        _append_summary_descriptors(
+            parts=parts,
+            source=event,
+            descriptors=EVENT_SUMMARY_EVENT_PRIMARY_DESCRIPTORS,
+        )
 
         if headliner_name:
             parts.append(f"Headliner: {headliner_name}")
 
-        event_datetime = event.get("event_datetime") or event.get("datetime")
-        schedule = event.get("schedule", [])
-        if event_datetime:
-            parts.append(f"Date/Time: {event_datetime}")
-        if schedule:
-            parts.append(f"Schedule: {', '.join(schedule)}")
-
-        time_info = event.get("time_info", [])
-        if time_info:
-            parts.append(f"Time Details: {', '.join(time_info)}")
-
-        location = event.get("location", "")
-        if location:
-            parts.append(f"Location: {location}")
+        _append_summary_descriptors(
+            parts=parts,
+            source=event,
+            descriptors=EVENT_SUMMARY_EVENT_SECONDARY_DESCRIPTORS,
+        )
 
         pricing = event.get("pricing", {})
         if pricing and isinstance(pricing, dict):
@@ -123,6 +116,57 @@ def build_event_summary(inputs: ContextDocumentInputs) -> str:
             parts.append(f"Description: {description}")
 
     return "\n".join(parts)
+
+
+def _append_summary_descriptors(
+    *,
+    parts: list[str],
+    source: Mapping[str, Any],
+    descriptors: tuple[SummaryFieldDescriptor, ...],
+) -> None:
+    for descriptor in descriptors:
+        _append_summary_descriptor(parts=parts, source=source, descriptor=descriptor)
+
+
+def _append_summary_descriptor(
+    *,
+    parts: list[str],
+    source: Mapping[str, Any],
+    descriptor: SummaryFieldDescriptor,
+) -> None:
+    value = _resolve_summary_descriptor_value(source, descriptor)
+    if value is not None:
+        parts.append(f"{descriptor.label}: {value}")
+
+
+def _resolve_summary_descriptor_value(
+    source: Mapping[str, Any],
+    descriptor: SummaryFieldDescriptor,
+) -> str | None:
+    raw_value = _resolve_first_present_value(source, descriptor.keys)
+    if raw_value is None:
+        return None
+
+    if descriptor.value_kind == "list":
+        if isinstance(raw_value, list):
+            values = [str(item) for item in raw_value if str(item)]
+            return ", ".join(values) if values else None
+        return None
+
+    if isinstance(raw_value, str):
+        return raw_value if raw_value else None
+    return str(raw_value)
+
+
+def _resolve_first_present_value(
+    source: Mapping[str, Any],
+    keys: tuple[str, ...],
+) -> Any | None:
+    for key in keys:
+        value = source.get(key)
+        if value not in (None, "", []):
+            return value
+    return None
 
 
 def build_poster_text(inputs: ContextDocumentInputs) -> str:
@@ -174,51 +218,78 @@ def build_entity_section(inputs: ContextDocumentInputs) -> str:
         return ""
 
     headliner_name = _select_headliner_name(entity_list, inputs.events)
-
-    parts: list[str] = []
-    for entity in entity_list:
-        name = entity.get("name", "Unknown")
-        entity_type = entity.get("entity_type", "unknown")
-        confidence = entity.get("confidence", 0)
-
-        headliner_tag = ""
-        if headliner_name and str(name).strip().lower() == headliner_name.strip().lower():
-            headliner_tag = " [HEADLINER]"
-
-        line = f"- {name}{headliner_tag} ({entity_type}"
-        if confidence > 0:
-            line += f", {int(confidence * 100)}% confidence"
-        line += ")"
-
-        description = entity.get("description") or entity.get("biography", "")
-        if description:
-            brief = (
-                description[:MAX_ENTITY_DESCRIPTION_CHARS] + "..."
-                if len(description) > MAX_ENTITY_DESCRIPTION_CHARS
-                else description
-            )
-            line += f"\n  {brief}"
-
-        social_media = (
-            entity.get("social_media", {}) if isinstance(entity.get("social_media"), dict) else {}
-        )
-        known_urls = (
-            entity.get("known_urls", {}) if isinstance(entity.get("known_urls"), dict) else {}
-        )
-        if known_urls:
-            social_media = {**known_urls, **social_media}
-        line += format_social_media_links(social_media)
-
-        entity_type_lower = str(entity_type).lower()
-        if "venue" in entity_type_lower:
-            line += format_venue_data(entity.get("google_places", {}))
-
-        if any(token in entity_type_lower for token in ("musical", "performer", "dj", "band")):
-            line += format_spotify_data(entity.get("spotify", {}))
-
-        parts.append(line)
-
+    parts = [_build_entity_line(entity, headliner_name=headliner_name) for entity in entity_list]
     return "\n".join(parts)
+
+
+def _build_entity_line(
+    entity: dict[str, Any],
+    *,
+    headliner_name: str | None,
+) -> str:
+    name = str(entity.get("name", "Unknown"))
+    entity_type = str(entity.get("entity_type", "unknown"))
+    confidence = float(entity.get("confidence", 0) or 0)
+    is_headliner = (
+        bool(headliner_name) and name.strip().lower() == str(headliner_name).strip().lower()
+    )
+
+    line = _format_entity_header(
+        name=name,
+        entity_type=entity_type,
+        confidence=confidence,
+        is_headliner=is_headliner,
+    )
+
+    description = _truncate_entity_description(entity)
+    if description:
+        line += f"\n  {description}"
+
+    line += format_social_media_links(_merge_entity_social_media_links(entity))
+
+    entity_type_lower = entity_type.lower()
+    if "venue" in entity_type_lower:
+        line += format_venue_data(entity.get("google_places", {}))
+
+    if any(token in entity_type_lower for token in ("musical", "performer", "dj", "band")):
+        line += format_spotify_data(entity.get("spotify", {}))
+
+    return line
+
+
+def _format_entity_header(
+    *,
+    name: str,
+    entity_type: str,
+    confidence: float,
+    is_headliner: bool,
+) -> str:
+    headliner_tag = " [HEADLINER]" if is_headliner else ""
+    line = f"- {name}{headliner_tag} ({entity_type}"
+    if confidence > 0:
+        line += f", {int(confidence * 100)}% confidence"
+    line += ")"
+    return line
+
+
+def _truncate_entity_description(entity: dict[str, Any]) -> str:
+    description = entity.get("description") or entity.get("biography", "")
+    if not description:
+        return ""
+    description_text = str(description)
+    if len(description_text) > MAX_ENTITY_DESCRIPTION_CHARS:
+        return description_text[:MAX_ENTITY_DESCRIPTION_CHARS] + "..."
+    return description_text
+
+
+def _merge_entity_social_media_links(entity: dict[str, Any]) -> dict[str, Any]:
+    social_media = (
+        entity.get("social_media", {}) if isinstance(entity.get("social_media"), dict) else {}
+    )
+    known_urls = entity.get("known_urls", {}) if isinstance(entity.get("known_urls"), dict) else {}
+    if known_urls:
+        return {**known_urls, **social_media}
+    return social_media
 
 
 def _select_headliner_name(

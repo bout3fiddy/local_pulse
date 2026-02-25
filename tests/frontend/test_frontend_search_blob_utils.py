@@ -114,5 +114,29 @@ def test_parse_event_datetimes_deduplicates_and_sorts(monkeypatch: pytest.Monkey
     assert result[1].date().isoformat() == "2024-01-03"
 
 
+def test_parse_event_datetimes_handles_zulu_suffix(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(search_blob_utils.settings, "default_timezone", "UTC", raising=False)
+    search_blob_utils.get_default_tz.cache_clear()
+
+    blob = {
+        "event_datetimes": [
+            "2024-01-02T10:00:00Z",
+            "2024-01-03T09:00:00Z",
+        ]
+    }
+
+    result = search_blob_utils.parse_event_datetimes(blob)
+
+    assert result is not None
+    assert [value.isoformat() for value in result] == [
+        "2024-01-02T10:00:00+00:00",
+        "2024-01-03T09:00:00+00:00",
+    ]
+
+
+def test_parse_event_datetimes_returns_none_for_non_list() -> None:
+    assert search_blob_utils.parse_event_datetimes({"event_datetimes": "2024-01-02T10:00:00Z"}) is None
+
+
 def test_parse_event_datetimes_returns_none_when_empty() -> None:
     assert search_blob_utils.parse_event_datetimes({"event_datetimes": []}) is None

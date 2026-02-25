@@ -52,25 +52,27 @@ class ParsedResponse:
     generation_id: str
 
 
-class OpenRouterMessage(BaseModel):
+class OpenRouterBaseModel(BaseModel):
+    """Shared OpenRouter response model configuration."""
+
     model_config = ConfigDict(extra="ignore")
+
+
+class OpenRouterMessage(OpenRouterBaseModel):
     content: str | None = None
 
 
-class OpenRouterChoice(BaseModel):
-    model_config = ConfigDict(extra="ignore")
+class OpenRouterChoice(OpenRouterBaseModel):
     message: OpenRouterMessage
 
 
-class OpenRouterUsage(BaseModel):
-    model_config = ConfigDict(extra="ignore")
+class OpenRouterUsage(OpenRouterBaseModel):
     prompt_tokens: int = 0
     completion_tokens: int = 0
     total_cost: float = 0.0
 
 
-class OpenRouterResponsePayload(BaseModel):
-    model_config = ConfigDict(extra="ignore")
+class OpenRouterResponsePayload(OpenRouterBaseModel):
     id: str | None = None
     choices: list[OpenRouterChoice]
     usage: OpenRouterUsage = Field(default_factory=OpenRouterUsage)
@@ -85,6 +87,22 @@ class ResponseParser:
 
     def __init__(self, *, allow_empty_content: bool = False) -> None:
         self._allow_empty_content = allow_empty_content
+
+    @staticmethod
+    def _extract_primary_choice_content(payload: OpenRouterResponsePayload) -> str:
+        if not payload.choices:
+            raise OpenRouterAPIError("No choices found in API response")
+        return (payload.choices[0].message.content or "").strip()
+
+    @staticmethod
+    def _extract_usage(payload: OpenRouterResponsePayload) -> tuple[int, int, float, str]:
+        usage = payload.usage
+        return (
+            usage.prompt_tokens,
+            usage.completion_tokens,
+            usage.total_cost,
+            payload.id or "unknown",
+        )
 
     def parse(
         self,
@@ -106,11 +124,7 @@ class ResponseParser:
             logger.error("%s: %s", error_msg, exc)
             raise OpenRouterAPIError(error_msg) from exc
 
-        if not parsed.choices:
-            raise OpenRouterAPIError("No choices found in API response")
-
-        content = parsed.choices[0].message.content or ""
-        normalized_content = content.strip()
+        normalized_content = self._extract_primary_choice_content(parsed)
         allow_empty = (
             self._allow_empty_content if allow_empty_content is None else allow_empty_content
         )
@@ -119,12 +133,12 @@ class ResponseParser:
         if not normalized_content:
             logger.warning("Empty content received from OpenRouter API (allow_empty_content=True)")
 
-        usage = parsed.usage
+        input_tokens, output_tokens, actual_cost, generation_id = self._extract_usage(parsed)
 
         return ParsedResponse(
             content=normalized_content,
-            input_tokens=usage.prompt_tokens,
-            output_tokens=usage.completion_tokens,
-            actual_cost=usage.total_cost,
-            generation_id=parsed.id or "unknown",
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            actual_cost=actual_cost,
+            generation_id=generation_id,
         )

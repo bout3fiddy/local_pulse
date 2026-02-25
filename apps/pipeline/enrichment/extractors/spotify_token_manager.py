@@ -11,15 +11,15 @@ Design Principles:
     - Fail-fast: Raises clear errors for invalid configuration
 """
 
-import asyncio
-import base64
 import logging
-import time
 from dataclasses import dataclass
-
-import httpx
+from typing import Any
 
 from apps.pipeline.enrichment.config import WorkerConfig
+from apps.pipeline.enrichment.extractors.oauth_token_manager import (
+    OAuthTokenManagerBase,
+    OAuthTokenRecord,
+)
 from apps.pipeline.enrichment.extractors.spotify_errors import (
     SpotifyConfigurationError,
     SpotifyRequestError,
@@ -64,7 +64,10 @@ def _get_default_config() -> SpotifyConfig:
     return _DEFAULT_CONFIG
 
 
-class SpotifyTokenManager:
+SPOTIFY_EXPIRY_BUFFER_SECONDS = 30
+
+
+class SpotifyTokenManager(OAuthTokenManagerBase):
     """
     Manages Spotify API credentials and access token retrieval.
 
@@ -95,19 +98,26 @@ class SpotifyTokenManager:
         @raises SpotifyConfigurationError: If credentials are invalid or connection fails
         """
         self._config = config or _get_default_config()
-        self.client_id = client_id or settings.spotify_client_id
-        self.client_secret = client_secret or settings.spotify_client_secret
-        self.timeout = timeout if timeout is not None else self._config.spotify_timeout_seconds
-
-        self._validate_credentials()
-        self._token_url = settings.spotify_oauth_url
-        self._access_token: str | None = None
-        self._expires_at: float = 0.0
-        self._lock = asyncio.Lock()
+        resolved_client_id = client_id or settings.spotify_client_id
+        resolved_client_secret = client_secret or settings.spotify_client_secret
+        resolved_timeout = timeout if timeout is not None else self._config.spotify_timeout_seconds
+        super().__init__(
+            client_id=resolved_client_id,
+            client_secret=resolved_client_secret,
+            oauth_url=settings.spotify_oauth_url,
+            timeout=resolved_timeout,
+            logger=logger,
+            expiry_buffer_seconds=SPOTIFY_EXPIRY_BUFFER_SECONDS,
+        )
+        self._validate_config()
 
         logger.info("Spotify token manager initialized successfully")
 
-    def _validate_credentials(self) -> None:
+    @staticmethod
+    def _http_client_factory(*, timeout: float):
+        return async_http_client(timeout=timeout)
+
+    def _validate_config(self) -> None:
         """
         Validate that required credentials are present.
 
@@ -133,59 +143,25 @@ class SpotifyTokenManager:
         @return: OAuth access token string
         @raises SpotifyRequestError: If token request fails or response is invalid
         """
-        if not force_refresh and self._is_token_valid():
-            return self._access_token or ""
+        return await self.get_token(force_refresh=force_refresh)
 
-        async with self._lock:
-            if not force_refresh and self._is_token_valid():
-                return self._access_token or ""
-            await self._fetch_token()
-            return self._access_token or ""
+    def _build_request_error(
+        self,
+        detail: str,
+        *,
+        status_code: int | None = None,
+    ) -> Exception:
+        return SpotifyRequestError(
+            f"Spotify token request failed: {detail}",
+            status_code=status_code,
+        )
 
-    def _is_token_valid(self) -> bool:
-        if not self._access_token:
-            return False
-        return time.monotonic() < self._expires_at
-
-    async def _fetch_token(self) -> None:
-        auth_header = self._build_auth_header()
-        headers = {
-            "Authorization": auth_header,
-            "Content-Type": "application/x-www-form-urlencoded",
-        }
-        data = {"grant_type": "client_credentials"}
-
-        try:
-            async with async_http_client(timeout=self.timeout) as client:
-                response = await client.post(
-                    self._token_url,
-                    data=data,
-                    headers=headers,
-                )
-                response.raise_for_status()
-                payload = response.json()
-        except httpx.HTTPStatusError as exc:
-            status_code = exc.response.status_code
-            logger.error("Spotify token request failed: %s", exc)
-            raise SpotifyRequestError(
-                f"Spotify token request failed: HTTP {status_code}", status_code=status_code
-            ) from exc
-        except httpx.RequestError as exc:
-            logger.error("Spotify token request failed: %s", exc)
-            raise SpotifyRequestError(f"Spotify token request failed: {exc}") from exc
-
+    def _parse_token_response(self, payload: dict[str, Any]) -> OAuthTokenRecord:
         access_token = payload.get("access_token")
         expires_in = payload.get("expires_in")
         if not access_token or not isinstance(expires_in, int):
             raise SpotifyRequestError("Spotify token response missing access_token/expires_in")
-
-        # Refresh slightly early to avoid race conditions.
-        refresh_window = 30
-        expires_at = time.monotonic() + max(expires_in - refresh_window, 0)
-        self._access_token = access_token
-        self._expires_at = expires_at
-
-    def _build_auth_header(self) -> str:
-        raw = f"{self.client_id}:{self.client_secret}".encode()
-        encoded = base64.b64encode(raw).decode("ascii")
-        return f"Basic {encoded}"
+        return OAuthTokenRecord(
+            access_token=access_token,
+            expires_in=expires_in,
+        )

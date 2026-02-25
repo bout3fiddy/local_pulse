@@ -23,10 +23,17 @@ from typing import Any
 
 import asyncpg
 
-from apps.pipeline.enrichment.protocols import PlacesExtractorProtocol
+from apps.pipeline.enrichment.protocols import (
+    PlacesExtractorProtocol,
+    VenueEntityStoreRequest,
+    VenueResolutionRequest,
+)
 from apps.pipeline.enrichment.repositories.venue_repository import VenueRepository
 from apps.pipeline.enrichment.services.venue_finder import VenueFinder
 from apps.pipeline.enrichment.services.venue_name_normalizer import VenueNameNormalizer
+from apps.pipeline.enrichment.services.venue_provider_policy import (
+    VenueProviderIdentityPolicy,
+)
 from apps.pipeline.enrichment.services.venue_resolution_delegate import (
     VenueResolutionDelegate,
 )
@@ -41,6 +48,41 @@ logger = logging.getLogger(__name__)
 
 # Constants for venue resolution
 DEFAULT_VENUE_CONFIDENCE = 0.9
+VENUE_ENTITY_TYPE = "venue"
+
+SQL_DELETE_VENUE_ENTITY_BY_NAME = """
+DELETE FROM entities
+WHERE poster_id = $1 AND entity_type = $2 AND name = $3
+"""
+
+SQL_SELECT_EXISTING_VENUE_ENTITY = """
+SELECT entity_id, google_places FROM entities
+WHERE poster_id = $1 AND entity_type = $2 AND name = $3
+LIMIT 1
+"""
+
+SQL_UPDATE_VENUE_ENTITY_WITH_LOOKUP = """
+UPDATE entities SET
+    confidence = $1,
+    google_places = COALESCE($2::jsonb, google_places),
+    enriched_at = NOW(),
+    updated_at = NOW()
+WHERE entity_id = $3
+"""
+
+SQL_UPDATE_VENUE_ENTITY_CONFIDENCE_ONLY = """
+UPDATE entities SET
+    confidence = $1,
+    updated_at = NOW()
+WHERE entity_id = $2
+"""
+
+SQL_INSERT_VENUE_ENTITY = """
+INSERT INTO entities (
+    poster_id, name, entity_type, confidence,
+    google_places, enriched_at
+) VALUES ($1, $2, $3, $4, $5, NOW())
+"""
 
 
 @dataclass
@@ -86,10 +128,12 @@ class VenueResolver:
         self.places_extractor = places_extractor
         self._finder = finder or VenueFinder()
         self._normalizer = normalizer or VenueNameNormalizer()
-        self._resolution_delegate = VenueResolutionDelegate()
+        self._provider_policy = VenueProviderIdentityPolicy()
+        self._resolution_delegate = VenueResolutionDelegate(provider_policy=self._provider_policy)
         self._storage_delegate = VenueStorageDelegate(
             venue_articles=VENUE_ARTICLES,
             generic_venue_words=GENERIC_VENUE_WORDS,
+            provider_policy=self._provider_policy,
         )
 
     # =========================================================================
@@ -239,30 +283,20 @@ class VenueResolver:
 
     async def resolve_venue_with_fallback(
         self,
-        all_venue_entities: list[dict[str, Any]],
-        location_hint: str | None,
-        poster_text: str,
-        poster_id: str,
-        run_id: str,
-        stage: str,
+        request: VenueResolutionRequest,
     ) -> dict[str, Any] | None:
         """
         Try venue resolution with fallback to alternatives if primary fails.
 
         Sorts venues by importance_score and tries each until one succeeds.
 
-        @param all_venue_entities: All venue entities from vision extraction
-        @param location_hint: Location hint for disambiguation
-        @param poster_text: Extracted poster text for validation
-        @param poster_id: Poster UUID for logging
-        @param run_id: Run UUID for logging
-        @param stage: Stage name for logging
+        @param request: Structured venue-resolution workflow request
         @return: Resolved venue data or None
         """
-        if not all_venue_entities:
+        if not request.all_venue_entities:
             return None
 
-        sorted_venues = self._sort_venue_candidates(all_venue_entities)
+        sorted_venues = self._sort_venue_candidates(request.all_venue_entities)
 
         logger.info(
             f"   Trying venue resolution for {len(sorted_venues)} venue candidates "
@@ -271,11 +305,11 @@ class VenueResolver:
 
         return await self._resolve_venue_candidates(
             sorted_venues,
-            location_hint,
-            poster_text,
-            poster_id,
-            run_id,
-            stage,
+            request.location_hint,
+            request.poster_text,
+            request.poster_id,
+            request.run_id,
+            request.stage,
         )
 
     def _sort_venue_candidates(self, venues: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -308,33 +342,26 @@ class VenueResolver:
 
     async def store_venue_entity(
         self,
-        poster_id: str,
-        venue_entity: dict[str, Any],
-        venue_data: dict[str, Any] | str | None,
-        *,
-        location_hint: str | None = None,
-        conn: asyncpg.Connection | None = None,
+        request: VenueEntityStoreRequest,
     ) -> None:
         """
         Store venue as entity for frontend queries.
 
-        @param poster_id: UUID of poster
-        @param venue_entity: Venue entity from vision extraction
-        @param venue_data: Resolved venue data from provider (can be None)
+        @param request: Structured venue storage request
         """
         normalized_venue_data, venue_name, venue_data_json = self._prepare_venue_storage(
-            venue_entity,
-            venue_data,
+            request.venue_entity,
+            request.venue_data,
         )
 
         await self._upsert_venue_entity(
-            poster_id,
+            request.poster_id,
             venue_name,
-            venue_entity,
+            request.venue_entity,
             venue_data_json,
             normalized_venue_data,
-            location_hint=location_hint,
-            conn=conn,
+            location_hint=request.location_hint,
+            conn=request.conn,
         )
 
         self._log_venue_storage(venue_name, normalized_venue_data)
@@ -411,29 +438,27 @@ class VenueResolver:
         conn: asyncpg.Connection | None = None,
     ) -> None:
         """Delete existing venue entities for this poster to avoid duplicates."""
-        await self._execute(
-            """
-            DELETE FROM entities
-            WHERE poster_id = $1 AND entity_type = $2 AND name = $3
-            """,
-            poster_id,
-            "venue",
-            venue_name,
-            conn=conn,
-        )
+        await self._delete_venue_entity_by_name(poster_id, venue_name, conn=conn)
 
         # Also delete by vision name if different from resolved name
         if venue_data and venue_entity["name"] != venue_name:
-            await self._execute(
-                """
-                DELETE FROM entities
-                WHERE poster_id = $1 AND entity_type = $2 AND name = $3
-                """,
-                poster_id,
-                "venue",
-                venue_entity["name"],
-                conn=conn,
-            )
+            await self._delete_venue_entity_by_name(poster_id, venue_entity["name"], conn=conn)
+
+    async def _delete_venue_entity_by_name(
+        self,
+        poster_id: str,
+        venue_name: str,
+        *,
+        conn: asyncpg.Connection | None = None,
+    ) -> None:
+        """Delete a single venue entity row by poster/name pair."""
+        await self._execute(
+            SQL_DELETE_VENUE_ENTITY_BY_NAME,
+            poster_id,
+            VENUE_ENTITY_TYPE,
+            venue_name,
+            conn=conn,
+        )
 
     async def _fetch_existing_venue_entity(
         self,
@@ -444,13 +469,9 @@ class VenueResolver:
     ) -> asyncpg.Record | None:
         """Fetch existing venue entity for this poster if it exists."""
         return await self._fetch_one(
-            """
-            SELECT entity_id, google_places FROM entities
-            WHERE poster_id = $1 AND entity_type = $2 AND name = $3
-            LIMIT 1
-            """,
+            SQL_SELECT_EXISTING_VENUE_ENTITY,
             poster_id,
-            "venue",
+            VENUE_ENTITY_TYPE,
             venue_name,
             conn=conn,
         )
@@ -472,33 +493,33 @@ class VenueResolver:
         conn: asyncpg.Connection | None = None,
     ) -> None:
         """Update existing venue entity."""
+        statement, parameters = self._build_update_existing_venue_statement(
+            existing=existing,
+            venue_entity=venue_entity,
+            venue_data_json=venue_data_json,
+        )
+        await self._execute(statement, *parameters, conn=conn)
+
+    def _build_update_existing_venue_statement(
+        self,
+        *,
+        existing: asyncpg.Record,
+        venue_entity: dict[str, Any],
+        venue_data_json: str | None,
+    ) -> tuple[str, tuple[Any, ...]]:
+        """Build SQL statement + args for existing venue row mutations."""
+        confidence = venue_entity.get("confidence", DEFAULT_VENUE_CONFIDENCE)
+        entity_id = existing["entity_id"]
         if venue_data_json or existing["google_places"] is None:
-            await self._execute(
-                """
-                UPDATE entities SET
-                    confidence = $1,
-                    google_places = COALESCE($2::jsonb, google_places),
-                    enriched_at = NOW(),
-                    updated_at = NOW()
-                WHERE entity_id = $3
-                """,
-                venue_entity.get("confidence", DEFAULT_VENUE_CONFIDENCE),
-                venue_data_json,
-                existing["entity_id"],
-                conn=conn,
+            return (
+                SQL_UPDATE_VENUE_ENTITY_WITH_LOOKUP,
+                (confidence, venue_data_json, entity_id),
             )
-        else:
-            await self._execute(
-                """
-                UPDATE entities SET
-                    confidence = $1,
-                    updated_at = NOW()
-                WHERE entity_id = $2
-                """,
-                venue_entity.get("confidence", DEFAULT_VENUE_CONFIDENCE),
-                existing["entity_id"],
-                conn=conn,
-            )
+
+        return (
+            SQL_UPDATE_VENUE_ENTITY_CONFIDENCE_ONLY,
+            (confidence, entity_id),
+        )
 
     async def _insert_new_venue_entity(
         self,
@@ -522,15 +543,10 @@ class VenueResolver:
         )
 
         await self._execute(
-            """
-            INSERT INTO entities (
-                poster_id, name, entity_type, confidence,
-                google_places, enriched_at
-            ) VALUES ($1, $2, $3, $4, $5, NOW())
-            """,
+            SQL_INSERT_VENUE_ENTITY,
             poster_id,
             venue_name,
-            "venue",
+            VENUE_ENTITY_TYPE,
             venue_entity.get("confidence", DEFAULT_VENUE_CONFIDENCE),
             final_google_places,
             conn=conn,
@@ -557,7 +573,7 @@ class VenueResolver:
             venue_data=venue_data,
             conn=conn,
             fetch_one=self._fetch_one,
-            cached_provider_matches=self._cached_provider_matches,
+            current_provider=self._get_provider_value(),
         )
 
     # =========================================================================
@@ -571,13 +587,6 @@ class VenueResolver:
     def _get_provider_label(self) -> str:
         """Human-readable provider label for logs."""
         return self._resolution_delegate.get_provider_label(self.places_extractor)
-
-    def _cached_provider_matches(self, cached_data: dict[str, Any]) -> bool:
-        """Check whether cached venue data matches current provider."""
-        return self._resolution_delegate.cached_provider_matches(
-            cached_data=cached_data,
-            places_extractor=self.places_extractor,
-        )
 
     def _get_place_name(self, place: dict[str, Any]) -> str:
         """Extract display name from provider result."""

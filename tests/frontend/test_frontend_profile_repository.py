@@ -54,6 +54,7 @@ async def test_upsert_profile_skips_avatar_when_unset(
     result = await repo.upsert_profile(USER_ID, "user@example.com", display_name="User")
 
     args = conn.fetchrow.await_args.args
+    assert "avatar_url" not in args[0]
     assert "COALESCE($4, user_profiles.onboarding_prompted_at)" in args[0]
     assert args[1:] == (USER_ID, "user@example.com", "User", None)
     assert result == {"id": USER_ID}
@@ -73,6 +74,26 @@ async def test_upsert_profile_sets_avatar_when_provided(
     )
 
     args = conn.fetchrow.await_args.args
+    assert "avatar_url = $4" in args[0]
     assert "COALESCE($5, user_profiles.onboarding_prompted_at)" in args[0]
     assert args[1:] == (USER_ID, "user@example.com", "User", "/avatars/user.png", None)
+    assert result == {"id": USER_ID}
+
+
+@pytest.mark.asyncio
+async def test_upsert_profile_clears_avatar_when_explicit_none(
+    repo: ProfileRepository, conn: AsyncMock
+) -> None:
+    conn.fetchrow = AsyncMock(return_value={"id": USER_ID})
+
+    result = await repo.upsert_profile(
+        USER_ID,
+        "user@example.com",
+        display_name="User",
+        avatar_url=None,
+    )
+
+    args = conn.fetchrow.await_args.args
+    assert "avatar_url = $4" in args[0]
+    assert args[1:] == (USER_ID, "user@example.com", "User", None, None)
     assert result == {"id": USER_ID}

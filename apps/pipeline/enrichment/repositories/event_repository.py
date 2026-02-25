@@ -17,6 +17,7 @@ from typing import Any
 
 import asyncpg
 
+from apps.pipeline.enrichment.repositories.base_repository import BaseRepository
 from apps.pipeline.parsing.date_parser import (
     parse_event_datetime,
     parse_event_datetimes,
@@ -42,7 +43,7 @@ class NormalizedEvent:
     is_multi_day: bool
 
 
-class EventRepository:
+class EventRepository(BaseRepository):
     """
     Repository for event database operations.
 
@@ -52,7 +53,7 @@ class EventRepository:
     - Pricing normalization
     - Multi-day event handling
 
-    Uses composition (HAS-A db_pool) rather than inheritance for database access.
+    Uses shared BaseRepository primitives for database access.
     """
 
     def __init__(self, db_pool: asyncpg.Pool) -> None:
@@ -62,14 +63,7 @@ class EventRepository:
         @param db_pool: Database connection pool
         @type db_pool: asyncpg.Pool
         """
-        self.db_pool = db_pool
-
-    # --- Private database helper methods (composition over inheritance) ---
-
-    async def _fetch_value(self, query: str, *args: Any) -> Any:
-        """Execute a query and return a single value."""
-        async with self.db_pool.acquire() as conn:
-            return await conn.fetchval(query, *args)
+        super().__init__(db_pool)
 
     async def store_events(
         self,
@@ -93,7 +87,7 @@ class EventRepository:
             return 0
 
         if conn is None:
-            async with self.db_pool.acquire() as conn_ctx, conn_ctx.transaction():
+            async with self.transaction() as conn_ctx:
                 count = await self._store_events_with_conn(
                     conn_ctx,
                     poster_id,

@@ -7,15 +7,18 @@ Purpose:
 
 from pydantic import BaseModel, field_validator
 
+from apps.shared.boundary_validators import (
+    BoundaryValidationError,
+    validate_http_url,
+    validate_iso_datetime_string,
+)
 from apps.shared.constants import (
     MAX_EVENT_TITLE_LENGTH,
     MAX_EXTRA_CONTEXT_LENGTH,
     MAX_LOCATION_HINT_LENGTH,
     MAX_PLACE_ID_LENGTH,
-    MAX_URL_LENGTH,
     MAX_VENUE_NAME_LENGTH,
 )
-from apps.shared.url_validator import URLValidationError, validate_url_safe
 
 
 class UploadRequest(BaseModel):
@@ -55,11 +58,9 @@ class UploadRequest(BaseModel):
         @return: Validated URL string
         @raises ValueError: If URL fails validation
         """
-        if len(url) > MAX_URL_LENGTH:
-            raise ValueError("URL must be 2000 characters or less")
         try:
-            return validate_url_safe(url, allow_local_urls=False)
-        except URLValidationError as e:
+            return validate_http_url(url, field="url", allow_local_urls=False)
+        except BoundaryValidationError as e:
             raise ValueError(str(e)) from e
 
     @field_validator("user_provided_urls")
@@ -138,15 +139,10 @@ class UploadRequest(BaseModel):
         value = v.strip()
         if not value:
             return None
-        # Defer timezone coercion to ingestion metadata builder.
-        iso_candidate = value.replace("Z", "+00:00")
         try:
-            from datetime import datetime
-
-            datetime.fromisoformat(iso_candidate)
-        except ValueError as e:
+            return validate_iso_datetime_string(value, field="event_datetime")
+        except BoundaryValidationError as e:
             raise ValueError("event_datetime must be an ISO-8601 datetime") from e
-        return value
 
     @field_validator("venue_name", "venue_city")
     @classmethod

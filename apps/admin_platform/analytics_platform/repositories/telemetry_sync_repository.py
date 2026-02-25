@@ -8,6 +8,21 @@ from typing import Any
 
 import asyncpg
 
+# `telemetry_sync_state.parquet_result` is intentionally excluded from this
+# repository state shape. The column remains in schema for backward
+# compatibility with older admin telemetry writes and is not used by runtime.
+_SYNC_STATE_RETURNING_FIELDS = """
+    id,
+    status,
+    started_at,
+    finished_at,
+    last_success_at,
+    requested_by,
+    error_message,
+    rollup_result,
+    updated_at
+"""
+
 
 class TelemetrySyncRepository:
     """Database operations for telemetry sync state."""
@@ -26,7 +41,6 @@ class TelemetrySyncRepository:
                 requested_by,
                 error_message,
                 rollup_result,
-                parquet_result,
                 updated_at
             FROM telemetry_sync_state
             WHERE id = 1
@@ -42,36 +56,19 @@ class TelemetrySyncRepository:
         requested_by: str | None,
         conn: asyncpg.Connection | None = None,
     ) -> dict[str, Any]:
-        query = """
-            INSERT INTO telemetry_sync_state (
-                id,
-                status,
-                started_at,
-                requested_by,
-                updated_at
-            )
-            VALUES (1, 'running', $1, $2, now())
-            ON CONFLICT (id) DO UPDATE
-            SET status = 'running',
+        return await self._upsert_state(
+            insert_columns="status, started_at, requested_by",
+            insert_values="'running', $1, $2",
+            update_assignments="""
+                status = 'running',
                 started_at = $1,
                 finished_at = NULL,
                 error_message = NULL,
-                requested_by = $2,
-                updated_at = now()
-            RETURNING
-                id,
-                status,
-                started_at,
-                finished_at,
-                last_success_at,
-                requested_by,
-                error_message,
-                rollup_result,
-                parquet_result,
-                updated_at
-        """
-        row = await self._fetchrow(query, (started_at, requested_by), conn)
-        return dict(row)
+                requested_by = $2
+            """,
+            params=(started_at, requested_by),
+            conn=conn,
+        )
 
     async def mark_finished(
         self,
@@ -80,24 +77,18 @@ class TelemetrySyncRepository:
         *,
         error_message: str | None = None,
         rollup_result: dict[str, Any] | None = None,
-        parquet_result: dict[str, Any] | None = None,
         conn: asyncpg.Connection | None = None,
     ) -> dict[str, Any]:
         rollup_payload = _serialize_json(rollup_result)
-        parquet_payload = _serialize_json(parquet_result)
-        query = """
-            INSERT INTO telemetry_sync_state (
-                id,
+        return await self._upsert_state(
+            insert_columns="""
                 status,
                 finished_at,
                 last_success_at,
                 error_message,
-                rollup_result,
-                parquet_result,
-                updated_at
-            )
-            VALUES (
-                1,
+                rollup_result
+            """,
+            insert_values="""
                 $1,
                 $2::timestamptz,
                 CASE
@@ -105,38 +96,49 @@ class TelemetrySyncRepository:
                     ELSE NULL::timestamptz
                 END,
                 $3,
-                $4::jsonb,
-                $5::jsonb,
-                now()
-            )
-            ON CONFLICT (id) DO UPDATE
-            SET status = $1,
+                $4::jsonb
+            """,
+            update_assignments="""
+                status = $1,
                 finished_at = $2::timestamptz,
                 last_success_at = CASE
                     WHEN $1 = 'success' THEN $2::timestamptz
                     ELSE telemetry_sync_state.last_success_at
                 END,
                 error_message = $3,
-                rollup_result = $4::jsonb,
-                parquet_result = $5::jsonb,
+                rollup_result = $4::jsonb
+            """,
+            params=(status, finished_at, error_message, rollup_payload),
+            conn=conn,
+        )
+
+    async def _upsert_state(
+        self,
+        *,
+        insert_columns: str,
+        insert_values: str,
+        update_assignments: str,
+        params: tuple[Any, ...],
+        conn: asyncpg.Connection | None,
+    ) -> dict[str, Any]:
+        query = f"""
+            INSERT INTO telemetry_sync_state (
+                id,
+                {insert_columns},
+                updated_at
+            )
+            VALUES (
+                1,
+                {insert_values},
+                now()
+            )
+            ON CONFLICT (id) DO UPDATE
+            SET {update_assignments},
                 updated_at = now()
             RETURNING
-                id,
-                status,
-                started_at,
-                finished_at,
-                last_success_at,
-                requested_by,
-                error_message,
-                rollup_result,
-                parquet_result,
-                updated_at
+                {_SYNC_STATE_RETURNING_FIELDS}
         """
-        row = await self._fetchrow(
-            query,
-            (status, finished_at, error_message, rollup_payload, parquet_payload),
-            conn,
-        )
+        row = await self._fetchrow(query, params, conn)
         if not row:
             raise RuntimeError("Failed to update telemetry sync state")
         return dict(row)

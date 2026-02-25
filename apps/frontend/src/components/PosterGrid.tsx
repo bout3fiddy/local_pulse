@@ -22,12 +22,10 @@ import {
   buildPaginationItems,
   calculateMasonrySpan,
   clampPaginationPage,
-  createPosterPaginationScrollMemory,
   getMasonryMetrics,
   getPaginatedItems,
   getPosterGridItemsPerPageForViewport,
   getPosterMasonryColumnCount,
-  restoreScrollY,
 } from './posterGridUtils';
 
 const MASONRY_SPAN_VAR = '--masonry-span';
@@ -90,12 +88,20 @@ function PosterGrid(props: PosterGridProps) {
   const skeletonCount = () => props.skeletonCount ?? 8;
   const [resizeTick, setResizeTick] = createSignal(0);
   const [currentPage, setCurrentPage] = createSignal(1);
+  const [gridMinHeight, setGridMinHeight] = createSignal(0);
   let gridRef: HTMLDivElement | undefined;
   let gridObserver: ResizeObserver | null = null;
   const masonrySpanStore = createMasonrySpanStore();
-  const paginationScrollMemory = createPosterPaginationScrollMemory();
 
   const notifyResize = () => setResizeTick((value) => value + 1);
+
+  const updateGridMinHeight = () => {
+    if (!gridRef) return;
+    const measuredHeight = Math.ceil(gridRef.getBoundingClientRect().height);
+    if (measuredHeight > gridMinHeight()) {
+      setGridMinHeight(measuredHeight);
+    }
+  };
 
   const itemsPerPage = createMemo(() => {
     resizeTick();
@@ -113,8 +119,8 @@ function PosterGrid(props: PosterGridProps) {
   createEffect(() => {
     // Reset pagination when the source list changes (filters/search).
     props.events;
-    paginationScrollMemory.clear();
     setCurrentPage(1);
+    setGridMinHeight(0);
   });
 
   createEffect(() => {
@@ -125,26 +131,17 @@ function PosterGrid(props: PosterGridProps) {
     }
   });
 
-  // Browser keeps the user pinned to the bottom when content height increases (distFromBottom stays 0).
-  // For pagination this feels like a glitch (page 2 -> page 1 scroll jump), so force-preserve scrollY.
-  //
-  // This adjustment happens during layout, so we force layout first, then restore scroll before paint.
-  createRenderEffect(() => {
-    const page = currentPage();
-    const restore = paginationScrollMemory.consumeRestore(page);
-    if (!restore) return;
-
-    if (typeof window === 'undefined') return;
-    const desired = restore.scrollY;
-
-    // Force layout so browser applies any scroll compensation before we restore scrollY.
-    void document.documentElement.scrollHeight;
-    restoreScrollY(desired);
-  });
-
   const visibleEvents = createMemo(() => {
     if (!shouldPaginate()) return props.events;
     return getPaginatedItems(props.events, currentPage(), itemsPerPage());
+  });
+
+  createEffect(() => {
+    visibleEvents();
+    if (typeof window === 'undefined') return;
+    requestAnimationFrame(() => {
+      updateGridMinHeight();
+    });
   });
 
   const visibleSkeletonCount = createMemo(() => Math.min(skeletonCount(), itemsPerPage()));
@@ -159,10 +156,13 @@ function PosterGrid(props: PosterGridProps) {
 
     if ('ResizeObserver' in window && gridRef) {
       gridObserver = new ResizeObserver(() => {
+        updateGridMinHeight();
         notifyResize();
       });
       gridObserver.observe(gridRef);
     }
+
+    updateGridMinHeight();
   });
 
   onCleanup(() => {
@@ -179,16 +179,17 @@ function PosterGrid(props: PosterGridProps) {
     const clamped = clampPaginationPage(page, totalPages());
     const previousPage = currentPage();
     if (clamped === previousPage) return;
-    if (typeof window !== 'undefined') {
-      paginationScrollMemory.prepareRestore(previousPage, clamped, window.scrollY);
-    }
     setCurrentPage(clamped);
   };
 
   return (
     <MasonryResizeContext.Provider value={resizeTick}>
       <>
-        <div ref={gridRef} class="poster-masonry">
+        <div
+          ref={gridRef}
+          class="poster-masonry"
+          style={gridMinHeight() > 0 ? { 'min-height': `${gridMinHeight()}px` } : undefined}
+        >
           <Show
             when={!props.loading}
             fallback={

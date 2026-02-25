@@ -18,6 +18,80 @@ MAX_TOP_TRACKS = 5
 MAX_VENUE_TYPES = 5
 
 
+def _first_non_empty_string(data: dict[str, Any], keys: tuple[str, ...]) -> str:
+    for key in keys:
+        value = data.get(key)
+        if isinstance(value, str) and value.strip():
+            return value
+    return ""
+
+
+def _append_labeled_line(
+    lines: list[str],
+    *,
+    label: str,
+    value: str | int | float | None,
+) -> None:
+    if value in (None, "", 0):
+        return
+    lines.append(f"{label}: {value}")
+
+
+def _format_top_tracks(
+    tracks: list[dict[str, Any]],
+    *,
+    formatter: Callable[[dict[str, Any]], str],
+) -> str:
+    lines = [f"  - {formatter(track)}" for track in tracks[:MAX_TOP_TRACKS]]
+    return "\n".join(lines) if lines else "  (no top tracks available)"
+
+
+def _extract_spotify_tracks(spotify_data: dict[str, Any]) -> list[dict[str, Any]]:
+    top_tracks_data = spotify_data.get("top_tracks", {})
+    if isinstance(top_tracks_data, dict):
+        tracks = top_tracks_data.get("tracks", [])
+    elif isinstance(top_tracks_data, list):
+        tracks = top_tracks_data
+    else:
+        tracks = []
+    return [track for track in tracks if isinstance(track, dict)]
+
+
+def _extract_soundcloud_tracks(soundcloud_data: dict[str, Any]) -> list[dict[str, Any]]:
+    top_tracks = soundcloud_data.get("top_tracks", [])
+    if not isinstance(top_tracks, list):
+        return []
+    return [track for track in top_tracks if isinstance(track, dict)]
+
+
+def _format_spotify_track(track: dict[str, Any]) -> str:
+    track_name = _first_non_empty_string(track, ("name",)) or "Unknown"
+    track_popularity = track.get("popularity", 0)
+    album_info = track.get("album", {})
+    album_name = album_info.get("name", "") if isinstance(album_info, dict) else ""
+    if album_name:
+        return f"{track_name} (from *{album_name}*, popularity: {track_popularity})"
+    return f"{track_name} (popularity: {track_popularity})"
+
+
+def _format_soundcloud_track(track: dict[str, Any]) -> str:
+    track_name = _first_non_empty_string(track, ("title", "name")) or "Unknown"
+    track_genre = _first_non_empty_string(track, ("genre",))
+    if track_genre:
+        return f"{track_name} (genre: {track_genre})"
+    return track_name
+
+
+def _build_section_block(
+    *,
+    section_type: str,
+    entity_name: str,
+    lines: list[str],
+) -> str:
+    section_parts = [f"\n\n=== {section_type}: {entity_name} ===", *lines]
+    return "\n".join(section_parts)
+
+
 def append_spotify_section(context_doc: str, entity_name: str, spotify_data: dict[str, Any]) -> str:
     """Append Spotify enrichment data as a structured section."""
     if not spotify_data:
@@ -42,44 +116,27 @@ def append_spotify_section(context_doc: str, entity_name: str, spotify_data: dic
     )
     popularity = spotify_data.get("popularity", 0)
 
-    top_tracks_data = spotify_data.get("top_tracks", {})
-    if isinstance(top_tracks_data, dict):
-        tracks = top_tracks_data.get("tracks", [])
-    elif isinstance(top_tracks_data, list):
-        tracks = top_tracks_data
-    else:
-        tracks = []
+    tracks_text = _format_top_tracks(
+        _extract_spotify_tracks(spotify_data),
+        formatter=_format_spotify_track,
+    )
 
-    track_lines: list[str] = []
-    for track in tracks[:MAX_TOP_TRACKS]:
-        track_name = track.get("name", "Unknown")
-        track_popularity = track.get("popularity", 0)
-        album_info = track.get("album", {})
-        album_name = album_info.get("name", "") if isinstance(album_info, dict) else ""
-        if album_name:
-            track_lines.append(
-                f"  - {track_name} (from *{album_name}*, popularity: {track_popularity})"
-            )
-        else:
-            track_lines.append(f"  - {track_name} (popularity: {track_popularity})")
-
-    tracks_text = "\n".join(track_lines) if track_lines else "  (no top tracks available)"
-
-    section_parts = [f"\n\n=== SPOTIFY: {entity_name} ==="]
-    if spotify_url:
-        section_parts.append(f"Artist URL: {spotify_url}")
-    if embed_url:
-        section_parts.append(f"Embed URL: {embed_url}")
+    section_lines: list[str] = []
+    _append_labeled_line(section_lines, label="Artist URL", value=spotify_url)
+    _append_labeled_line(section_lines, label="Embed URL", value=embed_url)
     if genres:
-        section_parts.append(f"Genres: {', '.join(genres)}")
-    section_parts.append(f"Top Tracks:\n{tracks_text}")
-
+        section_lines.append(f"Genres: {', '.join(genres)}")
+    section_lines.append(f"Top Tracks:\n{tracks_text}")
     if follower_count > 0:
-        section_parts.append(f"Followers: {follower_count:,}")
+        _append_labeled_line(section_lines, label="Followers", value=f"{follower_count:,}")
     if popularity > 0:
-        section_parts.append(f"Popularity: {popularity}/100")
+        _append_labeled_line(section_lines, label="Popularity", value=f"{popularity}/100")
 
-    section = "\n".join(section_parts)
+    section = _build_section_block(
+        section_type="SPOTIFY",
+        entity_name=entity_name,
+        lines=section_lines,
+    )
     logger.debug("Appended Spotify section for %s: %s chars", entity_name, len(section))
     return context_doc + section
 
@@ -92,11 +149,11 @@ def append_soundcloud_section(
         logger.debug("No SoundCloud data to append for entity: %s", entity_name)
         return context_doc
 
-    soundcloud_url = soundcloud_data.get("url", "")
+    soundcloud_url = _first_non_empty_string(soundcloud_data, ("url",))
     embed = (
         soundcloud_data.get("embed", {}) if isinstance(soundcloud_data.get("embed"), dict) else {}
     )
-    embed_url = embed.get("url", "")
+    embed_url = _first_non_empty_string(embed, ("url",))
 
     followers = soundcloud_data.get("followers_count", 0)
     tracks = soundcloud_data.get("track_count", 0)
@@ -107,42 +164,35 @@ def append_soundcloud_section(
     country = soundcloud_data.get("country", "")
     description = soundcloud_data.get("description", "")
 
-    top_tracks = soundcloud_data.get("top_tracks", [])
-    track_lines: list[str] = []
-    if isinstance(top_tracks, list):
-        for track in top_tracks[:MAX_TOP_TRACKS]:
-            track_name = track.get("title") or track.get("name") or "Unknown"
-            track_genre = track.get("genre") or ""
-            if track_genre:
-                track_lines.append(f"  - {track_name} (genre: {track_genre})")
-            else:
-                track_lines.append(f"  - {track_name}")
+    tracks_text = _format_top_tracks(
+        _extract_soundcloud_tracks(soundcloud_data),
+        formatter=_format_soundcloud_track,
+    )
 
-    tracks_text = "\n".join(track_lines) if track_lines else "  (no top tracks available)"
-
-    section_parts = [f"\n\n=== SOUNDCLOUD: {entity_name} ==="]
-    if soundcloud_url:
-        section_parts.append(f"Profile URL: {soundcloud_url}")
-    if embed_url:
-        section_parts.append(f"Embed URL: {embed_url}")
+    section_lines: list[str] = []
+    _append_labeled_line(section_lines, label="Profile URL", value=soundcloud_url)
+    _append_labeled_line(section_lines, label="Embed URL", value=embed_url)
     if followers:
-        section_parts.append(f"Followers: {followers:,}")
-    if tracks:
-        section_parts.append(f"Tracks: {tracks}")
-    if playlists:
-        section_parts.append(f"Playlists: {playlists}")
-    if favorites:
-        section_parts.append(f"Favorites: {favorites}")
-    if reposts:
-        section_parts.append(f"Reposts: {reposts}")
+        _append_labeled_line(section_lines, label="Followers", value=f"{followers:,}")
+    _append_labeled_line(section_lines, label="Tracks", value=tracks)
+    _append_labeled_line(section_lines, label="Playlists", value=playlists)
+    _append_labeled_line(section_lines, label="Favorites", value=favorites)
+    _append_labeled_line(section_lines, label="Reposts", value=reposts)
     if city or country:
-        section_parts.append(f"Location: {', '.join([p for p in [city, country] if p])}")
+        _append_labeled_line(
+            section_lines,
+            label="Location",
+            value=", ".join([part for part in [city, country] if part]),
+        )
     if description:
-        section_parts.append(f"Description: {description}")
+        _append_labeled_line(section_lines, label="Description", value=description)
+    section_lines.append(f"Top Tracks:\n{tracks_text}")
 
-    section_parts.append(f"Top Tracks:\n{tracks_text}")
-
-    section = "\n".join(section_parts)
+    section = _build_section_block(
+        section_type="SOUNDCLOUD",
+        entity_name=entity_name,
+        lines=section_lines,
+    )
     logger.debug("Appended SoundCloud section for %s: %s chars", entity_name, len(section))
     return context_doc + section
 
@@ -172,29 +222,32 @@ def append_google_places_section(
     editorial_summary = places_data.get("editorial_summary", "")
     venue_types = places_data.get("types", [])
 
-    section_parts = [f"\n\n=== {header}: {venue_name} ==="]
+    section_lines: list[str] = []
     if provider and provider != "google_places":
-        section_parts.append(f"Provider: {provider}")
-    if address:
-        section_parts.append(f"Address: {address}")
-    if website:
-        section_parts.append(f"Website: {website}")
-    if phone:
-        section_parts.append(f"Phone: {phone}")
+        _append_labeled_line(section_lines, label="Provider", value=provider)
+    _append_labeled_line(section_lines, label="Address", value=address)
+    _append_labeled_line(section_lines, label="Website", value=website)
+    _append_labeled_line(section_lines, label="Phone", value=phone)
     if rating > 0:
         if review_count > 0:
-            section_parts.append(f"Rating: {rating}/5 ({review_count} reviews)")
+            _append_labeled_line(
+                section_lines,
+                label="Rating",
+                value=f"{rating}/5 ({review_count} reviews)",
+            )
         else:
-            section_parts.append(f"Rating: {rating}/5")
-    if google_maps_uri:
-        section_parts.append(f"Google Maps: {google_maps_uri}")
-    if editorial_summary:
-        section_parts.append(f"Description: {editorial_summary}")
+            _append_labeled_line(section_lines, label="Rating", value=f"{rating}/5")
+    _append_labeled_line(section_lines, label="Google Maps", value=google_maps_uri)
+    _append_labeled_line(section_lines, label="Description", value=editorial_summary)
     if venue_types:
         formatted_types = [t.replace("_", " ").title() for t in venue_types[:MAX_VENUE_TYPES]]
-        section_parts.append(f"Type: {', '.join(formatted_types)}")
+        _append_labeled_line(section_lines, label="Type", value=", ".join(formatted_types))
 
-    section = "\n".join(section_parts)
+    section = _build_section_block(
+        section_type=header,
+        entity_name=venue_name,
+        lines=section_lines,
+    )
     logger.debug("Appended Google Places section for %s: %s chars", venue_name, len(section))
     return context_doc + section
 

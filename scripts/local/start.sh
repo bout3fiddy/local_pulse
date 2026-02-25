@@ -62,6 +62,32 @@ clear_port() {
     fi
 }
 
+terminate_legacy_processes() {
+    local killed_any="false"
+
+    if pgrep -f "apps.agent.main:app" >/dev/null 2>&1; then
+        echo -e "${YELLOW}⚠️  Stopping legacy apps.agent process from an older start.sh session${NC}"
+        pkill -f "apps.agent.main:app" 2>/dev/null || true
+        killed_any="true"
+    fi
+
+    if pgrep -f "apps.model_service.main:app" >/dev/null 2>&1; then
+        echo -e "${YELLOW}⚠️  Stopping legacy apps.model_service process from an older start.sh session${NC}"
+        pkill -f "apps.model_service.main:app" 2>/dev/null || true
+        killed_any="true"
+    fi
+
+    if pgrep -f "apps/agent/extension" >/dev/null 2>&1; then
+        echo -e "${YELLOW}⚠️  Stopping legacy apps/agent extension watch process${NC}"
+        pkill -f "apps/agent/extension" 2>/dev/null || true
+        killed_any="true"
+    fi
+
+    if [ "$killed_any" = "true" ]; then
+        sleep 1
+    fi
+}
+
 port_listening() {
     local port=$1
     lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1
@@ -292,6 +318,10 @@ clear_port 8000
 clear_port 8002
 clear_port 8001
 clear_port 8004
+clear_port 8003
+clear_port 8082
+
+terminate_legacy_processes
 
 echo ""
 echo -e "${GREEN}📥 Starting ingestion API...${NC}"

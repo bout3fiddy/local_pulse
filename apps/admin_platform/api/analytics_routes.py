@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import datetime as dt
 from dataclasses import asdict
 from typing import Any
@@ -23,19 +22,17 @@ from apps.admin_platform.analytics_platform.services.metrics_registry import (
     DASHBOARD_MAX_DAYS,
     DASHBOARD_MIN_DAYS,
     MetricNotFoundError,
-    average_retention,
     run_metric,
 )
 from apps.admin_platform.analytics_platform.services.sentry_ingest_service import (
     SentryTraceError,
     fetch_issue_latest_event,
 )
-from apps.admin_platform.analytics_platform.services.sync_service import AnalyticsSyncService
-from apps.admin_platform.analytics_platform.utils.dates import (
-    date_days_ago,
-    utc_now,
-    week_start_utc,
+from apps.admin_platform.analytics_platform.services.summary_service import (
+    AnalyticsSummaryService,
 )
+from apps.admin_platform.analytics_platform.services.sync_service import AnalyticsSyncService
+from apps.admin_platform.analytics_platform.utils.dates import utc_now
 from apps.admin_platform.api.auth import require_admin_user
 from apps.admin_platform.api.dependencies import (
     get_analytics_reader,
@@ -305,43 +302,8 @@ async def get_summary(
     _user: dict = ADMIN_USER_DEP,
     analytics: AnalyticsReader = ANALYTICS_READER_DEP,
 ) -> AnalyticsSummaryResponse:
-    end = utc_now()
-    start = end - dt.timedelta(days=days)
-
-    daily, wau_series, mau, churned, retention_rows = await asyncio.gather(
-        analytics.fetch_daily_engagement(start.date(), end.date()),
-        analytics.fetch_wau_series(start.date(), end.date()),
-        analytics.fetch_mau(start, end),
-        analytics.fetch_churn(
-            prev_start=end - dt.timedelta(days=14),
-            prev_end=end - dt.timedelta(days=7),
-            curr_start=end - dt.timedelta(days=7),
-            curr_end=end,
-        ),
-        analytics.fetch_retention(start, end),
-    )
-    retention_d7 = average_retention(retention_rows, "d7")
-
-    latest_day = daily[-1]["day"] if daily else None
-    dau_value = daily[-1]["active_users"] if daily else 0
-    wau_value = wau_series[-1]["wau"] if wau_series else 0
-
-    top_day = date_days_ago(1)
-    top_queries = await analytics.fetch_top_queries(top_day, limit=10)
-    week_start = week_start_utc(date_days_ago(1))
-    top_posters = await analytics.fetch_top_posters(week_start, limit=10)
-
-    return AnalyticsSummaryResponse(
-        window_days=days,
-        latest_day=latest_day,
-        dau=dau_value,
-        wau=wau_value,
-        mau=mau,
-        churned_users=churned,
-        retention_d7=retention_d7,
-        top_queries=top_queries,
-        top_posters=top_posters,
-    )
+    summary_service = AnalyticsSummaryService(analytics)
+    return await summary_service.build_summary(days)
 
 
 @router.post("/api/analytics/metrics/run", response_model=MetricRunResponse)

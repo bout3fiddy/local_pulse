@@ -135,6 +135,16 @@ class _DraftUpdateConn:
         return {"id": UUID(DRAFT_ID)}
 
 
+class _IngestRunConn:
+    def __init__(self, row: dict[str, object] | None) -> None:
+        self.row = row
+        self.calls: list[tuple[str, tuple[object, ...]]] = []
+
+    async def fetchrow(self, query: str, *args: object) -> dict[str, object] | None:
+        self.calls.append((" ".join(query.split()), args))
+        return self.row
+
+
 def _research_payload() -> dict[str, object]:
     return {
         "schema_version": "1.0",
@@ -238,6 +248,110 @@ def _make_run_update_stub(run_row: dict[str, object]) -> AsyncMock:
         return updated
 
     return AsyncMock(side_effect=fake_update_ingest_run)
+
+
+def _media_specs(*, primary: bool = True) -> list[tool_handlers.DraftMediaSpec]:
+    return [
+        tool_handlers.DraftMediaSpec(
+            media_type="image",
+            storage_path="supabase://drafts/owner/poster-a.jpg",
+            sort_order=0,
+            is_primary=primary,
+        ),
+        tool_handlers.DraftMediaSpec(
+            media_type="video",
+            storage_path="supabase://drafts/owner/poster-b.mp4",
+            sort_order=2,
+            is_primary=False,
+        ),
+    ]
+
+
+def test_build_prepare_media_specs_returns_typed_specs_and_primary_fallback() -> None:
+    specs = tool_handlers._build_prepare_media_specs(  # noqa: SLF001
+        media_rows=[
+            {
+                "media_type": "image",
+                "storage_path": "supabase://drafts/owner/poster-a.jpg",
+                "sort_order": "3",
+                "is_primary": False,
+            },
+            {
+                "media_type": "image",
+                "storage_path": "supabase://drafts/owner/poster-b.jpg",
+                "sort_order": 1,
+                "is_primary": False,
+            },
+        ],
+        draft_row=_draft_row(),
+    )
+
+    assert len(specs) == 2
+    assert isinstance(specs[0], tool_handlers.DraftMediaSpec)
+    assert specs[0].is_primary is True
+    assert specs[0].sort_order == 3
+    assert specs[1].is_primary is False
+
+
+@pytest.mark.asyncio
+async def test_build_ingestion_upload_inputs_accepts_typed_media_specs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    download_media = AsyncMock(side_effect=[b"poster-a", b"poster-b"])
+    monkeypatch.setattr(tool_handlers, "_download_draft_media_bytes", download_media)
+
+    inputs = await tool_handlers._build_ingestion_upload_inputs(  # noqa: SLF001
+        media_specs=_media_specs(),
+    )
+
+    assert inputs.primary_file is not None
+    assert inputs.primary_media_type == "image"
+    assert inputs.primary_sort_order == 0
+    assert len(inputs.additional_files) == 1
+    assert inputs.media_types_json == json.dumps(["video"])
+    assert inputs.media_order_json == json.dumps([2])
+    assert download_media.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_ingest_run_store_fetch_by_idempotency_queries_latest_row() -> None:
+    conn = _IngestRunConn(_base_run_row())
+    store = tool_handlers.IngestRunStore(pool=_FakePool(conn))
+
+    result = await store.fetch_by_idempotency(
+        draft_id=UUID(DRAFT_ID),
+        owner_email=OWNER_EMAIL,
+        idempotency_key="idem-123",
+    )
+
+    assert result is not None
+    assert result["id"] == RUN_ID
+    assert len(conn.calls) == 1
+    query, args = conn.calls[0]
+    assert "ORDER BY created_at DESC" in query
+    assert args == (UUID(DRAFT_ID), OWNER_EMAIL, "idem-123")
+
+
+@pytest.mark.asyncio
+async def test_ingest_run_store_update_serializes_blockers_json() -> None:
+    conn = _IngestRunConn(_base_run_row())
+    store = tool_handlers.IngestRunStore(pool=_FakePool(conn))
+
+    result = await store.update(
+        run_id=RUN_ID,
+        owner_email=OWNER_EMAIL,
+        updates={
+            "status": "failed",
+            "blockers": ["missing_primary_media"],
+        },
+        conn=conn,
+    )
+
+    assert result is not None
+    assert len(conn.calls) == 1
+    query, args = conn.calls[0]
+    assert "blockers = $2::jsonb" in query
+    assert json.loads(str(args[1])) == ["missing_primary_media"]
 
 
 @pytest.mark.asyncio
@@ -842,14 +956,14 @@ async def test_ingest_apply_primary_file_type_failure_syncs_draft_state(
         tool_handlers,
         "_build_ingestion_upload_inputs",
         AsyncMock(
-            return_value={
-                "primary_file": object(),
-                "additional_files": [],
-                "primary_media_type": "image",
-                "primary_sort_order": 0,
-                "media_types_json": None,
-                "media_order_json": None,
-            }
+            return_value=tool_handlers.IngestionUploadInputs(
+                primary_file=object(),
+                additional_files=[],
+                primary_media_type="image",
+                primary_sort_order=0,
+                media_types_json=None,
+                media_order_json=None,
+            )
         ),
     )
     monkeypatch.setattr(tool_handlers.frontend_db, "pool", _FakePool(conn))

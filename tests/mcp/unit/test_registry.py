@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from apps.mcp.tools.registry import build_tool_registry
+from apps.mcp.tools.registry import TOOL_DEFINITION_SPECS, build_tool_registry
 
 
 def _seed_required_env(monkeypatch) -> None:
@@ -66,3 +66,9 @@ def test_registry_uses_canonical_ingest_handlers(monkeypatch) -> None:
     )
     assert registry["lp.ingest.apply_draft"].handler is tool_handlers.ingest_apply_draft_handler
     assert registry["lp.ingest.get_run_status"].handler is tool_handlers.ingest_get_run_status_handler
+
+
+def test_registry_definition_specs_are_unique() -> None:
+    names = [spec.name for spec in TOOL_DEFINITION_SPECS]
+
+    assert len(names) == len(set(names))

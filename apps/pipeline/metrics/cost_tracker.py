@@ -7,6 +7,7 @@ from typing import Any
 
 from apps.pipeline.metrics.cost_calculator_core import APICall, APIProvider, CostCalculator
 from apps.pipeline.metrics.cost_repository import CostRepository
+from apps.pipeline.metrics.cost_totals import CostTotals
 
 logger = logging.getLogger(__name__)
 
@@ -144,30 +145,8 @@ class CostTracker:
             if stage:
                 filtered_calls = [c for c in filtered_calls if c.stage == stage]
 
-            totals: dict[str, Any] = {
-                "total_cost": sum(c.cost for c in filtered_calls),
-                "total_calls": len(filtered_calls),
-                "costs_by_provider": {},
-                "calls_by_provider": {},
-                "tokens_input_total": 0,
-                "tokens_output_total": 0,
-                "queries_total": 0,
-            }
-
-            for call in filtered_calls:
-                provider_key = call.provider.value
-                totals["costs_by_provider"][provider_key] = (
-                    totals["costs_by_provider"].get(provider_key, 0.0) + call.cost
-                )
-                totals["calls_by_provider"][provider_key] = (
-                    totals["calls_by_provider"].get(provider_key, 0) + 1
-                )
-
-                totals["tokens_input_total"] += call.metadata.get("input_tokens", 0)
-                totals["tokens_output_total"] += call.metadata.get("output_tokens", 0)
-                totals["queries_total"] += call.metadata.get("queries", 0)
-
-            return filtered_calls, totals
+            totals = CostTotals.from_calls(filtered_calls)
+            return filtered_calls, totals.as_dict()
 
     async def flush_to_db(
         self,

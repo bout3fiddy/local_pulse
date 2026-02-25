@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
-from dataclasses import dataclass
-from typing import Any
+from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import dataclass, field
+from typing import Any, TypeVar
 
 import sentry_sdk
-from pydantic import ValidationError
 
+from apps.pipeline.enrichment.extractors.provider_query_executor import ProviderQueryExecutor
 from apps.pipeline.enrichment.extractors.spotify_errors import (
     SpotifyAPIError,
     SpotifyRequestError,
@@ -36,6 +36,7 @@ from apps.shared.constants import (
 )
 
 logger = logging.getLogger(__name__)
+TResult = TypeVar("TResult")
 
 
 def _resolve_sentry_sdk() -> Any:
@@ -58,6 +59,15 @@ class SpotifyQueryService:
 
     client: SpotifyClient
     parser: SpotifyResultParser
+    _query_executor: ProviderQueryExecutor = field(init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        self._query_executor = ProviderQueryExecutor(
+            provider_name="Spotify",
+            logger=logger,
+            response_error_cls=SpotifyResponseError,
+            api_error_cls=SpotifyAPIError,
+        )
 
     def _validate_response(
         self,
@@ -66,11 +76,34 @@ class SpotifyQueryService:
         *,
         context: str,
     ) -> TModel:
-        try:
-            return model.model_validate(payload)
-        except ValidationError as exc:
-            logger.error("Spotify response validation failed for %s: %s", context, exc)
-            raise SpotifyResponseError(f"Spotify response schema is invalid for {context}") from exc
+        return self._query_executor.validate_response(
+            model,
+            payload,
+            context=context,
+        )
+
+    async def _run_query(
+        self,
+        *,
+        operation: Callable[[], Awaitable[TResult]],
+        context: str,
+        expected_exceptions: tuple[type[Exception], ...] = (),
+        expected_log_template: str | None = None,
+        expected_error_message: str | None = None,
+        pass_through: tuple[type[Exception], ...] = (),
+        unexpected_error_message: str,
+        unexpected_log_template: str | None = None,
+    ) -> TResult:
+        return await self._query_executor.execute(
+            operation=operation,
+            context=context,
+            expected_exceptions=expected_exceptions,
+            expected_log_template=expected_log_template,
+            expected_error_message=expected_error_message,
+            pass_through=pass_through,
+            unexpected_error_message=unexpected_error_message,
+            unexpected_log_template=unexpected_log_template,
+        )
 
     async def search_artists(
         self,
@@ -80,7 +113,7 @@ class SpotifyQueryService:
         market: str,
         include_external: bool,
     ) -> list[dict[str, Any]]:
-        try:
+        async def _operation() -> list[dict[str, Any]]:
             results = await self.client.search_artists(
                 query=query,
                 limit=limit,
@@ -100,14 +133,17 @@ class SpotifyQueryService:
                 )
                 for artist in artists
             ]
-        except SpotifyRequestError as exc:
-            logger.error("Spotify API search failed: %s", exc)
-            raise SpotifyAPIError(f"Failed to search artists: {exc}") from exc
-        except SpotifyResponseError:
-            raise
-        except Exception as exc:
-            logger.exception("Unexpected error during artist search: %s", exc)
-            raise SpotifyAPIError(f"Unexpected error during artist search: {exc}") from exc
+
+        return await self._run_query(
+            operation=_operation,
+            context="artist search",
+            expected_exceptions=(SpotifyRequestError,),
+            expected_log_template="Spotify API search failed: %s",
+            expected_error_message="Failed to search artists: {error}",
+            pass_through=(SpotifyResponseError,),
+            unexpected_error_message="Unexpected error during artist search: {error}",
+            unexpected_log_template="Unexpected error during artist search: %s",
+        )
 
     async def get_artists_batch_payloads(
         self,
@@ -116,7 +152,8 @@ class SpotifyQueryService:
         cleaned_ids = self._normalize_artist_ids(artist_ids)
         if not cleaned_ids:
             return []
-        try:
+
+        async def _operation() -> list[SpotifyArtistPayload]:
             results = await self.client.get_artists(cleaned_ids)
             parsed = self._validate_response(
                 SpotifyArtistsResponsePayload,
@@ -129,14 +166,17 @@ class SpotifyQueryService:
                     continue
                 payloads.append(artist)
             return payloads
-        except SpotifyRequestError as exc:
-            logger.error("Spotify API artists batch failed: %s", exc)
-            raise SpotifyAPIError(f"Failed to fetch artists batch: {exc}") from exc
-        except SpotifyResponseError:
-            raise
-        except Exception as exc:
-            logger.exception("Unexpected error during artists batch: %s", exc)
-            raise SpotifyAPIError(f"Unexpected error during artists batch: {exc}") from exc
+
+        return await self._run_query(
+            operation=_operation,
+            context="artists batch",
+            expected_exceptions=(SpotifyRequestError,),
+            expected_log_template="Spotify API artists batch failed: %s",
+            expected_error_message="Failed to fetch artists batch: {error}",
+            pass_through=(SpotifyResponseError,),
+            unexpected_error_message="Unexpected error during artists batch: {error}",
+            unexpected_log_template="Unexpected error during artists batch: %s",
+        )
 
     async def get_artist_details(
         self,
@@ -150,7 +190,7 @@ class SpotifyQueryService:
         max_albums: int,
         max_tracks: int,
     ) -> tuple[dict[str, Any], int]:
-        try:
+        async def _operation() -> tuple[dict[str, Any], int]:
             resolved_payload, is_prefetched = self._resolve_artist_payload(
                 artist_id,
                 artist_payload,
@@ -185,16 +225,17 @@ class SpotifyQueryService:
                 max_tracks=max_tracks,
             )
             return artist_details, api_calls
-        except SpotifyRequestError as exc:
-            logger.error("Spotify API artist details failed: %s", exc)
-            raise SpotifyAPIError(f"Failed to get artist details: {exc}") from exc
-        except SpotifyResponseError:
-            raise
-        except Exception as exc:
-            logger.exception("Unexpected error during artist details extraction: %s", exc)
-            raise SpotifyAPIError(
-                f"Unexpected error during artist details extraction: {exc}"
-            ) from exc
+
+        return await self._run_query(
+            operation=_operation,
+            context="artist details",
+            expected_exceptions=(SpotifyRequestError,),
+            expected_log_template="Spotify API artist details failed: %s",
+            expected_error_message="Failed to get artist details: {error}",
+            pass_through=(SpotifyResponseError,),
+            unexpected_error_message="Unexpected error during artist details extraction: {error}",
+            unexpected_log_template="Unexpected error during artist details extraction: %s",
+        )
 
     async def get_artist_albums(
         self,

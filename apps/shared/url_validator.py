@@ -5,7 +5,7 @@ from __future__ import annotations
 import ipaddress
 import logging
 import socket
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from urllib.parse import ParseResult, urlparse
 
@@ -237,6 +237,73 @@ class RedirectState:
         )
 
 
+class RedirectTraversalEngine:
+    """Shared redirect traversal engine with sync and async fetch adapters."""
+
+    def __init__(
+        self,
+        *,
+        validator: Callable[[str], str],
+        request_headers: dict[str, str],
+    ) -> None:
+        self._validator = validator
+        self._request_headers = request_headers
+
+    def _before_fetch(self, state: RedirectState) -> None:
+        self._validator(state.current_url)
+        logger.debug(
+            "Fetching URL (redirect %s): %s", state.redirect_count, state.current_url[:100]
+        )
+
+    @staticmethod
+    def _is_redirect_response(response: requests.Response | httpx.Response) -> bool:
+        return bool(response.is_redirect or response.is_permanent_redirect)
+
+    @staticmethod
+    def _maybe_advance_redirect(
+        state: RedirectState,
+        *,
+        response: requests.Response | httpx.Response,
+    ) -> bool:
+        if not RedirectTraversalEngine._is_redirect_response(response):
+            return False
+
+        state.advance(response.headers.get("Location"))
+        logger.info(
+            "Following redirect %s/%s: %s",
+            state.redirect_count,
+            state.max_redirects,
+            state.current_url[:100],
+        )
+        return True
+
+    def run_sync(
+        self,
+        state: RedirectState,
+        *,
+        fetch: Callable[[str, dict[str, str]], requests.Response],
+    ) -> requests.Response:
+        while True:
+            self._before_fetch(state)
+            response = fetch(state.current_url, self._request_headers)
+            if self._maybe_advance_redirect(state, response=response):
+                continue
+            return response
+
+    async def run_async(
+        self,
+        state: RedirectState,
+        *,
+        fetch: Callable[[str, dict[str, str]], Awaitable[httpx.Response]],
+    ) -> httpx.Response:
+        while True:
+            self._before_fetch(state)
+            response = await fetch(state.current_url, self._request_headers)
+            if self._maybe_advance_redirect(state, response=response):
+                continue
+            return response
+
+
 def _follow_redirects_sync(
     state: RedirectState,
     *,
@@ -244,30 +311,20 @@ def _follow_redirects_sync(
     request_headers: dict[str, str],
     timeout: int,
 ) -> requests.Response:
-    while True:
-        validator(state.current_url)
-        logger.debug(
-            "Fetching URL (redirect %s): %s", state.redirect_count, state.current_url[:100]
-        )
+    engine = RedirectTraversalEngine(validator=validator, request_headers=request_headers)
 
-        response = requests.get(
-            state.current_url,
+    def _fetch(current_url: str, headers: dict[str, str]) -> requests.Response:
+        return requests.get(
+            current_url,
             timeout=timeout,
             allow_redirects=False,
-            headers=request_headers,
+            headers=headers,
         )
 
-        if response.is_redirect or response.is_permanent_redirect:
-            state.advance(response.headers.get("Location"))
-            logger.info(
-                "Following redirect %s/%s: %s",
-                state.redirect_count,
-                state.max_redirects,
-                state.current_url[:100],
-            )
-            continue
-
-        return response
+    return engine.run_sync(
+        state,
+        fetch=_fetch,
+    )
 
 
 async def _follow_redirects_async(
@@ -277,28 +334,17 @@ async def _follow_redirects_async(
     request_headers: dict[str, str],
     timeout: int,
 ) -> httpx.Response:
+    engine = RedirectTraversalEngine(validator=validator, request_headers=request_headers)
+
     async with async_http_client(timeout=timeout, follow_redirects=False) as client:
-        while True:
-            validator(state.current_url)
-            logger.debug(
-                "Async fetching URL (redirect %s): %s",
-                state.redirect_count,
-                state.current_url[:100],
-            )
 
-            response = await client.get(state.current_url, headers=request_headers)
+        async def _fetch(current_url: str, headers: dict[str, str]) -> httpx.Response:
+            return await client.get(current_url, headers=headers)
 
-            if response.is_redirect:
-                state.advance(response.headers.get("Location"))
-                logger.info(
-                    "Following redirect %s/%s: %s",
-                    state.redirect_count,
-                    state.max_redirects,
-                    state.current_url[:100],
-                )
-                continue
-
-            return response
+        return await engine.run_async(
+            state,
+            fetch=_fetch,
+        )
 
 
 def safe_fetch(

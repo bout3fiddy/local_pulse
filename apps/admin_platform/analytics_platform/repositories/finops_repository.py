@@ -9,6 +9,132 @@ from typing import Any
 
 import asyncpg
 
+from apps.admin_platform.analytics_platform.repositories.persistence_templates import (
+    BulkUpsertSpec,
+    execute_bulk_upsert,
+    map_values,
+)
+
+FINANCE_COSTS_UPSERT_SPEC = BulkUpsertSpec(
+    query="""
+        INSERT INTO finance_costs_daily (
+            day,
+            vendor,
+            service,
+            cost_usd,
+            currency,
+            metadata,
+            updated_at
+        )
+        VALUES ($1, $2, $3, $4, $5, $6::jsonb, now())
+        ON CONFLICT (day, vendor, service) DO UPDATE
+        SET
+            cost_usd = EXCLUDED.cost_usd,
+            currency = EXCLUDED.currency,
+            metadata = EXCLUDED.metadata,
+            updated_at = EXCLUDED.updated_at
+    """
+)
+
+GCP_COSTS_UPSERT_SPEC = BulkUpsertSpec(
+    query="""
+        INSERT INTO finance_gcp_costs_daily (
+            day,
+            gcp_service,
+            sku,
+            project_id,
+            cost_usd,
+            credits_usd,
+            labels,
+            updated_at
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, now())
+        ON CONFLICT (day, gcp_service, sku, project_id) DO UPDATE
+        SET
+            cost_usd = EXCLUDED.cost_usd,
+            credits_usd = EXCLUDED.credits_usd,
+            labels = EXCLUDED.labels,
+            updated_at = EXCLUDED.updated_at
+    """
+)
+
+OPENROUTER_USAGE_INSERT_QUERY = """
+    INSERT INTO finance_openrouter_usage_daily (
+        day,
+        model,
+        requests,
+        prompt_tokens,
+        completion_tokens,
+        total_tokens,
+        cost_usd,
+        cache_hit_rate,
+        updated_at
+    )
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())
+"""
+
+OPENROUTER_USAGE_UPSERT_SPEC = BulkUpsertSpec(
+    query="""
+        INSERT INTO finance_openrouter_usage_daily (
+            day,
+            model,
+            requests,
+            prompt_tokens,
+            completion_tokens,
+            total_tokens,
+            cost_usd,
+            cache_hit_rate,
+            updated_at
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())
+        ON CONFLICT (day, model) DO UPDATE
+        SET
+            requests = EXCLUDED.requests,
+            prompt_tokens = EXCLUDED.prompt_tokens,
+            completion_tokens = EXCLUDED.completion_tokens,
+            total_tokens = EXCLUDED.total_tokens,
+            cost_usd = EXCLUDED.cost_usd,
+            cache_hit_rate = EXCLUDED.cache_hit_rate,
+            updated_at = EXCLUDED.updated_at
+    """
+)
+
+
+def _finance_cost_values(row: FinanceCostRow) -> tuple[object, ...]:
+    return (
+        row.day,
+        row.vendor,
+        row.service,
+        float(row.cost_usd),
+        row.currency,
+        json.dumps(row.metadata or {}),
+    )
+
+
+def _gcp_cost_values(row: GcpCostRow) -> tuple[object, ...]:
+    return (
+        row.day,
+        row.gcp_service,
+        row.sku,
+        row.project_id,
+        float(row.cost_usd),
+        float(row.credits_usd),
+        json.dumps(row.labels or {}),
+    )
+
+
+def _openrouter_usage_values(row: OpenRouterUsageRow) -> tuple[object, ...]:
+    return (
+        row.day,
+        row.model,
+        int(row.requests),
+        int(row.prompt_tokens),
+        int(row.completion_tokens),
+        int(row.total_tokens),
+        float(row.cost_usd),
+        float(row.cache_hit_rate),
+    )
+
 
 @dataclass(frozen=True)
 class FinanceCostRow:
@@ -50,78 +176,20 @@ class FinOpsRepository:
         self._pool = pool
 
     async def upsert_finance_costs(self, rows: list[FinanceCostRow]) -> int:
-        if not rows:
-            return 0
-        query = """
-            INSERT INTO finance_costs_daily (
-                day,
-                vendor,
-                service,
-                cost_usd,
-                currency,
-                metadata,
-                updated_at
-            )
-            VALUES ($1, $2, $3, $4, $5, $6::jsonb, now())
-            ON CONFLICT (day, vendor, service) DO UPDATE
-            SET
-                cost_usd = EXCLUDED.cost_usd,
-                currency = EXCLUDED.currency,
-                metadata = EXCLUDED.metadata,
-                updated_at = EXCLUDED.updated_at
-        """
-        values = [
-            (
-                row.day,
-                row.vendor,
-                row.service,
-                float(row.cost_usd),
-                row.currency,
-                json.dumps(row.metadata or {}),
-            )
-            for row in rows
-        ]
-        async with self._pool.acquire() as conn:
-            await conn.executemany(query, values)
-        return len(values)
+        return await execute_bulk_upsert(
+            self._pool,
+            spec=FINANCE_COSTS_UPSERT_SPEC,
+            rows=rows,
+            mapper=_finance_cost_values,
+        )
 
     async def upsert_gcp_costs(self, rows: list[GcpCostRow]) -> int:
-        if not rows:
-            return 0
-        query = """
-            INSERT INTO finance_gcp_costs_daily (
-                day,
-                gcp_service,
-                sku,
-                project_id,
-                cost_usd,
-                credits_usd,
-                labels,
-                updated_at
-            )
-            VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, now())
-            ON CONFLICT (day, gcp_service, sku, project_id) DO UPDATE
-            SET
-                cost_usd = EXCLUDED.cost_usd,
-                credits_usd = EXCLUDED.credits_usd,
-                labels = EXCLUDED.labels,
-                updated_at = EXCLUDED.updated_at
-        """
-        values = [
-            (
-                row.day,
-                row.gcp_service,
-                row.sku,
-                row.project_id,
-                float(row.cost_usd),
-                float(row.credits_usd),
-                json.dumps(row.labels or {}),
-            )
-            for row in rows
-        ]
-        async with self._pool.acquire() as conn:
-            await conn.executemany(query, values)
-        return len(values)
+        return await execute_bulk_upsert(
+            self._pool,
+            spec=GCP_COSTS_UPSERT_SPEC,
+            rows=rows,
+            mapper=_gcp_cost_values,
+        )
 
     async def refresh_openrouter_usage(self, day: dt.date) -> list[OpenRouterUsageRow]:
         start = dt.datetime.combine(day, dt.time.min, tzinfo=dt.timezone.utc)
@@ -153,20 +221,6 @@ class FinOpsRepository:
             GROUP BY 1, 2
             ORDER BY 2
         """
-        insert_query = """
-            INSERT INTO finance_openrouter_usage_daily (
-                day,
-                model,
-                requests,
-                prompt_tokens,
-                completion_tokens,
-                total_tokens,
-                cost_usd,
-                cache_hit_rate,
-                updated_at
-            )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())
-        """
         async with self._pool.acquire() as conn, conn.transaction():
             await conn.execute(delete_query, day)
             rows = await conn.fetch(rollup_query, start, end)
@@ -185,20 +239,8 @@ class FinOpsRepository:
             ]
             if usage_rows:
                 await conn.executemany(
-                    insert_query,
-                    [
-                        (
-                            row.day,
-                            row.model,
-                            row.requests,
-                            row.prompt_tokens,
-                            row.completion_tokens,
-                            row.total_tokens,
-                            row.cost_usd,
-                            row.cache_hit_rate,
-                        )
-                        for row in usage_rows
-                    ],
+                    OPENROUTER_USAGE_INSERT_QUERY,
+                    map_values(usage_rows, _openrouter_usage_values),
                 )
         return usage_rows
 
@@ -209,44 +251,9 @@ class FinOpsRepository:
         return {row["day"] for row in rows if row.get("day")}
 
     async def upsert_openrouter_usage(self, rows: list[OpenRouterUsageRow]) -> int:
-        if not rows:
-            return 0
-        query = """
-            INSERT INTO finance_openrouter_usage_daily (
-                day,
-                model,
-                requests,
-                prompt_tokens,
-                completion_tokens,
-                total_tokens,
-                cost_usd,
-                cache_hit_rate,
-                updated_at
-            )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())
-            ON CONFLICT (day, model) DO UPDATE
-            SET
-                requests = EXCLUDED.requests,
-                prompt_tokens = EXCLUDED.prompt_tokens,
-                completion_tokens = EXCLUDED.completion_tokens,
-                total_tokens = EXCLUDED.total_tokens,
-                cost_usd = EXCLUDED.cost_usd,
-                cache_hit_rate = EXCLUDED.cache_hit_rate,
-                updated_at = EXCLUDED.updated_at
-        """
-        values = [
-            (
-                row.day,
-                row.model,
-                int(row.requests),
-                int(row.prompt_tokens),
-                int(row.completion_tokens),
-                int(row.total_tokens),
-                float(row.cost_usd),
-                float(row.cache_hit_rate),
-            )
-            for row in rows
-        ]
-        async with self._pool.acquire() as conn:
-            await conn.executemany(query, values)
-        return len(values)
+        return await execute_bulk_upsert(
+            self._pool,
+            spec=OPENROUTER_USAGE_UPSERT_SPEC,
+            rows=rows,
+            mapper=_openrouter_usage_values,
+        )

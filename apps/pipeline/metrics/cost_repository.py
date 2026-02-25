@@ -6,8 +6,62 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from apps.pipeline.metrics.cost_calculator_core import APICall, APIProvider
+from apps.pipeline.metrics.cost_totals import CostTotals
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class PosterCostProviderSpec:
+    """Mapping between provider key and poster_costs column pair."""
+
+    provider_key: str
+    cost_column: str
+    calls_column: str
+
+
+POSTER_COST_PROVIDER_SPECS: tuple[PosterCostProviderSpec, ...] = (
+    PosterCostProviderSpec("openrouter", "llm_cost_usd", "llm_calls_count"),
+    PosterCostProviderSpec("google_cse", "cse_cost_usd", "cse_calls_count"),
+    PosterCostProviderSpec("google_places", "places_cost_usd", "places_calls_count"),
+    PosterCostProviderSpec("firecrawl", "firecrawl_cost_usd", "firecrawl_calls_count"),
+    PosterCostProviderSpec("spotify", "spotify_cost_usd", "spotify_calls_count"),
+)
+POSTER_COST_PROVIDER_KEYS = frozenset(spec.provider_key for spec in POSTER_COST_PROVIDER_SPECS)
+POSTER_COST_PROVIDER_COST_COLUMNS = tuple(spec.cost_column for spec in POSTER_COST_PROVIDER_SPECS)
+POSTER_COST_PROVIDER_CALL_COLUMNS = tuple(spec.calls_column for spec in POSTER_COST_PROVIDER_SPECS)
+POSTER_COST_INCREMENT_COLUMNS = (
+    ("total_cost_usd",)
+    + POSTER_COST_PROVIDER_COST_COLUMNS
+    + ("other_costs_usd", "tokens_input_total", "tokens_output_total")
+    + POSTER_COST_PROVIDER_CALL_COLUMNS
+    + ("other_calls_count",)
+)
+
+
+def _build_poster_cost_upsert_query() -> str:
+    insert_columns = (
+        ("poster_id", "total_cost_usd")
+        + POSTER_COST_PROVIDER_COST_COLUMNS
+        + ("other_costs_usd", "tokens_input_total", "tokens_output_total")
+        + POSTER_COST_PROVIDER_CALL_COLUMNS
+        + ("other_calls_count", "last_run_id", "last_updated")
+    )
+    value_placeholders = ", ".join(f"${index}" for index in range(1, len(insert_columns)))
+    increment_assignments = ",\n                ".join(
+        f"{column} = poster_costs.{column} + EXCLUDED.{column}"
+        for column in POSTER_COST_INCREMENT_COLUMNS
+    )
+
+    return f"""
+            INSERT INTO poster_costs (
+                {", ".join(insert_columns)}
+            ) VALUES ({value_placeholders}, NOW())
+            ON CONFLICT (poster_id) DO UPDATE SET
+                {increment_assignments},
+                last_run_id = EXCLUDED.last_run_id,
+                last_updated = NOW()
+        """
 
 
 class CostRepositoryProtocol(Protocol):
@@ -49,6 +103,9 @@ class CostRepository:
         APIProvider.WIKIPEDIA: "wikipedia",
         APIProvider.EXA: "exa",
     }
+    POSTER_COST_PROVIDER_SPECS = POSTER_COST_PROVIDER_SPECS
+    POSTER_COST_PROVIDER_KEYS = POSTER_COST_PROVIDER_KEYS
+    POSTER_COST_UPSERT_QUERY = _build_poster_cost_upsert_query()
 
     def __init__(
         self,
@@ -112,76 +169,35 @@ class CostRepository:
         totals: dict[str, Any],
         conn: Any,
     ) -> None:
-        costs_by_provider = totals.get("costs_by_provider") or {}
-        calls_by_provider = totals.get("calls_by_provider") or {}
+        normalized_totals = CostTotals.from_mapping(totals)
+        total_cost = normalized_totals.total_cost
+        total_calls = normalized_totals.total_calls
 
-        total_cost = float(totals.get("total_cost", 0.0))
-        total_calls = int(totals.get("total_calls", 0))
+        provider_cost_values = [
+            normalized_totals.provider_cost(spec.provider_key)
+            for spec in self.POSTER_COST_PROVIDER_SPECS
+        ]
+        provider_call_values = [
+            normalized_totals.provider_calls(spec.provider_key)
+            for spec in self.POSTER_COST_PROVIDER_SPECS
+        ]
+        other_cost = normalized_totals.other_cost(self.POSTER_COST_PROVIDER_KEYS)
+        other_calls = normalized_totals.other_calls(self.POSTER_COST_PROVIDER_KEYS)
 
-        llm_cost = float(costs_by_provider.get("openrouter", 0.0))
-        cse_cost = float(costs_by_provider.get("google_cse", 0.0))
-        places_cost = float(costs_by_provider.get("google_places", 0.0))
-        firecrawl_cost = float(costs_by_provider.get("firecrawl", 0.0))
-        spotify_cost = float(costs_by_provider.get("spotify", 0.0))
-        other_cost = total_cost - llm_cost - cse_cost - places_cost - firecrawl_cost - spotify_cost
-
-        llm_calls = int(calls_by_provider.get("openrouter", 0))
-        cse_calls = int(calls_by_provider.get("google_cse", 0))
-        places_calls = int(calls_by_provider.get("google_places", 0))
-        firecrawl_calls = int(calls_by_provider.get("firecrawl", 0))
-        spotify_calls = int(calls_by_provider.get("spotify", 0))
-        other_calls = (
-            total_calls - llm_calls - cse_calls - places_calls - firecrawl_calls - spotify_calls
-        )
-
-        upsert_query = """
-            INSERT INTO poster_costs (
-                poster_id, total_cost_usd, llm_cost_usd, cse_cost_usd,
-                places_cost_usd, firecrawl_cost_usd, spotify_cost_usd, other_costs_usd,
-                tokens_input_total, tokens_output_total,
-                llm_calls_count, cse_calls_count, places_calls_count,
-                firecrawl_calls_count, spotify_calls_count, other_calls_count,
-                last_run_id, last_updated
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, NOW())
-            ON CONFLICT (poster_id) DO UPDATE SET
-                total_cost_usd = poster_costs.total_cost_usd + EXCLUDED.total_cost_usd,
-                llm_cost_usd = poster_costs.llm_cost_usd + EXCLUDED.llm_cost_usd,
-                cse_cost_usd = poster_costs.cse_cost_usd + EXCLUDED.cse_cost_usd,
-                places_cost_usd = poster_costs.places_cost_usd + EXCLUDED.places_cost_usd,
-                firecrawl_cost_usd = poster_costs.firecrawl_cost_usd + EXCLUDED.firecrawl_cost_usd,
-                spotify_cost_usd = poster_costs.spotify_cost_usd + EXCLUDED.spotify_cost_usd,
-                other_costs_usd = poster_costs.other_costs_usd + EXCLUDED.other_costs_usd,
-                tokens_input_total = poster_costs.tokens_input_total + EXCLUDED.tokens_input_total,
-                tokens_output_total = poster_costs.tokens_output_total + EXCLUDED.tokens_output_total,
-                llm_calls_count = poster_costs.llm_calls_count + EXCLUDED.llm_calls_count,
-                cse_calls_count = poster_costs.cse_calls_count + EXCLUDED.cse_calls_count,
-                places_calls_count = poster_costs.places_calls_count + EXCLUDED.places_calls_count,
-                firecrawl_calls_count = poster_costs.firecrawl_calls_count + EXCLUDED.firecrawl_calls_count,
-                spotify_calls_count = poster_costs.spotify_calls_count + EXCLUDED.spotify_calls_count,
-                other_calls_count = poster_costs.other_calls_count + EXCLUDED.other_calls_count,
-                last_run_id = EXCLUDED.last_run_id,
-                last_updated = NOW()
-        """
-
-        await conn.execute(
-            upsert_query,
+        query_args: list[Any] = [
             poster_id,
             total_cost,
-            llm_cost,
-            cse_cost,
-            places_cost,
-            firecrawl_cost,
-            spotify_cost,
+            *provider_cost_values,
             float(other_cost),
-            int(totals.get("tokens_input_total", 0)),
-            int(totals.get("tokens_output_total", 0)),
-            llm_calls,
-            cse_calls,
-            places_calls,
-            firecrawl_calls,
-            spotify_calls,
+            normalized_totals.tokens_input_total,
+            normalized_totals.tokens_output_total,
+            *provider_call_values,
             other_calls,
             run_id,
+        ]
+        await conn.execute(
+            self.POSTER_COST_UPSERT_QUERY,
+            *query_args,
         )
 
         logger.info(

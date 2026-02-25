@@ -569,7 +569,7 @@ user_profiles (id)
 | `requested_by` | TEXT | Admin email who triggered sync |
 | `error_message` | TEXT | Error message (if failed) |
 | `rollup_result` | JSONB | Rollup job stats |
-| `parquet_result` | JSONB | Reserved (Parquet export stats, currently unused) |
+| `parquet_result` | JSONB | Deprecated legacy field retained for backward compatibility; not read/written by current admin analytics runtime |
 | `updated_at` | TIMESTAMPTZ | Last update timestamp |
 
 ---

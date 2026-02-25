@@ -74,6 +74,40 @@ async def test_get_current_user_rejects_invalid_format() -> None:
     assert "Invalid Authorization header format" in exc_info.value.detail
 
 
+def test_extract_bearer_token_accepts_case_insensitive_scheme() -> None:
+    from apps.shared.auth import extract_bearer_token
+
+    token = extract_bearer_token("bearer test-token", allow_case_insensitive_scheme=True)
+
+    assert token == "test-token"
+
+
+def test_extract_bearer_token_requires_nonempty_token_when_requested() -> None:
+    from apps.shared.auth import extract_bearer_token
+
+    with pytest.raises(HTTPException) as exc_info:
+        extract_bearer_token("Bearer ", require_token=True)
+
+    assert exc_info.value.status_code == HTTP_UNAUTHORIZED
+    assert "Invalid Authorization header format" in str(exc_info.value.detail)
+
+
+def test_require_email_claim_normalizes_email() -> None:
+    from apps.shared.auth import require_email_claim
+
+    assert require_email_claim("  User@Example.com ") == TEST_EMAIL
+
+
+def test_require_email_claim_rejects_missing_email() -> None:
+    from apps.shared.auth import require_email_claim
+
+    with pytest.raises(HTTPException) as exc_info:
+        require_email_claim(None)
+
+    assert exc_info.value.status_code == HTTP_UNAUTHORIZED
+    assert "Token missing email claim" in str(exc_info.value.detail)
+
+
 @pytest.mark.asyncio
 async def test_get_current_user_returns_user_dict() -> None:
     mock_user = SimpleNamespace(id=TEST_USER_ID, email=TEST_EMAIL, user_metadata=None)
@@ -92,6 +126,22 @@ async def test_get_current_user_returns_user_dict() -> None:
 
 
 @pytest.mark.asyncio
+async def test_get_current_user_rejects_missing_supabase_user() -> None:
+    mock_response = MagicMock(user=None)
+    mock_client = MagicMock()
+    mock_client.auth.get_user.return_value = mock_response
+
+    with patch("apps.shared.supabase_client.get_supabase_client", return_value=mock_client):
+        from apps.shared.auth import get_current_user
+
+        with pytest.raises(HTTPException) as exc_info:
+            await get_current_user(f"{AUTH_HEADER_PREFIX}{TEST_TOKEN}")
+
+    assert exc_info.value.status_code == HTTP_UNAUTHORIZED
+    assert exc_info.value.detail == "Invalid or expired token"
+
+
+@pytest.mark.asyncio
 async def test_get_current_user_handles_supabase_errors() -> None:
     mock_client = MagicMock()
     mock_client.auth.get_user.side_effect = RuntimeError("boom")
@@ -107,8 +157,27 @@ async def test_get_current_user_handles_supabase_errors() -> None:
 
 
 @pytest.mark.asyncio
+async def test_get_current_user_returns_bypass_user_when_active() -> None:
+    bypass_user = {"id": "bypass-id", "email": "bypass@example.com", "user_metadata": {"auth_bypass": True}}
+
+    with (
+        patch("apps.shared.auth.get_auth_bypass_user", return_value=bypass_user),
+        patch("apps.shared.supabase_client.get_supabase_client") as get_client,
+    ):
+        from apps.shared.auth import get_current_user
+
+        result = await get_current_user(None)
+
+    assert result == bypass_user
+    get_client.assert_not_called()
+
+
+@pytest.mark.asyncio
 async def test_get_optional_user_returns_none_on_http_exception() -> None:
-    with patch("apps.shared.auth.get_current_user", side_effect=HTTPException(status_code=401)):
+    with patch(
+        "apps.shared.auth._resolve_user_from_supabase_token",
+        side_effect=HTTPException(status_code=401),
+    ):
         from apps.shared.auth import get_optional_user
 
         result = await get_optional_user(f"{AUTH_HEADER_PREFIX}{TEST_TOKEN}")
@@ -117,10 +186,28 @@ async def test_get_optional_user_returns_none_on_http_exception() -> None:
 
 
 @pytest.mark.asyncio
+async def test_get_optional_user_returns_none_without_header() -> None:
+    from apps.shared.auth import get_optional_user
+
+    result = await get_optional_user(None)
+
+    assert result is None
+
+
+@pytest.mark.asyncio
+async def test_get_optional_user_returns_none_on_invalid_header() -> None:
+    from apps.shared.auth import get_optional_user
+
+    result = await get_optional_user(TEST_TOKEN)
+
+    assert result is None
+
+
+@pytest.mark.asyncio
 async def test_get_optional_user_returns_user() -> None:
     expected = {"id": TEST_USER_ID, "email": TEST_EMAIL, "user_metadata": {}}
 
-    with patch("apps.shared.auth.get_current_user", return_value=expected):
+    with patch("apps.shared.auth._resolve_user_from_supabase_token", return_value=expected):
         from apps.shared.auth import get_optional_user
 
         result = await get_optional_user(f"{AUTH_HEADER_PREFIX}{TEST_TOKEN}")

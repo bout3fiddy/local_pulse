@@ -5,22 +5,24 @@ from __future__ import annotations
 import json
 import logging
 import mimetypes
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal, TypedDict
 from urllib.parse import urlparse
 from uuid import UUID, uuid4
 
 import asyncpg
-from fastapi import HTTPException, UploadFile
+from fastapi import UploadFile
 
 from apps.frontend.database import db as frontend_db
 from apps.frontend.services.seo_url_service import to_absolute_url
 from apps.mcp.protocol.errors import MCPError, forbidden, invalid_params
 from apps.mcp.security.tokens import MCPPrincipal
+from apps.mcp.services.draft_payload_helpers import build_draft_update_payload
 from apps.mcp.services.url_builder import build_draft_editor_url
 from apps.mcp.settings import get_mcp_settings
 from apps.mcp.tools.registry import ToolContext
@@ -92,6 +94,46 @@ TERMINAL_RUN_STATUSES = {
     RUN_STATUS_REJECTED,
 }
 PUBLISHABLE_POSTER_STATUSES = {POSTER_STATUS_ENRICHED, POSTER_STATUS_COMPILED}
+
+
+@dataclass
+class DraftMediaSpec:
+    """Normalized draft media shape consumed by upload preparation."""
+
+    media_type: Literal["image", "video"]
+    storage_path: str
+    sort_order: int
+    is_primary: bool
+
+
+@dataclass
+class ResolvedMediaUpload:
+    """Materialized media payload used to build ingestion upload inputs."""
+
+    media_type: Literal["image", "video"]
+    sort_order: int
+    is_primary: bool
+    file: UploadFile
+
+
+@dataclass(frozen=True)
+class IngestionUploadInputs:
+    """Typed payload consumed by ingestion upload handoff."""
+
+    primary_file: UploadFile | None
+    primary_media_type: Literal["image", "video"] | None
+    primary_sort_order: int | None
+    additional_files: list[UploadFile]
+    media_types_json: str | None
+    media_order_json: str | None
+
+
+class IngestRunUpdateFields(TypedDict, total=False):
+    status: str
+    poster_id: str
+    event_url: str
+    error_message: str
+    blockers: list[str]
 
 
 def _require_pool():
@@ -824,8 +866,8 @@ def _build_prepare_media_specs(
     *,
     media_rows: list[dict[str, Any]],
     draft_row: dict[str, Any],
-) -> list[dict[str, Any]]:
-    media_specs: list[dict[str, Any]] = []
+) -> list[DraftMediaSpec]:
+    media_specs: list[DraftMediaSpec] = []
     for row in media_rows:
         raw_storage_path = str(row.get("storage_path") or "").strip()
         if not raw_storage_path:
@@ -845,12 +887,12 @@ def _build_prepare_media_specs(
 
         storage_path = _normalize_draft_media_storage_path(raw_storage_path)
         media_specs.append(
-            {
-                "media_type": media_type,
-                "storage_path": storage_path,
-                "sort_order": sort_order_int,
-                "is_primary": bool(row.get("is_primary")),
-            }
+            DraftMediaSpec(
+                media_type="video" if media_type == "video" else "image",
+                storage_path=storage_path,
+                sort_order=sort_order_int,
+                is_primary=bool(row.get("is_primary")),
+            )
         )
 
     if not media_specs:
@@ -858,19 +900,25 @@ def _build_prepare_media_specs(
         if legacy_path:
             normalized_path = _normalize_draft_media_storage_path(legacy_path)
             media_specs.append(
-                {
-                    "media_type": "image",
-                    "storage_path": normalized_path,
-                    "sort_order": 0,
-                    "is_primary": True,
-                }
+                DraftMediaSpec(
+                    media_type="image",
+                    storage_path=normalized_path,
+                    sort_order=0,
+                    is_primary=True,
+                )
             )
 
     if not media_specs:
         return []
 
-    if not any(bool(item.get("is_primary")) for item in media_specs):
-        media_specs[0]["is_primary"] = True
+    if not any(item.is_primary for item in media_specs):
+        first = media_specs[0]
+        media_specs[0] = DraftMediaSpec(
+            media_type=first.media_type,
+            storage_path=first.storage_path,
+            sort_order=first.sort_order,
+            is_primary=True,
+        )
 
     return media_specs
 
@@ -964,29 +1012,30 @@ def _build_upload_file(
 
 async def _build_ingestion_upload_inputs(
     *,
-    media_specs: list[dict[str, Any]],
-) -> dict[str, Any]:
+    media_specs: list[DraftMediaSpec],
+) -> IngestionUploadInputs:
     """Build upload payload expected by ingestion /upload route."""
 
-    if not media_specs:
-        return {
-            "primary_file": None,
-            "primary_media_type": None,
-            "primary_sort_order": None,
-            "additional_files": [],
-            "media_types_json": None,
-            "media_order_json": None,
-        }
+    def _empty_inputs() -> IngestionUploadInputs:
+        return IngestionUploadInputs(
+            primary_file=None,
+            primary_media_type=None,
+            primary_sort_order=None,
+            additional_files=[],
+            media_types_json=None,
+            media_order_json=None,
+        )
 
-    resolved_media: list[dict[str, Any]] = []
+    if not media_specs:
+        return _empty_inputs()
+
+    resolved_media: list[ResolvedMediaUpload] = []
     for index, item in enumerate(media_specs):
-        storage_path = str(item.get("storage_path") or "").strip()
+        storage_path = item.storage_path.strip()
         if not storage_path:
             continue
-        media_type = str(item.get("media_type") or "image").strip().lower()
-        if media_type not in {"image", "video"}:
-            media_type = "image"
-        sort_order_raw = item.get("sort_order")
+        media_type: Literal["image", "video"] = "video" if item.media_type == "video" else "image"
+        sort_order_raw = item.sort_order
         try:
             sort_order = int(sort_order_raw) if sort_order_raw is not None else index
         except (TypeError, ValueError):
@@ -998,38 +1047,31 @@ async def _build_ingestion_upload_inputs(
         )
         content = await _download_draft_media_bytes(storage_path)
         resolved_media.append(
-            {
-                "media_type": media_type,
-                "sort_order": max(sort_order, 0),
-                "is_primary": bool(item.get("is_primary")),
-                "file": _build_upload_file(filename=filename, content=content),
-            }
+            ResolvedMediaUpload(
+                media_type=media_type,
+                sort_order=max(sort_order, 0),
+                is_primary=item.is_primary,
+                file=_build_upload_file(filename=filename, content=content),
+            )
         )
 
     if not resolved_media:
-        return {
-            "primary_file": None,
-            "primary_media_type": None,
-            "primary_sort_order": None,
-            "additional_files": [],
-            "media_types_json": None,
-            "media_order_json": None,
-        }
+        return _empty_inputs()
 
-    primary = next((item for item in resolved_media if item["is_primary"]), resolved_media[0])
+    primary = next((item for item in resolved_media if item.is_primary), resolved_media[0])
     additional = [item for item in resolved_media if item is not primary]
-    return {
-        "primary_file": primary["file"],
-        "primary_media_type": str(primary["media_type"]),
-        "primary_sort_order": int(primary["sort_order"]),
-        "additional_files": [item["file"] for item in additional],
-        "media_types_json": json.dumps([str(item["media_type"]) for item in additional])
-        if additional
-        else None,
-        "media_order_json": json.dumps([int(item["sort_order"]) for item in additional])
-        if additional
-        else None,
-    }
+    return IngestionUploadInputs(
+        primary_file=primary.file,
+        primary_media_type=primary.media_type,
+        primary_sort_order=int(primary.sort_order),
+        additional_files=[item.file for item in additional],
+        media_types_json=(
+            json.dumps([item.media_type for item in additional]) if additional else None
+        ),
+        media_order_json=(
+            json.dumps([item.sort_order for item in additional]) if additional else None
+        ),
+    )
 
 
 async def _compute_draft_publishability(
@@ -1154,128 +1196,176 @@ async def _fetch_draft_for_owner(*, draft_id: UUID, user_email: str) -> dict[str
     return dict(row) if row else None
 
 
-async def _fetch_ingest_run_for_owner(*, run_id: UUID, owner_email: str) -> dict[str, Any] | None:
-    pool = _require_pool()
-    try:
-        async with pool.acquire() as conn:
+class IngestRunStore:
+    """DAO for mcp_ingest_runs persistence operations."""
+
+    def __init__(self, *, pool: Any) -> None:
+        self._pool = pool
+
+    async def fetch_for_owner(self, *, run_id: UUID, owner_email: str) -> dict[str, Any] | None:
+        try:
+            async with self._pool.acquire() as conn:
+                row = await conn.fetchrow(
+                    f"""
+                    SELECT {INGEST_RUN_RETURN_COLUMNS}
+                    FROM mcp_ingest_runs
+                    WHERE id = $1
+                      AND owner_email = $2
+                    LIMIT 1
+                    """,
+                    run_id,
+                    owner_email,
+                )
+        except Exception as exc:
+            _raise_mapped_ingest_schema_error(exc)
+            raise
+        return dict(row) if row else None
+
+    async def fetch_by_idempotency(
+        self,
+        *,
+        draft_id: UUID,
+        owner_email: str,
+        idempotency_key: str,
+    ) -> dict[str, Any] | None:
+        try:
+            async with self._pool.acquire() as conn:
+                row = await conn.fetchrow(
+                    f"""
+                    SELECT {INGEST_RUN_RETURN_COLUMNS}
+                    FROM mcp_ingest_runs
+                    WHERE draft_id = $1
+                      AND owner_email = $2
+                      AND idempotency_key = $3
+                    ORDER BY created_at DESC
+                    LIMIT 1
+                    """,
+                    draft_id,
+                    owner_email,
+                    idempotency_key,
+                )
+        except Exception as exc:
+            _raise_mapped_ingest_schema_error(exc)
+            raise
+        return dict(row) if row else None
+
+    async def create(
+        self,
+        *,
+        draft_id: UUID,
+        owner_email: str,
+        idempotency_key: str | None,
+    ) -> dict[str, Any]:
+        try:
+            async with self._pool.acquire() as conn:
+                row = await conn.fetchrow(
+                    f"""
+                    INSERT INTO mcp_ingest_runs (
+                        id,
+                        draft_id,
+                        owner_email,
+                        status,
+                        blockers,
+                        idempotency_key,
+                        created_at,
+                        updated_at
+                    )
+                    VALUES ($1, $2, $3, $4, '[]'::jsonb, $5, NOW(), NOW())
+                    RETURNING {INGEST_RUN_RETURN_COLUMNS}
+                    """,
+                    uuid4(),
+                    draft_id,
+                    owner_email,
+                    RUN_STATUS_QUEUED,
+                    idempotency_key,
+                )
+        except asyncpg.UniqueViolationError as exc:
+            if idempotency_key:
+                existing = await self.fetch_by_idempotency(
+                    draft_id=draft_id,
+                    owner_email=owner_email,
+                    idempotency_key=idempotency_key,
+                )
+                if existing is not None:
+                    return existing
+            raise MCPError(
+                code=-32603, message="Failed to create ingest run", http_status=500
+            ) from exc
+        except Exception as exc:
+            _raise_mapped_ingest_schema_error(exc)
+            raise
+        if not row:
+            raise MCPError(code=-32603, message="Failed to create ingest run", http_status=500)
+        return dict(row)
+
+    async def update(
+        self,
+        *,
+        run_id: UUID,
+        owner_email: str,
+        updates: IngestRunUpdateFields,
+        conn: Any | None = None,
+    ) -> dict[str, Any] | None:
+        update_payload: dict[str, Any] = dict(updates)
+        blockers = update_payload.get("blockers")
+        if isinstance(blockers, list):
+            update_payload["blockers"] = json.dumps(blockers)
+
+        if not update_payload:
+            return await self._fetch_with_optional_conn(
+                run_id=run_id,
+                owner_email=owner_email,
+                conn=conn,
+            )
+
+        column_types = {"blockers": "::jsonb"}
+        values: list[Any] = []
+        set_parts: list[str] = []
+        index = 1
+        for column, value in update_payload.items():
+            cast = column_types.get(column, "")
+            set_parts.append(f"{column} = ${index}{cast}")
+            values.append(value)
+            index += 1
+        set_parts.append("updated_at = NOW()")
+
+        query = f"""
+            UPDATE mcp_ingest_runs
+            SET {", ".join(set_parts)}
+            WHERE id = ${index}
+              AND owner_email = ${index + 1}
+            RETURNING {INGEST_RUN_RETURN_COLUMNS}
+            """
+
+        if conn is not None:
             row = await conn.fetchrow(
-                f"""
-                SELECT {INGEST_RUN_RETURN_COLUMNS}
-                FROM mcp_ingest_runs
-                WHERE id = $1
-                  AND owner_email = $2
-                LIMIT 1
-                """,
+                query,
+                *values,
                 run_id,
                 owner_email,
             )
-    except Exception as exc:
-        _raise_mapped_ingest_schema_error(exc)
-        raise
-    return dict(row) if row else None
+            return dict(row) if row else None
 
-
-async def _fetch_ingest_run_by_idempotency(
-    *,
-    draft_id: UUID,
-    owner_email: str,
-    idempotency_key: str,
-) -> dict[str, Any] | None:
-    pool = _require_pool()
-    try:
-        async with pool.acquire() as conn:
-            row = await conn.fetchrow(
-                f"""
-                SELECT {INGEST_RUN_RETURN_COLUMNS}
-                FROM mcp_ingest_runs
-                WHERE draft_id = $1
-                  AND owner_email = $2
-                  AND idempotency_key = $3
-                ORDER BY created_at DESC
-                LIMIT 1
-                """,
-                draft_id,
-                owner_email,
-                idempotency_key,
-            )
-    except Exception as exc:
-        _raise_mapped_ingest_schema_error(exc)
-        raise
-    return dict(row) if row else None
-
-
-async def _create_ingest_run(
-    *,
-    draft_id: UUID,
-    owner_email: str,
-    idempotency_key: str | None,
-) -> dict[str, Any]:
-    pool = _require_pool()
-    try:
-        async with pool.acquire() as conn:
-            row = await conn.fetchrow(
-                f"""
-                INSERT INTO mcp_ingest_runs (
-                    id,
-                    draft_id,
+        try:
+            async with self._pool.acquire() as owned_conn:
+                row = await owned_conn.fetchrow(
+                    query,
+                    *values,
+                    run_id,
                     owner_email,
-                    status,
-                    blockers,
-                    idempotency_key,
-                    created_at,
-                    updated_at
                 )
-                VALUES ($1, $2, $3, $4, '[]'::jsonb, $5, NOW(), NOW())
-                RETURNING {INGEST_RUN_RETURN_COLUMNS}
-                """,
-                uuid4(),
-                draft_id,
-                owner_email,
-                RUN_STATUS_QUEUED,
-                idempotency_key,
-            )
-    except asyncpg.UniqueViolationError as exc:
-        if idempotency_key:
-            existing = await _fetch_ingest_run_by_idempotency(
-                draft_id=draft_id,
-                owner_email=owner_email,
-                idempotency_key=idempotency_key,
-            )
-            if existing is not None:
-                return existing
-        raise MCPError(code=-32603, message="Failed to create ingest run", http_status=500) from exc
-    except Exception as exc:
-        _raise_mapped_ingest_schema_error(exc)
-        raise
-    if not row:
-        raise MCPError(code=-32603, message="Failed to create ingest run", http_status=500)
-    return dict(row)
+        except Exception as exc:
+            _raise_mapped_ingest_schema_error(exc)
+            raise
+        return dict(row) if row else None
 
-
-async def _update_ingest_run(
-    *,
-    run_id: UUID,
-    owner_email: str,
-    status: str | None = None,
-    poster_id: str | None = None,
-    event_url: str | None = None,
-    error_message: str | None = None,
-    blockers: list[str] | None = None,
-    conn: Any | None = None,
-) -> dict[str, Any] | None:
-    updates: dict[str, Any] = {}
-    if status is not None:
-        updates["status"] = status
-    if poster_id is not None:
-        updates["poster_id"] = poster_id
-    if event_url is not None:
-        updates["event_url"] = event_url
-    if error_message is not None:
-        updates["error_message"] = error_message
-    if blockers is not None:
-        updates["blockers"] = json.dumps(blockers)
-
-    if not updates:
+    async def _fetch_with_optional_conn(
+        self,
+        *,
+        run_id: UUID,
+        owner_email: str,
+        conn: Any | None,
+    ) -> dict[str, Any] | None:
         if conn is not None:
             row = await conn.fetchrow(
                 f"""
@@ -1289,69 +1379,82 @@ async def _update_ingest_run(
                 owner_email,
             )
             return dict(row) if row else None
-        return await _fetch_ingest_run_for_owner(run_id=run_id, owner_email=owner_email)
+        return await self.fetch_for_owner(run_id=run_id, owner_email=owner_email)
 
-    column_types = {"blockers": "::jsonb"}
-    values: list[Any] = []
-    set_parts: list[str] = []
-    index = 1
-    for column, value in updates.items():
-        cast = column_types.get(column, "")
-        set_parts.append(f"{column} = ${index}{cast}")
-        values.append(value)
-        index += 1
-    set_parts.append("updated_at = NOW()")
 
-    query = f"""
-        UPDATE mcp_ingest_runs
-        SET {", ".join(set_parts)}
-        WHERE id = ${index}
-          AND owner_email = ${index + 1}
-        RETURNING {INGEST_RUN_RETURN_COLUMNS}
-        """
+def _ingest_run_store() -> IngestRunStore:
+    return IngestRunStore(pool=_require_pool())
 
-    if conn is not None:
-        row = await conn.fetchrow(
-            query,
-            *values,
-            run_id,
-            owner_email,
-        )
-        return dict(row) if row else None
 
-    pool = _require_pool()
-    try:
-        async with pool.acquire() as owned_conn:
-            row = await owned_conn.fetchrow(
-                query,
-                *values,
-                run_id,
-                owner_email,
-            )
-    except Exception as exc:
-        _raise_mapped_ingest_schema_error(exc)
-        raise
-    return dict(row) if row else None
+async def _fetch_ingest_run_for_owner(*, run_id: UUID, owner_email: str) -> dict[str, Any] | None:
+    return await _ingest_run_store().fetch_for_owner(
+        run_id=run_id,
+        owner_email=owner_email,
+    )
+
+
+async def _fetch_ingest_run_by_idempotency(
+    *,
+    draft_id: UUID,
+    owner_email: str,
+    idempotency_key: str,
+) -> dict[str, Any] | None:
+    return await _ingest_run_store().fetch_by_idempotency(
+        draft_id=draft_id,
+        owner_email=owner_email,
+        idempotency_key=idempotency_key,
+    )
+
+
+async def _create_ingest_run(
+    *,
+    draft_id: UUID,
+    owner_email: str,
+    idempotency_key: str | None,
+) -> dict[str, Any]:
+    return await _ingest_run_store().create(
+        draft_id=draft_id,
+        owner_email=owner_email,
+        idempotency_key=idempotency_key,
+    )
+
+
+async def _update_ingest_run(
+    *,
+    run_id: UUID,
+    owner_email: str,
+    status: str | None = None,
+    poster_id: str | None = None,
+    event_url: str | None = None,
+    error_message: str | None = None,
+    blockers: list[str] | None = None,
+    conn: Any | None = None,
+) -> dict[str, Any] | None:
+    updates: IngestRunUpdateFields = {}
+    if status is not None:
+        updates["status"] = status
+    if poster_id is not None:
+        updates["poster_id"] = poster_id
+    if event_url is not None:
+        updates["event_url"] = event_url
+    if error_message is not None:
+        updates["error_message"] = error_message
+    if blockers is not None:
+        updates["blockers"] = blockers
+
+    return await _ingest_run_store().update(
+        run_id=run_id,
+        owner_email=owner_email,
+        updates=updates,
+        conn=conn,
+    )
 
 
 def _draft_update_payload(args: DraftUpdateArgs | DraftSaveArgs) -> dict[str, Any]:
-    updates: dict[str, Any] = {}
-    if getattr(args, "urls", None) is not None:
-        updates["urls"] = json.dumps(args.urls)
-    if getattr(args, "ticket_url", None) is not None:
-        updates["ticket_url"] = args.ticket_url
-    if getattr(args, "location_hint", None) is not None:
-        updates["location_hint"] = args.location_hint
-    if getattr(args, "extra_context", None) is not None:
-        updates["extra_context"] = args.extra_context
-    if getattr(args, "status", None) is not None:
-        _ensure_client_writable_status(args.status)
-        updates["status"] = args.status
-    if getattr(args, "error_message", None) is not None:
-        updates["error_message"] = args.error_message
-    if getattr(args, "metadata", None) is not None:
-        updates["metadata"] = json.dumps(args.metadata)
-    return updates
+    return build_draft_update_payload(
+        args,
+        validate_status=_ensure_client_writable_status,
+    )
 
 
 async def _update_draft_row(
@@ -1462,119 +1565,24 @@ async def ingest_validate_vision_result_handler(
     args: IngestValidateVisionResultArgs,
     context: ToolContext,
 ) -> dict[str, Any]:
-    """Validate caller-supplied vision result + provenance deterministically."""
-
-    principal = _require_principal(context)
-    draft_id = _parse_uuid(args.draft_id, "draft_id")
-    draft_row = await _fetch_draft_for_owner(
-        draft_id=draft_id,
-        user_email=principal.user_email,
+    """Delegate to canonical ingest module implementation."""
+    from apps.mcp.services.tool_handlers_ingest import (
+        ingest_validate_vision_result_handler as _ingest_validate_vision_result_handler,
     )
-    if draft_row is None:
-        raise MCPError(code=-32004, message="Draft not found", http_status=404)
 
-    directives_warnings = _build_directives_warnings(args.directives_version)
-    validation = _validate_vision_result_contract(
-        vision_result=args.vision_result,
-        media_provenance=args.media_provenance,
-        strict_mode=args.strict_mode,
-    )
-    merged_blockers = _dedupe_strings(list(validation.get("blockers", [])))
-    warnings = _dedupe_strings([*list(validation.get("warnings", [])), *directives_warnings])
-    return {
-        "draft_id": args.draft_id,
-        "directives_version": args.directives_version,
-        "ok": len(merged_blockers) == 0,
-        "normalized_vision_result": validation.get("normalized_vision_result", {}),
-        "blockers": merged_blockers,
-        "warnings": warnings,
-        "required_fixes": validation.get("required_fixes", []),
-        "accepted_media_sources": validation.get("accepted_media_sources", []),
-    }
+    return await _ingest_validate_vision_result_handler(args, context)
 
 
 async def ingest_validate_apply_request_handler(
     args: IngestValidateApplyRequestArgs,
     context: ToolContext,
 ) -> dict[str, Any]:
-    """Validate full apply_draft payload without creating runs or applying writes."""
-
-    principal = _require_principal(context)
-    draft_id = _parse_uuid(args.draft_id, "draft_id")
-    draft_row = await _fetch_draft_for_owner(
-        draft_id=draft_id,
-        user_email=principal.user_email,
-    )
-    if draft_row is None:
-        raise MCPError(code=-32004, message="Draft not found", http_status=404)
-
-    directives_warnings = _build_directives_warnings(
-        args.directives_version,
-        prompt_receipts=args.prompt_receipts,
-    )
-    research_payload = args.stage0_payload.research_payload
-    research_blockers = _build_research_blockers(research_payload)
-    stage0_validation = _build_stage0_contract_validation(
-        stage0_vision_result=args.stage0_payload.vision_result,
-        stage0_media_provenance=args.stage0_payload.vision_media_provenance,
-    )
-    blockers: list[str] = _dedupe_strings(
-        [
-            *research_blockers,
-            *list(stage0_validation.get("blockers", [])),
-        ]
+    """Delegate to canonical ingest module implementation."""
+    from apps.mcp.services.tool_handlers_ingest import (
+        ingest_validate_apply_request_handler as _ingest_validate_apply_request_handler,
     )
 
-    warnings: list[str] = _dedupe_strings(
-        [*list(stage0_validation.get("warnings", [])), *directives_warnings]
-    )
-    quality_warnings: list[str] = []
-    quality_failures: list[str] = []
-
-    media_items_count = 0
-    try:
-        media_rows = await _fetch_draft_media_rows(
-            draft_id=draft_id,
-            user_email=principal.user_email,
-        )
-        media_specs = _build_prepare_media_specs(media_rows=media_rows, draft_row=draft_row)
-        media_items_count = len(media_specs)
-        if not media_specs:
-            blockers.append("missing_primary_media")
-    except ValueError as exc:
-        blockers.append("invalid_media_items")
-        warnings.append(str(exc))
-
-    blockers = _dedupe_strings(blockers)
-    fix_suggestions = _build_apply_fix_suggestions(
-        blockers=blockers,
-    )
-    directives_payload = _cached_ingest_directives_payload()
-    prompt_receipts_expected = directives_payload.get("prompt_receipts_expected")
-    if not isinstance(prompt_receipts_expected, list):
-        prompt_receipts_expected = []
-    normalized_payload = args.model_dump(mode="json")
-    if isinstance(normalized_payload.get("stage0_payload"), dict):
-        normalized_payload["stage0_payload"]["vision_result"] = stage0_validation.get(
-            "normalized_vision_result", {}
-        )
-
-    return {
-        "draft_id": args.draft_id,
-        "directives_version": args.directives_version,
-        "ok": len(blockers) == 0,
-        "can_apply": len(blockers) == 0,
-        "blockers": blockers,
-        "warnings": warnings,
-        "directive_warnings": directives_warnings,
-        "quality_warnings": quality_warnings,
-        "quality_failures": quality_failures,
-        "fix_suggestions": fix_suggestions,
-        "prompt_receipts_expected": prompt_receipts_expected,
-        "media_items_count": media_items_count,
-        "normalized_payload": normalized_payload,
-        "editor_url": build_draft_editor_url(args.draft_id),
-    }
+    return await _ingest_validate_apply_request_handler(args, context)
 
 
 async def drafts_list_handler(args: DraftListArgs, context: ToolContext) -> dict[str, Any]:
@@ -2197,6 +2205,60 @@ async def _save_draft_processing_state(
         raise
 
 
+async def _persist_ingest_run_and_draft_state(
+    *,
+    run_id: UUID,
+    owner_email: str,
+    run_status: str,
+    draft_status: str,
+    error_message: str | None,
+    blockers: list[str],
+    poster_id: str | None = None,
+    event_url: str | None = None,
+    draft_id: UUID | None = None,
+) -> dict[str, Any] | None:
+    """Persist run + optional draft state using one transaction boundary."""
+
+    if draft_id is None:
+        return await _update_ingest_run(
+            run_id=run_id,
+            owner_email=owner_email,
+            status=run_status,
+            poster_id=poster_id,
+            event_url=event_url,
+            error_message=error_message,
+            blockers=blockers,
+        )
+
+    pool = _require_pool()
+    try:
+        async with pool.acquire() as conn, conn.transaction():
+            updated_row = await _update_ingest_run(
+                run_id=run_id,
+                owner_email=owner_email,
+                status=run_status,
+                poster_id=poster_id,
+                event_url=event_url,
+                error_message=error_message,
+                blockers=blockers,
+                conn=conn,
+            )
+            await _save_draft_processing_state(
+                draft_id=draft_id,
+                user_email=owner_email,
+                run_id=str(run_id),
+                status=draft_status,
+                poster_id=poster_id,
+                event_url=event_url,
+                error_message=error_message,
+                conn=conn,
+            )
+    except Exception as exc:
+        _raise_mapped_ingest_schema_error(exc)
+        raise
+    return updated_row
+
+
 def _event_url_for_poster(poster_id: str) -> str:
     site_url = str(settings.site_url or "").rstrip("/")
     if not site_url:
@@ -2327,7 +2389,6 @@ async def _sync_processing_run_from_poster_state(
     run_id = run_row.get("id")
     if not isinstance(run_id, UUID):
         return run_row
-    run_id_str = str(run_id)
 
     raw_draft_id = run_row.get("draft_id")
     draft_id: UUID | None = raw_draft_id if isinstance(raw_draft_id, UUID) else None
@@ -2337,78 +2398,47 @@ async def _sync_processing_run_from_poster_state(
         except ValueError:
             draft_id = None
 
-    async def _persist_run_and_draft_state(
-        *,
-        run_status: str,
-        draft_status: str,
-        error_message: str | None,
-        blockers: list[str],
-    ) -> dict[str, Any] | None:
-        if draft_id is None:
-            return await _update_ingest_run(
-                run_id=run_id,
-                owner_email=owner_email,
-                status=run_status,
-                poster_id=poster_id,
-                event_url=event_url,
-                error_message=error_message,
-                blockers=blockers,
-            )
-
-        pool = _require_pool()
-        try:
-            async with pool.acquire() as conn, conn.transaction():
-                updated_row = await _update_ingest_run(
-                    run_id=run_id,
-                    owner_email=owner_email,
-                    status=run_status,
-                    poster_id=poster_id,
-                    event_url=event_url,
-                    error_message=error_message,
-                    blockers=blockers,
-                    conn=conn,
-                )
-                await _save_draft_processing_state(
-                    draft_id=draft_id,
-                    user_email=owner_email,
-                    run_id=run_id_str,
-                    status=draft_status,
-                    poster_id=poster_id,
-                    event_url=event_url,
-                    error_message=error_message,
-                    conn=conn,
-                )
-        except Exception as exc:
-            _raise_mapped_ingest_schema_error(exc)
-            raise
-        return updated_row
-
     if poster_status in {POSTER_STATUS_ENRICHED, POSTER_STATUS_COMPILED}:
-        updated = await _persist_run_and_draft_state(
+        updated = await _persist_ingest_run_and_draft_state(
+            run_id=run_id,
+            owner_email=owner_email,
             run_status=RUN_STATUS_COMPILED,
             draft_status=DRAFT_STATUS_READY,
             error_message=None,
             blockers=[],
+            poster_id=poster_id,
+            event_url=event_url,
+            draft_id=draft_id,
         )
         return updated or run_row
 
     if poster_status == "failed":
         error_message = str(poster_state.get("failed_reason") or "Poster processing failed")
-        updated = await _persist_run_and_draft_state(
+        updated = await _persist_ingest_run_and_draft_state(
+            run_id=run_id,
+            owner_email=owner_email,
             run_status=RUN_STATUS_FAILED,
             draft_status="failed",
             error_message=error_message,
             blockers=[],
+            poster_id=poster_id,
+            event_url=event_url,
+            draft_id=draft_id,
         )
         return updated or run_row
 
     if poster_status == POSTER_STATUS_REJECTED:
         rejection_reason = str(poster_state.get("rejection_reason") or "Poster rejected")
-        updated = await _persist_run_and_draft_state(
+        updated = await _persist_ingest_run_and_draft_state(
+            run_id=run_id,
+            owner_email=owner_email,
             run_status=RUN_STATUS_REJECTED,
             draft_status="failed",
             error_message=rejection_reason,
             blockers=["prepare_rejected"],
+            poster_id=poster_id,
+            event_url=event_url,
+            draft_id=draft_id,
         )
         return updated or run_row
 
@@ -2419,468 +2449,24 @@ async def ingest_apply_draft_handler(
     args: IngestApplyDraftArgs,
     context: ToolContext,
 ) -> dict[str, Any]:
-    """Run ingest for a caller-owned draft using Stage 0 + server pipeline."""
-
-    principal = _require_principal(context)
-    draft_id = _parse_uuid(args.draft_id, "draft_id")
-
-    existing_run: dict[str, Any] | None = None
-    if args.idempotency_key:
-        existing_run = await _fetch_ingest_run_by_idempotency(
-            draft_id=draft_id,
-            owner_email=principal.user_email,
-            idempotency_key=args.idempotency_key,
-        )
-        if existing_run:
-            serialized_existing = _serialize_ingest_run_row(existing_run)
-            existing_draft = await _fetch_draft_for_owner(
-                draft_id=draft_id,
-                user_email=principal.user_email,
-            )
-            readiness = {
-                "publish_ready": False,
-                "ready_for_review": False,
-            }
-            if existing_draft is not None:
-                readiness = await _compute_draft_publishability(
-                    draft_id=draft_id,
-                    draft_payload=_serialize_draft_row(existing_draft),
-                    user_email=principal.user_email,
-                )
-            return _build_ingest_response(
-                run_payload=serialized_existing,
-                editor_url=build_draft_editor_url(args.draft_id),
-                publish_ready=bool(readiness.get("publish_ready")),
-                idempotency_hit=True,
-                quality_warnings=[],
-                quality_failures=[],
-                owner_review_url=build_draft_editor_url(args.draft_id),
-            )
-
-    draft_row = await _fetch_draft_for_owner(
-        draft_id=draft_id,
-        user_email=principal.user_email,
-    )
-    if draft_row is None:
-        raise MCPError(code=-32004, message="Draft not found", http_status=404)
-
-    run_row = await _create_ingest_run(
-        draft_id=draft_id,
-        owner_email=principal.user_email,
-        idempotency_key=args.idempotency_key,
-    )
-    run_id = str(run_row["id"])
-    run_uuid = UUID(run_id)
-    editor_url = build_draft_editor_url(args.draft_id)
-
-    async def _persist_run_and_draft_state(
-        *,
-        run_status: str,
-        draft_status: str,
-        error_message: str | None,
-        blockers: list[str],
-        poster_id: str | None = None,
-        event_url: str | None = None,
-    ) -> dict[str, Any] | None:
-        pool = _require_pool()
-        try:
-            async with pool.acquire() as conn, conn.transaction():
-                updated_row = await _update_ingest_run(
-                    run_id=run_uuid,
-                    owner_email=principal.user_email,
-                    status=run_status,
-                    poster_id=poster_id,
-                    event_url=event_url,
-                    error_message=error_message,
-                    blockers=blockers,
-                    conn=conn,
-                )
-                await _save_draft_processing_state(
-                    draft_id=draft_id,
-                    user_email=principal.user_email,
-                    run_id=run_id,
-                    status=draft_status,
-                    poster_id=poster_id,
-                    event_url=event_url,
-                    error_message=error_message,
-                    conn=conn,
-                )
-        except Exception as exc:
-            _raise_mapped_ingest_schema_error(exc)
-            raise
-        return updated_row
-
-    directives_warnings = _build_directives_warnings(
-        args.directives_version,
-        prompt_receipts=args.prompt_receipts,
-    )
-    research_payload = args.stage0_payload.research_payload
-    research_blockers = _build_research_blockers(research_payload)
-    stage0_validation = _build_stage0_contract_validation(
-        stage0_vision_result=args.stage0_payload.vision_result,
-        stage0_media_provenance=args.stage0_payload.vision_media_provenance,
-    )
-    stage0_blockers = list(stage0_validation.get("blockers", []))
-    request_warnings = _dedupe_strings(
-        [*directives_warnings, *list(stage0_validation.get("warnings", []))]
-    )
-    blockers = _dedupe_strings([*research_blockers, *stage0_blockers])
-    if blockers:
-        updated = await _persist_run_and_draft_state(
-            run_status=RUN_STATUS_FAILED,
-            draft_status="failed",
-            error_message="Invalid stage0_payload",
-            blockers=blockers,
-        )
-        serialized = _serialize_ingest_run_row(updated or run_row)
-        return _build_ingest_response(
-            run_payload=serialized,
-            editor_url=editor_url,
-            publish_ready=False,
-            idempotency_hit=False,
-            quality_warnings=request_warnings,
-        )
-
-    location_hint = _coalesce_non_empty(
-        research_payload.selection.location_hint,
-        research_payload.ingestion_metadata.location_hint,
-        draft_row.get("location_hint"),
-    )
-    venue_place_id = _coalesce_non_empty(
-        research_payload.selection.venue_place_id,
-        research_payload.ingestion_metadata.venue_place_id,
-    )
-    research_urls = _extract_research_urls(research_payload)
-    ticketing_url = _coalesce_non_empty(
-        research_payload.selection.ticketing_url,
-        research_payload.ingestion_metadata.ticketing_url,
-        draft_row.get("ticket_url"),
-    )
-    research_context = _build_research_context(research_payload)
-    extra_context = _coalesce_non_empty(
-        research_payload.selection.extra_context,
-        research_payload.ingestion_metadata.extra_context,
-        draft_row.get("extra_context"),
-    )
-    if extra_context:
-        merged_extra_context = f"{extra_context}\n\n{research_context}"
-    else:
-        merged_extra_context = research_context
-
-    try:
-        media_rows = await _fetch_draft_media_rows(
-            draft_id=draft_id,
-            user_email=principal.user_email,
-        )
-        media_specs = _build_prepare_media_specs(media_rows=media_rows, draft_row=draft_row)
-    except ValueError as exc:
-        updated = await _persist_run_and_draft_state(
-            run_status=RUN_STATUS_FAILED,
-            draft_status="failed",
-            error_message=str(exc),
-            blockers=["invalid_media_items"],
-        )
-        serialized = _serialize_ingest_run_row(updated or run_row)
-        return _build_ingest_response(
-            run_payload=serialized,
-            editor_url=editor_url,
-            publish_ready=False,
-            idempotency_hit=False,
-            quality_warnings=request_warnings,
-        )
-
-    if not media_specs:
-        updated = await _persist_run_and_draft_state(
-            run_status=RUN_STATUS_FAILED,
-            draft_status="failed",
-            error_message="Draft has no primary media",
-            blockers=["missing_primary_media"],
-        )
-        serialized = _serialize_ingest_run_row(updated or run_row)
-        return _build_ingest_response(
-            run_payload=serialized,
-            editor_url=editor_url,
-            publish_ready=False,
-            idempotency_hit=False,
-            quality_warnings=request_warnings,
-        )
-
-    try:
-        upload_inputs = await _build_ingestion_upload_inputs(media_specs=media_specs)
-    except Exception as exc:
-        updated = await _persist_run_and_draft_state(
-            run_status=RUN_STATUS_FAILED,
-            draft_status="failed",
-            error_message=f"Failed to load draft media: {exc}",
-            blockers=["invalid_media_items"],
-        )
-        serialized = _serialize_ingest_run_row(updated or run_row)
-        return _build_ingest_response(
-            run_payload=serialized,
-            editor_url=editor_url,
-            publish_ready=False,
-            idempotency_hit=False,
-            quality_warnings=request_warnings,
-        )
-
-    primary_file = upload_inputs.get("primary_file")
-    if not isinstance(primary_file, UploadFile):
-        updated = await _persist_run_and_draft_state(
-            run_status=RUN_STATUS_FAILED,
-            draft_status="failed",
-            error_message="Draft has no primary media",
-            blockers=["missing_primary_media"],
-        )
-        serialized = _serialize_ingest_run_row(updated or run_row)
-        return _build_ingest_response(
-            run_payload=serialized,
-            editor_url=editor_url,
-            publish_ready=False,
-            idempotency_hit=False,
-            quality_warnings=request_warnings,
-        )
-
-    await _persist_run_and_draft_state(
-        run_status=RUN_STATUS_PROCESSING,
-        draft_status="processing",
-        error_message=None,
-        blockers=[],
+    """Delegate to canonical ingest module implementation."""
+    from apps.mcp.services.tool_handlers_ingest import (
+        ingest_apply_draft_handler as _ingest_apply_draft_handler,
     )
 
-    stage0_quality_warnings = list(request_warnings)
-    dedupe_hints = _extract_stage0_dedupe_hints(
-        stage0_validation.get("normalized_vision_result", {}),
-    )
-    dedupe_venue_city = _build_dedupe_venue_city_hint(
-        stage0_venue_city=dedupe_hints.get("venue_city"),
-        location_hint=location_hint,
-    )
-
-    try:
-        upload_result = await _invoke_ingestion_upload(
-            primary_file=primary_file,
-            additional_files=list(upload_inputs.get("additional_files") or []),
-            primary_media_type=str(upload_inputs.get("primary_media_type") or "image"),
-            primary_sort_order=int(upload_inputs.get("primary_sort_order") or 0),
-            media_types_json=(
-                str(upload_inputs["media_types_json"])
-                if isinstance(upload_inputs.get("media_types_json"), str)
-                else None
-            ),
-            media_order_json=(
-                str(upload_inputs["media_order_json"])
-                if isinstance(upload_inputs.get("media_order_json"), str)
-                else None
-            ),
-            user_provided_urls=research_urls,
-            location_hint=location_hint,
-            venue_place_id=venue_place_id,
-            extra_context=merged_extra_context,
-            ticketing_url=ticketing_url,
-            event_title=dedupe_hints.get("event_title"),
-            event_datetime=dedupe_hints.get("event_datetime"),
-            venue_name=dedupe_hints.get("venue_name"),
-            venue_city=dedupe_venue_city,
-            draft_id=args.draft_id,
-            user_email=principal.user_email,
-        )
-    except HTTPException as exc:
-        detail = str(exc.detail) if exc.detail is not None else "Upload handoff failed"
-        blockers = _caller_blockers_for_ingestion_http_error(
-            status_code=exc.status_code,
-            detail=detail,
-        )
-        updated = await _persist_run_and_draft_state(
-            run_status=RUN_STATUS_FAILED,
-            draft_status="failed",
-            error_message=detail,
-            blockers=blockers,
-        )
-        serialized = _serialize_ingest_run_row(updated or run_row)
-        return _build_ingest_response(
-            run_payload=serialized,
-            editor_url=editor_url,
-            publish_ready=False,
-            idempotency_hit=False,
-            quality_warnings=stage0_quality_warnings,
-        )
-    except Exception as exc:
-        logger.exception("Ingestion upload handoff failed for run_id=%s", run_id, exc_info=exc)
-        error_message = f"Upload handoff failed: {exc}"
-        updated = await _persist_run_and_draft_state(
-            run_status=RUN_STATUS_FAILED,
-            draft_status="failed",
-            error_message=error_message,
-            blockers=[],
-        )
-        serialized = _serialize_ingest_run_row(updated or run_row)
-        return _build_ingest_response(
-            run_payload=serialized,
-            editor_url=editor_url,
-            publish_ready=False,
-            idempotency_hit=False,
-            quality_warnings=stage0_quality_warnings,
-        )
-
-    accepted = bool(upload_result.get("accepted"))
-    is_duplicate = bool(upload_result.get("is_duplicate"))
-    poster_id_raw = upload_result.get("poster_id")
-    poster_id = (
-        str(poster_id_raw).strip()
-        if isinstance(poster_id_raw, (str, UUID)) and poster_id_raw
-        else None
-    )
-    event_url = (
-        str(upload_result.get("event_url")).strip()
-        if isinstance(upload_result.get("event_url"), str)
-        and str(upload_result.get("event_url")).strip()
-        else (_event_url_for_poster(poster_id) if poster_id else None)
-    )
-    message = str(upload_result.get("message") or "").strip()
-
-    if not accepted:
-        error_message = message or "Ingestion upload rejected request"
-        updated = await _persist_run_and_draft_state(
-            run_status=RUN_STATUS_FAILED,
-            draft_status="failed",
-            error_message=error_message,
-            blockers=[],
-        )
-        serialized = _serialize_ingest_run_row(updated or run_row)
-        return _build_ingest_response(
-            run_payload=serialized,
-            editor_url=editor_url,
-            publish_ready=False,
-            idempotency_hit=False,
-            quality_warnings=stage0_quality_warnings,
-        )
-
-    if is_duplicate:
-        duplicate_event_url = (
-            str(upload_result.get("existing_event_url")).strip()
-            if isinstance(upload_result.get("existing_event_url"), str)
-            and str(upload_result.get("existing_event_url")).strip()
-            else event_url
-        )
-        duplicate_message = message or "Duplicate poster detected"
-        updated = await _persist_run_and_draft_state(
-            run_status=RUN_STATUS_DUPLICATE,
-            draft_status="failed",
-            error_message=duplicate_message,
-            blockers=[],
-            poster_id=poster_id,
-            event_url=duplicate_event_url,
-        )
-        serialized = _serialize_ingest_run_row(updated or run_row)
-        return _build_ingest_response(
-            run_payload=serialized,
-            editor_url=editor_url,
-            publish_ready=False,
-            idempotency_hit=False,
-            quality_warnings=stage0_quality_warnings,
-        )
-
-    if not poster_id:
-        updated = await _persist_run_and_draft_state(
-            run_status=RUN_STATUS_FAILED,
-            draft_status="failed",
-            error_message="Ingestion upload did not return poster_id",
-            blockers=[],
-        )
-        serialized = _serialize_ingest_run_row(updated or run_row)
-        return _build_ingest_response(
-            run_payload=serialized,
-            editor_url=editor_url,
-            publish_ready=False,
-            idempotency_hit=False,
-            quality_warnings=stage0_quality_warnings,
-        )
-
-    updated = await _persist_run_and_draft_state(
-        run_status=RUN_STATUS_PROCESSING,
-        draft_status="processing",
-        error_message=None,
-        blockers=[],
-        poster_id=poster_id,
-        event_url=event_url,
-    )
-    synced_row = await _sync_processing_run_from_poster_state(
-        run_row=updated or run_row,
-        owner_email=principal.user_email,
-    )
-    serialized = _serialize_ingest_run_row(synced_row)
-    draft = _serialize_draft_row(
-        await _fetch_draft_for_owner(
-            draft_id=draft_id,
-            user_email=principal.user_email,
-        )
-        or draft_row
-    )
-    readiness = await _compute_draft_publishability(
-        draft_id=draft_id,
-        draft_payload=draft,
-        user_email=principal.user_email,
-    )
-    return _build_ingest_response(
-        run_payload=serialized,
-        editor_url=editor_url,
-        publish_ready=bool(readiness.get("publish_ready")),
-        idempotency_hit=False,
-        quality_warnings=stage0_quality_warnings,
-        quality_failures=[],
-        owner_review_url=build_draft_editor_url(args.draft_id),
-    )
+    return await _ingest_apply_draft_handler(args, context)
 
 
 async def ingest_get_run_status_handler(
     args: IngestGetRunStatusArgs,
     context: ToolContext,
 ) -> dict[str, Any]:
-    """Fetch durable ingest run status for the caller."""
-
-    principal = _require_principal(context)
-    run_id = _parse_uuid(args.run_id, "run_id")
-    row = await _fetch_ingest_run_for_owner(
-        run_id=run_id,
-        owner_email=principal.user_email,
-    )
-    if row is None:
-        raise MCPError(code=-32004, message="Ingest run not found", http_status=404)
-    row = await _sync_processing_run_from_poster_state(
-        run_row=row,
-        owner_email=principal.user_email,
+    """Delegate to canonical ingest module implementation."""
+    from apps.mcp.services.tool_handlers_ingest import (
+        ingest_get_run_status_handler as _ingest_get_run_status_handler,
     )
 
-    serialized = _serialize_ingest_run_row(row)
-    draft_id = serialized.get("draft_id")
-    publish_ready = False
-    draft_payload: dict[str, Any] | None = None
-    if isinstance(draft_id, str):
-        draft_uuid = _parse_uuid(draft_id, "draft_id")
-        draft_row = await _fetch_draft_for_owner(
-            draft_id=draft_uuid,
-            user_email=principal.user_email,
-        )
-        if draft_row is not None:
-            draft_payload = _serialize_draft_row(draft_row)
-            readiness = await _compute_draft_publishability(
-                draft_id=draft_uuid,
-                draft_payload=draft_payload,
-                user_email=principal.user_email,
-            )
-            publish_ready = bool(readiness.get("publish_ready"))
-
-    response = _build_ingest_response(
-        run_payload=serialized,
-        editor_url=build_draft_editor_url(draft_id) if isinstance(draft_id, str) else None,
-        publish_ready=publish_ready,
-        idempotency_hit=False,
-    )
-    response["created_at"] = serialized.get("created_at")
-    response["updated_at"] = serialized.get("updated_at")
-    if draft_payload is not None:
-        response["draft_status"] = draft_payload.get("status")
-    return response
+    return await _ingest_get_run_status_handler(args, context)
 
 
 async def links_open_handler(args: LinksOpenArgs, _context: ToolContext) -> dict[str, Any]:

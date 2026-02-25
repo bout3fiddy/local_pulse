@@ -344,8 +344,11 @@ function Landing() {
   };
 
   const searchView = createMemo(() => search.searchActive() || search.searchFocus());
+  const showHero = createMemo(() => !searchView());
+  const featuredPosterIds = createMemo(
+    () => new Set(featuredEvents().map((event) => event.poster_id))
+  );
   const {
-    sourceEvents,
     topEventTypeTabs,
     visibleEvents,
   } = useLandingEventFilters({
@@ -356,6 +359,8 @@ function Landing() {
     searchCity: search.searchCity,
     activeTab,
     likedPosterIds,
+    featuredPosterIds,
+    excludeFeaturedPosterIds: showHero,
     maxEventTypeTabs: MAX_EVENT_TYPE_TABS,
   });
 
@@ -485,7 +490,6 @@ function Landing() {
     cityOptions: search.searchCityOptions(),
     onCityChange: search.handleSearchCityChange,
   }));
-  const showHero = createMemo(() => !searchView());
 
   return (
     <div

@@ -7,7 +7,10 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
-from apps.pipeline.enrichment.protocols import PlacesExtractorProtocol
+from apps.pipeline.enrichment.protocols import PlacesExtractorProtocol, PlacesSearchRequest
+from apps.pipeline.enrichment.services.venue_provider_policy import (
+    VenueProviderIdentityPolicy,
+)
 from apps.pipeline.venues.venue_data_builder import build_venue_data
 
 logger = logging.getLogger(__name__)
@@ -21,6 +24,8 @@ ResolveVenueCallable = Callable[
 @dataclass(frozen=True)
 class VenueResolutionDelegate:
     """Encapsulates provider resolution and provider metadata logic."""
+
+    provider_policy: VenueProviderIdentityPolicy = VenueProviderIdentityPolicy()
 
     def sort_venue_candidates(self, venues: list[dict[str, Any]]) -> list[dict[str, Any]]:
         return sorted(venues, key=lambda e: e.get("importance_score", 0), reverse=True)
@@ -45,11 +50,13 @@ class VenueResolutionDelegate:
 
         try:
             results = await places_extractor.search_places(
-                query,
-                max_results=1,
-                poster_id=poster_id,
-                run_id=run_id,
-                stage=stage,
+                PlacesSearchRequest(
+                    query=query,
+                    max_results=1,
+                    poster_id=poster_id,
+                    run_id=run_id,
+                    stage=stage,
+                )
             )
             if results and len(results) > 0:
                 place = results[0]
@@ -113,17 +120,10 @@ class VenueResolutionDelegate:
         return None
 
     def get_provider_value(self, places_extractor: PlacesExtractorProtocol | None) -> str | None:
-        if not places_extractor:
-            return None
-        provider = getattr(places_extractor, "provider", None)
-        if provider is None:
-            return None
-        if isinstance(provider, str):
-            return provider
-        return getattr(provider, "value", None) or str(provider)
+        return self.provider_policy.get_provider_value(places_extractor)
 
     def get_provider_label(self, places_extractor: PlacesExtractorProtocol | None) -> str:
-        return self.get_provider_value(places_extractor) or "venue lookup"
+        return self.provider_policy.get_provider_label(places_extractor)
 
     def cached_provider_matches(
         self,
@@ -131,13 +131,10 @@ class VenueResolutionDelegate:
         cached_data: dict[str, Any],
         places_extractor: PlacesExtractorProtocol | None,
     ) -> bool:
-        current_provider = self.get_provider_value(places_extractor)
-        if not current_provider:
-            return True
-        cached_provider = cached_data.get("provider")
-        if cached_provider:
-            return cached_provider == current_provider
-        return current_provider == "google_places"
+        return self.provider_policy.cached_provider_matches(
+            cached_data=cached_data,
+            places_extractor=places_extractor,
+        )
 
     def get_place_name(self, place: dict[str, Any]) -> str:
         display_name = place.get("displayName", {})

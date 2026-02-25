@@ -5,7 +5,11 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from apps.frontend.services.slug_service import create_slug
+from apps.frontend.services.slug_service import (
+    EventSlugParts,
+    is_slug_match,
+    normalize_slug_candidate,
+)
 from apps.frontend.utils.json_utils import parse_json_field
 from apps.shared.constants import MIN_CITY_NAME_LENGTH as CONST_MIN_CITY_NAME_LENGTH
 from apps.shared.locale_data import is_country_name
@@ -59,22 +63,32 @@ def extract_city_from_row(row: Mapping[str, Any], search_blob: dict[str, Any] | 
     return None
 
 
-def row_matches_slug(row: Mapping[str, Any], city_slug: str, base_event_slug: str) -> bool:
+def _coerce_event_slug_parts(value: EventSlugParts | str) -> EventSlugParts:
+    if isinstance(value, EventSlugParts):
+        return value
+    return EventSlugParts(base_slug=value)
+
+
+def row_matches_slug(
+    row: Mapping[str, Any],
+    city_slug: str,
+    base_event_slug: EventSlugParts | str,
+) -> bool:
+    event_slug_parts = _coerce_event_slug_parts(base_event_slug)
     search_blob = parse_json_field(row.get("search_blob"))
     title = search_blob.get("title") if isinstance(search_blob, dict) else ""
     if not title:
         return False
 
-    event_title_slug = create_slug(title)
-    if event_title_slug != base_event_slug:
+    if not is_slug_match(title, event_slug_parts.base_slug):
         return False
 
-    if not city_slug:
+    normalized_city_slug = normalize_slug_candidate(city_slug)
+    if not normalized_city_slug:
         return True
 
     venue_city = extract_city_from_row(row, search_blob)
     if not venue_city:
         return False
 
-    city_slug_check = create_slug(venue_city)
-    return city_slug_check == city_slug
+    return is_slug_match(venue_city, normalized_city_slug)

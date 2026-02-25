@@ -260,6 +260,66 @@ def _normalize_soundcloud_payload(
     return soundcloud
 
 
+def _parse_optional_json_dict(value: Any) -> dict[str, Any] | None:
+    parsed = parse_json_field(value)
+    if not isinstance(parsed, dict):
+        return None
+    return parsed
+
+
+def _is_venue_or_event_entity(entity_type: str) -> bool:
+    normalized = entity_type.lower()
+    return "venue" in normalized or "event" in normalized
+
+
+def _performer_detail_score(entity: Entity) -> float:
+    return float(
+        sum(
+            (
+                1 if entity.description else 0,
+                1 if entity.social_media else 0,
+                1 if entity.spotify else 0,
+                1 if entity.google_kg else 0,
+            )
+        )
+        + (entity.confidence or 0)
+    )
+
+
+def _build_entity(row: asyncpg.Record) -> Entity:
+    social_media = _parse_optional_json_dict(row.get("social_media_text"))
+    google_places = _parse_optional_json_dict(row.get("google_places_text"))
+    google_kg = _parse_optional_json_dict(row.get("google_kg_text"))
+
+    entity_type = row["entity_type"]
+    is_venue_or_event = _is_venue_or_event_entity(entity_type)
+
+    spotify = _normalize_spotify_payload(
+        _parse_optional_json_dict(row.get("spotify_text")),
+        is_venue_or_event=is_venue_or_event,
+    )
+    soundcloud = _normalize_soundcloud_payload(
+        _parse_optional_json_dict(row.get("soundcloud_text")),
+        is_venue_or_event=is_venue_or_event,
+    )
+
+    return Entity(
+        entity_id=str(row["entity_id"]),
+        name=row["name"],
+        entity_type=entity_type,
+        confidence=row.get("confidence"),
+        is_musical=row.get("is_musical", False),
+        description=row.get("description"),
+        event_role=row.get("event_role"),
+        social_media=social_media,
+        google_places=google_places,
+        spotify=spotify,
+        soundcloud=soundcloud,
+        google_kg=google_kg,
+        enriched_at=row.get("enriched_at"),
+    )
+
+
 def _normalize_search_blob(row: asyncpg.Record) -> dict[str, Any]:
     search_blob_raw = row.get("search_blob")
     search_blob = parse_json_field(search_blob_raw)
@@ -389,45 +449,7 @@ def _build_event_from_rows(event_row: asyncpg.Record) -> Event:
 
 
 def _build_entities(entity_rows: list[asyncpg.Record]) -> list[Entity]:
-    entities: list[Entity] = []
-    for row in entity_rows:
-        social_media = parse_json_field(row.get("social_media_text"))
-        google_places = parse_json_field(row.get("google_places_text"))
-        google_kg = parse_json_field(row.get("google_kg_text"))
-
-        entity_type_normalized = row["entity_type"].lower()
-        is_venue_or_event = "venue" in entity_type_normalized or "event" in entity_type_normalized
-
-        spotify_raw = parse_json_field(row.get("spotify_text"))
-        spotify = _normalize_spotify_payload(
-            spotify_raw,
-            is_venue_or_event=is_venue_or_event,
-        )
-        soundcloud_raw = parse_json_field(row.get("soundcloud_text"))
-        soundcloud = _normalize_soundcloud_payload(
-            soundcloud_raw,
-            is_venue_or_event=is_venue_or_event,
-        )
-
-        entities.append(
-            Entity(
-                entity_id=str(row["entity_id"]),
-                name=row["name"],
-                entity_type=row["entity_type"],
-                confidence=row.get("confidence"),
-                is_musical=row.get("is_musical", False),
-                description=row.get("description"),
-                event_role=row.get("event_role"),
-                social_media=social_media if isinstance(social_media, dict) else None,
-                google_places=google_places if isinstance(google_places, dict) else None,
-                spotify=spotify,
-                soundcloud=soundcloud,
-                google_kg=google_kg if isinstance(google_kg, dict) else None,
-                enriched_at=row.get("enriched_at"),
-            )
-        )
-
-    return entities
+    return [_build_entity(row) for row in entity_rows]
 
 
 def _split_venues_and_performers(
@@ -447,24 +469,8 @@ def _split_venues_and_performers(
         name_lower = performer.name.lower().strip()
         if name_lower in seen_names:
             existing = seen_names[name_lower]
-            existing_score = sum(
-                [
-                    1 if existing.description else 0,
-                    1 if existing.social_media else 0,
-                    1 if existing.spotify else 0,
-                    1 if existing.google_kg else 0,
-                    existing.confidence or 0,
-                ]
-            )
-            new_score = sum(
-                [
-                    1 if performer.description else 0,
-                    1 if performer.social_media else 0,
-                    1 if performer.spotify else 0,
-                    1 if performer.google_kg else 0,
-                    performer.confidence or 0,
-                ]
-            )
+            existing_score = _performer_detail_score(existing)
+            new_score = _performer_detail_score(performer)
             if new_score > existing_score:
                 idx = performers.index(existing)
                 performers[idx] = performer
