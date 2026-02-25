@@ -76,7 +76,7 @@ while IFS= read -r f; do
   esac
 
   case "${f}" in
-    platform/infra/deploy/dockerfiles/Dockerfile.enrichment|platform/infra/deploy/scripts/enrichment.sh|apps/enrichment/*|apps/enrichment/**)
+    platform/infra/deploy/dockerfiles/Dockerfile.enrichment|platform/infra/deploy/scripts/enrichment.sh|services/enrichment-worker/*|services/enrichment-worker/**|apps/enrichment/*|apps/enrichment/**)
       do_enrichment=1
       ;;
   esac

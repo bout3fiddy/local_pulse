@@ -48,7 +48,7 @@ Local Pulse uses **Supabase** (PostgreSQL) as its database. The system processes
 | Service | Location | Purpose | Database Access |
 |---------|----------|---------|-----------------|
 | **Ingestion** | `apps/ingestion/` | Receives poster uploads, validates images | WRITE: posters |
-| **Enrichment** | `apps/enrichment/` | AI processing, entity extraction | READ/WRITE: all core tables |
+| **Enrichment** | `services/enrichment-worker/` | AI processing, entity extraction | READ/WRITE: all core tables |
 | **Frontend** | `apps/frontend/` | Web app, user interactions | READ: most tables, WRITE: user data |
 
 ---
@@ -71,7 +71,7 @@ USER UPLOADS POSTER IMAGE
 │ 2. PRE-ENRICHMENT (Vision AI)                               │
 │    - AI analyzes poster image                               │
 │    - Results saved to `vision_analysis` table               │
-│    - Written by: apps/enrichment/pre_enrichment.py          │
+│    - Written by: services/enrichment-worker/pre_enrichment.py          │
 └─────────────────────────────────────────────────────────────┘
          │
          ▼
@@ -81,7 +81,7 @@ USER UPLOADS POSTER IMAGE
 │    - Events extracted → `events` table                      │
 │    - External APIs called (Spotify, Google Places, etc.)    │
 │    - API costs tracked in `api_call_metrics`                │
-│    - Written by: apps/enrichment/deep_enrichment.py         │
+│    - Written by: services/enrichment-worker/deep_enrichment.py         │
 └─────────────────────────────────────────────────────────────┘
          │
          ▼
@@ -90,7 +90,7 @@ USER UPLOADS POSTER IMAGE
 │    - Pulse Script generated (markdown summary)              │
 │    - `posters.compiled_pulse_script` updated                │
 │    - `posters.search_blob` updated for search               │
-│    - Written by: apps/enrichment/compiler/pulse_compiler.py │
+│    - Written by: services/enrichment-worker/compiler/pulse_compiler.py │
 └─────────────────────────────────────────────────────────────┘
          │
          ▼
@@ -166,9 +166,9 @@ user_profiles (id)
 
 **Written by:**
 - `apps/ingestion/core/combined_processor.py` - Creates initial record
-- `apps/enrichment/pre_enrichment.py` - Updates vision status
-- `apps/enrichment/deep_enrichment.py` - Updates enrichment status
-- `apps/enrichment/compiler/pulse_compiler.py` - Writes compiled_pulse_script, search_blob
+- `services/enrichment-worker/pre_enrichment.py` - Updates vision status
+- `services/enrichment-worker/deep_enrichment.py` - Updates enrichment status
+- `services/enrichment-worker/compiler/pulse_compiler.py` - Writes compiled_pulse_script, search_blob
 
 **Read by:**
 - `apps/frontend/database.py` - Main queries for display
@@ -211,8 +211,8 @@ user_profiles (id)
 > **Extracted event data.** One poster can have multiple events (recurring, multi-day).
 
 **Written by:**
-- `apps/enrichment/repositories/event_repository.py`
-- `apps/enrichment/services/vision_storage.py`
+- `services/enrichment-worker/repositories/event_repository.py`
+- `services/enrichment-worker/services/vision_storage.py`
 
 **Read by:**
 - `apps/frontend/database.py`
@@ -241,9 +241,9 @@ user_profiles (id)
 > **Extracted entities.** Artists, venues, promoters, etc.
 
 **Written by:**
-- `apps/enrichment/services/vision_storage.py`
-- `apps/enrichment/deep_enrichment.py`
-- `apps/enrichment/services/entity_validator.py`
+- `services/enrichment-worker/services/vision_storage.py`
+- `services/enrichment-worker/deep_enrichment.py`
+- `services/enrichment-worker/services/entity_validator.py`
 
 **Read by:**
 - `apps/frontend/repositories/performer_repository.py`
@@ -279,11 +279,11 @@ user_profiles (id)
 > **AI vision results.** Raw output from GPT-4 Vision analysis.
 
 **Written by:**
-- `apps/enrichment/services/vision_storage.py`
-- `apps/enrichment/pre_enrichment.py`
+- `services/enrichment-worker/services/vision_storage.py`
+- `services/enrichment-worker/pre_enrichment.py`
 
 **Read by:**
-- `apps/enrichment/compiler/pulse_compiler.py`
+- `services/enrichment-worker/compiler/pulse_compiler.py`
 - `apps/frontend/api/edit_routes.py`
 
 **Columns:**
@@ -386,7 +386,7 @@ user_profiles (id)
 > **API cost tracking.** Every external API call is logged here.
 
 **Written by:**
-- `apps/enrichment/utils/cost_calculator.py`
+- `services/enrichment-worker/utils/cost_calculator.py`
 - `apps/ingestion/core/combined_processor.py`
 
 **Columns:**
@@ -413,7 +413,7 @@ user_profiles (id)
 > **Aggregated costs per poster.** Summary of all API costs.
 
 **Written by:**
-- `apps/enrichment/utils/cost_calculator.py`
+- `services/enrichment-worker/utils/cost_calculator.py`
 
 **Columns:**
 
@@ -801,10 +801,10 @@ user_profiles (id)
 > **Entity lookup cache.** Avoids re-fetching known entities.
 
 **Written by:**
-- `apps/enrichment/services/entity_cache.py`
+- `services/enrichment-worker/services/entity_cache.py`
 
 **Read by:**
-- `apps/enrichment/services/entity_cache.py`
+- `services/enrichment-worker/services/entity_cache.py`
 
 **Columns:**
 
@@ -828,7 +828,7 @@ user_profiles (id)
 > **Event type definitions.** Registry of event categories.
 
 **Written by:**
-- `apps/enrichment/services/vision_storage.py`
+- `services/enrichment-worker/services/vision_storage.py`
 
 **Columns:**
 

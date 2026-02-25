@@ -8,10 +8,11 @@ from json import JSONDecodeError
 from fastapi import Request
 from pydantic import BaseModel, ValidationError
 
-from apps.enrichment.worker import EnrichmentWorker
 from apps.pipeline.enrichment.local_runner import LocalEnrichmentRunner
 from apps.pipeline.enrichment.services.enrichment_service import PipelineStage
 from apps.pipeline.enrichment.utils.metrics import increment_metric
+
+from .worker import EnrichmentWorker
 
 
 async def parse_pubsub_payload(

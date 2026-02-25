@@ -196,7 +196,7 @@ class CostCalculator:
         """
         Calculate cost for OpenRouter API call.
 
-        Uses externalized pricing from apps/enrichment/pricing.py.
+        Uses externalized pricing from src/local_pulse/pipeline/enrichment/pricing.py.
         Add new models by updating pricing.py, not this method (OCP).
         """
         try:

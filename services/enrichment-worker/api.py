@@ -40,26 +40,27 @@ from uuid import UUID
 from fastapi import Depends, Header, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from apps.enrichment.pubsub_auth import (
+from apps.pipeline.enrichment.config import load_config
+from apps.pipeline.enrichment.local_runner import LocalEnrichmentRunner
+from apps.pipeline.enrichment.utils.metrics import get_metrics_snapshot
+from apps.shared.fastapi_app import configure_logging, create_app
+from apps.shared.settings import settings
+
+from .pubsub_auth import (
     is_local_development_mode,
     require_pubsub_audience,
     require_pubsub_service_account,
     validate_auth_bypass_safety,
     verify_pubsub_oidc_token,
 )
-from apps.enrichment.pubsub_handler import (
+from .pubsub_handler import (
     is_already_compiled as is_poster_already_compiled,
 )
-from apps.enrichment.pubsub_handler import (
+from .pubsub_handler import (
     parse_pubsub_payload,
     process_pubsub_push,
 )
-from apps.enrichment.worker import EnrichmentWorker
-from apps.pipeline.enrichment.config import load_config
-from apps.pipeline.enrichment.local_runner import LocalEnrichmentRunner
-from apps.pipeline.enrichment.utils.metrics import get_metrics_snapshot
-from apps.shared.fastapi_app import configure_logging, create_app
-from apps.shared.settings import settings
+from .worker import EnrichmentWorker
 
 # Configure logging with standardized format
 configure_logging()

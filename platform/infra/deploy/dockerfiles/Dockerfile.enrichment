@@ -9,12 +9,13 @@ FROM ${BASE_IMAGE}
 
 # Install enrichment-specific Python dependencies
 # (base already has fastapi, uvicorn, asyncpg, sentry-sdk, python-dateutil, etc.)
-COPY apps/enrichment/requirements.txt ./requirements.txt
+COPY services/enrichment-worker/requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy application code (selective - only what enrichment needs)
 COPY apps/__init__.py ./apps/
 COPY apps/enrichment/ ./apps/enrichment/
+COPY services/enrichment-worker/ ./services/enrichment-worker/
 COPY src/local_pulse/ ./src/local_pulse/
 
 # Create storage directories

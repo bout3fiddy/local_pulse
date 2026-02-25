@@ -11,7 +11,7 @@ Critical Components:
 
 Used By:
     - Stage 2 (Vision): apps/vision_worker/vision_processor.py
-    - Stage 3 (Enrichment): apps/enrichment_worker/main.py
+    - Stage 3 (Enrichment): services/enrichment-worker/main.py
     - Stage 3 (Orchestrator): apps/de_onderbuik/enrichment/orchestrator.py
     - Frontend: apps/frontend/database.py
 

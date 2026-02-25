@@ -1,19 +1,20 @@
-"""
-Enrichment Service - Event Data Enrichment and Analysis
+"""Compatibility shim for MAK-236 service-path migration.
 
-Purpose:
-    Complete enrichment service combining business logic and API service.
-    Merges de_onderbuik library with enrichment_worker API wrapper.
-
-Structure:
-    - api.py: HTTP endpoints for Pub/Sub push handler
-    - main.py: Worker entry point (logging/env setup)
-    - worker.py: EnrichmentWorker lifecycle manager (side-effect free)
-
-Pipeline implementation now lives in:
-    - apps/pipeline/enrichment/
-    - apps/pipeline/metrics/
-    - apps/integrations/
+Legacy imports (`apps.enrichment.*`) resolve modules now stored in
+`services/enrichment-worker/*`.
 """
 
-__version__ = "2.0.0"
+from __future__ import annotations
+
+import pkgutil
+from pathlib import Path
+
+__path__ = pkgutil.extend_path(__path__, __name__)  # type: ignore[name-defined]
+
+_REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+_SERVICE_DIR = _REPO_ROOT / "services" / "enrichment-worker"
+
+if _SERVICE_DIR.is_dir():
+    service_path = str(_SERVICE_DIR)
+    if service_path not in __path__:
+        __path__.insert(0, service_path)

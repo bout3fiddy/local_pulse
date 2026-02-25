@@ -45,7 +45,7 @@ Local Pulse uses a multi-stage pipeline architecture with clear separation betwe
 - Poster storage to GCS
 - Triggers downstream enrichment
 
-**Enrichment Service** (`apps/enrichment`)
+**Enrichment Service** (`services/enrichment-worker`)
 - Website scraping from provided URLs
 - Smart query generation with context
 - Multi-provider API enrichment (Spotify, Google Places, Google KG)

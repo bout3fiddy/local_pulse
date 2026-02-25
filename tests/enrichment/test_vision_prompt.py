@@ -1,4 +1,4 @@
-"""Tests for apps/enrichment/prompts/vision_prompt.py."""
+"""Tests for src/local_pulse/pipeline/enrichment/prompts/vision_prompt.py."""
 
 import re
 

@@ -11,7 +11,7 @@ import sys
 
 from dotenv import load_dotenv
 
-from apps.enrichment.worker import EnrichmentWorker
+from .worker import EnrichmentWorker
 
 # Load environment variables
 load_dotenv()
