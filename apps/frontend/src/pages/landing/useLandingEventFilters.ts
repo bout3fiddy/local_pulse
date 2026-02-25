@@ -18,6 +18,7 @@ interface UseLandingEventFiltersOptions {
 }
 
 const EMPTY_POSTER_ID_SET = new Set<string>();
+const PAGINATION_VISIBILITY_THRESHOLD = 20;
 
 function buildEventTypeTabs(events: EventSummary[], limit: number): EventTypeTab[] {
   const counts = new Map<string, number>();
@@ -81,7 +82,20 @@ export function useLandingEventFilters(options: UseLandingEventFiltersOptions) {
       return nextVisibleEvents;
     }
 
-    return nextVisibleEvents.filter((event) => !featuredPosterIds.has(event.poster_id));
+    const dedupedEvents = nextVisibleEvents.filter(
+      (event) => !featuredPosterIds.has(event.poster_id)
+    );
+
+    // Keep pagination visible when the original list paginates and deduping would collapse it
+    // into a single page at common viewport capacities.
+    if (
+      nextVisibleEvents.length > PAGINATION_VISIBILITY_THRESHOLD &&
+      dedupedEvents.length <= PAGINATION_VISIBILITY_THRESHOLD
+    ) {
+      return nextVisibleEvents;
+    }
+
+    return dedupedEvents;
   });
 
   return {

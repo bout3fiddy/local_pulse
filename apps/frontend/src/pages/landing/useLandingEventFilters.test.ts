@@ -207,4 +207,44 @@ describe('useLandingEventFilters', () => {
       dispose();
     });
   });
+
+  it('keeps featured IDs in browse results when dedupe would remove pagination', () => {
+    createRoot((dispose) => {
+      const events = Array.from({ length: 25 }, (_, index) => ({
+        ...buildLandingEvent(`event-${index + 1}`, `Event ${index + 1}`, '2099-02-01T20:00:00Z'),
+        event_type: index % 2 === 0 ? 'live_music' : 'theatre',
+      }));
+      const featuredIds = new Set(events.slice(0, 10).map((event) => event.poster_id));
+
+      const [baselineEvents] = createSignal(events);
+      const [searchActive] = createSignal(false);
+      const [searchResults] = createSignal<EventSummary[]>([]);
+      const [cityContextSlug] = createSignal<string | null>(null);
+      const [searchCity] = createSignal<string | null>(null);
+      const [activeTab] = createSignal<FilterTab>('all');
+      const [likedPosterIds] = createSignal(new Set<string>());
+      const [featuredPosterIds] = createSignal(featuredIds);
+      const [excludeFeaturedPosterIds] = createSignal(true);
+
+      const filters = useLandingEventFilters({
+        baselineEvents,
+        searchActive,
+        searchResults,
+        cityContextSlug,
+        searchCity,
+        activeTab,
+        likedPosterIds,
+        featuredPosterIds,
+        excludeFeaturedPosterIds,
+        maxEventTypeTabs: 4,
+      });
+
+      expect(filters.visibleEvents().length).toBe(25);
+      expect(filters.visibleEvents().map((event) => event.poster_id)).toEqual(
+        events.map((event) => event.poster_id)
+      );
+
+      dispose();
+    });
+  });
 });
