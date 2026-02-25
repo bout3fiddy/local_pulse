@@ -13,7 +13,7 @@ COPY services/enrichment-worker/requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy application code (selective - only what enrichment needs)
-COPY apps/__init__.py ./apps/
+COPY apps/__init__.py ./apps/__init__.py
 COPY local_pulse/__init__.py ./local_pulse/__init__.py
 COPY apps/enrichment/ ./apps/enrichment/
 COPY services/enrichment-worker/ ./services/enrichment-worker/
