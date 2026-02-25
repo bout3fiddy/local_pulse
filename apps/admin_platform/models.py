@@ -267,11 +267,8 @@ class AnalyticsSyncResponse(AdminBaseModel):
     requested_by: str | None = None
     error_message: str | None = None
     rollup_result: dict | None = None
-    parquet_result: dict | None = None
     rollup_result_decode_status: str = "missing"
     rollup_result_decode_error: str | None = None
-    parquet_result_decode_status: str = "missing"
-    parquet_result_decode_error: str | None = None
 
 
 class FunnelResponse(AdminBaseModel):
