@@ -8,6 +8,9 @@ from typing import Any
 
 import asyncpg
 
+# `telemetry_sync_state.parquet_result` is intentionally excluded from this
+# repository state shape. The column remains in schema for backward
+# compatibility with older admin telemetry writes and is not used by runtime.
 _SYNC_STATE_RETURNING_FIELDS = """
     id,
     status,

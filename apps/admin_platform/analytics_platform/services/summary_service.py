@@ -65,9 +65,11 @@ class AnalyticsSummaryService:
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         top_day = latest_day - dt.timedelta(days=1)
         week_start = week_start_utc(top_day)
-        top_queries = await self._analytics.fetch_top_queries(top_day, limit=SUMMARY_TOP_LIMIT)
-        top_posters = await self._analytics.fetch_top_posters(
-            week_start,
-            limit=SUMMARY_TOP_LIMIT,
+        top_queries, top_posters = await asyncio.gather(
+            self._analytics.fetch_top_queries(top_day, limit=SUMMARY_TOP_LIMIT),
+            self._analytics.fetch_top_posters(
+                week_start,
+                limit=SUMMARY_TOP_LIMIT,
+            ),
         )
         return top_queries, top_posters

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 from unittest.mock import AsyncMock
 
@@ -90,3 +91,46 @@ async def test_build_summary_handles_empty_series() -> None:
     assert response.dau == 0
     assert response.wau == 0
     assert response.retention_d7 == 0.0
+
+
+@pytest.mark.asyncio
+async def test_fetch_top_lists_runs_queries_concurrently() -> None:
+    analytics = StubSummaryAnalytics()
+    queries_started = asyncio.Event()
+    posters_started = asyncio.Event()
+
+    async def fetch_top_queries(
+        day: dt.date,
+        *,
+        limit: int,
+    ) -> list[dict[str, str]]:
+        assert day == dt.date(2026, 1, 17)
+        assert limit == SUMMARY_TOP_LIMIT
+        queries_started.set()
+        await asyncio.wait_for(posters_started.wait(), timeout=0.2)
+        return [{"query": "ambient"}]
+
+    async def fetch_top_posters(
+        week_start: dt.date,
+        *,
+        limit: int,
+    ) -> list[dict[str, str]]:
+        assert week_start == week_start_utc(dt.date(2026, 1, 17))
+        assert limit == SUMMARY_TOP_LIMIT
+        posters_started.set()
+        await asyncio.wait_for(queries_started.wait(), timeout=0.2)
+        return [{"poster_id": "poster-1"}]
+
+    analytics.fetch_top_queries.side_effect = fetch_top_queries
+    analytics.fetch_top_posters.side_effect = fetch_top_posters
+
+    service = AnalyticsSummaryService(
+        analytics,
+        now_provider=lambda: dt.datetime(2026, 1, 18, 12, 0, tzinfo=dt.timezone.utc),
+    )
+    top_queries, top_posters = await service._fetch_top_lists(dt.date(2026, 1, 18))
+
+    assert top_queries == [{"query": "ambient"}]
+    assert top_posters == [{"poster_id": "poster-1"}]
+    analytics.fetch_top_queries.assert_awaited_once()
+    analytics.fetch_top_posters.assert_awaited_once()
