@@ -23,3 +23,11 @@ def test_tf_wrapper_fmt_targets_platform_infra_root() -> None:
     script = Path("platform/infra/scripts/tf.sh").read_text()
 
     assert "-chdir=platform/infra fmt -recursive" in script
+
+
+def test_backend_examples_keep_legacy_remote_state_prefixes() -> None:
+    prod_backend = Path("platform/infra/environments/prod/backend.hcl.example").read_text()
+    staging_backend = Path("platform/infra/environments/staging/backend.hcl.example").read_text()
+
+    assert 'prefix = "infra/prod"' in prod_backend
+    assert 'prefix = "infra/staging"' in staging_backend
