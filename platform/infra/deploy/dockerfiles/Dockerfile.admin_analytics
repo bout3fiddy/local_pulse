@@ -10,6 +10,7 @@ FROM ${BUN_IMAGE} AS admin-build
 WORKDIR /app/services/admin-platform
 
 COPY services/admin-platform/ ./
+COPY libs/web/design-system/ ../../libs/web/design-system/
 RUN bun install --frozen-lockfile
 RUN bun run build
 

@@ -60,3 +60,4 @@ def test_enrichment_and_admin_images_include_local_pulse_shim() -> None:
 
     assert "COPY local_pulse/__init__.py ./local_pulse/__init__.py" in enrichment_dockerfile
     assert "COPY local_pulse/__init__.py ./local_pulse/__init__.py" in admin_dockerfile
+    assert "COPY libs/web/design-system/ ../../libs/web/design-system/" in admin_dockerfile
