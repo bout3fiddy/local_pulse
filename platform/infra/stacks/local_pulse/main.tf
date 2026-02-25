@@ -105,7 +105,7 @@ locals {
 
   admin_env_vars = merge(
     {
-      ADMIN_ANALYTICS_DIST_DIR = "apps/admin_platform/dist"
+      ADMIN_ANALYTICS_DIST_DIR = "services/admin-platform/dist"
       ANALYTICS_TIMEZONE       = var.admin_timezone
     },
     var.admin_analytics_env_vars,

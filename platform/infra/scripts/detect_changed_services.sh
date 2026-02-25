@@ -89,7 +89,7 @@ while IFS= read -r f; do
   esac
 
   case "${f}" in
-    platform/infra/deploy/dockerfiles/Dockerfile.admin_analytics|platform/infra/deploy/scripts/admin_analytics.sh|apps/admin_platform/*|apps/admin_platform/**)
+    platform/infra/deploy/dockerfiles/Dockerfile.admin_analytics|platform/infra/deploy/scripts/admin_analytics.sh|services/admin-platform/*|services/admin-platform/**|apps/admin_platform/*|apps/admin_platform/**)
       do_admin=1
       ;;
   esac

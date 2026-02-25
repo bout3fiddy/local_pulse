@@ -1,6 +1,6 @@
 # Admin Analytics Production Deployment (Manual Steps)
 
-Scope: deploy **admin analytics** (`apps/admin_platform`) to Cloud Run in production.
+Scope: deploy **admin analytics** (`services/admin-platform`) to Cloud Run in production.
 This service is gated by Supabase Auth allowlist and does **not** use a cron job. Sync is triggered in the dashboard (auto on login or manual button).
 
 ## 1) Prerequisites

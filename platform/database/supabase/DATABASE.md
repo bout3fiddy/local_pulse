@@ -475,7 +475,7 @@ user_profiles (id)
 > **Daily telemetry rollups (admin-only).** Aggregated counts for dashboards.
 
 **Written by:**
-- Admin analytics sync (`apps/admin_platform`) or `scripts/analytics/run_rollups.py`
+- Admin analytics sync (`services/admin-platform`) or `scripts/analytics/run_rollups.py`
 
 **Read by:**
 - Admin analytics API (service role)
@@ -503,7 +503,7 @@ user_profiles (id)
 > **Top queries per day (admin-only).** Bounded to top N queries per day.
 
 **Written by:**
-- Admin analytics sync (`apps/admin_platform`) or `scripts/analytics/run_rollups.py`
+- Admin analytics sync (`services/admin-platform`) or `scripts/analytics/run_rollups.py`
 
 **Read by:**
 - Admin analytics API (service role)
@@ -527,7 +527,7 @@ user_profiles (id)
 > **Top posters per week (admin-only).** Bounded to top N posters per week.
 
 **Written by:**
-- Admin analytics sync (`apps/admin_platform`) or `scripts/analytics/run_rollups.py`
+- Admin analytics sync (`services/admin-platform`) or `scripts/analytics/run_rollups.py`
 
 **Read by:**
 - Admin analytics API (service role)
@@ -552,7 +552,7 @@ user_profiles (id)
 > **Analytics sync status (admin-only).** Tracks the last dashboard-triggered sync run.
 
 **Written by:**
-- `apps/admin_platform` sync endpoints
+- `services/admin-platform` sync endpoints
 
 **Read by:**
 - Admin analytics UI (status banner)
@@ -579,7 +579,7 @@ user_profiles (id)
 > **Daily Sentry project stats (admin-only).** Cached reliability counts per day.
 
 **Written by:**
-- Admin analytics ingest job (`apps/admin_platform`)
+- Admin analytics ingest job (`services/admin-platform`)
 
 **Read by:**
 - Admin analytics API (service role)
@@ -604,7 +604,7 @@ user_profiles (id)
 > **Daily Sentry top issues (admin-only).** Bounded list of top issues.
 
 **Written by:**
-- Admin analytics ingest job (`apps/admin_platform`)
+- Admin analytics ingest job (`services/admin-platform`)
 
 **Read by:**
 - Admin analytics API (service role)
@@ -633,7 +633,7 @@ user_profiles (id)
 > **Unified daily costs (admin-only).** Aggregated spend by vendor and service.
 
 **Written by:**
-- Admin analytics ingest job (`apps/admin_platform`)
+- Admin analytics ingest job (`services/admin-platform`)
 
 **Read by:**
 - Admin analytics API (service role)
@@ -660,7 +660,7 @@ user_profiles (id)
 > **Daily GCP billing rollups (admin-only).** Cached from BigQuery export.
 
 **Written by:**
-- Admin analytics ingest job (`apps/admin_platform`)
+- Admin analytics ingest job (`services/admin-platform`)
 
 **Read by:**
 - Admin analytics API (service role)
@@ -688,7 +688,7 @@ user_profiles (id)
 > **Daily OpenRouter usage rollups (admin-only).** Derived from telemetry or OpenRouter activity API.
 
 **Written by:**
-- Admin analytics ingest job (`apps/admin_platform`)
+- Admin analytics ingest job (`services/admin-platform`)
 
 **Read by:**
 - Admin analytics API (service role)
@@ -717,7 +717,7 @@ user_profiles (id)
 > **Daily GA4 acquisition rollups (admin-only).** Cached channel metrics.
 
 **Written by:**
-- Admin analytics ingest job (`apps/admin_platform`)
+- Admin analytics ingest job (`services/admin-platform`)
 
 **Read by:**
 - Admin analytics API (service role)
@@ -747,7 +747,7 @@ user_profiles (id)
 > **Daily GA4 geo/device rollups (admin-only).** Cached geo + device segments.
 
 **Written by:**
-- Admin analytics ingest job (`apps/admin_platform`)
+- Admin analytics ingest job (`services/admin-platform`)
 
 **Read by:**
 - Admin analytics API (service role)

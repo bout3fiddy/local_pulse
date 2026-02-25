@@ -7,23 +7,23 @@ ARG BASE_IMAGE=gcr.io/localpulse-469114/base:python-3.14
 ARG BUN_IMAGE=oven/bun:1.3.5
 
 FROM ${BUN_IMAGE} AS admin-build
-WORKDIR /app/apps/admin_platform
+WORKDIR /app/services/admin-platform
 
-COPY apps/admin_platform/ ./
+COPY services/admin-platform/ ./
 RUN bun install --frozen-lockfile
 RUN bun run build
 
 FROM ${BASE_IMAGE}
 
-COPY apps/admin_platform/requirements.txt ./requirements.txt
+COPY services/admin-platform/requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY apps/__init__.py ./apps/__init__.py
+COPY apps/admin_platform/__init__.py ./apps/admin_platform/__init__.py
 COPY local_pulse/__init__.py ./local_pulse/__init__.py
 COPY src/local_pulse/ ./src/local_pulse/
-COPY apps/admin_platform/analytics_platform/ ./apps/admin_platform/analytics_platform/
-COPY apps/admin_platform/ ./apps/admin_platform/
-COPY --from=admin-build /app/apps/admin_platform/dist ./apps/admin_platform/dist
+COPY services/admin-platform/ ./services/admin-platform/
+COPY --from=admin-build /app/services/admin-platform/dist ./services/admin-platform/dist
 
 USER root
 RUN chown -R appuser:appuser /app

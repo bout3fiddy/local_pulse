@@ -381,8 +381,8 @@ if ! kill -0 $SPA_PID 2>/dev/null; then
 fi
 
 echo -e "${MAGENTA}📈 Starting admin analytics dev server...${NC}"
-ensure_bun_install "apps/admin_platform" "admin analytics"
-cd apps/admin_platform && bun run dev 2>&1 | prefix_logs "ADMIN" "$MAGENTA" &
+ensure_bun_install "services/admin-platform" "admin analytics"
+cd services/admin-platform && bun run dev 2>&1 | prefix_logs "ADMIN" "$MAGENTA" &
 ADMIN_SPA_PID=$!
 cd - > /dev/null
 sleep 2

@@ -239,7 +239,7 @@ async def test_admin_allowlist_denies_when_empty(
 
 
 def test_dashboard_range_options_include_90_days() -> None:
-    ranges_path = Path("apps/admin_platform/src/constants/ranges.ts")
+    ranges_path = Path("services/admin-platform/src/constants/ranges.ts")
     content = ranges_path.read_text()
     assert "90D" in content
     assert "value: 90" in content

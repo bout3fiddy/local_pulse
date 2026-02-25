@@ -160,11 +160,11 @@ if ! kill -0 $SPA_PID 2>/dev/null; then
 fi
 
 echo -e "${MAGENTA}📈 Starting admin analytics dev server...${NC}"
-if [ ! -d "apps/admin_platform/node_modules" ]; then
+if [ ! -d "services/admin-platform/node_modules" ]; then
     echo -e "${CYAN}📦 Installing admin analytics dependencies (bun)...${NC}"
-    (cd apps/admin_platform && bun install)
+    (cd services/admin-platform && bun install)
 fi
-cd apps/admin_platform && bun run dev 2>&1 | prefix_logs "ADMIN" "$MAGENTA" &
+cd services/admin-platform && bun run dev 2>&1 | prefix_logs "ADMIN" "$MAGENTA" &
 ADMIN_SPA_PID=$!
 cd - > /dev/null
 sleep 2

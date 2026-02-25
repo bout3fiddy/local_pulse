@@ -120,7 +120,7 @@ echo "Deploying to Cloud Run..."
 ADMIN_ANALYTICS_SA_TO_USE=$(get_service_account "$ADMIN_ANALYTICS_SA")
 ensure_act_as_permission "$ADMIN_ANALYTICS_SA_TO_USE"
 
-ENV_VARS="ADMIN_ANALYTICS_DIST_DIR=apps/admin_platform/dist,ANALYTICS_TIMEZONE=${ANALYTICS_TIMEZONE:-Europe/Amsterdam}"
+ENV_VARS="ADMIN_ANALYTICS_DIST_DIR=services/admin-platform/dist,ANALYTICS_TIMEZONE=${ANALYTICS_TIMEZONE:-Europe/Amsterdam}"
 if [ -n "${ALLOWLIST_VALUE}" ]; then
   ENV_VARS="${ENV_VARS},${ALLOWLIST_ENV_NAME}=${ALLOWLIST_VALUE}"
 fi
