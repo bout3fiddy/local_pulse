@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from unittest.mock import AsyncMock, Mock
 
 import asyncpg
@@ -46,6 +47,21 @@ async def test_fetch_wal_size_permission_error_returns_guarded_status() -> None:
 
     assert value is None
     assert section == {"status": "permission_denied", "error_reason": "insufficient_privilege"}
+
+
+@pytest.mark.asyncio
+async def test_fetch_wal_size_function_unavailable_logs_specific_warning(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    conn = Mock()
+    conn.fetchval = AsyncMock(side_effect=asyncpg.UndefinedFunctionError("missing"))
+
+    with caplog.at_level(logging.WARNING):
+        value, section = await database_monitor_service._fetch_wal_size(conn)
+
+    assert value is None
+    assert section == {"status": "permission_denied", "error_reason": "wal_function_unavailable"}
+    assert "WAL size query function unavailable." in caplog.messages
 
 
 @pytest.mark.asyncio

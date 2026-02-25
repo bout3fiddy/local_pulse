@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
 
 from apps.admin_platform.analytics_platform.repositories.telemetry_rollup_repository import (
@@ -83,7 +83,7 @@ class TelemetryRollupService:
         return RETENTION_POLICY_REGISTRY[policy_key](utc_now)
 
     @staticmethod
-    async def _accumulate(awaitables: list[Awaitable[int]]) -> int:
+    async def _accumulate(awaitables: Iterable[Awaitable[int]]) -> int:
         total_rows = 0
         for awaitable in awaitables:
             total_rows += await awaitable
@@ -124,10 +124,8 @@ class TelemetryRollupService:
 
     async def _purge_rollup_history(self, rollup_before: dt.date) -> int:
         return await self._accumulate(
-            [
-                getattr(self._repository, operation_name)(rollup_before)
-                for operation_name in ROLLUP_PURGE_OPERATION_MATRIX
-            ]
+            getattr(self._repository, operation_name)(rollup_before)
+            for operation_name in ROLLUP_PURGE_OPERATION_MATRIX
         )
 
     async def run_daily_rollups(

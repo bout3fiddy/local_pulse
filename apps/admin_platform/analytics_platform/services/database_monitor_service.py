@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal, TypeVar
 
@@ -49,6 +49,7 @@ SYSTEM_SCHEMAS = {"pg_catalog", "information_schema", "pg_toast"}
 SectionHealth = Literal["ok", "permission_denied", "failed"]
 SectionReasonRule = tuple[type[Exception], str]
 SectionRules = tuple[SectionReasonRule, ...]
+SectionPermissionLogMessages = Mapping[type[Exception], str]
 SectionValueT = TypeVar("SectionValueT")
 
 SCHEMA_CATEGORY_MAP = {
@@ -218,6 +219,9 @@ async def _fetch_wal_size(
         fetcher=_query,
         permission_rules=WAL_PERMISSION_RULES,
         permission_log_message="WAL size query not permitted in this environment.",
+        permission_log_messages={
+            asyncpg.UndefinedFunctionError: "WAL size query function unavailable.",
+        },
         failure_log_message="WAL size query failed.",
         permission_status="permission_denied",
         failure_status="failed",
@@ -259,6 +263,7 @@ async def _fetch_guarded_section(
     fetcher: Callable[[], Awaitable[SectionValueT]],
     permission_rules: SectionRules,
     permission_log_message: str,
+    permission_log_messages: SectionPermissionLogMessages | None = None,
     failure_log_message: str,
     permission_status: SectionHealth,
     failure_status: SectionHealth,
@@ -271,7 +276,12 @@ async def _fetch_guarded_section(
     except Exception as exc:
         for exception_type, reason in permission_rules:
             if isinstance(exc, exception_type):
-                logger.warning(permission_log_message, exc_info=True)
+                message = (
+                    permission_log_messages.get(exception_type, permission_log_message)
+                    if permission_log_messages
+                    else permission_log_message
+                )
+                logger.warning(message, exc_info=True)
                 return fallback_factory(), _section_status(permission_status, reason)
         logger.warning(failure_log_message, exc_info=True)
         return fallback_factory(), _section_status(failure_status, failure_reason)
