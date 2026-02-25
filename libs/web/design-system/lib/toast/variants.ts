@@ -1,1 +1,1 @@
-export * from '../../../../../apps/frontend/src/lib/toast/variants';
+export * from '../../../../../services/public-runtime/src/lib/toast/variants';

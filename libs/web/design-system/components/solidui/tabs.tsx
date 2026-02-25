@@ -1,1 +1,1 @@
-export * from '../../../../../apps/frontend/src/components/solidui/tabs';
+export * from '../../../../../services/public-runtime/src/components/solidui/tabs';

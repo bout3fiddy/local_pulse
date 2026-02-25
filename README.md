@@ -51,7 +51,7 @@ Local Pulse uses a multi-stage pipeline architecture with clear separation betwe
 - Multi-provider API enrichment (Spotify, Google Places, Google KG)
 - LLM-based relevance filtering and consolidation
 
-**Frontend** (`apps/frontend`)
+**Frontend** (`services/public-runtime`)
 - **Backend**: FastAPI serving JSON APIs
 - **Frontend**: SolidJS Single Page Application (TypeScript)
 - **Styling**: Tailwind CSS v4
@@ -494,7 +494,7 @@ In development, Vite proxies `/api/*` requests to FastAPI. In production, both a
 **Start the backend (FastAPI):**
 
 ```bash
-cd apps/frontend
+cd services/public-runtime
 ./start.sh
 ```
 
@@ -503,7 +503,7 @@ This launches the FastAPI API server on port 8000.
 **Start the frontend (SolidJS SPA):**
 
 ```bash
-cd apps/frontend
+cd services/public-runtime
 bun install
 bun run dev
 ```
@@ -819,7 +819,7 @@ gcloud run services add-iam-policy-binding enrichment-worker \
 4. **Restart frontend**:
    ```bash
    # Stop current frontend (Ctrl+C)
-   bash apps/frontend/start.sh
+   bash services/public-runtime/start.sh
    ```
 
 ### Duplicate Detection Issues

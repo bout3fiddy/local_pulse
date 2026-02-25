@@ -1,1 +1,1 @@
-export * from '../../../../../apps/frontend/src/components/solidui/card';
+export * from '../../../../../services/public-runtime/src/components/solidui/card';

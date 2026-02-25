@@ -18,7 +18,7 @@ As of the latest cleanup, there are **278 non-blocking errors** remaining (exclu
 **Top files:**
 - `apps/enrichment/extractors/spotify_extractor.py` - 13 errors
 - `apps/enrichment/pre_enrichment.py` - 8 errors
-- `apps/frontend/database.py` - 8 errors
+- `services/public-runtime/database.py` - 8 errors
 - `apps/enrichment/extractors/website_event_parser.py` - 7 errors
 - `apps/enrichment/enrichment/cost_calculator.py` - 6 errors
 
@@ -69,9 +69,9 @@ process(data, verbose=True)  # Clear intent
 **Remaining files:**
 - `apps/enrichment/core/openrouter.py` - 3 errors
 - `apps/enrichment/extractors/google_places_extractor.py` - 3 errors
-- `apps/frontend/validators/field_validators.py` - 3 errors
+- `services/public-runtime/validators/field_validators.py` - 3 errors
 - `apps/ingestion/api/routes.py` - 3 errors
-- `apps/frontend/api/auth.py` - 2 errors
+- `services/public-runtime/api/auth.py` - 2 errors
 - Others - 5 errors
 
 **Example fix:**

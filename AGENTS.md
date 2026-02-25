@@ -3,8 +3,8 @@
 ## Repo scope
 
 - Local Pulse is an event-poster ingestion and enrichment platform.
-- Core domains: unified public runtime (`apps/frontend`), MCP ingest tooling (`src/local_pulse/mcp`), ingestion runtime (`src/local_pulse/ingestion`), shared Python domains (`src/local_pulse/*`), and infrastructure (`platform/infra`).
-- Shared cross-app UI styles and SolidUI import entrypoints live under `libs/web/design-system` (consumed by `apps/frontend`, with shared style subsets consumed by `services/admin-platform`).
+- Core domains: unified public runtime (`services/public-runtime`), MCP ingest tooling (`src/local_pulse/mcp`), ingestion runtime (`src/local_pulse/ingestion`), shared Python domains (`src/local_pulse/*`), and infrastructure (`platform/infra`).
+- Shared cross-app UI styles and SolidUI import entrypoints live under `libs/web/design-system` (consumed by `services/public-runtime`, with shared style subsets consumed by `services/admin-platform`).
 - MCP ingest writes (`lp.ingest.apply_draft`) must follow the production upload pipeline semantics (`src/local_pulse/ingestion/api/routes.py` `upload_poster`).
 
 ## Critical guardrails
@@ -25,7 +25,7 @@
 
 ## Task router
 
-- Frontend/UI/SEO/MCP docs page: `apps/frontend/AGENTS.md`
+- Frontend/UI/SEO/MCP docs page: `services/public-runtime/AGENTS.md`
 - Ingestion API/upload orchestration/core services: `src/local_pulse/ingestion/AGENTS.md`
 - Shared cross-app style modules: `libs/web/design-system/AGENTS.md`
 - Infra/deploy/Terraform/release: `platform/infra/AGENTS.md`
@@ -34,7 +34,7 @@
 ## Canonical commands
 
 - Python tests (full): `uv run pytest`
-- Frontend tests: `cd apps/frontend && bun run test:coverage`
+- Frontend tests: `cd services/public-runtime && bun run test:coverage`
 - Repo tests: `UV_PROJECT_ENVIRONMENT=.venv bun run tests`
 - Hooks: `uv run prek run --files <paths>` (or `--all-files` only when required)
 - Terraform wrapper: `./platform/infra/scripts/tf.sh <prod|staging> <init|plan|apply>`

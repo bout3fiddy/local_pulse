@@ -1,7 +1,7 @@
 /**
  * Event-related type definitions.
  *
- * These types mirror the Python Pydantic models in apps/frontend/models.py
+ * These types mirror the Python Pydantic models in services/public-runtime/models.py
  * for type-safe API communication.
  */
 

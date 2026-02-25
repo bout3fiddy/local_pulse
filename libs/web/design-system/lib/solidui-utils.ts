@@ -1,1 +1,1 @@
-export { cn } from '../../../../apps/frontend/src/lib/solidui-utils';
+export { cn } from '../../../../services/public-runtime/src/lib/solidui-utils';

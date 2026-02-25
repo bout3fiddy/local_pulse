@@ -4,12 +4,12 @@ Use this file for work in `libs/web/design-system`.
 
 ## Scope
 
-- Canonical design-system CSS modules consumed by `apps/frontend` (and shared subsets consumed by `services/admin-platform`).
-- Canonical SolidUI import surface consumed by `apps/frontend` via `@design-system/components/solidui/*`.
+- Canonical design-system CSS modules consumed by `services/public-runtime` (and shared subsets consumed by `services/admin-platform`).
+- Canonical SolidUI import surface consumed by `services/public-runtime` via `@design-system/components/solidui/*`.
 
 ## Guardrails
 
-- Keep design-system component/view CSS canonical in this directory, even when a module is currently consumed only by `apps/frontend`.
+- Keep design-system component/view CSS canonical in this directory, even when a module is currently consumed only by `services/public-runtime`.
 - Keep truly app-specific admin overrides in `services/admin-platform/src/styles/design-system/components/` (for example admin-only clear-button behavior).
 - Keep onboarding and avatar-crop shared primitives canonical here:
   - `libs/web/design-system/styles/components/_onboarding-modal.css`
@@ -26,5 +26,5 @@ Use this file for work in `libs/web/design-system`.
   - `libs/web/design-system/lib/solidui-utils.ts`
   - `libs/web/design-system/lib/toast/variants.ts`
 - Preserve import stability in both entrypoints:
-  - `apps/frontend/src/styles/index.css`
+  - `services/public-runtime/src/styles/index.css`
   - `services/admin-platform/src/styles.css`

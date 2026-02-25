@@ -1,5 +1,5 @@
-import { renderDocument, type RenderOptions } from "../../../frontend/src/lib/pulse-script/interpreter";
-import type { GooglePlacesData } from "../../../frontend/src/types/event";
+import { renderDocument, type RenderOptions } from "../../../public-runtime/src/lib/pulse-script/interpreter";
+import type { GooglePlacesData } from "../../../public-runtime/src/types/event";
 import type { SeoEventDetail } from "./seoApi";
 
 function buildVenueOverride(eventDetail: SeoEventDetail): RenderOptions["venueOverride"] {

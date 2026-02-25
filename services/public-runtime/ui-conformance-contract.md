@@ -4,7 +4,7 @@ This document defines guardrails that keep UI components consistent, accessible,
 
 ## Modal rules
 - All modals MUST compose on `ModalShell`.
-- Raw `@kobalte/core/dialog` imports are only allowed in the approved allowlist (see `apps/frontend/scripts/check-ui-guardrails.ts`).
+- Raw `@kobalte/core/dialog` imports are only allowed in the approved allowlist (see `services/public-runtime/scripts/check-ui-guardrails.ts`).
 - Nested modals must use `ModalShell` with `zIndexVar="--z-modal-nested"`.
 
 ## CSS rules

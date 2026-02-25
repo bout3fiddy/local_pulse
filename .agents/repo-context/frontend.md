@@ -7,9 +7,9 @@ last_verified: 2026-02-19
 
 ## Architecture
 
-- Frontend combines a FastAPI JSON/API+SEO surface with a SolidJS SPA in `apps/frontend`.
+- Frontend combines a FastAPI JSON/API+SEO surface with a SolidJS SPA in `services/public-runtime`.
 - Primary search API is `POST /api/events/search` using hybrid FTS + trigram query logic.
-- Event SEO/canonical handling is in `apps/frontend/api/seo_routes.py` and services under `apps/frontend/services/seo_*`.
+- Event SEO/canonical handling is in `services/public-runtime/api/seo_routes.py` and services under `services/public-runtime/services/seo_*`.
 
 ## High-signal guardrails
 
@@ -21,6 +21,6 @@ last_verified: 2026-02-19
 
 ## Frontend tests and checks
 
-- Unit/integration: `cd apps/frontend && bun run test:coverage`
+- Unit/integration: `cd services/public-runtime && bun run test:coverage`
 - Visual checks: `bunx playwright test tests/visual/<spec>.ts`
 - If local dev appears stale, clear/unregister SW cache paths before assuming build issues.

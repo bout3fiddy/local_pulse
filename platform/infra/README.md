@@ -176,8 +176,8 @@ For this repo, treat release as a two-step flow:
 - For safety, production deploys should not use `secret:latest` (mutable). This repo defaults prod releases to Secret Manager version alias `prod`.
   - One-time setup: `./platform/infra/scripts/ensure_secret_aliases.sh --alias prod`
   - You can override per release with `--secret-version-default`, or per-secret via `SECRET_VERSION_<NAME>=<version|alias>`.
-- Frontend deploy script builds `apps/frontend/dist` locally (`bun install --frozen-lockfile && bun run build`) before Docker packaging.
-- Ingest and MCP entrypoints are provided by the unified frontend runtime (`apps/frontend`) in this stack.
+- Frontend deploy script builds `services/public-runtime/dist` locally (`bun install --frozen-lockfile && bun run build`) before Docker packaging.
+- Ingest and MCP entrypoints are provided by the unified frontend runtime (`services/public-runtime`) in this stack.
 
 ## Notes on build speed
 

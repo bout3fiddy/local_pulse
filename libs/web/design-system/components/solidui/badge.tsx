@@ -1,1 +1,1 @@
-export * from '../../../../../apps/frontend/src/components/solidui/badge';
+export * from '../../../../../services/public-runtime/src/components/solidui/badge';

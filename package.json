@@ -4,9 +4,9 @@
   "private": true,
   "packageManager": "bun@1.3.5",
   "scripts": {
-    "tests": "uv run pytest; cd apps/frontend && bun run test:coverage",
-    "typecheck": "cd apps/frontend && bun run typecheck",
-    "build": "cd apps/frontend && bun run build",
+    "tests": "uv run pytest; cd services/public-runtime && bun run test:coverage",
+    "typecheck": "cd services/public-runtime && bun run typecheck",
+    "build": "cd services/public-runtime && bun run build",
     "test:visual": "bunx playwright test",
     "test:visual:ui": "bunx playwright test --ui",
     "test:visual:update": "bunx playwright test --update-snapshots"

@@ -368,8 +368,8 @@ if ! kill -0 $ADMIN_API_PID 2>/dev/null; then
 fi
 
 echo -e "${MAGENTA}🎨 Starting frontend dev server...${NC}"
-ensure_bun_install "apps/frontend" "frontend"
-cd apps/frontend && bun run dev 2>&1 | prefix_logs "FRONT" "$MAGENTA" &
+ensure_bun_install "services/public-runtime" "frontend"
+cd services/public-runtime && bun run dev 2>&1 | prefix_logs "FRONT" "$MAGENTA" &
 SPA_PID=$!
 cd - > /dev/null
 sleep 2

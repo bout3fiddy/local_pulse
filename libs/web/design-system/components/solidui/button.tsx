@@ -1,1 +1,1 @@
-export * from '../../../../../apps/frontend/src/components/solidui/button';
+export * from '../../../../../services/public-runtime/src/components/solidui/button';

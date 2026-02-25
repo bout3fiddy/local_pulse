@@ -10,12 +10,12 @@ ARG BASE_IMAGE=gcr.io/localpulse-469114/base:python-3.14
 # ====================================================================================
 FROM oven/bun:1.1.38 AS ui_builder
 
-WORKDIR /app/apps/frontend
+WORKDIR /app/services/public-runtime
 
-COPY apps/frontend/package.json apps/frontend/bun.lock ./
+COPY services/public-runtime/package.json services/public-runtime/bun.lock ./
 RUN bun install --frozen-lockfile
 
-COPY apps/frontend/ ./
+COPY services/public-runtime/ ./
 COPY libs/web/design-system/ ../../libs/web/design-system/
 RUN bun run build
 
@@ -35,7 +35,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 USER appuser
 
 # Install unified runtime dependencies (frontend + ingestion + MCP).
-COPY apps/frontend/requirements.txt ./requirements.frontend.txt
+COPY services/public-runtime/requirements.txt ./requirements.frontend.txt
 COPY src/local_pulse/ingestion/requirements.txt ./requirements.ingestion.txt
 COPY src/local_pulse/mcp/requirements.txt ./requirements.mcp.txt
 RUN pip install --no-cache-dir \
@@ -45,11 +45,12 @@ RUN pip install --no-cache-dir \
 
 # Copy application code (unified public runtime).
 COPY apps/__init__.py ./apps/__init__.py
+COPY apps/frontend/__init__.py ./apps/frontend/__init__.py
 COPY local_pulse/__init__.py ./local_pulse/__init__.py
 COPY src/local_pulse/ ./src/local_pulse/
 
-COPY apps/frontend/ ./apps/frontend/
-COPY --from=ui_builder /app/apps/frontend/dist ./apps/frontend/dist
+COPY services/public-runtime/ ./services/public-runtime/
+COPY --from=ui_builder /app/services/public-runtime/dist ./services/public-runtime/dist
 
 # Ensure correct ownership (base image creates appuser)
 USER root

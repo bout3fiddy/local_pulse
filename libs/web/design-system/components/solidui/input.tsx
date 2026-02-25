@@ -1,1 +1,1 @@
-export * from '../../../../../apps/frontend/src/components/solidui/input';
+export * from '../../../../../services/public-runtime/src/components/solidui/input';

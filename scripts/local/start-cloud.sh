@@ -144,11 +144,11 @@ if ! kill -0 $ADMIN_API_PID 2>/dev/null; then
 fi
 
 echo -e "${MAGENTA}🎨 Starting frontend dev server...${NC}"
-if [ ! -d "apps/frontend/node_modules" ]; then
+if [ ! -d "services/public-runtime/node_modules" ]; then
     echo -e "${CYAN}📦 Installing frontend dependencies (bun)...${NC}"
-    (cd apps/frontend && bun install)
+    (cd services/public-runtime && bun install)
 fi
-cd apps/frontend && bun run dev 2>&1 | prefix_logs "FRONT" "$MAGENTA" &
+cd services/public-runtime && bun run dev 2>&1 | prefix_logs "FRONT" "$MAGENTA" &
 SPA_PID=$!
 cd - > /dev/null
 sleep 2

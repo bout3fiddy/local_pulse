@@ -49,7 +49,7 @@ Local Pulse uses **Supabase** (PostgreSQL) as its database. The system processes
 |---------|----------|---------|-----------------|
 | **Ingestion** | `apps/ingestion/` | Receives poster uploads, validates images | WRITE: posters |
 | **Enrichment** | `services/enrichment-worker/` | AI processing, entity extraction | READ/WRITE: all core tables |
-| **Frontend** | `apps/frontend/` | Web app, user interactions | READ: most tables, WRITE: user data |
+| **Frontend** | `services/public-runtime/` | Web app, user interactions | READ: most tables, WRITE: user data |
 
 ---
 
@@ -99,7 +99,7 @@ USER UPLOADS POSTER IMAGE
 │    - Reads from posters, events, entities                   │
 │    - User can like events → `event_likes`                   │
 │    - User can save drafts → `poster_drafts`                 │
-│    - Read by: apps/frontend/database.py                     │
+│    - Read by: services/public-runtime/database.py                     │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -171,7 +171,7 @@ user_profiles (id)
 - `services/enrichment-worker/compiler/pulse_compiler.py` - Writes compiled_pulse_script, search_blob
 
 **Read by:**
-- `apps/frontend/database.py` - Main queries for display
+- `services/public-runtime/database.py` - Main queries for display
 - All enrichment services
 
 **Columns:**
@@ -215,8 +215,8 @@ user_profiles (id)
 - `services/enrichment-worker/services/vision_storage.py`
 
 **Read by:**
-- `apps/frontend/database.py`
-- `apps/frontend/repositories/event_repository.py`
+- `services/public-runtime/database.py`
+- `services/public-runtime/repositories/event_repository.py`
 
 **Columns:**
 
@@ -246,8 +246,8 @@ user_profiles (id)
 - `services/enrichment-worker/services/entity_validator.py`
 
 **Read by:**
-- `apps/frontend/repositories/performer_repository.py`
-- `apps/frontend/database.py`
+- `services/public-runtime/repositories/performer_repository.py`
+- `services/public-runtime/database.py`
 
 **Columns:**
 
@@ -284,7 +284,7 @@ user_profiles (id)
 
 **Read by:**
 - `services/enrichment-worker/compiler/pulse_compiler.py`
-- `apps/frontend/api/edit_routes.py`
+- `services/public-runtime/api/edit_routes.py`
 
 **Columns:**
 
@@ -308,10 +308,10 @@ user_profiles (id)
 > **Upload drafts.** Saves user progress before submission.
 
 **Written by:**
-- `apps/frontend/src/lib/api/drafts.ts` (frontend TypeScript)
+- `services/public-runtime/src/lib/api/drafts.ts` (frontend TypeScript)
 
 **Read by:**
-- `apps/frontend/src/lib/api/drafts.ts`
+- `services/public-runtime/src/lib/api/drafts.ts`
 
 **Columns:**
 
@@ -341,10 +341,10 @@ user_profiles (id)
 > **User saved events.** Tracks which events users have liked/saved.
 
 **Written by:**
-- `apps/frontend/database.py`
+- `services/public-runtime/database.py`
 
 **Read by:**
-- `apps/frontend/database.py`
+- `services/public-runtime/database.py`
 
 **Columns:**
 
@@ -362,10 +362,10 @@ user_profiles (id)
 > **User accounts.** Extended profile data for authenticated users.
 
 **Written by:**
-- `apps/frontend/database.py`
+- `services/public-runtime/database.py`
 
 **Read by:**
-- `apps/frontend/database.py`
+- `services/public-runtime/database.py`
 
 **Columns:**
 
@@ -435,7 +435,7 @@ user_profiles (id)
 > **Product analytics (admin-only).** Anonymized product telemetry for audit/compliance.
 
 **Written by:**
-- `apps/frontend/api/event_routes.py`
+- `services/public-runtime/api/event_routes.py`
 
 **Read by:**
 - Admin tooling only (service role)
@@ -774,7 +774,7 @@ user_profiles (id)
 > **Consent audit trail (admin-only).** Stores consent decisions for compliance.
 
 **Written by:**
-- `apps/frontend/api/consent_routes.py`
+- `services/public-runtime/api/consent_routes.py`
 
 **Read by:**
 - Admin tooling only (service role)
