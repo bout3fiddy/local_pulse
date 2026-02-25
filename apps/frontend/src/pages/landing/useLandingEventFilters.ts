@@ -86,6 +86,12 @@ export function useLandingEventFilters(options: UseLandingEventFiltersOptions) {
       (event) => !featuredPosterIds.has(event.poster_id)
     );
 
+    // Never allow featured dedupe to erase a filtered tab/city slice completely.
+    // In those cases, showing featured events in the grid is preferable to a false empty state.
+    if (nextVisibleEvents.length > 0 && dedupedEvents.length === 0) {
+      return nextVisibleEvents;
+    }
+
     // Keep pagination visible when the original list paginates and deduping would collapse it
     // into a single page at common viewport capacities.
     if (

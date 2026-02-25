@@ -247,4 +247,56 @@ describe('useLandingEventFilters', () => {
       dispose();
     });
   });
+
+  it('keeps featured IDs for filtered tabs when dedupe would empty the list', () => {
+    createRoot((dispose) => {
+      const featuredMusicA = {
+        ...buildLandingEvent('featured-music-1', 'Featured Music 1', '2099-02-01T20:00:00Z'),
+        event_type: 'live_music',
+        venue_city: 'Amsterdam',
+      };
+      const featuredMusicB = {
+        ...buildLandingEvent('featured-music-2', 'Featured Music 2', '2099-02-02T20:00:00Z'),
+        event_type: 'live_music',
+        venue_city: 'Amsterdam',
+      };
+      const theatreEvent = {
+        ...buildLandingEvent('theatre-1', 'Theatre Event', '2099-02-03T20:00:00Z'),
+        event_type: 'theatre',
+        venue_city: 'Amsterdam',
+      };
+
+      const [baselineEvents] = createSignal([featuredMusicA, featuredMusicB, theatreEvent]);
+      const [searchActive] = createSignal(false);
+      const [searchResults] = createSignal<EventSummary[]>([]);
+      const [cityContextSlug] = createSignal<string | null>('amsterdam');
+      const [searchCity] = createSignal<string | null>(null);
+      const [activeTab] = createSignal<FilterTab>('live_music');
+      const [likedPosterIds] = createSignal(new Set<string>());
+      const [featuredPosterIds] = createSignal(
+        new Set(['featured-music-1', 'featured-music-2'])
+      );
+      const [excludeFeaturedPosterIds] = createSignal(true);
+
+      const filters = useLandingEventFilters({
+        baselineEvents,
+        searchActive,
+        searchResults,
+        cityContextSlug,
+        searchCity,
+        activeTab,
+        likedPosterIds,
+        featuredPosterIds,
+        excludeFeaturedPosterIds,
+        maxEventTypeTabs: 4,
+      });
+
+      expect(filters.visibleEvents().map((event) => event.poster_id)).toEqual([
+        'featured-music-1',
+        'featured-music-2',
+      ]);
+
+      dispose();
+    });
+  });
 });
