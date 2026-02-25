@@ -26,7 +26,6 @@ import {
   getPaginatedItems,
   getPosterGridItemsPerPageForViewport,
   getPosterMasonryColumnCount,
-  restoreScrollY,
 } from './posterGridUtils';
 
 const MASONRY_SPAN_VAR = '--masonry-span';
@@ -79,12 +78,6 @@ interface PosterGridProps {
   activePosterId?: string | null;
 }
 
-interface PendingPaginationScrollRestore {
-  page: number;
-  paginationTop: number | null;
-  scrollY: number;
-}
-
 /**
  * Responsive grid layout for poster cards.
  *
@@ -95,10 +88,7 @@ function PosterGrid(props: PosterGridProps) {
   const skeletonCount = () => props.skeletonCount ?? 8;
   const [resizeTick, setResizeTick] = createSignal(0);
   const [currentPage, setCurrentPage] = createSignal(1);
-  const [pendingScrollRestore, setPendingScrollRestore] =
-    createSignal<PendingPaginationScrollRestore | null>(null);
   let gridRef: HTMLDivElement | undefined;
-  let paginationRef: HTMLElement | undefined;
   let gridObserver: ResizeObserver | null = null;
   const masonrySpanStore = createMasonrySpanStore();
 
@@ -120,7 +110,6 @@ function PosterGrid(props: PosterGridProps) {
   createEffect(() => {
     // Reset pagination when the source list changes (filters/search).
     props.events;
-    setPendingScrollRestore(null);
     setCurrentPage(1);
   });
 
@@ -130,27 +119,6 @@ function PosterGrid(props: PosterGridProps) {
     if (clamped !== currentPage()) {
       setCurrentPage(clamped);
     }
-  });
-
-  // Keep pagination controls anchored in the viewport across page switches.
-  // This adjustment happens during layout, so we force layout first, then restore before paint.
-  createRenderEffect(() => {
-    const page = currentPage();
-    const restore = pendingScrollRestore();
-    if (!restore || restore.page !== page) return;
-
-    if (typeof window === 'undefined') return;
-    let desired = restore.scrollY;
-
-    if (paginationRef && restore.paginationTop !== null) {
-      const currentPaginationTop = paginationRef.getBoundingClientRect().top;
-      desired = window.scrollY + (currentPaginationTop - restore.paginationTop);
-    }
-
-    // Force layout so browser applies any scroll compensation before we restore scrollY.
-    void document.documentElement.scrollHeight;
-    restoreScrollY(desired);
-    setPendingScrollRestore(null);
   });
 
   const visibleEvents = createMemo(() => {
@@ -190,10 +158,6 @@ function PosterGrid(props: PosterGridProps) {
     const clamped = clampPaginationPage(page, totalPages());
     const previousPage = currentPage();
     if (clamped === previousPage) return;
-    if (typeof window !== 'undefined') {
-      const paginationTop = paginationRef?.getBoundingClientRect().top ?? null;
-      setPendingScrollRestore({ page: clamped, paginationTop, scrollY: window.scrollY });
-    }
     setCurrentPage(clamped);
   };
 
@@ -234,7 +198,7 @@ function PosterGrid(props: PosterGridProps) {
           </Show>
         </div>
         <Show when={shouldPaginate()}>
-          <nav ref={paginationRef} class="poster-grid-pagination" aria-label="Poster pages">
+          <nav class="poster-grid-pagination" aria-label="Poster pages">
             <div class="poster-grid-pagination-bar">
               <Button
                 variant="secondary"

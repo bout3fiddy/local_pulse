@@ -73,20 +73,6 @@ function setOrientation(isLandscape: boolean) {
   });
 }
 
-function createRect(top: number): DOMRect {
-  return {
-    x: 0,
-    y: top,
-    width: 100,
-    height: 40,
-    top,
-    left: 0,
-    right: 100,
-    bottom: top + 40,
-    toJSON: () => ({}),
-  } as DOMRect;
-}
-
 describe('getPosterMasonryColumnCount', () => {
   it('matches the CSS masonry breakpoints', () => {
     expect(getPosterMasonryColumnCount(0)).toBe(2);
@@ -193,7 +179,7 @@ describe('PosterGrid pagination', () => {
     });
   });
 
-  it('preserves scroll position when switching pages', async () => {
+  it('does not mutate viewport scroll when switching pages', async () => {
     let scrollY = 900;
     Object.defineProperty(window, 'scrollY', {
       configurable: true,
@@ -222,66 +208,9 @@ describe('PosterGrid pagination', () => {
       expect(screen.getByTestId('poster-poster-13')).toBeInTheDocument();
     });
 
-    expect(scrollToSpy).toHaveBeenCalled();
+    expect(scrollToSpy).not.toHaveBeenCalled();
     expect(scrollY).toBe(900);
 
-    scrollToSpy.mockRestore();
-  });
-
-  it('keeps pagination controls anchored when returning to a longer page', async () => {
-    let scrollY = 900;
-    Object.defineProperty(window, 'scrollY', {
-      configurable: true,
-      get: () => scrollY,
-    });
-
-    const scrollToSpy = vi
-      .spyOn(window, 'scrollTo')
-      .mockImplementation((options?: ScrollToOptions | number) => {
-        if (typeof options === 'number') {
-          scrollY = options;
-          return;
-        }
-        if (options && typeof options.top === 'number') {
-          scrollY = options.top;
-        }
-      });
-
-    setViewportWidth(1200);
-    setOrientation(false);
-    render(() => <PosterGrid events={createEvents(13)} loading={false} />);
-
-    const pagination = screen.getByRole('navigation', { name: /poster pages/i });
-    const paginationTopSpy = vi.spyOn(pagination, 'getBoundingClientRect').mockImplementation(() => {
-      const page1Active = screen
-        .getByRole('button', { name: /go to page 1/i })
-        .getAttribute('aria-current')
-        ? true
-        : false;
-      // Simulate page 1 placing pagination much lower than page 2.
-      return createRect(page1Active ? 700 : 250);
-    });
-
-    // Go to page 2.
-    fireEvent.click(screen.getByRole('button', { name: /go to page 2/i }));
-
-    await waitFor(() => {
-      expect(screen.getByTestId('poster-poster-13')).toBeInTheDocument();
-    });
-
-    // After switching to page 2, the viewport adjusts to keep pagination at the same top offset.
-    expect(scrollY).toBe(450);
-
-    // Navigate back; viewport should return so page 1 pagination remains at the same viewport offset.
-    fireEvent.click(screen.getByRole('button', { name: /go to page 1/i }));
-
-    await waitFor(() => {
-      expect(screen.getByTestId('poster-poster-1')).toBeInTheDocument();
-    });
-
-    expect(scrollY).toBe(900);
-
-    paginationTopSpy.mockRestore();
     scrollToSpy.mockRestore();
   });
 });
