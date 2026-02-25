@@ -88,11 +88,20 @@ function PosterGrid(props: PosterGridProps) {
   const skeletonCount = () => props.skeletonCount ?? 8;
   const [resizeTick, setResizeTick] = createSignal(0);
   const [currentPage, setCurrentPage] = createSignal(1);
+  const [gridMinHeight, setGridMinHeight] = createSignal(0);
   let gridRef: HTMLDivElement | undefined;
   let gridObserver: ResizeObserver | null = null;
   const masonrySpanStore = createMasonrySpanStore();
 
   const notifyResize = () => setResizeTick((value) => value + 1);
+
+  const updateGridMinHeight = () => {
+    if (!gridRef) return;
+    const measuredHeight = Math.ceil(gridRef.getBoundingClientRect().height);
+    if (measuredHeight > gridMinHeight()) {
+      setGridMinHeight(measuredHeight);
+    }
+  };
 
   const itemsPerPage = createMemo(() => {
     resizeTick();
@@ -111,6 +120,7 @@ function PosterGrid(props: PosterGridProps) {
     // Reset pagination when the source list changes (filters/search).
     props.events;
     setCurrentPage(1);
+    setGridMinHeight(0);
   });
 
   createEffect(() => {
@@ -126,6 +136,14 @@ function PosterGrid(props: PosterGridProps) {
     return getPaginatedItems(props.events, currentPage(), itemsPerPage());
   });
 
+  createEffect(() => {
+    visibleEvents();
+    if (typeof window === 'undefined') return;
+    requestAnimationFrame(() => {
+      updateGridMinHeight();
+    });
+  });
+
   const visibleSkeletonCount = createMemo(() => Math.min(skeletonCount(), itemsPerPage()));
 
   const paginationItems = createMemo(() => buildPaginationItems(totalPages(), currentPage()));
@@ -138,10 +156,13 @@ function PosterGrid(props: PosterGridProps) {
 
     if ('ResizeObserver' in window && gridRef) {
       gridObserver = new ResizeObserver(() => {
+        updateGridMinHeight();
         notifyResize();
       });
       gridObserver.observe(gridRef);
     }
+
+    updateGridMinHeight();
   });
 
   onCleanup(() => {
@@ -164,7 +185,11 @@ function PosterGrid(props: PosterGridProps) {
   return (
     <MasonryResizeContext.Provider value={resizeTick}>
       <>
-        <div ref={gridRef} class="poster-masonry">
+        <div
+          ref={gridRef}
+          class="poster-masonry"
+          style={gridMinHeight() > 0 ? { 'min-height': `${gridMinHeight()}px` } : undefined}
+        >
           <Show
             when={!props.loading}
             fallback={
