@@ -1,4 +1,5 @@
 import { render } from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import PulseScriptRenderer from './PulseScriptRenderer';
 
@@ -204,6 +205,35 @@ describe('PulseScriptRenderer', () => {
     triggerIntersection(wrapper as Element, true);
 
     expect(activeAtAppend).toBe(true);
+  });
+
+  it('skips rewriting unchanged markup on compact toggle rerender', async () => {
+    setMobileViewport(false);
+
+    let toggleCompact = () => {};
+    const markdown = 'First paragraph.';
+    const { container } = render(() => {
+      const [compact, setCompact] = createSignal(false);
+      toggleCompact = () => setCompact((value) => !value);
+      return <PulseScriptRenderer markdown={markdown} compact={compact()} />;
+    });
+
+    const renderer = container.querySelector('.pulse-script-rendered');
+    expect(renderer).toBeTruthy();
+    if (!renderer) {
+      throw new Error('Expected pulse script renderer root element');
+    }
+
+    await Promise.resolve();
+    const paragraphBeforeToggle = renderer.querySelector('.expanded-event-description');
+    expect(paragraphBeforeToggle).toBeTruthy();
+
+    toggleCompact();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const paragraphAfterToggle = renderer.querySelector('.expanded-event-description');
+    expect(paragraphAfterToggle).toBe(paragraphBeforeToggle);
   });
 
   it('truncates to two paragraphs in compact mode on mobile', async () => {

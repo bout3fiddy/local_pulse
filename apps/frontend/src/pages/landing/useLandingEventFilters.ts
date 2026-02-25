@@ -12,8 +12,12 @@ interface UseLandingEventFiltersOptions {
   searchCity: Accessor<string | null>;
   activeTab: Accessor<FilterTab>;
   likedPosterIds: Accessor<Set<string>>;
+  featuredPosterIds?: Accessor<Set<string>>;
+  excludeFeaturedPosterIds?: Accessor<boolean>;
   maxEventTypeTabs: number;
 }
+
+const EMPTY_POSTER_ID_SET = new Set<string>();
 
 function buildEventTypeTabs(events: EventSummary[], limit: number): EventTypeTab[] {
   const counts = new Map<string, number>();
@@ -55,21 +59,29 @@ export function useLandingEventFilters(options: UseLandingEventFiltersOptions) {
 
   const visibleEvents = createMemo(() => {
     const tab = options.activeTab();
+    let nextVisibleEvents: EventSummary[];
 
     if (tab === PAST_EVENTS_TAB) {
-      return pastEvents();
-    }
-
-    if (tab === 'likes') {
+      nextVisibleEvents = pastEvents();
+    } else if (tab === 'likes') {
       const likedIds = options.likedPosterIds();
-      return nonPastEvents().filter((event) => likedIds.has(event.poster_id));
+      nextVisibleEvents = nonPastEvents().filter((event) => likedIds.has(event.poster_id));
+    } else if (tab !== 'all') {
+      nextVisibleEvents = nonPastEvents().filter((event) => event.event_type === tab);
+    } else {
+      nextVisibleEvents = nonPastEvents();
     }
 
-    if (tab !== 'all') {
-      return nonPastEvents().filter((event) => event.event_type === tab);
+    if (!options.excludeFeaturedPosterIds?.()) {
+      return nextVisibleEvents;
     }
 
-    return nonPastEvents();
+    const featuredPosterIds = options.featuredPosterIds?.() ?? EMPTY_POSTER_ID_SET;
+    if (featuredPosterIds.size === 0) {
+      return nextVisibleEvents;
+    }
+
+    return nextVisibleEvents.filter((event) => !featuredPosterIds.has(event.poster_id));
   });
 
   return {

@@ -120,4 +120,91 @@ describe('useLandingEventFilters', () => {
       dispose();
     });
   });
+
+  it('excludes featured poster IDs from browse results when exclusion is enabled', () => {
+    createRoot((dispose) => {
+      const featuredEvent = {
+        ...buildLandingEvent('featured-1', 'Featured Event', '2099-01-01T20:00:00Z'),
+        event_type: 'live_music',
+      };
+      const browseEvent = {
+        ...buildLandingEvent('browse-1', 'Browse Event', '2099-02-01T20:00:00Z'),
+        event_type: 'theatre',
+      };
+
+      const [baselineEvents] = createSignal([featuredEvent, browseEvent]);
+      const [searchActive] = createSignal(false);
+      const [searchResults] = createSignal<EventSummary[]>([]);
+      const [cityContextSlug] = createSignal<string | null>(null);
+      const [searchCity] = createSignal<string | null>(null);
+      const [activeTab] = createSignal<FilterTab>('all');
+      const [likedPosterIds] = createSignal(new Set<string>());
+      const [featuredPosterIds] = createSignal(new Set(['featured-1']));
+      const [excludeFeaturedPosterIds] = createSignal(true);
+
+      const filters = useLandingEventFilters({
+        baselineEvents,
+        searchActive,
+        searchResults,
+        cityContextSlug,
+        searchCity,
+        activeTab,
+        likedPosterIds,
+        featuredPosterIds,
+        excludeFeaturedPosterIds,
+        maxEventTypeTabs: 4,
+      });
+
+      expect(filters.sourceEvents().map((event) => event.poster_id)).toEqual([
+        'featured-1',
+        'browse-1',
+      ]);
+      expect(filters.visibleEvents().map((event) => event.poster_id)).toEqual(['browse-1']);
+
+      dispose();
+    });
+  });
+
+  it('keeps featured poster IDs in search results when exclusion is disabled', () => {
+    createRoot((dispose) => {
+      const featuredSearchEvent = {
+        ...buildLandingEvent('featured-1', 'Featured Search Event', '2099-01-01T20:00:00Z'),
+        event_type: 'live_music',
+      };
+      const searchEvent = {
+        ...buildLandingEvent('search-3', 'Search Event', '2099-02-01T20:00:00Z'),
+        event_type: 'theatre',
+      };
+
+      const [baselineEvents] = createSignal<EventSummary[]>([]);
+      const [searchActive] = createSignal(true);
+      const [searchResults] = createSignal([featuredSearchEvent, searchEvent]);
+      const [cityContextSlug] = createSignal<string | null>(null);
+      const [searchCity] = createSignal<string | null>(null);
+      const [activeTab] = createSignal<FilterTab>('all');
+      const [likedPosterIds] = createSignal(new Set<string>());
+      const [featuredPosterIds] = createSignal(new Set(['featured-1']));
+      const [excludeFeaturedPosterIds] = createSignal(false);
+
+      const filters = useLandingEventFilters({
+        baselineEvents,
+        searchActive,
+        searchResults,
+        cityContextSlug,
+        searchCity,
+        activeTab,
+        likedPosterIds,
+        featuredPosterIds,
+        excludeFeaturedPosterIds,
+        maxEventTypeTabs: 4,
+      });
+
+      expect(filters.visibleEvents().map((event) => event.poster_id)).toEqual([
+        'featured-1',
+        'search-3',
+      ]);
+
+      dispose();
+    });
+  });
 });
