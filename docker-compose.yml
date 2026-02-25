@@ -166,7 +166,7 @@ services:
   ingestion:
     build:
       context: .
-      dockerfile: infra/deploy/dockerfiles/Dockerfile.ingestion
+      dockerfile: platform/infra/deploy/dockerfiles/Dockerfile.ingestion
     ports:
       - "8001:8080"
     depends_on:
@@ -194,7 +194,7 @@ services:
   enrichment:
     build:
       context: .
-      dockerfile: infra/deploy/dockerfiles/Dockerfile.enrichment
+      dockerfile: platform/infra/deploy/dockerfiles/Dockerfile.enrichment
     ports:
       - "8083:8080"
     depends_on:
@@ -226,7 +226,7 @@ services:
   frontend:
     build:
       context: .
-      dockerfile: infra/deploy/dockerfiles/Dockerfile.frontend
+      dockerfile: platform/infra/deploy/dockerfiles/Dockerfile.frontend
     ports:
       - "8000:8080"
     depends_on:

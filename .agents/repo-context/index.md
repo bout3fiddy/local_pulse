@@ -18,4 +18,4 @@ Use this directory for detailed, domain-heavy, or volatile repo guidance that sh
 
 - Frontend scope: `apps/frontend/AGENTS.md`
 - Agent scope: `apps/agent/AGENTS.md`
-- Infra scope: `infra/AGENTS.md`
+- Infra scope: `platform/infra/AGENTS.md`

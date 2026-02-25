@@ -355,12 +355,12 @@ describe('EventExpansion', () => {
   it('hides action-row scrollbar chrome while preserving horizontal scroll', () => {
     const entryCss = readFileSync(`${process.cwd()}/src/styles/index.css`, 'utf8');
     const expansionCss = readFileSync(
-      `${process.cwd()}/../design-system/styles/components/_event-expansion.css`,
+      `${process.cwd()}/../../libs/web/design-system/styles/components/_event-expansion.css`,
       'utf8'
     );
 
     expect(entryCss).toMatch(
-      /@import\s+['"]\.\.\/\.\.\/\.\.\/design-system\/styles\/components\/_event-expansion\.css['"];/,
+      /@import\s+['"]\.\.\/\.\.\/\.\.\/\.\.\/libs\/web\/design-system\/styles\/components\/_event-expansion\.css['"];/,
     );
     expect(expansionCss).toMatch(/\.event-expansion-actions\s*{[\s\S]*flex-shrink:\s*0;/);
     expect(expansionCss).toMatch(/\.event-expansion-actions\s*{[\s\S]*scrollbar-width:\s*none;/);

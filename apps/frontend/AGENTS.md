@@ -15,14 +15,14 @@ Use this file for work in `apps/frontend`.
 - Use `runWithoutScrollJump` patterns for click-driven state transitions on `/mcp-api` where browser scroll resets are known.
 - Keep the global stylesheet entrypoint at `apps/frontend/src/styles/index.css`; do not reintroduce root-level `apps/frontend/src/styles.css`.
 - Keep SolidUI bridge tokens and MCP flat-page utility rules in `apps/frontend/src/styles/index.css`; do not reintroduce `apps/frontend/src/styles-solidui.css`.
-- Keep cross-app shared component/view CSS in `apps/design-system/styles/*` and import shared files from that location in both `frontend` and `admin_platform`.
-- Keep design-system component CSS single-sourced in `apps/design-system/styles/components/*`; do not reintroduce frontend-local copies under `apps/frontend/src/styles/design-system/components/`.
-- Do not reintroduce app-local copies for shared styles (`_auth`, `_autocomplete`, `_profile-menu`, `_consent-modal`, `_consent-banner`); keep those canonical in `apps/design-system/styles/components/`.
-- Keep toast styling canonical in `apps/design-system/styles/components/_toast.css`; do not reintroduce app-local `src/styles/design-system/components/_toast.css`.
-- Keep shared search-results base primitives canonical in `apps/design-system/styles/components/_search-results-base.css`; keep frontend search input/shimmer overrides in `apps/design-system/styles/components/_search-results.css`.
-- Keep modal-shell/search-modal primitives canonical in `apps/design-system/styles/components/_modal-shell.css` and `apps/design-system/styles/components/_search-modal.css`; do not reintroduce app-local `_modal-shell.css`/`_search-modal.css` copies.
-- Keep onboarding/avatar-crop primitives canonical in `apps/design-system/styles/components/_onboarding-modal.css` and `apps/design-system/styles/components/_avatar-crop-modal.css`; do not reintroduce app-local `_onboarding-modal.css` or `_avatar-crop-modal.css` copies.
-- Keep legal long-form view styling canonical in `apps/design-system/styles/views/_legal.css`; do not reintroduce app-local `src/styles/design-system/views/_legal.css`.
+- Keep cross-app shared component/view CSS in `libs/web/design-system/styles/*` and import shared files from that location in both `frontend` and `admin_platform`.
+- Keep design-system component CSS single-sourced in `libs/web/design-system/styles/components/*`; do not reintroduce frontend-local copies under `apps/frontend/src/styles/design-system/components/`.
+- Do not reintroduce app-local copies for shared styles (`_auth`, `_autocomplete`, `_profile-menu`, `_consent-modal`, `_consent-banner`); keep those canonical in `libs/web/design-system/styles/components/`.
+- Keep toast styling canonical in `libs/web/design-system/styles/components/_toast.css`; do not reintroduce app-local `src/styles/design-system/components/_toast.css`.
+- Keep shared search-results base primitives canonical in `libs/web/design-system/styles/components/_search-results-base.css`; keep frontend search input/shimmer overrides in `libs/web/design-system/styles/components/_search-results.css`.
+- Keep modal-shell/search-modal primitives canonical in `libs/web/design-system/styles/components/_modal-shell.css` and `libs/web/design-system/styles/components/_search-modal.css`; do not reintroduce app-local `_modal-shell.css`/`_search-modal.css` copies.
+- Keep onboarding/avatar-crop primitives canonical in `libs/web/design-system/styles/components/_onboarding-modal.css` and `libs/web/design-system/styles/components/_avatar-crop-modal.css`; do not reintroduce app-local `_onboarding-modal.css` or `_avatar-crop-modal.css` copies.
+- Keep legal long-form view styling canonical in `libs/web/design-system/styles/views/_legal.css`; do not reintroduce app-local `src/styles/design-system/views/_legal.css`.
 - Keep toast renderer mounting app-level via `apps/frontend/src/components/ui/AppToaster.tsx` in `apps/frontend/src/components/layout/Layout.tsx`; avoid page-local `<Toaster>` mounts.
 - Keep the canonical toast dispatch path in `apps/frontend/src/lib/toast/runtime.ts`; treat `apps/frontend/src/stores/toast.ts` as compatibility-only and do not reintroduce `ToastContainer.tsx` or parallel toast runtimes.
 - Keep `apps/frontend/src/components/ui/ModalShell.tsx` aligned with Kobalte-managed scroll locking (`preventScroll`); do not reintroduce manual `document.body.style.paddingRight` compensation logic.
@@ -38,10 +38,10 @@ Use this file for work in `apps/frontend`.
 - Keep UploadModal progress-step upload/polling side effects in `apps/frontend/src/components/UploadModal/useUploadProgressFlow.ts`; keep `StepProgress.tsx` focused on presentation.
 - Keep UploadModal metadata-step autosave/draft persistence policy in `apps/frontend/src/components/UploadModal/useUploadMetadataDraftState.ts`; keep `StepMetadata.tsx` focused on form rendering and field handlers.
 - Keep frontend SolidUI consumption on the design-system import surface (`@design-system/components/solidui/*`); preserve `apps/frontend/src/components/solidui/*` as implementation modules until standalone package extraction is complete.
-- Keep `apps/frontend/src/components/ui/Button.tsx` as a compatibility facade over `apps/design-system/components/solidui/button.tsx`; preserve legacy variant contracts there instead of creating parallel button primitives.
+- Keep `apps/frontend/src/components/ui/Button.tsx` as a compatibility facade over `libs/web/design-system/components/solidui/button.tsx`; preserve legacy variant contracts there instead of creating parallel button primitives.
 - Use `apps/frontend/src/components/ui/Button.tsx` (`variant=\"icon\"`) for icon-button interactions; do not reintroduce `apps/frontend/src/components/ui/IconButton.tsx`.
-- Keep badge primitives canonical via `apps/design-system/components/solidui/badge.tsx`; do not reintroduce duplicate `apps/frontend/src/components/ui/Badge.tsx`.
-- Keep `apps/frontend/src/components/ui/Input.tsx` as a compatibility facade over `apps/design-system/components/solidui/input.tsx`; preserve legacy label/hint/error behavior there instead of creating a second input runtime.
+- Keep badge primitives canonical via `libs/web/design-system/components/solidui/badge.tsx`; do not reintroduce duplicate `apps/frontend/src/components/ui/Badge.tsx`.
+- Keep `apps/frontend/src/components/ui/Input.tsx` as a compatibility facade over `libs/web/design-system/components/solidui/input.tsx`; preserve legacy label/hint/error behavior there instead of creating a second input runtime.
 - Reuse `apps/frontend/src/lib/api/session.ts` for API auth policy (`requireAccessToken` / `requireAuthHeaders` / `requireAuthHeadersFromToken` / `authHeadersFromOptionalToken` / `optionalAuthHeadersFromToken`) instead of duplicating token/header guards across API modules.
 - Keep draft metadata/filename normalization helpers in `apps/frontend/src/lib/api/draftNormalization.ts`; keep `apps/frontend/src/lib/api/drafts.ts` focused on transport endpoints and request wiring.
 - Keep API client URL/header/response parsing helpers in `apps/frontend/src/lib/api/clientRequestUtils.ts`; keep `apps/frontend/src/lib/api/client.ts` focused on request orchestration, in-flight dedupe, and error mapping.
@@ -72,14 +72,14 @@ Use this file for work in `apps/frontend`.
 - Keep PosterMediaGallery timer/index calculations in `apps/frontend/src/components/posterMediaGalleryUtils.ts`; keep `PosterMediaGallery.tsx` focused on media rendering and event wiring.
 - Keep PosterGrid pagination/masonry utility primitives in `apps/frontend/src/components/posterGridUtils.ts`; keep `PosterGrid.tsx` focused on rendering and interaction wiring.
 - Centralize shared modal/filter-chip/search-control CSS primitives and token usage in design-system styles; avoid component-specific duplication/hardcoded brand/focus values when touching related styles.
-- Keep date-badge styling in `apps/design-system/styles/components/_date-badge.css`; avoid re-embedding date-badge selectors in `apps/frontend/src/styles/index.css`.
-- Keep featured-carousel component styling in `apps/design-system/styles/components/_featured-carousel.css`; avoid re-embedding featured-carousel selectors in `apps/frontend/src/styles/index.css`.
-- Keep footer component styling in `apps/design-system/styles/components/_footer.css`; avoid re-embedding footer selectors in `apps/frontend/src/styles/index.css`.
-- Keep site-header component styling in `apps/design-system/styles/components/_site-header.css`; avoid re-embedding header selectors in `apps/frontend/src/styles/index.css`.
-- Keep event-expansion shell/action/close-button styling in `apps/design-system/styles/components/_event-expansion.css`; avoid re-embedding expansion selectors in `apps/frontend/src/styles/index.css`.
-- Keep landing hero/layout styling in `apps/design-system/styles/components/_landing-hero.css`; avoid re-embedding hero/landing selectors in `apps/frontend/src/styles/index.css`.
-- Keep poster card/grid/carousel/venue/type-badge styling in `apps/design-system/styles/components/_poster-surfaces.css`; avoid re-embedding poster-surface selectors in `apps/frontend/src/styles/index.css`.
-- Keep PulseScript-rendered markdown styling in `apps/design-system/styles/components/_pulse-script-rendered.css`; avoid re-embedding pulse-script selectors in `apps/frontend/src/styles/index.css`.
+- Keep date-badge styling in `libs/web/design-system/styles/components/_date-badge.css`; avoid re-embedding date-badge selectors in `apps/frontend/src/styles/index.css`.
+- Keep featured-carousel component styling in `libs/web/design-system/styles/components/_featured-carousel.css`; avoid re-embedding featured-carousel selectors in `apps/frontend/src/styles/index.css`.
+- Keep footer component styling in `libs/web/design-system/styles/components/_footer.css`; avoid re-embedding footer selectors in `apps/frontend/src/styles/index.css`.
+- Keep site-header component styling in `libs/web/design-system/styles/components/_site-header.css`; avoid re-embedding header selectors in `apps/frontend/src/styles/index.css`.
+- Keep event-expansion shell/action/close-button styling in `libs/web/design-system/styles/components/_event-expansion.css`; avoid re-embedding expansion selectors in `apps/frontend/src/styles/index.css`.
+- Keep landing hero/layout styling in `libs/web/design-system/styles/components/_landing-hero.css`; avoid re-embedding hero/landing selectors in `apps/frontend/src/styles/index.css`.
+- Keep poster card/grid/carousel/venue/type-badge styling in `libs/web/design-system/styles/components/_poster-surfaces.css`; avoid re-embedding poster-surface selectors in `apps/frontend/src/styles/index.css`.
+- Keep PulseScript-rendered markdown styling in `libs/web/design-system/styles/components/_pulse-script-rendered.css`; avoid re-embedding pulse-script selectors in `apps/frontend/src/styles/index.css`.
 
 ## Commands
 

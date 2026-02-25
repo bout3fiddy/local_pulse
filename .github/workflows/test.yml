@@ -35,7 +35,7 @@ jobs:
         run: uv run ruff format --check .
 
       - name: Run Vulture (dead code detection)
-        run: uv run vulture apps/ --min-confidence 80 || true
+        run: uv run vulture apps/ src/local_pulse/ --min-confidence 80 || true
 
   lint-frontend:
     runs-on: ubuntu-latest

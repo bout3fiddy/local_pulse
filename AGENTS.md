@@ -3,8 +3,8 @@
 ## Repo scope
 
 - Local Pulse is an event-poster ingestion and enrichment platform.
-- Core domains: unified public runtime (`apps/frontend`), MCP ingest tooling (`src/local_pulse/mcp`), ingestion runtime (`src/local_pulse/ingestion`), shared Python domains (`src/local_pulse/*`), and infrastructure (`infra`).
-- Shared cross-app UI styles and SolidUI import entrypoints live under `apps/design-system` (consumed by `apps/frontend`, with shared style subsets consumed by `apps/admin_platform`).
+- Core domains: unified public runtime (`apps/frontend`), MCP ingest tooling (`src/local_pulse/mcp`), ingestion runtime (`src/local_pulse/ingestion`), shared Python domains (`src/local_pulse/*`), and infrastructure (`platform/infra`).
+- Shared cross-app UI styles and SolidUI import entrypoints live under `libs/web/design-system` (consumed by `apps/frontend`, with shared style subsets consumed by `apps/admin_platform`).
 - MCP ingest writes (`lp.ingest.apply_draft`) must follow the production upload pipeline semantics (`src/local_pulse/ingestion/api/routes.py` `upload_poster`).
 
 ## Critical guardrails
@@ -27,8 +27,8 @@
 
 - Frontend/UI/SEO/MCP docs page: `apps/frontend/AGENTS.md`
 - Ingestion API/upload orchestration/core services: `src/local_pulse/ingestion/AGENTS.md`
-- Shared cross-app style modules: `apps/design-system/AGENTS.md`
-- Infra/deploy/Terraform/release: `infra/AGENTS.md`
+- Shared cross-app style modules: `libs/web/design-system/AGENTS.md`
+- Infra/deploy/Terraform/release: `platform/infra/AGENTS.md`
 - Shared backend pipeline and repo-wide deep context: `.agents/repo-context/index.md`
 
 ## Canonical commands
@@ -37,8 +37,8 @@
 - Frontend tests: `cd apps/frontend && bun run test:coverage`
 - Repo tests: `UV_PROJECT_ENVIRONMENT=.venv bun run tests`
 - Hooks: `uv run prek run --files <paths>` (or `--all-files` only when required)
-- Terraform wrapper: `./infra/scripts/tf.sh <prod|staging> <init|plan|apply>`
-- Release flow: `./infra/scripts/release.sh staging|promote|suspend-staging`
+- Terraform wrapper: `./platform/infra/scripts/tf.sh <prod|staging> <init|plan|apply>`
+- Release flow: `./platform/infra/scripts/release.sh staging|promote|suspend-staging`
 
 ## Deep context index
 

@@ -4,7 +4,7 @@ from pathlib import Path
 
 
 def test_cloudbuild_uses_unified_frontend_matrix() -> None:
-    cloudbuild = Path("infra/deploy/cloudbuild.yaml").read_text()
+    cloudbuild = Path("platform/infra/deploy/cloudbuild.yaml").read_text()
 
     assert "build-frontend" in cloudbuild
     assert "build-mcp" not in cloudbuild
@@ -13,7 +13,7 @@ def test_cloudbuild_uses_unified_frontend_matrix() -> None:
 
 
 def test_release_core_maps_legacy_service_flags_to_frontend() -> None:
-    release_core = Path("infra/scripts/lib/release-core.sh").read_text()
+    release_core = Path("platform/infra/scripts/lib/release-core.sh").read_text()
 
     assert "ingestion/mcp are consolidated into frontend runtime" in release_core
     assert "if want_service frontend || want_service ingestion || want_service mcp" in release_core
@@ -21,7 +21,7 @@ def test_release_core_maps_legacy_service_flags_to_frontend() -> None:
 
 
 def test_changed_service_detection_maps_ingestion_and_mcp_to_frontend() -> None:
-    detector = Path("infra/scripts/detect_changed_services.sh").read_text()
+    detector = Path("platform/infra/scripts/detect_changed_services.sh").read_text()
 
     assert "Dockerfile.ingestion" in detector
     assert "Dockerfile.mcp" in detector
@@ -39,7 +39,7 @@ def test_mcp_requirements_include_frontend_sanitizer_dependencies() -> None:
 
 
 def test_frontend_deploy_sets_unified_runtime_flags_and_secrets() -> None:
-    frontend_deploy = Path("infra/deploy/scripts/frontend.sh").read_text()
+    frontend_deploy = Path("platform/infra/deploy/scripts/frontend.sh").read_text()
 
     assert "UNIFIED_PUBLIC_RUNTIME=true" in frontend_deploy
     assert "OPENROUTER_API_KEY" in frontend_deploy
@@ -47,6 +47,6 @@ def test_frontend_deploy_sets_unified_runtime_flags_and_secrets() -> None:
 
 
 def test_frontend_image_includes_ingestion_and_mcp_packages() -> None:
-    dockerfile = Path("infra/deploy/dockerfiles/Dockerfile.frontend").read_text()
+    dockerfile = Path("platform/infra/deploy/dockerfiles/Dockerfile.frontend").read_text()
 
     assert "COPY src/local_pulse/ ./src/local_pulse/" in dockerfile
