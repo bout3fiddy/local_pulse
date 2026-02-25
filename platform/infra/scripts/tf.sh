@@ -107,7 +107,7 @@ case "${COMMAND}" in
     run_terraform_cmd -chdir="${ENV_REL}" validate "$@"
     ;;
   fmt)
-    run_terraform_cmd -chdir=infra fmt -recursive "$@"
+    run_terraform_cmd -chdir=platform/infra fmt -recursive "$@"
     ;;
   *)
     echo "Unsupported command: ${COMMAND}"
