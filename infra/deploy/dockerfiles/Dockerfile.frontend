@@ -36,8 +36,8 @@ USER appuser
 
 # Install unified runtime dependencies (frontend + ingestion + MCP).
 COPY apps/frontend/requirements.txt ./requirements.frontend.txt
-COPY apps/ingestion/requirements.txt ./requirements.ingestion.txt
-COPY apps/mcp/requirements.txt ./requirements.mcp.txt
+COPY src/local_pulse/ingestion/requirements.txt ./requirements.ingestion.txt
+COPY src/local_pulse/mcp/requirements.txt ./requirements.mcp.txt
 RUN pip install --no-cache-dir \
     -r requirements.frontend.txt \
     -r requirements.ingestion.txt \
@@ -45,11 +45,8 @@ RUN pip install --no-cache-dir \
 
 # Copy application code (unified public runtime).
 COPY apps/__init__.py ./apps/__init__.py
-COPY apps/shared/ ./apps/shared/
-COPY apps/pipeline/ ./apps/pipeline/
-COPY apps/integrations/ ./apps/integrations/
-COPY apps/ingestion/ ./apps/ingestion/
-COPY apps/mcp/ ./apps/mcp/
+COPY local_pulse/__init__.py ./local_pulse/__init__.py
+COPY src/local_pulse/ ./src/local_pulse/
 
 COPY apps/frontend/ ./apps/frontend/
 COPY --from=ui_builder /app/apps/frontend/dist ./apps/frontend/dist

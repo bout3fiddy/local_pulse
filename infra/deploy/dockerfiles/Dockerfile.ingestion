@@ -19,15 +19,13 @@ USER appuser
 
 # Install ingestion-specific Python dependencies
 # (base already has fastapi, uvicorn, asyncpg, sentry-sdk, etc.)
-COPY apps/ingestion/requirements.txt ./requirements.txt
+COPY src/local_pulse/ingestion/requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy application code (selective - only what ingestion needs)
-COPY apps/__init__.py ./apps/
-COPY apps/shared/ ./apps/shared/
-COPY apps/pipeline/ ./apps/pipeline/
-COPY apps/integrations/ ./apps/integrations/
-COPY apps/ingestion/ ./apps/ingestion/
+COPY apps/__init__.py ./apps/__init__.py
+COPY local_pulse/__init__.py ./local_pulse/__init__.py
+COPY src/local_pulse/ ./src/local_pulse/
 
 # Create storage directories and set ownership
 # Note: Using root temporarily for directory creation, then switching to appuser
@@ -38,4 +36,4 @@ USER appuser
 
 EXPOSE 8080
 
-CMD ["sh", "-c", "python -m uvicorn apps.ingestion.main:app --host 0.0.0.0 --port ${PORT:-8080}"]
+CMD ["sh", "-c", "python -m uvicorn local_pulse.ingestion.main:app --host 0.0.0.0 --port ${PORT:-8080}"]

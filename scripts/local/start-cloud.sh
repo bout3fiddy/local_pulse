@@ -112,7 +112,7 @@ clear_port "$PORT_INGESTION"
 
 echo ""
 echo -e "${GREEN}📥 Starting ingestion API...${NC}"
-uv run python -m uvicorn apps.ingestion.main:app --reload --host 0.0.0.0 --port "$PORT_INGESTION" 2>&1 | prefix_logs "INGEST" "$GREEN" &
+uv run python -m uvicorn local_pulse.ingestion.main:app --reload --host 0.0.0.0 --port "$PORT_INGESTION" 2>&1 | prefix_logs "INGEST" "$GREEN" &
 INGESTION_PID=$!
 sleep 2
 

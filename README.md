@@ -40,7 +40,7 @@ Local Pulse uses a multi-stage pipeline architecture with clear separation betwe
 
 ### Services
 
-**Ingestion Service** (`apps/ingestion`)
+**Ingestion Service** (`src/local_pulse/ingestion`)
 - Structured deduplication (title/venue/date/location/URLs + hash)
 - Poster storage to GCS
 - Triggers downstream enrichment

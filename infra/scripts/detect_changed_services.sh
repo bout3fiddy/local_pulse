@@ -70,7 +70,7 @@ while IFS= read -r f; do
   esac
 
   case "${f}" in
-    infra/deploy/dockerfiles/Dockerfile.frontend|infra/deploy/dockerfiles/Dockerfile.ingestion|infra/deploy/dockerfiles/Dockerfile.mcp|infra/deploy/scripts/frontend.sh|infra/deploy/scripts/ingestion.sh|infra/deploy/scripts/mcp.sh|apps/frontend/*|apps/frontend/**|apps/ingestion/*|apps/ingestion/**|apps/mcp/*|apps/mcp/**)
+    infra/deploy/dockerfiles/Dockerfile.frontend|infra/deploy/dockerfiles/Dockerfile.ingestion|infra/deploy/dockerfiles/Dockerfile.mcp|infra/deploy/scripts/frontend.sh|infra/deploy/scripts/ingestion.sh|infra/deploy/scripts/mcp.sh|apps/frontend/*|apps/frontend/**|src/local_pulse/ingestion/*|src/local_pulse/ingestion/**|src/local_pulse/mcp/*|src/local_pulse/mcp/**)
       do_frontend=1
       ;;
   esac
@@ -82,7 +82,7 @@ while IFS= read -r f; do
   esac
 
   case "${f}" in
-    apps/shared/*|apps/shared/**|apps/pipeline/*|apps/pipeline/**|apps/integrations/*|apps/integrations/**)
+    src/local_pulse/shared/*|src/local_pulse/shared/**|src/local_pulse/pipeline/*|src/local_pulse/pipeline/**|src/local_pulse/integrations/*|src/local_pulse/integrations/**)
       do_frontend=1
       do_enrichment=1
       ;;

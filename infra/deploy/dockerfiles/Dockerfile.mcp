@@ -16,17 +16,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 USER appuser
 
 # Install MCP-specific Python dependencies.
-COPY apps/mcp/requirements.txt ./requirements.txt
+COPY src/local_pulse/mcp/requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy application code used by MCP tool handlers.
 COPY apps/__init__.py ./apps/__init__.py
-COPY apps/shared/ ./apps/shared/
+COPY local_pulse/__init__.py ./local_pulse/__init__.py
+COPY src/local_pulse/ ./src/local_pulse/
 COPY apps/frontend/ ./apps/frontend/
-COPY apps/ingestion/ ./apps/ingestion/
-COPY apps/pipeline/ ./apps/pipeline/
-COPY apps/integrations/ ./apps/integrations/
-COPY apps/mcp/ ./apps/mcp/
 
 # Ensure runtime ownership remains with appuser.
 USER root
@@ -35,4 +32,4 @@ USER appuser
 
 EXPOSE 8080
 
-CMD ["python", "-m", "uvicorn", "apps.mcp.main:app", "--host", "0.0.0.0", "--port", "8080", "--proxy-headers", "--forwarded-allow-ips", "*"]
+CMD ["python", "-m", "uvicorn", "local_pulse.mcp.main:app", "--host", "0.0.0.0", "--port", "8080", "--proxy-headers", "--forwarded-allow-ips", "*"]

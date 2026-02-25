@@ -1,6 +1,16 @@
 import { defineConfig } from 'vitest/config';
 import solidPlugin from 'vite-plugin-solid';
+import { existsSync } from 'fs';
 import { resolve } from 'path';
+
+const DESIGN_SYSTEM_CANDIDATES = [
+  resolve(__dirname, '../../libs/web/design-system'),
+  resolve(__dirname, '../design-system'),
+];
+
+const designSystemRoot =
+  DESIGN_SYSTEM_CANDIDATES.find((candidate) => existsSync(resolve(candidate, 'components'))) ??
+  DESIGN_SYSTEM_CANDIDATES[DESIGN_SYSTEM_CANDIDATES.length - 1];
 
 export default defineConfig({
   mode: 'development',
@@ -60,7 +70,7 @@ export default defineConfig({
       { find: /^@\//, replacement: `${resolve(__dirname, 'src')}/` },
       {
         find: /^@design-system\/(.*)$/,
-        replacement: `${resolve(__dirname, '../design-system')}/$1`,
+        replacement: `${designSystemRoot}/$1`,
       },
     ],
   },

@@ -31,7 +31,7 @@ def test_changed_service_detection_maps_ingestion_and_mcp_to_frontend() -> None:
 
 
 def test_mcp_requirements_include_frontend_sanitizer_dependencies() -> None:
-    requirements = Path("apps/mcp/requirements.txt").read_text()
+    requirements = Path("src/local_pulse/mcp/requirements.txt").read_text()
 
     assert "bleach" in requirements
     assert "tinycss2" in requirements
@@ -49,5 +49,4 @@ def test_frontend_deploy_sets_unified_runtime_flags_and_secrets() -> None:
 def test_frontend_image_includes_ingestion_and_mcp_packages() -> None:
     dockerfile = Path("infra/deploy/dockerfiles/Dockerfile.frontend").read_text()
 
-    assert "COPY apps/ingestion/ ./apps/ingestion/" in dockerfile
-    assert "COPY apps/mcp/ ./apps/mcp/" in dockerfile
+    assert "COPY src/local_pulse/ ./src/local_pulse/" in dockerfile

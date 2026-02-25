@@ -10,8 +10,8 @@ import random
 import uuid
 from typing import Any
 
-from apps.shared.database import DatabasePool
-from apps.shared.settings import settings
+from local_pulse.shared.database import DatabasePool
+from local_pulse.shared.settings import settings
 
 SEARCH_QUERIES = [
     "techno",

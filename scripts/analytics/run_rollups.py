@@ -9,8 +9,8 @@ from apps.admin_platform.analytics_platform.repositories.telemetry_rollup_reposi
     TelemetryRollupRepository,
 )
 from apps.admin_platform.analytics_platform.services.rollup_service import TelemetryRollupService
-from apps.shared.database import DatabasePool
-from apps.shared.settings import settings
+from local_pulse.shared.database import DatabasePool
+from local_pulse.shared.settings import settings
 
 
 def _build_parser() -> argparse.ArgumentParser:

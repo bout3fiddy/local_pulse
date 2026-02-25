@@ -20,9 +20,8 @@ from apps.ingestion.core.storage_utils import (
     delete_file_with_outcome_logging,
     normalize_supabase_object_key,
 )
-from supabase import Client, create_client
-
 from apps.shared.settings import settings
+from supabase import Client, create_client
 
 logger = logging.getLogger(__name__)
 

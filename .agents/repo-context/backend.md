@@ -7,10 +7,10 @@ last_verified: 2026-02-19
 
 ## Core services
 
-- `apps/ingestion`: upload, validation, dedupe, storage, and enrichment trigger.
-- `apps/pipeline`: pre-enrichment, deep enrichment, compiler, orchestration.
+- `src/local_pulse/ingestion`: upload, validation, dedupe, storage, and enrichment trigger.
+- `src/local_pulse/pipeline`: pre-enrichment, deep enrichment, compiler, orchestration.
 - `apps/model_service`: embeddings/model endpoints used by ingestion.
-- `apps/shared`: cross-service settings, validators, and shared utilities.
+- `src/local_pulse/shared`: cross-service settings, validators, and shared utilities.
 
 ## Static pipeline stages
 

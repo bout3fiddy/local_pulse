@@ -2,12 +2,12 @@
 
 ## Scope
 
-- Applies to `apps/ingestion/**`.
+- Applies to `src/local_pulse/ingestion/**`.
 - Covers ingestion API routes, upload orchestration, and ingestion core services.
 
 ## Guardrails
 
-- Keep `upload_poster` in `apps/ingestion/api/routes.py` orchestration-focused; phase-specific logic belongs in dedicated helpers.
+- Keep `upload_poster` in `src/local_pulse/ingestion/api/routes.py` orchestration-focused; phase-specific logic belongs in dedicated helpers.
 - Preserve draft upload semantics: draft uploads remain unpublished until explicit publish and draft status transitions stay explicit (`processing` -> `ready`/`failed`).
 - Reuse shared validators (`validate_image_upload`, `validate_video_upload`) and storage key validation (`validate_destination_key`) instead of duplicating boundary logic.
 - Keep dedupe metadata-first and do not introduce embedding-runtime or model-service dependencies back into ingestion paths.

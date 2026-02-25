@@ -15,9 +15,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from apps.pipeline.enrichment.compiler.pulse_compiler import OutputCleaner, PromptLoader
-from apps.integrations.openrouter.client import OpenRouterClient
-from apps.shared.settings import settings
+from local_pulse.integrations.openrouter.client import OpenRouterClient
+from local_pulse.pipeline.enrichment.compiler.pulse_compiler import OutputCleaner, PromptLoader
+from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 

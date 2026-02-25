@@ -325,7 +325,7 @@ terminate_legacy_processes
 
 echo ""
 echo -e "${GREEN}📥 Starting ingestion API...${NC}"
-uv run python -m uvicorn apps.ingestion.main:app --reload --host 0.0.0.0 --port 8001 2>&1 | prefix_logs "INGEST" "$GREEN" &
+uv run python -m uvicorn local_pulse.ingestion.main:app --reload --host 0.0.0.0 --port 8001 2>&1 | prefix_logs "INGEST" "$GREEN" &
 INGESTION_PID=$!
 sleep 2
 
@@ -346,7 +346,7 @@ if ! kill -0 $API_PID 2>/dev/null; then
 fi
 
 echo -e "${YELLOW}🧰 Starting MCP service...${NC}"
-uv run python -m uvicorn apps.mcp.main:app --reload --host 0.0.0.0 --port 8004 2>&1 | prefix_logs "MCP" "$YELLOW" &
+uv run python -m uvicorn local_pulse.mcp.main:app --reload --host 0.0.0.0 --port 8004 2>&1 | prefix_logs "MCP" "$YELLOW" &
 MCP_PID=$!
 sleep 2
 

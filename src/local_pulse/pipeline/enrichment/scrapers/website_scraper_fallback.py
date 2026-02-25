@@ -1,8 +1,8 @@
 """URL fallback helpers for website scraping."""
 
 import logging
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Protocol
 
 import httpx
 
@@ -19,16 +19,7 @@ from apps.shared.url_validator import (
 
 logger = logging.getLogger(__name__)
 FALLBACK_TLD_REGISTRY = (".com", ".org", ".net", ".io", ".co")
-
-
-class AsyncFetcher(Protocol):
-    async def __call__(
-        self,
-        url: str,
-        *,
-        timeout: int,
-        max_redirects: int,
-    ) -> httpx.Response: ...
+AsyncFetcher = Callable[..., Awaitable[httpx.Response]]
 
 
 @dataclass(frozen=True)

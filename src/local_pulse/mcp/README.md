@@ -1,6 +1,6 @@
 # Local Pulse MCP Service
 
-`apps/mcp` hosts the Local Pulse MCP Streamable HTTP service.
+`src/local_pulse/mcp` hosts the Local Pulse MCP Streamable HTTP service.
 
 ## Endpoints
 

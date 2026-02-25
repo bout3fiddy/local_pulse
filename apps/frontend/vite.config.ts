@@ -1,9 +1,19 @@
 import { defineConfig } from 'vite';
 import solidPlugin from 'vite-plugin-solid';
 import tailwindcss from '@tailwindcss/vite';
+import { existsSync } from 'fs';
 import { resolve } from 'path';
 
 export const LEGACY_BUILD_TARGET = 'es2018';
+
+const DESIGN_SYSTEM_CANDIDATES = [
+  resolve(__dirname, '../../libs/web/design-system'),
+  resolve(__dirname, '../design-system'),
+];
+
+const designSystemRoot =
+  DESIGN_SYSTEM_CANDIDATES.find((candidate) => existsSync(resolve(candidate, 'components'))) ??
+  DESIGN_SYSTEM_CANDIDATES[DESIGN_SYSTEM_CANDIDATES.length - 1];
 
 export default defineConfig({
   plugins: [
@@ -50,7 +60,7 @@ export default defineConfig({
       { find: /^@\//, replacement: `${resolve(__dirname, 'src')}/` },
       {
         find: /^@design-system\/(.*)$/,
-        replacement: `${resolve(__dirname, '../design-system')}/$1`,
+        replacement: `${designSystemRoot}/$1`,
       },
     ],
   },
