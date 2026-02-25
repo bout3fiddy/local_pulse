@@ -19,6 +19,7 @@ COPY apps/admin_platform/requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY apps/__init__.py ./apps/__init__.py
+COPY local_pulse/__init__.py ./local_pulse/__init__.py
 COPY src/local_pulse/ ./src/local_pulse/
 COPY apps/admin_platform/analytics_platform/ ./apps/admin_platform/analytics_platform/
 COPY apps/admin_platform/ ./apps/admin_platform/
