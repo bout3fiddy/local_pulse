@@ -115,7 +115,7 @@ echo "Cloud Build: building services [${SERVICES}] with tag [${IMAGE_TAG}] (proj
 SUBS="^:^_PROJECT_ID=${PROJECT_ID}:_REGION=${REGION}:_IMAGE_TAG=${IMAGE_TAG}:_SERVICES=${SERVICES}:_BASE_INPUT_HASH=${BASE_INPUT_HASH}"
 
 SOURCE_PATH="${ROOT_DIR}"
-SOURCE_ARCHIVE=""
+SOURCE_STAGING_DIR=""
 
 if git -C "${ROOT_DIR}" rev-parse -q --verify HEAD >/dev/null 2>&1; then
   if [ "${ALLOW_DIRTY_RELEASE_SOURCE:-0}" != "1" ]; then
@@ -125,10 +125,10 @@ if git -C "${ROOT_DIR}" rev-parse -q --verify HEAD >/dev/null 2>&1; then
       exit 1
     fi
   fi
-  SOURCE_ARCHIVE="$(mktemp -t localpulse-cloudbuild-source.XXXXXX.tgz)"
-  trap 'rm -f "${SOURCE_ARCHIVE}"' EXIT
-  git -C "${ROOT_DIR}" archive --format=tar.gz --output "${SOURCE_ARCHIVE}" HEAD
-  SOURCE_PATH="${SOURCE_ARCHIVE}"
+  SOURCE_STAGING_DIR="$(mktemp -d -t localpulse-cloudbuild-source.XXXXXX)"
+  trap 'rm -rf "${SOURCE_STAGING_DIR}"' EXIT
+  git -C "${ROOT_DIR}" archive --format=tar HEAD | tar -xf - -C "${SOURCE_STAGING_DIR}"
+  SOURCE_PATH="${SOURCE_STAGING_DIR}"
   echo "Cloud Build source: git archive (HEAD)"
 fi
 
@@ -139,7 +139,7 @@ submit_args=(
   --service-account "${SERVICE_ACCOUNT_RESOURCE}"
 )
 
-if [ -d "${SOURCE_PATH}" ]; then
+if [ "${SOURCE_PATH}" = "${ROOT_DIR}" ]; then
   submit_args+=(--ignore-file "${IGNORE_FILE}")
 fi
 
