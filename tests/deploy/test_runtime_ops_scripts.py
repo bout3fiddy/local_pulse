@@ -41,6 +41,14 @@ def test_staging_release_auto_skips_tofu_when_terraform_graph_is_unchanged() -> 
     assert "No Terraform graph changes detected since" in script
 
 
+def test_staging_release_does_not_default_to_frontend_when_change_set_is_empty() -> None:
+    script = Path("platform/infra/scripts/lib/staging.sh").read_text()
+
+    assert "defaulting to frontend" not in script
+    assert "No deployable service changes detected; nothing to release." in script
+    assert "No deployable service changes detected; applying OpenTofu only." in script
+
+
 def test_base_input_hash_uses_base_dockerfile_only() -> None:
     script = Path("platform/infra/scripts/compute_base_input_hash.sh").read_text()
 

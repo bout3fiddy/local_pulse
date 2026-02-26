@@ -233,8 +233,32 @@ run_staging_release() {
     fi
   fi
   if [ -z "${SERVICES_CSV}" ]; then
-    echo "No detected changes affecting deployable services; defaulting to frontend."
-    SERVICES_CSV="frontend"
+    local no_service_reason="no-deployable-service-changes"
+    if [ "${SKIP_TOFU}" = "0" ]; then
+      echo "No deployable service changes detected; applying OpenTofu only."
+      "${ROOT_DIR}/platform/infra/scripts/tf.sh" staging apply -auto-approve
+      no_service_reason="terraform-only-release"
+    else
+      echo "No deployable service changes detected; nothing to release."
+    fi
+
+    mkdir -p "${SUMMARY_DIR}"
+    jq -n \
+      --arg created_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+      --arg environment "staging" \
+      --arg image_tag "${IMAGE_TAG}" \
+      --arg services "" \
+      --arg build_mode "none" \
+      --arg base_reason "${no_service_reason}" \
+      --arg base_input_hash "" \
+      --argjson base_rebuilt false \
+      '{created_at: $created_at, environment: $environment, release: {image_tag: $image_tag, services: $services, build: $build_mode}, base: {rebuilt: $base_rebuilt, reason: $base_reason, input_hash: $base_input_hash}}' \
+      > "${SUMMARY_FILE}"
+
+    echo "Staging release summary written: ${SUMMARY_FILE}"
+    echo "  base_rebuilt: false"
+    echo "  base_reason: ${no_service_reason}"
+    return 0
   fi
 
   if [ "${SKIP_TOFU}" = "0" ] && [ "${FORCE_TOFU}" = "0" ] && [ -n "${DETECTION_BASE_REF}" ]; then
