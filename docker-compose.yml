@@ -166,7 +166,7 @@ services:
   ingestion:
     build:
       context: .
-      dockerfile: platform/infra/deploy/dockerfiles/Dockerfile.ingestion
+      dockerfile: platform/infra/deploy/dockerfiles/Dockerfile.frontend
     ports:
       - "8001:8080"
     depends_on:
