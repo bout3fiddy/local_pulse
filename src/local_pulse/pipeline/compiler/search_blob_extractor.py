@@ -49,13 +49,13 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from apps.pipeline.parsing.date_parser import (
+from local_pulse.pipeline.parsing.date_parser import (
     parse_date_to_iso,
 )
-from apps.pipeline.parsing.date_parser import (
+from local_pulse.pipeline.parsing.date_parser import (
     parse_multi_day_dates as shared_parse_multi_day_dates,
 )
-from apps.shared.locale_data import (
+from local_pulse.shared.locale_data import (
     ALL_STREET_INDICATORS,
     get_country_names_set,
     get_weekday_number,

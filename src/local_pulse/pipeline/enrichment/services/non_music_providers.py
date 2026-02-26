@@ -7,25 +7,25 @@ by Spotify (websites, Instagram, Wikipedia, and event platforms).
 
 from __future__ import annotations
 
-from apps.pipeline.enrichment.services.non_music_event_platform_provider import (
+from local_pulse.pipeline.enrichment.services.non_music_event_platform_provider import (
     EventPlatformEnrichmentProvider,
 )
-from apps.pipeline.enrichment.services.non_music_instagram_provider import (
+from local_pulse.pipeline.enrichment.services.non_music_instagram_provider import (
     InstagramEnrichmentProvider,
 )
-from apps.pipeline.enrichment.services.non_music_provider_common import (
+from local_pulse.pipeline.enrichment.services.non_music_provider_common import (
     EVENT_PLATFORM_DOMAINS,
     MIN_ENTITY_NAME_LENGTH,
     _extract_meta,
     _first_known_url,
 )
-from apps.pipeline.enrichment.services.non_music_website_provider import (
+from local_pulse.pipeline.enrichment.services.non_music_website_provider import (
     WebsiteMetadataEnrichmentProvider,
 )
-from apps.pipeline.enrichment.services.non_music_wikipedia_provider import (
+from local_pulse.pipeline.enrichment.services.non_music_wikipedia_provider import (
     WikipediaEnrichmentProvider,
 )
-from apps.shared.url_validator import URLValidationError, async_safe_fetch
+from local_pulse.shared.url_validator import URLValidationError, async_safe_fetch
 
 __all__ = [
     "EVENT_PLATFORM_DOMAINS",

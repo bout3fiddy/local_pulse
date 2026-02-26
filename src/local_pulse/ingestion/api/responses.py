@@ -7,7 +7,7 @@ Purpose:
 
 from pydantic import BaseModel
 
-from apps.ingestion import __version__
+from local_pulse.ingestion import __version__
 
 
 class IngestionResponse(BaseModel):

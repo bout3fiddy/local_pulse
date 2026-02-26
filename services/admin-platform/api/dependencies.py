@@ -2,18 +2,18 @@
 
 from __future__ import annotations
 
-from apps.admin_platform.analytics_platform.services.analytics_reader import AnalyticsReader
-from apps.admin_platform.analytics_platform.services.database_monitor_service import (
+from local_pulse.admin_platform.analytics_platform.services.analytics_reader import AnalyticsReader
+from local_pulse.admin_platform.analytics_platform.services.database_monitor_service import (
     DatabaseMonitorService,
 )
-from apps.admin_platform.analytics_platform.services.external_ingest_service import (
+from local_pulse.admin_platform.analytics_platform.services.external_ingest_service import (
     ExternalIngestService,
 )
-from apps.admin_platform.analytics_platform.services.poster_inspector_service import (
+from local_pulse.admin_platform.analytics_platform.services.poster_inspector_service import (
     PosterInspectorService,
 )
-from apps.admin_platform.analytics_platform.services.sync_service import AnalyticsSyncService
-from apps.admin_platform.database import db
+from local_pulse.admin_platform.analytics_platform.services.sync_service import AnalyticsSyncService
+from local_pulse.admin_platform.database import db
 
 
 def get_analytics_reader() -> AnalyticsReader:

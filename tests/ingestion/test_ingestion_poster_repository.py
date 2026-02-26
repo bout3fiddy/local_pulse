@@ -5,9 +5,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from apps.ingestion.core.poster_repository import PosterRepository, STATUS_COMPILED
-from apps.ingestion.core.types import IngestionMetadata
-from apps.shared.constants import UNKNOWN_REGION
+from local_pulse.ingestion.core.poster_repository import PosterRepository, STATUS_COMPILED
+from local_pulse.ingestion.core.types import IngestionMetadata
+from local_pulse.shared.constants import UNKNOWN_REGION
 
 
 @pytest.fixture
@@ -96,7 +96,7 @@ async def test_insert_poster_derives_region_from_location_hint(
 
     metadata = IngestionMetadata(location_hint="Austin, United States")
 
-    with patch("apps.ingestion.core.poster_repository.get_country_code", return_value="US"):
+    with patch("local_pulse.ingestion.core.poster_repository.get_country_code", return_value="US"):
         await repository.insert_poster(
             stored_path="gs://bucket/poster.jpg",
             content_hash="hash-789",

@@ -12,13 +12,13 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from apps.ingestion.core.gcs_storage import GCSStorageBackend
-from apps.ingestion.core.local_storage import LocalStorageBackend
-from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
-from apps.shared.settings import settings
+from local_pulse.ingestion.core.gcs_storage import GCSStorageBackend
+from local_pulse.ingestion.core.local_storage import LocalStorageBackend
+from local_pulse.ingestion.core.supabase_storage import SupabaseStorageBackend
+from local_pulse.shared.settings import settings
 
 if TYPE_CHECKING:
-    from apps.ingestion.core.storage_protocols import StorageBackendProtocol
+    from local_pulse.ingestion.core.storage_protocols import StorageBackendProtocol
 
 logger = logging.getLogger(__name__)
 LOCAL_FALLBACK_ENV = "STORAGE_ALLOW_LOCAL_FALLBACK"

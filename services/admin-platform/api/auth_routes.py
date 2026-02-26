@@ -6,10 +6,10 @@ from typing import Any
 
 from fastapi import APIRouter
 
-from apps.admin_platform.config import get_auth_config_values
-from apps.shared.auth import get_auth_bypass_user
-from apps.shared.auth_config import build_auth_config_payload
-from apps.shared.settings import settings
+from local_pulse.admin_platform.config import get_auth_config_values
+from local_pulse.shared.auth import get_auth_bypass_user
+from local_pulse.shared.auth_config import build_auth_config_payload
+from local_pulse.shared.settings import settings
 
 router = APIRouter()
 

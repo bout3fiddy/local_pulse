@@ -35,7 +35,14 @@ jobs:
         run: uv run ruff format --check .
 
       - name: Run Vulture (dead code detection)
-        run: uv run vulture apps/ src/local_pulse/ services/ --min-confidence 80 || true
+        run: uv run vulture src/local_pulse/ services/ --min-confidence 80 || true
+
+      - name: Enforce no legacy apps imports
+        run: |
+          if rg -n "from\\s+apps\\.|import\\s+apps\\." src services tests scripts apps; then
+            echo "Legacy apps.* imports detected"
+            exit 1
+          fi
 
   lint-frontend:
     runs-on: ubuntu-latest
@@ -97,9 +104,12 @@ jobs:
       - name: Test imports
         run: |
           uv run python -c "
-          import apps
-          print('✅ Module imports successfully')
-          from apps.shared import image_ingestor
+          import local_pulse
+          import local_pulse.public_runtime
+          import local_pulse.admin_platform
+          import local_pulse.enrichment_worker
+          print('✅ Canonical namespaces import successfully')
+          from local_pulse.shared import image_ingestor
           print('✅ Shared modules import successfully')
           "
 

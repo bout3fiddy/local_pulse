@@ -2,7 +2,7 @@
 
 from unittest.mock import MagicMock, patch
 
-from apps.ingestion.core.pubsub_publisher import publish_to_pubsub
+from local_pulse.ingestion.core.pubsub_publisher import publish_to_pubsub
 
 
 class TestPublishToPubsub:
@@ -15,11 +15,11 @@ class TestPublishToPubsub:
 
         with (
             patch(
-                "apps.ingestion.core.pubsub_publisher._build_publisher_client",
+                "local_pulse.ingestion.core.pubsub_publisher._build_publisher_client",
                 return_value=mock_publisher,
             ),
-            patch("apps.ingestion.core.pubsub_publisher.settings.gcp_project_id_raw", new="test-project"),
-            patch("apps.ingestion.core.pubsub_publisher.settings.enrichment_topic", new="test-topic"),
+            patch("local_pulse.ingestion.core.pubsub_publisher.settings.gcp_project_id_raw", new="test-project"),
+            patch("local_pulse.ingestion.core.pubsub_publisher.settings.enrichment_topic", new="test-topic"),
         ):
             result = publish_to_pubsub("poster-uuid-123", timeout_seconds=2.0)
 
@@ -28,7 +28,7 @@ class TestPublishToPubsub:
         mock_publisher.publish.assert_called_once()
 
     def test_publish_to_pubsub_missing_project_id(self) -> None:
-        with patch("apps.ingestion.core.pubsub_publisher.settings.gcp_project_id_raw", new=None):
+        with patch("local_pulse.ingestion.core.pubsub_publisher.settings.gcp_project_id_raw", new=None):
             result = publish_to_pubsub("poster-uuid-123", timeout_seconds=2.0)
 
         assert result is None
@@ -36,11 +36,11 @@ class TestPublishToPubsub:
     def test_publish_to_pubsub_missing_dependency(self) -> None:
         with (
             patch(
-                "apps.ingestion.core.pubsub_publisher._build_publisher_client",
+                "local_pulse.ingestion.core.pubsub_publisher._build_publisher_client",
                 return_value=None,
             ),
-            patch("apps.ingestion.core.pubsub_publisher.settings.gcp_project_id_raw", new="test-project"),
-            patch("apps.ingestion.core.pubsub_publisher.settings.enrichment_topic", new="test-topic"),
+            patch("local_pulse.ingestion.core.pubsub_publisher.settings.gcp_project_id_raw", new="test-project"),
+            patch("local_pulse.ingestion.core.pubsub_publisher.settings.enrichment_topic", new="test-topic"),
         ):
             result = publish_to_pubsub("poster-uuid-123", timeout_seconds=2.0)
 
@@ -53,11 +53,11 @@ class TestPublishToPubsub:
 
         with (
             patch(
-                "apps.ingestion.core.pubsub_publisher._build_publisher_client",
+                "local_pulse.ingestion.core.pubsub_publisher._build_publisher_client",
                 return_value=mock_publisher,
             ),
-            patch("apps.ingestion.core.pubsub_publisher.settings.gcp_project_id_raw", new="test-project"),
-            patch("apps.ingestion.core.pubsub_publisher.settings.enrichment_topic", new="test-topic"),
+            patch("local_pulse.ingestion.core.pubsub_publisher.settings.gcp_project_id_raw", new="test-project"),
+            patch("local_pulse.ingestion.core.pubsub_publisher.settings.enrichment_topic", new="test-topic"),
         ):
             result = publish_to_pubsub("poster-uuid-123", timeout_seconds=2.0)
 

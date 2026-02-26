@@ -16,7 +16,7 @@ class TestEnrichmentWorkerInitialize:
     @pytest.mark.asyncio
     async def test_initialize_creates_db_pool(self) -> None:
         """Verify initialize() configures DatabasePool with correct parameters."""
-        from apps.enrichment.worker import (
+        from local_pulse.enrichment_worker.worker import (
             DB_COMMAND_TIMEOUT_SECONDS,
             DB_APPLICATION_NAME,
             DB_POOL_MAX_SIZE,
@@ -38,7 +38,7 @@ class TestEnrichmentWorkerInitialize:
         mock_db_pool.initialize = AsyncMock()
         mock_db_pool.pool = mock_pool
 
-        with patch("apps.enrichment.worker.DatabasePool", return_value=mock_db_pool) as mock_db_pool_cls:
+        with patch("local_pulse.enrichment_worker.worker.DatabasePool", return_value=mock_db_pool) as mock_db_pool_cls:
             worker = EnrichmentWorker(config=mock_config)
 
             # Act
@@ -58,7 +58,7 @@ class TestEnrichmentWorkerInitialize:
     @pytest.mark.asyncio
     async def test_initialize_initializes_sentry(self) -> None:
         """Verify initialize() initializes Sentry for the worker."""
-        from apps.enrichment.worker import EnrichmentWorker, SENTRY_SERVICE_NAME
+        from local_pulse.enrichment_worker.worker import EnrichmentWorker, SENTRY_SERVICE_NAME
 
         # Arrange
         mock_config = MagicMock()
@@ -75,8 +75,8 @@ class TestEnrichmentWorkerInitialize:
         mock_db_pool.pool = mock_pool
 
         with (
-            patch("apps.enrichment.worker.DatabasePool", return_value=mock_db_pool),
-            patch("apps.enrichment.worker._ensure_sentry_initialized") as mock_sentry,
+            patch("local_pulse.enrichment_worker.worker.DatabasePool", return_value=mock_db_pool),
+            patch("local_pulse.enrichment_worker.worker._ensure_sentry_initialized") as mock_sentry,
         ):
             worker = EnrichmentWorker(config=mock_config)
 
@@ -89,7 +89,7 @@ class TestEnrichmentWorkerInitialize:
     @pytest.mark.asyncio
     async def test_initialize_sets_db_pool_manager(self) -> None:
         """Verify initialize() stores the DatabasePool manager instance."""
-        from apps.enrichment.worker import EnrichmentWorker
+        from local_pulse.enrichment_worker.worker import EnrichmentWorker
 
         # Arrange
         mock_config = MagicMock()
@@ -105,7 +105,7 @@ class TestEnrichmentWorkerInitialize:
         mock_db_pool.initialize = AsyncMock()
         mock_db_pool.pool = mock_pool
 
-        with patch("apps.enrichment.worker.DatabasePool", return_value=mock_db_pool):
+        with patch("local_pulse.enrichment_worker.worker.DatabasePool", return_value=mock_db_pool):
             worker = EnrichmentWorker(config=mock_config)
 
             # Act
@@ -121,7 +121,7 @@ class TestEnrichmentWorkerShutdown:
     @pytest.mark.asyncio
     async def test_shutdown_closes_pool_manager(self) -> None:
         """Verify shutdown() calls DatabasePool.close() when manager exists."""
-        from apps.enrichment.worker import EnrichmentWorker
+        from local_pulse.enrichment_worker.worker import EnrichmentWorker
 
         # Arrange
         mock_config = MagicMock()
@@ -146,8 +146,8 @@ class TestEnrichmentWorkerShutdown:
     @pytest.mark.asyncio
     async def test_shutdown_resets_state(self) -> None:
         """Verify shutdown() clears the poster_repository reference."""
-        from apps.enrichment.worker import EnrichmentWorker
-        from apps.pipeline.enrichment.repositories.poster_repository import PosterRepository
+        from local_pulse.enrichment_worker.worker import EnrichmentWorker
+        from local_pulse.pipeline.enrichment.repositories.poster_repository import PosterRepository
 
         # Arrange
         mock_config = MagicMock()
@@ -172,7 +172,7 @@ class TestEnrichmentWorkerShutdown:
     @pytest.mark.asyncio
     async def test_shutdown_without_pool_does_not_error(self) -> None:
         """Verify shutdown() handles case when pool was never created."""
-        from apps.enrichment.worker import EnrichmentWorker
+        from local_pulse.enrichment_worker.worker import EnrichmentWorker
 
         # Arrange
         mock_config = MagicMock()
@@ -195,8 +195,8 @@ class TestEnrichmentWorkerPosterRepository:
 
     def test_poster_repository_lazy_init(self) -> None:
         """Verify poster_repository property creates repo on first access."""
-        from apps.enrichment.worker import EnrichmentWorker
-        from apps.pipeline.enrichment.repositories.poster_repository import PosterRepository
+        from local_pulse.enrichment_worker.worker import EnrichmentWorker
+        from local_pulse.pipeline.enrichment.repositories.poster_repository import PosterRepository
 
         # Arrange
         mock_config = MagicMock()
@@ -221,7 +221,7 @@ class TestEnrichmentWorkerPosterRepository:
 
     def test_poster_repository_returns_same_instance(self) -> None:
         """Verify poster_repository property returns same instance on subsequent calls."""
-        from apps.enrichment.worker import EnrichmentWorker
+        from local_pulse.enrichment_worker.worker import EnrichmentWorker
 
         # Arrange
         mock_config = MagicMock()
@@ -245,7 +245,7 @@ class TestEnrichmentWorkerPosterRepository:
 
     def test_poster_repository_raises_when_not_initialized(self) -> None:
         """Verify poster_repository raises RuntimeError when worker not initialized."""
-        from apps.enrichment.worker import EnrichmentWorker
+        from local_pulse.enrichment_worker.worker import EnrichmentWorker
 
         # Arrange
         mock_config = MagicMock()
@@ -265,8 +265,8 @@ class TestEnrichmentWorkerPosterRepository:
 
     def test_poster_repository_uses_injected_repository(self) -> None:
         """Verify worker uses injected PosterRepository when provided."""
-        from apps.enrichment.worker import EnrichmentWorker
-        from apps.pipeline.enrichment.repositories.poster_repository import PosterRepository
+        from local_pulse.enrichment_worker.worker import EnrichmentWorker
+        from local_pulse.pipeline.enrichment.repositories.poster_repository import PosterRepository
 
         # Arrange
         mock_config = MagicMock()
@@ -294,7 +294,7 @@ class TestEnrichmentWorkerInit:
 
     def test_init_sets_config(self) -> None:
         """Verify __init__ stores the provided config."""
-        from apps.enrichment.worker import EnrichmentWorker
+        from local_pulse.enrichment_worker.worker import EnrichmentWorker
 
         # Arrange
         mock_config = MagicMock()
@@ -313,7 +313,7 @@ class TestEnrichmentWorkerInit:
 
     def test_init_sets_default_stats(self) -> None:
         """Verify __init__ initializes stats dictionary."""
-        from apps.enrichment.worker import EnrichmentWorker
+        from local_pulse.enrichment_worker.worker import EnrichmentWorker
 
         # Arrange
         mock_config = MagicMock()
@@ -338,7 +338,7 @@ class TestEnrichmentWorkerInit:
 
     def test_init_db_pool_is_none(self) -> None:
         """Verify __init__ sets db_pool to None before initialization."""
-        from apps.enrichment.worker import EnrichmentWorker
+        from local_pulse.enrichment_worker.worker import EnrichmentWorker
 
         # Arrange
         mock_config = MagicMock()

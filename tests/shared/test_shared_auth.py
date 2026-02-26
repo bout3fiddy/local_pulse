@@ -1,4 +1,4 @@
-"""Tests for apps.shared.auth utilities."""
+"""Tests for local_pulse.shared.auth utilities."""
 
 from __future__ import annotations
 
@@ -23,10 +23,10 @@ def test_get_gcp_identity_token_returns_token() -> None:
 
     with (
         patch.dict(os.environ, {"K_SERVICE": "test-service"}, clear=False),
-        patch("apps.shared.auth.default", return_value=(None, None)),
-        patch("apps.shared.auth.id_token.fetch_id_token", return_value=token_value) as mock_fetch,
+        patch("local_pulse.shared.auth.default", return_value=(None, None)),
+        patch("local_pulse.shared.auth.id_token.fetch_id_token", return_value=token_value) as mock_fetch,
     ):
-        from apps.shared.auth import get_gcp_identity_token
+        from local_pulse.shared.auth import get_gcp_identity_token
 
         result = get_gcp_identity_token(TEST_AUDIENCE)
 
@@ -36,8 +36,8 @@ def test_get_gcp_identity_token_returns_token() -> None:
 
 
 def test_get_gcp_identity_token_handles_errors() -> None:
-    with patch("apps.shared.auth.default", side_effect=RuntimeError("no creds")):
-        from apps.shared.auth import get_gcp_identity_token
+    with patch("local_pulse.shared.auth.default", side_effect=RuntimeError("no creds")):
+        from local_pulse.shared.auth import get_gcp_identity_token
 
         assert get_gcp_identity_token(TEST_AUDIENCE) is None
 
@@ -47,14 +47,14 @@ def test_auth_bypass_disabled_in_tests(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LOCAL_MODE", "true")
     monkeypatch.delenv("AUTH_BYPASS_IN_TESTS", raising=False)
 
-    from apps.shared.auth import get_auth_bypass_user
+    from local_pulse.shared.auth import get_auth_bypass_user
 
     assert get_auth_bypass_user() is None
 
 
 @pytest.mark.asyncio
 async def test_get_current_user_requires_authorization_header() -> None:
-    from apps.shared.auth import get_current_user
+    from local_pulse.shared.auth import get_current_user
 
     with pytest.raises(HTTPException) as exc_info:
         await get_current_user(None)
@@ -65,7 +65,7 @@ async def test_get_current_user_requires_authorization_header() -> None:
 
 @pytest.mark.asyncio
 async def test_get_current_user_rejects_invalid_format() -> None:
-    from apps.shared.auth import get_current_user
+    from local_pulse.shared.auth import get_current_user
 
     with pytest.raises(HTTPException) as exc_info:
         await get_current_user(TEST_TOKEN)
@@ -75,7 +75,7 @@ async def test_get_current_user_rejects_invalid_format() -> None:
 
 
 def test_extract_bearer_token_accepts_case_insensitive_scheme() -> None:
-    from apps.shared.auth import extract_bearer_token
+    from local_pulse.shared.auth import extract_bearer_token
 
     token = extract_bearer_token("bearer test-token", allow_case_insensitive_scheme=True)
 
@@ -83,7 +83,7 @@ def test_extract_bearer_token_accepts_case_insensitive_scheme() -> None:
 
 
 def test_extract_bearer_token_requires_nonempty_token_when_requested() -> None:
-    from apps.shared.auth import extract_bearer_token
+    from local_pulse.shared.auth import extract_bearer_token
 
     with pytest.raises(HTTPException) as exc_info:
         extract_bearer_token("Bearer ", require_token=True)
@@ -93,13 +93,13 @@ def test_extract_bearer_token_requires_nonempty_token_when_requested() -> None:
 
 
 def test_require_email_claim_normalizes_email() -> None:
-    from apps.shared.auth import require_email_claim
+    from local_pulse.shared.auth import require_email_claim
 
     assert require_email_claim("  User@Example.com ") == TEST_EMAIL
 
 
 def test_require_email_claim_rejects_missing_email() -> None:
-    from apps.shared.auth import require_email_claim
+    from local_pulse.shared.auth import require_email_claim
 
     with pytest.raises(HTTPException) as exc_info:
         require_email_claim(None)
@@ -115,8 +115,8 @@ async def test_get_current_user_returns_user_dict() -> None:
     mock_client = MagicMock()
     mock_client.auth.get_user.return_value = mock_response
 
-    with patch("apps.shared.supabase_client.get_supabase_client", return_value=mock_client):
-        from apps.shared.auth import get_current_user
+    with patch("local_pulse.shared.supabase_client.get_supabase_client", return_value=mock_client):
+        from local_pulse.shared.auth import get_current_user
 
         result = await get_current_user(f"{AUTH_HEADER_PREFIX}{TEST_TOKEN}")
 
@@ -131,8 +131,8 @@ async def test_get_current_user_rejects_missing_supabase_user() -> None:
     mock_client = MagicMock()
     mock_client.auth.get_user.return_value = mock_response
 
-    with patch("apps.shared.supabase_client.get_supabase_client", return_value=mock_client):
-        from apps.shared.auth import get_current_user
+    with patch("local_pulse.shared.supabase_client.get_supabase_client", return_value=mock_client):
+        from local_pulse.shared.auth import get_current_user
 
         with pytest.raises(HTTPException) as exc_info:
             await get_current_user(f"{AUTH_HEADER_PREFIX}{TEST_TOKEN}")
@@ -146,8 +146,8 @@ async def test_get_current_user_handles_supabase_errors() -> None:
     mock_client = MagicMock()
     mock_client.auth.get_user.side_effect = RuntimeError("boom")
 
-    with patch("apps.shared.supabase_client.get_supabase_client", return_value=mock_client):
-        from apps.shared.auth import get_current_user
+    with patch("local_pulse.shared.supabase_client.get_supabase_client", return_value=mock_client):
+        from local_pulse.shared.auth import get_current_user
 
         with pytest.raises(HTTPException) as exc_info:
             await get_current_user(f"{AUTH_HEADER_PREFIX}{TEST_TOKEN}")
@@ -161,10 +161,10 @@ async def test_get_current_user_returns_bypass_user_when_active() -> None:
     bypass_user = {"id": "bypass-id", "email": "bypass@example.com", "user_metadata": {"auth_bypass": True}}
 
     with (
-        patch("apps.shared.auth.get_auth_bypass_user", return_value=bypass_user),
-        patch("apps.shared.supabase_client.get_supabase_client") as get_client,
+        patch("local_pulse.shared.auth.get_auth_bypass_user", return_value=bypass_user),
+        patch("local_pulse.shared.supabase_client.get_supabase_client") as get_client,
     ):
-        from apps.shared.auth import get_current_user
+        from local_pulse.shared.auth import get_current_user
 
         result = await get_current_user(None)
 
@@ -175,10 +175,10 @@ async def test_get_current_user_returns_bypass_user_when_active() -> None:
 @pytest.mark.asyncio
 async def test_get_optional_user_returns_none_on_http_exception() -> None:
     with patch(
-        "apps.shared.auth._resolve_user_from_supabase_token",
+        "local_pulse.shared.auth._resolve_user_from_supabase_token",
         side_effect=HTTPException(status_code=401),
     ):
-        from apps.shared.auth import get_optional_user
+        from local_pulse.shared.auth import get_optional_user
 
         result = await get_optional_user(f"{AUTH_HEADER_PREFIX}{TEST_TOKEN}")
 
@@ -187,7 +187,7 @@ async def test_get_optional_user_returns_none_on_http_exception() -> None:
 
 @pytest.mark.asyncio
 async def test_get_optional_user_returns_none_without_header() -> None:
-    from apps.shared.auth import get_optional_user
+    from local_pulse.shared.auth import get_optional_user
 
     result = await get_optional_user(None)
 
@@ -196,7 +196,7 @@ async def test_get_optional_user_returns_none_without_header() -> None:
 
 @pytest.mark.asyncio
 async def test_get_optional_user_returns_none_on_invalid_header() -> None:
-    from apps.shared.auth import get_optional_user
+    from local_pulse.shared.auth import get_optional_user
 
     result = await get_optional_user(TEST_TOKEN)
 
@@ -207,8 +207,8 @@ async def test_get_optional_user_returns_none_on_invalid_header() -> None:
 async def test_get_optional_user_returns_user() -> None:
     expected = {"id": TEST_USER_ID, "email": TEST_EMAIL, "user_metadata": {}}
 
-    with patch("apps.shared.auth._resolve_user_from_supabase_token", return_value=expected):
-        from apps.shared.auth import get_optional_user
+    with patch("local_pulse.shared.auth._resolve_user_from_supabase_token", return_value=expected):
+        from local_pulse.shared.auth import get_optional_user
 
         result = await get_optional_user(f"{AUTH_HEADER_PREFIX}{TEST_TOKEN}")
 

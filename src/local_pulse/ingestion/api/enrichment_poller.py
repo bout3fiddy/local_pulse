@@ -9,11 +9,11 @@ from dataclasses import dataclass
 
 from asyncpg import Connection, Pool
 
-from apps.ingestion.core.enrichment_status import (
+from local_pulse.ingestion.core.enrichment_status import (
     fetch_poster_status,
     is_enrichment_completion_status,
 )
-from apps.shared.settings import settings
+from local_pulse.shared.settings import settings
 
 ENRICHMENT_POLL_INTERVAL_SECONDS = settings.enrichment_poll_interval_seconds
 ENRICHMENT_TIMEOUT_SECONDS = settings.enrichment_timeout_seconds

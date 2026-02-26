@@ -8,12 +8,12 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from apps.frontend.database import db as frontend_db
-from apps.mcp.observability.audit_log import log_write_audit
-from apps.mcp.protocol.errors import MCPError
-from apps.mcp.security.tokens import MCPPrincipal, authenticate_mcp_bearer_token
-from apps.mcp.settings import get_mcp_settings
-from apps.mcp.tools.registry import ToolContext, ToolDefinition, build_tool_registry
+from local_pulse.mcp.observability.audit_log import log_write_audit
+from local_pulse.mcp.protocol.errors import MCPError
+from local_pulse.mcp.security.tokens import MCPPrincipal, authenticate_mcp_bearer_token
+from local_pulse.mcp.settings import get_mcp_settings
+from local_pulse.mcp.tools.registry import ToolContext, ToolDefinition, build_tool_registry
+from local_pulse.public_runtime.database import db as frontend_db
 
 logger = logging.getLogger(__name__)
 

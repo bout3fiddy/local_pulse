@@ -11,7 +11,7 @@ from pathlib import Path
 
 from PIL import Image, ImageOps
 
-from apps.ingestion.core.storage_protocols import StorageBackendProtocol
+from local_pulse.ingestion.core.storage_protocols import StorageBackendProtocol
 
 ACCEPTED_POSTERS_PREFIX = "accepted"
 CONTENT_HASH_LENGTH = 12

@@ -13,8 +13,8 @@ Purpose:
 import logging
 from dataclasses import dataclass
 
-from apps.shared.constants import ENTITY_CACHE_TTL_DAYS
-from apps.shared.settings import settings
+from local_pulse.shared.constants import ENTITY_CACHE_TTL_DAYS
+from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 

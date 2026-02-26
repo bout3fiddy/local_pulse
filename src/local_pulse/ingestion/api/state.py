@@ -15,11 +15,11 @@ from typing import TypeVar
 from asyncpg import Pool
 from fastapi import HTTPException
 
-from apps.ingestion.api.config import CombinedConfig
-from apps.ingestion.core.combined_processor import CombinedProcessor
-from apps.ingestion.core.database import close_database_pool, get_database_pool
-from apps.shared.fastapi_app import run_lifecycle_registry
-from apps.shared.supabase_client import get_supabase_client, get_supabase_url
+from local_pulse.ingestion.api.config import CombinedConfig
+from local_pulse.ingestion.core.combined_processor import CombinedProcessor
+from local_pulse.ingestion.core.database import close_database_pool, get_database_pool
+from local_pulse.shared.fastapi_app import run_lifecycle_registry
+from local_pulse.shared.supabase_client import get_supabase_client, get_supabase_url
 
 logger = logging.getLogger(__name__)
 

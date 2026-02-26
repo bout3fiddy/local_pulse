@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from apps.frontend.database import db
-from apps.frontend.models import EventDetail
-from apps.frontend.services.seo_url_service import normalize_city_slug_for_lookup
+from local_pulse.public_runtime.database import db
+from local_pulse.public_runtime.models import EventDetail
+from local_pulse.public_runtime.services.seo_url_service import normalize_city_slug_for_lookup
 
 
 @dataclass(frozen=True)

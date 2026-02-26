@@ -5,15 +5,17 @@
 - Local Pulse is an event-poster ingestion and enrichment platform.
 - Core domains: unified public runtime (`services/public-runtime`), MCP ingest tooling (`src/local_pulse/mcp`), ingestion runtime (`src/local_pulse/ingestion`), shared Python domains (`src/local_pulse/*`), and infrastructure (`platform/infra`).
 - Shared cross-app UI styles and SolidUI import entrypoints live under `libs/web/design-system` (consumed by `services/public-runtime`, with shared style subsets consumed by `services/admin-platform`).
+- Canonical shared font assets live under `libs/web/design-system/assets/fonts`; runtime styles should reference that source of truth.
 - MCP ingest writes (`lp.ingest.apply_draft`) must follow the production upload pipeline semantics (`src/local_pulse/ingestion/api/routes.py` `upload_poster`).
 
 ## Critical guardrails
 
 - Keep this root file concise; put deep domain guidance in scoped `AGENTS.md` files and `.agents/repo-context/*`.
-- MAK-236 migration is active: `apps/shared`, `apps/integrations`, and `apps/pipeline` now live under `src/local_pulse/*`; preserve `apps.*` import compatibility until shim removal phase.
+- MAK-236 namespace cutover is complete: use `local_pulse.*` imports only; `apps.*` is deprecated and must not be reintroduced.
 - Do not hardcode location/language/event-specific business logic; keep behavior general-purpose and model-driven where needed.
 - Dedupe is metadata-first in ingestion (`StructuredDedupeService`); do not reintroduce model-service or embedding-runtime dependencies.
 - Runtime topology is two app containers (`frontend` unified public runtime + `enrichment-worker`); do not reintroduce dedicated ingestion/mcp Cloud Run services.
+- Boundary rule: shared domain logic belongs in `src/local_pulse/*`; `services/*` should stay as runtime adapters/entrypoints.
 - MCP clients must target unified frontend MCP endpoints (`https://localpulse.nl/mcp` or `https://staging.localpulse.nl/mcp`); legacy `mcp-service-*.run.app` URLs are retired and return HTML 404s.
 - Ignore unrelated working tree changes outside the current task.
 - Use `uv` for Python workflows and `bun` for JS/TS workflows when the repo supports them.

@@ -19,12 +19,12 @@ from typing import TYPE_CHECKING, Any
 import asyncpg
 import sentry_sdk
 
-from apps.pipeline.enrichment.repositories.poster_repository import PosterRepository
-from apps.shared.database import DatabasePool
-from apps.shared.sentry_config import init_sentry
+from local_pulse.pipeline.enrichment.repositories.poster_repository import PosterRepository
+from local_pulse.shared.database import DatabasePool
+from local_pulse.shared.sentry_config import init_sentry
 
 if TYPE_CHECKING:
-    from apps.pipeline.enrichment.config import WorkerConfig
+    from local_pulse.pipeline.enrichment.config import WorkerConfig
 
 logger = logging.getLogger(__name__)
 

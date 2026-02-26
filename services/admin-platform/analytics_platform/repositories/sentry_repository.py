@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 import asyncpg
 
-from apps.admin_platform.analytics_platform.repositories.persistence_templates import (
+from local_pulse.admin_platform.analytics_platform.repositories.persistence_templates import (
     ReplaceRowsSpec,
     execute_replace_rows,
     execute_rowcount_upsert,

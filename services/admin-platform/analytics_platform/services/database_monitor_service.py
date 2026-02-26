@@ -10,7 +10,7 @@ from typing import Any, Literal, TypeVar
 
 import asyncpg
 
-from apps.shared.settings import settings
+from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 

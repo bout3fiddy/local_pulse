@@ -8,18 +8,20 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from apps.frontend.api.auth import verify_auth_token
-from apps.frontend.database import db
-from apps.frontend.services.indexnow_service import notify_path_published
-from apps.frontend.services.pulse_script_update_service import build_pulse_script_update_plan
-from apps.frontend.services.seo_url_service import (
+from local_pulse.pipeline.compiler.search_blob_extractor import extract_search_blob
+from local_pulse.public_runtime.api.auth import verify_auth_token
+from local_pulse.public_runtime.database import db
+from local_pulse.public_runtime.services.indexnow_service import notify_path_published
+from local_pulse.public_runtime.services.pulse_script_update_service import (
+    build_pulse_script_update_plan,
+)
+from local_pulse.public_runtime.services.seo_url_service import (
     build_event_path_from_detail,
     build_event_path_from_search_blob,
 )
-from apps.frontend.utils.json_object_coercion import coerce_json_object
-from apps.pipeline.compiler.search_blob_extractor import extract_search_blob
-from apps.shared.constants import MAX_PULSE_SCRIPT_LENGTH
-from apps.shared.html_sanitizer import sanitize_pulse_script
+from local_pulse.public_runtime.utils.json_object_coercion import coerce_json_object
+from local_pulse.shared.constants import MAX_PULSE_SCRIPT_LENGTH
+from local_pulse.shared.html_sanitizer import sanitize_pulse_script
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -304,7 +306,7 @@ async def delete_poster(
         cleanup_attempted = bool(file_path or media_rows)
         try:
             if cleanup_attempted:
-                from apps.ingestion.core.storage import get_storage_backend
+                from local_pulse.ingestion.core.storage import get_storage_backend
 
                 storage_backend = get_storage_backend()
 

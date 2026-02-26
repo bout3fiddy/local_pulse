@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from apps.ingestion.core.local_storage import LocalStorageBackend
+from local_pulse.ingestion.core.local_storage import LocalStorageBackend
 
 DESTINATION_KEY = "posters/test.jpg"
 FILE_CONTENT = "content"

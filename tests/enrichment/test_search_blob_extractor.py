@@ -19,7 +19,7 @@ Example Usage:
 
 import pytest
 
-from apps.pipeline.compiler.search_blob_extractor import (
+from local_pulse.pipeline.compiler.search_blob_extractor import (
     CityExtractor,
     MarkdownFieldExtractor,
     ParticipantExtractor,

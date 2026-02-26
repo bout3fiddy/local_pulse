@@ -9,9 +9,9 @@ from google.auth import default
 from google.auth.transport.requests import Request
 from google.oauth2 import id_token
 
-from apps.shared import supabase_client
-from apps.shared.error_messages import AuthErrorMessages
-from apps.shared.settings import settings
+from local_pulse.shared import supabase_client
+from local_pulse.shared.error_messages import AuthErrorMessages
+from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 _AUTH_BYPASS_WARNING_EMITTED = False

@@ -1,6 +1,6 @@
 """Tests for venue data normalization helpers."""
 
-from apps.pipeline.venues.venue_data_builder import (
+from local_pulse.pipeline.venues.venue_data_builder import (
     build_venue_data,
     build_venue_suggestion_label,
     normalize_place_to_venue_summary,

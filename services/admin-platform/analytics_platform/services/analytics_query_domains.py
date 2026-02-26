@@ -7,11 +7,11 @@ from typing import Any
 
 import asyncpg
 
-from apps.admin_platform.analytics_platform.services.query_executor import (
+from local_pulse.admin_platform.analytics_platform.services.query_executor import (
     QueryExecutor,
     row_to_dict,
 )
-from apps.admin_platform.analytics_platform.utils.telemetry import (
+from local_pulse.admin_platform.analytics_platform.utils.telemetry import (
     ENGAGED_EVENTS,
     USER_ACTIVITY_EVENTS,
 )

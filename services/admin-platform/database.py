@@ -5,22 +5,27 @@ from __future__ import annotations
 import logging
 from typing import TypedDict, cast
 
-from apps.admin_platform.analytics_platform.services.analytics_query_service import (
+from local_pulse.admin_platform.analytics_platform.services.analytics_query_service import (
     AnalyticsQueryService,
 )
-from apps.admin_platform.analytics_platform.services.analytics_reader import AnalyticsReader
-from apps.admin_platform.analytics_platform.services.database_monitor_service import (
+from local_pulse.admin_platform.analytics_platform.services.analytics_reader import AnalyticsReader
+from local_pulse.admin_platform.analytics_platform.services.database_monitor_service import (
     DatabaseMonitorService,
 )
-from apps.admin_platform.analytics_platform.services.external_ingest_service import (
+from local_pulse.admin_platform.analytics_platform.services.external_ingest_service import (
     ExternalIngestService,
 )
-from apps.admin_platform.analytics_platform.services.poster_inspector_service import (
+from local_pulse.admin_platform.analytics_platform.services.poster_inspector_service import (
     PosterInspectorService,
 )
-from apps.admin_platform.analytics_platform.services.sync_service import AnalyticsSyncService
-from apps.shared.database import AsyncDatabaseFacade, DatabasePool, PoolConfig, ServiceRegistry
-from apps.shared.settings import settings
+from local_pulse.admin_platform.analytics_platform.services.sync_service import AnalyticsSyncService
+from local_pulse.shared.database import (
+    AsyncDatabaseFacade,
+    DatabasePool,
+    PoolConfig,
+    ServiceRegistry,
+)
+from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 

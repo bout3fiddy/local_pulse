@@ -11,7 +11,7 @@ from contextlib import asynccontextmanager
 
 from asyncpg import Connection, Pool
 
-from apps.shared.database import DatabasePool
+from local_pulse.shared.database import DatabasePool
 
 _db_pool: DatabasePool | None = None
 

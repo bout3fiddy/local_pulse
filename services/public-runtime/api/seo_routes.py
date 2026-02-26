@@ -14,17 +14,20 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 from starlette.responses import Response
 
-from apps.frontend.config import get_settings
-from apps.frontend.database import db
-from apps.frontend.models import EventDetail
-from apps.frontend.services.indexnow_service import get_indexnow_key, get_indexnow_key_path
-from apps.frontend.services.seo_event_lookup_service import load_event_detail_by_slug
-from apps.frontend.services.seo_metadata_service import build_event_page_metadata
-from apps.frontend.services.seo_url_service import (
+from local_pulse.public_runtime.config import get_settings
+from local_pulse.public_runtime.database import db
+from local_pulse.public_runtime.models import EventDetail
+from local_pulse.public_runtime.services.indexnow_service import (
+    get_indexnow_key,
+    get_indexnow_key_path,
+)
+from local_pulse.public_runtime.services.seo_event_lookup_service import load_event_detail_by_slug
+from local_pulse.public_runtime.services.seo_metadata_service import build_event_page_metadata
+from local_pulse.public_runtime.services.seo_url_service import (
     build_event_path_from_search_blob,
     to_absolute_url,
 )
-from apps.frontend.utils.json_object_coercion import coerce_json_object
+from local_pulse.public_runtime.utils.json_object_coercion import coerce_json_object
 
 logger = logging.getLogger(__name__)
 router = APIRouter()

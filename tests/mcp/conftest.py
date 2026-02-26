@@ -17,14 +17,14 @@ def mcp_client(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
 
     monkeypatch.setenv("SUPABASE_DATABASE_URL", "postgresql://user:pass@localhost:5432/db")
 
-    from apps.frontend.database import db as frontend_db
+    from local_pulse.public_runtime.database import db as frontend_db
 
     monkeypatch.setattr(frontend_db, "connect", AsyncMock(return_value=None))
     monkeypatch.setattr(frontend_db, "disconnect", AsyncMock(return_value=None))
 
-    if "apps.mcp.main" in sys.modules:
-        monkeypatch.delitem(sys.modules, "apps.mcp.main")
+    if "local_pulse.mcp.main" in sys.modules:
+        monkeypatch.delitem(sys.modules, "local_pulse.mcp.main")
 
-    module = importlib.import_module("apps.mcp.main")
+    module = importlib.import_module("local_pulse.mcp.main")
     with TestClient(module.app, raise_server_exceptions=False) as client:
         yield client

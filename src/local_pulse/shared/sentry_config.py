@@ -14,9 +14,9 @@ from sentry_sdk.integrations.fastapi import FastApiIntegration
 from sentry_sdk.integrations.logging import LoggingIntegration
 from sentry_sdk.integrations.starlette import StarletteIntegration
 
-from apps.shared.environment import get_environment
-from apps.shared.gcp_secrets import get_secret
-from apps.shared.settings import settings
+from local_pulse.shared.environment import get_environment
+from local_pulse.shared.gcp_secrets import get_secret
+from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 PRODUCTION_ENVIRONMENT = "production"

@@ -5,19 +5,19 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from apps.pipeline.enrichment.extractors import spotify_services
-from apps.pipeline.enrichment.extractors.spotify_errors import (
+from local_pulse.pipeline.enrichment.extractors import spotify_services
+from local_pulse.pipeline.enrichment.extractors.spotify_errors import (
     SpotifyAPIError,
     SpotifyRequestError,
     SpotifyResponseError,
 )
-from apps.pipeline.enrichment.extractors.spotify_services import (
+from local_pulse.pipeline.enrichment.extractors.spotify_services import (
     SpotifyClient,
     SpotifyProfileScorer,
     SpotifyQueryService,
     SpotifyVenueSuggestions,
 )
-from apps.shared.constants import (
+from local_pulse.shared.constants import (
     HTTP_UNAUTHORIZED,
     SPOTIFY_OBSCURE_FOLLOWERS,
     SPOTIFY_OBSCURE_POPULARITY,

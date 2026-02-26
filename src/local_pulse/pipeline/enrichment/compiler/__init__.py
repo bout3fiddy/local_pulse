@@ -15,7 +15,7 @@ __all__ = ["PulseScriptCompiler", "compile_context_document"]
 def __getattr__(name: str):
     """Lazy-import compiler entry points to avoid circular imports."""
     if name in __all__:
-        from apps.pipeline.enrichment.compiler.pulse_compiler import (
+        from local_pulse.pipeline.enrichment.compiler.pulse_compiler import (
             PulseScriptCompiler,
             compile_context_document,
         )

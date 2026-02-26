@@ -1,6 +1,6 @@
 """Tests for frontend JSON utilities."""
 
-from apps.frontend.utils.json_utils import flatten_url_list, parse_json_field
+from local_pulse.public_runtime.utils.json_utils import flatten_url_list, parse_json_field
 
 VALID_TITLE_JSON = '{"title": "Event"}'
 EMPTY_DICT_JSON = "{}"

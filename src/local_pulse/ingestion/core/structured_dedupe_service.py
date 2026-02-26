@@ -10,9 +10,9 @@ from typing import Any
 
 import asyncpg
 
-from apps.ingestion.core.duplicate_checker import DuplicateMatch
-from apps.ingestion.core.types import IngestionMetadata
-from apps.shared.settings import settings
+from local_pulse.ingestion.core.duplicate_checker import DuplicateMatch
+from local_pulse.ingestion.core.types import IngestionMetadata
+from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 

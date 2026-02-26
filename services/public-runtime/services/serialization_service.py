@@ -9,9 +9,9 @@ from collections.abc import Iterable
 from datetime import datetime
 from typing import Any
 
-from apps.frontend.models import EventDetail, EventSummary, PosterMedia
-from apps.shared.entity_types import EntityType
-from apps.shared.html_sanitizer import sanitize_pulse_script
+from local_pulse.public_runtime.models import EventDetail, EventSummary, PosterMedia
+from local_pulse.shared.entity_types import EntityType
+from local_pulse.shared.html_sanitizer import sanitize_pulse_script
 
 __all__ = [
     "entity_to_dict",

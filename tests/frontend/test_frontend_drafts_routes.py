@@ -16,7 +16,7 @@ from fastapi import HTTPException, UploadFile
 TEST_SUPABASE_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
 os.environ.setdefault("SUPABASE_DATABASE_URL", TEST_SUPABASE_DATABASE_URL)
 
-from apps.frontend.api.draft_routes import (
+from local_pulse.public_runtime.api.draft_routes import (
     DraftRequest,
     DraftMediaSyncRequest,
     _build_draft_update_fields,
@@ -34,9 +34,9 @@ from apps.frontend.api.draft_routes import (
     upload_draft_image,
     upload_draft_media,
 )
-from apps.shared.constants import DRAFT_SIGNED_URL_TTL_SECONDS, DRAFTS_PAGE_LIMIT
-from apps.shared.image_validator import ImageValidationError
-from apps.shared.settings import settings
+from local_pulse.shared.constants import DRAFT_SIGNED_URL_TTL_SECONDS, DRAFTS_PAGE_LIMIT
+from local_pulse.shared.image_validator import ImageValidationError
+from local_pulse.shared.settings import settings
 
 USER_EMAIL = "user@example.com"
 USER_ID = "user-1"
@@ -75,7 +75,7 @@ async def test_list_drafts_scopes_to_user() -> None:
         }
     ]
 
-    with patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)):
+    with patch("local_pulse.public_runtime.api.draft_routes.db.pool", _build_pool(conn)):
         result = await list_drafts(user={"email": USER_EMAIL, "id": USER_ID})
 
     assert isinstance(result, list)
@@ -90,7 +90,7 @@ async def test_list_drafts_scopes_to_user() -> None:
 @pytest.mark.asyncio
 async def test_list_drafts_raises_when_db_unavailable() -> None:
     with (
-        patch("apps.frontend.api.draft_routes.db.pool", None),
+        patch("local_pulse.public_runtime.api.draft_routes.db.pool", None),
         pytest.raises(HTTPException) as exc_info,
     ):
         await list_drafts(user={"email": USER_EMAIL, "id": USER_ID})
@@ -115,7 +115,7 @@ async def test_get_draft_returns_row() -> None:
         "updated_at": "2025-01-01",
     }
 
-    with patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)):
+    with patch("local_pulse.public_runtime.api.draft_routes.db.pool", _build_pool(conn)):
         result = await get_draft(draft_id=draft_id, user={"email": USER_EMAIL, "id": USER_ID})
 
     assert result["id"] == str(draft_id)
@@ -131,7 +131,7 @@ async def test_get_draft_returns_not_found() -> None:
     conn.fetchrow.return_value = None
 
     with (
-        patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)),
+        patch("local_pulse.public_runtime.api.draft_routes.db.pool", _build_pool(conn)),
         pytest.raises(HTTPException) as exc_info,
     ):
         await get_draft(draft_id=draft_id, user={"email": USER_EMAIL, "id": USER_ID})
@@ -172,7 +172,7 @@ async def test_create_draft_inserts_user_email() -> None:
         "updated_at": "2025-01-01",
     }
 
-    with patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)):
+    with patch("local_pulse.public_runtime.api.draft_routes.db.pool", _build_pool(conn)):
         result = await create_draft(
             request=DraftRequest(urls=["https://example.com"]),
             user={"email": USER_EMAIL, "id": USER_ID},
@@ -195,8 +195,8 @@ async def test_delete_draft_removes_storage_object() -> None:
     draft_id = uuid4()
 
     with (
-        patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)),
-        patch("apps.frontend.api.draft_routes.delete_storage_object", new=AsyncMock()) as mock_delete,
+        patch("local_pulse.public_runtime.api.draft_routes.db.pool", _build_pool(conn)),
+        patch("local_pulse.public_runtime.api.draft_routes.delete_storage_object", new=AsyncMock()) as mock_delete,
     ):
         result = await delete_draft(
             draft_id=draft_id,
@@ -219,8 +219,8 @@ async def test_delete_draft_deletes_unpublished_poster() -> None:
     conn.execute = AsyncMock()
 
     with (
-        patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)),
-        patch("apps.frontend.api.draft_routes.delete_storage_object", new=AsyncMock()),
+        patch("local_pulse.public_runtime.api.draft_routes.db.pool", _build_pool(conn)),
+        patch("local_pulse.public_runtime.api.draft_routes.delete_storage_object", new=AsyncMock()),
     ):
         result = await delete_draft(
             draft_id=draft_id,
@@ -247,8 +247,8 @@ async def test_delete_draft_keeps_published_poster() -> None:
     conn.execute = AsyncMock()
 
     with (
-        patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)),
-        patch("apps.frontend.api.draft_routes.delete_storage_object", new=AsyncMock()),
+        patch("local_pulse.public_runtime.api.draft_routes.db.pool", _build_pool(conn)),
+        patch("local_pulse.public_runtime.api.draft_routes.delete_storage_object", new=AsyncMock()),
     ):
         result = await delete_draft(
             draft_id=draft_id,
@@ -271,8 +271,8 @@ async def test_delete_draft_skips_unowned_poster() -> None:
     conn.execute = AsyncMock()
 
     with (
-        patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)),
-        patch("apps.frontend.api.draft_routes.delete_storage_object", new=AsyncMock()),
+        patch("local_pulse.public_runtime.api.draft_routes.db.pool", _build_pool(conn)),
+        patch("local_pulse.public_runtime.api.draft_routes.delete_storage_object", new=AsyncMock()),
     ):
         result = await delete_draft(
             draft_id=draft_id,
@@ -289,10 +289,10 @@ async def test_upload_draft_image_uploads_and_returns_path() -> None:
 
     with (
         patch(
-            "apps.frontend.api.draft_routes.validate_image_upload",
+            "local_pulse.public_runtime.api.draft_routes.validate_image_upload",
             new=AsyncMock(return_value=(".png", b"data")),
         ),
-        patch("apps.frontend.api.draft_routes.upload_storage_object", new=AsyncMock()) as mock_upload,
+        patch("local_pulse.public_runtime.api.draft_routes.upload_storage_object", new=AsyncMock()) as mock_upload,
     ):
         result = await upload_draft_image(
             file=file,
@@ -322,9 +322,9 @@ async def test_list_draft_media_returns_signed_urls() -> None:
     ]
 
     with (
-        patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)),
+        patch("local_pulse.public_runtime.api.draft_routes.db.pool", _build_pool(conn)),
         patch(
-            "apps.frontend.api.draft_routes.create_signed_storage_url",
+            "local_pulse.public_runtime.api.draft_routes.create_signed_storage_url",
             new=AsyncMock(return_value=SIGNED_URL),
         ),
     ):
@@ -342,7 +342,7 @@ async def test_list_draft_media_returns_not_found_when_missing() -> None:
     conn.fetchval.return_value = None
 
     with (
-        patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)),
+        patch("local_pulse.public_runtime.api.draft_routes.db.pool", _build_pool(conn)),
         pytest.raises(HTTPException) as exc_info,
     ):
         await list_draft_media(draft_id=draft_id, user={"email": USER_EMAIL, "id": USER_ID})
@@ -377,14 +377,14 @@ async def test_upload_draft_media_uploads_and_returns_payload() -> None:
     file = UploadFile(filename="poster.png", file=io.BytesIO(b"fake"))
 
     with (
-        patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)),
+        patch("local_pulse.public_runtime.api.draft_routes.db.pool", _build_pool(conn)),
         patch(
-            "apps.frontend.api.draft_routes.validate_image_upload",
+            "local_pulse.public_runtime.api.draft_routes.validate_image_upload",
             new=AsyncMock(return_value=(".png", b"data")),
         ),
-        patch("apps.frontend.api.draft_routes.upload_storage_object", new=AsyncMock()),
+        patch("local_pulse.public_runtime.api.draft_routes.upload_storage_object", new=AsyncMock()),
         patch(
-            "apps.frontend.api.draft_routes.create_signed_storage_url",
+            "local_pulse.public_runtime.api.draft_routes.create_signed_storage_url",
             new=AsyncMock(return_value=SIGNED_URL),
         ),
     ):
@@ -413,7 +413,7 @@ async def test_sync_draft_media_updates_order() -> None:
 
     request = DraftMediaSyncRequest(media=[{"id": media_id, "sort_order": 1, "is_primary": True}])
 
-    with patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)):
+    with patch("local_pulse.public_runtime.api.draft_routes.db.pool", _build_pool(conn)):
         result = await sync_draft_media(
             draft_id=draft_id,
             request=request,
@@ -453,7 +453,7 @@ async def test_sync_draft_media_empty_request_requires_owner() -> None:
     request = DraftMediaSyncRequest(media=[])
 
     with (
-        patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)),
+        patch("local_pulse.public_runtime.api.draft_routes.db.pool", _build_pool(conn)),
         pytest.raises(HTTPException) as exc_info,
     ):
         await sync_draft_media(
@@ -474,8 +474,8 @@ async def test_delete_draft_media_removes_storage_object() -> None:
     conn.fetchrow.return_value = {"storage_path": IMAGE_PATH, "preview_path": None}
 
     with (
-        patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)),
-        patch("apps.frontend.api.draft_routes.delete_storage_object", new=AsyncMock()) as mock_delete,
+        patch("local_pulse.public_runtime.api.draft_routes.db.pool", _build_pool(conn)),
+        patch("local_pulse.public_runtime.api.draft_routes.delete_storage_object", new=AsyncMock()) as mock_delete,
     ):
         result = await delete_draft_media(
             draft_id=draft_id,
@@ -503,7 +503,7 @@ async def test_update_draft_updates_fields() -> None:
         "updated_at": "2025-01-01",
     }
 
-    with patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)):
+    with patch("local_pulse.public_runtime.api.draft_routes.db.pool", _build_pool(conn)):
         result = await update_draft(
             draft_id=draft_id,
             request=DraftRequest(location_hint="Paris"),
@@ -546,7 +546,7 @@ async def test_create_draft_requires_user_id() -> None:
 @pytest.mark.asyncio
 async def test_create_draft_raises_when_db_unavailable() -> None:
     with (
-        patch("apps.frontend.api.draft_routes.db.pool", None),
+        patch("local_pulse.public_runtime.api.draft_routes.db.pool", None),
         pytest.raises(HTTPException) as exc_info,
     ):
         await create_draft(request=DraftRequest(), user={"email": USER_EMAIL, "id": USER_ID})
@@ -560,7 +560,7 @@ async def test_create_draft_raises_when_row_missing() -> None:
     conn.fetchrow.return_value = None
 
     with (
-        patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)),
+        patch("local_pulse.public_runtime.api.draft_routes.db.pool", _build_pool(conn)),
         pytest.raises(HTTPException) as exc_info,
     ):
         await create_draft(request=DraftRequest(), user={"email": USER_EMAIL, "id": USER_ID})
@@ -617,7 +617,7 @@ async def test_update_draft_returns_not_found() -> None:
     draft_id = uuid4()
 
     with (
-        patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)),
+        patch("local_pulse.public_runtime.api.draft_routes.db.pool", _build_pool(conn)),
         pytest.raises(HTTPException) as exc_info,
     ):
         await update_draft(
@@ -650,7 +650,7 @@ async def test_delete_draft_returns_not_found() -> None:
     draft_id = uuid4()
 
     with (
-        patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)),
+        patch("local_pulse.public_runtime.api.draft_routes.db.pool", _build_pool(conn)),
         pytest.raises(HTTPException) as exc_info,
     ):
         await delete_draft(draft_id=draft_id, user={"email": USER_EMAIL, "id": USER_ID})
@@ -665,9 +665,9 @@ async def test_delete_draft_skips_storage_delete_when_no_path() -> None:
     draft_id = uuid4()
 
     with (
-        patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)),
+        patch("local_pulse.public_runtime.api.draft_routes.db.pool", _build_pool(conn)),
         patch(
-            "apps.frontend.api.draft_routes.delete_storage_object",
+            "local_pulse.public_runtime.api.draft_routes.delete_storage_object",
             new=AsyncMock(),
         ) as mock_delete,
     ):
@@ -684,9 +684,9 @@ async def test_delete_draft_handles_storage_delete_error() -> None:
     draft_id = uuid4()
 
     with (
-        patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)),
+        patch("local_pulse.public_runtime.api.draft_routes.db.pool", _build_pool(conn)),
         patch(
-            "apps.frontend.api.draft_routes.delete_storage_object",
+            "local_pulse.public_runtime.api.draft_routes.delete_storage_object",
             new=AsyncMock(side_effect=RuntimeError(ERROR_MESSAGE)),
         ),
         pytest.raises(HTTPException) as exc_info,
@@ -702,7 +702,7 @@ async def test_upload_draft_image_handles_validation_error() -> None:
 
     with (
         patch(
-            "apps.frontend.api.draft_routes.validate_image_upload",
+            "local_pulse.public_runtime.api.draft_routes.validate_image_upload",
             new=AsyncMock(side_effect=ImageValidationError(ERROR_MESSAGE)),
         ),
         pytest.raises(HTTPException) as exc_info,
@@ -718,11 +718,11 @@ async def test_upload_draft_image_handles_upload_error() -> None:
 
     with (
         patch(
-            "apps.frontend.api.draft_routes.validate_image_upload",
+            "local_pulse.public_runtime.api.draft_routes.validate_image_upload",
             new=AsyncMock(return_value=(".png", b"data")),
         ),
         patch(
-            "apps.frontend.api.draft_routes.upload_storage_object",
+            "local_pulse.public_runtime.api.draft_routes.upload_storage_object",
             new=AsyncMock(side_effect=RuntimeError(ERROR_MESSAGE)),
         ),
         pytest.raises(HTTPException) as exc_info,
@@ -737,7 +737,7 @@ async def test_get_draft_image_url_requires_database() -> None:
     draft_id = uuid4()
 
     with (
-        patch("apps.frontend.api.draft_routes.db.pool", None),
+        patch("local_pulse.public_runtime.api.draft_routes.db.pool", None),
         pytest.raises(HTTPException) as exc_info,
     ):
         await get_draft_image_url(draft_id=draft_id, user={"email": USER_EMAIL, "id": USER_ID})
@@ -752,7 +752,7 @@ async def test_get_draft_image_url_not_found() -> None:
     draft_id = uuid4()
 
     with (
-        patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)),
+        patch("local_pulse.public_runtime.api.draft_routes.db.pool", _build_pool(conn)),
         pytest.raises(HTTPException) as exc_info,
     ):
         await get_draft_image_url(draft_id=draft_id, user={"email": USER_EMAIL, "id": USER_ID})
@@ -767,9 +767,9 @@ async def test_get_draft_image_url_returns_signed_url() -> None:
     draft_id = uuid4()
 
     with (
-        patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)),
+        patch("local_pulse.public_runtime.api.draft_routes.db.pool", _build_pool(conn)),
         patch(
-            "apps.frontend.api.draft_routes.create_signed_storage_url",
+            "local_pulse.public_runtime.api.draft_routes.create_signed_storage_url",
             new=AsyncMock(return_value=SIGNED_URL),
         ),
     ):
@@ -788,9 +788,9 @@ async def test_get_draft_image_url_handles_signing_error() -> None:
     draft_id = uuid4()
 
     with (
-        patch("apps.frontend.api.draft_routes.db.pool", _build_pool(conn)),
+        patch("local_pulse.public_runtime.api.draft_routes.db.pool", _build_pool(conn)),
         patch(
-            "apps.frontend.api.draft_routes.create_signed_storage_url",
+            "local_pulse.public_runtime.api.draft_routes.create_signed_storage_url",
             new=AsyncMock(side_effect=RuntimeError(ERROR_MESSAGE)),
         ),
         pytest.raises(HTTPException) as exc_info,

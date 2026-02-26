@@ -14,7 +14,7 @@ Security Features:
     - File size limits
 
 Usage:
-    from apps.shared.image_validator import validate_image_upload, ImageValidationError
+    from local_pulse.shared.image_validator import validate_image_upload, ImageValidationError
 
     @router.post("/upload")
     async def upload_image(file: UploadFile = File(...)):
@@ -33,7 +33,7 @@ import logging
 from fastapi import UploadFile
 from PIL import Image
 
-from apps.shared.file_validator import (
+from local_pulse.shared.file_validator import (
     read_upload_content,
     sanitize_upload_filename,
     validate_file_extension,

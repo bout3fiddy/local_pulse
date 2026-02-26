@@ -13,9 +13,9 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from starlette.responses import Response
 
-from apps.frontend.api.auth import get_optional_user_email
-from apps.frontend.api.error_responses import raise_internal_error
-from apps.frontend.api.route_constants import (
+from local_pulse.public_runtime.api.auth import get_optional_user_email
+from local_pulse.public_runtime.api.error_responses import raise_internal_error
+from local_pulse.public_runtime.api.route_constants import (
     EVENTS_CACHE_MAX_AGE_SECONDS,
     EVENTS_CACHE_SWR_SECONDS,
     SEARCH_CACHE_CONTROL,
@@ -29,15 +29,15 @@ from apps.frontend.api.route_constants import (
     TELEMETRY_ROUTE_MAX_LENGTH,
     build_cache_control,
 )
-from apps.frontend.database import db
-from apps.frontend.models import EventSummary
-from apps.frontend.services.serialization_service import (
+from local_pulse.public_runtime.database import db
+from local_pulse.public_runtime.models import EventSummary
+from local_pulse.public_runtime.services.serialization_service import (
     event_summary_to_dict,
     serialize_event_detail,
 )
-from apps.frontend.utils.perf_logging import log_timing, log_timing_always, start_timer
-from apps.frontend.utils.time_window import resolve_timezone_name
-from apps.shared.auth import get_optional_user
+from local_pulse.public_runtime.utils.perf_logging import log_timing, log_timing_always, start_timer
+from local_pulse.public_runtime.utils.time_window import resolve_timezone_name
+from local_pulse.shared.auth import get_optional_user
 
 logger = logging.getLogger(__name__)
 router = APIRouter()

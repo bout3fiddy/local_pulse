@@ -5,8 +5,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from apps.pipeline.enrichment.services import context_document_updater as updater_module
-from apps.pipeline.enrichment.services.context_document_updater import ContextDocumentUpdater
+from local_pulse.pipeline.enrichment.services import context_document_updater as updater_module
+from local_pulse.pipeline.enrichment.services.context_document_updater import ContextDocumentUpdater
 
 POSTER_ID = "poster-456"
 BASE_DOC = "## BASE"

@@ -14,7 +14,7 @@ import pytest
 @pytest.fixture(autouse=True)
 def reset_global_pool():
     """Reset the global _db_pool before each test."""
-    import apps.ingestion.core.database as db_module
+    import local_pulse.ingestion.core.database as db_module
 
     db_module._db_pool = None
     yield
@@ -30,9 +30,9 @@ async def test_get_database_pool_creates_pool():
     mock_db_pool_instance.initialize = AsyncMock()
 
     with patch(
-        "apps.ingestion.core.database.DatabasePool", return_value=mock_db_pool_instance
+        "local_pulse.ingestion.core.database.DatabasePool", return_value=mock_db_pool_instance
     ) as mock_db_pool_class:
-        from apps.ingestion.core.database import get_database_pool
+        from local_pulse.ingestion.core.database import get_database_pool
 
         pool = await get_database_pool()
 
@@ -54,9 +54,9 @@ async def test_get_database_pool_returns_existing():
     mock_db_pool_instance.initialize = AsyncMock()
 
     with patch(
-        "apps.ingestion.core.database.DatabasePool", return_value=mock_db_pool_instance
+        "local_pulse.ingestion.core.database.DatabasePool", return_value=mock_db_pool_instance
     ) as mock_db_pool_class:
-        from apps.ingestion.core.database import get_database_pool
+        from local_pulse.ingestion.core.database import get_database_pool
 
         # First call creates the pool
         pool1 = await get_database_pool()
@@ -76,7 +76,7 @@ async def test_get_database_pool_returns_existing():
 @pytest.mark.asyncio
 async def test_close_database_pool_closes_pool():
     """Test that close_database_pool properly closes the pool."""
-    import apps.ingestion.core.database as db_module
+    import local_pulse.ingestion.core.database as db_module
 
     mock_pool = MagicMock()
     mock_db_pool_instance = AsyncMock()
@@ -86,7 +86,7 @@ async def test_close_database_pool_closes_pool():
     # Pre-set the global pool
     db_module._db_pool = mock_db_pool_instance
 
-    from apps.ingestion.core.database import close_database_pool
+    from local_pulse.ingestion.core.database import close_database_pool
 
     await close_database_pool()
 
@@ -99,12 +99,12 @@ async def test_close_database_pool_closes_pool():
 @pytest.mark.asyncio
 async def test_close_database_pool_when_none():
     """Test that close_database_pool handles None pool gracefully."""
-    import apps.ingestion.core.database as db_module
+    import local_pulse.ingestion.core.database as db_module
 
     # Ensure pool is None
     db_module._db_pool = None
 
-    from apps.ingestion.core.database import close_database_pool
+    from local_pulse.ingestion.core.database import close_database_pool
 
     # Should not raise any exception
     await close_database_pool()

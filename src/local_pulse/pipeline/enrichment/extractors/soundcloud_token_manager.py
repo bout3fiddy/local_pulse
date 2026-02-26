@@ -7,17 +7,17 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from apps.pipeline.enrichment.extractors.oauth_token_manager import (
+from local_pulse.pipeline.enrichment.extractors.oauth_token_manager import (
     OAuthTokenManagerBase,
     OAuthTokenRecord,
 )
-from apps.pipeline.enrichment.extractors.soundcloud_errors import (
+from local_pulse.pipeline.enrichment.extractors.soundcloud_errors import (
     SoundCloudConfigurationError,
     SoundCloudRequestError,
     SoundCloudResponseError,
 )
-from apps.shared.http_client import async_http_client
-from apps.shared.settings import settings
+from local_pulse.shared.http_client import async_http_client
+from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 

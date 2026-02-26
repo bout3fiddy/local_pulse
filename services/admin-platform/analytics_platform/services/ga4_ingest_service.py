@@ -10,14 +10,14 @@ from typing import Any, Literal
 
 import httpx
 
-from apps.admin_platform.analytics_platform.repositories.ga_repository import (
+from local_pulse.admin_platform.analytics_platform.repositories.ga_repository import (
     GaAcquisitionRow,
     GaGeoDeviceRow,
     GaRepository,
 )
-from apps.shared.gcp_auth import build_auth_headers, get_access_token
-from apps.shared.http_client import async_http_client, handle_http_error
-from apps.shared.settings import settings
+from local_pulse.shared.gcp_auth import build_auth_headers, get_access_token
+from local_pulse.shared.http_client import async_http_client, handle_http_error
+from local_pulse.shared.settings import settings
 
 
 @dataclass(frozen=True)

@@ -7,9 +7,9 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 
-from apps.frontend.api.route_constants import STATIC_CACHE_CONTROL
-from apps.frontend.config import get_poster_storage_dir
-from apps.shared.path_utils import normalize_storage_key
+from local_pulse.public_runtime.api.route_constants import STATIC_CACHE_CONTROL
+from local_pulse.public_runtime.config import get_poster_storage_dir
+from local_pulse.shared.path_utils import normalize_storage_key
 
 router = APIRouter()
 

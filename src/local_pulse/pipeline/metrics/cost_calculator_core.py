@@ -11,13 +11,13 @@ from datetime import datetime
 from enum import Enum
 from typing import Any
 
-from apps.pipeline.enrichment.pricing import (
+from local_pulse.pipeline.enrichment.pricing import (
     FIRECRAWL_PRICING,
     SPOTIFY_PRICING,
     get_model_pricing,
     get_places_operation_pricing,
 )
-from apps.shared.constants import (
+from local_pulse.shared.constants import (
     GOOGLE_PLACES_TIER_1M,
     GOOGLE_PLACES_TIER_5M,
     GOOGLE_PLACES_TIER_100K,

@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from apps.frontend.repositories.consent_repository import ConsentRepository
+from local_pulse.public_runtime.repositories.consent_repository import ConsentRepository
 
 TOKEN_HASH = "token-hash"
 CONSENT_VERSION = "v1"

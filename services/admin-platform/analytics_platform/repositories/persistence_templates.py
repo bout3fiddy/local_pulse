@@ -8,7 +8,7 @@ from typing import TypeVar
 
 import asyncpg
 
-from apps.admin_platform.analytics_platform.utils.db import parse_rowcount
+from local_pulse.admin_platform.analytics_platform.utils.db import parse_rowcount
 
 RowT = TypeVar("RowT")
 ValueTuple = tuple[object, ...]

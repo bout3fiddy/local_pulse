@@ -17,7 +17,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 import requests
 
-from apps.integrations.openrouter.client import (
+from local_pulse.integrations.openrouter.client import (
     OpenRouterAPIError,
     OpenRouterClient,
     OpenRouterConfigurationError,
@@ -257,7 +257,7 @@ class TestOpenRouterClientInitialization:
 
     def test_init_uses_settings_default_model(self) -> None:
         """Defaults should come from shared settings when env is empty."""
-        from apps.shared.settings import DEFAULT_TEXT_MODEL
+        from local_pulse.shared.settings import DEFAULT_TEXT_MODEL
 
         with patch.dict("os.environ", {}, clear=True):
             client = OpenRouterClient(api_key="test-key")
@@ -539,7 +539,7 @@ class TestOpenRouterClientMultimodal:
 
     def test_generate_multimodal_empty_image_raises(self, client: OpenRouterClient) -> None:
         """Empty base64_image should raise error."""
-        from apps.integrations.openrouter.client import OpenRouterAPIError
+        from local_pulse.integrations.openrouter.client import OpenRouterAPIError
 
         with pytest.raises(OpenRouterAPIError, match="base64_image is required"):
             client.generate_multimodal(prompt="Describe", base64_image="")
@@ -626,7 +626,7 @@ class TestOpenRouterClientBackoff:
         at JITTER_MAX_FRACTION (0.25s) regardless of backoff duration. The correct
         behavior is jitter = backoff * JITTER_MAX_FRACTION (25% of backoff).
         """
-        from apps.integrations.openrouter.client import JITTER_MAX_FRACTION
+        from local_pulse.integrations.openrouter.client import JITTER_MAX_FRACTION
 
         client = OpenRouterClient(
             api_key="test-key",
@@ -653,7 +653,7 @@ class TestOpenRouterClientBackoff:
 
     def test_backoff_zero_attempt_has_proportional_jitter(self) -> None:
         """Even small backoffs should have proportional jitter."""
-        from apps.integrations.openrouter.client import JITTER_MAX_FRACTION
+        from local_pulse.integrations.openrouter.client import JITTER_MAX_FRACTION
 
         client = OpenRouterClient(
             api_key="test-key",
@@ -685,7 +685,7 @@ class TestOpenRouterClientBackoff:
 
     def test_backoff_respects_max_seconds(self) -> None:
         """Backoff should not exceed max_seconds plus proportional jitter."""
-        from apps.integrations.openrouter.client import JITTER_MAX_FRACTION
+        from local_pulse.integrations.openrouter.client import JITTER_MAX_FRACTION
 
         client = OpenRouterClient(
             api_key="test-key",

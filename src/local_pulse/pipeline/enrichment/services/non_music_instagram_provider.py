@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from apps.pipeline.enrichment.protocols import EnrichmentData
-from apps.pipeline.enrichment.services.non_music_provider_common import _first_known_url
-from apps.shared.entity_types import EntityType
+from local_pulse.pipeline.enrichment.protocols import EnrichmentData
+from local_pulse.pipeline.enrichment.services.non_music_provider_common import _first_known_url
+from local_pulse.shared.entity_types import EntityType
 
 
 class InstagramEnrichmentProvider:

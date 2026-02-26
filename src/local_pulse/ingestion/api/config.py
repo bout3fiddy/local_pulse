@@ -9,7 +9,7 @@ Purpose:
 
 from dataclasses import dataclass, field
 
-from apps.shared.settings import DEFAULT_GCS_BUCKET_NAME, DEFAULT_MULTIMODAL_MODEL, settings
+from local_pulse.shared.settings import DEFAULT_GCS_BUCKET_NAME, DEFAULT_MULTIMODAL_MODEL, settings
 
 # Default batch size for processing posters. Set to 40 to balance throughput
 # with memory usage and API rate limits during concurrent enrichment operations.

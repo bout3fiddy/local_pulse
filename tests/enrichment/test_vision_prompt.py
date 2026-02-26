@@ -2,8 +2,8 @@
 
 import re
 
-from apps.pipeline.enrichment.prompts.vision_prompt import build_vision_prompt
-from apps.shared.entity_types import EntityType
+from local_pulse.pipeline.enrichment.prompts.vision_prompt import build_vision_prompt
+from local_pulse.shared.entity_types import EntityType
 
 MIN_PROMPT_LENGTH = 100
 

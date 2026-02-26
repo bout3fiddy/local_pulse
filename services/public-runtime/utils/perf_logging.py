@@ -6,7 +6,7 @@ import logging
 import time
 from typing import Final
 
-from apps.frontend.api.route_constants import PERF_LOG_ALWAYS_MS, PERF_LOG_SLOW_MS
+from local_pulse.public_runtime.api.route_constants import PERF_LOG_ALWAYS_MS, PERF_LOG_SLOW_MS
 
 MILLISECONDS_PER_SECOND: Final = 1000.0
 

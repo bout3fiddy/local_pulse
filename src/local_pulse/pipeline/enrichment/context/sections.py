@@ -6,7 +6,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from apps.pipeline.enrichment.context.formatters import (
+from local_pulse.pipeline.enrichment.context.formatters import (
     MAX_ENTITY_DESCRIPTION_CHARS,
     extract_external_context,
     format_pricing,
@@ -14,8 +14,8 @@ from apps.pipeline.enrichment.context.formatters import (
     format_spotify_data,
     format_venue_data,
 )
-from apps.shared.constants import MIN_DESCRIPTION_LENGTH
-from apps.shared.entity_types import EntityType
+from local_pulse.shared.constants import MIN_DESCRIPTION_LENGTH
+from local_pulse.shared.entity_types import EntityType
 
 
 @dataclass(frozen=True)

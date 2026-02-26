@@ -8,7 +8,7 @@ from types import SimpleNamespace
 TEST_SUPABASE_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
 os.environ.setdefault("SUPABASE_DATABASE_URL", TEST_SUPABASE_DATABASE_URL)
 
-from apps.frontend.services.seo_url_service import (
+from local_pulse.public_runtime.services.seo_url_service import (
     build_event_path_from_detail,
     build_event_path_from_search_blob,
     get_city_slug_from_event_detail,

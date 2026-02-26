@@ -6,7 +6,7 @@ from datetime import datetime
 
 import asyncpg
 
-from apps.frontend.constants import (
+from local_pulse.public_runtime.constants import (
     CONFIDENCE_THRESHOLD,
     MAX_ENTITIES_PER_EVENT,
     MAX_FILTER_POSTERS,

@@ -1,8 +1,8 @@
 """LLM synthesis helper for website scraping."""
 
-from apps.integrations.openrouter.client import OpenRouterClient
-from apps.pipeline.enrichment.config import SCRAPER_TEMPERATURE
-from apps.shared.llm_client import TextGenerationClient
+from local_pulse.integrations.openrouter.client import OpenRouterClient
+from local_pulse.pipeline.enrichment.config import SCRAPER_TEMPERATURE
+from local_pulse.shared.llm_client import TextGenerationClient
 
 
 async def _synthesize_batch_with_llm(

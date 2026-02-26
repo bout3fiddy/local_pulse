@@ -6,7 +6,7 @@ import datetime as dt
 
 import pytest
 
-from apps.admin_platform.analytics_platform.repositories.telemetry_sync_repository import (
+from local_pulse.admin_platform.analytics_platform.repositories.telemetry_sync_repository import (
     TelemetrySyncRepository,
 )
 

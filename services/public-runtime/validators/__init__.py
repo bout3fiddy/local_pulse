@@ -5,7 +5,7 @@ Validators module for field validation.
 used throughout the edit API endpoints.
 """
 
-from apps.frontend.validators.field_validators import (
+from local_pulse.public_runtime.validators.field_validators import (
     ValidationError,
     validate_datetime,
     validate_door_time,

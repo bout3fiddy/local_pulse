@@ -6,8 +6,8 @@ import logging
 
 from fastapi import APIRouter
 
-from apps.frontend.database import db
-from apps.shared.settings import settings
+from local_pulse.public_runtime.database import db
+from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 router = APIRouter()

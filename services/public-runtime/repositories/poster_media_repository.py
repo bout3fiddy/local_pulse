@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncpg
 
-from apps.shared.poster_media_columns import poster_media_select_columns_sql
+from local_pulse.shared.poster_media_columns import poster_media_select_columns_sql
 
 
 class PosterMediaRepository:

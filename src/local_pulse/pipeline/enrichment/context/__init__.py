@@ -10,7 +10,7 @@ Enrichment Section Formatters:
     - append_enrichment_sections: Batch append multiple enrichment sources
 """
 
-from apps.pipeline.enrichment.context.context_document import (
+from local_pulse.pipeline.enrichment.context.context_document import (
     ContextDocumentBuilder,
     append_enrichment_sections,
     append_google_places_section,

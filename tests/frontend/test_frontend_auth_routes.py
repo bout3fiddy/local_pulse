@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from apps.frontend.api import auth_routes
-from apps.shared.auth_config import AuthConfigValues
+from local_pulse.public_runtime.api import auth_routes
+from local_pulse.shared.auth_config import AuthConfigValues
 
 SUPABASE_URL = "http://supabase.local"
 SUPABASE_BROWSER_URL = "http://supabase.browser.local"

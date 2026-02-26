@@ -6,7 +6,7 @@ import json
 from collections.abc import Callable
 from typing import Any
 
-from apps.mcp.tools.schemas import DraftSaveArgs, DraftUpdateArgs
+from local_pulse.mcp.tools.schemas import DraftSaveArgs, DraftUpdateArgs
 
 
 def build_draft_update_payload(

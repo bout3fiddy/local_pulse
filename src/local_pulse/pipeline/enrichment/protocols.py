@@ -16,13 +16,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from apps.pipeline.enrichment.services.content_moderator import ModerationResult
-from apps.pipeline.enrichment.services.vision_processor import (
+from local_pulse.pipeline.enrichment.services.content_moderator import ModerationResult
+from local_pulse.pipeline.enrichment.services.vision_processor import (
     VisionAnalysisResult,
     VisionAnalyzeContext,
 )
-from apps.pipeline.enrichment.services.vision_storage import VisionStorageInput
-from apps.pipeline.metrics.cost_calculator import APIProvider
+from local_pulse.pipeline.enrichment.services.vision_storage import VisionStorageInput
+from local_pulse.pipeline.metrics.cost_calculator import APIProvider
 
 
 @dataclass(frozen=True)

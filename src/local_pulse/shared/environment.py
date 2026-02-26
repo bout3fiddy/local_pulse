@@ -10,7 +10,7 @@ Eliminates duplicated _is_cloud_run() functions across the codebase.
 import os
 from functools import lru_cache
 
-from apps.shared.settings import settings
+from local_pulse.shared.settings import settings
 
 
 @lru_cache(maxsize=1)

@@ -36,10 +36,10 @@ Design Decisions:
 Dependencies:
     - requests: HTTP client
     - beautifulsoup4: HTML parsing
-    - apps.integrations.openrouter.client: LLM synthesis
+    - local_pulse.integrations.openrouter.client: LLM synthesis
 
 Example Usage:
-    from apps.pipeline.enrichment.scrapers.website_scraper import scrape_and_synthesize_websites
+    from local_pulse.pipeline.enrichment.scrapers.website_scraper import scrape_and_synthesize_websites
 
     # Preferred: Batch multiple URLs into single LLM call
     result = await scrape_and_synthesize_websites(
@@ -63,7 +63,7 @@ from dataclasses import dataclass
 
 import httpx
 
-from apps.pipeline.enrichment.scrapers.website_scraper_extract import (
+from local_pulse.pipeline.enrichment.scrapers.website_scraper_extract import (
     StructuredExtraction,
     StructuredPageContent,
     _build_structured_excerpt,
@@ -72,17 +72,17 @@ from apps.pipeline.enrichment.scrapers.website_scraper_extract import (
     _extract_structured_page,
     _has_meaningful_extraction,
 )
-from apps.pipeline.enrichment.scrapers.website_scraper_fallback import (
+from local_pulse.pipeline.enrichment.scrapers.website_scraper_fallback import (
     _try_fallback_urls as _try_fallback_urls_with_fetch,
 )
-from apps.pipeline.enrichment.scrapers.website_scraper_llm import _synthesize_batch_with_llm
-from apps.shared.constants import (
+from local_pulse.pipeline.enrichment.scrapers.website_scraper_llm import _synthesize_batch_with_llm
+from local_pulse.shared.constants import (
     WEBSITE_SCRAPER_CONCURRENCY_LIMIT,
     WEBSITE_SCRAPER_MAX_REDIRECTS,
     WEBSITE_SCRAPER_TIMEOUT_SECONDS,
 )
-from apps.shared.llm_client import TextGenerationClient
-from apps.shared.url_validator import (
+from local_pulse.shared.llm_client import TextGenerationClient
+from local_pulse.shared.url_validator import (
     URLValidationError,
     async_safe_fetch,
 )

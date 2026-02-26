@@ -7,10 +7,10 @@ import logging
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import JSONResponse
 
-from apps.frontend.services.seo_event_lookup_service import load_event_detail_by_slug
-from apps.frontend.services.seo_metadata_service import build_event_page_metadata
-from apps.frontend.services.serialization_service import serialize_event_detail
-from apps.frontend.utils.perf_logging import log_timing, log_timing_always, start_timer
+from local_pulse.public_runtime.services.seo_event_lookup_service import load_event_detail_by_slug
+from local_pulse.public_runtime.services.seo_metadata_service import build_event_page_metadata
+from local_pulse.public_runtime.services.serialization_service import serialize_event_detail
+from local_pulse.public_runtime.utils.perf_logging import log_timing, log_timing_always, start_timer
 
 logger = logging.getLogger(__name__)
 router = APIRouter()

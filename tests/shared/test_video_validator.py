@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from apps.shared import video_validator
-from apps.shared.video_validator import (
+from local_pulse.shared import video_validator
+from local_pulse.shared.video_validator import (
     VideoValidationError,
     validate_video_extension,
     validate_video_upload,

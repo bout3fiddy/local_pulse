@@ -5,29 +5,29 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from apps.integrations.extractors.base import BaseAPIExtractor, TrackedOperationSpec
-from apps.pipeline.enrichment.extractors.spotify_errors import (
+from local_pulse.integrations.extractors.base import BaseAPIExtractor, TrackedOperationSpec
+from local_pulse.pipeline.enrichment.extractors.spotify_errors import (
     SpotifyAPIError,
     SpotifyConfigurationError,
     SpotifyRequestError,
 )
-from apps.pipeline.enrichment.extractors.spotify_result_parser import SpotifyResultParser
-from apps.pipeline.enrichment.extractors.spotify_services import (
+from local_pulse.pipeline.enrichment.extractors.spotify_result_parser import SpotifyResultParser
+from local_pulse.pipeline.enrichment.extractors.spotify_services import (
     SpotifyClient,
     SpotifyProfileScorer,
     SpotifyQueryService,
     SpotifyVenueSuggestions,
 )
-from apps.pipeline.enrichment.extractors.spotify_token_manager import SpotifyTokenManager
-from apps.pipeline.metrics.cost_calculator import APIProvider
-from apps.shared.constants import (
+from local_pulse.pipeline.enrichment.extractors.spotify_token_manager import SpotifyTokenManager
+from local_pulse.pipeline.metrics.cost_calculator import APIProvider
+from local_pulse.shared.constants import (
     SPOTIFY_API_TIMEOUT_SECONDS,
     SPOTIFY_DEFAULT_MARKET,
     SPOTIFY_DEFAULT_SEARCH_LIMIT,
     SPOTIFY_MAX_RETRIES,
     SPOTIFY_MAX_SEARCH_LIMIT,
 )
-from apps.shared.settings import settings
+from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 

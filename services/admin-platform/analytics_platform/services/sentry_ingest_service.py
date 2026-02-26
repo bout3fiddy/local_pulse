@@ -11,13 +11,13 @@ from typing import Any
 
 import httpx
 
-from apps.admin_platform.analytics_platform.repositories.sentry_repository import (
+from local_pulse.admin_platform.analytics_platform.repositories.sentry_repository import (
     SentryIssueRow,
     SentryProjectStatsRow,
     SentryRepository,
 )
-from apps.shared.http_client import async_http_client, handle_http_error
-from apps.shared.settings import settings
+from local_pulse.shared.http_client import async_http_client, handle_http_error
+from local_pulse.shared.settings import settings
 
 MIN_STATS_ENTRY_LENGTH = 2
 logger = logging.getLogger(__name__)

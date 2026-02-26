@@ -5,7 +5,7 @@ These utilities are used for LLM prompt serialization and safe JSON parsing.
 """
 
 
-from apps.pipeline.enrichment.utils.json_utils import (
+from local_pulse.pipeline.enrichment.utils.json_utils import (
     safe_json_loads,
     serialize_for_prompt,
     truncate_text,

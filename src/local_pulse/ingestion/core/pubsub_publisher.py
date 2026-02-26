@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from apps.shared.settings import settings
+from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 

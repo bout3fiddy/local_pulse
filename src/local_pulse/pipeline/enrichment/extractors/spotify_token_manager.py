@@ -15,17 +15,17 @@ import logging
 from dataclasses import dataclass
 from typing import Any
 
-from apps.pipeline.enrichment.config import WorkerConfig
-from apps.pipeline.enrichment.extractors.oauth_token_manager import (
+from local_pulse.pipeline.enrichment.config import WorkerConfig
+from local_pulse.pipeline.enrichment.extractors.oauth_token_manager import (
     OAuthTokenManagerBase,
     OAuthTokenRecord,
 )
-from apps.pipeline.enrichment.extractors.spotify_errors import (
+from local_pulse.pipeline.enrichment.extractors.spotify_errors import (
     SpotifyConfigurationError,
     SpotifyRequestError,
 )
-from apps.shared.http_client import async_http_client
-from apps.shared.settings import settings
+from local_pulse.shared.http_client import async_http_client
+from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 

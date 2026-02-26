@@ -9,11 +9,11 @@ from datetime import datetime, timedelta
 
 import asyncpg
 
-from apps.ingestion.core.storage_protocols import StorageBackendProtocol
-from apps.ingestion.core.types import IngestionMetadata
-from apps.shared.constants import UNKNOWN_REGION
-from apps.shared.locale_data import get_country_code
-from apps.shared.maps_url_builder import build_google_maps_url
+from local_pulse.ingestion.core.storage_protocols import StorageBackendProtocol
+from local_pulse.ingestion.core.types import IngestionMetadata
+from local_pulse.shared.constants import UNKNOWN_REGION
+from local_pulse.shared.locale_data import get_country_code
+from local_pulse.shared.maps_url_builder import build_google_maps_url
 
 logger = logging.getLogger(__name__)
 

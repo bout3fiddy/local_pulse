@@ -10,9 +10,9 @@ from dotenv import load_dotenv
 if "pytest" not in sys.modules:
     load_dotenv()
 
-from apps.frontend.database import db as frontend_db
-from apps.mcp.api.routes import router
-from apps.shared.fastapi_app import configure_logging, create_app
+from local_pulse.mcp.api.routes import router
+from local_pulse.public_runtime.database import db as frontend_db
+from local_pulse.shared.fastapi_app import configure_logging, create_app
 
 configure_logging()
 

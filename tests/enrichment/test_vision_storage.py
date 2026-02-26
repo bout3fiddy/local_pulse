@@ -19,7 +19,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from apps.pipeline.enrichment.services.vision_storage import (
+from local_pulse.pipeline.enrichment.services.vision_storage import (
     PROMPT_VERSION,
     VisionResultStorage,
     VisionStorageInput,

@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from apps.pipeline.enrichment.repositories.base_repository import BaseRepository, StatusUpdater
+from local_pulse.pipeline.enrichment.repositories.base_repository import BaseRepository, StatusUpdater
 
 
 class TestBaseRepository:
@@ -186,7 +186,7 @@ class TestRepositoryIntegration:
         self, mock_pool: MagicMock
     ) -> None:
         """PosterRepository should use BaseRepository methods."""
-        from apps.pipeline.enrichment.repositories.poster_repository import PosterRepository
+        from local_pulse.pipeline.enrichment.repositories.poster_repository import PosterRepository
 
         # Arrange
         repo = PosterRepository(mock_pool)
@@ -216,7 +216,7 @@ class TestRepositoryIntegration:
         self, mock_pool: MagicMock
     ) -> None:
         """CompilerRepository should use BaseRepository methods."""
-        from apps.pipeline.enrichment.repositories.compiler_repository import CompilerRepository
+        from local_pulse.pipeline.enrichment.repositories.compiler_repository import CompilerRepository
 
         # Arrange
         repo = CompilerRepository(mock_pool)

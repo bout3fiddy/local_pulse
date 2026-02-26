@@ -11,7 +11,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from apps.integrations.openrouter.client import OpenRouterClient
+from local_pulse.integrations.openrouter.client import OpenRouterClient
 
 logger = logging.getLogger(__name__)
 

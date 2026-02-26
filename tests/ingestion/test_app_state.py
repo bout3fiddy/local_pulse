@@ -24,7 +24,7 @@ class TestGetDbPool:
     @pytest.mark.asyncio
     async def test_get_db_pool_returns_pool(self) -> None:
         """Returns database pool when initialized."""
-        from apps.ingestion.api import state
+        from local_pulse.ingestion.api import state
 
         mock_pool = MagicMock()
         original_pool = state._db_pool
@@ -38,7 +38,7 @@ class TestGetDbPool:
     @pytest.mark.asyncio
     async def test_get_db_pool_not_initialized(self) -> None:
         """Raises 503 when database pool not connected."""
-        from apps.ingestion.api import state
+        from local_pulse.ingestion.api import state
 
         original_pool = state._db_pool
         try:
@@ -58,7 +58,7 @@ class TestGetCombinedProcessor:
     @pytest.mark.asyncio
     async def test_get_combined_processor_returns_processor(self) -> None:
         """Returns processor when initialized."""
-        from apps.ingestion.api import state
+        from local_pulse.ingestion.api import state
 
         mock_processor = MagicMock()
         original_processor = state._combined_processor
@@ -72,7 +72,7 @@ class TestGetCombinedProcessor:
     @pytest.mark.asyncio
     async def test_get_combined_processor_not_initialized(self) -> None:
         """Raises 503 when processor not initialized."""
-        from apps.ingestion.api import state
+        from local_pulse.ingestion.api import state
 
         original_processor = state._combined_processor
         try:
@@ -92,7 +92,7 @@ class TestInitAppState:
     @pytest.mark.asyncio
     async def test_init_app_state_initializes_components(self) -> None:
         """Initializes database pool and processor."""
-        from apps.ingestion.api import state
+        from local_pulse.ingestion.api import state
 
         mock_pool = MagicMock()
         mock_processor_class = MagicMock()
@@ -104,14 +104,14 @@ class TestInitAppState:
         try:
             with (
                 patch(
-                    "apps.ingestion.api.state.get_database_pool",
+                    "local_pulse.ingestion.api.state.get_database_pool",
                     new_callable=AsyncMock,
                     return_value=mock_pool,
                 ) as get_pool,
-                patch("apps.ingestion.api.state.CombinedProcessor", mock_processor_class),
-                patch("apps.ingestion.api.state.CombinedConfig", mock_config_class),
-                patch("apps.ingestion.api.state.get_supabase_client", return_value=MagicMock()),
-                patch("apps.ingestion.api.state.get_supabase_url", return_value="https://test.supabase.co"),
+                patch("local_pulse.ingestion.api.state.CombinedProcessor", mock_processor_class),
+                patch("local_pulse.ingestion.api.state.CombinedConfig", mock_config_class),
+                patch("local_pulse.ingestion.api.state.get_supabase_client", return_value=MagicMock()),
+                patch("local_pulse.ingestion.api.state.get_supabase_url", return_value="https://test.supabase.co"),
             ):
                 await state.init_app_state()
 
@@ -128,7 +128,7 @@ class TestInitAppState:
     @pytest.mark.asyncio
     async def test_init_app_state_reuses_external_pool(self) -> None:
         """Uses externally managed pools in unified runtime."""
-        from apps.ingestion.api import state
+        from local_pulse.ingestion.api import state
 
         external_pool = MagicMock()
         mock_processor_class = MagicMock()
@@ -140,13 +140,13 @@ class TestInitAppState:
         try:
             with (
                 patch(
-                    "apps.ingestion.api.state.get_database_pool",
+                    "local_pulse.ingestion.api.state.get_database_pool",
                     new_callable=AsyncMock,
                 ) as get_pool,
-                patch("apps.ingestion.api.state.CombinedProcessor", mock_processor_class),
-                patch("apps.ingestion.api.state.CombinedConfig", mock_config_class),
-                patch("apps.ingestion.api.state.get_supabase_client", return_value=MagicMock()),
-                patch("apps.ingestion.api.state.get_supabase_url", return_value="https://test.supabase.co"),
+                patch("local_pulse.ingestion.api.state.CombinedProcessor", mock_processor_class),
+                patch("local_pulse.ingestion.api.state.CombinedConfig", mock_config_class),
+                patch("local_pulse.ingestion.api.state.get_supabase_client", return_value=MagicMock()),
+                patch("local_pulse.ingestion.api.state.get_supabase_url", return_value="https://test.supabase.co"),
             ):
                 await state.init_app_state(external_pool)
 
@@ -163,7 +163,7 @@ class TestInitAppState:
 
     @pytest.mark.asyncio
     async def test_init_app_state_raises_when_supabase_init_fails(self) -> None:
-        from apps.ingestion.api import state
+        from local_pulse.ingestion.api import state
 
         mock_pool = MagicMock()
         original_pool = state._db_pool
@@ -172,18 +172,18 @@ class TestInitAppState:
         try:
             with (
                 patch(
-                    "apps.ingestion.api.state.get_database_pool",
+                    "local_pulse.ingestion.api.state.get_database_pool",
                     new_callable=AsyncMock,
                     return_value=mock_pool,
                 ),
-                patch("apps.ingestion.api.state.CombinedProcessor", MagicMock()),
-                patch("apps.ingestion.api.state.CombinedConfig", MagicMock()),
+                patch("local_pulse.ingestion.api.state.CombinedProcessor", MagicMock()),
+                patch("local_pulse.ingestion.api.state.CombinedConfig", MagicMock()),
                 patch(
-                    "apps.ingestion.api.state.get_supabase_url",
+                    "local_pulse.ingestion.api.state.get_supabase_url",
                     return_value="https://test.supabase.co",
                 ),
                 patch(
-                    "apps.ingestion.api.state.get_supabase_client",
+                    "local_pulse.ingestion.api.state.get_supabase_client",
                     side_effect=RuntimeError("bad supabase config"),
                 ),
             ):
@@ -201,7 +201,7 @@ class TestShutdownAppState:
     @pytest.mark.asyncio
     async def test_shutdown_app_state_closes_pool(self) -> None:
         """Properly closes database pool."""
-        from apps.ingestion.api import state
+        from local_pulse.ingestion.api import state
 
         original_pool = state._db_pool
         original_processor = state._combined_processor
@@ -211,7 +211,7 @@ class TestShutdownAppState:
             state._combined_processor = MagicMock()
             state._owns_db_pool = True
             with patch(
-                "apps.ingestion.api.state.close_database_pool",
+                "local_pulse.ingestion.api.state.close_database_pool",
                 new_callable=AsyncMock,
             ) as close_pool:
                 await state.shutdown_app_state()
@@ -228,7 +228,7 @@ class TestShutdownAppState:
     @pytest.mark.asyncio
     async def test_shutdown_app_state_does_not_close_external_pool(self) -> None:
         """Leaves externally managed pool lifecycle to its owner."""
-        from apps.ingestion.api import state
+        from local_pulse.ingestion.api import state
 
         original_pool = state._db_pool
         original_processor = state._combined_processor
@@ -238,7 +238,7 @@ class TestShutdownAppState:
             state._combined_processor = MagicMock()
             state._owns_db_pool = False
             with patch(
-                "apps.ingestion.api.state.close_database_pool",
+                "local_pulse.ingestion.api.state.close_database_pool",
                 new_callable=AsyncMock,
             ) as close_pool:
                 await state.shutdown_app_state()
@@ -255,7 +255,7 @@ class TestShutdownAppState:
     @pytest.mark.asyncio
     async def test_shutdown_app_state_handles_none_pool(self) -> None:
         """Handles None pool gracefully without error."""
-        from apps.ingestion.api import state
+        from local_pulse.ingestion.api import state
 
         original_pool = state._db_pool
         original_processor = state._combined_processor
@@ -280,7 +280,7 @@ class TestStateErrorMessages:
 
     def test_error_messages_defined(self) -> None:
         """Error messages are properly defined."""
-        from apps.ingestion.api.state import StateErrorMessages
+        from local_pulse.ingestion.api.state import StateErrorMessages
 
         assert StateErrorMessages.DB_NOT_CONNECTED == "Database not connected"
         assert (

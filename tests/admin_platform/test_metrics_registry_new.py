@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from apps.admin_platform.analytics_platform.services.metrics_registry import run_metric
+from local_pulse.admin_platform.analytics_platform.services.metrics_registry import run_metric
 
 
 class _AnalyticsStub:

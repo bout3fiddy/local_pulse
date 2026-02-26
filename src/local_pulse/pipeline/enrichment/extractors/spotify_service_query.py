@@ -9,15 +9,15 @@ from typing import Any, TypeVar
 
 import sentry_sdk
 
-from apps.pipeline.enrichment.extractors.provider_query_executor import ProviderQueryExecutor
-from apps.pipeline.enrichment.extractors.spotify_errors import (
+from local_pulse.pipeline.enrichment.extractors.provider_query_executor import ProviderQueryExecutor
+from local_pulse.pipeline.enrichment.extractors.spotify_errors import (
     SpotifyAPIError,
     SpotifyRequestError,
     SpotifyResponseError,
 )
-from apps.pipeline.enrichment.extractors.spotify_result_parser import SpotifyResultParser
-from apps.pipeline.enrichment.extractors.spotify_service_client import SpotifyClient
-from apps.pipeline.enrichment.extractors.spotify_service_models import (
+from local_pulse.pipeline.enrichment.extractors.spotify_result_parser import SpotifyResultParser
+from local_pulse.pipeline.enrichment.extractors.spotify_service_client import SpotifyClient
+from local_pulse.pipeline.enrichment.extractors.spotify_service_models import (
     SpotifyAlbumsResponsePayload,
     SpotifyArtistPayload,
     SpotifyArtistsResponsePayload,
@@ -25,7 +25,7 @@ from apps.pipeline.enrichment.extractors.spotify_service_models import (
     SpotifyTracksResponsePayload,
     TModel,
 )
-from apps.shared.constants import (
+from local_pulse.shared.constants import (
     HTTP_NOT_FOUND,
     SPOTIFY_DEFAULT_MARKET,
     SPOTIFY_MAX_BATCH_IDS,
@@ -42,7 +42,9 @@ TResult = TypeVar("TResult")
 def _resolve_sentry_sdk() -> Any:
     """Prefer compatibility module's sentry object when available."""
     try:
-        from apps.pipeline.enrichment.extractors import spotify_services as compatibility_module
+        from local_pulse.pipeline.enrichment.extractors import (
+            spotify_services as compatibility_module,
+        )
 
         compatibility_sentry = getattr(compatibility_module, "sentry_sdk", None)
         if compatibility_sentry is not None:

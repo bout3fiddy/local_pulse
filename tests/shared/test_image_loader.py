@@ -8,10 +8,10 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from apps.shared import image_loader as image_loader_module
-from apps.shared.image_errors import ImageLoadError
-from apps.shared.image_loader import ImageLoader
-from apps.shared.url_validator import URLValidationError
+from local_pulse.shared import image_loader as image_loader_module
+from local_pulse.shared.image_errors import ImageLoadError
+from local_pulse.shared.image_loader import ImageLoader
+from local_pulse.shared.url_validator import URLValidationError
 
 
 class DummyResponse:

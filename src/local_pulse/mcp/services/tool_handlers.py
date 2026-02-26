@@ -18,15 +18,13 @@ from uuid import UUID, uuid4
 import asyncpg
 from fastapi import UploadFile
 
-from apps.frontend.database import db as frontend_db
-from apps.frontend.services.seo_url_service import to_absolute_url
-from apps.mcp.protocol.errors import MCPError, forbidden, invalid_params
-from apps.mcp.security.tokens import MCPPrincipal
-from apps.mcp.services.draft_payload_helpers import build_draft_update_payload
-from apps.mcp.services.url_builder import build_draft_editor_url
-from apps.mcp.settings import get_mcp_settings
-from apps.mcp.tools.registry import ToolContext
-from apps.mcp.tools.schemas import (
+from local_pulse.mcp.protocol.errors import MCPError, forbidden, invalid_params
+from local_pulse.mcp.security.tokens import MCPPrincipal
+from local_pulse.mcp.services.draft_payload_helpers import build_draft_update_payload
+from local_pulse.mcp.services.url_builder import build_draft_editor_url
+from local_pulse.mcp.settings import get_mcp_settings
+from local_pulse.mcp.tools.registry import ToolContext
+from local_pulse.mcp.tools.schemas import (
     RESEARCH_PAYLOAD_SCHEMA_VERSION,
     CapabilitiesGetArgs,
     DraftAttachMediaArgs,
@@ -47,7 +45,9 @@ from apps.mcp.tools.schemas import (
     ResearchPayloadArgs,
     VisionMediaProvenanceArgs,
 )
-from apps.shared.constants import (
+from local_pulse.public_runtime.database import db as frontend_db
+from local_pulse.public_runtime.services.seo_url_service import to_absolute_url
+from local_pulse.shared.constants import (
     DRAFT_STATUS_READY,
     DRAFTS_PAGE_LIMIT,
     MAX_VENUE_NAME_LENGTH,
@@ -55,15 +55,15 @@ from apps.shared.constants import (
     POSTER_STATUS_ENRICHED,
     POSTER_STATUS_REJECTED,
 )
-from apps.shared.http_client import async_http_client
-from apps.shared.path_utils import normalize_storage_key
-from apps.shared.settings import settings
-from apps.shared.supabase_client import (
+from local_pulse.shared.http_client import async_http_client
+from local_pulse.shared.path_utils import normalize_storage_key
+from local_pulse.shared.settings import settings
+from local_pulse.shared.supabase_client import (
     create_signed_storage_url,
     create_signed_upload_storage_url,
     get_storage_object_info,
 )
-from apps.shared.url_validator import URLValidationError, validate_url_safe
+from local_pulse.shared.url_validator import URLValidationError, validate_url_safe
 
 logger = logging.getLogger(__name__)
 
@@ -526,7 +526,7 @@ def _build_apply_fix_suggestions(
 
 @lru_cache(maxsize=1)
 def _cached_ingest_directives_payload() -> dict[str, Any]:
-    from apps.mcp.prompts.system import build_system_prompt
+    from local_pulse.mcp.prompts.system import build_system_prompt
 
     system_prompt = build_system_prompt()
     prompt_bundle = {
@@ -1566,7 +1566,7 @@ async def ingest_validate_vision_result_handler(
     context: ToolContext,
 ) -> dict[str, Any]:
     """Delegate to canonical ingest module implementation."""
-    from apps.mcp.services.tool_handlers_ingest import (
+    from local_pulse.mcp.services.tool_handlers_ingest import (
         ingest_validate_vision_result_handler as _ingest_validate_vision_result_handler,
     )
 
@@ -1578,7 +1578,7 @@ async def ingest_validate_apply_request_handler(
     context: ToolContext,
 ) -> dict[str, Any]:
     """Delegate to canonical ingest module implementation."""
-    from apps.mcp.services.tool_handlers_ingest import (
+    from local_pulse.mcp.services.tool_handlers_ingest import (
         ingest_validate_apply_request_handler as _ingest_validate_apply_request_handler,
     )
 
@@ -2301,9 +2301,9 @@ async def _invoke_ingestion_upload(
     draft_id: str,
     user_email: str,
 ) -> dict[str, Any]:
-    from apps.ingestion.api.config import CombinedConfig
-    from apps.ingestion.api.routes import upload_poster
-    from apps.ingestion.core.combined_processor import CombinedProcessor
+    from local_pulse.ingestion.api.config import CombinedConfig
+    from local_pulse.ingestion.api.routes import upload_poster
+    from local_pulse.ingestion.core.combined_processor import CombinedProcessor
 
     db_pool = _require_pool()
     processor = CombinedProcessor(db_pool=db_pool, config=CombinedConfig())
@@ -2450,7 +2450,7 @@ async def ingest_apply_draft_handler(
     context: ToolContext,
 ) -> dict[str, Any]:
     """Delegate to canonical ingest module implementation."""
-    from apps.mcp.services.tool_handlers_ingest import (
+    from local_pulse.mcp.services.tool_handlers_ingest import (
         ingest_apply_draft_handler as _ingest_apply_draft_handler,
     )
 
@@ -2462,7 +2462,7 @@ async def ingest_get_run_status_handler(
     context: ToolContext,
 ) -> dict[str, Any]:
     """Delegate to canonical ingest module implementation."""
-    from apps.mcp.services.tool_handlers_ingest import (
+    from local_pulse.mcp.services.tool_handlers_ingest import (
         ingest_get_run_status_handler as _ingest_get_run_status_handler,
     )
 

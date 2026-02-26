@@ -10,13 +10,13 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from apps.admin_platform.analytics_platform.services.analytics_reader import AnalyticsReader
-from apps.admin_platform.analytics_platform.utils.dates import (
+from local_pulse.admin_platform.analytics_platform.services.analytics_reader import AnalyticsReader
+from local_pulse.admin_platform.analytics_platform.utils.dates import (
     date_days_ago,
     utc_now,
     week_start_utc,
 )
-from apps.shared.settings import settings
+from local_pulse.shared.settings import settings
 
 DASHBOARD_MIN_DAYS = settings.analytics_dashboard_min_days
 DASHBOARD_MAX_DAYS = min(

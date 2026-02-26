@@ -8,7 +8,7 @@ Usage:
     Local development:
         ./scripts/local/start_ingestion.sh
         # or
-        uv run uvicorn apps.ingestion.main:app --reload --port $PORT
+        uv run uvicorn local_pulse.ingestion.main:app --reload --port $PORT
 
     Port configuration via PORT environment variable (default: 8000).
     See .env.example for configuration options.
@@ -18,12 +18,12 @@ import sys
 
 from dotenv import load_dotenv
 
-from apps.ingestion import __version__
-from apps.ingestion.api.dependencies import init_app_state, shutdown_app_state
-from apps.ingestion.api.routes import router
-from apps.shared.fastapi_app import configure_logging, create_app
-from apps.shared.route_prefix import normalize_route_prefix
-from apps.shared.settings import settings
+from local_pulse.ingestion import __version__
+from local_pulse.ingestion.api.dependencies import init_app_state, shutdown_app_state
+from local_pulse.ingestion.api.routes import router
+from local_pulse.shared.fastapi_app import configure_logging, create_app
+from local_pulse.shared.route_prefix import normalize_route_prefix
+from local_pulse.shared.settings import settings
 
 # Load environment variables (skip during tests to avoid leaking .env settings)
 if "pytest" not in sys.modules:

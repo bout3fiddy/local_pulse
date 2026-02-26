@@ -5,8 +5,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from apps.ingestion.core.structured_dedupe_service import StructuredDedupeService
-from apps.ingestion.core.types import IngestionMetadata
+from local_pulse.ingestion.core.structured_dedupe_service import StructuredDedupeService
+from local_pulse.ingestion.core.types import IngestionMetadata
 
 
 @pytest.mark.asyncio

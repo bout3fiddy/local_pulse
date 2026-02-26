@@ -15,7 +15,7 @@ Components:
     - LocationEmbedGenerator: Generates Google Maps embed URLs for places/venues
 
 Usage:
-    from apps.pipeline.enrichment.utils.embed_url_generator import (
+    from local_pulse.pipeline.enrichment.utils.embed_url_generator import (
         SpotifyEmbedGenerator,
         LocationEmbedGenerator,
     )
@@ -39,8 +39,8 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from apps.shared.settings import settings
-from apps.shared.url_validator import extract_spotify_id_and_type_from_url
+from local_pulse.shared.settings import settings
+from local_pulse.shared.url_validator import extract_spotify_id_and_type_from_url
 
 # =============================================================================
 # Constants

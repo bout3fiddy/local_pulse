@@ -7,9 +7,9 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-import apps.admin_platform.analytics_platform.services.sync_service as sync_module
-from apps.admin_platform.analytics_platform.services.rollup_service import RollupResult
-from apps.admin_platform.analytics_platform.services.sync_service import AnalyticsSyncService
+import local_pulse.admin_platform.analytics_platform.services.sync_service as sync_module
+from local_pulse.admin_platform.analytics_platform.services.rollup_service import RollupResult
+from local_pulse.admin_platform.analytics_platform.services.sync_service import AnalyticsSyncService
 
 
 @pytest.mark.asyncio

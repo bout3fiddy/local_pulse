@@ -6,7 +6,7 @@ from typing import Any
 
 import asyncpg
 
-from apps.frontend.constants import MAX_USER_LIKES
+from local_pulse.public_runtime.constants import MAX_USER_LIKES
 
 
 class LikeRepository:

@@ -9,14 +9,18 @@ from typing import Any, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from apps.pipeline.enrichment.extractors.provider_query_executor import ProviderQueryExecutor
-from apps.pipeline.enrichment.extractors.soundcloud_errors import (
+from local_pulse.pipeline.enrichment.extractors.provider_query_executor import ProviderQueryExecutor
+from local_pulse.pipeline.enrichment.extractors.soundcloud_errors import (
     SoundCloudAPIError,
     SoundCloudResponseError,
 )
-from apps.pipeline.enrichment.extractors.soundcloud_result_parser import SoundCloudResultParser
-from apps.pipeline.enrichment.extractors.soundcloud_token_manager import SoundCloudTokenManager
-from apps.shared.constants import (
+from local_pulse.pipeline.enrichment.extractors.soundcloud_result_parser import (
+    SoundCloudResultParser,
+)
+from local_pulse.pipeline.enrichment.extractors.soundcloud_token_manager import (
+    SoundCloudTokenManager,
+)
+from local_pulse.shared.constants import (
     SOUNDCLOUD_FAVORITES_SCALE,
     SOUNDCLOUD_FOLLOWERS_SCALE,
     SOUNDCLOUD_PLAYLISTS_SCALE,
@@ -25,8 +29,8 @@ from apps.shared.constants import (
     SOUNDCLOUD_SCORE_WEIGHT_NAME,
     SOUNDCLOUD_TRACKS_SCALE,
 )
-from apps.shared.http_client import async_http_client
-from apps.shared.settings import settings
+from local_pulse.shared.http_client import async_http_client
+from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 

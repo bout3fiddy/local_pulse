@@ -6,7 +6,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from apps.shared.constants import (
+from local_pulse.shared.constants import (
     CONTENT_PREVIEW_LENGTH_100,
     CONTENT_PREVIEW_LENGTH_200,
     MIN_SUBSTANTIAL_CONTENT_LENGTH,

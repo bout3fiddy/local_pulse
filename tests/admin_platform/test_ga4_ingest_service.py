@@ -9,14 +9,14 @@ from unittest.mock import AsyncMock, MagicMock
 import httpx
 import pytest
 
-from apps.admin_platform.analytics_platform.services.ga4_ingest_service import (
+from local_pulse.admin_platform.analytics_platform.services.ga4_ingest_service import (
     Ga4IngestService,
     Ga4PayloadSchemaError,
     _build_ga_acquisition_row,
     _build_ga_geo_device_row,
     _normalize_ga_row,
 )
-from apps.shared.settings import settings
+from local_pulse.shared.settings import settings
 
 
 @pytest.mark.asyncio

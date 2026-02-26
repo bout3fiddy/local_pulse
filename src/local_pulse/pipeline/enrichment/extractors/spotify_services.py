@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import sentry_sdk
 
-from apps.pipeline.enrichment.extractors.spotify_service_client import SpotifyClient
-from apps.pipeline.enrichment.extractors.spotify_service_models import (
+from local_pulse.pipeline.enrichment.extractors.spotify_service_client import SpotifyClient
+from local_pulse.pipeline.enrichment.extractors.spotify_service_models import (
     SpotifyAlbumsResponsePayload,
     SpotifyArtistPayload,
     SpotifyArtistsPagePayload,
@@ -15,9 +15,9 @@ from apps.pipeline.enrichment.extractors.spotify_service_models import (
     SpotifyTracksResponsePayload,
     TModel,
 )
-from apps.pipeline.enrichment.extractors.spotify_service_profile import SpotifyProfileScorer
-from apps.pipeline.enrichment.extractors.spotify_service_query import SpotifyQueryService
-from apps.pipeline.enrichment.extractors.spotify_service_suggestions import (
+from local_pulse.pipeline.enrichment.extractors.spotify_service_profile import SpotifyProfileScorer
+from local_pulse.pipeline.enrichment.extractors.spotify_service_query import SpotifyQueryService
+from local_pulse.pipeline.enrichment.extractors.spotify_service_suggestions import (
     SpotifyVenueSuggestions,
 )
 

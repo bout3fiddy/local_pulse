@@ -10,7 +10,7 @@ from typing import Final
 
 from PIL import Image
 
-from apps.shared.image_errors import ImageProcessingError
+from local_pulse.shared.image_errors import ImageProcessingError
 
 logger = logging.getLogger(__name__)
 

@@ -21,13 +21,13 @@ NOTE: Web search (Exa) has been removed for cost optimization.
       Places Autocomplete is used for user-driven venue selection; Stage 2 skips Places lookups.
 """
 
-from apps.integrations.extractors.base import (
+from local_pulse.integrations.extractors.base import (
     APIRequestError,
     BaseAPIExtractor,
     ConfigurationError,
     ExtractorError,
 )
-from apps.integrations.google_places.autocomplete import GooglePlacesAutocompleteExtractor
+from local_pulse.integrations.google_places.autocomplete import GooglePlacesAutocompleteExtractor
 
 from .soundcloud_extractor import SoundCloudExtractor
 from .spotify_extractor import SpotifyExtractor

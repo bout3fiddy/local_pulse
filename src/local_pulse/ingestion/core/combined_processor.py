@@ -13,15 +13,15 @@ from typing import Any
 
 import asyncpg
 
-from apps.ingestion.core.cost_formatter import CostSummaryFormatter
-from apps.ingestion.core.duplicate_checker import DuplicateMatch
-from apps.ingestion.core.enrichment_trigger import EnrichmentTrigger
-from apps.ingestion.core.poster_repository import InsertPosterResult, PosterRepository
-from apps.ingestion.core.storage import StorageBackendProtocol, get_storage_backend
-from apps.ingestion.core.storage_writer import StorageWriter
-from apps.ingestion.core.structured_dedupe_service import StructuredDedupeService
-from apps.ingestion.core.types import IngestionMetadata, ProcessingResult
-from apps.shared.settings import settings
+from local_pulse.ingestion.core.cost_formatter import CostSummaryFormatter
+from local_pulse.ingestion.core.duplicate_checker import DuplicateMatch
+from local_pulse.ingestion.core.enrichment_trigger import EnrichmentTrigger
+from local_pulse.ingestion.core.poster_repository import InsertPosterResult, PosterRepository
+from local_pulse.ingestion.core.storage import StorageBackendProtocol, get_storage_backend
+from local_pulse.ingestion.core.storage_writer import StorageWriter
+from local_pulse.ingestion.core.structured_dedupe_service import StructuredDedupeService
+from local_pulse.ingestion.core.types import IngestionMetadata, ProcessingResult
+from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 

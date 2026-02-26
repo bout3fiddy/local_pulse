@@ -7,8 +7,8 @@ from dataclasses import dataclass
 
 import asyncpg
 
-from apps.admin_platform.analytics_platform.utils.db import parse_rowcount
-from apps.admin_platform.analytics_platform.utils.telemetry import (
+from local_pulse.admin_platform.analytics_platform.utils.db import parse_rowcount
+from local_pulse.admin_platform.analytics_platform.utils.telemetry import (
     ENGAGED_EVENTS,
     USER_ACTIVITY_EVENTS,
 )

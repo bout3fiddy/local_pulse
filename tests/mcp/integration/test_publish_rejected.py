@@ -9,9 +9,9 @@ def test_publish_attempt_via_mcp_is_rejected(
     mcp_client: TestClient,
     monkeypatch,
 ) -> None:
-    from apps.frontend.database import db as frontend_db
-    from apps.mcp.security.tokens import MCPPrincipal
-    from apps.mcp.services import tool_executor
+    from local_pulse.public_runtime.database import db as frontend_db
+    from local_pulse.mcp.security.tokens import MCPPrincipal
+    from local_pulse.mcp.services import tool_executor
 
     async def fake_authenticate(**_: object) -> MCPPrincipal:
         return MCPPrincipal(

@@ -9,7 +9,7 @@ in compiled_pulse_script and other user-generated content.
 
 import pytest
 
-from apps.shared.html_sanitizer import (
+from local_pulse.shared.html_sanitizer import (
     is_content_suspicious,
     sanitize_pulse_script,
 )

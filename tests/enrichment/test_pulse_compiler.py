@@ -23,13 +23,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from apps.pipeline.enrichment.compiler.pulse_compiler import (
+from local_pulse.pipeline.enrichment.compiler.pulse_compiler import (
     CompilationResult,
     OutputCleaner,
     PromptLoader,
     PulseScriptCompiler,
 )
-from apps.pipeline.enrichment.repositories.compiler_repository import CompilationState, CompilerRepository
+from local_pulse.pipeline.enrichment.repositories.compiler_repository import CompilationState, CompilerRepository
 
 # --- Fixtures ---
 
@@ -433,7 +433,7 @@ class TestPulseScriptCompilerCompile:
         ]
 
         with patch(
-            "apps.pipeline.enrichment.compiler.pulse_compiler.extract_search_blob",
+            "local_pulse.pipeline.enrichment.compiler.pulse_compiler.extract_search_blob",
             return_value={"title": "Test Event", "venue_city": "Amsterdam"},
         ):
             result = await compiler.compile("test-poster-123")
@@ -593,7 +593,7 @@ class TestPulseScriptCompilerHeadlinerDedupe:
             calls.append((name, value))
 
         monkeypatch.setattr(
-            "apps.pipeline.enrichment.compiler.pulse_compiler.increment_metric",
+            "local_pulse.pipeline.enrichment.compiler.pulse_compiler.increment_metric",
             _fake_increment,
         )
 
@@ -637,7 +637,7 @@ class TestPulseScriptCompilerEntityNormalization:
             raise ValueError("boom")
 
         monkeypatch.setattr(
-            "apps.pipeline.enrichment.compiler.pulse_compiler.unescape",
+            "local_pulse.pipeline.enrichment.compiler.pulse_compiler.unescape",
             _raise_unescape_failure,
         )
 

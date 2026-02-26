@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from apps.pipeline.enrichment.context.sections import ContextDocumentInputs, build_entity_section
+from local_pulse.pipeline.enrichment.context.sections import (
+    ContextDocumentInputs,
+    build_entity_section,
+)
 
 ENTITIES_SECTION_HEADER = "ENTITIES"
 ADDITIONAL_CONTEXT_HEADER = "ADDITIONAL CONTEXT (from event page)"

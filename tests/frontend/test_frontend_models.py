@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from apps.frontend.models import Entity, Event, EventSummary, FrontendBaseModel
+from local_pulse.public_runtime.models import Entity, Event, EventSummary, FrontendBaseModel
 
 
 def test_frontend_models_inherit_shared_base_model() -> None:

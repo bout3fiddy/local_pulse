@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from apps.shared.constants import MAX_URL_LENGTH
-from apps.shared.url_validator import URLValidationError, validate_url_safe
+from local_pulse.shared.constants import MAX_URL_LENGTH
+from local_pulse.shared.url_validator import URLValidationError, validate_url_safe
 
 
 class BoundaryValidationError(ValueError):

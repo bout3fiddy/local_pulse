@@ -23,8 +23,8 @@ from typing import Any
 from dateutil import parser as dateutil_parser
 from dateutil.parser import ParserError
 
-from apps.shared.constants import MONTHFIRST_REGIONS, UNKNOWN_REGION
-from apps.shared.settings import settings
+from local_pulse.shared.constants import MONTHFIRST_REGIONS, UNKNOWN_REGION
+from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 

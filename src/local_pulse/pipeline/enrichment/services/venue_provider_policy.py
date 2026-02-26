@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from apps.pipeline.enrichment.protocols import PlacesExtractorProtocol
+from local_pulse.pipeline.enrichment.protocols import PlacesExtractorProtocol
 
 
 @dataclass(frozen=True)

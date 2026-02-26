@@ -9,8 +9,8 @@ from typing import Any
 import httpx
 from bs4 import BeautifulSoup
 
-from apps.shared.url_validator import URLValidationError
-from apps.shared.url_validator import async_safe_fetch as shared_async_safe_fetch
+from local_pulse.shared.url_validator import URLValidationError
+from local_pulse.shared.url_validator import async_safe_fetch as shared_async_safe_fetch
 
 MIN_ENTITY_NAME_LENGTH = 3
 
@@ -52,7 +52,9 @@ def resolve_safe_fetch() -> SafeFetchCallable:
     `non_music_providers.async_safe_fetch`.
     """
     try:
-        from apps.pipeline.enrichment.services import non_music_providers as compatibility_module
+        from local_pulse.pipeline.enrichment.services import (
+            non_music_providers as compatibility_module,
+        )
     except ImportError:
         return shared_async_safe_fetch
 

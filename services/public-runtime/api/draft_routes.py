@@ -10,51 +10,51 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
 
-from apps.frontend.api.error_responses import raise_internal_error
-from apps.frontend.database import db
-from apps.frontend.services.draft_service import (
+from local_pulse.public_runtime.api.error_responses import raise_internal_error
+from local_pulse.public_runtime.database import db
+from local_pulse.public_runtime.services.draft_service import (
     DraftService,
 )
-from apps.frontend.services.draft_service import (
+from local_pulse.public_runtime.services.draft_service import (
     build_draft_update_fields as _service_build_draft_update_fields,
 )
-from apps.frontend.services.draft_service import (
+from local_pulse.public_runtime.services.draft_service import (
     build_update_params as _service_build_update_params,
 )
-from apps.frontend.services.draft_service import (
+from local_pulse.public_runtime.services.draft_service import (
     normalize_draft_urls as _service_normalize_draft_urls,
 )
-from apps.frontend.services.draft_service import (
+from local_pulse.public_runtime.services.draft_service import (
     normalize_metadata as _service_normalize_metadata,
 )
-from apps.frontend.services.draft_service import (
+from local_pulse.public_runtime.services.draft_service import (
     normalize_urls_output as _service_normalize_urls_output,
 )
-from apps.frontend.services.draft_service import (
+from local_pulse.public_runtime.services.draft_service import (
     parse_json_field as _service_parse_json_field,
 )
-from apps.frontend.services.draft_service import (
+from local_pulse.public_runtime.services.draft_service import (
     serialize_draft_row as _service_serialize_draft_row,
 )
-from apps.frontend.services.draft_service import (
+from local_pulse.public_runtime.services.draft_service import (
     validate_draft_image_path as _service_validate_draft_image_path,
 )
-from apps.shared.auth import get_current_user
-from apps.shared.constants import (
+from local_pulse.shared.auth import get_current_user
+from local_pulse.shared.constants import (
     DRAFT_SIGNED_URL_TTL_SECONDS,
     DRAFTS_PAGE_LIMIT,
     MAX_EXTRA_CONTEXT_LENGTH,
     MAX_LOCATION_HINT_LENGTH,
     MAX_URL_LENGTH,
 )
-from apps.shared.image_validator import ImageValidationError, validate_image_upload
-from apps.shared.settings import settings
-from apps.shared.supabase_client import (
+from local_pulse.shared.image_validator import ImageValidationError, validate_image_upload
+from local_pulse.shared.settings import settings
+from local_pulse.shared.supabase_client import (
     create_signed_storage_url,
     delete_storage_object,
     upload_storage_object,
 )
-from apps.shared.video_validator import VideoValidationError, validate_video_upload
+from local_pulse.shared.video_validator import VideoValidationError, validate_video_upload
 
 logger = logging.getLogger(__name__)
 router = APIRouter()

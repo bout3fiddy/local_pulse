@@ -8,7 +8,7 @@ import logging
 
 from fastapi import Header, HTTPException
 
-from apps.shared.auth import get_current_user, normalize_email_claim, require_email_claim
+from local_pulse.shared.auth import get_current_user, normalize_email_claim, require_email_claim
 
 logger = logging.getLogger(__name__)
 

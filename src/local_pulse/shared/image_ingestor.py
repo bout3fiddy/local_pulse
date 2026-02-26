@@ -11,8 +11,8 @@ from typing import Any, TypeVar
 from dotenv import load_dotenv
 from PIL import Image
 
-from apps.integrations.openrouter.client import OpenRouterClient
-from apps.shared.cli.rich_utils import (
+from local_pulse.integrations.openrouter.client import OpenRouterClient
+from local_pulse.shared.cli.rich_utils import (
     format_file_size,
     print_error,
     print_extraction_summary,
@@ -21,15 +21,15 @@ from apps.shared.cli.rich_utils import (
     print_warning,
     progress_context,
 )
-from apps.shared.image_errors import ImageIngestionError
-from apps.shared.image_extractor import ImageExtractor
-from apps.shared.image_loader import ImageLoader
-from apps.shared.image_transformer import (
+from local_pulse.shared.image_errors import ImageIngestionError
+from local_pulse.shared.image_extractor import ImageExtractor
+from local_pulse.shared.image_loader import ImageLoader
+from local_pulse.shared.image_transformer import (
     DEFAULT_MAX_IMAGE_SIZE_BYTES,
     DEFAULT_RESIZE_MAX_DIMENSION,
     ImageTransformer,
 )
-from apps.shared.settings import settings
+from local_pulse.shared.settings import settings
 
 # Load environment variables
 load_dotenv()

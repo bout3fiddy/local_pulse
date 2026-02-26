@@ -19,11 +19,11 @@ Design Principles:
     - DIP: Processors depend on repository abstractions
 
 Usage:
-    from apps.pipeline.enrichment.core import BaseEnrichmentProcessor, EnrichmentResult
-    from apps.integrations.openrouter.client import OpenRouterClient
+    from local_pulse.pipeline.enrichment.core import BaseEnrichmentProcessor, EnrichmentResult
+    from local_pulse.integrations.openrouter.client import OpenRouterClient
 """
 
-from apps.integrations.openrouter.client import OpenRouterClient
+from local_pulse.integrations.openrouter.client import OpenRouterClient
 
 from .base_processor import (
     BaseEnrichmentProcessor,

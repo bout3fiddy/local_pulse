@@ -24,7 +24,7 @@ Dependencies:
 
 import logging
 
-from apps.pipeline.enrichment.enrichment.response_parser import (
+from local_pulse.pipeline.enrichment.enrichment.response_parser import (
     ResponseParseError,
     ResponseParser,
 )

@@ -14,7 +14,7 @@ from unittest.mock import Mock, patch
 import pytest
 from fastapi import HTTPException
 
-from apps.shared.error_messages import AuthErrorMessages
+from local_pulse.shared.error_messages import AuthErrorMessages
 
 # =============================================================================
 # authenticate_token Tests (Item 7)
@@ -32,8 +32,8 @@ async def test_authenticate_token_valid() -> None:
     mock_client = Mock()
     mock_client.auth.get_user.return_value = mock_response
 
-    with patch("apps.shared.supabase_client.get_supabase_client", return_value=mock_client):
-        from apps.ingestion.api.auth import authenticate_token
+    with patch("local_pulse.shared.supabase_client.get_supabase_client", return_value=mock_client):
+        from local_pulse.ingestion.api.auth import authenticate_token
 
         # Supabase access tokens are JWTs (3 dot-separated segments). Our auth layer
         # fast-fails malformed tokens before calling Supabase.
@@ -46,7 +46,7 @@ async def test_authenticate_token_valid() -> None:
 @pytest.mark.asyncio
 async def test_authenticate_token_missing_header() -> None:
     """Missing Authorization header raises 401."""
-    from apps.ingestion.api.auth import authenticate_token
+    from local_pulse.ingestion.api.auth import authenticate_token
 
     with pytest.raises(HTTPException) as exc_info:
         await authenticate_token(None)
@@ -58,7 +58,7 @@ async def test_authenticate_token_missing_header() -> None:
 @pytest.mark.asyncio
 async def test_authenticate_token_empty_header() -> None:
     """Empty Authorization header raises 401."""
-    from apps.ingestion.api.auth import authenticate_token
+    from local_pulse.ingestion.api.auth import authenticate_token
 
     with pytest.raises(HTTPException) as exc_info:
         await authenticate_token("")
@@ -70,7 +70,7 @@ async def test_authenticate_token_empty_header() -> None:
 @pytest.mark.asyncio
 async def test_authenticate_token_invalid_format_no_bearer() -> None:
     """Authorization header without 'Bearer' prefix raises 401."""
-    from apps.ingestion.api.auth import authenticate_token
+    from local_pulse.ingestion.api.auth import authenticate_token
 
     with pytest.raises(HTTPException) as exc_info:
         await authenticate_token("Basic some-token")
@@ -82,7 +82,7 @@ async def test_authenticate_token_invalid_format_no_bearer() -> None:
 @pytest.mark.asyncio
 async def test_authenticate_token_invalid_format_missing_token() -> None:
     """Authorization header with only 'Bearer' (no token) raises 401."""
-    from apps.ingestion.api.auth import authenticate_token
+    from local_pulse.ingestion.api.auth import authenticate_token
 
     with pytest.raises(HTTPException) as exc_info:
         await authenticate_token("Bearer")
@@ -94,7 +94,7 @@ async def test_authenticate_token_invalid_format_missing_token() -> None:
 @pytest.mark.asyncio
 async def test_authenticate_token_invalid_format_extra_parts() -> None:
     """Authorization header with extra parts raises 401."""
-    from apps.ingestion.api.auth import authenticate_token
+    from local_pulse.ingestion.api.auth import authenticate_token
 
     with pytest.raises(HTTPException) as exc_info:
         await authenticate_token("Bearer token extra-part")
@@ -106,8 +106,8 @@ async def test_authenticate_token_invalid_format_extra_parts() -> None:
 @pytest.mark.asyncio
 async def test_authenticate_token_malformed_non_jwt_token() -> None:
     """Non-JWT bearer tokens (not 3 segments) are rejected without calling Supabase."""
-    with patch("apps.shared.supabase_client.get_supabase_client") as get_supabase_client:
-        from apps.ingestion.api.auth import authenticate_token
+    with patch("local_pulse.shared.supabase_client.get_supabase_client") as get_supabase_client:
+        from local_pulse.ingestion.api.auth import authenticate_token
 
         with pytest.raises(HTTPException) as exc_info:
             await authenticate_token("Bearer not-a-jwt")
@@ -126,8 +126,8 @@ async def test_authenticate_token_expired() -> None:
     mock_client = Mock()
     mock_client.auth.get_user.return_value = mock_response
 
-    with patch("apps.shared.supabase_client.get_supabase_client", return_value=mock_client):
-        from apps.ingestion.api.auth import authenticate_token
+    with patch("local_pulse.shared.supabase_client.get_supabase_client", return_value=mock_client):
+        from local_pulse.ingestion.api.auth import authenticate_token
 
         with pytest.raises(HTTPException) as exc_info:
             await authenticate_token("Bearer expired.payload.sig")
@@ -147,8 +147,8 @@ async def test_authenticate_token_no_email() -> None:
     mock_client = Mock()
     mock_client.auth.get_user.return_value = mock_response
 
-    with patch("apps.shared.supabase_client.get_supabase_client", return_value=mock_client):
-        from apps.ingestion.api.auth import authenticate_token
+    with patch("local_pulse.shared.supabase_client.get_supabase_client", return_value=mock_client):
+        from local_pulse.ingestion.api.auth import authenticate_token
 
         with pytest.raises(HTTPException) as exc_info:
             await authenticate_token("Bearer noemail.payload.sig")
@@ -168,8 +168,8 @@ async def test_authenticate_token_empty_email() -> None:
     mock_client = Mock()
     mock_client.auth.get_user.return_value = mock_response
 
-    with patch("apps.shared.supabase_client.get_supabase_client", return_value=mock_client):
-        from apps.ingestion.api.auth import authenticate_token
+    with patch("local_pulse.shared.supabase_client.get_supabase_client", return_value=mock_client):
+        from local_pulse.ingestion.api.auth import authenticate_token
 
         with pytest.raises(HTTPException) as exc_info:
             await authenticate_token("Bearer emptyemail.payload.sig")
@@ -184,8 +184,8 @@ async def test_authenticate_token_supabase_error() -> None:
     mock_client = Mock()
     mock_client.auth.get_user.side_effect = Exception("Supabase connection failed")
 
-    with patch("apps.shared.supabase_client.get_supabase_client", return_value=mock_client):
-        from apps.ingestion.api.auth import authenticate_token
+    with patch("local_pulse.shared.supabase_client.get_supabase_client", return_value=mock_client):
+        from local_pulse.ingestion.api.auth import authenticate_token
 
         with pytest.raises(HTTPException) as exc_info:
             await authenticate_token("Bearer valid.payload.sig")
@@ -205,8 +205,8 @@ async def test_authenticate_token_bearer_case_insensitive() -> None:
     mock_client = Mock()
     mock_client.auth.get_user.return_value = mock_response
 
-    with patch("apps.shared.supabase_client.get_supabase_client", return_value=mock_client):
-        from apps.ingestion.api.auth import authenticate_token
+    with patch("local_pulse.shared.supabase_client.get_supabase_client", return_value=mock_client):
+        from local_pulse.ingestion.api.auth import authenticate_token
 
         # Test with lowercase 'bearer'
         result = await authenticate_token("bearer valid.payload.sig")
@@ -220,13 +220,13 @@ async def test_authenticate_token_bearer_case_insensitive() -> None:
 
 def test_authorize_upload_allows_any_email() -> None:
     """Any authenticated email passes authorization (no exception)."""
-    from apps.ingestion.api.auth import authorize_upload
+    from local_pulse.ingestion.api.auth import authorize_upload
 
     authorize_upload("allowed@example.com")
 
 
 # =============================================================================
-# Shared auth helpers (apps.shared.auth)
+# Shared auth helpers (local_pulse.shared.auth)
 # =============================================================================
 
 
@@ -238,8 +238,8 @@ async def test_get_current_user_rejects_invalid_token() -> None:
     mock_client = Mock()
     mock_client.auth.get_user.return_value = mock_response
 
-    with patch("apps.shared.supabase_client.get_supabase_client", return_value=mock_client):
-        from apps.shared.auth import get_current_user
+    with patch("local_pulse.shared.supabase_client.get_supabase_client", return_value=mock_client):
+        from local_pulse.shared.auth import get_current_user
 
         with pytest.raises(HTTPException) as exc_info:
             await get_current_user("Bearer invalid-token")
@@ -250,7 +250,7 @@ async def test_get_current_user_rejects_invalid_token() -> None:
 
 @pytest.mark.asyncio
 async def test_get_optional_user_returns_none_on_missing_token() -> None:
-    from apps.shared.auth import get_optional_user
+    from local_pulse.shared.auth import get_optional_user
 
     result = await get_optional_user(None)
 

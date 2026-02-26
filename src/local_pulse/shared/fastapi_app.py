@@ -7,7 +7,7 @@ Provides standardized configuration for all FastAPI services:
 - Optional CORS middleware
 
 Usage:
-    from apps.shared.fastapi_app import configure_logging, create_app
+    from local_pulse.shared.fastapi_app import configure_logging, create_app
 
     configure_logging()
     app = create_app(
@@ -27,7 +27,7 @@ from typing import Any, TypeVar
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from apps.shared.sentry_config import init_sentry
+from local_pulse.shared.sentry_config import init_sentry
 
 # Standard log format used across all services
 LOG_FORMAT = "%(asctime)s - %(name)s - %(levelname)s - %(message)s"

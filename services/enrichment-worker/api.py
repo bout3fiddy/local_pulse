@@ -40,11 +40,11 @@ from uuid import UUID
 from fastapi import Depends, Header, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from apps.pipeline.enrichment.config import load_config
-from apps.pipeline.enrichment.local_runner import LocalEnrichmentRunner
-from apps.pipeline.enrichment.utils.metrics import get_metrics_snapshot
-from apps.shared.fastapi_app import configure_logging, create_app
-from apps.shared.settings import settings
+from local_pulse.pipeline.enrichment.config import load_config
+from local_pulse.pipeline.enrichment.local_runner import LocalEnrichmentRunner
+from local_pulse.pipeline.enrichment.utils.metrics import get_metrics_snapshot
+from local_pulse.shared.fastapi_app import configure_logging, create_app
+from local_pulse.shared.settings import settings
 
 from .pubsub_auth import (
     is_local_development_mode,

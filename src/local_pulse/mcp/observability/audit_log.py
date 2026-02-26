@@ -6,7 +6,7 @@ import json
 import logging
 from typing import Any
 
-from apps.mcp.security.tokens import MCPPrincipal
+from local_pulse.mcp.security.tokens import MCPPrincipal
 
 logger = logging.getLogger(__name__)
 

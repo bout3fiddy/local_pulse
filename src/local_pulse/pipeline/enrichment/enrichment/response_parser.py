@@ -15,13 +15,13 @@ import logging
 import re
 from typing import Any, TypeAlias, cast
 
-from apps.pipeline.enrichment.utils.json_utils import safe_json_loads
-from apps.pipeline.enrichment.utils.llm_schema import (
+from local_pulse.pipeline.enrichment.utils.json_utils import safe_json_loads
+from local_pulse.pipeline.enrichment.utils.llm_schema import (
     log_vision_anomalies,
     normalize_vision_response,
 )
-from apps.pipeline.enrichment.utils.metrics import increment_metric
-from apps.shared.constants import CODE_BLOCK_MIN_LINES
+from local_pulse.pipeline.enrichment.utils.metrics import increment_metric
+from local_pulse.shared.constants import CODE_BLOCK_MIN_LINES
 
 logger = logging.getLogger(__name__)
 

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from apps.shared import url_validator
-from apps.shared.boundary_validators import (
+from local_pulse.shared import url_validator
+from local_pulse.shared.boundary_validators import (
     BoundaryValidationError,
     parse_iso_datetime,
     validate_http_url,

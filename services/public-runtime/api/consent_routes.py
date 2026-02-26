@@ -13,13 +13,13 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from apps.frontend.api.error_responses import raise_internal_error
-from apps.frontend.api.event_routes import extract_ip_region
-from apps.frontend.api.route_constants import CONSENT_VERSION
-from apps.frontend.config import get_settings
-from apps.frontend.database import db
-from apps.frontend.utils.perf_logging import log_timing, log_timing_always, start_timer
-from apps.shared.auth import get_optional_user
+from local_pulse.public_runtime.api.error_responses import raise_internal_error
+from local_pulse.public_runtime.api.event_routes import extract_ip_region
+from local_pulse.public_runtime.api.route_constants import CONSENT_VERSION
+from local_pulse.public_runtime.config import get_settings
+from local_pulse.public_runtime.database import db
+from local_pulse.public_runtime.utils.perf_logging import log_timing, log_timing_always, start_timer
+from local_pulse.shared.auth import get_optional_user
 
 logger = logging.getLogger(__name__)
 router = APIRouter()

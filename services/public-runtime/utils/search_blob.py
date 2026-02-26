@@ -8,8 +8,8 @@ from functools import lru_cache
 from typing import Any, TypedDict
 from zoneinfo import ZoneInfo
 
-from apps.shared.boundary_validators import BoundaryValidationError, parse_iso_datetime
-from apps.shared.settings import settings
+from local_pulse.shared.boundary_validators import BoundaryValidationError, parse_iso_datetime
+from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 

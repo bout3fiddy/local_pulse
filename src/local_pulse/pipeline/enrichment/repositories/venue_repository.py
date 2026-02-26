@@ -10,7 +10,7 @@ from typing import Any
 
 import asyncpg
 
-from apps.pipeline.enrichment.repositories.base_repository import BaseRepository
+from local_pulse.pipeline.enrichment.repositories.base_repository import BaseRepository
 
 
 class VenueRepository:

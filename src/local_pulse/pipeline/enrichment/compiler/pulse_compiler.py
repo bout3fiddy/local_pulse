@@ -26,15 +26,15 @@ from pathlib import Path
 
 import asyncpg
 
-from apps.integrations.openrouter.client import OpenRouterClient
-from apps.pipeline.compiler.search_blob_extractor import extract_search_blob
-from apps.pipeline.enrichment.compiler.spotify_dedupe import (
+from local_pulse.integrations.openrouter.client import OpenRouterClient
+from local_pulse.pipeline.compiler.search_blob_extractor import extract_search_blob
+from local_pulse.pipeline.enrichment.compiler.spotify_dedupe import (
     SpotifyEmbedManager,
 )
-from apps.pipeline.enrichment.config import COMPILER_TEMPERATURE, WorkerConfig
-from apps.pipeline.enrichment.repositories.compiler_repository import CompilerRepository
-from apps.pipeline.enrichment.utils.metrics import increment_metric
-from apps.shared.entity_types import PosterResultBase
+from local_pulse.pipeline.enrichment.config import COMPILER_TEMPERATURE, WorkerConfig
+from local_pulse.pipeline.enrichment.repositories.compiler_repository import CompilerRepository
+from local_pulse.pipeline.enrichment.utils.metrics import increment_metric
+from local_pulse.shared.entity_types import PosterResultBase
 
 logger = logging.getLogger(__name__)
 

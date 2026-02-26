@@ -12,9 +12,12 @@ from typing import Any
 
 import asyncpg
 
-from apps.pipeline.enrichment.core.base_processor import CostMetricsFlushRequest
-from apps.pipeline.enrichment.repositories.base_repository import BaseRepository, StatusUpdater
-from apps.shared.constants import DRAFT_STATUS_FAILED
+from local_pulse.pipeline.enrichment.core.base_processor import CostMetricsFlushRequest
+from local_pulse.pipeline.enrichment.repositories.base_repository import (
+    BaseRepository,
+    StatusUpdater,
+)
+from local_pulse.shared.constants import DRAFT_STATUS_FAILED
 
 logger = logging.getLogger(__name__)
 

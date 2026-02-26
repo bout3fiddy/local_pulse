@@ -7,12 +7,12 @@ from typing import Any
 
 import pytest
 
-from apps.integrations.google_places.autocomplete import (
+from local_pulse.integrations.google_places.autocomplete import (
     APIRequestError,
     AutocompleteResponsePayload,
     GooglePlacesAutocompleteExtractor,
 )
-from apps.shared.constants import GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS
+from local_pulse.shared.constants import GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS
 
 API_KEY = "autocomplete-key"
 API_URL = "https://places.test/autocomplete"
@@ -61,7 +61,7 @@ class DummyAsyncClient:
 
 def test_init_requires_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        "apps.integrations.google_places.autocomplete.settings.google_places_api_key",
+        "local_pulse.integrations.google_places.autocomplete.settings.google_places_api_key",
         None,
     )
 
@@ -71,7 +71,7 @@ def test_init_requires_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_init_requires_api_url(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        "apps.integrations.google_places.autocomplete.settings.google_places_autocomplete_api_url",
+        "local_pulse.integrations.google_places.autocomplete.settings.google_places_autocomplete_api_url",
         None,
     )
 
@@ -157,7 +157,7 @@ async def test_autocomplete_success_limits_results(monkeypatch: pytest.MonkeyPat
     )
 
     monkeypatch.setattr(
-        "apps.integrations.google_places.autocomplete.async_http_client",
+        "local_pulse.integrations.google_places.autocomplete.async_http_client",
         lambda timeout: DummyAsyncClient(DummyClient(response)),
     )
 
@@ -175,7 +175,7 @@ async def test_autocomplete_validation_error_raises_api_error(
     response = DummyResponse(payload={"suggestions": "bad"})
 
     monkeypatch.setattr(
-        "apps.integrations.google_places.autocomplete.async_http_client",
+        "local_pulse.integrations.google_places.autocomplete.async_http_client",
         lambda timeout: DummyAsyncClient(DummyClient(response)),
     )
 
@@ -194,7 +194,7 @@ async def test_autocomplete_raises_api_error_on_exception(
         raise RuntimeError("boom")
 
     monkeypatch.setattr(
-        "apps.integrations.google_places.autocomplete.async_http_client",
+        "local_pulse.integrations.google_places.autocomplete.async_http_client",
         _raise,
     )
 

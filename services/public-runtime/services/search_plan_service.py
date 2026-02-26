@@ -10,8 +10,11 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from apps.frontend.services.search_dictionary_service import SearchDictionary, SearchPhrase
-from apps.frontend.utils.search_text import normalize_search_text, tokenize_search_text
+from local_pulse.public_runtime.services.search_dictionary_service import (
+    SearchDictionary,
+    SearchPhrase,
+)
+from local_pulse.public_runtime.utils.search_text import normalize_search_text, tokenize_search_text
 
 
 @dataclass(frozen=True)

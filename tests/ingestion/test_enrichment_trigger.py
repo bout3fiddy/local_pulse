@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from apps.ingestion.core.enrichment_trigger import EnrichmentTrigger
+from local_pulse.ingestion.core.enrichment_trigger import EnrichmentTrigger
 
 PUBLISH_TIMEOUT_SECONDS = 3.0
 POSTER_ID = "poster-123"
@@ -24,7 +24,7 @@ def test_publish_to_pubsub_returns_true_on_success() -> None:
     trigger = _build_trigger()
 
     with patch(
-        "apps.ingestion.core.enrichment_trigger.publish_to_pubsub",
+        "local_pulse.ingestion.core.enrichment_trigger.publish_to_pubsub",
         return_value="message-123",
     ) as mock_publish:
         result = trigger._publish_to_pubsub(POSTER_ID)
@@ -37,7 +37,7 @@ def test_publish_to_pubsub_returns_false_on_failure() -> None:
     trigger = _build_trigger()
 
     with patch(
-        "apps.ingestion.core.enrichment_trigger.publish_to_pubsub",
+        "local_pulse.ingestion.core.enrichment_trigger.publish_to_pubsub",
         return_value=None,
     ) as mock_publish:
         result = trigger._publish_to_pubsub(POSTER_ID)
@@ -50,25 +50,25 @@ def test_use_pubsub_requires_project_and_topic() -> None:
     trigger = _build_trigger()
 
     with (
-        patch("apps.ingestion.core.enrichment_trigger.settings.local_mode", new=True),
-        patch("apps.ingestion.core.enrichment_trigger.settings.gcp_project_id_raw", new="proj"),
-        patch("apps.ingestion.core.enrichment_trigger.settings.enrichment_topic", new="topic"),
+        patch("local_pulse.ingestion.core.enrichment_trigger.settings.local_mode", new=True),
+        patch("local_pulse.ingestion.core.enrichment_trigger.settings.gcp_project_id_raw", new="proj"),
+        patch("local_pulse.ingestion.core.enrichment_trigger.settings.enrichment_topic", new="topic"),
     ):
         assert trigger._use_pubsub() is False
 
-    with patch("apps.ingestion.core.enrichment_trigger.settings.gcp_project_id_raw", new=None):
+    with patch("local_pulse.ingestion.core.enrichment_trigger.settings.gcp_project_id_raw", new=None):
         assert trigger._use_pubsub() is False
 
     with (
-        patch("apps.ingestion.core.enrichment_trigger.settings.gcp_project_id_raw", new="proj"),
-        patch("apps.ingestion.core.enrichment_trigger.settings.enrichment_topic", new=None),
+        patch("local_pulse.ingestion.core.enrichment_trigger.settings.gcp_project_id_raw", new="proj"),
+        patch("local_pulse.ingestion.core.enrichment_trigger.settings.enrichment_topic", new=None),
     ):
         assert trigger._use_pubsub() is False
 
     with (
-        patch("apps.ingestion.core.enrichment_trigger.settings.local_mode", new=False),
-        patch("apps.ingestion.core.enrichment_trigger.settings.gcp_project_id_raw", new="proj"),
-        patch("apps.ingestion.core.enrichment_trigger.settings.enrichment_topic", new="topic"),
+        patch("local_pulse.ingestion.core.enrichment_trigger.settings.local_mode", new=False),
+        patch("local_pulse.ingestion.core.enrichment_trigger.settings.gcp_project_id_raw", new="proj"),
+        patch("local_pulse.ingestion.core.enrichment_trigger.settings.enrichment_topic", new="topic"),
     ):
         assert trigger._use_pubsub() is True
 
@@ -113,7 +113,7 @@ async def test_run_sync_enrichment_returns_false_on_failure() -> None:
 
     with (
         patch(
-            "apps.pipeline.enrichment.local_runner.build_default_runner",
+            "local_pulse.pipeline.enrichment.local_runner.build_default_runner",
             return_value=runner,
         ),
         patch.object(EnrichmentTrigger, "_log_cost_summary", new_callable=AsyncMock) as mock_log,
@@ -131,7 +131,7 @@ async def test_run_sync_enrichment_handles_exception() -> None:
 
     with (
         patch(
-            "apps.pipeline.enrichment.local_runner.build_default_runner",
+            "local_pulse.pipeline.enrichment.local_runner.build_default_runner",
             side_effect=RuntimeError(ERROR_MESSAGE),
         ),
         patch.object(
@@ -143,7 +143,7 @@ async def test_run_sync_enrichment_handles_exception() -> None:
         result = await trigger._run_sync_enrichment(POSTER_ID)
 
     assert result is False
-    from apps.pipeline.enrichment.repositories.poster_repository import PosterRepository
+    from local_pulse.pipeline.enrichment.repositories.poster_repository import PosterRepository
 
     args = mock_mark_failed.await_args.args
     assert args[0] is PosterRepository
@@ -160,7 +160,7 @@ async def test_run_sync_enrichment_calls_cost_summary_on_success() -> None:
 
     with (
         patch(
-            "apps.pipeline.enrichment.local_runner.build_default_runner",
+            "local_pulse.pipeline.enrichment.local_runner.build_default_runner",
             return_value=runner,
         ),
         patch.object(EnrichmentTrigger, "_log_cost_summary", new_callable=AsyncMock) as mock_log,

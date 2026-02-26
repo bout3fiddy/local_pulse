@@ -13,41 +13,50 @@ from typing import Any, TypedDict, cast
 
 import asyncpg
 
-from apps.frontend.config import get_settings
-from apps.frontend.constants import (
+from local_pulse.public_runtime.config import get_settings
+from local_pulse.public_runtime.constants import (
     CONFIDENCE_THRESHOLD,
     EVENT_SLUG_LOOKUP_LIMIT,
     MAX_LIKE_STATUS_BATCH,
 )
-from apps.frontend.models import EventDetail, EventSummary, PosterMedia
-from apps.frontend.repositories.consent_repository import ConsentRepository
-from apps.frontend.repositories.event_query_repository import EventQueryRepository
-from apps.frontend.repositories.like_repository import LikeRepository
-from apps.frontend.repositories.poster_media_repository import PosterMediaRepository
-from apps.frontend.repositories.poster_repository import PosterRepository
-from apps.frontend.repositories.profile_repository import ProfileRepository
-from apps.frontend.repositories.search_telemetry_repository import SearchTelemetryRepository
-from apps.frontend.serializers.event_detail import (
+from local_pulse.public_runtime.models import EventDetail, EventSummary, PosterMedia
+from local_pulse.public_runtime.repositories.consent_repository import ConsentRepository
+from local_pulse.public_runtime.repositories.event_query_repository import EventQueryRepository
+from local_pulse.public_runtime.repositories.like_repository import LikeRepository
+from local_pulse.public_runtime.repositories.poster_media_repository import PosterMediaRepository
+from local_pulse.public_runtime.repositories.poster_repository import PosterRepository
+from local_pulse.public_runtime.repositories.profile_repository import ProfileRepository
+from local_pulse.public_runtime.repositories.search_telemetry_repository import (
+    SearchTelemetryRepository,
+)
+from local_pulse.public_runtime.serializers.event_detail import (
     build_event_detail_from_search_blob,
     build_mock_event_detail,
 )
-from apps.frontend.serializers.event_summary import build_event_summary
-from apps.frontend.services.poster_urls import build_poster_url
-from apps.frontend.services.search_dictionary_service import SearchDictionaryService
-from apps.frontend.services.search_plan_service import SearchPlan, extract_search_plan
-from apps.frontend.services.slug_service import parse_event_slug
-from apps.frontend.utils.event_slug_matcher import extract_city_from_row, row_matches_slug
-from apps.frontend.utils.json_utils import parse_json_field
-from apps.frontend.utils.perf_logging import log_timing, log_timing_always, start_timer
-from apps.frontend.utils.pricing import build_pricing_summary
-from apps.frontend.utils.search_blob import (
+from local_pulse.public_runtime.serializers.event_summary import build_event_summary
+from local_pulse.public_runtime.services.poster_urls import build_poster_url
+from local_pulse.public_runtime.services.search_dictionary_service import SearchDictionaryService
+from local_pulse.public_runtime.services.search_plan_service import SearchPlan, extract_search_plan
+from local_pulse.public_runtime.services.slug_service import parse_event_slug
+from local_pulse.public_runtime.utils.event_slug_matcher import (
+    extract_city_from_row,
+    row_matches_slug,
+)
+from local_pulse.public_runtime.utils.json_utils import parse_json_field
+from local_pulse.public_runtime.utils.perf_logging import log_timing, log_timing_always, start_timer
+from local_pulse.public_runtime.utils.pricing import build_pricing_summary
+from local_pulse.public_runtime.utils.search_blob import (
     extract_search_blob_fields,
     parse_event_datetime,
     parse_event_datetimes,
 )
-from apps.frontend.utils.time_window import TimeIntent, compute_time_window, resolve_timezone_name
-from apps.shared.constants import DRAFT_STATUS_READY
-from apps.shared.database import (
+from local_pulse.public_runtime.utils.time_window import (
+    TimeIntent,
+    compute_time_window,
+    resolve_timezone_name,
+)
+from local_pulse.shared.constants import DRAFT_STATUS_READY
+from local_pulse.shared.database import (
     AsyncDatabaseFacade,
     DatabasePool,
     PoolConfig,
@@ -884,7 +893,7 @@ class Database(AsyncDatabaseFacade):
             clear_avatar: If True and avatar_url is None, explicitly clears the avatar
         """
         self._ensure_repositories()
-        from apps.frontend.repositories.profile_repository import _UNSET
+        from local_pulse.public_runtime.repositories.profile_repository import _UNSET
 
         # Determine what to pass to the repository
         if avatar_url is not None:

@@ -122,7 +122,7 @@ if ! kill -0 $INGESTION_PID 2>/dev/null; then
 fi
 
 echo -e "${YELLOW}🔌 Starting API backend...${NC}"
-uv run python -m uvicorn apps.frontend.main:app --reload --host 0.0.0.0 --port "$PORT_API" 2>&1 | prefix_logs "API" "$YELLOW" &
+uv run python -m uvicorn local_pulse.public_runtime.main:app --reload --host 0.0.0.0 --port "$PORT_API" 2>&1 | prefix_logs "API" "$YELLOW" &
 API_PID=$!
 sleep 2
 
@@ -133,7 +133,7 @@ if ! kill -0 $API_PID 2>/dev/null; then
 fi
 
 echo -e "${CYAN}📊 Starting admin analytics API...${NC}"
-uv run python -m uvicorn apps.admin_platform.main:app --reload --host 0.0.0.0 --port "$PORT_ADMIN_API" 2>&1 | prefix_logs "ADMIN-API" "$CYAN" &
+uv run python -m uvicorn local_pulse.admin_platform.main:app --reload --host 0.0.0.0 --port "$PORT_ADMIN_API" 2>&1 | prefix_logs "ADMIN-API" "$CYAN" &
 ADMIN_API_PID=$!
 sleep 2
 

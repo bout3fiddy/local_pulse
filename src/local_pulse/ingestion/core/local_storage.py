@@ -10,11 +10,11 @@ import logging
 import shutil
 from pathlib import Path
 
-from apps.ingestion.core.storage_outcomes import (
+from local_pulse.ingestion.core.storage_outcomes import (
     StorageDeleteOutcome,
     StorageDeleteStatus,
 )
-from apps.ingestion.core.storage_utils import (
+from local_pulse.ingestion.core.storage_utils import (
     delete_file_with_outcome_logging,
     resolve_local_storage_path,
 )

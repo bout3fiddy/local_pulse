@@ -7,12 +7,12 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from apps.admin_platform.analytics_platform.services.external_ingest_service import (
+from local_pulse.admin_platform.analytics_platform.services.external_ingest_service import (
     ExternalIngestService,
 )
-from apps.admin_platform.analytics_platform.services.finops_ingest_service import FinOpsIngestResult
-from apps.admin_platform.analytics_platform.services.ga4_ingest_service import Ga4IngestResult
-from apps.admin_platform.analytics_platform.services.sentry_ingest_service import SentryIngestResult
+from local_pulse.admin_platform.analytics_platform.services.finops_ingest_service import FinOpsIngestResult
+from local_pulse.admin_platform.analytics_platform.services.ga4_ingest_service import Ga4IngestResult
+from local_pulse.admin_platform.analytics_platform.services.sentry_ingest_service import SentryIngestResult
 
 
 class _SentryStub:
@@ -168,7 +168,7 @@ async def test_external_ingest_backfill_failure_uses_fallback_result(
 ) -> None:
     fallback_day = dt.date(2026, 1, 17)
     monkeypatch.setattr(
-        "apps.admin_platform.analytics_platform.services.external_ingest_service.date_days_ago",
+        "local_pulse.admin_platform.analytics_platform.services.external_ingest_service.date_days_ago",
         lambda _days: fallback_day,
     )
     service = ExternalIngestService(

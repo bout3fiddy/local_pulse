@@ -7,7 +7,7 @@ from decimal import Decimal
 from uuid import uuid4
 import pytest
 
-from apps.admin_platform.analytics_platform.services.analytics_query_service import (
+from local_pulse.admin_platform.analytics_platform.services.analytics_query_service import (
     AnalyticsQueryService,
     _row_to_dict,
 )

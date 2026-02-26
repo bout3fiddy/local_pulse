@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from apps.shared.fastapi_app import run_lifecycle_registry
+from local_pulse.shared.fastapi_app import run_lifecycle_registry
 
 
 @pytest.mark.asyncio

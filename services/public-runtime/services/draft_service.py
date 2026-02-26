@@ -10,8 +10,8 @@ from uuid import UUID
 
 from fastapi import HTTPException
 
-from apps.shared.path_utils import normalize_storage_key
-from apps.shared.settings import settings
+from local_pulse.shared.path_utils import normalize_storage_key
+from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 

@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock
 import pytest
 from fastapi import HTTPException
 
-from apps.frontend.api import auth as frontend_auth
+from local_pulse.public_runtime.api import auth as frontend_auth
 
 AUTH_HEADER = "Bearer test-token"
 MIXED_CASE_EMAIL = "User@Example.com"

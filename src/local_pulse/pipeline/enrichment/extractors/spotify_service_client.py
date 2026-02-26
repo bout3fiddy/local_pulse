@@ -8,10 +8,10 @@ from typing import Any
 
 import httpx
 
-from apps.pipeline.enrichment.extractors.spotify_errors import SpotifyRequestError
-from apps.pipeline.enrichment.extractors.spotify_token_manager import SpotifyTokenManager
-from apps.shared.constants import HTTP_UNAUTHORIZED
-from apps.shared.http_client import async_http_client
+from local_pulse.pipeline.enrichment.extractors.spotify_errors import SpotifyRequestError
+from local_pulse.pipeline.enrichment.extractors.spotify_token_manager import SpotifyTokenManager
+from local_pulse.shared.constants import HTTP_UNAUTHORIZED
+from local_pulse.shared.http_client import async_http_client
 
 
 @dataclass(frozen=True)

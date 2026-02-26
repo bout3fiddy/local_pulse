@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from apps.frontend.services.pulse_script_update_service import build_pulse_script_update_plan
+from local_pulse.public_runtime.services.pulse_script_update_service import build_pulse_script_update_plan
 
 POSTER_ID = "poster-1"
 USER_EMAIL = "user@example.com"

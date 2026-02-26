@@ -6,12 +6,12 @@ from dataclasses import dataclass
 
 import httpx
 
-from apps.shared.constants import (
+from local_pulse.shared.constants import (
     MIN_PATH_PART_LENGTH,
     WEBSITE_SCRAPER_MAX_REDIRECTS,
     WEBSITE_SCRAPER_TIMEOUT_SECONDS,
 )
-from apps.shared.url_validator import (
+from local_pulse.shared.url_validator import (
     URLValidationError,
     async_safe_fetch,
     extract_url_path_segments,

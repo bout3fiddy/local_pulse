@@ -9,6 +9,6 @@ This module contains code that is shared between multiple pipeline stages:
 @summary: Shared utilities for consistency across pipeline stages
 """
 
-from apps.shared.entity_types import EntityType
+from local_pulse.shared.entity_types import EntityType
 
 __all__ = ["EntityType"]

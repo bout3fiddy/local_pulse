@@ -7,28 +7,32 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from apps.integrations.extractors.base import BaseAPIExtractor, TrackedOperationSpec
-from apps.pipeline.enrichment.extractors.soundcloud_errors import (
+from local_pulse.integrations.extractors.base import BaseAPIExtractor, TrackedOperationSpec
+from local_pulse.pipeline.enrichment.extractors.soundcloud_errors import (
     SoundCloudAPIError,
     SoundCloudConfigurationError,
     SoundCloudRequestError,
     SoundCloudResponseError,
 )
-from apps.pipeline.enrichment.extractors.soundcloud_result_parser import SoundCloudResultParser
-from apps.pipeline.enrichment.extractors.soundcloud_services import (
+from local_pulse.pipeline.enrichment.extractors.soundcloud_result_parser import (
+    SoundCloudResultParser,
+)
+from local_pulse.pipeline.enrichment.extractors.soundcloud_services import (
     SoundCloudClient,
     SoundCloudProfileScorer,
     SoundCloudQueryService,
 )
-from apps.pipeline.enrichment.extractors.soundcloud_token_manager import SoundCloudTokenManager
-from apps.pipeline.metrics.cost_calculator import APIProvider
-from apps.shared.constants import (
+from local_pulse.pipeline.enrichment.extractors.soundcloud_token_manager import (
+    SoundCloudTokenManager,
+)
+from local_pulse.pipeline.metrics.cost_calculator import APIProvider
+from local_pulse.shared.constants import (
     SOUNDCLOUD_API_TIMEOUT_SECONDS,
     SOUNDCLOUD_DEFAULT_SEARCH_LIMIT,
     SOUNDCLOUD_MAX_SEARCH_LIMIT,
 )
-from apps.shared.http_client import async_http_client
-from apps.shared.settings import settings
+from local_pulse.shared.http_client import async_http_client
+from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 

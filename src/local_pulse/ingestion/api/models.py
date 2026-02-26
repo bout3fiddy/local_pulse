@@ -10,10 +10,10 @@ Note:
 """
 
 # Re-export request models
-from apps.ingestion.api.requests import UploadRequest
+from local_pulse.ingestion.api.requests import UploadRequest
 
 # Re-export response models
-from apps.ingestion.api.responses import (
+from local_pulse.ingestion.api.responses import (
     ErrorResponse,
     HealthResponse,
     IngestionResponse,

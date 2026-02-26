@@ -4,8 +4,8 @@ from pathlib import Path
 
 import logging
 
-from apps.frontend.services import poster_urls
-from apps.frontend.services.poster_urls import build_poster_url
+from local_pulse.public_runtime.services import poster_urls
+from local_pulse.public_runtime.services.poster_urls import build_poster_url
 
 
 def test_build_poster_url_http_passthrough() -> None:

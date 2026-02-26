@@ -20,13 +20,13 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from apps.shared.constants import (
+from local_pulse.shared.constants import (
     MAX_CITY_NAME_LENGTH,
     MIN_CITY_NAME_LENGTH,
     MIN_HANDLE_DOMAIN_LENGTH,
 )
-from apps.shared.entity_types import EntityType
-from apps.shared.url_validator import URLValidationError, extract_url_domain
+from local_pulse.shared.entity_types import EntityType
+from local_pulse.shared.url_validator import URLValidationError, extract_url_domain
 
 logger = logging.getLogger(__name__)
 

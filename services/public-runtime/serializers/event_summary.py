@@ -6,8 +6,8 @@ import html
 from datetime import datetime
 from typing import Any
 
-from apps.frontend.models import EventSummary, PosterMedia
-from apps.frontend.utils.search_blob import SearchBlobFields
+from local_pulse.public_runtime.models import EventSummary, PosterMedia
+from local_pulse.public_runtime.utils.search_blob import SearchBlobFields
 
 
 def build_event_summary(

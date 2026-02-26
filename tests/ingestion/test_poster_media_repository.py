@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from apps.ingestion.core.poster_media_repository import PosterMediaInsert, PosterMediaRepository
+from local_pulse.ingestion.core.poster_media_repository import PosterMediaInsert, PosterMediaRepository
 
 
 class DummyPool:

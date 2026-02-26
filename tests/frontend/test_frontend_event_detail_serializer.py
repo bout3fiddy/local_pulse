@@ -2,7 +2,7 @@
 
 from datetime import datetime, timedelta, timezone
 
-from apps.frontend.serializers.event_detail import (
+from local_pulse.public_runtime.serializers.event_detail import (
     _build_entities,
     _normalize_datetime,
     _normalize_event_datetimes,
@@ -11,8 +11,8 @@ from apps.frontend.serializers.event_detail import (
     build_event_detail_from_search_blob,
     build_mock_event_detail,
 )
-from apps.shared.constants import SPOTIFY_MIN_FOLLOWERS, SPOTIFY_MIN_POPULARITY
-from apps.frontend.models import Entity
+from local_pulse.shared.constants import SPOTIFY_MIN_FOLLOWERS, SPOTIFY_MIN_POPULARITY
+from local_pulse.public_runtime.models import Entity
 
 POSTER_ID = "poster-1"
 POSTER_ID_PLACEHOLDER = "poster-pending"

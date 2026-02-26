@@ -1,6 +1,6 @@
 """Tests for poster inspector service helpers."""
 
-from apps.admin_platform.analytics_platform.services.poster_inspector_service import (
+from local_pulse.admin_platform.analytics_platform.services.poster_inspector_service import (
     _build_poster_list_queries,
     _build_user_urls,
     _normalize_sort_params,

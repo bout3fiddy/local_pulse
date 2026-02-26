@@ -6,8 +6,8 @@ import logging
 
 from fastapi import Header, HTTPException
 
-from apps.shared.auth import get_current_user, normalize_email_claim
-from apps.shared.settings import settings
+from local_pulse.shared.auth import get_current_user, normalize_email_claim
+from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 

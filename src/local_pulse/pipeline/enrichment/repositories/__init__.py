@@ -7,11 +7,14 @@ These repositories encapsulate database operations to:
 3. Enable easier testing through dependency injection
 """
 
-from apps.pipeline.enrichment.repositories.base_repository import BaseRepository, StatusUpdater
-from apps.pipeline.enrichment.repositories.compiler_repository import CompilerRepository
-from apps.pipeline.enrichment.repositories.event_repository import EventRepository
-from apps.pipeline.enrichment.repositories.poster_repository import PosterRepository
-from apps.pipeline.enrichment.repositories.venue_repository import VenueRepository
+from local_pulse.pipeline.enrichment.repositories.base_repository import (
+    BaseRepository,
+    StatusUpdater,
+)
+from local_pulse.pipeline.enrichment.repositories.compiler_repository import CompilerRepository
+from local_pulse.pipeline.enrichment.repositories.event_repository import EventRepository
+from local_pulse.pipeline.enrichment.repositories.poster_repository import PosterRepository
+from local_pulse.pipeline.enrichment.repositories.venue_repository import VenueRepository
 
 __all__ = [
     "BaseRepository",

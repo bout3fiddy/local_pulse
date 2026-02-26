@@ -7,8 +7,8 @@ from unittest.mock import AsyncMock, MagicMock, call
 
 import pytest
 
-from apps.admin_platform.analytics_platform.utils.db import parse_rowcount
-from apps.admin_platform.analytics_platform.services.rollup_service import (
+from local_pulse.admin_platform.analytics_platform.utils.db import parse_rowcount
+from local_pulse.admin_platform.analytics_platform.services.rollup_service import (
     TelemetryRollupService,
 )
 
@@ -29,7 +29,7 @@ async def test_rollup_service_purges_rollups(monkeypatch: pytest.MonkeyPatch) ->
         def now(cls, tz: dt.tzinfo | None = None) -> dt.datetime:  # type: ignore[override]
             return dt.datetime(2026, 1, 15, tzinfo=dt.timezone.utc)
 
-    import apps.admin_platform.analytics_platform.services.rollup_service as rollup_module
+    import local_pulse.admin_platform.analytics_platform.services.rollup_service as rollup_module
 
     monkeypatch.setattr(rollup_module.dt, "datetime", FixedDateTime)
 

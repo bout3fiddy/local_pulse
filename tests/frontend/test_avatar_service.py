@@ -5,7 +5,7 @@ from io import BytesIO
 import pytest
 from PIL import Image
 
-from apps.frontend.services.avatar_service import (
+from local_pulse.public_runtime.services.avatar_service import (
     AVATAR_MAX_DIMENSION,
     AVATAR_MAX_SIZE_BYTES,
     AVATAR_MAX_UPLOAD_BYTES,

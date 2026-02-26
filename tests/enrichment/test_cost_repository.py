@@ -7,8 +7,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from apps.pipeline.metrics.cost_calculator_core import APICall, APIProvider
-from apps.pipeline.metrics.cost_repository import CostRepository
+from local_pulse.pipeline.metrics.cost_calculator_core import APICall, APIProvider
+from local_pulse.pipeline.metrics.cost_repository import CostRepository
 
 
 class _TelemetryWriterStub:

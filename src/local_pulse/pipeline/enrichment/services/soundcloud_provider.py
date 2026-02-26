@@ -11,11 +11,11 @@ import logging
 import re
 from typing import Any
 
-from apps.pipeline.enrichment.extractors.soundcloud_errors import SoundCloudResponseError
-from apps.pipeline.enrichment.extractors.soundcloud_extractor import SoundCloudExtractor
-from apps.pipeline.enrichment.protocols import EnrichmentData, EnrichmentProviderProtocol
-from apps.pipeline.enrichment.services.entity_validator import EntityValidator
-from apps.pipeline.enrichment.services.provider_candidate_orchestrator import (
+from local_pulse.pipeline.enrichment.extractors.soundcloud_errors import SoundCloudResponseError
+from local_pulse.pipeline.enrichment.extractors.soundcloud_extractor import SoundCloudExtractor
+from local_pulse.pipeline.enrichment.protocols import EnrichmentData, EnrichmentProviderProtocol
+from local_pulse.pipeline.enrichment.services.entity_validator import EntityValidator
+from local_pulse.pipeline.enrichment.services.provider_candidate_orchestrator import (
     build_enrichment_payload,
     extract_entity_name,
     filter_confident_candidates,
@@ -23,12 +23,12 @@ from apps.pipeline.enrichment.services.provider_candidate_orchestrator import (
     replace_candidate,
     select_best_candidate,
 )
-from apps.shared.constants import (
+from local_pulse.shared.constants import (
     SOUNDCLOUD_CANDIDATE_DETAILS_CONCURRENCY_LIMIT,
     SOUNDCLOUD_MIN_MATCH_SCORE,
 )
-from apps.shared.entity_types import EntityType
-from apps.shared.settings import settings
+from local_pulse.shared.entity_types import EntityType
+from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 

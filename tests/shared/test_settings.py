@@ -5,7 +5,7 @@ Tests for shared settings behavior and alias handling.
 import os
 from unittest.mock import patch
 
-from apps.shared.settings import DEFAULT_SENTRY_API_TOKEN, get_settings
+from local_pulse.shared.settings import DEFAULT_SENTRY_API_TOKEN, get_settings
 
 
 def test_database_url_alias_returns_supabase_database_url() -> None:
@@ -62,7 +62,7 @@ def test_settings_do_not_eagerly_fetch_optional_admin_tokens() -> None:
         requested.append(name)
         return None
 
-    with patch("apps.shared.settings.get_secret", side_effect=_fake_get_secret):
+    with patch("local_pulse.shared.settings.get_secret", side_effect=_fake_get_secret):
         with patch.dict(os.environ, {}, clear=True):
             settings = get_settings()
 

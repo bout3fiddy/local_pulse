@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from apps.shared.auth_config import (
+from local_pulse.shared.auth_config import (
     AuthConfigValues,
     auth_config_values_from_settings,
     build_auth_config_payload,

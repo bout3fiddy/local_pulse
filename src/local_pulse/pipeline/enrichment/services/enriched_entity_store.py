@@ -8,7 +8,7 @@ from typing import Any
 
 import asyncpg
 
-from apps.shared.constants import DEFAULT_ENTITY_CONFIDENCE, ENRICHMENT_VERSION
+from local_pulse.shared.constants import DEFAULT_ENTITY_CONFIDENCE, ENRICHMENT_VERSION
 
 logger = logging.getLogger(__name__)
 

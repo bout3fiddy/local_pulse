@@ -8,7 +8,7 @@ from typing import Any
 
 import asyncpg
 
-from apps.admin_platform.models import (
+from local_pulse.admin_platform.models import (
     PosterCompiledOutput,
     PosterContextDocument,
     PosterDetailResponse,

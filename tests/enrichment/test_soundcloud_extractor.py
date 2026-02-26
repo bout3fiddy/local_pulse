@@ -5,10 +5,10 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from apps.pipeline.enrichment.extractors.soundcloud_result_parser import SoundCloudResultParser
-from apps.pipeline.enrichment.extractors.soundcloud_services import SoundCloudProfileScorer
-from apps.pipeline.enrichment.services.entity_validator import EntityValidator
-from apps.pipeline.enrichment.services.soundcloud_provider import SoundCloudEnrichmentProvider
+from local_pulse.pipeline.enrichment.extractors.soundcloud_result_parser import SoundCloudResultParser
+from local_pulse.pipeline.enrichment.extractors.soundcloud_services import SoundCloudProfileScorer
+from local_pulse.pipeline.enrichment.services.entity_validator import EntityValidator
+from local_pulse.pipeline.enrichment.services.soundcloud_provider import SoundCloudEnrichmentProvider
 
 
 def test_parse_oembed_extracts_src() -> None:

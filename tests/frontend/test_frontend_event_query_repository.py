@@ -5,14 +5,14 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from apps.frontend.constants import (
+from local_pulse.public_runtime.constants import (
     CONFIDENCE_THRESHOLD,
     MAX_ENTITIES_PER_EVENT,
     MAX_FILTER_POSTERS,
     TEXT_SEARCH_CONFIG,
     TRGM_SIMILARITY_LIMIT,
 )
-from apps.frontend.repositories.event_query_repository import EventQueryRepository
+from local_pulse.public_runtime.repositories.event_query_repository import EventQueryRepository
 
 POSTER_ID = "poster-123"
 POSTER_IDS = ["poster-1", "poster-2"]

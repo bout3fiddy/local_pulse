@@ -7,9 +7,13 @@ from urllib.parse import urlparse
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from apps.frontend.utils.time_window import resolve_timezone_name
-from apps.shared.constants import MAX_EXTRA_CONTEXT_LENGTH, MAX_LOCATION_HINT_LENGTH, MAX_URL_LENGTH
-from apps.shared.url_validator import URLValidationError, validate_url_safe
+from local_pulse.public_runtime.utils.time_window import resolve_timezone_name
+from local_pulse.shared.constants import (
+    MAX_EXTRA_CONTEXT_LENGTH,
+    MAX_LOCATION_HINT_LENGTH,
+    MAX_URL_LENGTH,
+)
+from local_pulse.shared.url_validator import URLValidationError, validate_url_safe
 
 RESEARCH_PAYLOAD_SCHEMA_VERSION = "1.0"
 

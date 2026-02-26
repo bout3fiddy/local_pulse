@@ -5,8 +5,11 @@ from dataclasses import dataclass
 
 import asyncpg
 
-from apps.pipeline.enrichment.config import WorkerConfig, load_config
-from apps.pipeline.enrichment.services.enrichment_service import EnrichmentService, PipelineResult
+from local_pulse.pipeline.enrichment.config import WorkerConfig, load_config
+from local_pulse.pipeline.enrichment.services.enrichment_service import (
+    EnrichmentService,
+    PipelineResult,
+)
 
 logger = logging.getLogger(__name__)
 

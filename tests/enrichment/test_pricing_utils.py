@@ -16,7 +16,7 @@ Test Coverage:
     - Edge cases (empty dicts, None, invalid types)
 """
 
-from apps.pipeline.parsing.pricing_utils import normalize_pricing, parse_raw_pricing
+from local_pulse.pipeline.parsing.pricing_utils import normalize_pricing, parse_raw_pricing
 
 
 class TestNormalizePricing:
@@ -246,7 +246,7 @@ class TestParseRawPricing:
 
     def test_string_no_currency_symbol(self):
         """String without currency symbol defaults to DEFAULT_CURRENCY (USD)."""
-        from apps.pipeline.parsing.pricing_utils import DEFAULT_CURRENCY
+        from local_pulse.pipeline.parsing.pricing_utils import DEFAULT_CURRENCY
 
         result = parse_raw_pricing("10")
         assert result["amount"] == 10.0

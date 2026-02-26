@@ -17,12 +17,12 @@ from typing import Any
 
 import asyncpg
 
-from apps.pipeline.enrichment.repositories.base_repository import BaseRepository
-from apps.pipeline.parsing.date_parser import (
+from local_pulse.pipeline.enrichment.repositories.base_repository import BaseRepository
+from local_pulse.pipeline.parsing.date_parser import (
     parse_event_datetime,
     parse_event_datetimes,
 )
-from apps.pipeline.parsing.pricing_utils import parse_raw_pricing
+from local_pulse.pipeline.parsing.pricing_utils import parse_raw_pricing
 
 logger = logging.getLogger(__name__)
 

@@ -7,14 +7,14 @@ from typing import Any
 
 from bs4 import BeautifulSoup
 
-from apps.pipeline.enrichment.protocols import EnrichmentData
-from apps.pipeline.enrichment.services.non_music_provider_common import (
+from local_pulse.pipeline.enrichment.protocols import EnrichmentData
+from local_pulse.pipeline.enrichment.services.non_music_provider_common import (
     _extract_meta,
     _first_known_url,
     fetch_with_policy,
 )
-from apps.shared.entity_types import EntityType
-from apps.shared.settings import settings
+from local_pulse.shared.entity_types import EntityType
+from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 

@@ -25,15 +25,18 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from apps.pipeline.enrichment.config import (
+from local_pulse.pipeline.enrichment.config import (
     GCS_PUBLIC_URL_PREFIX,
     GCS_URI_PREFIX,
     VISION_TEMPERATURE,
 )
-from apps.pipeline.enrichment.enrichment.response_parser import ResponseParseError, ResponseParser
-from apps.pipeline.enrichment.prompts.vision_prompt import build_vision_prompt
-from apps.pipeline.enrichment.prompts.vision_prompt_template import VISION_SCHEMA_VERSION
-from apps.shared.image_ingestor import ImageIngestor
+from local_pulse.pipeline.enrichment.enrichment.response_parser import (
+    ResponseParseError,
+    ResponseParser,
+)
+from local_pulse.pipeline.enrichment.prompts.vision_prompt import build_vision_prompt
+from local_pulse.pipeline.enrichment.prompts.vision_prompt_template import VISION_SCHEMA_VERSION
+from local_pulse.shared.image_ingestor import ImageIngestor
 
 logger = logging.getLogger(__name__)
 

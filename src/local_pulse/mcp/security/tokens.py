@@ -11,7 +11,7 @@ from uuid import UUID
 
 from asyncpg import Pool
 
-from apps.mcp.protocol.errors import auth_required
+from local_pulse.mcp.protocol.errors import auth_required
 
 TOKEN_PREFIX = "lp_mcp"
 BEARER_PARTS = 2

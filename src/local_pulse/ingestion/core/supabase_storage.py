@@ -9,18 +9,18 @@ Purpose:
 import logging
 import os
 
-from apps.ingestion.core.storage_outcomes import (
+from local_pulse.ingestion.core.storage_outcomes import (
     StorageDeleteOutcome,
     StorageDeleteStatus,
     StorageExistsOutcome,
     StorageExistsStatus,
 )
-from apps.ingestion.core.storage_utils import (
+from local_pulse.ingestion.core.storage_utils import (
     classify_storage_exception_statuses,
     delete_file_with_outcome_logging,
     normalize_supabase_object_key,
 )
-from apps.shared.settings import settings
+from local_pulse.shared.settings import settings
 from supabase import Client, create_client
 
 logger = logging.getLogger(__name__)

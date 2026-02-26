@@ -15,9 +15,9 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from apps.frontend.repositories.event_query_repository import EventQueryRepository
-from apps.frontend.utils.json_utils import parse_json_field
-from apps.frontend.utils.search_text import normalize_search_text
+from local_pulse.public_runtime.repositories.event_query_repository import EventQueryRepository
+from local_pulse.public_runtime.utils.json_utils import parse_json_field
+from local_pulse.public_runtime.utils.search_text import normalize_search_text
 
 logger = logging.getLogger(__name__)
 

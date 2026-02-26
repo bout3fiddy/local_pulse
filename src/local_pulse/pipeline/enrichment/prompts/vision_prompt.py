@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from apps.pipeline.enrichment.prompts.vision_prompt_template import build_prompt_template
-from apps.shared.entity_types import EntityType
+from local_pulse.pipeline.enrichment.prompts.vision_prompt_template import build_prompt_template
+from local_pulse.shared.entity_types import EntityType
 
 
 def _build_entity_types_list() -> str:

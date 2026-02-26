@@ -5,14 +5,14 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from apps.frontend.services.slug_service import (
+from local_pulse.public_runtime.services.slug_service import (
     EventSlugParts,
     is_slug_match,
     normalize_slug_candidate,
 )
-from apps.frontend.utils.json_utils import parse_json_field
-from apps.shared.constants import MIN_CITY_NAME_LENGTH as CONST_MIN_CITY_NAME_LENGTH
-from apps.shared.locale_data import is_country_name
+from local_pulse.public_runtime.utils.json_utils import parse_json_field
+from local_pulse.shared.constants import MIN_CITY_NAME_LENGTH as CONST_MIN_CITY_NAME_LENGTH
+from local_pulse.shared.locale_data import is_country_name
 
 
 def extract_city_from_row(row: Mapping[str, Any], search_blob: dict[str, Any] | None) -> str | None:

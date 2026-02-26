@@ -20,12 +20,12 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 import asyncpg
 
-from apps.pipeline.enrichment.services.pipeline_stage import PipelineStage
-from apps.pipeline.enrichment.utils.metrics import increment_metric
-from apps.pipeline.metrics.cost_calculator import get_global_cost_tracker
+from local_pulse.pipeline.enrichment.services.pipeline_stage import PipelineStage
+from local_pulse.pipeline.enrichment.utils.metrics import increment_metric
+from local_pulse.pipeline.metrics.cost_calculator import get_global_cost_tracker
 
 if TYPE_CHECKING:
-    from apps.pipeline.enrichment.core.base_processor import PosterRepositoryProtocol
+    from local_pulse.pipeline.enrichment.core.base_processor import PosterRepositoryProtocol
 
 logger = logging.getLogger(__name__)
 
@@ -157,14 +157,16 @@ class EnrichmentService:
         if poster_repository is not None:
             self._poster_repository = poster_repository
         else:
-            from apps.pipeline.enrichment.repositories.poster_repository import PosterRepository
+            from local_pulse.pipeline.enrichment.repositories.poster_repository import (
+                PosterRepository,
+            )
 
             self._poster_repository = PosterRepository(db_pool)
 
     def _get_pre_enrichment_processor(self) -> Any:
         """Get or create PreEnrichmentProcessor."""
         if PipelineStage.VISION_ANALYSIS not in self._processor_cache:
-            from apps.pipeline.enrichment.pre_enrichment import PreEnrichmentProcessor
+            from local_pulse.pipeline.enrichment.pre_enrichment import PreEnrichmentProcessor
 
             self._processor_cache[PipelineStage.VISION_ANALYSIS] = PreEnrichmentProcessor(
                 self.db_pool, self.config
@@ -174,7 +176,7 @@ class EnrichmentService:
     def _get_deep_enrichment_processor(self) -> Any:
         """Get or create DeepEnrichmentProcessor."""
         if PipelineStage.ENTITY_ENRICHMENT not in self._processor_cache:
-            from apps.pipeline.enrichment.deep_enrichment import DeepEnrichmentProcessor
+            from local_pulse.pipeline.enrichment.deep_enrichment import DeepEnrichmentProcessor
 
             self._processor_cache[PipelineStage.ENTITY_ENRICHMENT] = DeepEnrichmentProcessor(
                 self.db_pool, self.config
@@ -184,7 +186,7 @@ class EnrichmentService:
     def _get_compiler(self) -> Any:
         """Get or create PulseScriptCompiler."""
         if PipelineStage.COMPILATION not in self._processor_cache:
-            from apps.pipeline.enrichment.compiler.pulse_compiler import PulseScriptCompiler
+            from local_pulse.pipeline.enrichment.compiler.pulse_compiler import PulseScriptCompiler
 
             self._processor_cache[PipelineStage.COMPILATION] = PulseScriptCompiler(
                 self.db_pool, self.config

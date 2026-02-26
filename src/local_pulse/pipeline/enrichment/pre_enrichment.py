@@ -41,24 +41,24 @@ from typing import Any
 
 import asyncpg
 
-from apps.pipeline.enrichment.config import WorkerConfig
-from apps.pipeline.enrichment.core.base_processor import BaseEnrichmentProcessor
-from apps.pipeline.enrichment.protocols import (
+from local_pulse.pipeline.enrichment.config import WorkerConfig
+from local_pulse.pipeline.enrichment.core.base_processor import BaseEnrichmentProcessor
+from local_pulse.pipeline.enrichment.protocols import (
     ContentModeratorProtocol,
     VenueEntityStoreRequest,
     VenueResolverProtocol,
     VisionProcessorProtocol,
     VisionStorageProtocol,
 )
-from apps.pipeline.enrichment.scrapers.website_scraper import (
+from local_pulse.pipeline.enrichment.scrapers.website_scraper import (
     ScrapeBatchResult,
     scrape_and_synthesize_websites,
 )
-from apps.pipeline.enrichment.services.vision_processor import VisionAnalyzeContext
-from apps.pipeline.enrichment.services.vision_storage import VisionStorageInput
-from apps.shared.constants import MIN_LIST_DISPLAY_LIMIT
-from apps.shared.entity_types import PosterResultBase
-from apps.shared.image_ingestor import ImageIngestor
+from local_pulse.pipeline.enrichment.services.vision_processor import VisionAnalyzeContext
+from local_pulse.pipeline.enrichment.services.vision_storage import VisionStorageInput
+from local_pulse.shared.constants import MIN_LIST_DISPLAY_LIMIT
+from local_pulse.shared.entity_types import PosterResultBase
+from local_pulse.shared.image_ingestor import ImageIngestor
 
 logger = logging.getLogger(__name__)
 
@@ -130,7 +130,7 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         @param vision_storage: Optional vision storage (DIP)
         """
         # DIP: Create repositories for base class
-        from apps.pipeline.enrichment.repositories import EventRepository, PosterRepository
+        from local_pulse.pipeline.enrichment.repositories import EventRepository, PosterRepository
 
         super().__init__(
             db_pool,
@@ -163,7 +163,7 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         self._log_startup_info(config)
 
     def _build_vision_processor(self, config: WorkerConfig) -> VisionProcessorProtocol:
-        from apps.pipeline.enrichment.services.vision_processor import VisionProcessor
+        from local_pulse.pipeline.enrichment.services.vision_processor import VisionProcessor
 
         image_ingestor = ImageIngestor(
             api_key=config.openrouter_api_key, model=config.multimodal_model
@@ -171,7 +171,7 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         return VisionProcessor(image_ingestor)
 
     def _build_content_moderator(self) -> ContentModeratorProtocol:
-        from apps.pipeline.enrichment.services.content_moderator import ContentModerator
+        from local_pulse.pipeline.enrichment.services.content_moderator import ContentModerator
 
         return ContentModerator()
 
@@ -180,7 +180,7 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         db_pool: asyncpg.Pool,
         config: WorkerConfig,
     ) -> VenueResolverProtocol:
-        from apps.pipeline.enrichment.services.venue_resolver import VenueResolver
+        from local_pulse.pipeline.enrichment.services.venue_resolver import VenueResolver
 
         # Venue resolution is intentionally disabled (autocomplete-only workflow).
         places_extractor = None
@@ -191,7 +191,7 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         return VenueResolver(db_pool, places_extractor)
 
     def _build_vision_storage(self, db_pool: asyncpg.Pool) -> VisionStorageProtocol:
-        from apps.pipeline.enrichment.services.vision_storage import VisionResultStorage
+        from local_pulse.pipeline.enrichment.services.vision_storage import VisionResultStorage
 
         return VisionResultStorage(db_pool)
 
@@ -468,7 +468,7 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
     ) -> str:
         """Build comprehensive context document from vision results and metadata."""
         logger.info("📋 Building comprehensive Context Document...")
-        from apps.pipeline.enrichment.context.context_document import (
+        from local_pulse.pipeline.enrichment.context.context_document import (
             ContextDocumentInputs,
             build_context_document,
         )

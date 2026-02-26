@@ -13,8 +13,8 @@ os.environ.setdefault(
     "postgresql://test-user:test-pass@localhost:5432/test",
 )
 
-from apps.admin_platform.api.analytics_routes import trigger_external_ingest
-from apps.admin_platform.analytics_platform.services.external_ingest_service import (
+from local_pulse.admin_platform.api.analytics_routes import trigger_external_ingest
+from local_pulse.admin_platform.analytics_platform.services.external_ingest_service import (
     ExternalIngestResult,
 )
 

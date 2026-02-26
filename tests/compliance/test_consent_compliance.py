@@ -32,23 +32,23 @@ def _load_frontend_app(monkeypatch: pytest.MonkeyPatch) -> TestClient:
     monkeypatch.setitem(sys.modules, "sentry_sdk.integrations.logging", integration_stub)
 
     modules_to_reload = [
-        "apps.shared.sentry_config",
-        "apps.shared.fastapi_app",
-        "apps.frontend.api.consent_routes",
-        "apps.frontend.main",
+        "local_pulse.shared.sentry_config",
+        "local_pulse.shared.fastapi_app",
+        "local_pulse.public_runtime.api.consent_routes",
+        "local_pulse.public_runtime.main",
     ]
     for mod in modules_to_reload:
         if mod in sys.modules:
             monkeypatch.delitem(sys.modules, mod)
 
-    frontend_main = importlib.import_module("apps.frontend.main")
+    frontend_main = importlib.import_module("local_pulse.public_runtime.main")
     return TestClient(frontend_main.app)
 
 
 def test_consent_cookie_is_http_only_and_secure(monkeypatch: pytest.MonkeyPatch) -> None:
     client = _load_frontend_app(monkeypatch)
 
-    consent_routes = importlib.import_module("apps.frontend.api.consent_routes")
+    consent_routes = importlib.import_module("local_pulse.public_runtime.api.consent_routes")
     mock_record = AsyncMock(
         return_value={
             "created_at": datetime(2026, 1, 5, tzinfo=timezone.utc),
@@ -81,7 +81,7 @@ def test_consent_cookie_is_http_only_and_secure(monkeypatch: pytest.MonkeyPatch)
 def test_consent_status_reads_cookie(monkeypatch: pytest.MonkeyPatch) -> None:
     client = _load_frontend_app(monkeypatch)
 
-    consent_routes = importlib.import_module("apps.frontend.api.consent_routes")
+    consent_routes = importlib.import_module("local_pulse.public_runtime.api.consent_routes")
     mock_fetch = AsyncMock(
         return_value={
             "created_at": datetime(2026, 1, 5, tzinfo=timezone.utc),

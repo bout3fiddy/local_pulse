@@ -7,12 +7,12 @@ Purpose:
 
 from pydantic import BaseModel, field_validator
 
-from apps.shared.boundary_validators import (
+from local_pulse.shared.boundary_validators import (
     BoundaryValidationError,
     validate_http_url,
     validate_iso_datetime_string,
 )
-from apps.shared.constants import (
+from local_pulse.shared.constants import (
     MAX_EVENT_TITLE_LENGTH,
     MAX_EXTRA_CONTEXT_LENGTH,
     MAX_LOCATION_HINT_LENGTH,

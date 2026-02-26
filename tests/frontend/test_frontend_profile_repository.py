@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from apps.frontend.repositories.profile_repository import ProfileRepository
+from local_pulse.public_runtime.repositories.profile_repository import ProfileRepository
 
 USER_ID = "user-123"
 

@@ -7,12 +7,12 @@ import pytest
 from fastapi import HTTPException
 from fastapi import UploadFile
 
-from apps.frontend.repositories.event_query_repository import EventQueryRepository
-from apps.ingestion.api.routes import EnrichmentResult, upload_poster
-from apps.ingestion.core.combined_processor import CombinedProcessor
-from apps.ingestion.core.duplicate_checker import DuplicateMatch
-from apps.ingestion.core.poster_repository import InsertPosterResult
-from apps.ingestion.core.types import ProcessingResult
+from local_pulse.public_runtime.repositories.event_query_repository import EventQueryRepository
+from local_pulse.ingestion.api.routes import EnrichmentResult, upload_poster
+from local_pulse.ingestion.core.combined_processor import CombinedProcessor
+from local_pulse.ingestion.core.duplicate_checker import DuplicateMatch
+from local_pulse.ingestion.core.poster_repository import InsertPosterResult
+from local_pulse.ingestion.core.types import ProcessingResult
 
 
 @pytest.mark.asyncio
@@ -51,13 +51,13 @@ async def test_upload_poster_marks_published_false_for_drafts() -> None:
 
     with (
         patch(
-            "apps.ingestion.api.routes.validate_image_upload",
+            "local_pulse.ingestion.api.routes.validate_image_upload",
             new=AsyncMock(return_value=(".png", b"data")),
         ),
-        patch("apps.ingestion.api.routes._temp_file_context", new=dummy_context),
-        patch("apps.ingestion.api.routes._mark_draft_status", new=AsyncMock()),
+        patch("local_pulse.ingestion.api.routes._temp_file_context", new=dummy_context),
+        patch("local_pulse.ingestion.api.routes._mark_draft_status", new=AsyncMock()),
         patch(
-            "apps.ingestion.api.routes._poll_enrichment_if_local_mode",
+            "local_pulse.ingestion.api.routes._poll_enrichment_if_local_mode",
             new=AsyncMock(return_value=EnrichmentResult(event_title=None, venue_name=None)),
         ),
     ):
@@ -120,17 +120,17 @@ async def test_upload_poster_waits_for_poster_ready_before_marking_draft_ready()
 
     with (
         patch(
-            "apps.ingestion.api.routes.validate_image_upload",
+            "local_pulse.ingestion.api.routes.validate_image_upload",
             new=AsyncMock(return_value=(".png", b"data")),
         ),
-        patch("apps.ingestion.api.routes._temp_file_context", new=dummy_context),
-        patch("apps.ingestion.api.routes._mark_draft_status", new=mark_draft_status),
+        patch("local_pulse.ingestion.api.routes._temp_file_context", new=dummy_context),
+        patch("local_pulse.ingestion.api.routes._mark_draft_status", new=mark_draft_status),
         patch(
-            "apps.ingestion.api.routes._poll_enrichment_if_local_mode",
+            "local_pulse.ingestion.api.routes._poll_enrichment_if_local_mode",
             new=AsyncMock(return_value=EnrichmentResult(event_title=None, venue_name=None)),
         ),
         patch(
-            "apps.ingestion.api.routes._is_poster_ready",
+            "local_pulse.ingestion.api.routes._is_poster_ready",
             new=AsyncMock(return_value=False),
         ),
     ):
@@ -189,11 +189,11 @@ async def test_upload_poster_marks_draft_failed_on_processing_error() -> None:
 
     with (
         patch(
-            "apps.ingestion.api.routes.validate_image_upload",
+            "local_pulse.ingestion.api.routes.validate_image_upload",
             new=AsyncMock(return_value=(".png", b"data")),
         ),
-        patch("apps.ingestion.api.routes._temp_file_context", new=dummy_context),
-        patch("apps.ingestion.api.routes._mark_draft_status", new=mark_draft_status),
+        patch("local_pulse.ingestion.api.routes._temp_file_context", new=dummy_context),
+        patch("local_pulse.ingestion.api.routes._mark_draft_status", new=mark_draft_status),
     ):
         with pytest.raises(HTTPException) as exc_info:
             await upload_poster(

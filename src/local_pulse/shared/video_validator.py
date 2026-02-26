@@ -15,13 +15,13 @@ import logging
 
 from fastapi import UploadFile
 
-from apps.shared.file_validator import (
+from local_pulse.shared.file_validator import (
     read_upload_content,
     sanitize_upload_filename,
     validate_file_extension,
     validate_file_size,
 )
-from apps.shared.settings import settings
+from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 
-from apps.frontend.utils import perf_logging
+from local_pulse.public_runtime.utils import perf_logging
 
 
 def test_log_timing_logs_when_over_threshold(caplog, monkeypatch) -> None:

@@ -7,12 +7,14 @@ import datetime as dt
 from collections.abc import Callable
 from typing import Any
 
-from apps.admin_platform.analytics_platform.services.analytics_reader import (
+from local_pulse.admin_platform.analytics_platform.services.analytics_reader import (
     SummaryAnalyticsReader,
 )
-from apps.admin_platform.analytics_platform.services.metrics_registry import average_retention
-from apps.admin_platform.analytics_platform.utils.dates import utc_now, week_start_utc
-from apps.admin_platform.models import AnalyticsSummaryResponse
+from local_pulse.admin_platform.analytics_platform.services.metrics_registry import (
+    average_retention,
+)
+from local_pulse.admin_platform.analytics_platform.utils.dates import utc_now, week_start_utc
+from local_pulse.admin_platform.models import AnalyticsSummaryResponse
 
 SUMMARY_TOP_LIMIT = 10
 

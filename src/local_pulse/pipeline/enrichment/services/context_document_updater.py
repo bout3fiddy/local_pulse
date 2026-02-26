@@ -9,12 +9,12 @@ from typing import Any, Literal
 
 import asyncpg
 
-from apps.pipeline.enrichment.context.context_document import (
+from local_pulse.pipeline.enrichment.context.context_document import (
     append_soundcloud_section,
     append_spotify_section,
 )
-from apps.pipeline.enrichment.services.context_matcher_gate import ContextMatcherGate
-from apps.shared.entity_types import EntityType
+from local_pulse.pipeline.enrichment.services.context_matcher_gate import ContextMatcherGate
+from local_pulse.shared.entity_types import EntityType
 
 logger = logging.getLogger(__name__)
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from urllib.parse import quote_plus
 
-from apps.shared.settings import settings
+from local_pulse.shared.settings import settings
 
 
 def build_google_maps_url(

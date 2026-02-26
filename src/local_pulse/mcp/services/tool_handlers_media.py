@@ -6,8 +6,8 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import uuid4
 
-from apps.mcp.protocol.errors import MCPError, invalid_params
-from apps.mcp.services.tool_handlers import (
+from local_pulse.mcp.protocol.errors import MCPError, invalid_params
+from local_pulse.mcp.services.tool_handlers import (
     _build_storage_suffix,
     _extract_storage_mime,
     _extract_storage_size,
@@ -16,16 +16,19 @@ from apps.mcp.services.tool_handlers import (
     _require_pool,
     _require_principal,
 )
-from apps.mcp.services.url_builder import build_draft_editor_url
-from apps.mcp.settings import get_mcp_settings
-from apps.mcp.tools.registry import ToolContext
-from apps.mcp.tools.schemas import (
+from local_pulse.mcp.services.url_builder import build_draft_editor_url
+from local_pulse.mcp.settings import get_mcp_settings
+from local_pulse.mcp.tools.registry import ToolContext
+from local_pulse.mcp.tools.schemas import (
     DraftAttachMediaArgs,
     MediaCommitUploadArgs,
     MediaCreateUploadSessionArgs,
 )
-from apps.shared.settings import settings
-from apps.shared.supabase_client import create_signed_upload_storage_url, get_storage_object_info
+from local_pulse.shared.settings import settings
+from local_pulse.shared.supabase_client import (
+    create_signed_upload_storage_url,
+    get_storage_object_info,
+)
 
 
 async def _assert_draft_owner(

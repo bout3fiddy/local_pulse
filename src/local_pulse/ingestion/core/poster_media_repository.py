@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 import asyncpg
 
-from apps.shared.poster_media_columns import (
+from local_pulse.shared.poster_media_columns import (
     POSTER_MEDIA_INSERT_COLUMNS,
     poster_media_insert_columns_sql,
     poster_media_insert_placeholders_sql,

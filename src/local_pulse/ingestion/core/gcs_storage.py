@@ -8,11 +8,11 @@ Purpose:
 import logging
 from typing import TYPE_CHECKING
 
-from apps.ingestion.core.storage_outcomes import (
+from local_pulse.ingestion.core.storage_outcomes import (
     StorageDeleteOutcome,
     StorageDeleteStatus,
 )
-from apps.ingestion.core.storage_utils import (
+from local_pulse.ingestion.core.storage_utils import (
     classify_storage_exception_statuses,
     delete_file_with_outcome_logging,
     normalize_gcs_object_key,

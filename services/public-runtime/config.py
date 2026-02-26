@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import logging
 
-from apps.shared.auth_config import AuthConfigValues, auth_config_values_from_settings
-from apps.shared.settings import Settings, settings
-from apps.shared.settings import get_settings as get_shared_settings
+from local_pulse.shared.auth_config import AuthConfigValues, auth_config_values_from_settings
+from local_pulse.shared.settings import Settings, settings
+from local_pulse.shared.settings import get_settings as get_shared_settings
 
 logger = logging.getLogger(__name__)
 

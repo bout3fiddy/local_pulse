@@ -31,4 +31,4 @@ ENV STORAGE_DIR=/app/storage/posters
 
 EXPOSE 8080
 
-CMD ["uvicorn", "apps.enrichment.api:app", "--host", "0.0.0.0", "--port", "8080"]
+CMD ["uvicorn", "local_pulse.enrichment_worker.api:app", "--host", "0.0.0.0", "--port", "8080"]

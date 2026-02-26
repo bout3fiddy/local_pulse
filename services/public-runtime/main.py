@@ -16,7 +16,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 from starlette.responses import FileResponse, Response
 
-from apps.frontend.api import (
+from local_pulse.public_runtime.api import (
     auth_routes,
     consent_routes,
     draft_routes,
@@ -32,22 +32,22 @@ from apps.frontend.api import (
     user_routes,
     venue_routes,
 )
-from apps.frontend.api.route_constants import (
+from local_pulse.public_runtime.api.route_constants import (
     HTML_CACHE_CONTROL,
     SERVICE_WORKER_CACHE_CONTROL,
     STATIC_CACHE_CONTROL,
     STATIC_PATH_PREFIXES,
 )
-from apps.frontend.config import get_settings
-from apps.frontend.database import db
-from apps.shared.db_utils import mask_database_url
-from apps.shared.fastapi_app import configure_logging
-from apps.shared.public_runtime import (
+from local_pulse.public_runtime.config import get_settings
+from local_pulse.public_runtime.database import db
+from local_pulse.shared.db_utils import mask_database_url
+from local_pulse.shared.fastapi_app import configure_logging
+from local_pulse.shared.public_runtime import (
     SecurityHeadersMiddleware,
     resolve_spa_fallback_response,
 )
-from apps.shared.route_prefix import normalize_route_prefix
-from apps.shared.sentry_config import init_sentry
+from local_pulse.shared.route_prefix import normalize_route_prefix
+from local_pulse.shared.sentry_config import init_sentry
 
 # Configure logging with standardized format
 configure_logging()
@@ -140,9 +140,9 @@ _ingestion_startup: Callable[[object | None], Awaitable[None]] | None = None
 _ingestion_shutdown: Callable[[], Awaitable[None]] | None = None
 
 if UNIFIED_PUBLIC_RUNTIME:
-    from apps.ingestion.api.dependencies import init_app_state, shutdown_app_state
-    from apps.ingestion.api.routes import router as ingestion_router
-    from apps.mcp.api.public_routes import router as mcp_public_router
+    from local_pulse.ingestion.api.dependencies import init_app_state, shutdown_app_state
+    from local_pulse.ingestion.api.routes import router as ingestion_router
+    from local_pulse.mcp.api.public_routes import router as mcp_public_router
 
     app.include_router(ingestion_router, prefix="/api/v1")
 

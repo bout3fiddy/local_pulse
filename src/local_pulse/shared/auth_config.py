@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from apps.shared.settings import Settings
+from local_pulse.shared.settings import Settings
 
 SUPABASE_PROVIDER = "supabase"
 

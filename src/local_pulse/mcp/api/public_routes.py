@@ -6,8 +6,8 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Header, Response
 
-from apps.mcp.api.routes import mcp_transport, mcp_transport_info
-from apps.mcp.protocol.models import JsonRpcRequest
+from local_pulse.mcp.api.routes import mcp_transport, mcp_transport_info
+from local_pulse.mcp.protocol.models import JsonRpcRequest
 
 router = APIRouter()
 

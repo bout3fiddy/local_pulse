@@ -11,8 +11,8 @@ from urllib.parse import urlparse
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-from apps.shared.image_errors import ImageLoadError
-from apps.shared.url_validator import URLValidationError, safe_fetch
+from local_pulse.shared.image_errors import ImageLoadError
+from local_pulse.shared.url_validator import URLValidationError, safe_fetch
 
 logger = logging.getLogger(__name__)
 

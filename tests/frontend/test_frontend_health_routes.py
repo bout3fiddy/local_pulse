@@ -11,7 +11,7 @@ import pytest
 TEST_SUPABASE_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
 os.environ.setdefault("SUPABASE_DATABASE_URL", TEST_SUPABASE_DATABASE_URL)
 
-from apps.frontend.api.health_routes import health_check
+from local_pulse.public_runtime.api.health_routes import health_check
 
 APP_NAME = "Local Pulse"
 ERROR_MESSAGE = "db down"
@@ -34,8 +34,8 @@ async def test_health_check_reports_connected_database() -> None:
     conn.fetchval.return_value = 1
 
     with (
-        patch("apps.frontend.api.health_routes.db.pool", _build_pool(conn)),
-        patch("apps.frontend.api.health_routes.settings.app_name", APP_NAME),
+        patch("local_pulse.public_runtime.api.health_routes.db.pool", _build_pool(conn)),
+        patch("local_pulse.public_runtime.api.health_routes.settings.app_name", APP_NAME),
     ):
         payload = await health_check()
 
@@ -47,8 +47,8 @@ async def test_health_check_reports_connected_database() -> None:
 @pytest.mark.asyncio
 async def test_health_check_reports_no_pool() -> None:
     with (
-        patch("apps.frontend.api.health_routes.db.pool", None),
-        patch("apps.frontend.api.health_routes.settings.app_name", APP_NAME),
+        patch("local_pulse.public_runtime.api.health_routes.db.pool", None),
+        patch("local_pulse.public_runtime.api.health_routes.settings.app_name", APP_NAME),
     ):
         payload = await health_check()
 
@@ -62,8 +62,8 @@ async def test_health_check_handles_database_error() -> None:
     conn.fetchval = AsyncMock(side_effect=RuntimeError(ERROR_MESSAGE))
 
     with (
-        patch("apps.frontend.api.health_routes.db.pool", _build_pool(conn)),
-        patch("apps.frontend.api.health_routes.settings.app_name", APP_NAME),
+        patch("local_pulse.public_runtime.api.health_routes.db.pool", _build_pool(conn)),
+        patch("local_pulse.public_runtime.api.health_routes.settings.app_name", APP_NAME),
     ):
         payload = await health_check()
 

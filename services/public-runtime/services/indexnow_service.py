@@ -11,8 +11,8 @@ from urllib.parse import urlparse
 
 import httpx
 
-from apps.frontend.config import get_settings
-from apps.frontend.services.seo_url_service import to_absolute_url
+from local_pulse.public_runtime.config import get_settings
+from local_pulse.public_runtime.services.seo_url_service import to_absolute_url
 
 logger = logging.getLogger(__name__)
 settings = get_settings()

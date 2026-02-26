@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from apps.shared.settings import settings
+from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 TRANSCODED_VIDEO_FILENAME = "transcoded.mp4"

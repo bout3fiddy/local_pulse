@@ -25,9 +25,9 @@ class _FakeConn:
 
 def _import_mcp_token_routes(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("SUPABASE_DATABASE_URL", "postgresql://user:pass@localhost:5432/db")
-    if "apps.frontend.api.mcp_token_routes" in sys.modules:
-        monkeypatch.delitem(sys.modules, "apps.frontend.api.mcp_token_routes")
-    return importlib.import_module("apps.frontend.api.mcp_token_routes")
+    if "local_pulse.public_runtime.api.mcp_token_routes" in sys.modules:
+        monkeypatch.delitem(sys.modules, "local_pulse.public_runtime.api.mcp_token_routes")
+    return importlib.import_module("local_pulse.public_runtime.api.mcp_token_routes")
 
 
 @pytest.mark.asyncio

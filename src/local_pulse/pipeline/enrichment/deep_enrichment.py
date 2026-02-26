@@ -38,34 +38,36 @@ from typing import Any
 
 import asyncpg
 
-from apps.integrations.openrouter.client import OpenRouterClient
-from apps.pipeline.enrichment.config import WorkerConfig
-from apps.pipeline.enrichment.core.base_processor import BaseEnrichmentProcessor
-from apps.pipeline.enrichment.extractors.soundcloud_extractor import SoundCloudExtractor
-from apps.pipeline.enrichment.extractors.spotify_extractor import SpotifyExtractor
-from apps.pipeline.enrichment.protocols import EnrichmentProviderRegistry
-from apps.pipeline.enrichment.services.context_document_updater import ContextDocumentUpdater
-from apps.pipeline.enrichment.services.context_matcher_gate import ContextMatcherGate
-from apps.pipeline.enrichment.services.enriched_entity_store import EnrichedEntityStore
-from apps.pipeline.enrichment.services.entity_cache import EntityCache
-from apps.pipeline.enrichment.services.entity_enrichment_runner import (
+from local_pulse.integrations.openrouter.client import OpenRouterClient
+from local_pulse.pipeline.enrichment.config import WorkerConfig
+from local_pulse.pipeline.enrichment.core.base_processor import BaseEnrichmentProcessor
+from local_pulse.pipeline.enrichment.extractors.soundcloud_extractor import SoundCloudExtractor
+from local_pulse.pipeline.enrichment.extractors.spotify_extractor import SpotifyExtractor
+from local_pulse.pipeline.enrichment.protocols import EnrichmentProviderRegistry
+from local_pulse.pipeline.enrichment.services.context_document_updater import ContextDocumentUpdater
+from local_pulse.pipeline.enrichment.services.context_matcher_gate import ContextMatcherGate
+from local_pulse.pipeline.enrichment.services.enriched_entity_store import EnrichedEntityStore
+from local_pulse.pipeline.enrichment.services.entity_cache import EntityCache
+from local_pulse.pipeline.enrichment.services.entity_enrichment_runner import (
     EnrichmentContext,
     EntityEnrichmentRunner,
 )
-from apps.pipeline.enrichment.services.entity_ranker import EntityRanker, EntityRankingResult
-from apps.pipeline.enrichment.services.entity_validator import EntityValidator
-from apps.pipeline.enrichment.services.non_music_providers import (
+from local_pulse.pipeline.enrichment.services.entity_ranker import EntityRanker, EntityRankingResult
+from local_pulse.pipeline.enrichment.services.entity_validator import EntityValidator
+from local_pulse.pipeline.enrichment.services.non_music_providers import (
     EventPlatformEnrichmentProvider,
     InstagramEnrichmentProvider,
     WebsiteMetadataEnrichmentProvider,
     WikipediaEnrichmentProvider,
 )
-from apps.pipeline.enrichment.services.soundcloud_provider import SoundCloudEnrichmentProvider
-from apps.pipeline.enrichment.services.spotify_provider import (
+from local_pulse.pipeline.enrichment.services.soundcloud_provider import (
+    SoundCloudEnrichmentProvider,
+)
+from local_pulse.pipeline.enrichment.services.spotify_provider import (
     SpotifyEnrichmentProvider,  # Used in _create_default_registry
 )
-from apps.shared.constants import MIN_CITY_NAME_LENGTH, UNKNOWN_REGION
-from apps.shared.entity_types import PosterResultBase
+from local_pulse.shared.constants import MIN_CITY_NAME_LENGTH, UNKNOWN_REGION
+from local_pulse.shared.entity_types import PosterResultBase
 
 logger = logging.getLogger(__name__)
 
@@ -148,7 +150,7 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
         @type context_updater: ContextDocumentUpdater | None
         """
         # DIP: Create repositories for base class
-        from apps.pipeline.enrichment.repositories import EventRepository, PosterRepository
+        from local_pulse.pipeline.enrichment.repositories import EventRepository, PosterRepository
 
         super().__init__(
             db_pool,

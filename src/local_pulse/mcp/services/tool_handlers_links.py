@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from apps.frontend.services.seo_url_service import to_absolute_url
-from apps.mcp.protocol.errors import invalid_params
-from apps.mcp.tools.registry import ToolContext
-from apps.mcp.tools.schemas import LinksOpenArgs
-from apps.shared.url_validator import URLValidationError, validate_url_safe
+from local_pulse.mcp.protocol.errors import invalid_params
+from local_pulse.mcp.tools.registry import ToolContext
+from local_pulse.mcp.tools.schemas import LinksOpenArgs
+from local_pulse.public_runtime.services.seo_url_service import to_absolute_url
+from local_pulse.shared.url_validator import URLValidationError, validate_url_safe
 
 
 async def links_open_handler(args: LinksOpenArgs, _context: ToolContext) -> dict[str, Any]:

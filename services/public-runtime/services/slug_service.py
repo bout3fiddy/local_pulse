@@ -10,7 +10,7 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
-from apps.shared.constants import HEX_ID_LENGTH, SLUG_MIN_PARTS, SLUG_MIN_PARTS_WITH_COUNTER
+from local_pulse.shared.constants import HEX_ID_LENGTH, SLUG_MIN_PARTS, SLUG_MIN_PARTS_WITH_COUNTER
 
 __all__ = [
     "EventSlugParts",

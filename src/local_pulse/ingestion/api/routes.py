@@ -23,41 +23,41 @@ import aiofiles
 from asyncpg import Pool
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
-from apps.ingestion import __version__
-from apps.ingestion.api.dependencies import (
+from local_pulse.ingestion import __version__
+from local_pulse.ingestion.api.dependencies import (
     get_combined_processor,
     get_database_pool,
     get_db_pool,
     verify_upload_token,
 )
-from apps.ingestion.api.enrichment_poller import EnrichmentPoller
-from apps.ingestion.api.models import (
+from local_pulse.ingestion.api.enrichment_poller import EnrichmentPoller
+from local_pulse.ingestion.api.models import (
     HealthResponse,
     UploadRequest,
     UploadResponse,
 )
-from apps.ingestion.core.combined_processor import CombinedProcessor
-from apps.ingestion.core.poster_media_repository import (
+from local_pulse.ingestion.core.combined_processor import CombinedProcessor
+from local_pulse.ingestion.core.poster_media_repository import (
     PosterMediaInsert,
     PosterMediaRepository,
 )
-from apps.ingestion.core.storage import validate_destination_key
-from apps.ingestion.core.video_processor import (
+from local_pulse.ingestion.core.storage import validate_destination_key
+from local_pulse.ingestion.core.video_processor import (
     VideoProcessingError,
     extract_poster_frame,
     probe_video_metadata,
     transcode_video,
 )
-from apps.shared.constants import (
+from local_pulse.shared.constants import (
     DRAFT_READY_POSTER_STATUSES,
     DRAFT_STATUS_FAILED,
     DRAFT_STATUS_PROCESSING,
     DRAFT_STATUS_READY,
 )
-from apps.shared.database import register_pgvector
-from apps.shared.image_validator import ImageValidationError, validate_image_upload
-from apps.shared.settings import settings
-from apps.shared.video_validator import VideoValidationError, validate_video_upload
+from local_pulse.shared.database import register_pgvector
+from local_pulse.shared.image_validator import ImageValidationError, validate_image_upload
+from local_pulse.shared.settings import settings
+from local_pulse.shared.video_validator import VideoValidationError, validate_video_upload
 
 logger = logging.getLogger(__name__)
 

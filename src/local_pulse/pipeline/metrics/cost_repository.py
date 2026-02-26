@@ -5,8 +5,8 @@ import logging
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from apps.pipeline.metrics.cost_calculator_core import APICall, APIProvider
-from apps.pipeline.metrics.cost_totals import CostTotals
+from local_pulse.pipeline.metrics.cost_calculator_core import APICall, APIProvider
+from local_pulse.pipeline.metrics.cost_totals import CostTotals
 
 logger = logging.getLogger(__name__)
 

@@ -2,7 +2,7 @@
 Test Suite for Enrichment API Authentication.
 
 Tests the Pub/Sub authentication functions in services/enrichment-worker/api.py
-(imported via the `apps.enrichment` compatibility shim):
+(imported via the `local_pulse.enrichment_worker` compatibility shim):
 - verify_pubsub_token: OIDC JWT token verification
 - _validate_auth_bypass_safety: Security validation for auth bypass
 - _get_pubsub_service_account: Service account retrieval
@@ -20,9 +20,9 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from apps.pipeline.enrichment.repositories.poster_repository import PosterProcessingState
-from apps.pipeline.enrichment.services.enrichment_service import PipelineResult, StageResult
-from apps.pipeline.enrichment.services.pipeline_stage import PipelineStage
+from local_pulse.pipeline.enrichment.repositories.poster_repository import PosterProcessingState
+from local_pulse.pipeline.enrichment.services.enrichment_service import PipelineResult, StageResult
+from local_pulse.pipeline.enrichment.services.pipeline_stage import PipelineStage
 
 SERVICE_URL = "https://service.run.app"
 SERVICE_ACCOUNT = "pubsub@project.iam.gserviceaccount.com"
@@ -41,7 +41,7 @@ class TestVerifyPubsubToken:
     @pytest.mark.asyncio
     async def test_verify_pubsub_token_valid_token(self) -> None:
         """Happy path: valid OIDC token passes verification."""
-        from apps.enrichment.api import verify_pubsub_token
+        from local_pulse.enrichment_worker.api import verify_pubsub_token
 
         mock_claims = {
             "iss": "accounts.google.com",
@@ -50,13 +50,13 @@ class TestVerifyPubsubToken:
         }
 
         with (
-            patch("apps.enrichment.api._is_local_development_mode", return_value=False),
+            patch("local_pulse.enrichment_worker.api._is_local_development_mode", return_value=False),
             patch(
-                "apps.enrichment.api._get_pubsub_audience",
+                "local_pulse.enrichment_worker.api._get_pubsub_audience",
                 return_value=SERVICE_URL,
             ),
             patch(
-                "apps.enrichment.api._get_pubsub_service_account",
+                "local_pulse.enrichment_worker.api._get_pubsub_service_account",
                 return_value=SERVICE_ACCOUNT,
             ),
             patch("google.oauth2.id_token.verify_oauth2_token", return_value=mock_claims),
@@ -69,10 +69,10 @@ class TestVerifyPubsubToken:
     @pytest.mark.asyncio
     async def test_verify_pubsub_token_missing_header(self) -> None:
         """Raises 401 when Authorization header is missing."""
-        from apps.enrichment.api import verify_pubsub_token
+        from local_pulse.enrichment_worker.api import verify_pubsub_token
 
         with (
-            patch("apps.enrichment.api._is_local_development_mode", return_value=False),
+            patch("local_pulse.enrichment_worker.api._is_local_development_mode", return_value=False),
             pytest.raises(HTTPException) as exc_info,
         ):
             await verify_pubsub_token(authorization=None)
@@ -83,10 +83,10 @@ class TestVerifyPubsubToken:
     @pytest.mark.asyncio
     async def test_verify_pubsub_token_invalid_format(self) -> None:
         """Raises 401 for non-Bearer authorization format."""
-        from apps.enrichment.api import verify_pubsub_token
+        from local_pulse.enrichment_worker.api import verify_pubsub_token
 
         with (
-            patch("apps.enrichment.api._is_local_development_mode", return_value=False),
+            patch("local_pulse.enrichment_worker.api._is_local_development_mode", return_value=False),
             pytest.raises(HTTPException) as exc_info,
         ):
             await verify_pubsub_token(authorization="Basic sometoken")
@@ -97,7 +97,7 @@ class TestVerifyPubsubToken:
     @pytest.mark.asyncio
     async def test_verify_pubsub_token_invalid_issuer(self) -> None:
         """Raises 403 for wrong token issuer."""
-        from apps.enrichment.api import verify_pubsub_token
+        from local_pulse.enrichment_worker.api import verify_pubsub_token
 
         mock_claims = {
             "iss": "https://evil-issuer.com",
@@ -106,9 +106,9 @@ class TestVerifyPubsubToken:
         }
 
         with (
-            patch("apps.enrichment.api._is_local_development_mode", return_value=False),
+            patch("local_pulse.enrichment_worker.api._is_local_development_mode", return_value=False),
             patch(
-                "apps.enrichment.api._get_pubsub_audience",
+                "local_pulse.enrichment_worker.api._get_pubsub_audience",
                 return_value=SERVICE_URL,
             ),
             patch("google.oauth2.id_token.verify_oauth2_token", return_value=mock_claims),
@@ -123,7 +123,7 @@ class TestVerifyPubsubToken:
     @pytest.mark.asyncio
     async def test_verify_pubsub_token_wrong_service_account(self) -> None:
         """Raises 403 for unauthorized service account email."""
-        from apps.enrichment.api import verify_pubsub_token
+        from local_pulse.enrichment_worker.api import verify_pubsub_token
 
         mock_claims = {
             "iss": "accounts.google.com",
@@ -132,13 +132,13 @@ class TestVerifyPubsubToken:
         }
 
         with (
-            patch("apps.enrichment.api._is_local_development_mode", return_value=False),
+            patch("local_pulse.enrichment_worker.api._is_local_development_mode", return_value=False),
             patch(
-                "apps.enrichment.api._get_pubsub_audience",
+                "local_pulse.enrichment_worker.api._get_pubsub_audience",
                 return_value=SERVICE_URL,
             ),
             patch(
-                "apps.enrichment.api._get_pubsub_service_account",
+                "local_pulse.enrichment_worker.api._get_pubsub_service_account",
                 return_value=SERVICE_ACCOUNT,
             ),
             patch("google.oauth2.id_token.verify_oauth2_token", return_value=mock_claims),
@@ -153,7 +153,7 @@ class TestVerifyPubsubToken:
     @pytest.mark.asyncio
     async def test_verify_pubsub_token_unverified_email(self) -> None:
         """Raises 403 when email_verified claim is false."""
-        from apps.enrichment.api import verify_pubsub_token
+        from local_pulse.enrichment_worker.api import verify_pubsub_token
 
         mock_claims = {
             "iss": "accounts.google.com",
@@ -162,13 +162,13 @@ class TestVerifyPubsubToken:
         }
 
         with (
-            patch("apps.enrichment.api._is_local_development_mode", return_value=False),
+            patch("local_pulse.enrichment_worker.api._is_local_development_mode", return_value=False),
             patch(
-                "apps.enrichment.api._get_pubsub_audience",
+                "local_pulse.enrichment_worker.api._get_pubsub_audience",
                 return_value=SERVICE_URL,
             ),
             patch(
-                "apps.enrichment.api._get_pubsub_service_account",
+                "local_pulse.enrichment_worker.api._get_pubsub_service_account",
                 return_value=SERVICE_ACCOUNT,
             ),
             patch("google.oauth2.id_token.verify_oauth2_token", return_value=mock_claims),
@@ -183,17 +183,17 @@ class TestVerifyPubsubToken:
     @pytest.mark.asyncio
     async def test_verify_pubsub_token_handles_verification_failure(self) -> None:
         """Raises 503 when verifier dependency fails unexpectedly."""
-        from apps.enrichment.api import verify_pubsub_token
+        from local_pulse.enrichment_worker.api import verify_pubsub_token
 
         with (
-            patch("apps.enrichment.api._is_local_development_mode", return_value=False),
+            patch("local_pulse.enrichment_worker.api._is_local_development_mode", return_value=False),
             patch(
-                "apps.enrichment.api._get_pubsub_audience",
+                "local_pulse.enrichment_worker.api._get_pubsub_audience",
                 return_value=SERVICE_URL,
             ),
             patch("google.oauth2.id_token.verify_oauth2_token", side_effect=RuntimeError("bad")),
             patch("google.auth.transport.requests.Request"),
-            patch("apps.enrichment.api.logger") as mock_logger,
+            patch("local_pulse.enrichment_worker.api.logger") as mock_logger,
             pytest.raises(HTTPException) as exc_info,
         ):
             await verify_pubsub_token(authorization="Bearer valid-token")
@@ -205,9 +205,9 @@ class TestVerifyPubsubToken:
     @pytest.mark.asyncio
     async def test_verify_pubsub_token_local_dev_bypass(self) -> None:
         """Skips verification in local development mode with emulator."""
-        from apps.enrichment.api import verify_pubsub_token
+        from local_pulse.enrichment_worker.api import verify_pubsub_token
 
-        with patch("apps.enrichment.api._is_local_development_mode", return_value=True):
+        with patch("local_pulse.enrichment_worker.api._is_local_development_mode", return_value=True):
             # Should not need any token validation - local dev mode bypasses
             result = await verify_pubsub_token(authorization=None)
 
@@ -224,7 +224,7 @@ class TestValidateAuthBypassSafety:
 
     def test_auth_bypass_without_emulator_raises_runtime_error(self) -> None:
         """Raises RuntimeError when SKIP_PUBSUB_AUTH=true without PUBSUB_EMULATOR_HOST."""
-        from apps.enrichment.api import _validate_auth_bypass_safety
+        from local_pulse.enrichment_worker.api import _validate_auth_bypass_safety
 
         with (
             patch.dict(os.environ, {"SKIP_PUBSUB_AUTH": "true"}, clear=True),
@@ -237,7 +237,7 @@ class TestValidateAuthBypassSafety:
 
     def test_auth_bypass_with_emulator_logs_warning(self) -> None:
         """Valid local dev config logs warning but does not raise."""
-        from apps.enrichment.api import _validate_auth_bypass_safety
+        from local_pulse.enrichment_worker.api import _validate_auth_bypass_safety
 
         with (
             patch.dict(
@@ -245,7 +245,7 @@ class TestValidateAuthBypassSafety:
                 {"SKIP_PUBSUB_AUTH": "true", "PUBSUB_EMULATOR_HOST": "localhost:8085"},
                 clear=True,
             ),
-            patch("apps.enrichment.api.logger") as mock_logger,
+            patch("local_pulse.enrichment_worker.api.logger") as mock_logger,
         ):
             _validate_auth_bypass_safety()
 
@@ -256,11 +256,11 @@ class TestValidateAuthBypassSafety:
 
     def test_auth_bypass_not_enabled_passes_silently(self) -> None:
         """No bypass enabled passes silently without error or warning."""
-        from apps.enrichment.api import _validate_auth_bypass_safety
+        from local_pulse.enrichment_worker.api import _validate_auth_bypass_safety
 
         with (
             patch.dict(os.environ, {"SKIP_PUBSUB_AUTH": "false"}, clear=True),
-            patch("apps.enrichment.api.logger") as mock_logger,
+            patch("local_pulse.enrichment_worker.api.logger") as mock_logger,
         ):
             _validate_auth_bypass_safety()
 
@@ -277,7 +277,7 @@ class TestGetPubsubServiceAccount:
 
     def test_get_pubsub_service_account_returns_env_value(self) -> None:
         """Returns service account email from environment variable."""
-        from apps.enrichment.api import _get_pubsub_service_account
+        from local_pulse.enrichment_worker.api import _get_pubsub_service_account
 
         expected_email = "pubsub@my-project.iam.gserviceaccount.com"
 
@@ -292,7 +292,7 @@ class TestGetPubsubServiceAccount:
 
     def test_get_pubsub_service_account_missing_raises_503(self) -> None:
         """Raises HTTPException 503 when env var is not configured."""
-        from apps.enrichment.api import _get_pubsub_service_account
+        from local_pulse.enrichment_worker.api import _get_pubsub_service_account
 
         with (
             patch.dict(os.environ, {}, clear=True),
@@ -311,18 +311,18 @@ class TestGetPubsubAudience:
     """Tests for _get_pubsub_audience function."""
 
     def test_get_pubsub_audience_returns_value(self) -> None:
-        from apps.enrichment.api import _get_pubsub_audience
+        from local_pulse.enrichment_worker.api import _get_pubsub_audience
 
-        with patch("apps.enrichment.api.settings.pubsub_audience", SERVICE_URL):
+        with patch("local_pulse.enrichment_worker.api.settings.pubsub_audience", SERVICE_URL):
             result = _get_pubsub_audience()
 
         assert result == SERVICE_URL
 
     def test_get_pubsub_audience_missing_raises(self) -> None:
-        from apps.enrichment.api import _get_pubsub_audience
+        from local_pulse.enrichment_worker.api import _get_pubsub_audience
 
         with (
-            patch("apps.enrichment.api.settings.pubsub_audience", None),
+            patch("local_pulse.enrichment_worker.api.settings.pubsub_audience", None),
             pytest.raises(HTTPException) as exc_info,
         ):
             _get_pubsub_audience()
@@ -337,7 +337,7 @@ class TestGetPubsubAudience:
 
 @pytest.fixture
 def pubsub_client():
-    from apps.enrichment.api import app, get_enrichment_runner, get_worker, verify_pubsub_token
+    from local_pulse.enrichment_worker.api import app, get_enrichment_runner, get_worker, verify_pubsub_token
 
     runner = MagicMock()
     runner.run = AsyncMock()
@@ -496,7 +496,7 @@ class TestPubsubPushHandler:
 
 
 def test_is_local_development_mode_requires_emulator() -> None:
-    from apps.enrichment import api as enrichment_api
+    from local_pulse.enrichment_worker import api as enrichment_api
 
     settings_with_emulator = SimpleNamespace(
         skip_pubsub_auth=SKIP_AUTH,
@@ -515,7 +515,7 @@ def test_is_local_development_mode_requires_emulator() -> None:
 
 
 def test_get_pubsub_service_account_raises_when_missing() -> None:
-    from apps.enrichment import api as enrichment_api
+    from local_pulse.enrichment_worker import api as enrichment_api
 
     with patch.object(
         enrichment_api,
@@ -529,7 +529,7 @@ def test_get_pubsub_service_account_raises_when_missing() -> None:
 
 
 def test_get_pubsub_audience_raises_when_missing() -> None:
-    from apps.enrichment import api as enrichment_api
+    from local_pulse.enrichment_worker import api as enrichment_api
 
     with patch.object(
         enrichment_api,
@@ -544,7 +544,7 @@ def test_get_pubsub_audience_raises_when_missing() -> None:
 
 @pytest.mark.asyncio
 async def test_startup_initializes_worker_and_service() -> None:
-    from apps.enrichment import api as enrichment_api
+    from local_pulse.enrichment_worker import api as enrichment_api
 
     dummy_worker = MagicMock()
     dummy_worker.initialize = AsyncMock()
@@ -554,10 +554,10 @@ async def test_startup_initializes_worker_and_service() -> None:
     runner_instance = MagicMock()
 
     with (
-        patch("apps.enrichment.api._validate_auth_bypass_safety"),
-        patch("apps.enrichment.api.load_config", return_value=MagicMock()),
-        patch("apps.enrichment.api.EnrichmentWorker", return_value=dummy_worker),
-        patch("apps.enrichment.api.LocalEnrichmentRunner", return_value=runner_instance),
+        patch("local_pulse.enrichment_worker.api._validate_auth_bypass_safety"),
+        patch("local_pulse.enrichment_worker.api.load_config", return_value=MagicMock()),
+        patch("local_pulse.enrichment_worker.api.EnrichmentWorker", return_value=dummy_worker),
+        patch("local_pulse.enrichment_worker.api.LocalEnrichmentRunner", return_value=runner_instance),
     ):
         enrichment_api._worker = None
         enrichment_api._runner = None
@@ -569,7 +569,7 @@ async def test_startup_initializes_worker_and_service() -> None:
 
 @pytest.mark.asyncio
 async def test_shutdown_calls_worker_shutdown() -> None:
-    from apps.enrichment import api as enrichment_api
+    from local_pulse.enrichment_worker import api as enrichment_api
 
     dummy_worker = MagicMock()
     dummy_worker.shutdown = AsyncMock()
@@ -581,7 +581,7 @@ async def test_shutdown_calls_worker_shutdown() -> None:
 
 
 def test_get_worker_and_service_raise_when_uninitialized() -> None:
-    from apps.enrichment import api as enrichment_api
+    from local_pulse.enrichment_worker import api as enrichment_api
 
     enrichment_api._worker = None
     enrichment_api._runner = None

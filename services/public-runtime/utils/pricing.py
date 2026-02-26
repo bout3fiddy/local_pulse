@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from apps.pipeline.parsing.pricing_utils import parse_raw_pricing
+from local_pulse.pipeline.parsing.pricing_utils import parse_raw_pricing
 
 
 def build_pricing_summary(pricing: Any) -> dict[str, Any] | None:

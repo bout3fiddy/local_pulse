@@ -18,7 +18,7 @@ Critical Components:
     - Environment-based configuration using python-dotenv
 
 Example Usage:
-    from apps.integrations.openrouter.client import OpenRouterClient
+    from local_pulse.integrations.openrouter.client import OpenRouterClient
 
     client = OpenRouterClient()
     response = client.generate_text("Explain quantum computing in simple terms")
@@ -37,14 +37,14 @@ from typing import Any, Protocol
 import httpx
 import requests
 
-from apps.integrations.openrouter.models import (
+from local_pulse.integrations.openrouter.models import (
     OpenRouterAPIError,
     OpenRouterConfigurationError,
     ParsedResponse,
     ResponseParser,
 )
-from apps.shared.constants import HTTP_OK
-from apps.shared.settings import settings
+from local_pulse.shared.constants import HTTP_OK
+from local_pulse.shared.settings import settings
 
 # Load environment variables
 
@@ -253,8 +253,8 @@ class _OpenRouterCostTracker:
         }
 
     def track(self, *, parsed: ParsedResponse, spec: _OpenRouterCostTrackingSpec) -> None:
-        from apps.integrations.extractors.base import ExtractorCostTracker
-        from apps.pipeline.metrics.cost_calculator import APIProvider, CostCalculationError
+        from local_pulse.integrations.extractors.base import ExtractorCostTracker
+        from local_pulse.pipeline.metrics.cost_calculator import APIProvider, CostCalculationError
 
         try:
             cost = self._resolve_cost(parsed=parsed, images=spec.images)
@@ -363,7 +363,7 @@ class OpenRouterClient:
     def cost_tracker(self) -> CostTrackerProtocol:
         """Get cost tracker (lazy-loaded for backwards compatibility)."""
         if self._cost_tracker is None:
-            from apps.pipeline.metrics.cost_calculator import get_global_cost_tracker
+            from local_pulse.pipeline.metrics.cost_calculator import get_global_cost_tracker
 
             self._cost_tracker = get_global_cost_tracker()
         return self._cost_tracker

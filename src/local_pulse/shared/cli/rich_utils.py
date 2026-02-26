@@ -43,7 +43,7 @@ from rich.panel import Panel
 from rich.progress import Progress, SpinnerColumn, TaskID, TextColumn
 from rich.table import Table
 
-from apps.shared.constants import BYTES_IN_KB
+from local_pulse.shared.constants import BYTES_IN_KB
 
 # Global console instance
 _console: Console | None = None

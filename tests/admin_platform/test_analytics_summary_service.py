@@ -8,11 +8,11 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from apps.admin_platform.analytics_platform.services.summary_service import (
+from local_pulse.admin_platform.analytics_platform.services.summary_service import (
     SUMMARY_TOP_LIMIT,
     AnalyticsSummaryService,
 )
-from apps.admin_platform.analytics_platform.utils.dates import week_start_utc
+from local_pulse.admin_platform.analytics_platform.utils.dates import week_start_utc
 
 
 class StubSummaryAnalytics:

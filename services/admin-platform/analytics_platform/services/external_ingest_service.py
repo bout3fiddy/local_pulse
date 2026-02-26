@@ -13,22 +13,26 @@ from typing import TypeVar
 
 import asyncpg
 
-from apps.admin_platform.analytics_platform.repositories.finops_repository import FinOpsRepository
-from apps.admin_platform.analytics_platform.repositories.ga_repository import GaRepository
-from apps.admin_platform.analytics_platform.repositories.sentry_repository import SentryRepository
-from apps.admin_platform.analytics_platform.services.finops_ingest_service import (
+from local_pulse.admin_platform.analytics_platform.repositories.finops_repository import (
+    FinOpsRepository,
+)
+from local_pulse.admin_platform.analytics_platform.repositories.ga_repository import GaRepository
+from local_pulse.admin_platform.analytics_platform.repositories.sentry_repository import (
+    SentryRepository,
+)
+from local_pulse.admin_platform.analytics_platform.services.finops_ingest_service import (
     FinOpsIngestResult,
     FinOpsIngestService,
 )
-from apps.admin_platform.analytics_platform.services.ga4_ingest_service import (
+from local_pulse.admin_platform.analytics_platform.services.ga4_ingest_service import (
     Ga4IngestResult,
     Ga4IngestService,
 )
-from apps.admin_platform.analytics_platform.services.sentry_ingest_service import (
+from local_pulse.admin_platform.analytics_platform.services.sentry_ingest_service import (
     SentryIngestResult,
     SentryIngestService,
 )
-from apps.admin_platform.analytics_platform.utils.dates import date_days_ago
+from local_pulse.admin_platform.analytics_platform.utils.dates import date_days_ago
 
 ResultType = TypeVar("ResultType")
 

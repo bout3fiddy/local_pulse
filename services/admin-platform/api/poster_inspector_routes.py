@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from apps.admin_platform.analytics_platform.services.poster_inspector_service import (
+from local_pulse.admin_platform.analytics_platform.services.poster_inspector_service import (
     PosterInspectorService,
 )
-from apps.admin_platform.api.auth import require_admin_user
-from apps.admin_platform.api.dependencies import get_poster_inspector_service
-from apps.admin_platform.models import PosterDetailResponse, PosterListResponse
+from local_pulse.admin_platform.api.auth import require_admin_user
+from local_pulse.admin_platform.api.dependencies import get_poster_inspector_service
+from local_pulse.admin_platform.models import PosterDetailResponse, PosterListResponse
 
 router = APIRouter(prefix="/api/admin/posters", tags=["poster-inspector"])
 

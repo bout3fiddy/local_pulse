@@ -5,15 +5,15 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from apps.pipeline.enrichment.context.appenders import (
+from local_pulse.pipeline.enrichment.context.appenders import (
     ENRICHMENT_APPENDERS,
     append_enrichment_sections,
     append_google_places_section,
     append_soundcloud_section,
     append_spotify_section,
 )
-from apps.pipeline.enrichment.context.sections import SECTION_REGISTRY, ContextDocumentInputs
-from apps.pipeline.enrichment.context.updater import update_with_enrichment
+from local_pulse.pipeline.enrichment.context.sections import SECTION_REGISTRY, ContextDocumentInputs
+from local_pulse.pipeline.enrichment.context.updater import update_with_enrichment
 
 logger = logging.getLogger(__name__)
 

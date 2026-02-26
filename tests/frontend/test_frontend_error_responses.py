@@ -5,7 +5,7 @@ import logging
 import pytest
 from fastapi import HTTPException
 
-from apps.frontend.api.error_responses import raise_internal_error
+from local_pulse.public_runtime.api.error_responses import raise_internal_error
 
 
 def test_raise_internal_error_returns_generic_http_500() -> None:

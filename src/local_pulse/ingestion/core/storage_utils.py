@@ -10,12 +10,12 @@ from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import urlparse
 
-from apps.ingestion.core.storage_outcomes import (
+from local_pulse.ingestion.core.storage_outcomes import (
     StorageDeleteOutcome,
     StorageDeleteStatus,
     StorageExistsStatus,
 )
-from apps.shared.path_utils import normalize_storage_key
+from local_pulse.shared.path_utils import normalize_storage_key
 
 GCS_PUBLIC_HOST = "storage.googleapis.com"
 GCS_PUBLIC_PATH_PARTS = 2

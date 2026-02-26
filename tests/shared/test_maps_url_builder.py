@@ -2,8 +2,8 @@
 
 from urllib.parse import quote_plus
 
-from apps.shared.maps_url_builder import build_google_maps_url
-from apps.shared.settings import settings
+from local_pulse.shared.maps_url_builder import build_google_maps_url
+from local_pulse.shared.settings import settings
 
 
 def test_build_google_maps_url_with_place_id_and_address() -> None:

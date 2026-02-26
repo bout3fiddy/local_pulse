@@ -5,16 +5,16 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from apps.frontend.config import get_google_places_api_key
-from apps.integrations.google_places.autocomplete import (
+from local_pulse.integrations.google_places.autocomplete import (
     GooglePlacesAutocompleteExtractor,
 )
-from apps.pipeline.venues.venue_data_builder import (
+from local_pulse.pipeline.venues.venue_data_builder import (
     build_venue_suggestion_label,
     normalize_place_to_venue_summary,
 )
-from apps.shared.constants import VENUE_AUTOCOMPLETE_MAX_RESULTS
-from apps.shared.maps_url_builder import build_google_maps_url
+from local_pulse.public_runtime.config import get_google_places_api_key
+from local_pulse.shared.constants import VENUE_AUTOCOMPLETE_MAX_RESULTS
+from local_pulse.shared.maps_url_builder import build_google_maps_url
 
 logger = logging.getLogger(__name__)
 

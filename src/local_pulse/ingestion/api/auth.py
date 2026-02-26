@@ -11,9 +11,9 @@ import logging
 
 from fastapi import Header, HTTPException
 
-from apps.shared import supabase_client
-from apps.shared.auth import extract_bearer_token, get_auth_bypass_email, require_email_claim
-from apps.shared.error_messages import AuthErrorMessages
+from local_pulse.shared import supabase_client
+from local_pulse.shared.auth import extract_bearer_token, get_auth_bypass_email, require_email_claim
+from local_pulse.shared.error_messages import AuthErrorMessages
 
 logger = logging.getLogger(__name__)
 

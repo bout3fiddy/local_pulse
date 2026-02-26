@@ -63,29 +63,7 @@ clear_port() {
 }
 
 terminate_legacy_processes() {
-    local killed_any="false"
-
-    if pgrep -f "apps.agent.main:app" >/dev/null 2>&1; then
-        echo -e "${YELLOW}⚠️  Stopping legacy apps.agent process from an older start.sh session${NC}"
-        pkill -f "apps.agent.main:app" 2>/dev/null || true
-        killed_any="true"
-    fi
-
-    if pgrep -f "apps.model_service.main:app" >/dev/null 2>&1; then
-        echo -e "${YELLOW}⚠️  Stopping legacy apps.model_service process from an older start.sh session${NC}"
-        pkill -f "apps.model_service.main:app" 2>/dev/null || true
-        killed_any="true"
-    fi
-
-    if pgrep -f "apps/agent/extension" >/dev/null 2>&1; then
-        echo -e "${YELLOW}⚠️  Stopping legacy apps/agent extension watch process${NC}"
-        pkill -f "apps/agent/extension" 2>/dev/null || true
-        killed_any="true"
-    fi
-
-    if [ "$killed_any" = "true" ]; then
-        sleep 1
-    fi
+    :
 }
 
 port_listening() {
@@ -335,7 +313,7 @@ if ! kill -0 $INGESTION_PID 2>/dev/null; then
 fi
 
 echo -e "${YELLOW}🔌 Starting API backend...${NC}"
-uv run python -m uvicorn apps.frontend.main:app --reload --host 0.0.0.0 --port 8000 2>&1 | prefix_logs "API" "$YELLOW" &
+uv run python -m uvicorn local_pulse.public_runtime.main:app --reload --host 0.0.0.0 --port 8000 2>&1 | prefix_logs "API" "$YELLOW" &
 API_PID=$!
 sleep 2
 
@@ -357,7 +335,7 @@ if ! kill -0 $MCP_PID 2>/dev/null; then
 fi
 
 echo -e "${CYAN}📊 Starting admin analytics API...${NC}"
-uv run python -m uvicorn apps.admin_platform.main:app --reload --host 0.0.0.0 --port 8002 2>&1 | prefix_logs "ADMIN-API" "$CYAN" &
+uv run python -m uvicorn local_pulse.admin_platform.main:app --reload --host 0.0.0.0 --port 8002 2>&1 | prefix_logs "ADMIN-API" "$CYAN" &
 ADMIN_API_PID=$!
 sleep 2
 

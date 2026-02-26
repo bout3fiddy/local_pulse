@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from apps.admin_platform.analytics_platform.repositories.persistence_templates import (
+from local_pulse.admin_platform.analytics_platform.repositories.persistence_templates import (
     BulkUpsertSpec,
     ReplaceRowsSpec,
     execute_bulk_upsert,

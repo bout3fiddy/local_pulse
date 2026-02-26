@@ -13,7 +13,7 @@ Design Principles:
     - ISP: Minimal abstract interface that subclasses must implement
 
 Usage:
-    from apps.integrations.extractors.base import (
+    from local_pulse.integrations.extractors.base import (
         BaseAPIExtractor,
         DEFAULT_API_TIMEOUT_SECONDS,
     )
@@ -39,7 +39,7 @@ from dataclasses import dataclass
 from types import TracebackType
 from typing import Any, TypeVar
 
-from apps.pipeline.metrics.cost_calculator import (
+from local_pulse.pipeline.metrics.cost_calculator import (
     APIProvider,
     CostCalculationError,
     CostTracker,

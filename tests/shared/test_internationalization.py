@@ -11,7 +11,7 @@ Tests business logic for:
 
 import pytest
 
-from apps.shared.locale_data import (
+from local_pulse.shared.locale_data import (
     COUNTRY_DATA,
     CURRENCY_DATA,
     get_country_code,
@@ -264,7 +264,7 @@ class TestSlugGeneration:
 
     def test_latin_with_diacritics(self) -> None:
         """Test that Latin characters with diacritics transliterate correctly."""
-        from apps.frontend.services.slug_service import create_slug
+        from local_pulse.public_runtime.services.slug_service import create_slug
 
         assert create_slug("Café München") == "cafe-munchen"
         assert create_slug("São Paulo") == "sao-paulo"
@@ -276,7 +276,7 @@ class TestSlugGeneration:
 
     def test_cjk_characters_preserved(self) -> None:
         """Test that CJK characters are preserved (not stripped to empty)."""
-        from apps.frontend.services.slug_service import create_slug
+        from local_pulse.public_runtime.services.slug_service import create_slug
 
         # Japanese
         slug = create_slug("東京ジャズナイト")
@@ -293,28 +293,28 @@ class TestSlugGeneration:
 
     def test_arabic_script(self) -> None:
         """Test that Arabic script is handled (not stripped to empty)."""
-        from apps.frontend.services.slug_service import create_slug
+        from local_pulse.public_runtime.services.slug_service import create_slug
 
         slug = create_slug("مهرجان موسيقى")
         assert len(slug) > 0  # Should not be empty
 
     def test_cyrillic_script(self) -> None:
         """Test that Cyrillic script is handled."""
-        from apps.frontend.services.slug_service import create_slug
+        from local_pulse.public_runtime.services.slug_service import create_slug
 
         slug = create_slug("Москва концерт")
         assert len(slug) > 0
 
     def test_mixed_scripts(self) -> None:
         """Test that mixed Latin and non-Latin works correctly."""
-        from apps.frontend.services.slug_service import create_slug
+        from local_pulse.public_runtime.services.slug_service import create_slug
 
         slug = create_slug("Tokyo 東京 Concert 2024")
         assert "2024" in slug or "concert" in slug.lower()  # Latin parts should be present
 
     def test_special_characters_removed(self) -> None:
         """Test that special characters are removed from slugs."""
-        from apps.frontend.services.slug_service import create_slug
+        from local_pulse.public_runtime.services.slug_service import create_slug
 
         assert "!" not in create_slug("Hello World!")
         assert "@" not in create_slug("DJ @live")
@@ -322,7 +322,7 @@ class TestSlugGeneration:
 
     def test_whitespace_normalized(self) -> None:
         """Test that various whitespace becomes single hyphens."""
-        from apps.frontend.services.slug_service import create_slug
+        from local_pulse.public_runtime.services.slug_service import create_slug
 
         assert create_slug("Hello   World") == "hello-world"
         assert create_slug("Hello\tWorld") == "hello-world"
@@ -334,7 +334,7 @@ class TestPricingCurrency:
 
     def test_euro_parsing(self) -> None:
         """Test EUR currency parsing."""
-        from apps.pipeline.parsing.pricing_utils import parse_raw_pricing
+        from local_pulse.pipeline.parsing.pricing_utils import parse_raw_pricing
 
         result = parse_raw_pricing("€15.50")
         assert result.get("amount") == 15.50
@@ -342,7 +342,7 @@ class TestPricingCurrency:
 
     def test_dollar_parsing(self) -> None:
         """Test USD currency parsing."""
-        from apps.pipeline.parsing.pricing_utils import parse_raw_pricing
+        from local_pulse.pipeline.parsing.pricing_utils import parse_raw_pricing
 
         result = parse_raw_pricing("$25")
         assert result.get("amount") == 25.0
@@ -350,7 +350,7 @@ class TestPricingCurrency:
 
     def test_pound_parsing(self) -> None:
         """Test GBP currency parsing."""
-        from apps.pipeline.parsing.pricing_utils import parse_raw_pricing
+        from local_pulse.pipeline.parsing.pricing_utils import parse_raw_pricing
 
         result = parse_raw_pricing("£30")
         assert result.get("amount") == 30.0
@@ -358,7 +358,7 @@ class TestPricingCurrency:
 
     def test_yen_parsing(self) -> None:
         """Test JPY currency parsing."""
-        from apps.pipeline.parsing.pricing_utils import parse_raw_pricing
+        from local_pulse.pipeline.parsing.pricing_utils import parse_raw_pricing
 
         result = parse_raw_pricing("¥3000")
         assert result.get("amount") == 3000.0
@@ -366,14 +366,14 @@ class TestPricingCurrency:
 
     def test_european_decimal_format(self) -> None:
         """Test that European decimal format (comma) is parsed correctly."""
-        from apps.pipeline.parsing.pricing_utils import parse_raw_pricing
+        from local_pulse.pipeline.parsing.pricing_utils import parse_raw_pricing
 
         result = parse_raw_pricing("€15,50")
         assert result.get("amount") == 15.50
 
     def test_brazilian_real_parsing(self) -> None:
         """Test BRL currency parsing."""
-        from apps.pipeline.parsing.pricing_utils import parse_raw_pricing
+        from local_pulse.pipeline.parsing.pricing_utils import parse_raw_pricing
 
         result = parse_raw_pricing("R$50")
         assert result.get("amount") == 50.0
@@ -423,7 +423,7 @@ class TestRecurrenceDetection:
 
     def test_english_recurrence(self) -> None:
         """Test English recurrence patterns."""
-        from apps.pipeline.compiler.search_blob_extractor import RecurrenceDetector
+        from local_pulse.pipeline.compiler.search_blob_extractor import RecurrenceDetector
 
         detector = RecurrenceDetector()
 
@@ -437,7 +437,7 @@ class TestRecurrenceDetection:
 
     def test_dutch_recurrence(self) -> None:
         """Test Dutch recurrence patterns."""
-        from apps.pipeline.compiler.search_blob_extractor import RecurrenceDetector
+        from local_pulse.pipeline.compiler.search_blob_extractor import RecurrenceDetector
 
         detector = RecurrenceDetector()
 
@@ -448,7 +448,7 @@ class TestRecurrenceDetection:
 
     def test_german_recurrence(self) -> None:
         """Test German recurrence patterns."""
-        from apps.pipeline.compiler.search_blob_extractor import RecurrenceDetector
+        from local_pulse.pipeline.compiler.search_blob_extractor import RecurrenceDetector
 
         detector = RecurrenceDetector()
 
@@ -459,7 +459,7 @@ class TestRecurrenceDetection:
 
     def test_non_recurring_content(self) -> None:
         """Test that non-recurring content is not flagged as recurring."""
-        from apps.pipeline.compiler.search_blob_extractor import RecurrenceDetector
+        from local_pulse.pipeline.compiler.search_blob_extractor import RecurrenceDetector
 
         detector = RecurrenceDetector()
 

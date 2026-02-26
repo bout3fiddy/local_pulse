@@ -8,10 +8,9 @@ from uuid import UUID
 
 from fastapi import HTTPException, UploadFile
 
-from apps.frontend.services.seo_url_service import to_absolute_url
-from apps.mcp.protocol.errors import MCPError
-from apps.mcp.services import tool_handlers as _tool_handlers_module
-from apps.mcp.services.tool_handlers import (
+from local_pulse.mcp.protocol.errors import MCPError
+from local_pulse.mcp.services import tool_handlers as _tool_handlers_module
+from local_pulse.mcp.services.tool_handlers import (
     RUN_STATUS_DUPLICATE,
     RUN_STATUS_FAILED,
     RUN_STATUS_PROCESSING,
@@ -48,15 +47,16 @@ from apps.mcp.services.tool_handlers import (
     _validate_vision_result_contract,
     logger,
 )
-from apps.mcp.services.url_builder import build_draft_editor_url
-from apps.mcp.tools.registry import ToolContext
-from apps.mcp.tools.schemas import (
+from local_pulse.mcp.services.url_builder import build_draft_editor_url
+from local_pulse.mcp.tools.registry import ToolContext
+from local_pulse.mcp.tools.schemas import (
     IngestApplyDraftArgs,
     IngestGetDirectivesArgs,
     IngestGetRunStatusArgs,
     IngestValidateApplyRequestArgs,
     IngestValidateVisionResultArgs,
 )
+from local_pulse.public_runtime.services.seo_url_service import to_absolute_url
 
 _TOOL_HANDLER_EXPORTS = (
     "IngestionUploadInputs",

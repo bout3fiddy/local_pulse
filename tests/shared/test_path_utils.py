@@ -2,7 +2,7 @@
 
 import pytest
 
-from apps.shared.path_utils import normalize_storage_key, validate_path_component
+from local_pulse.shared.path_utils import normalize_storage_key, validate_path_component
 
 
 def test_normalize_storage_key_blocks_encoded_traversal() -> None:

@@ -4,12 +4,14 @@ Repositories module for database operations.
 @summary: Provides repository classes for CRUD operations on database entities.
 """
 
-from apps.frontend.repositories.consent_repository import ConsentRepository
-from apps.frontend.repositories.event_query_repository import EventQueryRepository
-from apps.frontend.repositories.like_repository import LikeRepository
-from apps.frontend.repositories.poster_repository import PosterRepository
-from apps.frontend.repositories.profile_repository import ProfileRepository
-from apps.frontend.repositories.search_telemetry_repository import SearchTelemetryRepository
+from local_pulse.public_runtime.repositories.consent_repository import ConsentRepository
+from local_pulse.public_runtime.repositories.event_query_repository import EventQueryRepository
+from local_pulse.public_runtime.repositories.like_repository import LikeRepository
+from local_pulse.public_runtime.repositories.poster_repository import PosterRepository
+from local_pulse.public_runtime.repositories.profile_repository import ProfileRepository
+from local_pulse.public_runtime.repositories.search_telemetry_repository import (
+    SearchTelemetryRepository,
+)
 
 __all__ = [
     "EventQueryRepository",

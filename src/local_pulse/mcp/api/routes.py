@@ -8,10 +8,10 @@ from fastapi import APIRouter, Header, Response
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
-from apps.mcp.protocol.errors import MCPError, invalid_params, method_not_found
-from apps.mcp.protocol.models import JsonRpcRequest, ToolCallParams
-from apps.mcp.services.tool_executor import ToolExecutor
-from apps.mcp.settings import get_mcp_settings
+from local_pulse.mcp.protocol.errors import MCPError, invalid_params, method_not_found
+from local_pulse.mcp.protocol.models import JsonRpcRequest, ToolCallParams
+from local_pulse.mcp.services.tool_executor import ToolExecutor
+from local_pulse.mcp.settings import get_mcp_settings
 
 router = APIRouter()
 executor = ToolExecutor()

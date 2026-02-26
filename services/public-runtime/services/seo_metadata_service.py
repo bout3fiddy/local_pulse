@@ -8,9 +8,12 @@ from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from apps.frontend.config import get_settings
-from apps.frontend.models import EventDetail
-from apps.frontend.services.seo_url_service import build_event_path_from_detail, to_absolute_url
+from local_pulse.public_runtime.config import get_settings
+from local_pulse.public_runtime.models import EventDetail
+from local_pulse.public_runtime.services.seo_url_service import (
+    build_event_path_from_detail,
+    to_absolute_url,
+)
 
 settings = get_settings()
 

@@ -5,10 +5,10 @@ from __future__ import annotations
 import argparse
 import asyncio
 
-from apps.admin_platform.analytics_platform.repositories.telemetry_rollup_repository import (
+from local_pulse.admin_platform.analytics_platform.repositories.telemetry_rollup_repository import (
     TelemetryRollupRepository,
 )
-from apps.admin_platform.analytics_platform.services.rollup_service import TelemetryRollupService
+from local_pulse.admin_platform.analytics_platform.services.rollup_service import TelemetryRollupService
 from local_pulse.shared.database import DatabasePool
 from local_pulse.shared.settings import settings
 

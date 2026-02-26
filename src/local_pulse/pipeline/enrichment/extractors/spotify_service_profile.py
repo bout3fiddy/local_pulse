@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from apps.pipeline.enrichment.extractors.spotify_result_parser import SpotifyResultParser
+from local_pulse.pipeline.enrichment.extractors.spotify_result_parser import SpotifyResultParser
 
 
 @dataclass(frozen=True)

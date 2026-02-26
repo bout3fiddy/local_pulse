@@ -10,10 +10,14 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from apps.frontend.database import db
-from apps.mcp.security.tokens import build_plaintext_token, generate_token_secret, hash_token_secret
-from apps.mcp.settings import get_mcp_settings
-from apps.shared.auth import get_current_user
+from local_pulse.mcp.security.tokens import (
+    build_plaintext_token,
+    generate_token_secret,
+    hash_token_secret,
+)
+from local_pulse.mcp.settings import get_mcp_settings
+from local_pulse.public_runtime.database import db
+from local_pulse.shared.auth import get_current_user
 
 router = APIRouter()
 

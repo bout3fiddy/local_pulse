@@ -10,15 +10,15 @@ from unittest.mock import AsyncMock, MagicMock
 import httpx
 import pytest
 
-from apps.admin_platform.analytics_platform.repositories.finops_repository import OpenRouterUsageRow
-from apps.admin_platform.analytics_platform.services.finops_ingest_service import (
+from local_pulse.admin_platform.analytics_platform.repositories.finops_repository import OpenRouterUsageRow
+from local_pulse.admin_platform.analytics_platform.services.finops_ingest_service import (
     FinOpsIngestService,
     FixedCostDefinition,
     _build_fixed_cost_rows,
     _fetch_billing_partition_bounds,
     _parse_openrouter_activity_item,
 )
-from apps.shared.settings import settings
+from local_pulse.shared.settings import settings
 
 
 @pytest.mark.asyncio

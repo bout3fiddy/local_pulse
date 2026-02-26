@@ -20,10 +20,10 @@ def _route_methods(app) -> set[tuple[str, str]]:
 def test_frontend_route_registry_contains_core_paths(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SUPABASE_DATABASE_URL", "postgresql://user:pass@localhost:5432/db")
 
-    if "apps.frontend.main" in sys.modules:
-        monkeypatch.delitem(sys.modules, "apps.frontend.main")
+    if "local_pulse.public_runtime.main" in sys.modules:
+        monkeypatch.delitem(sys.modules, "local_pulse.public_runtime.main")
 
-    frontend_main = importlib.import_module("apps.frontend.main")
+    frontend_main = importlib.import_module("local_pulse.public_runtime.main")
     routes = _route_methods(frontend_main.app)
 
     expected = {

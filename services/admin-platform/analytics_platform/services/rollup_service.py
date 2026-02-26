@@ -6,11 +6,11 @@ import datetime as dt
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
 
-from apps.admin_platform.analytics_platform.repositories.telemetry_rollup_repository import (
+from local_pulse.admin_platform.analytics_platform.repositories.telemetry_rollup_repository import (
     TelemetryRollupRepository,
 )
-from apps.admin_platform.analytics_platform.utils.dates import week_start_utc
-from apps.shared.settings import settings
+from local_pulse.admin_platform.analytics_platform.utils.dates import week_start_utc
+from local_pulse.shared.settings import settings
 
 RetentionCutoff = dt.datetime | dt.date
 RetentionPolicyResolver = Callable[[dt.datetime], RetentionCutoff]

@@ -11,9 +11,9 @@ Purpose:
 import pytest
 from pydantic import ValidationError
 
-from apps.ingestion.api.requests import UploadRequest
-from apps.shared import url_validator
-from apps.shared.constants import MAX_EXTRA_CONTEXT_LENGTH, MAX_LOCATION_HINT_LENGTH, MAX_URL_LENGTH
+from local_pulse.ingestion.api.requests import UploadRequest
+from local_pulse.shared import url_validator
+from local_pulse.shared.constants import MAX_EXTRA_CONTEXT_LENGTH, MAX_LOCATION_HINT_LENGTH, MAX_URL_LENGTH
 
 
 @pytest.fixture(autouse=True)

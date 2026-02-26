@@ -21,9 +21,9 @@ from zoneinfo import ZoneInfo
 
 import asyncpg
 
-from apps.pipeline.enrichment.repositories.base_repository import StatusUpdater
-from apps.shared.maps_url_builder import build_google_maps_url
-from apps.shared.settings import settings
+from local_pulse.pipeline.enrichment.repositories.base_repository import StatusUpdater
+from local_pulse.shared.maps_url_builder import build_google_maps_url
+from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 

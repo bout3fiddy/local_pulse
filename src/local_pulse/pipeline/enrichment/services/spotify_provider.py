@@ -17,18 +17,18 @@ import asyncio
 import logging
 from typing import Any
 
-from apps.pipeline.enrichment.extractors.spotify_errors import SpotifyResponseError
-from apps.pipeline.enrichment.extractors.spotify_extractor import SpotifyExtractor
-from apps.pipeline.enrichment.protocols import EnrichmentData, EnrichmentProviderProtocol
-from apps.pipeline.enrichment.services.entity_validator import EntityValidator
-from apps.pipeline.enrichment.services.provider_candidate_orchestrator import (
+from local_pulse.pipeline.enrichment.extractors.spotify_errors import SpotifyResponseError
+from local_pulse.pipeline.enrichment.extractors.spotify_extractor import SpotifyExtractor
+from local_pulse.pipeline.enrichment.protocols import EnrichmentData, EnrichmentProviderProtocol
+from local_pulse.pipeline.enrichment.services.entity_validator import EntityValidator
+from local_pulse.pipeline.enrichment.services.provider_candidate_orchestrator import (
     build_enrichment_payload,
     extract_entity_name,
     filter_confident_candidates,
     gather_candidate_payloads,
     select_best_candidate,
 )
-from apps.shared.constants import (
+from local_pulse.shared.constants import (
     SPOTIFY_API_CONCURRENCY_LIMIT,
     SPOTIFY_CANDIDATE_DETAILS_CONCURRENCY_LIMIT,
     SPOTIFY_FOLLOWERS_SCALE,
@@ -37,8 +37,8 @@ from apps.shared.constants import (
     SPOTIFY_SCORE_WEIGHT_NAME,
     SPOTIFY_SCORE_WEIGHT_POPULARITY,
 )
-from apps.shared.entity_types import EntityType
-from apps.shared.settings import settings
+from local_pulse.shared.entity_types import EntityType
+from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 

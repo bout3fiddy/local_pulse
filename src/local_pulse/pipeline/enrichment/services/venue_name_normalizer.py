@@ -20,7 +20,7 @@ import unicodedata
 from collections.abc import Iterable, Iterator, Sequence
 from typing import Any
 
-from apps.shared.constants import (
+from local_pulse.shared.constants import (
     MAX_CITY_NAME_LENGTH,
     MIN_CITY_NAME_LENGTH,
     MIN_WORD_LENGTH,

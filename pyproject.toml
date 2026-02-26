@@ -91,7 +91,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["apps", "local_pulse"]
+packages = ["src/local_pulse"]
 
 # Black configuration
 [tool.black]
@@ -117,7 +117,7 @@ extend-exclude = '''
 profile = "black"
 multi_line_output = 3
 line_length = 100
-known_first_party = ["apps", "local_pulse"]
+known_first_party = ["local_pulse"]
 
 # pytest configuration
 [tool.pytest.ini_options]
@@ -135,7 +135,7 @@ markers = [
 
 # Coverage configuration
 [tool.coverage.run]
-source = ["apps", "local_pulse"]
+source = ["local_pulse"]
 omit = [
     "*/tests/*",
     "*/test_*.py",
@@ -198,7 +198,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["apps", "local_pulse"]
+known-first-party = ["local_pulse"]
 
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["F401"]
@@ -209,7 +209,7 @@ known-first-party = ["apps", "local_pulse"]
 # Vulture configuration
 [tool.vulture]
 min_confidence = 80
-paths = ["apps", "services", "src/local_pulse", "local_pulse"]
+paths = ["services", "src/local_pulse"]
 ignore_decorators = ["@app.route", "@tool", "@lru_cache", "@abstractmethod", "@router.get", "@router.post"]
 ignore_names = ["_*", "test_*", "setUp", "tearDown"]
 

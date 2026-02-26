@@ -8,9 +8,9 @@ from json import JSONDecodeError
 from fastapi import Request
 from pydantic import BaseModel, ValidationError
 
-from apps.pipeline.enrichment.local_runner import LocalEnrichmentRunner
-from apps.pipeline.enrichment.services.enrichment_service import PipelineStage
-from apps.pipeline.enrichment.utils.metrics import increment_metric
+from local_pulse.pipeline.enrichment.local_runner import LocalEnrichmentRunner
+from local_pulse.pipeline.enrichment.services.enrichment_service import PipelineStage
+from local_pulse.pipeline.enrichment.utils.metrics import increment_metric
 
 from .worker import EnrichmentWorker
 

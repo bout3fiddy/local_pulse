@@ -10,12 +10,12 @@ from unittest.mock import AsyncMock, MagicMock
 import httpx
 import pytest
 
-from apps.admin_platform.analytics_platform.services import sentry_ingest_service
-from apps.admin_platform.analytics_platform.services.sentry_ingest_service import (
+from local_pulse.admin_platform.analytics_platform.services import sentry_ingest_service
+from local_pulse.admin_platform.analytics_platform.services.sentry_ingest_service import (
     SentryIngestService,
     SentryTraceError,
 )
-from apps.shared.settings import settings
+from local_pulse.shared.settings import settings
 
 
 @pytest.mark.asyncio

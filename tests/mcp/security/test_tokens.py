@@ -8,8 +8,8 @@ from uuid import UUID
 
 import pytest
 
-from apps.mcp.protocol.errors import MCPError
-from apps.mcp.security import tokens
+from local_pulse.mcp.protocol.errors import MCPError
+from local_pulse.mcp.security import tokens
 
 TOKEN_ID = UUID("11111111-1111-1111-1111-111111111111")
 VALID_SECRET = "super-secret-value"

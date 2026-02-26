@@ -9,7 +9,7 @@ Covers helper functions for retrieving pricing configurations:
 
 import pytest
 
-from apps.pipeline.enrichment.pricing import (
+from local_pulse.pipeline.enrichment.pricing import (
     GOOGLE_PLACES_PRICING,
     GOOGLE_PLACES_PRICING_REGISTRY,
     OPENROUTER_PRICING,

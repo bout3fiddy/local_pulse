@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, Mock
 import asyncpg
 import pytest
 
-from apps.admin_platform.analytics_platform.services import database_monitor_service
+from local_pulse.admin_platform.analytics_platform.services import database_monitor_service
 
 
 def test_classify_table_uses_declarative_schema_and_prefix_rules() -> None:

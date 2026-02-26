@@ -5,9 +5,9 @@ import threading
 from datetime import datetime
 from typing import Any
 
-from apps.pipeline.metrics.cost_calculator_core import APICall, APIProvider, CostCalculator
-from apps.pipeline.metrics.cost_repository import CostRepository
-from apps.pipeline.metrics.cost_totals import CostTotals
+from local_pulse.pipeline.metrics.cost_calculator_core import APICall, APIProvider, CostCalculator
+from local_pulse.pipeline.metrics.cost_repository import CostRepository
+from local_pulse.pipeline.metrics.cost_totals import CostTotals
 
 logger = logging.getLogger(__name__)
 

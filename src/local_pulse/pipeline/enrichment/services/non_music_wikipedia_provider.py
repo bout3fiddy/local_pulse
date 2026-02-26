@@ -6,13 +6,13 @@ import logging
 from typing import Any
 from urllib.parse import quote
 
-from apps.pipeline.enrichment.protocols import EnrichmentData
-from apps.pipeline.enrichment.services.non_music_provider_common import (
+from local_pulse.pipeline.enrichment.protocols import EnrichmentData
+from local_pulse.pipeline.enrichment.services.non_music_provider_common import (
     MIN_ENTITY_NAME_LENGTH,
     fetch_with_policy,
 )
-from apps.shared.entity_types import EntityType
-from apps.shared.settings import settings
+from local_pulse.shared.entity_types import EntityType
+from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 

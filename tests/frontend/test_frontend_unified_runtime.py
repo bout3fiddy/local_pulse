@@ -28,8 +28,8 @@ def _import_unified_frontend(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
     monkeypatch.setenv("SUPABASE_SECRET_KEY", "test-secret")
 
-    sys.modules.pop("apps.frontend.main", None)
-    return importlib.import_module("apps.frontend.main")
+    sys.modules.pop("local_pulse.public_runtime.main", None)
+    return importlib.import_module("local_pulse.public_runtime.main")
 
 
 def test_unified_runtime_registers_ingestion_and_mcp_routes(
@@ -54,7 +54,7 @@ def test_unified_runtime_invokes_ingestion_lifecycle_hooks(
 ) -> None:
     frontend_main = _import_unified_frontend(monkeypatch)
 
-    from apps.frontend.database import db as frontend_db
+    from local_pulse.public_runtime.database import db as frontend_db
 
     ingestion_startup = AsyncMock(return_value=None)
     ingestion_shutdown = AsyncMock(return_value=None)

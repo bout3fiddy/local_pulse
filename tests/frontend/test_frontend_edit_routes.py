@@ -13,7 +13,7 @@ from fastapi import HTTPException
 TEST_SUPABASE_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
 os.environ.setdefault("SUPABASE_DATABASE_URL", TEST_SUPABASE_DATABASE_URL)
 
-from apps.frontend.api.edit_routes import (
+from local_pulse.public_runtime.api.edit_routes import (
     UpdatePulseScriptRequest,
     can_edit_poster,
     delete_poster,
@@ -89,7 +89,7 @@ def _build_edit_pool() -> tuple[MagicMock, MagicMock]:
 @pytest.mark.asyncio
 async def test_require_poster_owner_blocks_non_owner() -> None:
     with patch(
-        "apps.frontend.api.edit_routes.db.verify_poster_ownership",
+        "local_pulse.public_runtime.api.edit_routes.db.verify_poster_ownership",
         new=AsyncMock(return_value=False),
     ):
         with pytest.raises(HTTPException) as exc_info:
@@ -101,7 +101,7 @@ async def test_require_poster_owner_blocks_non_owner() -> None:
 @pytest.mark.asyncio
 async def test_require_poster_owner_allows_owner() -> None:
     with patch(
-        "apps.frontend.api.edit_routes.db.verify_poster_ownership",
+        "local_pulse.public_runtime.api.edit_routes.db.verify_poster_ownership",
         new=AsyncMock(return_value=True),
     ):
         await require_poster_owner("poster-1", "user@example.com")
@@ -110,7 +110,7 @@ async def test_require_poster_owner_allows_owner() -> None:
 @pytest.mark.asyncio
 async def test_can_edit_poster_returns_generic_error_on_failure() -> None:
     with patch(
-        "apps.frontend.api.edit_routes.db.verify_poster_ownership",
+        "local_pulse.public_runtime.api.edit_routes.db.verify_poster_ownership",
         new=AsyncMock(side_effect=RuntimeError("boom")),
     ):
         with pytest.raises(HTTPException) as exc_info:
@@ -123,7 +123,7 @@ async def test_can_edit_poster_returns_generic_error_on_failure() -> None:
 @pytest.mark.asyncio
 async def test_can_edit_poster_returns_true_for_owner() -> None:
     with patch(
-        "apps.frontend.api.edit_routes.db.verify_poster_ownership",
+        "local_pulse.public_runtime.api.edit_routes.db.verify_poster_ownership",
         new=AsyncMock(return_value=True),
     ):
         response = await can_edit_poster(POSTER_ID, user_email=USER_EMAIL)
@@ -135,7 +135,7 @@ async def test_can_edit_poster_returns_true_for_owner() -> None:
 @pytest.mark.asyncio
 async def test_can_edit_poster_returns_false_for_non_owner() -> None:
     with patch(
-        "apps.frontend.api.edit_routes.db.verify_poster_ownership",
+        "local_pulse.public_runtime.api.edit_routes.db.verify_poster_ownership",
         new=AsyncMock(return_value=False),
     ):
         response = await can_edit_poster(POSTER_ID, user_email=USER_EMAIL)
@@ -149,7 +149,7 @@ async def test_get_my_posters_returns_generic_error_on_failure() -> None:
     pool = MagicMock()
     pool.acquire.side_effect = RuntimeError("boom")
 
-    with patch("apps.frontend.api.edit_routes.db.pool", pool):
+    with patch("local_pulse.public_runtime.api.edit_routes.db.pool", pool):
         with pytest.raises(HTTPException) as exc_info:
             await get_my_posters(user_email="user@example.com")
 
@@ -172,8 +172,8 @@ async def test_get_my_posters_uses_event_datetimes_when_event_datetime_missing()
     pool = _build_db_pool_with_rows([row])
 
     with (
-        patch("apps.frontend.api.edit_routes.db.pool", pool),
-        patch("apps.frontend.api.edit_routes.db.get_poster_url", return_value="/poster.jpg"),
+        patch("local_pulse.public_runtime.api.edit_routes.db.pool", pool),
+        patch("local_pulse.public_runtime.api.edit_routes.db.get_poster_url", return_value="/poster.jpg"),
     ):
         response = await get_my_posters(user_email="user@example.com")
 
@@ -197,8 +197,8 @@ async def test_get_my_posters_includes_published_flag() -> None:
     pool = _build_db_pool_with_rows([row])
 
     with (
-        patch("apps.frontend.api.edit_routes.db.pool", pool),
-        patch("apps.frontend.api.edit_routes.db.get_poster_url", return_value="/poster.jpg"),
+        patch("local_pulse.public_runtime.api.edit_routes.db.pool", pool),
+        patch("local_pulse.public_runtime.api.edit_routes.db.get_poster_url", return_value="/poster.jpg"),
     ):
         response = await get_my_posters(user_email="user@example.com")
 
@@ -211,7 +211,7 @@ async def test_get_poster_status_returns_generic_error_on_failure() -> None:
     pool = MagicMock()
     pool.acquire.side_effect = RuntimeError("boom")
 
-    with patch("apps.frontend.api.edit_routes.db.pool", pool):
+    with patch("local_pulse.public_runtime.api.edit_routes.db.pool", pool):
         with pytest.raises(HTTPException) as exc_info:
             await get_poster_status(
                 "00000000-0000-0000-0000-000000000000",
@@ -236,7 +236,7 @@ async def test_get_poster_status_returns_failed_reason() -> None:
     }
     pool = _build_db_pool_with_row(row)
 
-    with patch("apps.frontend.api.edit_routes.db.pool", pool):
+    with patch("local_pulse.public_runtime.api.edit_routes.db.pool", pool):
         response = await get_poster_status(poster_id, user_email="user@example.com")
 
     assert response.status_code == 200
@@ -249,7 +249,7 @@ async def test_get_poster_status_returns_failed_reason() -> None:
 @pytest.mark.asyncio
 async def test_delete_poster_returns_generic_error_on_failure() -> None:
     with patch(
-        "apps.frontend.api.edit_routes.db.get_poster_metadata",
+        "local_pulse.public_runtime.api.edit_routes.db.get_poster_metadata",
         new=AsyncMock(side_effect=RuntimeError("boom")),
     ):
         with pytest.raises(HTTPException) as exc_info:
@@ -267,13 +267,13 @@ async def test_update_pulse_script_returns_generic_error_on_failure() -> None:
     request = UpdatePulseScriptRequest(compiled_pulse_script="new content")
 
     with (
-        patch("apps.frontend.api.edit_routes.require_poster_owner", new=AsyncMock()),
+        patch("local_pulse.public_runtime.api.edit_routes.require_poster_owner", new=AsyncMock()),
         patch(
-            "apps.frontend.api.edit_routes.sanitize_pulse_script",
+            "local_pulse.public_runtime.api.edit_routes.sanitize_pulse_script",
             return_value="new content",
         ),
         patch(
-            "apps.frontend.api.edit_routes.extract_search_blob",
+            "local_pulse.public_runtime.api.edit_routes.extract_search_blob",
             side_effect=RuntimeError("boom"),
         ),
     ):
@@ -291,7 +291,7 @@ async def test_update_pulse_script_returns_generic_error_on_failure() -> None:
 @pytest.mark.asyncio
 async def test_can_edit_poster_returns_true_payload() -> None:
     with patch(
-        "apps.frontend.api.edit_routes.db.verify_poster_ownership",
+        "local_pulse.public_runtime.api.edit_routes.db.verify_poster_ownership",
         new=AsyncMock(return_value=True),
     ):
         response = await can_edit_poster(POSTER_ID, user_email=USER_EMAIL)
@@ -303,7 +303,7 @@ async def test_can_edit_poster_returns_true_payload() -> None:
 @pytest.mark.asyncio
 async def test_can_edit_poster_returns_false_payload() -> None:
     with patch(
-        "apps.frontend.api.edit_routes.db.verify_poster_ownership",
+        "local_pulse.public_runtime.api.edit_routes.db.verify_poster_ownership",
         new=AsyncMock(return_value=False),
     ):
         response = await can_edit_poster(POSTER_ID, user_email=USER_EMAIL)
@@ -324,8 +324,8 @@ async def test_get_my_posters_handles_invalid_search_blob_json() -> None:
     pool = _build_db_pool_with_rows([row])
 
     with (
-        patch("apps.frontend.api.edit_routes.db.pool", pool),
-        patch("apps.frontend.api.edit_routes.db.get_poster_url", return_value="/poster.jpg"),
+        patch("local_pulse.public_runtime.api.edit_routes.db.pool", pool),
+        patch("local_pulse.public_runtime.api.edit_routes.db.get_poster_url", return_value="/poster.jpg"),
     ):
         response = await get_my_posters(user_email=USER_EMAIL)
 
@@ -345,7 +345,7 @@ async def test_get_poster_status_rejects_invalid_uuid() -> None:
 async def test_get_poster_status_not_found() -> None:
     pool = _build_db_pool_with_row(None)
 
-    with patch("apps.frontend.api.edit_routes.db.pool", pool):
+    with patch("local_pulse.public_runtime.api.edit_routes.db.pool", pool):
         with pytest.raises(HTTPException) as exc_info:
             await get_poster_status(POSTER_ID, user_email=USER_EMAIL)
 
@@ -365,7 +365,7 @@ async def test_get_poster_status_blocks_non_owner() -> None:
     }
     pool = _build_db_pool_with_row(row)
 
-    with patch("apps.frontend.api.edit_routes.db.pool", pool):
+    with patch("local_pulse.public_runtime.api.edit_routes.db.pool", pool):
         with pytest.raises(HTTPException) as exc_info:
             await get_poster_status(POSTER_ID, user_email=USER_EMAIL)
 
@@ -377,7 +377,7 @@ async def test_delete_poster_returns_not_found() -> None:
     poster_uuid = UUID(POSTER_ID)
 
     with patch(
-        "apps.frontend.api.edit_routes.db.get_poster_metadata",
+        "local_pulse.public_runtime.api.edit_routes.db.get_poster_metadata",
         new=AsyncMock(return_value=None),
     ):
         with pytest.raises(HTTPException) as exc_info:
@@ -396,7 +396,7 @@ async def test_delete_poster_blocks_non_owner() -> None:
     }
 
     with patch(
-        "apps.frontend.api.edit_routes.db.get_poster_metadata",
+        "local_pulse.public_runtime.api.edit_routes.db.get_poster_metadata",
         new=AsyncMock(return_value=metadata),
     ):
         with pytest.raises(HTTPException) as exc_info:
@@ -415,7 +415,7 @@ async def test_delete_poster_rejects_unpublished_status() -> None:
     }
 
     with patch(
-        "apps.frontend.api.edit_routes.db.get_poster_metadata",
+        "local_pulse.public_runtime.api.edit_routes.db.get_poster_metadata",
         new=AsyncMock(return_value=metadata),
     ):
         with pytest.raises(HTTPException) as exc_info:
@@ -437,14 +437,14 @@ async def test_delete_poster_deletes_file_and_record() -> None:
 
     with (
         patch(
-            "apps.frontend.api.edit_routes.db.get_poster_metadata",
+            "local_pulse.public_runtime.api.edit_routes.db.get_poster_metadata",
             new=AsyncMock(return_value=metadata),
         ),
         patch(
-            "apps.frontend.api.edit_routes.db.delete_poster",
+            "local_pulse.public_runtime.api.edit_routes.db.delete_poster",
             new=AsyncMock(return_value=True),
         ),
-        patch("apps.ingestion.core.storage.get_storage_backend", return_value=storage_backend),
+        patch("local_pulse.ingestion.core.storage.get_storage_backend", return_value=storage_backend),
     ):
         response = await delete_poster(poster_uuid, user_email=USER_EMAIL)
 
@@ -467,15 +467,15 @@ async def test_delete_poster_marks_cleanup_failed_when_primary_file_delete_retur
 
     with (
         patch(
-            "apps.frontend.api.edit_routes.db.get_poster_metadata",
+            "local_pulse.public_runtime.api.edit_routes.db.get_poster_metadata",
             new=AsyncMock(return_value=metadata),
         ),
         patch(
-            "apps.frontend.api.edit_routes.db.delete_poster",
+            "local_pulse.public_runtime.api.edit_routes.db.delete_poster",
             new=AsyncMock(return_value=True),
         ),
-        patch("apps.frontend.api.edit_routes.db.pool", media_pool),
-        patch("apps.ingestion.core.storage.get_storage_backend", return_value=storage_backend),
+        patch("local_pulse.public_runtime.api.edit_routes.db.pool", media_pool),
+        patch("local_pulse.ingestion.core.storage.get_storage_backend", return_value=storage_backend),
     ):
         response = await delete_poster(poster_uuid, user_email=USER_EMAIL)
 
@@ -500,15 +500,15 @@ async def test_delete_poster_marks_cleanup_failed_when_media_delete_returns_fals
 
     with (
         patch(
-            "apps.frontend.api.edit_routes.db.get_poster_metadata",
+            "local_pulse.public_runtime.api.edit_routes.db.get_poster_metadata",
             new=AsyncMock(return_value=metadata),
         ),
         patch(
-            "apps.frontend.api.edit_routes.db.delete_poster",
+            "local_pulse.public_runtime.api.edit_routes.db.delete_poster",
             new=AsyncMock(return_value=True),
         ),
-        patch("apps.frontend.api.edit_routes.db.pool", media_pool),
-        patch("apps.ingestion.core.storage.get_storage_backend", return_value=storage_backend),
+        patch("local_pulse.public_runtime.api.edit_routes.db.pool", media_pool),
+        patch("local_pulse.ingestion.core.storage.get_storage_backend", return_value=storage_backend),
     ):
         response = await delete_poster(poster_uuid, user_email=USER_EMAIL)
 
@@ -530,14 +530,14 @@ async def test_delete_poster_raises_when_delete_fails() -> None:
 
     with (
         patch(
-            "apps.frontend.api.edit_routes.db.get_poster_metadata",
+            "local_pulse.public_runtime.api.edit_routes.db.get_poster_metadata",
             new=AsyncMock(return_value=metadata),
         ),
         patch(
-            "apps.frontend.api.edit_routes.db.delete_poster",
+            "local_pulse.public_runtime.api.edit_routes.db.delete_poster",
             new=AsyncMock(return_value=False),
         ),
-        patch("apps.ingestion.core.storage.get_storage_backend", return_value=storage_backend),
+        patch("local_pulse.ingestion.core.storage.get_storage_backend", return_value=storage_backend),
     ):
         with pytest.raises(HTTPException) as exc_info:
             await delete_poster(poster_uuid, user_email=USER_EMAIL)
@@ -554,22 +554,22 @@ async def test_update_pulse_script_updates_search_blob_when_valid() -> None:
     metadata = {"status": STATUS_COMPILED, "uploaded_by": USER_EMAIL}
 
     with (
-        patch("apps.frontend.api.edit_routes.require_poster_owner", new=AsyncMock()),
+        patch("local_pulse.public_runtime.api.edit_routes.require_poster_owner", new=AsyncMock()),
         patch(
-            "apps.frontend.api.edit_routes.sanitize_pulse_script",
+            "local_pulse.public_runtime.api.edit_routes.sanitize_pulse_script",
             return_value=PULSE_SCRIPT,
         ),
         patch(
-            "apps.frontend.api.edit_routes.extract_search_blob",
+            "local_pulse.public_runtime.api.edit_routes.extract_search_blob",
             return_value={"title": VALID_TITLE},
         ),
-        patch("apps.frontend.api.edit_routes.db.pool", pool),
+        patch("local_pulse.public_runtime.api.edit_routes.db.pool", pool),
         patch(
-            "apps.frontend.api.edit_routes.db.get_poster_metadata",
+            "local_pulse.public_runtime.api.edit_routes.db.get_poster_metadata",
             new=AsyncMock(return_value=metadata),
         ),
         patch(
-            "apps.frontend.api.edit_routes.db.get_event_detail",
+            "local_pulse.public_runtime.api.edit_routes.db.get_event_detail",
             new=AsyncMock(return_value=None),
         ),
     ):
@@ -587,19 +587,19 @@ async def test_update_pulse_script_preserves_search_blob_when_invalid() -> None:
     metadata = {"status": STATUS_COMPILED, "uploaded_by": USER_EMAIL}
 
     with (
-        patch("apps.frontend.api.edit_routes.require_poster_owner", new=AsyncMock()),
+        patch("local_pulse.public_runtime.api.edit_routes.require_poster_owner", new=AsyncMock()),
         patch(
-            "apps.frontend.api.edit_routes.sanitize_pulse_script",
+            "local_pulse.public_runtime.api.edit_routes.sanitize_pulse_script",
             return_value=PULSE_SCRIPT,
         ),
-        patch("apps.frontend.api.edit_routes.extract_search_blob", return_value={}),
-        patch("apps.frontend.api.edit_routes.db.pool", pool),
+        patch("local_pulse.public_runtime.api.edit_routes.extract_search_blob", return_value={}),
+        patch("local_pulse.public_runtime.api.edit_routes.db.pool", pool),
         patch(
-            "apps.frontend.api.edit_routes.db.get_poster_metadata",
+            "local_pulse.public_runtime.api.edit_routes.db.get_poster_metadata",
             new=AsyncMock(return_value=metadata),
         ),
         patch(
-            "apps.frontend.api.edit_routes.db.get_event_detail",
+            "local_pulse.public_runtime.api.edit_routes.db.get_event_detail",
             new=AsyncMock(return_value=None),
         ),
     ):
@@ -617,22 +617,22 @@ async def test_update_pulse_script_sets_published_true() -> None:
     metadata = {"status": STATUS_COMPILED, "uploaded_by": USER_EMAIL}
 
     with (
-        patch("apps.frontend.api.edit_routes.require_poster_owner", new=AsyncMock()),
+        patch("local_pulse.public_runtime.api.edit_routes.require_poster_owner", new=AsyncMock()),
         patch(
-            "apps.frontend.api.edit_routes.sanitize_pulse_script",
+            "local_pulse.public_runtime.api.edit_routes.sanitize_pulse_script",
             return_value=PULSE_SCRIPT,
         ),
         patch(
-            "apps.frontend.api.edit_routes.extract_search_blob",
+            "local_pulse.public_runtime.api.edit_routes.extract_search_blob",
             return_value={"title": VALID_TITLE},
         ),
-        patch("apps.frontend.api.edit_routes.db.pool", pool),
+        patch("local_pulse.public_runtime.api.edit_routes.db.pool", pool),
         patch(
-            "apps.frontend.api.edit_routes.db.get_poster_metadata",
+            "local_pulse.public_runtime.api.edit_routes.db.get_poster_metadata",
             new=AsyncMock(return_value=metadata),
         ),
         patch(
-            "apps.frontend.api.edit_routes.db.get_event_detail",
+            "local_pulse.public_runtime.api.edit_routes.db.get_event_detail",
             new=AsyncMock(return_value=None),
         ),
     ):
@@ -653,30 +653,30 @@ async def test_update_pulse_script_notifies_publish() -> None:
     canonical_path = f"/events/the-hague/e/event--{POSTER_ID}/"
 
     with (
-        patch("apps.frontend.api.edit_routes.require_poster_owner", new=AsyncMock()),
+        patch("local_pulse.public_runtime.api.edit_routes.require_poster_owner", new=AsyncMock()),
         patch(
-            "apps.frontend.api.edit_routes.sanitize_pulse_script",
+            "local_pulse.public_runtime.api.edit_routes.sanitize_pulse_script",
             return_value=PULSE_SCRIPT,
         ),
         patch(
-            "apps.frontend.api.edit_routes.extract_search_blob",
+            "local_pulse.public_runtime.api.edit_routes.extract_search_blob",
             return_value={"title": VALID_TITLE, "venue_city": "Amsterdam"},
         ),
-        patch("apps.frontend.api.edit_routes.db.pool", pool),
+        patch("local_pulse.public_runtime.api.edit_routes.db.pool", pool),
         patch(
-            "apps.frontend.api.edit_routes.db.get_poster_metadata",
+            "local_pulse.public_runtime.api.edit_routes.db.get_poster_metadata",
             new=AsyncMock(return_value=metadata),
         ),
         patch(
-            "apps.frontend.api.edit_routes.db.get_event_detail",
+            "local_pulse.public_runtime.api.edit_routes.db.get_event_detail",
             new=AsyncMock(return_value=event_detail),
         ) as get_event_detail_mock,
         patch(
-            "apps.frontend.api.edit_routes.build_event_path_from_detail",
+            "local_pulse.public_runtime.api.edit_routes.build_event_path_from_detail",
             return_value=canonical_path,
         ),
         patch(
-            "apps.frontend.api.edit_routes.notify_path_published",
+            "local_pulse.public_runtime.api.edit_routes.notify_path_published",
             publish_path_notifier,
         ),
     ):
@@ -695,26 +695,26 @@ async def test_update_pulse_script_succeeds_when_indexnow_lookup_fails() -> None
     publish_path_notifier = MagicMock()
 
     with (
-        patch("apps.frontend.api.edit_routes.require_poster_owner", new=AsyncMock()),
+        patch("local_pulse.public_runtime.api.edit_routes.require_poster_owner", new=AsyncMock()),
         patch(
-            "apps.frontend.api.edit_routes.sanitize_pulse_script",
+            "local_pulse.public_runtime.api.edit_routes.sanitize_pulse_script",
             return_value=PULSE_SCRIPT,
         ),
         patch(
-            "apps.frontend.api.edit_routes.extract_search_blob",
+            "local_pulse.public_runtime.api.edit_routes.extract_search_blob",
             return_value={"title": VALID_TITLE, "venue_city": "Amsterdam"},
         ),
-        patch("apps.frontend.api.edit_routes.db.pool", pool),
+        patch("local_pulse.public_runtime.api.edit_routes.db.pool", pool),
         patch(
-            "apps.frontend.api.edit_routes.db.get_poster_metadata",
+            "local_pulse.public_runtime.api.edit_routes.db.get_poster_metadata",
             new=AsyncMock(return_value=metadata),
         ),
         patch(
-            "apps.frontend.api.edit_routes.db.get_event_detail",
+            "local_pulse.public_runtime.api.edit_routes.db.get_event_detail",
             new=AsyncMock(side_effect=RuntimeError("detail lookup failed")),
         ),
         patch(
-            "apps.frontend.api.edit_routes.notify_path_published",
+            "local_pulse.public_runtime.api.edit_routes.notify_path_published",
             publish_path_notifier,
         ),
     ):
@@ -742,30 +742,30 @@ async def test_update_pulse_script_passes_venue_google_places_to_fallback_path_b
     extracted_search_blob = {"title": VALID_TITLE, "venue_city": "Amsterdam"}
 
     with (
-        patch("apps.frontend.api.edit_routes.require_poster_owner", new=AsyncMock()),
+        patch("local_pulse.public_runtime.api.edit_routes.require_poster_owner", new=AsyncMock()),
         patch(
-            "apps.frontend.api.edit_routes.sanitize_pulse_script",
+            "local_pulse.public_runtime.api.edit_routes.sanitize_pulse_script",
             return_value=PULSE_SCRIPT,
         ),
         patch(
-            "apps.frontend.api.edit_routes.extract_search_blob",
+            "local_pulse.public_runtime.api.edit_routes.extract_search_blob",
             return_value=extracted_search_blob,
         ),
-        patch("apps.frontend.api.edit_routes.db.pool", pool),
+        patch("local_pulse.public_runtime.api.edit_routes.db.pool", pool),
         patch(
-            "apps.frontend.api.edit_routes.db.get_poster_metadata",
+            "local_pulse.public_runtime.api.edit_routes.db.get_poster_metadata",
             new=AsyncMock(return_value=metadata),
         ),
         patch(
-            "apps.frontend.api.edit_routes.db.get_event_detail",
+            "local_pulse.public_runtime.api.edit_routes.db.get_event_detail",
             new=AsyncMock(return_value=None),
         ),
         patch(
-            "apps.frontend.api.edit_routes.build_event_path_from_search_blob",
+            "local_pulse.public_runtime.api.edit_routes.build_event_path_from_search_blob",
             return_value=canonical_path,
         ) as build_path_mock,
         patch(
-            "apps.frontend.api.edit_routes.notify_path_published",
+            "local_pulse.public_runtime.api.edit_routes.notify_path_published",
             publish_path_notifier,
         ),
     ):
@@ -785,7 +785,7 @@ async def test_update_pulse_script_propagates_http_exception() -> None:
 
     with (
         patch(
-            "apps.frontend.api.edit_routes.require_poster_owner",
+            "local_pulse.public_runtime.api.edit_routes.require_poster_owner",
             new=AsyncMock(side_effect=HTTPException(status_code=403, detail="forbidden")),
         ),
         pytest.raises(HTTPException) as exc_info,

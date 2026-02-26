@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import datetime as dt
 
-from apps.admin_platform.analytics_platform.repositories.telemetry_rollup_repository import (
+from local_pulse.admin_platform.analytics_platform.repositories.telemetry_rollup_repository import (
     _build_churn_breakdown_insert_params,
     _build_churn_window_bounds,
 )
-from apps.admin_platform.analytics_platform.utils.telemetry import USER_ACTIVITY_EVENTS
+from local_pulse.admin_platform.analytics_platform.utils.telemetry import USER_ACTIVITY_EVENTS
 
 
 def test_build_churn_window_bounds() -> None:

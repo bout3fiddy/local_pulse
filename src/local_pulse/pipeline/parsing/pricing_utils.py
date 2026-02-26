@@ -15,8 +15,8 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from apps.shared.locale_data import CURRENCY_DATA
-from apps.shared.settings import settings
+from local_pulse.shared.locale_data import CURRENCY_DATA
+from local_pulse.shared.settings import settings
 
 # Build comprehensive symbol-to-currency map from locale_data
 CURRENCY_SYMBOL_MAP: dict[str, str] = {}

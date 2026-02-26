@@ -4,7 +4,7 @@ Cost Calculator Utility - API Usage Cost Tracking and Calculation.
 Facade module that re-exports cost calculation, tracking, and persistence helpers.
 """
 
-from apps.pipeline.metrics.cost_calculator_core import (
+from local_pulse.pipeline.metrics.cost_calculator_core import (
     FIRECRAWL_DEFAULT_COST,
     FIRECRAWL_OPERATION_CALCULATORS,
     GOOGLE_PLACES_DEFAULT_TIER_KEY,
@@ -18,8 +18,8 @@ from apps.pipeline.metrics.cost_calculator_core import (
     ScrapeCostCalculator,
     SearchCostCalculator,
 )
-from apps.pipeline.metrics.cost_repository import CostRepository, CostRepositoryProtocol
-from apps.pipeline.metrics.cost_tracker import CostTracker, get_global_cost_tracker
+from local_pulse.pipeline.metrics.cost_repository import CostRepository, CostRepositoryProtocol
+from local_pulse.pipeline.metrics.cost_tracker import CostTracker, get_global_cost_tracker
 
 __all__ = [
     "APICall",

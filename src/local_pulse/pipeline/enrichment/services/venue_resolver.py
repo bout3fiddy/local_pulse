@@ -23,21 +23,21 @@ from typing import Any
 
 import asyncpg
 
-from apps.pipeline.enrichment.protocols import (
+from local_pulse.pipeline.enrichment.protocols import (
     PlacesExtractorProtocol,
     VenueEntityStoreRequest,
     VenueResolutionRequest,
 )
-from apps.pipeline.enrichment.repositories.venue_repository import VenueRepository
-from apps.pipeline.enrichment.services.venue_finder import VenueFinder
-from apps.pipeline.enrichment.services.venue_name_normalizer import VenueNameNormalizer
-from apps.pipeline.enrichment.services.venue_provider_policy import (
+from local_pulse.pipeline.enrichment.repositories.venue_repository import VenueRepository
+from local_pulse.pipeline.enrichment.services.venue_finder import VenueFinder
+from local_pulse.pipeline.enrichment.services.venue_name_normalizer import VenueNameNormalizer
+from local_pulse.pipeline.enrichment.services.venue_provider_policy import (
     VenueProviderIdentityPolicy,
 )
-from apps.pipeline.enrichment.services.venue_resolution_delegate import (
+from local_pulse.pipeline.enrichment.services.venue_resolution_delegate import (
     VenueResolutionDelegate,
 )
-from apps.pipeline.enrichment.services.venue_storage_delegate import (
+from local_pulse.pipeline.enrichment.services.venue_storage_delegate import (
     GENERIC_VENUE_WORDS,
     VENUE_ARTICLES,
     VenueStorageDelegate,

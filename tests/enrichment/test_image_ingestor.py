@@ -14,10 +14,10 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from apps.integrations.openrouter.client import OpenRouterAPIError, OpenRouterClient
-from apps.shared.image_errors import ImageIngestionError, ImageLoadError, ImageProcessingError
-from apps.shared.image_extractor import ImageExtractor
-from apps.shared.image_ingestor import ImageIngestionRequest, ImageIngestor
+from local_pulse.integrations.openrouter.client import OpenRouterAPIError, OpenRouterClient
+from local_pulse.shared.image_errors import ImageIngestionError, ImageLoadError, ImageProcessingError
+from local_pulse.shared.image_extractor import ImageExtractor
+from local_pulse.shared.image_ingestor import ImageIngestionRequest, ImageIngestor
 
 IMAGE_SOURCE = "https://example.com/image.jpg"
 ENCODED_IMAGE = "base64data"
@@ -282,15 +282,15 @@ class TestImageIngestorProgress:
 
         with (
             patch(
-                "apps.shared.image_ingestor.progress_context",
+                "local_pulse.shared.image_ingestor.progress_context",
                 side_effect=lambda _msg: _progress_stub(progress, task),
             ),
-            patch("apps.shared.image_ingestor.print_panel"),
-            patch("apps.shared.image_ingestor.print_extraction_summary") as mock_summary,
-            patch("apps.shared.image_ingestor.print_key_value_pairs"),
-            patch("apps.shared.image_ingestor.format_file_size", return_value=FILE_SIZE_LABEL),
-            patch("apps.shared.image_ingestor.os.path.exists", return_value=True),
-            patch("apps.shared.image_ingestor.os.path.getsize", return_value=FILE_SIZE_BYTES),
+            patch("local_pulse.shared.image_ingestor.print_panel"),
+            patch("local_pulse.shared.image_ingestor.print_extraction_summary") as mock_summary,
+            patch("local_pulse.shared.image_ingestor.print_key_value_pairs"),
+            patch("local_pulse.shared.image_ingestor.format_file_size", return_value=FILE_SIZE_LABEL),
+            patch("local_pulse.shared.image_ingestor.os.path.exists", return_value=True),
+            patch("local_pulse.shared.image_ingestor.os.path.getsize", return_value=FILE_SIZE_BYTES),
         ):
             result = ingestor.ingest_and_extract(IMAGE_SOURCE, display_progress=True)
 
@@ -315,7 +315,7 @@ class TestImageIngestorProgress:
         task = object()
 
         with patch(
-            "apps.shared.image_ingestor.progress_context",
+            "local_pulse.shared.image_ingestor.progress_context",
             side_effect=lambda _msg: _progress_stub(progress, task),
         ):
             result = ingestor._load_image_with_progress(IMAGE_SOURCE, display_progress=True)
@@ -339,7 +339,7 @@ class TestImageIngestorProgress:
         task = object()
 
         with patch(
-            "apps.shared.image_ingestor.progress_context",
+            "local_pulse.shared.image_ingestor.progress_context",
             side_effect=lambda _msg: _progress_stub(progress, task),
         ):
             result = ingestor._encode_image_with_progress(MagicMock(), display_progress=True)
@@ -363,7 +363,7 @@ class TestImageIngestorProgress:
         task = object()
 
         with patch(
-            "apps.shared.image_ingestor.progress_context",
+            "local_pulse.shared.image_ingestor.progress_context",
             side_effect=lambda _msg: _progress_stub(progress, task),
         ):
             result = ingestor._extract_text_with_progress(
@@ -398,10 +398,10 @@ class TestImageIngestorProgress:
         image.size = IMAGE_SIZE
 
         with (
-            patch("apps.shared.image_ingestor.os.path.exists", return_value=True),
-            patch("apps.shared.image_ingestor.os.path.getsize", return_value=FILE_SIZE_BYTES),
-            patch("apps.shared.image_ingestor.format_file_size", return_value=FILE_SIZE_LABEL),
-            patch("apps.shared.image_ingestor.print_key_value_pairs") as mock_print,
+            patch("local_pulse.shared.image_ingestor.os.path.exists", return_value=True),
+            patch("local_pulse.shared.image_ingestor.os.path.getsize", return_value=FILE_SIZE_BYTES),
+            patch("local_pulse.shared.image_ingestor.format_file_size", return_value=FILE_SIZE_LABEL),
+            patch("local_pulse.shared.image_ingestor.print_key_value_pairs") as mock_print,
         ):
             ingestor._display_image_info(image, IMAGE_SOURCE)
 
@@ -435,7 +435,7 @@ class TestImageIngestorProgress:
             ) -> bool:
                 return False
 
-        with patch("apps.shared.image_ingestor.progress_context", return_value=DummyProgressContext()):
+        with patch("local_pulse.shared.image_ingestor.progress_context", return_value=DummyProgressContext()):
             result = ingestor.ingest_and_extract(IMAGE_SOURCE, display_progress=True)
 
         assert result == EXTRACTED_TEXT

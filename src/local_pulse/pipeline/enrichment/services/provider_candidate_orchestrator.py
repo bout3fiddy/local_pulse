@@ -6,7 +6,7 @@ import asyncio
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import Any
 
-from apps.pipeline.enrichment.protocols import EnrichmentData
+from local_pulse.pipeline.enrichment.protocols import EnrichmentData
 
 
 def extract_entity_name(entity: Mapping[str, Any]) -> str | None:

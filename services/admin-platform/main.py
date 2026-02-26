@@ -10,21 +10,21 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
 from starlette.responses import FileResponse, Response
 
-from apps.admin_platform.api import (
+from local_pulse.admin_platform.api import (
     analytics_routes,
     auth_routes,
     health_routes,
     poster_inspector_routes,
 )
-from apps.admin_platform.config import get_settings
-from apps.admin_platform.database import db
-from apps.shared.fastapi_app import configure_logging
-from apps.shared.public_runtime import (
+from local_pulse.admin_platform.config import get_settings
+from local_pulse.admin_platform.database import db
+from local_pulse.shared.fastapi_app import configure_logging
+from local_pulse.shared.public_runtime import (
     SecurityHeadersMiddleware,
     resolve_asset_path,
     resolve_spa_fallback_response,
 )
-from apps.shared.sentry_config import init_sentry
+from local_pulse.shared.sentry_config import init_sentry
 
 configure_logging()
 logger = logging.getLogger(__name__)

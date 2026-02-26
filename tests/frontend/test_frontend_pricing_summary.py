@@ -1,6 +1,6 @@
 """Tests for pricing summary helpers."""
 
-from apps.frontend.utils.pricing import build_pricing_summary
+from local_pulse.public_runtime.utils.pricing import build_pricing_summary
 
 
 def test_build_pricing_summary_ignores_zero_amount_without_free() -> None:

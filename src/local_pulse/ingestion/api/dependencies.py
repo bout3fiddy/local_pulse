@@ -14,16 +14,16 @@ Authentication uses Supabase JWT tokens verified via the Supabase client.
 
 # Re-export CombinedConfig from config module
 # Re-export auth functions
-from apps.ingestion.api.auth import (
+from local_pulse.ingestion.api.auth import (
     authenticate_token,
     authorize_upload,
     verify_firebase_token,
     verify_upload_token,
 )
-from apps.ingestion.api.config import CombinedConfig
+from local_pulse.ingestion.api.config import CombinedConfig
 
 # Re-export state management functions
-from apps.ingestion.api.state import (
+from local_pulse.ingestion.api.state import (
     get_combined_processor,
     get_db_pool,
     init_app_state,
@@ -31,7 +31,7 @@ from apps.ingestion.api.state import (
 )
 
 # Re-export database utilities for backward compatibility
-from apps.ingestion.core.database import get_database_pool
+from local_pulse.ingestion.core.database import get_database_pool
 
 # Public API - all exports for backward compatibility
 __all__ = [

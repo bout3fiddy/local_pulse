@@ -9,38 +9,38 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import ValidationError
 
-from apps.admin_platform.analytics_platform.services.analytics_reader import AnalyticsReader
-from apps.admin_platform.analytics_platform.services.database_monitor_service import (
+from local_pulse.admin_platform.analytics_platform.services.analytics_reader import AnalyticsReader
+from local_pulse.admin_platform.analytics_platform.services.database_monitor_service import (
     DatabaseMonitorService,
 )
-from apps.admin_platform.analytics_platform.services.external_ingest_service import (
+from local_pulse.admin_platform.analytics_platform.services.external_ingest_service import (
     ExternalIngestResult,
     ExternalIngestService,
 )
-from apps.admin_platform.analytics_platform.services.metrics_registry import (
+from local_pulse.admin_platform.analytics_platform.services.metrics_registry import (
     CHURN_MAX_DAYS,
     DASHBOARD_MAX_DAYS,
     DASHBOARD_MIN_DAYS,
     MetricNotFoundError,
     run_metric,
 )
-from apps.admin_platform.analytics_platform.services.sentry_ingest_service import (
+from local_pulse.admin_platform.analytics_platform.services.sentry_ingest_service import (
     SentryTraceError,
     fetch_issue_latest_event,
 )
-from apps.admin_platform.analytics_platform.services.summary_service import (
+from local_pulse.admin_platform.analytics_platform.services.summary_service import (
     AnalyticsSummaryService,
 )
-from apps.admin_platform.analytics_platform.services.sync_service import AnalyticsSyncService
-from apps.admin_platform.analytics_platform.utils.dates import utc_now
-from apps.admin_platform.api.auth import require_admin_user
-from apps.admin_platform.api.dependencies import (
+from local_pulse.admin_platform.analytics_platform.services.sync_service import AnalyticsSyncService
+from local_pulse.admin_platform.analytics_platform.utils.dates import utc_now
+from local_pulse.admin_platform.api.auth import require_admin_user
+from local_pulse.admin_platform.api.dependencies import (
     get_analytics_reader,
     get_database_monitor_service,
     get_external_ingest_service,
     get_sync_service,
 )
-from apps.admin_platform.models import (
+from local_pulse.admin_platform.models import (
     AcquisitionResponse,
     AnalyticsSummaryResponse,
     AnalyticsSyncResponse,

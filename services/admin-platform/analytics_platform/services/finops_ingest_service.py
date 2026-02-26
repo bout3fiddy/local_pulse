@@ -16,16 +16,16 @@ from typing import Any, Literal
 import httpx
 from pydantic import BaseModel, ValidationError
 
-from apps.admin_platform.analytics_platform.repositories.finops_repository import (
+from local_pulse.admin_platform.analytics_platform.repositories.finops_repository import (
     FinanceCostRow,
     FinOpsRepository,
     GcpCostRow,
     OpenRouterUsageRow,
 )
-from apps.admin_platform.analytics_platform.utils.dates import date_days_ago
-from apps.shared.gcp_auth import build_auth_headers, get_access_token
-from apps.shared.http_client import async_http_client, handle_http_error
-from apps.shared.settings import settings
+from local_pulse.admin_platform.analytics_platform.utils.dates import date_days_ago
+from local_pulse.shared.gcp_auth import build_auth_headers, get_access_token
+from local_pulse.shared.http_client import async_http_client, handle_http_error
+from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 

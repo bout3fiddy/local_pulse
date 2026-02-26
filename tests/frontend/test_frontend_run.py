@@ -17,15 +17,15 @@ def test_run_invokes_uvicorn(monkeypatch: pytest.MonkeyPatch) -> None:
     fake_uvicorn = SimpleNamespace(run=MagicMock())
     monkeypatch.setitem(sys.modules, "uvicorn", fake_uvicorn)
 
-    from apps.shared.settings import settings
+    from local_pulse.shared.settings import settings
 
     monkeypatch.setattr(settings, "resolve_host", lambda _host: RUN_HOST)
     monkeypatch.setattr(settings, "resolve_port", lambda _port: RUN_PORT)
 
-    runpy.run_module("apps.frontend.run", run_name="__main__")
+    runpy.run_module("local_pulse.public_runtime.run", run_name="__main__")
 
     fake_uvicorn.run.assert_called_once_with(
-        "apps.frontend.main:app",
+        "local_pulse.public_runtime.main:app",
         host=RUN_HOST,
         port=RUN_PORT,
         proxy_headers=True,

@@ -1,6 +1,6 @@
 """Thin draft-handler re-exports to keep a single canonical implementation."""
 
-from apps.mcp.services.tool_handlers import (
+from local_pulse.mcp.services.tool_handlers import (
     drafts_create_from_input_handler,
     drafts_get_handler,
     drafts_list_handler,

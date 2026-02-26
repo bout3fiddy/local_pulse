@@ -2,8 +2,8 @@
 
 from datetime import datetime, timezone
 
-from apps.frontend.models import Entity, Event, EventDetail, EventSummary, Poster
-from apps.frontend.services.serialization_service import (
+from local_pulse.public_runtime.models import Entity, Event, EventDetail, EventSummary, Poster
+from local_pulse.public_runtime.services.serialization_service import (
     event_summary_to_dict,
     serialize_event_detail,
 )

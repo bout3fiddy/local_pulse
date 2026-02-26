@@ -9,9 +9,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from apps.frontend.api.auth import verify_auth_token
-from apps.frontend.services.venue_autocomplete_service import fetch_venue_suggestions
-from apps.shared.constants import (
+from local_pulse.public_runtime.api.auth import verify_auth_token
+from local_pulse.public_runtime.services.venue_autocomplete_service import fetch_venue_suggestions
+from local_pulse.shared.constants import (
     MAX_LOCATION_HINT_LENGTH,
     VENUE_AUTOCOMPLETE_MAX_RESULTS,
     VENUE_AUTOCOMPLETE_MIN_QUERY_LENGTH,

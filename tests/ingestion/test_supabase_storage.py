@@ -12,7 +12,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from apps.shared.settings import settings
+from local_pulse.shared.settings import settings
 
 # Constants for testing
 TEST_BUCKET_NAME = "test-bucket"
@@ -28,7 +28,7 @@ TEST_PUBLIC_URL = (
 @pytest.fixture
 def mock_supabase_client():
     """Create a mock Supabase client with storage methods."""
-    with patch("apps.ingestion.core.supabase_storage.create_client") as mock_create:
+    with patch("local_pulse.ingestion.core.supabase_storage.create_client") as mock_create:
         client = MagicMock()
         storage_bucket = MagicMock()
 
@@ -73,15 +73,15 @@ class TestSupabaseStorageBackendInit:
 
     def test_init_with_bucket_name(self, mock_supabase_client, env_with_credentials):
         """Test initialization with explicit bucket name."""
-        from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
+        from local_pulse.ingestion.core.supabase_storage import SupabaseStorageBackend
 
         _ = mock_supabase_client
 
         with (
             patch.dict(os.environ, env_with_credentials, clear=True),
-            patch("apps.ingestion.core.supabase_storage.settings.supabase_url", TEST_SUPABASE_URL),
+            patch("local_pulse.ingestion.core.supabase_storage.settings.supabase_url", TEST_SUPABASE_URL),
             patch(
-                "apps.ingestion.core.supabase_storage.settings.supabase_secret_key",
+                "local_pulse.ingestion.core.supabase_storage.settings.supabase_secret_key",
                 TEST_SUPABASE_KEY,
             ),
         ):
@@ -93,19 +93,19 @@ class TestSupabaseStorageBackendInit:
 
     def test_init_from_env(self, mock_supabase_client, env_with_bucket):
         """Test initialization from environment variable."""
-        from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
+        from local_pulse.ingestion.core.supabase_storage import SupabaseStorageBackend
 
         _ = mock_supabase_client
 
         with (
             patch.dict(os.environ, env_with_bucket, clear=True),
-            patch("apps.ingestion.core.supabase_storage.settings.supabase_url", TEST_SUPABASE_URL),
+            patch("local_pulse.ingestion.core.supabase_storage.settings.supabase_url", TEST_SUPABASE_URL),
             patch(
-                "apps.ingestion.core.supabase_storage.settings.supabase_secret_key",
+                "local_pulse.ingestion.core.supabase_storage.settings.supabase_secret_key",
                 TEST_SUPABASE_KEY,
             ),
             patch(
-                "apps.ingestion.core.supabase_storage.settings.supabase_storage_bucket",
+                "local_pulse.ingestion.core.supabase_storage.settings.supabase_storage_bucket",
                 TEST_BUCKET_NAME,
             ),
         ):
@@ -115,19 +115,19 @@ class TestSupabaseStorageBackendInit:
 
     def test_init_missing_bucket(self, mock_supabase_client, env_with_credentials):
         """Test that ValueError is raised when bucket not configured."""
-        from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
+        from local_pulse.ingestion.core.supabase_storage import SupabaseStorageBackend
 
         _ = mock_supabase_client
 
         with (
             patch.dict(os.environ, env_with_credentials, clear=True),
-            patch("apps.ingestion.core.supabase_storage.settings.supabase_url", TEST_SUPABASE_URL),
+            patch("local_pulse.ingestion.core.supabase_storage.settings.supabase_url", TEST_SUPABASE_URL),
             patch(
-                "apps.ingestion.core.supabase_storage.settings.supabase_secret_key",
+                "local_pulse.ingestion.core.supabase_storage.settings.supabase_secret_key",
                 TEST_SUPABASE_KEY,
             ),
             patch(
-                "apps.ingestion.core.supabase_storage.settings.supabase_storage_bucket",
+                "local_pulse.ingestion.core.supabase_storage.settings.supabase_storage_bucket",
                 None,
             ),
             pytest.raises(ValueError) as exc_info,
@@ -138,16 +138,16 @@ class TestSupabaseStorageBackendInit:
 
     def test_init_missing_credentials_url(self, mock_supabase_client):
         """Test that ValueError is raised when Supabase URL is missing."""
-        from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
+        from local_pulse.ingestion.core.supabase_storage import SupabaseStorageBackend
 
         _ = mock_supabase_client
 
         env = {"SUPABASE_SECRET_KEY": TEST_SUPABASE_KEY}
         with (
             patch.dict(os.environ, env, clear=True),
-            patch("apps.ingestion.core.supabase_storage.settings.supabase_url", None),
+            patch("local_pulse.ingestion.core.supabase_storage.settings.supabase_url", None),
             patch(
-                "apps.ingestion.core.supabase_storage.settings.supabase_secret_key",
+                "local_pulse.ingestion.core.supabase_storage.settings.supabase_secret_key",
                 TEST_SUPABASE_KEY,
             ),
             pytest.raises(ValueError) as exc_info,
@@ -158,15 +158,15 @@ class TestSupabaseStorageBackendInit:
 
     def test_init_missing_credentials_key(self, mock_supabase_client):
         """Test that ValueError is raised when Supabase secret key is missing."""
-        from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
+        from local_pulse.ingestion.core.supabase_storage import SupabaseStorageBackend
 
         _ = mock_supabase_client
 
         env = {"SUPABASE_URL": TEST_SUPABASE_URL}
         with (
             patch.dict(os.environ, env, clear=True),
-            patch("apps.ingestion.core.supabase_storage.settings.supabase_url", TEST_SUPABASE_URL),
-            patch("apps.ingestion.core.supabase_storage.settings.supabase_secret_key", None),
+            patch("local_pulse.ingestion.core.supabase_storage.settings.supabase_url", TEST_SUPABASE_URL),
+            patch("local_pulse.ingestion.core.supabase_storage.settings.supabase_secret_key", None),
             pytest.raises(ValueError) as exc_info,
         ):
             SupabaseStorageBackend(bucket_name=TEST_BUCKET_NAME)
@@ -179,7 +179,7 @@ class TestSupabaseStorageBackendStoreFile:
 
     def test_store_file_success(self, mock_supabase_client, env_with_credentials):
         """Test successful file upload."""
-        from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
+        from local_pulse.ingestion.core.supabase_storage import SupabaseStorageBackend
 
         with patch.dict(os.environ, env_with_credentials, clear=True):
             backend = SupabaseStorageBackend(bucket_name=TEST_BUCKET_NAME)
@@ -200,7 +200,7 @@ class TestSupabaseStorageBackendStoreFile:
             os.unlink(tmp_path)
 
     def test_store_file_validates_destination_key(self, mock_supabase_client, env_with_credentials):
-        from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
+        from local_pulse.ingestion.core.supabase_storage import SupabaseStorageBackend
 
         _ = mock_supabase_client
 
@@ -219,7 +219,7 @@ class TestSupabaseStorageBackendStoreFile:
 
     def test_store_file_content_type_jpg(self, mock_supabase_client, env_with_credentials):
         """Test correct content type for .jpg files."""
-        from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
+        from local_pulse.ingestion.core.supabase_storage import SupabaseStorageBackend
 
         with patch.dict(os.environ, env_with_credentials, clear=True):
             backend = SupabaseStorageBackend(bucket_name=TEST_BUCKET_NAME)
@@ -244,7 +244,7 @@ class TestSupabaseStorageBackendStoreFile:
         env_with_credentials,
     ):
         """Test cache-control is passed to Supabase upload."""
-        from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
+        from local_pulse.ingestion.core.supabase_storage import SupabaseStorageBackend
 
         env = {
             **env_with_credentials,
@@ -254,7 +254,7 @@ class TestSupabaseStorageBackendStoreFile:
         with (
             patch.dict(os.environ, env, clear=True),
             patch(
-                "apps.ingestion.core.supabase_storage.settings.supabase_storage_cache_control_seconds",
+                "local_pulse.ingestion.core.supabase_storage.settings.supabase_storage_cache_control_seconds",
                 TEST_CACHE_CONTROL_SECONDS,
             ),
         ):
@@ -275,7 +275,7 @@ class TestSupabaseStorageBackendStoreFile:
 
     def test_store_file_content_type_png(self, mock_supabase_client, env_with_credentials):
         """Test correct content type for .png files."""
-        from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
+        from local_pulse.ingestion.core.supabase_storage import SupabaseStorageBackend
 
         with patch.dict(os.environ, env_with_credentials, clear=True):
             backend = SupabaseStorageBackend(bucket_name=TEST_BUCKET_NAME)
@@ -295,7 +295,7 @@ class TestSupabaseStorageBackendStoreFile:
 
     def test_store_file_content_type_webp(self, mock_supabase_client, env_with_credentials):
         """Test correct content type for .webp files."""
-        from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
+        from local_pulse.ingestion.core.supabase_storage import SupabaseStorageBackend
 
         with patch.dict(os.environ, env_with_credentials, clear=True):
             backend = SupabaseStorageBackend(bucket_name=TEST_BUCKET_NAME)
@@ -315,7 +315,7 @@ class TestSupabaseStorageBackendStoreFile:
 
     def test_store_file_content_type_default(self, mock_supabase_client, env_with_credentials):
         """Test default content type for unknown extensions."""
-        from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
+        from local_pulse.ingestion.core.supabase_storage import SupabaseStorageBackend
 
         with patch.dict(os.environ, env_with_credentials, clear=True):
             backend = SupabaseStorageBackend(bucket_name=TEST_BUCKET_NAME)
@@ -336,12 +336,12 @@ class TestSupabaseStorageBackendStoreFile:
 
     def test_build_upload_options_phase(self, mock_supabase_client, env_with_credentials):
         """Test upload options are composed from content type and cache settings."""
-        from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
+        from local_pulse.ingestion.core.supabase_storage import SupabaseStorageBackend
 
         with (
             patch.dict(os.environ, env_with_credentials, clear=True),
             patch(
-                "apps.ingestion.core.supabase_storage.settings.supabase_storage_cache_control_seconds",
+                "local_pulse.ingestion.core.supabase_storage.settings.supabase_storage_cache_control_seconds",
                 TEST_CACHE_CONTROL_SECONDS,
             ),
         ):
@@ -354,7 +354,7 @@ class TestSupabaseStorageBackendStoreFile:
         }
 
     def test_is_duplicate_upload_error_detects_lowercase_duplicate(self):
-        from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
+        from local_pulse.ingestion.core.supabase_storage import SupabaseStorageBackend
 
         assert SupabaseStorageBackend._is_duplicate_upload_error(Exception("duplicate object key"))
         assert SupabaseStorageBackend._is_duplicate_upload_error(Exception("file already exists"))
@@ -362,7 +362,7 @@ class TestSupabaseStorageBackendStoreFile:
 
     def test_store_file_duplicate(self, mock_supabase_client, env_with_credentials):
         """Test handling duplicate file upload gracefully."""
-        from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
+        from local_pulse.ingestion.core.supabase_storage import SupabaseStorageBackend
 
         with patch.dict(os.environ, env_with_credentials, clear=True):
             backend = SupabaseStorageBackend(bucket_name=TEST_BUCKET_NAME)
@@ -390,7 +390,7 @@ class TestSupabaseStorageBackendStoreFile:
         env_with_credentials,
     ):
         """Test lowercase duplicate errors follow duplicate short-circuit path."""
-        from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
+        from local_pulse.ingestion.core.supabase_storage import SupabaseStorageBackend
 
         with patch.dict(os.environ, env_with_credentials, clear=True):
             backend = SupabaseStorageBackend(bucket_name=TEST_BUCKET_NAME)
@@ -409,7 +409,7 @@ class TestSupabaseStorageBackendStoreFile:
 
     def test_store_file_non_duplicate_error(self, mock_supabase_client, env_with_credentials):
         """Test that non-duplicate errors are raised."""
-        from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
+        from local_pulse.ingestion.core.supabase_storage import SupabaseStorageBackend
 
         with patch.dict(os.environ, env_with_credentials, clear=True):
             backend = SupabaseStorageBackend(bucket_name=TEST_BUCKET_NAME)
@@ -435,7 +435,7 @@ class TestSupabaseStorageBackendGetPublicUrl:
 
     def test_get_public_url(self, mock_supabase_client, env_with_credentials):
         """Test returns correct public URL."""
-        from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
+        from local_pulse.ingestion.core.supabase_storage import SupabaseStorageBackend
 
         with patch.dict(os.environ, env_with_credentials, clear=True):
             backend = SupabaseStorageBackend(bucket_name=TEST_BUCKET_NAME)
@@ -452,7 +452,7 @@ class TestSupabaseStorageBackendDeleteFile:
 
     def test_delete_file_success(self, mock_supabase_client, env_with_credentials):
         """Test successful file deletion."""
-        from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
+        from local_pulse.ingestion.core.supabase_storage import SupabaseStorageBackend
 
         with patch.dict(os.environ, env_with_credentials, clear=True):
             backend = SupabaseStorageBackend(bucket_name=TEST_BUCKET_NAME)
@@ -464,7 +464,7 @@ class TestSupabaseStorageBackendDeleteFile:
 
     def test_delete_file_with_public_url(self, mock_supabase_client, env_with_credentials):
         """Test deletion using a public URL path."""
-        from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
+        from local_pulse.ingestion.core.supabase_storage import SupabaseStorageBackend
 
         with patch.dict(os.environ, env_with_credentials, clear=True):
             backend = SupabaseStorageBackend(bucket_name=TEST_BUCKET_NAME)
@@ -476,7 +476,7 @@ class TestSupabaseStorageBackendDeleteFile:
 
     def test_delete_file_failure(self, mock_supabase_client, env_with_credentials):
         """Test handling deletion errors."""
-        from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
+        from local_pulse.ingestion.core.supabase_storage import SupabaseStorageBackend
 
         with patch.dict(os.environ, env_with_credentials, clear=True):
             backend = SupabaseStorageBackend(bucket_name=TEST_BUCKET_NAME)
@@ -489,7 +489,7 @@ class TestSupabaseStorageBackendDeleteFile:
 
     def test_delete_file_invalid_public_url(self, mock_supabase_client, env_with_credentials):
         """Test invalid public URL returns False."""
-        from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
+        from local_pulse.ingestion.core.supabase_storage import SupabaseStorageBackend
 
         _ = mock_supabase_client
 
@@ -507,7 +507,7 @@ class TestSupabaseStorageBackendFileExists:
 
     def test_file_exists_true(self, mock_supabase_client, env_with_credentials):
         """Test file exists returns True when file is found."""
-        from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
+        from local_pulse.ingestion.core.supabase_storage import SupabaseStorageBackend
 
         with patch.dict(os.environ, env_with_credentials, clear=True):
             backend = SupabaseStorageBackend(bucket_name=TEST_BUCKET_NAME)
@@ -522,7 +522,7 @@ class TestSupabaseStorageBackendFileExists:
 
     def test_file_exists_false(self, mock_supabase_client, env_with_credentials):
         """Test file exists returns False when file is not found."""
-        from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
+        from local_pulse.ingestion.core.supabase_storage import SupabaseStorageBackend
 
         with patch.dict(os.environ, env_with_credentials, clear=True):
             backend = SupabaseStorageBackend(bucket_name=TEST_BUCKET_NAME)
@@ -536,7 +536,7 @@ class TestSupabaseStorageBackendFileExists:
 
     def test_file_exists_empty_directory(self, mock_supabase_client, env_with_credentials):
         """Test file exists returns False for empty directory."""
-        from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
+        from local_pulse.ingestion.core.supabase_storage import SupabaseStorageBackend
 
         with patch.dict(os.environ, env_with_credentials, clear=True):
             backend = SupabaseStorageBackend(bucket_name=TEST_BUCKET_NAME)
@@ -549,7 +549,7 @@ class TestSupabaseStorageBackendFileExists:
 
     def test_file_exists_error_returns_false(self, mock_supabase_client, env_with_credentials):
         """Test file exists returns False on errors."""
-        from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
+        from local_pulse.ingestion.core.supabase_storage import SupabaseStorageBackend
 
         with patch.dict(os.environ, env_with_credentials, clear=True):
             backend = SupabaseStorageBackend(bucket_name=TEST_BUCKET_NAME)
@@ -562,7 +562,7 @@ class TestSupabaseStorageBackendFileExists:
 
     def test_file_exists_logs_on_error(self, mock_supabase_client, env_with_credentials, caplog):
         """Test file exists logs errors when listing fails."""
-        from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
+        from local_pulse.ingestion.core.supabase_storage import SupabaseStorageBackend
 
         with patch.dict(os.environ, env_with_credentials, clear=True):
             backend = SupabaseStorageBackend(bucket_name=TEST_BUCKET_NAME)
@@ -577,7 +577,7 @@ class TestSupabaseStorageBackendFileExists:
 
     def test_file_exists_root_directory(self, mock_supabase_client, env_with_credentials):
         """Test file exists for file at root level."""
-        from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
+        from local_pulse.ingestion.core.supabase_storage import SupabaseStorageBackend
 
         with patch.dict(os.environ, env_with_credentials, clear=True):
             backend = SupabaseStorageBackend(bucket_name=TEST_BUCKET_NAME)

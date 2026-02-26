@@ -6,10 +6,10 @@ from collections.abc import Mapping
 from typing import Any
 from urllib.parse import urljoin
 
-from apps.frontend.config import get_settings
-from apps.frontend.models import EventDetail
-from apps.frontend.services.slug_service import create_slug
-from apps.shared.locale_data import is_country_name
+from local_pulse.public_runtime.config import get_settings
+from local_pulse.public_runtime.models import EventDetail
+from local_pulse.public_runtime.services.slug_service import create_slug
+from local_pulse.shared.locale_data import is_country_name
 
 settings = get_settings()
 LOCATION_WITH_COUNTRY_PARTS = 3

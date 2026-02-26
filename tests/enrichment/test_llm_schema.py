@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 from _pytest.logging import LogCaptureFixture
 
-from apps.pipeline.enrichment.utils.llm_schema import (
+from local_pulse.pipeline.enrichment.utils.llm_schema import (
     _clamp,
     _coerce_float,
     _coerce_optional_float,

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from apps.admin_platform.api import auth_routes
-from apps.shared.auth_config import AuthConfigValues
+from local_pulse.admin_platform.api import auth_routes
+from local_pulse.shared.auth_config import AuthConfigValues
 
 SUPABASE_URL = "http://admin.supabase.local"
 SUPABASE_PUBLISHABLE_KEY = "admin-anon-key"

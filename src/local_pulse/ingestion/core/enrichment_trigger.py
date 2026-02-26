@@ -8,10 +8,10 @@ from typing import Any
 
 import asyncpg
 
-from apps.ingestion.core.cost_formatter import CostSummaryFormatter
-from apps.ingestion.core.enrichment_status import fetch_poster_status
-from apps.ingestion.core.pubsub_publisher import publish_to_pubsub
-from apps.shared.settings import settings
+from local_pulse.ingestion.core.cost_formatter import CostSummaryFormatter
+from local_pulse.ingestion.core.enrichment_status import fetch_poster_status
+from local_pulse.ingestion.core.pubsub_publisher import publish_to_pubsub
+from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 
@@ -51,8 +51,8 @@ class EnrichmentTrigger:
 
     async def _run_sync_enrichment(self, poster_id: str) -> bool:
         logger.info("Running enrichment pipeline for poster %s", poster_id)
-        from apps.pipeline.enrichment.local_runner import build_default_runner
-        from apps.pipeline.enrichment.repositories.poster_repository import PosterRepository
+        from local_pulse.pipeline.enrichment.local_runner import build_default_runner
+        from local_pulse.pipeline.enrichment.repositories.poster_repository import PosterRepository
 
         try:
             runner = build_default_runner(self.db_pool)

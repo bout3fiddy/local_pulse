@@ -9,7 +9,7 @@ def test_write_tool_requires_auth(
     mcp_client: TestClient,
     monkeypatch,
 ) -> None:
-    from apps.frontend.database import db as frontend_db
+    from local_pulse.public_runtime.database import db as frontend_db
 
     monkeypatch.setattr(frontend_db, "pool", object())
     response = mcp_client.post(

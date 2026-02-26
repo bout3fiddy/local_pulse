@@ -8,10 +8,10 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
-from apps.pipeline.enrichment.services.venue_provider_policy import (
+from local_pulse.pipeline.enrichment.services.venue_provider_policy import (
     VenueProviderIdentityPolicy,
 )
-from apps.shared.locale_data import ALL_ARTICLES
+from local_pulse.shared.locale_data import ALL_ARTICLES
 
 logger = logging.getLogger(__name__)
 

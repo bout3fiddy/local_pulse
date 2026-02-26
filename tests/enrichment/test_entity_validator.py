@@ -2,7 +2,7 @@
 
 import pytest
 
-from apps.pipeline.enrichment.services.entity_validator import EntityValidator
+from local_pulse.pipeline.enrichment.services.entity_validator import EntityValidator
 
 
 @pytest.fixture

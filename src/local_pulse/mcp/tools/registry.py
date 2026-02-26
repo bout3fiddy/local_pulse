@@ -9,7 +9,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from apps.mcp.tools.schemas import (
+from local_pulse.mcp.tools.schemas import (
     CapabilitiesGetArgs,
     DraftAttachMediaArgs,
     DraftCreateArgs,
@@ -79,7 +79,7 @@ TOOL_DEFINITION_SPECS: tuple[ToolDefinitionSpec, ...] = (
         description="Return Local Pulse MCP capabilities, tool groups, and auth model.",
         args_model=CapabilitiesGetArgs,
         requires_write=False,
-        handler_module="apps.mcp.services.tool_handlers_capabilities",
+        handler_module="local_pulse.mcp.services.tool_handlers_capabilities",
         handler_name="capabilities_get_handler",
     ),
     ToolDefinitionSpec(
@@ -87,7 +87,7 @@ TOOL_DEFINITION_SPECS: tuple[ToolDefinitionSpec, ...] = (
         description="Search public events and return compact cards with frontend URLs.",
         args_model=SearchEventsArgs,
         requires_write=False,
-        handler_module="apps.mcp.services.tool_handlers_events",
+        handler_module="local_pulse.mcp.services.tool_handlers_events",
         handler_name="search_events_handler",
     ),
     ToolDefinitionSpec(
@@ -95,7 +95,7 @@ TOOL_DEFINITION_SPECS: tuple[ToolDefinitionSpec, ...] = (
         description="Fetch a compact summary for a single event by poster id.",
         args_model=EventSummaryArgs,
         requires_write=False,
-        handler_module="apps.mcp.services.tool_handlers_events",
+        handler_module="local_pulse.mcp.services.tool_handlers_events",
         handler_name="events_get_summary_handler",
     ),
     ToolDefinitionSpec(
@@ -103,7 +103,7 @@ TOOL_DEFINITION_SPECS: tuple[ToolDefinitionSpec, ...] = (
         description="Fetch sectioned event detail with bounded payloads.",
         args_model=EventDetailArgs,
         requires_write=False,
-        handler_module="apps.mcp.services.tool_handlers_events",
+        handler_module="local_pulse.mcp.services.tool_handlers_events",
         handler_name="events_get_detail_handler",
     ),
     ToolDefinitionSpec(
@@ -111,7 +111,7 @@ TOOL_DEFINITION_SPECS: tuple[ToolDefinitionSpec, ...] = (
         description="Start here for ingest directives, quality rubric, and required version.",
         args_model=IngestGetDirectivesArgs,
         requires_write=False,
-        handler_module="apps.mcp.services.tool_handlers",
+        handler_module="local_pulse.mcp.services.tool_handlers",
         handler_name="ingest_get_directives_handler",
     ),
     ToolDefinitionSpec(
@@ -119,7 +119,7 @@ TOOL_DEFINITION_SPECS: tuple[ToolDefinitionSpec, ...] = (
         description="Validate caller-supplied vision_result + media provenance against ingest directives.",
         args_model=IngestValidateVisionResultArgs,
         requires_write=True,
-        handler_module="apps.mcp.services.tool_handlers",
+        handler_module="local_pulse.mcp.services.tool_handlers",
         handler_name="ingest_validate_vision_result_handler",
     ),
     ToolDefinitionSpec(
@@ -130,7 +130,7 @@ TOOL_DEFINITION_SPECS: tuple[ToolDefinitionSpec, ...] = (
         ),
         args_model=IngestValidateApplyRequestArgs,
         requires_write=True,
-        handler_module="apps.mcp.services.tool_handlers",
+        handler_module="local_pulse.mcp.services.tool_handlers",
         handler_name="ingest_validate_apply_request_handler",
     ),
     ToolDefinitionSpec(
@@ -138,7 +138,7 @@ TOOL_DEFINITION_SPECS: tuple[ToolDefinitionSpec, ...] = (
         description="List caller-owned drafts with editor URLs.",
         args_model=DraftListArgs,
         requires_write=True,
-        handler_module="apps.mcp.services.tool_handlers_drafts",
+        handler_module="local_pulse.mcp.services.tool_handlers_drafts",
         handler_name="drafts_list_handler",
     ),
     ToolDefinitionSpec(
@@ -146,7 +146,7 @@ TOOL_DEFINITION_SPECS: tuple[ToolDefinitionSpec, ...] = (
         description="Read a caller-owned draft with computed review-readiness blockers.",
         args_model=DraftGetArgs,
         requires_write=True,
-        handler_module="apps.mcp.services.tool_handlers_drafts",
+        handler_module="local_pulse.mcp.services.tool_handlers_drafts",
         handler_name="drafts_get_handler",
     ),
     ToolDefinitionSpec(
@@ -154,7 +154,7 @@ TOOL_DEFINITION_SPECS: tuple[ToolDefinitionSpec, ...] = (
         description="Create a caller-owned draft from text input fields.",
         args_model=DraftCreateArgs,
         requires_write=True,
-        handler_module="apps.mcp.services.tool_handlers_drafts",
+        handler_module="local_pulse.mcp.services.tool_handlers_drafts",
         handler_name="drafts_create_from_input_handler",
     ),
     ToolDefinitionSpec(
@@ -162,7 +162,7 @@ TOOL_DEFINITION_SPECS: tuple[ToolDefinitionSpec, ...] = (
         description="Update caller-owned draft metadata.",
         args_model=DraftUpdateArgs,
         requires_write=True,
-        handler_module="apps.mcp.services.tool_handlers_drafts",
+        handler_module="local_pulse.mcp.services.tool_handlers_drafts",
         handler_name="drafts_update_handler",
     ),
     ToolDefinitionSpec(
@@ -170,7 +170,7 @@ TOOL_DEFINITION_SPECS: tuple[ToolDefinitionSpec, ...] = (
         description="Create a short-lived signed upload session for draft media.",
         args_model=MediaCreateUploadSessionArgs,
         requires_write=True,
-        handler_module="apps.mcp.services.tool_handlers_media",
+        handler_module="local_pulse.mcp.services.tool_handlers_media",
         handler_name="media_create_upload_session_handler",
     ),
     ToolDefinitionSpec(
@@ -178,7 +178,7 @@ TOOL_DEFINITION_SPECS: tuple[ToolDefinitionSpec, ...] = (
         description="Commit an uploaded media session after upload completion.",
         args_model=MediaCommitUploadArgs,
         requires_write=True,
-        handler_module="apps.mcp.services.tool_handlers_media",
+        handler_module="local_pulse.mcp.services.tool_handlers_media",
         handler_name="media_commit_upload_handler",
     ),
     ToolDefinitionSpec(
@@ -186,7 +186,7 @@ TOOL_DEFINITION_SPECS: tuple[ToolDefinitionSpec, ...] = (
         description="Attach committed media to a caller-owned draft.",
         args_model=DraftAttachMediaArgs,
         requires_write=True,
-        handler_module="apps.mcp.services.tool_handlers_media",
+        handler_module="local_pulse.mcp.services.tool_handlers_media",
         handler_name="drafts_attach_media_handler",
     ),
     ToolDefinitionSpec(
@@ -194,7 +194,7 @@ TOOL_DEFINITION_SPECS: tuple[ToolDefinitionSpec, ...] = (
         description="Persist caller-owned draft state. Publish is explicitly rejected.",
         args_model=DraftSaveArgs,
         requires_write=True,
-        handler_module="apps.mcp.services.tool_handlers_drafts",
+        handler_module="local_pulse.mcp.services.tool_handlers_drafts",
         handler_name="drafts_save_handler",
     ),
     ToolDefinitionSpec(
@@ -205,7 +205,7 @@ TOOL_DEFINITION_SPECS: tuple[ToolDefinitionSpec, ...] = (
         ),
         args_model=IngestApplyDraftArgs,
         requires_write=True,
-        handler_module="apps.mcp.services.tool_handlers",
+        handler_module="local_pulse.mcp.services.tool_handlers",
         handler_name="ingest_apply_draft_handler",
     ),
     ToolDefinitionSpec(
@@ -213,7 +213,7 @@ TOOL_DEFINITION_SPECS: tuple[ToolDefinitionSpec, ...] = (
         description="Get durable status for a previously created ingest run.",
         args_model=IngestGetRunStatusArgs,
         requires_write=True,
-        handler_module="apps.mcp.services.tool_handlers",
+        handler_module="local_pulse.mcp.services.tool_handlers",
         handler_name="ingest_get_run_status_handler",
     ),
     ToolDefinitionSpec(
@@ -221,7 +221,7 @@ TOOL_DEFINITION_SPECS: tuple[ToolDefinitionSpec, ...] = (
         description="Return a validated user-navigable URL.",
         args_model=LinksOpenArgs,
         requires_write=False,
-        handler_module="apps.mcp.services.tool_handlers_links",
+        handler_module="local_pulse.mcp.services.tool_handlers_links",
         handler_name="links_open_handler",
     ),
 )

@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from apps.ingestion.api.enrichment_poller import (
+from local_pulse.ingestion.api.enrichment_poller import (
     ENRICHMENT_POLL_INTERVAL_SECONDS,
     ENRICHMENT_TIMEOUT_SECONDS,
     EnrichmentPoller,
@@ -76,7 +76,7 @@ class TestEnrichmentPoller:
             {"title": "Festival", "venue_name": "Stadium"},
         ]
 
-        with patch("apps.ingestion.api.enrichment_poller.asyncio.sleep", new_callable=AsyncMock):
+        with patch("local_pulse.ingestion.api.enrichment_poller.asyncio.sleep", new_callable=AsyncMock):
             poller = EnrichmentPoller(pool)
             result = await poller.wait_for_completion("test-poster-id")
 
@@ -90,7 +90,7 @@ class TestEnrichmentPoller:
 
         conn.fetchrow.return_value = {"status": "pending"}
 
-        with patch("apps.ingestion.api.enrichment_poller.asyncio.sleep", new_callable=AsyncMock):
+        with patch("local_pulse.ingestion.api.enrichment_poller.asyncio.sleep", new_callable=AsyncMock):
             poller = EnrichmentPoller(pool, poll_interval=0.05, timeout=0.1)
             result = await poller.wait_for_completion("test-poster-id")
 
@@ -140,7 +140,7 @@ class TestEnrichmentPoller:
         # Poster not found returns None for status query
         conn.fetchrow.return_value = None
 
-        with patch("apps.ingestion.api.enrichment_poller.asyncio.sleep", new_callable=AsyncMock):
+        with patch("local_pulse.ingestion.api.enrichment_poller.asyncio.sleep", new_callable=AsyncMock):
             poller = EnrichmentPoller(pool, poll_interval=0.05, timeout=0.1)
             result = await poller.wait_for_completion("nonexistent-poster-id")
 
@@ -173,7 +173,7 @@ class TestEnrichmentPoller:
             {"title": "Test Event", "venue_name": "Test Venue"},
         ]
 
-        with patch("apps.ingestion.api.enrichment_poller.asyncio.sleep", new_callable=AsyncMock):
+        with patch("local_pulse.ingestion.api.enrichment_poller.asyncio.sleep", new_callable=AsyncMock):
             poller = EnrichmentPoller(pool, poll_interval=0.5, timeout=10.0)
             result = await poller.wait_for_completion("test-poster-id")
 

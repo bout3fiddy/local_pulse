@@ -4,15 +4,15 @@ from datetime import date, datetime, timezone
 
 import pytest
 
-from apps.pipeline.parsing.date_parser import (
+from local_pulse.pipeline.parsing.date_parser import (
     normalize_to_next_occurrence,
     parse_date_to_iso,
     parse_event_datetime,
     parse_event_datetimes,
     parse_multi_day_dates,
 )
-from apps.shared.settings import settings
-import apps.pipeline.parsing.date_parser as date_parser
+from local_pulse.shared.settings import settings
+import local_pulse.pipeline.parsing.date_parser as date_parser
 
 
 class TestNormalizeToNextOccurrence:

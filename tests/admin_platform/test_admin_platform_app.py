@@ -12,9 +12,9 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from apps.admin_platform.api import auth as auth_module
-from apps.admin_platform.analytics_platform.services.metrics_registry import average_retention
-from apps.admin_platform.api.dependencies import get_analytics_reader
+from local_pulse.admin_platform.api import auth as auth_module
+from local_pulse.admin_platform.analytics_platform.services.metrics_registry import average_retention
+from local_pulse.admin_platform.api.dependencies import get_analytics_reader
 
 
 class StubAnalyticsReader:
@@ -109,20 +109,20 @@ def _load_admin_app(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *, local_mo
         monkeypatch.setenv("ENVIRONMENT", "production")
 
     for module_name in (
-        "apps.admin_platform.main",
-        "apps.admin_platform.config",
-        "apps.admin_platform.api",
-        "apps.admin_platform.api.analytics_routes",
-        "apps.admin_platform.api.dependencies",
-        "apps.admin_platform.api.auth",
-        "apps.admin_platform.api.health_routes",
-        "apps.admin_platform.api.auth_routes",
-        "apps.admin_platform.analytics_platform.services.metrics_registry",
-        "apps.shared.settings",
+        "local_pulse.admin_platform.main",
+        "local_pulse.admin_platform.config",
+        "local_pulse.admin_platform.api",
+        "local_pulse.admin_platform.api.analytics_routes",
+        "local_pulse.admin_platform.api.dependencies",
+        "local_pulse.admin_platform.api.auth",
+        "local_pulse.admin_platform.api.health_routes",
+        "local_pulse.admin_platform.api.auth_routes",
+        "local_pulse.admin_platform.analytics_platform.services.metrics_registry",
+        "local_pulse.shared.settings",
     ):
         sys.modules.pop(module_name, None)
 
-    module = importlib.import_module("apps.admin_platform.main")
+    module = importlib.import_module("local_pulse.admin_platform.main")
     monkeypatch.setattr(module.db, "connect", AsyncMock())
     monkeypatch.setattr(module.db, "disconnect", AsyncMock())
 
@@ -133,7 +133,7 @@ def test_admin_spa_blocks_path_traversal(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     client = _load_admin_app(monkeypatch, tmp_path, local_mode=True)
-    import apps.admin_platform.main as main_module
+    import local_pulse.admin_platform.main as main_module
 
     assert main_module._resolve_admin_asset_path("../../../../proc/self/environ") is None
 
@@ -154,7 +154,7 @@ def test_health_endpoint_hides_exception_detail(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     client = _load_admin_app(monkeypatch, tmp_path, local_mode=True)
-    import apps.admin_platform.main as main_module
+    import local_pulse.admin_platform.main as main_module
 
     from unittest.mock import MagicMock
 
@@ -177,7 +177,7 @@ def test_overview_rejects_days_over_max(
 ) -> None:
     client = _load_admin_app(monkeypatch, tmp_path, local_mode=True)
     # Import fresh after module reload to get the correct function reference
-    from apps.admin_platform.api.dependencies import get_analytics_reader as fresh_dep
+    from local_pulse.admin_platform.api.dependencies import get_analytics_reader as fresh_dep
     client.app.dependency_overrides[fresh_dep] = lambda: StubAnalyticsReader()
     response = client.get("/api/analytics/overview?days=91")
     assert response.status_code == 422

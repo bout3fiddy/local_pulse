@@ -17,21 +17,21 @@ The actual implementations are in:
 
 # Re-export protocols
 # Re-export implementations
-from apps.ingestion.core.gcs_storage import GCSStorageBackend
-from apps.ingestion.core.local_storage import LocalStorageBackend
-from apps.ingestion.core.storage_protocols import (
+from local_pulse.ingestion.core.gcs_storage import GCSStorageBackend
+from local_pulse.ingestion.core.local_storage import LocalStorageBackend
+from local_pulse.ingestion.core.storage_protocols import (
     StorageBackend,
     StorageBackendProtocol,
 )
 
 # Re-export registry
-from apps.ingestion.core.storage_registry import (
+from local_pulse.ingestion.core.storage_registry import (
     StorageBackendRegistry,
     get_storage_backend,
 )
 
 # Re-export utilities
-from apps.ingestion.core.storage_utils import validate_destination_key
+from local_pulse.ingestion.core.storage_utils import validate_destination_key
 
 __all__ = [
     # Protocols

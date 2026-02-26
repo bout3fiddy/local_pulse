@@ -10,8 +10,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from apps.ingestion.core import storage_writer as storage_writer_module
-from apps.ingestion.core.storage_writer import DerivativeGenerationError, StorageWriter
+from local_pulse.ingestion.core import storage_writer as storage_writer_module
+from local_pulse.ingestion.core.storage_writer import DerivativeGenerationError, StorageWriter
 
 
 class FixedDateTime(datetime):

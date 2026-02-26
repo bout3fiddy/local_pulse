@@ -14,8 +14,8 @@ from typing import Any
 
 import httpx
 
-from apps.shared.auth import get_gcp_identity_token
-from apps.shared.gcp_auth import build_authorization_header
+from local_pulse.shared.auth import get_gcp_identity_token
+from local_pulse.shared.gcp_auth import build_authorization_header
 
 logger = logging.getLogger(__name__)
 

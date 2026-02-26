@@ -7,11 +7,11 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
-from apps.pipeline.enrichment.protocols import PlacesExtractorProtocol, PlacesSearchRequest
-from apps.pipeline.enrichment.services.venue_provider_policy import (
+from local_pulse.pipeline.enrichment.protocols import PlacesExtractorProtocol, PlacesSearchRequest
+from local_pulse.pipeline.enrichment.services.venue_provider_policy import (
     VenueProviderIdentityPolicy,
 )
-from apps.pipeline.venues.venue_data_builder import build_venue_data
+from local_pulse.pipeline.venues.venue_data_builder import build_venue_data
 
 logger = logging.getLogger(__name__)
 

@@ -18,7 +18,7 @@ from typing import Any
 
 import asyncpg
 
-from apps.shared.constants import DRAFT_READY_POSTER_STATUSES, DRAFT_STATUS_READY
+from local_pulse.shared.constants import DRAFT_READY_POSTER_STATUSES, DRAFT_STATUS_READY
 
 logger = logging.getLogger(__name__)
 

@@ -10,20 +10,20 @@ from uuid import UUID
 
 import pytest
 
-from apps.mcp.protocol.errors import MCPError
-from apps.mcp.security.tokens import MCPPrincipal
-from apps.mcp.tools.registry import ToolContext
-from apps.mcp.tools.schemas import (
+from local_pulse.mcp.protocol.errors import MCPError
+from local_pulse.mcp.security.tokens import MCPPrincipal
+from local_pulse.mcp.tools.registry import ToolContext
+from local_pulse.mcp.tools.schemas import (
     IngestApplyDraftArgs,
     IngestValidateApplyRequestArgs,
     IngestValidateVisionResultArgs,
 )
-from apps.shared.constants import MAX_VENUE_NAME_LENGTH
+from local_pulse.shared.constants import MAX_VENUE_NAME_LENGTH
 
 TEST_SUPABASE_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
 os.environ.setdefault("SUPABASE_DATABASE_URL", TEST_SUPABASE_DATABASE_URL)
 
-from apps.mcp.services import tool_handlers  # noqa: E402
+from local_pulse.mcp.services import tool_handlers  # noqa: E402
 
 OWNER_EMAIL = "owner@example.com"
 DRAFT_ID = "00000000-0000-0000-0000-000000000321"

@@ -8,8 +8,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from apps.shared import url_validator
-from apps.shared.url_validator import URLValidationError, safe_fetch, validate_url_safe
+from local_pulse.shared import url_validator
+from local_pulse.shared.url_validator import URLValidationError, safe_fetch, validate_url_safe
 
 
 @dataclass

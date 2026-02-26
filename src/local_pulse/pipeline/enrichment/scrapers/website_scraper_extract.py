@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from bs4 import BeautifulSoup
 
-from apps.shared.constants import (
+from local_pulse.shared.constants import (
     WEBSITE_SCRAPER_MAX_FACTS_FOR_SUMMARY,
     WEBSITE_SCRAPER_MAX_PARAGRAPH_CHARS,
     WEBSITE_SCRAPER_MAX_PARAGRAPH_COUNT,

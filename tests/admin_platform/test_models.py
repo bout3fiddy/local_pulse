@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from apps.admin_platform.models import AdminBaseModel, DailyEngagementPoint, DatabaseTableStat
+from local_pulse.admin_platform.models import AdminBaseModel, DailyEngagementPoint, DatabaseTableStat
 
 
 def test_database_table_stat_serializes_schema_alias() -> None:

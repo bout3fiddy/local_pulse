@@ -6,7 +6,11 @@ from typing import Any
 
 import asyncpg
 
-from apps.frontend.constants import CONFIDENCE_THRESHOLD, POSTER_DELETE_QUERIES, POSTER_LOOKUP_LIMIT
+from local_pulse.public_runtime.constants import (
+    CONFIDENCE_THRESHOLD,
+    POSTER_DELETE_QUERIES,
+    POSTER_LOOKUP_LIMIT,
+)
 
 
 class PosterRepository:

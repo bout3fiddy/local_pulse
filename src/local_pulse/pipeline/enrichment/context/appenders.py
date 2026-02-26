@@ -6,7 +6,7 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
-from apps.pipeline.enrichment.utils.embed_url_generator import SpotifyEmbedGenerator
+from local_pulse.pipeline.enrichment.utils.embed_url_generator import SpotifyEmbedGenerator
 
 logger = logging.getLogger(__name__)
 

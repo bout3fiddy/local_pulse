@@ -7,8 +7,8 @@ import logging
 import asyncpg
 from fastapi import APIRouter
 
-from apps.admin_platform.database import db
-from apps.shared.settings import settings
+from local_pulse.admin_platform.database import db
+from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 router = APIRouter()

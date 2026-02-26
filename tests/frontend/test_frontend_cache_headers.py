@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from apps.frontend.api import route_constants
+from local_pulse.public_runtime.api import route_constants
 
 TEST_DATABASE_URL = "postgresql://user:pass@localhost:5432/localpulse"
 STATIC_ASSET_PATH = "/static/images/poster-wall.jpg"
@@ -41,15 +41,15 @@ def _build_frontend_client(
     monkeypatch.setitem(sys.modules, "sentry_sdk.integrations.logging", integration_stub)
 
     modules_to_reload = [
-        "apps.shared.sentry_config",
-        "apps.shared.fastapi_app",
-        "apps.frontend.main",
+        "local_pulse.shared.sentry_config",
+        "local_pulse.shared.fastapi_app",
+        "local_pulse.public_runtime.main",
     ]
     for mod in modules_to_reload:
         if mod in sys.modules:
             monkeypatch.delitem(sys.modules, mod)
 
-    frontend_main = importlib.import_module("apps.frontend.main")
+    frontend_main = importlib.import_module("local_pulse.public_runtime.main")
 
     return TestClient(frontend_main.app)
 

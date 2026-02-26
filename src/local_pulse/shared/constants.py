@@ -1,6 +1,6 @@
 """Shared constants for the application."""
 
-from apps.shared.entity_types import PERFORMER_ENTITY_TYPE_LABELS, VENUE_ENTITY_TYPE_LABELS
+from local_pulse.shared.entity_types import PERFORMER_ENTITY_TYPE_LABELS, VENUE_ENTITY_TYPE_LABELS
 
 # NOTE: Runtime configuration values must be read from settings at call time.
 # Do not add settings-derived values here.

@@ -5,10 +5,10 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from apps.ingestion.core.combined_processor import CombinedProcessor
-from apps.ingestion.core.duplicate_checker import DuplicateMatch
-from apps.ingestion.core.poster_repository import InsertPosterResult
-from apps.shared.settings import settings
+from local_pulse.ingestion.core.combined_processor import CombinedProcessor
+from local_pulse.ingestion.core.duplicate_checker import DuplicateMatch
+from local_pulse.ingestion.core.poster_repository import InsertPosterResult
+from local_pulse.shared.settings import settings
 
 
 @pytest.fixture

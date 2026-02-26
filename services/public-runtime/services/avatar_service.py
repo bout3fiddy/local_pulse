@@ -6,10 +6,10 @@ from dataclasses import dataclass
 
 from PIL import Image
 
-from apps.shared.constants import BYTES_IN_KB
-from apps.shared.image_errors import ImageLoadError, ImageProcessingError
-from apps.shared.image_loader import ImageLoader
-from apps.shared.image_transformer import ImageCompressionPolicy, ImageTransformer
+from local_pulse.shared.constants import BYTES_IN_KB
+from local_pulse.shared.image_errors import ImageLoadError, ImageProcessingError
+from local_pulse.shared.image_loader import ImageLoader
+from local_pulse.shared.image_transformer import ImageCompressionPolicy, ImageTransformer
 
 AVATAR_MAX_DIMENSION = 512
 AVATAR_TARGET_SIZE_BYTES = 200 * BYTES_IN_KB

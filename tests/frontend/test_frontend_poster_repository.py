@@ -5,8 +5,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from apps.frontend.constants import CONFIDENCE_THRESHOLD, POSTER_DELETE_QUERIES, POSTER_LOOKUP_LIMIT
-from apps.frontend.repositories.poster_repository import PosterRepository
+from local_pulse.public_runtime.constants import CONFIDENCE_THRESHOLD, POSTER_DELETE_QUERIES, POSTER_LOOKUP_LIMIT
+from local_pulse.public_runtime.repositories.poster_repository import PosterRepository
 
 POSTER_ID = "poster-1"
 

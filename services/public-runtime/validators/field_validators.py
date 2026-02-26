@@ -10,12 +10,12 @@ import logging
 from datetime import datetime
 from datetime import time as dt_time
 
-from apps.shared.boundary_validators import (
+from local_pulse.shared.boundary_validators import (
     BoundaryValidationError,
     parse_iso_datetime,
     validate_http_url,
 )
-from apps.shared.constants import MAX_HOURS, MAX_MINUTES, TIME_PARTS_COUNT
+from local_pulse.shared.constants import MAX_HOURS, MAX_MINUTES, TIME_PARTS_COUNT
 
 logger = logging.getLogger(__name__)
 

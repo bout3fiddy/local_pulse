@@ -9,10 +9,10 @@ from typing import Any, TypeVar
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
-from apps.frontend.constants import MAX_LIKE_STATUS_BATCH
-from apps.frontend.database import db
-from apps.frontend.utils.perf_logging import log_timing, log_timing_always, start_timer
-from apps.shared.auth import get_current_user, get_optional_user
+from local_pulse.public_runtime.constants import MAX_LIKE_STATUS_BATCH
+from local_pulse.public_runtime.database import db
+from local_pulse.public_runtime.utils.perf_logging import log_timing, log_timing_always, start_timer
+from local_pulse.shared.auth import get_current_user, get_optional_user
 
 router = APIRouter()
 logger = logging.getLogger(__name__)

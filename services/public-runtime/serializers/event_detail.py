@@ -10,9 +10,10 @@ from zoneinfo import ZoneInfo
 
 import asyncpg
 
-from apps.frontend.models import Entity, Event, EventDetail, Poster, PosterMedia
-from apps.frontend.utils.json_utils import flatten_url_list, parse_json_field
-from apps.frontend.utils.search_blob import (
+from local_pulse.pipeline.parsing.pricing_utils import parse_raw_pricing
+from local_pulse.public_runtime.models import Entity, Event, EventDetail, Poster, PosterMedia
+from local_pulse.public_runtime.utils.json_utils import flatten_url_list, parse_json_field
+from local_pulse.public_runtime.utils.search_blob import (
     deduplicate_datetimes_by_date,
     extract_atmosphere_tags,
     extract_participants,
@@ -20,15 +21,14 @@ from apps.frontend.utils.search_blob import (
     parse_event_datetimes,
     safe_int,
 )
-from apps.pipeline.parsing.pricing_utils import parse_raw_pricing
-from apps.shared.constants import (
+from local_pulse.shared.constants import (
     SOUNDCLOUD_MIN_FOLLOWERS,
     SOUNDCLOUD_MIN_TRACKS,
     SPOTIFY_MIN_FOLLOWERS,
     SPOTIFY_MIN_POPULARITY,
 )
-from apps.shared.entity_types import EntityType
-from apps.shared.settings import settings
+from local_pulse.shared.entity_types import EntityType
+from local_pulse.shared.settings import settings
 
 
 @lru_cache(maxsize=1)

@@ -5,16 +5,16 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from apps.frontend.database import db as frontend_db
-from apps.frontend.services.serialization_service import serialize_event_detail
-from apps.mcp.protocol.errors import MCPError, invalid_params
-from apps.mcp.services.url_builder import (
+from local_pulse.mcp.protocol.errors import MCPError, invalid_params
+from local_pulse.mcp.services.url_builder import (
     build_event_frontend_url_from_detail,
     build_event_frontend_url_from_summary,
 )
-from apps.mcp.settings import get_mcp_settings
-from apps.mcp.tools.registry import ToolContext
-from apps.mcp.tools.schemas import EventDetailArgs, EventSummaryArgs, SearchEventsArgs
+from local_pulse.mcp.settings import get_mcp_settings
+from local_pulse.mcp.tools.registry import ToolContext
+from local_pulse.mcp.tools.schemas import EventDetailArgs, EventSummaryArgs, SearchEventsArgs
+from local_pulse.public_runtime.database import db as frontend_db
+from local_pulse.public_runtime.services.serialization_service import serialize_event_detail
 
 
 def _compact_event_card(event: Any) -> dict[str, Any]:

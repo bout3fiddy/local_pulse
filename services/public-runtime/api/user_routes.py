@@ -10,25 +10,25 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from apps.frontend.api.error_responses import raise_internal_error
-from apps.frontend.api.route_constants import (
+from local_pulse.public_runtime.api.error_responses import raise_internal_error
+from local_pulse.public_runtime.api.route_constants import (
     AVATAR_FILE_EXTENSION,
     AVATAR_PATH_MAX_LENGTH,
     ONBOARDING_CITIES_MAX,
 )
-from apps.frontend.database import db
-from apps.frontend.services.avatar_service import process_avatar_upload
-from apps.frontend.utils.perf_logging import log_timing, log_timing_always, start_timer
-from apps.shared.auth import get_current_user
-from apps.shared.constants import (
+from local_pulse.public_runtime.database import db
+from local_pulse.public_runtime.services.avatar_service import process_avatar_upload
+from local_pulse.public_runtime.utils.perf_logging import log_timing, log_timing_always, start_timer
+from local_pulse.shared.auth import get_current_user
+from local_pulse.shared.constants import (
     AVATAR_SIGNED_URL_TTL_SECONDS,
     DISPLAY_NAME_MAX_LENGTH,
     DISPLAY_NAME_MIN_LENGTH,
     MAX_CITY_NAME_LENGTH,
     MIN_CITY_NAME_LENGTH,
 )
-from apps.shared.settings import settings
-from apps.shared.supabase_client import (
+from local_pulse.shared.settings import settings
+from local_pulse.shared.supabase_client import (
     create_signed_storage_url,
     update_user_metadata,
     upload_storage_object,

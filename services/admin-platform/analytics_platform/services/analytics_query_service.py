@@ -7,15 +7,15 @@ from typing import Any
 
 import asyncpg
 
-from apps.admin_platform.analytics_platform.services.analytics_query_domains import (
+from local_pulse.admin_platform.analytics_platform.services.analytics_query_domains import (
     ContentQueryDomain,
     CostQueryDomain,
     EngagementQueryDomain,
     Ga4QueryDomain,
     OpsQueryDomain,
 )
-from apps.admin_platform.analytics_platform.services.analytics_reader import AnalyticsReader
-from apps.admin_platform.analytics_platform.services.query_executor import (
+from local_pulse.admin_platform.analytics_platform.services.analytics_reader import AnalyticsReader
+from local_pulse.admin_platform.analytics_platform.services.query_executor import (
     QueryExecutor,
     row_to_dict,
 )

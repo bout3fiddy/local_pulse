@@ -6,7 +6,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from apps.pipeline.metrics.cost_calculator_core import APICall
+from local_pulse.pipeline.metrics.cost_calculator_core import APICall
 
 
 def _coerce_float(value: Any, default: float = 0.0) -> float:
