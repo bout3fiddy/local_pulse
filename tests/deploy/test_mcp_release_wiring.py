@@ -39,11 +39,11 @@ def test_changed_service_detection_stays_lean_without_legacy_deploy_assets() -> 
     assert "services/public-runtime/*" in detector
     assert "services/enrichment-worker/*" in detector
     assert "src/local_pulse/shared/*" in detector
-    assert "do_enrichment=1\n      do_admin=1" in detector
+    assert "do_enrichment=1" in detector
     assert "platform/infra/deploy/cloudbuild.yaml" in detector
     assert "platform/infra/scripts/lib/release-core.sh" in detector
     assert "out+=(frontend)" in detector
-    assert "out+=(admin)" in detector
+    assert "out+=(enrichment)" in detector
     assert "out+=(ingestion)" not in detector
     assert "out+=(mcp)" not in detector
 
@@ -83,13 +83,10 @@ def test_cloudbuild_submit_uses_dedicated_lean_ignore_file() -> None:
     assert "platform/infra/environments/prod/.terraform/" in ignore_file
 
 
-def test_enrichment_and_admin_images_include_local_pulse_source_tree() -> None:
+def test_enrichment_image_includes_local_pulse_source_tree() -> None:
     enrichment_dockerfile = Path("platform/infra/deploy/dockerfiles/Dockerfile.enrichment").read_text()
-    admin_dockerfile = Path("platform/infra/deploy/dockerfiles/Dockerfile.admin_analytics").read_text()
 
     assert "COPY src/local_pulse/ ./src/local_pulse/" in enrichment_dockerfile
-    assert "COPY src/local_pulse/ ./src/local_pulse/" in admin_dockerfile
-    assert "COPY libs/web/design-system/ ../../libs/web/design-system/" in admin_dockerfile
 
 
 def test_legacy_ingestion_and_mcp_dockerfiles_are_removed() -> None:

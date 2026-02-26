@@ -14,5 +14,5 @@ Top-level orchestrators and utilities.
 - `platform/infra/scripts/export_runtime_config.sh`: pull live Cloud Run config and generate tfvars suggestions.
 - `platform/infra/scripts/ensure_secret_aliases.sh`: create/update Secret Manager aliases (recommended for prod pinning).
 - `platform/infra/scripts/detect_changed_services.sh`: maps git diffs to service list for incremental deploys.
-  - Service keys include: `base,frontend,enrichment,admin`.
+  - Service keys include: `base,frontend,enrichment`.
 - `platform/infra/scripts/prune_artifact_registry.sh`: deletes older Artifact Registry versions, keeping only the latest `--keep-count` per package.

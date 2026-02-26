@@ -4,7 +4,7 @@
 
 - Local Pulse is an event-poster ingestion and enrichment platform.
 - Core domains: unified public runtime (`services/public-runtime`), MCP ingest tooling (`src/local_pulse/mcp`), ingestion runtime (`src/local_pulse/ingestion`), shared Python domains (`src/local_pulse/*`), and infrastructure (`platform/infra`).
-- Shared cross-app UI styles and SolidUI import entrypoints live under `libs/web/design-system` (consumed by `services/public-runtime`, with shared style subsets consumed by `services/admin-platform`).
+- Shared cross-app UI styles and SolidUI import entrypoints live under `libs/web/design-system` (consumed by `services/public-runtime`).
 - Canonical shared font assets live under `libs/web/design-system/assets/fonts`; runtime styles should reference that source of truth.
 - MCP ingest writes (`lp.ingest.apply_draft`) must follow the production upload pipeline semantics (`src/local_pulse/ingestion/api/routes.py` `upload_poster`).
 

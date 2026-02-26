@@ -4,7 +4,7 @@ substitutions:
   _PROJECT_ID: "__UNSET__"
   _REGION: "__UNSET__"
   _IMAGE_TAG: "dev"
-  # Comma-separated list: base,frontend,enrichment,admin
+  # Comma-separated list: base,frontend,enrichment
   _SERVICES: "frontend,enrichment"
   _BASE_INPUT_HASH: "manual"
 
@@ -106,28 +106,3 @@ steps:
           --push --provenance=false \
           --cache-from=type=registry,ref="$$REGISTRY/frontend:buildcache" \
           --cache-to=type=registry,ref="$$REGISTRY/frontend:buildcache",mode=max
-
-  - id: "build-admin"
-    name: "gcr.io/cloud-builders/docker"
-    waitFor: ["build-base"]
-    entrypoint: "bash"
-    args:
-      - "-c"
-      - |
-        set -euo pipefail
-        if [[ ",${_SERVICES}," != *",admin,"* ]]; then
-          echo "Skipping admin build"
-          exit 0
-        fi
-        REGISTRY="${_REGION}-docker.pkg.dev/${_PROJECT_ID}/localpulse"
-        BASE_IMAGE="$$REGISTRY/base:python-3.14"
-        docker buildx create --use --name cbuilder >/dev/null 2>&1 || docker buildx use cbuilder
-        docker buildx build \
-          --platform linux/amd64 \
-          --label "localpulse.deploy=true" \
-          -t "$$REGISTRY/admin-analytics:${_IMAGE_TAG}" \
-          -f platform/infra/deploy/dockerfiles/Dockerfile.admin_analytics . \
-          --build-arg BASE_IMAGE="$$BASE_IMAGE" \
-          --push --provenance=false \
-          --cache-from=type=registry,ref="$$REGISTRY/admin-analytics:buildcache" \
-          --cache-to=type=registry,ref="$$REGISTRY/admin-analytics:buildcache",mode=max

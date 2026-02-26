@@ -106,7 +106,6 @@ jobs:
           uv run python -c "
           import local_pulse
           import local_pulse.public_runtime
-          import local_pulse.admin_platform
           import local_pulse.enrichment_worker
           print('✅ Canonical namespaces import successfully')
           from local_pulse.shared import image_ingestor

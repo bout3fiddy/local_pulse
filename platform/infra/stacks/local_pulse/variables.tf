@@ -89,28 +89,10 @@ variable "ingestion_path_pattern" {
   default     = "/ingestion/*"
 }
 
-variable "enable_admin_domain_mapping" {
-  description = "Create Cloud Run domain mapping for admin analytics when admin_domain is set."
-  type        = bool
-  default     = true
-}
-
 variable "enable_mcp_domain_mapping" {
   description = "Create Cloud Run domain mapping for MCP when mcp_domain is set."
   type        = bool
   default     = true
-}
-
-variable "enable_admin_analytics" {
-  description = "Deploy admin analytics Cloud Run service and related secret access."
-  type        = bool
-  default     = true
-}
-
-variable "admin_domain" {
-  description = "Domain mapped to admin analytics Cloud Run service (null to disable)."
-  type        = string
-  default     = null
 }
 
 variable "mcp_domain" {
@@ -132,12 +114,12 @@ variable "frontend_min_instance_count" {
 }
 
 variable "service_images" {
-  description = "Optional image overrides keyed by service key: frontend, enrichment, admin."
+  description = "Optional image overrides keyed by service key: frontend, enrichment."
   type        = map(string)
   default     = {}
   validation {
-    condition     = length(setsubtract(toset(keys(var.service_images)), toset(["frontend", "enrichment", "admin"]))) == 0
-    error_message = "service_images supports only these keys: frontend, enrichment, admin."
+    condition     = length(setsubtract(toset(keys(var.service_images)), toset(["frontend", "enrichment"]))) == 0
+    error_message = "service_images supports only these keys: frontend, enrichment."
   }
 }
 
@@ -145,12 +127,6 @@ variable "secret_versions" {
   description = "Optional secret version overrides keyed by secret name. Defaults to latest."
   type        = map(string)
   default     = {}
-}
-
-variable "admin_optional_secret_names" {
-  description = "Additional secret names to expose to admin analytics as env vars with matching names."
-  type        = set(string)
-  default     = []
 }
 
 variable "frontend_optional_secret_names" {
@@ -199,16 +175,4 @@ variable "pubsub_audience" {
   description = "OIDC audience used by Pub/Sub push JWTs and enrichment verification."
   type        = string
   default     = null
-}
-
-variable "admin_timezone" {
-  description = "Admin analytics default timezone."
-  type        = string
-  default     = "Europe/Amsterdam"
-}
-
-variable "admin_analytics_env_vars" {
-  description = "Additional plain env vars passed to admin analytics."
-  type        = map(string)
-  default     = {}
 }

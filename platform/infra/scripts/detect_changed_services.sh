@@ -6,7 +6,7 @@ usage() {
 Usage: ./platform/infra/scripts/detect_changed_services.sh [--base-ref <ref>]
 
 Outputs a comma-separated list of services to build/deploy:
-  base,frontend,enrichment,admin
+  base,frontend,enrichment
 
 Heuristics are conservative: shared/pipeline changes typically trigger multiple services.
 EOF
@@ -58,7 +58,6 @@ fi
 do_base=0
 do_frontend=0
 do_enrichment=0
-do_admin=0
 
 while IFS= read -r f; do
   [ -n "${f}" ] || continue
@@ -68,7 +67,6 @@ while IFS= read -r f; do
       do_base=1
       do_frontend=1
       do_enrichment=1
-      do_admin=1
       ;;
   esac
 
@@ -76,7 +74,6 @@ while IFS= read -r f; do
     platform/infra/deploy/cloudbuild.yaml|platform/infra/deploy/scripts/config.sh|platform/infra/deploy/scripts/gcp.sh|platform/infra/deploy/scripts/preflight.sh|platform/infra/scripts/tf.sh|platform/infra/scripts/lib/release-core.sh|platform/infra/scripts/lib/staging.sh|platform/infra/scripts/lib/promote.sh|platform/infra/scripts/lib/staging-lifecycle.sh)
       do_frontend=1
       do_enrichment=1
-      do_admin=1
       ;;
   esac
 
@@ -89,7 +86,6 @@ while IFS= read -r f; do
   case "${f}" in
     libs/web/design-system/*)
       do_frontend=1
-      do_admin=1
       ;;
   esac
 
@@ -103,13 +99,6 @@ while IFS= read -r f; do
     src/local_pulse/shared/*|src/local_pulse/pipeline/*|src/local_pulse/integrations/*)
       do_frontend=1
       do_enrichment=1
-      do_admin=1
-      ;;
-  esac
-
-  case "${f}" in
-    platform/infra/deploy/dockerfiles/Dockerfile.admin_analytics|platform/infra/deploy/scripts/admin_analytics.sh|services/admin-platform/*)
-      do_admin=1
       ;;
   esac
 done <<<"${changed_files}"
@@ -118,7 +107,6 @@ out=()
 if [ "${do_base}" = "1" ]; then out+=(base); fi
 if [ "${do_frontend}" = "1" ]; then out+=(frontend); fi
 if [ "${do_enrichment}" = "1" ]; then out+=(enrichment); fi
-if [ "${do_admin}" = "1" ]; then out+=(admin); fi
 
 if [ ${#out[@]} -eq 0 ]; then
   echo ""

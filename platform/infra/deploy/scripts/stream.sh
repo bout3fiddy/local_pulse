@@ -165,7 +165,6 @@ echo -e "${CYAN}📋 Streaming Cloud Run logs...${NC}"
 SERVICES=(
     "${FRONTEND_SERVICE}|FRONT|${MAGENTA}"
     "${ENRICHMENT_SERVICE}|ENRICH|${YELLOW}"
-    "${ADMIN_ANALYTICS_SERVICE}|ADMIN|${CYAN}"
 )
 
 for entry in "${SERVICES[@]}"; do

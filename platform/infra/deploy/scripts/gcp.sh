@@ -10,16 +10,14 @@ Usage: ./platform/infra/deploy/scripts/gcp.sh [options]
 
 Options:
   --frontend        Deploy frontend service
-  --admin-analytics Deploy admin analytics service
   --enrichment      Deploy enrichment service
   --base            Build and push shared base image
-  --all             Deploy all services (frontend, admin-analytics, enrichment)
+  --all             Deploy all services (frontend, enrichment)
   -h, --help        Show this help message
 EOM
 }
 
 DO_FRONTEND=false
-DO_ADMIN_ANALYTICS=false
 DO_ENRICHMENT=false
 DO_BASE=false
 
@@ -27,9 +25,6 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --frontend)
             DO_FRONTEND=true
-            ;;
-        --admin-analytics)
-            DO_ADMIN_ANALYTICS=true
             ;;
         --enrichment)
             DO_ENRICHMENT=true
@@ -39,7 +34,6 @@ while [ $# -gt 0 ]; do
             ;;
         --all)
             DO_FRONTEND=true
-            DO_ADMIN_ANALYTICS=true
             DO_ENRICHMENT=true
             ;;
         -h|--help)
@@ -55,7 +49,7 @@ while [ $# -gt 0 ]; do
     shift
 done
 
-if ! $DO_FRONTEND && ! $DO_ADMIN_ANALYTICS && ! $DO_ENRICHMENT && ! $DO_BASE; then
+if ! $DO_FRONTEND && ! $DO_ENRICHMENT && ! $DO_BASE; then
     usage
     exit 1
 fi
@@ -63,9 +57,6 @@ fi
 preflight_args=()
 if $DO_FRONTEND; then
     preflight_args+=("--frontend")
-fi
-if $DO_ADMIN_ANALYTICS; then
-    preflight_args+=("--admin-analytics")
 fi
 if $DO_ENRICHMENT; then
     preflight_args+=("--enrichment")
@@ -121,8 +112,6 @@ if [ "${DEPLOY_PARALLEL}" = "1" ]; then
     if $DO_BASE; then args+=("base" "${SCRIPT_DIR}/base.sh"); fi
     if $DO_ENRICHMENT; then args+=("enrichment" "${SCRIPT_DIR}/enrichment.sh"); fi
     if $DO_FRONTEND; then args+=("frontend" "${SCRIPT_DIR}/frontend.sh"); fi
-    if $DO_ADMIN_ANALYTICS; then args+=("admin" "${SCRIPT_DIR}/admin_analytics.sh"); fi
-
     run_parallel "${args[@]}"
 else
     if $DO_BASE; then
@@ -133,8 +122,5 @@ else
     fi
     if $DO_FRONTEND; then
         "${SCRIPT_DIR}/frontend.sh"
-    fi
-    if $DO_ADMIN_ANALYTICS; then
-        "${SCRIPT_DIR}/admin_analytics.sh"
     fi
 fi

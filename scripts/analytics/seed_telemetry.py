@@ -1,4 +1,4 @@
-"""Seed local telemetry data for the admin analytics dashboard."""
+"""Seed local telemetry data for analytics dashboards."""
 
 
 import argparse

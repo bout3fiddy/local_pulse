@@ -10,10 +10,8 @@ Non-secret variables:
   - `domain_names`
   - `site_url`
   - `service_name_prefix`
-  - `enable_admin_analytics`
   - `enable_mcp_domain_mapping`
   - `mcp_domain`
-  - `admin_analytics_env_vars`
 
 Secret values:
 - Secret payloads remain in Google Secret Manager.
@@ -31,7 +29,7 @@ Recommended production default:
 
 Image references:
 - `service_images` map in `terraform.tfvars`.
-- Service keys: `frontend`, `enrichment`, `admin`.
+- Service keys: `frontend`, `enrichment`.
 - Defaults are computed from Artifact Registry path and `:latest`.
 
 ## Auto-discovery from live GCP
@@ -55,7 +53,6 @@ Outputs:
 - `platform/infra/generated/<env>/terraform.discovered.auto.tfvars.json`
   - starter `service_images`
   - starter `secret_versions`
-  - starter `admin_analytics_env_vars`
   - basic environment settings
 
 ## Recommended process
@@ -72,7 +69,6 @@ Outputs:
 - `project_id = "localpulse-469114"`
 - prefixed service/service-account names (`staging-`)
 - `staging.localpulse.nl` routing
-- `enable_admin_analytics = false` (no admin service/domain mapping)
 
 Ephemeral staging releases may also write:
 - `platform/infra/environments/staging/secret_versions.auto.tfvars.json`

@@ -125,19 +125,19 @@ USER UPLOADS POSTER IMAGE
 | `poster_costs` | Cost per poster | enrichment | - |
 | `entity_cache` | Cached entity lookups | enrichment | enrichment |
 | `event_types_registry` | Event type definitions | enrichment | enrichment |
-| `search_telemetry` | Product analytics (admin-only) | frontend | admin |
-| `telemetry_rollup_daily` | Daily telemetry rollups (admin-only) | analytics rollup job | admin |
-| `telemetry_rollup_top_queries_daily` | Top queries rollups (admin-only) | analytics rollup job | admin |
-| `telemetry_rollup_top_posters_weekly` | Top posters rollups (admin-only) | analytics rollup job | admin |
-| `telemetry_sync_state` | Analytics sync state (admin-only) | admin analytics service | admin |
-| `ops_sentry_project_stats_daily` | Daily Sentry project stats (admin-only) | analytics ingest job | admin |
-| `ops_sentry_top_issues_daily` | Daily Sentry top issues (admin-only) | analytics ingest job | admin |
-| `finance_costs_daily` | Unified daily costs (admin-only) | analytics ingest job | admin |
-| `finance_gcp_costs_daily` | Daily GCP billing rollups (admin-only) | analytics ingest job | admin |
-| `finance_openrouter_usage_daily` | Daily OpenRouter usage (admin-only) | analytics ingest job | admin |
-| `ga_daily_acquisition` | Daily GA4 acquisition rollups (admin-only) | analytics ingest job | admin |
-| `ga_daily_geo_device` | Daily GA4 geo/device rollups (admin-only) | analytics ingest job | admin |
-| `consent_records` | Consent audit trail (admin-only) | frontend | admin |
+| `search_telemetry` | Product analytics (restricted) | frontend | analytics tooling |
+| `telemetry_rollup_daily` | Daily telemetry rollups (restricted) | analytics rollup job | analytics tooling |
+| `telemetry_rollup_top_queries_daily` | Top queries rollups (restricted) | analytics rollup job | analytics tooling |
+| `telemetry_rollup_top_posters_weekly` | Top posters rollups (restricted) | analytics rollup job | analytics tooling |
+| `telemetry_sync_state` | Analytics sync state (restricted) | analytics sync runtime | analytics tooling |
+| `ops_sentry_project_stats_daily` | Daily Sentry project stats (restricted) | analytics ingest job | analytics tooling |
+| `ops_sentry_top_issues_daily` | Daily Sentry top issues (restricted) | analytics ingest job | analytics tooling |
+| `finance_costs_daily` | Unified daily costs (restricted) | analytics ingest job | analytics tooling |
+| `finance_gcp_costs_daily` | Daily GCP billing rollups (restricted) | analytics ingest job | analytics tooling |
+| `finance_openrouter_usage_daily` | Daily OpenRouter usage (restricted) | analytics ingest job | analytics tooling |
+| `ga_daily_acquisition` | Daily GA4 acquisition rollups (restricted) | analytics ingest job | analytics tooling |
+| `ga_daily_geo_device` | Daily GA4 geo/device rollups (restricted) | analytics ingest job | analytics tooling |
+| `consent_records` | Consent audit trail (restricted) | frontend | analytics tooling |
 
 ### Foreign Key Relationships
 
@@ -432,7 +432,7 @@ user_profiles (id)
 
 ### `search_telemetry`
 
-> **Product analytics (admin-only).** Anonymized product telemetry for audit/compliance.
+> **Product analytics (restricted).** Anonymized product telemetry for audit/compliance.
 
 **Written by:**
 - `services/public-runtime/api/event_routes.py`
@@ -472,13 +472,13 @@ user_profiles (id)
 
 ### `telemetry_rollup_daily`
 
-> **Daily telemetry rollups (admin-only).** Aggregated counts for dashboards.
+> **Daily telemetry rollups (restricted).** Aggregated counts for dashboards.
 
 **Written by:**
-- Admin analytics sync (`services/admin-platform`) or `scripts/analytics/run_rollups.py`
+- No active in-repo writer.
 
 **Read by:**
-- Admin analytics API (service role)
+- Analytics tooling (service role)
 
 **Columns:**
 
@@ -500,13 +500,13 @@ user_profiles (id)
 
 ### `telemetry_rollup_top_queries_daily`
 
-> **Top queries per day (admin-only).** Bounded to top N queries per day.
+> **Top queries per day (restricted).** Bounded to top N queries per day.
 
 **Written by:**
-- Admin analytics sync (`services/admin-platform`) or `scripts/analytics/run_rollups.py`
+- No active in-repo writer.
 
 **Read by:**
-- Admin analytics API (service role)
+- Analytics tooling (service role)
 
 **Columns:**
 
@@ -524,13 +524,13 @@ user_profiles (id)
 
 ### `telemetry_rollup_top_posters_weekly`
 
-> **Top posters per week (admin-only).** Bounded to top N posters per week.
+> **Top posters per week (restricted).** Bounded to top N posters per week.
 
 **Written by:**
-- Admin analytics sync (`services/admin-platform`) or `scripts/analytics/run_rollups.py`
+- No active in-repo writer.
 
 **Read by:**
-- Admin analytics API (service role)
+- Analytics tooling (service role)
 
 **Columns:**
 
@@ -549,10 +549,10 @@ user_profiles (id)
 
 ### `telemetry_sync_state`
 
-> **Analytics sync status (admin-only).** Tracks the last dashboard-triggered sync run.
+> **Analytics sync status (restricted).** Tracks the last dashboard-triggered sync run.
 
 **Written by:**
-- `services/admin-platform` sync endpoints
+- No active in-repo writer.
 
 **Read by:**
 - Admin analytics UI (status banner)
@@ -566,23 +566,23 @@ user_profiles (id)
 | `started_at` | TIMESTAMPTZ | Sync start timestamp |
 | `finished_at` | TIMESTAMPTZ | Sync finish timestamp |
 | `last_success_at` | TIMESTAMPTZ | Last successful sync timestamp |
-| `requested_by` | TEXT | Admin email who triggered sync |
+| `requested_by` | TEXT | Operator email who triggered sync |
 | `error_message` | TEXT | Error message (if failed) |
 | `rollup_result` | JSONB | Rollup job stats |
-| `parquet_result` | JSONB | Deprecated legacy field retained for backward compatibility; not read/written by current admin analytics runtime |
+| `parquet_result` | JSONB | Deprecated legacy field retained for backward compatibility; not read/written by current analytics runtime |
 | `updated_at` | TIMESTAMPTZ | Last update timestamp |
 
 ---
 
 ### `ops_sentry_project_stats_daily`
 
-> **Daily Sentry project stats (admin-only).** Cached reliability counts per day.
+> **Daily Sentry project stats (restricted).** Cached reliability counts per day.
 
 **Written by:**
-- Admin analytics ingest job (`services/admin-platform`)
+- No active in-repo writer.
 
 **Read by:**
-- Admin analytics API (service role)
+- Analytics tooling (service role)
 
 **Columns:**
 
@@ -601,13 +601,13 @@ user_profiles (id)
 
 ### `ops_sentry_top_issues_daily`
 
-> **Daily Sentry top issues (admin-only).** Bounded list of top issues.
+> **Daily Sentry top issues (restricted).** Bounded list of top issues.
 
 **Written by:**
-- Admin analytics ingest job (`services/admin-platform`)
+- No active in-repo writer.
 
 **Read by:**
-- Admin analytics API (service role)
+- Analytics tooling (service role)
 
 **Columns:**
 
@@ -630,13 +630,13 @@ user_profiles (id)
 
 ### `finance_costs_daily`
 
-> **Unified daily costs (admin-only).** Aggregated spend by vendor and service.
+> **Unified daily costs (restricted).** Aggregated spend by vendor and service.
 
 **Written by:**
-- Admin analytics ingest job (`services/admin-platform`)
+- No active in-repo writer.
 
 **Read by:**
-- Admin analytics API (service role)
+- Analytics tooling (service role)
 
 **Columns:**
 
@@ -657,13 +657,13 @@ user_profiles (id)
 
 ### `finance_gcp_costs_daily`
 
-> **Daily GCP billing rollups (admin-only).** Cached from BigQuery export.
+> **Daily GCP billing rollups (restricted).** Cached from BigQuery export.
 
 **Written by:**
-- Admin analytics ingest job (`services/admin-platform`)
+- No active in-repo writer.
 
 **Read by:**
-- Admin analytics API (service role)
+- Analytics tooling (service role)
 
 **Columns:**
 
@@ -685,13 +685,13 @@ user_profiles (id)
 
 ### `finance_openrouter_usage_daily`
 
-> **Daily OpenRouter usage rollups (admin-only).** Derived from telemetry or OpenRouter activity API.
+> **Daily OpenRouter usage rollups (restricted).** Derived from telemetry or OpenRouter activity API.
 
 **Written by:**
-- Admin analytics ingest job (`services/admin-platform`)
+- No active in-repo writer.
 
 **Read by:**
-- Admin analytics API (service role)
+- Analytics tooling (service role)
 
 **Columns:**
 
@@ -714,13 +714,13 @@ user_profiles (id)
 
 ### `ga_daily_acquisition`
 
-> **Daily GA4 acquisition rollups (admin-only).** Cached channel metrics.
+> **Daily GA4 acquisition rollups (restricted).** Cached channel metrics.
 
 **Written by:**
-- Admin analytics ingest job (`services/admin-platform`)
+- No active in-repo writer.
 
 **Read by:**
-- Admin analytics API (service role)
+- Analytics tooling (service role)
 
 **Columns:**
 
@@ -744,13 +744,13 @@ user_profiles (id)
 
 ### `ga_daily_geo_device`
 
-> **Daily GA4 geo/device rollups (admin-only).** Cached geo + device segments.
+> **Daily GA4 geo/device rollups (restricted).** Cached geo + device segments.
 
 **Written by:**
-- Admin analytics ingest job (`services/admin-platform`)
+- No active in-repo writer.
 
 **Read by:**
-- Admin analytics API (service role)
+- Analytics tooling (service role)
 
 **Columns:**
 
@@ -771,7 +771,7 @@ user_profiles (id)
 
 ### `consent_records`
 
-> **Consent audit trail (admin-only).** Stores consent decisions for compliance.
+> **Consent audit trail (restricted).** Stores consent decisions for compliance.
 
 **Written by:**
 - `services/public-runtime/api/consent_routes.py`

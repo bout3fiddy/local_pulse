@@ -10,7 +10,6 @@ Usage: ./platform/infra/deploy/scripts/preflight.sh [options]
 
 Options:
   --frontend        Check frontend secrets and service account
-  --admin-analytics Check admin analytics secrets and service account
   --enrichment      Check enrichment secrets and service account
   --all             Check all services (default)
   -h, --help        Show this help message
@@ -33,14 +32,11 @@ while [ $# -gt 0 ]; do
         --frontend)
             add_service "frontend"
             ;;
-        --admin-analytics)
-            add_service "admin-analytics"
-            ;;
         --enrichment)
             add_service "enrichment"
             ;;
         --all)
-            selected_services=("frontend" "admin-analytics" "enrichment")
+            selected_services=("frontend" "enrichment")
             ;;
         -h|--help)
             usage
@@ -56,7 +52,7 @@ while [ $# -gt 0 ]; do
 done
 
 if [ ${#selected_services[@]} -eq 0 ]; then
-    selected_services=("frontend" "admin-analytics" "enrichment")
+    selected_services=("frontend" "enrichment")
 fi
 
 require_command() {
@@ -187,13 +183,6 @@ if has_service "frontend"; then
         INDEXNOW_KEY
 fi
 
-if has_service "admin-analytics"; then
-    check_secrets_for_service "admin-analytics" \
-        SUPABASE_DATABASE_URL SUPABASE_URL SUPABASE_PUBLISHABLE_KEY SUPABASE_SECRET_KEY SENTRY_DSN
-    check_optional_secrets "admin-analytics" \
-        SENTRY_API_TOKEN GA4_ACCESS_TOKEN GCP_BILLING_ACCESS_TOKEN OPENROUTER_PROVISIONING_KEY
-fi
-
 if has_service "enrichment"; then
     check_secrets_for_service "enrichment" \
         SUPABASE_DATABASE_URL BATCH_SIZE OPENROUTER_API_KEY GOOGLE_PLACES_API_KEY \
@@ -208,9 +197,6 @@ fi
 # Service account checks (warn-only: deploy scripts can fall back)
 if has_service "frontend" && ! check_service_account_exists "$FRONTEND_SA"; then
     missing_service_accounts+=("$FRONTEND_SA")
-fi
-if has_service "admin-analytics" && ! check_service_account_exists "$ADMIN_ANALYTICS_SA"; then
-    missing_service_accounts+=("$ADMIN_ANALYTICS_SA")
 fi
 if has_service "enrichment" && ! check_service_account_exists "$ENRICHMENT_SA"; then
     missing_service_accounts+=("$ENRICHMENT_SA")

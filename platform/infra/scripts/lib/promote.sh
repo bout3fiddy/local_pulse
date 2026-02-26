@@ -136,7 +136,6 @@ run_promote() {
     --no-traffic
     --promote-latest
     --skip-build
-    --skip-admin
   )
   if [ -n "${SERVICES_CSV}" ]; then
     release_args+=(--services "${SERVICES_CSV}")

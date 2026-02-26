@@ -23,7 +23,7 @@ Default behavior:
 
 Options:
 - `--image-tag <tag>`
-- `--services <csv>` (`base,frontend,enrichment,admin`)
+- `--services <csv>` (`base,frontend,enrichment`)
 - `--base-ref <ref>`
 - `--secret-version-default <version>` (default in staging wrapper: `prod`)
 - `--no-traffic`

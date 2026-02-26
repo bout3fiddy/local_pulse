@@ -148,7 +148,6 @@ suspend_staging_services() {
   declare -a lb_failed=()
   if want_service enrichment; then targets+=("${SERVICE_PREFIX}enrichment-worker"); fi
   if want_service frontend; then targets+=("${SERVICE_PREFIX}frontend"); fi
-  if want_service admin; then targets+=("${SERVICE_PREFIX}admin-analytics"); fi
 
   if [ ${#targets[@]} -eq 0 ]; then
     echo "No services selected; nothing to do."

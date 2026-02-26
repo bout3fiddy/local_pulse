@@ -79,7 +79,6 @@ mkdir -p "$OUTPUT_DIR"
 declare -a SERVICES=(
   "frontend"
   "enrichment-worker"
-  "admin-analytics"
 )
 
 runtime_json="$(jq -n \
@@ -92,13 +91,11 @@ runtime_json="$(jq -n \
 
 secret_versions="{}"
 service_images="{}"
-admin_env_vars="{}"
 
 logical_key_for_service() {
   case "$1" in
     frontend) echo "frontend" ;;
     enrichment-worker) echo "enrichment" ;;
-    admin-analytics) echo "admin" ;;
     *)
       echo ""
       ;;
@@ -174,14 +171,6 @@ for base_service in "${SERVICES[@]}"; do
       )' <<<"$secret_versions"
   )"
 
-  if [ "$base_service" = "admin-analytics" ]; then
-    admin_env_vars="$(
-      jq 'to_entries
-        | map(select(.key != "ADMIN_ANALYTICS_DIST_DIR"))
-        | map(select(.key != "ANALYTICS_TIMEZONE"))
-        | from_entries' <<<"$plain_env"
-    )"
-  fi
 done
 
 site_url="$(jq -r '.services.frontend.plain_env.SITE_URL // ""' <<<"$runtime_json")"
@@ -218,7 +207,6 @@ tfvars_json="$(jq -n \
   --arg pubsub_push_service_account_id "$discovered_pubsub_push_service_account_id" \
   --argjson service_images "$service_images" \
   --argjson secret_versions "$secret_versions" \
-  --argjson admin_analytics_env_vars "$admin_env_vars" \
   '{
     project_id: $project,
     region: $region,
@@ -230,8 +218,7 @@ tfvars_json="$(jq -n \
     pubsub_audience: $pubsub_audience,
     pubsub_push_service_account_id: $pubsub_push_service_account_id,
     service_images: $service_images,
-    secret_versions: $secret_versions,
-    admin_analytics_env_vars: $admin_analytics_env_vars
+    secret_versions: $secret_versions
   }'
 )"
 

@@ -18,10 +18,6 @@ output "lb_managed_certificate_name" {
   value = module.local_pulse.lb_managed_certificate_name
 }
 
-output "admin_domain_resource_records" {
-  value = module.local_pulse.admin_domain_resource_records
-}
-
 output "mcp_domain_resource_records" {
   value = module.local_pulse.mcp_domain_resource_records
 }

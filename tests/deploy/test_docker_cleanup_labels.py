@@ -6,7 +6,6 @@ BUILD_SCRIPTS = [
     "platform/infra/deploy/scripts/base.sh",
     "platform/infra/deploy/scripts/frontend.sh",
     "platform/infra/deploy/scripts/enrichment.sh",
-    "platform/infra/deploy/scripts/admin_analytics.sh",
 ]
 
 WRAPPER_SCRIPTS = [

@@ -17,16 +17,12 @@ module "local_pulse" {
   enable_http_redirect           = var.enable_http_redirect
   lb_name_prefix                 = var.lb_name_prefix
   ingestion_path_pattern         = var.ingestion_path_pattern
-  enable_admin_analytics         = var.enable_admin_analytics
-  enable_admin_domain_mapping    = var.enable_admin_domain_mapping
   enable_mcp_domain_mapping      = var.enable_mcp_domain_mapping
-  admin_domain                   = var.admin_domain
   mcp_domain                     = var.mcp_domain
   cloud_run_deletion_protection  = var.cloud_run_deletion_protection
   frontend_min_instance_count    = var.frontend_min_instance_count
   service_images                 = var.service_images
   secret_versions                = var.secret_versions
-  admin_optional_secret_names    = var.admin_optional_secret_names
   frontend_optional_secret_names = var.frontend_optional_secret_names
   enrichment_vision_secret_name  = var.enrichment_vision_secret_name
   gcs_bucket_name                = var.gcs_bucket_name
@@ -35,8 +31,6 @@ module "local_pulse" {
   enrichment_topic_name          = var.enrichment_topic_name
   enrichment_subscription_name   = var.enrichment_subscription_name
   pubsub_audience                = var.pubsub_audience
-  admin_timezone                 = var.admin_timezone
-  admin_analytics_env_vars       = var.admin_analytics_env_vars
 
   providers = {
     google      = google

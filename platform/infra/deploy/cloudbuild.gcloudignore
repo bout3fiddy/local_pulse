@@ -16,15 +16,11 @@ __pycache__/
 
 node_modules/
 services/public-runtime/node_modules/
-services/admin-platform/node_modules/
 services/seo-site/node_modules/
 
 services/public-runtime/dist/
 services/public-runtime/coverage/
 services/public-runtime/.vite/
-services/admin-platform/dist/
-services/admin-platform/coverage/
-services/admin-platform/.vite/
 services/seo-site/dist/
 services/seo-site/coverage/
 services/seo-site/.vite/

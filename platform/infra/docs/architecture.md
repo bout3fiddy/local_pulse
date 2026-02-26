@@ -39,7 +39,6 @@ platform/infra/
 
 - Public:
   - `frontend` (includes ingestion + MCP endpoints)
-  - `admin-analytics` (optional)
 - Internal:
   - `enrichment-worker`
 
@@ -48,4 +47,4 @@ platform/infra/
 - HTTPS LB:
   - default -> `frontend`
   - `/ingestion/*` and `/mcp*` -> `frontend`
-- Admin and MCP domain mappings are optional per environment settings.
+- MCP domain mapping is optional per environment settings.

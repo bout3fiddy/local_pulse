@@ -64,7 +64,6 @@ DEFAULT_DRAFTS_BUCKET_NAME = "drafts"
 DEFAULT_SUPABASE_STORAGE_CACHE_CONTROL_SECONDS = 31_536_000
 DEFAULT_SUPABASE_PLAN = "pro"
 DEFAULT_FRONTEND_DIST_DIR = "services/public-runtime/dist"
-DEFAULT_ADMIN_ANALYTICS_DIST_DIR = "services/admin-platform/dist"
 DEFAULT_ANALYTICS_RAW_RETENTION_DAYS = 90
 DEFAULT_ANALYTICS_ROLLUP_RETENTION_DAYS = 365
 DEFAULT_ANALYTICS_DASHBOARD_MIN_DAYS = 7
@@ -130,7 +129,6 @@ DEFAULT_CONSENT_COOKIE_SAMESITE: Literal["lax", "strict", "none"] = "lax"
 DEFAULT_CONSENT_COOKIE_SECURE = True
 DEFAULT_CONSENT_COOKIE_PATH = "/"
 DEFAULT_ANALYTICS_TIMEZONE = "Europe/Amsterdam"
-DEFAULT_ANALYTICS_ADMIN_ALLOWLIST = ""
 DEFAULT_SENTRY_ORG_SLUG = "sentry-org-placeholder"
 DEFAULT_SENTRY_PROJECT_SLUG = "sentry-project-placeholder"
 DEFAULT_SENTRY_API_TOKEN = "sentry-token-placeholder"  # nosec B105
@@ -186,7 +184,6 @@ class ServiceUrlsDomain(BaseModel):
     ingestion_api_url: str
     ingestion_path_prefix: str
     frontend_dist_dir: str
-    admin_analytics_dist_dir: str
 
 
 class ConsentCookieDomain(BaseModel):
@@ -210,7 +207,6 @@ class AnalyticsDomain(BaseModel):
     analytics_rollup_retention_days: int
     analytics_user_day_retention_days: int
     analytics_time_zone: str
-    analytics_admin_email_allowlist: str
     sentry_api_base_url: str
     sentry_org_slug: str
     sentry_project_slug: str
@@ -449,11 +445,6 @@ class Settings(BaseSettings):
         description="Filesystem path to built frontend assets (Vite dist).",
         validation_alias=AliasChoices("FRONTEND_DIST_DIR", "FRONTEND_DIST_PATH"),
     )
-    admin_analytics_dist_dir: str = Field(
-        DEFAULT_ADMIN_ANALYTICS_DIST_DIR,
-        description="Filesystem path to built admin analytics assets (Vite dist).",
-        validation_alias=AliasChoices("ADMIN_ANALYTICS_DIST_DIR", "ADMIN_ANALYTICS_DIST_PATH"),
-    )
 
     # ---------------------------------------------------------------------
     # Consent cookie configuration
@@ -593,11 +584,6 @@ class Settings(BaseSettings):
         description="Time zone for analytics display (compute in UTC).",
         validation_alias=AliasChoices("ANALYTICS_TIMEZONE", "ANALYTICS_TIME_ZONE"),
     )
-    analytics_admin_email_allowlist: str = Field(
-        DEFAULT_ANALYTICS_ADMIN_ALLOWLIST,
-        description="Comma-separated list of admin emails allowed to access analytics.",
-        validation_alias=AliasChoices("ANALYTICS_ADMIN_ALLOWLIST", "ADMIN_ANALYTICS_ALLOWLIST"),
-    )
     sentry_api_base_url: str = Field(
         DEFAULT_SENTRY_API_BASE_URL,
         description="Base URL for Sentry API (no trailing slash).",
@@ -667,14 +653,6 @@ class Settings(BaseSettings):
         description="GA4 Data API access token (placeholder until configured).",
         validation_alias=AliasChoices("GA4_ACCESS_TOKEN"),
     )
-
-    @computed_field
-    @property
-    def analytics_admin_emails(self) -> list[str]:
-        emails = [
-            email.strip().lower() for email in self.analytics_admin_email_allowlist.split(",")
-        ]
-        return [email for email in emails if email]
 
     # ---------------------------------------------------------------------
     # External API endpoints
@@ -829,13 +807,13 @@ class Settings(BaseSettings):
     supabase_database_limit_mb: int | None = Field(
         default=None,
         validation_alias="SUPABASE_DATABASE_LIMIT_MB",
-        description="Override database disk limit in MB for admin analytics.",
+        description="Override database disk limit in MB for analytics jobs.",
         ge=1,
     )
     supabase_storage_limit_gb: int | None = Field(
         default=None,
         validation_alias="SUPABASE_STORAGE_LIMIT_GB",
-        description="Override storage limit in GB for admin analytics.",
+        description="Override storage limit in GB for analytics jobs.",
         ge=1,
     )
 
@@ -1211,7 +1189,6 @@ class Settings(BaseSettings):
                 ingestion_api_url=self.ingestion_api_url,
                 ingestion_path_prefix=self.ingestion_path_prefix,
                 frontend_dist_dir=self.frontend_dist_dir,
-                admin_analytics_dist_dir=self.admin_analytics_dist_dir,
             ),
             consent_cookie=ConsentCookieDomain(
                 consent_cookie_name=self.consent_cookie_name,
@@ -1233,7 +1210,6 @@ class Settings(BaseSettings):
                 analytics_rollup_retention_days=self.analytics_rollup_retention_days,
                 analytics_user_day_retention_days=self.analytics_user_day_retention_days,
                 analytics_time_zone=self.analytics_time_zone,
-                analytics_admin_email_allowlist=self.analytics_admin_email_allowlist,
                 sentry_api_base_url=self.sentry_api_base_url,
                 sentry_org_slug=self.sentry_org_slug,
                 sentry_project_slug=self.sentry_project_slug,

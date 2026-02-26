@@ -90,28 +90,10 @@ variable "ingestion_path_pattern" {
   default     = "/ingestion/*"
 }
 
-variable "enable_admin_domain_mapping" {
-  description = "Create Cloud Run admin domain mapping."
-  type        = bool
-  default     = true
-}
-
 variable "enable_mcp_domain_mapping" {
   description = "Create Cloud Run MCP domain mapping."
   type        = bool
   default     = true
-}
-
-variable "enable_admin_analytics" {
-  description = "Deploy admin analytics resources."
-  type        = bool
-  default     = true
-}
-
-variable "admin_domain" {
-  description = "Admin domain name."
-  type        = string
-  default     = null
 }
 
 variable "mcp_domain" {
@@ -133,12 +115,12 @@ variable "frontend_min_instance_count" {
 }
 
 variable "service_images" {
-  description = "Optional image overrides keyed by service key (frontend, enrichment, admin)."
+  description = "Optional image overrides keyed by service key (frontend, enrichment)."
   type        = map(string)
   default     = {}
   validation {
-    condition     = length(setsubtract(toset(keys(var.service_images)), toset(["frontend", "enrichment", "admin"]))) == 0
-    error_message = "service_images supports only these keys: frontend, enrichment, admin."
+    condition     = length(setsubtract(toset(keys(var.service_images)), toset(["frontend", "enrichment"]))) == 0
+    error_message = "service_images supports only these keys: frontend, enrichment."
   }
 }
 
@@ -146,12 +128,6 @@ variable "secret_versions" {
   description = "Optional secret version overrides keyed by secret name."
   type        = map(string)
   default     = {}
-}
-
-variable "admin_optional_secret_names" {
-  description = "Additional admin secret env vars (name must equal secret name)."
-  type        = set(string)
-  default     = []
 }
 
 variable "frontend_optional_secret_names" {
@@ -200,16 +176,4 @@ variable "pubsub_audience" {
   description = "OIDC audience used by Pub/Sub push tokens."
   type        = string
   default     = null
-}
-
-variable "admin_timezone" {
-  description = "Admin analytics timezone."
-  type        = string
-  default     = "Europe/Amsterdam"
-}
-
-variable "admin_analytics_env_vars" {
-  description = "Additional plain environment variables for admin analytics."
-  type        = map(string)
-  default     = {}
 }

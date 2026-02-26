@@ -12,13 +12,11 @@ locals {
   service_names = {
     frontend   = "${var.service_name_prefix}frontend"
     enrichment = "${var.service_name_prefix}enrichment-worker"
-    admin      = "${var.service_name_prefix}admin-analytics"
   }
 
   service_account_ids = {
     frontend   = "${var.service_account_prefix}frontend-sa"
     enrichment = "${var.service_account_prefix}enrichment-sa"
-    admin      = "${var.service_account_prefix}admin-analytics-sa"
     pubsub     = "${var.service_account_prefix}${var.pubsub_push_service_account_id}"
   }
 
@@ -33,11 +31,6 @@ locals {
       display_name  = "${var.environment} enrichment service"
       project_roles = toset(["roles/storage.objectViewer"])
     }
-    admin = {
-      account_id    = local.service_account_ids.admin
-      display_name  = "${var.environment} admin analytics service"
-      project_roles = toset([])
-    }
     pubsub_push = {
       account_id    = local.service_account_ids.pubsub
       display_name  = "${var.environment} pubsub push invoker"
@@ -48,7 +41,6 @@ locals {
   default_service_images = {
     frontend   = "${var.region}-docker.pkg.dev/${var.project_id}/${var.artifact_repository_id}/frontend:latest"
     enrichment = "${var.region}-docker.pkg.dev/${var.project_id}/${var.artifact_repository_id}/enrichment-worker:latest"
-    admin      = "${var.region}-docker.pkg.dev/${var.project_id}/${var.artifact_repository_id}/admin-analytics:latest"
   }
 
   service_images = merge(local.default_service_images, var.service_images)
@@ -81,19 +73,9 @@ locals {
     "SENTRY_DSN",
   ])
 
-  admin_secret_names = toset([
-    "SUPABASE_DATABASE_URL",
-    "SUPABASE_URL",
-    "SUPABASE_PUBLISHABLE_KEY",
-    "SUPABASE_SECRET_KEY",
-    "SENTRY_DSN",
-  ])
-
   all_secret_names = toset(concat(
     tolist(local.frontend_all_secret_names),
     tolist(local.enrichment_secret_names),
-    tolist(local.admin_secret_names),
-    tolist(var.admin_optional_secret_names),
   ))
 
   secret_versions = merge(
@@ -102,14 +84,6 @@ locals {
   )
 
   pubsub_audience = coalesce(var.pubsub_audience, "https://${var.environment}.localpulse.pubsub")
-
-  admin_env_vars = merge(
-    {
-      ADMIN_ANALYTICS_DIST_DIR = "services/admin-platform/dist"
-      ANALYTICS_TIMEZONE       = var.admin_timezone
-    },
-    var.admin_analytics_env_vars,
-  )
 }
 
 resource "google_project_service" "required" {
@@ -156,19 +130,6 @@ module "enrichment_secret_access" {
   project_id   = var.project_id
   member       = "serviceAccount:${module.service_accounts.emails.enrichment}"
   secret_names = local.enrichment_secret_names
-}
-
-module "admin_secret_access" {
-  count = var.enable_admin_analytics ? 1 : 0
-
-  source = "../../modules/secret_access"
-
-  project_id = var.project_id
-  member     = "serviceAccount:${module.service_accounts.emails.admin}"
-  secret_names = toset(concat(
-    tolist(local.admin_secret_names),
-    tolist(var.admin_optional_secret_names),
-  ))
 }
 
 module "frontend" {
@@ -246,45 +207,6 @@ module "enrichment_worker" {
   depends_on = [module.enrichment_secret_access]
 }
 
-module "admin_analytics" {
-  count = var.enable_admin_analytics ? 1 : 0
-
-  source = "../../modules/cloud_run_service"
-
-  project_id            = var.project_id
-  region                = var.region
-  name                  = local.service_names.admin
-  image                 = local.service_images.admin
-  service_account_email = module.service_accounts.emails.admin
-  allow_unauthenticated = true
-  invoker_members       = toset([])
-  min_instance_count    = 0
-  max_instance_count    = 5
-  concurrency           = 50
-  timeout_seconds       = 300
-  cpu                   = "1"
-  memory                = "512Mi"
-  labels                = var.labels
-  deletion_protection   = var.cloud_run_deletion_protection
-  env_vars              = local.admin_env_vars
-  secret_env_vars = merge(
-    {
-      for secret_name in local.admin_secret_names : secret_name => {
-        secret  = secret_name
-        version = local.secret_versions[secret_name]
-      }
-    },
-    {
-      for secret_name in var.admin_optional_secret_names : secret_name => {
-        secret  = secret_name
-        version = local.secret_versions[secret_name]
-      }
-    },
-  )
-
-  depends_on = [module.admin_secret_access]
-}
-
 module "pubsub_push" {
   source = "../../modules/pubsub_push"
 
@@ -315,21 +237,6 @@ module "lb_https" {
   ingestion_path_pattern = var.ingestion_path_pattern
 
   depends_on = [module.frontend]
-}
-
-module "admin_domain_mapping" {
-  count = var.enable_admin_analytics && var.enable_admin_domain_mapping && var.admin_domain != null ? 1 : 0
-
-  source = "../../modules/cloud_run_domain_mapping"
-
-  project_id   = var.project_id
-  region       = var.region
-  domain       = var.admin_domain
-  service_name = module.admin_analytics[0].name
-
-  providers = {
-    google-beta = google-beta
-  }
 }
 
 module "mcp_domain_mapping" {

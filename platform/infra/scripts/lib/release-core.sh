@@ -28,7 +28,6 @@ run_release_core() {
   local SKIP_TOFU=0
   local SKIP_DEPLOY=0
   local SKIP_PREFLIGHT=0
-  local SKIP_ADMIN=0
   local FORCE_DEPLOY=0
   local NOOP_DEPLOY_CHECK="${NOOP_DEPLOY_CHECK:-1}"
   local CLOUD_RUN_NO_TRAFFIC=0
@@ -98,10 +97,6 @@ run_release_core() {
         SKIP_PREFLIGHT=1
         shift
         ;;
-      --skip-admin)
-        SKIP_ADMIN=1
-        shift
-        ;;
       --force-deploy)
         FORCE_DEPLOY=1
         shift
@@ -121,7 +116,7 @@ run_release_core() {
         echo "  --region <region>         GCP region override"
         echo "  --service-prefix <value>  Cloud Run service name prefix (for staging)"
         echo "  --service-account-prefix <value>  Service account account_id prefix override"
-        echo "  --services <csv>          Limit deploy to these services: base,frontend,enrichment,admin"
+        echo "  --services <csv>          Limit deploy to these services: base,frontend,enrichment"
         echo "  --image-tag <tag>         Docker tag used by deploy scripts (default: latest)"
         echo "  --secret-version-default <version>  Default secret version for deploy scripts (default: latest)"
         echo "  --build-cloudbuild        Build selected images via Cloud Build (amd64, parallel) before deploy"
@@ -130,7 +125,6 @@ run_release_core() {
         echo "  --skip-tofu               Skip OpenTofu apply"
         echo "  --skip-deploy             Skip deploy scripts"
         echo "  --skip-preflight          Skip release preflight checks"
-        echo "  --skip-admin              Skip admin analytics deploy (auto-skipped when enable_admin_analytics=false in tfvars)"
         echo "  --force-deploy            Force deploy even when current service image/runtime already match"
         echo "  --no-traffic              Deploy with Cloud Run --no-traffic"
         echo "  --promote-latest          Shift all deployed services to latest revision after deploy"
@@ -148,8 +142,6 @@ run_release_core() {
   REGION="${REGION:-$(read_tfvar_string "$TFVARS_FILE" "region")}"
   SERVICE_PREFIX="${SERVICE_PREFIX:-$(read_tfvar_string "$TFVARS_FILE" "service_name_prefix")}"
   SERVICE_ACCOUNT_PREFIX="${SERVICE_ACCOUNT_PREFIX:-$(read_tfvar_string "$TFVARS_FILE" "service_account_prefix")}"
-  local ENABLE_ADMIN_ANALYTICS
-  ENABLE_ADMIN_ANALYTICS="$(read_tfvar_bool "$TFVARS_FILE" "enable_admin_analytics")"
   local ENRICHMENT_TOPIC_NAME
   ENRICHMENT_TOPIC_NAME="$(read_tfvar_string "$TFVARS_FILE" "enrichment_topic_name")"
   local PUBSUB_AUDIENCE_VALUE
@@ -175,13 +167,6 @@ run_release_core() {
   if [ -z "${PUBSUB_AUDIENCE_VALUE}" ]; then
     PUBSUB_AUDIENCE_VALUE="https://${ENVIRONMENT}.localpulse.pubsub"
   fi
-  if [ -z "${ENABLE_ADMIN_ANALYTICS}" ]; then
-    ENABLE_ADMIN_ANALYTICS="true"
-  fi
-  if [ "${ENABLE_ADMIN_ANALYTICS}" = "false" ]; then
-    SKIP_ADMIN=1
-  fi
-
   if [ -z "${SECRET_VERSION_DEFAULT}" ]; then
     if [ "${ENVIRONMENT}" = "prod" ]; then
       SECRET_VERSION_DEFAULT="prod"
@@ -207,16 +192,13 @@ run_release_core() {
   export DEPLOY_ENVIRONMENT="${ENVIRONMENT}"
   export FRONTEND_SERVICE="${SERVICE_PREFIX}frontend"
   export ENRICHMENT_SERVICE="${SERVICE_PREFIX}enrichment-worker"
-  export ADMIN_ANALYTICS_SERVICE="${SERVICE_PREFIX}admin-analytics"
 
   # Image repositories are intentionally unprefixed so staging/prod can reuse the
   # exact same image artifacts.
   export FRONTEND_IMAGE_REPO="frontend"
   export ENRICHMENT_IMAGE_REPO="enrichment-worker"
-  export ADMIN_ANALYTICS_IMAGE_REPO="admin-analytics"
 
   export FRONTEND_SA="${SERVICE_ACCOUNT_PREFIX}frontend-sa@${PROJECT_ID}.iam.gserviceaccount.com"
-  export ADMIN_ANALYTICS_SA="${SERVICE_ACCOUNT_PREFIX}admin-analytics-sa@${PROJECT_ID}.iam.gserviceaccount.com"
   export ENRICHMENT_SA="${SERVICE_ACCOUNT_PREFIX}enrichment-sa@${PROJECT_ID}.iam.gserviceaccount.com"
   export PUBSUB_PUSH_SA_NAME="${SERVICE_ACCOUNT_PREFIX}${PUBSUB_PUSH_SERVICE_ACCOUNT_ID}"
   export PUBSUB_PUSH_SA_EMAIL="${PUBSUB_PUSH_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
@@ -239,10 +221,6 @@ run_release_core() {
   export ENRICHMENT_MAX_INSTANCES="${ENRICHMENT_MAX_INSTANCES:-1}"
   export ENRICHMENT_CONCURRENCY="${ENRICHMENT_CONCURRENCY:-1}"
   export ENRICHMENT_CPU_THROTTLING="${ENRICHMENT_CPU_THROTTLING:-1}"
-  export ADMIN_MIN_INSTANCES="${ADMIN_MIN_INSTANCES:-0}"
-  export ADMIN_MAX_INSTANCES="${ADMIN_MAX_INSTANCES:-5}"
-  export ADMIN_CONCURRENCY="${ADMIN_CONCURRENCY:-50}"
-  export ADMIN_CPU_THROTTLING="${ADMIN_CPU_THROTTLING:-1}"
 
   want_service() {
     local name="$1"
@@ -257,15 +235,9 @@ run_release_core() {
 
   local do_enrichment=0
   local do_frontend=0
-  local do_admin=0
 
   if want_service enrichment; then do_enrichment=1; fi
   if want_service frontend; then do_frontend=1; fi
-  if want_service admin; then do_admin=1; fi
-
-  if [ "$SKIP_ADMIN" = "1" ]; then
-    do_admin=0
-  fi
 
   if [ "${FORCE_DEPLOY}" = "1" ]; then
     NOOP_DEPLOY_CHECK=0
@@ -274,11 +246,9 @@ run_release_core() {
   local IMAGE_REGISTRY="${REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REPOSITORY_ID}"
   local FRONTEND_IMAGE_NAME="${IMAGE_REGISTRY}/${FRONTEND_IMAGE_REPO}:${IMAGE_TAG}"
   local ENRICHMENT_IMAGE_NAME="${IMAGE_REGISTRY}/${ENRICHMENT_IMAGE_REPO}:${IMAGE_TAG}"
-  local ADMIN_ANALYTICS_IMAGE_NAME="${IMAGE_REGISTRY}/${ADMIN_ANALYTICS_IMAGE_REPO}:${IMAGE_TAG}"
 
   local FRONTEND_DRIFT_SPEC="1:${FRONTEND_SERVICE}:1:512Mi:${FRONTEND_CONCURRENCY}:${FRONTEND_MIN_INSTANCES}:${FRONTEND_MAX_INSTANCES}:${FRONTEND_CPU_THROTTLING}:false:300"
   local ENRICHMENT_DRIFT_SPEC="1:${ENRICHMENT_SERVICE}:2:4Gi:${ENRICHMENT_CONCURRENCY}:${ENRICHMENT_MIN_INSTANCES}:${ENRICHMENT_MAX_INSTANCES}:${ENRICHMENT_CPU_THROTTLING}:false:3600"
-  local ADMIN_DRIFT_SPEC="1:${ADMIN_ANALYTICS_SERVICE}:1:512Mi:${ADMIN_CONCURRENCY}:${ADMIN_MIN_INSTANCES}:${ADMIN_MAX_INSTANCES}:${ADMIN_CPU_THROTTLING}:false:300"
 
   service_matches_release_state() {
     local service_name="$1"
@@ -328,8 +298,6 @@ run_release_core() {
   echo "  skip_build: ${SKIP_BUILD}"
   echo "  prune_artifact_registry: ${PRUNE_ARTIFACT_REGISTRY}"
   echo "  noop_deploy_check: ${NOOP_DEPLOY_CHECK}"
-  echo "  admin_enabled: ${ENABLE_ADMIN_ANALYTICS}"
-  echo "  skip_admin: ${SKIP_ADMIN}"
   echo "  frontend_min_instances: ${FRONTEND_MIN_INSTANCES}"
   echo "  frontend_cpu_throttling: ${FRONTEND_CPU_THROTTLING}"
 
@@ -348,15 +316,12 @@ run_release_core() {
       jq -n \
         --arg frontend "${registry}/${FRONTEND_IMAGE_REPO}:${IMAGE_TAG}" \
         --arg enrichment "${registry}/${ENRICHMENT_IMAGE_REPO}:${IMAGE_TAG}" \
-        --arg admin "${registry}/${ADMIN_ANALYTICS_IMAGE_REPO}:${IMAGE_TAG}" \
         --argjson include_all "${include_all}" \
         --argjson do_frontend "${do_frontend}" \
-        --argjson do_enrichment "${do_enrichment}" \
-        --argjson do_admin "${do_admin}" '
+        --argjson do_enrichment "${do_enrichment}" '
           {}
           + (if ($include_all == 1 or $do_frontend == 1) then {frontend: $frontend} else {} end)
           + (if ($include_all == 1 or $do_enrichment == 1) then {enrichment: $enrichment} else {} end)
-          + (if ($include_all == 1 or $do_admin == 1) then {admin: $admin} else {} end)
         '
     )"
 
@@ -397,7 +362,7 @@ run_release_core() {
     if want_service base; then
       explicit_base_requested=1
     fi
-    if [ "${do_frontend}" = "1" ] || [ "${do_enrichment}" = "1" ] || [ "${do_admin}" = "1" ]; then
+    if [ "${do_frontend}" = "1" ] || [ "${do_enrichment}" = "1" ]; then
       base_required_by_services=1
     fi
 
@@ -444,7 +409,6 @@ run_release_core() {
     if [ "${include_base}" = "1" ]; then build_services+=(base); fi
     if [ "${do_frontend}" = "1" ]; then build_services+=(frontend); fi
     if [ "${do_enrichment}" = "1" ]; then build_services+=(enrichment); fi
-    if [ "${do_admin}" = "1" ]; then build_services+=(admin); fi
 
     if [ ${#build_services[@]} -eq 0 ]; then
       BASE_REBUILT=0
@@ -492,10 +456,6 @@ run_release_core() {
         do_enrichment=0
         echo "Skipping enrichment deploy: image and runtime config already match."
       fi
-      if [ "${do_admin}" = "1" ] && service_matches_release_state "${ADMIN_ANALYTICS_SERVICE}" "${ADMIN_ANALYTICS_IMAGE_NAME}" "${ADMIN_ANALYTICS_SA}" "${ADMIN_DRIFT_SPEC}"; then
-        do_admin=0
-        echo "Skipping admin deploy: image and runtime config already match."
-      fi
     fi
 
     echo ""
@@ -503,7 +463,6 @@ run_release_core() {
       local preflight_args=()
       if [ "${do_frontend}" = "1" ]; then preflight_args+=(--frontend); fi
       if [ "${do_enrichment}" = "1" ]; then preflight_args+=(--enrichment); fi
-      if [ "${do_admin}" = "1" ]; then preflight_args+=(--admin-analytics); fi
       echo "Running preflight..."
       if [ ${#preflight_args[@]} -gt 0 ]; then
         "${ROOT_DIR}/platform/infra/deploy/scripts/preflight.sh" "${preflight_args[@]}"
@@ -517,7 +476,6 @@ run_release_core() {
     local deploy_args=()
     if [ "${do_enrichment}" = "1" ]; then deploy_args+=(--enrichment); fi
     if [ "${do_frontend}" = "1" ]; then deploy_args+=(--frontend); fi
-    if [ "${do_admin}" = "1" ]; then deploy_args+=(--admin-analytics); fi
     if [ ${#deploy_args[@]} -gt 0 ]; then
       "${ROOT_DIR}/platform/infra/deploy/scripts/gcp.sh" "${deploy_args[@]}"
     else
@@ -546,10 +504,6 @@ run_release_core() {
       promote_service_to_latest "$FRONTEND_SERVICE" &
       pids+=("$!")
     fi
-    if [ "${do_admin}" = "1" ]; then
-      promote_service_to_latest "$ADMIN_ANALYTICS_SERVICE" &
-      pids+=("$!")
-    fi
     for pid in "${pids[@]}"; do
       wait "$pid"
     done
@@ -562,8 +516,7 @@ run_release_core() {
       --project "${PROJECT_ID}" \
       --region "${REGION}" \
       --check "${do_frontend}${FRONTEND_DRIFT_SPEC:1}" \
-      --check "${do_enrichment}${ENRICHMENT_DRIFT_SPEC:1}" \
-      --check "${do_admin}${ADMIN_DRIFT_SPEC:1}"; then
+      --check "${do_enrichment}${ENRICHMENT_DRIFT_SPEC:1}"; then
       echo "Warning: Runtime drift check detected differences (non-fatal); investigate manually." >&2
     fi
   fi

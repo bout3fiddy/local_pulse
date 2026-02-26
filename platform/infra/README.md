@@ -30,7 +30,6 @@ Use only these commands directly:
 
 - `frontend` (includes frontend routes, ingestion APIs, MCP transport)
 - `enrichment-worker`
-- `admin-analytics` (optional)
 
 ## Quickstart
 

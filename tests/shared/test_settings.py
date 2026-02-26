@@ -55,7 +55,7 @@ def test_openrouter_analytics_key_uses_provisioning_key() -> None:
         assert settings.openrouter_analytics_api_key == "or-provisioning-key"
 
 
-def test_settings_do_not_eagerly_fetch_optional_admin_tokens() -> None:
+def test_settings_do_not_eagerly_fetch_optional_analytics_tokens() -> None:
     requested: list[str] = []
 
     def _fake_get_secret(name: str, *_args: object, **_kwargs: object) -> str | None:

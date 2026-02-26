@@ -15,7 +15,7 @@ Use this file for work in `services/public-runtime`.
 - Use `runWithoutScrollJump` patterns for click-driven state transitions on `/mcp-api` where browser scroll resets are known.
 - Keep the global stylesheet entrypoint at `services/public-runtime/src/styles/index.css`; do not reintroduce root-level `services/public-runtime/src/styles.css`.
 - Keep SolidUI bridge tokens and MCP flat-page utility rules in `services/public-runtime/src/styles/index.css`; do not reintroduce `services/public-runtime/src/styles-solidui.css`.
-- Keep cross-app shared component/view CSS in `libs/web/design-system/styles/*` and import shared files from that location in both `frontend` and `services/admin-platform`.
+- Keep shared component/view CSS in `libs/web/design-system/styles/*` and import shared files from that location in `frontend`.
 - Keep design-system component CSS single-sourced in `libs/web/design-system/styles/components/*`; do not reintroduce frontend-local copies under `services/public-runtime/src/styles/design-system/components/`.
 - Do not reintroduce app-local copies for shared styles (`_auth`, `_autocomplete`, `_profile-menu`, `_consent-modal`, `_consent-banner`); keep those canonical in `libs/web/design-system/styles/components/`.
 - Keep toast styling canonical in `libs/web/design-system/styles/components/_toast.css`; do not reintroduce app-local `src/styles/design-system/components/_toast.css`.

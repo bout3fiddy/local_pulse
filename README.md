@@ -335,7 +335,7 @@ If service accounts are prefixed differently from service names, add:
 ./platform/infra/scripts/release.sh --environment staging --service-prefix staging- --service-account-prefix staging-
 ```
 
-Current repo staging defaults already set `service_name_prefix = "staging-"`, `service_account_prefix = "staging-"`, and `enable_admin_analytics = false` in `platform/infra/environments/staging/terraform.tfvars`.
+Current repo staging defaults already set `service_name_prefix = "staging-"` and `service_account_prefix = "staging-"` in `platform/infra/environments/staging/terraform.tfvars`.
 
 For the default staging flow (shared prod DB), use:
 
@@ -416,7 +416,6 @@ Terraform-owned infra mutation scripts are legacy-only and guarded (require `ALL
 - `platform/infra/deploy/scripts/create-lb.sh`
 - `platform/infra/deploy/scripts/setup-pubsub.sh`
 - `platform/infra/deploy/scripts/setup-service-accounts.sh`
-- `platform/infra/deploy/scripts/admin_domain.sh`
 
 ### Security
 
@@ -462,10 +461,6 @@ Services automatically fetch secrets on startup using Google Secret Manager.
 **GET** `/health`
 
 - Health check endpoint
-
-**POST** `/admin/update-statuses`
-
-- Admin endpoint to update poster statuses
 
 ## Development
 

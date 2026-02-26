@@ -8,7 +8,6 @@ def test_legacy_imperative_scripts_fail_fast() -> None:
         "platform/infra/deploy/scripts/create-lb.sh",
         "platform/infra/deploy/scripts/setup-pubsub.sh",
         "platform/infra/deploy/scripts/setup-service-accounts.sh",
-        "platform/infra/deploy/scripts/admin_domain.sh",
     ]
 
     for script_path in scripts:
@@ -22,7 +21,6 @@ def test_stream_script_tracks_canonical_services_only() -> None:
 
     assert "${FRONTEND_SERVICE}|FRONT|" in script
     assert "${ENRICHMENT_SERVICE}|ENRICH|" in script
-    assert "${ADMIN_ANALYTICS_SERVICE}|ADMIN|" in script
     assert "INGESTION_SERVICE" not in script
     assert "MCP_SERVICE" not in script
 
