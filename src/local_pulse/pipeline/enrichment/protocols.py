@@ -11,8 +11,6 @@ Design Principles:
     - OCP: New implementations can be added without modifying existing code
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 from typing import Any, Protocol
 

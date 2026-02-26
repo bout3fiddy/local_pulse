@@ -1,7 +1,5 @@
 """Token generation and validation for MCP write auth."""
 
-from __future__ import annotations
-
 import hashlib
 import hmac
 import secrets

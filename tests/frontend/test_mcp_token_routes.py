@@ -1,6 +1,5 @@
 """Tests for MCP token route auth-user resolution."""
 
-from __future__ import annotations
 
 import importlib
 import sys

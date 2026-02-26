@@ -1,7 +1,5 @@
 """Spotify query service for transforming API responses."""
 
-from __future__ import annotations
-
 import logging
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field

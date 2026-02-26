@@ -1,7 +1,5 @@
 """Shared column-order contract and SQL fragments for ``poster_media`` queries."""
 
-from __future__ import annotations
-
 from collections.abc import Iterable
 
 POSTER_MEDIA_INSERT_COLUMNS: tuple[str, ...] = (

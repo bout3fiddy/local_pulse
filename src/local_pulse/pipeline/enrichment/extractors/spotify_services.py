@@ -1,7 +1,5 @@
 """Backward-compatible exports for Spotify service components."""
 
-from __future__ import annotations
-
 import sentry_sdk
 
 from local_pulse.pipeline.enrichment.extractors.spotify_service_client import SpotifyClient

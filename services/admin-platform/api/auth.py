@@ -1,7 +1,5 @@
 """Admin auth dependencies."""
 
-from __future__ import annotations
-
 import logging
 
 from fastapi import Header, HTTPException

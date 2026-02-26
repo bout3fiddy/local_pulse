@@ -1,7 +1,5 @@
 """Frontend configuration."""
 
-from __future__ import annotations
-
 import logging
 
 from local_pulse.shared.auth_config import AuthConfigValues, auth_config_values_from_settings

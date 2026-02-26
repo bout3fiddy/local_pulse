@@ -12,6 +12,7 @@ Use this file for work in `services/admin-platform`.
 - Keep onboarding/avatar-crop primitives canonical in `libs/web/design-system/styles/components/_onboarding-modal.css` and `libs/web/design-system/styles/components/_avatar-crop-modal.css`.
 - Keep legal view styling canonical in `libs/web/design-system/styles/views/_legal.css`; do not reintroduce app-local `src/styles/design-system/views/_legal.css`.
 - Keep modal scroll-lock behavior primitive-driven (Kobalte/`ModalShell`); do not reintroduce `body.modal-open` global class toggling.
+- In Python admin modules, only keep `from __future__ import annotations` when runtime-safe typing depends on postponed evaluation (for example unquoted forward references or `TYPE_CHECKING`-only type imports).
 
 ## Commands
 

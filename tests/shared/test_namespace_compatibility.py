@@ -1,6 +1,5 @@
 """Namespace tests for post-MAK-236 hard cutover."""
 
-from __future__ import annotations
 
 import importlib
 from pathlib import Path

@@ -1,7 +1,5 @@
 """Helpers for building Google Maps URLs."""
 
-from __future__ import annotations
-
 from urllib.parse import quote_plus
 
 from local_pulse.shared.settings import settings

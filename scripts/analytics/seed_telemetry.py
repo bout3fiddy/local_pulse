@@ -1,6 +1,5 @@
 """Seed local telemetry data for the admin analytics dashboard."""
 
-from __future__ import annotations
 
 import argparse
 import asyncio

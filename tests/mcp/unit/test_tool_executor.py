@@ -1,6 +1,5 @@
 """Unit tests for MCP tool execution orchestration."""
 
-from __future__ import annotations
 
 from unittest.mock import AsyncMock
 

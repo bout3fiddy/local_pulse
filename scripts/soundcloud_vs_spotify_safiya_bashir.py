@@ -1,6 +1,5 @@
 """Compare SoundCloud vs Spotify enrichment outputs for Safiya Bashir."""
 
-from __future__ import annotations
 
 import argparse
 import asyncio

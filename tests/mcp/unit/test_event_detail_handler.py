@@ -1,6 +1,5 @@
 """Tests for MCP events_get_detail handler section mapping."""
 
-from __future__ import annotations
 
 import os
 from types import SimpleNamespace

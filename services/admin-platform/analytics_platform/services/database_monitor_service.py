@@ -1,7 +1,5 @@
 """Database monitoring service for Supabase-backed admin analytics."""
 
-from __future__ import annotations
-
 import datetime as dt
 import logging
 from collections.abc import Awaitable, Callable, Mapping

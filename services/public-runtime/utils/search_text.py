@@ -6,8 +6,6 @@ These utilities are intentionally language-agnostic:
 - Split on non-alphanumeric characters (unicode-aware).
 """
 
-from __future__ import annotations
-
 import unicodedata
 
 

@@ -1,7 +1,5 @@
 """Context document update helpers for enrichment stages."""
 
-from __future__ import annotations
-
 from typing import Any
 
 from local_pulse.pipeline.enrichment.context.sections import (

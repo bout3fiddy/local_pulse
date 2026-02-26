@@ -1,7 +1,5 @@
 """Server-rendered SEO routes (non-Astro baseline)."""
 
-from __future__ import annotations
-
 import html
 import logging
 import re

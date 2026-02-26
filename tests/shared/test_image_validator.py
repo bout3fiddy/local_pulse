@@ -1,6 +1,5 @@
 """Tests for image upload validation utilities."""
 
-from __future__ import annotations
 
 import io
 

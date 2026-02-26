@@ -80,6 +80,7 @@ Use this file for work in `services/public-runtime`.
 - Keep landing hero/layout styling in `libs/web/design-system/styles/components/_landing-hero.css`; avoid re-embedding hero/landing selectors in `services/public-runtime/src/styles/index.css`.
 - Keep poster card/grid/carousel/venue/type-badge styling in `libs/web/design-system/styles/components/_poster-surfaces.css`; avoid re-embedding poster-surface selectors in `services/public-runtime/src/styles/index.css`.
 - Keep PulseScript-rendered markdown styling in `libs/web/design-system/styles/components/_pulse-script-rendered.css`; avoid re-embedding pulse-script selectors in `services/public-runtime/src/styles/index.css`.
+- In Python frontend modules, only keep `from __future__ import annotations` when runtime-safe typing depends on postponed evaluation (for example unquoted forward references or `TYPE_CHECKING`-only type imports).
 
 ## Commands
 

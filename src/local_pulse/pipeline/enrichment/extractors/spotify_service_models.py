@@ -1,7 +1,5 @@
 """Spotify response payload models used by service classes."""
 
-from __future__ import annotations
-
 from typing import Any, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field

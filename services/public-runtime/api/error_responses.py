@@ -1,7 +1,5 @@
 """Shared error response helpers for frontend API routes."""
 
-from __future__ import annotations
-
 import logging
 from typing import NoReturn
 

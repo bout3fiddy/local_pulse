@@ -5,7 +5,6 @@ Runs a curated set of context documents through the compiler prompt
 and validates basic output constraints (headliner embed, section headers).
 """
 
-from __future__ import annotations
 
 import argparse
 import asyncio

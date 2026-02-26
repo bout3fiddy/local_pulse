@@ -1,7 +1,5 @@
 """API contract consumed by external SEO renderer services (SolidStart SSR)."""
 
-from __future__ import annotations
-
 import logging
 
 from fastapi import APIRouter, HTTPException, Query

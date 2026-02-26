@@ -1,7 +1,5 @@
 """Image loading utilities for local paths and remote URLs."""
 
-from __future__ import annotations
-
 import io
 import logging
 from collections.abc import Mapping

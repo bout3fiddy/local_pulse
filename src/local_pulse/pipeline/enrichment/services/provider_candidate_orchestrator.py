@@ -1,7 +1,5 @@
 """Shared candidate orchestration helpers for enrichment providers."""
 
-from __future__ import annotations
-
 import asyncio
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import Any

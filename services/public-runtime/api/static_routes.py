@@ -1,7 +1,5 @@
 """Static asset helper routes."""
 
-from __future__ import annotations
-
 from fastapi import APIRouter
 from starlette.responses import Response
 

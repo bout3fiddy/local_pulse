@@ -1,7 +1,5 @@
 """LLM gate to validate which provider candidates match the context."""
 
-from __future__ import annotations
-
 import json
 import logging
 import re

@@ -4,8 +4,6 @@ Local Pulse Frontend Web Application.
 @summary: FastAPI server for displaying enriched event data from Cloud SQL.
 """
 
-from __future__ import annotations
-
 import logging
 import os
 from collections.abc import Awaitable, Callable

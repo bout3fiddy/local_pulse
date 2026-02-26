@@ -1,7 +1,5 @@
 """Formatting helpers for context document sections."""
 
-from __future__ import annotations
-
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any

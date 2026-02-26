@@ -4,8 +4,6 @@ Slug Service - URL-friendly slug generation and parsing.
 Pure functions for creating slugs from text and parsing event slug suffixes.
 """
 
-from __future__ import annotations
-
 import re
 import unicodedata
 from dataclasses import dataclass

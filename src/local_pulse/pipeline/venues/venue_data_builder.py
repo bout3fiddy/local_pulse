@@ -6,8 +6,6 @@ Purpose:
     into a shared venue data shape for storage and rendering.
 """
 
-from __future__ import annotations
-
 from typing import Any, TypedDict
 
 

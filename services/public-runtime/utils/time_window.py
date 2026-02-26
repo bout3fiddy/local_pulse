@@ -4,8 +4,6 @@ These are intentionally language-agnostic: the client sends a structured intent
 instead of relying on parsing keywords like "tonight" or "this weekend".
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Literal

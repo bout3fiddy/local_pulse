@@ -1,7 +1,5 @@
 """Shared boundary validators for URL and datetime inputs."""
 
-from __future__ import annotations
-
 from datetime import datetime
 
 from local_pulse.shared.constants import MAX_URL_LENGTH

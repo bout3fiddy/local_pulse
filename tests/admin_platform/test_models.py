@@ -1,4 +1,3 @@
-from __future__ import annotations
 
 from local_pulse.admin_platform.models import AdminBaseModel, DailyEngagementPoint, DatabaseTableStat
 

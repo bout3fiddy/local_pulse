@@ -1,6 +1,5 @@
 """Tests for ingestion main module behavior."""
 
-from __future__ import annotations
 
 import importlib
 import sys

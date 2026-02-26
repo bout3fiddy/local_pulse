@@ -1,7 +1,5 @@
 """Draft normalization and persistence orchestration for frontend routes."""
 
-from __future__ import annotations
-
 import json
 import logging
 from dataclasses import dataclass

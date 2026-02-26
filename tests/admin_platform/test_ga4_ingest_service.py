@@ -1,6 +1,5 @@
 """Tests for GA4 ingestion service."""
 
-from __future__ import annotations
 
 import datetime as dt
 import json

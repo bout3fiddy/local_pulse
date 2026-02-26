@@ -1,6 +1,5 @@
 """Tests for database monitor classification and guarded fetch helpers."""
 
-from __future__ import annotations
 
 import logging
 from unittest.mock import AsyncMock, Mock

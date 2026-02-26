@@ -1,6 +1,5 @@
 """Tests for frontend poster media repository queries."""
 
-from __future__ import annotations
 
 from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock

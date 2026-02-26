@@ -1,6 +1,5 @@
 """Tests for OpenRouter retry and backoff logic."""
 
-from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock
 

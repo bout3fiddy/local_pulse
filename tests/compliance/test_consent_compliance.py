@@ -1,6 +1,5 @@
 """Compliance tests for consent storage and cookies."""
 
-from __future__ import annotations
 
 import hashlib
 import importlib

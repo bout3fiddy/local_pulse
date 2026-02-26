@@ -1,7 +1,5 @@
 """Pricing helpers for frontend serializers."""
 
-from __future__ import annotations
-
 from typing import Any
 
 from local_pulse.pipeline.parsing.pricing_utils import parse_raw_pricing

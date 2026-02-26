@@ -9,8 +9,6 @@ Provides basic validation for video uploads:
 - Basic video signature check
 """
 
-from __future__ import annotations
-
 import logging
 
 from fastapi import UploadFile

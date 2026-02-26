@@ -1,6 +1,5 @@
 """Tests for telemetry sync repository."""
 
-from __future__ import annotations
 
 import datetime as dt
 

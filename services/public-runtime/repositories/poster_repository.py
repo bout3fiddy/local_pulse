@@ -1,7 +1,5 @@
 """Poster repository for ownership and deletion operations."""
 
-from __future__ import annotations
-
 from typing import Any
 
 import asyncpg

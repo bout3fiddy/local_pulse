@@ -1,7 +1,5 @@
 """Route-level constants and cache helpers for frontend API endpoints."""
 
-from __future__ import annotations
-
 # Cache controls
 EVENTS_CACHE_MAX_AGE_SECONDS = 60
 EVENTS_CACHE_SWR_SECONDS = 300

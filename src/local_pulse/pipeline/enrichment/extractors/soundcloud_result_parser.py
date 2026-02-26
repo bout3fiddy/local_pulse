@@ -4,8 +4,6 @@ SoundCloud Result Parser - API Response Transformation
 Single responsibility: Normalize SoundCloud API responses into standard dicts.
 """
 
-from __future__ import annotations
-
 import logging
 import re
 from typing import Any

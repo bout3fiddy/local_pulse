@@ -1,7 +1,5 @@
 """Shared poster-status query primitives for enrichment trigger and polling."""
 
-from __future__ import annotations
-
 from collections.abc import Mapping
 
 import asyncpg

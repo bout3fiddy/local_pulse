@@ -1,6 +1,5 @@
 """Tests for Pulse Script update planning service."""
 
-from __future__ import annotations
 
 import json
 

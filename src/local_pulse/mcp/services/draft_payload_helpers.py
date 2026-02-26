@@ -1,7 +1,5 @@
 """Shared payload helpers for MCP draft mutation handlers."""
 
-from __future__ import annotations
-
 import json
 from collections.abc import Callable
 from typing import Any

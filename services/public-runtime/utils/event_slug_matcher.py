@@ -1,7 +1,5 @@
 """Helpers for matching event slugs against database rows."""
 
-from __future__ import annotations
-
 from collections.abc import Mapping
 from typing import Any
 

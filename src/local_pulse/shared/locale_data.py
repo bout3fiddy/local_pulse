@@ -5,8 +5,6 @@ This module keeps the same public constants/functions as before while loading
 large static maps from a versioned JSON asset.
 """
 
-from __future__ import annotations
-
 import json
 from functools import lru_cache
 from pathlib import Path

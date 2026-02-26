@@ -1,7 +1,5 @@
 """Analytics query service facade (Supabase-first)."""
 
-from __future__ import annotations
-
 import datetime as dt
 from typing import Any
 

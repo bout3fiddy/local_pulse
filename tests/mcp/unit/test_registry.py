@@ -1,6 +1,5 @@
 """Unit tests for MCP tool registry."""
 
-from __future__ import annotations
 
 from local_pulse.mcp.tools.registry import TOOL_DEFINITION_SPECS, build_tool_registry
 

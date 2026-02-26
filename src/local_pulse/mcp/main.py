@@ -1,7 +1,5 @@
 """Local Pulse MCP service entrypoint."""
 
-from __future__ import annotations
-
 import sys
 from contextlib import asynccontextmanager
 

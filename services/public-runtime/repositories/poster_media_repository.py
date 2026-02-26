@@ -1,7 +1,5 @@
 """Poster media repository for event media retrieval."""
 
-from __future__ import annotations
-
 import asyncpg
 
 from local_pulse.shared.poster_media_columns import poster_media_select_columns_sql

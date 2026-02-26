@@ -1,7 +1,5 @@
 """Lightweight timing helpers for API instrumentation."""
 
-from __future__ import annotations
-
 import logging
 import time
 from typing import Final

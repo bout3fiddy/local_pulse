@@ -1,6 +1,5 @@
 """Unit tests for consent route timing helpers."""
 
-from __future__ import annotations
 
 import os
 

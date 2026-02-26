@@ -1,6 +1,5 @@
 """Tests for frontend run script."""
 
-from __future__ import annotations
 
 import runpy
 import sys

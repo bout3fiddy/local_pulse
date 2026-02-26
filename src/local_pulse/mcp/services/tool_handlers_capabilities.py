@@ -1,7 +1,5 @@
 """Capabilities handler for Local Pulse MCP tools."""
 
-from __future__ import annotations
-
 from typing import Any
 
 from local_pulse.mcp.services.tool_handlers import (

@@ -1,7 +1,5 @@
 """Public MCP transport routes for the unified frontend runtime."""
 
-from __future__ import annotations
-
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Header, Response

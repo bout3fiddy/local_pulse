@@ -1,6 +1,5 @@
 """Tests for local_pulse.shared.auth utilities."""
 
-from __future__ import annotations
 
 import os
 from types import SimpleNamespace

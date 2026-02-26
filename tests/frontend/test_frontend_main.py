@@ -1,6 +1,5 @@
 """Tests for frontend main startup/shutdown hooks."""
 
-from __future__ import annotations
 
 import os
 from types import SimpleNamespace

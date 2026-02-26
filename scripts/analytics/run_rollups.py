@@ -1,6 +1,5 @@
 """Run telemetry rollups and purge old data."""
 
-from __future__ import annotations
 
 import argparse
 import asyncio

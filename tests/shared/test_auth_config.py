@@ -1,6 +1,5 @@
 """Tests for shared auth config payload helpers."""
 
-from __future__ import annotations
 
 from types import SimpleNamespace
 

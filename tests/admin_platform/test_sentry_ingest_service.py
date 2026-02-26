@@ -1,6 +1,5 @@
 """Tests for Sentry ingestion service."""
 
-from __future__ import annotations
 
 import datetime as dt
 from collections.abc import AsyncIterator

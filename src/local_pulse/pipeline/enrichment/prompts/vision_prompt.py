@@ -1,7 +1,5 @@
 """Vision prompt builder for Stage 2 pre-enrichment."""
 
-from __future__ import annotations
-
 from datetime import datetime
 
 from local_pulse.pipeline.enrichment.prompts.vision_prompt_template import build_prompt_template

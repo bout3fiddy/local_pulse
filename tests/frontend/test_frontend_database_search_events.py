@@ -1,6 +1,5 @@
 """Tests for Database.search_events query routing behavior."""
 
-from __future__ import annotations
 
 import os
 from types import SimpleNamespace

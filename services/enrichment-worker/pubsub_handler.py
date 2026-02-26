@@ -1,7 +1,5 @@
 """Pub/Sub payload parsing and handler orchestration primitives."""
 
-from __future__ import annotations
-
 import logging
 from json import JSONDecodeError
 

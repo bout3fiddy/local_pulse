@@ -5,8 +5,6 @@ Keep this module dependency-light so it can be used by services that don't
 need full database initialization (e.g., frontend).
 """
 
-from __future__ import annotations
-
 
 def _mask_url(url: str) -> str:
     """

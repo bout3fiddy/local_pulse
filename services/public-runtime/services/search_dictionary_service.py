@@ -4,8 +4,6 @@ This powers language-agnostic intent extraction by matching against values alrea
 present in the database (cities, venues, event types, genres).
 """
 
-from __future__ import annotations
-
 import asyncio
 import html
 import logging

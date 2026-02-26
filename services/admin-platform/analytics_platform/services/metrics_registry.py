@@ -1,7 +1,5 @@
 """Metrics registry for admin analytics."""
 
-from __future__ import annotations
-
 import asyncio
 import datetime as dt
 from collections.abc import Awaitable, Callable

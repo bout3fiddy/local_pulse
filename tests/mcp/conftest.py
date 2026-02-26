@@ -1,6 +1,5 @@
 """Shared fixtures for MCP service tests."""
 
-from __future__ import annotations
 
 import importlib
 import sys

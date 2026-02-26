@@ -1,6 +1,5 @@
 """Tests for SEO data contract routes consumed by SSR renderers."""
 
-from __future__ import annotations
 
 import json
 import os

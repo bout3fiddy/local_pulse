@@ -1,7 +1,5 @@
 """Build website URLs returned by MCP tools."""
 
-from __future__ import annotations
-
 from urllib.parse import urlencode
 
 from local_pulse.public_runtime.models import EventDetail, EventSummary

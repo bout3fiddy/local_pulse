@@ -1,7 +1,5 @@
 """Poster Inspector service for browsing and inspecting poster data."""
 
-from __future__ import annotations
-
 import math
 from dataclasses import dataclass
 from typing import Any

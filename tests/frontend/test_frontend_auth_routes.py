@@ -1,6 +1,5 @@
 """Tests for authentication configuration routes."""
 
-from __future__ import annotations
 
 import pytest
 

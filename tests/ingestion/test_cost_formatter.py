@@ -1,6 +1,5 @@
 """Tests for ingestion cost summary formatter."""
 
-from __future__ import annotations
 
 from typing import Any
 

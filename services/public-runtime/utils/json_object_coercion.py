@@ -1,7 +1,5 @@
 """Shared JSON object coercion helpers for frontend routes."""
 
-from __future__ import annotations
-
 import json
 import logging
 from typing import Any

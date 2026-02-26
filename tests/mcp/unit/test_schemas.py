@@ -1,6 +1,5 @@
 """Unit tests for MCP tool schemas."""
 
-from __future__ import annotations
 
 import pytest
 from pydantic import ValidationError

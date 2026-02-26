@@ -1,7 +1,5 @@
 """SoundCloud client services for API calls and profile evaluation."""
 
-from __future__ import annotations
-
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field

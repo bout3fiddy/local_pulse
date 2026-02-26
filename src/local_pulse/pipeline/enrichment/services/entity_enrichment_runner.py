@@ -1,7 +1,5 @@
 """Entity enrichment runner with caching and provider orchestration."""
 
-from __future__ import annotations
-
 import asyncio
 import logging
 from collections.abc import Callable

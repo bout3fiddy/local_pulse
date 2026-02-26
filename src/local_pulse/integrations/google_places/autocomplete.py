@@ -7,8 +7,6 @@ Purpose:
     user-driven venue selection without full venue resolution.
 """
 
-from __future__ import annotations
-
 import logging
 from typing import Any
 

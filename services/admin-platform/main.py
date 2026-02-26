@@ -1,7 +1,5 @@
 """Admin platform web application."""
 
-from __future__ import annotations
-
 import logging
 from pathlib import Path
 from urllib.parse import urlparse

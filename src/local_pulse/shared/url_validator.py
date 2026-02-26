@@ -1,7 +1,5 @@
 """SSRF-safe URL validation and fetching utilities."""
 
-from __future__ import annotations
-
 import ipaddress
 import logging
 import socket

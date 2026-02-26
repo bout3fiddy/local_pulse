@@ -4,8 +4,6 @@ SoundCloud Enrichment Provider - Adapter implementing EnrichmentProviderProtocol
 Enriches musical entities with SoundCloud metadata, embed URL, and top tracks.
 """
 
-from __future__ import annotations
-
 import asyncio
 import logging
 import re

@@ -1,6 +1,5 @@
 """Tests for shared cost totals aggregation primitives."""
 
-from __future__ import annotations
 
 from datetime import datetime, timezone
 

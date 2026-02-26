@@ -1,7 +1,5 @@
 """Pydantic models for admin analytics API."""
 
-from __future__ import annotations
-
 import datetime as dt
 from typing import Any, Literal
 

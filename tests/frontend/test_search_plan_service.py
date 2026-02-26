@@ -1,6 +1,5 @@
 """Tests for language-agnostic search intent extraction (SearchPlan)."""
 
-from __future__ import annotations
 
 from local_pulse.public_runtime.services.search_dictionary_service import build_search_dictionary_from_rows
 from local_pulse.public_runtime.services.search_plan_service import extract_search_plan

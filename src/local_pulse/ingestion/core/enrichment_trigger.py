@@ -1,7 +1,5 @@
 """Trigger enrichment pipeline for new posters."""
 
-from __future__ import annotations
-
 import logging
 from dataclasses import dataclass
 from typing import Any

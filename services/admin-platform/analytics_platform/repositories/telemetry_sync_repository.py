@@ -1,7 +1,5 @@
 """Telemetry sync state repository for admin analytics."""
 
-from __future__ import annotations
-
 import datetime as dt
 import json
 from typing import Any

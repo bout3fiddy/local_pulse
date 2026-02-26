@@ -1,6 +1,5 @@
 """Tests for DB-derived search dictionary building."""
 
-from __future__ import annotations
 
 from local_pulse.public_runtime.services.search_dictionary_service import build_search_dictionary_from_rows
 

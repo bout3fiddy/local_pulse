@@ -1,6 +1,5 @@
 """Tests for frontend configuration helpers."""
 
-from __future__ import annotations
 
 from types import SimpleNamespace
 from unittest.mock import patch

@@ -1,6 +1,5 @@
 """Tests for shared provider query executor primitives."""
 
-from __future__ import annotations
 
 from unittest.mock import MagicMock
 

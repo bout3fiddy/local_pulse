@@ -1,6 +1,5 @@
 """Tests for user route cache headers."""
 
-from __future__ import annotations
 
 import importlib
 import sys

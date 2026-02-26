@@ -5,8 +5,6 @@ Centralizes environment variables, defaults, and limits in one place so callers
 can import a single settings object instead of scattered os.getenv() calls.
 """
 
-from __future__ import annotations
-
 import os
 import sys
 from typing import Literal

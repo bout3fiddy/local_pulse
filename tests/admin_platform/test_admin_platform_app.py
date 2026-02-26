@@ -1,6 +1,5 @@
 """Tests for admin platform app behavior and routing."""
 
-from __future__ import annotations
 
 import importlib
 import sys

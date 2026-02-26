@@ -1,7 +1,5 @@
 """Shared provider identity policy for venue resolution and cache reuse."""
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 from typing import Any
 

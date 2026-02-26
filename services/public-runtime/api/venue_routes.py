@@ -1,7 +1,5 @@
 """Venue autocomplete endpoints for publish flow."""
 
-from __future__ import annotations
-
 import logging
 from typing import Annotated
 

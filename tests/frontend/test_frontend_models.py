@@ -1,4 +1,3 @@
-from __future__ import annotations
 
 from local_pulse.public_runtime.models import Entity, Event, EventSummary, FrontendBaseModel
 

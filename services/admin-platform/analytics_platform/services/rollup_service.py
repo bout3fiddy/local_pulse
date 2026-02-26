@@ -1,7 +1,5 @@
 """Rollup job orchestration for telemetry analytics."""
 
-from __future__ import annotations
-
 import datetime as dt
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass

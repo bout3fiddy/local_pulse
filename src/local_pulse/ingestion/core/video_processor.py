@@ -1,7 +1,5 @@
 """Video processing utilities for ingestion."""
 
-from __future__ import annotations
-
 import asyncio
 import json
 import logging

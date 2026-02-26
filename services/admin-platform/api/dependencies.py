@@ -1,7 +1,5 @@
 """Dependency providers for admin analytics routes."""
 
-from __future__ import annotations
-
 from local_pulse.admin_platform.analytics_platform.services.analytics_reader import AnalyticsReader
 from local_pulse.admin_platform.analytics_platform.services.database_monitor_service import (
     DatabaseMonitorService,

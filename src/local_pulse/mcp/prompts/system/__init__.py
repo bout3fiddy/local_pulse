@@ -1,7 +1,5 @@
 """Compose the MCP ingest system prompt from template + canonical schema."""
 
-from __future__ import annotations
-
 import re
 from pathlib import Path
 

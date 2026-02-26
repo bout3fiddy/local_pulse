@@ -1,6 +1,5 @@
 """Tests for shared repository persistence templates."""
 
-from __future__ import annotations
 
 from dataclasses import dataclass
 from unittest.mock import AsyncMock

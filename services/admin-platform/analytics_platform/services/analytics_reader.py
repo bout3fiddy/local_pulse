@@ -1,7 +1,5 @@
 """Protocol definitions for admin analytics query readers."""
 
-from __future__ import annotations
-
 import datetime as dt
 from typing import Any, Protocol
 

@@ -1,6 +1,5 @@
 """Tests for MCP search_events handler error mapping."""
 
-from __future__ import annotations
 
 import os
 from unittest.mock import AsyncMock

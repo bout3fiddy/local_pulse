@@ -1,6 +1,5 @@
 """Tests for frontend event routes."""
 
-from __future__ import annotations
 
 import os
 

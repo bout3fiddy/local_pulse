@@ -1,7 +1,5 @@
 """Typed storage outcomes for consistent backend error semantics."""
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 from enum import Enum
 

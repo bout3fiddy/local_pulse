@@ -1,7 +1,5 @@
 """GA4 ingestion service for acquisition rollups."""
 
-from __future__ import annotations
-
 import datetime as dt
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager

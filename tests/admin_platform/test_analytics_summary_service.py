@@ -1,6 +1,5 @@
 """Tests for analytics summary aggregation service."""
 
-from __future__ import annotations
 
 import asyncio
 import datetime as dt

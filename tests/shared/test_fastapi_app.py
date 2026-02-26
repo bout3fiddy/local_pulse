@@ -1,6 +1,5 @@
 """Tests for shared FastAPI app helpers."""
 
-from __future__ import annotations
 
 import pytest
 

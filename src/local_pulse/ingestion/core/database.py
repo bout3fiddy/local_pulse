@@ -4,8 +4,6 @@ Database Connection and Pool Management for Ingestion Service
 Uses shared database utilities for connection pooling.
 """
 
-from __future__ import annotations
-
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 

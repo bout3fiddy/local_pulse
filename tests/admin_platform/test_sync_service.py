@@ -1,6 +1,5 @@
 """Tests for analytics sync service staleness handling."""
 
-from __future__ import annotations
 
 import datetime as dt
 from unittest.mock import AsyncMock, MagicMock

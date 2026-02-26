@@ -1,6 +1,5 @@
 """Integration tests for MCP draft-save behavior."""
 
-from __future__ import annotations
 
 from fastapi.testclient import TestClient
 

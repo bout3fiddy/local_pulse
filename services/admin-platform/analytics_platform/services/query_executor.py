@@ -1,7 +1,5 @@
 """Shared query execution primitives for analytics services."""
 
-from __future__ import annotations
-
 import datetime as dt
 import json
 import logging

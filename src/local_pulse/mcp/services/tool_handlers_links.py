@@ -1,7 +1,5 @@
 """Link validation handler for MCP."""
 
-from __future__ import annotations
-
 from typing import Any
 
 from local_pulse.mcp.protocol.errors import invalid_params

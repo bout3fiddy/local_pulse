@@ -1,7 +1,5 @@
 """Shared runtime primitives for public FastAPI apps."""
 
-from __future__ import annotations
-
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 

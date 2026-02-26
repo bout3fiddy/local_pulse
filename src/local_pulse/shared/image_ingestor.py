@@ -1,7 +1,5 @@
 """Image ingestion and OCR extraction utilities."""
 
-from __future__ import annotations
-
 import logging
 import os
 from collections.abc import Callable

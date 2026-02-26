@@ -1,6 +1,5 @@
 """Tests for shared boundary validator primitives."""
 
-from __future__ import annotations
 
 import pytest
 

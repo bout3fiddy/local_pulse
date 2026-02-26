@@ -6,8 +6,6 @@ Purpose:
     code can rely on predictable shapes without heavy normalization logic.
 """
 
-from __future__ import annotations
-
 import logging
 import re
 from collections.abc import Callable, Mapping

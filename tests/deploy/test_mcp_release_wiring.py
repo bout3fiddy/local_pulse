@@ -59,10 +59,10 @@ def test_frontend_image_includes_ingestion_and_mcp_packages() -> None:
     assert "COPY src/local_pulse/ ./src/local_pulse/" in dockerfile
 
 
-def test_enrichment_and_admin_images_include_local_pulse_shim() -> None:
+def test_enrichment_and_admin_images_include_local_pulse_source_tree() -> None:
     enrichment_dockerfile = Path("platform/infra/deploy/dockerfiles/Dockerfile.enrichment").read_text()
     admin_dockerfile = Path("platform/infra/deploy/dockerfiles/Dockerfile.admin_analytics").read_text()
 
-    assert "COPY local_pulse/__init__.py ./local_pulse/__init__.py" in enrichment_dockerfile
-    assert "COPY local_pulse/__init__.py ./local_pulse/__init__.py" in admin_dockerfile
+    assert "COPY src/local_pulse/ ./src/local_pulse/" in enrichment_dockerfile
+    assert "COPY src/local_pulse/ ./src/local_pulse/" in admin_dockerfile
     assert "COPY libs/web/design-system/ ../../libs/web/design-system/" in admin_dockerfile

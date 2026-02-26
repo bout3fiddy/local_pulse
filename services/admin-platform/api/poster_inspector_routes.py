@@ -1,7 +1,5 @@
 """Poster Inspector API routes for browsing and inspecting poster data."""
 
-from __future__ import annotations
-
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from local_pulse.admin_platform.analytics_platform.services.poster_inspector_service import (

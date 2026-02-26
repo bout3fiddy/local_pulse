@@ -1,7 +1,5 @@
 """Event detail serializers for frontend responses."""
 
-from __future__ import annotations
-
 import html
 from datetime import datetime, timedelta
 from functools import lru_cache

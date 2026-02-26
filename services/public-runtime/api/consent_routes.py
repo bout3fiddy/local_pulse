@@ -1,7 +1,5 @@
 """Consent preference routes for the frontend API."""
 
-from __future__ import annotations
-
 import hashlib
 import logging
 import secrets

@@ -1,6 +1,5 @@
 """Tests for non-music enrichment providers."""
 
-from __future__ import annotations
 
 import httpx
 import pytest

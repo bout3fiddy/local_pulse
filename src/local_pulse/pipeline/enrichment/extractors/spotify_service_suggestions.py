@@ -1,7 +1,5 @@
 """Spotify venue suggestion helper payload builder."""
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 from typing import Any
 

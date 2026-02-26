@@ -1,6 +1,5 @@
 """Tests for frontend user routes."""
 
-from __future__ import annotations
 
 from datetime import datetime
 from types import SimpleNamespace

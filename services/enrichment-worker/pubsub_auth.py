@@ -1,7 +1,5 @@
 """Pub/Sub auth primitives for enrichment API routes."""
 
-from __future__ import annotations
-
 import logging
 import secrets
 from collections.abc import Callable

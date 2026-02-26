@@ -1,7 +1,5 @@
 """Admin analytics API routes."""
 
-from __future__ import annotations
-
 import datetime as dt
 from dataclasses import asdict
 from typing import Any

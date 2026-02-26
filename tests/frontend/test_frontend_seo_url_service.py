@@ -1,6 +1,5 @@
 """Tests for SEO URL path helpers."""
 
-from __future__ import annotations
 
 import os
 from types import SimpleNamespace

@@ -1,6 +1,5 @@
 """Tests for analytics external ingest route serialization."""
 
-from __future__ import annotations
 
 import datetime as dt
 import os

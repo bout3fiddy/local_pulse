@@ -1,7 +1,5 @@
 """Telemetry constants shared across analytics services."""
 
-from __future__ import annotations
-
 ENGAGED_EVENTS: tuple[str, ...] = (
     "search_submitted",
     "event_viewed",

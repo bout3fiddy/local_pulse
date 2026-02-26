@@ -1,6 +1,5 @@
 """Tests for serving the frontend SPA entrypoint."""
 
-from __future__ import annotations
 
 import importlib
 import sys

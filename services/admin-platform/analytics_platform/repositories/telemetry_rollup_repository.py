@@ -1,7 +1,5 @@
 """Telemetry rollup repository for admin analytics."""
 
-from __future__ import annotations
-
 import datetime as dt
 from dataclasses import dataclass
 

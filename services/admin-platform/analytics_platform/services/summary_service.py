@@ -1,7 +1,5 @@
 """Summary aggregation service for admin analytics."""
 
-from __future__ import annotations
-
 import asyncio
 import datetime as dt
 from collections.abc import Callable

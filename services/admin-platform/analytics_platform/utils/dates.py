@@ -1,7 +1,5 @@
 """Date helpers for analytics."""
 
-from __future__ import annotations
-
 import datetime as dt
 
 

@@ -1,7 +1,5 @@
 """Event summary serializers for frontend responses."""
 
-from __future__ import annotations
-
 import html
 from datetime import datetime
 from typing import Any

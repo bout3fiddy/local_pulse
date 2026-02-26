@@ -1,7 +1,5 @@
 """FinOps ingestion service for costs and usage rollups."""
 
-from __future__ import annotations
-
 import calendar
 import datetime as dt
 import logging

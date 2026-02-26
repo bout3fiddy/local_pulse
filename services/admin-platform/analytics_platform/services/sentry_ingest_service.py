@@ -1,7 +1,5 @@
 """Sentry ingestion service for reliability rollups."""
 
-from __future__ import annotations
-
 import datetime as dt
 import logging
 from collections.abc import AsyncIterator

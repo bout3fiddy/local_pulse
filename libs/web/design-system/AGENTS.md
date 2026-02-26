@@ -28,3 +28,4 @@ Use this file for work in `libs/web/design-system`.
 - Preserve import stability in both entrypoints:
   - `services/public-runtime/src/styles/index.css`
   - `services/admin-platform/src/styles.css`
+- For any Python tooling/scripts touched from this area, only keep `from __future__ import annotations` when runtime-safe typing depends on postponed evaluation (for example unquoted forward references or `TYPE_CHECKING`-only type imports).

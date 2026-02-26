@@ -1,7 +1,5 @@
 """Storage/cache-focused helpers for VenueResolver."""
 
-from __future__ import annotations
-
 import json
 import logging
 from collections.abc import Awaitable, Callable

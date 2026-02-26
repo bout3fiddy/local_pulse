@@ -1,7 +1,5 @@
 """Context document builder and enrichment appenders."""
 
-from __future__ import annotations
-
 import logging
 from typing import Any
 

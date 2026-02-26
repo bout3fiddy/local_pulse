@@ -5,8 +5,6 @@ Provides lightweight, low-cost enrichment for entities that are not served
 by Spotify (websites, Instagram, Wikipedia, and event platforms).
 """
 
-from __future__ import annotations
-
 from local_pulse.pipeline.enrichment.services.non_music_event_platform_provider import (
     EventPlatformEnrichmentProvider,
 )

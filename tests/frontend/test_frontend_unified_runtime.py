@@ -1,6 +1,5 @@
 """Tests for unified public runtime wiring in frontend app."""
 
-from __future__ import annotations
 
 import importlib
 import sys

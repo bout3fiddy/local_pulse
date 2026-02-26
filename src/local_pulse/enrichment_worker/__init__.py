@@ -1,7 +1,5 @@
 """Canonical namespace package for enrichment worker service modules."""
 
-from __future__ import annotations
-
 import pkgutil
 from pathlib import Path
 
