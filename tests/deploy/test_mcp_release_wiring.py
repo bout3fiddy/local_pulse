@@ -17,6 +17,8 @@ def test_release_core_uses_explicit_service_keys_only() -> None:
 
     assert "if want_service frontend; then do_frontend=1; fi" in release_core
     assert "do_frontend=1" in release_core
+    assert "service_image_overrides_written" in release_core
+    assert 'if [ "${SKIP_TOFU}" = "0" ] && [ "${service_image_overrides_written}" = "0" ]; then' in release_core
     assert "NOOP_DEPLOY_CHECK" in release_core
     assert "--force-deploy" in release_core
     assert "Skipping frontend deploy: image and runtime config already match." in release_core

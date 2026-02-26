@@ -333,6 +333,8 @@ run_release_core() {
   echo "  frontend_min_instances: ${FRONTEND_MIN_INSTANCES}"
   echo "  frontend_cpu_throttling: ${FRONTEND_CPU_THROTTLING}"
 
+  local service_image_overrides_written=0
+
   write_service_image_overrides() {
     local tfvars_dir="${ROOT_DIR}/platform/infra/environments/${ENVIRONMENT}"
     local auto_file="${tfvars_dir}/service_images.auto.tfvars.json"
@@ -384,6 +386,7 @@ run_release_core() {
     local build_services_csv=""
     if [ "${SKIP_TOFU}" = "0" ]; then
       write_service_image_overrides
+      service_image_overrides_written=1
     fi
 
     local include_base=0
@@ -466,6 +469,11 @@ run_release_core() {
     export SKIP_BUILD=1
     BASE_REBUILT=0
     BASE_REBUILD_REASON="build-skipped"
+  fi
+
+  if [ "${SKIP_TOFU}" = "0" ] && [ "${service_image_overrides_written}" = "0" ]; then
+    write_service_image_overrides
+    service_image_overrides_written=1
   fi
 
   if [ "$SKIP_TOFU" = "0" ]; then
