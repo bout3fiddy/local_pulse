@@ -30,20 +30,12 @@ EOF
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(git -C "${SCRIPT_DIR}" rev-parse --show-toplevel)"
+source "${SCRIPT_DIR}/lib/common.sh"
 
 PROJECT_ID="${PROJECT_ID:-}"
 ALIAS_NAME="prod"
 SECRETS_CSV=""
 DRY_RUN=0
-
-read_tfvar_string() {
-  local file="$1"
-  local key="$2"
-  if [ ! -f "$file" ]; then
-    return 0
-  fi
-  sed -nE "s/^[[:space:]]*${key}[[:space:]]*=[[:space:]]*\"([^\"]*)\"[[:space:]]*$/\\1/p" "$file" | tail -n 1
-}
 
 while [ $# -gt 0 ]; do
   case "$1" in

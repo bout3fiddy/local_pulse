@@ -164,18 +164,12 @@ echo -e "${CYAN}📋 Streaming Cloud Run logs...${NC}"
 
 SERVICES=(
     "${FRONTEND_SERVICE}|FRONT|${MAGENTA}"
-    "${INGESTION_SERVICE}|INGEST|${GREEN}"
     "${ENRICHMENT_SERVICE}|ENRICH|${YELLOW}"
-    "${MCP_SERVICE}|MCP|${CYAN}"
+    "${ADMIN_ANALYTICS_SERVICE}|ADMIN|${CYAN}"
 )
 
-declare -A streamed_services=()
 for entry in "${SERVICES[@]}"; do
     IFS='|' read -r service prefix color <<< "$entry"
-    if [ -n "${streamed_services[$service]:-}" ]; then
-        continue
-    fi
-    streamed_services["$service"]=1
     stream_service_logs "$service" "$prefix" "$color"
 done
 

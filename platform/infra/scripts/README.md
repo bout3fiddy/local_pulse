@@ -5,7 +5,7 @@ Top-level orchestrators and utilities.
 ## Release workflows
 
 - `platform/infra/scripts/release.sh staging`: deploy staging, write `platform/infra/generated/staging/staging-release-latest.json`.
-- `platform/infra/scripts/release.sh promote`: promote the latest staging build to production (always runs production Terraform apply) and suspend staging after successful promotion.
+- `platform/infra/scripts/release.sh promote`: promote the latest staging build to production (always runs production OpenTofu apply) and suspend staging after successful promotion.
 - `platform/infra/scripts/release.sh suspend-staging`: suspend staging Cloud Run services and remove staging LB forwarding rules by default (keeps reserved staging static IP for next release).
 
 ## Utilities

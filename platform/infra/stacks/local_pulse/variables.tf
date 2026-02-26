@@ -135,6 +135,10 @@ variable "service_images" {
   description = "Optional image overrides keyed by service key: frontend, enrichment, admin."
   type        = map(string)
   default     = {}
+  validation {
+    condition     = length(setsubtract(toset(keys(var.service_images)), toset(["frontend", "enrichment", "admin"]))) == 0
+    error_message = "service_images supports only these keys: frontend, enrichment, admin."
+  }
 }
 
 variable "secret_versions" {

@@ -28,13 +28,15 @@ def test_changed_service_detection_stays_lean_without_legacy_deploy_assets() -> 
     assert "Dockerfile.mcp" not in detector
     assert "deploy/scripts/ingestion.sh" not in detector
     assert "deploy/scripts/mcp.sh" not in detector
-    assert "src/local_pulse/ingestion/**" in detector
-    assert "src/local_pulse/mcp/**" in detector
-    assert "libs/web/design-system/**" in detector
-    assert "services/public-runtime/**" in detector
-    assert "services/enrichment-worker/**" in detector
+    assert "src/local_pulse/ingestion/*" in detector
+    assert "src/local_pulse/mcp/*" in detector
+    assert "libs/web/design-system/*" in detector
+    assert "services/public-runtime/*" in detector
+    assert "services/enrichment-worker/*" in detector
     assert "src/local_pulse/shared/*" in detector
     assert "do_enrichment=1\n      do_admin=1" in detector
+    assert "platform/infra/deploy/cloudbuild.yaml" in detector
+    assert "platform/infra/scripts/lib/release-core.sh" in detector
     assert "out+=(frontend)" in detector
     assert "out+=(admin)" in detector
     assert "out+=(ingestion)" not in detector

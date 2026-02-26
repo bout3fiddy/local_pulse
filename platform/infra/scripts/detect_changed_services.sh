@@ -37,10 +37,10 @@ cd "${ROOT_DIR}"
 if [ -z "${BASE_REF}" ]; then
   if git show-ref --verify --quiet refs/remotes/origin/main; then
     BASE_REF="origin/main"
-  elif git show-ref --verify --quiet refs/remotes/origin/master; then
-    BASE_REF="origin/master"
   else
-    BASE_REF="HEAD~1"
+    echo "Unable to resolve default base ref (origin/main not found)." >&2
+    echo "Pass --base-ref <ref> explicitly." >&2
+    exit 1
   fi
 fi
 
@@ -66,30 +66,6 @@ while IFS= read -r f; do
   case "${f}" in
     platform/infra/deploy/dockerfiles/Dockerfile.base|platform/infra/deploy/scripts/base.sh)
       do_base=1
-      ;;
-  esac
-
-  case "${f}" in
-    platform/infra/deploy/dockerfiles/Dockerfile.frontend|platform/infra/deploy/scripts/frontend.sh|services/public-runtime/*|services/public-runtime/**|src/local_pulse/ingestion/*|src/local_pulse/ingestion/**|src/local_pulse/mcp/*|src/local_pulse/mcp/**)
-      do_frontend=1
-      ;;
-  esac
-
-  case "${f}" in
-    libs/web/design-system/*|libs/web/design-system/**)
-      do_frontend=1
-      do_admin=1
-      ;;
-  esac
-
-  case "${f}" in
-    platform/infra/deploy/dockerfiles/Dockerfile.enrichment|platform/infra/deploy/scripts/enrichment.sh|services/enrichment-worker/*|services/enrichment-worker/**)
-      do_enrichment=1
-      ;;
-  esac
-
-  case "${f}" in
-    src/local_pulse/shared/*|src/local_pulse/shared/**|src/local_pulse/pipeline/*|src/local_pulse/pipeline/**|src/local_pulse/integrations/*|src/local_pulse/integrations/**)
       do_frontend=1
       do_enrichment=1
       do_admin=1
@@ -97,7 +73,42 @@ while IFS= read -r f; do
   esac
 
   case "${f}" in
-    platform/infra/deploy/dockerfiles/Dockerfile.admin_analytics|platform/infra/deploy/scripts/admin_analytics.sh|services/admin-platform/*|services/admin-platform/**)
+    platform/infra/deploy/cloudbuild.yaml|platform/infra/deploy/scripts/config.sh|platform/infra/deploy/scripts/gcp.sh|platform/infra/deploy/scripts/preflight.sh|platform/infra/scripts/tf.sh|platform/infra/scripts/lib/release-core.sh|platform/infra/scripts/lib/staging.sh|platform/infra/scripts/lib/promote.sh|platform/infra/scripts/lib/staging-lifecycle.sh)
+      do_frontend=1
+      do_enrichment=1
+      do_admin=1
+      ;;
+  esac
+
+  case "${f}" in
+    platform/infra/deploy/dockerfiles/Dockerfile.frontend|platform/infra/deploy/scripts/frontend.sh|services/public-runtime/*|src/local_pulse/ingestion/*|src/local_pulse/mcp/*)
+      do_frontend=1
+      ;;
+  esac
+
+  case "${f}" in
+    libs/web/design-system/*)
+      do_frontend=1
+      do_admin=1
+      ;;
+  esac
+
+  case "${f}" in
+    platform/infra/deploy/dockerfiles/Dockerfile.enrichment|platform/infra/deploy/scripts/enrichment.sh|services/enrichment-worker/*)
+      do_enrichment=1
+      ;;
+  esac
+
+  case "${f}" in
+    src/local_pulse/shared/*|src/local_pulse/pipeline/*|src/local_pulse/integrations/*)
+      do_frontend=1
+      do_enrichment=1
+      do_admin=1
+      ;;
+  esac
+
+  case "${f}" in
+    platform/infra/deploy/dockerfiles/Dockerfile.admin_analytics|platform/infra/deploy/scripts/admin_analytics.sh|services/admin-platform/*)
       do_admin=1
       ;;
   esac

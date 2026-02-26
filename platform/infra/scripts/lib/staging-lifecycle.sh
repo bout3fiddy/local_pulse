@@ -73,19 +73,12 @@ suspend_staging_services() {
     LB_NAME_PREFIX="lp-staging"
   fi
 
-  if [ -z "${PROJECT_ID}" ]; then
-    PROJECT_ID="$(gcloud config get-value project 2>/dev/null || true)"
-  fi
-  if [ -z "${REGION}" ]; then
-    REGION="$(gcloud config get-value run/region 2>/dev/null || true)"
-  fi
-
   if [ -z "${PROJECT_ID}" ] || [ "${PROJECT_ID}" = "(unset)" ]; then
-    echo "Missing project id (pass --project or set gcloud project)." >&2
+    echo "Missing project id (pass --project or set staging terraform.tfvars project_id)." >&2
     return 1
   fi
   if [ -z "${REGION}" ] || [ "${REGION}" = "(unset)" ]; then
-    echo "Missing region (pass --region or set gcloud run/region)." >&2
+    echo "Missing region (pass --region or set staging terraform.tfvars region)." >&2
     return 1
   fi
 

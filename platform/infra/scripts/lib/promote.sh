@@ -12,7 +12,6 @@ run_promote() {
   fi
 
   local SUMMARY_FILE="${ROOT_DIR}/platform/infra/generated/staging/staging-release-latest.json"
-  local FALLBACK_SUMMARY_FILE="${ROOT_DIR}/platform/infra/generated/staging/preview-release-latest.json"
   local IMAGE_TAG="${IMAGE_TAG:-}"
   local PROD_PROJECT_ID="${PROD_PROJECT_ID:-}"
   local PROD_REGION="${PROD_REGION:-}"
@@ -73,44 +72,37 @@ run_promote() {
     esac
   done
 
-  local fallback_summary="${FALLBACK_SUMMARY_FILE}"
   local resolved_summary_file="${SUMMARY_FILE}"
-  local summary_target_file="${SUMMARY_FILE}"
-
-  if [ ! -f "${resolved_summary_file}" ] && [ -f "${fallback_summary}" ]; then
-    summary_target_file="${fallback_summary}"
-  fi
 
   require_command jq
 
-  if [ ! -f "${summary_target_file}" ]; then
-    summary_target_file=""
-  fi
-
   if [ -z "${IMAGE_TAG}" ]; then
-    if [ -n "${summary_target_file}" ]; then
-      IMAGE_TAG="$(read_summary_value "${summary_target_file}" '.release.image_tag')"
+    if [ ! -f "${resolved_summary_file}" ]; then
+      echo "Missing staging summary file: ${resolved_summary_file}"
+      echo "Pass --image-tag explicitly or provide --summary-file."
+      return 1
     fi
+    IMAGE_TAG="$(read_summary_value "${resolved_summary_file}" '.release.image_tag')"
   fi
   if [ -z "${IMAGE_TAG}" ]; then
     echo "Unable to resolve image tag. Pass --image-tag or a valid summary file."
     return 1
   fi
 
-  if [ -n "${summary_target_file}" ]; then
-    SERVICES_CSV="$(read_summary_value "${summary_target_file}" '.release.services')"
+  if [ -f "${resolved_summary_file}" ]; then
+    SERVICES_CSV="$(read_summary_value "${resolved_summary_file}" '.release.services')"
   else
     SERVICES_CSV=""
   fi
   local STAGING_BASE_REBUILT=""
   local STAGING_BASE_REASON=""
-  if [ -n "${summary_target_file}" ]; then
-    STAGING_BASE_REBUILT="$(read_summary_value "${summary_target_file}" '.base.rebuilt')"
-    STAGING_BASE_REASON="$(read_summary_value "${summary_target_file}" '.base.reason')"
+  if [ -f "${resolved_summary_file}" ]; then
+    STAGING_BASE_REBUILT="$(read_summary_value "${resolved_summary_file}" '.base.rebuilt')"
+    STAGING_BASE_REASON="$(read_summary_value "${resolved_summary_file}" '.base.reason')"
   fi
 
   if [ ! -f "${ROOT_DIR}/platform/infra/environments/prod/terraform.tfvars" ]; then
-    echo "Missing platform/infra/environments/prod/terraform.tfvars. Promotion requires production Terraform apply."
+    echo "Missing platform/infra/environments/prod/terraform.tfvars. Promotion requires production OpenTofu apply."
     return 1
   fi
   if [ ! -f "${ROOT_DIR}/platform/infra/environments/staging/terraform.tfvars" ]; then
@@ -124,11 +116,13 @@ run_promote() {
   if [ -z "${PROD_REGION}" ]; then
     PROD_REGION="$(read_tfvar_string "${ROOT_DIR}/platform/infra/environments/prod/terraform.tfvars" "region")"
   fi
-  if [ -z "${PROD_PROJECT_ID}" ]; then
-    PROD_PROJECT_ID="$(gcloud config get-value project 2>/dev/null || true)"
+  if [ -z "${PROD_PROJECT_ID}" ] || [ "${PROD_PROJECT_ID}" = "(unset)" ]; then
+    echo "Missing production project_id. Set --prod-project or set project_id in prod terraform.tfvars."
+    return 1
   fi
-  if [ -z "${PROD_REGION}" ]; then
-    PROD_REGION="$(gcloud config get-value run/region 2>/dev/null || true)"
+  if [ -z "${PROD_REGION}" ] || [ "${PROD_REGION}" = "(unset)" ]; then
+    echo "Missing production region. Set --prod-region or set region in prod terraform.tfvars."
+    return 1
   fi
 
   STAGING_PROJECT_ID="$(read_tfvar_string "${ROOT_DIR}/platform/infra/environments/staging/terraform.tfvars" "project_id")"
@@ -176,7 +170,6 @@ run_promote() {
     rm -f "${ROOT_DIR}/platform/infra/environments/staging/secret_versions.auto.tfvars.json"
     rm -f "${ROOT_DIR}/platform/infra/environments/staging/service_images.auto.tfvars.json"
     rm -f "${SUMMARY_FILE}"
-    rm -f "${FALLBACK_SUMMARY_FILE}"
   fi
 
   echo ""

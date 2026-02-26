@@ -125,10 +125,7 @@ run_staging_release() {
     local project_id
     project_id="$(read_tfvar_string "${tfvars_file}" "project_id")"
     if [ -z "${project_id}" ] || [ "${project_id}" = "(unset)" ]; then
-      project_id="$(gcloud config get-value project 2>/dev/null || true)"
-    fi
-    if [ -z "${project_id}" ] || [ "${project_id}" = "(unset)" ]; then
-      echo "Staging DNS guard: project_id not set (tfvars + gcloud config both empty); aborting release."
+      echo "Staging DNS guard: project_id missing in ${tfvars_file}; aborting release."
       return 1
     fi
 

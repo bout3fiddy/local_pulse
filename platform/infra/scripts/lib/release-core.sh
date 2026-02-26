@@ -141,8 +141,6 @@ run_release_core() {
   REGION="${REGION:-$(read_tfvar_string "$TFVARS_FILE" "region")}"
   SERVICE_PREFIX="${SERVICE_PREFIX:-$(read_tfvar_string "$TFVARS_FILE" "service_name_prefix")}"
   SERVICE_ACCOUNT_PREFIX="${SERVICE_ACCOUNT_PREFIX:-$(read_tfvar_string "$TFVARS_FILE" "service_account_prefix")}"
-  local SITE_URL
-  SITE_URL="$(read_tfvar_string "$TFVARS_FILE" "site_url")"
   local ENABLE_ADMIN_ANALYTICS
   ENABLE_ADMIN_ANALYTICS="$(read_tfvar_bool "$TFVARS_FILE" "enable_admin_analytics")"
   local ENRICHMENT_TOPIC_NAME
@@ -185,13 +183,6 @@ run_release_core() {
     fi
   fi
 
-  if [ -z "${PROJECT_ID}" ]; then
-    PROJECT_ID="$(gcloud config get-value project 2>/dev/null || true)"
-  fi
-  if [ -z "${REGION}" ]; then
-    REGION="$(gcloud config get-value run/region 2>/dev/null || true)"
-  fi
-
   if [ -z "${PROJECT_ID}" ] || [ "${PROJECT_ID}" = "(unset)" ]; then
     echo "Missing project_id. Set --project or platform/infra/environments/${ENVIRONMENT}/terraform.tfvars."
     exit 1
@@ -200,8 +191,6 @@ run_release_core() {
     echo "Missing region. Set --region or platform/infra/environments/${ENVIRONMENT}/terraform.tfvars."
     exit 1
   fi
-
-  SITE_URL="${SITE_URL:-}"
 
   export PROJECT_ID
   export REGION
@@ -266,11 +255,6 @@ run_release_core() {
   if want_service enrichment; then do_enrichment=1; fi
   if want_service frontend; then do_frontend=1; fi
   if want_service admin; then do_admin=1; fi
-
-  # Base is build-only; never deployed directly.
-  if want_service base; then
-    :
-  fi
 
   if [ "$SKIP_ADMIN" = "1" ]; then
     do_admin=0

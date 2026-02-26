@@ -1,64 +1,51 @@
 # Architecture
 
-## Design split
+## Responsibility split
 
-- Terraform (`platform/infra/`) defines and reconciles platform shape:
+- OpenTofu (`platform/infra/`) reconciles platform shape:
   - Cloud Run services
   - service accounts + IAM
   - Secret Manager accessor grants
   - Pub/Sub topic + push subscription
   - HTTPS load balancer + path routing
-  - admin Cloud Run domain mapping
-- Deploy scripts (`platform/infra/deploy/`) handle image build/push and runtime rollout actions.
-- Deploy scripts should not mutate Terraform-owned infra resources (LB/PubSub/IAM/domain mapping).
+  - domain mappings
+- Runtime deploy logic (`platform/infra/deploy/`) handles build/push/revision rollout.
 
-This split keeps stateful infrastructure declarative while leaving app revision rollout strategy in release automation.
+Deploy scripts must not mutate OpenTofu-owned topology.
 
 ## Layout
 
 ```text
 platform/infra/
   modules/              # Reusable primitives
-  stacks/local_pulse/   # App-level composition
+  stacks/local_pulse/   # App composition
   environments/
-    prod/               # prod root
-    staging/            # staging root
+    prod/
+    staging/
   deploy/
-    scripts/            # runtime deploy scripts
-    dockerfiles/        # image build definitions
-    guides/             # deploy runbooks
+    scripts/            # Internal runtime deploy scripts
+    dockerfiles/        # Image build definitions
+    cloudbuild.yaml
   scripts/
     tf.sh               # OpenTofu wrapper
+    release.sh          # Operator release entrypoint
     export_runtime_config.sh
-    release.sh
-    # release.sh (staging | promote | suspend-staging)
+    ensure_secret_aliases.sh
+    detect_changed_services.sh
   docs/
 ```
 
-## Environment model
+## Service topology
 
-- Each environment has its own:
-  - backend state path (`backend.hcl`)
-  - variables (`terraform.tfvars`)
-  - root module invocation
-- `service_name_prefix` and `service_account_prefix` are used to isolate staging names.
+- Public:
+  - `frontend` (includes ingestion + MCP endpoints)
+  - `admin-analytics` (optional)
+- Internal:
+  - `enrichment-worker`
 
-## Service topology (managed)
+## Routing
 
-- Public services:
-  - frontend
-    - includes frontend routes + ingestion API + MCP transport
-  - admin-analytics (optional, controlled by `enable_admin_analytics`)
-- Internal-only services:
-  - enrichment-worker
-- Messaging:
-  - topic `poster-enrichment` (+ env-specific names if overridden)
-  - push subscription to `enrichment-worker` `/pubsub-push`
-
-## Routing model
-
-- HTTPS LB maps:
-  - default traffic -> frontend
-  - `/ingestion/*` and `/mcp*` -> frontend (unified public runtime)
-- Admin domain mapping is separate (Cloud Run domain mapping).
-- MCP domain mapping is optional and separate (Cloud Run domain mapping to frontend).
+- HTTPS LB:
+  - default -> `frontend`
+  - `/ingestion/*` and `/mcp*` -> `frontend`
+- Admin and MCP domain mappings are optional per environment settings.

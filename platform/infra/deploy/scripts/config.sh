@@ -29,9 +29,6 @@ export DOCKER_DEPLOY_LABEL="${DOCKER_DEPLOY_LABEL:-localpulse.deploy=true}"
 export FRONTEND_SERVICE="${FRONTEND_SERVICE:-frontend}"
 export ADMIN_ANALYTICS_SERVICE="${ADMIN_ANALYTICS_SERVICE:-admin-analytics}"
 export ENRICHMENT_SERVICE="${ENRICHMENT_SERVICE:-enrichment-worker}"
-# Compatibility aliases: ingestion/mcp now run on frontend service.
-export INGESTION_SERVICE="${INGESTION_SERVICE:-${FRONTEND_SERVICE}}"
-export MCP_SERVICE="${MCP_SERVICE:-${FRONTEND_SERVICE}}"
 
 # =============================================================================
 # Docker Image Repositories
@@ -44,8 +41,6 @@ export MCP_SERVICE="${MCP_SERVICE:-${FRONTEND_SERVICE}}"
 export FRONTEND_IMAGE_REPO="${FRONTEND_IMAGE_REPO:-frontend}"
 export ADMIN_ANALYTICS_IMAGE_REPO="${ADMIN_ANALYTICS_IMAGE_REPO:-admin-analytics}"
 export ENRICHMENT_IMAGE_REPO="${ENRICHMENT_IMAGE_REPO:-enrichment-worker}"
-export INGESTION_IMAGE_REPO="${INGESTION_IMAGE_REPO:-${FRONTEND_IMAGE_REPO}}"
-export MCP_IMAGE_REPO="${MCP_IMAGE_REPO:-${FRONTEND_IMAGE_REPO}}"
 
 # =============================================================================
 # Storage
@@ -64,22 +59,7 @@ export PUBSUB_AUDIENCE="${PUBSUB_AUDIENCE:-}"
 export FRONTEND_SA="${FRONTEND_SA:-frontend-sa@${PROJECT_ID}.iam.gserviceaccount.com}"
 export ADMIN_ANALYTICS_SA="${ADMIN_ANALYTICS_SA:-admin-analytics-sa@${PROJECT_ID}.iam.gserviceaccount.com}"
 export ENRICHMENT_SA="${ENRICHMENT_SA:-enrichment-sa@${PROJECT_ID}.iam.gserviceaccount.com}"
-export INGESTION_SA="${INGESTION_SA:-${FRONTEND_SA}}"
-export MCP_SA="${MCP_SA:-${FRONTEND_SA}}"
 export STRICT_SERVICE_ACCOUNTS="1"
-
-# Legacy default compute SA derivation (kept for backward compatibility variables).
-if [ -z "${DEFAULT_COMPUTE_SA:-}" ]; then
-    _project_number=""
-    if command -v gcloud >/dev/null 2>&1; then
-        _project_number="$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)' 2>/dev/null || true)"
-    fi
-    if [ -n "${_project_number}" ]; then
-        export DEFAULT_COMPUTE_SA="${_project_number}-compute@developer.gserviceaccount.com"
-    else
-        export DEFAULT_COMPUTE_SA="940133235587-compute@developer.gserviceaccount.com"
-    fi
-fi
 
 # Site Configuration
 # =============================================================================

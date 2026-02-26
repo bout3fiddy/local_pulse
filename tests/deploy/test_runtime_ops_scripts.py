@@ -3,20 +3,28 @@
 from pathlib import Path
 
 
-def test_setup_service_accounts_grants_frontend_runtime_permissions() -> None:
-    script = Path("platform/infra/deploy/scripts/setup-service-accounts.sh").read_text()
+def test_legacy_imperative_scripts_fail_fast() -> None:
+    scripts = [
+        "platform/infra/deploy/scripts/create-lb.sh",
+        "platform/infra/deploy/scripts/setup-pubsub.sh",
+        "platform/infra/deploy/scripts/setup-service-accounts.sh",
+        "platform/infra/deploy/scripts/admin_domain.sh",
+    ]
 
-    assert 'grant_role "$FRONTEND_EMAIL" "roles/storage.objectCreator"' in script
-    assert 'grant_role "$FRONTEND_EMAIL" "roles/pubsub.publisher"' in script
-    assert '--member="serviceAccount:${FRONTEND_EMAIL}"' in script
+    for script_path in scripts:
+        script = Path(script_path).read_text()
+        assert "Deprecated: imperative" in script
+        assert "./platform/infra/scripts/tf.sh <prod|staging> apply" in script
 
 
-def test_stream_script_deduplicates_aliased_service_logs() -> None:
+def test_stream_script_tracks_canonical_services_only() -> None:
     script = Path("platform/infra/deploy/scripts/stream.sh").read_text()
 
-    assert "declare -A streamed_services=()" in script
-    assert 'if [ -n "${streamed_services[$service]:-}" ]; then' in script
-    assert 'streamed_services["$service"]=1' in script
+    assert "${FRONTEND_SERVICE}|FRONT|" in script
+    assert "${ENRICHMENT_SERVICE}|ENRICH|" in script
+    assert "${ADMIN_ANALYTICS_SERVICE}|ADMIN|" in script
+    assert "INGESTION_SERVICE" not in script
+    assert "MCP_SERVICE" not in script
 
 
 def test_tf_wrapper_fmt_targets_platform_infra_root() -> None:
