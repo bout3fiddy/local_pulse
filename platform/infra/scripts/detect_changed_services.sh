@@ -92,6 +92,7 @@ while IFS= read -r f; do
     src/local_pulse/shared/*|src/local_pulse/shared/**|src/local_pulse/pipeline/*|src/local_pulse/pipeline/**|src/local_pulse/integrations/*|src/local_pulse/integrations/**)
       do_frontend=1
       do_enrichment=1
+      do_admin=1
       ;;
   esac
 
