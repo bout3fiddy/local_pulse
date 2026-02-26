@@ -417,8 +417,10 @@ run_release_core() {
         matching_tag="$(
           gcloud artifacts docker tags list "${base_repo_ref}" \
             --project "${PROJECT_ID}" \
-            --filter "tag=${base_hash_tag}" \
-            --format 'value(tag)' 2>/dev/null | head -n 1 || true
+            --format 'value(tag)' 2>/dev/null \
+            | sed -E 's#.*/##' \
+            | grep -Fx "${base_hash_tag}" \
+            | head -n 1 || true
         )"
         if [ "${matching_tag}" = "${base_hash_tag}" ]; then
           include_base=0
