@@ -74,6 +74,8 @@ def test_cloudbuild_submit_uses_dedicated_lean_ignore_file() -> None:
     ignore_file = Path("platform/infra/deploy/cloudbuild.gcloudignore").read_text()
 
     assert '--ignore-file "${IGNORE_FILE}"' in build_script
+    assert "Cloud Build source: git archive (HEAD)" in build_script
+    assert "ALLOW_DIRTY_RELEASE_SOURCE" in build_script
     assert "services/public-runtime/node_modules/" in ignore_file
     assert "platform/infra/environments/staging/.terraform/" in ignore_file
     assert "platform/infra/environments/prod/.terraform/" in ignore_file

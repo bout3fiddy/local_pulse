@@ -114,9 +114,33 @@ echo "Cloud Build: building services [${SERVICES}] with tag [${IMAGE_TAG}] (proj
 # Here we choose ':' as the delimiter so commas can appear inside values.
 SUBS="^:^_PROJECT_ID=${PROJECT_ID}:_REGION=${REGION}:_IMAGE_TAG=${IMAGE_TAG}:_SERVICES=${SERVICES}:_BASE_INPUT_HASH=${BASE_INPUT_HASH}"
 
-gcloud builds submit "${ROOT_DIR}" \
-  --project "${PROJECT_ID}" \
-  --config "${CONFIG}" \
-  --ignore-file "${IGNORE_FILE}" \
-  --substitutions="${SUBS}" \
+SOURCE_PATH="${ROOT_DIR}"
+SOURCE_ARCHIVE=""
+
+if git -C "${ROOT_DIR}" rev-parse -q --verify HEAD >/dev/null 2>&1; then
+  if [ "${ALLOW_DIRTY_RELEASE_SOURCE:-0}" != "1" ]; then
+    if ! git -C "${ROOT_DIR}" diff --quiet || ! git -C "${ROOT_DIR}" diff --cached --quiet; then
+      echo "Refusing Cloud Build source from dirty working tree." >&2
+      echo "Commit/stash changes first, or set ALLOW_DIRTY_RELEASE_SOURCE=1 to bypass." >&2
+      exit 1
+    fi
+  fi
+  SOURCE_ARCHIVE="$(mktemp -t localpulse-cloudbuild-source.XXXXXX.tar.gz)"
+  trap 'rm -f "${SOURCE_ARCHIVE}"' EXIT
+  git -C "${ROOT_DIR}" archive --format=tar.gz --output "${SOURCE_ARCHIVE}" HEAD
+  SOURCE_PATH="${SOURCE_ARCHIVE}"
+  echo "Cloud Build source: git archive (HEAD)"
+fi
+
+submit_args=(
+  --project "${PROJECT_ID}"
+  --config "${CONFIG}"
+  --substitutions="${SUBS}"
   --service-account "${SERVICE_ACCOUNT_RESOURCE}"
+)
+
+if [ -d "${SOURCE_PATH}" ]; then
+  submit_args+=(--ignore-file "${IGNORE_FILE}")
+fi
+
+gcloud builds submit "${SOURCE_PATH}" "${submit_args[@]}"
