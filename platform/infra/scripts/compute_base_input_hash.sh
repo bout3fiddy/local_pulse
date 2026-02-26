@@ -5,7 +5,6 @@ ROOT_DIR="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"
 
 BASE_INPUT_FILES=(
   "platform/infra/deploy/dockerfiles/Dockerfile.base"
-  "platform/infra/deploy/scripts/base.sh"
 )
 
 tmp_file="$(mktemp)"

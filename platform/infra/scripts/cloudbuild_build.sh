@@ -86,8 +86,13 @@ fi
 
 ROOT_DIR="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"
 CONFIG="${ROOT_DIR}/platform/infra/deploy/cloudbuild.yaml"
+IGNORE_FILE="${ROOT_DIR}/platform/infra/deploy/cloudbuild.gcloudignore"
 if [ ! -f "${CONFIG}" ]; then
   echo "Missing cloudbuild config: ${CONFIG}" >&2
+  exit 1
+fi
+if [ ! -f "${IGNORE_FILE}" ]; then
+  echo "Missing Cloud Build ignore file: ${IGNORE_FILE}" >&2
   exit 1
 fi
 
@@ -112,5 +117,6 @@ SUBS="^:^_PROJECT_ID=${PROJECT_ID}:_REGION=${REGION}:_IMAGE_TAG=${IMAGE_TAG}:_SE
 gcloud builds submit "${ROOT_DIR}" \
   --project "${PROJECT_ID}" \
   --config "${CONFIG}" \
+  --ignore-file "${IGNORE_FILE}" \
   --substitutions="${SUBS}" \
   --service-account "${SERVICE_ACCOUNT_RESOURCE}"

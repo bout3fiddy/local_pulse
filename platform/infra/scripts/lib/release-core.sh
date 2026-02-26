@@ -29,6 +29,8 @@ run_release_core() {
   local SKIP_DEPLOY=0
   local SKIP_PREFLIGHT=0
   local SKIP_ADMIN=0
+  local FORCE_DEPLOY=0
+  local NOOP_DEPLOY_CHECK="${NOOP_DEPLOY_CHECK:-1}"
   local CLOUD_RUN_NO_TRAFFIC=0
   local PROMOTE_LATEST=0
   local BUILD_CLOUDBUILD=0
@@ -100,6 +102,10 @@ run_release_core() {
         SKIP_ADMIN=1
         shift
         ;;
+      --force-deploy)
+        FORCE_DEPLOY=1
+        shift
+        ;;
       --no-traffic)
         CLOUD_RUN_NO_TRAFFIC=1
         shift
@@ -125,6 +131,7 @@ run_release_core() {
         echo "  --skip-deploy             Skip deploy scripts"
         echo "  --skip-preflight          Skip release preflight checks"
         echo "  --skip-admin              Skip admin analytics deploy (auto-skipped when enable_admin_analytics=false in tfvars)"
+        echo "  --force-deploy            Force deploy even when current service image/runtime already match"
         echo "  --no-traffic              Deploy with Cloud Run --no-traffic"
         echo "  --promote-latest          Shift all deployed services to latest revision after deploy"
         return 0
@@ -260,6 +267,53 @@ run_release_core() {
     do_admin=0
   fi
 
+  if [ "${FORCE_DEPLOY}" = "1" ]; then
+    NOOP_DEPLOY_CHECK=0
+  fi
+
+  local IMAGE_REGISTRY="${REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REPOSITORY_ID}"
+  local FRONTEND_IMAGE_NAME="${IMAGE_REGISTRY}/${FRONTEND_IMAGE_REPO}:${IMAGE_TAG}"
+  local ENRICHMENT_IMAGE_NAME="${IMAGE_REGISTRY}/${ENRICHMENT_IMAGE_REPO}:${IMAGE_TAG}"
+  local ADMIN_ANALYTICS_IMAGE_NAME="${IMAGE_REGISTRY}/${ADMIN_ANALYTICS_IMAGE_REPO}:${IMAGE_TAG}"
+
+  local FRONTEND_DRIFT_SPEC="1:${FRONTEND_SERVICE}:1:512Mi:${FRONTEND_CONCURRENCY}:${FRONTEND_MIN_INSTANCES}:${FRONTEND_MAX_INSTANCES}:${FRONTEND_CPU_THROTTLING}:false:300"
+  local ENRICHMENT_DRIFT_SPEC="1:${ENRICHMENT_SERVICE}:2:4Gi:${ENRICHMENT_CONCURRENCY}:${ENRICHMENT_MIN_INSTANCES}:${ENRICHMENT_MAX_INSTANCES}:${ENRICHMENT_CPU_THROTTLING}:false:3600"
+  local ADMIN_DRIFT_SPEC="1:${ADMIN_ANALYTICS_SERVICE}:1:512Mi:${ADMIN_CONCURRENCY}:${ADMIN_MIN_INSTANCES}:${ADMIN_MAX_INSTANCES}:${ADMIN_CPU_THROTTLING}:false:300"
+
+  service_matches_release_state() {
+    local service_name="$1"
+    local expected_image="$2"
+    local expected_sa="$3"
+    local drift_spec="$4"
+
+    local actual_image
+    actual_image="$(
+      gcloud run services describe "${service_name}" \
+        --project "${PROJECT_ID}" \
+        --region "${REGION}" \
+        --format='value(spec.template.spec.containers[0].image)' 2>/dev/null || true
+    )"
+    if [ -z "${actual_image}" ] || [ "${actual_image}" != "${expected_image}" ]; then
+      return 1
+    fi
+
+    local actual_sa
+    actual_sa="$(
+      gcloud run services describe "${service_name}" \
+        --project "${PROJECT_ID}" \
+        --region "${REGION}" \
+        --format='value(spec.template.spec.serviceAccountName)' 2>/dev/null || true
+    )"
+    if [ -z "${actual_sa}" ] || [ "${actual_sa}" != "${expected_sa}" ]; then
+      return 1
+    fi
+
+    run_runtime_drift_check \
+      --project "${PROJECT_ID}" \
+      --region "${REGION}" \
+      --check "${drift_spec}" >/dev/null 2>&1
+  }
+
   echo "Release configuration:"
   echo "  environment: ${ENVIRONMENT}"
   echo "  project: ${PROJECT_ID}"
@@ -273,6 +327,7 @@ run_release_core() {
   echo "  build_cloudbuild: ${BUILD_CLOUDBUILD}"
   echo "  skip_build: ${SKIP_BUILD}"
   echo "  prune_artifact_registry: ${PRUNE_ARTIFACT_REGISTRY}"
+  echo "  noop_deploy_check: ${NOOP_DEPLOY_CHECK}"
   echo "  admin_enabled: ${ENABLE_ADMIN_ANALYTICS}"
   echo "  skip_admin: ${SKIP_ADMIN}"
   echo "  frontend_min_instances: ${FRONTEND_MIN_INSTANCES}"
@@ -356,8 +411,16 @@ run_release_core() {
       else
         base_hash_tag="python-3.14-${BASE_INPUT_HASH}"
         base_hash_ref="${REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REPOSITORY_ID}/base:${base_hash_tag}"
-        if gcloud artifacts docker images describe "${base_hash_ref}" \
-          --project "${PROJECT_ID}" >/dev/null 2>&1; then
+        local base_repo_ref
+        local matching_tag
+        base_repo_ref="${REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REPOSITORY_ID}/base"
+        matching_tag="$(
+          gcloud artifacts docker tags list "${base_repo_ref}" \
+            --project "${PROJECT_ID}" \
+            --filter "tag=${base_hash_tag}" \
+            --format 'value(tag)' 2>/dev/null | head -n 1 || true
+        )"
+        if [ "${matching_tag}" = "${base_hash_tag}" ]; then
           include_base=0
           BASE_REBUILT=0
           BASE_REBUILD_REASON="base-input-hash-hit:${BASE_INPUT_HASH}"
@@ -410,6 +473,21 @@ run_release_core() {
   fi
 
   if [ "$SKIP_DEPLOY" = "0" ]; then
+    if [ "${NOOP_DEPLOY_CHECK}" = "1" ]; then
+      if [ "${do_frontend}" = "1" ] && service_matches_release_state "${FRONTEND_SERVICE}" "${FRONTEND_IMAGE_NAME}" "${FRONTEND_SA}" "${FRONTEND_DRIFT_SPEC}"; then
+        do_frontend=0
+        echo "Skipping frontend deploy: image and runtime config already match."
+      fi
+      if [ "${do_enrichment}" = "1" ] && service_matches_release_state "${ENRICHMENT_SERVICE}" "${ENRICHMENT_IMAGE_NAME}" "${ENRICHMENT_SA}" "${ENRICHMENT_DRIFT_SPEC}"; then
+        do_enrichment=0
+        echo "Skipping enrichment deploy: image and runtime config already match."
+      fi
+      if [ "${do_admin}" = "1" ] && service_matches_release_state "${ADMIN_ANALYTICS_SERVICE}" "${ADMIN_ANALYTICS_IMAGE_NAME}" "${ADMIN_ANALYTICS_SA}" "${ADMIN_DRIFT_SPEC}"; then
+        do_admin=0
+        echo "Skipping admin deploy: image and runtime config already match."
+      fi
+    fi
+
     echo ""
     if [ "$SKIP_PREFLIGHT" = "0" ]; then
       local preflight_args=()
@@ -473,9 +551,9 @@ run_release_core() {
     if ! run_runtime_drift_check \
       --project "${PROJECT_ID}" \
       --region "${REGION}" \
-      --check "${do_frontend}:${FRONTEND_SERVICE}:1:512Mi:${FRONTEND_CONCURRENCY}:${FRONTEND_MIN_INSTANCES}:${FRONTEND_MAX_INSTANCES}:${FRONTEND_CPU_THROTTLING}:false:300" \
-      --check "${do_enrichment}:${ENRICHMENT_SERVICE}:2:4Gi:${ENRICHMENT_CONCURRENCY}:${ENRICHMENT_MIN_INSTANCES}:${ENRICHMENT_MAX_INSTANCES}:${ENRICHMENT_CPU_THROTTLING}:false:3600" \
-      --check "${do_admin}:${ADMIN_ANALYTICS_SERVICE}:1:512Mi:${ADMIN_CONCURRENCY}:${ADMIN_MIN_INSTANCES}:${ADMIN_MAX_INSTANCES}:${ADMIN_CPU_THROTTLING}:false:300"; then
+      --check "${do_frontend}${FRONTEND_DRIFT_SPEC:1}" \
+      --check "${do_enrichment}${ENRICHMENT_DRIFT_SPEC:1}" \
+      --check "${do_admin}${ADMIN_DRIFT_SPEC:1}"; then
       echo "Warning: Runtime drift check detected differences (non-fatal); investigate manually." >&2
     fi
   fi

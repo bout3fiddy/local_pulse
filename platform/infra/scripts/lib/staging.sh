@@ -23,6 +23,7 @@ run_staging_release() {
   local NO_TRAFFIC=0
   local PROMOTE_LATEST=0
   local SKIP_TOFU=0
+  local FORCE_TOFU=0
   local KEEP_PREVIEW_OVERRIDES=0
   local SKIP_DNS_CHECK=0
   local SKIP_ARTIFACT_PRUNE=0
@@ -57,6 +58,10 @@ run_staging_release() {
         SKIP_TOFU=1
         shift
         ;;
+      --force-tofu)
+        FORCE_TOFU=1
+        shift
+        ;;
       --skip-artifact-prune)
         SKIP_ARTIFACT_PRUNE=1
         shift
@@ -78,6 +83,7 @@ run_staging_release() {
         echo "  --no-traffic                  Deploy with --no-traffic"
         echo "  --promote-latest              Promote latest revision traffic after deploy"
         echo "  --skip-tofu                   Skip OpenTofu apply"
+        echo "  --force-tofu                  Always run OpenTofu apply even if Terraform graph is unchanged"
         echo "  --skip-artifact-prune         Skip post-release Artifact Registry version pruning"
         echo "  --keep-preview-overrides      Keep staging secret_versions auto tfvars file"
         echo "  --skip-dns-check              Skip staging DNS/LB IP mismatch guard (break-glass)"
@@ -183,16 +189,45 @@ run_staging_release() {
     rm -f "${ROOT_DIR}/platform/infra/environments/staging/secret_versions.auto.tfvars.json"
   fi
 
-  if [ -z "${SERVICES_CSV}" ]; then
-    if [ -z "${BASE_REF}" ] && [ -f "${SUMMARY_FILE}" ]; then
+  resolve_detection_base_ref() {
+    local ref="${BASE_REF}"
+    if [ -z "${ref}" ] && [ -f "${SUMMARY_FILE}" ]; then
       local prev_tag
       prev_tag="$(jq -r '.release.image_tag // empty' "${SUMMARY_FILE}" 2>/dev/null || true)"
       if [ -n "${prev_tag}" ] && git -C "${ROOT_DIR}" rev-parse -q --verify "${prev_tag}^{commit}" >/dev/null 2>&1; then
-        BASE_REF="${prev_tag}"
+        ref="${prev_tag}"
       fi
     fi
-    if [ -n "${BASE_REF}" ]; then
-      SERVICES_CSV="$("${ROOT_DIR}/platform/infra/scripts/detect_changed_services.sh" --base-ref "${BASE_REF}")"
+    if [ -z "${ref}" ] && git -C "${ROOT_DIR}" show-ref --verify --quiet refs/remotes/origin/main; then
+      ref="origin/main"
+    fi
+    echo "${ref}"
+  }
+
+  infra_graph_changed_since_ref() {
+    local ref="$1"
+    local merge_base
+    local changed
+    merge_base="$(git -C "${ROOT_DIR}" merge-base "${ref}" HEAD 2>/dev/null || true)"
+    if [ -z "${merge_base}" ]; then
+      merge_base="${ref}"
+    fi
+    changed="$(git -C "${ROOT_DIR}" diff --name-only "${merge_base}...HEAD" -- \
+      platform/infra/environments/ \
+      platform/infra/modules/ \
+      platform/infra/stacks/ || true)"
+    if [ -n "${changed}" ]; then
+      return 0
+    fi
+    return 1
+  }
+
+  local DETECTION_BASE_REF
+  DETECTION_BASE_REF="$(resolve_detection_base_ref)"
+
+  if [ -z "${SERVICES_CSV}" ]; then
+    if [ -n "${DETECTION_BASE_REF}" ]; then
+      SERVICES_CSV="$("${ROOT_DIR}/platform/infra/scripts/detect_changed_services.sh" --base-ref "${DETECTION_BASE_REF}")"
     else
       SERVICES_CSV="$("${ROOT_DIR}/platform/infra/scripts/detect_changed_services.sh")"
     fi
@@ -200,6 +235,14 @@ run_staging_release() {
   if [ -z "${SERVICES_CSV}" ]; then
     echo "No detected changes affecting deployable services; defaulting to frontend."
     SERVICES_CSV="frontend"
+  fi
+
+  if [ "${SKIP_TOFU}" = "0" ] && [ "${FORCE_TOFU}" = "0" ] && [ -n "${DETECTION_BASE_REF}" ]; then
+    if ! infra_graph_changed_since_ref "${DETECTION_BASE_REF}"; then
+      SKIP_TOFU=1
+      echo "No Terraform graph changes detected since ${DETECTION_BASE_REF}; skipping OpenTofu apply."
+      echo "Use --force-tofu to override."
+    fi
   fi
 
   local release_args=(

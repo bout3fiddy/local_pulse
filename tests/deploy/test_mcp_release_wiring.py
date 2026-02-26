@@ -17,6 +17,9 @@ def test_release_core_uses_explicit_service_keys_only() -> None:
 
     assert "if want_service frontend; then do_frontend=1; fi" in release_core
     assert "do_frontend=1" in release_core
+    assert "NOOP_DEPLOY_CHECK" in release_core
+    assert "--force-deploy" in release_core
+    assert "Skipping frontend deploy: image and runtime config already match." in release_core
     assert "ingestion/mcp are consolidated into frontend runtime" not in release_core
     assert "if want_service frontend || want_service ingestion || want_service mcp" not in release_core
 
@@ -64,6 +67,16 @@ def test_frontend_image_includes_ingestion_and_mcp_packages() -> None:
 
     assert "COPY libs/web/design-system/ ../../libs/web/design-system/" in dockerfile
     assert "COPY src/local_pulse/ ./src/local_pulse/" in dockerfile
+
+
+def test_cloudbuild_submit_uses_dedicated_lean_ignore_file() -> None:
+    build_script = Path("platform/infra/scripts/cloudbuild_build.sh").read_text()
+    ignore_file = Path("platform/infra/deploy/cloudbuild.gcloudignore").read_text()
+
+    assert '--ignore-file "${IGNORE_FILE}"' in build_script
+    assert "services/public-runtime/node_modules/" in ignore_file
+    assert "platform/infra/environments/staging/.terraform/" in ignore_file
+    assert "platform/infra/environments/prod/.terraform/" in ignore_file
 
 
 def test_enrichment_and_admin_images_include_local_pulse_source_tree() -> None:

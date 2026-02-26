@@ -33,6 +33,21 @@ def test_tf_wrapper_fmt_targets_platform_infra_root() -> None:
     assert "-chdir=platform/infra fmt -recursive" in script
 
 
+def test_staging_release_auto_skips_tofu_when_terraform_graph_is_unchanged() -> None:
+    script = Path("platform/infra/scripts/lib/staging.sh").read_text()
+
+    assert "--force-tofu" in script
+    assert "infra_graph_changed_since_ref" in script
+    assert "No Terraform graph changes detected since" in script
+
+
+def test_base_input_hash_uses_base_dockerfile_only() -> None:
+    script = Path("platform/infra/scripts/compute_base_input_hash.sh").read_text()
+
+    assert "platform/infra/deploy/dockerfiles/Dockerfile.base" in script
+    assert "platform/infra/deploy/scripts/base.sh" not in script
+
+
 def test_backend_examples_keep_legacy_remote_state_prefixes() -> None:
     prod_backend = Path("platform/infra/environments/prod/backend.hcl.example").read_text()
     staging_backend = Path("platform/infra/environments/staging/backend.hcl.example").read_text()
