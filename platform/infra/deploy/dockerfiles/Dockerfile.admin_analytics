@@ -19,9 +19,6 @@ FROM ${BASE_IMAGE}
 COPY services/admin-platform/requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY apps/__init__.py ./apps/__init__.py
-COPY apps/admin_platform/__init__.py ./apps/admin_platform/__init__.py
-COPY local_pulse/__init__.py ./local_pulse/__init__.py
 COPY src/local_pulse/ ./src/local_pulse/
 COPY services/admin-platform/ ./services/admin-platform/
 COPY --from=admin-build /app/services/admin-platform/dist ./services/admin-platform/dist

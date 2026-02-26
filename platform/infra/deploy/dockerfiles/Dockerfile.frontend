@@ -44,9 +44,6 @@ RUN pip install --no-cache-dir \
     -r requirements.mcp.txt
 
 # Copy application code (unified public runtime).
-COPY apps/__init__.py ./apps/__init__.py
-COPY apps/frontend/__init__.py ./apps/frontend/__init__.py
-COPY local_pulse/__init__.py ./local_pulse/__init__.py
 COPY src/local_pulse/ ./src/local_pulse/
 
 COPY services/public-runtime/ ./services/public-runtime/
