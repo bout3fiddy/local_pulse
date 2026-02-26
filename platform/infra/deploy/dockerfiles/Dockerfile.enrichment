@@ -1,0 +1,31 @@
+# Enrichment Service - AI-powered poster enrichment pipeline
+# Inherits from shared base image for consistency and faster builds
+#
+# Build: docker buildx build -f platform/infra/deploy/dockerfiles/Dockerfile.enrichment .
+# Requires: Base image must be built first (./platform/infra/deploy/scripts/base.sh)
+
+ARG BASE_IMAGE=gcr.io/localpulse-469114/base:python-3.14
+FROM ${BASE_IMAGE}
+
+# Install enrichment-specific Python dependencies
+# (base already has fastapi, uvicorn, asyncpg, sentry-sdk, python-dateutil, etc.)
+COPY services/enrichment-worker/requirements.txt ./requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Copy application code (selective - only what enrichment needs)
+COPY services/enrichment-worker/ ./services/enrichment-worker/
+COPY src/local_pulse/ ./src/local_pulse/
+
+# Create storage directories
+USER root
+RUN mkdir -p /app/storage/posters/accepted \
+    && chown -R appuser:appuser /app
+USER appuser
+
+# Environment variables
+ENV PORT=8080
+ENV STORAGE_DIR=/app/storage/posters
+
+EXPOSE 8080
+
+CMD ["uvicorn", "local_pulse.enrichment_worker.api:app", "--host", "0.0.0.0", "--port", "8080"]

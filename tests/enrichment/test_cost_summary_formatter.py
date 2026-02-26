@@ -10,7 +10,7 @@ class TestCostSummaryFormatter:
 
     @pytest.fixture
     def formatter(self):
-        from apps.ingestion.core.combined_processor import CostSummaryFormatter
+        from local_pulse.ingestion.core.combined_processor import CostSummaryFormatter
         return CostSummaryFormatter()
 
     @pytest.fixture
@@ -91,7 +91,7 @@ class TestCostSummaryFormatter:
         assert totals["cost_potential"] == pytest.approx(0.08)
 
     def test_custom_free_tier_providers(self):
-        from apps.ingestion.core.combined_processor import CostSummaryFormatter
+        from local_pulse.ingestion.core.combined_processor import CostSummaryFormatter
 
         custom_formatter = CostSummaryFormatter(
             free_tier_providers=frozenset({"custom_provider"})

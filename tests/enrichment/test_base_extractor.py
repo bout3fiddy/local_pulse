@@ -18,13 +18,13 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from apps.integrations.extractors.base import (
+from local_pulse.integrations.extractors.base import (
     CostTrackingContext,
     DEFAULT_API_TIMEOUT_SECONDS,
     BaseAPIExtractor,
     TrackedOperationSpec,
 )
-from apps.pipeline.metrics.cost_calculator import (
+from local_pulse.pipeline.metrics.cost_calculator import (
     APIProvider,
     CostCalculationError,
     CostTracker,

@@ -1,13 +1,12 @@
 """Tests for shared provider query executor primitives."""
 
-from __future__ import annotations
 
 from unittest.mock import MagicMock
 
 import pytest
 from pydantic import BaseModel
 
-from apps.pipeline.enrichment.extractors.provider_query_executor import ProviderQueryExecutor
+from local_pulse.pipeline.enrichment.extractors.provider_query_executor import ProviderQueryExecutor
 
 
 class _DummyApiError(Exception):

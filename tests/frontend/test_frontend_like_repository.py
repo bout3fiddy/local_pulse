@@ -5,8 +5,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from apps.frontend.constants import MAX_USER_LIKES
-from apps.frontend.repositories.like_repository import LikeRepository
+from local_pulse.public_runtime.constants import MAX_USER_LIKES
+from local_pulse.public_runtime.repositories.like_repository import LikeRepository
 
 POSTER_ID = "poster-1"
 USER_ID = "user-1"

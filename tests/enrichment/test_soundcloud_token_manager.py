@@ -1,6 +1,5 @@
 """Tests for SoundCloudTokenManager shared OAuth token behavior."""
 
-from __future__ import annotations
 
 import asyncio
 from contextlib import asynccontextmanager
@@ -8,12 +7,12 @@ from contextlib import asynccontextmanager
 import httpx
 import pytest
 
-from apps.pipeline.enrichment.extractors.soundcloud_errors import (
+from local_pulse.pipeline.enrichment.extractors.soundcloud_errors import (
     SoundCloudConfigurationError,
     SoundCloudRequestError,
     SoundCloudResponseError,
 )
-from apps.pipeline.enrichment.extractors.soundcloud_token_manager import SoundCloudTokenManager
+from local_pulse.pipeline.enrichment.extractors.soundcloud_token_manager import SoundCloudTokenManager
 
 VALID_CLIENT_ID = "soundcloud-client-id"
 VALID_CLIENT_SECRET = "soundcloud-client-secret"
@@ -61,7 +60,7 @@ async def test_get_token_caches(monkeypatch: pytest.MonkeyPatch) -> None:
         yield dummy_client
 
     monkeypatch.setattr(
-        "apps.pipeline.enrichment.extractors.soundcloud_token_manager.async_http_client",
+        "local_pulse.pipeline.enrichment.extractors.soundcloud_token_manager.async_http_client",
         fake_http_client,
     )
 
@@ -91,7 +90,7 @@ async def test_get_token_concurrent_refresh_uses_single_request(
         yield dummy_client
 
     monkeypatch.setattr(
-        "apps.pipeline.enrichment.extractors.soundcloud_token_manager.async_http_client",
+        "local_pulse.pipeline.enrichment.extractors.soundcloud_token_manager.async_http_client",
         fake_http_client,
     )
 
@@ -115,7 +114,7 @@ async def test_get_token_invalid_schema_raises(monkeypatch: pytest.MonkeyPatch) 
         yield dummy_client
 
     monkeypatch.setattr(
-        "apps.pipeline.enrichment.extractors.soundcloud_token_manager.async_http_client",
+        "local_pulse.pipeline.enrichment.extractors.soundcloud_token_manager.async_http_client",
         fake_http_client,
     )
 
@@ -140,7 +139,7 @@ async def test_get_token_http_failure_raises_request_error(
         yield dummy_client
 
     monkeypatch.setattr(
-        "apps.pipeline.enrichment.extractors.soundcloud_token_manager.async_http_client",
+        "local_pulse.pipeline.enrichment.extractors.soundcloud_token_manager.async_http_client",
         fake_http_client,
     )
 

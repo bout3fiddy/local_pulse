@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from apps.pipeline.enrichment.services.venue_provider_policy import (
+from local_pulse.pipeline.enrichment.services.venue_provider_policy import (
     VenueProviderIdentityPolicy,
 )
 

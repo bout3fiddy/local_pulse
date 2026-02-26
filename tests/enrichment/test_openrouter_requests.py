@@ -1,6 +1,5 @@
 """Tests for OpenRouter request error handling paths."""
 
-from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Any
@@ -11,9 +10,9 @@ import httpx
 import pytest
 import requests
 
-from apps.integrations.openrouter.client import OpenRouterAPIError, OpenRouterClient, ParsedResponse
-from apps.pipeline.metrics.cost_calculator import CostCalculationError
-from apps.shared.constants import HTTP_OK
+from local_pulse.integrations.openrouter.client import OpenRouterAPIError, OpenRouterClient, ParsedResponse
+from local_pulse.pipeline.metrics.cost_calculator import CostCalculationError
+from local_pulse.shared.constants import HTTP_OK
 
 API_KEY = "openrouter-key"
 MODEL_NAME = "openrouter-model"
@@ -187,7 +186,7 @@ async def test_make_request_async_retries_on_status() -> None:
     client._sleep_with_backoff_async = AsyncMock()
 
     async_client = DummyAsyncClient([bad_response, good_response])
-    with patch("apps.integrations.openrouter.client.httpx.AsyncClient", return_value=async_client):
+    with patch("local_pulse.integrations.openrouter.client.httpx.AsyncClient", return_value=async_client):
         result = await client._make_request_async(QUERY, max_tokens=None, temperature=TEMPERATURE)
 
     assert result == SIMILAR_RESPONSE
@@ -202,7 +201,7 @@ async def test_make_request_async_retries_on_invalid_json() -> None:
     client._sleep_with_backoff_async = AsyncMock()
 
     async_client = DummyAsyncClient([bad_response, good_response])
-    with patch("apps.integrations.openrouter.client.httpx.AsyncClient", return_value=async_client):
+    with patch("local_pulse.integrations.openrouter.client.httpx.AsyncClient", return_value=async_client):
         result = await client._make_request_async(QUERY, max_tokens=None, temperature=TEMPERATURE)
 
     assert result == SIMILAR_RESPONSE
@@ -216,7 +215,7 @@ async def test_make_request_async_retries_on_timeout() -> None:
     client._sleep_with_backoff_async = AsyncMock()
 
     async_client = DummyAsyncClient([httpx.TimeoutException("timeout"), good_response])
-    with patch("apps.integrations.openrouter.client.httpx.AsyncClient", return_value=async_client):
+    with patch("local_pulse.integrations.openrouter.client.httpx.AsyncClient", return_value=async_client):
         result = await client._make_request_async(QUERY, max_tokens=None, temperature=TEMPERATURE)
 
     assert result == SIMILAR_RESPONSE
@@ -228,7 +227,7 @@ async def test_make_request_async_raises_on_request_error() -> None:
     client = OpenRouterClient(api_key=API_KEY, model=MODEL_NAME, max_retries=0)
     async_client = DummyAsyncClient([httpx.RequestError("boom")])
 
-    with patch("apps.integrations.openrouter.client.httpx.AsyncClient", return_value=async_client):
+    with patch("local_pulse.integrations.openrouter.client.httpx.AsyncClient", return_value=async_client):
         with pytest.raises(OpenRouterAPIError, match="request failed"):
             await client._make_request_async(QUERY, max_tokens=None, temperature=TEMPERATURE)
 

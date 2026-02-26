@@ -63,29 +63,7 @@ clear_port() {
 }
 
 terminate_legacy_processes() {
-    local killed_any="false"
-
-    if pgrep -f "apps.agent.main:app" >/dev/null 2>&1; then
-        echo -e "${YELLOW}⚠️  Stopping legacy apps.agent process from an older start.sh session${NC}"
-        pkill -f "apps.agent.main:app" 2>/dev/null || true
-        killed_any="true"
-    fi
-
-    if pgrep -f "apps.model_service.main:app" >/dev/null 2>&1; then
-        echo -e "${YELLOW}⚠️  Stopping legacy apps.model_service process from an older start.sh session${NC}"
-        pkill -f "apps.model_service.main:app" 2>/dev/null || true
-        killed_any="true"
-    fi
-
-    if pgrep -f "apps/agent/extension" >/dev/null 2>&1; then
-        echo -e "${YELLOW}⚠️  Stopping legacy apps/agent extension watch process${NC}"
-        pkill -f "apps/agent/extension" 2>/dev/null || true
-        killed_any="true"
-    fi
-
-    if [ "$killed_any" = "true" ]; then
-        sleep 1
-    fi
+    :
 }
 
 port_listening() {
@@ -295,13 +273,13 @@ export ALLOW_LOCAL_URLS="true"  # Allow localhost URLs for local Supabase storag
 cleanup() {
     echo ""
     echo -e "${YELLOW}🛑 Stopping services...${NC}"
-    for pid in "$SPA_PID" "$ADMIN_SPA_PID" "$API_PID" "$MCP_PID" "$ADMIN_API_PID" "$INGESTION_PID" "$SUPA_MONITOR_PID"; do
+    for pid in "$SPA_PID" "$API_PID" "$MCP_PID" "$INGESTION_PID" "$SUPA_MONITOR_PID"; do
         if [ -n "${pid:-}" ]; then
             kill "$pid" 2>/dev/null || true
         fi
     done
     pkill -f "docker logs -f supabase_" 2>/dev/null || true
-    for pid in "$SPA_PID" "$ADMIN_SPA_PID" "$API_PID" "$MCP_PID" "$ADMIN_API_PID" "$INGESTION_PID"; do
+    for pid in "$SPA_PID" "$API_PID" "$MCP_PID" "$INGESTION_PID"; do
         if [ -n "${pid:-}" ]; then
             wait "$pid" 2>/dev/null || true
         fi
@@ -313,9 +291,7 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 clear_port 3000
-clear_port 3100
 clear_port 8000
-clear_port 8002
 clear_port 8001
 clear_port 8004
 clear_port 8003
@@ -325,7 +301,7 @@ terminate_legacy_processes
 
 echo ""
 echo -e "${GREEN}📥 Starting ingestion API...${NC}"
-uv run python -m uvicorn apps.ingestion.main:app --reload --host 0.0.0.0 --port 8001 2>&1 | prefix_logs "INGEST" "$GREEN" &
+uv run python -m uvicorn local_pulse.ingestion.main:app --reload --host 0.0.0.0 --port 8001 2>&1 | prefix_logs "INGEST" "$GREEN" &
 INGESTION_PID=$!
 sleep 2
 
@@ -335,7 +311,7 @@ if ! kill -0 $INGESTION_PID 2>/dev/null; then
 fi
 
 echo -e "${YELLOW}🔌 Starting API backend...${NC}"
-uv run python -m uvicorn apps.frontend.main:app --reload --host 0.0.0.0 --port 8000 2>&1 | prefix_logs "API" "$YELLOW" &
+uv run python -m uvicorn local_pulse.public_runtime.main:app --reload --host 0.0.0.0 --port 8000 2>&1 | prefix_logs "API" "$YELLOW" &
 API_PID=$!
 sleep 2
 
@@ -346,7 +322,7 @@ if ! kill -0 $API_PID 2>/dev/null; then
 fi
 
 echo -e "${YELLOW}🧰 Starting MCP service...${NC}"
-uv run python -m uvicorn apps.mcp.main:app --reload --host 0.0.0.0 --port 8004 2>&1 | prefix_logs "MCP" "$YELLOW" &
+uv run python -m uvicorn local_pulse.mcp.main:app --reload --host 0.0.0.0 --port 8004 2>&1 | prefix_logs "MCP" "$YELLOW" &
 MCP_PID=$!
 sleep 2
 
@@ -356,20 +332,9 @@ if ! kill -0 $MCP_PID 2>/dev/null; then
     exit 1
 fi
 
-echo -e "${CYAN}📊 Starting admin analytics API...${NC}"
-uv run python -m uvicorn apps.admin_platform.main:app --reload --host 0.0.0.0 --port 8002 2>&1 | prefix_logs "ADMIN-API" "$CYAN" &
-ADMIN_API_PID=$!
-sleep 2
-
-if ! kill -0 $ADMIN_API_PID 2>/dev/null; then
-    echo -e "${RED}❌ Admin analytics API failed to start${NC}"
-    kill $INGESTION_PID $API_PID $MCP_PID 2>/dev/null || true
-    exit 1
-fi
-
 echo -e "${MAGENTA}🎨 Starting frontend dev server...${NC}"
-ensure_bun_install "apps/frontend" "frontend"
-cd apps/frontend && bun run dev 2>&1 | prefix_logs "FRONT" "$MAGENTA" &
+ensure_bun_install "services/public-runtime" "frontend"
+cd services/public-runtime && bun run dev 2>&1 | prefix_logs "FRONT" "$MAGENTA" &
 SPA_PID=$!
 cd - > /dev/null
 sleep 2
@@ -380,29 +345,13 @@ if ! kill -0 $SPA_PID 2>/dev/null; then
     exit 1
 fi
 
-echo -e "${MAGENTA}📈 Starting admin analytics dev server...${NC}"
-ensure_bun_install "apps/admin_platform" "admin analytics"
-cd apps/admin_platform && bun run dev 2>&1 | prefix_logs "ADMIN" "$MAGENTA" &
-ADMIN_SPA_PID=$!
-cd - > /dev/null
-sleep 2
-
-if ! kill -0 $ADMIN_SPA_PID 2>/dev/null; then
-    echo -e "${RED}❌ Admin analytics dev server failed to start${NC}"
-    kill $INGESTION_PID $API_PID $MCP_PID $ADMIN_API_PID $SPA_PID 2>/dev/null || true
-    exit 1
-fi
-
 echo ""
 echo "════════════════════════════════════════════════════════"
 echo -e "  ${GREEN}All Services Ready${NC}"
 echo "════════════════════════════════════════════════════════"
 echo -e "  🎨 Frontend:  ${MAGENTA}http://localhost:3000${NC}"
-echo -e "  📈 Admin UI:  ${MAGENTA}http://localhost:3100${NC}"
 echo -e "  🔌 API:       ${YELLOW}http://localhost:8000${NC}"
 echo -e "  🧰 MCP:       ${YELLOW}http://localhost:8004/mcp${NC}"
-echo -e "  📊 Admin API: ${CYAN}http://localhost:8002${NC}"
-echo -e "  📡 Analytics: ${CYAN}sync via admin dashboard${NC}"
 echo -e "  📥 Ingestion: ${GREEN}http://localhost:8001${NC}"
 echo ""
 echo "  Press Ctrl+C to stop all services"

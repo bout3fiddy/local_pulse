@@ -1,6 +1,5 @@
 """Tests for frontend database accessors."""
 
-from __future__ import annotations
 
 import os
 from datetime import datetime
@@ -13,10 +12,10 @@ os.environ.setdefault("SUPABASE_DATABASE_URL", TEST_SUPABASE_DATABASE_URL)
 
 import pytest
 
-import apps.frontend.database as database_module
-from apps.frontend.database import Database
-from apps.frontend.repositories.profile_repository import _UNSET
-from apps.shared.constants import DRAFT_STATUS_READY
+import local_pulse.public_runtime.database as database_module
+from local_pulse.public_runtime.database import Database
+from local_pulse.public_runtime.repositories.profile_repository import _UNSET
+from local_pulse.shared.constants import DRAFT_STATUS_READY
 
 MOCK_FILE_PATH = "file.jpg"
 SEARCH_QUERY = "techno"
@@ -296,7 +295,7 @@ async def test_connect_skips_when_visual_mode() -> None:
     database = Database()
     database._visual_test_mode = True
 
-    with patch("apps.frontend.database.asyncpg.create_pool", new=AsyncMock()) as mock_pool:
+    with patch("local_pulse.public_runtime.database.asyncpg.create_pool", new=AsyncMock()) as mock_pool:
         await database.connect()
 
     mock_pool.assert_not_awaited()
@@ -309,7 +308,7 @@ async def test_connect_requires_database_url() -> None:
 
     missing_settings = SimpleNamespace(database_url=None)
 
-    with patch("apps.frontend.database.settings", missing_settings):
+    with patch("local_pulse.public_runtime.database.settings", missing_settings):
         with pytest.raises(ValueError, match="SUPABASE_DATABASE_URL"):
             await database.connect()
 
@@ -382,7 +381,7 @@ async def test_connect_logs_and_raises_on_failure(
 
 def test_get_poster_url_returns_empty_on_error(db: Database) -> None:
     with patch(
-        "apps.frontend.database.build_poster_url",
+        "local_pulse.public_runtime.database.build_poster_url",
         side_effect=RuntimeError("bad"),
     ):
         result = db.get_poster_url(MOCK_FILE_PATH)

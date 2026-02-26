@@ -9,8 +9,8 @@ import pytest
 TEST_SUPABASE_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
 os.environ.setdefault("SUPABASE_DATABASE_URL", TEST_SUPABASE_DATABASE_URL)
 
-from apps.frontend.services.indexnow_service import _submit_with_retries
-from apps.frontend.services.indexnow_service import (
+from local_pulse.public_runtime.services.indexnow_service import _submit_with_retries
+from local_pulse.public_runtime.services.indexnow_service import (
     INDEXNOW_DEFAULT_ENDPOINT,
     _resolve_indexnow_config,
     _retry_delay_seconds,
@@ -30,16 +30,16 @@ async def test_submit_with_retries_reuses_single_http_client() -> None:
     async_client_ctor = MagicMock(return_value=client_context)
 
     with (
-        patch("apps.frontend.services.indexnow_service.get_indexnow_key", return_value="test-key"),
-        patch("apps.frontend.services.indexnow_service._get_site_host", return_value="example.com"),
+        patch("local_pulse.public_runtime.services.indexnow_service.get_indexnow_key", return_value="test-key"),
+        patch("local_pulse.public_runtime.services.indexnow_service._get_site_host", return_value="example.com"),
         patch(
-            "apps.frontend.services.indexnow_service.get_indexnow_key_location_url",
+            "local_pulse.public_runtime.services.indexnow_service.get_indexnow_key_location_url",
             return_value="https://example.com/indexnow-key.txt",
         ),
-        patch("apps.frontend.services.indexnow_service._read_float_env", return_value=1.0),
-        patch("apps.frontend.services.indexnow_service._read_int_env", return_value=2),
-        patch("apps.frontend.services.indexnow_service.httpx.AsyncClient", async_client_ctor),
-        patch("apps.frontend.services.indexnow_service.asyncio.sleep", new=AsyncMock()) as sleep_mock,
+        patch("local_pulse.public_runtime.services.indexnow_service._read_float_env", return_value=1.0),
+        patch("local_pulse.public_runtime.services.indexnow_service._read_int_env", return_value=2),
+        patch("local_pulse.public_runtime.services.indexnow_service.httpx.AsyncClient", async_client_ctor),
+        patch("local_pulse.public_runtime.services.indexnow_service.asyncio.sleep", new=AsyncMock()) as sleep_mock,
     ):
         await _submit_with_retries(["https://example.com/events/e/test/"])
 
@@ -51,14 +51,14 @@ async def test_submit_with_retries_reuses_single_http_client() -> None:
 def test_resolve_indexnow_config_defaults_blank_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("INDEXNOW_ENDPOINT", "   ")
     with (
-        patch("apps.frontend.services.indexnow_service.get_indexnow_key", return_value="test-key"),
-        patch("apps.frontend.services.indexnow_service._get_site_host", return_value="example.com"),
+        patch("local_pulse.public_runtime.services.indexnow_service.get_indexnow_key", return_value="test-key"),
+        patch("local_pulse.public_runtime.services.indexnow_service._get_site_host", return_value="example.com"),
         patch(
-            "apps.frontend.services.indexnow_service.get_indexnow_key_location_url",
+            "local_pulse.public_runtime.services.indexnow_service.get_indexnow_key_location_url",
             return_value="https://example.com/indexnow-key.txt",
         ),
-        patch("apps.frontend.services.indexnow_service._read_float_env", return_value=1.0),
-        patch("apps.frontend.services.indexnow_service._read_int_env", return_value=2),
+        patch("local_pulse.public_runtime.services.indexnow_service._read_float_env", return_value=1.0),
+        patch("local_pulse.public_runtime.services.indexnow_service._read_int_env", return_value=2),
     ):
         config = _resolve_indexnow_config()
 

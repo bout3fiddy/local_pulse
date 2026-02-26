@@ -21,10 +21,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from apps.pipeline.enrichment.config import WorkerConfig
-from apps.pipeline.enrichment.core.base_processor import BaseEnrichmentProcessor, EnrichmentResult
-from apps.pipeline.enrichment.deep_enrichment import DeepEnrichmentProcessor
-from apps.pipeline.enrichment.pre_enrichment import PreEnrichmentProcessor
+from local_pulse.pipeline.enrichment.config import WorkerConfig
+from local_pulse.pipeline.enrichment.core.base_processor import BaseEnrichmentProcessor, EnrichmentResult
+from local_pulse.pipeline.enrichment.deep_enrichment import DeepEnrichmentProcessor
+from local_pulse.pipeline.enrichment.pre_enrichment import PreEnrichmentProcessor
 
 
 @pytest.fixture
@@ -124,7 +124,7 @@ class TestPreEnrichmentProcessorIntegration:
         processor = PreEnrichmentProcessor(mock_db_pool, mock_config)
 
         # Mock _execute to track if it's called
-        from apps.pipeline.enrichment.pre_enrichment import PreEnrichmentResult
+        from local_pulse.pipeline.enrichment.pre_enrichment import PreEnrichmentResult
 
         mock_result = PreEnrichmentResult(
             success=True,
@@ -152,7 +152,7 @@ class TestPreEnrichmentProcessorIntegration:
         """Verify process() sets processing_time on result."""
         processor = PreEnrichmentProcessor(mock_db_pool, mock_config)
 
-        from apps.pipeline.enrichment.pre_enrichment import PreEnrichmentResult
+        from local_pulse.pipeline.enrichment.pre_enrichment import PreEnrichmentResult
 
         mock_result = PreEnrichmentResult(
             success=True,
@@ -228,7 +228,7 @@ class TestDeepEnrichmentProcessorIntegration:
         """Verify process() delegates to _execute() via template method."""
         processor = DeepEnrichmentProcessor(mock_db_pool, mock_config)
 
-        from apps.pipeline.enrichment.deep_enrichment import DeepEnrichmentResult
+        from local_pulse.pipeline.enrichment.deep_enrichment import DeepEnrichmentResult
 
         mock_result = DeepEnrichmentResult(
             success=True,
@@ -252,7 +252,7 @@ class TestDeepEnrichmentProcessorIntegration:
         """Verify process() sets processing_time on result."""
         processor = DeepEnrichmentProcessor(mock_db_pool, mock_config)
 
-        from apps.pipeline.enrichment.deep_enrichment import DeepEnrichmentResult
+        from local_pulse.pipeline.enrichment.deep_enrichment import DeepEnrichmentResult
 
         mock_result = DeepEnrichmentResult(
             success=True,
@@ -294,7 +294,7 @@ class TestCostFlushingIntegration:
         """Verify cost metrics are flushed when processing succeeds."""
         processor = DeepEnrichmentProcessor(mock_db_pool, mock_config)
 
-        from apps.pipeline.enrichment.deep_enrichment import DeepEnrichmentResult
+        from local_pulse.pipeline.enrichment.deep_enrichment import DeepEnrichmentResult
 
         mock_result = DeepEnrichmentResult(
             success=True,
@@ -322,7 +322,7 @@ class TestCostFlushingIntegration:
         """Verify cost metrics are NOT flushed when processing fails."""
         processor = DeepEnrichmentProcessor(mock_db_pool, mock_config)
 
-        from apps.pipeline.enrichment.deep_enrichment import DeepEnrichmentResult
+        from local_pulse.pipeline.enrichment.deep_enrichment import DeepEnrichmentResult
 
         mock_result = DeepEnrichmentResult(
             success=False,
@@ -367,7 +367,7 @@ class TestForceMode:
         """Verify force parameter is passed to _execute."""
         processor = DeepEnrichmentProcessor(mock_db_pool, mock_config)
 
-        from apps.pipeline.enrichment.deep_enrichment import DeepEnrichmentResult
+        from local_pulse.pipeline.enrichment.deep_enrichment import DeepEnrichmentResult
 
         mock_result = DeepEnrichmentResult(
             success=True,
@@ -391,7 +391,7 @@ class TestForceMode:
         """Verify force defaults to False when not specified."""
         processor = DeepEnrichmentProcessor(mock_db_pool, mock_config)
 
-        from apps.pipeline.enrichment.deep_enrichment import DeepEnrichmentResult
+        from local_pulse.pipeline.enrichment.deep_enrichment import DeepEnrichmentResult
 
         mock_result = DeepEnrichmentResult(
             success=True,

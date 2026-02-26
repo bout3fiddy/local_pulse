@@ -40,18 +40,18 @@ Local Pulse uses a multi-stage pipeline architecture with clear separation betwe
 
 ### Services
 
-**Ingestion Service** (`apps/ingestion`)
+**Ingestion Service** (`src/local_pulse/ingestion`)
 - Structured deduplication (title/venue/date/location/URLs + hash)
 - Poster storage to GCS
 - Triggers downstream enrichment
 
-**Enrichment Service** (`apps/enrichment`)
+**Enrichment Service** (`services/enrichment-worker`)
 - Website scraping from provided URLs
 - Smart query generation with context
 - Multi-provider API enrichment (Spotify, Google Places, Google KG)
 - LLM-based relevance filtering and consolidation
 
-**Frontend** (`apps/frontend`)
+**Frontend** (`services/public-runtime`)
 - **Backend**: FastAPI serving JSON APIs
 - **Frontend**: SolidJS Single Page Application (TypeScript)
 - **Styling**: Tailwind CSS v4
@@ -268,15 +268,15 @@ python scripts/validate_setup.py
 - Docker installed and running
 - Google Cloud SDK authenticated
 - Access to target GCP project (prod or staging)
-- Terraform state configured for environment in `infra/environments/<env>/backend.hcl`
+- Terraform state configured for environment in `platform/infra/environments/<env>/backend.hcl`
 
 ### Deployment Model (DevEx)
 
-- `infra/scripts/` is the operator entrypoint layer:
-  - `infra/scripts/tf.sh` for Terraform (`init/plan/apply/output`)
-  - `infra/scripts/release.sh` for end-to-end release orchestration
-  - `infra/scripts/export_runtime_config.sh` for runtime config discovery
-- `infra/deploy/scripts/` is the runtime deployment implementation layer:
+- `platform/infra/scripts/` is the operator entrypoint layer:
+  - `platform/infra/scripts/tf.sh` for Terraform (`init/plan/apply/output`)
+  - `platform/infra/scripts/release.sh` for end-to-end release orchestration
+  - `platform/infra/scripts/export_runtime_config.sh` for runtime config discovery
+- `platform/infra/deploy/scripts/` is the runtime deployment implementation layer:
   - build/push/deploy for specific services (`frontend.sh`, `ingestion.sh`, etc.)
   - multi-service wrapper (`gcp.sh`) and preflight checks (`preflight.sh`)
 - In short: Terraform defines platform shape; deploy scripts roll out revisions.
@@ -287,32 +287,32 @@ Use the infra wrapper scripts as the primary operator interface:
 
 ```bash
 # 1) Validate infrastructure config
-./infra/scripts/tf.sh prod plan
+./platform/infra/scripts/tf.sh prod plan
 
 # 2) Run release flow (Terraform apply + deploy)
-./infra/scripts/release.sh --environment prod
+./platform/infra/scripts/release.sh --environment prod
 ```
 
 For staged rollout (recommended):
 
 ```bash
-./infra/scripts/release.sh \
+./platform/infra/scripts/release.sh \
   --environment prod \
   --no-traffic \
   --promote-latest
 ```
 
 More detailed operator docs live in:
-- `infra/README.md`
-- `infra/docs/release.md`
-- `infra/docs/guides/`
+- `platform/infra/README.md`
+- `platform/infra/docs/release.md`
+- `platform/infra/docs/guides/`
 
 ### Typical Workflows
 
 #### Full release (all services + Terraform)
 
 ```bash
-./infra/scripts/release.sh \
+./platform/infra/scripts/release.sh \
   --environment prod \
   --image-tag "$(git rev-parse --short HEAD)" \
   --secret-version-default prod \
@@ -323,7 +323,7 @@ More detailed operator docs live in:
 #### App-only release (skip Terraform)
 
 ```bash
-./infra/scripts/release.sh \
+./platform/infra/scripts/release.sh \
   --environment prod \
   --skip-terraform \
   --image-tag "$(git rev-parse --short HEAD)"
@@ -332,15 +332,15 @@ More detailed operator docs live in:
 If service accounts are prefixed differently from service names, add:
 
 ```bash
-./infra/scripts/release.sh --environment staging --service-prefix staging- --service-account-prefix staging-
+./platform/infra/scripts/release.sh --environment staging --service-prefix staging- --service-account-prefix staging-
 ```
 
-Current repo staging defaults already set `service_name_prefix = "staging-"`, `service_account_prefix = "staging-"`, and `enable_admin_analytics = false` in `infra/environments/staging/terraform.tfvars`.
+Current repo staging defaults already set `service_name_prefix = "staging-"` and `service_account_prefix = "staging-"` in `platform/infra/environments/staging/terraform.tfvars`.
 
 For the default staging flow (shared prod DB), use:
 
 ```bash
-./infra/scripts/release.sh staging --image-tag "$(git rev-parse --short HEAD)"
+./platform/infra/scripts/release.sh staging --image-tag "$(git rev-parse --short HEAD)"
 ```
 
 This command auto-detects deployable service changes (defaulting to staging defaults),
@@ -349,14 +349,14 @@ runs Cloud Build for detected services, applies Terraform, and deploys staging s
 After staging sign-off, promote the same image tag to prod (no rebuild) and tear staging down by default:
 
 ```bash
-./infra/scripts/release.sh promote
+./platform/infra/scripts/release.sh promote
 ```
 
 #### Frontend-only release
 
 ```bash
 PROJECT_ID=<project> REGION=<region> IMAGE_TAG="$(git rev-parse --short HEAD)" CLOUD_RUN_NO_TRAFFIC=1 \
-  ./infra/deploy/scripts/frontend.sh
+  ./platform/infra/deploy/scripts/frontend.sh
 
 gcloud run services update-traffic frontend \
   --project <project> \
@@ -378,45 +378,44 @@ gcloud run services update-traffic frontend \
 To bootstrap Terraform variables from currently deployed Cloud Run services:
 
 ```bash
-./infra/scripts/export_runtime_config.sh --environment prod
+./platform/infra/scripts/export_runtime_config.sh --environment prod
 ```
 
 Generated files:
-- `infra/generated/prod/runtime-config.json`
-- `infra/generated/prod/terraform.discovered.auto.tfvars.json`
+- `platform/infra/generated/prod/runtime-config.json`
+- `platform/infra/generated/prod/terraform.discovered.auto.tfvars.json`
 
 ### Variables and Secrets
 
-- Non-secret config is stored in `infra/environments/<env>/terraform.tfvars`.
+- Non-secret config is stored in `platform/infra/environments/<env>/terraform.tfvars`.
 - Secret payloads are stored in Google Secret Manager.
 - Terraform manages secret references and IAM access, not secret payload values.
 - Use discovered output as a starting point, then copy reviewed values into `terraform.tfvars`.
 
 ### First-Time Environment Setup (Manual)
 
-1. Create `infra/environments/<env>/backend.hcl` from `backend.hcl.example`.
+1. Create `platform/infra/environments/<env>/backend.hcl` from `backend.hcl.example`.
 2. For environments without committed vars, create `terraform.tfvars` from `terraform.tfvars.example` and populate project/domain/service naming values.
-3. For staging in this repo, start from committed `infra/environments/staging/terraform.tfvars` and adjust as needed.
+3. For staging in this repo, start from committed `platform/infra/environments/staging/terraform.tfvars` and adjust as needed.
 4. Ensure required secret payloads exist in Secret Manager for that environment.
-5. Run `./infra/scripts/tf.sh <env> init`, `plan`, and `apply`.
+5. Run `./platform/infra/scripts/tf.sh <env> init`, `plan`, and `apply`.
 6. Run DB migrations before app rollout.
 
 ### Per-Service Deploy Scripts
 
-Per-service scripts live in `infra/deploy/scripts/` and are used by `infra/scripts/release.sh`.
+Per-service scripts live in `platform/infra/deploy/scripts/` and are used by `platform/infra/scripts/release.sh`.
 Examples:
 
 ```bash
-bash infra/deploy/scripts/ingestion.sh
-bash infra/deploy/scripts/enrichment.sh
-bash infra/deploy/scripts/gcp.sh --all
+bash platform/infra/deploy/scripts/ingestion.sh
+bash platform/infra/deploy/scripts/enrichment.sh
+bash platform/infra/deploy/scripts/gcp.sh --all
 ```
 
 Terraform-owned infra mutation scripts are legacy-only and guarded (require `ALLOW_IMPERATIVE_INFRA=1`):
-- `infra/deploy/scripts/create-lb.sh`
-- `infra/deploy/scripts/setup-pubsub.sh`
-- `infra/deploy/scripts/setup-service-accounts.sh`
-- `infra/deploy/scripts/admin_domain.sh`
+- `platform/infra/deploy/scripts/create-lb.sh`
+- `platform/infra/deploy/scripts/setup-pubsub.sh`
+- `platform/infra/deploy/scripts/setup-service-accounts.sh`
 
 ### Security
 
@@ -463,10 +462,6 @@ Services automatically fetch secrets on startup using Google Secret Manager.
 
 - Health check endpoint
 
-**POST** `/admin/update-statuses`
-
-- Admin endpoint to update poster statuses
-
 ## Development
 
 ## Frontend
@@ -494,7 +489,7 @@ In development, Vite proxies `/api/*` requests to FastAPI. In production, both a
 **Start the backend (FastAPI):**
 
 ```bash
-cd apps/frontend
+cd services/public-runtime
 ./start.sh
 ```
 
@@ -503,7 +498,7 @@ This launches the FastAPI API server on port 8000.
 **Start the frontend (SolidJS SPA):**
 
 ```bash
-cd apps/frontend
+cd services/public-runtime
 bun install
 bun run dev
 ```
@@ -625,7 +620,7 @@ local_pulse/
 │       ├── html_sanitizer.py   # Security utilities
 │       └── sentry_config.py    # Error tracking configuration
 │
-├── infra/                      # Terraform + deployment assets
+├── platform/infra/                      # Terraform + deployment assets
 │   ├── environments/           # Env roots (prod/staging)
 │   ├── modules/                # Terraform reusable modules
 │   ├── stacks/                 # App composition stack
@@ -819,7 +814,7 @@ gcloud run services add-iam-policy-binding enrichment-worker \
 4. **Restart frontend**:
    ```bash
    # Stop current frontend (Ctrl+C)
-   bash apps/frontend/start.sh
+   bash services/public-runtime/start.sh
    ```
 
 ### Duplicate Detection Issues

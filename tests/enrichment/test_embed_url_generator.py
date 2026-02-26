@@ -16,12 +16,12 @@ Design Principles:
 
 import pytest
 
-from apps.pipeline.enrichment.utils.embed_url_generator import (
+from local_pulse.pipeline.enrichment.utils.embed_url_generator import (
     SPOTIFY_URL_TOKENS,
     LocationEmbedGenerator,
     SpotifyEmbedGenerator,
 )
-from apps.shared.url_validator import (
+from local_pulse.shared.url_validator import (
     extract_id_from_url_prefix,
     extract_spotify_id_and_type_from_url,
     extract_url_domain,

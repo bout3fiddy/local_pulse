@@ -52,8 +52,24 @@ print_cycle_header() {
     echo ""
 }
 
-get_apps_folders() {
-    ls -d "$PROJECT_ROOT/apps"/*/ 2>/dev/null | xargs -n1 basename
+get_refactor_targets() {
+    local roots=()
+    local root
+    local dir
+
+    if [ -d "$PROJECT_ROOT/apps" ]; then
+        roots+=("$PROJECT_ROOT/apps")
+    fi
+    if [ -d "$PROJECT_ROOT/src/local_pulse" ]; then
+        roots+=("$PROJECT_ROOT/src/local_pulse")
+    fi
+
+    for root in "${roots[@]}"; do
+        for dir in "$root"/*/; do
+            [ -d "$dir" ] || continue
+            printf '%s\n' "${dir#$PROJECT_ROOT/}" | sed 's:/$::'
+        done
+    done | sort
 }
 
 count_pending() {
@@ -96,27 +112,28 @@ archive_doc() {
 print_header
 
 # Get available folders
-echo -e "${BOLD}Available folders in apps/:${NC}"
+echo -e "${BOLD}Available refactor targets:${NC}"
 echo ""
-folders=($(get_apps_folders))
-for i in "${!folders[@]}"; do
-    echo "  $((i+1)). ${folders[$i]}"
+targets=($(get_refactor_targets))
+for i in "${!targets[@]}"; do
+    echo "  $((i+1)). ${targets[$i]}"
 done
 echo ""
 
 # Ask for folder
 while true; do
-    read -p "Which folder to refactor? [1-${#folders[@]}]: " folder_choice
-    if [[ "$folder_choice" =~ ^[0-9]+$ ]] && [ "$folder_choice" -ge 1 ] && [ "$folder_choice" -le "${#folders[@]}" ]; then
-        FOLDER="${folders[$((folder_choice-1))]}"
+    read -p "Which target to refactor? [1-${#targets[@]}]: " folder_choice
+    if [[ "$folder_choice" =~ ^[0-9]+$ ]] && [ "$folder_choice" -ge 1 ] && [ "$folder_choice" -le "${#targets[@]}" ]; then
+        TARGET_PATH="${targets[$((folder_choice-1))]}"
+        TARGET_SLUG="${TARGET_PATH//\//-}"
         break
     else
-        echo -e "${RED}Invalid choice. Please enter a number between 1 and ${#folders[@]}.${NC}"
+        echo -e "${RED}Invalid choice. Please enter a number between 1 and ${#targets[@]}.${NC}"
     fi
 done
 
 echo ""
-echo -e "Selected: ${GREEN}$FOLDER${NC}"
+echo -e "Selected: ${GREEN}$TARGET_PATH${NC}"
 echo ""
 
 # Ask for number of concurrent agents
@@ -153,7 +170,7 @@ echo ""
 # Pre-flight Checks
 # =============================================================================
 
-DOC_PATH="$PROJECT_ROOT/docs/refactor-${FOLDER}.md"
+DOC_PATH="$PROJECT_ROOT/docs/refactor-${TARGET_SLUG}.md"
 
 if ! command -v opencode &> /dev/null; then
     echo -e "${RED}Error: opencode command not found!${NC}"
@@ -165,10 +182,10 @@ fi
 echo -e "${YELLOW}┌─────────────────────────────────────────┐${NC}"
 echo -e "${YELLOW}│  CONFIGURATION SUMMARY                  │${NC}"
 echo -e "${YELLOW}├─────────────────────────────────────────┤${NC}"
-echo -e "${YELLOW}│${NC}  Folder:      ${BOLD}apps/$FOLDER${NC}"
+echo -e "${YELLOW}│${NC}  Target:      ${BOLD}$TARGET_PATH${NC}"
 echo -e "${YELLOW}│${NC}  Agents:      ${BOLD}$NUM_AGENTS${NC} concurrent"
 echo -e "${YELLOW}│${NC}  Cycles:      ${BOLD}$NUM_CYCLES${NC} audit cycles"
-echo -e "${YELLOW}│${NC}  Doc:         ${BOLD}docs/refactor-${FOLDER}.md${NC}"
+echo -e "${YELLOW}│${NC}  Doc:         ${BOLD}docs/refactor-${TARGET_SLUG}.md${NC}"
 echo -e "${YELLOW}└─────────────────────────────────────────┘${NC}"
 echo ""
 
@@ -188,18 +205,18 @@ for ((cycle=1; cycle<=NUM_CYCLES; cycle++)); do
     # Step 1: Archive existing doc if present
     if [ -f "$DOC_PATH" ]; then
         echo -e "${YELLOW}Archiving previous audit...${NC}"
-        archive_doc "$DOC_PATH" "$FOLDER"
+        archive_doc "$DOC_PATH" "$TARGET_SLUG"
         rm -f "$DOC_PATH"
         echo ""
     fi
 
     # Step 2: Run audit (agents investigate, orchestrator consolidates)
-    echo -e "${BLUE}[Phase 1] Running audit on apps/$FOLDER ...${NC}"
+    echo -e "${BLUE}[Phase 1] Running audit on $TARGET_PATH ...${NC}"
     echo -e "${CYAN}  → Agents investigating codebase${NC}"
     echo -e "${CYAN}  → Orchestrator will consolidate findings${NC}"
     echo ""
 
-    if ! opencode "/refactor-audit apps/$FOLDER"; then
+    if ! opencode "/refactor-audit $TARGET_PATH"; then
         echo -e "${RED}Audit failed! Stopping.${NC}"
         exit 1
     fi
@@ -240,7 +257,7 @@ for ((cycle=1; cycle<=NUM_CYCLES; cycle++)); do
 
         echo -e "${CYAN}  → $pending_before items remaining, dispatching agents...${NC}"
 
-        if ! opencode "/refactor-parallel apps/$FOLDER $NUM_AGENTS"; then
+        if ! opencode "/refactor-parallel $TARGET_PATH $NUM_AGENTS"; then
             echo -e "${RED}Parallel refactor failed!${NC}"
             break
         fi
@@ -293,7 +310,7 @@ echo -e "${BLUE}╔════════════════════�
 echo -e "${BLUE}║${NC}${BOLD}                    REFACTORING COMPLETE                        ${NC}${BLUE}║${NC}"
 echo -e "${BLUE}╚═══════════════════════════════════════════════════════════════╝${NC}"
 echo ""
-echo -e "  Folder:     ${BOLD}apps/$FOLDER${NC}"
+echo -e "  Target:     ${BOLD}$TARGET_PATH${NC}"
 echo -e "  Cycles:     ${BOLD}$NUM_CYCLES${NC}"
 
 if [ -f "$DOC_PATH" ]; then
@@ -307,5 +324,5 @@ echo ""
 echo -e "${BOLD}Next steps:${NC}"
 echo "  1. Review changes:  git diff"
 echo "  2. Run tests:       uv run pytest"
-echo "  3. Commit:          git add -A && git commit -m 'refactor: DRY-SOLID for $FOLDER'"
+echo "  3. Commit:          git add -A && git commit -m 'refactor: DRY-SOLID for $TARGET_SLUG'"
 echo ""

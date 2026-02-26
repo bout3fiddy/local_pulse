@@ -1,6 +1,5 @@
 """Tests for SEO data contract routes consumed by SSR renderers."""
 
-from __future__ import annotations
 
 import json
 import os
@@ -12,7 +11,7 @@ from fastapi import HTTPException
 TEST_SUPABASE_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
 os.environ.setdefault("SUPABASE_DATABASE_URL", TEST_SUPABASE_DATABASE_URL)
 
-from apps.frontend.api.seo_data_routes import SEO_DATA_CACHE_CONTROL, get_seo_event_by_slug
+from local_pulse.public_runtime.api.seo_data_routes import SEO_DATA_CACHE_CONTROL, get_seo_event_by_slug
 
 
 @pytest.mark.asyncio
@@ -27,15 +26,15 @@ async def test_get_seo_event_by_slug_returns_payload_and_cache_headers() -> None
 
     with (
         patch(
-            "apps.frontend.api.seo_data_routes.load_event_detail_by_slug",
+            "local_pulse.public_runtime.api.seo_data_routes.load_event_detail_by_slug",
             new=AsyncMock(return_value=event_detail),
         ),
         patch(
-            "apps.frontend.api.seo_data_routes.build_event_page_metadata",
+            "local_pulse.public_runtime.api.seo_data_routes.build_event_page_metadata",
             return_value=metadata,
         ),
         patch(
-            "apps.frontend.api.seo_data_routes.serialize_event_detail",
+            "local_pulse.public_runtime.api.seo_data_routes.serialize_event_detail",
             return_value=serialized,
         ),
     ):
@@ -61,13 +60,13 @@ async def test_get_seo_event_by_slug_uses_city_fallback_lookup() -> None:
     load_event_mock = AsyncMock(return_value=event_detail)
 
     with (
-        patch("apps.frontend.api.seo_data_routes.load_event_detail_by_slug", new=load_event_mock),
+        patch("local_pulse.public_runtime.api.seo_data_routes.load_event_detail_by_slug", new=load_event_mock),
         patch(
-            "apps.frontend.api.seo_data_routes.build_event_page_metadata",
+            "local_pulse.public_runtime.api.seo_data_routes.build_event_page_metadata",
             return_value=metadata,
         ),
         patch(
-            "apps.frontend.api.seo_data_routes.serialize_event_detail",
+            "local_pulse.public_runtime.api.seo_data_routes.serialize_event_detail",
             return_value=serialized,
         ),
     ):
@@ -80,7 +79,7 @@ async def test_get_seo_event_by_slug_uses_city_fallback_lookup() -> None:
 @pytest.mark.asyncio
 async def test_get_seo_event_by_slug_raises_404_when_missing() -> None:
     with patch(
-        "apps.frontend.api.seo_data_routes.load_event_detail_by_slug",
+        "local_pulse.public_runtime.api.seo_data_routes.load_event_detail_by_slug",
         new=AsyncMock(return_value=None),
     ):
         with pytest.raises(HTTPException) as exc_info:

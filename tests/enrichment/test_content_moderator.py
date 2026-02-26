@@ -12,7 +12,7 @@ These tests focus on pure business logic (no external dependencies).
 
 import pytest
 
-from apps.pipeline.enrichment.services.content_moderator import ContentModerator, ModerationResult
+from local_pulse.pipeline.enrichment.services.content_moderator import ContentModerator, ModerationResult
 
 
 class TestContentModeratorCheck:

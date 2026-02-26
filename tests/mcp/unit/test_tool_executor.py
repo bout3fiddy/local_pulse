@@ -1,15 +1,14 @@
 """Unit tests for MCP tool execution orchestration."""
 
-from __future__ import annotations
 
 from unittest.mock import AsyncMock
 
 import pytest
 from pydantic import BaseModel
 
-from apps.mcp.protocol.errors import MCPError
-from apps.mcp.security.tokens import MCPPrincipal
-from apps.mcp.tools.registry import ToolContext, ToolDefinition
+from local_pulse.mcp.protocol.errors import MCPError
+from local_pulse.mcp.security.tokens import MCPPrincipal
+from local_pulse.mcp.tools.registry import ToolContext, ToolDefinition
 
 
 class _DraftArgs(BaseModel):
@@ -43,8 +42,8 @@ def _build_definition(
 async def test_execute_write_tool_logs_attempt_and_success(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from apps.frontend.database import db as frontend_db
-    from apps.mcp.services import tool_executor
+    from local_pulse.public_runtime.database import db as frontend_db
+    from local_pulse.mcp.services import tool_executor
 
     monkeypatch.setattr(tool_executor, "build_tool_registry", lambda: {})
     executor = tool_executor.ToolExecutor()
@@ -84,8 +83,8 @@ async def test_execute_write_tool_logs_attempt_and_success(
 async def test_execute_write_tool_logs_error_for_mcp_error(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from apps.frontend.database import db as frontend_db
-    from apps.mcp.services import tool_executor
+    from local_pulse.public_runtime.database import db as frontend_db
+    from local_pulse.mcp.services import tool_executor
 
     monkeypatch.setattr(tool_executor, "build_tool_registry", lambda: {})
     executor = tool_executor.ToolExecutor()
@@ -125,8 +124,8 @@ async def test_execute_write_tool_logs_error_for_mcp_error(
 async def test_execute_write_tool_wraps_unhandled_error_and_logs_detail(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from apps.frontend.database import db as frontend_db
-    from apps.mcp.services import tool_executor
+    from local_pulse.public_runtime.database import db as frontend_db
+    from local_pulse.mcp.services import tool_executor
 
     monkeypatch.setattr(tool_executor, "build_tool_registry", lambda: {})
     executor = tool_executor.ToolExecutor()
@@ -165,7 +164,7 @@ async def test_execute_write_tool_wraps_unhandled_error_and_logs_detail(
 async def test_execute_returns_structured_validation_errors(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from apps.mcp.services import tool_executor
+    from local_pulse.mcp.services import tool_executor
 
     monkeypatch.setattr(tool_executor, "build_tool_registry", lambda: {})
     executor = tool_executor.ToolExecutor()

@@ -1,0 +1,34 @@
+project_id  = "localpulse-469114"
+region      = "europe-west1"
+environment = "prod"
+
+labels = {
+  app         = "local-pulse"
+  environment = "prod"
+  managed_by  = "terraform"
+}
+
+domain_names = [
+  "localpulse.nl",
+  "www.localpulse.nl",
+]
+site_url       = "https://localpulse.nl"
+lb_name_prefix = "lp"
+enable_http_redirect = true
+
+enable_mcp_domain_mapping   = true
+mcp_domain                  = "mcp.localpulse.nl"
+frontend_min_instance_count = 1
+
+enrichment_topic_name        = "poster-enrichment"
+enrichment_subscription_name = "poster-enrichment-push"
+
+# Keep empty to use default image tags based on artifact_repository_id.
+# service_images = {}
+
+# Keep empty to use secret version "latest" for all secret refs.
+# secret_versions = {}
+
+frontend_optional_secret_names = [
+  "INDEXNOW_KEY",
+]

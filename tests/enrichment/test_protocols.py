@@ -1,6 +1,6 @@
 """Tests for enrichment protocol imports."""
 
-from apps.pipeline.enrichment.protocols import (
+from local_pulse.pipeline.enrichment.protocols import (
     ContentModeratorProtocol,
     PlacesExtractorProtocol,
     VisionProcessorProtocol,

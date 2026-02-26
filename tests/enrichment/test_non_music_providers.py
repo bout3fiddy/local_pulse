@@ -1,18 +1,17 @@
 """Tests for non-music enrichment providers."""
 
-from __future__ import annotations
 
 import httpx
 import pytest
 
-from apps.pipeline.enrichment.services import non_music_providers
-from apps.pipeline.enrichment.services.non_music_providers import (
+from local_pulse.pipeline.enrichment.services import non_music_providers
+from local_pulse.pipeline.enrichment.services.non_music_providers import (
     EventPlatformEnrichmentProvider,
     InstagramEnrichmentProvider,
     WebsiteMetadataEnrichmentProvider,
     WikipediaEnrichmentProvider,
 )
-from apps.shared.url_validator import URLValidationError
+from local_pulse.shared.url_validator import URLValidationError
 
 
 @pytest.mark.asyncio

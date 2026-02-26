@@ -1,0 +1,255 @@
+locals {
+  project_services = toset([
+    "artifactregistry.googleapis.com",
+    "compute.googleapis.com",
+    "iam.googleapis.com",
+    "iamcredentials.googleapis.com",
+    "pubsub.googleapis.com",
+    "run.googleapis.com",
+    "secretmanager.googleapis.com",
+  ])
+
+  service_names = {
+    frontend   = "${var.service_name_prefix}frontend"
+    enrichment = "${var.service_name_prefix}enrichment-worker"
+  }
+
+  service_account_ids = {
+    frontend   = "${var.service_account_prefix}frontend-sa"
+    enrichment = "${var.service_account_prefix}enrichment-sa"
+    pubsub     = "${var.service_account_prefix}${var.pubsub_push_service_account_id}"
+  }
+
+  service_accounts = {
+    frontend = {
+      account_id    = local.service_account_ids.frontend
+      display_name  = "${var.environment} frontend service"
+      project_roles = toset(["roles/storage.objectCreator"])
+    }
+    enrichment = {
+      account_id    = local.service_account_ids.enrichment
+      display_name  = "${var.environment} enrichment service"
+      project_roles = toset(["roles/storage.objectViewer"])
+    }
+    pubsub_push = {
+      account_id    = local.service_account_ids.pubsub
+      display_name  = "${var.environment} pubsub push invoker"
+      project_roles = toset([])
+    }
+  }
+
+  default_service_images = {
+    frontend   = "${var.region}-docker.pkg.dev/${var.project_id}/${var.artifact_repository_id}/frontend:latest"
+    enrichment = "${var.region}-docker.pkg.dev/${var.project_id}/${var.artifact_repository_id}/enrichment-worker:latest"
+  }
+
+  service_images = merge(local.default_service_images, var.service_images)
+
+  frontend_secret_names = toset([
+    "SUPABASE_DATABASE_URL",
+    "SUPABASE_URL",
+    "SUPABASE_PUBLISHABLE_KEY",
+    "SUPABASE_SECRET_KEY",
+    "OPENROUTER_API_KEY",
+    "SENTRY_DSN",
+  ])
+  frontend_all_secret_names = toset(concat(
+    tolist(local.frontend_secret_names),
+    tolist(var.frontend_optional_secret_names),
+  ))
+
+  enrichment_secret_names = toset([
+    "SUPABASE_DATABASE_URL",
+    "BATCH_SIZE",
+    "OPENROUTER_API_KEY",
+    "GOOGLE_PLACES_API_KEY",
+    "SPOTIFY_CLIENT_ID",
+    "SPOTIFY_CLIENT_SECRET",
+    "SOUNDCLOUD_CLIENT_ID",
+    "SOUNDCLOUD_CLIENT_SECRET",
+    "TEXT_MODEL",
+    "SCRAPER_MODEL",
+    var.enrichment_vision_secret_name,
+    "SENTRY_DSN",
+  ])
+
+  all_secret_names = toset(concat(
+    tolist(local.frontend_all_secret_names),
+    tolist(local.enrichment_secret_names),
+  ))
+
+  secret_versions = merge(
+    { for secret_name in local.all_secret_names : secret_name => "latest" },
+    var.secret_versions,
+  )
+
+  pubsub_audience = coalesce(var.pubsub_audience, "https://${var.environment}.localpulse.pubsub")
+}
+
+resource "google_project_service" "required" {
+  for_each = var.enable_project_services ? local.project_services : toset([])
+
+  project                    = var.project_id
+  service                    = each.value
+  disable_on_destroy         = false
+  disable_dependent_services = false
+}
+
+module "artifact_registry" {
+  count = var.enable_artifact_registry ? 1 : 0
+
+  source = "../../modules/artifact_registry"
+
+  project_id    = var.project_id
+  region        = var.region
+  repository_id = var.artifact_repository_id
+
+  depends_on = [google_project_service.required]
+}
+
+module "service_accounts" {
+  source = "../../modules/service_accounts"
+
+  project_id = var.project_id
+  accounts   = local.service_accounts
+
+  depends_on = [google_project_service.required]
+}
+
+module "frontend_secret_access" {
+  source = "../../modules/secret_access"
+
+  project_id   = var.project_id
+  member       = "serviceAccount:${module.service_accounts.emails.frontend}"
+  secret_names = local.frontend_all_secret_names
+}
+
+module "enrichment_secret_access" {
+  source = "../../modules/secret_access"
+
+  project_id   = var.project_id
+  member       = "serviceAccount:${module.service_accounts.emails.enrichment}"
+  secret_names = local.enrichment_secret_names
+}
+
+module "frontend" {
+  source = "../../modules/cloud_run_service"
+
+  project_id            = var.project_id
+  region                = var.region
+  name                  = local.service_names.frontend
+  image                 = local.service_images.frontend
+  service_account_email = module.service_accounts.emails.frontend
+  allow_unauthenticated = true
+  invoker_members       = toset([])
+  min_instance_count    = var.frontend_min_instance_count
+  max_instance_count    = 10
+  concurrency           = 80
+  timeout_seconds       = 300
+  cpu                   = "1"
+  memory                = "512Mi"
+  labels                = var.labels
+  deletion_protection   = var.cloud_run_deletion_protection
+  env_vars = {
+    SITE_URL                = var.site_url
+    GCP_PROJECT_ID          = var.project_id
+    SUPABASE_STORAGE_BUCKET = var.supabase_storage_bucket
+    ENRICHMENT_TOPIC        = var.enrichment_topic_name
+    GCS_BUCKET_NAME         = var.gcs_bucket_name
+    STORAGE_DIR             = var.storage_dir
+    UNIFIED_PUBLIC_RUNTIME  = "true"
+  }
+  secret_env_vars = {
+    for secret_name in local.frontend_all_secret_names : secret_name => {
+      secret  = secret_name
+      version = local.secret_versions[secret_name]
+    }
+  }
+
+  depends_on = [module.frontend_secret_access]
+}
+
+module "enrichment_worker" {
+  source = "../../modules/cloud_run_service"
+
+  project_id            = var.project_id
+  region                = var.region
+  name                  = local.service_names.enrichment
+  image                 = local.service_images.enrichment
+  service_account_email = module.service_accounts.emails.enrichment
+  allow_unauthenticated = false
+  invoker_members = toset([
+    "serviceAccount:${module.service_accounts.emails.frontend}",
+    "serviceAccount:${module.service_accounts.emails.pubsub_push}",
+  ])
+  min_instance_count  = 0
+  max_instance_count  = 1
+  concurrency         = 1
+  timeout_seconds     = 3600
+  cpu                 = "2"
+  memory              = "4Gi"
+  labels              = var.labels
+  deletion_protection = var.cloud_run_deletion_protection
+  env_vars = {
+    GCS_BUCKET_NAME              = var.gcs_bucket_name
+    STORAGE_DIR                  = var.storage_dir
+    GCP_PROJECT_ID               = var.project_id
+    PUBSUB_SERVICE_ACCOUNT_EMAIL = module.service_accounts.emails.pubsub_push
+    PUBSUB_AUDIENCE              = local.pubsub_audience
+  }
+  secret_env_vars = {
+    for secret_name in local.enrichment_secret_names : secret_name => {
+      secret  = secret_name
+      version = local.secret_versions[secret_name]
+    }
+  }
+
+  depends_on = [module.enrichment_secret_access]
+}
+
+module "pubsub_push" {
+  source = "../../modules/pubsub_push"
+
+  project_id                 = var.project_id
+  topic_name                 = var.enrichment_topic_name
+  subscription_name          = var.enrichment_subscription_name
+  push_endpoint              = "${module.enrichment_worker.url}/pubsub-push"
+  push_service_account_email = module.service_accounts.emails.pubsub_push
+  push_audience              = local.pubsub_audience
+  publisher_members = toset([
+    "serviceAccount:${module.service_accounts.emails.frontend}",
+  ])
+
+  depends_on = [module.frontend, module.enrichment_worker]
+}
+
+module "lb_https" {
+  count = var.enable_https_lb ? 1 : 0
+
+  source = "../../modules/lb_https"
+
+  project_id             = var.project_id
+  region                 = var.region
+  name_prefix            = var.lb_name_prefix
+  domains                = var.domain_names
+  enable_http_redirect   = var.enable_http_redirect
+  frontend_service_name  = module.frontend.name
+  ingestion_path_pattern = var.ingestion_path_pattern
+
+  depends_on = [module.frontend]
+}
+
+module "mcp_domain_mapping" {
+  count = var.enable_mcp_domain_mapping && var.mcp_domain != null ? 1 : 0
+
+  source = "../../modules/cloud_run_domain_mapping"
+
+  project_id   = var.project_id
+  region       = var.region
+  domain       = var.mcp_domain
+  service_name = module.frontend.name
+
+  providers = {
+    google-beta = google-beta
+  }
+}

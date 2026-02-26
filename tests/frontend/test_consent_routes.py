@@ -1,6 +1,5 @@
 """Unit tests for consent route timing helpers."""
 
-from __future__ import annotations
 
 import os
 
@@ -9,7 +8,7 @@ import pytest
 TEST_SUPABASE_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
 os.environ.setdefault("SUPABASE_DATABASE_URL", TEST_SUPABASE_DATABASE_URL)
 
-from apps.frontend.api import consent_routes
+from local_pulse.public_runtime.api import consent_routes
 
 
 def test_consent_route_timing_logs_on_success(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -1,6 +1,5 @@
 """Tests for Database.search_events query routing behavior."""
 
-from __future__ import annotations
 
 import os
 from types import SimpleNamespace
@@ -11,8 +10,8 @@ import pytest
 os.environ.setdefault("SUPABASE_DATABASE_URL", "postgresql://user:pass@localhost:5432/localpulse")
 os.environ.setdefault("VISUAL_TEST_MODE", "true")
 
-from apps.frontend.database import Database
-from apps.frontend.services.search_dictionary_service import SearchDictionary
+from local_pulse.public_runtime.database import Database
+from local_pulse.public_runtime.services.search_dictionary_service import SearchDictionary
 
 
 @pytest.mark.asyncio

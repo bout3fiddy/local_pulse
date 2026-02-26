@@ -1,8 +1,7 @@
 """Unit tests for MCP tool registry."""
 
-from __future__ import annotations
 
-from apps.mcp.tools.registry import TOOL_DEFINITION_SPECS, build_tool_registry
+from local_pulse.mcp.tools.registry import TOOL_DEFINITION_SPECS, build_tool_registry
 
 
 def _seed_required_env(monkeypatch) -> None:
@@ -53,7 +52,7 @@ def test_registry_marks_write_tools(monkeypatch) -> None:
 def test_registry_uses_canonical_ingest_handlers(monkeypatch) -> None:
     _seed_required_env(monkeypatch)
     registry = build_tool_registry()
-    from apps.mcp.services import tool_handlers
+    from local_pulse.mcp.services import tool_handlers
 
     assert registry["lp.ingest.get_directives"].handler is tool_handlers.ingest_get_directives_handler
     assert (

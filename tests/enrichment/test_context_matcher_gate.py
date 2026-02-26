@@ -1,6 +1,6 @@
 """Tests for context matcher gate parsing and summaries."""
 
-from apps.pipeline.enrichment.services.context_matcher_gate import ContextMatcherGate
+from local_pulse.pipeline.enrichment.services.context_matcher_gate import ContextMatcherGate
 
 
 class DummyClient:

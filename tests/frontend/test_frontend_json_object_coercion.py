@@ -1,10 +1,9 @@
 """Tests for frontend JSON object coercion helpers."""
 
-from __future__ import annotations
 
 from unittest.mock import MagicMock
 
-from apps.frontend.utils.json_object_coercion import coerce_json_object
+from local_pulse.public_runtime.utils.json_object_coercion import coerce_json_object
 
 
 def test_coerce_json_object_returns_existing_dict() -> None:

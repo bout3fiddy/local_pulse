@@ -19,6 +19,9 @@ node_modules/
 apps/**/dist/
 apps/**/coverage/
 apps/**/.vite/
+services/**/dist/
+services/**/coverage/
+services/**/.vite/
 
 coverage/
 htmlcov/

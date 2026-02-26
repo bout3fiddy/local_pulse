@@ -16,12 +16,12 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from apps.pipeline.enrichment.protocols import (
+from local_pulse.pipeline.enrichment.protocols import (
     PlacesSearchRequest,
     VenueEntityStoreRequest,
     VenueResolutionRequest,
 )
-from apps.pipeline.enrichment.services.venue_resolver import VenueResolver
+from local_pulse.pipeline.enrichment.services.venue_resolver import VenueResolver
 
 
 class TestFindVenueEntity:

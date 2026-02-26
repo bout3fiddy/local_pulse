@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 import asyncpg
 
-from apps.frontend.repositories.search_telemetry_repository import (
+from local_pulse.public_runtime.repositories.search_telemetry_repository import (
     EXTENDED_TELEMETRY_QUERY,
     SearchTelemetryRepository,
 )

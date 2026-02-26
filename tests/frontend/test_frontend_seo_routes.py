@@ -1,6 +1,5 @@
 """Tests for frontend SEO route rendering helpers."""
 
-from __future__ import annotations
 
 import os
 from types import SimpleNamespace
@@ -12,8 +11,8 @@ from starlette.requests import Request
 TEST_SUPABASE_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
 os.environ.setdefault("SUPABASE_DATABASE_URL", TEST_SUPABASE_DATABASE_URL)
 
-from apps.frontend.api.seo_routes import SEO_PAGE_CACHE_CONTROL, _render_event_detail_response
-from apps.frontend.api.seo_routes import _render_event_page_html
+from local_pulse.public_runtime.api.seo_routes import SEO_PAGE_CACHE_CONTROL, _render_event_detail_response
+from local_pulse.public_runtime.api.seo_routes import _render_event_page_html
 
 
 def _build_request(path: str) -> Request:
@@ -56,7 +55,7 @@ def test_render_event_page_html_escapes_json_ld_script_breakout() -> None:
         "</head><body><div id=\"root\"></div></body></html>"
     )
     with patch(
-        "apps.frontend.api.seo_routes._load_frontend_index_html",
+        "local_pulse.public_runtime.api.seo_routes._load_frontend_index_html",
         return_value=shell_html,
     ):
         html_doc = _render_event_page_html(metadata)
@@ -75,11 +74,11 @@ async def test_render_event_detail_response_redirects_non_canonical_city_path() 
 
     with (
         patch(
-            "apps.frontend.api.seo_routes._load_event_detail",
+            "local_pulse.public_runtime.api.seo_routes._load_event_detail",
             new=AsyncMock(return_value=fake_event_detail),
         ),
         patch(
-            "apps.frontend.api.seo_routes.build_event_page_metadata",
+            "local_pulse.public_runtime.api.seo_routes.build_event_page_metadata",
             return_value={"canonical_path": "/events/netherlands/e/test-event--1234/"},
         ),
     ):
@@ -101,15 +100,15 @@ async def test_render_event_detail_response_renders_html_for_canonical_path() ->
 
     with (
         patch(
-            "apps.frontend.api.seo_routes._load_event_detail",
+            "local_pulse.public_runtime.api.seo_routes._load_event_detail",
             new=AsyncMock(return_value=fake_event_detail),
         ),
         patch(
-            "apps.frontend.api.seo_routes.build_event_page_metadata",
+            "local_pulse.public_runtime.api.seo_routes.build_event_page_metadata",
             return_value={"canonical_path": "/events/netherlands/e/test-event--1234/"},
         ),
         patch(
-            "apps.frontend.api.seo_routes._render_event_page_html",
+            "local_pulse.public_runtime.api.seo_routes._render_event_page_html",
             return_value=expected_html,
         ) as render_page_mock,
     ):

@@ -1,12 +1,11 @@
 """Tests for shared enrichment status primitives."""
 
-from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from apps.ingestion.core.enrichment_status import (
+from local_pulse.ingestion.core.enrichment_status import (
     fetch_poster_status,
     is_enrichment_completion_status,
 )

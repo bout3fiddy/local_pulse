@@ -16,6 +16,6 @@ Use this directory for detailed, domain-heavy, or volatile repo guidance that sh
 
 ## Scoped instruction files
 
-- Frontend scope: `apps/frontend/AGENTS.md`
+- Frontend scope: `services/public-runtime/AGENTS.md`
 - Agent scope: `apps/agent/AGENTS.md`
-- Infra scope: `infra/AGENTS.md`
+- Infra scope: `platform/infra/AGENTS.md`

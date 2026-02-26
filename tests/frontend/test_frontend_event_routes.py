@@ -1,6 +1,5 @@
 """Tests for frontend event routes."""
 
-from __future__ import annotations
 
 import os
 
@@ -15,8 +14,8 @@ from pydantic import ValidationError
 os.environ.setdefault("SUPABASE_DATABASE_URL", "postgresql://user:pass@localhost:5432/localpulse")
 os.environ.setdefault("VISUAL_TEST_MODE", "true")
 
-from apps.frontend.api import event_routes, route_constants
-from apps.frontend.api.event_routes import (
+from local_pulse.public_runtime.api import event_routes, route_constants
+from local_pulse.public_runtime.api.event_routes import (
     ProductTelemetryRequest,
     TelemetryEventName,
     extract_ip_region,

@@ -1,13 +1,12 @@
 """Tests for frontend configuration helpers."""
 
-from __future__ import annotations
 
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
 
-from apps.frontend import config as frontend_config
+from local_pulse.public_runtime import config as frontend_config
 
 APP_NAME = "Local Pulse"
 INGESTION_URL = "https://ingestion.test"
@@ -66,7 +65,7 @@ def test_get_settings_allows_visual_test_mode_without_database() -> None:
         visual_test_mode=True,
     )
 
-    with patch("apps.frontend.config.get_shared_settings", return_value=mock_settings):
+    with patch("local_pulse.public_runtime.config.get_shared_settings", return_value=mock_settings):
         resolved = frontend_config.get_settings()
 
     assert resolved is mock_settings
@@ -80,7 +79,7 @@ def test_get_settings_raises_without_database_when_not_visual() -> None:
         visual_test_mode=False,
     )
 
-    with patch("apps.frontend.config.get_shared_settings", return_value=mock_settings):
+    with patch("local_pulse.public_runtime.config.get_shared_settings", return_value=mock_settings):
         with pytest.raises(ValueError, match="SUPABASE_DATABASE_URL"):
             frontend_config.get_settings()
 
@@ -94,7 +93,7 @@ def test_get_settings_logs_local_mode_and_database_host() -> None:
     )
 
     with (
-        patch("apps.frontend.config.get_shared_settings", return_value=mock_settings),
+        patch("local_pulse.public_runtime.config.get_shared_settings", return_value=mock_settings),
         patch.object(frontend_config.logger, "info") as mock_info,
     ):
         resolved = frontend_config.get_settings()

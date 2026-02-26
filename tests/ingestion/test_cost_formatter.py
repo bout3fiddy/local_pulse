@@ -1,10 +1,9 @@
 """Tests for ingestion cost summary formatter."""
 
-from __future__ import annotations
 
 from typing import Any
 
-from apps.ingestion.core.cost_formatter import MODEL_COL_WIDTH, CostSummaryFormatter
+from local_pulse.ingestion.core.cost_formatter import MODEL_COL_WIDTH, CostSummaryFormatter
 
 
 def _metric_row(

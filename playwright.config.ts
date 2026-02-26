@@ -44,7 +44,7 @@ export default defineConfig({
   ],
   webServer: {
     command:
-      "cd apps/frontend && bun run dev -- --host 0.0.0.0 --port 3000",
+      "cd services/public-runtime && bun run dev -- --host 0.0.0.0 --port 3000",
     url: "http://localhost:3000",
     reuseExistingServer: !process.env.CI,
     timeout: 120 * 1000,

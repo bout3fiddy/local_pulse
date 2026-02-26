@@ -1,6 +1,5 @@
 """Tests for ImageTransformer encoding helpers."""
 
-from __future__ import annotations
 
 import base64
 import io
@@ -8,8 +7,8 @@ import io
 import pytest
 from PIL import Image
 
-from apps.shared.image_errors import ImageProcessingError
-from apps.shared.image_transformer import ImageCompressionPolicy, ImageTransformer
+from local_pulse.shared.image_errors import ImageProcessingError
+from local_pulse.shared.image_transformer import ImageCompressionPolicy, ImageTransformer
 
 
 def build_image(mode: str, size: tuple[int, int]) -> Image.Image:

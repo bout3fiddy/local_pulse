@@ -19,9 +19,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from apps.pipeline.enrichment.enrichment.response_parser import ResponseParseError, ResponseParser
-from apps.pipeline.enrichment.prompts.vision_prompt_template import VISION_SCHEMA_VERSION
-from apps.pipeline.enrichment.services.vision_processor import (
+from local_pulse.pipeline.enrichment.enrichment.response_parser import ResponseParseError, ResponseParser
+from local_pulse.pipeline.enrichment.prompts.vision_prompt_template import VISION_SCHEMA_VERSION
+from local_pulse.pipeline.enrichment.services.vision_processor import (
     GCS_PUBLIC_URL_PREFIX,
     GCS_URI_PREFIX,
     VisionAnalysisResult,
@@ -122,7 +122,7 @@ class TestVisionProcessorAnalyze:
         with (
             patch.object(processor, "_get_accessible_image_path", return_value="path.jpg"),
             patch(
-                "apps.pipeline.enrichment.services.vision_processor.asyncio.to_thread",
+                "local_pulse.pipeline.enrichment.services.vision_processor.asyncio.to_thread",
                 new_callable=AsyncMock,
                 return_value="",
             ),
@@ -139,7 +139,7 @@ class TestVisionProcessorAnalyze:
         with (
             patch.object(processor, "_get_accessible_image_path", return_value="path.jpg"),
             patch(
-                "apps.pipeline.enrichment.services.vision_processor.asyncio.to_thread",
+                "local_pulse.pipeline.enrichment.services.vision_processor.asyncio.to_thread",
                 new_callable=AsyncMock,
                 return_value="not-json",
             ),
@@ -155,7 +155,7 @@ class TestVisionProcessorAnalyze:
         with (
             patch.object(processor, "_get_accessible_image_path", return_value="path.jpg"),
             patch(
-                "apps.pipeline.enrichment.services.vision_processor.asyncio.to_thread",
+                "local_pulse.pipeline.enrichment.services.vision_processor.asyncio.to_thread",
                 new_callable=AsyncMock,
                 return_value="{\"entities\": []}",
             ),
@@ -184,7 +184,7 @@ class TestVisionProcessorAnalyze:
         with (
             patch.object(processor, "_get_accessible_image_path", return_value="path.jpg"),
             patch(
-                "apps.pipeline.enrichment.services.vision_processor.asyncio.to_thread",
+                "local_pulse.pipeline.enrichment.services.vision_processor.asyncio.to_thread",
                 new_callable=AsyncMock,
                 return_value="{\"entities\": [], \"events\": []}",
             ) as to_thread_mock,

@@ -1,6 +1,6 @@
 """Tests for slug_service - URL slug generation utilities."""
 
-from apps.frontend.services.slug_service import (
+from local_pulse.public_runtime.services.slug_service import (
     create_slug,
     is_slug_match,
     normalize_slug_candidate,

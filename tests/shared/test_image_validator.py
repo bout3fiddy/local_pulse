@@ -1,14 +1,13 @@
 """Tests for image upload validation utilities."""
 
-from __future__ import annotations
 
 import io
 
 import pytest
 from PIL import Image
 
-from apps.shared import image_validator
-from apps.shared.image_validator import (
+from local_pulse.shared import image_validator
+from local_pulse.shared.image_validator import (
     ImageValidationError,
     sanitize_filename,
     validate_extension,

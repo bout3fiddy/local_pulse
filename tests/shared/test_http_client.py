@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, patch
 import httpx
 import pytest
 
-from apps.shared.http_client import (
+from local_pulse.shared.http_client import (
     HttpRequestError,
     HttpStatusError,
     async_http_client,
@@ -19,7 +19,7 @@ from apps.shared.http_client import (
 async def test_upload_file_with_auth_uses_target_url_for_token() -> None:
     client = AsyncMock()
 
-    with patch("apps.shared.http_client.get_gcp_auth_headers") as mock_headers:
+    with patch("local_pulse.shared.http_client.get_gcp_auth_headers") as mock_headers:
         mock_headers.return_value = {"Authorization": "Bearer token"}
 
         await upload_file_with_auth(
@@ -42,7 +42,7 @@ async def test_upload_file_with_auth_uses_target_url_for_token() -> None:
 async def test_upload_file_with_auth_defaults_auth_url_to_base_path() -> None:
     client = AsyncMock()
 
-    with patch("apps.shared.http_client.get_gcp_auth_headers") as mock_headers:
+    with patch("local_pulse.shared.http_client.get_gcp_auth_headers") as mock_headers:
         mock_headers.return_value = {}
 
         await upload_file_with_auth(
@@ -66,12 +66,12 @@ async def test_async_http_client_respects_follow_redirects() -> None:
 
 
 def test_get_gcp_auth_headers_returns_empty_when_no_token() -> None:
-    with patch("apps.shared.http_client.get_gcp_identity_token", return_value=None):
+    with patch("local_pulse.shared.http_client.get_gcp_identity_token", return_value=None):
         assert get_gcp_auth_headers("https://service.example") == {}
 
 
 def test_get_gcp_auth_headers_includes_token() -> None:
-    with patch("apps.shared.http_client.get_gcp_identity_token", return_value="token"):
+    with patch("local_pulse.shared.http_client.get_gcp_identity_token", return_value="token"):
         assert get_gcp_auth_headers("https://service.example") == {"Authorization": "Bearer token"}
 
 

@@ -15,8 +15,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from apps.pipeline.enrichment.repositories.compiler_repository import CompilationState, CompilerRepository
-from apps.shared.maps_url_builder import build_google_maps_url
+from local_pulse.pipeline.enrichment.repositories.compiler_repository import CompilationState, CompilerRepository
+from local_pulse.shared.maps_url_builder import build_google_maps_url
 
 
 class TestCompilerRepository:
@@ -484,7 +484,7 @@ class TestCompilerRepositoryStatusUpdater:
     def test_status_updater_uses_provided_instance(self, mock_pool: MagicMock) -> None:
         """Uses provided StatusUpdater when passed to constructor."""
         # Arrange
-        from apps.pipeline.enrichment.repositories.base_repository import StatusUpdater
+        from local_pulse.pipeline.enrichment.repositories.base_repository import StatusUpdater
 
         custom_updater = StatusUpdater(mock_pool)
 
@@ -513,7 +513,7 @@ class TestCompilationState:
         assert state.is_current() is False
 
     def test_is_current_converts_naive_using_default_timezone(self) -> None:
-        from apps.shared.settings import settings
+        from local_pulse.shared.settings import settings
 
         default_tz = ZoneInfo(settings.default_timezone)
         target_tz = (

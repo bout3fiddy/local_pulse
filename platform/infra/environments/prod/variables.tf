@@ -1,0 +1,179 @@
+variable "project_id" {
+  description = "GCP project ID."
+  type        = string
+}
+
+variable "region" {
+  description = "GCP region."
+  type        = string
+}
+
+variable "environment" {
+  description = "Environment slug."
+  type        = string
+  default     = "prod"
+}
+
+variable "labels" {
+  description = "Global labels."
+  type        = map(string)
+  default     = {}
+}
+
+variable "enable_project_services" {
+  description = "Enable required GCP APIs."
+  type        = bool
+  default     = true
+}
+
+variable "enable_artifact_registry" {
+  description = "Create Artifact Registry repository."
+  type        = bool
+  default     = true
+}
+
+variable "artifact_repository_id" {
+  description = "Artifact Registry repository ID."
+  type        = string
+  default     = "localpulse"
+}
+
+variable "service_name_prefix" {
+  description = "Cloud Run service name prefix."
+  type        = string
+  default     = ""
+}
+
+variable "service_account_prefix" {
+  description = "Service account account_id prefix."
+  type        = string
+  default     = ""
+}
+
+variable "pubsub_push_service_account_id" {
+  description = "Pub/Sub push service account account_id suffix."
+  type        = string
+  default     = "pubsub-push-sa"
+}
+
+variable "domain_names" {
+  description = "Hostnames served by HTTPS load balancer."
+  type        = list(string)
+}
+
+variable "site_url" {
+  description = "Public site URL."
+  type        = string
+}
+
+variable "enable_https_lb" {
+  description = "Create HTTPS load balancer resources."
+  type        = bool
+  default     = true
+}
+
+variable "enable_http_redirect" {
+  description = "Create HTTP forwarding rule to redirect to HTTPS."
+  type        = bool
+  default     = true
+}
+
+variable "lb_name_prefix" {
+  description = "Prefix for HTTPS LB resources."
+  type        = string
+  default     = "lp"
+}
+
+variable "ingestion_path_pattern" {
+  description = "Ingestion route path pattern."
+  type        = string
+  default     = "/ingestion/*"
+}
+
+variable "enable_mcp_domain_mapping" {
+  description = "Create Cloud Run MCP domain mapping."
+  type        = bool
+  default     = true
+}
+
+variable "mcp_domain" {
+  description = "MCP domain name."
+  type        = string
+  default     = null
+}
+
+variable "cloud_run_deletion_protection" {
+  description = "Apply deletion protection to Cloud Run services."
+  type        = bool
+  default     = true
+}
+
+variable "frontend_min_instance_count" {
+  description = "Minimum number of frontend Cloud Run instances."
+  type        = number
+  default     = 1
+}
+
+variable "service_images" {
+  description = "Optional image overrides keyed by service key (frontend, enrichment)."
+  type        = map(string)
+  default     = {}
+  validation {
+    condition     = length(setsubtract(toset(keys(var.service_images)), toset(["frontend", "enrichment"]))) == 0
+    error_message = "service_images supports only these keys: frontend, enrichment."
+  }
+}
+
+variable "secret_versions" {
+  description = "Optional secret version overrides keyed by secret name."
+  type        = map(string)
+  default     = {}
+}
+
+variable "frontend_optional_secret_names" {
+  description = "Additional frontend secret env vars (name must equal secret name)."
+  type        = set(string)
+  default     = []
+}
+
+variable "enrichment_vision_secret_name" {
+  description = "Enrichment vision model secret name."
+  type        = string
+  default     = "MULTIMODAL_MODEL"
+}
+
+variable "gcs_bucket_name" {
+  description = "GCS bucket for poster media."
+  type        = string
+  default     = "localpulse-posters"
+}
+
+variable "supabase_storage_bucket" {
+  description = "Supabase storage bucket name."
+  type        = string
+  default     = "posters"
+}
+
+variable "storage_dir" {
+  description = "Container-local poster storage path."
+  type        = string
+  default     = "/app/storage/posters"
+}
+
+variable "enrichment_topic_name" {
+  description = "Pub/Sub topic for enrichment triggers."
+  type        = string
+  default     = "poster-enrichment"
+}
+
+variable "enrichment_subscription_name" {
+  description = "Pub/Sub push subscription for enrichment worker."
+  type        = string
+  default     = "poster-enrichment-push"
+}
+
+variable "pubsub_audience" {
+  description = "OIDC audience used by Pub/Sub push tokens."
+  type        = string
+  default     = null
+}

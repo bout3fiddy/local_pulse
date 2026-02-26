@@ -1,0 +1,58 @@
+import { defineConfig } from 'vite';
+import solidPlugin from 'vite-plugin-solid';
+import tailwindcss from '@tailwindcss/vite';
+import { resolve } from 'path';
+import { designSystemRoot } from './designSystemRoot';
+
+export const LEGACY_BUILD_TARGET = 'es2018';
+
+export default defineConfig({
+  plugins: [
+    solidPlugin(),
+    tailwindcss(),
+  ],
+
+  root: '.',
+
+  server: {
+    port: 3000,
+    allowedHosts: ['host.docker.internal'],
+    // Proxy API requests to FastAPI backend
+    proxy: {
+      '/api': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+      },
+      '/auth': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+      },
+      '/ingestion': {
+        target: 'http://localhost:8001',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/ingestion/, ''),
+      },
+    },
+  },
+
+  build: {
+    target: LEGACY_BUILD_TARGET,
+    outDir: 'dist',
+    emptyOutDir: true,
+    rollupOptions: {
+      input: {
+        main: resolve(__dirname, 'index.html'),
+      },
+    },
+  },
+
+  resolve: {
+    alias: [
+      { find: /^@\//, replacement: `${resolve(__dirname, 'src')}/` },
+      {
+        find: /^@design-system\/(.*)$/,
+        replacement: `${designSystemRoot}/$1`,
+      },
+    ],
+  },
+});

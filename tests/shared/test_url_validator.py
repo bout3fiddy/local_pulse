@@ -1,6 +1,5 @@
 """Tests for SSRF-safe URL validation."""
 
-from __future__ import annotations
 
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
@@ -8,8 +7,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from apps.shared import url_validator
-from apps.shared.url_validator import URLValidationError, safe_fetch, validate_url_safe
+from local_pulse.shared import url_validator
+from local_pulse.shared.url_validator import URLValidationError, safe_fetch, validate_url_safe
 
 
 @dataclass

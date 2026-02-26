@@ -110,7 +110,7 @@ playwright-report/
 playwright/.cache/
 
 # Vitest coverage
-apps/frontend/coverage/
+services/public-runtime/coverage/
 
 # =============================================================================
 # Logs
@@ -123,8 +123,8 @@ logs/
 # =============================================================================
 *.csv
 *.sql
-!supabase/*.sql
-!supabase/**/*.sql
+!platform/database/supabase/*.sql
+!platform/database/supabase/**/*.sql
 *.bak*
 *.json
 !example/*.json
@@ -134,7 +134,7 @@ logs/
 !.eslintrc.json
 !**/tsconfig.json
 !scripts/devcontainer/*.json
-!apps/shared/data/locale_data.v1.json
+!src/local_pulse/shared/data/locale_data.v1.json
 batch_results.json
 
 storage/
@@ -154,6 +154,11 @@ fonts/
 *.woff2
 *.otf
 *.ttf
+!libs/web/design-system/assets/fonts/
+!libs/web/design-system/assets/fonts/Chivo-Regular.woff2
+!libs/web/design-system/assets/fonts/Chivo-SemiBold.woff2
+!libs/web/design-system/assets/fonts/GeistMono-Regular.woff2
+!libs/web/design-system/assets/fonts/GeistMono-Bold.woff2
 
 # =============================================================================
 # Jupyter
@@ -166,7 +171,11 @@ fonts/
 # Temporary files
 temp_*
 tmp_*
+services/public-runtime/.tmp/
 apps/frontend/.tmp/
+apps/frontend/coverage/
+apps/frontend/dist/
+apps/seo_site/
 debug_*.py
 
 # Root-level temporary scripts only
@@ -184,7 +193,7 @@ debug_*.py
 .todo
 
 
-!apps/frontend/src/lib
+!services/public-runtime/src/lib
 .opencode/
 scripts/codebase_maintenance
 scripts/sandbox

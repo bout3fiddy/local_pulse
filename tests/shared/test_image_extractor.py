@@ -1,10 +1,9 @@
 """Tests for ImageExtractor wrapper."""
 
-from __future__ import annotations
 
 from unittest.mock import MagicMock
 
-from apps.shared.image_extractor import ImageExtractor
+from local_pulse.shared.image_extractor import ImageExtractor
 
 
 def test_extract_text_delegates_to_openrouter() -> None:

@@ -1,13 +1,12 @@
 """Tests for frontend poster media repository queries."""
 
-from __future__ import annotations
 
 from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock
 
 import pytest
 
-from apps.frontend.repositories.poster_media_repository import PosterMediaRepository
+from local_pulse.public_runtime.repositories.poster_media_repository import PosterMediaRepository
 
 
 class DummyPool:

@@ -1,12 +1,11 @@
 """Tests for like routes."""
 
-from __future__ import annotations
 
 from unittest.mock import AsyncMock
 
 import pytest
 
-from apps.frontend.api import like_routes
+from local_pulse.public_runtime.api import like_routes
 
 
 @pytest.mark.asyncio

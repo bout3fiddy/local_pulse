@@ -3,7 +3,7 @@
 from pathlib import Path
 from unittest.mock import patch
 
-from apps.pipeline.enrichment.compiler.pulse_compiler import PROMPT_PATH, PromptLoader
+from local_pulse.pipeline.enrichment.compiler.pulse_compiler import PROMPT_PATH, PromptLoader
 
 REQUIRED_LABELS = (
     "Date",

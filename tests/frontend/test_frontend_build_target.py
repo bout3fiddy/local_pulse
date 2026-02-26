@@ -1,10 +1,11 @@
 """Tests for frontend build target compatibility."""
 
-from __future__ import annotations
 
 from pathlib import Path
 
-VITE_CONFIG_PATH = Path(__file__).resolve().parents[2] / "apps" / "frontend" / "vite.config.ts"
+VITE_CONFIG_PATH = (
+    Path(__file__).resolve().parents[2] / "services" / "public-runtime" / "vite.config.ts"
+)
 LEGACY_TARGET_DECLARATION = "export const LEGACY_BUILD_TARGET = 'es2018';"
 LEGACY_TARGET_USAGE = "target: LEGACY_BUILD_TARGET"
 

@@ -1,6 +1,5 @@
 """Tests for shared Supabase client helpers."""
 
-from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Any
@@ -8,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from apps.shared import supabase_client as supabase_module
+from local_pulse.shared import supabase_client as supabase_module
 
 BASE_URL = "https://supabase.test"
 SECRET_KEY = "secret-key"
@@ -87,7 +86,7 @@ async def test_create_signed_storage_url_returns_signed_url(monkeypatch: pytest.
     response = DummyResponse(payload=SIGNED_RESPONSE)
     dummy_client = DummyAsyncClient(response)
 
-    with patch("apps.shared.supabase_client.httpx.AsyncClient", return_value=dummy_client):
+    with patch("local_pulse.shared.supabase_client.httpx.AsyncClient", return_value=dummy_client):
         result = await supabase_module.create_signed_storage_url(BUCKET_NAME, OBJECT_PATH)
 
     assert result == SIGNED_URL
@@ -105,7 +104,7 @@ async def test_create_signed_storage_url_raises_when_missing_signed_url(
     dummy_client = DummyAsyncClient(response)
 
     with (
-        patch("apps.shared.supabase_client.httpx.AsyncClient", return_value=dummy_client),
+        patch("local_pulse.shared.supabase_client.httpx.AsyncClient", return_value=dummy_client),
         pytest.raises(ValueError, match="signedURL"),
     ):
         await supabase_module.create_signed_storage_url(BUCKET_NAME, OBJECT_PATH)
@@ -119,7 +118,7 @@ async def test_upload_storage_object_posts_payload(monkeypatch: pytest.MonkeyPat
     response = DummyResponse(payload={})
     dummy_client = DummyAsyncClient(response)
 
-    with patch("apps.shared.supabase_client.httpx.AsyncClient", return_value=dummy_client):
+    with patch("local_pulse.shared.supabase_client.httpx.AsyncClient", return_value=dummy_client):
         await supabase_module.upload_storage_object(
             BUCKET_NAME,
             OBJECT_PATH,
@@ -138,7 +137,7 @@ async def test_delete_storage_object_calls_delete(monkeypatch: pytest.MonkeyPatc
     response = DummyResponse(payload={})
     dummy_client = DummyAsyncClient(response)
 
-    with patch("apps.shared.supabase_client.httpx.AsyncClient", return_value=dummy_client):
+    with patch("local_pulse.shared.supabase_client.httpx.AsyncClient", return_value=dummy_client):
         await supabase_module.delete_storage_object(BUCKET_NAME, OBJECT_PATH)
 
     dummy_client.delete.assert_awaited_once()
@@ -160,7 +159,7 @@ async def test_create_signed_upload_storage_url_returns_upload_metadata(
     )
     dummy_client = DummyAsyncClient(response)
 
-    with patch("apps.shared.supabase_client.httpx.AsyncClient", return_value=dummy_client):
+    with patch("local_pulse.shared.supabase_client.httpx.AsyncClient", return_value=dummy_client):
         result = await supabase_module.create_signed_upload_storage_url(BUCKET_NAME, OBJECT_PATH)
 
     assert result == {
@@ -179,7 +178,7 @@ async def test_get_storage_object_info_returns_payload(monkeypatch: pytest.Monke
     response = DummyResponse(payload=payload, status_code=200)
     dummy_client = DummyAsyncClient(response)
 
-    with patch("apps.shared.supabase_client.httpx.AsyncClient", return_value=dummy_client):
+    with patch("local_pulse.shared.supabase_client.httpx.AsyncClient", return_value=dummy_client):
         result = await supabase_module.get_storage_object_info(BUCKET_NAME, OBJECT_PATH)
 
     assert result == payload
@@ -195,7 +194,7 @@ async def test_get_storage_object_info_raises_not_found(monkeypatch: pytest.Monk
     dummy_client = DummyAsyncClient(response)
 
     with (
-        patch("apps.shared.supabase_client.httpx.AsyncClient", return_value=dummy_client),
+        patch("local_pulse.shared.supabase_client.httpx.AsyncClient", return_value=dummy_client),
         pytest.raises(FileNotFoundError, match=f"{BUCKET_NAME}/{OBJECT_PATH}"),
     ):
         await supabase_module.get_storage_object_info(BUCKET_NAME, OBJECT_PATH)
@@ -209,7 +208,7 @@ async def test_update_user_metadata_calls_put(monkeypatch: pytest.MonkeyPatch) -
     response = DummyResponse(payload={})
     dummy_client = DummyAsyncClient(response)
 
-    with patch("apps.shared.supabase_client.httpx.AsyncClient", return_value=dummy_client):
+    with patch("local_pulse.shared.supabase_client.httpx.AsyncClient", return_value=dummy_client):
         await supabase_module.update_user_metadata(USER_ID, USER_METADATA)
 
     dummy_client.put.assert_awaited_once()

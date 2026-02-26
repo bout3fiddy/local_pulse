@@ -17,8 +17,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from apps.pipeline.enrichment.core.base_processor import CostMetricsFlushRequest
-from apps.pipeline.enrichment.repositories.poster_repository import PosterRepository
+from local_pulse.pipeline.enrichment.core.base_processor import CostMetricsFlushRequest
+from local_pulse.pipeline.enrichment.repositories.poster_repository import PosterRepository
 
 
 @pytest.fixture

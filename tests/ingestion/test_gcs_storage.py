@@ -43,10 +43,10 @@ class TestGCSStorageBackendInit:
         """Test successful initialization with bucket name and injected client."""
         with patch.dict(sys.modules, {"google.cloud.storage": mock_storage_module}):
             # Clear any cached import
-            if "apps.ingestion.core.gcs_storage" in sys.modules:
-                del sys.modules["apps.ingestion.core.gcs_storage"]
+            if "local_pulse.ingestion.core.gcs_storage" in sys.modules:
+                del sys.modules["local_pulse.ingestion.core.gcs_storage"]
 
-            from apps.ingestion.core.gcs_storage import GCSStorageBackend
+            from local_pulse.ingestion.core.gcs_storage import GCSStorageBackend
 
             backend = GCSStorageBackend(
                 bucket_name="test-bucket",
@@ -64,7 +64,7 @@ class TestGCSStorageBackendInit:
         mock_client.bucket.return_value = mock_bucket
 
         with patch("google.cloud.storage.Client", return_value=mock_client) as mock_client_class:
-            from apps.ingestion.core.gcs_storage import GCSStorageBackend
+            from local_pulse.ingestion.core.gcs_storage import GCSStorageBackend
 
             backend = GCSStorageBackend(bucket_name="test-bucket")
 
@@ -87,10 +87,10 @@ class TestGCSStorageBackendStoreFile:
         mock_bucket.blob.return_value = mock_blob
 
         with patch.dict(sys.modules, {"google.cloud.storage": mock_storage_module}):
-            if "apps.ingestion.core.gcs_storage" in sys.modules:
-                del sys.modules["apps.ingestion.core.gcs_storage"]
+            if "local_pulse.ingestion.core.gcs_storage" in sys.modules:
+                del sys.modules["local_pulse.ingestion.core.gcs_storage"]
 
-            from apps.ingestion.core.gcs_storage import GCSStorageBackend
+            from local_pulse.ingestion.core.gcs_storage import GCSStorageBackend
 
             backend = GCSStorageBackend(
                 bucket_name="test-bucket",
@@ -111,10 +111,10 @@ class TestGCSStorageBackendStoreFile:
     ) -> None:
         """Test that path traversal attempts with '..' are rejected."""
         with patch.dict(sys.modules, {"google.cloud.storage": mock_storage_module}):
-            if "apps.ingestion.core.gcs_storage" in sys.modules:
-                del sys.modules["apps.ingestion.core.gcs_storage"]
+            if "local_pulse.ingestion.core.gcs_storage" in sys.modules:
+                del sys.modules["local_pulse.ingestion.core.gcs_storage"]
 
-            from apps.ingestion.core.gcs_storage import GCSStorageBackend
+            from local_pulse.ingestion.core.gcs_storage import GCSStorageBackend
 
             backend = GCSStorageBackend(
                 bucket_name="test-bucket",
@@ -132,10 +132,10 @@ class TestGCSStorageBackendStoreFile:
     ) -> None:
         """Test that absolute paths as destination keys are rejected."""
         with patch.dict(sys.modules, {"google.cloud.storage": mock_storage_module}):
-            if "apps.ingestion.core.gcs_storage" in sys.modules:
-                del sys.modules["apps.ingestion.core.gcs_storage"]
+            if "local_pulse.ingestion.core.gcs_storage" in sys.modules:
+                del sys.modules["local_pulse.ingestion.core.gcs_storage"]
 
-            from apps.ingestion.core.gcs_storage import GCSStorageBackend
+            from local_pulse.ingestion.core.gcs_storage import GCSStorageBackend
 
             backend = GCSStorageBackend(
                 bucket_name="test-bucket",
@@ -153,10 +153,10 @@ class TestGCSStorageBackendStoreFile:
     ) -> None:
         """Test that embedded path traversal attempts are rejected."""
         with patch.dict(sys.modules, {"google.cloud.storage": mock_storage_module}):
-            if "apps.ingestion.core.gcs_storage" in sys.modules:
-                del sys.modules["apps.ingestion.core.gcs_storage"]
+            if "local_pulse.ingestion.core.gcs_storage" in sys.modules:
+                del sys.modules["local_pulse.ingestion.core.gcs_storage"]
 
-            from apps.ingestion.core.gcs_storage import GCSStorageBackend
+            from local_pulse.ingestion.core.gcs_storage import GCSStorageBackend
 
             backend = GCSStorageBackend(
                 bucket_name="test-bucket",
@@ -178,10 +178,10 @@ class TestGCSStorageBackendGetPublicUrl:
     ) -> None:
         """Test getting public URL for a file path without gs:// prefix."""
         with patch.dict(sys.modules, {"google.cloud.storage": mock_storage_module}):
-            if "apps.ingestion.core.gcs_storage" in sys.modules:
-                del sys.modules["apps.ingestion.core.gcs_storage"]
+            if "local_pulse.ingestion.core.gcs_storage" in sys.modules:
+                del sys.modules["local_pulse.ingestion.core.gcs_storage"]
 
-            from apps.ingestion.core.gcs_storage import GCSStorageBackend
+            from local_pulse.ingestion.core.gcs_storage import GCSStorageBackend
 
             backend = GCSStorageBackend(
                 bucket_name="test-bucket",
@@ -199,10 +199,10 @@ class TestGCSStorageBackendGetPublicUrl:
     ) -> None:
         """Test that gs:// prefix is stripped when generating public URL."""
         with patch.dict(sys.modules, {"google.cloud.storage": mock_storage_module}):
-            if "apps.ingestion.core.gcs_storage" in sys.modules:
-                del sys.modules["apps.ingestion.core.gcs_storage"]
+            if "local_pulse.ingestion.core.gcs_storage" in sys.modules:
+                del sys.modules["local_pulse.ingestion.core.gcs_storage"]
 
-            from apps.ingestion.core.gcs_storage import GCSStorageBackend
+            from local_pulse.ingestion.core.gcs_storage import GCSStorageBackend
 
             backend = GCSStorageBackend(
                 bucket_name="test-bucket",
@@ -220,10 +220,10 @@ class TestGCSStorageBackendGetPublicUrl:
     ) -> None:
         """Test that gs:// prefix from a different bucket is NOT stripped."""
         with patch.dict(sys.modules, {"google.cloud.storage": mock_storage_module}):
-            if "apps.ingestion.core.gcs_storage" in sys.modules:
-                del sys.modules["apps.ingestion.core.gcs_storage"]
+            if "local_pulse.ingestion.core.gcs_storage" in sys.modules:
+                del sys.modules["local_pulse.ingestion.core.gcs_storage"]
 
-            from apps.ingestion.core.gcs_storage import GCSStorageBackend
+            from local_pulse.ingestion.core.gcs_storage import GCSStorageBackend
 
             backend = GCSStorageBackend(
                 bucket_name="test-bucket",
@@ -249,10 +249,10 @@ class TestGCSStorageBackendDeleteFile:
         mock_bucket.blob.return_value = mock_blob
 
         with patch.dict(sys.modules, {"google.cloud.storage": mock_storage_module}):
-            if "apps.ingestion.core.gcs_storage" in sys.modules:
-                del sys.modules["apps.ingestion.core.gcs_storage"]
+            if "local_pulse.ingestion.core.gcs_storage" in sys.modules:
+                del sys.modules["local_pulse.ingestion.core.gcs_storage"]
 
-            from apps.ingestion.core.gcs_storage import GCSStorageBackend
+            from local_pulse.ingestion.core.gcs_storage import GCSStorageBackend
 
             backend = GCSStorageBackend(bucket_name="test-bucket", client=mock_gcs_client)
 
@@ -270,10 +270,10 @@ class TestGCSStorageBackendDeleteFile:
         mock_bucket.blob.return_value = mock_blob
 
         with patch.dict(sys.modules, {"google.cloud.storage": mock_storage_module}):
-            if "apps.ingestion.core.gcs_storage" in sys.modules:
-                del sys.modules["apps.ingestion.core.gcs_storage"]
+            if "local_pulse.ingestion.core.gcs_storage" in sys.modules:
+                del sys.modules["local_pulse.ingestion.core.gcs_storage"]
 
-            from apps.ingestion.core.gcs_storage import GCSStorageBackend
+            from local_pulse.ingestion.core.gcs_storage import GCSStorageBackend
 
             backend = GCSStorageBackend(bucket_name="test-bucket", client=mock_gcs_client)
 
@@ -307,10 +307,10 @@ class TestGCSStorageBackendDeleteFile:
                 "google.api_core.exceptions": mock_exceptions,
             },
         ):
-            if "apps.ingestion.core.gcs_storage" in sys.modules:
-                del sys.modules["apps.ingestion.core.gcs_storage"]
+            if "local_pulse.ingestion.core.gcs_storage" in sys.modules:
+                del sys.modules["local_pulse.ingestion.core.gcs_storage"]
 
-            from apps.ingestion.core.gcs_storage import GCSStorageBackend
+            from local_pulse.ingestion.core.gcs_storage import GCSStorageBackend
 
             backend = GCSStorageBackend(bucket_name="test-bucket", client=mock_gcs_client)
 
@@ -346,10 +346,10 @@ class TestGCSStorageBackendDeleteFile:
                 "google.api_core.exceptions": mock_exceptions,
             },
         ):
-            if "apps.ingestion.core.gcs_storage" in sys.modules:
-                del sys.modules["apps.ingestion.core.gcs_storage"]
+            if "local_pulse.ingestion.core.gcs_storage" in sys.modules:
+                del sys.modules["local_pulse.ingestion.core.gcs_storage"]
 
-            from apps.ingestion.core.gcs_storage import GCSStorageBackend
+            from local_pulse.ingestion.core.gcs_storage import GCSStorageBackend
 
             backend = GCSStorageBackend(bucket_name="test-bucket", client=mock_gcs_client)
 
@@ -375,10 +375,10 @@ class TestGCSStorageBackendDeleteFile:
                 "google.api_core.exceptions": mock_exceptions,
             },
         ):
-            if "apps.ingestion.core.gcs_storage" in sys.modules:
-                del sys.modules["apps.ingestion.core.gcs_storage"]
+            if "local_pulse.ingestion.core.gcs_storage" in sys.modules:
+                del sys.modules["local_pulse.ingestion.core.gcs_storage"]
 
-            from apps.ingestion.core.gcs_storage import GCSStorageBackend
+            from local_pulse.ingestion.core.gcs_storage import GCSStorageBackend
 
             backend = GCSStorageBackend(bucket_name="test-bucket", client=mock_gcs_client)
 

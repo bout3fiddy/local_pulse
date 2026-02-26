@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from apps.frontend.utils import search_blob as search_blob_utils
+from local_pulse.public_runtime.utils import search_blob as search_blob_utils
 
 UTC = ZoneInfo("UTC")
 

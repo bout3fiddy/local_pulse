@@ -31,7 +31,7 @@ repos:
     hooks:
       - id: vulture
         name: "vulture - Dead code detection"
-        entry: uv run vulture apps/ --min-confidence 80
+        entry: uv run vulture src/local_pulse/ services/ --min-confidence 80
         language: system
         files: \.py$
         pass_filenames: false
@@ -44,9 +44,9 @@ repos:
     hooks:
       - id: typescript
         name: "tsc - TypeScript type checker"
-        entry: bash -c 'cd apps/frontend && bun run typecheck'
+        entry: bash -c 'cd services/public-runtime && bun run typecheck'
         language: system
-        files: ^apps/frontend/.*\.(ts|tsx)$
+        files: ^services/public-runtime/.*\.(ts|tsx)$
         pass_filenames: false
 
   # ============================================
@@ -57,34 +57,34 @@ repos:
     hooks:
       - id: eslint
         name: "eslint - Frontend lint"
-        entry: bash -c 'cd apps/frontend && bun run lint'
+        entry: bash -c 'cd services/public-runtime && bun run lint'
         language: system
-        files: ^apps/frontend/src/.*\.(ts|tsx)$
+        files: ^services/public-runtime/src/.*\.(ts|tsx)$
 
       - id: prettier
         name: "prettier - Frontend format check"
-        entry: bash -c 'cd apps/frontend && bun run format:check'
+        entry: bash -c 'cd services/public-runtime && bun run format:check'
         language: system
-        files: ^apps/frontend/.*\.(ts|tsx|css)$
+        files: ^services/public-runtime/.*\.(ts|tsx|css)$
 
       - id: stylelint
         name: "stylelint - Frontend CSS lint"
-        entry: bash -c 'cd apps/frontend && bun run stylelint'
+        entry: bash -c 'cd services/public-runtime && bun run stylelint'
         language: system
-        files: ^apps/frontend/.*\.css$
+        files: ^services/public-runtime/.*\.css$
 
       - id: color-tokens
         name: "design-tokens - Color token validation"
-        entry: bash -c 'cd apps/frontend && bun run lint:tokens'
+        entry: bash -c 'cd services/public-runtime && bun run lint:tokens'
         language: system
-        files: ^apps/frontend/src/.*\.(ts|tsx|css)$
+        files: ^services/public-runtime/src/.*\.(ts|tsx|css)$
         pass_filenames: false
 
       - id: ui-guardrails
         name: "ui-guardrails - Modal and CSS drift checks"
-        entry: bash -c 'cd apps/frontend && bun run lint:ui'
+        entry: bash -c 'cd services/public-runtime && bun run lint:ui'
         language: system
-        files: ^apps/frontend/src/.*\.(ts|tsx|css)$
+        files: ^services/public-runtime/src/.*\.(ts|tsx|css)$
         pass_filenames: false
 
   # ============================================
@@ -166,9 +166,9 @@ repos:
 
       - id: bun-audit-frontend
         name: "bun-audit - Frontend Node dependency scan"
-        entry: bash -c 'cd apps/frontend && bun audit --audit-level=high'
+        entry: bash -c 'cd services/public-runtime && bun audit --audit-level=high'
         language: system
-        files: ^apps/frontend/package\.json$
+        files: ^services/public-runtime/package\.json$
         pass_filenames: false
         stages: [pre-push]  # Only on push (slow)
 

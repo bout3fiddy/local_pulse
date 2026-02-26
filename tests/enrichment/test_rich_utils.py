@@ -15,7 +15,7 @@ import pytest
 from rich.console import Console
 from rich.progress import Progress, TaskID
 
-from apps.shared.cli.rich_utils import (
+from local_pulse.shared.cli.rich_utils import (
     format_file_size,
     get_console,
     print_error,
@@ -73,7 +73,7 @@ class TestPrintFunctions:
         """print_success outputs the message."""
         output = StringIO()
         console = Console(file=output, force_terminal=True, width=80)
-        with patch("apps.shared.cli.rich_utils.get_console", return_value=console):
+        with patch("local_pulse.shared.cli.rich_utils.get_console", return_value=console):
             print_success("Test success message")
         output_str = output.getvalue()
         assert "Test success message" in output_str
@@ -82,7 +82,7 @@ class TestPrintFunctions:
         """print_error outputs the message."""
         output = StringIO()
         console = Console(file=output, force_terminal=True, width=80)
-        with patch("apps.shared.cli.rich_utils.get_console", return_value=console):
+        with patch("local_pulse.shared.cli.rich_utils.get_console", return_value=console):
             print_error("Test error message")
         output_str = output.getvalue()
         assert "Test error message" in output_str
@@ -91,7 +91,7 @@ class TestPrintFunctions:
         """print_warning outputs the message."""
         output = StringIO()
         console = Console(file=output, force_terminal=True, width=80)
-        with patch("apps.shared.cli.rich_utils.get_console", return_value=console):
+        with patch("local_pulse.shared.cli.rich_utils.get_console", return_value=console):
             print_warning("Test warning message")
         output_str = output.getvalue()
         assert "Test warning message" in output_str
@@ -104,7 +104,7 @@ class TestPrintPanel:
         """print_panel outputs the content."""
         output = StringIO()
         console = Console(file=output, force_terminal=True, width=80)
-        with patch("apps.shared.cli.rich_utils.get_console", return_value=console):
+        with patch("local_pulse.shared.cli.rich_utils.get_console", return_value=console):
             print_panel("Panel content", title="Test Title")
         output_str = output.getvalue()
         assert "Panel content" in output_str
@@ -113,7 +113,7 @@ class TestPrintPanel:
         """print_panel with fit=True outputs content."""
         output = StringIO()
         console = Console(file=output, force_terminal=True, width=80)
-        with patch("apps.shared.cli.rich_utils.get_console", return_value=console):
+        with patch("local_pulse.shared.cli.rich_utils.get_console", return_value=console):
             print_panel("Fit content", title="Fit Title", fit=True)
         output_str = output.getvalue()
         assert "Fit content" in output_str
@@ -126,7 +126,7 @@ class TestPrintKeyValuePairs:
         """print_key_value_pairs displays all keys and values."""
         output = StringIO()
         console = Console(file=output, force_terminal=True, width=80)
-        with patch("apps.shared.cli.rich_utils.get_console", return_value=console):
+        with patch("local_pulse.shared.cli.rich_utils.get_console", return_value=console):
             print_key_value_pairs({"Key1": "Value1", "Key2": "Value2"})
         output_str = output.getvalue()
         assert "Key1" in output_str
@@ -138,7 +138,7 @@ class TestPrintKeyValuePairs:
         """print_key_value_pairs can include a title."""
         output = StringIO()
         console = Console(file=output, force_terminal=True, width=80)
-        with patch("apps.shared.cli.rich_utils.get_console", return_value=console):
+        with patch("local_pulse.shared.cli.rich_utils.get_console", return_value=console):
             print_key_value_pairs({"Key": "Value"}, title="Test Table")
         output_str = output.getvalue()
         assert "Key" in output_str
@@ -152,7 +152,7 @@ class TestProgressContext:
         """progress_context yields Progress and TaskID (which is int)."""
         output = StringIO()
         console = Console(file=output, force_terminal=True, width=80)
-        with patch("apps.shared.cli.rich_utils.get_console", return_value=console):
+        with patch("local_pulse.shared.cli.rich_utils.get_console", return_value=console):
             with progress_context("Testing...") as (progress, task):
                 assert isinstance(progress, Progress)
                 # TaskID is a NewType of int, so check for int
@@ -166,7 +166,7 @@ class TestPrintExtractionSummary:
         """print_extraction_summary shows character, word, and line counts."""
         output = StringIO()
         console = Console(file=output, force_terminal=True, width=80)
-        with patch("apps.shared.cli.rich_utils.get_console", return_value=console):
+        with patch("local_pulse.shared.cli.rich_utils.get_console", return_value=console):
             print_extraction_summary("Hello world\nSecond line", "test_source")
         output_str = output.getvalue()
         assert "Characters" in output_str
@@ -177,7 +177,7 @@ class TestPrintExtractionSummary:
         """print_extraction_summary warns when text is empty."""
         output = StringIO()
         console = Console(file=output, force_terminal=True, width=80)
-        with patch("apps.shared.cli.rich_utils.get_console", return_value=console):
+        with patch("local_pulse.shared.cli.rich_utils.get_console", return_value=console):
             print_extraction_summary("", "test_source")
         output_str = output.getvalue()
         assert "No text was extracted" in output_str

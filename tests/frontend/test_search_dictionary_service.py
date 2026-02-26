@@ -1,8 +1,7 @@
 """Tests for DB-derived search dictionary building."""
 
-from __future__ import annotations
 
-from apps.frontend.services.search_dictionary_service import build_search_dictionary_from_rows
+from local_pulse.public_runtime.services.search_dictionary_service import build_search_dictionary_from_rows
 
 
 def test_build_search_dictionary_dedupes_by_normalized_term() -> None:

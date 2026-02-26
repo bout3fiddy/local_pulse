@@ -1,10 +1,9 @@
-from __future__ import annotations
 
 from pathlib import Path
 
 import pytest
 
-from apps.ingestion.core import video_processor
+from local_pulse.ingestion.core import video_processor
 
 
 @pytest.mark.asyncio

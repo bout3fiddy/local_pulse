@@ -1,9 +1,8 @@
 """Tests for language-agnostic search intent extraction (SearchPlan)."""
 
-from __future__ import annotations
 
-from apps.frontend.services.search_dictionary_service import build_search_dictionary_from_rows
-from apps.frontend.services.search_plan_service import extract_search_plan
+from local_pulse.public_runtime.services.search_dictionary_service import build_search_dictionary_from_rows
+from local_pulse.public_runtime.services.search_plan_service import extract_search_plan
 
 
 def test_extract_search_plan_venue_takes_precedence_over_city() -> None:

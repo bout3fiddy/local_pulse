@@ -8,7 +8,7 @@ Purpose:
 
 import pytest
 
-from apps.pipeline.enrichment.services.venue_name_normalizer import VenueNameNormalizer
+from local_pulse.pipeline.enrichment.services.venue_name_normalizer import VenueNameNormalizer
 
 
 class TestNormalizeVenueName:

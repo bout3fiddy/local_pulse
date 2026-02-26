@@ -2,16 +2,15 @@
 Tests for SpotifyTokenManager async token handling.
 """
 
-from __future__ import annotations
 
 from contextlib import asynccontextmanager
 
 import httpx
 import pytest
 
-from apps.pipeline.enrichment.extractors.spotify_errors import SpotifyConfigurationError, SpotifyRequestError
-from apps.pipeline.enrichment.extractors.spotify_token_manager import SpotifyConfig, SpotifyTokenManager
-from apps.shared.settings import settings
+from local_pulse.pipeline.enrichment.extractors.spotify_errors import SpotifyConfigurationError, SpotifyRequestError
+from local_pulse.pipeline.enrichment.extractors.spotify_token_manager import SpotifyConfig, SpotifyTokenManager
+from local_pulse.shared.settings import settings
 
 VALID_CLIENT_ID = "test_client_id_12345"
 VALID_CLIENT_SECRET = "test_client_secret_67890"
@@ -66,7 +65,7 @@ async def test_get_access_token_caches(monkeypatch: pytest.MonkeyPatch, dummy_cl
         yield dummy_client
 
     monkeypatch.setattr(
-        "apps.pipeline.enrichment.extractors.spotify_token_manager.async_http_client",
+        "local_pulse.pipeline.enrichment.extractors.spotify_token_manager.async_http_client",
         fake_http_client,
     )
 
@@ -91,7 +90,7 @@ async def test_get_access_token_force_refresh(monkeypatch: pytest.MonkeyPatch, d
         yield dummy_client
 
     monkeypatch.setattr(
-        "apps.pipeline.enrichment.extractors.spotify_token_manager.async_http_client",
+        "local_pulse.pipeline.enrichment.extractors.spotify_token_manager.async_http_client",
         fake_http_client,
     )
 
@@ -117,7 +116,7 @@ async def test_get_access_token_invalid_response(monkeypatch: pytest.MonkeyPatch
         yield dummy
 
     monkeypatch.setattr(
-        "apps.pipeline.enrichment.extractors.spotify_token_manager.async_http_client",
+        "local_pulse.pipeline.enrichment.extractors.spotify_token_manager.async_http_client",
         fake_http_client,
     )
 

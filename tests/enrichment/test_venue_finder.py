@@ -12,7 +12,7 @@ These tests focus on pure business logic (no external dependencies).
 
 import pytest
 
-from apps.pipeline.enrichment.services.venue_finder import VenueFinder
+from local_pulse.pipeline.enrichment.services.venue_finder import VenueFinder
 
 
 class TestVenueFinder:

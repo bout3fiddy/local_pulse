@@ -1,11 +1,10 @@
 """Unit tests for MCP tool schemas."""
 
-from __future__ import annotations
 
 import pytest
 from pydantic import ValidationError
 
-from apps.mcp.tools.schemas import (
+from local_pulse.mcp.tools.schemas import (
     DraftCreateArgs,
     DraftSaveArgs,
     DraftUpdateArgs,

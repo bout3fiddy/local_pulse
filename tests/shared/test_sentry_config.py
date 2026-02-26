@@ -2,7 +2,7 @@
 
 from unittest.mock import patch
 
-from apps.shared.sentry_config import init_sentry
+from local_pulse.shared.sentry_config import init_sentry
 
 TEST_DSN = "https://example@sentry.io/12345"
 SERVICE_NAME = "frontend"
@@ -11,8 +11,8 @@ SERVICE_NAME = "frontend"
 def test_init_sentry_skips_non_production_environments() -> None:
     """Sentry should stay disabled outside production even when DSN is present."""
     with (
-        patch("apps.shared.sentry_config.get_environment", return_value="staging"),
-        patch("apps.shared.sentry_config.sentry_sdk.init") as sentry_init,
+        patch("local_pulse.shared.sentry_config.get_environment", return_value="staging"),
+        patch("local_pulse.shared.sentry_config.sentry_sdk.init") as sentry_init,
     ):
         init_sentry(service_name=SERVICE_NAME, dsn=TEST_DSN)
 
@@ -22,8 +22,8 @@ def test_init_sentry_skips_non_production_environments() -> None:
 def test_init_sentry_initializes_for_production() -> None:
     """Sentry should initialize in production with normalized environment tag."""
     with (
-        patch("apps.shared.sentry_config.get_environment", return_value=" Production "),
-        patch("apps.shared.sentry_config.sentry_sdk.init") as sentry_init,
+        patch("local_pulse.shared.sentry_config.get_environment", return_value=" Production "),
+        patch("local_pulse.shared.sentry_config.sentry_sdk.init") as sentry_init,
     ):
         init_sentry(service_name=SERVICE_NAME, dsn=TEST_DSN)
 
@@ -37,8 +37,8 @@ def test_init_sentry_initializes_for_production() -> None:
 def test_init_sentry_registers_expected_transaction_filter() -> None:
     """Health transactions should be filtered out before send."""
     with (
-        patch("apps.shared.sentry_config.get_environment", return_value="production"),
-        patch("apps.shared.sentry_config.sentry_sdk.init") as sentry_init,
+        patch("local_pulse.shared.sentry_config.get_environment", return_value="production"),
+        patch("local_pulse.shared.sentry_config.sentry_sdk.init") as sentry_init,
     ):
         init_sentry(service_name=SERVICE_NAME, dsn=TEST_DSN)
 
@@ -52,8 +52,8 @@ def test_init_sentry_registers_expected_transaction_filter() -> None:
 def test_init_sentry_registers_expected_event_filters() -> None:
     """Expected Spotify recommendation 404 events should be suppressed."""
     with (
-        patch("apps.shared.sentry_config.get_environment", return_value="production"),
-        patch("apps.shared.sentry_config.sentry_sdk.init") as sentry_init,
+        patch("local_pulse.shared.sentry_config.get_environment", return_value="production"),
+        patch("local_pulse.shared.sentry_config.sentry_sdk.init") as sentry_init,
     ):
         init_sentry(service_name=SERVICE_NAME, dsn=TEST_DSN)
 

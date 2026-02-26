@@ -3,21 +3,22 @@
 from contextlib import contextmanager
 from unittest.mock import AsyncMock, MagicMock
 
+import httpx
 import pytest
 
-from apps.pipeline.enrichment.extractors import spotify_services
-from apps.pipeline.enrichment.extractors.spotify_errors import (
+from local_pulse.pipeline.enrichment.extractors import spotify_services
+from local_pulse.pipeline.enrichment.extractors.spotify_errors import (
     SpotifyAPIError,
     SpotifyRequestError,
     SpotifyResponseError,
 )
-from apps.pipeline.enrichment.extractors.spotify_services import (
+from local_pulse.pipeline.enrichment.extractors.spotify_services import (
     SpotifyClient,
     SpotifyProfileScorer,
     SpotifyQueryService,
     SpotifyVenueSuggestions,
 )
-from apps.shared.constants import (
+from local_pulse.shared.constants import (
     HTTP_UNAUTHORIZED,
     SPOTIFY_OBSCURE_FOLLOWERS,
     SPOTIFY_OBSCURE_POPULARITY,
@@ -143,6 +144,111 @@ async def test_spotify_client_does_not_retry_non_unauthorized() -> None:
         await client._request("GET", "/artists/abc123")
 
     assert execute_request.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_spotify_client_getters_build_expected_params() -> None:
+    token_manager = MagicMock()
+    token_manager.get_access_token = AsyncMock(return_value="token")
+    client = SpotifyClient(
+        token_manager=token_manager,
+        api_base_url="https://api.spotify.com/v1",
+        timeout=10,
+    )
+    object.__setattr__(client, "_request", AsyncMock(return_value={}))
+
+    await client.get_artist("artist-1")
+    await client.get_artists(["artist-1", "artist-2"])
+    await client.get_artist_albums(
+        artist_id="artist-1",
+        album_type="album",
+        market="NL",
+        limit=20,
+        offset=5,
+    )
+    await client.get_artist_top_tracks(artist_id="artist-1", market="NL")
+    await client.get_recommendations(artist_id="artist-1", limit=7)
+
+    calls = client._request.await_args_list
+    assert calls[0].args == ("GET", "/artists/artist-1")
+    assert calls[1].kwargs["params"] == {"ids": "artist-1,artist-2"}
+    assert calls[2].kwargs["params"] == {
+        "include_groups": "album",
+        "market": "NL",
+        "limit": 20,
+        "offset": 5,
+    }
+    assert calls[3].kwargs["params"] == {"market": "NL"}
+    assert calls[4].kwargs["params"] == {"seed_artists": "artist-1", "limit": 7}
+
+
+@pytest.mark.asyncio
+async def test_spotify_client_send_request_wraps_httpx_request_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from local_pulse.pipeline.enrichment.extractors import spotify_service_client as client_module
+
+    token_manager = MagicMock()
+    token_manager.get_access_token = AsyncMock(return_value="token")
+    client = SpotifyClient(
+        token_manager=token_manager,
+        api_base_url="https://api.spotify.com/v1",
+        timeout=10,
+    )
+
+    class _FailingClient:
+        async def __aenter__(self) -> "_FailingClient":
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb) -> bool:
+            return False
+
+        async def request(self, method: str, url: str, **_kwargs: object) -> httpx.Response:
+            raise httpx.RequestError("network down", request=httpx.Request(method, url))
+
+    monkeypatch.setattr(client_module, "async_http_client", lambda timeout: _FailingClient())
+
+    with pytest.raises(SpotifyRequestError, match="Spotify request failed"):
+        await client._send_request(  # noqa: SLF001
+            method="GET",
+            url="https://api.spotify.com/v1/artists/artist-1",
+            params=None,
+            force_refresh=False,
+        )
+
+
+def test_spotify_client_parse_response_success_and_error() -> None:
+    ok_response = httpx.Response(
+        status_code=200,
+        json={"ok": True},
+        request=httpx.Request("GET", "https://api.spotify.com/v1/test"),
+    )
+    assert SpotifyClient._parse_response(ok_response) == {"ok": True}  # noqa: SLF001
+
+    error_response = httpx.Response(
+        status_code=404,
+        json={"error": "not found"},
+        request=httpx.Request("GET", "https://api.spotify.com/v1/test"),
+    )
+    with pytest.raises(SpotifyRequestError, match="HTTP 404") as exc_info:
+        SpotifyClient._parse_response(error_response)  # noqa: SLF001
+    assert exc_info.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_spotify_client_auth_headers_uses_token_manager() -> None:
+    token_manager = MagicMock()
+    token_manager.get_access_token = AsyncMock(return_value="token-abc")
+    client = SpotifyClient(
+        token_manager=token_manager,
+        api_base_url="https://api.spotify.com/v1",
+        timeout=10,
+    )
+
+    headers = await client._auth_headers(force_refresh=True)  # noqa: SLF001
+
+    assert headers == {"Authorization": "Bearer token-abc"}
+    token_manager.get_access_token.assert_awaited_once_with(force_refresh=True)
 
 
 @pytest.mark.asyncio

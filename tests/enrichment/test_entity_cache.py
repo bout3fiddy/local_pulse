@@ -5,8 +5,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from apps.pipeline.enrichment.services.entity_cache import CachedEntity, EntityCache
-from apps.shared.constants import ENRICHMENT_VERSION
+from local_pulse.pipeline.enrichment.services.entity_cache import CachedEntity, EntityCache
+from local_pulse.shared.constants import ENRICHMENT_VERSION
 
 
 @pytest.fixture

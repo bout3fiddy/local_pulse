@@ -3,11 +3,11 @@
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from apps.frontend.services.venue_autocomplete_service import (
+from local_pulse.public_runtime.services.venue_autocomplete_service import (
     build_venue_suggestions,
     fetch_venue_suggestions,
 )
-from apps.shared.maps_url_builder import build_google_maps_url
+from local_pulse.shared.maps_url_builder import build_google_maps_url
 
 
 def test_build_venue_suggestions_builds_label_and_dedupes() -> None:
@@ -36,10 +36,10 @@ async def test_fetch_venue_suggestions_returns_normalized_results() -> None:
     )
 
     with patch(
-        "apps.frontend.services.venue_autocomplete_service.get_google_places_api_key",
+        "local_pulse.public_runtime.services.venue_autocomplete_service.get_google_places_api_key",
         return_value="key",
     ), patch(
-        "apps.frontend.services.venue_autocomplete_service.GooglePlacesAutocompleteExtractor",
+        "local_pulse.public_runtime.services.venue_autocomplete_service.GooglePlacesAutocompleteExtractor",
         return_value=extractor,
     ):
         suggestions = await fetch_venue_suggestions(query="Venue", max_results=3)
@@ -63,10 +63,10 @@ async def test_fetch_venue_suggestions_raises_on_search_error() -> None:
     extractor.autocomplete = AsyncMock(side_effect=RuntimeError("boom"))
 
     with patch(
-        "apps.frontend.services.venue_autocomplete_service.get_google_places_api_key",
+        "local_pulse.public_runtime.services.venue_autocomplete_service.get_google_places_api_key",
         return_value="key",
     ), patch(
-        "apps.frontend.services.venue_autocomplete_service.GooglePlacesAutocompleteExtractor",
+        "local_pulse.public_runtime.services.venue_autocomplete_service.GooglePlacesAutocompleteExtractor",
         return_value=extractor,
     ):
         with pytest.raises(RuntimeError, match="boom"):
@@ -76,7 +76,7 @@ async def test_fetch_venue_suggestions_raises_on_search_error() -> None:
 @pytest.mark.asyncio
 async def test_fetch_venue_suggestions_raises_on_missing_api_key() -> None:
     with patch(
-        "apps.frontend.services.venue_autocomplete_service.get_google_places_api_key",
+        "local_pulse.public_runtime.services.venue_autocomplete_service.get_google_places_api_key",
         return_value=None,
     ):
         with pytest.raises(RuntimeError, match="API key missing"):

@@ -6,17 +6,17 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from apps.pipeline.enrichment.config import WorkerConfig
-from apps.pipeline.enrichment.deep_enrichment import DeepEnrichmentProcessor
-from apps.pipeline.enrichment.extractors.spotify_errors import SpotifyResponseError
-from apps.pipeline.enrichment.protocols import EnrichmentData, EnrichmentProviderRegistry
-from apps.pipeline.enrichment.services.entity_cache import CachedEntity
-from apps.pipeline.enrichment.services.entity_enrichment_runner import (
+from local_pulse.pipeline.enrichment.config import WorkerConfig
+from local_pulse.pipeline.enrichment.deep_enrichment import DeepEnrichmentProcessor
+from local_pulse.pipeline.enrichment.extractors.spotify_errors import SpotifyResponseError
+from local_pulse.pipeline.enrichment.protocols import EnrichmentData, EnrichmentProviderRegistry
+from local_pulse.pipeline.enrichment.services.entity_cache import CachedEntity
+from local_pulse.pipeline.enrichment.services.entity_enrichment_runner import (
     EnrichmentContext,
     EntityEnrichmentRunner,
 )
-from apps.pipeline.enrichment.services.entity_ranker import EntityRanker, EntityRankingResult
-from apps.pipeline.enrichment.services.entity_validator import EntityValidator
+from local_pulse.pipeline.enrichment.services.entity_ranker import EntityRanker, EntityRankingResult
+from local_pulse.pipeline.enrichment.services.entity_validator import EntityValidator
 
 POSTER_ID = "poster-123"
 RUN_ID = "run-123"
@@ -395,11 +395,11 @@ class TestDeepEnrichmentProcessorRegistry:
                 return self._extractor
 
         monkeypatch.setattr(
-            "apps.pipeline.enrichment.deep_enrichment.SpotifyExtractor",
+            "local_pulse.pipeline.enrichment.deep_enrichment.SpotifyExtractor",
             lambda client_id, client_secret: created_extractor,
         )
         monkeypatch.setattr(
-            "apps.pipeline.enrichment.deep_enrichment.SpotifyEnrichmentProvider",
+            "local_pulse.pipeline.enrichment.deep_enrichment.SpotifyEnrichmentProvider",
             DummyProviderImpl,
         )
 
@@ -433,7 +433,7 @@ class TestDeepEnrichmentProcessorRegistry:
         def _raise_error(*args: object, **kwargs: object) -> None:
             raise RuntimeError("boom")
 
-        monkeypatch.setattr("apps.pipeline.enrichment.deep_enrichment.SpotifyExtractor", _raise_error)
+        monkeypatch.setattr("local_pulse.pipeline.enrichment.deep_enrichment.SpotifyExtractor", _raise_error)
 
         processor = object.__new__(DeepEnrichmentProcessor)
         processor.entity_validator = MagicMock()

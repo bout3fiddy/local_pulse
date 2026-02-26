@@ -1,6 +1,5 @@
 """Tests for MCP events_get_detail handler section mapping."""
 
-from __future__ import annotations
 
 import os
 from types import SimpleNamespace
@@ -11,9 +10,9 @@ import pytest
 # Ensure frontend database module import can resolve required settings.
 os.environ.setdefault("SUPABASE_DATABASE_URL", "postgresql://user:pass@localhost:5432/db")
 
-from apps.mcp.services import tool_handlers_events
-from apps.mcp.tools.registry import ToolContext
-from apps.mcp.tools.schemas import EventDetailArgs
+from local_pulse.mcp.services import tool_handlers_events
+from local_pulse.mcp.tools.registry import ToolContext
+from local_pulse.mcp.tools.schemas import EventDetailArgs
 
 
 def _patch_event_detail_dependencies(

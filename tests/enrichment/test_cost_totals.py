@@ -1,13 +1,12 @@
 """Tests for shared cost totals aggregation primitives."""
 
-from __future__ import annotations
 
 from datetime import datetime, timezone
 
 import pytest
 
-from apps.pipeline.metrics.cost_calculator_core import APICall, APIProvider
-from apps.pipeline.metrics.cost_totals import CostTotals
+from local_pulse.pipeline.metrics.cost_calculator_core import APICall, APIProvider
+from local_pulse.pipeline.metrics.cost_totals import CostTotals
 
 
 def _call(

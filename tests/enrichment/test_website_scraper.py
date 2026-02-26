@@ -20,18 +20,18 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
 import pytest
 
-from apps.pipeline.enrichment.scrapers.website_scraper import (
+from local_pulse.pipeline.enrichment.scrapers.website_scraper import (
     _build_structured_excerpt,
     _extract_and_clean_html,
     _try_fallback_urls,
     scrape_and_synthesize_websites,
 )
-from apps.pipeline.enrichment.scrapers.website_scraper_fallback import (
+from local_pulse.pipeline.enrichment.scrapers.website_scraper_fallback import (
     _build_fallback_candidates,
     _extract_domain_hint,
 )
-from apps.shared.constants import WEBSITE_SCRAPER_MAX_STRUCTURED_CHARS
-from apps.shared.url_validator import URLValidationError
+from local_pulse.shared.constants import WEBSITE_SCRAPER_MAX_STRUCTURED_CHARS
+from local_pulse.shared.url_validator import URLValidationError
 
 # =============================================================================
 # Test Constants
@@ -274,7 +274,7 @@ class TestTryFallbackUrls:
         mock_response.url = "https://www.vogelfrei.com"
 
         with patch(
-            "apps.pipeline.enrichment.scrapers.website_scraper.async_safe_fetch",
+            "local_pulse.pipeline.enrichment.scrapers.website_scraper.async_safe_fetch",
             new_callable=AsyncMock,
             return_value=mock_response,
         ):
@@ -291,7 +291,7 @@ class TestTryFallbackUrls:
 
         # Mock async_safe_fetch to raise connection errors
         with patch(
-            "apps.pipeline.enrichment.scrapers.website_scraper.async_safe_fetch",
+            "local_pulse.pipeline.enrichment.scrapers.website_scraper.async_safe_fetch",
             new_callable=AsyncMock,
             side_effect=httpx.ConnectError("Connection failed"),
         ):
@@ -306,7 +306,7 @@ class TestTryFallbackUrls:
         poster_text = "TestEvent presents..."
 
         with patch(
-            "apps.pipeline.enrichment.scrapers.website_scraper.async_safe_fetch",
+            "local_pulse.pipeline.enrichment.scrapers.website_scraper.async_safe_fetch",
             new_callable=AsyncMock,
             side_effect=URLValidationError("Blocked by security policy"),
         ):
@@ -369,12 +369,12 @@ class TestScrapeAndSynthesizeWebsites:
         # Mock async_safe_fetch
         with (
             patch(
-                "apps.pipeline.enrichment.scrapers.website_scraper.async_safe_fetch",
+                "local_pulse.pipeline.enrichment.scrapers.website_scraper.async_safe_fetch",
                 new_callable=AsyncMock,
                 return_value=mock_httpx_response,
             ),
             patch(
-                "apps.pipeline.enrichment.scrapers.website_scraper._synthesize_batch_with_llm",
+                "local_pulse.pipeline.enrichment.scrapers.website_scraper._synthesize_batch_with_llm",
                 new_callable=AsyncMock,
                 return_value="Synthesized event content from website.",
             ) as mock_synthesize,
@@ -397,12 +397,12 @@ class TestScrapeAndSynthesizeWebsites:
         """Verify successful batching of multiple URLs into single LLM call."""
         with (
             patch(
-                "apps.pipeline.enrichment.scrapers.website_scraper.async_safe_fetch",
+                "local_pulse.pipeline.enrichment.scrapers.website_scraper.async_safe_fetch",
                 new_callable=AsyncMock,
                 return_value=mock_httpx_response,
             ),
             patch(
-                "apps.pipeline.enrichment.scrapers.website_scraper._synthesize_batch_with_llm",
+                "local_pulse.pipeline.enrichment.scrapers.website_scraper._synthesize_batch_with_llm",
                 new_callable=AsyncMock,
                 return_value="Combined synthesis of both websites.",
             ) as mock_synthesize,
@@ -433,12 +433,12 @@ class TestScrapeAndSynthesizeWebsites:
 
         with (
             patch(
-                "apps.pipeline.enrichment.scrapers.website_scraper.async_safe_fetch",
+                "local_pulse.pipeline.enrichment.scrapers.website_scraper.async_safe_fetch",
                 new_callable=AsyncMock,
                 return_value=mock_response,
             ),
             patch(
-                "apps.pipeline.enrichment.scrapers.website_scraper._synthesize_batch_with_llm",
+                "local_pulse.pipeline.enrichment.scrapers.website_scraper._synthesize_batch_with_llm",
                 new_callable=AsyncMock,
             ) as mock_synthesize,
         ):
@@ -459,12 +459,12 @@ class TestScrapeAndSynthesizeWebsites:
         """Verify that duplicate URLs are deduplicated."""
         with (
             patch(
-                "apps.pipeline.enrichment.scrapers.website_scraper.async_safe_fetch",
+                "local_pulse.pipeline.enrichment.scrapers.website_scraper.async_safe_fetch",
                 new_callable=AsyncMock,
                 return_value=mock_httpx_response,
             ) as mock_fetch,
             patch(
-                "apps.pipeline.enrichment.scrapers.website_scraper._synthesize_batch_with_llm",
+                "local_pulse.pipeline.enrichment.scrapers.website_scraper._synthesize_batch_with_llm",
                 new_callable=AsyncMock,
                 return_value="Deduplicated content.",
             ),
@@ -486,7 +486,7 @@ class TestScrapeAndSynthesizeWebsites:
     ) -> None:
         """Verify graceful handling when fetch fails."""
         with patch(
-            "apps.pipeline.enrichment.scrapers.website_scraper.async_safe_fetch",
+            "local_pulse.pipeline.enrichment.scrapers.website_scraper.async_safe_fetch",
             new_callable=AsyncMock,
             side_effect=URLValidationError("Blocked URL"),
         ):
@@ -508,17 +508,17 @@ class TestScrapeAndSynthesizeWebsites:
         # First call fails with ConnectError, but _try_fallback_urls will be called
         with (
             patch(
-                "apps.pipeline.enrichment.scrapers.website_scraper.async_safe_fetch",
+                "local_pulse.pipeline.enrichment.scrapers.website_scraper.async_safe_fetch",
                 new_callable=AsyncMock,
                 side_effect=httpx.ConnectError("Connection refused"),
             ),
             patch(
-                "apps.pipeline.enrichment.scrapers.website_scraper._try_fallback_urls",
+                "local_pulse.pipeline.enrichment.scrapers.website_scraper._try_fallback_urls",
                 new_callable=AsyncMock,
                 return_value=mock_httpx_response,
             ) as mock_fallback,
             patch(
-                "apps.pipeline.enrichment.scrapers.website_scraper._synthesize_batch_with_llm",
+                "local_pulse.pipeline.enrichment.scrapers.website_scraper._synthesize_batch_with_llm",
                 new_callable=AsyncMock,
                 return_value="Content from fallback URL.",
             ),
@@ -545,7 +545,7 @@ class TestScrapeAndSynthesizeWebsites:
         mock_response.raise_for_status = MagicMock()
 
         with patch(
-            "apps.pipeline.enrichment.scrapers.website_scraper.async_safe_fetch",
+            "local_pulse.pipeline.enrichment.scrapers.website_scraper.async_safe_fetch",
             new_callable=AsyncMock,
             return_value=mock_response,
         ):
@@ -566,12 +566,12 @@ class TestScrapeAndSynthesizeWebsites:
         """Verify that poster_id, run_id, and stage are passed to synthesis."""
         with (
             patch(
-                "apps.pipeline.enrichment.scrapers.website_scraper.async_safe_fetch",
+                "local_pulse.pipeline.enrichment.scrapers.website_scraper.async_safe_fetch",
                 new_callable=AsyncMock,
                 return_value=mock_httpx_response,
             ),
             patch(
-                "apps.pipeline.enrichment.scrapers.website_scraper._synthesize_batch_with_llm",
+                "local_pulse.pipeline.enrichment.scrapers.website_scraper._synthesize_batch_with_llm",
                 new_callable=AsyncMock,
                 return_value="Tracked content.",
             ) as mock_synthesize,

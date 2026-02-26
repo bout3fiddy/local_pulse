@@ -1,10 +1,9 @@
 """Tests for shared provider candidate orchestration helpers."""
 
-from __future__ import annotations
 
 import pytest
 
-from apps.pipeline.enrichment.services.provider_candidate_orchestrator import (
+from local_pulse.pipeline.enrichment.services.provider_candidate_orchestrator import (
     build_enrichment_payload,
     extract_entity_name,
     filter_confident_candidates,

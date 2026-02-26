@@ -12,8 +12,6 @@ NC='\033[0m'
 
 PORT_FRONTEND=3000
 PORT_API=8000
-PORT_ADMIN_UI=3100
-PORT_ADMIN_API=8002
 PORT_INGESTION=8001
 LOCAL_SITE_URL="http://localhost:${PORT_FRONTEND}"
 INGESTION_API_URL_LOCAL="http://localhost:${PORT_INGESTION}"
@@ -106,13 +104,11 @@ export INGESTION_API_URL="$INGESTION_API_URL_LOCAL"
 
 clear_port "$PORT_FRONTEND"
 clear_port "$PORT_API"
-clear_port "$PORT_ADMIN_UI"
-clear_port "$PORT_ADMIN_API"
 clear_port "$PORT_INGESTION"
 
 echo ""
 echo -e "${GREEN}📥 Starting ingestion API...${NC}"
-uv run python -m uvicorn apps.ingestion.main:app --reload --host 0.0.0.0 --port "$PORT_INGESTION" 2>&1 | prefix_logs "INGEST" "$GREEN" &
+uv run python -m uvicorn local_pulse.ingestion.main:app --reload --host 0.0.0.0 --port "$PORT_INGESTION" 2>&1 | prefix_logs "INGEST" "$GREEN" &
 INGESTION_PID=$!
 sleep 2
 
@@ -122,7 +118,7 @@ if ! kill -0 $INGESTION_PID 2>/dev/null; then
 fi
 
 echo -e "${YELLOW}🔌 Starting API backend...${NC}"
-uv run python -m uvicorn apps.frontend.main:app --reload --host 0.0.0.0 --port "$PORT_API" 2>&1 | prefix_logs "API" "$YELLOW" &
+uv run python -m uvicorn local_pulse.public_runtime.main:app --reload --host 0.0.0.0 --port "$PORT_API" 2>&1 | prefix_logs "API" "$YELLOW" &
 API_PID=$!
 sleep 2
 
@@ -132,23 +128,12 @@ if ! kill -0 $API_PID 2>/dev/null; then
     exit 1
 fi
 
-echo -e "${CYAN}📊 Starting admin analytics API...${NC}"
-uv run python -m uvicorn apps.admin_platform.main:app --reload --host 0.0.0.0 --port "$PORT_ADMIN_API" 2>&1 | prefix_logs "ADMIN-API" "$CYAN" &
-ADMIN_API_PID=$!
-sleep 2
-
-if ! kill -0 $ADMIN_API_PID 2>/dev/null; then
-    echo -e "${RED}❌ Admin analytics API failed to start${NC}"
-    kill $INGESTION_PID $API_PID 2>/dev/null || true
-    exit 1
-fi
-
 echo -e "${MAGENTA}🎨 Starting frontend dev server...${NC}"
-if [ ! -d "apps/frontend/node_modules" ]; then
+if [ ! -d "services/public-runtime/node_modules" ]; then
     echo -e "${CYAN}📦 Installing frontend dependencies (bun)...${NC}"
-    (cd apps/frontend && bun install)
+    (cd services/public-runtime && bun install)
 fi
-cd apps/frontend && bun run dev 2>&1 | prefix_logs "FRONT" "$MAGENTA" &
+cd services/public-runtime && bun run dev 2>&1 | prefix_logs "FRONT" "$MAGENTA" &
 SPA_PID=$!
 cd - > /dev/null
 sleep 2
@@ -159,27 +144,11 @@ if ! kill -0 $SPA_PID 2>/dev/null; then
     exit 1
 fi
 
-echo -e "${MAGENTA}📈 Starting admin analytics dev server...${NC}"
-if [ ! -d "apps/admin_platform/node_modules" ]; then
-    echo -e "${CYAN}📦 Installing admin analytics dependencies (bun)...${NC}"
-    (cd apps/admin_platform && bun install)
-fi
-cd apps/admin_platform && bun run dev 2>&1 | prefix_logs "ADMIN" "$MAGENTA" &
-ADMIN_SPA_PID=$!
-cd - > /dev/null
-sleep 2
-
-if ! kill -0 $ADMIN_SPA_PID 2>/dev/null; then
-    echo -e "${RED}❌ Admin analytics dev server failed to start${NC}"
-    kill $INGESTION_PID $API_PID $ADMIN_API_PID $SPA_PID 2>/dev/null || true
-    exit 1
-fi
-
 cleanup() {
     echo ""
     echo -e "${YELLOW}🛑 Stopping services...${NC}"
-    kill $SPA_PID $ADMIN_SPA_PID $API_PID $ADMIN_API_PID $INGESTION_PID 2>/dev/null || true
-    wait $SPA_PID $ADMIN_SPA_PID $API_PID $ADMIN_API_PID $INGESTION_PID 2>/dev/null || true
+    kill $SPA_PID $API_PID $INGESTION_PID 2>/dev/null || true
+    wait $SPA_PID $API_PID $INGESTION_PID 2>/dev/null || true
     echo -e "${GREEN}✅ Services stopped${NC}"
     exit
 }
@@ -190,10 +159,7 @@ echo "════════════════════════�
 echo -e "  ${GREEN}All Services Ready (Cloud DB Mode)${NC}"
 echo "════════════════════════════════════════════════════════"
 echo -e "  🎨 Frontend:  ${MAGENTA}http://localhost:${PORT_FRONTEND}${NC}"
-echo -e "  📈 Admin UI:  ${MAGENTA}http://localhost:${PORT_ADMIN_UI}${NC}"
 echo -e "  🔌 API:       ${YELLOW}http://localhost:${PORT_API}${NC}"
-echo -e "  📊 Admin API: ${CYAN}http://localhost:${PORT_ADMIN_API}${NC}"
-echo -e "  📡 Analytics: ${CYAN}sync via admin dashboard${NC}"
 echo -e "  📥 Ingestion: ${GREEN}http://localhost:${PORT_INGESTION}${NC}"
 echo ""
 echo "  Press Ctrl+C to stop all services"

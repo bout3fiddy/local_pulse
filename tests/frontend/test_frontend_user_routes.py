@@ -1,6 +1,5 @@
 """Tests for frontend user routes."""
 
-from __future__ import annotations
 
 from datetime import datetime
 from types import SimpleNamespace
@@ -11,9 +10,9 @@ import pytest
 from fastapi import HTTPException
 from pydantic import ValidationError
 
-from apps.frontend.api import user_routes
-from apps.frontend.api.user_routes import UpdateProfileRequest, validate_avatar_path_ownership
-from apps.shared.settings import settings
+from local_pulse.public_runtime.api import user_routes
+from local_pulse.public_runtime.api.user_routes import UpdateProfileRequest, validate_avatar_path_ownership
+from local_pulse.shared.settings import settings
 
 
 def test_update_profile_request_rejects_too_short_city() -> None:

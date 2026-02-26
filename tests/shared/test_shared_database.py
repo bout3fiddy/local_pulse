@@ -6,8 +6,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from apps.shared.db_utils import mask_database_url
-import apps.shared.database as shared_database
+from local_pulse.shared.db_utils import mask_database_url
+import local_pulse.shared.database as shared_database
 
 DATABASE_URL = "postgresql://user:pass@host/db"
 SUPABASE_URL = "postgresql://user:pass@pooler.supabase.com:6543/db"
@@ -23,7 +23,7 @@ async def test_register_pgvector_detects_extensions_schema() -> None:
     conn = MagicMock()
     conn.fetchval = AsyncMock(return_value="extensions")
 
-    with patch("apps.shared.database.register_vector", new=AsyncMock()) as mock_register:
+    with patch("local_pulse.shared.database.register_vector", new=AsyncMock()) as mock_register:
         await shared_database.register_pgvector(conn)
 
     mock_register.assert_awaited_once_with(conn, schema="extensions")
@@ -34,7 +34,7 @@ async def test_register_pgvector_uses_default_schema_when_missing() -> None:
     conn = MagicMock()
     conn.fetchval = AsyncMock(return_value=None)
 
-    with patch("apps.shared.database.register_vector", new=AsyncMock()) as mock_register:
+    with patch("local_pulse.shared.database.register_vector", new=AsyncMock()) as mock_register:
         await shared_database.register_pgvector(conn)
 
     mock_register.assert_awaited_once_with(conn)
@@ -46,7 +46,7 @@ async def test_register_pgvector_raises_on_error() -> None:
     conn.fetchval = AsyncMock(return_value="extensions")
 
     with patch(
-        "apps.shared.database.register_vector",
+        "local_pulse.shared.database.register_vector",
         new=AsyncMock(side_effect=RuntimeError("adapter failure")),
     ):
         with pytest.raises(RuntimeError, match="adapter failure"):
@@ -91,7 +91,7 @@ async def test_database_pool_initialize_returns_existing_pool() -> None:
     existing_pool = MagicMock()
     pool._pool = existing_pool
 
-    with patch("apps.shared.database.asyncpg.create_pool", new=AsyncMock()) as mock_create:
+    with patch("local_pulse.shared.database.asyncpg.create_pool", new=AsyncMock()) as mock_create:
         result = await pool.initialize()
 
     assert result == existing_pool
@@ -124,7 +124,7 @@ async def test_database_pool_initialize_configures_supabase_pool() -> None:
     async_pool.acquire.return_value = AcquireContextManager()
 
     with patch(
-        "apps.shared.database.asyncpg.create_pool",
+        "local_pulse.shared.database.asyncpg.create_pool",
         new=AsyncMock(return_value=async_pool),
     ) as mock_create:
         await pool.initialize()
@@ -211,7 +211,7 @@ async def test_database_transaction_yields_connection() -> None:
 
 @pytest.mark.asyncio
 async def test_create_database_pool_initializes() -> None:
-    with patch("apps.shared.database.get_database_url", return_value=DATABASE_URL):
+    with patch("local_pulse.shared.database.get_database_url", return_value=DATABASE_URL):
         with patch.object(shared_database.DatabasePool, "initialize", new=AsyncMock()) as mock_init:
             pool = await shared_database.create_database_pool(
                 application_name=APPLICATION_NAME,

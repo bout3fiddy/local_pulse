@@ -15,7 +15,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from apps.pipeline.enrichment.services.enrichment_service import (
+from local_pulse.pipeline.enrichment.services.enrichment_service import (
     EnrichmentService,
     PipelineResult,
     PipelineStage,

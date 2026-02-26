@@ -1,6 +1,5 @@
-"""Seed local telemetry data for the admin analytics dashboard."""
+"""Seed local telemetry data for analytics dashboards."""
 
-from __future__ import annotations
 
 import argparse
 import asyncio
@@ -10,8 +9,8 @@ import random
 import uuid
 from typing import Any
 
-from apps.shared.database import DatabasePool
-from apps.shared.settings import settings
+from local_pulse.shared.database import DatabasePool
+from local_pulse.shared.settings import settings
 
 SEARCH_QUERIES = [
     "techno",

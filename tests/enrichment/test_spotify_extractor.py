@@ -20,14 +20,14 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from apps.pipeline.enrichment.extractors.spotify_extractor import (
+from local_pulse.pipeline.enrichment.extractors.spotify_extractor import (
     SpotifyAPIError,
     SpotifyConfigurationError,
     SpotifyExtractor,
 )
-from apps.pipeline.enrichment.extractors.spotify_result_parser import SpotifyResultParser
-from apps.pipeline.enrichment.utils.embed_url_generator import SpotifyEmbedGenerator
-from apps.shared.constants import (
+from local_pulse.pipeline.enrichment.extractors.spotify_result_parser import SpotifyResultParser
+from local_pulse.pipeline.enrichment.utils.embed_url_generator import SpotifyEmbedGenerator
+from local_pulse.shared.constants import (
     SPOTIFY_MAX_SEARCH_LIMIT,
     SPOTIFY_MIN_FOLLOWERS,
     SPOTIFY_MIN_POPULARITY,
@@ -69,15 +69,15 @@ VENUE_RESULT = {"venue": VENUE_NAME}
 def _build_extractor_with_query_service(query_service: MagicMock) -> SpotifyExtractor:
     with (
         patch(
-            "apps.pipeline.enrichment.extractors.spotify_extractor.SpotifyTokenManager",
+            "local_pulse.pipeline.enrichment.extractors.spotify_extractor.SpotifyTokenManager",
             return_value=MagicMock(),
         ),
         patch(
-            "apps.pipeline.enrichment.extractors.spotify_extractor.SpotifyQueryService",
+            "local_pulse.pipeline.enrichment.extractors.spotify_extractor.SpotifyQueryService",
             return_value=query_service,
         ),
         patch(
-            "apps.pipeline.enrichment.extractors.spotify_extractor.SpotifyClient",
+            "local_pulse.pipeline.enrichment.extractors.spotify_extractor.SpotifyClient",
             return_value=MagicMock(),
         ),
     ):
@@ -405,8 +405,8 @@ class TestSpotifyExtractorArtistDetails:
 
     def _build_extractor(self, query_service: MagicMock) -> SpotifyExtractor:
         with (
-            patch("apps.pipeline.enrichment.extractors.spotify_extractor.SpotifyTokenManager") as mock_manager,
-            patch("apps.pipeline.enrichment.extractors.spotify_extractor.SpotifyQueryService") as mock_query,
+            patch("local_pulse.pipeline.enrichment.extractors.spotify_extractor.SpotifyTokenManager") as mock_manager,
+            patch("local_pulse.pipeline.enrichment.extractors.spotify_extractor.SpotifyQueryService") as mock_query,
         ):
             mock_manager.return_value = MagicMock()
             mock_query.return_value = query_service
@@ -684,14 +684,14 @@ class TestSpotifyResultParserTrackProcessing:
 class TestSpotifyExtractorValidation:
     def test_missing_client_id_raises(self) -> None:
         with (
-            patch("apps.pipeline.enrichment.extractors.spotify_extractor.settings.spotify_client_id", None),
+            patch("local_pulse.pipeline.enrichment.extractors.spotify_extractor.settings.spotify_client_id", None),
             pytest.raises(SpotifyConfigurationError, match="Client ID"),
         ):
             SpotifyExtractor(client_id=None, client_secret=CLIENT_SECRET)
 
     def test_missing_client_secret_raises(self) -> None:
         with (
-            patch("apps.pipeline.enrichment.extractors.spotify_extractor.settings.spotify_client_secret", None),
+            patch("local_pulse.pipeline.enrichment.extractors.spotify_extractor.settings.spotify_client_secret", None),
             pytest.raises(SpotifyConfigurationError, match="Client Secret"),
         ):
             SpotifyExtractor(client_id=CLIENT_ID, client_secret=None)
@@ -791,7 +791,7 @@ def test_extractor_requires_client_id() -> None:
         spotify_client_secret=CLIENT_SECRET,
     )
 
-    with patch("apps.pipeline.enrichment.extractors.spotify_extractor.settings", settings_override):
+    with patch("local_pulse.pipeline.enrichment.extractors.spotify_extractor.settings", settings_override):
         with pytest.raises(SpotifyConfigurationError, match="Client ID"):
             SpotifyExtractor(client_id=None, client_secret=CLIENT_SECRET)
 
@@ -802,7 +802,7 @@ def test_extractor_requires_client_secret() -> None:
         spotify_client_secret=None,
     )
 
-    with patch("apps.pipeline.enrichment.extractors.spotify_extractor.settings", settings_override):
+    with patch("local_pulse.pipeline.enrichment.extractors.spotify_extractor.settings", settings_override):
         with pytest.raises(SpotifyConfigurationError, match="Client Secret"):
             SpotifyExtractor(client_id=CLIENT_ID, client_secret=None)
 

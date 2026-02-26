@@ -1,6 +1,6 @@
 """Tests for shared Google auth header helpers."""
 
-from apps.shared.gcp_auth import build_auth_headers, build_authorization_header
+from local_pulse.shared.gcp_auth import build_auth_headers, build_authorization_header
 
 
 def test_build_authorization_header_bearer() -> None:

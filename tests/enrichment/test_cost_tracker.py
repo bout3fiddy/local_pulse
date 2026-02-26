@@ -1,7 +1,7 @@
 """Focused regression tests for cost tracker global state and snapshots."""
 
-from apps.pipeline.metrics.cost_calculator_core import APIProvider
-from apps.pipeline.metrics.cost_tracker import (
+from local_pulse.pipeline.metrics.cost_calculator_core import APIProvider
+from local_pulse.pipeline.metrics.cost_tracker import (
     CostTracker,
     get_global_cost_tracker,
     set_global_cost_tracker,

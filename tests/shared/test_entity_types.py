@@ -2,7 +2,7 @@
 
 import pytest
 
-from apps.shared.entity_types import (
+from local_pulse.shared.entity_types import (
     PERFORMER_ENTITY_TYPE_LABELS,
     UNKNOWN_ENTITY_TYPE_OVERFLOW_LABEL,
     UNKNOWN_ENTITY_TYPE_TRACKING_MAX_LABELS,
