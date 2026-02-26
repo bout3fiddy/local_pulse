@@ -125,7 +125,7 @@ if git -C "${ROOT_DIR}" rev-parse -q --verify HEAD >/dev/null 2>&1; then
       exit 1
     fi
   fi
-  SOURCE_ARCHIVE="$(mktemp -t localpulse-cloudbuild-source.XXXXXX.tar.gz)"
+  SOURCE_ARCHIVE="$(mktemp -t localpulse-cloudbuild-source.XXXXXX.tgz)"
   trap 'rm -f "${SOURCE_ARCHIVE}"' EXIT
   git -C "${ROOT_DIR}" archive --format=tar.gz --output "${SOURCE_ARCHIVE}" HEAD
   SOURCE_PATH="${SOURCE_ARCHIVE}"
