@@ -28,7 +28,7 @@ platform/infra/
     dockerfiles/        # image build definitions
     guides/             # deploy runbooks
   scripts/
-    tf.sh               # terraform wrapper
+    tf.sh               # OpenTofu wrapper
     export_runtime_config.sh
     release.sh
     # release.sh (staging | promote | suspend-staging)

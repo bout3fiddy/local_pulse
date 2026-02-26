@@ -28,7 +28,6 @@ def test_deploy_builds_apply_deploy_label() -> None:
         assert '--label "${DOCKER_DEPLOY_LABEL}"' in text
 
 
-def test_consolidated_wrapper_scripts_delegate_to_frontend() -> None:
+def test_legacy_wrapper_scripts_are_removed() -> None:
     for script in WRAPPER_SCRIPTS:
-        text = Path(script).read_text()
-        assert 'exec "${SCRIPT_DIR}/frontend.sh"' in text
+        assert not Path(script).exists()

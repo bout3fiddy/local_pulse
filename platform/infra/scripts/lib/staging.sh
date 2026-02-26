@@ -22,7 +22,7 @@ run_staging_release() {
   local BASE_REF=""
   local NO_TRAFFIC=0
   local PROMOTE_LATEST=0
-  local SKIP_TERRAFORM=0
+  local SKIP_TOFU=0
   local KEEP_PREVIEW_OVERRIDES=0
   local SKIP_DNS_CHECK=0
   local SKIP_ARTIFACT_PRUNE=0
@@ -53,8 +53,8 @@ run_staging_release() {
         PROMOTE_LATEST=1
         shift
         ;;
-      --skip-terraform)
-        SKIP_TERRAFORM=1
+      --skip-tofu)
+        SKIP_TOFU=1
         shift
         ;;
       --skip-artifact-prune)
@@ -77,7 +77,7 @@ run_staging_release() {
         echo "  --base-ref <ref>              Base ref for change detection (default: previous staging image tag, then origin/main)"
         echo "  --no-traffic                  Deploy with --no-traffic"
         echo "  --promote-latest              Promote latest revision traffic after deploy"
-        echo "  --skip-terraform              Skip terraform apply"
+        echo "  --skip-tofu                   Skip OpenTofu apply"
         echo "  --skip-artifact-prune         Skip post-release Artifact Registry version pruning"
         echo "  --keep-preview-overrides      Keep staging secret_versions auto tfvars file"
         echo "  --skip-dns-check              Skip staging DNS/LB IP mismatch guard (break-glass)"
@@ -218,8 +218,8 @@ run_staging_release() {
   if [ "${PROMOTE_LATEST}" = "1" ]; then
     release_args+=(--promote-latest)
   fi
-  if [ "${SKIP_TERRAFORM}" = "1" ]; then
-    release_args+=(--skip-terraform)
+  if [ "${SKIP_TOFU}" = "1" ]; then
+    release_args+=(--skip-tofu)
   fi
   if [ "${SKIP_ARTIFACT_PRUNE}" = "1" ]; then
     release_args+=(--skip-artifact-prune)

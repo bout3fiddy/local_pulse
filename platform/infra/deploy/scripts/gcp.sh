@@ -11,9 +11,7 @@ Usage: ./platform/infra/deploy/scripts/gcp.sh [options]
 Options:
   --frontend        Deploy frontend service
   --admin-analytics Deploy admin analytics service
-  --ingestion       Alias for --frontend (ingestion now runs in frontend runtime)
   --enrichment      Deploy enrichment service
-  --mcp-service     Alias for --frontend (MCP now runs in frontend runtime)
   --base            Build and push shared base image
   --all             Deploy all services (frontend, admin-analytics, enrichment)
   -h, --help        Show this help message
@@ -33,14 +31,8 @@ while [ $# -gt 0 ]; do
         --admin-analytics)
             DO_ADMIN_ANALYTICS=true
             ;;
-        --ingestion)
-            DO_FRONTEND=true
-            ;;
         --enrichment)
             DO_ENRICHMENT=true
-            ;;
-        --mcp-service)
-            DO_FRONTEND=true
             ;;
         --base)
             DO_BASE=true

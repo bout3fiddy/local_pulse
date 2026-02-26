@@ -34,7 +34,7 @@ Default staging behavior:
 - `--secret-version-default <version>`: release-time secret version default (staging defaults to `latest`)
 - `--no-traffic`: deploy without promoting traffic
 - `--promote-latest`: promote all deployed services to latest
-- `--skip-terraform`: skip staging Terraform apply
+- `--skip-tofu`: skip staging OpenTofu apply
 - `--keep-preview-overrides`: keep `platform/infra/environments/staging/secret_versions.auto.tfvars.json`
 - `--skip-artifact-prune`: skip post-release Artifact Registry version pruning
 

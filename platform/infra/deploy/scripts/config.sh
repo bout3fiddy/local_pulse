@@ -66,9 +66,9 @@ export ADMIN_ANALYTICS_SA="${ADMIN_ANALYTICS_SA:-admin-analytics-sa@${PROJECT_ID
 export ENRICHMENT_SA="${ENRICHMENT_SA:-enrichment-sa@${PROJECT_ID}.iam.gserviceaccount.com}"
 export INGESTION_SA="${INGESTION_SA:-${FRONTEND_SA}}"
 export MCP_SA="${MCP_SA:-${FRONTEND_SA}}"
-export STRICT_SERVICE_ACCOUNTS="${STRICT_SERVICE_ACCOUNTS:-1}"
+export STRICT_SERVICE_ACCOUNTS="1"
 
-# Default compute SA (legacy fallback only when STRICT_SERVICE_ACCOUNTS=0)
+# Legacy default compute SA derivation (kept for backward compatibility variables).
 if [ -z "${DEFAULT_COMPUTE_SA:-}" ]; then
     _project_number=""
     if command -v gcloud >/dev/null 2>&1; then
@@ -165,8 +165,7 @@ service_account_exists() {
 }
 
 # =============================================================================
-# Helper function to get the appropriate service account
-# Enforces dedicated SAs by default; fallback only in legacy mode
+# Helper function to get the required dedicated service account
 # =============================================================================
 get_service_account() {
     local sa_email="$1"
@@ -175,14 +174,9 @@ get_service_account() {
         return 0
     fi
 
-    if [ "${STRICT_SERVICE_ACCOUNTS}" = "1" ]; then
-        echo "❌ Missing required service account: ${sa_email}" >&2
-        echo "   Run Terraform apply for this environment or set STRICT_SERVICE_ACCOUNTS=0 for legacy fallback." >&2
-        return 1
-    else
-        echo "$DEFAULT_COMPUTE_SA"
-        return 0
-    fi
+    echo "❌ Missing required service account: ${sa_email}" >&2
+    echo "   Run OpenTofu apply for this environment to create required dedicated service accounts." >&2
+    return 1
 }
 
 # =============================================================================

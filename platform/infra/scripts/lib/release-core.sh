@@ -25,7 +25,7 @@ run_release_core() {
   local SECRET_VERSION_DEFAULT="${SECRET_VERSION_DEFAULT:-}"
   local SERVICES_CSV="${SERVICES_CSV:-}"
 
-  local SKIP_TERRAFORM=0
+  local SKIP_TOFU=0
   local SKIP_DEPLOY=0
   local SKIP_PREFLIGHT=0
   local SKIP_ADMIN=0
@@ -84,8 +84,8 @@ run_release_core() {
         PRUNE_ARTIFACT_REGISTRY=0
         shift
         ;;
-      --skip-terraform)
-        SKIP_TERRAFORM=1
+      --skip-tofu)
+        SKIP_TOFU=1
         shift
         ;;
       --skip-deploy)
@@ -121,7 +121,7 @@ run_release_core() {
         echo "  --build-cloudbuild        Build selected images via Cloud Build (amd64, parallel) before deploy"
         echo "  --skip-build              Skip docker builds in deploy scripts (deploy existing images only)"
         echo "  --skip-artifact-prune     Skip post-release Artifact Registry version pruning"
-        echo "  --skip-terraform          Skip terraform apply"
+        echo "  --skip-tofu               Skip OpenTofu apply"
         echo "  --skip-deploy             Skip deploy scripts"
         echo "  --skip-preflight          Skip release preflight checks"
         echo "  --skip-admin              Skip admin analytics deploy (auto-skipped when enable_admin_analytics=false in tfvars)"
@@ -227,7 +227,7 @@ run_release_core() {
   export AR_REPO="${ARTIFACT_REPOSITORY_ID}"
   export ENRICHMENT_TOPIC="${ENRICHMENT_TOPIC_NAME}"
   export PUBSUB_AUDIENCE="${PUBSUB_AUDIENCE_VALUE}"
-  export STRICT_SERVICE_ACCOUNTS="${STRICT_SERVICE_ACCOUNTS:-1}"
+  export STRICT_SERVICE_ACCOUNTS="1"
   if [ -z "${FRONTEND_MIN_INSTANCE_COUNT}" ]; then
     if [ "${ENVIRONMENT}" = "staging" ]; then
       FRONTEND_MIN_INSTANCE_COUNT="0"
@@ -259,20 +259,12 @@ run_release_core() {
     esac
   }
 
-  if [ -n "${SERVICES_CSV}" ]; then
-    case ",${SERVICES_CSV}," in
-      *",ingestion,"*|*",mcp,"*)
-        echo "Note: ingestion/mcp are consolidated into frontend runtime; treating them as frontend."
-        ;;
-    esac
-  fi
-
   local do_enrichment=0
   local do_frontend=0
   local do_admin=0
 
   if want_service enrichment; then do_enrichment=1; fi
-  if want_service frontend || want_service ingestion || want_service mcp; then do_frontend=1; fi
+  if want_service frontend; then do_frontend=1; fi
   if want_service admin; then do_admin=1; fi
 
   # Base is build-only; never deployed directly.
@@ -351,7 +343,7 @@ run_release_core() {
 
     local build_services=()
     local build_services_csv=""
-    if [ "${SKIP_TERRAFORM}" = "0" ]; then
+    if [ "${SKIP_TOFU}" = "0" ]; then
       write_service_image_overrides
     fi
 
@@ -427,9 +419,9 @@ run_release_core() {
     BASE_REBUILD_REASON="build-skipped"
   fi
 
-  if [ "$SKIP_TERRAFORM" = "0" ]; then
+  if [ "$SKIP_TOFU" = "0" ]; then
     echo ""
-    echo "Applying Terraform for ${ENVIRONMENT}..."
+    echo "Applying OpenTofu for ${ENVIRONMENT}..."
     "${ROOT_DIR}/platform/infra/scripts/tf.sh" "${ENVIRONMENT}" apply -auto-approve
   fi
 

@@ -50,7 +50,7 @@ platform/infra/
 
 ## Prerequisites
 
-- `opentofu` (preferred) or `terraform >= 1.7`
+- `tofu` (OpenTofu CLI) installed locally
 - `gcloud` authenticated to the target project
 - A GCS bucket for Terraform state
 - Secret Manager secrets already created (Terraform grants access but does not create secret payloads)
@@ -69,7 +69,7 @@ platform/infra/
 5. Read outputs:
    - `./platform/infra/scripts/tf.sh <env> output`
 
-`platform/infra/scripts/tf.sh` uses local `tofu` or `terraform` when installed, otherwise falls back to `hashicorp/terraform:1.7.5` via Docker.
+`platform/infra/scripts/tf.sh` is a thin wrapper around local `tofu` and fails fast when `tofu` is not installed.
 
 ## Variable discovery from live production/staging
 

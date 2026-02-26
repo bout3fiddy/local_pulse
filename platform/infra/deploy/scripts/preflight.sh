@@ -11,9 +11,7 @@ Usage: ./platform/infra/deploy/scripts/preflight.sh [options]
 Options:
   --frontend        Check frontend secrets and service account
   --admin-analytics Check admin analytics secrets and service account
-  --ingestion       Alias for --frontend (ingestion now runs in frontend runtime)
   --enrichment      Check enrichment secrets and service account
-  --mcp-service     Alias for --frontend (MCP now runs in frontend runtime)
   --all             Check all services (default)
   -h, --help        Show this help message
 EOF
@@ -38,14 +36,8 @@ while [ $# -gt 0 ]; do
         --admin-analytics)
             add_service "admin-analytics"
             ;;
-        --ingestion)
-            add_service "frontend"
-            ;;
         --enrichment)
             add_service "enrichment"
-            ;;
-        --mcp-service)
-            add_service "frontend"
             ;;
         --all)
             selected_services=("frontend" "admin-analytics" "enrichment")
@@ -256,20 +248,12 @@ if [ ${#missing_optional_secrets[@]} -gt 0 ]; then
 fi
 
 if [ ${#missing_service_accounts[@]} -gt 0 ]; then
-    if [ "${STRICT_SERVICE_ACCOUNTS:-1}" = "1" ]; then
-        echo "❌ Missing dedicated service accounts (strict mode enabled):"
-        for item in "${missing_service_accounts[@]}"; do
-            echo "  - $item"
-        done
-        echo "Run Terraform apply for this environment to create required service accounts."
-        exit 1
-    else
-        echo "⚠️  Missing dedicated service accounts (legacy fallback mode enabled):"
-        for item in "${missing_service_accounts[@]}"; do
-            echo "  - $item"
-        done
-        echo "Set STRICT_SERVICE_ACCOUNTS=1 to enforce dedicated service accounts."
-    fi
+    echo "❌ Missing dedicated service accounts:"
+    for item in "${missing_service_accounts[@]}"; do
+        echo "  - $item"
+    done
+    echo "Run OpenTofu apply for this environment to create required service accounts."
+    exit 1
 fi
 
 echo "✅ Preflight complete."

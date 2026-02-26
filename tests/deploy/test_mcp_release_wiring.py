@@ -1,4 +1,4 @@
-"""Guardrails for consolidated frontend+ingestion+MCP release wiring."""
+"""Guardrails for lean frontend runtime release wiring."""
 
 from pathlib import Path
 
@@ -12,21 +12,26 @@ def test_cloudbuild_uses_unified_frontend_matrix() -> None:
     assert "Dockerfile.frontend" in cloudbuild
 
 
-def test_release_core_maps_legacy_service_flags_to_frontend() -> None:
+def test_release_core_uses_explicit_service_keys_only() -> None:
     release_core = Path("platform/infra/scripts/lib/release-core.sh").read_text()
 
-    assert "ingestion/mcp are consolidated into frontend runtime" in release_core
-    assert "if want_service frontend || want_service ingestion || want_service mcp" in release_core
+    assert "if want_service frontend; then do_frontend=1; fi" in release_core
     assert "do_frontend=1" in release_core
+    assert "ingestion/mcp are consolidated into frontend runtime" not in release_core
+    assert "if want_service frontend || want_service ingestion || want_service mcp" not in release_core
 
 
-def test_changed_service_detection_maps_ingestion_and_mcp_to_frontend() -> None:
+def test_changed_service_detection_stays_lean_without_legacy_deploy_assets() -> None:
     detector = Path("platform/infra/scripts/detect_changed_services.sh").read_text()
 
-    assert "Dockerfile.ingestion" in detector
-    assert "Dockerfile.mcp" in detector
+    assert "Dockerfile.ingestion" not in detector
+    assert "Dockerfile.mcp" not in detector
+    assert "deploy/scripts/ingestion.sh" not in detector
+    assert "deploy/scripts/mcp.sh" not in detector
+    assert "src/local_pulse/ingestion/**" in detector
+    assert "src/local_pulse/mcp/**" in detector
     assert "libs/web/design-system/**" in detector
-    assert "apps/frontend/**" in detector
+    assert "services/public-runtime/**" in detector
     assert "services/enrichment-worker/**" in detector
     assert "src/local_pulse/shared/*" in detector
     assert "do_enrichment=1\n      do_admin=1" in detector
@@ -66,3 +71,8 @@ def test_enrichment_and_admin_images_include_local_pulse_source_tree() -> None:
     assert "COPY src/local_pulse/ ./src/local_pulse/" in enrichment_dockerfile
     assert "COPY src/local_pulse/ ./src/local_pulse/" in admin_dockerfile
     assert "COPY libs/web/design-system/ ../../libs/web/design-system/" in admin_dockerfile
+
+
+def test_legacy_ingestion_and_mcp_dockerfiles_are_removed() -> None:
+    assert not Path("platform/infra/deploy/dockerfiles/Dockerfile.ingestion").exists()
+    assert not Path("platform/infra/deploy/dockerfiles/Dockerfile.mcp").exists()
