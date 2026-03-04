@@ -7,6 +7,7 @@ import PulseEditor from './PulseEditor';
 import ShareModal from './ShareModal';
 import { Button, Spinner, ModalShell } from '@/components/ui';
 import LikeButton from '@/components/LikeButton';
+import AddToCalendarPopover from '@/components/AddToCalendarPopover';
 import EventExpansionPosterPane from '@/components/EventExpansionPosterPane';
 import {
   animateCssProperties,
@@ -25,6 +26,7 @@ import {
   useEventExpansionUi,
   useResolvedEventContent,
 } from './EventExpansion.hooks';
+import { buildEventShareUrl, getEventLocationLine } from '@/utils/event';
 
 interface EventExpansionProps {
   open?: boolean;
@@ -328,6 +330,14 @@ function EventExpansion(props: EventExpansionProps) {
                 </svg>
                 <span>SHARE</span>
               </Button>
+
+              <AddToCalendarPopover
+                title={resolvedTitle()}
+                datetime={resolvedEventDatetime()}
+                datetimes={resolvedEventDatetimes()}
+                location={getEventLocationLine(props.event)}
+                eventUrl={buildEventShareUrl(props.event)}
+              />
 
               <Show when={resolvedTicketingUrl()}>
                 <Button
