@@ -25,6 +25,8 @@ from local_pulse.shared.sentry_config import init_sentry
 
 if TYPE_CHECKING:
     from local_pulse.pipeline.enrichment.config import WorkerConfig
+    from local_pulse.pipeline.enrichment.job_queue import EnrichmentJobQueue
+    from local_pulse.pipeline.enrichment.local_runner import LocalEnrichmentRunner
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +70,7 @@ class EnrichmentWorker:
         self.db_pool: asyncpg.Pool | None = None
         self._db_pool_manager: DatabasePool | None = None
         self._poster_repository: PosterRepository | None = poster_repository
+        self._job_queue: EnrichmentJobQueue | None = None
         self.stats: dict[str, Any] = {
             "total_processed": 0,
             "successful": 0,
@@ -113,8 +116,20 @@ class EnrichmentWorker:
 
         logger.info("Enrichment worker ready")
 
+    async def start_job_queue(self, runner: LocalEnrichmentRunner) -> None:
+        """Create and start the Postgres job queue for enrichment dispatch."""
+        if self.db_pool is None:
+            raise RuntimeError("Worker not initialized - call initialize() first")
+        from local_pulse.pipeline.enrichment.job_queue import EnrichmentJobQueue
+
+        self._job_queue = EnrichmentJobQueue(self.db_pool, runner)
+        await self._job_queue.start()
+
     async def shutdown(self) -> None:
-        """Cleanup database connection pool."""
+        """Cleanup job queue and database connection pool."""
+        if self._job_queue is not None:
+            await self._job_queue.stop()
+            self._job_queue = None
         if self._db_pool_manager:
             await self._db_pool_manager.close()
             self._db_pool_manager = None

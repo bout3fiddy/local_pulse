@@ -204,7 +204,9 @@ async def startup() -> None:
 
     _runner = LocalEnrichmentRunner(worker.db_pool, worker.config)
 
-    logger.info("✅ Enrichment worker and runner ready")
+    await worker.start_job_queue(_runner)
+
+    logger.info("✅ Enrichment worker, runner, and job queue ready")
 
 
 @app.on_event("shutdown")
