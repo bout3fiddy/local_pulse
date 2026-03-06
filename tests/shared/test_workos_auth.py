@@ -1,0 +1,267 @@
+"""Tests for WorkOS JWT verification module."""
+
+import time
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+
+from local_pulse.shared.workos_auth import (
+    JWKS_CACHE_TTL_SECONDS,
+    WORKOS_ISSUER,
+    _fetch_jwks,
+    clear_jwks_cache,
+    resolve_internal_user_id,
+    verify_workos_token,
+)
+
+# ---------------------------------------------------------------------------
+# Fixtures
+# ---------------------------------------------------------------------------
+
+SAMPLE_WORKOS_USER_ID = "user_01HPGCS3Q2ZFAKE"
+SAMPLE_EMAIL = "alice@example.com"
+SAMPLE_SESSION_ID = "session_01HPGCS3Q2ZFAKE"
+
+VALID_CLAIMS = {
+    "iss": WORKOS_ISSUER,
+    "sub": SAMPLE_WORKOS_USER_ID,
+    "email": SAMPLE_EMAIL,
+    "sid": SAMPLE_SESSION_ID,
+    "org_id": "org_01",
+    "role": "member",
+    "permissions": ["read"],
+    "exp": int(time.time()) + 3600,
+    "iat": int(time.time()),
+}
+
+
+@pytest.fixture(autouse=True)
+def _clear_cache():
+    """Clear JWKS cache before and after each test."""
+    clear_jwks_cache()
+    yield
+    clear_jwks_cache()
+
+
+# ---------------------------------------------------------------------------
+# verify_workos_token tests
+# ---------------------------------------------------------------------------
+
+
+def _mock_jwt_decode(claims_dict):
+    """Create a mock jwt.decode return value with a claims object."""
+    mock_token = MagicMock()
+    mock_token.claims = claims_dict
+    mock_token.validate = MagicMock()
+    return mock_token
+
+
+@pytest.mark.asyncio
+async def test_verify_workos_token_success() -> None:
+    """Successful JWT verification returns expected user dict shape."""
+    mock_keyset = MagicMock()
+    mock_response = MagicMock()
+    mock_response.json.return_value = {"keys": []}
+    mock_response.raise_for_status = MagicMock()
+
+    with (
+        patch("local_pulse.shared.workos_auth._fetch_jwks", return_value=mock_keyset),
+        patch("local_pulse.shared.workos_auth.jwt.decode", return_value=_mock_jwt_decode(VALID_CLAIMS)),
+    ):
+        result = await verify_workos_token("fake.jwt.token")
+
+    assert result["id"] == SAMPLE_WORKOS_USER_ID
+    assert result["email"] == SAMPLE_EMAIL
+    assert result["user_metadata"]["workos_session_id"] == SAMPLE_SESSION_ID
+    assert result["user_metadata"]["org_id"] == "org_01"
+    assert result["user_metadata"]["role"] == "member"
+    assert result["user_metadata"]["permissions"] == ["read"]
+
+
+@pytest.mark.asyncio
+async def test_verify_workos_token_invalid_issuer() -> None:
+    """Token with wrong issuer is rejected."""
+    bad_claims = {**VALID_CLAIMS, "iss": "https://evil.example.com/"}
+    mock_keyset = MagicMock()
+
+    with (
+        patch("local_pulse.shared.workos_auth._fetch_jwks", return_value=mock_keyset),
+        patch("local_pulse.shared.workos_auth.jwt.decode", return_value=_mock_jwt_decode(bad_claims)),
+        pytest.raises(ValueError, match="Invalid issuer"),
+    ):
+        await verify_workos_token("fake.jwt.token")
+
+
+@pytest.mark.asyncio
+async def test_verify_workos_token_missing_sub() -> None:
+    """Token without sub claim is rejected."""
+    no_sub = {k: v for k, v in VALID_CLAIMS.items() if k != "sub"}
+    mock_keyset = MagicMock()
+
+    with (
+        patch("local_pulse.shared.workos_auth._fetch_jwks", return_value=mock_keyset),
+        patch("local_pulse.shared.workos_auth.jwt.decode", return_value=_mock_jwt_decode(no_sub)),
+        pytest.raises(ValueError, match="Token missing sub claim"),
+    ):
+        await verify_workos_token("fake.jwt.token")
+
+
+@pytest.mark.asyncio
+async def test_verify_workos_token_cache_invalidation_on_failure() -> None:
+    """JWKS cache is invalidated and retried once on verification failure."""
+    import local_pulse.shared.workos_auth as mod
+
+    mock_keyset = MagicMock()
+    # Simulate cache being populated
+    mod._jwks_cache = mock_keyset
+    mod._jwks_cache_time = time.monotonic()
+
+    call_count = 0
+
+    async def mock_fetch():
+        return mock_keyset
+
+    def mock_decode_fail(token, key_set):
+        nonlocal call_count
+        call_count += 1
+        raise Exception("signature verification failed")
+
+    with (
+        patch("local_pulse.shared.workos_auth._fetch_jwks", side_effect=mock_fetch),
+        patch("local_pulse.shared.workos_auth.jwt.decode", side_effect=mock_decode_fail),
+        pytest.raises(Exception, match="signature verification failed"),
+    ):
+        await verify_workos_token("fake.jwt.token")
+
+    # Should have been called twice (initial + retry)
+    assert call_count == 2
+
+
+# ---------------------------------------------------------------------------
+# _fetch_jwks cache tests
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_fetch_jwks_caches_response() -> None:
+    """JWKS is cached and not re-fetched within TTL."""
+    mock_response = MagicMock()
+    mock_response.json.return_value = {
+        "keys": [
+            {
+                "kty": "RSA",
+                "kid": "test-kid",
+                "n": "fake_n_value",
+                "e": "AQAB",
+                "use": "sig",
+                "alg": "RS256",
+            }
+        ]
+    }
+    mock_response.raise_for_status = MagicMock()
+
+    mock_client = AsyncMock()
+    mock_client.get.return_value = mock_response
+    mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+    mock_client.__aexit__ = AsyncMock(return_value=False)
+
+    with (
+        patch("local_pulse.shared.workos_auth.settings") as mock_settings,
+        patch("local_pulse.shared.workos_auth.httpx.AsyncClient", return_value=mock_client),
+        patch("local_pulse.shared.workos_auth.KeySet.import_key_set") as mock_import,
+    ):
+        mock_settings.workos_client_id = "client_test123"
+        mock_keyset = MagicMock()
+        mock_import.return_value = mock_keyset
+
+        result1 = await _fetch_jwks()
+        result2 = await _fetch_jwks()
+
+    # Should only fetch once (second call uses cache)
+    assert mock_client.get.call_count == 1
+    assert result1 is result2
+
+
+@pytest.mark.asyncio
+async def test_fetch_jwks_refetches_after_ttl() -> None:
+    """JWKS is re-fetched after TTL expires."""
+    import local_pulse.shared.workos_auth as mod
+
+    mock_keyset = MagicMock()
+    # Simulate expired cache
+    mod._jwks_cache = mock_keyset
+    mod._jwks_cache_time = time.monotonic() - JWKS_CACHE_TTL_SECONDS - 1
+
+    mock_response = MagicMock()
+    mock_response.json.return_value = {"keys": [{"kty": "RSA", "kid": "new", "n": "n", "e": "AQAB", "use": "sig", "alg": "RS256"}]}
+    mock_response.raise_for_status = MagicMock()
+
+    mock_client = AsyncMock()
+    mock_client.get.return_value = mock_response
+    mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+    mock_client.__aexit__ = AsyncMock(return_value=False)
+
+    with (
+        patch("local_pulse.shared.workos_auth.settings") as mock_settings,
+        patch("local_pulse.shared.workos_auth.httpx.AsyncClient", return_value=mock_client),
+        patch("local_pulse.shared.workos_auth.KeySet.import_key_set") as mock_import,
+    ):
+        mock_settings.workos_client_id = "client_test123"
+        new_keyset = MagicMock()
+        mock_import.return_value = new_keyset
+
+        result = await _fetch_jwks()
+
+    assert mock_client.get.call_count == 1
+    assert result is new_keyset
+
+
+# ---------------------------------------------------------------------------
+# resolve_internal_user_id tests
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_resolve_internal_user_id_existing_mapping() -> None:
+    """Returns legacy_user_id when mapping exists."""
+    pool = AsyncMock()
+    legacy_uuid = "550e8400-e29b-41d4-a716-446655440000"
+    pool.fetchrow.return_value = {"legacy_user_id": legacy_uuid}
+
+    result = await resolve_internal_user_id(pool, "user_workos_123", "alice@example.com")
+
+    assert result == legacy_uuid
+    pool.fetchrow.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_resolve_internal_user_id_new_user_with_legacy_profile() -> None:
+    """Creates mapping linking to existing profile by email."""
+    pool = AsyncMock()
+    legacy_uuid = "550e8400-e29b-41d4-a716-446655440000"
+
+    # First fetchrow: no mapping
+    # Second fetchrow: legacy profile found
+    pool.fetchrow.side_effect = [None, {"user_id": legacy_uuid}]
+    pool.execute = AsyncMock()
+
+    result = await resolve_internal_user_id(pool, "user_workos_123", "Alice@Example.com")
+
+    assert result == str(legacy_uuid)
+    assert pool.execute.call_count == 1
+
+
+@pytest.mark.asyncio
+async def test_resolve_internal_user_id_brand_new_user() -> None:
+    """Generates new UUID for users with no legacy profile."""
+    pool = AsyncMock()
+    pool.fetchrow.side_effect = [None, None]  # No mapping, no legacy profile
+    pool.execute = AsyncMock()
+
+    result = await resolve_internal_user_id(pool, "user_workos_456", "newuser@example.com")
+
+    # Should be a valid UUID string
+    import uuid
+
+    uuid.UUID(result)  # Will raise if not valid UUID
+    assert pool.execute.call_count == 1
