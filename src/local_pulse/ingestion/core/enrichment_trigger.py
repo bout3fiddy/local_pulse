@@ -2,12 +2,13 @@
 
 import logging
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 import asyncpg
 
 from local_pulse.ingestion.core.cost_formatter import CostSummaryFormatter
 from local_pulse.ingestion.core.enrichment_status import fetch_poster_status
+from local_pulse.pipeline.enrichment.job_queue import SQL_ENQUEUE
 from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -27,19 +28,13 @@ class EnrichmentTrigger:
             return await self._enqueue_job(poster_id)
         return await self._run_sync_enrichment(poster_id)
 
-    def _resolve_execution_policy(self) -> str:
+    def _resolve_execution_policy(self) -> Literal["sync", "queue"]:
         return "sync" if settings.local_mode else "queue"
 
     async def _enqueue_job(self, poster_id: str) -> bool:
         try:
             async with self.db_pool.acquire() as conn:
-                await conn.execute(
-                    """
-                    INSERT INTO enrichment_jobs (poster_id)
-                    VALUES ($1)
-                    """,
-                    poster_id,
-                )
+                await conn.fetchval(SQL_ENQUEUE, poster_id)
             logger.info("Enqueued enrichment job for poster %s", poster_id)
             return True
         except Exception as exc:

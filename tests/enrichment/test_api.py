@@ -112,14 +112,10 @@ async def test_shutdown_calls_worker_shutdown() -> None:
     dummy_worker.shutdown.assert_awaited_once()
 
 
-def test_get_worker_and_service_raise_when_uninitialized() -> None:
+def test_get_worker_raises_when_uninitialized() -> None:
     from local_pulse.enrichment_worker import api as enrichment_api
 
     enrichment_api._worker = None
-    enrichment_api._runner = None
 
     with pytest.raises(HTTPException):
         enrichment_api.get_worker()
-
-    with pytest.raises(HTTPException):
-        enrichment_api.get_enrichment_runner()

@@ -60,6 +60,10 @@ SET status = 'failed', last_error = $1, updated_at = NOW()
 WHERE id = $2
 """
 
+SQL_ENQUEUE = """\
+INSERT INTO enrichment_jobs (poster_id) VALUES ($1) RETURNING id
+"""
+
 # Max backoff cap in seconds (5 minutes).
 _BACKOFF_CAP_SECONDS = 300
 

@@ -39,6 +39,7 @@ import logging
 from fastapi import Depends, HTTPException
 
 from local_pulse.pipeline.enrichment.config import load_config
+from local_pulse.pipeline.enrichment.job_queue import SQL_ENQUEUE
 from local_pulse.pipeline.enrichment.local_runner import LocalEnrichmentRunner
 from local_pulse.pipeline.enrichment.utils.metrics import get_metrics_snapshot
 from local_pulse.shared.fastapi_app import configure_logging, create_app
@@ -94,13 +95,6 @@ async def shutdown() -> None:
         await _worker.shutdown()
 
 
-def get_enrichment_runner() -> LocalEnrichmentRunner:
-    """Dependency injection for LocalEnrichmentRunner."""
-    if _runner is None:
-        raise HTTPException(status_code=503, detail="Service not initialized")
-    return _runner
-
-
 def get_worker() -> EnrichmentWorker:
     """Dependency injection for EnrichmentWorker."""
     if _worker is None:
@@ -131,10 +125,7 @@ async def enqueue_poster(
 ) -> dict[str, str]:
     """Enqueue a poster for enrichment via Postgres job queue."""
     async with worker.db_pool.acquire() as conn:
-        job_id = await conn.fetchval(
-            "INSERT INTO enrichment_jobs (poster_id) VALUES ($1) RETURNING id",
-            poster_id,
-        )
+        job_id = await conn.fetchval(SQL_ENQUEUE, poster_id)
     return {"status": "enqueued", "job_id": str(job_id)}
 
 

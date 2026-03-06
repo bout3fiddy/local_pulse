@@ -1,6 +1,6 @@
 """Tests for shared HTTP client utilities."""
 
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -9,53 +9,43 @@ from local_pulse.shared.http_client import (
     HttpRequestError,
     HttpStatusError,
     async_http_client,
-    get_gcp_auth_headers,
     handle_http_error,
-    upload_file_with_auth,
+    upload_file,
 )
 
 
 @pytest.mark.asyncio
-async def test_upload_file_with_auth_uses_target_url_for_token() -> None:
+async def test_upload_file_posts_multipart() -> None:
     client = AsyncMock()
 
-    with patch("local_pulse.shared.http_client.get_gcp_auth_headers") as mock_headers:
-        mock_headers.return_value = {"Authorization": "Bearer token"}
+    await upload_file(
+        client,
+        "https://service.example/upload",
+        b"payload",
+        filename="poster.png",
+        content_type="image/png",
+    )
 
-        await upload_file_with_auth(
-            client,
-            "https://service.example/upload",
-            b"payload",
-            filename="poster.png",
-            content_type="image/png",
-            target_url="https://service.example",
-        )
-
-        mock_headers.assert_called_once_with("https://service.example", require_auth=True)
-        args, kwargs = client.post.call_args
-        assert args[0] == "https://service.example/upload"
-        assert kwargs["files"]["file"] == ("poster.png", b"payload", "image/png")
-        assert kwargs["headers"] == {"Authorization": "Bearer token"}
+    args, kwargs = client.post.call_args
+    assert args[0] == "https://service.example/upload"
+    assert kwargs["files"]["file"] == ("poster.png", b"payload", "image/png")
 
 
 @pytest.mark.asyncio
-async def test_upload_file_with_auth_defaults_auth_url_to_base_path() -> None:
+async def test_upload_file_passes_params() -> None:
     client = AsyncMock()
 
-    with patch("local_pulse.shared.http_client.get_gcp_auth_headers") as mock_headers:
-        mock_headers.return_value = {}
+    await upload_file(
+        client,
+        "https://service.example/v1/upload",
+        b"data",
+        filename="poster.jpg",
+        content_type="image/jpeg",
+        params={"key": "value"},
+    )
 
-        await upload_file_with_auth(
-            client,
-            "https://service.example/v1/upload",
-            b"data",
-            filename="poster.jpg",
-            content_type="image/jpeg",
-        )
-
-        mock_headers.assert_called_once_with("https://service.example/v1", require_auth=True)
-        args, _ = client.post.call_args
-        assert args[0] == "https://service.example/v1/upload"
+    _, kwargs = client.post.call_args
+    assert kwargs["params"] == {"key": "value"}
 
 
 @pytest.mark.asyncio
@@ -63,15 +53,6 @@ async def test_async_http_client_respects_follow_redirects() -> None:
     async with async_http_client(timeout=1.0, follow_redirects=False) as client:
         assert isinstance(client, httpx.AsyncClient)
         assert client.follow_redirects is False
-
-
-def test_get_gcp_auth_headers_returns_empty() -> None:
-    assert get_gcp_auth_headers("https://service.example") == {}
-
-
-def test_get_gcp_auth_headers_returns_empty_regardless_of_require_auth() -> None:
-    assert get_gcp_auth_headers("https://service.example", require_auth=True) == {}
-    assert get_gcp_auth_headers("https://service.example", require_auth=False) == {}
 
 
 def test_handle_http_error_wraps_request_error() -> None:

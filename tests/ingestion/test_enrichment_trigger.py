@@ -31,7 +31,7 @@ def test_resolve_execution_policy_returns_queue_or_sync() -> None:
 @pytest.mark.asyncio
 async def test_trigger_enqueues_job_when_not_local_mode() -> None:
     conn = MagicMock()
-    conn.execute = AsyncMock()
+    conn.fetchval = AsyncMock(return_value=42)
 
     class AcquireContextManager:
         async def __aenter__(self) -> MagicMock:
@@ -54,10 +54,10 @@ async def test_trigger_enqueues_job_when_not_local_mode() -> None:
         result = await trigger.trigger(POSTER_ID)
 
     assert result is True
-    conn.execute.assert_awaited_once()
-    sql_arg = conn.execute.await_args.args[0]
+    conn.fetchval.assert_awaited_once()
+    sql_arg = conn.fetchval.await_args.args[0]
     assert "INSERT INTO enrichment_jobs" in sql_arg
-    assert conn.execute.await_args.args[1] == POSTER_ID
+    assert conn.fetchval.await_args.args[1] == POSTER_ID
 
 
 @pytest.mark.asyncio
@@ -80,7 +80,7 @@ async def test_trigger_runs_sync_when_local_mode() -> None:
 @pytest.mark.asyncio
 async def test_enqueue_job_returns_false_on_db_error() -> None:
     conn = MagicMock()
-    conn.execute = AsyncMock(side_effect=RuntimeError("db connection failed"))
+    conn.fetchval = AsyncMock(side_effect=RuntimeError("db connection failed"))
 
     class AcquireContextManager:
         async def __aenter__(self) -> MagicMock:

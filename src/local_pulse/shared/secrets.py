@@ -148,7 +148,7 @@ def get_database_url() -> str:
     @raises ValueError: If database URL not found
     """
     url = get_secret("SUPABASE_DATABASE_URL", required=True)
-    if url is None:
+    if url is None:  # unreachable: required=True raises, but keeps type-checker happy
         raise ValueError("SUPABASE_DATABASE_URL not found")
     return url
 
