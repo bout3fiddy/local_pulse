@@ -1,9 +1,9 @@
 """
-Shared HTTP client utilities for GCP-authenticated service calls.
+Shared HTTP client utilities for service calls.
 
 Provides reusable functions for:
-- Creating HTTP clients with GCP identity token authentication
-- Uploading files with authentication headers
+- Creating HTTP clients
+- Uploading files with optional headers
 - Handling HTTP exceptions with consistent logging
 """
 
@@ -14,26 +14,20 @@ from typing import Any
 
 import httpx
 
-from local_pulse.shared.auth import get_gcp_identity_token
-from local_pulse.shared.gcp_auth import build_authorization_header
-
 logger = logging.getLogger(__name__)
 
 
-def get_gcp_auth_headers(target_url: str, *, require_auth: bool = True) -> dict[str, str]:
+def get_gcp_auth_headers(_target_url: str, *, require_auth: bool = True) -> dict[str, str]:  # noqa: ARG001
     """
-    Get authentication headers for GCP service-to-service calls.
+    Get authentication headers for service-to-service calls.
 
-    @param target_url: Target service URL (used as audience for identity token)
-    @return: Headers dict with Authorization if token available, empty dict otherwise
+    On Hetzner docker-compose, services communicate directly without
+    identity tokens. Returns empty headers.
+
+    @param _target_url: Target service URL (unused, kept for call-site compat)
+    @return: Empty headers dict
     """
-    token = get_gcp_identity_token(
-        target_url,
-        required_in_cloud_run=require_auth,
-    )
-    if not token:
-        return {}
-    return build_authorization_header(token)
+    return {}
 
 
 @asynccontextmanager

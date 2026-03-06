@@ -56,7 +56,6 @@ DEFAULT_ECB_FX_RATES_URL = "https://api.frankfurter.app/latest?from=EUR&to=USD"
 
 # Storage defaults.
 DEFAULT_POSTER_STORAGE_DIR_LOCAL = "storage/posters"
-DEFAULT_POSTER_STORAGE_DIR_CLOUD = "/app/storage/posters"
 DEFAULT_GCS_BUCKET_NAME = "localpulse-posters"
 DEFAULT_AVATAR_BUCKET_NAME = "user-avatars"
 DEFAULT_AVATAR_STORAGE_PREFIX = "avatars"
@@ -148,12 +147,8 @@ DEFAULT_CONSENT_COOKIE_MAX_AGE_SECONDS = (
 
 
 def _default_poster_storage_dir() -> str:
-    """Pick storage dir default based on runtime environment."""
-    return (
-        DEFAULT_POSTER_STORAGE_DIR_CLOUD
-        if os.getenv("K_SERVICE")
-        else DEFAULT_POSTER_STORAGE_DIR_LOCAL
-    )
+    """Return the default poster storage directory."""
+    return DEFAULT_POSTER_STORAGE_DIR_LOCAL
 
 
 def _poster_storage_dir_default() -> str:
@@ -166,7 +161,6 @@ def _poster_storage_dir_default() -> str:
 class RuntimeSettingsDomain(BaseModel):
     app_name: str
     environment: str
-    cloud_run_service: str | None
     local_mode: bool
     debug: bool
     visual_test_mode: bool
@@ -363,11 +357,6 @@ class Settings(BaseSettings):
         DEFAULT_ENVIRONMENT,
         description="Environment label (development/staging/production).",
         min_length=1,
-    )
-    cloud_run_service: str | None = Field(
-        default=None,
-        validation_alias="K_SERVICE",
-        description="Cloud Run service name (set automatically in Cloud Run).",
     )
     local_mode: bool = Field(
         default=False,
@@ -1133,7 +1122,6 @@ class Settings(BaseSettings):
             runtime=RuntimeSettingsDomain(
                 app_name=self.app_name,
                 environment=self.environment,
-                cloud_run_service=self.cloud_run_service,
                 local_mode=self.local_mode,
                 debug=self.debug,
                 visual_test_mode=self.visual_test_mode,
@@ -1287,11 +1275,6 @@ class Settings(BaseSettings):
         )
 
     @property
-    def is_cloud_run(self) -> bool:
-        """True when running inside Cloud Run."""
-        return self.cloud_run_service is not None
-
-    @property
     def is_test_env(self) -> bool:
         """True when running under pytest."""
         return "pytest" in sys.modules
@@ -1304,12 +1287,8 @@ class Settings(BaseSettings):
 
     @property
     def gcp_project_id(self) -> str:
-        """Resolve the GCP project ID, enforcing presence in Cloud Run."""
-        if self.gcp_project_id_raw:
-            return self.gcp_project_id_raw
-        if self.is_cloud_run:
-            raise RuntimeError("GCP project ID must be set in Cloud Run")
-        return DEFAULT_GCP_PROJECT_ID
+        """Resolve the GCP project ID."""
+        return self.gcp_project_id_raw or DEFAULT_GCP_PROJECT_ID
 
     def resolve_host(self, default: str) -> str:
         """Return HOST override when set, otherwise the provided default."""

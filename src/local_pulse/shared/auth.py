@@ -1,13 +1,9 @@
 """Authentication utilities for FastAPI services."""
 
 import logging
-import os
 from typing import Any
 
 from fastapi import Header, HTTPException
-from google.auth import default
-from google.auth.transport.requests import Request
-from google.oauth2 import id_token
 
 from local_pulse.shared import supabase_client
 from local_pulse.shared.error_messages import AuthErrorMessages
@@ -17,10 +13,6 @@ logger = logging.getLogger(__name__)
 _AUTH_BYPASS_WARNING_EMITTED = False
 _BEARER_SCHEME = "bearer"
 _AUTH_HEADER_PARTS = 2
-
-
-class IdentityTokenError(RuntimeError):
-    """Raised when Cloud Run identity token retrieval fails in required mode."""
 
 
 def _resolve_bypass_user() -> dict[str, Any] | None:
@@ -146,36 +138,6 @@ def get_auth_bypass_email() -> str | None:
     if not email:
         raise RuntimeError("AUTH_BYPASS_USER_EMAIL must be set when AUTH_BYPASS=true.")
     return str(email).lower().strip()
-
-
-def get_gcp_identity_token(
-    audience: str,
-    *,
-    required_in_cloud_run: bool = True,
-) -> str | None:
-    """
-    Get Google Cloud identity token for service-to-service authentication.
-
-    Used for authenticated calls between Cloud Run services.
-    Returns None in local development (services are unauthenticated locally).
-
-    @param audience: Target service URL for token audience validation.
-    @return: Identity token or None if not in Cloud Run
-    """
-    if os.getenv("K_SERVICE") is None:
-        return None
-    try:
-        default()
-        request = Request()
-
-        token = id_token.fetch_id_token(request, audience)
-        return token
-    except Exception as e:
-        if required_in_cloud_run:
-            logger.error("Failed to fetch Cloud Run identity token: %s", e, exc_info=True)
-            raise IdentityTokenError("Failed to fetch Cloud Run identity token") from e
-        logger.warning("Could not get identity token in optional mode: %s", e)
-        return None
 
 
 async def get_current_user(

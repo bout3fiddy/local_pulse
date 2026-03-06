@@ -65,14 +65,13 @@ async def test_async_http_client_respects_follow_redirects() -> None:
         assert client.follow_redirects is False
 
 
-def test_get_gcp_auth_headers_returns_empty_when_no_token() -> None:
-    with patch("local_pulse.shared.http_client.get_gcp_identity_token", return_value=None):
-        assert get_gcp_auth_headers("https://service.example") == {}
+def test_get_gcp_auth_headers_returns_empty() -> None:
+    assert get_gcp_auth_headers("https://service.example") == {}
 
 
-def test_get_gcp_auth_headers_includes_token() -> None:
-    with patch("local_pulse.shared.http_client.get_gcp_identity_token", return_value="token"):
-        assert get_gcp_auth_headers("https://service.example") == {"Authorization": "Bearer token"}
+def test_get_gcp_auth_headers_returns_empty_regardless_of_require_auth() -> None:
+    assert get_gcp_auth_headers("https://service.example", require_auth=True) == {}
+    assert get_gcp_auth_headers("https://service.example", require_auth=False) == {}
 
 
 def test_handle_http_error_wraps_request_error() -> None:

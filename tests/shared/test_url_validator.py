@@ -3,12 +3,17 @@
 
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
 from local_pulse.shared import url_validator
-from local_pulse.shared.url_validator import URLValidationError, safe_fetch, validate_url_safe
+from local_pulse.shared.url_validator import (
+    URLValidationError,
+    _is_local_urls_allowed,
+    safe_fetch,
+    validate_url_safe,
+)
 
 
 @dataclass
@@ -83,9 +88,10 @@ def test_validate_url_safe_allows_localhost_when_enabled(
 ) -> None:
     monkeypatch.setattr(url_validator, "_resolve_hostname", lambda _hostname: ["127.0.0.1"])
 
-    assert (
-        validate_url_safe("http://localhost", allow_local_urls=True) == "http://localhost"
-    )
+    with patch.object(url_validator.settings, "local_mode", True):
+        assert (
+            validate_url_safe("http://localhost", allow_local_urls=True) == "http://localhost"
+        )
 
 
 def test_safe_fetch_follows_relative_redirect(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -187,3 +193,41 @@ async def test_async_safe_fetch_raises_on_missing_location(
             validator=lambda url: url,
             max_redirects=1,
         )
+
+
+class TestIsLocalUrlsAllowed:
+    """Tests for production-environment localhost blocking via local_mode."""
+
+    def test_blocks_localhost_when_local_mode_false(self) -> None:
+        with patch.object(url_validator.settings, "local_mode", False):
+            assert _is_local_urls_allowed() is False
+
+    def test_allows_localhost_when_local_mode_true(self) -> None:
+        with (
+            patch.object(url_validator.settings, "local_mode", True),
+            patch.object(url_validator.settings, "allow_local_urls", True),
+        ):
+            assert _is_local_urls_allowed() is True
+
+    def test_override_ignored_in_production_mode(self) -> None:
+        with patch.object(url_validator.settings, "local_mode", False):
+            assert _is_local_urls_allowed(allow_local_override=True) is False
+
+    def test_override_respected_in_local_mode(self) -> None:
+        with patch.object(url_validator.settings, "local_mode", True):
+            assert _is_local_urls_allowed(allow_local_override=True) is True
+            assert _is_local_urls_allowed(allow_local_override=False) is False
+
+    def test_allow_local_urls_setting_ignored_in_production(self) -> None:
+        with (
+            patch.object(url_validator.settings, "local_mode", False),
+            patch.object(url_validator.settings, "allow_local_urls", True),
+        ):
+            assert _is_local_urls_allowed() is False
+
+    def test_allow_local_urls_setting_respected_in_local_mode(self) -> None:
+        with (
+            patch.object(url_validator.settings, "local_mode", True),
+            patch.object(url_validator.settings, "allow_local_urls", False),
+        ):
+            assert _is_local_urls_allowed() is False

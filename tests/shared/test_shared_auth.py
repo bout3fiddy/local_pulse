@@ -1,7 +1,6 @@
 """Tests for local_pulse.shared.auth utilities."""
 
 
-import os
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -12,33 +11,8 @@ from tests.constants import HTTP_UNAUTHORIZED
 
 AUTH_HEADER_PREFIX = "Bearer "
 TEST_TOKEN = "test-token"
-TEST_AUDIENCE = "https://example.com/service"
 TEST_USER_ID = "user-123"
 TEST_EMAIL = "user@example.com"
-
-
-def test_get_gcp_identity_token_returns_token() -> None:
-    token_value = "token-value"
-
-    with (
-        patch.dict(os.environ, {"K_SERVICE": "test-service"}, clear=False),
-        patch("local_pulse.shared.auth.default", return_value=(None, None)),
-        patch("local_pulse.shared.auth.id_token.fetch_id_token", return_value=token_value) as mock_fetch,
-    ):
-        from local_pulse.shared.auth import get_gcp_identity_token
-
-        result = get_gcp_identity_token(TEST_AUDIENCE)
-
-    assert result == token_value
-    assert mock_fetch.call_count == 1
-    assert mock_fetch.call_args.args[1] == TEST_AUDIENCE
-
-
-def test_get_gcp_identity_token_handles_errors() -> None:
-    with patch("local_pulse.shared.auth.default", side_effect=RuntimeError("no creds")):
-        from local_pulse.shared.auth import get_gcp_identity_token
-
-        assert get_gcp_identity_token(TEST_AUDIENCE) is None
 
 
 def test_auth_bypass_disabled_in_tests(monkeypatch: pytest.MonkeyPatch) -> None:

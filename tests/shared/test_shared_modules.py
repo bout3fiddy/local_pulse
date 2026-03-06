@@ -29,21 +29,13 @@ DOTENV_ERROR = "dotenv failure"
 class TestEnvironment:
     """Tests for local_pulse.shared.environment module."""
 
-    def test_is_cloud_run_returns_true_when_k_service_set(self) -> None:
-        with patch.dict(os.environ, {"K_SERVICE": "my-service"}):
-            from local_pulse.shared.environment import is_cloud_run
+    def test_get_environment_returns_settings_value(self) -> None:
+        from local_pulse.shared.environment import get_environment
 
-            is_cloud_run.cache_clear()
-            assert is_cloud_run() is True
-
-    def test_is_cloud_run_returns_false_when_k_service_not_set(self) -> None:
-        env = os.environ.copy()
-        env.pop("K_SERVICE", None)
-        with patch.dict(os.environ, env, clear=True):
-            from local_pulse.shared.environment import is_cloud_run
-
-            is_cloud_run.cache_clear()
-            assert is_cloud_run() is False
+        get_environment.cache_clear()
+        result = get_environment()
+        assert isinstance(result, str)
+        assert len(result) > 0
 
     def test_get_gcp_project_id_returns_env_var_when_set(self) -> None:
         env = os.environ.copy()
@@ -177,16 +169,6 @@ class TestDatabasePool:
 
             pool = DatabasePool(database_url="postgresql://user:pass@pooler.supabase.com:6543/db")
             assert pool.is_supabase is True
-
-
-class TestAuth:
-    """Tests for local_pulse.shared.auth module."""
-
-    def test_get_gcp_identity_token_returns_none_locally(self) -> None:
-        from local_pulse.shared.auth import get_gcp_identity_token
-
-        result = get_gcp_identity_token("https://example.com")
-        assert result is None
 
 
 class TestAPIConstants:
