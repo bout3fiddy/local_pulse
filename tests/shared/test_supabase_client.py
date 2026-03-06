@@ -15,8 +15,6 @@ BUCKET_NAME = "drafts"
 OBJECT_PATH = "user-1/poster.jpg"
 SIGNED_PATH = "/object/sign/drafts/user-1/poster.jpg"
 SIGNED_URL = f"{BASE_URL}/storage/v1{SIGNED_PATH}"
-USER_ID = "user-123"
-USER_METADATA = {"role": "tester"}
 SIGNED_RESPONSE = {"signedURL": SIGNED_PATH}
 
 
@@ -198,17 +196,3 @@ async def test_get_storage_object_info_raises_not_found(monkeypatch: pytest.Monk
         pytest.raises(FileNotFoundError, match=f"{BUCKET_NAME}/{OBJECT_PATH}"),
     ):
         await supabase_module.get_storage_object_info(BUCKET_NAME, OBJECT_PATH)
-
-
-@pytest.mark.asyncio
-async def test_update_user_metadata_calls_put(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(supabase_module, "get_supabase_url", lambda: BASE_URL)
-    monkeypatch.setattr(supabase_module, "get_supabase_secret_key", lambda: SECRET_KEY)
-
-    response = DummyResponse(payload={})
-    dummy_client = DummyAsyncClient(response)
-
-    with patch("local_pulse.shared.supabase_client.httpx.AsyncClient", return_value=dummy_client):
-        await supabase_module.update_user_metadata(USER_ID, USER_METADATA)
-
-    dummy_client.put.assert_awaited_once()

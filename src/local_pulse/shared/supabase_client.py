@@ -1,7 +1,8 @@
 """
-Supabase client singleton for auth and database operations.
+Supabase client singleton for storage operations.
 
 Uses service role key for backend operations (bypasses RLS).
+Auth operations have been migrated to WorkOS (WP-06).
 """
 
 import logging
@@ -77,9 +78,6 @@ class SupabaseStorageClient:
             safe_path=safe_path,
             url=f"{self.base_url}/storage/v1/{route_prefix}/{bucket}/{encoded_path}",
         )
-
-    def admin_user_url(self, user_id: str) -> str:
-        return f"{self.base_url}/auth/v1/admin/users/{user_id}"
 
     async def dispatch(
         self,
@@ -281,18 +279,3 @@ async def get_storage_object_info(bucket: str, object_path: str) -> dict[str, An
     if not isinstance(payload, dict):
         raise ValueError("Unexpected storage object info response shape")
     return payload
-
-
-async def update_user_metadata(
-    user_id: str,
-    user_metadata: dict[str, Any],
-) -> None:
-    storage_client = _build_storage_client()
-    response = await storage_client.dispatch(
-        method="put",
-        url=storage_client.admin_user_url(user_id),
-        headers=storage_client.auth_headers(),
-        json_payload={"user_metadata": user_metadata},
-    )
-
-    response.raise_for_status()
