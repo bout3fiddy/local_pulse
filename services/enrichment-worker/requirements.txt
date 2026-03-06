@@ -12,7 +12,7 @@ pgvector>=0.4.1
 
 # Google Cloud
 google-cloud-storage>=2.10.0,<3.0.0
-google-cloud-secret-manager>=2.16.0,<3.0.0
+
 
 
 # FastAPI for HTTP API

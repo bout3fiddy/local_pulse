@@ -15,7 +15,7 @@ from sentry_sdk.integrations.logging import LoggingIntegration
 from sentry_sdk.integrations.starlette import StarletteIntegration
 
 from local_pulse.shared.environment import get_environment
-from local_pulse.shared.gcp_secrets import get_secret
+from local_pulse.shared.secrets import get_secret
 from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)

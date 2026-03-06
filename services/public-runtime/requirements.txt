@@ -9,9 +9,6 @@ python-multipart>=0.0.6,<1.0.0  # Required for file uploads (UploadFile)
 # Database
 asyncpg>=0.30.0,<1.0.0
 
-# Google Cloud (Secret Manager for config loading)
-google-cloud-secret-manager>=2.16.0,<3.0.0
-
 # Configuration & Settings
 pydantic-settings>=2.0.0,<3.0.0
 python-dotenv>=1.0.0,<2.0.0

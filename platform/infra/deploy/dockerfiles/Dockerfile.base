@@ -27,8 +27,6 @@ RUN pip install --no-cache-dir \
     uvicorn[standard]>=0.23.2 \
     # Database
     asyncpg>=0.30.0 \
-    # Google Cloud (secrets)
-    google-cloud-secret-manager>=2.16.0 \
     # Configuration
     python-dotenv>=1.0.0 \
     pydantic-settings>=2.0.0 \

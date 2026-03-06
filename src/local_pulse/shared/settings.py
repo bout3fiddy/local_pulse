@@ -12,7 +12,7 @@ from typing import Literal
 from pydantic import AliasChoices, BaseModel, Field, computed_field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from local_pulse.shared.gcp_secrets import get_secret
+from local_pulse.shared.secrets import get_secret
 
 ENV_FILE = None if "pytest" in sys.modules else ".env"
 

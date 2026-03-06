@@ -30,7 +30,7 @@ except ModuleNotFoundError:  # pragma: no cover - exercised via reload test
     register_vector = None  # type: ignore[assignment]
 
 from local_pulse.shared.db_utils import mask_database_url
-from local_pulse.shared.gcp_secrets import get_database_url
+from local_pulse.shared.secrets import get_database_url
 
 logger = logging.getLogger(__name__)
 

@@ -36,7 +36,7 @@ dependencies = [
     "supabase>=2.26.0",
     # GCP
     "google-cloud-tasks>=2.14.0",
-    "google-cloud-secret-manager>=2.16.0",
+
 
     "google-cloud-storage>=3.4.0",
     "protobuf>=6.33.5",

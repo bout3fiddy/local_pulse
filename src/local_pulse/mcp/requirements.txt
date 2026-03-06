@@ -11,7 +11,7 @@ asyncpg>=0.30.0,<1.0.0
 pgvector>=0.4.1
 
 # Configuration and secrets
-google-cloud-secret-manager>=2.16.0,<3.0.0
+
 
 pydantic-settings>=2.0.0,<3.0.0
 python-dotenv>=1.0.0,<2.0.0
