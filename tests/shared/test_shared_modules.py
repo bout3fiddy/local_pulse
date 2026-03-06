@@ -133,13 +133,6 @@ class TestSecrets:
 class TestDatabasePool:
     """Tests for local_pulse.shared.database module - focus on configuration, not I/O."""
 
-    def test_is_supabase_url_detects_supabase(self) -> None:
-        from local_pulse.shared.database import _is_supabase_url
-
-        assert _is_supabase_url("postgresql://user:pass@aws-0-eu.pooler.supabase.com:6543/db")
-        assert _is_supabase_url("postgresql://user:pass@supabase.co:5432/db")
-        assert not _is_supabase_url("postgresql://user:pass@localhost:5432/db")
-
     def test_mask_url_hides_password(self) -> None:
         from local_pulse.shared.db_utils import _mask_url
 
@@ -156,10 +149,10 @@ class TestDatabasePool:
         masked = _mask_url(url)
         assert masked == url
 
-    def test_database_pool_configures_supabase_correctly(self) -> None:
+    def test_database_pool_configures_without_supabase_detection(self) -> None:
         with patch.dict(
             os.environ,
-            {"DATABASE_URL": "postgresql://user:pass@pooler.supabase.com:6543/db"},
+            {"DATABASE_URL": "postgresql://user:pass@railway-host:5432/db"},
         ):
             from local_pulse.shared.secrets import clear_secret_cache
 
@@ -167,8 +160,8 @@ class TestDatabasePool:
 
             from local_pulse.shared.database import DatabasePool
 
-            pool = DatabasePool(database_url="postgresql://user:pass@pooler.supabase.com:6543/db")
-            assert pool.is_supabase is True
+            pool = DatabasePool(database_url="postgresql://user:pass@railway-host:5432/db")
+            assert not hasattr(pool, "is_supabase")
 
 
 class TestAPIConstants:

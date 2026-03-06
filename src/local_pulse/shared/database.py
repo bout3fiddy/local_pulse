@@ -5,7 +5,6 @@ Provides unified database connection handling for all services.
 Eliminates duplicated DatabaseManager classes across backend services.
 
 Features:
-- Automatic Supabase/pgbouncer detection
 - pgvector type registration
 - Connection pool lifecycle management
 - Health check utilities
@@ -69,23 +68,12 @@ ServiceFactory = Callable[[Pool], object]
 ServiceRegistry = Mapping[str, ServiceFactory]
 
 
-def _is_supabase_url(url: str) -> bool:
-    """
-    Detect if URL points to Supabase (uses pgbouncer).
-
-    @param url: Database connection URL
-    @return: True if Supabase pooler detected
-    """
-    url_lower = url.lower()
-    return "supabase" in url_lower or "pooler" in url_lower
-
-
 class DatabasePool:
     """
     Manages PostgreSQL connection pool lifecycle.
 
-    Handles Supabase compatibility, pgvector registration,
-    and provides consistent connection management across services.
+    Provides pgvector registration and consistent connection
+    management across services.
     """
 
     def __init__(
@@ -111,14 +99,9 @@ class DatabasePool:
         self.command_timeout = command_timeout
         self.application_name = application_name
 
-        # Detect Supabase pooler (uses pgbouncer which doesn't support prepared statements)
-        self.is_supabase = _is_supabase_url(self.database_url)
-
         self._pool: Pool | None = None
 
         logger.info("DatabasePool configured: %s", mask_database_url(self.database_url))
-        if self.is_supabase:
-            logger.info("Supabase detected: statement caching disabled for pgbouncer")
 
     @property
     def pool(self) -> Pool:
@@ -147,10 +130,6 @@ class DatabasePool:
             "command_timeout": self.command_timeout,
             "server_settings": {"application_name": self.application_name},
         }
-
-        # Disable statement cache for pgbouncer compatibility (Supabase)
-        if self.is_supabase:
-            pool_kwargs["statement_cache_size"] = 0
 
         self._pool = await asyncpg.create_pool(**pool_kwargs)
 
@@ -233,9 +212,6 @@ async def register_pgvector(conn: asyncpg.Connection) -> None:
     """
     Register pgvector type adapter for a connection.
 
-    Automatically detects the schema where vector type is installed
-    (Supabase uses 'extensions' schema).
-
     @param conn: asyncpg connection
     """
     if register_vector is None:
@@ -243,22 +219,7 @@ async def register_pgvector(conn: asyncpg.Connection) -> None:
             "pgvector is not installed. Install pgvector to enable vector type support."
         )
     try:
-        # Find which schema the vector type is in (Supabase uses 'extensions')
-        vector_schema = await conn.fetchval(
-            """
-            SELECT n.nspname
-            FROM pg_type t
-            JOIN pg_namespace n ON n.oid = t.typnamespace
-            WHERE t.typname = 'vector'
-            LIMIT 1
-        """
-        )
-
-        if vector_schema:
-            await register_vector(conn, schema=vector_schema)
-        else:
-            await register_vector(conn)
-
+        await register_vector(conn)
     except Exception as e:
         logger.error(f"Failed to register pgvector adapter: {e}")
         raise

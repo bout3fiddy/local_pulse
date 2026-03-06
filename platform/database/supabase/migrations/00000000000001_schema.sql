@@ -14,7 +14,7 @@
 -- ============================================================================
 
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";                    -- UUID generation
-CREATE EXTENSION IF NOT EXISTS "vector" SCHEMA extensions;     -- Vector embeddings (in extensions schema per Supabase best practice)
+CREATE EXTENSION IF NOT EXISTS "vector";                        -- Vector embeddings (public schema)
 
 -- ============================================================================
 -- CORE TABLES
