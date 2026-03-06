@@ -34,6 +34,8 @@ dependencies = [
     "asyncpg>=0.30.0",
     "pgvector>=0.4.1",
     "supabase>=2.26.0",
+    # Cloud storage (R2 via S3-compatible API)
+    "boto3>=1.35.0",
     # GCP
     "google-cloud-tasks>=2.14.0",
 
@@ -206,7 +208,6 @@ known-first-party = ["local_pulse"]
 "__init__.py" = ["F401"]
 "apps/**/contracts/*.py" = ["F401"]
 "scripts/**/*.py" = ["E402"]
-"src/local_pulse/ingestion/core/supabase_storage.py" = ["I001"]  # CI/local ruff discrepancy
 
 # Vulture configuration
 [tool.vulture]

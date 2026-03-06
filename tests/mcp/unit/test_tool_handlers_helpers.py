@@ -275,7 +275,7 @@ def test_datetime_hint_and_media_spec_helpers() -> None:
     specs = tool_handlers._build_prepare_media_specs(  # noqa: SLF001
         media_rows=[
             {
-                "storage_path": "supabase://drafts/owner/a.jpg",
+                "storage_path": "r2://drafts/owner/a.jpg",
                 "media_type": "unknown",
                 "sort_order": "oops",
                 "is_primary": False,
@@ -296,7 +296,7 @@ def test_datetime_hint_and_media_spec_helpers() -> None:
 
     legacy_specs = tool_handlers._build_prepare_media_specs(  # noqa: SLF001
         media_rows=[],
-        draft_row={"image_storage_path": "supabase://drafts/owner/legacy.jpg"},
+        draft_row={"image_storage_path": "r2://drafts/owner/legacy.jpg"},
     )
     assert len(legacy_specs) == 1
     assert legacy_specs[0].is_primary is True

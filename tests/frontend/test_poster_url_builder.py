@@ -1,9 +1,6 @@
 
 from pathlib import Path
 
-import logging
-
-from local_pulse.public_runtime.services import poster_urls
 from local_pulse.public_runtime.services.poster_urls import build_poster_url
 
 
@@ -41,11 +38,7 @@ def test_build_poster_url_rejects_traversal(monkeypatch) -> None:
     assert build_poster_url("../secrets/hidden.jpg") == ""
 
 
-def test_build_poster_url_logs_missing_render_params(caplog) -> None:
-    caplog.set_level(logging.WARNING)
-    poster_urls._logged_render_urls.clear()
-
-    url = "https://example.supabase.co/storage/v1/render/image/public/posters/accepted/test.jpg"
+def test_build_poster_url_http_url_passthrough_r2() -> None:
+    """R2 public URLs pass through unchanged."""
+    url = "https://cdn.localpulse.nl/accepted/poster.jpg"
     assert build_poster_url(url) == url
-
-    assert "missing=width,height,resize" in caplog.text

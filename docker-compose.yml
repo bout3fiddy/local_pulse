@@ -19,6 +19,42 @@ services:
       retries: 5
 
   # =============================================================================
+  # MinIO (S3-compatible local dev replacement for Cloudflare R2)
+  # =============================================================================
+  minio:
+    image: minio/minio:latest
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin  # gitleaks:allow
+      MINIO_ROOT_PASSWORD: minioadmin  # gitleaks:allow
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+  minio-setup:
+    image: minio/mc:latest
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        mc alias set local http://minio:9000 minioadmin minioadmin
+        mc mb --ignore-existing local/posters
+        mc mb --ignore-existing local/drafts
+        mc mb --ignore-existing local/user-avatars
+        mc anonymous set download local/posters
+        echo "MinIO buckets created"
+
+  # =============================================================================
   # Application Services
   # =============================================================================
   ingestion:
@@ -28,6 +64,8 @@ services:
     ports:
       - "8001:8080"
     depends_on:
+      minio-setup:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
     environment:
@@ -35,7 +73,12 @@ services:
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/postgres  # gitleaks:allow
       SUPABASE_URL: http://localhost:54321
       SUPABASE_SECRET_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU  # gitleaks:allow
-      SUPABASE_STORAGE_BUCKET: posters
+      R2_ACCOUNT_ID: local
+      R2_ACCESS_KEY_ID: minioadmin  # gitleaks:allow
+      R2_SECRET_ACCESS_KEY: minioadmin  # gitleaks:allow
+      R2_BUCKET_NAME: posters
+      R2_PUBLIC_URL: http://localhost:9000/posters
+      AWS_ENDPOINT_URL: http://minio:9000
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/api/v1/health')"]
@@ -78,6 +121,8 @@ services:
     ports:
       - "8000:8080"
     depends_on:
+      minio-setup:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
     environment:
@@ -88,6 +133,12 @@ services:
       SUPABASE_BROWSER_URL: http://localhost:54321
       SUPABASE_PUBLISHABLE_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0  # gitleaks:allow
       SUPABASE_SECRET_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU  # gitleaks:allow
+      R2_ACCOUNT_ID: local
+      R2_ACCESS_KEY_ID: minioadmin  # gitleaks:allow
+      R2_SECRET_ACCESS_KEY: minioadmin  # gitleaks:allow
+      R2_BUCKET_NAME: posters
+      R2_PUBLIC_URL: http://localhost:9000/posters
+      AWS_ENDPOINT_URL: http://minio:9000
       SITE_URL: http://localhost:8000
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/health')"]
@@ -98,3 +149,4 @@ services:
 
 volumes:
   postgres_data:
+  minio_data:

@@ -253,13 +253,13 @@ def _media_specs(*, primary: bool = True) -> list[tool_handlers.DraftMediaSpec]:
     return [
         tool_handlers.DraftMediaSpec(
             media_type="image",
-            storage_path="supabase://drafts/owner/poster-a.jpg",
+            storage_path="r2://drafts/owner/poster-a.jpg",
             sort_order=0,
             is_primary=primary,
         ),
         tool_handlers.DraftMediaSpec(
             media_type="video",
-            storage_path="supabase://drafts/owner/poster-b.mp4",
+            storage_path="r2://drafts/owner/poster-b.mp4",
             sort_order=2,
             is_primary=False,
         ),
@@ -271,13 +271,13 @@ def test_build_prepare_media_specs_returns_typed_specs_and_primary_fallback() ->
         media_rows=[
             {
                 "media_type": "image",
-                "storage_path": "supabase://drafts/owner/poster-a.jpg",
+                "storage_path": "r2://drafts/owner/poster-a.jpg",
                 "sort_order": "3",
                 "is_primary": False,
             },
             {
                 "media_type": "image",
-                "storage_path": "supabase://drafts/owner/poster-b.jpg",
+                "storage_path": "r2://drafts/owner/poster-b.jpg",
                 "sort_order": 1,
                 "is_primary": False,
             },

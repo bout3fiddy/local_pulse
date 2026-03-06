@@ -233,6 +233,11 @@ class StorageDomain(BaseModel):
     poster_storage_dir: str
     storage_dir: str
     s3_bucket_name: str | None
+    r2_account_id: str | None
+    r2_access_key_id: str | None
+    r2_secret_access_key: str | None
+    r2_bucket_name: str | None
+    r2_public_url: str | None
 
 
 class SupabaseDomain(BaseModel):
@@ -713,6 +718,31 @@ class Settings(BaseSettings):
     )
 
     # ---------------------------------------------------------------------
+    # Cloudflare R2 configuration
+    # ---------------------------------------------------------------------
+
+    r2_account_id: str | None = Field(
+        default=None,
+        description="Cloudflare account ID for R2 storage.",
+    )
+    r2_access_key_id: str | None = Field(
+        default_factory=lambda: get_secret("R2_ACCESS_KEY_ID"),
+        description="R2 S3-compatible access key ID.",
+    )
+    r2_secret_access_key: str | None = Field(
+        default_factory=lambda: get_secret("R2_SECRET_ACCESS_KEY"),
+        description="R2 S3-compatible secret access key.",
+    )
+    r2_bucket_name: str | None = Field(
+        default=None,
+        description="R2 bucket name for poster storage.",
+    )
+    r2_public_url: str | None = Field(
+        default=None,
+        description="R2 public URL prefix for serving stored objects (e.g. custom domain or r2.dev URL).",
+    )
+
+    # ---------------------------------------------------------------------
     # Supabase configuration
     # ---------------------------------------------------------------------
 
@@ -1172,6 +1202,11 @@ class Settings(BaseSettings):
                 poster_storage_dir=self.poster_storage_dir,
                 storage_dir=self.storage_dir,
                 s3_bucket_name=self.s3_bucket_name,
+                r2_account_id=self.r2_account_id,
+                r2_access_key_id=self.r2_access_key_id,
+                r2_secret_access_key=self.r2_secret_access_key,
+                r2_bucket_name=self.r2_bucket_name,
+                r2_public_url=self.r2_public_url,
             ),
             supabase=SupabaseDomain(
                 supabase_url=self.supabase_url,

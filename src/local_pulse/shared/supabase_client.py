@@ -8,7 +8,7 @@ Auth operations have been migrated to WorkOS (WP-06).
 import logging
 import urllib.parse
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import httpx
 
@@ -16,15 +16,12 @@ from local_pulse.shared.constants import DRAFT_SIGNED_URL_TTL_SECONDS
 from local_pulse.shared.path_utils import normalize_storage_key
 from local_pulse.shared.settings import settings
 
-if TYPE_CHECKING:
-    from supabase import Client
-
 logger = logging.getLogger(__name__)
 
 SUPABASE_STORAGE_TIMEOUT_SECONDS = 30.0
 HTTP_NOT_FOUND = 404
 
-_supabase_client: "Client | None" = None
+_supabase_client: Any = None
 
 
 @dataclass(frozen=True)
@@ -115,7 +112,7 @@ def get_supabase_secret_key() -> str:
     return key
 
 
-def get_supabase_client() -> "Client":
+def get_supabase_client() -> Any:
     """Get or create Supabase client singleton."""
     global _supabase_client
 

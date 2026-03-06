@@ -55,12 +55,12 @@ from local_pulse.shared.constants import (
 )
 from local_pulse.shared.http_client import async_http_client
 from local_pulse.shared.path_utils import normalize_storage_key
-from local_pulse.shared.settings import settings
-from local_pulse.shared.supabase_client import (
+from local_pulse.shared.r2_client import (
     create_signed_storage_url,
     create_signed_upload_storage_url,
     get_storage_object_info,
 )
+from local_pulse.shared.settings import settings
 from local_pulse.shared.url_validator import URLValidationError, validate_url_safe
 
 logger = logging.getLogger(__name__)
@@ -849,15 +849,15 @@ def _normalize_draft_media_storage_path(path: str) -> str:
     if not raw:
         raise ValueError("Draft media storage path is empty")
 
-    if raw.startswith(("supabase://", "gs://", "http://", "https://")):
+    if raw.startswith(("r2://", "http://", "https://")):
         return raw
 
-    drafts_bucket = settings.drafts_bucket_name or settings.supabase_storage_bucket
+    drafts_bucket = settings.drafts_bucket_name
     if not drafts_bucket:
         raise ValueError("Draft media bucket is not configured")
 
     normalized_path = normalize_storage_key(raw)
-    return f"supabase://{drafts_bucket}/{normalized_path}"
+    return f"r2://{drafts_bucket}/{normalized_path}"
 
 
 def _build_prepare_media_specs(
@@ -946,10 +946,11 @@ async def _resolve_primary_draft_media(
     return None
 
 
-def _parse_supabase_storage_uri(uri: str) -> tuple[str, str]:
-    prefix = "supabase://"
+def _parse_storage_uri(uri: str) -> tuple[str, str]:
+    """Parse a storage URI of the form r2://bucket/object-path."""
+    prefix = "r2://"
     if not uri.startswith(prefix):
-        raise ValueError("storage uri must start with supabase://")
+        raise ValueError("storage uri must start with r2://")
     remainder = uri[len(prefix) :]
     if "/" not in remainder:
         raise ValueError("storage uri missing object path")
@@ -968,11 +969,11 @@ async def _create_draft_media_read_url(storage_path: str) -> str:
     if raw_path.startswith(("http://", "https://")):
         return raw_path
 
-    if raw_path.startswith("supabase://"):
-        bucket, object_path = _parse_supabase_storage_uri(raw_path)
+    if raw_path.startswith("r2://"):
+        bucket, object_path = _parse_storage_uri(raw_path)
         return await create_signed_storage_url(bucket, object_path)
 
-    bucket = settings.drafts_bucket_name or settings.supabase_storage_bucket
+    bucket = settings.drafts_bucket_name
     if not bucket:
         raise ValueError("Draft media bucket is not configured")
     object_path = normalize_storage_key(raw_path)
@@ -1829,14 +1830,17 @@ def _extract_storage_size(storage_info: dict[str, Any]) -> int | None:
 
 
 def _extract_storage_mime(storage_info: dict[str, Any]) -> str | None:
-    mime = storage_info.get("mimetype")
-    if isinstance(mime, str) and mime.strip():
-        return mime
+    # R2 returns content_type; Supabase returned mimetype
+    for key in ("content_type", "mimetype"):
+        mime = storage_info.get(key)
+        if isinstance(mime, str) and mime.strip():
+            return mime
     metadata = storage_info.get("metadata")
     if isinstance(metadata, dict):
-        metadata_mime = metadata.get("mimetype")
-        if isinstance(metadata_mime, str) and metadata_mime.strip():
-            return metadata_mime
+        for key in ("content_type", "mimetype"):
+            metadata_mime = metadata.get(key)
+            if isinstance(metadata_mime, str) and metadata_mime.strip():
+                return metadata_mime
     return None
 
 

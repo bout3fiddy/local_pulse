@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from local_pulse.ingestion.core.local_storage import LocalStorageBackend
-from local_pulse.ingestion.core.supabase_storage import SupabaseStorageBackend
+from local_pulse.ingestion.core.r2_storage import R2StorageBackend
 from local_pulse.shared.settings import settings
 
 if TYPE_CHECKING:
@@ -88,7 +88,7 @@ class StorageBackendRegistry:
                 return backend
 
         raise StorageBackendSelectionError(
-            "No storage backend available. Configure SUPABASE_STORAGE_BUCKET, "
+            "No storage backend available. Configure R2_BUCKET_NAME, "
             "or enable LOCAL_MODE / STORAGE_ALLOW_LOCAL_FALLBACK for local storage."
         )
 
@@ -101,16 +101,19 @@ def _create_local_backend() -> "StorageBackendProtocol":
     return LocalStorageBackend(settings.poster_storage_dir)
 
 
-def _create_supabase_backend() -> "StorageBackendProtocol":
-    return SupabaseStorageBackend(settings.supabase_storage_bucket or "")
+def _create_r2_backend() -> "StorageBackendProtocol":
+    return R2StorageBackend(
+        bucket_name=settings.r2_bucket_name or "",
+        public_url=settings.r2_public_url,
+    )
 
 
 def _is_local_mode_enabled() -> bool:
     return settings.local_mode
 
 
-def _has_supabase_bucket() -> bool:
-    return bool(settings.supabase_storage_bucket)
+def _has_r2_bucket() -> bool:
+    return bool(settings.r2_bucket_name)
 
 
 def _default_backend_specs() -> tuple[StorageBackendSpec, ...]:
@@ -122,9 +125,9 @@ def _default_backend_specs() -> tuple[StorageBackendSpec, ...]:
             priority=0,
         ),
         StorageBackendSpec(
-            name="supabase",
-            factory=_create_supabase_backend,
-            condition=_has_supabase_bucket,
+            name="r2",
+            factory=_create_r2_backend,
+            condition=_has_r2_bucket,
             priority=1,
         ),
         StorageBackendSpec(
@@ -158,7 +161,7 @@ def get_storage_backend() -> "StorageBackendProtocol":
 
     Priority:
     1. LOCAL_MODE=true -> Local filesystem
-    2. SUPABASE_STORAGE_BUCKET set -> Supabase Storage
+    2. R2_BUCKET_NAME set -> Cloudflare R2
     3. STORAGE_ALLOW_LOCAL_FALLBACK=true -> Local filesystem
     """
     return _default_registry.get_backend()

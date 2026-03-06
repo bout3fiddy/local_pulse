@@ -19,7 +19,6 @@ from local_pulse.ingestion.api.config import CombinedConfig
 from local_pulse.ingestion.core.combined_processor import CombinedProcessor
 from local_pulse.ingestion.core.database import close_database_pool, get_database_pool
 from local_pulse.shared.fastapi_app import run_lifecycle_registry
-from local_pulse.shared.supabase_client import get_supabase_client, get_supabase_url
 
 logger = logging.getLogger(__name__)
 
@@ -107,17 +106,6 @@ async def _initialize_processor_step(resources: AppStateResources) -> AppStateRe
     return replace(resources, combined_processor=combined_processor)
 
 
-async def _validate_supabase_step(resources: AppStateResources) -> AppStateResources:
-    try:
-        url = get_supabase_url()
-        _client = get_supabase_client()
-        logger.info("✅ Supabase client initialized for ingestion: %s", url)
-    except Exception as exc:
-        logger.error("❌ Failed to initialize Supabase client: %s", exc)
-        raise RuntimeError("Supabase client initialization failed during app startup") from exc
-    return resources
-
-
 async def _shutdown_db_pool_step(resources: AppStateResources) -> AppStateResources:
     if resources.db_pool and resources.owns_db_pool:
         await close_database_pool()
@@ -136,7 +124,6 @@ async def _reset_resources_step(_: AppStateResources) -> AppStateResources:
 INIT_LIFECYCLE_REGISTRY: tuple[LifecycleStep, ...] = (
     _initialize_db_pool_step,
     _initialize_processor_step,
-    _validate_supabase_step,
 )
 
 SHUTDOWN_LIFECYCLE_REGISTRY: tuple[LifecycleStep, ...] = (

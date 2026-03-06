@@ -181,15 +181,15 @@ def test_stage0_hint_helpers_cover_empty_and_truncated_inputs() -> None:
 async def test_storage_uri_parsing_and_signed_read_url_paths(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    with pytest.raises(ValueError, match="start with supabase://"):
-        tool_handlers._parse_supabase_storage_uri("gs://bucket/object")  # noqa: SLF001
+    with pytest.raises(ValueError, match="start with r2://"):
+        tool_handlers._parse_storage_uri("gs://bucket/object")  # noqa: SLF001
     with pytest.raises(ValueError, match="missing object path"):
-        tool_handlers._parse_supabase_storage_uri("supabase://bucket")  # noqa: SLF001
+        tool_handlers._parse_storage_uri("r2://bucket")  # noqa: SLF001
     with pytest.raises(ValueError, match="missing bucket"):
-        tool_handlers._parse_supabase_storage_uri("supabase:///object")  # noqa: SLF001
+        tool_handlers._parse_storage_uri("r2:///object")  # noqa: SLF001
 
-    bucket, object_path = tool_handlers._parse_supabase_storage_uri(  # noqa: SLF001
-        "supabase://drafts/path/to/object.jpg"
+    bucket, object_path = tool_handlers._parse_storage_uri(  # noqa: SLF001
+        "r2://drafts/path/to/object.jpg"
     )
     assert bucket == "drafts"
     assert object_path == "path/to/object.jpg"
@@ -200,20 +200,18 @@ async def test_storage_uri_parsing_and_signed_read_url_paths(
         AsyncMock(return_value="https://signed.example/object"),
     )
     monkeypatch.setattr(tool_handlers.settings, "drafts_bucket_name", "drafts")
-    monkeypatch.setattr(tool_handlers.settings, "supabase_storage_bucket", "fallback")
 
     assert await tool_handlers._create_draft_media_read_url("https://cdn.test/object.jpg") == (  # noqa: SLF001
         "https://cdn.test/object.jpg"
     )
-    supabase_signed = await tool_handlers._create_draft_media_read_url(  # noqa: SLF001
-        "supabase://drafts/object.jpg"
+    r2_signed = await tool_handlers._create_draft_media_read_url(  # noqa: SLF001
+        "r2://drafts/object.jpg"
     )
     plain_path_signed = await tool_handlers._create_draft_media_read_url("folder/object.jpg")  # noqa: SLF001
-    assert supabase_signed == "https://signed.example/object"
+    assert r2_signed == "https://signed.example/object"
     assert plain_path_signed == "https://signed.example/object"
 
     monkeypatch.setattr(tool_handlers.settings, "drafts_bucket_name", None)
-    monkeypatch.setattr(tool_handlers.settings, "supabase_storage_bucket", None)
     with pytest.raises(ValueError, match="bucket is not configured"):
         await tool_handlers._create_draft_media_read_url("folder/object.jpg")  # noqa: SLF001
 
@@ -247,13 +245,13 @@ async def test_build_ingestion_upload_inputs_handles_empty_and_valid_media(
         media_specs=[
             tool_handlers.DraftMediaSpec(
                 media_type="image",
-                storage_path="supabase://drafts/no-extension",
+                storage_path="r2://drafts/no-extension",
                 sort_order="bad",  # type: ignore[arg-type]
                 is_primary=False,
             ),
             tool_handlers.DraftMediaSpec(
                 media_type="video",
-                storage_path="supabase://drafts/video.mp4",
+                storage_path="r2://drafts/video.mp4",
                 sort_order=5,
                 is_primary=True,
             ),
@@ -291,7 +289,7 @@ async def test_compute_draft_publishability_covers_missing_and_not_compiled(
     monkeypatch.setattr(
         tool_handlers,
         "_resolve_primary_draft_media",
-        AsyncMock(return_value=("image", "supabase://drafts/poster.jpg")),
+        AsyncMock(return_value=("image", "r2://drafts/poster.jpg")),
     )
     not_compiled = await tool_handlers._compute_draft_publishability(  # noqa: SLF001
         draft_id=UUID("00000000-0000-0000-0000-000000000902"),
@@ -304,12 +302,12 @@ async def test_compute_draft_publishability_covers_missing_and_not_compiled(
 
 def test_upload_filename_compact_and_client_writable_status_guard() -> None:
     filename_with_ext = tool_handlers._upload_filename_for_media(  # noqa: SLF001
-        "supabase://drafts/asset.png",
+        "r2://drafts/asset.png",
         media_type="image",
         index=0,
     )
     filename_without_ext = tool_handlers._upload_filename_for_media(  # noqa: SLF001
-        "supabase://drafts/video-asset",
+        "r2://drafts/video-asset",
         media_type="video",
         index=1,
     )

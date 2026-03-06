@@ -25,11 +25,11 @@ from local_pulse.shared.constants import (
     MAX_CITY_NAME_LENGTH,
     MIN_CITY_NAME_LENGTH,
 )
-from local_pulse.shared.settings import settings
-from local_pulse.shared.supabase_client import (
+from local_pulse.shared.r2_client import (
     create_signed_storage_url,
     upload_storage_object,
 )
+from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 router = APIRouter()

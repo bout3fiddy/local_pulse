@@ -22,11 +22,11 @@ from local_pulse.mcp.tools.schemas import (
     MediaCommitUploadArgs,
     MediaCreateUploadSessionArgs,
 )
-from local_pulse.shared.settings import settings
-from local_pulse.shared.supabase_client import (
+from local_pulse.shared.r2_client import (
     create_signed_upload_storage_url,
     get_storage_object_info,
 )
+from local_pulse.shared.settings import settings
 
 
 async def _assert_draft_owner(

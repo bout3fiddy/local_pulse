@@ -46,12 +46,12 @@ from local_pulse.shared.constants import (
     MAX_URL_LENGTH,
 )
 from local_pulse.shared.image_validator import ImageValidationError, validate_image_upload
-from local_pulse.shared.settings import settings
-from local_pulse.shared.supabase_client import (
+from local_pulse.shared.r2_client import (
     create_signed_storage_url,
     delete_storage_object,
     upload_storage_object,
 )
+from local_pulse.shared.settings import settings
 from local_pulse.shared.video_validator import VideoValidationError, validate_video_upload
 
 logger = logging.getLogger(__name__)
@@ -418,7 +418,7 @@ async def upload_draft_image(
     file: UploadFile = File(...),  # noqa: B008
     user: dict = Depends(get_current_user),  # noqa: B008
 ) -> dict[str, Any]:
-    """Upload a draft image to Supabase storage."""
+    """Upload a draft image to R2 storage."""
     user_id = _require_user_id(user)
 
     try:

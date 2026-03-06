@@ -110,8 +110,6 @@ class TestInitAppState:
                 ) as get_pool,
                 patch("local_pulse.ingestion.api.state.CombinedProcessor", mock_processor_class),
                 patch("local_pulse.ingestion.api.state.CombinedConfig", mock_config_class),
-                patch("local_pulse.ingestion.api.state.get_supabase_client", return_value=MagicMock()),
-                patch("local_pulse.ingestion.api.state.get_supabase_url", return_value="https://test.supabase.co"),
             ):
                 await state.init_app_state()
 
@@ -145,8 +143,6 @@ class TestInitAppState:
                 ) as get_pool,
                 patch("local_pulse.ingestion.api.state.CombinedProcessor", mock_processor_class),
                 patch("local_pulse.ingestion.api.state.CombinedConfig", mock_config_class),
-                patch("local_pulse.ingestion.api.state.get_supabase_client", return_value=MagicMock()),
-                patch("local_pulse.ingestion.api.state.get_supabase_url", return_value="https://test.supabase.co"),
             ):
                 await state.init_app_state(external_pool)
 
@@ -156,39 +152,6 @@ class TestInitAppState:
                 mock_processor_class.assert_called_once_with(
                     db_pool=external_pool, config=mock_config_class.return_value
                 )
-        finally:
-            state._db_pool = original_pool
-            state._combined_processor = original_processor
-            state._owns_db_pool = original_owns_pool
-
-    @pytest.mark.asyncio
-    async def test_init_app_state_raises_when_supabase_init_fails(self) -> None:
-        from local_pulse.ingestion.api import state
-
-        mock_pool = MagicMock()
-        original_pool = state._db_pool
-        original_processor = state._combined_processor
-        original_owns_pool = state._owns_db_pool
-        try:
-            with (
-                patch(
-                    "local_pulse.ingestion.api.state.get_database_pool",
-                    new_callable=AsyncMock,
-                    return_value=mock_pool,
-                ),
-                patch("local_pulse.ingestion.api.state.CombinedProcessor", MagicMock()),
-                patch("local_pulse.ingestion.api.state.CombinedConfig", MagicMock()),
-                patch(
-                    "local_pulse.ingestion.api.state.get_supabase_url",
-                    return_value="https://test.supabase.co",
-                ),
-                patch(
-                    "local_pulse.ingestion.api.state.get_supabase_client",
-                    side_effect=RuntimeError("bad supabase config"),
-                ),
-            ):
-                with pytest.raises(RuntimeError, match="Supabase client initialization failed"):
-                    await state.init_app_state()
         finally:
             state._db_pool = original_pool
             state._combined_processor = original_processor

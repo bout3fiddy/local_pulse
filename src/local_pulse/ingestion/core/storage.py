@@ -2,19 +2,20 @@
 Cloud Storage Adapter for Poster Storage
 
 Purpose:
-    Provides abstraction over storage backends (local filesystem or Supabase).
+    Provides abstraction over storage backends (local filesystem or Cloudflare R2).
 
 This module re-exports from the split storage modules for backward compatibility.
 The actual implementations are in:
     - storage_protocols.py: Protocol definitions
     - storage_utils.py: Shared utilities (validation)
     - local_storage.py: LocalStorageBackend
+    - r2_storage.py: R2StorageBackend
     - storage_registry.py: StorageBackendRegistry and factory function
 """
 
-# Re-export protocols
 # Re-export implementations
 from local_pulse.ingestion.core.local_storage import LocalStorageBackend
+from local_pulse.ingestion.core.r2_storage import R2StorageBackend
 from local_pulse.ingestion.core.storage_protocols import (
     StorageBackend,
     StorageBackendProtocol,
@@ -37,6 +38,7 @@ __all__ = [
     "validate_destination_key",
     # Implementations
     "LocalStorageBackend",
+    "R2StorageBackend",
     # Registry
     "StorageBackendRegistry",
     "get_storage_backend",
