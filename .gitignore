@@ -77,7 +77,6 @@ Thumbs.db
 .env.*
 !.env.example
 secrets/
-gcp/
 
 # =============================================================================
 # Testing & Coverage
@@ -203,7 +202,6 @@ scripts/sandbox
 session-*.md
 .semsearch/
 
-.gcloud*/
 *.gitbundle
 *.bundle
 *.patch

@@ -14,7 +14,7 @@
 - MAK-236 namespace cutover is complete: use `local_pulse.*` imports only; `apps.*` is deprecated and must not be reintroduced.
 - Do not hardcode location/language/event-specific business logic; keep behavior general-purpose and model-driven where needed.
 - Dedupe is metadata-first in ingestion (`StructuredDedupeService`); do not reintroduce model-service or embedding-runtime dependencies.
-- Runtime topology is two app containers (`frontend` unified public runtime + `enrichment-worker`); do not reintroduce dedicated ingestion/mcp Cloud Run services.
+- Runtime topology is two app containers (`frontend` unified public runtime + `enrichment-worker`); do not reintroduce dedicated ingestion/mcp services.
 - Boundary rule: shared domain logic belongs in `src/local_pulse/*`; `services/*` should stay as runtime adapters/entrypoints.
 - MCP clients must target unified frontend MCP endpoints (`https://localpulse.nl/mcp` or `https://staging.localpulse.nl/mcp`); legacy `mcp-service-*.run.app` URLs are retired and return HTML 404s.
 - Ignore unrelated working tree changes outside the current task.
@@ -40,8 +40,6 @@
 - Frontend tests: `cd services/public-runtime && bun run test:coverage`
 - Repo tests: `UV_PROJECT_ENVIRONMENT=.venv bun run tests`
 - Hooks: `uv run prek run --files <paths>` (or `--all-files` only when required)
-- Terraform wrapper: `./platform/infra/scripts/tf.sh <prod|staging> <init|plan|apply>`
-- Release flow: `./platform/infra/scripts/release.sh staging|promote|suspend-staging`
 
 ## Deep context index
 

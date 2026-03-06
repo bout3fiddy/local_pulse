@@ -42,7 +42,7 @@ Local Pulse uses a multi-stage pipeline architecture with clear separation betwe
 
 **Ingestion Service** (`src/local_pulse/ingestion`)
 - Structured deduplication (title/venue/date/location/URLs + hash)
-- Poster storage to GCS
+- Poster storage to Supabase Storage
 - Triggers downstream enrichment
 
 **Enrichment Service** (`services/enrichment-worker`)
@@ -75,7 +75,7 @@ The split happens at the browser boundary. Server-side stays Python (shared ecos
 - **Google Places**: Venue enrichment (address, phone, ratings, hours)
 - **Google Knowledge Graph**: Structured entity information with relationships
 - **Social Media Discovery**: Automatic detection of Instagram, Facebook, Twitter, TikTok
-- **Security**: All credentials in Google Secret Manager
+- **Security**: All credentials managed via environment variables
 - **Deduplication**: Metadata-first SQL matching + hash matching before enrichment
 
 ## Quick Start
@@ -84,8 +84,6 @@ The split happens at the browser boundary. Server-side stays Python (shared ecos
 
 - Python 3.11+
 - uv for dependency management (`pip install uv` or `brew install uv`)
-- Google Cloud SDK (`gcloud`) configured
-- Access to Local Pulse GCP project (`localpulse-469114`)
 
 ### Installation
 
@@ -173,21 +171,21 @@ Image Upload (API)
         v
 +---------------------------+
 |  Stage 1: Ingestion       |  Structured dedupe + hash dedupe
-|  (Cloud Run)              |  Store in GCS, save to DB
+|  (Railway)                |  Store in Supabase Storage, save to DB
 |  Status: pending          |
 +------------+--------------+
              |
              v
 +---------------------------+
 |  Stage 2: Enrichment      |  Website scrape, smart queries
-|  (Cloud Run)              |  Multi-provider APIs, LLM consolidation
+|  (Railway)                |  Multi-provider APIs, LLM consolidation
 |  Status: enriched         |
 +------------+--------------+
              |
              v
 +---------------------------+
 |  Frontend                 |  Reads enriched events
-|  (Cloud Run)              |  SolidJS SPA with FastAPI backend
+|  (Railway)                |  SolidJS SPA with FastAPI backend
 +---------------------------+
 ```
 
@@ -199,26 +197,6 @@ Image Upload (API)
 - **Non-posters**: Filtered out during processing
 - **Multiple events on one poster**: All events extracted separately
 
-### Testing Cloud Pipeline from Local Machine
-
-Send a poster to the production Cloud Run services and retrieve enriched results:
-
-```bash
-# Test with specific image
-python scripts/run_cloud_pipeline_end_to_end.py images/your_poster.jpg
-
-# Test with random image from images/ folder
-python scripts/run_cloud_pipeline_end_to_end.py
-```
-
-This script:
-
-1. Uploads poster to Ingestion API (Cloud Run)
-2. Triggers Enrichment Worker (Cloud Run)
-3. Polls database until enrichment completes
-4. Fetches and displays enriched JSON
-5. Saves output to `outputs/` directory
-
 ### Running Complete Local Pipeline
 
 Run the entire pipeline locally (requires local PostgreSQL):
@@ -229,21 +207,6 @@ python scripts/run_local_pipeline_end_to_end.py images/your_poster.jpg
 
 # Test with random image
 python scripts/run_local_pipeline_end_to_end.py
-```
-
-### Compiling Enriched Data from Database
-
-Fetch enriched poster data from Cloud SQL and save as JSON:
-
-```bash
-# Get latest enriched poster
-python scripts/compile_enriched_json.py --latest --tcp-host 104.155.57.169 --output outputs/result.json
-
-# Get specific poster by ID
-python scripts/compile_enriched_json.py --poster-id <uuid> --tcp-host 104.155.57.169 --output outputs/result.json
-
-# Get poster by file path
-python scripts/compile_enriched_json.py --file-path "gs://bucket/path" --tcp-host 104.155.57.169
 ```
 
 ### Database Setup
@@ -260,180 +223,20 @@ python scripts/validate_setup.py
 
 ## Deployment
 
-### Prerequisites
-
-- Docker installed and running
-- Google Cloud SDK authenticated
-- Access to target GCP project (prod or staging)
-- Terraform state configured for environment in `platform/infra/environments/<env>/backend.hcl`
-
-### Deployment Model (DevEx)
-
-- `platform/infra/scripts/` is the operator entrypoint layer:
-  - `platform/infra/scripts/tf.sh` for Terraform (`init/plan/apply/output`)
-  - `platform/infra/scripts/release.sh` for end-to-end release orchestration
-  - `platform/infra/scripts/export_runtime_config.sh` for runtime config discovery
-- `platform/infra/deploy/scripts/` is the runtime deployment implementation layer:
-  - build/push/deploy for specific services (`frontend.sh`, `ingestion.sh`, etc.)
-  - multi-service wrapper (`gcp.sh`) and preflight checks (`preflight.sh`)
-- In short: Terraform defines platform shape; deploy scripts roll out revisions.
-
-### Recommended CLI Flow (Terraform + Release)
-
-Use the infra wrapper scripts as the primary operator interface:
-
-```bash
-# 1) Validate infrastructure config
-./platform/infra/scripts/tf.sh prod plan
-
-# 2) Run release flow (Terraform apply + deploy)
-./platform/infra/scripts/release.sh --environment prod
-```
-
-For staged rollout (recommended):
-
-```bash
-./platform/infra/scripts/release.sh \
-  --environment prod \
-  --no-traffic \
-  --promote-latest
-```
-
-More detailed operator docs live in:
-- `platform/infra/README.md`
-- `platform/infra/docs/release.md`
-- `platform/infra/docs/guides/`
-
-### Typical Workflows
-
-#### Full release (all services + Terraform)
-
-```bash
-./platform/infra/scripts/release.sh \
-  --environment prod \
-  --image-tag "$(git rev-parse --short HEAD)" \
-  --secret-version-default prod \
-  --no-traffic \
-  --promote-latest
-```
-
-#### App-only release (skip Terraform)
-
-```bash
-./platform/infra/scripts/release.sh \
-  --environment prod \
-  --skip-terraform \
-  --image-tag "$(git rev-parse --short HEAD)"
-```
-
-If service accounts are prefixed differently from service names, add:
-
-```bash
-./platform/infra/scripts/release.sh --environment staging --service-prefix staging- --service-account-prefix staging-
-```
-
-Current repo staging defaults already set `service_name_prefix = "staging-"` and `service_account_prefix = "staging-"` in `platform/infra/environments/staging/terraform.tfvars`.
-
-For the default staging flow (shared prod DB), use:
-
-```bash
-./platform/infra/scripts/release.sh staging --image-tag "$(git rev-parse --short HEAD)"
-```
-
-This command auto-detects deployable service changes (defaulting to staging defaults),
-runs Cloud Build for detected services, applies Terraform, and deploys staging services.
-
-After staging sign-off, promote the same image tag to prod (no rebuild) and tear staging down by default:
-
-```bash
-./platform/infra/scripts/release.sh promote
-```
-
-#### Frontend-only release
-
-```bash
-PROJECT_ID=<project> REGION=<region> IMAGE_TAG="$(git rev-parse --short HEAD)" CLOUD_RUN_NO_TRAFFIC=1 \
-  ./platform/infra/deploy/scripts/frontend.sh
-
-gcloud run services update-traffic frontend \
-  --project <project> \
-  --region <region> \
-  --to-latest
-```
-
-If needed, rollback frontend by routing traffic back to a previous revision:
-
-```bash
-gcloud run services update-traffic frontend \
-  --project <project> \
-  --region <region> \
-  --to-revisions <previous-revision>=100
-```
-
-### Variable Discovery From Live Services
-
-To bootstrap Terraform variables from currently deployed Cloud Run services:
-
-```bash
-./platform/infra/scripts/export_runtime_config.sh --environment prod
-```
-
-Generated files:
-- `platform/infra/generated/prod/runtime-config.json`
-- `platform/infra/generated/prod/terraform.discovered.auto.tfvars.json`
-
-### Variables and Secrets
-
-- Non-secret config is stored in `platform/infra/environments/<env>/terraform.tfvars`.
-- Secret payloads are stored in Google Secret Manager.
-- Terraform manages secret references and IAM access, not secret payload values.
-- Use discovered output as a starting point, then copy reviewed values into `terraform.tfvars`.
-
-### First-Time Environment Setup (Manual)
-
-1. Create `platform/infra/environments/<env>/backend.hcl` from `backend.hcl.example`.
-2. For environments without committed vars, create `terraform.tfvars` from `terraform.tfvars.example` and populate project/domain/service naming values.
-3. For staging in this repo, start from committed `platform/infra/environments/staging/terraform.tfvars` and adjust as needed.
-4. Ensure required secret payloads exist in Secret Manager for that environment.
-5. Run `./platform/infra/scripts/tf.sh <env> init`, `plan`, and `apply`.
-6. Run DB migrations before app rollout.
-
-### Per-Service Deploy Scripts
-
-Per-service scripts live in `platform/infra/deploy/scripts/` and are used by `platform/infra/scripts/release.sh`.
-Examples:
-
-```bash
-bash platform/infra/deploy/scripts/ingestion.sh
-bash platform/infra/deploy/scripts/enrichment.sh
-bash platform/infra/deploy/scripts/gcp.sh --all
-```
-
-Terraform-owned infra mutation scripts are legacy-only and guarded (require `ALLOW_IMPERATIVE_INFRA=1`):
-- `platform/infra/deploy/scripts/create-lb.sh`
-- `platform/infra/deploy/scripts/setup-pubsub.sh`
-- `platform/infra/deploy/scripts/setup-service-accounts.sh`
+Production runs on Railway. Dockerfiles live in `platform/infra/deploy/dockerfiles/`.
+Environment variables and secrets are managed through the Railway dashboard.
 
 ### Security
 
-All sensitive credentials are stored in Google Secret Manager:
+All sensitive credentials are configured as environment variables in Railway:
 
-- `DATABASE_URL`: Supabase PostgreSQL connection string
+- `SUPABASE_DATABASE_URL`: Supabase PostgreSQL connection string
 - `SUPABASE_URL`: Supabase project URL
 - `SUPABASE_SECRET_KEY`: Supabase service role key
 - `OPENROUTER_API_KEY`: OpenRouter API key
 - `GOOGLE_PLACES_API_KEY`: Google Places API key
-- `GOOGLE_CSE_API_KEY`: Google Custom Search API key
-- `GOOGLE_CSE_ID`: Custom Search Engine ID
-- `GOOGLE_KG_API_KEY`: Google Knowledge Graph API key
-- `SPOTIFY_CLIENT_ID`: Spotify client ID
-- `SPOTIFY_CLIENT_SECRET`: Spotify client secret
-- `SOUNDCLOUD_CLIENT_ID`: SoundCloud client ID
-- `SOUNDCLOUD_CLIENT_SECRET`: SoundCloud client secret
-- `TEXT_MODEL`: Text model for synthesis and compilation
-- `MULTIMODAL_MODEL`: Vision model for poster analysis
-
-Services automatically fetch secrets on startup using Google Secret Manager.
+- `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET`
+- `SOUNDCLOUD_CLIENT_ID` / `SOUNDCLOUD_CLIENT_SECRET`
 
 ## API Endpoints
 
@@ -480,7 +283,6 @@ In development, Vite proxies `/api/*` requests to FastAPI. In production, both a
 
 - Bun 1.3+
 - Python 3.11+
-- Google Cloud SDK authenticated (`gcloud auth application-default login`)
 - Supabase environment variables configured in `.env`
 
 **Start the backend (FastAPI):**
@@ -554,7 +356,7 @@ The project follows strict code quality standards:
 - **Error Handling**: No silent exceptions - all errors logged and raised
 - **Logging**: Rich logging for debugging and monitoring
 - **Testing**: Extensive unit and integration tests
-- **Security**: No hardcoded credentials, all secrets in Secret Manager
+- **Security**: No hardcoded credentials, all secrets in environment variables
 
 ### Architecture Principles
 
@@ -562,24 +364,23 @@ The project follows strict code quality standards:
 - **Single Responsibility**: Each component has one clear purpose
 - **Fail-Fast**: Errors crash loudly for immediate detection
 - **Comprehensive Logging**: Detailed logging at every step
-- **Cloud-Native**: Designed for serverless deployment on GCP
+- **Cloud-Native**: Designed for containerized deployment on Railway
 
 ## Project Structure
 
 ```
 local_pulse/
 ├── apps/
-│   ├── ingestion/              # Ingestion Service (Cloud Run)
+│   ├── ingestion/              # Ingestion Service
 │   │   ├── main.py             # FastAPI application entry point
 │   │   ├── api/                # Web layer (routes, models, dependencies)
 │   │   ├── core/               # Business logic (pipeline, database, storage)
 │   │   └── extractors/         # Stage 1 helpers
 │   │
-│   ├── enrichment/             # Enrichment Service (Cloud Run)
+│   ├── enrichment/             # Enrichment Service
 │   │   ├── main.py             # FastAPI service entry point
 │   │   ├── api.py              # HTTP endpoints
 │   │   ├── config.py           # Configuration management
-│   │   ├── secrets.py          # Secret Manager integration
 │   │   ├── core/               # OpenRouter LLM client
 │   │   ├── enrichment/         # Smart search, consolidation
 │   │   ├── extractors/         # Spotify, Google Places, Google CSE
@@ -617,17 +418,9 @@ local_pulse/
 │       ├── html_sanitizer.py   # Security utilities
 │       └── sentry_config.py    # Error tracking configuration
 │
-├── platform/infra/                      # Terraform + deployment assets
-│   ├── environments/           # Env roots (prod/staging)
-│   ├── modules/                # Terraform reusable modules
-│   ├── stacks/                 # App composition stack
-│   ├── scripts/                # Infra/release orchestration scripts
-│   ├── deploy/                 # Runtime deployment implementation
-│   │   ├── dockerfiles/        # Service Dockerfiles
-│   │   ├── scripts/            # Deployment scripts
-│   └── docs/                   # Infra documentation + runbooks
-│       ├── guides/             # Operator guides and checklists
-│       └── archive/            # Historical notes kept for reference
+├── platform/infra/             # Infrastructure
+│   └── deploy/
+│       └── dockerfiles/        # Service Dockerfiles
 │
 ├── migrations/                 # Database schema migrations
 ├── scripts/                    # Utility scripts
@@ -667,240 +460,7 @@ local_pulse/
 
 ## Monitoring
 
-### Check Service Status
-
-```bash
-# Ingestion Service
-curl https://ingestion-api-940133235587.europe-west1.run.app/api/v1/health
-
-# Enrichment Service
-curl https://enrichment-worker-940133235587.europe-west1.run.app/health
-
-# Frontend
-curl https://frontend-940133235587.europe-west1.run.app/health
-```
-
-### View Logs
-
-```bash
-# Ingestion Service logs
-gcloud logging read "resource.type=cloud_run_revision AND resource.labels.service_name=ingestion-api" --project=localpulse-469114 --limit=50
-
-# Enrichment Service logs
-gcloud logging read "resource.type=cloud_run_revision AND resource.labels.service_name=enrichment-worker" --project=localpulse-469114 --limit=50
-
-# Frontend logs
-gcloud logging read "resource.type=cloud_run_revision AND resource.labels.service_name=frontend" --project=localpulse-469114 --limit=50
-```
-
-### Database Queries
-
-```bash
-# Quick stats
-gcloud sql connect de-onderbuik-db --user=postgres --project=localpulse-469114
-
-# Then run:
-SELECT status, COUNT(*) FROM posters GROUP BY status;
-```
-
-## Troubleshooting
-
-### Ingestion Issues
-
-#### Image upload fails
-
-1. **Check ingestion service health**:
-
-   ```bash
-   curl https://ingestion-api-940133235587.europe-west1.run.app/api/v1/health
-   ```
-
-2. **Check ingestion logs**:
-
-   ```bash
-   gcloud logging read "resource.labels.service_name=ingestion-api" \
-     --project=localpulse-469114 --limit=20
-   ```
-
-3. **Common causes**:
-   - Database connection issue
-   - Image too large (>20MB)
-   - GCS storage permissions
-
-### Enrichment Issues
-
-#### **Image ingested but never appears on website**
-
-This means enrichment hasn't run or failed.
-
-1. **Check poster status in database**:
-
-   ```bash
-   # Connect to database
-   gcloud sql connect de-onderbuik-db --user=postgres --project=localpulse-469114
-
-   # Query latest poster
-   SELECT poster_id, created_at, processing_date, enriched_at
-   FROM posters
-   ORDER BY created_at DESC
-   LIMIT 5;
-   ```
-
-   If `processing_date` is NULL → enrichment never ran
-   If `enriched_at` is NULL → enrichment failed
-
-2. **Manually trigger enrichment**:
-
-   ```bash
-   curl -X POST "https://enrichment-worker-940133235587.europe-west1.run.app/process" \
-     -H "Authorization: Bearer $(gcloud auth print-identity-token)" \
-     -H "Content-Type: application/json"
-   ```
-
-3. **Check enrichment logs**:
-
-   ```bash
-   gcloud logging read "resource.labels.service_name=enrichment-worker" \
-     --project=localpulse-469114 --limit=20
-   ```
-
-   Look for: "Enrichment complete"
-
-4. **Common causes**:
-   - API keys expired (Spotify, Google Places, etc.)
-   - Vision model errors
-   - Database connection issues
-   - OCR failures (acceptable, events still created)
-
-#### **Enrichment triggered but HTTP trigger fails**
-
-Check ingestion logs for:
-
-```
-⚠️  Enrichment HTTP trigger failed: 403
-```
-
-**Fix**: Grant enrichment worker invoker permissions:
-
-```bash
-gcloud run services add-iam-policy-binding enrichment-worker \
-  --region=europe-west1 \
-  --member="serviceAccount:940133235587-compute@developer.gserviceaccount.com" \
-  --role="roles/run.invoker" \
-  --project=localpulse-469114
-```
-
-### Frontend Issues
-
-#### **Frontend shows no events**
-
-1. **Check database has enriched posters**:
-
-   ```sql
-   SELECT COUNT(*) FROM posters WHERE enriched_at IS NOT NULL;
-   ```
-
-   If 0 → No enriched posters yet
-
-2. **Check frontend query**:
-   The frontend only shows posters with `enriched_at IS NOT NULL`
-3. **Verify GCS signed URLs work**:
-   Frontend generates signed URLs for poster images
-   Check console for CORS or permission errors
-
-4. **Restart frontend**:
-   ```bash
-   # Stop current frontend (Ctrl+C)
-   bash services/public-runtime/start.sh
-   ```
-
-### Duplicate Detection Issues
-
-#### **Same image keeps getting accepted**
-
-This usually means the incoming upload lacks usable dedupe hints or the source changed enough to avoid hash matching.
-
-1. **Check incoming metadata and hash behavior**:
-
-   ```sql
-   SELECT poster_id, text_hash, location_hint, ticketing_url
-   FROM posters
-   ORDER BY created_at DESC
-   LIMIT 10;
-   ```
-
-2. **Verify event rows carry structured signals**:
-   Ensure title/location/datetime and URLs are populated for recent events.
-
-3. **To force duplicate re-ingestion**:
-   Delete the old poster:
-   ```sql
-   DELETE FROM entities WHERE poster_id = 'uuid-here';
-   DELETE FROM events WHERE poster_id = 'uuid-here';
-   DELETE FROM posters WHERE poster_id = 'uuid-here';
-   ```
-
-### Database Connection Issues
-
-```bash
-# Check Cloud SQL is running
-gcloud sql instances describe de-onderbuik-db --project=localpulse-469114
-
-# Test connection
-gcloud sql connect de-onderbuik-db --user=postgres --project=localpulse-469114
-
-# Verify credentials in Secret Manager
-gcloud secrets versions access latest --secret=DATABASE_URL --project=localpulse-469114
-```
-
-### Deployment Failures
-
-```bash
-# Check recent logs for errors
-gcloud logging read "resource.type=cloud_run_revision" \
-  --project=localpulse-469114 --limit=100
-
-# Verify secrets are accessible
-gcloud secrets list --project=localpulse-469114
-
-# Check service account permissions
-gcloud projects get-iam-policy localpulse-469114 \
-  --flatten="bindings[].members" \
-  --filter="bindings.members:940133235587-compute@developer.gserviceaccount.com"
-```
-
-### Getting Help
-
-If you're still stuck:
-
-1. **Collect logs from all services**:
-
-   ```bash
-   mkdir -p debug_logs
-   gcloud logging read "resource.labels.service_name=ingestion-api" \
-     --limit=50 > debug_logs/ingestion.log
-   gcloud logging read "resource.labels.service_name=enrichment-worker" \
-     --limit=50 > debug_logs/enrichment.log
-   gcloud logging read "resource.labels.service_name=frontend" \
-     --limit=50 > debug_logs/frontend.log
-   ```
-
-2. **Check service status**:
-
-   ```bash
-   curl https://ingestion-api-940133235587.europe-west1.run.app/api/v1/health
-   curl https://enrichment-worker-940133235587.europe-west1.run.app/health
-   curl https://frontend-940133235587.europe-west1.run.app/health
-   ```
-
-3. **Database state**:
-   ```sql
-   SELECT processing_date IS NOT NULL as processed,
-          enriched_at IS NOT NULL as enriched,
-          COUNT(*)
-   FROM posters
-   GROUP BY processed, enriched;
-   ```
+Service logs and metrics are available in the Railway dashboard.
 
 ## Contributing
 

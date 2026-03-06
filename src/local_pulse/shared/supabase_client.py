@@ -97,18 +97,18 @@ class SupabaseStorageClient:
 
 
 def get_supabase_url() -> str:
-    """Get Supabase URL from env or Secret Manager."""
+    """Get Supabase URL from env or environment."""
     url = settings.supabase_url
     if not url:
-        raise ValueError("SUPABASE_URL not found in environment or Secret Manager")
+        raise ValueError("SUPABASE_URL not found in environment or environment")
     return url
 
 
 def get_supabase_secret_key() -> str:
-    """Get Supabase service role key from env or Secret Manager."""
+    """Get Supabase service role key from env or environment."""
     key = settings.supabase_secret_key
     if not key:
-        raise ValueError("SUPABASE_SECRET_KEY not found in environment or Secret Manager")
+        raise ValueError("SUPABASE_SECRET_KEY not found in environment or environment")
     return key
 
 

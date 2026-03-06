@@ -3,7 +3,6 @@ Tests for shared modules - focusing on business logic, not trivial behavior.
 """
 
 import os
-import sys
 from unittest.mock import patch
 
 import pytest
@@ -23,7 +22,6 @@ EXPECTED_GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS = 15.0
 EXPECTED_SPOTIFY_API_TIMEOUT_SECONDS = 30
 EXPECTED_SPOTIFY_DEFAULT_SEARCH_LIMIT = 20
 EXPECTED_SPOTIFY_MAX_RETRIES = 3
-DOTENV_ERROR = "dotenv failure"
 
 
 class TestEnvironment:
@@ -100,23 +98,6 @@ class TestSecrets:
             clear_secret_cache()
             result = get_secret("SECRET_NAME", env_var_name="CUSTOM_NAME")
             assert result == "custom-value"
-
-    def test_get_secret_loads_dotenv_when_local(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        from local_pulse.shared import secrets
-
-        secrets.clear_secret_cache()
-
-        if "pytest" in sys.modules:
-            monkeypatch.delitem(sys.modules, "pytest", raising=False)
-
-        monkeypatch.setattr(secrets, "load_dotenv", lambda: (_ for _ in ()).throw(RuntimeError(DOTENV_ERROR)))
-
-        with patch.dict(os.environ, {}, clear=True):
-            result = secrets.get_secret("LOCAL_ONLY")
-
-        assert result is None
 
     def test_get_database_url_raises_when_missing(self) -> None:
         from local_pulse.shared.secrets import clear_secret_cache, get_database_url

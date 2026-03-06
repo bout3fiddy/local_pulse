@@ -36,11 +36,6 @@ dependencies = [
     "supabase>=2.26.0",
     # Cloud storage (R2 via S3-compatible API)
     "boto3>=1.35.0",
-    # GCP
-    "google-cloud-tasks>=2.14.0",
-
-
-    "protobuf>=6.33.5",
     # Vision/image processing
     "numpy>=1.24.3",
     "pillow>=10.0.0",

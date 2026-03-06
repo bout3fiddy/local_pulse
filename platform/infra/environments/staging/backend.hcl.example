@@ -1,2 +1,0 @@
-bucket = "localpulse-terraform-state"
-prefix = "infra/staging"

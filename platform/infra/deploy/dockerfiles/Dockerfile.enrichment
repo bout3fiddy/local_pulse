@@ -1,8 +1,6 @@
 # Enrichment Service - AI-powered poster enrichment pipeline
-# Inherits from shared base image for consistency and faster builds
 #
 # Build: docker buildx build -f platform/infra/deploy/dockerfiles/Dockerfile.enrichment .
-# Requires: Base image must be built first (./platform/infra/deploy/scripts/base.sh)
 
 ARG BASE_IMAGE=python:3.14-slim
 FROM ${BASE_IMAGE}

@@ -108,7 +108,7 @@ def init_sentry(service_name: str, dsn: str | None = None) -> None:
     Initialize Sentry SDK for error tracking and performance monitoring.
 
     @param service_name: Name of the service (e.g., "ingestion-api", "frontend")
-    @param dsn: Sentry DSN. If None, automatically fetches from env/Secret Manager.
+    @param dsn: Sentry DSN. If None, automatically fetches from environment.
     """
     environment = get_environment()
     normalized_environment = _normalize_environment(environment)

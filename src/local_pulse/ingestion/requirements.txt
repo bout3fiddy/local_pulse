@@ -23,9 +23,6 @@ aiofiles>=25.1.0,<26.0.0
 asyncpg>=0.30.0,<1.0.0
 pgvector>=0.4.1
 
-# Google Cloud services (for service-to-service auth)
-google-auth>=2.0.0,<3.0.0
-
 # YAML for strategy loading
 pyyaml>=6.0.0,<7.0.0
 
@@ -37,4 +34,3 @@ sentry-sdk[fastapi]>=1.40.0,<3.0.0
 
 # Note: torch/torchvision REMOVED from ingestion runtime
 # Note: QR decoding removed from ingestion pipeline
-# Note: google-cloud-storage REMOVED - using Supabase Storage instead

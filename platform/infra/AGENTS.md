@@ -4,8 +4,7 @@ Use this file for work in `platform/infra`.
 
 ## Focus areas
 
-- Railway service configuration, deploy scripts, release orchestration, and environment-specific runtime config.
-- Legacy Terraform stacks/modules remain until WP-13 cleanup.
+- Dockerfiles, Railway deployment configuration, and environment-specific runtime config.
 
 ## Railway topology (production)
 
@@ -17,17 +16,9 @@ Use this file for work in `platform/infra`.
 
 ## Guardrails
 
-- Use repository scripts (`tf.sh`, `release.sh`, deploy scripts) before ad-hoc cloud commands.
-- Keep staging/prod environment resolution explicit to prevent cross-environment operations.
-- Preserve release safety rails.
-- For Python infra scripts, only keep `from __future__ import annotations` when runtime-safe typing depends on postponed evaluation (for example unquoted forward references or `TYPE_CHECKING`-only type imports).
-
-## Commands
-
-- `./platform/infra/scripts/tf.sh <prod|staging> init|plan|apply`
-- `./platform/infra/scripts/release.sh staging`
-- `./platform/infra/scripts/release.sh promote`
-- `./platform/infra/scripts/release.sh suspend-staging`
+- Production runs on Railway. GCP/Terraform infrastructure has been removed.
+- Dockerfiles live in `platform/infra/deploy/dockerfiles/`.
+- Environment variables and secrets are managed via the Railway dashboard.
 
 ## Deep links
 

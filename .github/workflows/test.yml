@@ -76,9 +76,6 @@ jobs:
       contents: read
 
     env:
-      GCP_PROJECT_ID: test-project-id
-      TWILIO_ACCOUNT_SID: test-twilio-sid
-      TWILIO_AUTH_TOKEN: test-twilio-token
       OPENROUTER_API_KEY: test-openrouter-key
       REPLICATE_API_KEY: test-replicate-key
       DATABASE_URL: postgresql://test:test@localhost:5432/test

@@ -253,7 +253,7 @@ async def shutdown_event() -> None:
 if __name__ == "__main__":
     import uvicorn
 
-    # Bind to all interfaces for container deployment (required for Docker/Cloud Run)
+    # Bind to all interfaces for container deployment (required for Docker/Railway)
     host = settings.resolve_host("0.0.0.0")  # nosec B104
     port = settings.resolve_port(8000)
     uvicorn.run("main:app", host=host, port=port, reload=settings.debug, log_level="info")

@@ -87,7 +87,7 @@ class DatabasePool:
         """
         Initialize database pool manager.
 
-        @param database_url: PostgreSQL connection URL (defaults to env/Secret Manager)
+        @param database_url: PostgreSQL connection URL (defaults to env)
         @param min_size: Minimum pool connections
         @param max_size: Maximum pool connections
         @param command_timeout: Query timeout in seconds

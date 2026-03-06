@@ -5,9 +5,7 @@ Purpose:
     Manages environment variables and configuration for the enrichment worker.
     Validates required API keys and provides sensible defaults.
 
-    Uses automatic secret detection:
-    - Cloud Run: Fetches from Google Secret Manager
-    - Local: Loads from .env file
+    Secrets are resolved from environment variables or .env files.
 """
 
 import logging
@@ -132,9 +130,7 @@ def load_config() -> WorkerConfig:
     """
     Load configuration using automatic secret detection.
 
-    Secrets are fetched from:
-    - Google Secret Manager (if running in Cloud Run)
-    - .env file (if running locally)
+    Secrets are resolved from environment variables or .env files.
 
     @return: WorkerConfig instance
     @raises ValueError: If required environment variables are missing
@@ -145,7 +141,7 @@ def load_config() -> WorkerConfig:
         polling_interval=settings.polling_interval_seconds,
         batch_size=settings.batch_size,
         storage_dir=settings.storage_dir,
-        # API keys and models from Secret Manager or .env (no hardcoded defaults)
+        # API keys and models from env or .env (no hardcoded defaults)
         openrouter_api_key=settings.openrouter_api_key,
         text_model=settings.text_model,
         scraper_model=settings.scraper_model,
