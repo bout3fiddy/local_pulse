@@ -1,11 +1,7 @@
-import { createSignal, Show } from 'solid-js';
+import { Show } from 'solid-js';
 import { A } from '@solidjs/router';
-import { Button, ErrorMessage, Input } from '@/components/ui';
-import { GoogleIcon, SpotifyIcon } from '@/components/icons';
-import { signInWithMagicLink } from '@/stores/auth';
-import { useOAuthSignIn } from '@/hooks/useOAuthSignIn';
-
-const MAGIC_LINK_HINT = 'We will email you a sign-in link.';
+import { Button, ErrorMessage } from '@/components/ui';
+import { signIn, useAuth } from '@/stores/auth';
 
 type AuthPanelVariant = 'full' | 'compact';
 
@@ -14,21 +10,11 @@ interface AuthPanelProps {
 }
 
 function AuthPanel(props: AuthPanelProps) {
-  const { loading, error, signingIn, handleOAuth } = useOAuthSignIn();
-  const [email, setEmail] = createSignal('');
-  const [magicLinkSent, setMagicLinkSent] = createSignal(false);
-  const [sendingMagic, setSendingMagic] = createSignal(false);
-
+  const { loading, error } = useAuth();
   const isCompact = () => props.variant === 'compact';
 
-  const handleMagicLink = async () => {
-    if (!email().trim()) return;
-    setSendingMagic(true);
-    await signInWithMagicLink(email().trim());
-    if (!error()) {
-      setMagicLinkSent(true);
-    }
-    setSendingMagic(false);
+  const handleSignIn = () => {
+    signIn({ returnTo: window.location.pathname + window.location.search });
   };
 
   return (
@@ -39,17 +25,13 @@ function AuthPanel(props: AuthPanelProps) {
         when={!isCompact()}
         fallback={
           <>
-            <div class="space-y-3">
-              <button
-                type="button"
-                onClick={() => handleOAuth('google')}
-                disabled={loading() || signingIn() !== null}
-                class="auth-provider-button"
-              >
-                <GoogleIcon class="auth-provider-button__icon" />
-                {signingIn() === 'google' || loading() ? 'Signing in...' : 'Continue with Google'}
-              </button>
-            </div>
+            <Button
+              onClick={handleSignIn}
+              disabled={loading()}
+              class="auth-provider-button"
+            >
+              {loading() ? 'Signing in...' : 'Sign in'}
+            </Button>
 
             <p class="mt-6 text-center font-mono text-xs text-fg-tertiary">
               By signing in, you agree to our terms of service.
@@ -65,52 +47,14 @@ function AuthPanel(props: AuthPanelProps) {
         </p>
 
         <div class="auth-section">
-          <Input
-            type="email"
-            value={email()}
-            placeholder="Enter your email"
-            hint={MAGIC_LINK_HINT}
-            onInput={(event) => {
-              const target = event.currentTarget as HTMLInputElement | null;
-              if (target) {
-                setEmail(target.value);
-                setMagicLinkSent(false);
-              }
-            }}
-          />
           <Button
             class="auth-email-button"
-            onClick={handleMagicLink}
-            disabled={loading() || sendingMagic() || !email().trim()}
-            loading={sendingMagic()}
+            onClick={handleSignIn}
+            disabled={loading()}
+            loading={loading()}
           >
-            {magicLinkSent() ? 'Check your email' : 'Send magic link'}
+            Sign in
           </Button>
-        </div>
-
-        <div class="auth-divider">
-          <span>or continue with</span>
-        </div>
-
-        <div class="auth-providers-icons">
-          <button
-            type="button"
-            class="auth-provider-icon-btn auth-provider-icon-btn--google"
-            onClick={() => handleOAuth('google')}
-            disabled={loading() || signingIn() !== null}
-            aria-label="Sign in with Google"
-          >
-            <GoogleIcon class="auth-provider-icon-svg" />
-          </button>
-          <button
-            type="button"
-            class="auth-provider-icon-btn auth-provider-icon-btn--spotify"
-            onClick={() => handleOAuth('spotify')}
-            disabled={loading() || signingIn() !== null}
-            aria-label="Sign in with Spotify"
-          >
-            <SpotifyIcon class="auth-provider-icon-svg" />
-          </button>
         </div>
       </Show>
     </div>

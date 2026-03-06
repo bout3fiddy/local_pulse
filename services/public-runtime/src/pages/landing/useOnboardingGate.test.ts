@@ -1,7 +1,7 @@
 import { createRoot, createSignal } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UserProfile } from '@/types/auth';
-import type { AuthChangeEvent } from '@supabase/auth-js';
+import type { AuthEvent } from '@/stores/auth';
 import { useOnboardingGate } from './useOnboardingGate';
 
 const markOnboardingPromptedMock = vi
@@ -31,7 +31,7 @@ describe('useOnboardingGate', () => {
     const [profile, setProfile] = createSignal<UserProfile | null>(null);
     const [profileLoaded, setProfileLoaded] = createSignal(false);
     const [initialized, setInitialized] = createSignal(false);
-    const [authEvent, setAuthEvent] = createSignal<AuthChangeEvent | null>(null);
+    const [authEvent, setAuthEvent] = createSignal<AuthEvent | null>(null);
 
     let state!: ReturnType<typeof useOnboardingGate>;
     let dispose = () => {};
@@ -77,7 +77,7 @@ describe('useOnboardingGate', () => {
     const [profile, setProfile] = createSignal<UserProfile | null>(null);
     const [profileLoaded, setProfileLoaded] = createSignal(false);
     const [initialized, setInitialized] = createSignal(false);
-    const [authEvent, setAuthEvent] = createSignal<AuthChangeEvent | null>(null);
+    const [authEvent, setAuthEvent] = createSignal<AuthEvent | null>(null);
 
     let state!: ReturnType<typeof useOnboardingGate>;
     let dispose = () => {};
@@ -117,7 +117,7 @@ describe('useOnboardingGate', () => {
     const [profile, setProfile] = createSignal<UserProfile | null>(null);
     const [profileLoaded, setProfileLoaded] = createSignal(false);
     const [initialized, setInitialized] = createSignal(false);
-    const [authEvent, setAuthEvent] = createSignal<AuthChangeEvent | null>(null);
+    const [authEvent, setAuthEvent] = createSignal<AuthEvent | null>(null);
 
     window.localStorage.setItem('lp:onboarding-seen:user-1', 'true');
 

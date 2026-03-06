@@ -1,4 +1,4 @@
-import { render, screen } from '@solidjs/testing-library';
+import { render, screen, fireEvent } from '@solidjs/testing-library';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import AuthPanel from './AuthPanel';
 
@@ -8,44 +8,71 @@ vi.mock('@solidjs/router', () => ({
   ),
 }));
 
-const handleOAuthMock = vi.fn();
+const signInMock = vi.fn();
 let loadingValue = false;
 let errorValue: string | null = null;
-let signingInValue: string | null = null;
-
-vi.mock('@/hooks/useOAuthSignIn', () => ({
-  useOAuthSignIn: () => ({
-    loading: () => loadingValue,
-    error: () => errorValue,
-    signingIn: () => signingInValue,
-    handleOAuth: handleOAuthMock,
-  }),
-}));
 
 vi.mock('@/stores/auth', () => ({
-  signInWithMagicLink: vi.fn(),
+  signIn: (...args: unknown[]) => signInMock(...args),
+  useAuth: () => ({
+    loading: () => loadingValue,
+    error: () => errorValue,
+  }),
 }));
 
 describe('AuthPanel', () => {
   beforeEach(() => {
     loadingValue = false;
     errorValue = null;
-    signingInValue = null;
-    handleOAuthMock.mockReset();
+    signInMock.mockReset();
   });
 
-  it('renders compact variant with only Google button', () => {
+  it('renders compact variant with sign-in button', () => {
     render(() => <AuthPanel variant="compact" />);
 
-    expect(screen.getByRole('button', { name: /continue with google/i })).toBeInTheDocument();
-    expect(screen.queryByPlaceholderText(/enter your email/i)).toBeNull();
+    expect(screen.getByRole('button', { name: /sign in/i })).toBeInTheDocument();
   });
 
-  it('renders full variant with magic link input and provider icons', () => {
+  it('renders full variant with sign-in button and privacy/terms links', () => {
     render(() => <AuthPanel />);
 
-    expect(screen.getByPlaceholderText(/enter your email/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /send magic link/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /sign in with google/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /sign in/i })).toBeInTheDocument();
+    expect(screen.getByText(/privacy policy/i)).toBeInTheDocument();
+    expect(screen.getByText(/terms/i)).toBeInTheDocument();
+  });
+
+  it('calls signIn when compact sign-in button is clicked', () => {
+    render(() => <AuthPanel variant="compact" />);
+
+    const button = screen.getByRole('button', { name: /sign in/i });
+    fireEvent.click(button);
+
+    expect(signInMock).toHaveBeenCalled();
+  });
+
+  it('calls signIn when full sign-in button is clicked', () => {
+    render(() => <AuthPanel />);
+
+    const button = screen.getByRole('button', { name: /sign in/i });
+    fireEvent.click(button);
+
+    expect(signInMock).toHaveBeenCalled();
+  });
+
+  it('shows loading text when loading', () => {
+    loadingValue = true;
+
+    render(() => <AuthPanel variant="compact" />);
+
+    expect(screen.getByRole('button', { name: /signing in/i })).toBeInTheDocument();
+  });
+
+  it('disables button while loading', () => {
+    loadingValue = true;
+
+    render(() => <AuthPanel variant="compact" />);
+
+    const button = screen.getByRole('button', { name: /signing in/i });
+    expect(button).toBeDisabled();
   });
 });

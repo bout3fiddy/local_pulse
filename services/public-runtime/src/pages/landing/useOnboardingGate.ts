@@ -1,6 +1,6 @@
 import { createEffect, createSignal } from 'solid-js';
 import type { UserProfile } from '@/types/auth';
-import type { AuthChangeEvent } from '@supabase/auth-js';
+import type { AuthEvent } from '@/stores/auth';
 import { getAccessToken } from '@/stores/auth';
 import { markOnboardingPrompted } from '@/lib/api/users';
 
@@ -9,7 +9,7 @@ interface OnboardingGateOptions {
   profile: () => UserProfile | null;
   profileLoaded: () => boolean;
   initialized: () => boolean;
-  authEvent: () => AuthChangeEvent | null;
+  authEvent: () => AuthEvent | null;
 }
 
 interface OnboardingGateState {

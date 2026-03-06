@@ -2,32 +2,38 @@
  * Authentication store using SolidJS reactive primitives.
  *
  * Provides reactive auth state and actions for sign-in/sign-out.
- * Uses Supabase for OAuth authentication with Google.
+ * Uses WorkOS AuthKit for redirect-based authentication.
  */
 
 import { createSignal } from 'solid-js';
-import type { User, Session, AuthChangeEvent } from '@supabase/auth-js';
-import { initSupabase, getSupabase, getAuthConfig } from '@/lib/supabase';
+import { getAuthConfig, getSignInUrl, refreshAccessToken, getLogoutUrl } from '@/lib/workos';
+import type { SignInOptions } from '@/lib/workos';
 import { api } from '@/lib/api';
-import type { AuthConfig, UserProfile, OAuthProvider } from '@/types/auth';
+import type { AuthConfig, AuthUser, AuthSession, UserProfile } from '@/types/auth';
 import { submitAuthCompletedTelemetry, submitAuthStartedTelemetry } from '@/lib/telemetry';
-import { isAuthCallbackHash } from '@/utils/eventSlug';
 
-const AUTH_PROVIDER_EMAIL = 'email';
 const NOOP_CLEANUP = (): void => {};
+const TOKEN_REFRESH_BUFFER_MS = 60_000; // Refresh 1 minute before expiry
 
 type AuthSignal<T> = () => T;
 
+/**
+ * Auth events emitted by the store.
+ * Replaces the Supabase AuthChangeEvent type with app-owned events.
+ */
+export type AuthEvent = 'SIGNED_IN' | 'SIGNED_OUT' | null;
+
 interface AuthStateStore {
-  user: AuthSignal<User | null>;
-  session: AuthSignal<Session | null>;
+  user: AuthSignal<AuthUser | null>;
+  session: AuthSignal<AuthSession | null>;
   profile: AuthSignal<UserProfile | null>;
   profileLoaded: AuthSignal<boolean>;
   loading: AuthSignal<boolean>;
   initialized: AuthSignal<boolean>;
   error: AuthSignal<string | null>;
-  authEvent: AuthSignal<AuthChangeEvent | null>;
-  applySession: (nextSession: Session | null) => void;
+  authEvent: AuthSignal<AuthEvent>;
+  applySession: (nextSession: AuthSession | null) => void;
+  setUser: (user: AuthUser | null) => void;
   setProfile: (nextProfile: UserProfile | null) => void;
   mergeProfile: (nextProfile: UserProfile) => void;
   clearProfile: () => void;
@@ -36,26 +42,21 @@ interface AuthStateStore {
   setInitialized: (value: boolean) => void;
   setError: (value: string | null) => void;
   clearError: () => void;
-  setAuthEvent: (event: AuthChangeEvent | null) => void;
+  setAuthEvent: (event: AuthEvent) => void;
   getAccessToken: () => string | null;
 }
 
 interface AuthService {
   init: () => Promise<() => void>;
   refreshProfile: () => Promise<void>;
-  signInWithOAuth: (provider: OAuthProvider) => Promise<void>;
-  signInWithMagicLink: (email: string) => Promise<void>;
-  signOut: () => Promise<void>;
+  signIn: (options?: { returnTo?: string }) => void;
+  signOut: () => void;
+  triggerTokenRefresh: () => Promise<void>;
 }
 
-function buildBypassUser(config: NonNullable<AuthConfig['auth_bypass_user']>): User {
-  return {
-    id: config.id,
-    email: config.email,
-  } as User;
-}
-
-function resolveAuthBypass(config: AuthConfig): { token: string; user: User } | null {
+function resolveAuthBypass(
+  config: AuthConfig,
+): { token: string; user: AuthUser } | null {
   if (!config.auth_bypass) {
     return null;
   }
@@ -66,7 +67,7 @@ function resolveAuthBypass(config: AuthConfig): { token: string; user: User } | 
 
   return {
     token: config.auth_bypass_token,
-    user: buildBypassUser(config.auth_bypass_user),
+    user: { id: config.auth_bypass_user.id, email: config.auth_bypass_user.email },
   };
 }
 
@@ -79,15 +80,32 @@ function mergeProfileAvatar(previous: UserProfile | null, nextProfile: UserProfi
   return { ...nextProfile, avatar_url: avatarUrl };
 }
 
+/**
+ * Decode user info (sub, email) from a JWT access token.
+ * Safe to use because the token was already verified by the backend refresh endpoint.
+ */
+function decodeAccessTokenUser(token: string): AuthUser | null {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const payload = parts[1];
+    if (!payload) return null;
+    const decoded = JSON.parse(atob(payload));
+    return { id: decoded.sub ?? '', email: decoded.email ?? '' };
+  } catch {
+    return null;
+  }
+}
+
 function createAuthStateStore(): AuthStateStore {
-  const [user, setUser] = createSignal<User | null>(null);
-  const [session, setSession] = createSignal<Session | null>(null);
+  const [user, setUser] = createSignal<AuthUser | null>(null);
+  const [session, setSession] = createSignal<AuthSession | null>(null);
   const [profile, setProfileSignal] = createSignal<UserProfile | null>(null);
   const [profileLoaded, setProfileLoadedSignal] = createSignal(false);
   const [loading, setLoadingSignal] = createSignal(true);
   const [initialized, setInitializedSignal] = createSignal(false);
   const [error, setErrorSignal] = createSignal<string | null>(null);
-  const [authEvent, setAuthEventSignal] = createSignal<AuthChangeEvent | null>(null);
+  const [authEvent, setAuthEventSignal] = createSignal<AuthEvent>(null);
 
   return {
     user,
@@ -100,7 +118,12 @@ function createAuthStateStore(): AuthStateStore {
     authEvent,
     applySession: (nextSession) => {
       setSession(nextSession);
-      setUser(nextSession?.user ?? null);
+      if (!nextSession) {
+        setUser(null);
+      }
+    },
+    setUser: (nextUser) => {
+      setUser(nextUser);
     },
     setProfile: (nextProfile) => {
       setProfileSignal(nextProfile);
@@ -134,41 +157,30 @@ function createAuthStateStore(): AuthStateStore {
 }
 
 function createAuthService(state: AuthStateStore): AuthService {
-  let pendingAuthProvider: string | null = null;
   let authBypassEnabled = false;
+  let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+  let cachedConfig: AuthConfig | null = null;
 
-  const markAuthStarted = (provider: string): void => {
-    pendingAuthProvider = provider;
-    void submitAuthStartedTelemetry(provider);
+  const scheduleRefresh = (expiresIn: number): void => {
+    if (refreshTimer) clearTimeout(refreshTimer);
+    const refreshAtMs = Math.max(0, expiresIn * 1000 - TOKEN_REFRESH_BUFFER_MS);
+    refreshTimer = setTimeout(() => void doRefresh(), refreshAtMs);
   };
 
-  const clearPendingAuthProvider = (): void => {
-    pendingAuthProvider = null;
-  };
-
-  const consumePendingAuthProvider = (): string | null => {
-    const provider = pendingAuthProvider;
-    pendingAuthProvider = null;
-    return provider;
-  };
-
-  const getAuthRedirectUrl = (): string => {
-    if (typeof window === 'undefined') {
-      return '';
+  const doRefresh = async (): Promise<void> => {
+    try {
+      const result = await refreshAccessToken();
+      const expiresAt = Math.floor(Date.now() / 1000) + result.expires_in;
+      state.applySession({ access_token: result.access_token, expires_at: expiresAt });
+      const user = decodeAccessTokenUser(result.access_token);
+      if (user) state.setUser(user);
+      scheduleRefresh(result.expires_in);
+    } catch {
+      // Session expired, user needs to re-authenticate
+      state.applySession(null);
+      state.clearProfile();
+      state.setProfileLoaded(true);
     }
-    const { origin, pathname, search } = window.location;
-    return `${origin}${pathname}${search}`;
-  };
-
-  const clearAuthCallbackHash = (): void => {
-    if (typeof window === 'undefined') {
-      return;
-    }
-    const { hash, pathname, search } = window.location;
-    if (!hash || !isAuthCallbackHash(hash)) {
-      return;
-    }
-    history.replaceState(history.state, '', `${pathname}${search}`);
   };
 
   const fetchProfile = async (): Promise<UserProfile | null> => {
@@ -187,42 +199,6 @@ function createAuthService(state: AuthStateStore): AuthService {
     }
   };
 
-  const handleAuthChange = (event: AuthChangeEvent, newSession: Session | null): void => {
-    state.setAuthEvent(event);
-    state.applySession(newSession);
-
-    if (newSession) {
-      state.setProfileLoaded(false);
-      void fetchProfile()
-        .then((result) => {
-          if (result) {
-            state.mergeProfile(result);
-          }
-        })
-        .catch(() => {
-          /* keep existing profile on failure */
-        })
-        .finally(() => {
-          state.setProfileLoaded(true);
-        });
-    } else {
-      state.clearProfile();
-      state.setProfileLoaded(false);
-    }
-
-    if (event === 'SIGNED_OUT') {
-      state.clearError();
-    }
-
-    if (event === 'SIGNED_IN') {
-      const provider = consumePendingAuthProvider();
-      if (provider) {
-        void submitAuthCompletedTelemetry(provider);
-      }
-      clearAuthCallbackHash();
-    }
-  };
-
   const init = async (): Promise<() => void> => {
     if (state.initialized()) {
       return NOOP_CLEANUP;
@@ -234,14 +210,12 @@ function createAuthService(state: AuthStateStore): AuthService {
 
     try {
       const config = await getAuthConfig();
+      cachedConfig = config;
       const bypass = resolveAuthBypass(config);
       if (bypass) {
         authBypassEnabled = true;
-        const bypassSession = {
-          access_token: bypass.token,
-          user: bypass.user,
-        } as Session;
-        state.applySession(bypassSession);
+        state.applySession({ access_token: bypass.token, expires_at: Infinity });
+        state.setUser(bypass.user);
         state.clearProfile();
         state.setProfileLoaded(true);
         state.setInitialized(true);
@@ -249,22 +223,27 @@ function createAuthService(state: AuthStateStore): AuthService {
         return NOOP_CLEANUP;
       }
 
-      const supabase = await initSupabase();
-      const { data: { subscription } } = supabase.auth.onAuthStateChange(handleAuthChange);
-      const { data: { session: resolvedSession } } = await supabase.auth.getSession();
+      // Try to restore session from cookie via refresh endpoint
+      try {
+        const result = await refreshAccessToken();
+        const expiresAt = Math.floor(Date.now() / 1000) + result.expires_in;
+        state.applySession({ access_token: result.access_token, expires_at: expiresAt });
+        scheduleRefresh(result.expires_in);
 
-      if (resolvedSession) {
-        state.applySession(resolvedSession);
-        clearAuthCallbackHash();
-      } else {
-        state.applySession(null);
-      }
+        // Decode user info from JWT (sub + email claims)
+        const user = decodeAccessTokenUser(result.access_token);
+        if (user) state.setUser(user);
 
-      if (resolvedSession) {
+        state.setAuthEvent('SIGNED_IN');
+        void submitAuthCompletedTelemetry('authkit');
+
+        // Fetch profile
         const userProfile = await fetchProfile();
         state.setProfile(userProfile);
         state.setProfileLoaded(true);
-      } else {
+      } catch {
+        // No valid session — user is not signed in
+        state.applySession(null);
         state.setProfileLoaded(true);
       }
 
@@ -272,7 +251,7 @@ function createAuthService(state: AuthStateStore): AuthService {
       state.setLoading(false);
 
       return () => {
-        subscription.unsubscribe();
+        if (refreshTimer) clearTimeout(refreshTimer);
       };
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to initialize auth';
@@ -290,105 +269,37 @@ function createAuthService(state: AuthStateStore): AuthService {
     }
   };
 
-  const signInWithOAuth = async (provider: OAuthProvider): Promise<void> => {
-    if (authBypassEnabled) {
-      return;
-    }
-    const supabase = getSupabase();
-    if (!supabase) {
-      state.setError('Auth not initialized');
-      return;
-    }
-
-    state.setLoading(true);
-    state.clearError();
-    markAuthStarted(provider);
-
-    try {
-      const { error: authError } = await supabase.auth.signInWithOAuth({
-        provider,
-        options: {
-          redirectTo: getAuthRedirectUrl(),
-        },
-      });
-
-      if (authError) {
-        throw authError;
-      }
-    } catch (err) {
-      clearPendingAuthProvider();
-      const message = err instanceof Error ? err.message : 'Sign in failed';
-      state.setError(message);
-    } finally {
-      state.setLoading(false);
+  const signIn = (options?: { returnTo?: string }): void => {
+    if (authBypassEnabled) return;
+    if (!cachedConfig) return;
+    const redirectUri = cachedConfig.redirect_uri;
+    const returnTo = options?.returnTo ?? (typeof window !== 'undefined'
+      ? `${window.location.pathname}${window.location.search}`
+      : '/');
+    void submitAuthStartedTelemetry('authkit');
+    const signInOptions: SignInOptions = { returnTo };
+    if (typeof window !== 'undefined') {
+      window.location.href = getSignInUrl(cachedConfig.workos_client_id, redirectUri, signInOptions);
     }
   };
 
-  const signInWithMagicLink = async (email: string): Promise<void> => {
-    if (authBypassEnabled) {
-      return;
-    }
-    const supabase = getSupabase();
-    if (!supabase) {
-      state.setError('Auth not initialized');
-      return;
-    }
-
-    state.setLoading(true);
-    state.clearError();
-    markAuthStarted(AUTH_PROVIDER_EMAIL);
-
-    try {
-      const { error: authError } = await supabase.auth.signInWithOtp({
-        email,
-        options: {
-          emailRedirectTo: getAuthRedirectUrl(),
-        },
-      });
-
-      if (authError) {
-        throw authError;
-      }
-    } catch (err) {
-      clearPendingAuthProvider();
-      const message = err instanceof Error ? err.message : 'Magic link sign in failed';
-      state.setError(message);
-    } finally {
-      state.setLoading(false);
-    }
-  };
-
-  const signOut = async (): Promise<void> => {
-    if (authBypassEnabled) {
-      return;
-    }
-    const supabase = getSupabase();
-    if (!supabase) {
-      return;
-    }
-
-    state.setLoading(true);
-    state.clearError();
-
-    try {
-      const { error: authError } = await supabase.auth.signOut();
-      if (authError) {
-        throw authError;
-      }
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Sign out failed';
-      state.setError(message);
-    } finally {
-      state.setLoading(false);
+  const signOut = (): void => {
+    if (authBypassEnabled) return;
+    state.applySession(null);
+    state.clearProfile();
+    state.setAuthEvent('SIGNED_OUT');
+    if (refreshTimer) clearTimeout(refreshTimer);
+    if (typeof window !== 'undefined') {
+      window.location.href = getLogoutUrl();
     }
   };
 
   return {
     init,
     refreshProfile,
-    signInWithOAuth,
-    signInWithMagicLink,
+    signIn,
     signOut,
+    triggerTokenRefresh: doRefresh,
   };
 }
 
@@ -397,7 +308,7 @@ const authService = createAuthService(authState);
 
 /**
  * Initialize authentication.
- * Sets up Supabase client and auth state listener.
+ * Fetches auth config and restores session from cookie if present.
  *
  * @returns Cleanup function
  */
@@ -410,37 +321,39 @@ export async function refreshProfile(): Promise<void> {
 }
 
 /**
- * Sign in with an OAuth provider.
- *
- * @param provider - OAuth provider
+ * Sign in by redirecting to WorkOS AuthKit hosted page.
  */
-export async function signInWithOAuth(provider: OAuthProvider): Promise<void> {
-  await authService.signInWithOAuth(provider);
-}
-
-export async function signInWithMagicLink(email: string): Promise<void> {
-  await authService.signInWithMagicLink(email);
+export function signIn(options?: { returnTo?: string }): void {
+  authService.signIn(options);
 }
 
 /**
  * Sign out the current user.
+ * Clears session and redirects to backend logout endpoint.
  */
-export async function signOut(): Promise<void> {
-  await authService.signOut();
+export function signOut(): void {
+  authService.signOut();
+}
+
+/**
+ * Trigger a token refresh. Used by 401 interceptors.
+ */
+export async function triggerTokenRefresh(): Promise<void> {
+  await authService.triggerTokenRefresh();
 }
 
 /**
  * Get current auth state as a reactive object.
  */
 export function useAuth(): {
-  user: AuthSignal<User | null>;
-  session: AuthSignal<Session | null>;
+  user: AuthSignal<AuthUser | null>;
+  session: AuthSignal<AuthSession | null>;
   profile: AuthSignal<UserProfile | null>;
   profileLoaded: AuthSignal<boolean>;
   loading: AuthSignal<boolean>;
   initialized: AuthSignal<boolean>;
   error: AuthSignal<string | null>;
-  authEvent: AuthSignal<AuthChangeEvent | null>;
+  authEvent: AuthSignal<AuthEvent>;
   refreshProfile: () => Promise<void>;
   isAuthenticated: () => boolean;
 } {

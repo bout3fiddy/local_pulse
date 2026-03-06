@@ -3,30 +3,29 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import AuthModal from './AuthModal';
 
 let loadingValue = false;
-let signingInValue: string | null = null;
-const handleOAuthMock = vi.fn();
+const signInMock = vi.fn();
 
-vi.mock('@/hooks/useOAuthSignIn', () => ({
-  useOAuthSignIn: () => ({
+vi.mock('@/stores/auth', () => ({
+  signIn: (...args: unknown[]) => signInMock(...args),
+  useAuth: () => ({
     loading: () => loadingValue,
     error: () => null,
-    signingIn: () => signingInValue,
-    handleOAuth: handleOAuthMock,
   }),
 }));
 
-vi.mock('@/stores/auth', () => ({
-  signInWithMagicLink: vi.fn(),
+vi.mock('@solidjs/router', () => ({
+  A: (props: { href: string; class?: string; children: Element }) => (
+    <a href={props.href} class={props.class}>{props.children}</a>
+  ),
 }));
 
 describe('AuthModal (compact)', () => {
   beforeEach(() => {
     loadingValue = false;
-    signingInValue = null;
-    handleOAuthMock.mockReset();
+    signInMock.mockReset();
   });
 
-  it('triggers google sign in from compact modal', () => {
+  it('triggers sign in from compact modal', () => {
     render(() => (
       <AuthModal
         open={true}
@@ -37,10 +36,10 @@ describe('AuthModal (compact)', () => {
       />
     ));
 
-    const button = screen.getByRole('button', { name: /continue with google/i });
+    const button = screen.getByRole('button', { name: /sign in/i });
     fireEvent.click(button);
 
-    expect(handleOAuthMock).toHaveBeenCalledWith('google');
+    expect(signInMock).toHaveBeenCalled();
   });
 
   it('disables while loading', () => {

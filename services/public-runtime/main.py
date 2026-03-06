@@ -73,7 +73,7 @@ def _frontend_security_headers(_request: Request) -> dict[str, str]:
     """Return security headers for frontend runtime responses."""
     connect_src = (
         "'self' https://*.googleapis.com https://*.run.app https://apis.google.com "
-        "https://*.supabase.co https://*.google-analytics.com "
+        "https://api.workos.com https://*.google-analytics.com "
         "http://localhost:* ws://localhost:* http://127.0.0.1:*"
     )
     img_src = "'self' data: https: blob:"
@@ -92,7 +92,7 @@ def _frontend_security_headers(_request: Request) -> dict[str, str]:
             f"img-src {img_src}; "
             f"media-src {media_src}; "
             "frame-src https://open.spotify.com https://w.soundcloud.com https://soundcloud.com "
-            "https://accounts.google.com https://*.supabase.co; "
+            "https://accounts.google.com https://authkit.workos.com; "
             f"connect-src {connect_src} https://cdnjs.cloudflare.com https://maps.googleapis.com https://cdn.jsdelivr.net; "
             "font-src 'self' https://fonts.gstatic.com;"
         ),

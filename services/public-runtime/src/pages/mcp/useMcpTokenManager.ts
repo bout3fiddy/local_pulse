@@ -1,5 +1,5 @@
 import { createEffect, createMemo, createSignal, type Accessor } from 'solid-js';
-import type { Session } from '@supabase/auth-js';
+import type { AuthSession } from '@/types/auth';
 import { createMcpToken, listMcpTokens, revokeMcpToken, type MCPTokenRecord } from '@/lib/api/mcp';
 import { ApiError } from '@/lib/api/client';
 import { showToast } from '@design-system/components/solidui/toast';
@@ -10,7 +10,7 @@ const MCP_TOKEN_LOCAL_STORAGE_KEY = 'lp_mcp_token_value';
 type UseMcpTokenManagerOptions = {
   isAuthenticated: Accessor<boolean>;
   serverUrl: Accessor<string>;
-  session: Accessor<Session | null>;
+  session: Accessor<AuthSession | null>;
 };
 
 type UseMcpTokenManagerResult = {
