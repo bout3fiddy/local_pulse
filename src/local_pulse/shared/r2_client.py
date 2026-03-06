@@ -5,6 +5,7 @@ Replaces Supabase Storage client functions (signed URLs, uploads, deletes)
 with R2 S3-compatible presigned URL equivalents.
 """
 
+import asyncio
 import logging
 import os
 from typing import Any
@@ -69,7 +70,8 @@ async def create_signed_storage_url(
     safe_path = normalize_storage_key(object_path)
     ttl = expires_in_seconds or R2_PRESIGNED_URL_DEFAULT_TTL
     client = _get_r2_client()
-    return client.generate_presigned_url(
+    return await asyncio.to_thread(
+        client.generate_presigned_url,
         "get_object",
         Params={"Bucket": bucket, "Key": safe_path},
         ExpiresIn=ttl,
@@ -92,7 +94,8 @@ async def create_signed_upload_storage_url(
     safe_path = normalize_storage_key(object_path)
     ttl = expires_in_seconds or R2_PRESIGNED_URL_DEFAULT_TTL
     client = _get_r2_client()
-    upload_url = client.generate_presigned_url(
+    upload_url = await asyncio.to_thread(
+        client.generate_presigned_url,
         "put_object",
         Params={"Bucket": bucket, "Key": safe_path},
         ExpiresIn=ttl,
@@ -116,7 +119,8 @@ async def upload_storage_object(
     """
     safe_path = normalize_storage_key(object_path)
     client = _get_r2_client()
-    client.put_object(
+    await asyncio.to_thread(
+        client.put_object,
         Bucket=bucket,
         Key=safe_path,
         Body=content,
@@ -136,7 +140,7 @@ async def delete_storage_object(
     """
     safe_path = normalize_storage_key(object_path)
     client = _get_r2_client()
-    client.delete_object(Bucket=bucket, Key=safe_path)
+    await asyncio.to_thread(client.delete_object, Bucket=bucket, Key=safe_path)
 
 
 async def get_storage_object_info(bucket: str, object_path: str) -> dict[str, Any]:
@@ -150,7 +154,7 @@ async def get_storage_object_info(bucket: str, object_path: str) -> dict[str, An
     safe_path = normalize_storage_key(object_path)
     client = _get_r2_client()
     try:
-        response = client.head_object(Bucket=bucket, Key=safe_path)
+        response = await asyncio.to_thread(client.head_object, Bucket=bucket, Key=safe_path)
     except client.exceptions.ClientError as exc:
         error_code = exc.response.get("Error", {}).get("Code", "")
         if error_code == "404":

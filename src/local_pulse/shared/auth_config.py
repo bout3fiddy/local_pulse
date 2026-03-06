@@ -14,12 +14,14 @@ class AuthConfigValues:
     """Runtime auth-config values used by auth config routes."""
 
     workos_client_id: str | None
+    redirect_uri: str | None
 
 
 def auth_config_values_from_settings(resolved: Settings) -> AuthConfigValues:
     """Build auth-config values from a shared Settings object."""
     return AuthConfigValues(
         workos_client_id=resolved.workos_client_id,
+        redirect_uri=resolved.workos_redirect_uri,
     )
 
 
@@ -34,6 +36,7 @@ def build_auth_config_payload(
     payload: dict[str, Any] = {
         "provider": provider,
         "workos_client_id": values.workos_client_id,
+        "redirect_uri": values.redirect_uri,
     }
     if not bypass_user:
         return payload

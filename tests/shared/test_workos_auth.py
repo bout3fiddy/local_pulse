@@ -167,7 +167,7 @@ async def test_fetch_jwks_caches_response() -> None:
 
     with (
         patch("local_pulse.shared.workos_auth.settings") as mock_settings,
-        patch("local_pulse.shared.workos_auth.httpx.AsyncClient", return_value=mock_client),
+        patch("local_pulse.shared.workos_auth.async_http_client", return_value=mock_client),
         patch("local_pulse.shared.workos_auth.KeySet.import_key_set") as mock_import,
     ):
         mock_settings.workos_client_id = "client_test123"
@@ -203,7 +203,7 @@ async def test_fetch_jwks_refetches_after_ttl() -> None:
 
     with (
         patch("local_pulse.shared.workos_auth.settings") as mock_settings,
-        patch("local_pulse.shared.workos_auth.httpx.AsyncClient", return_value=mock_client),
+        patch("local_pulse.shared.workos_auth.async_http_client", return_value=mock_client),
         patch("local_pulse.shared.workos_auth.KeySet.import_key_set") as mock_import,
     ):
         mock_settings.workos_client_id = "client_test123"

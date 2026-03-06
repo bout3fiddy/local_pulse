@@ -18,6 +18,7 @@ async def test_get_auth_config_returns_workos_settings(
         "get_auth_config_values",
         lambda: AuthConfigValues(
             workos_client_id=WORKOS_CLIENT_ID,
+            redirect_uri="https://app.example.com/callback",
         ),
     )
     monkeypatch.setattr(auth_routes, "get_auth_bypass_user", lambda: None)
@@ -27,6 +28,7 @@ async def test_get_auth_config_returns_workos_settings(
     assert config == {
         "provider": "workos",
         "workos_client_id": WORKOS_CLIENT_ID,
+        "redirect_uri": "https://app.example.com/callback",
     }
 
 
@@ -39,6 +41,7 @@ async def test_get_auth_config_includes_bypass_payload(
         "get_auth_config_values",
         lambda: AuthConfigValues(
             workos_client_id=WORKOS_CLIENT_ID,
+            redirect_uri="https://app.example.com/callback",
         ),
     )
     monkeypatch.setattr(

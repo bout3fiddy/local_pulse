@@ -5,10 +5,10 @@ import time
 import uuid
 from typing import Any
 
-import httpx
 from joserfc import jwt
 from joserfc.jwk import KeySet
 
+from local_pulse.shared.http_client import async_http_client
 from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -32,7 +32,7 @@ async def _fetch_jwks() -> KeySet:
     now = time.monotonic()
     if _jwks_cache and (now - _jwks_cache_time) < JWKS_CACHE_TTL_SECONDS:
         return _jwks_cache
-    async with httpx.AsyncClient() as client:
+    async with async_http_client(timeout=10.0) as client:
         response = await client.get(_get_jwks_url())
         response.raise_for_status()
         jwks_data = response.json()
