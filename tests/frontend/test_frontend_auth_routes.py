@@ -6,21 +6,18 @@ import pytest
 from local_pulse.public_runtime.api import auth_routes
 from local_pulse.shared.auth_config import AuthConfigValues
 
-SUPABASE_URL = "http://supabase.local"
-SUPABASE_BROWSER_URL = "http://supabase.browser.local"
-SUPABASE_PUBLISHABLE_KEY = "public-anon-key"
+WORKOS_CLIENT_ID = "client_test123"
 
 
 @pytest.mark.asyncio
-async def test_get_auth_config_returns_supabase_settings(
+async def test_get_auth_config_returns_workos_settings(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
         auth_routes,
         "get_auth_config_values",
         lambda: AuthConfigValues(
-            supabase_url=SUPABASE_BROWSER_URL,
-            supabase_anon_key=SUPABASE_PUBLISHABLE_KEY,
+            workos_client_id=WORKOS_CLIENT_ID,
         ),
     )
     monkeypatch.setattr(auth_routes, "get_auth_bypass_user", lambda: None)
@@ -28,9 +25,8 @@ async def test_get_auth_config_returns_supabase_settings(
     config = await auth_routes.get_auth_config()
 
     assert config == {
-        "provider": "supabase",
-        "supabase_url": SUPABASE_BROWSER_URL,
-        "supabase_anon_key": SUPABASE_PUBLISHABLE_KEY,
+        "provider": "workos",
+        "workos_client_id": WORKOS_CLIENT_ID,
     }
 
 
@@ -42,8 +38,7 @@ async def test_get_auth_config_includes_bypass_payload(
         auth_routes,
         "get_auth_config_values",
         lambda: AuthConfigValues(
-            supabase_url=SUPABASE_URL,
-            supabase_anon_key=SUPABASE_PUBLISHABLE_KEY,
+            workos_client_id=WORKOS_CLIENT_ID,
         ),
     )
     monkeypatch.setattr(

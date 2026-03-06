@@ -9,21 +9,6 @@ from local_pulse.shared.settings import get_settings as get_shared_settings
 logger = logging.getLogger(__name__)
 
 
-def get_supabase_url() -> str | None:
-    """Get Supabase URL (env or Secret Manager)."""
-    return settings.supabase_url
-
-
-def get_supabase_browser_url() -> str | None:
-    """Get browser-accessible Supabase URL (falls back to SUPABASE_URL)."""
-    return get_auth_config_values().supabase_url
-
-
-def get_supabase_anon_key() -> str | None:
-    """Get Supabase publishable/anon key for frontend."""
-    return get_auth_config_values().supabase_anon_key
-
-
 def get_supabase_secret_key() -> str | None:
     """Get Supabase service role key for backend."""
     return settings.supabase_secret_key

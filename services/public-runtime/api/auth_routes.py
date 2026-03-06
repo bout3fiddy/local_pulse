@@ -17,7 +17,7 @@ async def get_auth_config() -> dict[str, Any]:
     """
     Get authentication configuration for frontend.
 
-    Returns Supabase auth configuration.
+    Returns WorkOS auth configuration.
     """
     return build_auth_config_payload(
         values=get_auth_config_values(),

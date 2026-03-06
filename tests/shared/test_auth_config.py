@@ -9,40 +9,34 @@ from local_pulse.shared.auth_config import (
     build_auth_config_payload,
 )
 
-SUPABASE_URL = "https://supabase.local"
-SUPABASE_BROWSER_URL = "https://supabase.browser.local"
-SUPABASE_PUBLISHABLE_KEY = "anon-key"
+WORKOS_CLIENT_ID = "client_test123"
 
 
-def test_auth_config_values_from_settings_prefers_browser_url() -> None:
+def test_auth_config_values_from_settings_reads_workos_client_id() -> None:
     settings_obj = SimpleNamespace(
-        supabase_url=SUPABASE_URL,
-        supabase_browser_url=SUPABASE_BROWSER_URL,
-        supabase_publishable_key=SUPABASE_PUBLISHABLE_KEY,
+        workos_client_id=WORKOS_CLIENT_ID,
     )
 
     values = auth_config_values_from_settings(settings_obj)  # type: ignore[arg-type]
 
     assert values == AuthConfigValues(
-        supabase_url=SUPABASE_BROWSER_URL,
-        supabase_anon_key=SUPABASE_PUBLISHABLE_KEY,
+        workos_client_id=WORKOS_CLIENT_ID,
     )
 
 
 def test_build_auth_config_payload_without_bypass() -> None:
-    values = AuthConfigValues(supabase_url=SUPABASE_URL, supabase_anon_key=SUPABASE_PUBLISHABLE_KEY)
+    values = AuthConfigValues(workos_client_id=WORKOS_CLIENT_ID)
 
     payload = build_auth_config_payload(values=values, bypass_user=None, bypass_token=None)
 
     assert payload == {
-        "provider": "supabase",
-        "supabase_url": SUPABASE_URL,
-        "supabase_anon_key": SUPABASE_PUBLISHABLE_KEY,
+        "provider": "workos",
+        "workos_client_id": WORKOS_CLIENT_ID,
     }
 
 
 def test_build_auth_config_payload_with_bypass() -> None:
-    values = AuthConfigValues(supabase_url=SUPABASE_URL, supabase_anon_key=SUPABASE_PUBLISHABLE_KEY)
+    values = AuthConfigValues(workos_client_id=WORKOS_CLIENT_ID)
 
     payload = build_auth_config_payload(
         values=values,
