@@ -1,9 +1,9 @@
 # Frontend Service - FastAPI + SolidJS SPA
 #
-# This Dockerfile builds the SPA assets inside the container build so Cloud Build
-# can build/push without requiring local Bun builds.
+# This Dockerfile builds the SPA assets inside the container build so the CI
+# builder can build/push without requiring local Bun builds.
 
-ARG BASE_IMAGE=gcr.io/localpulse-469114/base:python-3.14
+ARG BASE_IMAGE=python:3.14-slim
 
 # ====================================================================================
 # STAGE 1: Frontend assets (Bun)

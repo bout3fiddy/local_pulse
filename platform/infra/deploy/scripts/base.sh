@@ -19,7 +19,7 @@ echo ""
 echo "This image contains:"
 echo "  - Python 3.14"
 echo "  - FastAPI, Uvicorn, AsyncPG"
-echo "  - Sentry SDK, Google Cloud Secret Manager"
+echo "  - Sentry SDK"
 echo "  - Non-root user (appuser)"
 echo ""
 

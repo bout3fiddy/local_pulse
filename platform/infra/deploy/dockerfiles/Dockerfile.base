@@ -3,7 +3,7 @@
 # Model Service stays separate (heavy ML deps)
 #
 # Build: ./platform/infra/deploy/scripts/base.sh
-# Usage: FROM gcr.io/localpulse-469114/base:python-3.14
+# Usage: FROM python:3.14-slim (or a pre-built registry tag)
 
 FROM python:3.14-slim
 
@@ -14,7 +14,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PYTHONPATH=/app:/app/src
 
-# Install common system dependencies (no curl - Cloud Run uses HTTP health checks)
+# Install common system dependencies
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libgomp1 \
     && rm -rf /var/lib/apt/lists/*

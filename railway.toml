@@ -1,0 +1,24 @@
+# Railway deployment defaults for Local Pulse services.
+#
+# Railway uses per-service dashboard configuration. This file provides
+# build/deploy defaults that services inherit unless overridden in the
+# dashboard.
+#
+# Services (configured in Railway dashboard):
+#   - frontend        : Dockerfile.frontend  (public, PORT 8080)
+#   - enrichment-worker: Dockerfile.enrichment (private, PORT 8080)
+#   - queue-worker    : Dockerfile.enrichment  (private, no port — poll loop)
+#
+# See: https://docs.railway.com/reference/config-as-code
+
+[build]
+# Default builder — overridden per-service in the dashboard with
+# dockerfilePath and watchPatterns.
+builder = "DOCKERFILE"
+
+[deploy]
+# Railway injects $PORT; default matches our Dockerfiles.
+healthcheckPath = "/health"
+healthcheckTimeout = 10
+restartPolicyType = "ON_FAILURE"
+restartPolicyMaxRetries = 3
