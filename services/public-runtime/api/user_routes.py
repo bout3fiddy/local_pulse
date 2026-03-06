@@ -28,7 +28,6 @@ from local_pulse.shared.constants import (
 from local_pulse.shared.settings import settings
 from local_pulse.shared.supabase_client import (
     create_signed_storage_url,
-    update_user_metadata,
     upload_storage_object,
 )
 
@@ -198,8 +197,7 @@ async def get_current_user_profile(
     likes_start = start_timer()
     likes = await db.get_user_likes(user["id"])
     log_timing(logger=logger, label="api.users.me.likes", start=likes_start)
-    user_metadata = user.get("user_metadata") or {}
-    response_cities = user_metadata.get("cities") or []
+    response_cities = (profile or {}).get("cities") or []
 
     avatar_path = _extract_avatar_path(profile)
     avatar_url = await _sign_avatar_url(
@@ -239,11 +237,10 @@ async def update_user_profile(
 
         response_cities: list[str]
         if request.cities is not None:
-            await update_user_metadata(user["id"], {"cities": request.cities})
+            await db.update_user_cities(user["id"], request.cities)
             response_cities = request.cities
         else:
-            user_metadata = user.get("user_metadata") or {}
-            response_cities = user_metadata.get("cities") or []
+            response_cities = (profile or {}).get("cities") or []
 
         avatar_path = _extract_avatar_path(profile)
         avatar_url = await _sign_avatar_url(avatar_path)

@@ -83,6 +83,21 @@ class ProfileRepository:
             )
             return dict(row) if row else None
 
+    async def update_cities(self, user_id: str, cities: list[str]) -> None:
+        """Update the cities preference for a user profile."""
+        import json
+
+        async with self._pool.acquire() as conn:
+            await conn.execute(
+                """
+                UPDATE user_profiles
+                SET cities = $2::jsonb, updated_at = now()
+                WHERE id = $1
+                """,
+                user_id,
+                json.dumps(cities),
+            )
+
     async def upsert_profile(
         self,
         user_id: str,

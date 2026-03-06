@@ -914,6 +914,11 @@ class Database(AsyncDatabaseFacade):
             onboarding_prompted_at,
         )
 
+    async def update_user_cities(self, user_id: str, cities: list[str]) -> None:
+        """Update city preferences in the user_profiles table."""
+        self._ensure_repositories()
+        await self._profile_repo.update_cities(user_id, cities)  # type: ignore[union-attr]
+
     async def record_consent(self, payload: dict[str, Any]) -> dict[str, Any]:
         """Persist a consent record for audit purposes."""
         self._ensure_repositories()
