@@ -29,9 +29,9 @@ def get_supabase_secret_key() -> str | None:
     return settings.supabase_secret_key
 
 
-def get_supabase_database_url() -> str | None:
-    """Get Supabase database URL (env or Secret Manager)."""
-    return settings.supabase_database_url
+def get_database_url() -> str | None:
+    """Get database URL (env or Secret Manager)."""
+    return settings.database_url
 
 
 def get_poster_storage_dir() -> str:
@@ -58,17 +58,17 @@ def get_settings() -> Settings:
     if resolved.local_mode:
         logger.info("LOCAL_MODE enabled; using ingestion API: %s", resolved.ingestion_api_url)
 
-    if not resolved.supabase_database_url:
+    if not resolved.database_url:
         if resolved.visual_test_mode:
             logger.warning("VISUAL_TEST_MODE: running without database")
             return resolved
-        raise ValueError("SUPABASE_DATABASE_URL not found. Set it in env or Secret Manager.")
+        raise ValueError("DATABASE_URL not found. Set it in env or Secret Manager.")
 
-    if "@" in (resolved.supabase_database_url or ""):
-        host_part = resolved.supabase_database_url.split("@")[1].split("/")[0]
-        logger.info("Database: Supabase (%s)", host_part)
+    if "@" in (resolved.database_url or ""):
+        host_part = resolved.database_url.split("@")[1].split("/")[0]
+        logger.info("Database: PostgreSQL (%s)", host_part)
     else:
-        logger.info("Database: Supabase")
+        logger.info("Database: PostgreSQL")
 
     return resolved
 

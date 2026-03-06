@@ -8,8 +8,8 @@ from unittest.mock import AsyncMock, call, patch
 import pytest
 from fastapi import HTTPException
 
-TEST_SUPABASE_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
-os.environ.setdefault("SUPABASE_DATABASE_URL", TEST_SUPABASE_DATABASE_URL)
+TEST_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
+os.environ.setdefault("DATABASE_URL", TEST_DATABASE_URL)
 
 from local_pulse.public_runtime.api.seo_data_routes import SEO_DATA_CACHE_CONTROL, get_seo_event_by_slug
 

@@ -4,8 +4,8 @@
 import os
 from types import SimpleNamespace
 
-TEST_SUPABASE_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
-os.environ.setdefault("SUPABASE_DATABASE_URL", TEST_SUPABASE_DATABASE_URL)
+TEST_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
+os.environ.setdefault("DATABASE_URL", TEST_DATABASE_URL)
 
 from local_pulse.public_runtime.services.seo_url_service import (
     build_event_path_from_detail,

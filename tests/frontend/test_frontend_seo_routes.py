@@ -8,8 +8,8 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from starlette.requests import Request
 
-TEST_SUPABASE_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
-os.environ.setdefault("SUPABASE_DATABASE_URL", TEST_SUPABASE_DATABASE_URL)
+TEST_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
+os.environ.setdefault("DATABASE_URL", TEST_DATABASE_URL)
 
 from local_pulse.public_runtime.api.seo_routes import SEO_PAGE_CACHE_CONTROL, _render_event_detail_response
 from local_pulse.public_runtime.api.seo_routes import _render_event_page_html

@@ -141,7 +141,7 @@ def load_config() -> WorkerConfig:
     """
     # Load all secrets using automatic detection
     config = WorkerConfig(
-        database_url=settings.supabase_database_url or "",
+        database_url=settings.database_url or "",
         polling_interval=settings.polling_interval_seconds,
         batch_size=settings.batch_size,
         storage_dir=settings.storage_dir,

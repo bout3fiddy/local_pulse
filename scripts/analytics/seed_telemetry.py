@@ -322,11 +322,11 @@ def _build_events(days: int, users: int, seed: int, active_rate: float) -> list[
 
 
 async def _run(days: int, users: int, seed: int, active_rate: float) -> None:
-    if not settings.supabase_database_url:
-        raise RuntimeError("SUPABASE_DATABASE_URL not configured")
+    if not settings.database_url:
+        raise RuntimeError("DATABASE_URL not configured")
 
     pool_manager = DatabasePool(
-        database_url=settings.supabase_database_url,
+        database_url=settings.database_url,
         min_size=1,
         max_size=5,
         command_timeout=60,

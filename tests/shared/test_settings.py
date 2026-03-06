@@ -8,15 +8,14 @@ from unittest.mock import patch
 from local_pulse.shared.settings import DEFAULT_SENTRY_API_TOKEN, get_settings
 
 
-def test_database_url_alias_returns_supabase_database_url() -> None:
+def test_database_url_field_accepts_database_url_env() -> None:
     with patch.dict(
         os.environ,
-        {"SUPABASE_DATABASE_URL": "postgresql://user:pass@localhost:5432/db"},
+        {"DATABASE_URL": "postgresql://user:pass@localhost:5432/db"},
         clear=True,
     ):
         settings = get_settings()
         assert settings.database_url == "postgresql://user:pass@localhost:5432/db"
-        assert settings.supabase_database_url == "postgresql://user:pass@localhost:5432/db"
 
 
 def test_poster_storage_dir_falls_back_to_storage_dir() -> None:

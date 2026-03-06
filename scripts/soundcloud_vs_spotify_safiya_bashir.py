@@ -31,13 +31,9 @@ def _pretty(obj: Any) -> str:
 
 
 async def _load_context_doc_from_db(poster_id: str | None = None) -> tuple[str, str] | None:
-    db_url = (
-        settings.supabase_database_url
-        or os.getenv("SUPABASE_DB_URL")
-        or os.getenv("DATABASE_URL")
-    )
+    db_url = settings.database_url or os.getenv("DATABASE_URL")
     if not db_url:
-        raise RuntimeError("Missing database URL (SUPABASE_DB_URL or DATABASE_URL).")
+        raise RuntimeError("Missing database URL (DATABASE_URL).")
 
     query = """
         SELECT poster_id, context_document

@@ -295,7 +295,7 @@ class Database(AsyncDatabaseFacade):
             return
 
         if not settings.database_url:
-            raise ValueError("SUPABASE_DATABASE_URL not configured")
+            raise ValueError("DATABASE_URL not configured")
 
         try:
             await self._connect_pool(

@@ -125,7 +125,7 @@ class TestSecrets:
 
         with (
             patch("local_pulse.shared.secrets.get_secret", return_value=None),
-            pytest.raises(ValueError, match="SUPABASE_DATABASE_URL"),
+            pytest.raises(ValueError, match="DATABASE_URL"),
         ):
             get_database_url()
 
@@ -159,7 +159,7 @@ class TestDatabasePool:
     def test_database_pool_configures_supabase_correctly(self) -> None:
         with patch.dict(
             os.environ,
-            {"SUPABASE_DATABASE_URL": "postgresql://user:pass@pooler.supabase.com:6543/db"},
+            {"DATABASE_URL": "postgresql://user:pass@pooler.supabase.com:6543/db"},
         ):
             from local_pulse.shared.secrets import clear_secret_cache
 

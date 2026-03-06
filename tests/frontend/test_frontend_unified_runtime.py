@@ -22,7 +22,7 @@ def _route_methods(app) -> set[tuple[str, str]]:
 
 def _import_unified_frontend(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("UNIFIED_PUBLIC_RUNTIME", "1")
-    monkeypatch.setenv("SUPABASE_DATABASE_URL", "postgresql://user:pass@localhost:5432/db")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://user:pass@localhost:5432/db")
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
     monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
     monkeypatch.setenv("SUPABASE_SECRET_KEY", "test-secret")

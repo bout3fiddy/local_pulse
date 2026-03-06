@@ -202,7 +202,7 @@ class AsyncDatabaseFacade:
         pool_factory: DatabasePoolFactory = DatabasePool,
     ) -> Pool:
         if not config.database_url:
-            raise ValueError("SUPABASE_DATABASE_URL not configured")
+            raise ValueError("DATABASE_URL not configured")
 
         self._db_pool_manager = pool_factory(
             database_url=config.database_url,

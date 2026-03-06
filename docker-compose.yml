@@ -138,7 +138,7 @@ services:
         condition: service_healthy
     environment:
       PORT: "8080"
-      SUPABASE_DATABASE_URL: postgresql://postgres:postgres@postgres:5432/postgres  # gitleaks:allow
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/postgres  # gitleaks:allow
       SUPABASE_URL: http://supabase-kong:8000
       SUPABASE_SECRET_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU  # gitleaks:allow
       SUPABASE_STORAGE_BUCKET: posters
@@ -161,7 +161,7 @@ services:
         condition: service_healthy
     environment:
       PORT: "8080"
-      SUPABASE_DATABASE_URL: postgresql://postgres:postgres@postgres:5432/postgres  # gitleaks:allow
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/postgres  # gitleaks:allow
       STORAGE_DIR: /app/storage/posters
       BATCH_SIZE: "1"
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
@@ -190,7 +190,7 @@ services:
         condition: service_healthy
     environment:
       PORT: "8080"
-      SUPABASE_DATABASE_URL: postgresql://postgres:postgres@postgres:5432/postgres  # gitleaks:allow
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/postgres  # gitleaks:allow
       SUPABASE_URL: http://supabase-kong:8000
       # Browser-facing URL - browsers can't resolve Docker hostnames, need localhost
       SUPABASE_BROWSER_URL: http://localhost:54321

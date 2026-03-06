@@ -217,7 +217,7 @@ ensure_storage_buckets() {
 
 get_local_supabase_env() {
     export SUPABASE_URL="http://127.0.0.1:54321"
-    export SUPABASE_DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+    export DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:54322/postgres"
 
     # Get keys from supabase status JSON (keys are UPPERCASE in output)
     local status_json=$(supabase status -o json 2>/dev/null)
@@ -234,7 +234,6 @@ get_local_supabase_env() {
     export SUPABASE_PUBLISHABLE_KEY="$anon_key"
     export SUPABASE_SECRET_KEY="$service_key"
     export SUPABASE_STORAGE_BUCKET="posters"
-    export DATABASE_URL="$SUPABASE_DATABASE_URL"
 
     echo -e "${GREEN}✅ Using local Supabase at 127.0.0.1:54321${NC}"
     echo -e "${GREEN}   Service key: ${service_key:0:20}...${NC}"

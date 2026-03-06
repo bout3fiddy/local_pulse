@@ -19,8 +19,8 @@ from local_pulse.mcp.tools.schemas import (
 )
 from local_pulse.shared.constants import MAX_VENUE_NAME_LENGTH
 
-TEST_SUPABASE_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
-os.environ.setdefault("SUPABASE_DATABASE_URL", TEST_SUPABASE_DATABASE_URL)
+TEST_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
+os.environ.setdefault("DATABASE_URL", TEST_DATABASE_URL)
 
 from local_pulse.mcp.services import tool_handlers  # noqa: E402
 

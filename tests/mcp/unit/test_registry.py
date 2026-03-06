@@ -5,7 +5,7 @@ from local_pulse.mcp.tools.registry import TOOL_DEFINITION_SPECS, build_tool_reg
 
 
 def _seed_required_env(monkeypatch) -> None:
-    monkeypatch.setenv("SUPABASE_DATABASE_URL", "postgresql://user:pass@localhost:5432/db")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://user:pass@localhost:5432/db")
 
 
 def test_registry_contains_all_v1_tools(monkeypatch) -> None:

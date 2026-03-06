@@ -15,7 +15,7 @@ TEST_DATABASE_URL = "postgresql://user:pass@localhost:5432/localpulse"
 
 
 def _load_frontend_app(monkeypatch: pytest.MonkeyPatch) -> TestClient:
-    monkeypatch.setenv("SUPABASE_DATABASE_URL", TEST_DATABASE_URL)
+    monkeypatch.setenv("DATABASE_URL", TEST_DATABASE_URL)
     monkeypatch.setenv("VISUAL_TEST_MODE", "true")
 
     sentry_stub = SimpleNamespace(init=lambda *args, **kwargs: None)

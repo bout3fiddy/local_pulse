@@ -9,7 +9,7 @@ import os
 import sys
 from typing import Literal
 
-from pydantic import AliasChoices, BaseModel, Field, computed_field
+from pydantic import AliasChoices, BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from local_pulse.shared.secrets import get_secret
@@ -240,7 +240,7 @@ class StorageDomain(BaseModel):
 class SupabaseDomain(BaseModel):
     supabase_url: str | None
     supabase_browser_url: str | None
-    supabase_database_url: str | None
+    database_url: str | None
     supabase_publishable_key: str | None
     supabase_secret_key: str | None
     supabase_management_api_url: str
@@ -728,9 +728,10 @@ class Settings(BaseSettings):
         default=None,
         description="Browser-safe Supabase URL (falls back to SUPABASE_URL).",
     )
-    supabase_database_url: str | None = Field(
-        default_factory=lambda: get_secret("SUPABASE_DATABASE_URL"),
-        description="Supabase Postgres connection string.",
+    database_url: str | None = Field(
+        default_factory=lambda: get_secret("DATABASE_URL") or get_secret("SUPABASE_DATABASE_URL"),
+        validation_alias=AliasChoices("DATABASE_URL", "SUPABASE_DATABASE_URL"),
+        description="PostgreSQL connection string.",
     )
     supabase_publishable_key: str | None = Field(
         default_factory=lambda: get_secret("SUPABASE_PUBLISHABLE_KEY"),
@@ -1188,7 +1189,7 @@ class Settings(BaseSettings):
             supabase=SupabaseDomain(
                 supabase_url=self.supabase_url,
                 supabase_browser_url=self.supabase_browser_url,
-                supabase_database_url=self.supabase_database_url,
+                database_url=self.database_url,
                 supabase_publishable_key=self.supabase_publishable_key,
                 supabase_secret_key=self.supabase_secret_key,
                 supabase_management_api_url=self.supabase_management_api_url,
@@ -1269,12 +1270,6 @@ class Settings(BaseSettings):
     def is_test_env(self) -> bool:
         """True when running under pytest."""
         return "pytest" in sys.modules
-
-    @computed_field
-    @property
-    def database_url(self) -> str | None:
-        """Alias for supabase_database_url (backward-compatible)."""
-        return self.supabase_database_url
 
     @property
     def gcp_project_id(self) -> str:

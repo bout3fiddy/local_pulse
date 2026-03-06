@@ -16,7 +16,7 @@ def build_frontend_client(monkeypatch: pytest.MonkeyPatch, dist_dir: Path) -> Te
     """Create a TestClient for the frontend app with a custom dist directory."""
     monkeypatch.setenv("FRONTEND_DIST_DIR", str(dist_dir))
     monkeypatch.setenv("VISUAL_TEST_MODE", "true")
-    monkeypatch.setenv("SUPABASE_DATABASE_URL", "postgresql://user:pass@localhost:5432/db")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://user:pass@localhost:5432/db")
 
     sentry_stub = SimpleNamespace(init=lambda *args, **kwargs: None)
     integration_stub = SimpleNamespace(

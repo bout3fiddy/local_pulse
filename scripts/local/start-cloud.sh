@@ -89,13 +89,12 @@ check_bun
 check_uv
 
 require_env SUPABASE_URL
-require_env SUPABASE_DATABASE_URL
+require_env DATABASE_URL
 require_env SUPABASE_PUBLISHABLE_KEY
 require_env SUPABASE_SECRET_KEY
 require_env SUPABASE_STORAGE_BUCKET
 
 export SUPABASE_BROWSER_URL="${SUPABASE_BROWSER_URL:-$SUPABASE_URL}"
-export DATABASE_URL="$SUPABASE_DATABASE_URL"
 export LOCAL_MODE="false"
 export AUTH_BYPASS="false"
 export ALLOW_LOCAL_URLS="false"

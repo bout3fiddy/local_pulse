@@ -7,8 +7,8 @@ from types import SimpleNamespace
 from typing import Any, Callable
 from unittest.mock import AsyncMock, MagicMock, patch
 
-TEST_SUPABASE_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
-os.environ.setdefault("SUPABASE_DATABASE_URL", TEST_SUPABASE_DATABASE_URL)
+TEST_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
+os.environ.setdefault("DATABASE_URL", TEST_DATABASE_URL)
 
 import pytest
 
@@ -309,7 +309,7 @@ async def test_connect_requires_database_url() -> None:
     missing_settings = SimpleNamespace(database_url=None)
 
     with patch("local_pulse.public_runtime.database.settings", missing_settings):
-        with pytest.raises(ValueError, match="SUPABASE_DATABASE_URL"):
+        with pytest.raises(ValueError, match="DATABASE_URL"):
             await database.connect()
 
 

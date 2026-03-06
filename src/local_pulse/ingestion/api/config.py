@@ -25,7 +25,7 @@ class CombinedConfig:
     instantiation time, ensuring environment overrides are loaded before use.
     """
 
-    database_url: str = field(default_factory=lambda: settings.supabase_database_url or "")
+    database_url: str = field(default_factory=lambda: settings.database_url or "")
     vision_model: str = field(
         default_factory=lambda: settings.multimodal_model or DEFAULT_MULTIMODAL_MODEL
     )

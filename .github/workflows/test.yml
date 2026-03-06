@@ -81,7 +81,7 @@ jobs:
       TWILIO_AUTH_TOKEN: test-twilio-token
       OPENROUTER_API_KEY: test-openrouter-key
       REPLICATE_API_KEY: test-replicate-key
-      SUPABASE_DATABASE_URL: postgresql://test:test@localhost:5432/test
+      DATABASE_URL: postgresql://test:test@localhost:5432/test
 
     steps:
       - uses: actions/checkout@v4

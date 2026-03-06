@@ -81,7 +81,7 @@ class _RouteConn:
 
 
 def _import_mcp_token_routes(monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setenv("SUPABASE_DATABASE_URL", "postgresql://user:pass@localhost:5432/db")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://user:pass@localhost:5432/db")
     if "local_pulse.public_runtime.api.mcp_token_routes" in sys.modules:
         monkeypatch.delitem(sys.modules, "local_pulse.public_runtime.api.mcp_token_routes")
     return importlib.import_module("local_pulse.public_runtime.api.mcp_token_routes")
