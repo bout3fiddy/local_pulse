@@ -1,6 +1,6 @@
 services:
   # =============================================================================
-  # Supabase Stack
+  # Database
   # =============================================================================
   postgres:
     image: pgvector/pgvector:pg16
@@ -18,112 +18,6 @@ services:
       timeout: 5s
       retries: 5
 
-  supabase-kong:
-    image: kong:2.8.1
-    ports:
-      - "54321:8000"
-    environment:
-      KONG_DATABASE: "off"
-      KONG_DECLARATIVE_CONFIG: /home/kong/kong.yml
-      KONG_DNS_ORDER: LAST,A,CNAME
-      KONG_PLUGINS: request-transformer,cors,key-auth,acl,basic-auth
-      KONG_NGINX_PROXY_PROXY_BUFFER_SIZE: 160k
-      KONG_NGINX_PROXY_PROXY_BUFFERS: 64 160k
-    volumes:
-      - ./scripts/local/kong.yml:/home/kong/kong.yml:ro
-    depends_on:
-      supabase-auth:
-        condition: service_healthy
-      supabase-storage:
-        condition: service_healthy
-      supabase-rest:
-        condition: service_healthy
-
-  supabase-auth:
-    image: supabase/gotrue:v2.143.0
-    environment:
-      GOTRUE_API_HOST: 0.0.0.0
-      GOTRUE_API_PORT: 9999
-      API_EXTERNAL_URL: http://localhost:54321
-      GOTRUE_DB_DRIVER: postgres
-      GOTRUE_DB_DATABASE_URL: postgres://postgres:postgres@postgres:5432/postgres?search_path=auth  # gitleaks:allow
-      GOTRUE_SITE_URL: http://localhost:8000
-      GOTRUE_URI_ALLOW_LIST: ""
-      GOTRUE_DISABLE_SIGNUP: "false"
-      GOTRUE_JWT_ADMIN_ROLES: service_role
-      GOTRUE_JWT_AUD: authenticated
-      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
-      GOTRUE_JWT_EXP: 3600
-      GOTRUE_JWT_SECRET: super-secret-jwt-token-with-at-least-32-characters-long  # gitleaks:allow
-      GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
-      GOTRUE_MAILER_AUTOCONFIRM: "true"
-    depends_on:
-      postgres:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "wget", "--spider", "-q", "http://localhost:9999/health"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-      start_period: 10s
-
-  supabase-rest:
-    image: postgrest/postgrest:v12.0.1
-    environment:
-      PGRST_DB_URI: postgres://postgres:postgres@postgres:5432/postgres  # gitleaks:allow
-      PGRST_DB_SCHEMAS: public,storage,graphql_public
-      PGRST_DB_ANON_ROLE: anon
-      PGRST_JWT_SECRET: super-secret-jwt-token-with-at-least-32-characters-long  # gitleaks:allow
-      PGRST_DB_USE_LEGACY_GUCS: "false"
-    depends_on:
-      postgres:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD-SHELL", "curl -sf http://localhost:3000/ || exit 1"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-      start_period: 10s
-
-  supabase-storage:
-    image: supabase/storage-api:v0.46.4
-    environment:
-      ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0  # gitleaks:allow
-      SERVICE_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU  # gitleaks:allow
-      POSTGREST_URL: http://supabase-rest:3000
-      PGRST_JWT_SECRET: super-secret-jwt-token-with-at-least-32-characters-long  # gitleaks:allow
-      DATABASE_URL: postgres://postgres:postgres@postgres:5432/postgres  # gitleaks:allow
-      FILE_SIZE_LIMIT: 52428800
-      STORAGE_BACKEND: file
-      FILE_STORAGE_BACKEND_PATH: /var/lib/storage
-      TENANT_ID: stub
-      REGION: local
-      GLOBAL_S3_BUCKET: stub
-      ENABLE_IMAGE_TRANSFORMATION: "true"
-      IMGPROXY_URL: http://supabase-imgproxy:8080
-    volumes:
-      - storage_data:/var/lib/storage
-    depends_on:
-      postgres:
-        condition: service_healthy
-      supabase-rest:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "wget", "--spider", "-q", "http://localhost:5000/status"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-      start_period: 10s
-
-  supabase-imgproxy:
-    image: darthsim/imgproxy:v3.8.0
-    environment:
-      IMGPROXY_BIND: ":8080"
-      IMGPROXY_LOCAL_FILESYSTEM_ROOT: /
-      IMGPROXY_USE_ETAG: "true"
-    volumes:
-      - storage_data:/var/lib/storage:ro
-
   # =============================================================================
   # Application Services
   # =============================================================================
@@ -139,7 +33,7 @@ services:
     environment:
       PORT: "8080"
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/postgres  # gitleaks:allow
-      SUPABASE_URL: http://supabase-kong:8000
+      SUPABASE_URL: http://localhost:54321
       SUPABASE_SECRET_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU  # gitleaks:allow
       SUPABASE_STORAGE_BUCKET: posters
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
@@ -184,14 +78,12 @@ services:
     ports:
       - "8000:8080"
     depends_on:
-      supabase-kong:
-        condition: service_started
       postgres:
         condition: service_healthy
     environment:
       PORT: "8080"
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/postgres  # gitleaks:allow
-      SUPABASE_URL: http://supabase-kong:8000
+      SUPABASE_URL: http://localhost:54321
       # Browser-facing URL - browsers can't resolve Docker hostnames, need localhost
       SUPABASE_BROWSER_URL: http://localhost:54321
       SUPABASE_PUBLISHABLE_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0  # gitleaks:allow
@@ -206,4 +98,3 @@ services:
 
 volumes:
   postgres_data:
-  storage_data:
