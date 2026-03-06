@@ -1721,6 +1721,18 @@ wheels = [
 ]
 
 [[package]]
+name = "joserfc"
+version = "1.6.3"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "cryptography" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/ce/90/b8cc8635c4ce2e5e8104bf26ef147f6e599478f6329107283cdc53aae97f/joserfc-1.6.3.tar.gz", hash = "sha256:c00c2830db969b836cba197e830e738dd9dda0955f1794e55d3c636f17f5c9a6", size = 229090, upload-time = "2026-02-25T15:33:38.167Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/12/4f/124b3301067b752f44f292f0b9a74e837dd75ff863ee39500a082fc4c733/joserfc-1.6.3-py3-none-any.whl", hash = "sha256:6beab3635358cbc565cb94fb4c53d0557e6d10a15b933e2134939351590bda9a", size = 70465, upload-time = "2026-02-25T15:33:36.997Z" },
+]
+
+[[package]]
 name = "jsonschema"
 version = "4.26.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1867,6 +1879,7 @@ dependencies = [
     { name = "google-cloud-tasks" },
     { name = "httpx" },
     { name = "jinja2" },
+    { name = "joserfc" },
     { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "numpy", version = "2.4.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
     { name = "pgvector" },
@@ -1883,6 +1896,7 @@ dependencies = [
     { name = "supabase" },
     { name = "tinycss2" },
     { name = "uvicorn" },
+    { name = "workos" },
 ]
 
 [package.dev-dependencies]
@@ -1922,6 +1936,7 @@ requires-dist = [
     { name = "google-cloud-tasks", specifier = ">=2.14.0" },
     { name = "httpx", specifier = ">=0.27.0" },
     { name = "jinja2", specifier = ">=3.1.2" },
+    { name = "joserfc", specifier = ">=1.0" },
     { name = "numpy", specifier = ">=1.24.3" },
     { name = "pgvector", specifier = ">=0.4.1" },
     { name = "pillow", specifier = ">=10.0.0" },
@@ -1937,6 +1952,7 @@ requires-dist = [
     { name = "supabase", specifier = ">=2.26.0" },
     { name = "tinycss2", specifier = ">=1.5.1" },
     { name = "uvicorn", specifier = ">=0.23.2" },
+    { name = "workos", specifier = ">=5.40" },
 ]
 
 [package.metadata.requires-dev]
@@ -4943,6 +4959,21 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/2b/fb/c492d6daa5ec067c2988ac80c61359ace5c4c674c532985ac5a123436cec/websockets-15.0.1-pp310-pypy310_pp73-manylinux_2_5_x86_64.manylinux1_x86_64.manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:b359ed09954d7c18bbc1680f380c7301f92c60bf924171629c5db97febb12f04", size = 174155, upload-time = "2025-03-05T20:03:25.321Z" },
     { url = "https://files.pythonhosted.org/packages/68/a1/dcb68430b1d00b698ae7a7e0194433bce4f07ded185f0ee5fb21e2a2e91e/websockets-15.0.1-pp310-pypy310_pp73-win_amd64.whl", hash = "sha256:cad21560da69f4ce7658ca2cb83138fb4cf695a2ba3e475e0559e05991aa8122", size = 176884, upload-time = "2025-03-05T20:03:27.934Z" },
     { url = "https://files.pythonhosted.org/packages/fa/a8/5b41e0da817d64113292ab1f8247140aac61cbf6cfd085d6a0fa77f4984f/websockets-15.0.1-py3-none-any.whl", hash = "sha256:f7a866fbc1e97b5c617ee4116daaa09b722101d4a3c170c787450ba409f9736f", size = 169743, upload-time = "2025-03-05T20:03:39.41Z" },
+]
+
+[[package]]
+name = "workos"
+version = "5.43.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "cryptography" },
+    { name = "httpx" },
+    { name = "pydantic" },
+    { name = "pyjwt" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/48/79/9f236dd409a5f830fb66ae5b99be00914522f5ab2a0393db019861e0afd7/workos-5.43.0.tar.gz", hash = "sha256:05d1b5b9f637cebf678343d737b879dc5061bd736626e6f2d1ceb0a4188f8e85", size = 63419, upload-time = "2026-03-05T17:25:50.018Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/8f/5b/f004227438545f4adf6408b4a62ff40f005149aa489e9e4280d526b509ce/workos-5.43.0-py3-none-any.whl", hash = "sha256:b4fe458c365d7c8acb806b0da45845a2a9542bb1dbfc51149691b37b3a6684b0", size = 116058, upload-time = "2026-03-05T17:25:48.898Z" },
 ]
 
 [[package]]

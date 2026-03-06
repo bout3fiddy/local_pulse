@@ -293,6 +293,10 @@ class AuthDomain(BaseModel):
     auth_bypass_user_email: str
     auth_bypass_user_id: str
     auth_bypass_token: str
+    workos_api_key: str | None
+    workos_client_id: str | None
+    workos_cookie_password: str | None
+    workos_redirect_uri: str | None
 
 
 class MediaDomain(BaseModel):
@@ -994,6 +998,29 @@ class Settings(BaseSettings):
     )
 
     # ---------------------------------------------------------------------
+    # WorkOS AuthKit configuration
+    # ---------------------------------------------------------------------
+
+    workos_api_key: str | None = Field(
+        default_factory=lambda: get_secret("WORKOS_API_KEY"),
+        description="WorkOS API key (secret, server-side only).",
+    )
+    workos_client_id: str | None = Field(
+        default=None,
+        validation_alias="WORKOS_CLIENT_ID",
+        description="WorkOS client ID for AuthKit.",
+    )
+    workos_cookie_password: str | None = Field(
+        default_factory=lambda: get_secret("WORKOS_COOKIE_PASSWORD"),
+        description="32-char password for sealing WorkOS session cookies.",
+    )
+    workos_redirect_uri: str | None = Field(
+        default=None,
+        validation_alias="WORKOS_REDIRECT_URI",
+        description="WorkOS OAuth callback URI.",
+    )
+
+    # ---------------------------------------------------------------------
     # Media buckets
     # ---------------------------------------------------------------------
 
@@ -1200,6 +1227,10 @@ class Settings(BaseSettings):
                 auth_bypass_user_email=self.auth_bypass_user_email,
                 auth_bypass_user_id=self.auth_bypass_user_id,
                 auth_bypass_token=self.auth_bypass_token,
+                workos_api_key=self.workos_api_key,
+                workos_client_id=self.workos_client_id,
+                workos_cookie_password=self.workos_cookie_password,
+                workos_redirect_uri=self.workos_redirect_uri,
             ),
             media=MediaDomain(
                 avatar_bucket_name=self.avatar_bucket_name,
