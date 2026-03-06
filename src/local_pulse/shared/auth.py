@@ -5,9 +5,9 @@ from typing import Any
 
 from fastapi import Header, HTTPException
 
-from local_pulse.shared import supabase_client
 from local_pulse.shared.error_messages import AuthErrorMessages
 from local_pulse.shared.settings import settings
+from local_pulse.shared.workos_auth import verify_workos_token
 
 logger = logging.getLogger(__name__)
 _AUTH_BYPASS_WARNING_EMITTED = False
@@ -71,24 +71,15 @@ def _extract_bearer_token(authorization: str | None) -> str:
     )
 
 
-def _build_user_payload(user: Any) -> dict[str, Any]:
-    return {"id": str(user.id), "email": user.email, "user_metadata": user.user_metadata or {}}
-
-
-def _resolve_user_from_supabase_token(token: str) -> dict[str, Any]:
+async def _resolve_user_from_token(token: str) -> dict[str, Any]:
     try:
-        supabase = supabase_client.get_supabase_client()
-        response = supabase.auth.get_user(token)
-        if not response.user:
-            raise HTTPException(status_code=401, detail="Invalid or expired token")
-
-        user = response.user
-        logger.debug("✅ Auth verified: %s", user.email)
-        return _build_user_payload(user)
+        user = await verify_workos_token(token)
+        logger.debug("Auth verified: %s", user.get("email"))
+        return user
     except HTTPException:
         raise
     except Exception as exc:
-        logger.error("❌ Auth error: %s", exc)
+        logger.error("Auth error: %s", exc)
         raise HTTPException(status_code=401, detail="Authentication failed") from exc
 
 
@@ -144,7 +135,7 @@ async def get_current_user(
     authorization: str | None = Header(None, alias="Authorization"),
 ) -> dict[str, Any]:
     """
-    Verify user authentication via Supabase JWT.
+    Verify user authentication via WorkOS JWT.
 
     @type authorization: Optional[str]
     @param authorization: Authorization header (Bearer token)
@@ -159,7 +150,7 @@ async def get_current_user(
         return bypass_user
 
     token = _extract_bearer_token(authorization)
-    return _resolve_user_from_supabase_token(token)
+    return await _resolve_user_from_token(token)
 
 
 async def get_optional_user(
@@ -185,6 +176,6 @@ async def get_optional_user(
 
     try:
         token = _extract_bearer_token(authorization)
-        return _resolve_user_from_supabase_token(token)
+        return await _resolve_user_from_token(token)
     except HTTPException:
         return None

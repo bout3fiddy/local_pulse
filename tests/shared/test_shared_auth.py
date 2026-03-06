@@ -1,8 +1,7 @@
 """Tests for local_pulse.shared.auth utilities."""
 
 
-from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from fastapi import HTTPException
@@ -83,12 +82,13 @@ def test_require_email_claim_rejects_missing_email() -> None:
 
 @pytest.mark.asyncio
 async def test_get_current_user_returns_user_dict() -> None:
-    mock_user = SimpleNamespace(id=TEST_USER_ID, email=TEST_EMAIL, user_metadata=None)
-    mock_response = MagicMock(user=mock_user)
-    mock_client = MagicMock()
-    mock_client.auth.get_user.return_value = mock_response
+    user_dict = {"id": TEST_USER_ID, "email": TEST_EMAIL, "user_metadata": {}}
 
-    with patch("local_pulse.shared.supabase_client.get_supabase_client", return_value=mock_client):
+    with patch(
+        "local_pulse.shared.auth.verify_workos_token",
+        new_callable=AsyncMock,
+        return_value=user_dict,
+    ):
         from local_pulse.shared.auth import get_current_user
 
         result = await get_current_user(f"{AUTH_HEADER_PREFIX}{TEST_TOKEN}")
@@ -99,27 +99,28 @@ async def test_get_current_user_returns_user_dict() -> None:
 
 
 @pytest.mark.asyncio
-async def test_get_current_user_rejects_missing_supabase_user() -> None:
-    mock_response = MagicMock(user=None)
-    mock_client = MagicMock()
-    mock_client.auth.get_user.return_value = mock_response
-
-    with patch("local_pulse.shared.supabase_client.get_supabase_client", return_value=mock_client):
+async def test_get_current_user_rejects_verification_failure() -> None:
+    with patch(
+        "local_pulse.shared.auth.verify_workos_token",
+        new_callable=AsyncMock,
+        side_effect=ValueError("Token verification failed"),
+    ):
         from local_pulse.shared.auth import get_current_user
 
         with pytest.raises(HTTPException) as exc_info:
             await get_current_user(f"{AUTH_HEADER_PREFIX}{TEST_TOKEN}")
 
     assert exc_info.value.status_code == HTTP_UNAUTHORIZED
-    assert exc_info.value.detail == "Invalid or expired token"
+    assert exc_info.value.detail == "Authentication failed"
 
 
 @pytest.mark.asyncio
-async def test_get_current_user_handles_supabase_errors() -> None:
-    mock_client = MagicMock()
-    mock_client.auth.get_user.side_effect = RuntimeError("boom")
-
-    with patch("local_pulse.shared.supabase_client.get_supabase_client", return_value=mock_client):
+async def test_get_current_user_handles_workos_errors() -> None:
+    with patch(
+        "local_pulse.shared.auth.verify_workos_token",
+        new_callable=AsyncMock,
+        side_effect=RuntimeError("connection error"),
+    ):
         from local_pulse.shared.auth import get_current_user
 
         with pytest.raises(HTTPException) as exc_info:
@@ -135,20 +136,24 @@ async def test_get_current_user_returns_bypass_user_when_active() -> None:
 
     with (
         patch("local_pulse.shared.auth.get_auth_bypass_user", return_value=bypass_user),
-        patch("local_pulse.shared.supabase_client.get_supabase_client") as get_client,
+        patch(
+            "local_pulse.shared.auth.verify_workos_token",
+            new_callable=AsyncMock,
+        ) as mock_verify,
     ):
         from local_pulse.shared.auth import get_current_user
 
         result = await get_current_user(None)
 
     assert result == bypass_user
-    get_client.assert_not_called()
+    mock_verify.assert_not_called()
 
 
 @pytest.mark.asyncio
 async def test_get_optional_user_returns_none_on_http_exception() -> None:
     with patch(
-        "local_pulse.shared.auth._resolve_user_from_supabase_token",
+        "local_pulse.shared.auth._resolve_user_from_token",
+        new_callable=AsyncMock,
         side_effect=HTTPException(status_code=401),
     ):
         from local_pulse.shared.auth import get_optional_user
@@ -180,7 +185,11 @@ async def test_get_optional_user_returns_none_on_invalid_header() -> None:
 async def test_get_optional_user_returns_user() -> None:
     expected = {"id": TEST_USER_ID, "email": TEST_EMAIL, "user_metadata": {}}
 
-    with patch("local_pulse.shared.auth._resolve_user_from_supabase_token", return_value=expected):
+    with patch(
+        "local_pulse.shared.auth._resolve_user_from_token",
+        new_callable=AsyncMock,
+        return_value=expected,
+    ):
         from local_pulse.shared.auth import get_optional_user
 
         result = await get_optional_user(f"{AUTH_HEADER_PREFIX}{TEST_TOKEN}")
