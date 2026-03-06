@@ -20,8 +20,6 @@ from local_pulse.ingestion.core.storage_outcomes import (
 from local_pulse.ingestion.core.storage_utils import (
     classify_storage_exception_statuses,
     delete_file_with_outcome_logging,
-    normalize_gcs_object_key,
-    normalize_gcs_storage_path,
     normalize_supabase_object_key,
     normalize_supabase_storage_path,
     resolve_local_storage_path,
@@ -68,30 +66,6 @@ class TestValidateDestinationKey:
             validate_destination_key("uploads/%2e%2e/secret.jpg")
 
 
-class TestNormalizeGcsStoragePath:
-    def test_strips_gs_prefix(self):
-        result = normalize_gcs_storage_path(
-            "gs://test-bucket/posters/2024/test-image.jpg",
-            "test-bucket",
-        )
-
-        assert result == "posters/2024/test-image.jpg"
-
-    def test_strips_public_url(self):
-        result = normalize_gcs_storage_path(
-            "https://storage.googleapis.com/test-bucket/posters/2024/test-image.jpg",
-            "test-bucket",
-        )
-
-        assert result == "posters/2024/test-image.jpg"
-
-    def test_keeps_non_matching_url(self):
-        url = "https://storage.googleapis.com/other-bucket/posters/2024/test-image.jpg"
-        result = normalize_gcs_storage_path(url, "test-bucket")
-
-        assert result == url
-
-
 class TestNormalizeSupabaseStoragePath:
     def test_strips_public_url(self):
         url = "https://test.supabase.co/storage/v1/object/public/test-bucket/accepted/file.jpg"
@@ -113,20 +87,6 @@ class TestNormalizeSupabaseStoragePath:
     def test_rejects_empty(self):
         with pytest.raises(ValueError, match="file_path is required"):
             normalize_supabase_storage_path("", "test-bucket")
-
-
-class TestNormalizeGcsObjectKey:
-    def test_normalizes_and_validates_gcs_url(self) -> None:
-        result = normalize_gcs_object_key(
-            "gs://test-bucket/accepted/file.jpg",
-            "test-bucket",
-        )
-
-        assert result == "accepted/file.jpg"
-
-    def test_rejects_path_traversal(self) -> None:
-        with pytest.raises(ValueError, match="path traversal"):
-            normalize_gcs_object_key("../escape.jpg", "test-bucket")
 
 
 class TestNormalizeSupabaseObjectKey:

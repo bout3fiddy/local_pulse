@@ -38,7 +38,6 @@ dependencies = [
     "google-cloud-tasks>=2.14.0",
 
 
-    "google-cloud-storage>=3.4.0",
     "protobuf>=6.33.5",
     # Vision/image processing
     "numpy>=1.24.3",

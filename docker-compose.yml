@@ -162,7 +162,6 @@ services:
     environment:
       PORT: "8080"
       SUPABASE_DATABASE_URL: postgresql://postgres:postgres@postgres:5432/postgres  # gitleaks:allow
-      GCS_BUCKET_NAME: localpulse-posters
       STORAGE_DIR: /app/storage/posters
       BATCH_SIZE: "1"
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}

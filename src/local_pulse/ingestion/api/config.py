@@ -9,7 +9,7 @@ Purpose:
 
 from dataclasses import dataclass, field
 
-from local_pulse.shared.settings import DEFAULT_GCS_BUCKET_NAME, DEFAULT_MULTIMODAL_MODEL, settings
+from local_pulse.shared.settings import DEFAULT_MULTIMODAL_MODEL, settings
 
 # Default batch size for processing posters. Set to 40 to balance throughput
 # with memory usage and API rate limits during concurrent enrichment operations.
@@ -32,6 +32,3 @@ class CombinedConfig:
     vision_api_key: str = field(default_factory=lambda: settings.openrouter_api_key or "")
     storage_dir: str = field(default_factory=lambda: settings.poster_storage_dir)
     batch_size: int = field(default_factory=lambda: settings.batch_size)
-    gcs_bucket: str = field(
-        default_factory=lambda: settings.gcs_bucket_name or DEFAULT_GCS_BUCKET_NAME
-    )

@@ -43,7 +43,6 @@ export ENRICHMENT_IMAGE_REPO="${ENRICHMENT_IMAGE_REPO:-enrichment-worker}"
 # =============================================================================
 # Storage
 # =============================================================================
-export GCS_BUCKET_NAME="${GCS_BUCKET_NAME:-localpulse-posters}"
 export SUPABASE_STORAGE_BUCKET="${SUPABASE_STORAGE_BUCKET:-posters}"
 export STORAGE_DIR="${STORAGE_DIR:-/app/storage/posters}"
 export ENRICHMENT_TOPIC="${ENRICHMENT_TOPIC:-poster-enrichment}"
@@ -209,7 +208,6 @@ print_config() {
     echo "REGION:         ${REGION}"
     echo "ENVIRONMENT:    ${APP_ENVIRONMENT}"
     echo "REGISTRY:       ${REGISTRY}"
-    echo "GCS_BUCKET:     ${GCS_BUCKET_NAME}"
     echo "=========================================="
 }
 

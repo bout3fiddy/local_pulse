@@ -25,7 +25,6 @@ module "local_pulse" {
   secret_versions                = var.secret_versions
   frontend_optional_secret_names = var.frontend_optional_secret_names
   enrichment_vision_secret_name  = var.enrichment_vision_secret_name
-  gcs_bucket_name                = var.gcs_bucket_name
   supabase_storage_bucket        = var.supabase_storage_bucket
   storage_dir                    = var.storage_dir
   enrichment_topic_name          = var.enrichment_topic_name

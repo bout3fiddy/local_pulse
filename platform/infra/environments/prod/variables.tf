@@ -142,12 +142,6 @@ variable "enrichment_vision_secret_name" {
   default     = "MULTIMODAL_MODEL"
 }
 
-variable "gcs_bucket_name" {
-  description = "GCS bucket for poster media."
-  type        = string
-  default     = "localpulse-posters"
-}
-
 variable "supabase_storage_bucket" {
   description = "Supabase storage bucket name."
   type        = string

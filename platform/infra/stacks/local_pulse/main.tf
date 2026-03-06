@@ -155,7 +155,6 @@ module "frontend" {
     GCP_PROJECT_ID          = var.project_id
     SUPABASE_STORAGE_BUCKET = var.supabase_storage_bucket
     ENRICHMENT_TOPIC        = var.enrichment_topic_name
-    GCS_BUCKET_NAME         = var.gcs_bucket_name
     STORAGE_DIR             = var.storage_dir
     UNIFIED_PUBLIC_RUNTIME  = "true"
   }
@@ -191,7 +190,6 @@ module "enrichment_worker" {
   labels              = var.labels
   deletion_protection = var.cloud_run_deletion_protection
   env_vars = {
-    GCS_BUCKET_NAME              = var.gcs_bucket_name
     STORAGE_DIR                  = var.storage_dir
     GCP_PROJECT_ID               = var.project_id
     PUBSUB_SERVICE_ACCOUNT_EMAIL = module.service_accounts.emails.pubsub_push

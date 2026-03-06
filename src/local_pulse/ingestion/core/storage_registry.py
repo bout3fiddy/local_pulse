@@ -12,7 +12,6 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from local_pulse.ingestion.core.gcs_storage import GCSStorageBackend
 from local_pulse.ingestion.core.local_storage import LocalStorageBackend
 from local_pulse.ingestion.core.supabase_storage import SupabaseStorageBackend
 from local_pulse.shared.settings import settings
@@ -89,7 +88,7 @@ class StorageBackendRegistry:
                 return backend
 
         raise StorageBackendSelectionError(
-            "No storage backend available. Configure SUPABASE_STORAGE_BUCKET or GCS_BUCKET_NAME, "
+            "No storage backend available. Configure SUPABASE_STORAGE_BUCKET, "
             "or enable LOCAL_MODE / STORAGE_ALLOW_LOCAL_FALLBACK for local storage."
         )
 
@@ -106,20 +105,12 @@ def _create_supabase_backend() -> "StorageBackendProtocol":
     return SupabaseStorageBackend(settings.supabase_storage_bucket or "")
 
 
-def _create_gcs_backend() -> "StorageBackendProtocol":
-    return GCSStorageBackend(settings.gcs_bucket_name or "")
-
-
 def _is_local_mode_enabled() -> bool:
     return settings.local_mode
 
 
 def _has_supabase_bucket() -> bool:
     return bool(settings.supabase_storage_bucket)
-
-
-def _has_gcs_bucket() -> bool:
-    return bool(settings.gcs_bucket_name)
 
 
 def _default_backend_specs() -> tuple[StorageBackendSpec, ...]:
@@ -137,16 +128,10 @@ def _default_backend_specs() -> tuple[StorageBackendSpec, ...]:
             priority=1,
         ),
         StorageBackendSpec(
-            name="gcs",
-            factory=_create_gcs_backend,
-            condition=_has_gcs_bucket,
-            priority=2,
-        ),
-        StorageBackendSpec(
             name="local_default",
             factory=_create_local_backend,
             condition=_is_explicit_local_fallback_enabled,
-            priority=3,
+            priority=2,
         ),
     )
 
@@ -174,7 +159,6 @@ def get_storage_backend() -> "StorageBackendProtocol":
     Priority:
     1. LOCAL_MODE=true -> Local filesystem
     2. SUPABASE_STORAGE_BUCKET set -> Supabase Storage
-    3. GCS_BUCKET_NAME set -> Google Cloud Storage
-    4. STORAGE_ALLOW_LOCAL_FALLBACK=true -> Local filesystem
+    3. STORAGE_ALLOW_LOCAL_FALLBACK=true -> Local filesystem
     """
     return _default_registry.get_backend()

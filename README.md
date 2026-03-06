@@ -157,10 +157,7 @@ TEXT_MODEL=google/gemini-3-flash-preview
 # ==============================================================================
 # STORAGE
 # ==============================================================================
-# Cloud Storage (for production)
-GCS_BUCKET_NAME=localpulse-posters
-
-# Local storage directory (fallback if GCS not configured)
+# Local storage directory
 POSTER_STORAGE_DIR=storage/posters
 ```
 

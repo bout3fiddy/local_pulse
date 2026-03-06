@@ -141,12 +141,6 @@ variable "enrichment_vision_secret_name" {
   default     = "MULTIMODAL_MODEL"
 }
 
-variable "gcs_bucket_name" {
-  description = "GCS bucket name used by enrichment pipeline."
-  type        = string
-  default     = "localpulse-posters"
-}
-
 variable "supabase_storage_bucket" {
   description = "Supabase storage bucket used by ingestion."
   type        = string

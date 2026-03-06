@@ -34,7 +34,7 @@ class StorageBackend(Protocol):
 
         @param source_path: Local file path to upload
         @param destination_key: Destination key/path
-        @return: Stored file path or GCS URI
+        @return: Stored file path or storage URL
         """
         ...
 

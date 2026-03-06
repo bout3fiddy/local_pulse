@@ -56,7 +56,6 @@ DEFAULT_ECB_FX_RATES_URL = "https://api.frankfurter.app/latest?from=EUR&to=USD"
 
 # Storage defaults.
 DEFAULT_POSTER_STORAGE_DIR_LOCAL = "storage/posters"
-DEFAULT_GCS_BUCKET_NAME = "localpulse-posters"
 DEFAULT_AVATAR_BUCKET_NAME = "user-avatars"
 DEFAULT_AVATAR_STORAGE_PREFIX = "avatars"
 DEFAULT_DRAFTS_BUCKET_NAME = "drafts"
@@ -235,7 +234,6 @@ class ExternalApiDomain(BaseModel):
 class StorageDomain(BaseModel):
     poster_storage_dir: str
     storage_dir: str
-    gcs_bucket_name: str | None
     s3_bucket_name: str | None
 
 
@@ -712,12 +710,6 @@ class Settings(BaseSettings):
         default_factory=_default_poster_storage_dir,
         description="Generic storage directory for enrichment worker (path).",
     )
-    gcs_bucket_name: str | None = Field(
-        default=None,
-        description="GCS bucket name for poster storage (3-63 chars).",
-        min_length=3,
-        max_length=63,
-    )
     s3_bucket_name: str | None = Field(
         default=None,
         validation_alias="S3_BUCKET",
@@ -1191,7 +1183,6 @@ class Settings(BaseSettings):
             storage=StorageDomain(
                 poster_storage_dir=self.poster_storage_dir,
                 storage_dir=self.storage_dir,
-                gcs_bucket_name=self.gcs_bucket_name,
                 s3_bucket_name=self.s3_bucket_name,
             ),
             supabase=SupabaseDomain(
