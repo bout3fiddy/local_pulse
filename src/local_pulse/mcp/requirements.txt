@@ -12,7 +12,7 @@ pgvector>=0.4.1
 
 # Configuration and secrets
 google-cloud-secret-manager>=2.16.0,<3.0.0
-google-cloud-pubsub>=2.18.0,<3.0.0
+
 pydantic-settings>=2.0.0,<3.0.0
 python-dotenv>=1.0.0,<2.0.0
 

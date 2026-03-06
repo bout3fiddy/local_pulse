@@ -125,42 +125,6 @@ services:
       - storage_data:/var/lib/storage:ro
 
   # =============================================================================
-  # Pub/Sub Emulator
-  # =============================================================================
-  pubsub-emulator:
-    image: gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators
-    command: gcloud beta emulators pubsub start --host-port=0.0.0.0:8085 --project=local-project
-    ports:
-      - "8085:8085"
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8085"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-      start_period: 5s
-
-  pubsub-setup:
-    image: gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators
-    depends_on:
-      pubsub-emulator:
-        condition: service_healthy
-    environment:
-      PUBSUB_EMULATOR_HOST: pubsub-emulator:8085
-    entrypoint: ["/bin/bash", "-c"]
-    command:
-      - |
-        curl -s -X PUT "http://pubsub-emulator:8085/v1/projects/local-project/topics/poster-enrichment"
-        curl -s -X PUT "http://pubsub-emulator:8085/v1/projects/local-project/subscriptions/enrichment-push" \
-          -H "Content-Type: application/json" \
-          -d '{
-            "topic": "projects/local-project/topics/poster-enrichment",
-            "pushConfig": {
-              "pushEndpoint": "http://enrichment:8080/pubsub-push"
-            }
-          }'
-        echo "Pub/Sub topic and subscription created"
-
-  # =============================================================================
   # Application Services
   # =============================================================================
   ingestion:
@@ -170,8 +134,6 @@ services:
     ports:
       - "8001:8080"
     depends_on:
-      pubsub-setup:
-        condition: service_completed_successfully
       postgres:
         condition: service_healthy
     environment:
@@ -180,9 +142,6 @@ services:
       SUPABASE_URL: http://supabase-kong:8000
       SUPABASE_SECRET_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU  # gitleaks:allow
       SUPABASE_STORAGE_BUCKET: posters
-      GCP_PROJECT_ID: local-project
-      ENRICHMENT_TOPIC: poster-enrichment
-      PUBSUB_EMULATOR_HOST: pubsub-emulator:8085
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/api/v1/health')"]
@@ -198,8 +157,6 @@ services:
     ports:
       - "8083:8080"
     depends_on:
-      pubsub-setup:
-        condition: service_completed_successfully
       postgres:
         condition: service_healthy
     environment:
@@ -214,8 +171,6 @@ services:
       SPOTIFY_CLIENT_SECRET: ${SPOTIFY_CLIENT_SECRET:-}
       SOUNDCLOUD_CLIENT_ID: ${SOUNDCLOUD_CLIENT_ID:-}
       SOUNDCLOUD_CLIENT_SECRET: ${SOUNDCLOUD_CLIENT_SECRET:-}
-      PUBSUB_EMULATOR_HOST: pubsub-emulator:8085
-      SKIP_PUBSUB_AUTH: "true"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/health')"]
       interval: 10s

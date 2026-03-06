@@ -8,7 +8,6 @@ import asyncpg
 
 from local_pulse.ingestion.core.cost_formatter import CostSummaryFormatter
 from local_pulse.ingestion.core.enrichment_status import fetch_poster_status
-from local_pulse.ingestion.core.pubsub_publisher import publish_to_pubsub
 from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -18,34 +17,34 @@ MAX_COST_SUMMARY_ROWS = 200
 
 @dataclass(frozen=True)
 class EnrichmentTrigger:
-    """Trigger enrichment via Pub/Sub or synchronous local pipeline."""
+    """Trigger enrichment via Postgres job queue or synchronous local pipeline."""
 
     db_pool: asyncpg.Pool
     cost_formatter: CostSummaryFormatter
-    pubsub_timeout: float
 
     async def trigger(self, poster_id: str) -> bool:
-        if self._resolve_execution_policy() == "pubsub":
-            return self._publish_to_pubsub(poster_id)
+        if self._resolve_execution_policy() == "queue":
+            return await self._enqueue_job(poster_id)
         return await self._run_sync_enrichment(poster_id)
 
     def _resolve_execution_policy(self) -> str:
-        return "pubsub" if self._use_pubsub() else "sync"
+        return "sync" if settings.local_mode else "queue"
 
-    def _use_pubsub(self) -> bool:
-        if settings.local_mode:
-            return False
-        if not settings.gcp_project_id_raw:
-            return False
-        return bool(settings.enrichment_topic)
-
-    def _publish_to_pubsub(self, poster_id: str) -> bool:
-        message_id = publish_to_pubsub(poster_id, timeout_seconds=self.pubsub_timeout)
-        if message_id:
-            logger.info("Published to Pub/Sub: message_id=%s", message_id)
+    async def _enqueue_job(self, poster_id: str) -> bool:
+        try:
+            async with self.db_pool.acquire() as conn:
+                await conn.execute(
+                    """
+                    INSERT INTO enrichment_jobs (poster_id)
+                    VALUES ($1)
+                    """,
+                    poster_id,
+                )
+            logger.info("Enqueued enrichment job for poster %s", poster_id)
             return True
-        logger.error("Failed to publish to Pub/Sub for poster %s", poster_id)
-        return False
+        except Exception as exc:
+            logger.error("Failed to enqueue enrichment job for poster %s: %s", poster_id, exc)
+            return False
 
     async def _run_sync_enrichment(self, poster_id: str) -> bool:
         logger.info("Running enrichment pipeline for poster %s", poster_id)

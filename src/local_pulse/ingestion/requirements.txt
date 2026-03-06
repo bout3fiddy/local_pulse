@@ -23,8 +23,7 @@ aiofiles>=25.1.0,<26.0.0
 asyncpg>=0.30.0,<1.0.0
 pgvector>=0.4.1
 
-# Google Cloud services (for Pub/Sub and service-to-service auth)
-google-cloud-pubsub>=2.18.0
+# Google Cloud services (for service-to-service auth)
 google-auth>=2.0.0,<3.0.0
 
 # YAML for strategy loading

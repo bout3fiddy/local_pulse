@@ -113,9 +113,6 @@ DEFAULT_OPENROUTER_MAX_RETRIES = 2
 DEFAULT_OPENROUTER_RETRY_BACKOFF_BASE_SECONDS = 0.5
 DEFAULT_OPENROUTER_RETRY_BACKOFF_MAX_SECONDS = 4.0
 
-# Pub/Sub defaults.
-DEFAULT_GCP_TOPIC = "poster-enrichment"
-DEFAULT_PUBSUB_TIMEOUT_SECONDS = 2.0
 DEFAULT_ENRICHMENT_POLL_INTERVAL_SECONDS = 0.5
 DEFAULT_ENRICHMENT_TIMEOUT_SECONDS = 60.0
 DEFAULT_INGESTION_PATH_PREFIX = "/ingestion"
@@ -264,18 +261,6 @@ class SupabaseDomain(BaseModel):
     supabase_storage_limit_gb: int | None
 
 
-class PubSubDomain(BaseModel):
-    gcp_project_id_raw: str | None
-    enrichment_topic: str
-    pubsub_emulator_host: str | None
-    pubsub_service_account_email: str | None
-    pubsub_audience: str | None
-    skip_pubsub_auth: bool
-    pubsub_timeout_seconds: float
-    enrichment_poll_interval_seconds: float
-    enrichment_timeout_seconds: float
-
-
 class EnrichmentDomain(BaseModel):
     openrouter_api_key: str | None
     openrouter_analytics_api_key: str | None
@@ -352,7 +337,6 @@ class SettingsDomains(BaseModel):
     external_apis: ExternalApiDomain
     storage: StorageDomain
     supabase: SupabaseDomain
-    pubsub: PubSubDomain
     enrichment: EnrichmentDomain
     dedupe: DedupeDomain
     locale: LocaleDomain
@@ -818,7 +802,7 @@ class Settings(BaseSettings):
     )
 
     # ---------------------------------------------------------------------
-    # GCP / PubSub configuration
+    # GCP / Enrichment configuration
     # ---------------------------------------------------------------------
 
     gcp_project_id_raw: str | None = Field(
@@ -830,32 +814,6 @@ class Settings(BaseSettings):
             "GOOGLE_CLOUD_PROJECT",
         ),
         description="GCP project ID (required in Cloud Run).",
-    )
-    enrichment_topic: str = Field(
-        DEFAULT_GCP_TOPIC,
-        description="Pub/Sub topic name for enrichment triggers.",
-    )
-    pubsub_emulator_host: str | None = Field(
-        default=None,
-        description="Pub/Sub emulator host (set only for local emulation).",
-    )
-    pubsub_service_account_email: str | None = Field(
-        default=None,
-        description="Service account email for Pub/Sub auth (Cloud Run).",
-    )
-    pubsub_audience: str | None = Field(
-        default=None,
-        description="OIDC audience for Pub/Sub auth tokens.",
-    )
-    skip_pubsub_auth: bool = Field(
-        default=False,
-        description="Skip Pub/Sub auth (local emulator only).",
-    )
-    pubsub_timeout_seconds: float = Field(
-        DEFAULT_PUBSUB_TIMEOUT_SECONDS,
-        description="Pub/Sub request timeout in seconds (>0).",
-        gt=0,
-        validation_alias="PUBSUB_TIMEOUT",
     )
     enrichment_poll_interval_seconds: float = Field(
         DEFAULT_ENRICHMENT_POLL_INTERVAL_SECONDS,
@@ -1262,17 +1220,6 @@ class Settings(BaseSettings):
                 supabase_plan=self.supabase_plan,
                 supabase_database_limit_mb=self.supabase_database_limit_mb,
                 supabase_storage_limit_gb=self.supabase_storage_limit_gb,
-            ),
-            pubsub=PubSubDomain(
-                gcp_project_id_raw=self.gcp_project_id_raw,
-                enrichment_topic=self.enrichment_topic,
-                pubsub_emulator_host=self.pubsub_emulator_host,
-                pubsub_service_account_email=self.pubsub_service_account_email,
-                pubsub_audience=self.pubsub_audience,
-                skip_pubsub_auth=self.skip_pubsub_auth,
-                pubsub_timeout_seconds=self.pubsub_timeout_seconds,
-                enrichment_poll_interval_seconds=self.enrichment_poll_interval_seconds,
-                enrichment_timeout_seconds=self.enrichment_timeout_seconds,
             ),
             enrichment=EnrichmentDomain(
                 openrouter_api_key=self.openrouter_api_key,

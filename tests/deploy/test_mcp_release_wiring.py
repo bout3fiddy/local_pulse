@@ -53,7 +53,6 @@ def test_mcp_requirements_include_frontend_sanitizer_dependencies() -> None:
 
     assert "bleach" in requirements
     assert "tinycss2" in requirements
-    assert "google-cloud-pubsub" in requirements
 
 
 def test_frontend_deploy_sets_unified_runtime_flags_and_secrets() -> None:

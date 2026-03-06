@@ -37,7 +37,7 @@ dependencies = [
     # GCP
     "google-cloud-tasks>=2.14.0",
     "google-cloud-secret-manager>=2.16.0",
-    "google-cloud-pubsub>=2.31.1",
+
     "google-cloud-storage>=3.4.0",
     "protobuf>=6.33.5",
     # Vision/image processing
@@ -211,7 +211,7 @@ known-first-party = ["local_pulse"]
 min_confidence = 80
 paths = ["services", "src/local_pulse"]
 ignore_decorators = ["@app.route", "@tool", "@lru_cache", "@abstractmethod", "@router.get", "@router.post"]
-ignore_names = ["_*", "test_*", "setUp", "tearDown"]
+ignore_names = ["_*", "test_*", "setUp", "tearDown", "kwargs"]
 
 # MyPy configuration
 [tool.mypy]

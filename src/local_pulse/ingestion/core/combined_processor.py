@@ -68,7 +68,6 @@ class CombinedProcessor:
         self.enrichment_trigger = enrichment_trigger or EnrichmentTrigger(
             db_pool=db_pool,
             cost_formatter=cost_formatter or CostSummaryFormatter(),
-            pubsub_timeout=settings.pubsub_timeout_seconds,
         )
 
         self.stats = {
