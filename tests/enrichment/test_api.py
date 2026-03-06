@@ -80,6 +80,7 @@ async def test_startup_initializes_worker_and_service() -> None:
 
     dummy_worker = MagicMock()
     dummy_worker.initialize = AsyncMock()
+    dummy_worker.start_job_queue = AsyncMock()
     dummy_worker.db_pool = MagicMock()
     dummy_worker.config = MagicMock()
 
