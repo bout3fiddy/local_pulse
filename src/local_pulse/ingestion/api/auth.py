@@ -2,7 +2,7 @@
 Authentication and Authorization
 
 Purpose:
-    JWT token verification via Supabase and upload authorization.
+    JWT token verification via WorkOS and upload authorization.
 
 @summary: Authentication and authorization dependencies
 """
@@ -11,9 +11,9 @@ import logging
 
 from fastapi import Header, HTTPException
 
-from local_pulse.shared import supabase_client
 from local_pulse.shared.auth import extract_bearer_token, get_auth_bypass_email, require_email_claim
 from local_pulse.shared.error_messages import AuthErrorMessages
+from local_pulse.shared.workos_auth import verify_workos_token
 
 logger = logging.getLogger(__name__)
 
@@ -22,7 +22,7 @@ async def authenticate_token(
     authorization: str | None = Header(None, alias="Authorization"),
 ) -> str:
     """
-    Authenticate Supabase JWT token and return verified email.
+    Authenticate WorkOS JWT token and return verified email.
 
     This only performs authentication (who are you?), not authorization (what can you do?).
 
@@ -53,22 +53,15 @@ async def authenticate_token(
         raise HTTPException(status_code=401, detail=AuthErrorMessages.INVALID_OR_EXPIRED_TOKEN)
 
     try:
-        supabase = supabase_client.get_supabase_client()
-        response = supabase.auth.get_user(token)
-
-        if not response.user:
-            logger.warning("❌ Invalid or expired token")
-            raise HTTPException(status_code=401, detail=AuthErrorMessages.INVALID_OR_EXPIRED_TOKEN)
-
+        user = await verify_workos_token(token)
         return require_email_claim(
-            response.user.email,
+            user.get("email"),
             missing_email_detail=AuthErrorMessages.TOKEN_MISSING_EMAIL,
         )
-
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"❌ Token verification failed: {e}", exc_info=True)
+        logger.error("Token verification failed: %s", e, exc_info=True)
         raise HTTPException(status_code=401, detail=AuthErrorMessages.TOKEN_EXPIRED_SIGN_IN) from e
 
 
@@ -87,7 +80,7 @@ async def verify_upload_token(
     authorization: str | None = Header(None, alias="Authorization"),
 ) -> str:
     """
-    Verify Supabase JWT token and check upload authorization.
+    Verify JWT token and check upload authorization.
 
     Combines authentication and authorization for backwards compatibility.
     """

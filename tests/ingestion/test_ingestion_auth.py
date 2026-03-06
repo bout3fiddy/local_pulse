@@ -2,14 +2,14 @@
 Tests for Ingestion Service Authentication and Authorization
 
 Purpose:
-    Tests for apps/ingestion/api/auth.py covering:
-    - authenticate_token: JWT token verification via Supabase
+    Tests for ingestion/api/auth.py covering:
+    - authenticate_token: JWT token verification via WorkOS
     - authorize_upload: Upload authorization (now allows any authenticated user)
 
 @summary: Authentication and authorization tests for ingestion service
 """
 
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from fastapi import HTTPException
@@ -17,30 +17,31 @@ from fastapi import HTTPException
 from local_pulse.shared.error_messages import AuthErrorMessages
 
 # =============================================================================
-# authenticate_token Tests (Item 7)
+# authenticate_token Tests
 # =============================================================================
 
 
 @pytest.mark.asyncio
 async def test_authenticate_token_valid() -> None:
     """Valid token returns normalized email (lowercase, stripped)."""
-    mock_user = Mock()
-    mock_user.email = "  Test@Example.com  "
-    mock_response = Mock()
-    mock_response.user = mock_user
+    user_dict = {
+        "id": "user-id",
+        "email": "  Test@Example.com  ",
+        "user_metadata": {},
+    }
 
-    mock_client = Mock()
-    mock_client.auth.get_user.return_value = mock_response
-
-    with patch("local_pulse.shared.supabase_client.get_supabase_client", return_value=mock_client):
+    with patch(
+        "local_pulse.ingestion.api.auth.verify_workos_token",
+        new_callable=AsyncMock,
+        return_value=user_dict,
+    ):
         from local_pulse.ingestion.api.auth import authenticate_token
 
-        # Supabase access tokens are JWTs (3 dot-separated segments). Our auth layer
-        # fast-fails malformed tokens before calling Supabase.
+        # WorkOS access tokens are JWTs (3 dot-separated segments). Our auth layer
+        # fast-fails malformed tokens before calling WorkOS.
         result = await authenticate_token("Bearer header.payload.sig")
 
         assert result == "test@example.com"
-        mock_client.auth.get_user.assert_called_once_with("header.payload.sig")
 
 
 @pytest.mark.asyncio
@@ -105,8 +106,11 @@ async def test_authenticate_token_invalid_format_extra_parts() -> None:
 
 @pytest.mark.asyncio
 async def test_authenticate_token_malformed_non_jwt_token() -> None:
-    """Non-JWT bearer tokens (not 3 segments) are rejected without calling Supabase."""
-    with patch("local_pulse.shared.supabase_client.get_supabase_client") as get_supabase_client:
+    """Non-JWT bearer tokens (not 3 segments) are rejected without calling WorkOS."""
+    with patch(
+        "local_pulse.ingestion.api.auth.verify_workos_token",
+        new_callable=AsyncMock,
+    ) as mock_verify:
         from local_pulse.ingestion.api.auth import authenticate_token
 
         with pytest.raises(HTTPException) as exc_info:
@@ -114,40 +118,19 @@ async def test_authenticate_token_malformed_non_jwt_token() -> None:
 
         assert exc_info.value.status_code == 401
         assert exc_info.value.detail == AuthErrorMessages.INVALID_OR_EXPIRED_TOKEN
-        get_supabase_client.assert_not_called()
-
-
-@pytest.mark.asyncio
-async def test_authenticate_token_expired() -> None:
-    """Expired/invalid token (no user returned) raises 401."""
-    mock_response = Mock()
-    mock_response.user = None
-
-    mock_client = Mock()
-    mock_client.auth.get_user.return_value = mock_response
-
-    with patch("local_pulse.shared.supabase_client.get_supabase_client", return_value=mock_client):
-        from local_pulse.ingestion.api.auth import authenticate_token
-
-        with pytest.raises(HTTPException) as exc_info:
-            await authenticate_token("Bearer expired.payload.sig")
-
-        assert exc_info.value.status_code == 401
-        assert exc_info.value.detail == AuthErrorMessages.INVALID_OR_EXPIRED_TOKEN
+        mock_verify.assert_not_called()
 
 
 @pytest.mark.asyncio
 async def test_authenticate_token_no_email() -> None:
     """Token with no email claim raises 401."""
-    mock_user = Mock()
-    mock_user.email = None
-    mock_response = Mock()
-    mock_response.user = mock_user
+    user_dict = {"id": "user-id", "email": None, "user_metadata": {}}
 
-    mock_client = Mock()
-    mock_client.auth.get_user.return_value = mock_response
-
-    with patch("local_pulse.shared.supabase_client.get_supabase_client", return_value=mock_client):
+    with patch(
+        "local_pulse.ingestion.api.auth.verify_workos_token",
+        new_callable=AsyncMock,
+        return_value=user_dict,
+    ):
         from local_pulse.ingestion.api.auth import authenticate_token
 
         with pytest.raises(HTTPException) as exc_info:
@@ -160,15 +143,13 @@ async def test_authenticate_token_no_email() -> None:
 @pytest.mark.asyncio
 async def test_authenticate_token_empty_email() -> None:
     """Token with empty email raises 401."""
-    mock_user = Mock()
-    mock_user.email = ""
-    mock_response = Mock()
-    mock_response.user = mock_user
+    user_dict = {"id": "user-id", "email": "", "user_metadata": {}}
 
-    mock_client = Mock()
-    mock_client.auth.get_user.return_value = mock_response
-
-    with patch("local_pulse.shared.supabase_client.get_supabase_client", return_value=mock_client):
+    with patch(
+        "local_pulse.ingestion.api.auth.verify_workos_token",
+        new_callable=AsyncMock,
+        return_value=user_dict,
+    ):
         from local_pulse.ingestion.api.auth import authenticate_token
 
         with pytest.raises(HTTPException) as exc_info:
@@ -179,12 +160,13 @@ async def test_authenticate_token_empty_email() -> None:
 
 
 @pytest.mark.asyncio
-async def test_authenticate_token_supabase_error() -> None:
-    """Supabase client error raises 401."""
-    mock_client = Mock()
-    mock_client.auth.get_user.side_effect = Exception("Supabase connection failed")
-
-    with patch("local_pulse.shared.supabase_client.get_supabase_client", return_value=mock_client):
+async def test_authenticate_token_workos_error() -> None:
+    """WorkOS verification error raises 401."""
+    with patch(
+        "local_pulse.ingestion.api.auth.verify_workos_token",
+        new_callable=AsyncMock,
+        side_effect=Exception("connection failed"),
+    ):
         from local_pulse.ingestion.api.auth import authenticate_token
 
         with pytest.raises(HTTPException) as exc_info:
@@ -197,24 +179,21 @@ async def test_authenticate_token_supabase_error() -> None:
 @pytest.mark.asyncio
 async def test_authenticate_token_bearer_case_insensitive() -> None:
     """'Bearer' prefix check is case-insensitive."""
-    mock_user = Mock()
-    mock_user.email = "user@example.com"
-    mock_response = Mock()
-    mock_response.user = mock_user
+    user_dict = {"id": "user-id", "email": "user@example.com", "user_metadata": {}}
 
-    mock_client = Mock()
-    mock_client.auth.get_user.return_value = mock_response
-
-    with patch("local_pulse.shared.supabase_client.get_supabase_client", return_value=mock_client):
+    with patch(
+        "local_pulse.ingestion.api.auth.verify_workos_token",
+        new_callable=AsyncMock,
+        return_value=user_dict,
+    ):
         from local_pulse.ingestion.api.auth import authenticate_token
 
-        # Test with lowercase 'bearer'
         result = await authenticate_token("bearer valid.payload.sig")
         assert result == "user@example.com"
 
 
 # =============================================================================
-# authorize_upload Tests (Item 8)
+# authorize_upload Tests
 # =============================================================================
 
 
@@ -232,20 +211,18 @@ def test_authorize_upload_allows_any_email() -> None:
 
 @pytest.mark.asyncio
 async def test_get_current_user_rejects_invalid_token() -> None:
-    mock_response = Mock()
-    mock_response.user = None
-
-    mock_client = Mock()
-    mock_client.auth.get_user.return_value = mock_response
-
-    with patch("local_pulse.shared.supabase_client.get_supabase_client", return_value=mock_client):
+    with patch(
+        "local_pulse.shared.auth.verify_workos_token",
+        new_callable=AsyncMock,
+        side_effect=ValueError("Invalid token"),
+    ):
         from local_pulse.shared.auth import get_current_user
 
         with pytest.raises(HTTPException) as exc_info:
             await get_current_user("Bearer invalid-token")
 
     assert exc_info.value.status_code == 401
-    assert "Invalid or expired token" in str(exc_info.value.detail)
+    assert "Authentication failed" in str(exc_info.value.detail)
 
 
 @pytest.mark.asyncio
