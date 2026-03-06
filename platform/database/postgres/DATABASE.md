@@ -844,7 +844,7 @@ user_profiles (id)
 
 ## Storage Buckets
 
-Defined in `platform/database/supabase/config.toml`:
+Defined in `platform/database/postgres/config.toml`:
 
 ### `posters`
 
@@ -1097,4 +1097,4 @@ Key indexes for query performance:
 
 ---
 
-*This documentation is maintained in `platform/database/supabase/DATABASE.md`. Schema changes should be captured as new SQL migrations under `platform/database/supabase/migrations/`.*
+*This documentation is maintained in `platform/database/postgres/DATABASE.md`. Schema changes should be captured as new SQL migrations under `platform/database/postgres/migrations/`.*
