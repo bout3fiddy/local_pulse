@@ -11,9 +11,9 @@ Critical Components:
 
 Used By:
     - Stage 2 (Vision): apps/vision_worker/vision_processor.py
-    - Stage 3 (Enrichment): services/enrichment-worker/main.py
+    - Stage 3 (Enrichment): src/local_pulse/enrichment_worker/main.py
     - Stage 3 (Orchestrator): apps/de_onderbuik/enrichment/orchestrator.py
-    - Frontend: services/public-runtime/database.py
+    - Frontend: src/local_pulse/public_runtime/database.py
 
 Design Decisions:
     - Inherits from str for JSON/database compatibility
