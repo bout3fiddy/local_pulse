@@ -8,7 +8,7 @@ import logging
 import re
 from typing import Any
 
-from local_pulse.shared.constants import (
+from local_pulse.pipeline.enrichment.constants import (
     SOUNDCLOUD_OEMBED_DEFAULT_PLAYLIST_HEIGHT,
     SOUNDCLOUD_OEMBED_DEFAULT_TRACK_HEIGHT,
 )

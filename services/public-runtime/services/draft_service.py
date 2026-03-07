@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 class DraftRequestLike(Protocol):
     model_fields_set: set[str]
 
-    def model_dump(self, **kwargs: Any) -> dict[str, Any]: ...
+    def model_dump(self, **_kwargs: Any) -> dict[str, Any]: ...
 
 
 @dataclass(frozen=True)

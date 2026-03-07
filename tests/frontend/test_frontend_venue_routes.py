@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from local_pulse.public_runtime.api.venue_routes import venue_autocomplete
-from local_pulse.shared.constants import VENUE_AUTOCOMPLETE_MAX_RESULTS, VENUE_AUTOCOMPLETE_MIN_QUERY_LENGTH
+from local_pulse.shared.venue_constants import VENUE_AUTOCOMPLETE_MAX_RESULTS, VENUE_AUTOCOMPLETE_MIN_QUERY_LENGTH
 
 
 @pytest.mark.asyncio

@@ -15,7 +15,7 @@ import pytest
 import local_pulse.public_runtime.database as database_module
 from local_pulse.public_runtime.database import Database
 from local_pulse.public_runtime.repositories.profile_repository import _UNSET
-from local_pulse.shared.constants import DRAFT_STATUS_READY
+from local_pulse.shared.status_constants import DRAFT_STATUS_READY
 
 MOCK_FILE_PATH = "file.jpg"
 SEARCH_QUERY = "techno"

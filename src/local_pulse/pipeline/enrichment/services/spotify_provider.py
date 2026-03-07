@@ -17,6 +17,15 @@ import asyncio
 import logging
 from typing import Any
 
+from local_pulse.pipeline.enrichment.constants import (
+    SPOTIFY_API_CONCURRENCY_LIMIT,
+    SPOTIFY_CANDIDATE_DETAILS_CONCURRENCY_LIMIT,
+    SPOTIFY_FOLLOWERS_SCALE,
+    SPOTIFY_MIN_MATCH_SCORE,
+    SPOTIFY_SCORE_WEIGHT_FOLLOWERS,
+    SPOTIFY_SCORE_WEIGHT_NAME,
+    SPOTIFY_SCORE_WEIGHT_POPULARITY,
+)
 from local_pulse.pipeline.enrichment.extractors.spotify_errors import SpotifyResponseError
 from local_pulse.pipeline.enrichment.extractors.spotify_extractor import SpotifyExtractor
 from local_pulse.pipeline.enrichment.protocols import EnrichmentData, EnrichmentProviderProtocol
@@ -27,15 +36,6 @@ from local_pulse.pipeline.enrichment.services.provider_candidate_orchestrator im
     filter_confident_candidates,
     gather_candidate_payloads,
     select_best_candidate,
-)
-from local_pulse.shared.constants import (
-    SPOTIFY_API_CONCURRENCY_LIMIT,
-    SPOTIFY_CANDIDATE_DETAILS_CONCURRENCY_LIMIT,
-    SPOTIFY_FOLLOWERS_SCALE,
-    SPOTIFY_MIN_MATCH_SCORE,
-    SPOTIFY_SCORE_WEIGHT_FOLLOWERS,
-    SPOTIFY_SCORE_WEIGHT_NAME,
-    SPOTIFY_SCORE_WEIGHT_POPULARITY,
 )
 from local_pulse.shared.entity_types import EntityType
 from local_pulse.shared.settings import settings

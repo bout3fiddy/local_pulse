@@ -39,14 +39,16 @@ from local_pulse.public_runtime.services.draft_service import (
 )
 from local_pulse.shared.auth import get_current_user
 from local_pulse.shared.constants import (
-    DRAFT_SIGNED_URL_TTL_SECONDS,
-    DRAFTS_PAGE_LIMIT,
     MAX_EXTRA_CONTEXT_LENGTH,
     MAX_LOCATION_HINT_LENGTH,
     MAX_URL_LENGTH,
 )
 from local_pulse.shared.image_validator import ImageValidationError, validate_image_upload
 from local_pulse.shared.settings import settings
+from local_pulse.shared.status_constants import (
+    DRAFT_SIGNED_URL_TTL_SECONDS,
+    DRAFTS_PAGE_LIMIT,
+)
 from local_pulse.shared.supabase_client import (
     create_signed_storage_url,
     delete_storage_object,

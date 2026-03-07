@@ -27,7 +27,7 @@ from local_pulse.pipeline.enrichment.extractors.spotify_extractor import (
 )
 from local_pulse.pipeline.enrichment.extractors.spotify_result_parser import SpotifyResultParser
 from local_pulse.pipeline.enrichment.utils.embed_url_generator import SpotifyEmbedGenerator
-from local_pulse.shared.constants import (
+from local_pulse.pipeline.enrichment.constants import (
     SPOTIFY_MAX_SEARCH_LIMIT,
     SPOTIFY_MIN_FOLLOWERS,
     SPOTIFY_MIN_POPULARITY,

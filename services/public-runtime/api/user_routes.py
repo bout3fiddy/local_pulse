@@ -19,13 +19,13 @@ from local_pulse.public_runtime.services.avatar_service import process_avatar_up
 from local_pulse.public_runtime.utils.perf_logging import log_timing, log_timing_always, start_timer
 from local_pulse.shared.auth import get_current_user
 from local_pulse.shared.constants import (
-    AVATAR_SIGNED_URL_TTL_SECONDS,
     DISPLAY_NAME_MAX_LENGTH,
     DISPLAY_NAME_MIN_LENGTH,
     MAX_CITY_NAME_LENGTH,
     MIN_CITY_NAME_LENGTH,
 )
 from local_pulse.shared.settings import settings
+from local_pulse.shared.status_constants import AVATAR_SIGNED_URL_TTL_SECONDS
 from local_pulse.shared.supabase_client import (
     create_signed_storage_url,
     update_user_metadata,

@@ -7,7 +7,7 @@ import json
 import pytest
 
 from local_pulse.pipeline.enrichment.services.enriched_entity_store import EnrichedEntityStore
-from local_pulse.shared.constants import DEFAULT_ENTITY_CONFIDENCE, ENRICHMENT_VERSION
+from local_pulse.pipeline.enrichment.constants import DEFAULT_ENTITY_CONFIDENCE, ENRICHMENT_VERSION
 
 POSTER_ID = "poster-789"
 

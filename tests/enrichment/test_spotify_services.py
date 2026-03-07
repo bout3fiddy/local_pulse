@@ -18,11 +18,11 @@ from local_pulse.pipeline.enrichment.extractors.spotify_services import (
     SpotifyQueryService,
     SpotifyVenueSuggestions,
 )
-from local_pulse.shared.constants import (
-    HTTP_UNAUTHORIZED,
+from local_pulse.pipeline.enrichment.constants import (
     SPOTIFY_OBSCURE_FOLLOWERS,
     SPOTIFY_OBSCURE_POPULARITY,
 )
+from local_pulse.shared.constants import HTTP_UNAUTHORIZED
 
 ARTIST_ID = "artist-123"
 OTHER_ARTIST_ID = "artist-456"

@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 import pytest
 
-from local_pulse.shared.constants import (
+from local_pulse.pipeline.enrichment.constants import (
     GOOGLE_PLACES_DEFAULT_MAX_RESULTS,
     GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS,
     SPOTIFY_API_TIMEOUT_SECONDS,

@@ -15,8 +15,8 @@ import logging
 from datetime import datetime
 from typing import Any
 
+from local_pulse.pipeline.enrichment.constants import SPOTIFY_MIN_FOLLOWERS, SPOTIFY_MIN_POPULARITY
 from local_pulse.pipeline.enrichment.utils.embed_url_generator import SpotifyEmbedGenerator
-from local_pulse.shared.constants import SPOTIFY_MIN_FOLLOWERS, SPOTIFY_MIN_POPULARITY
 
 logger = logging.getLogger(__name__)
 

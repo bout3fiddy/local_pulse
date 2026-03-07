@@ -33,7 +33,7 @@ from local_pulse.public_runtime.api.draft_routes import (
     upload_draft_image,
     upload_draft_media,
 )
-from local_pulse.shared.constants import DRAFT_SIGNED_URL_TTL_SECONDS, DRAFTS_PAGE_LIMIT
+from local_pulse.shared.status_constants import DRAFT_SIGNED_URL_TTL_SECONDS, DRAFTS_PAGE_LIMIT
 from local_pulse.shared.image_validator import ImageValidationError
 from local_pulse.shared.settings import settings
 

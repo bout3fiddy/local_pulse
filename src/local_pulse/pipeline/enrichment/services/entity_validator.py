@@ -14,11 +14,13 @@ from difflib import SequenceMatcher
 from typing import Any
 from urllib.parse import urlparse
 
+from local_pulse.pipeline.enrichment.constants import (
+    SPOTIFY_ID_MAX_LENGTH,
+    SPOTIFY_ID_MIN_LENGTH,
+)
 from local_pulse.shared.constants import (
     MIN_NAME_LENGTH_FOR_SUBSTRING,
     NAME_OVERLAP_THRESHOLD,
-    SPOTIFY_ID_MAX_LENGTH,
-    SPOTIFY_ID_MIN_LENGTH,
 )
 from local_pulse.shared.url_validator import extract_id_from_url_prefix
 

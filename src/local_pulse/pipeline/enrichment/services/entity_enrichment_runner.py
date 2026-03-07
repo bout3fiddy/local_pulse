@@ -6,11 +6,11 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from local_pulse.pipeline.enrichment.constants import ENTITY_ENRICHMENT_CONCURRENCY_LIMIT
 from local_pulse.pipeline.enrichment.extractors.spotify_errors import SpotifyResponseError
 from local_pulse.pipeline.enrichment.protocols import EnrichmentProviderRegistry
 from local_pulse.pipeline.enrichment.services.entity_cache import EntityCache
 from local_pulse.pipeline.enrichment.services.entity_validator import EntityValidator
-from local_pulse.shared.constants import ENTITY_ENRICHMENT_CONCURRENCY_LIMIT
 
 logger = logging.getLogger(__name__)
 
