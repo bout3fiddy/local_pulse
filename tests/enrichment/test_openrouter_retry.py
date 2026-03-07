@@ -79,7 +79,7 @@ def test_cost_tracker_property_lazy_loads(monkeypatch: pytest.MonkeyPatch) -> No
     client._cost_tracker = None
 
     monkeypatch.setattr(
-        "local_pulse.pipeline.metrics.cost_calculator.get_global_cost_tracker",
+        "local_pulse.pipeline.metrics.cost_tracker.get_global_cost_tracker",
         lambda: TRACKER_SENTINEL,
     )
 

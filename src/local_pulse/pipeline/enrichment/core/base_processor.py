@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING, Any, Generic, Protocol, TypeVar
 import asyncpg
 
 from local_pulse.pipeline.enrichment.config import WorkerConfig
-from local_pulse.pipeline.metrics.cost_calculator import get_global_cost_tracker
+from local_pulse.pipeline.metrics.cost_tracker import get_global_cost_tracker
 from local_pulse.shared.entity_types import PosterResultBase
 
 if TYPE_CHECKING:

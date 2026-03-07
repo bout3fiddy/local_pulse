@@ -46,72 +46,32 @@ logger = logging.getLogger(__name__)
 PROMPT_PATH = Path(__file__).parent / "prompts" / "compiler_agent_prompt.md"
 
 
-class PromptLoader:
+def _load_prompt(prompt_path: Path = PROMPT_PATH) -> str:
+    """Load compiler prompt from file.
+
+    @raises FileNotFoundError: If prompt file doesn't exist
     """
-    Handles loading prompts from filesystem.
+    if not prompt_path.exists():
+        raise FileNotFoundError(f"Compiler prompt not found: {prompt_path}")
+    return prompt_path.read_text(encoding="utf-8")
 
-    Single responsibility: file I/O for prompt loading.
+
+def _clean_llm_output(output: str) -> str:
+    """Clean LLM output by removing code fences and extra whitespace.
+
+    Only removes code fences if BOTH opening and closing fences are present.
+    This prevents corrupting valid markdown that legitimately ends with a code block.
     """
+    output = output.strip()
 
-    def __init__(self, prompt_path: Path = PROMPT_PATH) -> None:
-        """
-        Initialize the prompt loader.
+    # Only remove code fences if BOTH opening and closing are present
+    if output.startswith("```") and output.endswith("```"):
+        first_newline = output.find("\n")
+        # Remove opening fence (including language tag) and closing fence if newline found
+        # Otherwise: LLM returned only fences (e.g., "```markdown```") - return empty string
+        output = output[first_newline + 1 : -3] if first_newline > 0 else ""
 
-        @param prompt_path: Path to the compiler prompt file
-        @type prompt_path: Path
-        """
-        self.prompt_path = prompt_path
-
-    def load(self) -> str:
-        """
-        Load compiler prompt from file.
-
-        @return: Compiler system prompt
-        @rtype: str
-        @raises FileNotFoundError: If prompt file doesn't exist
-        """
-        if not self.prompt_path.exists():
-            raise FileNotFoundError(f"Compiler prompt not found: {self.prompt_path}")
-
-        return self.prompt_path.read_text(encoding="utf-8")
-
-
-class OutputCleaner:
-    """
-    Handles cleaning LLM output by removing code fences and extra whitespace.
-
-    Single responsibility: text processing for output cleaning.
-    """
-
-    def clean(self, output: str) -> str:
-        """
-        Clean LLM output by removing code fences and extra whitespace.
-
-        Only removes code fences if BOTH opening and closing fences are present.
-        This prevents corrupting valid markdown that legitimately ends with a code block.
-
-        Handles edge cases where LLM returns only code fences without content:
-        - "```" -> ""
-        - "```markdown```" -> ""
-        - "```\\n```" -> ""
-
-        @param output: Raw LLM output
-        @type output: str
-        @return: Cleaned Pulse Script
-        @rtype: str
-        """
-        output = output.strip()
-
-        # Only remove code fences if BOTH opening and closing are present
-        # This prevents corrupting valid markdown that legitimately ends with a code block
-        if output.startswith("```") and output.endswith("```"):
-            # Find the end of the first line (language tag like ```markdown)
-            first_newline = output.find("\n")
-            # Remove opening fence (including language tag) and closing fence if newline found
-            # Otherwise: LLM returned only fences (e.g., "```markdown```") - return empty string
-            output = output[first_newline + 1 : -3] if first_newline > 0 else ""
-
-        return output.strip()
+    return output.strip()
 
 
 @dataclass
@@ -180,7 +140,7 @@ class PulseScriptCompiler:
     This is Stage 3 of the enrichment pipeline, producing the final
     human-readable event pages from enriched context documents.
 
-    Orchestrates: PromptLoader, OutputCleaner, LLM client, and repository.
+    Orchestrates: prompt loading, output cleaning, LLM client, and repository.
     """
 
     def __init__(
@@ -190,8 +150,7 @@ class PulseScriptCompiler:
         *,
         repository: CompilerRepository | None = None,
         llm_client: OpenRouterClient | None = None,
-        prompt_loader: PromptLoader | None = None,
-        output_cleaner: OutputCleaner | None = None,
+        prompt_path: Path = PROMPT_PATH,
         spotify_embed_manager: SpotifyEmbedManager | None = None,
     ) -> None:
         """
@@ -205,10 +164,8 @@ class PulseScriptCompiler:
         @type repository: CompilerRepository | None
         @param llm_client: Optional LLM client (injected for testing)
         @type llm_client: OpenRouterClient | None
-        @param prompt_loader: Optional prompt loader (injected for testing)
-        @type prompt_loader: PromptLoader | None
-        @param output_cleaner: Optional output cleaner (injected for testing)
-        @type output_cleaner: OutputCleaner | None
+        @param prompt_path: Path to compiler prompt file
+        @type prompt_path: Path
         @param spotify_embed_manager: Optional Spotify embed manager (injected for testing)
         @type spotify_embed_manager: SpotifyEmbedManager | None
         """
@@ -221,12 +178,10 @@ class PulseScriptCompiler:
             api_key=config.openrouter_api_key,
             model=config.text_model,
         )
-        self._prompt_loader = prompt_loader or PromptLoader()
-        self._output_cleaner = output_cleaner or OutputCleaner()
         self._spotify_embed_manager = spotify_embed_manager or SpotifyEmbedManager()
 
         # Load compiler prompt
-        self.system_prompt = self._prompt_loader.load()
+        self.system_prompt = _load_prompt(prompt_path)
 
         logger.info("🎨 Pulse Script Compiler initialized")
         logger.info(f"   Model: {config.text_model}")
@@ -291,7 +246,7 @@ class PulseScriptCompiler:
         headliner_url: str | None,
     ) -> str:
         # Clean output (remove code fences) before empty check.
-        cleaned = self._output_cleaner.clean(pulse_script) if pulse_script else ""
+        cleaned = _clean_llm_output(pulse_script) if pulse_script else ""
         normalized = self._normalize_html_entities(cleaned)
         return self._dedupe_headliner_spotify(normalized, headliner_url)
 

@@ -20,7 +20,7 @@ from local_pulse.pipeline.enrichment.services.vision_processor import (
     VisionAnalyzeContext,
 )
 from local_pulse.pipeline.enrichment.services.vision_storage import VisionStorageInput
-from local_pulse.pipeline.metrics.cost_calculator import APIProvider
+from local_pulse.pipeline.metrics.cost_calculator_core import APIProvider
 
 
 @dataclass(frozen=True)

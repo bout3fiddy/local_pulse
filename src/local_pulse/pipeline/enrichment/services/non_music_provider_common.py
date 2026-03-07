@@ -5,7 +5,6 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 import httpx
-from bs4 import BeautifulSoup
 
 from local_pulse.shared.url_validator import URLValidationError
 from local_pulse.shared.url_validator import async_safe_fetch as shared_async_safe_fetch
@@ -23,14 +22,6 @@ EVENT_PLATFORM_DOMAINS: dict[str, str] = {
 }
 
 SafeFetchCallable = Callable[..., Awaitable[httpx.Response]]
-
-
-def _extract_meta(soup: BeautifulSoup, *names: str) -> str:
-    for name in names:
-        tag = soup.find("meta", attrs={"name": name}) or soup.find("meta", attrs={"property": name})
-        if tag and tag.get("content"):
-            return str(tag.get("content")).strip()
-    return ""
 
 
 def _first_known_url(entity: dict[str, Any], key: str) -> str | None:

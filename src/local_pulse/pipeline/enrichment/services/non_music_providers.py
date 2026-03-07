@@ -5,6 +5,7 @@ Provides lightweight, low-cost enrichment for entities that are not served
 by Spotify (websites, Instagram, Wikipedia, and event platforms).
 """
 
+from local_pulse.pipeline.enrichment.scrapers.website_scraper_extract import _extract_meta
 from local_pulse.pipeline.enrichment.services.non_music_event_platform_provider import (
     EventPlatformEnrichmentProvider,
 )
@@ -14,7 +15,6 @@ from local_pulse.pipeline.enrichment.services.non_music_instagram_provider impor
 from local_pulse.pipeline.enrichment.services.non_music_provider_common import (
     EVENT_PLATFORM_DOMAINS,
     MIN_ENTITY_NAME_LENGTH,
-    _extract_meta,
     _first_known_url,
 )
 from local_pulse.pipeline.enrichment.services.non_music_website_provider import (

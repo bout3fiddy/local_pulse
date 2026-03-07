@@ -92,7 +92,10 @@ class OpenRouterCostTracker:
 
     def track(self, *, parsed: ParsedResponse, spec: CostTrackingSpec) -> None:
         from local_pulse.integrations.extractors.base import ExtractorCostTracker
-        from local_pulse.pipeline.metrics.cost_calculator import APIProvider, CostCalculationError
+        from local_pulse.pipeline.metrics.cost_calculator_core import (
+            APIProvider,
+            CostCalculationError,
+        )
 
         try:
             cost = self._resolve_cost(parsed=parsed, images=spec.images)

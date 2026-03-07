@@ -18,13 +18,9 @@ from local_pulse.pipeline.enrichment.extractors.spotify_errors import (
 )
 from local_pulse.pipeline.enrichment.extractors.spotify_result_parser import SpotifyResultParser
 from local_pulse.pipeline.enrichment.extractors.spotify_service_client import SpotifyClient
-from local_pulse.pipeline.enrichment.extractors.spotify_service_profile import SpotifyProfileScorer
 from local_pulse.pipeline.enrichment.extractors.spotify_service_query import SpotifyQueryService
-from local_pulse.pipeline.enrichment.extractors.spotify_service_suggestions import (
-    SpotifyVenueSuggestions,
-)
 from local_pulse.pipeline.enrichment.extractors.spotify_token_manager import SpotifyTokenManager
-from local_pulse.pipeline.metrics.cost_calculator import APIProvider
+from local_pulse.pipeline.metrics.cost_calculator_core import APIProvider
 from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -38,7 +34,6 @@ class SpotifyExtractor(BaseAPIExtractor):
     """Facade for Spotify API operations and enrichment helpers."""
 
     _parser: SpotifyResultParser = SpotifyResultParser()
-    _profile_scorer: SpotifyProfileScorer = SpotifyProfileScorer(_parser)
 
     def __init__(
         self,
@@ -58,7 +53,6 @@ class SpotifyExtractor(BaseAPIExtractor):
             timeout=int(timeout),
         )
         self._parser = SpotifyResultParser()
-        self._profile_scorer = SpotifyProfileScorer(self._parser)
         self._query_service = SpotifyQueryService(
             SpotifyClient(
                 token_manager=token_manager,
@@ -67,8 +61,6 @@ class SpotifyExtractor(BaseAPIExtractor):
             ),
             self._parser,
         )
-        self._venue_suggestions = SpotifyVenueSuggestions(self._parser)
-
         logger.info("Spotify extractor initialized")
 
     def _validate_config(self) -> None:

@@ -11,7 +11,7 @@ import pytest
 import requests
 
 from local_pulse.integrations.openrouter.client import OpenRouterAPIError, OpenRouterClient, ParsedResponse
-from local_pulse.pipeline.metrics.cost_calculator import CostCalculationError
+from local_pulse.pipeline.metrics.cost_calculator_core import CostCalculationError
 from local_pulse.shared.constants import HTTP_OK
 
 API_KEY = "openrouter-key"

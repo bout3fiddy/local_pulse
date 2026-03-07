@@ -30,7 +30,7 @@ from local_pulse.ingestion.core.poster_media_repository import (
     PosterMediaInsert,
     PosterMediaRepository,
 )
-from local_pulse.ingestion.core.storage import validate_destination_key
+from local_pulse.ingestion.core.storage_utils import validate_destination_key
 from local_pulse.ingestion.core.types import UploadCommand, UploadResult, ValidatedMedia
 from local_pulse.ingestion.core.video_processor import (
     VideoProcessingError,

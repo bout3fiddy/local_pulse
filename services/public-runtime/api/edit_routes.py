@@ -306,7 +306,7 @@ async def delete_poster(
         cleanup_attempted = bool(file_path or media_rows)
         try:
             if cleanup_attempted:
-                from local_pulse.ingestion.core.storage import get_storage_backend
+                from local_pulse.ingestion.core.storage_registry import get_storage_backend
 
                 storage_backend = get_storage_backend()
 

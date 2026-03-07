@@ -24,11 +24,11 @@ from local_pulse.integrations.extractors.base import (
     BaseAPIExtractor,
     TrackedOperationSpec,
 )
-from local_pulse.pipeline.metrics.cost_calculator import (
+from local_pulse.pipeline.metrics.cost_calculator_core import (
     APIProvider,
     CostCalculationError,
-    CostTracker,
 )
+from local_pulse.pipeline.metrics.cost_tracker import CostTracker
 
 CUSTOM_TIMEOUT_SECONDS = 60.0
 EXPECTED_TEXT_SEARCH_COST = 0.025

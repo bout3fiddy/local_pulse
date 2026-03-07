@@ -28,13 +28,13 @@ from local_pulse.pipeline.enrichment.pricing import (
     OPENROUTER_PRICING,
     register_openrouter_model,
 )
-from local_pulse.pipeline.metrics.cost_calculator import (
+from local_pulse.pipeline.metrics.cost_calculator_core import (
     FIRECRAWL_OPERATION_CALCULATORS,
     APIProvider,
     CostCalculationError,
     CostCalculator,
-    CostTracker,
 )
+from local_pulse.pipeline.metrics.cost_tracker import CostTracker
 
 # =============================================================================
 # OpenRouter Cost Calculation Tests
@@ -646,7 +646,7 @@ class TestScrapeCostCalculatorClass(unittest.TestCase):
 
     def setUp(self):
         """Set up test fixtures."""
-        from local_pulse.pipeline.metrics.cost_calculator import ScrapeCostCalculator
+        from local_pulse.pipeline.metrics.cost_calculator_core import ScrapeCostCalculator
 
         self.calculator = ScrapeCostCalculator()
         self.pricing = {
@@ -710,7 +710,7 @@ class TestExtractCostCalculatorClass(unittest.TestCase):
 
     def setUp(self):
         """Set up test fixtures."""
-        from local_pulse.pipeline.metrics.cost_calculator import ExtractCostCalculator
+        from local_pulse.pipeline.metrics.cost_calculator_core import ExtractCostCalculator
 
         self.calculator = ExtractCostCalculator()
         self.pricing = {
@@ -757,7 +757,7 @@ class TestSearchCostCalculatorClass(unittest.TestCase):
 
     def setUp(self):
         """Set up test fixtures."""
-        from local_pulse.pipeline.metrics.cost_calculator import SearchCostCalculator
+        from local_pulse.pipeline.metrics.cost_calculator_core import SearchCostCalculator
 
         self.calculator = SearchCostCalculator()
         self.pricing = {
@@ -808,7 +808,7 @@ class TestFirecrawlCalculatorRegistry(unittest.TestCase):
 
     def test_registry_contains_all_operations(self):
         """Test that registry contains calculators for all operation types."""
-        from local_pulse.pipeline.metrics.cost_calculator import FIRECRAWL_OPERATION_CALCULATORS
+        from local_pulse.pipeline.metrics.cost_calculator_core import FIRECRAWL_OPERATION_CALCULATORS
 
         self.assertIn("scrape", FIRECRAWL_OPERATION_CALCULATORS)
         self.assertIn("extract", FIRECRAWL_OPERATION_CALCULATORS)
@@ -816,7 +816,7 @@ class TestFirecrawlCalculatorRegistry(unittest.TestCase):
 
     def test_registry_instances_are_calculators(self):
         """Test that registry contains FirecrawlOperationCalculator instances."""
-        from local_pulse.pipeline.metrics.cost_calculator import (
+        from local_pulse.pipeline.metrics.cost_calculator_core import (
             FIRECRAWL_OPERATION_CALCULATORS,
             FirecrawlOperationCalculator,
         )
@@ -831,7 +831,7 @@ class TestFirecrawlCalculatorRegistry(unittest.TestCase):
     def test_cost_calculator_uses_registry(self):
         """Test that CostCalculator.calculate_firecrawl_cost uses the registry."""
         from local_pulse.pipeline.enrichment.pricing import FIRECRAWL_PRICING
-        from local_pulse.pipeline.metrics.cost_calculator import (
+        from local_pulse.pipeline.metrics.cost_calculator_core import (
             FIRECRAWL_OPERATION_CALCULATORS,
         )
 

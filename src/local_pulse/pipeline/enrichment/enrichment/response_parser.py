@@ -45,23 +45,21 @@ JSON_ARRAY_PATTERNS: tuple[JsonPattern, ...] = (
 )
 
 
-class JsonExtractor:
-    """Shared JSON candidate extraction utility for parser methods."""
+def _extract_json_candidate(text: str, patterns: tuple[JsonPattern, ...]) -> str | None:
+    """Extract first matching JSON candidate string from *text*."""
+    for pattern, group_index in patterns:
+        match = pattern.search(text)
+        if match:
+            return match.group(group_index)
+    return None
 
-    @staticmethod
-    def extract_candidate(text: str, patterns: tuple[JsonPattern, ...]) -> str | None:
-        for pattern, group_index in patterns:
-            match = pattern.search(text)
-            if match:
-                return match.group(group_index)
+
+def _extract_parsed_json(text: str, patterns: tuple[JsonPattern, ...]) -> Any | None:
+    """Extract and parse JSON from *text* using *patterns*."""
+    candidate = _extract_json_candidate(text, patterns)
+    if candidate is None:
         return None
-
-    @classmethod
-    def extract_parsed(cls, text: str, patterns: tuple[JsonPattern, ...]) -> Any | None:
-        candidate = cls.extract_candidate(text, patterns)
-        if candidate is None:
-            return None
-        return safe_json_loads(candidate)
+    return safe_json_loads(candidate)
 
 
 class ResponseParseError(Exception):
@@ -110,7 +108,7 @@ class ResponseParser:
         @return: Parsed JSON object or None if not found
         @rtype: dict[str, Any] | None
         """
-        result = JsonExtractor.extract_parsed(text, JSON_OBJECT_PATTERNS)
+        result = _extract_parsed_json(text, JSON_OBJECT_PATTERNS)
         return result if isinstance(result, dict) else None
 
     @staticmethod
@@ -123,7 +121,7 @@ class ResponseParser:
         @return: Parsed JSON array or None if not found
         @rtype: list[dict[str, Any]] | None
         """
-        result = JsonExtractor.extract_parsed(text, JSON_ARRAY_PATTERNS)
+        result = _extract_parsed_json(text, JSON_ARRAY_PATTERNS)
         if isinstance(result, list):
             return cast(list[dict[str, Any]], result)
         return None
@@ -141,7 +139,7 @@ class ResponseParser:
         @rtype: dict[str, Any]
         @raises ResponseParseError: If response cannot be parsed as JSON
         """
-        json_str = JsonExtractor.extract_candidate(response, JSON_OBJECT_PATTERNS)
+        json_str = _extract_json_candidate(response, JSON_OBJECT_PATTERNS)
         if json_str is None:
             logger.warning("No JSON found in vision response")
             increment_metric("invalid_json")
