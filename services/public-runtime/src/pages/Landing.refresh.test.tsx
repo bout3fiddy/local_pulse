@@ -12,7 +12,6 @@ const fetchEventsMock = vi.fn();
 const searchEventsMock = vi.fn();
 const fetchDraftsMock = vi.fn();
 const fetchDraftMediaMock = vi.fn();
-const getDraftImageUrlMock = vi.fn();
 const fetchUserPostersMock = vi.fn();
 const deleteUserPosterMock = vi.fn();
 
@@ -40,7 +39,6 @@ vi.mock('@/lib/api/likes', () => ({
 vi.mock('@/lib/api/drafts', () => ({
   fetchDrafts: () => fetchDraftsMock(),
   fetchDraftMedia: (...args: unknown[]) => fetchDraftMediaMock(...args),
-  getDraftImageUrl: (...args: unknown[]) => getDraftImageUrlMock(...args),
   createDraft: vi.fn().mockResolvedValue({ id: 'draft-1' }),
   updateDraft: vi.fn().mockResolvedValue({ id: 'draft-1' }),
   uploadDraftMedia: vi.fn(),
@@ -196,7 +194,6 @@ describe('Landing refresh regression', () => {
     searchEventsMock.mockReset();
     fetchDraftsMock.mockReset();
     fetchDraftMediaMock.mockReset();
-    getDraftImageUrlMock.mockReset();
     fetchUserPostersMock.mockReset();
     deleteUserPosterMock.mockReset();
     accessToken = 'token-123';
@@ -248,8 +245,6 @@ describe('Landing refresh regression', () => {
       .mockReturnValueOnce(new Promise(() => {}));
     fetchUserPostersMock.mockResolvedValue([]);
     fetchDraftMediaMock.mockResolvedValue([]);
-    getDraftImageUrlMock.mockResolvedValue(null);
-
     renderLanding();
 
     await screen.findByText('Event One');

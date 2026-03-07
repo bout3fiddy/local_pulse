@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DraftMedia } from '@/lib/api/drafts';
-import { buildLegacyDraftMediaItem, mapDraftMediaItems } from './uploadStateUtils';
+import { mapDraftMediaItems } from './uploadStateUtils';
 
 describe('uploadStateUtils', () => {
   it('maps draft media payloads into sorted upload media items', () => {
@@ -50,21 +50,5 @@ describe('uploadStateUtils', () => {
       isPrimary: false,
       draftMediaId: 'media-b',
     });
-  });
-
-  it('builds a legacy image media item for draft-image fallback paths', () => {
-    const item = buildLegacyDraftMediaItem('drafts/img/path.jpg', 'https://cdn.example/path.jpg');
-
-    expect(item).toMatchObject({
-      file: null,
-      previewUrl: 'https://cdn.example/path.jpg',
-      storagePath: 'drafts/img/path.jpg',
-      mediaType: 'image',
-      sortOrder: 0,
-      isPrimary: true,
-      draftMediaId: null,
-    });
-    expect(typeof item.id).toBe('string');
-    expect(item.id.length).toBeGreaterThan(0);
   });
 });

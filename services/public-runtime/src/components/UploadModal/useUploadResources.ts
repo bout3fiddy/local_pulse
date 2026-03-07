@@ -39,7 +39,6 @@ function areDraftsEqual(previous: Draft, next: Draft): boolean {
   return (
     previous.id === next.id &&
     previous.user_email === next.user_email &&
-    previous.image_storage_path === next.image_storage_path &&
     areStringArraysEqual(previous.urls, next.urls) &&
     previous.ticket_url === next.ticket_url &&
     previous.location_hint === next.location_hint &&

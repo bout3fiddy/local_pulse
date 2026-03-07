@@ -34,12 +34,8 @@ from local_pulse.public_runtime.services.draft_service import (
 from local_pulse.public_runtime.services.draft_service import (
     serialize_draft_row as _service_serialize_draft_row,
 )
-from local_pulse.public_runtime.services.draft_service import (
-    validate_draft_image_path as _service_validate_draft_image_path,
-)
 from local_pulse.shared.auth import get_current_user
 from local_pulse.shared.constants import (
-    DRAFT_SIGNED_URL_TTL_SECONDS,
     DRAFTS_PAGE_LIMIT,
     MAX_EXTRA_CONTEXT_LENGTH,
     MAX_LOCATION_HINT_LENGTH,
@@ -64,7 +60,6 @@ class DraftRequest(BaseModel):
 
     model_config = ConfigDict(str_strip_whitespace=True)
 
-    image_storage_path: str | None = Field(default=None, max_length=MAX_URL_LENGTH)
     urls: list[HttpUrl] | None = None
     ticket_url: HttpUrl | None = Field(default=None, max_length=MAX_URL_LENGTH)
     location_hint: str | None = Field(default=None, max_length=MAX_LOCATION_HINT_LENGTH)
@@ -74,7 +69,6 @@ class DraftRequest(BaseModel):
     metadata: dict[str, Any] | None = None
 
     @field_validator(
-        "image_storage_path",
         "ticket_url",
         "location_hint",
         "extra_context",
@@ -147,10 +141,6 @@ def _serialize_draft_row(row: dict[str, Any]) -> dict[str, Any]:
     return _service_serialize_draft_row(row)
 
 
-def _validate_draft_image_path(path: str | None, user_id: str) -> str | None:
-    return _service_validate_draft_image_path(path, user_id)
-
-
 def _build_draft_update_fields(request: DraftRequest, user_id: str) -> dict[str, Any]:
     return _service_build_draft_update_fields(request, user_id)
 
@@ -221,7 +211,7 @@ async def list_drafts(
     async with db.pool.acquire() as conn:
         rows = await conn.fetch(
             """
-            SELECT id, user_email, image_storage_path, urls, ticket_url,
+            SELECT id, user_email, urls, ticket_url,
                    location_hint, extra_context, status, error_message, metadata,
                    created_at, updated_at
             FROM poster_drafts
@@ -250,7 +240,7 @@ async def get_draft(
     async with db.pool.acquire() as conn:
         row = await conn.fetchrow(
             """
-            SELECT id, user_email, image_storage_path, urls, ticket_url,
+            SELECT id, user_email, urls, ticket_url,
                    location_hint, extra_context, status, error_message, metadata,
                    created_at, updated_at
             FROM poster_drafts
@@ -362,18 +352,6 @@ async def delete_draft(
                 detail="Failed to delete draft media",
             )
 
-    image_path = deletion_plan.image_storage_path
-    if image_path:
-        try:
-            await delete_storage_object(settings.drafts_bucket_name, image_path)
-        except Exception as exc:
-            raise_internal_error(
-                logger=logger,
-                exc=exc,
-                log_message="Failed to delete draft image",
-                detail="Failed to delete draft image",
-            )
-
     return {"status": "success", "draft_id": str(draft_id)}
 
 
@@ -399,7 +377,7 @@ async def retry_draft(
                 updated_at = NOW()
             WHERE id = $1
               AND user_email = $2
-            RETURNING id, user_email, image_storage_path, urls, ticket_url,
+            RETURNING id, user_email, urls, ticket_url,
                       location_hint, extra_context, status, error_message, metadata,
                       created_at, updated_at
             """,
@@ -411,40 +389,6 @@ async def retry_draft(
         raise HTTPException(status_code=404, detail="Draft not found")
 
     return dict(row)
-
-
-@router.post("/api/drafts/image")
-async def upload_draft_image(
-    file: UploadFile = File(...),  # noqa: B008
-    user: dict = Depends(get_current_user),  # noqa: B008
-) -> dict[str, Any]:
-    """Upload a draft image to Supabase storage."""
-    user_id = _require_user_id(user)
-
-    try:
-        suffix, content = await validate_image_upload(file)
-    except ImageValidationError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-    object_path = f"{user_id}/{uuid4().hex}{suffix}"
-    content_type = file.content_type or "application/octet-stream"
-
-    try:
-        await upload_storage_object(
-            settings.drafts_bucket_name,
-            object_path,
-            content,
-            content_type,
-        )
-    except Exception as exc:
-        raise_internal_error(
-            logger=logger,
-            exc=exc,
-            log_message="Failed to upload draft image",
-            detail="Failed to upload draft image",
-        )
-
-    return {"image_storage_path": object_path}
 
 
 @router.get("/api/drafts/{draft_id}/media")
@@ -800,60 +744,3 @@ async def delete_draft_media(
             )
 
     return {"status": "success", "media_id": str(media_id)}
-
-
-@router.get("/api/drafts/{draft_id}/image-url")
-async def get_draft_image_url(
-    draft_id: UUID,
-    user: dict = Depends(get_current_user),  # noqa: B008
-) -> dict[str, Any]:
-    """
-    Get a signed URL for a user's draft image.
-
-    @type draft_id: UUID
-    @param draft_id: Draft ID (UUID)
-
-    @type user: dict
-    @param user: Authenticated user from auth dependency
-
-    @rtype: dict
-    @return: Signed URL payload
-    """
-    user_email = _require_user_email(user)
-
-    if not db.pool:
-        raise HTTPException(status_code=500, detail="Database unavailable")
-
-    async with db.pool.acquire() as conn:
-        row = await conn.fetchrow(
-            """
-            SELECT image_storage_path
-            FROM poster_drafts
-            WHERE id = $1
-              AND user_email = $2
-            LIMIT 1
-            """,
-            draft_id,
-            user_email,
-        )
-
-    if not row or not row["image_storage_path"]:
-        raise HTTPException(status_code=404, detail="Draft image not found")
-
-    try:
-        signed_url = await create_signed_storage_url(
-            settings.drafts_bucket_name,
-            row["image_storage_path"],
-        )
-    except Exception as exc:
-        raise_internal_error(
-            logger=logger,
-            exc=exc,
-            log_message=f"Failed to create signed draft URL for {draft_id}",
-            detail="Failed to create signed URL",
-        )
-
-    return {
-        "signed_url": signed_url,
-        "expires_in": DRAFT_SIGNED_URL_TTL_SECONDS,
-    }

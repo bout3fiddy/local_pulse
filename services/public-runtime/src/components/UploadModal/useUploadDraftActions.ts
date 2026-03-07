@@ -8,7 +8,6 @@ import {
   deleteDraft,
   fetchDraftMedia,
   fetchDrafts,
-  getDraftImageUrl,
   retryDraft,
 } from '@/lib/api/drafts';
 import { type UserPoster } from '@/lib/api/events';
@@ -22,7 +21,6 @@ import {
 import type { FlowStep, UploadMediaItem, UploadState, ViewMode } from './types';
 import {
   buildDraftState,
-  buildLegacyDraftMediaItem,
   findNextReviewDraftId,
   mapDraftMediaItems,
 } from './uploadStateUtils';
@@ -71,16 +69,7 @@ export function useUploadDraftActions(options: UploadDraftActionsOptions) {
       const draftMedia = await fetchDraftMedia(draft.id);
       mediaItems = mapDraftMediaItems(draftMedia);
     } catch {
-      // Ignore media fetch errors and fall back to legacy image path.
-    }
-
-    if (mediaItems.length === 0 && draft.image_storage_path) {
-      try {
-        const previewUrl = await getDraftImageUrl(draft.id);
-        mediaItems = [buildLegacyDraftMediaItem(draft.image_storage_path, previewUrl)];
-      } catch {
-        // Failed to get image URL - continue without it.
-      }
+      // Ignore media fetch errors - continue without media.
     }
 
     const draftState = buildDraftState(draft, mediaItems, options.initialState);
@@ -179,12 +168,8 @@ export function useUploadDraftActions(options: UploadDraftActionsOptions) {
       }
 
       if (mediaItems.length === 0) {
-        if (!retriedDraft.image_storage_path) {
-          showError('Draft media missing. Please re-upload to retry.');
-          return;
-        }
-        const previewUrl = await getDraftImageUrl(draftId);
-        mediaItems = [buildLegacyDraftMediaItem(retriedDraft.image_storage_path, previewUrl)];
+        showError('Draft media missing. Please re-upload to retry.');
+        return;
       }
 
       const retryState = buildDraftState(retriedDraft, mediaItems, options.initialState);

@@ -1,6 +1,6 @@
 import { Show, createSignal, createResource, createMemo } from 'solid-js';
 import type { Draft, DraftMedia } from '@/lib/api/drafts';
-import { fetchDraftMedia, getDraftImageUrl } from '@/lib/api/drafts';
+import { fetchDraftMedia } from '@/lib/api/drafts';
 import { Button, ConfirmDialog } from '@/components/ui';
 import { formatShortDate } from '@/utils/date';
 
@@ -13,22 +13,17 @@ interface DraftListItemProps {
 }
 
 const UNTITLED_DRAFT_TITLE = 'Untitled draft';
-const METADATA_EVENT_TITLE_KEYS = ['event_title', 'eventTitle', 'title'] as const;
-const METADATA_POSTER_URL_KEYS = ['poster_url', 'posterUrl'] as const;
 
-function readMetadataString(metadata: Draft['metadata'], keys: readonly string[]): string | null {
+function readMetadataString(metadata: Draft['metadata'], key: string): string | null {
   if (!metadata) return null;
-  for (const key of keys) {
-    const value = metadata[key];
-    if (typeof value !== 'string') continue;
-    const trimmed = value.trim();
-    if (trimmed.length > 0) return trimmed;
-  }
-  return null;
+  const value = metadata[key];
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
 }
 
 function resolveDraftTitle(draft: Draft): string {
-  const metadataTitle = readMetadataString(draft.metadata, METADATA_EVENT_TITLE_KEYS);
+  const metadataTitle = readMetadataString(draft.metadata, 'event_title');
   if (metadataTitle) {
     return metadataTitle;
   }
@@ -40,7 +35,7 @@ function resolveDraftTitle(draft: Draft): string {
 }
 
 function resolveMetadataPosterUrl(draft: Draft): string | null {
-  return readMetadataString(draft.metadata, METADATA_POSTER_URL_KEYS);
+  return readMetadataString(draft.metadata, 'poster_url');
 }
 
 function DraftListItem(props: DraftListItemProps) {
@@ -50,7 +45,7 @@ function DraftListItem(props: DraftListItemProps) {
 
   const draftKey = createMemo(() => {
     if (!props.draft.id) return null;
-    return `${props.draft.id}:${props.draft.updated_at ?? ''}:${props.draft.image_storage_path ?? ''}:${metadataPosterUrl() ?? ''}`;
+    return `${props.draft.id}:${props.draft.updated_at ?? ''}:${metadataPosterUrl() ?? ''}`;
   });
 
   const [preview] = createResource(
@@ -82,18 +77,7 @@ function DraftListItem(props: DraftListItemProps) {
           return selected;
         }
       } catch {
-        // Ignore media fetch errors and fall back to legacy image path.
-      }
-
-      if (props.draft.image_storage_path) {
-        try {
-          const url = await getDraftImageUrl(draftId);
-          if (url) {
-            return { url, mediaType: 'image', previewIsImage: true };
-          }
-        } catch {
-          // Ignore image fetch errors and fall back to metadata poster URL.
-        }
+        // Ignore media fetch errors and fall back to metadata poster URL.
       }
 
       const fallbackPosterUrl = metadataPosterUrl();

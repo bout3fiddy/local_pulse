@@ -66,7 +66,7 @@ from local_pulse.shared.url_validator import URLValidationError, validate_url_sa
 logger = logging.getLogger(__name__)
 
 DRAFT_RETURN_COLUMNS = """
-    id, user_email, image_storage_path, urls, ticket_url, location_hint, extra_context,
+    id, user_email, urls, ticket_url, location_hint, extra_context,
     status, error_message, metadata, created_at, updated_at
 """
 INGEST_RUN_RETURN_COLUMNS = """
@@ -863,7 +863,7 @@ def _normalize_draft_media_storage_path(path: str) -> str:
 def _build_prepare_media_specs(
     *,
     media_rows: list[dict[str, Any]],
-    draft_row: dict[str, Any],
+    _draft_row: dict[str, Any],
 ) -> list[DraftMediaSpec]:
     media_specs: list[DraftMediaSpec] = []
     for row in media_rows:
@@ -894,19 +894,6 @@ def _build_prepare_media_specs(
         )
 
     if not media_specs:
-        legacy_path = str(draft_row.get("image_storage_path") or "").strip()
-        if legacy_path:
-            normalized_path = _normalize_draft_media_storage_path(legacy_path)
-            media_specs.append(
-                DraftMediaSpec(
-                    media_type="image",
-                    storage_path=normalized_path,
-                    sort_order=0,
-                    is_primary=True,
-                )
-            )
-
-    if not media_specs:
         return []
 
     if not any(item.is_primary for item in media_specs):
@@ -932,7 +919,7 @@ async def _resolve_primary_draft_media(
     *,
     draft_id: UUID,
     user_email: str,
-    draft_row: dict[str, Any],
+    _draft_row: dict[str, Any],
 ) -> tuple[str, str] | None:
     rows = await _fetch_draft_media_rows(draft_id=draft_id, user_email=user_email)
     if rows:
@@ -940,9 +927,6 @@ async def _resolve_primary_draft_media(
         storage_path = str(rows[0].get("storage_path") or "").strip()
         if storage_path:
             return media_type, storage_path
-    legacy_path = str(draft_row.get("image_storage_path") or "").strip()
-    if legacy_path:
-        return "image", legacy_path
     return None
 
 

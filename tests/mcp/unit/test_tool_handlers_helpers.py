@@ -287,16 +287,15 @@ def test_datetime_hint_and_media_spec_helpers() -> None:
                 "is_primary": True,
             },
         ],
-        draft_row={"image_storage_path": ""},
+        draft_row={},
     )
     assert len(specs) == 1
     assert specs[0].media_type == "image"
     assert specs[0].sort_order == 0
     assert specs[0].is_primary is True
 
-    legacy_specs = tool_handlers._build_prepare_media_specs(  # noqa: SLF001
+    empty_specs = tool_handlers._build_prepare_media_specs(  # noqa: SLF001
         media_rows=[],
-        draft_row={"image_storage_path": "supabase://drafts/owner/legacy.jpg"},
+        draft_row={},
     )
-    assert len(legacy_specs) == 1
-    assert legacy_specs[0].is_primary is True
+    assert len(empty_specs) == 0

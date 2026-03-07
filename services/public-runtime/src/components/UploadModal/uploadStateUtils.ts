@@ -33,20 +33,6 @@ export const mapDraftMediaItems = (draftMedia: DraftMedia[]): UploadMediaItem[] 
       draftMediaId: item.id,
     }));
 
-export const buildLegacyDraftMediaItem = (
-  imageStoragePath: string,
-  previewUrl: string
-): UploadMediaItem => ({
-  id: createMediaId(),
-  file: null,
-  previewUrl,
-  storagePath: imageStoragePath,
-  mediaType: 'image',
-  sortOrder: 0,
-  isPrimary: true,
-  draftMediaId: null,
-});
-
 export const revokeMediaPreview = (media: UploadMediaItem) => {
   if (media.previewUrl?.startsWith('blob:')) {
     revokeObjectUrl(media.previewUrl);
@@ -75,36 +61,11 @@ export const buildPrimaryState = (
 };
 
 /**
- * Parse URLs from unknown input, handling edge cases where backend returns
- * a JSON string instead of an array.
+ * Extract valid URL strings from a draft's urls field.
  */
-export function parseUrlsFromBackend(urls: unknown): string[] {
-  if (!urls) return [];
-
-  if (Array.isArray(urls)) {
-    return urls.filter((url): url is string => typeof url === 'string' && url.trim().length > 0);
-  }
-
-  if (typeof urls === 'string') {
-    const trimmed = urls.trim();
-    if (!trimmed || trimmed === '[]') return [];
-
-    try {
-      const parsed = JSON.parse(trimmed);
-      if (Array.isArray(parsed)) {
-        return parsed.filter(
-          (url): url is string => typeof url === 'string' && url.trim().length > 0
-        );
-      }
-    } catch {
-      // Not valid JSON - could be a single URL.
-      if (!trimmed.startsWith('[') && trimmed.length > 0) {
-        return [trimmed];
-      }
-    }
-  }
-
-  return [];
+export function extractDraftUrls(urls: string[] | null | undefined): string[] {
+  if (!urls || !Array.isArray(urls)) return [];
+  return urls.filter((url): url is string => typeof url === 'string' && url.trim().length > 0);
 }
 
 export function buildDraftState(
@@ -117,7 +78,7 @@ export function buildDraftState(
     ...initialState,
     ...primaryState,
     media,
-    urls: parseUrlsFromBackend(draft.urls),
+    urls: extractDraftUrls(draft.urls),
     ticketUrl: draft.ticket_url ?? '',
     locationHint: draft.location_hint ?? '',
     venuePlaceId: null,

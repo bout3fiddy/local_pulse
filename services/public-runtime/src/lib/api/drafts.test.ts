@@ -31,19 +31,18 @@ describe('drafts api', () => {
     buildAuthHeadersMock.mockClear();
   });
 
-  it('normalizes draft metadata from string payloads', async () => {
+  it('normalizes draft metadata from object payloads', async () => {
     apiMock.get.mockResolvedValue([
       {
         id: 'draft-1',
         user_email: 'user@example.com',
-        image_storage_path: null,
         urls: null,
         ticket_url: null,
         location_hint: null,
         extra_context: null,
         status: 'ready',
         error_message: null,
-        metadata: '{"poster_id":"poster-1"}',
+        metadata: { poster_id: 'poster-1' },
         created_at: '',
         updated_at: '',
       },
@@ -61,21 +60,19 @@ describe('drafts api', () => {
     apiMock.post.mockResolvedValueOnce({
       id: 'draft-2',
       user_email: 'user@example.com',
-      image_storage_path: null,
       urls: null,
       ticket_url: null,
       location_hint: null,
       extra_context: null,
       status: 'processing',
       error_message: null,
-      metadata: '{"poster_id":"poster-2"}',
+      metadata: { poster_id: 'poster-2' },
       created_at: '',
       updated_at: '',
     });
     apiMock.post.mockResolvedValueOnce({
       id: 'draft-4',
       user_email: 'user@example.com',
-      image_storage_path: null,
       urls: null,
       ticket_url: null,
       location_hint: null,
@@ -90,14 +87,13 @@ describe('drafts api', () => {
     apiMock.patch.mockResolvedValue({
       id: 'draft-3',
       user_email: 'user@example.com',
-      image_storage_path: null,
       urls: null,
       ticket_url: null,
       location_hint: null,
       extra_context: null,
       status: 'ready',
       error_message: null,
-      metadata: '{"poster_id":"poster-3"}',
+      metadata: { poster_id: 'poster-3' },
       created_at: '',
       updated_at: '',
     });

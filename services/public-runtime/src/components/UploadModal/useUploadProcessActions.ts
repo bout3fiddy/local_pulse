@@ -62,7 +62,7 @@ export function useUploadProcessActions(options: UploadProcessActionsOptions) {
     let draftId = options.state().draftId;
     try {
       if (!draftId) {
-        const draftData = buildDraftPayload(options.state(), options.state().imageStoragePath);
+        const draftData = buildDraftPayload(options.state());
         const draft = await createDraft({ ...draftData, status: 'processing' });
         draftId = draft.id;
         options.setState((prev) => ({ ...prev, draftId: draft.id, draftStatus: 'processing' }));
@@ -70,7 +70,7 @@ export function useUploadProcessActions(options: UploadProcessActionsOptions) {
 
       await options.persistDraftMedia(draftId);
 
-      const draftData = buildDraftPayload(options.state(), options.state().imageStoragePath);
+      const draftData = buildDraftPayload(options.state());
       await updateDraft(draftId, { ...draftData, status: 'processing', error_message: null });
       options.setState((prev) => ({ ...prev, draftStatus: 'processing', draftError: null }));
 

@@ -41,9 +41,9 @@ describe('useReadyDrafts', () => {
 
   it('counts ready and processing drafts by status', async () => {
     fetchDraftsMock.mockResolvedValue([
-      { id: '1', status: 'ready', image_storage_path: 'img1' },
-      { id: '2', status: 'processing', image_storage_path: 'img2' },
-      { id: '3', status: 'failed', image_storage_path: 'img3' },
+      { id: '1', status: 'ready' },
+      { id: '2', status: 'processing' },
+      { id: '3', status: 'failed' },
     ]);
 
     await new Promise<void>((resolve) => {
@@ -66,8 +66,8 @@ describe('useReadyDrafts', () => {
 
   it('does not treat drafts without ready status as ready', async () => {
     fetchDraftsMock.mockResolvedValue([
-      { id: '1', image_storage_path: 'img1' },
-      { id: '2', image_storage_path: null },
+      { id: '1' },
+      { id: '2' },
     ]);
 
     await new Promise<void>((resolve) => {
@@ -123,7 +123,7 @@ describe('useReadyDrafts', () => {
 
   it('does not fetch drafts while a modal is open', async () => {
     fetchDraftsMock.mockResolvedValue([
-      { id: '1', status: 'ready', image_storage_path: 'img1' },
+      { id: '1', status: 'ready' },
     ]);
     incrementModalCount();
 

@@ -71,7 +71,6 @@ vi.mock('@/hooks/useMobile', () => ({
 vi.mock('@/lib/api/drafts', () => ({
   fetchDrafts: () => Promise.resolve([]),
   deleteDraft: () => Promise.resolve(),
-  getDraftImageUrl: () => Promise.resolve(''),
 }));
 
 vi.mock('@/lib/api/events', () => ({
