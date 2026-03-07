@@ -24,8 +24,8 @@ from local_pulse.shared.constants import MIN_WORD_LENGTH
 from local_pulse.shared.entity_limits import MAX_CITY_NAME_LENGTH, MIN_CITY_NAME_LENGTH
 
 DIRECT_CITY_FIELDS: tuple[str, ...] = ("city", "town", "village", "municipality", "locality")
-ADDRESS_COMPONENT_FIELDS: tuple[str, ...] = ("addressComponents", "address_components")
-COMPONENT_CITY_FIELDS: tuple[str, ...] = ("longText", "longName", "long_name")
+ADDRESS_COMPONENT_FIELDS: tuple[str, ...] = ("addressComponents",)
+COMPONENT_CITY_FIELDS: tuple[str, ...] = ("longText",)
 ADDRESS_FIELDS: tuple[str, ...] = ("address", "formattedAddress")
 LOCALITY_TYPE = "locality"
 
@@ -83,7 +83,7 @@ class VenueNameNormalizer:
         )
 
     def _extract_city_from_components(self, venue_result: dict[str, Any]) -> str | None:
-        """Extract city from addressComponents or address_components."""
+        """Extract city from addressComponents."""
         for component in self._iter_address_components(venue_result):
             types = component.get("types")
             if not isinstance(types, list) or LOCALITY_TYPE not in types:

@@ -118,6 +118,7 @@ class TestGetPlacesOperationPricing:
         """Default operation constant points to text_search_pro."""
         assert GOOGLE_PLACES_DEFAULT_OPERATION == "text_search_pro"
 
+
     def test_shared_search_tier_template_is_reused(self) -> None:
         """text_search and nearby_search stay aligned through one tier template."""
         text_search = GOOGLE_PLACES_PRICING_REGISTRY["text_search_pro"]

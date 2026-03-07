@@ -902,11 +902,11 @@ def test_row_matches_slug_city_mismatch(
     assert db._row_matches_slug(row, "amsterdam", "cool-show") is False
 
 
-def test_extract_city_from_row_address_components_old(db: Database) -> None:
+def test_extract_city_from_row_address_components_canonical(db: Database) -> None:
     row = {
         "venue_google_places_text": {
-            "address_components": [
-                {"types": ["locality"], "longText": None, "long_name": "Lisbon"},
+            "addressComponents": [
+                {"types": ["locality"], "longText": "Lisbon"},
             ]
         }
     }

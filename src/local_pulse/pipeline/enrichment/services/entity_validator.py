@@ -84,9 +84,7 @@ class EntityValidator:
         google_places = enriched_data.get("google_places", {})
         if isinstance(google_places, dict) and (
             google_places.get("website")
-            or google_places.get("websiteUri")
             or google_places.get("google_maps_uri")
-            or google_places.get("formattedAddress")
             or google_places.get("address")
         ):
             return True

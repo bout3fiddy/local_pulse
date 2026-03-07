@@ -117,7 +117,7 @@ def _resolve_venue_name(event_detail: EventDetail) -> str | None:
 
 def _resolve_venue_address(event_detail: EventDetail) -> str | None:
     return _first_nonempty_str(
-        _resolve_google_places_value(event_detail, "address", "formattedAddress"),
+        _resolve_google_places_value(event_detail, "address"),
         event_detail.event.location,
     )
 
