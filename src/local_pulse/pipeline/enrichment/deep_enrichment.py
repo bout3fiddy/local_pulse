@@ -202,10 +202,6 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
         self._entity_store = entity_store or self._build_entity_store(db_pool)
         self._context_updater = context_updater or self._build_context_updater(db_pool)
 
-        # Keep spotify_extractor reference for backward compatibility with tests
-        # that directly access it (will be deprecated)
-        self.spotify_extractor = self._get_spotify_extractor_from_registry()
-
         self._log_startup_info()
 
     def _build_entity_cache(
@@ -344,20 +340,6 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
         # Lightweight non-music providers (URL-based, low-cost)
         for provider in non_music_providers:
             registry.register(provider)
-
-    def _get_spotify_extractor_from_registry(self) -> SpotifyExtractor | None:
-        """
-        Get SpotifyExtractor from the registered Spotify provider.
-
-        @return: SpotifyExtractor instance or None
-        @rtype: SpotifyExtractor | None
-        """
-        for provider in self._provider_registry.get_all_providers():
-            if provider.provider_name == "spotify":
-                extractor = getattr(provider, "extractor", None)
-                if extractor is not None:
-                    return extractor
-        return None
 
     @property
     def stage_name(self) -> str:

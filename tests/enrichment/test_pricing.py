@@ -10,7 +10,7 @@ Covers helper functions for retrieving pricing configurations:
 import pytest
 
 from local_pulse.pipeline.enrichment.pricing import (
-    GOOGLE_PLACES_PRICING,
+    GOOGLE_PLACES_DEFAULT_OPERATION,
     GOOGLE_PLACES_PRICING_REGISTRY,
     OPENROUTER_PRICING,
     build_google_places_tier_costs,
@@ -114,9 +114,9 @@ class TestGetPlacesOperationPricing:
 
         assert pricing == default_pricing
 
-    def test_compat_pricing_view_contains_default_operation(self) -> None:
-        """Legacy pricing map keeps default_operation key for compatibility."""
-        assert GOOGLE_PLACES_PRICING["default_operation"] == "text_search_pro"
+    def test_default_operation_is_text_search_pro(self) -> None:
+        """Default operation constant points to text_search_pro."""
+        assert GOOGLE_PLACES_DEFAULT_OPERATION == "text_search_pro"
 
     def test_shared_search_tier_template_is_reused(self) -> None:
         """text_search and nearby_search stay aligned through one tier template."""

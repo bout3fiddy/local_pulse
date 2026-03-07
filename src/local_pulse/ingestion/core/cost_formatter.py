@@ -34,21 +34,6 @@ class DimensionSummary:
         self.tokens_in += tokens_in
         self.tokens_out += tokens_out
 
-    def __getitem__(self, key: str) -> int | float:
-        # Backward-compat mapping-style access used by existing tests/callers.
-        return {
-            "calls": self.calls,
-            "cost": self.cost,
-            "tokens_in": self.tokens_in,
-            "tokens_out": self.tokens_out,
-        }[key]
-
-    def get(self, key: str, default: int | float | None = None) -> int | float | None:
-        try:
-            return self[key]
-        except KeyError:
-            return default
-
 
 @dataclass
 class CostTotals:
@@ -75,22 +60,6 @@ class CostTotals:
         self.calls += 1
         self.input_tokens += tokens_in
         self.output_tokens += tokens_out
-
-    def __getitem__(self, key: str) -> int | float:
-        # Backward-compat mapping-style access used by existing tests/callers.
-        return {
-            "cost_actual": self.cost_actual,
-            "cost_potential": self.cost_potential,
-            "calls": self.calls,
-            "input_tokens": self.input_tokens,
-            "output_tokens": self.output_tokens,
-        }[key]
-
-    def get(self, key: str, default: int | float | None = None) -> int | float | None:
-        try:
-            return self[key]
-        except KeyError:
-            return default
 
 
 DimensionStats: TypeAlias = dict[str, DimensionSummary]

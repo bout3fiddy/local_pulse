@@ -36,7 +36,7 @@ from local_pulse.pipeline.enrichment.enrichment.response_parser import (
 )
 from local_pulse.pipeline.enrichment.prompts.vision_prompt import build_vision_prompt
 from local_pulse.pipeline.enrichment.prompts.vision_prompt_template import VISION_SCHEMA_VERSION
-from local_pulse.shared.image_ingestor import ImageIngestor
+from local_pulse.shared.image_ingestor import ImageIngestionRequest, ImageIngestor
 
 logger = logging.getLogger(__name__)
 
@@ -175,16 +175,19 @@ class VisionProcessor:
         prompt: str,
         context: VisionAnalyzeContext,
     ) -> str:
-        return await asyncio.to_thread(
-            self.image_ingestor.ingest_and_extract,
-            accessible_path,
-            custom_prompt=prompt,
+        request = ImageIngestionRequest(
+            image_source=accessible_path,
+            prompt=prompt,
             max_tokens=context.max_tokens,
             temperature=VISION_TEMPERATURE,
-            display_progress=False,
             poster_id=context.poster_id,
             run_id=context.run_id,
             stage=context.stage,
+        )
+        return await asyncio.to_thread(
+            self.image_ingestor.ingest,
+            request,
+            display_progress=False,
         )
 
     def _resolve_accessible_path(self, image_path: str) -> str | None:

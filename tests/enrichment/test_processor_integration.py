@@ -314,8 +314,9 @@ class TestCostFlushingIntegration:
 
                 mock_flush.assert_called_once()
                 call_args = mock_flush.call_args
-                assert call_args[0][0] == "test-id"  # poster_id
-                assert call_args[0][2] == "deep_enrichment"  # stage
+                request = call_args[0][0]
+                assert request.poster_id == "test-id"
+                assert request.stage == "deep_enrichment"
 
     @pytest.mark.asyncio
     async def test_cost_not_flushed_on_failure(self, mock_db_pool, mock_config):

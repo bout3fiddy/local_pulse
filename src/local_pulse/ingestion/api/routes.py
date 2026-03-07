@@ -15,7 +15,7 @@ from asyncpg import Pool
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
 from local_pulse.ingestion import __version__
-from local_pulse.ingestion.api.auth import verify_upload_token
+from local_pulse.ingestion.api.auth import authenticate_token
 from local_pulse.ingestion.api.requests import UploadRequest
 from local_pulse.ingestion.api.responses import HealthResponse, UploadResponse
 from local_pulse.ingestion.api.state import get_db_pool, get_upload_service
@@ -373,7 +373,7 @@ async def upload_poster(
     media_types: str | None = Form(None),
     media_order: str | None = Form(None),
     service: UploadService = Depends(get_upload_service),  # noqa: B008
-    user_email: str = Depends(verify_upload_token),  # noqa: B008
+    user_email: str = Depends(authenticate_token),  # noqa: B008
 ) -> UploadResponse:
     """
     Upload and process a poster through Stage 1 ingestion pipeline.

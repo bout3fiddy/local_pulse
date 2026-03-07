@@ -335,7 +335,6 @@ export {
   createEventPath,
   createEventSlug,
   createSlug,
-  canonicalizeEventSlugFromQueryParam,
   buildEventShareUrl,
   closeEventHash,
   findEventBySlug,

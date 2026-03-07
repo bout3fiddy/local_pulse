@@ -19,7 +19,6 @@ const AUTH_HASH_KEYS = [
 ];
 const HISTORY_STATE_EVENT_KEY = 'lpEvent';
 const HISTORY_STATE_BASE_KEY = 'lpEventBase';
-const EVENT_QUERY_KEYS = ['event', 'e'] as const;
 const DEFAULT_BASE_PATH = '/';
 const EVENT_PATH_WITH_CITY_REGEX = /^\/events\/([^/]+)\/e\/([^/]+)\/?$/;
 const EVENT_PATH_NO_CITY_REGEX = /^\/events\/e\/([^/]+)\/?$/;
@@ -198,42 +197,11 @@ export function getUrlEventSlug(): string {
   const hash = getUrlHash();
   if (hash) return hash;
 
-  const url = new URL(window.location.href);
-  for (const key of EVENT_QUERY_KEYS) {
-    const value = url.searchParams.get(key);
-    if (value && value.trim()) {
-      return value.trim();
-    }
-  }
   return '';
 }
 
 export function getUrlEventCitySlug(): string | null {
   return getPathCitySlug(window.location.pathname);
-}
-
-export function canonicalizeEventSlugFromQueryParam(): string | null {
-  if (window.location.hash) return null;
-  if (getPathSlug(window.location.pathname)) return null;
-
-  const url = new URL(window.location.href);
-  let slug: string | null = null;
-  for (const key of EVENT_QUERY_KEYS) {
-    const value = url.searchParams.get(key);
-    if (value && value.trim()) {
-      slug = value.trim();
-      break;
-    }
-  }
-
-  if (!slug) return null;
-
-  EVENT_QUERY_KEYS.forEach((key) => url.searchParams.delete(key));
-  const path = buildEventPathFromSlug(slug);
-  const query = url.searchParams.toString();
-  const target = query ? `${path}?${query}` : path;
-  history.replaceState(getHistoryState(), '', target);
-  return slug;
 }
 
 export function buildEventShareUrl(event: EventSummary): string {

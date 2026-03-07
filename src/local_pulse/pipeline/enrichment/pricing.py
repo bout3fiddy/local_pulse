@@ -339,12 +339,6 @@ _register_google_places_pricing(
     ),
 )
 
-# Backward-compatible view kept for legacy imports.
-GOOGLE_PLACES_PRICING: dict[str, GooglePlacesTierPricing | GooglePlacesOperationKey] = {
-    **GOOGLE_PLACES_PRICING_REGISTRY,
-    "default_operation": GOOGLE_PLACES_DEFAULT_OPERATION,
-}
-
 
 # =============================================================================
 # Spotify Web API Pricing
