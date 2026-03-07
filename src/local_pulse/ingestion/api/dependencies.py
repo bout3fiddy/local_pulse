@@ -17,8 +17,6 @@ Authentication uses Supabase JWT tokens verified via the Supabase client.
 from local_pulse.ingestion.api.auth import (
     authenticate_token,
     authorize_upload,
-    verify_firebase_token,
-    verify_upload_token,
 )
 from local_pulse.ingestion.api.config import CombinedConfig
 
@@ -40,13 +38,11 @@ __all__ = [
     # Auth
     "authenticate_token",
     "authorize_upload",
-    "verify_upload_token",
-    "verify_firebase_token",
     # State
     "init_app_state",
     "shutdown_app_state",
     "get_db_pool",
     "get_combined_processor",
-    # Database (re-export for backward compatibility)
+    # Database
     "get_database_pool",
 ]

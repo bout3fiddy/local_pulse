@@ -6,7 +6,6 @@ import type { EventSummary } from '@/types/event';
 const createEventSlugMock = vi.hoisted(() => vi.fn());
 const getUrlEventSlugMock = vi.hoisted(() => vi.fn());
 const getUrlEventCitySlugMock = vi.hoisted(() => vi.fn());
-const canonicalizeEventSlugFromQueryParamMock = vi.hoisted(() => vi.fn());
 const findEventBySlugMock = vi.hoisted(() => vi.fn());
 const openEventHashMock = vi.hoisted(() => vi.fn());
 const closeEventHashMock = vi.hoisted(() => vi.fn());
@@ -18,7 +17,6 @@ vi.mock('@/utils/event', () => ({
   createEventSlug: (event: EventSummary) => createEventSlugMock(event),
   getUrlEventSlug: () => getUrlEventSlugMock(),
   getUrlEventCitySlug: () => getUrlEventCitySlugMock(),
-  canonicalizeEventSlugFromQueryParam: () => canonicalizeEventSlugFromQueryParamMock(),
   findEventBySlug: (events: EventSummary[], slug: string) => findEventBySlugMock(events, slug),
   openEventHash: (slug: string, event?: EventSummary) => openEventHashMock(slug, event),
   closeEventHash: () => closeEventHashMock(),
@@ -69,7 +67,7 @@ describe('useEventExpansion', () => {
     createEventSlugMock.mockReturnValueOnce('slug-2');
     getUrlEventSlugMock.mockReturnValue('slug-1');
     getUrlEventCitySlugMock.mockReturnValue('amsterdam');
-    canonicalizeEventSlugFromQueryParamMock.mockReturnValue(null);
+
     findEventBySlugMock.mockImplementation((_events: EventSummary[], slug: string) => {
       if (slug === 'slug-1') return eventA;
       if (slug === 'slug-2') return eventB;
@@ -119,7 +117,7 @@ describe('useEventExpansion', () => {
 
     getUrlEventSlugMock.mockReturnValue('detail-1');
     getUrlEventCitySlugMock.mockReturnValue('amsterdam');
-    canonicalizeEventSlugFromQueryParamMock.mockReturnValue(null);
+
     findEventBySlugMock.mockReturnValue(null);
     fetchEventDetailBySlugMock.mockResolvedValue(detail);
     createEventSummaryFromDetailMock.mockReturnValue(detailEvent);
@@ -152,7 +150,7 @@ describe('useEventExpansion', () => {
     const syncPathMock = vi.fn();
     getUrlEventSlugMock.mockReturnValue('slug-1');
     getUrlEventCitySlugMock.mockReturnValue('amsterdam');
-    canonicalizeEventSlugFromQueryParamMock.mockReturnValue(null);
+
     findEventBySlugMock.mockReturnValue(eventA);
 
     let state!: ReturnType<typeof useEventExpansion>;

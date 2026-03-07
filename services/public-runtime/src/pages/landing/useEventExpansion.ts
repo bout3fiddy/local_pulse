@@ -8,7 +8,6 @@ import {
   findEventBySlug,
   getUrlEventCitySlug,
   getUrlEventSlug,
-  canonicalizeEventSlugFromQueryParam,
   openEventHash,
   closeEventHash,
   updateUrlHash,
@@ -188,12 +187,6 @@ export function useEventExpansion(
   };
 
   onMount(() => {
-    // Legacy share links may still use `?event=<slug>`. Canonicalize to path-based URLs.
-    const canonicalized = canonicalizeEventSlugFromQueryParam();
-    if (canonicalized) {
-      setHash(canonicalized);
-    }
-
     // Some integrations will drop the initial hash fragment during the first load.
     // Restore it if we already captured an event slug (so deep links still work).
     if (!window.location.hash) {

@@ -20,7 +20,6 @@ const ANON_ID_ROTATION_MS =
   HOURS_PER_DAY *
   DAYS_PER_MONTH *
   ANON_ID_ROTATION_MONTHS;
-const LEGACY_ANON_ID_CREATED_AT = '1970-01-01T00:00:00.000Z';
 
 let cachedConsent: ConsentPreferences | null = null;
 
@@ -91,11 +90,7 @@ function parseAnonIdRecord(raw: string): AnonIdRecord | null {
     if (!parsed?.id || !parsed?.created_at) return null;
     return parsed;
   } catch {
-    if (!raw) return null;
-    return {
-      id: raw,
-      created_at: LEGACY_ANON_ID_CREATED_AT,
-    };
+    return null;
   }
 }
 

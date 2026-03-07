@@ -66,10 +66,7 @@ class PosterRepositoryProtocol(Protocol):
 
     async def flush_cost_metrics(
         self,
-        request: "CostMetricsFlushRequest | str",
-        run_id: str | None = None,
-        stage: str | None = None,
-        cost_tracker: Any | None = None,
+        request: "CostMetricsFlushRequest",
     ) -> None:
         """Flush cost metrics to database."""
         ...
@@ -130,19 +127,6 @@ class CostMetricsFlushRequest:
     run_id: str
     stage: str
     cost_tracker: Any
-
-    def __eq__(self, other: object) -> bool:
-        # Compatibility: legacy assertions compare the first argument to poster_id directly.
-        if isinstance(other, str):
-            return self.poster_id == other
-        if isinstance(other, CostMetricsFlushRequest):
-            return (
-                self.poster_id == other.poster_id
-                and self.run_id == other.run_id
-                and self.stage == other.stage
-                and self.cost_tracker == other.cost_tracker
-            )
-        return False
 
 
 # TypeVar for generic result types in subclasses
@@ -349,12 +333,7 @@ class BaseEnrichmentProcessor(ABC, Generic[TResult]):
             stage=self.stage_name,
             cost_tracker=cost_tracker,
         )
-        await self.poster_repo.flush_cost_metrics(
-            request,
-            context.run_id,
-            self.stage_name,
-            cost_tracker,
-        )
+        await self.poster_repo.flush_cost_metrics(request)
         await self._update_status(context.poster_id, self._get_final_status())
 
     def _finalize_result(

@@ -167,9 +167,9 @@ class TestImageIngestorInitialization:
 
 
 class TestImageIngestorErrorHandling:
-    """Tests for ingest_and_extract error handling paths."""
+    """Tests for ingest() error handling paths."""
 
-    def test_ingest_and_extract_blocks_redirect_chain(self) -> None:
+    def test_ingest_blocks_redirect_chain(self) -> None:
         loader = MagicMock()
         loader.load.side_effect = ImageLoadError("URL not allowed: Too many redirects")
 
@@ -181,10 +181,15 @@ class TestImageIngestorErrorHandling:
             image_extractor=MagicMock(),
         )
 
+        request = ImageIngestionRequest(
+            image_source="https://example.com/redirect",
+            prompt="Extract text",
+            max_tokens=None,
+        )
         with pytest.raises(ImageLoadError, match="Too many redirects"):
-            ingestor.ingest_and_extract("https://example.com/redirect")
+            ingestor.ingest(request)
 
-    def test_ingest_and_extract_handles_invalid_image_bytes(self) -> None:
+    def test_ingest_handles_invalid_image_bytes(self) -> None:
         loader = MagicMock()
         loader.load.return_value = MagicMock()
         transformer = MagicMock()
@@ -198,10 +203,15 @@ class TestImageIngestorErrorHandling:
             image_extractor=MagicMock(),
         )
 
+        request = ImageIngestionRequest(
+            image_source="invalid-bytes",
+            prompt="Extract text",
+            max_tokens=None,
+        )
         with pytest.raises(ImageProcessingError, match="Failed to encode image"):
-            ingestor.ingest_and_extract("invalid-bytes")
+            ingestor.ingest(request)
 
-    def test_ingest_and_extract_raises_for_blank_source(self) -> None:
+    def test_ingest_raises_for_blank_source(self) -> None:
         ingestor = ImageIngestor(
             api_key="test-key",
             model="test-model",
@@ -210,8 +220,13 @@ class TestImageIngestorErrorHandling:
             image_extractor=MagicMock(),
         )
 
+        request = ImageIngestionRequest(
+            image_source="  ",
+            prompt="Extract text",
+            max_tokens=None,
+        )
         with pytest.raises(ImageIngestionError, match="non-empty string"):
-            ingestor.ingest_and_extract("  ")
+            ingestor.ingest(request)
 
     def test_ingest_request_object_executes_core_pipeline(self) -> None:
         loader = MagicMock()
@@ -254,7 +269,7 @@ class TestImageIngestorErrorHandling:
 class TestImageIngestorProgress:
     """Tests for progress-aware helpers."""
 
-    def test_ingest_and_extract_emits_progress_updates(self) -> None:
+    def test_ingest_emits_progress_updates(self) -> None:
         loader = MagicMock()
         image = MagicMock()
         image.mode = IMAGE_MODE
@@ -280,6 +295,12 @@ class TestImageIngestorProgress:
         progress = MagicMock()
         task = object()
 
+        request = ImageIngestionRequest(
+            image_source=IMAGE_SOURCE,
+            prompt="Extract text",
+            max_tokens=None,
+        )
+
         with (
             patch(
                 "local_pulse.shared.image_ingestor.progress_context",
@@ -292,7 +313,7 @@ class TestImageIngestorProgress:
             patch("local_pulse.shared.image_ingestor.os.path.exists", return_value=True),
             patch("local_pulse.shared.image_ingestor.os.path.getsize", return_value=FILE_SIZE_BYTES),
         ):
-            result = ingestor.ingest_and_extract(IMAGE_SOURCE, display_progress=True)
+            result = ingestor.ingest(request, display_progress=True)
 
         assert result == EXTRACTED_TEXT
         mock_summary.assert_called_once_with(EXTRACTED_TEXT, IMAGE_SOURCE)
@@ -407,7 +428,7 @@ class TestImageIngestorProgress:
 
         mock_print.assert_called_once()
 
-    def test_ingest_and_extract_with_progress_updates(self) -> None:
+    def test_ingest_with_progress_updates(self) -> None:
         loader = MagicMock()
         loader.load.return_value = MagicMock()
         transformer = MagicMock()
@@ -435,8 +456,14 @@ class TestImageIngestorProgress:
             ) -> bool:
                 return False
 
+        request = ImageIngestionRequest(
+            image_source=IMAGE_SOURCE,
+            prompt="Extract text",
+            max_tokens=None,
+        )
+
         with patch("local_pulse.shared.image_ingestor.progress_context", return_value=DummyProgressContext()):
-            result = ingestor.ingest_and_extract(IMAGE_SOURCE, display_progress=True)
+            result = ingestor.ingest(request, display_progress=True)
 
         assert result == EXTRACTED_TEXT
         assert progress.update.call_count >= 1

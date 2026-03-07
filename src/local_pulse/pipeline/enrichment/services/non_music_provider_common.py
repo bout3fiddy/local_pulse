@@ -1,7 +1,6 @@
 """Shared helpers for non-music enrichment providers."""
 
 import logging
-from collections.abc import Awaitable, Callable
 from typing import Any
 
 import httpx
@@ -22,8 +21,6 @@ EVENT_PLATFORM_DOMAINS: dict[str, str] = {
     "universe.com": "universe",
 }
 
-SafeFetchCallable = Callable[..., Awaitable[httpx.Response]]
-
 
 def _extract_meta(soup: BeautifulSoup, *names: str) -> str:
     for name in names:
@@ -42,26 +39,6 @@ def _first_known_url(entity: dict[str, Any], key: str) -> str | None:
     return None
 
 
-def resolve_safe_fetch() -> SafeFetchCallable:
-    """
-    Return the fetch function, preferring the compatibility module symbol.
-
-    This preserves monkeypatch compatibility for callers patching
-    `non_music_providers.async_safe_fetch`.
-    """
-    try:
-        from local_pulse.pipeline.enrichment.services import (
-            non_music_providers as compatibility_module,
-        )
-    except ImportError:
-        return shared_async_safe_fetch
-
-    candidate = getattr(compatibility_module, "async_safe_fetch", None)
-    if callable(candidate):
-        return candidate
-    return shared_async_safe_fetch
-
-
 async def fetch_with_policy(
     url: str,
     *,
@@ -70,9 +47,8 @@ async def fetch_with_policy(
     failure_label: str,
 ) -> httpx.Response | None:
     """Fetch URL using shared policy for expected validation/network failures."""
-    safe_fetch = resolve_safe_fetch()
     try:
-        response = await safe_fetch(url, timeout=int(timeout_seconds))
+        response = await shared_async_safe_fetch(url, timeout=int(timeout_seconds))
         response.raise_for_status()
         return response
     except (URLValidationError, httpx.RequestError, httpx.HTTPStatusError) as exc:

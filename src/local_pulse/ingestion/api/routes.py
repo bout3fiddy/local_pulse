@@ -25,10 +25,10 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
 from local_pulse.ingestion import __version__
 from local_pulse.ingestion.api.dependencies import (
+    authenticate_token,
     get_combined_processor,
     get_database_pool,
     get_db_pool,
-    verify_upload_token,
 )
 from local_pulse.ingestion.api.enrichment_poller import EnrichmentPoller
 from local_pulse.ingestion.api.models import (
@@ -924,7 +924,7 @@ async def upload_poster(
     media_types: str | None = Form(None),
     media_order: str | None = Form(None),
     processor: CombinedProcessor = Depends(get_combined_processor),  # noqa: B008
-    user_email: str = Depends(verify_upload_token),  # noqa: B008
+    user_email: str = Depends(authenticate_token),  # noqa: B008
     db_pool: Pool = Depends(get_db_pool),  # noqa: B008
 ) -> UploadResponse:
     """

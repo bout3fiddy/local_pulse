@@ -81,20 +81,3 @@ def authorize_upload(
     @param email: Authenticated user's email
     """
     _ = email
-
-
-async def verify_upload_token(
-    authorization: str | None = Header(None, alias="Authorization"),
-) -> str:
-    """
-    Verify Supabase JWT token and check upload authorization.
-
-    Combines authentication and authorization for backwards compatibility.
-    """
-    email = await authenticate_token(authorization)
-    authorize_upload(email)
-    return email
-
-
-# Alias for backward compatibility
-verify_firebase_token = verify_upload_token

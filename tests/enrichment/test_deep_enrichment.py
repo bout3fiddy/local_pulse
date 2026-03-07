@@ -375,7 +375,6 @@ class TestDeepEnrichmentProcessorInit:
         )
 
         assert processor._provider_registry is registry
-        assert processor.spotify_extractor is None
 
 
 class TestDeepEnrichmentProcessorRegistry:
@@ -455,13 +454,15 @@ class TestDeepEnrichmentProcessorRegistry:
             "wikipedia",
         }.issubset(provider_names)
 
-    def test_get_spotify_extractor_from_registry(self) -> None:
+    def test_registry_contains_spotify_provider(self) -> None:
         extractor = object()
         provider = DummyProvider(extractor=extractor)
-        processor = object.__new__(DeepEnrichmentProcessor)
-        processor._provider_registry = DummyProviderRegistry([provider])
+        registry = DummyProviderRegistry([provider])
 
-        assert processor._get_spotify_extractor_from_registry() is extractor
+        providers = registry.get_all_providers()
+        spotify_providers = [p for p in providers if p.provider_name == "spotify"]
+        assert len(spotify_providers) == 1
+        assert spotify_providers[0].get_extractor() is extractor
 
 
 class TestDeepEnrichmentProcessorHelpers:

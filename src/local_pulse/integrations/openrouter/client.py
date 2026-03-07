@@ -351,22 +351,17 @@ class OpenRouterClient:
             else retry_backoff_max_seconds
         )
 
-        # Dependencies (DIP: injected or lazy-loaded)
-        self._cost_tracker = cost_tracker
+        # Dependencies (DIP: injected, not lazy-loaded)
+        if cost_tracker is None:
+            from local_pulse.pipeline.metrics.cost_calculator import get_global_cost_tracker
+
+            cost_tracker = get_global_cost_tracker()
+        self.cost_tracker: CostTrackerProtocol = cost_tracker
         self._response_parser = response_parser or ResponseParser()
         self._request_builder = RequestBuilder(self.api_key)
         self._session = requests.Session()
 
         logger.info(f"OpenRouter client initialized with model: {self.model}, timeout: {timeout}s")
-
-    @property
-    def cost_tracker(self) -> CostTrackerProtocol:
-        """Get cost tracker (lazy-loaded for backwards compatibility)."""
-        if self._cost_tracker is None:
-            from local_pulse.pipeline.metrics.cost_calculator import get_global_cost_tracker
-
-            self._cost_tracker = get_global_cost_tracker()
-        return self._cost_tracker
 
     def _should_retry_status(self, status_code: int) -> bool:
         """Return True when an HTTP status should be retried."""
