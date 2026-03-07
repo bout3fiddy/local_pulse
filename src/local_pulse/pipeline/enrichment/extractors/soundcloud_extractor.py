@@ -23,7 +23,7 @@ from local_pulse.pipeline.enrichment.extractors.soundcloud_services import (
 from local_pulse.pipeline.enrichment.extractors.soundcloud_token_manager import (
     SoundCloudTokenManager,
 )
-from local_pulse.pipeline.metrics.cost_calculator import APIProvider
+from local_pulse.pipeline.metrics.cost_calculator_core import APIProvider
 from local_pulse.shared.constants import (
     SOUNDCLOUD_API_TIMEOUT_SECONDS,
     SOUNDCLOUD_DEFAULT_SEARCH_LIMIT,

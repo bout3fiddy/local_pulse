@@ -760,15 +760,13 @@ class SearchBlobBuilder:
 
 
 # =============================================================================
-# Public API - Backwards compatible function
+# Public API
 # =============================================================================
 
 
 def extract_search_blob(pulse_script: str, *, region: str | None = None) -> dict[str, Any]:
     """
     Extract searchable metadata from compiled Pulse Script.
-
-    This is the main public API, maintained for backwards compatibility.
 
     @param pulse_script: Compiled Pulse Script markdown
     @param region: Optional region code to disambiguate date parsing
@@ -779,7 +777,6 @@ def extract_search_blob(pulse_script: str, *, region: str | None = None) -> dict
     return blob.to_dict()
 
 
-# Export main function
 __all__ = [
     "extract_search_blob",
     "SearchBlobBuilder",

@@ -7,11 +7,9 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from local_pulse.ingestion.core.storage import (
-    LocalStorageBackend,
-    StorageBackendRegistry,
-    validate_destination_key,
-)
+from local_pulse.ingestion.core.local_storage import LocalStorageBackend
+from local_pulse.ingestion.core.storage_registry import StorageBackendRegistry
+from local_pulse.ingestion.core.storage_utils import validate_destination_key
 from local_pulse.ingestion.core.storage_outcomes import (
     StorageDeleteOutcome,
     StorageDeleteStatus,

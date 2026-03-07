@@ -22,7 +22,7 @@ import asyncpg
 
 from local_pulse.pipeline.enrichment.services.pipeline_stage import PipelineStage
 from local_pulse.pipeline.enrichment.utils.metrics import increment_metric
-from local_pulse.pipeline.metrics.cost_calculator import get_global_cost_tracker
+from local_pulse.pipeline.metrics.cost_tracker import get_global_cost_tracker
 
 if TYPE_CHECKING:
     from local_pulse.pipeline.enrichment.core.base_processor import PosterRepositoryProtocol

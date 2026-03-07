@@ -17,7 +17,7 @@ from local_pulse.pipeline.enrichment.extractors.spotify_services import (
     SpotifyVenueSuggestions,
 )
 from local_pulse.pipeline.enrichment.extractors.spotify_token_manager import SpotifyTokenManager
-from local_pulse.pipeline.metrics.cost_calculator import APIProvider
+from local_pulse.pipeline.metrics.cost_calculator_core import APIProvider
 from local_pulse.shared.constants import (
     SPOTIFY_API_TIMEOUT_SECONDS,
     SPOTIFY_DEFAULT_MARKET,
