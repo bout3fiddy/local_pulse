@@ -45,8 +45,6 @@ def test_frontend_route_registry_contains_core_paths(monkeypatch: pytest.MonkeyP
         ("/api/drafts/{draft_id}/media", "POST"),
         ("/api/drafts/{draft_id}/media", "PUT"),
         ("/api/drafts/{draft_id}/media/{media_id}", "DELETE"),
-        ("/api/drafts/image", "POST"),
-        ("/api/drafts/{draft_id}/image-url", "GET"),
         ("/api/events", "GET"),
         ("/api/events/batch", "POST"),
         ("/api/events/search", "POST"),

@@ -61,7 +61,7 @@ export function useUploadDraftActions(options: UploadDraftActionsOptions) {
       options.setSidebarCollapsed(true);
     });
 
-    const mediaItems = await loadDraftMedia(draft.id, draft);
+    const mediaItems = await loadDraftMedia(draft.id);
 
     const draftState = buildDraftState(draft, mediaItems, options.initialState);
     options.setState(draftState);
@@ -144,7 +144,7 @@ export function useUploadDraftActions(options: UploadDraftActionsOptions) {
       let mediaItems = currentState.draftId === draftId ? currentState.media : [];
 
       if (mediaItems.length === 0) {
-        mediaItems = await loadDraftMedia(draftId, retriedDraft);
+        mediaItems = await loadDraftMedia(draftId);
       }
 
       if (mediaItems.length === 0) {

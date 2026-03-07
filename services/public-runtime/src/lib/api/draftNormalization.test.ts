@@ -1,16 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   normalizeDraft,
-  parseMetadataFromBackend,
   sanitizeFilename,
 } from './draftNormalization';
 import type { Draft } from './drafts';
 
-function createDraft(overrides: (Omit<Partial<Draft>, 'metadata'> & { metadata?: unknown }) = {}): Draft {
+function createDraft(overrides: Partial<Draft> = {}): Draft {
   return {
     id: 'draft-1',
     user_email: 'user@example.com',
-    image_storage_path: null,
     urls: null,
     ticket_url: null,
     location_hint: null,
@@ -25,19 +23,11 @@ function createDraft(overrides: (Omit<Partial<Draft>, 'metadata'> & { metadata?:
 }
 
 describe('draftNormalization', () => {
-  it('parses metadata object payloads', () => {
-    expect(parseMetadataFromBackend({ poster_id: 'poster-1' })).toEqual({ poster_id: 'poster-1' });
-  });
-
-  it('parses metadata string payloads and handles invalid strings', () => {
-    expect(parseMetadataFromBackend('{"poster_id":"poster-2"}')).toEqual({ poster_id: 'poster-2' });
-    expect(parseMetadataFromBackend('{}')).toBeNull();
-    expect(parseMetadataFromBackend('not-json')).toBeNull();
-  });
-
-  it('normalizes draft metadata through parse boundary', () => {
-    const draft = createDraft({ metadata: '{"poster_id":"poster-3"}' });
-    expect(normalizeDraft(draft).metadata).toEqual({ poster_id: 'poster-3' });
+  it('returns a shallow copy of the draft', () => {
+    const draft = createDraft({ metadata: { poster_id: 'poster-3' } });
+    const normalized = normalizeDraft(draft);
+    expect(normalized).toEqual(draft);
+    expect(normalized).not.toBe(draft);
   });
 
   it('sanitizes filenames and protects fallback edge cases', () => {

@@ -22,7 +22,7 @@ import {
 } from './uploadStateUtils';
 
 const FILE_PICKER_DELAY_MS = 100;
-export { parseUrlsFromBackend } from './uploadStateUtils';
+export { extractDraftUrls } from './uploadStateUtils';
 
 const INITIAL_STATE: UploadState = {
   media: [],

@@ -79,14 +79,14 @@ export function useUploadMetadataDraftState(options: UseUploadMetadataDraftState
     try {
       let resolvedDraftId = currentDraftId;
       if (!resolvedDraftId) {
-        const draftData = buildDraftPayload(options.state(), options.state().imageStoragePath);
+        const draftData = buildDraftPayload(options.state());
         const draft = await createDraft(draftData);
         resolvedDraftId = draft.id;
         options.onUpdate({ draftId: draft.id });
       }
 
       await options.onPersistMedia(resolvedDraftId);
-      const draftData = buildDraftPayload(options.state(), options.state().imageStoragePath);
+      const draftData = buildDraftPayload(options.state());
       await updateDraft(resolvedDraftId, draftData);
 
       setLastSaved(new Date());

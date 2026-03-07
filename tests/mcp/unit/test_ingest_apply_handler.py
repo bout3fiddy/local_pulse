@@ -71,7 +71,6 @@ def _draft_row(*, location_hint: str = "Utrecht, Netherlands") -> dict[str, obje
     return {
         "id": UUID(DRAFT_ID),
         "user_email": OWNER_EMAIL,
-        "image_storage_path": None,
         "urls": [],
         "ticket_url": None,
         "location_hint": location_hint,

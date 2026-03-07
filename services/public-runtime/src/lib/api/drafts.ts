@@ -9,7 +9,6 @@ import {
 export interface Draft {
   id: string;
   user_email: string;
-  image_storage_path: string | null;
   urls: string[] | null;
   ticket_url: string | null;
   location_hint: string | null;
@@ -34,7 +33,6 @@ export interface DraftMedia {
 }
 
 export interface DraftInput {
-  image_storage_path?: string | null;
   urls?: string[];
   ticket_url?: string | null;
   location_hint?: string | null;
@@ -42,11 +40,6 @@ export interface DraftInput {
   status?: Draft['status'];
   error_message?: string | null;
   metadata?: Record<string, unknown> | null;
-}
-
-interface DraftImageUrlResponse {
-  signed_url: string;
-  expires_in: number;
 }
 
 const DEFAULT_UPLOAD_CONTENT_TYPE = 'application/octet-stream';
@@ -83,36 +76,6 @@ export async function deleteDraft(id: string): Promise<void> {
   await api.delete<void>(`/drafts/${id}`, {
     headers: requireAuthHeaders(),
   });
-}
-
-export async function uploadDraftImage(file: Blob, filename: string): Promise<string> {
-  const safeFilename = sanitizeFilename(filename);
-  const contentType = file.type || DEFAULT_UPLOAD_CONTENT_TYPE;
-  const uploadFile =
-    file instanceof File && file.name === safeFilename
-      ? file
-      : new File([file], safeFilename, { type: contentType });
-
-  const formData = new FormData();
-  formData.append('file', uploadFile);
-
-  const response = await api.upload<{ image_storage_path: string }>(
-    '/drafts/image',
-    formData,
-    {
-      headers: requireAuthHeaders(),
-    }
-  );
-
-  return response.image_storage_path;
-}
-
-export async function getDraftImageUrl(draftId: string): Promise<string> {
-  const response = await api.get<DraftImageUrlResponse>(`/drafts/${draftId}/image-url`, {
-    headers: requireAuthHeaders(),
-  });
-
-  return response.signed_url;
 }
 
 export async function fetchDraftMedia(draftId: string): Promise<DraftMedia[]> {

@@ -8,7 +8,6 @@ from uuid import UUID
 
 from fastapi import HTTPException
 
-from local_pulse.shared.path_utils import normalize_storage_key
 from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -22,7 +21,6 @@ class DraftRequestLike(Protocol):
 
 @dataclass(frozen=True)
 class DraftDeletionPlan:
-    image_storage_path: str | None
     media_paths: tuple[str, ...]
 
 
@@ -91,29 +89,12 @@ def serialize_draft_row(row: dict[str, Any]) -> dict[str, Any]:
     return payload
 
 
-def validate_draft_image_path(path: str | None, user_id: str) -> str | None:
-    if not path:
-        return None
-    try:
-        normalized = normalize_storage_key(path)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    if not normalized.startswith(f"{user_id}/"):
-        raise HTTPException(status_code=403, detail="Draft image does not belong to user")
-    return normalized
-
-
-def build_draft_update_fields(request: DraftRequestLike, user_id: str) -> dict[str, Any]:
+def build_draft_update_fields(request: DraftRequestLike, _user_id: str) -> dict[str, Any]:
     data = request.model_dump(exclude_unset=True)
     if "urls" in data:
         data["urls"] = normalize_draft_urls(data.get("urls"))
     if "ticket_url" in data and data.get("ticket_url") is not None:
         data["ticket_url"] = str(data["ticket_url"])
-    if "image_storage_path" in data:
-        data["image_storage_path"] = validate_draft_image_path(
-            data.get("image_storage_path"),
-            user_id,
-        )
     if "metadata" in data and data.get("metadata") is not None:
         data["metadata"] = json.dumps(data["metadata"])
     return data
@@ -137,8 +118,6 @@ def build_update_params(
         urls_payload = json.dumps(update_fields.get("urls", []))
 
     return [
-        provided("image_storage_path"),
-        value("image_storage_path"),
         provided("urls"),
         urls_payload,
         provided("ticket_url"),
@@ -172,17 +151,16 @@ class DraftService:
         row = await conn.fetchrow(
             """
             INSERT INTO poster_drafts (
-                user_email, image_storage_path, urls, ticket_url,
+                user_email, urls, ticket_url,
                 location_hint, extra_context, status, error_message, metadata,
                 created_at, updated_at
             )
-            VALUES ($1, $2, $3::jsonb, $4, $5, $6, $7, $8, COALESCE($9::jsonb, '{}'::jsonb), NOW(), NOW())
-            RETURNING id, user_email, image_storage_path, urls, ticket_url,
+            VALUES ($1, $2::jsonb, $3, $4, $5, $6, $7, COALESCE($8::jsonb, '{}'::jsonb), NOW(), NOW())
+            RETURNING id, user_email, urls, ticket_url,
                       location_hint, extra_context, status, error_message, metadata,
                       created_at, updated_at
             """,
             user_email,
-            data.get("image_storage_path"),
             urls_payload,
             data.get("ticket_url"),
             data.get("location_hint"),
@@ -226,18 +204,17 @@ class DraftService:
         row = await conn.fetchrow(
             """
             UPDATE poster_drafts
-            SET image_storage_path = CASE WHEN $1 THEN $2 ELSE image_storage_path END,
-                urls = CASE WHEN $3 THEN $4::jsonb ELSE urls END,
-                ticket_url = CASE WHEN $5 THEN $6 ELSE ticket_url END,
-                location_hint = CASE WHEN $7 THEN $8 ELSE location_hint END,
-                extra_context = CASE WHEN $9 THEN $10 ELSE extra_context END,
-                status = CASE WHEN $11 THEN $12 ELSE status END,
-                error_message = CASE WHEN $13 THEN $14 ELSE error_message END,
-                metadata = CASE WHEN $15 THEN $16::jsonb ELSE metadata END,
+            SET urls = CASE WHEN $1 THEN $2::jsonb ELSE urls END,
+                ticket_url = CASE WHEN $3 THEN $4 ELSE ticket_url END,
+                location_hint = CASE WHEN $5 THEN $6 ELSE location_hint END,
+                extra_context = CASE WHEN $7 THEN $8 ELSE extra_context END,
+                status = CASE WHEN $9 THEN $10 ELSE status END,
+                error_message = CASE WHEN $11 THEN $12 ELSE error_message END,
+                metadata = CASE WHEN $13 THEN $14::jsonb ELSE metadata END,
                 updated_at = NOW()
-            WHERE id = $17
-              AND user_email = $18
-            RETURNING id, user_email, image_storage_path, urls, ticket_url,
+            WHERE id = $15
+              AND user_email = $16
+            RETURNING id, user_email, urls, ticket_url,
                       location_hint, extra_context, status, error_message, metadata,
                       created_at, updated_at
             """,
@@ -273,7 +250,7 @@ class DraftService:
             DELETE FROM poster_drafts
             WHERE id = $1
               AND user_email = $2
-            RETURNING image_storage_path, metadata
+            RETURNING metadata
             """,
             draft_id,
             user_email,
@@ -306,6 +283,5 @@ class DraftService:
                 media_paths.add(preview_path)
 
         return DraftDeletionPlan(
-            image_storage_path=row.get("image_storage_path"),
             media_paths=tuple(sorted(media_paths)),
         )

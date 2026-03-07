@@ -5,7 +5,6 @@ import type { UploadState } from './types';
 import { useUploadDraftActions, type UploadDraftActionsOptions } from './useUploadDraftActions';
 
 const fetchDraftMediaMock = vi.fn();
-const getDraftImageUrlMock = vi.fn();
 const fetchDraftsMock = vi.fn();
 const deleteDraftMock = vi.fn();
 const retryDraftMock = vi.fn();
@@ -13,7 +12,6 @@ const fetchEventDetailCachedMock = vi.fn();
 
 vi.mock('@/lib/api/drafts', () => ({
   fetchDraftMedia: (...args: unknown[]) => fetchDraftMediaMock(...args),
-  getDraftImageUrl: (...args: unknown[]) => getDraftImageUrlMock(...args),
   fetchDrafts: (...args: unknown[]) => fetchDraftsMock(...args),
   deleteDraft: (...args: unknown[]) => deleteDraftMock(...args),
   retryDraft: (...args: unknown[]) => retryDraftMock(...args),
@@ -104,7 +102,6 @@ function buildDraft(overrides: Partial<Draft> = {}): Draft {
   return {
     id: 'draft-1',
     user_email: 'test@example.com',
-    image_storage_path: null,
     urls: [],
     ticket_url: null,
     location_hint: null,
@@ -123,7 +120,6 @@ describe('useUploadDraftActions error handling', () => {
 
   beforeEach(() => {
     fetchDraftMediaMock.mockReset();
-    getDraftImageUrlMock.mockReset();
     fetchDraftsMock.mockReset();
     deleteDraftMock.mockReset();
     retryDraftMock.mockReset();
@@ -136,7 +132,7 @@ describe('useUploadDraftActions error handling', () => {
   });
 
   describe('handleSelectDraft', () => {
-    it('warns and falls back when draft media fetch fails', async () => {
+    it('warns when draft media fetch fails', async () => {
       const mediaError = new Error('Network error');
       fetchDraftMediaMock.mockRejectedValue(mediaError);
 
@@ -147,50 +143,29 @@ describe('useUploadDraftActions error handling', () => {
       await handleSelectDraft(draft);
 
       expect(warnSpy).toHaveBeenCalledWith(
-        'Draft media fetch failed, falling back to legacy image path:',
+        'Draft media fetch failed:',
         mediaError
       );
     });
 
-    it('warns and continues when legacy image URL fetch fails', async () => {
-      const imageError = new Error('Storage unavailable');
+    it('proceeds to upload step with no media when fetch fails', async () => {
       fetchDraftMediaMock.mockRejectedValue(new Error('media fail'));
-      getDraftImageUrlMock.mockRejectedValue(imageError);
 
       const options = buildOptions();
       const { handleSelectDraft } = useUploadDraftActions(options);
-      const draft = buildDraft({ image_storage_path: 'path/to/image.jpg' });
+      const draft = buildDraft();
 
       await handleSelectDraft(draft);
 
-      expect(warnSpy).toHaveBeenCalledWith(
-        'Draft image URL fetch failed, continuing without preview:',
-        imageError
-      );
-    });
-
-    it('proceeds to upload step with no media when both fetches fail', async () => {
-      fetchDraftMediaMock.mockRejectedValue(new Error('media fail'));
-      getDraftImageUrlMock.mockRejectedValue(new Error('image fail'));
-
-      const options = buildOptions();
-      const { handleSelectDraft } = useUploadDraftActions(options);
-      const draft = buildDraft({ image_storage_path: 'path/to/image.jpg' });
-
-      await handleSelectDraft(draft);
-
-      expect(warnSpy).toHaveBeenCalledTimes(2);
+      expect(warnSpy).toHaveBeenCalledTimes(1);
     });
   });
 
   describe('handleRetryDraft', () => {
     it('warns when media fetch fails during retry', async () => {
       const mediaError = new Error('media fetch failed');
-      retryDraftMock.mockResolvedValue(
-        buildDraft({ image_storage_path: 'path/img.jpg' })
-      );
+      retryDraftMock.mockResolvedValue(buildDraft());
       fetchDraftMediaMock.mockRejectedValue(mediaError);
-      getDraftImageUrlMock.mockResolvedValue('https://cdn.example/img.jpg');
 
       const options = buildOptions();
       const { handleRetryDraft } = useUploadDraftActions(options);
@@ -198,7 +173,7 @@ describe('useUploadDraftActions error handling', () => {
       await handleRetryDraft('draft-1');
 
       expect(warnSpy).toHaveBeenCalledWith(
-        'Draft media fetch failed, falling back to legacy image path:',
+        'Draft media fetch failed:',
         mediaError
       );
     });

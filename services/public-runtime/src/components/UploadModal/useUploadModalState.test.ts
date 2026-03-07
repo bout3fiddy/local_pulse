@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api/client';
 import type { Draft } from '@/lib/api/drafts';
 import type { EventDetail } from '@/types/event';
-import { useUploadModalState, parseUrlsFromBackend } from './useUploadModalState';
+import { useUploadModalState } from './useUploadModalState';
+import { extractDraftUrls } from './uploadStateUtils';
 import type { UploadMediaItem } from './types';
 import { resetMockToastStore, toastStoreMock } from '@/test-utils/mockToast';
 
@@ -11,7 +12,6 @@ const fetchDraftsMock = vi.fn();
 const fetchUserPostersMock = vi.fn();
 const deleteUserPosterMock = vi.fn();
 const deleteDraftMock = vi.fn();
-const getDraftImageUrlMock = vi.fn();
 const createDraftMock = vi.fn();
 const updateDraftMock = vi.fn();
 const retryDraftMock = vi.fn();
@@ -44,7 +44,6 @@ let isMobileValue = false;
 const baseDraft: Draft = {
   id: 'draft-1',
   user_email: 'user@example.com',
-  image_storage_path: null,
   urls: [],
   ticket_url: null,
   location_hint: null,
@@ -137,7 +136,6 @@ vi.mock('@/lib/toast/runtime', async () => (await import('@/test-utils/mockToast
 vi.mock('@/lib/api/drafts', () => ({
   fetchDrafts: () => fetchDraftsMock(),
   deleteDraft: (id: string) => deleteDraftMock(id),
-  getDraftImageUrl: (id: string) => getDraftImageUrlMock(id),
   createDraft: (payload: unknown) => createDraftMock(payload),
   updateDraft: (id: string, payload: unknown) => updateDraftMock(id, payload),
   retryDraft: (id: string) => retryDraftMock(id),
@@ -239,7 +237,6 @@ describe('useUploadModalState', () => {
     fetchUserPostersMock.mockResolvedValue([]);
     deleteUserPosterMock.mockResolvedValue({ status: 'success' });
     deleteDraftMock.mockResolvedValue(undefined);
-    getDraftImageUrlMock.mockResolvedValue('');
     resetMockToastStore();
     createDraftMock.mockReset();
     updateDraftMock.mockReset();
@@ -378,13 +375,12 @@ describe('useUploadModalState', () => {
   it('opens editor when selecting a ready draft', async () => {
     const readyDraft = buildDraft({
       id: 'draft-ready',
-      image_storage_path: 'img/path',
+
       location_hint: 'Venue',
       status: 'ready',
       metadata: { poster_id: 'poster-123', poster_url: '/poster.jpg', event_title: 'Title' },
     });
 
-    getDraftImageUrlMock.mockResolvedValue('https://example.com/poster.jpg');
     fetchEventDetailCachedMock.mockResolvedValue({
       poster: { poster_id: 'poster-123', compiled_pulse_script: 'script' },
       event: { title: 'Title' },
@@ -439,13 +435,11 @@ describe('useUploadModalState', () => {
   it('keeps draft view when ready draft is missing poster id', async () => {
     const readyDraft = buildDraft({
       id: 'draft-ready',
-      image_storage_path: 'img/path',
+
       location_hint: 'Venue',
       status: 'ready',
       metadata: null,
     });
-
-    getDraftImageUrlMock.mockResolvedValue('https://example.com/poster.jpg');
 
     await createRoot(async (dispose) => {
       const state = useUploadModalState({ open: true, onOpenChange: vi.fn() });
@@ -464,13 +458,12 @@ describe('useUploadModalState', () => {
   it('keeps preview open when modal closes for ready draft', async () => {
     const readyDraft = buildDraft({
       id: 'draft-ready',
-      image_storage_path: 'img/path',
+
       location_hint: 'Venue',
       status: 'ready',
       metadata: { poster_id: 'poster-123', poster_url: '/poster.jpg', event_title: 'Title' },
     });
 
-    getDraftImageUrlMock.mockResolvedValue('https://example.com/poster.jpg');
     fetchEventDetailCachedMock.mockResolvedValue({
       poster: { poster_id: 'poster-123', compiled_pulse_script: 'script' },
       event: { title: 'Title' },
@@ -528,13 +521,12 @@ describe('useUploadModalState', () => {
   it('closes preview hash once when modal is already closed', async () => {
     const readyDraft = buildDraft({
       id: 'draft-ready',
-      image_storage_path: 'img/path',
+
       location_hint: 'Venue',
       status: 'ready',
       metadata: { poster_id: 'poster-123', poster_url: '/poster.jpg', event_title: 'Title' },
     });
 
-    getDraftImageUrlMock.mockResolvedValue('https://example.com/poster.jpg');
     fetchEventDetailCachedMock.mockResolvedValue(
       buildEventDetail({
         poster: { poster_id: 'poster-123', compiled_pulse_script: 'script' },
@@ -682,7 +674,6 @@ describe('useUploadModalState', () => {
         },
       ]);
 
-    getDraftImageUrlMock.mockResolvedValue('blob:preview');
     fetchEventDetailCachedMock.mockResolvedValue(buildEventDetail());
     createEventSummaryFromDetailMock.mockReturnValue({
       poster_id: 'poster-1',
@@ -715,7 +706,6 @@ describe('useUploadModalState', () => {
 
     const readyDraft = buildDraft({
       id: 'draft-1',
-      image_storage_path: 'path',
       status: 'ready',
       metadata: { poster_id: 'poster-1' },
     });
@@ -896,11 +886,22 @@ describe('useUploadModalState', () => {
       });
     vi.stubGlobal('fetch', fetchMock);
 
-    getDraftImageUrlMock.mockResolvedValue('https://example.com/draft.jpg');
+    fetchDraftMediaMock.mockResolvedValue([
+      {
+        id: 'media-1',
+        draft_id: 'draft-1',
+        media_type: 'image',
+        storage_path: 'storage/path.jpg',
+        preview_path: null,
+        sort_order: 0,
+        is_primary: true,
+        media_url: 'https://example.com/draft.jpg',
+        preview_url: 'https://example.com/draft.jpg',
+      },
+    ]);
     retryDraftMock.mockResolvedValueOnce({
       id: 'draft-1',
       user_email: 'user@example.com',
-      image_storage_path: 'storage/path.jpg',
       urls: [],
       ticket_url: null,
       location_hint: null,
@@ -963,7 +964,7 @@ describe('useUploadModalState', () => {
   it('removes draft after publish success for ready previews', async () => {
     const readyDraft = buildDraft({
       id: 'draft-ready',
-      image_storage_path: 'img/path',
+
       location_hint: 'Venue',
       status: 'ready',
       metadata: { poster_id: 'poster-123', poster_url: '/poster.jpg', event_title: 'Title' },
@@ -1020,7 +1021,7 @@ describe('useUploadModalState', () => {
   it('reopens upload review flow when another ready draft remains after publish', async () => {
     const readyDraft = buildDraft({
       id: 'draft-ready',
-      image_storage_path: 'img/path',
+
       location_hint: 'Venue',
       status: 'ready',
       metadata: { poster_id: 'poster-123', poster_url: '/poster.jpg', event_title: 'Title' },
@@ -1093,7 +1094,7 @@ describe('useUploadModalState', () => {
   it('falls back to home when no ready drafts remain after publish', async () => {
     const readyDraft = buildDraft({
       id: 'draft-ready',
-      image_storage_path: 'img/path',
+
       location_hint: 'Venue',
       status: 'ready',
       metadata: { poster_id: 'poster-123', poster_url: '/poster.jpg', event_title: 'Title' },
@@ -1166,7 +1167,7 @@ describe('useUploadModalState', () => {
   it('falls back to home and reports error when remaining draft lookup fails', async () => {
     const readyDraft = buildDraft({
       id: 'draft-ready',
-      image_storage_path: 'img/path',
+
       location_hint: 'Venue',
       status: 'ready',
       metadata: { poster_id: 'poster-123', poster_url: '/poster.jpg', event_title: 'Title' },
@@ -1444,48 +1445,19 @@ describe('useUploadModalState', () => {
   });
 });
 
-describe('parseUrlsFromBackend', () => {
+describe('extractDraftUrls', () => {
   it('returns empty array for null/undefined', () => {
-    expect(parseUrlsFromBackend(null)).toEqual([]);
-    expect(parseUrlsFromBackend(undefined)).toEqual([]);
+    expect(extractDraftUrls(null)).toEqual([]);
+    expect(extractDraftUrls(undefined)).toEqual([]);
   });
 
-  it('returns empty array for empty string', () => {
-    expect(parseUrlsFromBackend('')).toEqual([]);
-    expect(parseUrlsFromBackend('  ')).toEqual([]);
+  it('handles array input', () => {
+    expect(extractDraftUrls(['url1', 'url2'])).toEqual(['url1', 'url2']);
+    expect(extractDraftUrls([])).toEqual([]);
   });
 
-  it('returns empty array for "[]" string (fixes character iteration bug)', () => {
-    expect(parseUrlsFromBackend('[]')).toEqual([]);
-    expect(parseUrlsFromBackend(' [] ')).toEqual([]);
-  });
-
-  it('parses valid JSON array string', () => {
-    expect(parseUrlsFromBackend('["https://example.com"]')).toEqual(['https://example.com']);
-    expect(parseUrlsFromBackend('["url1", "url2"]')).toEqual(['url1', 'url2']);
-  });
-
-  it('filters empty strings from JSON array', () => {
-    expect(parseUrlsFromBackend('["url1", "", "url2"]')).toEqual(['url1', 'url2']);
-    expect(parseUrlsFromBackend('["", "  "]')).toEqual([]);
-  });
-
-  it('handles actual array input', () => {
-    expect(parseUrlsFromBackend(['url1', 'url2'])).toEqual(['url1', 'url2']);
-    expect(parseUrlsFromBackend([])).toEqual([]);
-  });
-
-  it('filters non-string and empty values from array', () => {
-    expect(parseUrlsFromBackend(['url1', null, '', 'url2'])).toEqual(['url1', 'url2']);
-    expect(parseUrlsFromBackend(['  ', ''])).toEqual([]);
-  });
-
-  it('treats single URL string as array with one element', () => {
-    expect(parseUrlsFromBackend('https://example.com')).toEqual(['https://example.com']);
-  });
-
-  it('returns empty array for malformed JSON starting with [', () => {
-    expect(parseUrlsFromBackend('[invalid')).toEqual([]);
-    expect(parseUrlsFromBackend('[url1, url2]')).toEqual([]);
+  it('filters empty strings from array', () => {
+    expect(extractDraftUrls(['url1', '', 'url2'])).toEqual(['url1', 'url2']);
+    expect(extractDraftUrls(['  ', ''])).toEqual([]);
   });
 });
