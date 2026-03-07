@@ -472,7 +472,7 @@ class TestDeepEnrichmentProcessorRegistry:
         providers = registry.get_all_providers()
         spotify_providers = [p for p in providers if p.provider_name == "spotify"]
         assert len(spotify_providers) == 1
-        assert spotify_providers[0].get_extractor() is extractor
+        assert spotify_providers[0].extractor is extractor
 
 
 class TestDeepEnrichmentProcessorHelpers:

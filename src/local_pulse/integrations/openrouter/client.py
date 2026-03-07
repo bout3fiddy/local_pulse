@@ -245,7 +245,7 @@ class OpenRouterClient:
 
         # Dependencies (DIP: injected, not lazy-loaded)
         if cost_tracker is None:
-            from local_pulse.pipeline.metrics.cost_calculator import get_global_cost_tracker
+            from local_pulse.pipeline.metrics.cost_tracker import get_global_cost_tracker
 
             cost_tracker = get_global_cost_tracker()
         self.cost_tracker: CostTrackerProtocol = cost_tracker
